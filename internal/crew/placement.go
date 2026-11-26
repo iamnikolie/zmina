@@ -442,7 +442,7 @@ func ReservedKeys() []string {
 	for _, p := range []string{l.State(), l.History(), l.Lock(), l.CourierLock(), l.LockHolder(), l.Tasks(), l.Later(), l.Moves(), l.Alarms(),
 		l.Asks(), l.Inbox(), l.Events(), l.Reads(), l.ReadsRate(), l.Limits(), l.Screens(), l.ScreenRules(), l.ScreenRulesTold(),
 		l.LaterSweep(), l.Hooks(), l.Delivery(), l.RotationsDir(), l.RotationsFailed(), l.Worktrees(), l.Watch("x"), l.CourierLog(),
-		l.TickLog(), l.Plugins()} {
+		l.TickLog(), l.Plugins(), l.Docs()} {
 		keys = append(keys, strings.Split(filepath.ToSlash(strings.TrimPrefix(p, "x"+string(filepath.Separator))), "/")[0])
 	}
 
