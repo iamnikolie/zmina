@@ -90,17 +90,12 @@ func HTML(body string, p Page) (Rendered, error) {
 
 	if p.Mode == Screen && p.Since != nil && (p.Rev == nil || p.Since.N < p.Rev.N) {
 		var err error
-		if diff, err = compare(m, p.Since.Body, root, src); err != nil {
+		if diff, err = compare(m, p.Since.Body, meta, root, src); err != nil {
 			return Rendered{}, err
 		}
 
 		if err := diff.render(&content, m, root, src, lang); err != nil {
 			return Rendered{}, err
-		}
-
-		if oldMeta, _ := Split(p.Since.Body); headerHTML(oldMeta, "") != headerHTML(meta, "") {
-			diff.header = true
-			diff.changed++
 		}
 	} else if err := m.Renderer().Render(&content, src, root); err != nil {
 		return Rendered{}, err
@@ -156,6 +151,8 @@ func HTML(body string, p Page) (Rendered, error) {
 	}
 
 	b.WriteString(headerHTML(meta, headClass))
+
+	writeGone(&b, diff.headGone, lang)
 	b.Write(content.Bytes())
 	b.WriteString("</section></main>\n</body></html>\n")
 

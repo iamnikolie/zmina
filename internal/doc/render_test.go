@@ -1,11 +1,13 @@
 package doc
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -255,4 +257,137 @@ func TestHTMLShowsABlockGoneWhereItWas(t *testing.T) {
 	printed, err := HTML(cur.Body, Page{Mode: Print, Rev: &cur, Since: &old})
 	require.NoError(t, err)
 	assert.NotContains(t, printed.HTML, "Only after approval.", "a PDF is the revision as it is")
+}
+
+// Spaces in a code block are what it says: an indentation, a line end or the spaces in a string count. Elsewhere a
+// run of spaces is shown as one and is no change.
+func TestHTMLCodeWhitespaceIsAChange(t *testing.T) {
+	for _, tc := range []struct{ name, old, new string }{
+		{"indentation", "```python\nif approved:\n    audit()\n    pay()\n```\n",
+			"```python\nif approved:\n    audit()\npay()\n```\n"},
+		{"line end", "```\naudit(); pay()\n```\n", "```\naudit();\npay()\n```\n"},
+		{"string", "```go\nsep := \"a  b\"\n```\n", "```go\nsep := \"a b\"\n```\n"},
+		{"inline code", "Run `a  b` now\n", "Run `a b` now\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, cur := Revision{N: 1, Body: tc.old}, Revision{N: 2, Body: tc.new}
+
+			r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+			require.NoError(t, err)
+
+			if tc.name == "inline code" {
+				assert.Zero(t, r.Changed, "inline code wraps like text: two spaces show as one")
+
+				return
+			}
+
+			assert.Equal(t, 1, r.Changed)
+			assert.Contains(t, r.HTML, "<summary>earlier text: 1 blocks</summary>")
+		})
+	}
+}
+
+// The header the front matter makes is a block like the others: a field gone or changed shows the header it was, a
+// header gone is a removed block, shown where it stood.
+func TestHTMLKeepsTheHeaderItWas(t *testing.T) {
+	old := Revision{N: 1, Body: "---\ntitle: Plan\nsubtitle: Only after approval\n---\nSame body\n"}
+
+	t.Run("field gone", func(t *testing.T) {
+		cur := Revision{N: 2, Body: "---\ntitle: Plan\n---\nSame body\n"}
+
+		r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+		require.NoError(t, err)
+		assert.Equal(t, 1, r.Changed)
+		assert.Zero(t, r.Removed)
+		assert.Contains(t, r.HTML, `<header class="dochead chg">`)
+		assert.Contains(t, r.HTML, "<summary>earlier text: 1 blocks</summary>")
+		assert.Contains(t, r.HTML, "Only after approval")
+	})
+
+	t.Run("header gone", func(t *testing.T) {
+		cur := Revision{N: 2, Body: "Same body\n"}
+
+		r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+		require.NoError(t, err)
+		assert.Zero(t, r.Changed)
+		assert.Equal(t, 1, r.Removed)
+		gone := strings.Index(r.HTML, "<summary>removed: 1 blocks</summary>")
+		require.Positive(t, gone)
+		assert.Equal(t, 1, strings.Count(r.HTML, "<header"), "no header of its own, the old one folded")
+		assert.Less(t, gone, strings.Index(r.HTML, "<header"))
+		assert.Less(t, gone, strings.Index(r.HTML, "Only after approval"))
+		assert.Less(t, strings.Index(r.HTML, "Only after approval"), strings.Index(r.HTML, "<p>Same body</p>"))
+	})
+
+	t.Run("header new", func(t *testing.T) {
+		was, cur := Revision{N: 1, Body: "Same body\n"}, Revision{N: 2, Body: old.Body}
+
+		r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &was})
+		require.NoError(t, err)
+		assert.Equal(t, 1, r.Changed)
+		assert.Contains(t, r.HTML, `<header class="dochead chg">`)
+		assert.NotContains(t, r.HTML, "<details")
+	})
+}
+
+// Thousands of blocks, appended to, rewritten, or rewritten around one block both keep: the marks are right.
+func TestHTMLMarksThousandsOfBlocks(t *testing.T) {
+	var a, b strings.Builder
+	for i := range 4000 {
+		fmt.Fprintf(&a, "a%d\n\n", i)
+		fmt.Fprintf(&b, "b%d\n\n", i)
+	}
+
+	for _, tc := range []struct {
+		name, old, new   string
+		changed, removed int
+	}{
+		{"one appended", strings.Repeat("x\n\n", 4000), strings.Repeat("x\n\n", 4000) + "y\n", 1, 0},
+		{"all rewritten", a.String(), b.String(), 4000, 0},
+		{"kept between rewrites", "head\n\n" + a.String() + "kept\n\n" + a.String(),
+			"head\n\n" + b.String() + "kept\n\n" + b.String(), 8000, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, cur := Revision{N: 1, Body: tc.old}, Revision{N: 2, Body: tc.new}
+
+			r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+			require.NoError(t, err)
+			assert.Equal(t, tc.changed, r.Changed)
+			assert.Equal(t, tc.removed, r.Removed)
+			assert.NotContains(t, r.HTML, `<p class="chg">kept</p>`, "the block both keep is matched, not marked")
+		})
+	}
+}
+
+// The match takes memory in proportion to the blocks, not to their square: 20,000 blocks against 20,000 others
+// would be a table of 400 million cells.
+func TestCommonMemoryIsBounded(t *testing.T) {
+	for _, n := range []int{1000, 4000, 20000} {
+		a, b := make([]string, n), make([]string, n)
+		for i := range n {
+			a[i], b[i] = fmt.Sprintf("<p>a%d</p>", i), fmt.Sprintf("<p>b%d</p>", i)
+		}
+
+		b[n/2] = a[n/2]
+
+		runtime.GC()
+
+		var before, after runtime.MemStats
+
+		runtime.ReadMemStats(&before)
+
+		got := common(a, b)
+
+		runtime.ReadMemStats(&after)
+		assert.Equal(t, [][2]int{{n / 2, n / 2}}, got)
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), "%d blocks", n)
+	}
+}
+
+func TestCommonIsALongestCommonSubsequence(t *testing.T) {
+	a := strings.Fields("a b c d e f")
+	b := strings.Fields("a x c d y f")
+	assert.Equal(t, [][2]int{{0, 0}, {2, 2}, {3, 3}, {5, 5}}, common(a, b))
+	assert.Equal(t, [][2]int{{1, 0}, {2, 1}}, greedy(strings.Fields("q c d"), strings.Fields("c d z")))
+	assert.Empty(t, common(nil, b))
 }
