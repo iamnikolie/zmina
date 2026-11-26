@@ -121,7 +121,7 @@ func ListHTML(docs []Revision, seen map[string]Seen, url func(slug string) strin
 
 	css, _ := assets.ReadFile("assets/style.css")
 	b.Write(css)
-	b.WriteString("</style></head>\n<body class=\"screen\">\n")
+	b.WriteString("</style></head>\n<body class=\"screen t-editorial\">\n")
 	fmt.Fprintf(&b, "<nav class=\"docnav\"><div class=\"in\"><span class=\"t\">%s</span></div></nav>\n<div class=\"doclist\">\n",
 		word(lang, "docs"))
 

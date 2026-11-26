@@ -2399,8 +2399,15 @@ short: Bridge · November              # the footer (default: the title)
 lang: ru                              # the words zmina adds (default: guessed from the text)
 orientation: landscape                # every page; one part: <!-- landscape --> … <!-- portrait -->
 density: compact                      # tighter, for a page that must fit
+theme: paper                          # the look (default: editorial)
+accent: '#1f4fd1'                     # a hex colour in place of the theme's accent
 ---
 ```
+
+Themes: `editorial` (ivory paper, serif headings, mono labels, one terracotta accent; the default), `paper` (white,
+serif, filled tiles, blue), `swiss` (white, heavy sans, red), `night` (dark; prints dark too). A theme that is not
+one is the default; an accent that is not a hex colour is left out. On a screen in dark mode the cockpit page turns
+dark whatever the theme; the PDF keeps it.
 
 Then lead with the answer — a `kpi` block or an `[!ASK]` callout — one idea per `##` section whose heading says
 it, tables of at most six columns with one value a cell (a column of numbers aligns right by itself; a first cell
@@ -2414,7 +2421,7 @@ matters:
 | ```` ```bars ```` | `max=100`, then `!Label \| 94 \| 94%` | horizontal bars |
 | ```` ```flow ```` | `# Chain`, then `signal -> !merge -> check` | cause → effect chains |
 | ```` ```decide ```` | `do \| what \| why \| cost` (`do`, `later`, `skip`; `делаем`, `откладываем`, `скипаем`) | grouped tables with a tag and a count each |
-| `> [!NOTE] Title` | `NOTE`, `TIP`, `WARNING`, `IMPORTANT`, `ASK` | callouts: blue, green, amber, red, dark |
+| `> [!NOTE] Title` | `NOTE`, `TIP`, `WARNING`, `IMPORTANT`, `ASK` | callouts: a rule on the left in grey, green, amber, red; `ASK` a dark block |
 | `<!-- pagebreak -->` | | a new page |
 
 Other HTML in the Markdown is left out, and links that would run script are dropped. Nothing private to the crew

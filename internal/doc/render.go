@@ -139,6 +139,8 @@ func HTML(body string, p Page) (Rendered, error) {
 		classes = append(classes, "compact")
 	}
 
+	classes = append(classes, "t-"+meta.theme().Name)
+
 	fmt.Fprintf(&b, "<body class=\"%s\">\n", strings.Join(classes, " "))
 
 	if p.Mode == Screen {
@@ -260,14 +262,27 @@ func pageCSS(m Meta, p Page, lang, title string) string {
 
 	foot := cssString(short + " · " + RevLabel(p.Rev, lang))
 
-	return fmt.Sprintf(`
-@page { size: %s; @bottom-left { content: %s; } @bottom-right { content: counter(page) " / " counter(pages); } }
+	// The page's margins and footer are outside the body: they get the theme's paper and ink from here.
+	t := m.theme()
+	box := fmt.Sprintf("font-family: %s; font-size: 6.8pt; letter-spacing: .04em; color: %s;", t.FootFont, t.Foot)
+
+	css := fmt.Sprintf(`
+@page { size: %s; background: %s;
+  @bottom-left { content: %s; %s }
+  @bottom-right { content: counter(page) " / " counter(pages); %s } }
 @page wide { size: A4 landscape; }
 @page tall { size: A4; }
-`, size, foot)
+html { background: %s; }
+`, size, t.Paper, foot, box, box, t.Paper)
+
+	if a := m.accent(); a != "" {
+		css += fmt.Sprintf("body.t-%s { --accent: %s; }\n", t.Name, a)
+	}
+
+	return css
 }
 
-// fontNames are the embedded fonts with the characters each covers (the Latin, Latin-extended and Cyrillic cuts).
+// fontFiles are the embedded fonts with the characters each covers (the Latin, Latin-extended and Cyrillic cuts).
 var fontFiles = []struct{ family, style, file, ranges string }{
 	{"Inter", "normal", "Inter-normal-latin.woff2", rangeLatin},
 	{"Inter", "normal", "Inter-normal-latin-ext.woff2", rangeLatinExt},
@@ -276,6 +291,12 @@ var fontFiles = []struct{ family, style, file, ranges string }{
 	{"Inter", "italic", "Inter-italic-cyrillic.woff2", rangeCyrillic},
 	{"JetBrains Mono", "normal", "JetBrainsMono-normal-latin.woff2", rangeLatin},
 	{"JetBrains Mono", "normal", "JetBrainsMono-normal-cyrillic.woff2", rangeCyrillic},
+	{"Source Serif 4", "normal", "SourceSerif4-normal-latin.woff2", rangeLatin},
+	{"Source Serif 4", "normal", "SourceSerif4-normal-latin-ext.woff2", rangeLatinExt},
+	{"Source Serif 4", "normal", "SourceSerif4-normal-cyrillic.woff2", rangeCyrillic},
+	{"Source Serif 4", "italic", "SourceSerif4-italic-latin.woff2", rangeLatin},
+	{"Source Serif 4", "italic", "SourceSerif4-italic-latin-ext.woff2", rangeLatinExt},
+	{"Source Serif 4", "italic", "SourceSerif4-italic-cyrillic.woff2", rangeCyrillic},
 }
 
 const (
@@ -695,7 +716,7 @@ func (r *blockRenderer) decide(body, class string) string {
 			continue
 		}
 
-		fmt.Fprintf(&b, "<table class=\"dt %s\"><thead><tr><th class=\"dv\"><span class=\"tag %s\">%s</span> %d</th>"+
+		fmt.Fprintf(&b, "<table class=\"dt %s\"><thead><tr><th class=\"dv\"><span class=\"tag %s\">%s</span><span class=\"n\">%d</span></th>"+
 			"<th>%s</th>", v.key, v.key, word(r.lang, v.key), len(g), word(r.lang, "why"))
 
 		if hasCost {

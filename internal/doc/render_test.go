@@ -49,10 +49,10 @@ func TestHTMLDrawsTheBlocks(t *testing.T) {
 
 	for _, want := range []string{`<div class="kicker">For alex</div>`, `<h1>Plan for acme</h1>`,
 		`<div class="kpi hl"><div class="v">$12.5K</div>`, `<ol class="steps n2">`, `<li class="hl"><div class="t">Build</div>`,
-		`style="width:26.0%"`, `<span class="node hl">merge</span>`, `<span class="tag do">Do</span> 1`,
-		`<span class="tag later">Later</span> 1`, `<span class="tag skip">Skip</span> 1`, `<td class="dc">1h</td>`,
+		`style="width:26.0%"`, `<span class="node hl">merge</span>`, `<span class="tag do">Do</span><span class="n">1</span>`,
+		`<span class="tag later">Later</span><span class="n">1</span>`, `<span class="tag skip">Skip</span><span class="n">1</span>`, `<td class="dc">1h</td>`,
 		"<code class=\"language-go\">fmt.Println(&#34;&lt;x&gt;&#34;)\n</code>", `@font-face`, `data:font/woff2;base64,`,
-		`@bottom-left { content: "Plan for acme · draft"; }`} {
+		`@bottom-left { content: "Plan for acme · draft";`} {
 		assert.Contains(t, page, want)
 	}
 }
@@ -188,4 +188,23 @@ func TestFindPrinterPrefersTheNamedChrome(t *testing.T) {
 
 	_, err = FindPrinter()
 	assert.ErrorContains(t, err, "install Google Chrome")
+}
+
+func TestThemeAndAccentComeFromTheFrontMatter(t *testing.T) {
+	page := render(t, "# Plan\n", Page{})
+	assert.Contains(t, page, `<body class="print t-editorial">`, "no theme: the default")
+	assert.Contains(t, page, "html { background: #f4f1ea; }", "the margins get the theme's paper")
+
+	page = render(t, "---\ntheme: Night\naccent: '#2f7d4f'\n---\n# Plan\n", Page{Mode: Screen})
+	assert.Contains(t, page, `<body class="screen t-night">`)
+	assert.Contains(t, page, "html { background: #111113; }")
+	assert.Contains(t, page, "body.t-night { --accent: #2f7d4f; }")
+
+	page = render(t, "---\ntheme: neon\naccent: 'red; } body { display: none'\n---\n# Plan\n", Page{})
+	assert.Contains(t, page, `t-editorial`, "a theme that is not one is the default")
+	assert.NotContains(t, page, "--accent: red", "an accent that is not a hex colour is not put in the style")
+	assert.NotContains(t, page, "display: none")
+
+	page = render(t, "```decide\ndo | ship it | it works\n```\n", Page{})
+	assert.Contains(t, page, `<span class="n">1</span>`, "the count of a verdict is its own span")
 }

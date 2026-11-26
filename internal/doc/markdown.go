@@ -24,6 +24,10 @@ type Meta struct {
 	Orientation string `yaml:"orientation"`
 	// Density compact sets tighter type and margins, for a page that must fit.
 	Density string `yaml:"density"`
+	// Theme is one of Themes by name; another name is the default.
+	Theme string `yaml:"theme"`
+	// Accent is a hex colour (#d9622b) in place of the theme's accent.
+	Accent string `yaml:"accent"`
 }
 
 // Split is the front matter of body and the Markdown after it. A body without front matter is all Markdown; front
