@@ -339,6 +339,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiTerminals(mux)
 	a.uiChat(mux)
 	a.uiItems(mux)
+	a.uiDocs(mux)
 
 	costs := &uiCostCache{read: a.readUICost}
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
