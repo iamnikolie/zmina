@@ -9,3 +9,7 @@
 
 # macOS
 .DS_Store
+
+# go build ./tools/... in the root
+/publiccheck
+/*.test

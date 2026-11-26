@@ -1,0 +1,307 @@
+package cmd
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/doc"
+)
+
+// docFontURL is where the cockpit serves the documents' fonts.
+const docFontURL = "/doc-fonts/"
+
+// uiDocs serves the crew's documents to read: the list, one revision with what changed since the owner last read it
+// marked, and its PDF. Opening the latest revision marks it read.
+func (a *app) uiDocs(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+docFontURL+"{file}", func(w http.ResponseWriter, r *http.Request) {
+		data, ok := doc.Font(r.PathValue("file"))
+		if !ok {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		_, _ = w.Write(data)
+	})
+
+	mux.HandleFunc("GET /doc/{crew}/{$}", func(w http.ResponseWriter, r *http.Request) { a.uiDocList(w, r) })
+	mux.HandleFunc("GET /doc/{crew}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/doc/"+url.PathEscape(r.PathValue("crew"))+"/", http.StatusFound)
+	})
+	mux.HandleFunc("GET /doc/{crew}/{name}", func(w http.ResponseWriter, r *http.Request) { a.uiDocPage(w, r) })
+	mux.HandleFunc("GET /doc/{crew}/{name}/pdf", func(w http.ResponseWriter, r *http.Request) { a.uiDocPDF(w, r) })
+}
+
+func (a *app) uiDocStore(w http.ResponseWriter, r *http.Request) (doc.Store, string, bool) {
+	key := r.PathValue("crew")
+
+	c, err := a.crewApp(key)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+
+		return doc.Store{}, "", false
+	}
+
+	return c.docStore(), key, true
+}
+
+func docError(w http.ResponseWriter, err error) {
+	if errors.Is(err, os.ErrNotExist) {
+		http.Error(w, err.Error(), http.StatusNotFound)
+
+		return
+	}
+
+	http.Error(w, err.Error(), http.StatusBadRequest)
+}
+
+func writeHTML(w http.ResponseWriter, page string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	// The page is zmina's own markup with no script; nothing on it may load from elsewhere.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; base-uri 'none'; form-action 'none'")
+	_, _ = w.Write([]byte(page))
+}
+
+func (a *app) uiDocList(w http.ResponseWriter, r *http.Request) {
+	st, key, ok := a.uiDocStore(w, r)
+	if !ok {
+		return
+	}
+
+	docs, err := st.Docs()
+	if err != nil {
+		docError(w, err)
+
+		return
+	}
+
+	seen := map[string]doc.Seen{}
+	titles := ""
+
+	for _, d := range docs {
+		seen[d.Doc], _ = st.Seen(d.Doc)
+		titles += d.Title + " "
+	}
+
+	lang := "en"
+	if len(docs) > 0 {
+		lang = docLang(titles)
+	}
+
+	writeHTML(w, doc.ListHTML(docs, seen, func(slug string) string {
+		return "/doc/" + url.PathEscape(key) + "/" + url.PathEscape(slug)
+	}, lang, docFontURL))
+}
+
+// docLang is the language of the words zmina adds around a document.
+func docLang(s string) string {
+	_, md := doc.Split(s)
+
+	cyr, lat := 0, 0
+
+	for _, c := range md {
+		switch {
+		case c >= 0x400 && c <= 0x4ff:
+			cyr++
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
+			lat++
+		}
+	}
+
+	if cyr > lat/2 {
+		return "ru"
+	}
+
+	return "en"
+}
+
+// docPageRead is replaced by tests: it runs between the page's read of the log and the rest of its reads.
+var docPageRead = func() {}
+
+func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
+	st, key, ok := a.uiDocStore(w, r)
+	if !ok {
+		return
+	}
+
+	name := r.PathValue("name")
+
+	// One read of the log: the revision shown, the one it is compared with and the switcher all come from it, so a
+	// revision saved or a read mark recorded while the page is made leaves the page as of that read.
+	log, err := st.Log(name)
+	if err != nil {
+		docError(w, err)
+
+		return
+	}
+
+	docPageRead()
+
+	cur, err := doc.Find(log, name, r.URL.Query().Get("rev"))
+	if err != nil {
+		docError(w, err)
+
+		return
+	}
+
+	seen, _ := st.Seen(name)
+
+	// The marks are what changed since the revision the owner read last (or the one ?since names); a revision he
+	// has read shows none.
+	since := doc.Since(log, cur, r.URL.Query().Get("since"), seen)
+
+	base := "/doc/" + url.PathEscape(key) + "/" + url.PathEscape(name)
+	meta, md := doc.Split(cur.Body)
+
+	lang := meta.Lang
+	if lang == "" || strings.HasPrefix(lang, "ru") || strings.HasPrefix(lang, "uk") {
+		lang = docLang(md)
+	}
+
+	if !strings.HasPrefix(lang, "ru") {
+		lang = "en"
+	}
+
+	nav := doc.Nav{Lang: lang, List: "/doc/" + url.PathEscape(key) + "/", Title: cur.Title, Revs: log, Current: cur,
+		Seen: seen, RevURL: func(n int) string { return base + "?rev=" + strconv.Itoa(n) },
+		PDFURL: base + "/pdf?rev=" + strconv.Itoa(cur.N)}
+
+	page, err := doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+
+		return
+	}
+
+	if since != nil {
+		nav.Since, nav.Changed, nav.Removed, nav.Approx = since.N, page.Changed, page.Removed, page.Approx
+		// The bar is drawn after the page, when the count of changed blocks is known.
+		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL,
+			Nav: doc.NavHTML(nav)})
+	} else {
+		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, FontURL: docFontURL, Nav: doc.NavHTML(nav)})
+	}
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+
+		return
+	}
+
+	if cur.N == log[len(log)-1].N {
+		_ = st.MarkSeen(cur, time.Now())
+	}
+
+	writeHTML(w, page.HTML)
+}
+
+// docPrint is replaced by tests: it prints a page to a PDF file.
+var docPrint = func(r *http.Request, page, out string) error {
+	p, err := doc.FindPrinter()
+	if err != nil {
+		return err
+	}
+
+	return p.PrintPDF(r.Context(), page, out)
+}
+
+// docPDFLocks holds one lock per cached PDF, so requests for the same page wait for one print instead of each
+// starting its own.
+var docPDFLocks sync.Map
+
+// cachedPDF is the PDF of a print page. The page is the whole of what is printed (the text, the revision's name,
+// date and document, the theme, the styles of this build), so its hash names the PDF: the same page is printed once
+// and kept in the temp dir. A print goes to a file of its own and takes the cache's name only once it is a whole
+// PDF; a failed print leaves nothing behind, so the next request prints again.
+func cachedPDF(r *http.Request, page string) ([]byte, error) {
+	sum := sha256.Sum256([]byte(page))
+	dir := filepath.Join(os.TempDir(), "zmina-doc", "cache")
+	out := filepath.Join(dir, hex.EncodeToString(sum[:])+".pdf")
+
+	mu, _ := docPDFLocks.LoadOrStore(out, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+
+	if data, err := os.ReadFile(out); err == nil {
+		return data, nil
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+
+	f, err := os.CreateTemp(dir, ".print-*.pdf")
+	if err != nil {
+		return nil, err
+	}
+
+	tmp := f.Name()
+	_ = f.Close()
+
+	defer func() { _ = os.Remove(tmp) }()
+
+	if err := docPrint(r, page, tmp); err != nil {
+		return nil, err
+	}
+
+	data, err := os.ReadFile(tmp)
+	if err != nil {
+		return nil, err
+	}
+
+	if !bytes.HasPrefix(data, []byte("%PDF-")) {
+		return nil, errors.New("the printer wrote no PDF")
+	}
+
+	if err := os.Rename(tmp, out); err != nil {
+		return nil, err
+	}
+
+	return data, nil
+}
+
+func (a *app) uiDocPDF(w http.ResponseWriter, r *http.Request) {
+	st, _, ok := a.uiDocStore(w, r)
+	if !ok {
+		return
+	}
+
+	cur, err := st.Get(r.PathValue("name"), r.URL.Query().Get("rev"))
+	if err != nil {
+		docError(w, err)
+
+		return
+	}
+
+	page, err := doc.HTML(cur.Body, doc.Page{Mode: doc.Print, Rev: &cur})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+
+		return
+	}
+
+	data, err := cachedPDF(r, page.HTML)
+	if err != nil {
+		http.Error(w, "the PDF could not be printed: "+err.Error(), http.StatusServiceUnavailable)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("%s-r%d.pdf", cur.Doc, cur.N)))
+	_, _ = w.Write(data)
+}

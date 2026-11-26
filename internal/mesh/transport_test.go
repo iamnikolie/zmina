@@ -75,7 +75,8 @@ func TestDialEndsAtTheDeadlineOfAChildThatNeverExits(t *testing.T) {
 	go func() { closed <- rw.Close() }()
 
 	select {
-	case <-closed:
+	case err := <-closed:
+		_ = err // the command was killed: what Close says of it does not matter, only that it returns
 	case <-time.After(slack):
 		t.Fatal("Close is still waiting for the command long after the deadline")
 	}
@@ -190,7 +191,8 @@ func endsWithin(t *testing.T, what string, rw io.ReadWriteCloser, end func()) {
 	}()
 
 	select {
-	case <-closed:
+	case err := <-closed:
+		_ = err // the command was killed: what Close says of it does not matter, only that it returns
 	case <-time.After(slack):
 		t.Fatalf("Close of %s is still waiting long after its context ended", what)
 	}

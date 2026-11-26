@@ -222,3 +222,28 @@ func TestGitEndsWhenItDoesNotAnswer(t *testing.T) {
 		t.Fatalf("the call took %s", time.Since(start))
 	}
 }
+
+// A host named like an HTML element: the element in markup, Go strings and the CSS selectors the pre-push hook
+// blanks is not the name; every other use still is, as in the hook.
+func TestAnElementUsedAsMarkupIsNotTheName(t *testing.T) {
+	home := writeHome(t, "Host td\n  HostName localhost\n")
+
+	rules, err := banned(home, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, line := range []string{`<td class="dv">Do</td>`, `"<td>%s</td>"`, `td { text-align: left; }`,
+		`.kicker, .tag, td {`, `table.dt.do td { color: red; }`, `tr > td>`, `case "td", "tr":`} {
+		if hits := check(rules, "fixture:1", untag(line)); len(hits) != 0 {
+			t.Errorf("%q: the element taken as the name: %v", line, hits)
+		}
+	}
+
+	for _, line := range []string{"ssh td", "the td crew", "td-dev", "td.dv { color: red; }", "td:last-child {",
+		"<tdx>td"} {
+		if hits := check(rules, "fixture:2", untag(line)); len(hits) != 1 {
+			t.Errorf("%q: the name let through: %v", line, hits)
+		}
+	}
+}
