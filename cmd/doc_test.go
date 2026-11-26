@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -216,6 +217,138 @@ func TestCockpitPrintsARevisionOnce(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, prints, "a revision never changes: its PDF is printed once")
+}
+
+// The cache is named by the whole printed page: two documents with the same text but another name or date are two
+// PDFs, not one served for both.
+func TestCockpitPDFOfTheSameTextElsewhereIsItsOwn(t *testing.T) {
+	srv, _, st := docCockpit(t)
+	t.Setenv("TMPDIR", t.TempDir())
+
+	a, _, err := st.Save("alpha", "Same body\n", doc.SaveOpts{By: "dev", At: docT0})
+	require.NoError(t, err)
+	b, _, err := st.Save("beta", "Same body\n", doc.SaveOpts{By: "dev", At: docT0.Add(24 * time.Hour)})
+	require.NoError(t, err)
+	require.Equal(t, a.Rev, b.Rev, "one text from no parent: one revision hash")
+
+	defer func(f func(*http.Request, string, string) error) { docPrint = f }(docPrint)
+
+	docPrint = func(_ *http.Request, page, out string) error {
+		date := "2026-11-26"
+		if strings.Contains(page, "2026-11-27") {
+			date = "2026-11-27"
+		}
+
+		return os.WriteFile(out, []byte("%PDF-1.7 "+date), 0o600)
+	}
+
+	_, body, _ := get(t, srv.URL+"/doc/crew/alpha/pdf")
+	assert.Equal(t, "%PDF-1.7 2026-11-26", body)
+
+	_, body, _ = get(t, srv.URL+"/doc/crew/beta/pdf")
+	assert.Equal(t, "%PDF-1.7 2026-11-27", body)
+}
+
+// A print in progress is under a name of its own: a second request waits for it and gets the whole PDF, printed once.
+func TestCockpitPDFInProgressIsNeverServed(t *testing.T) {
+	srv, _, st := docCockpit(t)
+	t.Setenv("TMPDIR", t.TempDir())
+
+	_, _, err := st.Save("plan", "# Plan\n", doc.SaveOpts{At: docT0})
+	require.NoError(t, err)
+
+	defer func(f func(*http.Request, string, string) error) { docPrint = f }(docPrint)
+
+	var prints atomic.Int32
+
+	started, release := make(chan struct{}), make(chan struct{})
+	docPrint = func(_ *http.Request, _, out string) error {
+		if prints.Add(1) == 1 {
+			if err := os.WriteFile(out, []byte("%PDF-PARTIAL"), 0o600); err != nil {
+				return err
+			}
+
+			close(started)
+			<-release
+		}
+
+		return os.WriteFile(out, []byte("%PDF-COMPLETE"), 0o600)
+	}
+
+	bodies := make(chan string, 2)
+	fetch := func() {
+		_, body, _ := get(t, srv.URL+"/doc/crew/plan/pdf")
+		bodies <- body
+	}
+
+	recv := func(c <-chan string) string {
+		select {
+		case v := <-c:
+			return v
+		case <-time.After(10 * time.Second):
+			t.Fatal("no answer in 10s")
+
+			return ""
+		}
+	}
+
+	go fetch()
+
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the print never started")
+	}
+
+	go fetch()
+
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+
+	assert.Equal(t, "%PDF-COMPLETE", recv(bodies))
+	assert.Equal(t, "%PDF-COMPLETE", recv(bodies))
+	assert.Equal(t, int32(1), prints.Load(), "the second request waited for the first print")
+}
+
+// A print that fails leaves nothing in the cache, whatever it wrote: the next request prints again.
+func TestCockpitFailedPrintIsNotKept(t *testing.T) {
+	srv, _, st := docCockpit(t)
+	t.Setenv("TMPDIR", t.TempDir())
+
+	_, _, err := st.Save("plan", "# Plan\n", doc.SaveOpts{At: docT0})
+	require.NoError(t, err)
+
+	defer func(f func(*http.Request, string, string) error) { docPrint = f }(docPrint)
+
+	prints := 0
+	docPrint = func(_ *http.Request, _, out string) error {
+		prints++
+		if prints == 1 {
+			_ = os.WriteFile(out, []byte("%PDF-PARTIAL"), 0o600)
+
+			return os.ErrDeadlineExceeded
+		}
+
+		if prints == 2 {
+			return os.WriteFile(out, []byte("not a pdf"), 0o600)
+		}
+
+		return os.WriteFile(out, []byte("%PDF-1.7 whole"), 0o600)
+	}
+
+	code, _, _ := get(t, srv.URL+"/doc/crew/plan/pdf")
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+
+	code, body, _ := get(t, srv.URL+"/doc/crew/plan/pdf")
+	assert.Equal(t, http.StatusServiceUnavailable, code, "a file that is no PDF is no print: %s", body)
+
+	code, body, _ = get(t, srv.URL+"/doc/crew/plan/pdf")
+	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "%PDF-1.7 whole", body)
+	assert.Equal(t, 3, prints)
+
+	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "zmina-doc", "cache", ".print-*"))
+	assert.Empty(t, left, "no print left half-written")
 }
 
 func TestCockpitDocumentsNeedASignIn(t *testing.T) {

@@ -208,3 +208,51 @@ func TestThemeAndAccentComeFromTheFrontMatter(t *testing.T) {
 	page = render(t, "```decide\ndo | ship it | it works\n```\n", Page{})
 	assert.Contains(t, page, `<span class="n">1</span>`, "the count of a verdict is its own span")
 }
+
+// A change is what the reader sees: the front matter's header, a title a callout makes, a link's address, a block
+// gone. Each was missed when only the Markdown source of the blocks still there was compared.
+func TestHTMLMarksEveryChangeTheReaderSees(t *testing.T) {
+	for _, tc := range []struct{ name, old, new, mark string }{
+		{"front matter", "---\ntitle: Approved\n---\nSame body\n", "---\ntitle: Rejected\n---\nSame body\n",
+			`<header class="dochead chg">`},
+		{"callout title", "> [!ASK] Approve payment\n", "> [!ASK] Reject payment\n", `class="callout ask chg"`},
+		{"link address", "[Pay][vendor]\n\n[vendor]: https://example.com/a\n",
+			"[Pay][vendor]\n\n[vendor]: https://example.com/b\n", `<p class="chg">`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, cur := Revision{N: 1, Body: tc.old}, Revision{N: 2, Body: tc.new}
+
+			r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+			require.NoError(t, err)
+			assert.Equal(t, 1, r.Changed)
+			assert.Zero(t, r.Removed, "a changed block is no removed one")
+			assert.Contains(t, r.HTML, tc.mark)
+
+			if tc.name != "front matter" {
+				assert.Contains(t, r.HTML, "<summary>earlier text: 1 blocks</summary>", "the text it had, folded")
+			}
+		})
+	}
+}
+
+func TestHTMLShowsABlockGoneWhereItWas(t *testing.T) {
+	old := Revision{N: 1, Body: "# Plan\n\nOnly after approval.\n\nkept\n\nlast words\n"}
+	cur := Revision{N: 2, Body: "# Plan\n\nkept\n"}
+
+	r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
+	require.NoError(t, err)
+	assert.Zero(t, r.Changed)
+	assert.Equal(t, 2, r.Removed)
+
+	gone := strings.Index(r.HTML, `<details class="gone"><summary>removed: 1 blocks</summary>`)
+	require.Positive(t, gone)
+	assert.Less(t, strings.Index(r.HTML, "<h1"), gone)
+	assert.Less(t, gone, strings.Index(r.HTML, "Only after approval."))
+	assert.Less(t, strings.Index(r.HTML, "Only after approval."), strings.Index(r.HTML, "<p>kept</p>"),
+		"shown before the block that follows it")
+	assert.Less(t, strings.Index(r.HTML, "<p>kept</p>"), strings.Index(r.HTML, "last words"), "one at the end")
+
+	printed, err := HTML(cur.Body, Page{Mode: Print, Rev: &cur, Since: &old})
+	require.NoError(t, err)
+	assert.NotContains(t, printed.HTML, "Only after approval.", "a PDF is the revision as it is")
+}

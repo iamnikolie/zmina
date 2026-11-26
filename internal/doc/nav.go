@@ -16,8 +16,10 @@ type Nav struct {
 	Current Revision
 	Seen    Seen
 	// Since is the revision the changes are marked from; 0 marks none.
-	Since   int
+	Since int
+	// Changed and Removed are the page's counts (Rendered.Changed, Rendered.Removed).
 	Changed int
+	Removed int
 	RevURL  func(n int) string
 	PDFURL  string
 }
@@ -84,8 +86,13 @@ func NavHTML(n Nav) string {
 	fmt.Fprintf(&b, `<span class="note">%s</span>`, html.EscapeString(note))
 
 	if n.Since > 0 {
-		fmt.Fprintf(&b, `<span class="note chg-n">%s %d: %d %s</span>`, word(lang, "changed"), n.Since, n.Changed,
-			word(lang, "blocks"))
+		removed := ""
+		if n.Removed > 0 {
+			removed = fmt.Sprintf(", %s %d", word(lang, "removed"), n.Removed)
+		}
+
+		fmt.Fprintf(&b, `<span class="note chg-n">%s %d: %d %s%s</span>`, word(lang, "changed"), n.Since, n.Changed,
+			word(lang, "blocks"), removed)
 	}
 
 	b.WriteString("</div></nav>\n")

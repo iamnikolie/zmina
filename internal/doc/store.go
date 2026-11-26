@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -372,8 +373,26 @@ func (s Store) Seen(slug string) (Seen, error) {
 	return v, nil
 }
 
-// MarkSeen records that the owner opened r. An older revision opened after a newer one does not move the mark back.
+// MarkSeen records that the owner opened r. An older revision opened after a newer one does not move the mark back,
+// also when the two are recorded at once (two tabs, two processes): the read and the write hold the document's lock.
 func (s Store) MarkSeen(r Revision, at time.Time) error {
+	if err := fsx.MkdirAll(s.docDir(r.Doc), 0o700); err != nil {
+		return err
+	}
+
+	lock, err := os.OpenFile(filepath.Join(s.docDir(r.Doc), "seen.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
+
 	cur, err := s.Seen(r.Doc)
 	if err != nil {
 		return err
@@ -385,10 +404,6 @@ func (s Store) MarkSeen(r Revision, at time.Time) error {
 
 	data, err := json.Marshal(Seen{N: r.N, Rev: r.Rev, At: at.UTC().Truncate(time.Second)})
 	if err != nil {
-		return err
-	}
-
-	if err := fsx.MkdirAll(s.docDir(r.Doc), 0o700); err != nil {
 		return err
 	}
 

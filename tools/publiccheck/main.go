@@ -407,7 +407,7 @@ func scan(base string, rules []rule) ([]string, error) {
 					n, _ = strconv.Atoi(m[1])
 				}
 			case strings.HasPrefix(line, "+"):
-				out = append(out, check(rules, short(rev)+" "+file+":"+strconv.Itoa(n), line[1:])...)
+				out = append(out, check(rules, short(rev)+" "+file+":"+strconv.Itoa(n), untag(line[1:]))...)
 				n++
 			}
 		}
@@ -438,6 +438,46 @@ func check(rules []rule, where, line string) []string {
 	}
 
 	return out
+}
+
+// elements are the names of HTML elements: a crew or host may be named like one, and pages and styles use them.
+var elements = []string{"a", "abbr", "address", "article", "aside", "audio", "b", "blockquote", "body", "br",
+	"button", "canvas", "caption", "code", "col", "colgroup", "dd", "del", "details", "dfn", "dialog", "div", "dl",
+	"dt", "em", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head",
+	"header", "hr", "html", "i", "iframe", "img", "input", "ins", "kbd", "label", "legend", "li", "link", "main",
+	"mark", "meta", "nav", "ol", "optgroup", "option", "output", "p", "pre", "q", "s", "samp", "section", "select",
+	"small", "source", "span", "strong", "style", "sub", "summary", "sup", "svg", "table", "tbody", "td",
+	"template", "textarea", "tfoot", "th", "thead", "time", "title", "tr", "u", "ul", "var", "video"}
+
+// tagUses are an element's name used as markup in an added line: a tag (<td>, </td>), a quoted name in code
+// ("td"), and a CSS selector that ends in one ({ or > after it). They are the pre-push hook's untag rules, the same
+// in the same order, for every element: a name the hook would let through as a tag passes here too, and a crew named
+// like an element is still found everywhere else.
+var tagUses = func() []struct {
+	re   *regexp.Regexp
+	with string
+} {
+	names := "(?:" + strings.Join(elements, "|") + ")"
+
+	return []struct {
+		re   *regexp.Regexp
+		with string
+	}{
+		{regexp.MustCompile(`</?` + names + `([[:space:]>])`), "<x$1"},
+		{regexp.MustCompile("([\"'`])" + names + "([\"'`])"), "${1}x$2"},
+		{regexp.MustCompile(`([|.])` + names + `([|.])thead`), "${1}x${2}thead"},
+		{regexp.MustCompile(`(^|[^[:alnum:]_-])` + names + `([[:space:]]*[{>])`), "${1}x$2"},
+	}
+}()
+
+// untag blanks the elements' names used as markup in an added line (not in a commit message), as the pre-push hook
+// does.
+func untag(line string) string {
+	for _, u := range tagUses {
+		line = u.re.ReplaceAllString(line, u.with)
+	}
+
+	return line
 }
 
 // harmlessIP is loopback, unspecified, the documentation ranges, or not an address at all (a version, 1.2.3.400).

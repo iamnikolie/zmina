@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/doc"
@@ -185,7 +189,7 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if since != nil {
-		nav.Since, nav.Changed = since.N, page.Changed
+		nav.Since, nav.Changed, nav.Removed = since.N, page.Changed, page.Removed
 		// The bar is drawn after the page, when the count of changed blocks is known.
 		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL,
 			Nav: doc.NavHTML(nav)})
@@ -216,6 +220,61 @@ var docPrint = func(r *http.Request, page, out string) error {
 	return p.PrintPDF(r.Context(), page, out)
 }
 
+// docPDFLocks holds one lock per cached PDF, so requests for the same page wait for one print instead of each
+// starting its own.
+var docPDFLocks sync.Map
+
+// cachedPDF is the PDF of a print page. The page is the whole of what is printed (the text, the revision's name,
+// date and document, the theme, the styles of this build), so its hash names the PDF: the same page is printed once
+// and kept in the temp dir. A print goes to a file of its own and takes the cache's name only once it is a whole
+// PDF; a failed print leaves nothing behind, so the next request prints again.
+func cachedPDF(r *http.Request, page string) ([]byte, error) {
+	sum := sha256.Sum256([]byte(page))
+	dir := filepath.Join(os.TempDir(), "zmina-doc", "cache")
+	out := filepath.Join(dir, hex.EncodeToString(sum[:])+".pdf")
+
+	mu, _ := docPDFLocks.LoadOrStore(out, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+
+	if data, err := os.ReadFile(out); err == nil {
+		return data, nil
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+
+	f, err := os.CreateTemp(dir, ".print-*.pdf")
+	if err != nil {
+		return nil, err
+	}
+
+	tmp := f.Name()
+	_ = f.Close()
+
+	defer func() { _ = os.Remove(tmp) }()
+
+	if err := docPrint(r, page, tmp); err != nil {
+		return nil, err
+	}
+
+	data, err := os.ReadFile(tmp)
+	if err != nil {
+		return nil, err
+	}
+
+	if !bytes.HasPrefix(data, []byte("%PDF-")) {
+		return nil, errors.New("the printer wrote no PDF")
+	}
+
+	if err := os.Rename(tmp, out); err != nil {
+		return nil, err
+	}
+
+	return data, nil
+}
+
 func (a *app) uiDocPDF(w http.ResponseWriter, r *http.Request) {
 	st, _, ok := a.uiDocStore(w, r)
 	if !ok {
@@ -229,24 +288,16 @@ func (a *app) uiDocPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A revision never changes, so its PDF is printed once and kept in the temp dir.
-	out := filepath.Join(os.TempDir(), "zmina-doc", "cache", cur.Rev+".pdf")
-	if _, err := os.Stat(out); err != nil {
-		page, err := doc.HTML(cur.Body, doc.Page{Mode: doc.Print, Rev: &cur})
-		if err == nil {
-			err = docPrint(r, page.HTML, out)
-		}
-
-		if err != nil {
-			http.Error(w, "the PDF could not be printed: "+err.Error(), http.StatusServiceUnavailable)
-
-			return
-		}
-	}
-
-	data, err := os.ReadFile(out)
+	page, err := doc.HTML(cur.Body, doc.Page{Mode: doc.Print, Rev: &cur})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+
+		return
+	}
+
+	data, err := cachedPDF(r, page.HTML)
+	if err != nil {
+		http.Error(w, "the PDF could not be printed: "+err.Error(), http.StatusServiceUnavailable)
 
 		return
 	}

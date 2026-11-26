@@ -79,6 +79,9 @@ body.screen .pagebreak { border-top: 1px dashed var(--hair); margin: 32px 0; }
 body.screen .chg { position: relative; }
 body.screen .chg::before { content: ''; position: absolute; left: -16px; top: 2px; bottom: 2px; width: 3px; background: var(--accent); border-radius: 2px; }
 body.screen .chg::after { content: ''; position: absolute; inset: -4px -8px; background: var(--accent); opacity: .07; border-radius: 4px; pointer-events: none; }
+details.gone { margin: .6em 0; font-size: .85em; color: var(--ink3); }
+details.gone summary { cursor: pointer; color: var(--accent); }
+details.gone .gone-body { opacity: .6; text-decoration: line-through; text-decoration-color: var(--accent); }
 
 /* the bar over a document on a screen */
 .docnav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(10px);

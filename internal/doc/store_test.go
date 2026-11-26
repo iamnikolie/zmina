@@ -5,12 +5,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
 var t0 = time.Date(2026, 11, 26, 15, 0, 0, 0, time.UTC)
@@ -141,6 +144,47 @@ func TestSeenOnlyMovesForward(t *testing.T) {
 	require.NoError(t, st.MarkSeen(r1, t0))
 
 	s, err = st.Seen("d")
+	require.NoError(t, err)
+	assert.Equal(t, 2, s.N)
+}
+
+// Two marks at once (two tabs, two processes): the older one, about to take its name when the newer one is recorded,
+// does not undo it.
+func TestSeenAtOnceDoesNotMoveBack(t *testing.T) {
+	st := Store{Dir: t.TempDir()}
+
+	r1, _, _ := st.Save("d", "one\n", SaveOpts{At: t0})
+	r2, _, _ := st.Save("d", "two\n", SaveOpts{Base: "1", At: t0})
+
+	paused, release := make(chan struct{}), make(chan struct{})
+
+	fsx.BeforeCommit = func(tmp, path string) {
+		if raw, _ := os.ReadFile(tmp); filepath.Base(path) == "seen.json" && strings.Contains(string(raw), `"n":1,`) {
+			close(paused)
+			<-release
+		}
+	}
+	t.Cleanup(func() { fsx.BeforeCommit = nil })
+
+	older, newer := make(chan error, 1), make(chan error, 1)
+
+	go func() { older <- st.MarkSeen(r1, t0) }()
+
+	<-paused
+
+	go func() { newer <- st.MarkSeen(r2, t0) }()
+
+	select {
+	case err := <-newer:
+		t.Fatalf("the newer mark was recorded while the older one held the document (%v)", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	close(release)
+	require.NoError(t, <-older)
+	require.NoError(t, <-newer)
+
+	s, err := st.Seen("d")
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.N)
 }

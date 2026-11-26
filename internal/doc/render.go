@@ -50,8 +50,10 @@ type Page struct {
 type Rendered struct {
 	HTML  string
 	Title string
-	// Changed is how many top-level blocks are marked as changed since Page.Since.
+	// Changed is how many top-level blocks (the header from the front matter counts as one) are new or changed since
+	// Page.Since; Removed is how many of its blocks are gone, shown folded where they were.
 	Changed int
+	Removed int
 }
 
 func newMarkdown(blocks bool, lang string) goldmark.Markdown {
@@ -81,31 +83,26 @@ func HTML(body string, p Page) (Rendered, error) {
 	m := newMarkdown(true, lang)
 	root := m.Parser().Parse(text.NewReader(src))
 
-	changed := 0
+	var (
+		content bytes.Buffer
+		diff    changes
+	)
 
 	if p.Mode == Screen && p.Since != nil && (p.Rev == nil || p.Since.N < p.Rev.N) {
-		_, oldMD := Split(p.Since.Body)
-		oldSrc := []byte(oldMD)
-		oldRoot := newMarkdown(false, lang).Parser().Parse(text.NewReader(oldSrc))
-
-		old := map[string]bool{}
-		for c := oldRoot.FirstChild(); c != nil; c = c.NextSibling() {
-			old[blockKey(c, oldSrc)] = true
+		var err error
+		if diff, err = compare(m, p.Since.Body, root, src); err != nil {
+			return Rendered{}, err
 		}
 
-		for c := root.FirstChild(); c != nil; c = c.NextSibling() {
-			if c.Kind() == ast.KindHTMLBlock || old[blockKey(c, src)] {
-				continue
-			}
-
-			addClass(c, "chg")
-
-			changed++
+		if err := diff.render(&content, m, root, src, lang); err != nil {
+			return Rendered{}, err
 		}
-	}
 
-	var content bytes.Buffer
-	if err := m.Renderer().Render(&content, src, root); err != nil {
+		if oldMeta, _ := Split(p.Since.Body); headerHTML(oldMeta, "") != headerHTML(meta, "") {
+			diff.header = true
+			diff.changed++
+		}
+	} else if err := m.Renderer().Render(&content, src, root); err != nil {
 		return Rendered{}, err
 	}
 
@@ -153,11 +150,16 @@ func HTML(body string, p Page) (Rendered, error) {
 	}
 
 	fmt.Fprintf(&b, "<main><section class=\"%s\">\n", sheet)
-	b.WriteString(headerHTML(meta))
+	headClass := ""
+	if diff.header {
+		headClass = "chg"
+	}
+
+	b.WriteString(headerHTML(meta, headClass))
 	b.Write(content.Bytes())
 	b.WriteString("</section></main>\n</body></html>\n")
 
-	return Rendered{HTML: b.String(), Title: title, Changed: changed}, nil
+	return Rendered{HTML: b.String(), Title: title, Changed: diff.changed, Removed: diff.removed}, nil
 }
 
 func addClass(n ast.Node, class string) {
@@ -172,14 +174,18 @@ func addClass(n ast.Node, class string) {
 	n.SetAttributeString("class", []byte(class))
 }
 
-func headerHTML(m Meta) string {
+func headerHTML(m Meta, class string) string {
 	if m.Title == "" && m.Kicker == "" && m.Subtitle == "" && m.Meta == "" {
 		return ""
 	}
 
 	var b strings.Builder
 
-	b.WriteString(`<header class="dochead">`)
+	if class != "" {
+		class = " " + class
+	}
+
+	fmt.Fprintf(&b, `<header class="dochead%s">`, class)
 
 	if m.Kicker != "" {
 		fmt.Fprintf(&b, `<div class="kicker">%s</div>`, html.EscapeString(m.Kicker))
@@ -206,11 +212,13 @@ func headerHTML(m Meta) string {
 var words = map[string]map[string]string{
 	"en": {"rev": "rev", "draft": "draft", "do": "Do", "later": "Later", "skip": "Skip", "what": "What",
 		"why": "Why", "cost": "Cost", "changed": "changed since you read revision", "blocks": "blocks", "pdf": "PDF",
-		"docs": "Documents", "latest": "latest", "seen": "you read up to revision", "unread": "not opened yet"},
+		"docs": "Documents", "latest": "latest", "seen": "you read up to revision", "unread": "not opened yet", "removed": "removed",
+		"earlier": "earlier text"},
 	"ru": {"rev": "ред.", "draft": "черновик", "do": "Делаем", "later": "Откладываем", "skip": "Скипаем", "what": "Что",
 		"why": "Почему", "cost": "Цена", "changed": "изменено с прочитанной редакции", "blocks": "блоков",
 		"pdf": "PDF", "docs": "Документы", "latest": "последняя", "seen": "прочитано до редакции",
-		"unread": "ещё не открывался"},
+		"unread": "ещё не открывался", "removed": "удалено",
+		"earlier": "прежний текст"},
 }
 
 func word(lang, key string) string {

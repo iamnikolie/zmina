@@ -2382,8 +2382,14 @@ neither: the command says what to install. Chrome runs with its own empty profil
 **The cockpit.** `zmina ui` serves `/doc/<crew>/` (the list; a dot marks a document changed since the owner last
 opened it) and `/doc/<crew>/<name>` (the latest revision; `?rev=2` another, `?since=1` the changes against any
 revision). Over the page a bar names every revision, the new ones marked, and links its PDF
-(`/doc/<crew>/<name>/pdf?rev=3`, printed once per revision and kept in the temp dir). The blocks new or changed since
-the revision the owner read last are marked on the left; opening the latest marks it read and the marks are gone.
+(`/doc/<crew>/<name>/pdf?rev=3`). A PDF is kept in the temp dir under the hash of the whole page it prints (text,
+document, revision, date, theme, styles), so it is printed once and two documents with one text never share it; a
+print goes to a file of its own and takes that name only as a whole PDF, a second request waits for it, and a failed
+print leaves nothing, so the next request prints again. The blocks new or changed since the revision the owner read
+last are marked on the left, compared by what they show (a callout's title, a link's address, a table's cells count,
+and the header from the front matter is one block); the text a changed block had and the blocks removed are folded
+in where they stood (`earlier text` / `removed`), and the bar counts both. Opening the latest marks it read (under a
+lock, so an older revision opened at the same moment never moves the mark back) and the marks are gone.
 The crew is `default` for `~/.zmina/crew.yaml`, else its directory's name. The pages are behind the cockpit's
 sign-in, carry no script and load nothing from elsewhere.
 
