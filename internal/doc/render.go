@@ -54,6 +54,8 @@ type Rendered struct {
 	// Page.Since; Removed is how many of its blocks are gone, shown folded where they were.
 	Changed int
 	Removed int
+	// Approx: the blocks were too many to match exactly, and the marks may be more than what changed.
+	Approx bool
 }
 
 func newMarkdown(blocks bool, lang string) goldmark.Markdown {
@@ -156,7 +158,8 @@ func HTML(body string, p Page) (Rendered, error) {
 	b.Write(content.Bytes())
 	b.WriteString("</section></main>\n</body></html>\n")
 
-	return Rendered{HTML: b.String(), Title: title, Changed: diff.changed, Removed: diff.removed}, nil
+	return Rendered{HTML: b.String(), Title: title, Changed: diff.changed, Removed: diff.removed,
+		Approx: diff.approx}, nil
 }
 
 func addClass(n ast.Node, class string) {
@@ -210,12 +213,12 @@ var words = map[string]map[string]string{
 	"en": {"rev": "rev", "draft": "draft", "do": "Do", "later": "Later", "skip": "Skip", "what": "What",
 		"why": "Why", "cost": "Cost", "changed": "changed since you read revision", "blocks": "blocks", "pdf": "PDF",
 		"docs": "Documents", "latest": "latest", "seen": "you read up to revision", "unread": "not opened yet", "removed": "removed",
-		"earlier": "earlier text"},
+		"earlier": "earlier text", "approx": "compared roughly: too many blocks to match exactly"},
 	"ru": {"rev": "ред.", "draft": "черновик", "do": "Делаем", "later": "Откладываем", "skip": "Скипаем", "what": "Что",
 		"why": "Почему", "cost": "Цена", "changed": "изменено с прочитанной редакции", "blocks": "блоков",
 		"pdf": "PDF", "docs": "Документы", "latest": "последняя", "seen": "прочитано до редакции",
 		"unread": "ещё не открывался", "removed": "удалено",
-		"earlier": "прежний текст"},
+		"earlier": "прежний текст", "approx": "сравнено грубо: блоков слишком много для точного"},
 }
 
 func word(lang, key string) string {

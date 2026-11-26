@@ -129,6 +129,9 @@ func docLang(s string) string {
 	return "en"
 }
 
+// docPageRead is replaced by tests: it runs between the page's read of the log and the rest of its reads.
+var docPageRead = func() {}
+
 func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 	st, key, ok := a.uiDocStore(w, r)
 	if !ok {
@@ -137,6 +140,8 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 
 	name := r.PathValue("name")
 
+	// One read of the log: the revision shown, the one it is compared with and the switcher all come from it, so a
+	// revision saved or a read mark recorded while the page is made leaves the page as of that read.
 	log, err := st.Log(name)
 	if err != nil {
 		docError(w, err)
@@ -144,7 +149,9 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cur, err := st.Get(name, r.URL.Query().Get("rev"))
+	docPageRead()
+
+	cur, err := doc.Find(log, name, r.URL.Query().Get("rev"))
 	if err != nil {
 		docError(w, err)
 
@@ -155,15 +162,7 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 
 	// The marks are what changed since the revision the owner read last (or the one ?since names); a revision he
 	// has read shows none.
-	var since *doc.Revision
-
-	if s := r.URL.Query().Get("since"); s != "" {
-		if got, err := st.Get(name, s); err == nil && got.N < cur.N {
-			since = &got
-		}
-	} else if seen.N > 0 && seen.N < cur.N {
-		since = &log[seen.N-1]
-	}
+	since := doc.Since(log, cur, r.URL.Query().Get("since"), seen)
 
 	base := "/doc/" + url.PathEscape(key) + "/" + url.PathEscape(name)
 	meta, md := doc.Split(cur.Body)
@@ -189,7 +188,7 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if since != nil {
-		nav.Since, nav.Changed, nav.Removed = since.N, page.Changed, page.Removed
+		nav.Since, nav.Changed, nav.Removed, nav.Approx = since.N, page.Changed, page.Removed, page.Approx
 		// The bar is drawn after the page, when the count of changed blocks is known.
 		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL,
 			Nav: doc.NavHTML(nav)})

@@ -2386,13 +2386,15 @@ revision). Over the page a bar names every revision, the new ones marked, and li
 document, revision, date, theme, styles), so it is printed once and two documents with one text never share it; a
 print goes to a file of its own and takes that name only as a whole PDF, a second request waits for it, and a failed
 print leaves nothing, so the next request prints again. The blocks new or changed since the revision the owner read
-last are marked on the left, compared by the HTML they render to (a callout's title, a link's address, a table's
-cells and a code block's spaces and line ends count; elsewhere a run of spaces is one, as a browser shows it), and
-the header from the front matter is one more block. The text a changed block or header had and the blocks or header
-removed are folded in where they stood (`earlier text` / `removed`), and the bar counts both. The ends both
-revisions share are matched first and the rest exactly while it fits a fixed budget, else in order, so a document of
-thousands of blocks costs memory in proportion to its size. Opening the latest marks it read (under a
-lock, so an older revision opened at the same moment never moves the mark back) and the marks are gone.
+last are marked on the left, compared by the HTML they render to, byte for byte (a callout's title, a link's address
+and title, a table's cells and every space the HTML keeps count, a Unicode space too; a change of the source that
+renders the same is none), and the header from the front matter is one more block. The text a changed block or
+header had and the blocks or header removed are folded in where they stood (`earlier text` / `removed`), and the bar
+counts both. The ends both revisions share are matched first and the rest exactly while it fits a fixed budget, else
+in order, so a document of thousands of blocks costs memory in proportion to its size; then the bar says `compared
+roughly`, as the marks may be more than what changed. A page is made from one read of the revisions: one saved or
+opened while it is made leaves it as of that read. Opening the latest marks it read (under a lock, so an older
+revision opened at the same moment never moves the mark back) and the marks are gone.
 The crew is `default` for `~/.zmina/crew.yaml`, else its directory's name. The pages are behind the cockpit's
 sign-in, carry no script and load nothing from elsewhere.
 

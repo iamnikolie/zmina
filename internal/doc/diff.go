@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"regexp"
-	"strings"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -19,6 +17,8 @@ type changes struct {
 	changed, removed int
 	// header: the title, kicker, subtitle or meta line of the front matter changed and the page has a header to mark.
 	header bool
+	// approx: the blocks were too many to match exactly, and the marks may be more than what changed.
+	approx bool
 	// headGone is the old header when it changed or went, shown under the page's header (or in its place).
 	headGone gone
 	// gone are the blocks of the old revision no longer there, as HTML, by the new block they stood before (nil: at
@@ -33,28 +33,29 @@ type gone struct {
 	replaced bool
 }
 
-// compare lines the top-level blocks of the old revision up with the new one's by what they render to (so a title a
-// callout makes, a table's cells, a block's numbers or a code block's indentation count, not only the source's
-// words), marks a new block that matches none as changed, and keeps the old blocks that match none to show where
+// compare lines the top-level blocks of the old revision up with the new one's by the HTML they render to, byte for
+// byte (so a title a callout makes, a table's cells, an attribute, a block's numbers and any space the page keeps
+// count, not only the source's words; a change of the source that renders the same is none), marks a new block that matches none as changed, and keeps the old blocks that match none to show where
 // they were. The header the front matter makes is one more block, ahead of the rest.
 func compare(m goldmark.Markdown, oldBody string, meta Meta, root ast.Node, src []byte) (changes, error) {
 	oldMeta, oldMD := Split(oldBody)
 	oldSrc := []byte(oldMD)
 	oldRoot := m.Parser().Parse(text.NewReader(oldSrc))
 
-	olds, oldKeys, oldHTML, err := renderBlocks(m, oldRoot, oldSrc)
+	olds, oldHTML, err := renderBlocks(m, oldRoot, oldSrc)
 	if err != nil {
 		return changes{}, err
 	}
 
-	news, newKeys, _, err := renderBlocks(m, root, src)
+	news, newHTML, err := renderBlocks(m, root, src)
 	if err != nil {
 		return changes{}, err
 	}
 
-	c := changes{gone: map[ast.Node]gone{}}
+	keep, exact := common(oldHTML, newHTML)
+	c := changes{gone: map[ast.Node]gone{}, approx: !exact}
 
-	if was, is := headerHTML(oldMeta, ""), headerHTML(meta, ""); compareKey(was) != compareKey(is) {
+	if was, is := headerHTML(oldMeta, ""), headerHTML(meta, ""); was != is {
 		switch {
 		case is == "":
 			c.headGone = gone{blocks: []string{was}}
@@ -68,8 +69,6 @@ func compare(m goldmark.Markdown, oldBody string, meta Meta, root ast.Node, src 
 			c.changed++
 		}
 	}
-
-	keep := common(oldKeys, newKeys)
 
 	i, j := 0, 0
 	for _, k := range append(keep, [2]int{len(olds), len(news)}) {
@@ -96,31 +95,9 @@ func compare(m goldmark.Markdown, oldBody string, meta Meta, root ast.Node, src 
 	return c, nil
 }
 
-// preRe is a preformatted element of rendered HTML: a code block, whose spaces and line ends are what it says.
-var preRe = regexp.MustCompile(`(?s)<pre[\s>].*?</pre>`)
-
-// compareKey is what two rendered blocks are compared by: the HTML exactly, except a run of whitespace outside <pre>,
-// which a browser shows as one space, is one space.
-func compareKey(h string) string {
-	var b strings.Builder
-
-	last := 0
-	for _, loc := range preRe.FindAllStringIndex(h, -1) {
-		b.WriteString(strings.Join(strings.Fields(h[last:loc[0]]), " "))
-		b.WriteString("\x00")
-		b.WriteString(h[loc[0]:loc[1]])
-		b.WriteString("\x00")
-
-		last = loc[1]
-	}
-
-	b.WriteString(strings.Join(strings.Fields(h[last:]), " "))
-
-	return b.String()
-}
-
-// renderBlocks is each top-level block that says something, its compareKey and its HTML as is; the comment lines that break or turn pages are layout, not text, and are left out.
-func renderBlocks(m goldmark.Markdown, root ast.Node, src []byte) (nodes []ast.Node, keys, out []string, err error) {
+// renderBlocks is each top-level block that says something and its HTML; the comment lines that break or turn pages
+// are layout, not text, and are left out.
+func renderBlocks(m goldmark.Markdown, root ast.Node, src []byte) (nodes []ast.Node, out []string, err error) {
 	// One buffered writer for every block: the renderer wraps a writer that is not one in a new 4 KiB buffer.
 	var b bytes.Buffer
 
@@ -134,19 +111,18 @@ func renderBlocks(m goldmark.Markdown, root ast.Node, src []byte) (nodes []ast.N
 		b.Reset()
 
 		if err := m.Renderer().Render(bw, src, n); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 
 		if err := bw.Flush(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 
 		nodes = append(nodes, n)
-		keys = append(keys, compareKey(b.String()))
 		out = append(out, b.String())
 	}
 
-	return nodes, keys, out, nil
+	return nodes, out, nil
 }
 
 // lcsCells is how many cells the exact match may fill (4 MiB of int32) for the blocks between the ends both
@@ -156,9 +132,8 @@ const lcsCells = 1 << 20
 // common is a longest common subsequence of a and b, as pairs of indexes in order. The blocks both start and end with
 // are matched first; what is left between is matched exactly when it fits lcsCells, else greedily (each block of b
 // takes the next equal block of a), so a document of thousands of blocks costs memory in proportion to its size.
-func common(a, b []string) [][2]int {
-	var out [][2]int
-
+// exact is false when the greedy match was taken: it may mark more than changed.
+func common(a, b []string) (out [][2]int, exact bool) {
 	pre := 0
 	for pre < len(a) && pre < len(b) && a[pre] == b[pre] {
 		out = append(out, [2]int{pre, pre})
@@ -173,7 +148,7 @@ func common(a, b []string) [][2]int {
 	midA, midB := a[pre:len(a)-suf], b[pre:len(b)-suf]
 
 	var mid [][2]int
-	if len(midA)*len(midB) <= lcsCells {
+	if exact = len(midA)*len(midB) <= lcsCells; exact {
 		mid = lcs(midA, midB)
 	} else {
 		mid = greedy(midA, midB)
@@ -187,7 +162,7 @@ func common(a, b []string) [][2]int {
 		out = append(out, [2]int{len(a) - k, len(b) - k})
 	}
 
-	return out
+	return out, exact
 }
 
 // lcs is the exact longest common subsequence, in a table of (len(a)+1)×(len(b)+1) cells.

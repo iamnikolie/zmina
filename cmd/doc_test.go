@@ -188,6 +188,35 @@ func TestCockpitShowsADocumentAndMarksWhatChanged(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 }
 
+// A revision saved and opened (in another tab) between the page's read of the log and its read of the mark: the page
+// is the one of its read of the log, unmarked, and loads.
+func TestCockpitPageOfALogReadBeforeASaveAndItsMark(t *testing.T) {
+	srv, _, st := docCockpit(t)
+
+	_, _, err := st.Save("plan", "# Plan\n\none\n", doc.SaveOpts{By: "dev", At: docT0})
+	require.NoError(t, err)
+
+	docPageRead = func() {
+		docPageRead = func() {}
+
+		r2, _, err := st.Save("plan", "# Plan\n\ntwo\n", doc.SaveOpts{Base: "1", By: "dev", At: docT0})
+		require.NoError(t, err)
+		require.NoError(t, st.MarkSeen(r2, docT0))
+	}
+
+	t.Cleanup(func() { docPageRead = func() {} })
+
+	code, page, _ := get(t, srv.URL+"/doc/crew/plan")
+	require.Equal(t, http.StatusOK, code)
+	assert.Contains(t, page, "<p>one</p>")
+	assert.NotContains(t, page, `class="chg"`)
+
+	code, page, _ = get(t, srv.URL+"/doc/crew/plan")
+	require.Equal(t, http.StatusOK, code)
+	assert.Contains(t, page, "<p>two</p>")
+	assert.NotContains(t, page, `class="chg"`, "revision 2 is read")
+}
+
 func TestCockpitPrintsARevisionOnce(t *testing.T) {
 	srv, _, st := docCockpit(t)
 	t.Setenv("TMPDIR", t.TempDir())

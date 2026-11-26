@@ -20,8 +20,10 @@ type Nav struct {
 	// Changed and Removed are the page's counts (Rendered.Changed, Rendered.Removed).
 	Changed int
 	Removed int
-	RevURL  func(n int) string
-	PDFURL  string
+	// Approx is Rendered.Approx: the counts are of a rough match.
+	Approx bool
+	RevURL func(n int) string
+	PDFURL string
 }
 
 // NavHTML is the bar, as trusted HTML for Page.Nav.
@@ -93,6 +95,10 @@ func NavHTML(n Nav) string {
 
 		fmt.Fprintf(&b, `<span class="note chg-n">%s %d: %d %s%s</span>`, word(lang, "changed"), n.Since, n.Changed,
 			word(lang, "blocks"), removed)
+
+		if n.Approx {
+			fmt.Fprintf(&b, `<span class="note chg-n">%s</span>`, word(lang, "approx"))
+		}
 	}
 
 	b.WriteString("</div></nav>\n")

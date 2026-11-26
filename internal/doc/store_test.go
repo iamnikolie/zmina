@@ -130,6 +130,43 @@ func TestTwoSavesFromOneBaseOneWins(t *testing.T) {
 	assert.Len(t, log, 2)
 }
 
+// What a page compares with comes from the one read of the log it shows: a mark recorded after that read, or one of
+// another history, is no revision of it.
+func TestSinceIsOfTheSameLog(t *testing.T) {
+	st := Store{Dir: t.TempDir()}
+
+	r1, _, _ := st.Save("d", "one\n", SaveOpts{At: t0})
+	r2, _, _ := st.Save("d", "two\n", SaveOpts{Base: "1", At: t0})
+
+	log, err := st.Log("d")
+	require.NoError(t, err)
+
+	cur, err := Find(log, "d", "")
+	require.NoError(t, err)
+	assert.Equal(t, r2, cur)
+
+	assert.Nil(t, Since(log, cur, "", Seen{}), "never read")
+	assert.Equal(t, &r1, Since(log, cur, "", Seen{N: 1, Rev: r1.Rev}))
+	assert.Nil(t, Since(log, cur, "", Seen{N: 2, Rev: r2.Rev}), "read: no marks")
+	assert.Nil(t, Since(log, cur, "", Seen{N: 1, Rev: "0000"}), "a mark of another history")
+	assert.Equal(t, &r1, Since(log, cur, "1", Seen{N: 2, Rev: r2.Rev}), "?since names one")
+	assert.Nil(t, Since(log, cur, "9", Seen{}), "?since names none")
+
+	r3, _, _ := st.Save("d", "three\n", SaveOpts{Base: "2", At: t0})
+	require.NoError(t, st.MarkSeen(r3, t0))
+
+	seen, err := st.Seen("d")
+	require.NoError(t, err)
+
+	old, err := Find(log, "d", "1")
+	require.NoError(t, err)
+	assert.Nil(t, Since(log, old, "", seen), "a mark recorded after the log was read")
+	assert.Nil(t, Since(log, cur, "", seen))
+
+	_, err = Find(nil, "d", "")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestSeenOnlyMovesForward(t *testing.T) {
 	st := Store{Dir: t.TempDir()}
 

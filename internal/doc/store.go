@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -297,6 +298,15 @@ func (s Store) Get(slug, ref string) (Revision, error) {
 		return Revision{}, err
 	}
 
+	return Find(log, slug, ref)
+}
+
+// Find is Get within one read of the log, so that what a caller takes from it agrees with itself.
+func Find(log []Revision, slug, ref string) (Revision, error) {
+	if len(log) == 0 {
+		return Revision{}, fmt.Errorf("no document %s: %w", slug, os.ErrNotExist)
+	}
+
 	if strings.TrimSpace(ref) == "" {
 		return log[len(log)-1], nil
 	}
@@ -317,6 +327,36 @@ func (s Store) Get(slug, ref string) (Revision, error) {
 	default:
 		return Revision{}, fmt.Errorf("%s: %s starts more than one revision; give more of it", slug, ref)
 	}
+}
+
+// Since is the revision a page of cur marks what changed against, taken from the same read of the log as cur: the
+// one ref names when given, else the one the owner read last (seen, the same number and hash). Nil when there is
+// none older than cur, or when seen names no revision of log: a mark recorded after log was read (a revision saved
+// and opened since) or one of another history.
+func Since(log []Revision, cur Revision, ref string, seen Seen) *Revision {
+	var r Revision
+
+	if ref != "" {
+		got, err := Find(log, cur.Doc, ref)
+		if err != nil {
+			return nil
+		}
+
+		r = got
+	} else {
+		i := slices.IndexFunc(log, func(r Revision) bool { return r.N == seen.N && r.Rev == seen.Rev })
+		if i < 0 {
+			return nil
+		}
+
+		r = log[i]
+	}
+
+	if r.N >= cur.N {
+		return nil
+	}
+
+	return &r
 }
 
 // Docs is the latest revision of every document, the most recently changed first.

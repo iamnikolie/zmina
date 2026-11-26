@@ -90,16 +90,19 @@ func TestHTMLLeavesOutRawHTMLAndDangerousLinks(t *testing.T) {
 
 func TestHTMLMarksWhatChangedOnAScreen(t *testing.T) {
 	old := Revision{N: 1, Body: "# Plan\n\nkept paragraph\n\nold paragraph\n\n- a\n- b\n"}
-	cur := Revision{N: 2, Doc: "plan", Body: "# Plan\n\nkept   paragraph\n\nnew paragraph\n\n- a\n- b\n- c\n"}
+	cur := Revision{N: 2, Doc: "plan", Body: "# Plan\n\nkept paragraph  \n\nnew paragraph\n\n- a\n- b\n- c\n"}
 
 	r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old, FontURL: "/f/", Nav: "<nav>bar</nav>"})
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, r.Changed, "the new paragraph and the longer list; folded spaces are no change")
+	assert.Equal(t, 2, r.Changed, "the new paragraph and the longer list; spaces the HTML drops are no change")
 	assert.Contains(t, r.HTML, `<p class="chg">new paragraph</p>`)
-	assert.Contains(t, r.HTML, "<p>kept   paragraph</p>")
+	assert.Contains(t, r.HTML, "<p>kept paragraph</p>")
 	assert.Contains(t, r.HTML, `<ul class="chg">`)
 	assert.Contains(t, r.HTML, "<nav>bar</nav>")
+	assert.False(t, r.Approx)
+	assert.NotContains(t, NavHTML(Nav{Since: 1, Changed: 2, Current: cur}), "compared roughly")
+	assert.Contains(t, NavHTML(Nav{Since: 1, Changed: 2, Current: cur, Approx: true}), "compared roughly")
 	assert.Contains(t, r.HTML, "url(/f/Inter-normal-latin.woff2)")
 
 	printed, err := HTML(cur.Body, Page{Mode: Print, Rev: &cur, Since: &old})
@@ -259,27 +262,27 @@ func TestHTMLShowsABlockGoneWhereItWas(t *testing.T) {
 	assert.NotContains(t, printed.HTML, "Only after approval.", "a PDF is the revision as it is")
 }
 
-// Spaces in a code block are what it says: an indentation, a line end or the spaces in a string count. Elsewhere a
-// run of spaces is shown as one and is no change.
-func TestHTMLCodeWhitespaceIsAChange(t *testing.T) {
+// Blocks are compared by the HTML they render to, byte for byte: spaces in a code block (an indentation, a line end,
+// the spaces in a string), in inline code, in text, a Unicode space, a table cell, a header field and an attribute
+// all count. A change of the source that renders the same HTML is none.
+func TestHTMLWhitespaceIsAChange(t *testing.T) {
 	for _, tc := range []struct{ name, old, new string }{
 		{"indentation", "```python\nif approved:\n    audit()\n    pay()\n```\n",
 			"```python\nif approved:\n    audit()\npay()\n```\n"},
 		{"line end", "```\naudit(); pay()\n```\n", "```\naudit();\npay()\n```\n"},
 		{"string", "```go\nsep := \"a  b\"\n```\n", "```go\nsep := \"a b\"\n```\n"},
 		{"inline code", "Run `a  b` now\n", "Run `a b` now\n"},
+		{"two spaces", "Pay  now\n", "Pay now\n"},
+		{"em spaces", "Pay\u2003\u2003now\n", "Pay now\n"},
+		{"no-break spaces", "10\u00a0\u00a0000\n", "10\u00a0000\n"},
+		{"table cell", "| a | b |\n|---|---|\n| 1\u00a0\u00a0 | 2 |\n", "| a | b |\n|---|---|\n| 1\u00a0 | 2 |\n"},
+		{"link title", "[x](https://acme.test \"a  b\")\n", "[x](https://acme.test \"a b\")\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			old, cur := Revision{N: 1, Body: tc.old}, Revision{N: 2, Body: tc.new}
 
 			r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &old})
 			require.NoError(t, err)
-
-			if tc.name == "inline code" {
-				assert.Zero(t, r.Changed, "inline code wraps like text: two spaces show as one")
-
-				return
-			}
 
 			assert.Equal(t, 1, r.Changed)
 			assert.Contains(t, r.HTML, "<summary>earlier text: 1 blocks</summary>")
@@ -319,6 +322,16 @@ func TestHTMLKeepsTheHeaderItWas(t *testing.T) {
 		assert.Less(t, strings.Index(r.HTML, "Only after approval"), strings.Index(r.HTML, "<p>Same body</p>"))
 	})
 
+	t.Run("title spaces", func(t *testing.T) {
+		was := Revision{N: 1, Body: "---\ntitle: Plan\u2003\u2003A\n---\nSame body\n"}
+		cur := Revision{N: 2, Body: "---\ntitle: Plan A\n---\nSame body\n"}
+
+		r, err := HTML(cur.Body, Page{Mode: Screen, Rev: &cur, Since: &was})
+		require.NoError(t, err)
+		assert.Equal(t, 1, r.Changed, "two em spaces became one space")
+		assert.Contains(t, r.HTML, `<header class="dochead chg">`)
+	})
+
 	t.Run("header new", func(t *testing.T) {
 		was, cur := Revision{N: 1, Body: "Same body\n"}, Revision{N: 2, Body: old.Body}
 
@@ -355,6 +368,7 @@ func TestHTMLMarksThousandsOfBlocks(t *testing.T) {
 			assert.Equal(t, tc.changed, r.Changed)
 			assert.Equal(t, tc.removed, r.Removed)
 			assert.NotContains(t, r.HTML, `<p class="chg">kept</p>`, "the block both keep is matched, not marked")
+			assert.Equal(t, tc.name != "one appended", r.Approx, "too many blocks between the shared ends: a rough match")
 		})
 	}
 }
@@ -376,10 +390,11 @@ func TestCommonMemoryIsBounded(t *testing.T) {
 
 		runtime.ReadMemStats(&before)
 
-		got := common(a, b)
+		got, exact := common(a, b)
 
 		runtime.ReadMemStats(&after)
 		assert.Equal(t, [][2]int{{n / 2, n / 2}}, got)
+		assert.Equal(t, n*n <= lcsCells, exact, "%d blocks: a greedy match says it is one", n)
 		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), "%d blocks", n)
 	}
 }
@@ -387,7 +402,10 @@ func TestCommonMemoryIsBounded(t *testing.T) {
 func TestCommonIsALongestCommonSubsequence(t *testing.T) {
 	a := strings.Fields("a b c d e f")
 	b := strings.Fields("a x c d y f")
-	assert.Equal(t, [][2]int{{0, 0}, {2, 2}, {3, 3}, {5, 5}}, common(a, b))
+	got, exact := common(a, b)
+	assert.Equal(t, [][2]int{{0, 0}, {2, 2}, {3, 3}, {5, 5}}, got)
+	assert.True(t, exact)
 	assert.Equal(t, [][2]int{{1, 0}, {2, 1}}, greedy(strings.Fields("q c d"), strings.Fields("c d z")))
-	assert.Empty(t, common(nil, b))
+	got, _ = common(nil, b)
+	assert.Empty(t, got)
 }
