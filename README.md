@@ -118,7 +118,7 @@ one piece of work and `--explain` says why.
 | Linux | systemd user session (`loginctl enable-linger` to keep roles after logout) |
 | tmux | 3.2 or newer |
 | Claude Code | the `claude` CLI, logged in |
-| Go | 1.24 or newer, to build |
+| Go | 1.27 or newer, to build |
 
 The `gitlab-mr` watch reads GitLab through [`gl`](https://github.com/iamnikolie/gitlab-cli) (a
 profile per GitLab host); the other features need nothing beyond tmux and Claude Code.
