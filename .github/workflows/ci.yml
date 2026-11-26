@@ -32,7 +32,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.1
+          version: v2.15.0
 
       # The always-on rules (addresses outside loopback and documentation ranges, home paths other than the
       # neutral ones) over what this run brings: the pull request, the push, or since the previous tag.

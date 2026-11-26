@@ -42,7 +42,8 @@ func TestUIOnLoopbackWithNoTokenStillNeedsOne(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-done:
+		case err := <-done:
+			_ = err // stopped by the cancel: only that it stops counts
 		case <-time.After(5 * time.Second):
 			t.Error("zmina ui did not stop")
 		}
