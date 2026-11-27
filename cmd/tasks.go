@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -19,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -197,9 +199,32 @@ func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Ta
 	t, err := a.ledger(s).New(n)
 	if t.ID != "" {
 		pick.log(s, t)
+		a.tellFull(s, pick, t)
 	}
 
 	return t, pane, err
+}
+
+// tellFull tells the dispatcher that a task for a role with instances: queues at its least loaded instance because every
+// one of them is busy; the dispatcher that made the task reads it in the command's answer.
+func (a *app) tellFull(s *shift.Shift, pick rolePick, t task.Task) {
+	if !pick.full || s.By == s.Crew.Dispatcher {
+		return
+	}
+
+	text := fmt.Sprintf("%s queues at %s: every instance of %s is busy (instances: %s)", t.ID, t.Role, route.Base(t.Role), instancesOf(s, t.Role))
+	if _, err := s.Note("zmina", text, false); err != nil {
+		fmt.Fprintln(a.err, "zmina: warning:", err)
+	}
+}
+
+// instancesOf is the instances: key of a seat's role, as a word.
+func instancesOf(s *shift.Shift, name string) string {
+	if r, err := s.Role(name); err == nil {
+		return strconv.Itoa(r.Instances)
+	}
+
+	return "?"
 }
 
 // startsSeats reports whether whoever runs this command may have a seat started by what it gives it: the owner's hand, the cockpit
@@ -1005,6 +1030,15 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			}
 		}
 
+		// A closed task reopened for an instance of a role with instances: that is busy with another task goes to a free one.
+		var full bool
+
+		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.role == "" && !held.State.Active() {
+			if role, f := a.reopenSeat(s, held); role != held.Role {
+				o.role, full = role, f
+			}
+		}
+
 		change := a.changeOf(s, st, o)
 		change.Checked = checked
 
@@ -1038,6 +1072,8 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		if err != nil {
 			return err
 		}
+
+		a.tellFull(s, rolePick{full: full}, t)
 
 		// A task given to a seat that is down starts it when the crew file says reconcile: assign (a task waiting on the owner is
 		// not started: it waits); the hand-out is the start's. Otherwise the packet is queued, as always, and waits for the seat.

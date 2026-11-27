@@ -110,6 +110,8 @@ type engine struct {
 	table Table
 	in    Input
 	env   Env
+	// full is set by instance when every instance of the role is busy.
+	full bool
 }
 
 // Decide answers: the first rule of the table that matches and yields a seat wins, and the busy policy is applied to
@@ -144,6 +146,7 @@ func Decide(t Table, in Input, env Env) Decision {
 		to, act, why, alts := e.settle(o)
 
 		d.To, d.Action, d.Rule, d.Name, d.Why = to, act, r.Kind.Number(), r.Kind.Label(), why
+		d.Full = e.full
 		d.AwaySeat = o.awaySeat
 		d.Alternatives = append(d.Alternatives, alts...)
 		d.Trace = append(d.Trace, Step{Rule: d.Rule, Name: d.Name, Matched: true, Why: to + " (" + why + ")"})
@@ -191,6 +194,14 @@ func (e *engine) settle(o outcome) (to string, act Action, why string, alts []Al
 	}
 
 	s := *o.seat
+
+	// A role with instances: any free instance takes the work, whichever of them the rule named; a fresh copy for a
+	// continuation is one of them too.
+	if s.Instances > 0 && s.Base() != e.env.Dispatcher {
+		to, act, why := e.instance(s, o.why)
+
+		return to, act, why, alts
+	}
 
 	if o.fresh > 0 {
 		return fmt.Sprintf("%s#%d", s.Base(), o.fresh), ActionCopy, o.why, alts
@@ -284,6 +295,74 @@ func (e *engine) freeCopy(base string) int {
 	}
 
 	return 0
+}
+
+// Instance is the instance of a role with instances: that takes work given to the role by name (zmina task new <role>), with
+// the action and why: as when a rule of the routes picks it. full says every instance is busy.
+func Instance(name string, env Env) (to string, act Action, why string, full bool) {
+	e := &engine{env: env}
+
+	s, ok := env.seat(name)
+	if !ok {
+		return name, ActionTask, name + " is not a seat of this crew", false
+	}
+
+	to, act, why = e.instance(s, "")
+
+	return to, act, why, e.full
+}
+
+// instance picks the instance of s's role that takes the work: an idle one that holds no task, else one that is down (the
+// role itself, or a copy whose state is still kept), else a new copy up to the role's instances:, else, all of them busy,
+// the least loaded (fewest tasks, then the lowest number), where the work queues (e.full). An instance that cannot take work
+// (asleep, broken) or goes down after its task (Done) is never picked, and its number is not given to a new one.
+func (e *engine) instance(s Seat, why string) (string, Action, string) {
+	base := s.Base()
+	group := e.group(base)
+
+	for _, want := range []State{StateIdle, StateDown} {
+		for _, c := range group {
+			if c.State == want && c.Away == "" {
+				return c.Name, taskFor(c.State), join(why, c.Name+" is "+string(c.State)+": a free instance of "+base)
+			}
+		}
+	}
+
+	taken := map[int]bool{}
+	for _, c := range group {
+		taken[copyNumber(c.Name)] = true
+	}
+
+	// The role itself is instance 1; its copies #2 … are the others.
+	for n := 2; n <= s.Instances && n <= e.env.MaxCopy; n++ {
+		if !taken[n] {
+			name := fmt.Sprintf("%s#%d", base, n)
+
+			return name, ActionCopy, join(why, fmt.Sprintf("no instance of %s is free: a new one, %s (%d of %d)", base, name, n, s.Instances))
+		}
+	}
+
+	var least *Seat
+
+	for i := range group {
+		c := &group[i]
+		if c.State != StateBusy || c.Away != "" || c.Done != "" {
+			continue
+		}
+
+		if least == nil || len(c.Tasks) < len(least.Tasks) {
+			least = c
+		}
+	}
+
+	if least == nil {
+		return s.Name, ActionTask, join(why, "no instance of "+base+" can take work: it queues at "+s.Name)
+	}
+
+	e.full = true
+
+	return least.Name, ActionTask, join(why, fmt.Sprintf("all %d instances of %s are taken: it queues at the least loaded, %s (%s)",
+		s.Instances, base, least.Name, least.why()))
 }
 
 // freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor barred from the review the

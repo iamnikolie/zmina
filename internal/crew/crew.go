@@ -133,6 +133,11 @@ type Role struct {
 	// Place is the node that runs the role when the crew file declares nodes: (default: home). The other nodes keep
 	// the role in the file and never start it.
 	Place string `yaml:"place"`
+	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
+	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
+	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
+	// ordinary role.
+	Instances int `yaml:"instances"`
 
 	schedule    *cron.Schedule
 	expiresAt   time.Time
@@ -234,6 +239,23 @@ func (r *Role) ExpiresAt() time.Time { return r.expiresAt }
 
 // MaxInstance is the highest copy number of one role (dev#2 ... dev#9).
 const MaxInstance = 9
+
+// checkInstances checks a role's instances: 1 to MaxInstance, never the dispatcher's, never with keep: always (an instance
+// goes down after its task).
+func (c *Crew) checkInstances(name string, r *Role) error {
+	switch {
+	case r.Instances == 0:
+		return nil
+	case r.Instances < 0 || r.Instances > MaxInstance:
+		return fmt.Errorf("role %s: instances is 1 to %d (the role and its copies #2 … #%d), not %d", name, MaxInstance, MaxInstance, r.Instances)
+	case name == c.Dispatcher:
+		return fmt.Errorf("role %s: the dispatcher has no instances", name)
+	case r.Keep == KeepAlways:
+		return fmt.Errorf("role %s: instances goes with keep: manual: an instance goes down after its task", name)
+	}
+
+	return nil
+}
 
 // Instance is copy n of the role: dev#2 under the session zm-dev-2, same dir, boot, model and args, never kept up,
 // never scheduled, never resumed on its own.
@@ -1113,6 +1135,10 @@ func (c *Crew) check() error {
 
 		if a := r.ContextAction; a != "" && a != ContextCompact && a != ContextClear {
 			return fmt.Errorf("role %s: context_action is %s or %s, not %q", name, ContextCompact, ContextClear, a)
+		}
+
+		if err := c.checkInstances(name, r); err != nil {
+			return err
 		}
 	}
 

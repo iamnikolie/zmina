@@ -143,6 +143,7 @@ roles:
     release_idle_minutes: 120            # its own (minutes; off: never released)
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
+    instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     place: beta                          # with nodes:, the node that runs it (default home); every other node keeps it in the file and never starts it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
@@ -1760,7 +1761,7 @@ which edit files in a repository checkout.
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev`. If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
+| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev` (a role with `instances:`: a free instance of it takes the task, `T-14 · dev#2 (no instance of dev is free: a new one, dev#2 (2 of 6))`; Routes, Instances). If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
@@ -2788,7 +2789,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
@@ -3125,6 +3126,27 @@ a copy of its role that is idle, else to a new copy (`dev#2`, the lowest free nu
 a free seat of the same plan from the first `pool:` (idle, then down). `busy: pool` makes no copies: the pool only.
 With none of those the seat keeps it and the task queues behind its work, said so. A copy is advice: starting one
 stays the owner's call, as in For the dispatcher.
+
+**Instances.** A role with `instances: N` (1 to 9, counting the role itself; `keep: manual`; never the dispatcher) is a
+set of instances, `dev` and `dev#2` … `dev#N`, one task each, each started fresh. Its name is any of them: a rule that picks it
+(a `pool: {seats: [dev]}` is the usual one for code work), a continuation of a task one of them did, and `zmina task new dev …`
+by hand all take an instance that is free, by the same pick: idle and holding nothing, else down (`dev is down: a free
+instance of dev`), else a new copy, the lowest free number up to N (`no instance of dev is free: a new one, dev#3 (3 of 6)`,
+action `copy`), else, all N taken, the least loaded one (fewest tasks, then the lowest number: `all 6 instances of dev are
+taken: it queues at the least loaded, dev#2 (busy on T-4)`), where the task queues, and the dispatcher gets one line (`T-9
+queues at dev#2: every instance of dev is busy (instances: 6)`; not when the dispatcher made it). The busy policy and
+`fresh_over` do not apply to it. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is
+going down, is refused (`name dev, and a free instance takes it`): a second task would land in a conversation that is not
+fresh. An instance that closed its task (done, dropped, parked) and holds none goes down at the next beat that finds it at
+its empty input line, nothing queued for it and no terminal attached: no `release_idle_minutes` wait, no `restart_done`
+(`dev#2: down after T-7: its next task goes to a fresh instance`, event `instance-down`); the down is zmina's own, not held.
+Until then it is busy for the routes (`done with T-7: goes down for a fresh instance`) and nothing queues at it. An
+instance that holds a task while down (never started on it, or gone) is busy too. A closed task reopened (`zmina task set
+T-n open`, or a reject of its review) for an instance that holds another task by then goes to a free instance, by the same
+pick, with the task's conversation (`up --task` takes it on any instance). With `reconcile: restart` an instance that died
+holding an open task is kept and started again on it, as a role is; it is forgotten once it holds none. Without the key a
+role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a task was added; an older
+zmina warns of the key and runs the role as an ordinary one.
 
 **`route_override`** is `optional` (the default) or `required`: whether a role picked by hand against the routes has to say
 why, with `--because` (below).
@@ -3668,7 +3690,7 @@ newer before it is set: an older one only warns of the unknown key.
   the terminal rule its `held`, and what was told is in `record_notified` (`reconcile-outside/<seat>`, `orphan/<session>`, cleared
   when the session is gone). The beat has a phase of its own, `orphans`, only with `orphans` on.
 - **What stays down.** After `zmina stop` and `zmina start` the seats stay held until `zmina up`. A task of a dead copy (`dev#2`)
-  is not reconciled; the `ended` note lists it. A role that was removed from the crew file and still holds a task is an orphan that
+  is not reconciled; the `ended` note lists it. An instance of a role with `instances:` is (Routes, Instances). A role that was removed from the crew file and still holds a task is an orphan that
   is reported, never taken down.
 - **The review loop** goes by the same reasons when `assign` is on: an author seat the owner put down by hand is not started on a
   reject (the dispatcher gets the usual one note, `dev not started: it was put down by hand`), and a retired crew or a seat past its

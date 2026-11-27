@@ -1,0 +1,128 @@
+package shift
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// instancesCrew is a dispatcher, dev with three instances and ops, an ordinary role.
+const instancesCrew = "namespace: /ns\nclaude: claude\nroles:\n  dispatcher:\n    boot: read d and boot\n  dev:\n    instances: 3\n  ops:\n"
+
+// closeTask closes the task of id as done now.
+func (f fix) closeTask(id string) {
+	for i := range f.tk.list {
+		if f.tk.list[i].ID == id {
+			f.tk.list[i].State, f.tk.list[i].Updated = task.Done, *f.now
+			f.tk.list[i].Closed = &task.Closure{By: f.tk.list[i].Role, At: *f.now, State: task.Done}
+		}
+	}
+}
+
+func TestAnInstanceGoesDownAsSoonAsItClosedItsTask(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	for _, name := range []string{"dev#2", "ops", "dev#3"} {
+		require.NoError(t, f.s.Up(name))
+	}
+
+	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("ops", openTask("T-2", "ops"))
+	*f.now = f.now.Add(5 * time.Minute)
+
+	for _, name := range []string{"dev#2", "ops", "dev#3"} {
+		f.status(name, "idle", *f.now)
+	}
+
+	f.s.Tick()
+	assert.True(t, f.tm.Has("dev#2"), "it holds its task")
+	assert.Empty(t, f.s.Spent())
+
+	f.closeTask("T-1")
+	f.closeTask("T-2")
+	*f.now = f.now.Add(time.Minute)
+	assert.Equal(t, map[string]string{"dev#2": "T-1"}, f.s.Spent(), "a role without the key is never spent")
+
+	did := f.s.Tick()
+	assert.Contains(t, did, "dev#2: down after T-1: its next task goes to a fresh instance (instances: 3)")
+	assert.False(t, f.tm.Has("dev#2"), "no idle wait, no restart_done")
+	assert.Equal(t, []string{"/exit"}, f.tm.typed["dev#2"])
+	assert.Equal(t, []string{"dev#2"}, f.s.Released)
+	assert.False(t, f.s.State.Role("dev#2").Held, "zmina's own down: a task given to it later starts it")
+	assert.True(t, f.ev.has("dev#2", "instance-down"))
+
+	assert.True(t, f.tm.Has("ops"), "a role without the key stays up after its task, as before")
+	assert.True(t, f.tm.Has("dev#3"), "an instance that closed no task stays up")
+
+	require.NoError(t, f.s.FinishDown("dev#2"))
+	assert.NotContains(t, f.s.Names(), "dev#2", "gone once down")
+}
+
+func TestAnInstanceWaitsForItsInputLineBeforeItGoesDown(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+	require.NoError(t, f.s.Up("dev#2"))
+	f.holds("dev#2", openTask("T-1", "dev#2"))
+	*f.now = f.now.Add(5 * time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	f.closeTask("T-1")
+
+	f.tm.drafts["dev#2"] = "one more thing"
+	f.s.Tick()
+	assert.True(t, f.tm.Has("dev#2"), "a draft in its input line")
+
+	delete(f.tm.drafts, "dev#2")
+	f.tm.attached["dev#2"] = true
+	f.s.Tick()
+	assert.True(t, f.tm.Has("dev#2"), "a terminal attached")
+
+	f.tm.attached["dev#2"] = false
+	f.s.Tick()
+	assert.False(t, f.tm.Has("dev#2"))
+}
+
+func TestADeadInstanceHoldingItsTaskIsStartedAgain(t *testing.T) {
+	f := reconciling(t, "reconcile: {restart: true}\n", instancesCrew)
+	require.NoError(t, f.s.Up("dev#2"))
+	require.NoError(t, f.s.Up("ops#2"))
+	f.status("dev#2", "idle", *f.now)
+	f.status("ops#2", "idle", *f.now)
+	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("ops#2", openTask("T-2", "ops#2"))
+
+	f.beat(11 * time.Minute)
+	f.tm.die("dev#2")
+	f.tm.die("ops#2")
+	did := f.beat(time.Minute)
+
+	assert.Contains(t, did, "started dev#2")
+	assert.True(t, f.tm.Has("dev#2"))
+	assert.Contains(t, f.s.State.Notes, "dev#2: started again (holds T-1)")
+	assert.Contains(t, f.s.Names(), "dev#2")
+
+	assert.False(t, f.tm.Has("ops#2"), "a copy of a role without the key is gone once down, as before")
+	assert.NotContains(t, f.s.Names(), "ops#2")
+}
+
+func TestADownInstanceIsKeptOnlyWhileItHoldsATask(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+	require.NoError(t, f.s.Up("dev#2"))
+	f.status("dev#2", "idle", *f.now)
+	f.holds("dev#2", openTask("T-1", "dev#2"))
+
+	f.beat(time.Minute)
+	f.tm.die("dev#2")
+	f.beat(time.Minute)
+	assert.Contains(t, f.s.Names(), "dev#2", "down, holding T-1: kept")
+	assert.False(t, f.tm.Has("dev#2"), "without reconcile: restart nothing starts it")
+
+	f.closeTask("T-1")
+	f.beat(time.Minute)
+	assert.NotContains(t, f.s.Names(), "dev#2", "forgotten once its task is closed")
+}

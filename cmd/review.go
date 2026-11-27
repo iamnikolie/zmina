@@ -529,17 +529,25 @@ func (a *app) reviewRejected(s *shift.Shift, root, rev task.Task, rounds int) ([
 		return nil, err
 	}
 
-	back, err := a.ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: a.reviewFollowUp(s, root, rev, rounds), By: "zmina"})
+	// An instance busy with another task by now hands the reopened one to a free instance of its role.
+	role, full := a.reopenSeat(s, root)
+	if role == root.Role {
+		role = ""
+	}
+
+	back, err := a.ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: a.reviewFollowUp(s, root, rev, rounds), Role: role, By: "zmina"})
 	if err != nil {
 		return nil, err
 	}
+
+	a.tellFull(s, rolePick{full: full}, back)
 
 	// The reject is dealt with: a verdict said again, by the reviewer, is not news.
 	s.MarkNoted(reviewToldKey(rev))
 	s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("reject, round %d: %s", round, closeNote(rev)))
 	s.Log(root.Role, "review-reopened", root.ID, fmt.Sprintf("%s rejected it (round %d of %d)", rev.ID, round, rounds))
 
-	said := fmt.Sprintf("review %s rejected %s: reopened for %s", rev.ID, root.ID, root.Role)
+	said := fmt.Sprintf("review %s rejected %s: reopened for %s", rev.ID, root.ID, back.Role)
 
 	var (
 		notStarted string

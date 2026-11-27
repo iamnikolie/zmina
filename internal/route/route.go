@@ -184,6 +184,12 @@ type Seat struct {
 	// Away is the <node>/<crew> that runs the seat when the crew file places it on another node, empty for a seat run
 	// here. Work for such a seat is told to that crew's dispatcher; the pool never picks it.
 	Away string
+	// Instances is the crew file's instances: of the seat's role (its copies carry it too), 0 for a role without the key. Work
+	// picked for such a seat goes to a free instance of the role (Instance).
+	Instances int
+	// Done is the task an instance of such a role closed and holds no other since: it is busy going down for a fresh one,
+	// and no work is queued at it.
+	Done string
 }
 
 // Base is the role a copy is of: dev for dev#2, the name itself for a role.
@@ -325,6 +331,9 @@ type Decision struct {
 	Stale  bool
 	// Trace is every rule asked, in order, up to the one that answered.
 	Trace []Step
+	// Full says every instance of a role with instances: is busy and the work queues at the least loaded one (To): the caller
+	// tells the dispatcher.
+	Full bool
 }
 
 // LimitsView is the Claude 7-day and the Codex weekly share used, in percent; nil when the reading is unknown or
