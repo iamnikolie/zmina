@@ -182,7 +182,7 @@ func TestLessonsDue(t *testing.T) {
 	assert.False(t, lessonsDue(c, lesson.RunState{}, 3, morning.Add(-time.Hour)), "before its time")
 	assert.False(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-10 * time.Minute)}, 3, morning), "ran today")
 	assert.True(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-24 * time.Hour)}, 3, morning), "ran yesterday")
-	assert.False(t, lessonsDue(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an MR is open")
+	assert.True(t, lessonsDue(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an open MR takes them")
 	assert.False(t, lessonsDue(c, lesson.RunState{Running: morning.Add(-5 * time.Minute)}, 3, morning), "one is going")
 
 	off := &crew.Crew{Lessons: crew.Lessons{}}
@@ -239,13 +239,21 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	t.Cleanup(func() { lessonSeat = was })
 
 	lessonSeat = func(string) lesson.Seat {
-		return func(_ context.Context, _, _, schema string, _ float64) ([]byte, error) {
+		return func(_ context.Context, _, prompt, schema string, _ float64) ([]byte, error) {
 			var structured any = lesson.Plan{Items: []lesson.Item{
 				{ID: "LS-1", Verdict: "every", File: "CLAUDE.md", New: "- Say which file a result is in.", Reason: "all"},
 				{ID: "LS-2", Verdict: "written", Reason: "said in CLAUDE.md"},
 			}}
 			if schema == lesson.CheckSchema {
 				structured = map[string]any{"checks": []lesson.Check{{ID: "LS-1", OK: true, Reason: "fine"}}}
+			}
+
+			// The second run has the third lesson alone.
+			if strings.Contains(prompt, `"LS-3"`) {
+				structured = lesson.Plan{Items: []lesson.Item{{ID: "LS-3", Verdict: "every", File: "CLAUDE.md", New: "- A third.", Reason: "all"}}}
+				if schema == lesson.CheckSchema {
+					structured = map[string]any{"checks": []lesson.Check{{ID: "LS-3", OK: true, Reason: "fine"}}}
+				}
 			}
 
 			raw, _ := json.Marshal(structured)
@@ -269,10 +277,6 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	assert.Contains(t, out, "LS-2   dropped")
 	assert.Contains(t, out, "lessons: 1 waiting · branch lessons/")
 
-	_, _, err = zm(t, file, "lesson", "triage")
-	require.Error(t, err, "one MR at a time: new lessons wait")
-	assert.Contains(t, err.Error(), "new lessons wait")
-
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lessons MR to review")
@@ -283,7 +287,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	a := &app{out: os.Stdout, err: os.Stderr, crew: file}
 
 	// While it is open the todo learns how many lessons wait.
-	a.lessonsBeat(time.Now())
+	a.lessonsFollow(mustCrew(t, file), mustLessonState(t, file), 1, time.Now())
 
 	var st lesson.RunState
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
@@ -295,6 +299,29 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 		return nil
 	}))
+
+	// The next run adds them to the open MR: its branch moves on, its todo says what was added, no second MR or todo.
+	out, _, err = zm(t, file, "lesson", "triage")
+	require.NoError(t, err)
+	assert.Contains(t, out, "LS-3 -> CLAUDE.md")
+	assert.Equal(t, []string{branch}, strings.Fields(gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")))
+	assert.Equal(t, "2", gitOut(t, origin, "rev-list", "--count", "main.."+branch))
+
+	require.NoError(t, a.readState(func(s *shift.Shift) error {
+		st, _ = lesson.LoadState(lessonDir(s.Crew))
+		assert.Equal(t, []string{"LS-1", "LS-3"}, st.Open.Applied)
+		assert.Equal(t, gitOut(t, origin, "rev-parse", branch), st.Open.Tip)
+		ask, err := askStore(s.Crew).Get(st.Open.Todo)
+		require.NoError(t, err)
+		assert.Contains(t, ask.Text, "LS-3 -> CLAUDE.md: A third")
+		assert.NotContains(t, ask.Text, "new lessons wait for this MR.")
+
+		return nil
+	}))
+
+	todo, _, err = zm(t, file, "todo", "ls")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(todo, "Lessons MR to review"))
 
 	// The owner merges it on the forge and the source branch goes.
 	other := filepath.Join(t.TempDir(), "other")
@@ -310,6 +337,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	out, _, err = zm(t, file, "lesson", "ls", "--all")
 	require.NoError(t, err)
 	assert.Contains(t, out, "LS-1   merged")
+	assert.Contains(t, out, "LS-3   merged")
 	assert.NotContains(t, out, "branch lessons/")
 
 	todo, _, err = zm(t, file, "todo", "ls")
@@ -319,7 +347,17 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 	usage, _, err := zm(t, file, "usage", "--since", "24h")
 	require.NoError(t, err)
-	assert.Contains(t, usage, "Lessons triage $0.80")
+	assert.Contains(t, usage, "Lessons triage $1.60")
+}
+
+// mustLessonState is the crew's lessons run state.
+func mustLessonState(t *testing.T, file string) lesson.RunState {
+	t.Helper()
+
+	st, err := lesson.LoadState(lessonDir(mustCrew(t, file)))
+	require.NoError(t, err)
+
+	return st
 }
 
 func gitOut(t *testing.T, dir string, args ...string) string {

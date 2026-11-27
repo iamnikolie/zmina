@@ -472,7 +472,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 			len(res.Applied), len(res.Dropped), len(res.Questions))
 
 		terr = lesson.Push(run.cfg, &res, title, desc)
-		if terr == nil && res.MRURL != "" {
+		if terr == nil && res.MRURL != "" && run.cfg.Onto == nil {
 			res.Draft, res.DraftVia = lesson.ReadDraft(res.MRURL)
 		}
 	}
@@ -505,8 +505,15 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 		return lessonRun{}, quiet(scheduled, "a lessons run is already going since "+st.Running.Local().Format(time.TimeOnly))
 	}
 
+	// The open MR takes the new lessons, unless the owner marked its todo done: then it is closing, and they wait for the next.
+	var onto *lesson.Open
+
 	if st.Open != nil && !dry {
-		return lessonRun{}, quiet(scheduled, "a lessons MR is open ("+or(st.Open.URL, st.Open.Branch)+"): new lessons wait for it")
+		if !openTodo(c, st.Open) {
+			return lessonRun{}, quiet(scheduled, "the lessons MR "+or(st.Open.URL, st.Open.Branch)+" is closing: new lessons wait for the next")
+		}
+
+		onto = st.Open
 	}
 
 	if st.Held != "" && scheduled {
@@ -569,7 +576,7 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 
 	return lessonRun{
 		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Work: filepath.Join(dir, "work"),
-			Deny: deny, Budget: budget, Now: s.Now()},
+			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto},
 		lessons: fresh, model: c.Lessons.RunModel(), budget: budget, dir: dir, crew: c,
 	}, nil
 }
@@ -695,7 +702,30 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 	text := lessonTodoText(res, run, 0)
 
+	folded := res.Pushed && run.cfg.Onto != nil && st.Open != nil && st.Open.Branch == res.Branch
+	if res.Pushed && run.cfg.Onto != nil && !folded {
+		// The MR it was added to was settled meanwhile: the branch is pushed again, and has no MR.
+		res.PushNote = "the MR these were added to was closed meanwhile: open a merge request from the branch by hand"
+		text = lessonTodoText(res, run, 0)
+	}
+
 	switch {
+	case folded:
+		st.Open.IDs = append(st.Open.IDs, ids...)
+		st.Open.Applied = append(st.Open.Applied, applied...)
+		st.Open.Tip, st.Open.Waiting = res.Tip, 0
+
+		if ask, err := askStore(s.Crew).Get(st.Open.Todo); err == nil && ask.Open() {
+			ask.Text = withWaiting(ask.Text, 0) + "\nAdded " + s.Now().In(s.Crew.Location()).Format("Mon 2 Jan") + ":" +
+				lessonLines(res, run)
+			ask.Updated = s.Now()
+
+			if err := askStore(s.Crew).Put(ask); err != nil {
+				problems.add("todo "+ask.ID, err)
+			}
+		}
+
+		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), or(st.Open.URL, st.Open.Branch)))
 	case res.Pushed:
 		// The MR is on the remote: it is recorded as open even when the owner's todo could not be written, or the
 		// next day's run would open another.
@@ -811,6 +841,20 @@ func lessonTodoText(res lesson.Result, run lessonRun, waiting int) string {
 		b.WriteString("The lessons run committed nothing; it has questions for you.")
 	}
 
+	b.WriteString(lessonLines(res, run))
+
+	if waiting > 0 {
+		fmt.Fprintf(&b, "\n%d new lessons wait for this MR.", waiting)
+	}
+
+	return b.String()
+}
+
+// lessonLines is a run's lessons for the owner's todo, a line each: what was committed and to which file, what was
+// dropped and why, the questions.
+func lessonLines(res lesson.Result, run lessonRun) string {
+	var b strings.Builder
+
 	rule := map[string]string{}
 	for _, l := range run.lessons {
 		rule[l.ID] = l.Rule
@@ -826,10 +870,6 @@ func lessonTodoText(res lesson.Result, run lessonRun, waiting int) string {
 
 	for _, q := range res.Questions {
 		b.WriteString("\nQuestion: " + q)
-	}
-
-	if waiting > 0 {
-		fmt.Fprintf(&b, "\n%d new lessons wait for this MR.", waiting)
 	}
 
 	return b.String()
@@ -900,7 +940,11 @@ func (a *app) lessonsBeat(now time.Time) {
 	if st.Open != nil {
 		a.lessonsFollow(c, st, waiting, now)
 
-		return
+		// The day's new lessons go into the open MR rather than wait for it: once the look above left it open and its
+		// todo still waits on the owner (one he marked done is closing).
+		if cur, err := lesson.LoadState(lessonDir(c)); err != nil || cur.Open == nil || !openTodo(c, cur.Open) {
+			return
+		}
 	}
 
 	if due {
@@ -908,10 +952,22 @@ func (a *app) lessonsBeat(now time.Time) {
 	}
 }
 
+// openTodo reports whether the open MR's todo still waits on the owner; an MR whose todo could not be written has none,
+// and waits all the same.
+func openTodo(c *crew.Crew, open *lesson.Open) bool {
+	if open.Todo == "" {
+		return true
+	}
+
+	ask, err := askStore(c).Get(open.Todo)
+
+	return err == nil && ask.Open()
+}
+
 // lessonsDue reports whether the day's run should start: on, past its time today, not run today, lessons waiting,
-// no MR open, no run going.
+// no run going. An MR that is open takes the run's commits (Config.Onto).
 func lessonsDue(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) bool {
-	if !c.Lessons.On || waiting == 0 || st.Open != nil || st.Held != "" {
+	if !c.Lessons.On || waiting == 0 || st.Held != "" {
 		return false
 	}
 

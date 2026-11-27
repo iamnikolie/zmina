@@ -166,6 +166,9 @@ type Config struct {
 	// Budget is what the run may cost in all: the sorting seat gets 60% of it, the checker the rest.
 	Budget float64
 	Now    time.Time
+	// Onto is the lessons MR still open: the run adds its commits to that MR's branch instead of opening another, so new
+	// lessons do not wait for it to close. Nil: a new branch from the target.
+	Onto *Open
 }
 
 // Applied is a lesson committed on the branch.
@@ -177,6 +180,7 @@ type Applied struct {
 type Result struct {
 	Branch    string
 	Base      string // the origin commit the branch was cut from
+	From      string // the commit this run's commits follow: Base, or the open MR's tip it adds to
 	Tip       string // the branch's last commit, when anything was committed
 	Applied   []Applied
 	Dropped   []Item // written, stale, drop
@@ -234,16 +238,31 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 		return res, err
 	}
 
-	res.Base = base
+	res.Base, res.From = base, base
+	newBranch := "-b"
 
-	for n := 2; branchTaken(cfg.Repo, cfg.Remote, res.Branch); n++ {
-		res.Branch = fmt.Sprintf("%s%s-%d", BranchPrefix, cfg.Now.Format("2006-01-02"), n)
+	if cfg.Onto != nil {
+		// Added to the open MR: its branch as the remote has it now (the owner may have pushed to it), its base kept.
+		if _, err := GitContext(ctx, cfg.Repo, "fetch", "-q", cfg.Remote, cfg.Onto.Branch); err != nil {
+			return res, fmt.Errorf("the open lessons MR's branch %s: %w", cfg.Onto.Branch, err)
+		}
+
+		tip, err := GitContext(ctx, cfg.Repo, "rev-parse", cfg.Remote+"/"+cfg.Onto.Branch)
+		if err != nil {
+			return res, err
+		}
+
+		res.Branch, res.Base, res.From, newBranch = cfg.Onto.Branch, cfg.Onto.Base, tip, "-B"
+	} else {
+		for n := 2; branchTaken(cfg.Repo, cfg.Remote, res.Branch); n++ {
+			res.Branch = fmt.Sprintf("%s%s-%d", BranchPrefix, cfg.Now.Format("2006-01-02"), n)
+		}
 	}
 
 	wt := filepath.Join(cfg.Work, strings.ReplaceAll(res.Branch, "/", "-"))
 	_, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt)
 
-	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "-b", res.Branch, wt, base); err != nil {
+	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", newBranch, res.Branch, wt, res.From); err != nil {
 		return res, err
 	}
 
@@ -571,8 +590,9 @@ func commitMessage(l Lesson) string {
 var mrURL = regexp.MustCompile(`https?://\S+/-/merge_requests/\d+`)
 
 // Push pushes the run's branch, and only it, to the remote, asking GitLab (push options) to open a draft merge
-// request into the target branch. It refuses a branch whose commits over <remote>/<branch> are not exactly the run's
-// own: nothing of the local checkout's unpushed work ever goes with it.
+// request into the target branch; a run added to the open MR (Config.Onto) pushes its branch on, and the MR takes the
+// commits. It refuses a branch whose commits over where the run began are not exactly the run's own: nothing of the
+// local checkout's unpushed work ever goes with it.
 func Push(cfg Config, res *Result, title, description string) error {
 	if cfg.Remote == "" {
 		cfg.Remote = "origin"
@@ -582,7 +602,12 @@ func Push(cfg Config, res *Result, title, description string) error {
 		return fmt.Errorf("refusing to push %q: not a lessons branch with commits", res.Branch)
 	}
 
-	commits, err := Git(cfg.Repo, "rev-list", "--reverse", res.Base+".."+res.Branch)
+	from := res.From
+	if from == "" {
+		from = res.Base
+	}
+
+	commits, err := Git(cfg.Repo, "rev-list", "--reverse", from+".."+res.Branch)
 	if err != nil {
 		return err
 	}
@@ -597,6 +622,21 @@ func Push(cfg Config, res *Result, title, description string) error {
 	}
 
 	ref := "refs/heads/" + res.Branch + ":refs/heads/" + res.Branch
+
+	if cfg.Onto != nil {
+		// The MR is there: its branch moves on, and the repository's own pre-push hook runs as for any push.
+		out, err := gitCombined(context.Background(), cfg.Repo, "push", cfg.Remote, ref)
+		if err != nil {
+			res.PushRefused = true
+
+			return fmt.Errorf("push %s: %w: %s", res.Branch, err, lastLine(out))
+		}
+
+		res.Pushed, res.MRURL = true, cfg.Onto.URL
+
+		return nil
+	}
+
 	opts := []string{"merge_request.create", "merge_request.draft", "merge_request.target=" + cfg.Branch,
 		"merge_request.title=" + oneLine(DraftTitle(title)), "merge_request.description=" + oneLine(description),
 		"merge_request.remove_source_branch"}

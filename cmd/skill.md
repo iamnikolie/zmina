@@ -2333,7 +2333,7 @@ agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 0
 file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
-The run (once a day after `at`, only when lessons wait, no lessons MR is open and the week's budget has room; the
+The run (once a day after `at`, only when lessons wait and the week's budget has room; the
 ticker starts it as a process of its own, output in `<state>/lessons/run.log`): fetch origin, cut `lessons/<date>`
 from `origin/<branch>` in a worktree of zmina's own (the checkout's unpushed commits are not in it), then two
 read-only passes of `claude -p` under the crew's `namespace`, so with its roles' login (`--restricted --tools
@@ -2365,7 +2365,12 @@ way. A lesson, or the owner's todo, that a run could not save does not stop it r
 triage` by hand exits with it.
 
 The owner gets one todo per MR: its url, each lesson and its file, what was dropped and why, the questions, and how
-many new lessons wait for it (new ones wait while it is open; `zmina ls` shows `lessons: 4 waiting · MR open <url>`).
+many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <url>`). New lessons do not wait for it to
+close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
+it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
+held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
+grow, event `lessons-folded`. A branch the remote no longer has fails the run; one settled while the run went is pushed
+again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
 looks at the MR: merged (its tip on origin's branch, or —
 a squash or rebase merge — origin's commits since the base naming every lesson, or its files carrying every line the
