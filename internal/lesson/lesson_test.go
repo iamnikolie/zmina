@@ -265,7 +265,7 @@ func TestParseApplies(t *testing.T) {
 }
 
 // A question is the same with another lesson's id before it, or another spacing; not with another rule, nor a free
-// question naming other lessons. Fresh keeps the new ones once and records nothing; Remember does.
+// question naming other lessons, nor one starting with another id in the run's own words. Fresh keeps the new ones once and records nothing; Remember does.
 func TestQuestionKeyAndFresh(t *testing.T) {
 	assert.Equal(t, QuestionKey("LS-4 (Rule one): Where does the ops seat's doc live?"),
 		QuestionKey("LS-9 (rule one):  where does the  ops seat's doc live?"))
@@ -273,6 +273,10 @@ func TestQuestionKeyAndFresh(t *testing.T) {
 		QuestionKey("LS-5 (Use Go for services): Should this apply to every role?"))
 	assert.NotEqual(t, QuestionKey("LS-2 (a): the seat gave it no verdict"), QuestionKey("LS-3 (b): the seat gave it no verdict"))
 	assert.NotEqual(t, QuestionKey("LS-2 and LS-3 say the same: keep which?"), QuestionKey("LS-4 and LS-5 say the same: keep which?"))
+	assert.NotEqual(t, QuestionKey("LS-1 needs confirmation: should this apply to every role?"),
+		QuestionKey("LS-2 needs confirmation: should this apply to every role?"), "only a generated head loses its id")
+	assert.Equal(t, "ls-1 (r) is it?", QuestionKey("LS-1 (r) is it?"), "no colon after the rule: not a generated head")
+	assert.Equal(t, "(a (b)): c (d): e?", QuestionKey("LS-3 (a (b)): c (d): e?"))
 
 	var st RunState
 

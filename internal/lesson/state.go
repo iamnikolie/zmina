@@ -54,16 +54,22 @@ type RunState struct {
 // askedKeep is how many asked questions the state remembers, the newest.
 const askedKeep = 500
 
-// QuestionKey is a question as two runs' are compared: the lesson id it starts with left out, case and spacing aside.
-// The rule the run quotes after the id stays in it: the same question about another rule is another question, and only
-// the same rule filed again (by another role, or after its lesson was settled) asks nothing new.
+// QuestionKey is a question as two runs' are compared, case and spacing aside. A question the run made of a lesson,
+// `LS-4 (<rule>): …`, loses its id: the rule it quotes stays, so the same question about another rule is another
+// question, and only the same rule filed again (by another role, or after its lesson was settled) asks nothing new. A
+// question in the run's own words keeps a leading id: there it may be all that says which lesson it is about.
 func QuestionKey(q string) string {
-	q = leadingID.ReplaceAllString(strings.TrimSpace(q), "")
+	q = strings.TrimSpace(q)
+	if m := generatedHead.FindStringSubmatchIndex(q); m != nil {
+		q = q[m[2]:]
+	}
 
 	return strings.ToLower(strings.Join(strings.Fields(q), " "))
 }
 
-var leadingID = regexp.MustCompile(`^LS-[0-9]+\s+`)
+// generatedHead is the head Triage gives the questions it makes of a lesson: its id, then its rule in parentheses and a
+// colon. Its group is what is kept.
+var generatedHead = regexp.MustCompile(`^LS-[0-9]+\s+(\(.+\):\s)`)
 
 // Fresh is the questions not asked before, nor twice among them. It records nothing: Remember does, once they reached
 // the owner's todo, so a question whose todo could not be written is asked again.

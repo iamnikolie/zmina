@@ -728,8 +728,10 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		s.Log("ticker", "lessons-asked-before", "", fmt.Sprintf("%d questions not asked again", again))
 	}
 
-	// A lesson the run asked the owner about rides with the MR. With nothing pushed it is settled once its question is
-	// on the owner's todo, or was asked before; one whose todo could not be written stays new, and is asked again.
+	// A lesson the run asked the owner about is settled only once its question is on the owner's todo: then it rides
+	// with the MR pushed (one of the MR's lessons, settled with it), or, with nothing pushed, is dropped as asked. One
+	// asked before is dropped now. One whose todo could not be written stays new and out of the MR's lessons, so that
+	// the MR's settling never settles it: the next run asks again.
 	var asking []string
 
 	for _, l := range run.lessons {
@@ -737,9 +739,6 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 		switch {
 		case q == "":
-		case res.Pushed:
-			mark(l.ID, lesson.InMR, "question", q)
-			ids = append(ids, l.ID)
 		case !isFresh[q]:
 			mark(l.ID, lesson.Dropped, "question", "asked before: "+q)
 		default:
@@ -749,24 +748,43 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 	res.Questions = fresh
 
+	// asked records the questions as put to the owner, once their todo is written, and settles their lessons; it
+	// returns those that ride with the MR, for its lessons.
+	asked := func() []string {
+		st.Remember(res.Questions)
+
+		var riding []string
+
+		for _, id := range asking {
+			q := questionFor(res.Questions, id)
+			if !res.Pushed {
+				mark(id, lesson.Dropped, "question", q)
+
+				continue
+			}
+
+			mark(id, lesson.InMR, "question", q)
+			riding = append(riding, id)
+		}
+
+		return riding
+	}
+
 	// askQuestions puts the questions on a todo of their own: a new one each time, so that what the plugins told of is
-	// all it holds, and the owner's tick on it closes no question he was never shown.
-	askQuestions := func(text string) {
+	// all it holds, and the owner's tick on it closes no question he was never shown. It returns the lessons that ride
+	// with the MR; none when the todo could not be written.
+	askQuestions := func(text string) []string {
 		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
 			Text: text, Role: "ticker", By: "ticker"}, s.Now())
 		if err != nil {
 			problems.add("the owner's todo with the questions", err)
 
-			return
-		}
-
-		st.Remember(res.Questions)
-
-		for _, id := range asking {
-			mark(id, lesson.Dropped, "question", questionFor(res.Questions, id))
+			return nil
 		}
 
 		s.Log("ticker", "lessons-asked", "", ask.ID)
+
+		return asked()
 	}
 
 	text := lessonTodoText(res, run, 0)
@@ -800,8 +818,8 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 		res.Questions = questions
 		if len(questions) > 0 {
-			askQuestions("The lessons run added to the MR " + or(st.Open.URL, st.Open.Branch) +
-				" and has questions for you." + questionLines(questions))
+			st.Open.IDs = append(st.Open.IDs, askQuestions("The lessons run added to the MR "+or(st.Open.URL, st.Open.Branch)+
+				" and has questions for you."+questionLines(questions))...)
 		}
 
 		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), or(st.Open.URL, st.Open.Branch)))
@@ -816,7 +834,7 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 			ask.ID = ""
 		} else {
-			st.Remember(res.Questions)
+			ids = append(ids, asked()...)
 		}
 
 		st.Open = &lesson.Open{Branch: res.Branch, Target: run.cfg.Branch, URL: res.MRURL, Base: res.Base, Tip: res.Tip,

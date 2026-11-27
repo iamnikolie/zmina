@@ -2379,11 +2379,13 @@ it, commits the new lessons on it and pushes the branch on (no push options: the
 held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
 grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are a new todo of their
 own, `Lessons: questions` (event `lessons-asked`): never added to one the plugins told of already, so each list the owner
-ticks is all he was shown. A question the owner was asked before — the same rule and words, only the lesson's id aside,
-as when the same rule is filed again — is not asked again (its lesson is dropped, `asked before: …`; event
-`lessons-asked-before`); the same words about another rule are another question. A question counts as asked once its todo
-is written: when that fails it is not remembered, and its lesson stays new for the next run. The lessons state keeps the
-last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
+ticks is all he was shown. A question the owner was asked before — the same rule and words, only the id of the
+`LS-4 (<rule>): …` head zmina gives a lesson's question aside, as when the same rule is filed again — is not asked again
+(its lesson is dropped, `asked before: …`; event `lessons-asked-before`); the same words about another rule are another
+question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its todo
+is written: then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
+When that write fails the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
+merge or close leaves it alone and the next run asks it. The lessons state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
 again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
 looks at the MR (an answer about a tip or lessons a run changed meanwhile settles nothing: event `lessons-recheck`, and the
