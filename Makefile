@@ -32,7 +32,7 @@ test: public-check fmt-check
 verify: public-check fmt-check vet lint test-fast
 
 lint:
-	golangci-lint run
+	golangci-lint run --allow-parallel-runners
 
 # A quicker loop while working: cached results, no race detector.
 test-fast:

@@ -708,3 +708,30 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 
 	return ids
 }
+
+// refuseHandReview refuses a review made by hand (task new --kind review --of T-n) of a task whose review is zmina's own: with
+// auto_review on, a role's worktree task is reviewed when it is closed, and one made by hand beside it is the same review twice.
+// A task still open has its review to come; a closed one has it while it is due or under way. Once the loop is over (or the
+// task was closed with none) a review by hand is the owner's or the dispatcher's own, and made.
+func (a *app) refuseHandReview(s *shift.Shift, ask routeAsk) error {
+	if strings.TrimSpace(ask.kind) != route.ReviewKind || ask.of == "" || s.Crew.AutoReviewRounds() == 0 {
+		return nil
+	}
+
+	t, err := s.Tasks.Get(ask.of)
+	if err != nil || t.Worktree == "" || t.Review != nil || t.Role == s.Crew.Dispatcher {
+		return nil //nolint:nilerr // a task that does not read is routeInput's to say
+	}
+
+	if t.State.Active() {
+		return fmt.Errorf("%s is a worktree task of %s and auto_review is on: zmina makes its review itself when it is closed "+
+			"(by %s, or by the dispatcher without --no-review); do not make one by hand", t.ID, t.Role, t.Role)
+	}
+
+	pending, err := a.ledger(s).ReviewPending(t)
+	if err != nil || !pending {
+		return err
+	}
+
+	return fmt.Errorf("%s: its review is zmina's own and under way (zmina task show %s): do not make one by hand", t.ID, t.ID)
+}
