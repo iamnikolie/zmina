@@ -154,8 +154,11 @@ running crew changes unless its file does. `zmina doctor` reports each crew-leve
 that names the key to set, and lists in one line the roles whose own value is past them; a role the owner talks to
 directly may keep a higher value, and nothing silences that line. A Claude role's conversation past `restart_at` (200k at
 the least) that nothing is about to shorten — it holds no task to be restarted for, or that restart was given up (no note
-came), and `context_max` is off, not reached yet or left it over the limit — is put on the owner's todo once a
-conversation (a check, by `context`, event `long-talk`): he decides whether it goes on. Not the dispatcher's. Codex roles are not measured, since the sizes
+came), and `context_max` is off or its trim left it over the limit (a `context_max` that is on compacts it when it gets
+there) — is put on the owner's todo once a conversation (a check, by `context`, event `long-talk`): he decides whether it
+goes on. Not the dispatcher's. The check closes itself (done, `<why>; zmina closed it`, event `long-talk-closed`) once its
+conversation is over: the role, up on this node, runs another one (a restart, a `/clear`) or this one shrank below what is
+long; a conversation that shrank and grows long again is told again. A role that is down keeps its check. Codex roles are not measured, since the sizes
 come from Claude crews, and the dispatcher only by `context_max`: it is never restarted for its context.
 `zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
 

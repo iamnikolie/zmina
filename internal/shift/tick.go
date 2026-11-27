@@ -317,6 +317,8 @@ func (s *Shift) Tick() []string {
 		}
 	}
 
+	did = append(did, s.staleLongTalks(now)...)
+
 	for _, name := range s.Names() {
 		if r, err := s.Role(name); err == nil && !typed[name] && s.Crew.PlacedHere(r) {
 			s.mark("trim", name)
