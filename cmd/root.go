@@ -220,12 +220,16 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 		return nil, err
 	}
 
+	raw, readErr := os.ReadFile(c.Path)
 	for _, w := range c.Warnings {
+		if readErr == nil && strings.Contains(w, "unknown key") && !firstNoiseNotice(c.StateDir(), "crew-warnings", string(raw)+"\x00"+w) {
+			continue
+		}
 		fmt.Fprintln(a.err, "zmina: warning:", w)
 	}
 
 	// An edit made outside zmina is kept in the crew file's history on the first command that sees it.
-	if raw, err := os.ReadFile(c.Path); err == nil {
+	if readErr == nil {
 		_ = noticeCrewFile(c.Path, raw)
 	}
 

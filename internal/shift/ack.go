@@ -176,6 +176,7 @@ func ackTail(ids []string) string {
 // its role's queue. After renotesMax times it is only listed.
 func (s *Shift) renotify(now time.Time) {
 	s.dropSlashAcks()
+	s.dropOrphanAcks()
 
 	every := s.Crew.RenotifyD()
 	if every <= 0 {
@@ -214,6 +215,25 @@ func (s *Shift) renotify(now time.Time) {
 		}
 
 		s.log(a.Role, "renoted", "", a.ID+" "+a.Text)
+	}
+}
+
+// dropOrphanAcks removes legacy records that never reached a reader and have no delivery left to carry them.
+// A queued or failed line may still be retried, so its id stays. Delivered lines always remain until acked.
+func (s *Shift) dropOrphanAcks() {
+	for id, a := range s.State.Acks {
+		if !a.First.IsZero() || a.Role == s.Crew.Dispatcher && slices.ContainsFunc(s.State.Signals, func(sig string) bool { return queuedSignalID(sig) == id }) {
+			continue
+		}
+		rs := s.State.Roles[a.Role]
+		if rs != nil && s.inFlight(a) {
+			continue
+		}
+		if rs != nil && slices.ContainsFunc(rs.Failed, func(f Failed) bool { return slices.Contains(f.IDs, id) }) {
+			continue
+		}
+		delete(s.State.Acks, id)
+		s.log(a.Role, "ack-dropped", "", id+" (never delivered and no queued line): "+a.Text)
 	}
 }
 

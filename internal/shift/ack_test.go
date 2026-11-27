@@ -470,3 +470,27 @@ func TestOutputCapAtStart(t *testing.T) {
 	argv := strings.Join(plain.s.Command(plain.s.Crew.Roles["harvester"], ""), " ")
 	assert.Contains(t, argv, `--settings {"bashOutputMaxChars":12000}`)
 }
+
+func TestAckNeverDeliveredAndWithoutACarrierIsDropped(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	orphan := f.s.newAck("designer", "old undelivered line")
+	unknown := f.s.newAck("retired", "old undelivered line")
+	delivered := f.s.newAck("designer", "read but not acked")
+	f.s.State.Acks[delivered].First = *f.now
+	queued := f.s.newAck("designer", "queued")
+	rs := f.s.State.Role("designer")
+	rs.Inbox = []string{"queued"}
+	rs.QueuedIDs = map[string][]string{"queued": {queued}}
+	failed := f.s.newAck("designer", "retry later")
+	rs.Failed = []Failed{{IDs: []string{failed}}}
+	signal := f.s.newAck("dispatcher", "still queued")
+	f.s.State.Signals = []string{signal + " still queued"}
+	f.s.renotify(*f.now)
+	assert.NotContains(t, f.s.State.Acks, orphan)
+	assert.NotContains(t, f.s.State.Acks, unknown)
+	assert.NotContains(t, f.s.State.Roles, "retired", "cleanup must not invent retired roles")
+	for _, id := range []string{delivered, queued, failed, signal} {
+		assert.Contains(t, f.s.State.Acks, id)
+	}
+	assert.Len(t, f.s.Pending(""), 4)
+}

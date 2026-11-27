@@ -51,10 +51,10 @@ func TestAPIErrorAndLimitAreToldOnce(t *testing.T) {
 	f.status("designer", "idle", *f.now)
 	*f.now = f.now.Add(3 * time.Minute)
 
-	f.rg.errors["sid-designer"] = "API Error: Connection lost mid-response."
+	f.rg.errors["sid-designer"] = "API Error: 529 overloaded."
 	f.s.Tick()
 	f.s.Tick()
-	assert.Equal(t, []string{"designer: its last turn ended in an API error: API Error: Connection lost mid-response."},
+	assert.Equal(t, []string{"designer: its last turn ended in an API error: API Error: 529 overloaded."},
 		notesOf(f, "designer"))
 
 	f.s.State.Notes = nil

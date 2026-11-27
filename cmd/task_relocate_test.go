@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/shift"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,6 +72,12 @@ func TestGCGroupsTheTasksOfARepositoryThatMoved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "worktree sweep: "+line)
 	assert.NotContains(t, out, "cannot change to")
+	// A later daily sweep still sees the missing repository, but does not repeat its diagnostic.
+	a := &app{crew: sc.file, out: io.Discard, err: io.Discard}
+	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.WorktreeGCAt = time.Time{}; return nil }))
+	out, _, err = zm(t, sc.file, "tick")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "repository moved or gone:")
 
 	out, _, err = zm(t, sc.file, "log")
 	require.NoError(t, err)
