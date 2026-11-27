@@ -296,7 +296,8 @@ type Crew struct {
 	// ReleaseIdleMinutes is how long a keep: manual role may sit idle before the ticker parks what it holds on the
 	// later list and puts it down: minutes, or off (the default).
 	ReleaseIdleMinutes string `yaml:"release_idle_minutes"`
-	// RemoteControl opens every role to Remote Control (claude --remote-control); default true.
+	// RemoteControl opens every role to Remote Control (claude --remote-control); default true, the dispatcher on
+	// whatever it says (RemoteControlFor).
 	RemoteControl *bool `yaml:"remote_control"`
 	// ReadGuard gives every Claude role the read guard: a PreToolUse hook that turns a big cat, sed, head or tail
 	// into zmina read and answers a Read of a big file without offset/limit with its outline. Default false.
@@ -681,11 +682,18 @@ func (c *Crew) ReadGuardFor(r *Role) bool {
 	}
 }
 
-// RemoteControlFor reports whether a role is opened to Remote Control: its own setting, else the crew's, else yes.
+// RemoteControlFor reports whether a role starts with --remote-control: its own setting, else the dispatcher does,
+// else the crew's setting, else yes. The dispatcher has it unless its own key says false. A Codex role never does
+// (Claude-only). A copy (dev#2) carries its base role's key. False only leaves the flag out: Claude's own auto-connect
+// (remoteControlAtStartup in its settings) may still open the session.
 func (c *Crew) RemoteControlFor(r *Role) bool {
 	switch {
+	case r.IsCodex():
+		return false
 	case r.RemoteControl != nil:
 		return *r.RemoteControl
+	case r.Name == c.Dispatcher:
+		return true
 	case c.RemoteControl != nil:
 		return *c.RemoteControl
 	default:

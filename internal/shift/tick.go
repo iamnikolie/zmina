@@ -1595,6 +1595,7 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 	}
 
 	s.pruneTaskInbox(name)
+	s.pruneRemoteInbox(name)
 
 	ownerAt := -1
 

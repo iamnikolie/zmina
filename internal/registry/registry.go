@@ -31,6 +31,8 @@ type Session struct {
 	PeerProtocol        int    `json:"peerProtocol,omitempty"`
 	ProcStart           string `json:"procStart,omitempty"`
 	Version             string `json:"version,omitempty"`
+	// BridgeSessionID is the Remote Control session a claude is reachable through; empty when it is not open to it.
+	BridgeSessionID string `json:"bridgeSessionId,omitempty"`
 	// Inbox is a zmina Codex bridge's queue of lines (codex.Inbox), empty for a claude.
 	Inbox string `json:"zminaInbox,omitempty"`
 }

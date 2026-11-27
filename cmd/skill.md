@@ -52,7 +52,7 @@ stuck_minutes: 90                        # busy longer -> the dispatcher hears o
 idle_minutes: 30                         # idle longer with no active task -> the dispatcher hears of it
 release_idle_minutes: 30                 # a keep: manual role idle longer is released: tasks to later, down (default off)
 boot_grace: 2m                           # the longest a started role is left to boot: its lines go once its boot turn is over, at most this long after the start
-remote_control: true                     # open roles to Remote Control (per role too); default true
+remote_control: true                     # open roles to Remote Control (per role too); default true, the dispatcher on unless its own key is false
 read_guard: true                         # big cat/sed/Read become zmina read (per role too; Claude roles); default false
 delivery: native                         # how lines reach roles: native (default: the agent's own channel) | tmux (per role too)
 delivery_mid_turn: true                  # the dispatcher's acked lines may go into a turn it is in (default true; false: at its end)
@@ -278,8 +278,16 @@ less directories under the temp dir (a terminal's per-window shims, such as cmux
 window and would wrap claude in that window's hooks),
 on top of the tmux server's environment minus what ties a process to another session or terminal
 (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_*`, `TMUX`, `CMUX_*`, …), the cockpit's
-secrets (`ZMINA_UI_*`) and `drop_env`; provider settings such as `CLAUDE_CODE_USE_BEDROCK` pass. With Remote Control every
-role is reachable from claude.ai/code and the phone under its session name.
+secrets (`ZMINA_UI_*`) and `drop_env`; provider settings such as `CLAUDE_CODE_USE_BEDROCK` pass. A role open to
+Remote Control is reachable from claude.ai/code and the phone under its session name. A role starts with
+`--remote-control` when its own `remote_control` key says so, else when it is the dispatcher (unless its own key says
+false), else by the crew's key, else by default; never a Codex role. `zmina doctor` names the roles that start with
+it. `remote_control: false` is a requested start policy only: zmina leaves the flag out, and Claude's own auto-connect
+(`remoteControlAtStartup` in a user or managed setting) may still open the session; zmina neither overrides nor sees
+that. `zmina seat remote <role> on|off` writes the role's key (a copy is refused: it runs on its role's) and, for on,
+opens a running session at once: `/remote-control <session>` is queued, one at a time, and typed when it is idle with
+an empty input line, no restart; dropped unsent when the session is open by then. Off withdraws one still waiting; an
+open session is not closed from outside: its next start goes without the flag.
 
 ### Delivery: the agent's own channel
 
@@ -2744,6 +2752,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
 | `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
 Every edit keeps the file's comments, is checked by loading it before it is written (a crew that
