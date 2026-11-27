@@ -32,7 +32,7 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand())
+		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand())
 
 	return c
 }
@@ -586,6 +586,14 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 		items, _, _ := laterStore(s.Crew).Scan()
 		fmt.Fprintf(a.out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
 			t.ID, len(later.Unswept(items, t.Sweep, t.ID)), len(t.Sweep))
+	}
+
+	if am := t.AfterMerge; am != nil {
+		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t.ID, *am, s.Crew.Location()), t.ID+": ", "", 1))
+	}
+
+	if t.AfterMergeOf != "" {
+		fmt.Fprintf(a.out, "after merge of %s: its check failed and made this task\n", t.AfterMergeOf)
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {

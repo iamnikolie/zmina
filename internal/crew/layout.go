@@ -99,6 +99,13 @@ func (l Layout) ScreenRulesTold() string { return filepath.Join(l.Dir, "screen-r
 // early. Nothing decides by it but that; a file that is missing or does not read says to look.
 func (l Layout) LaterSweep() string { return filepath.Join(l.Dir, "later-sweep.json") }
 
+// AfterMerge is where the ticker keeps when it next looks for checks after merge to run (see cmd's afterMergeBeat): one small file,
+// so that a beat reads no task to know it is too early. A file that is missing or does not read says to look.
+func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.json") }
+
+// Deploys is where zmina deployed marks the named deploys: name to the times it was marked, newest last.
+func (l Layout) Deploys() string { return filepath.Join(l.Dir, "deploys.json") }
+
 // Hooks is the directory of what a role's hooks recorded for zmina to read: one small file a role and kind, replaced by
 // the next record (HookQuestion, HookFailure, HookTurn). A file here is only ever read as a hint, with the session it is about
 // and the time it was written; a role started before a hook existed has none.

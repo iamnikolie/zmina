@@ -159,6 +159,10 @@ type Task struct {
 	// (with the role, the move's id in the note and an active state) to take them away again, so an older zmina that rewrites the
 	// file and drops it leaves such a task where it is (zmina task drop closes it).
 	Origin string `json:"origin,omitempty"`
+	// AfterMerge is the check the ticker runs a while after the task's branch is merged (zmina task after-merge); nil: none.
+	AfterMerge *AfterMerge `json:"after_merge,omitempty"`
+	// AfterMergeOf is the task whose check after merge failed and made this one.
+	AfterMergeOf string `json:"after_merge_of,omitempty"`
 }
 
 // CheckEnvToldMax is how many causes of an environment fault a task remembers having told.

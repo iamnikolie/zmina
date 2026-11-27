@@ -147,6 +147,8 @@ type NewTask struct {
 	Sweep []string
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
+	// AfterMergeOf is the task whose check after merge failed and made this one (task.Task.AfterMergeOf).
+	AfterMergeOf string
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
 	// task. Asked stands for it until then, and is what a task that sets none keeps.
 	AskedFor func(id string) string
@@ -169,7 +171,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
-		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Review: n.Review}
+		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Review: n.Review, AfterMergeOf: n.AfterMergeOf}
 
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {
