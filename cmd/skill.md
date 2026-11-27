@@ -1671,7 +1671,8 @@ watch:
 `pause_after`. Any kind may have one; `exec` is the usual gate.
 
 - **One run, one task.** Everything a run notes goes into one task (`--route`, or the role), its asked text `<asked>`, a
-  blank line and `<watch>: <news> <url>` (the texts of several events joined by `, `); the url is the task's `--url`. It is handed to the seat at once when it is up,
+  blank line and `<watch>: <text> <url>`: several events are joined by `, `, each with its own url, and the first url is
+  the task's `--url` (the title leaves the urls out). It is handed to the seat at once when it is up,
   and a seat that is down is started on it with `reconcile: assign`, as any task. The tick log says `dev-errors: T-12 for
   api`; the log has `scout-task`. Nothing is noted to the dispatcher and nothing waits on an ack (`renotify` does not
   apply). The task keeps `scout: {watch, memory, text}` and `task show` prints `scout: <watch> · memory <path>`.
@@ -1686,8 +1687,10 @@ watch:
   one closed `done` ends the row; a parked one, and one zmina dropped itself because its worktree could not be made, are
   passed over. When the scout's last `pause_after` tasks were closed with nothing, it is paused: its gate does not run, the
   dispatcher hears once `<watch>: paused: its last 3 tasks were closed with nothing (T-9, T-7, T-4); zmina watch resume
-  <watch> runs it again` (event `watch-paused`), and `watch ls` shows it. `zmina watch resume <watch>` sets those closes
-  aside (event `watch-resumed`). A scout that finds nothing never pauses.
+  <watch> runs it again` (event `watch-paused`), and `watch ls` shows it. A notice the dispatcher's queue refuses (20 notes
+  waiting) is tried again each beat until it is queued, and said once. `zmina watch resume <watch>` sets those closes
+  aside (event `watch-resumed`); in a crew over nodes it runs on the node the watch is placed on, and is refused elsewhere.
+  A scout that finds nothing never pauses.
 - **A task that cannot be made** (no rule matched, the routes say another crew's, the seat is on another node, the worktree
   failed) is noted to the dispatcher instead, so the news reaches someone: `dev-errors: 2 distinct errors in the api log
   (scout: no task made: …)`; event `scout-failed`.

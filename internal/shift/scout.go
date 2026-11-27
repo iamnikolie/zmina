@@ -144,24 +144,36 @@ func (s *Shift) scoutHolds(w *crew.Watch) string {
 		return ""
 	}
 
-	why := pauseWhy(w.Name, empty[:n])
+	// The pause is marked said only once its note is queued: one refused (the dispatcher's queue is full) is tried again the
+	// next time the scout is looked at.
 	if st.Told != empty[0] {
+		why := PauseWhy(w.Name, empty[:n])
+
+		if _, err := s.Note(w.Name, why, false); err != nil {
+			s.log("watch:"+w.Name, "watch-failed", empty[0], "pause note: "+err.Error())
+
+			return "paused"
+		}
+
 		st.Told = empty[0]
 		if err := s.writeScoutState(w.Name, st); err != nil {
 			s.log("watch:"+w.Name, "watch-failed", "", "scout state: "+err.Error())
 		}
 
 		s.log("watch:"+w.Name, "watch-paused", empty[0], why)
-		s.healthNote(w.Name, why)
 	}
 
 	return "paused"
 }
 
-// pauseWhy is the line a pause is said with.
-func pauseWhy(name string, empty []string) string {
-	return fmt.Sprintf("paused: its last %d tasks were closed with nothing (%s); zmina watch resume %s runs it again", len(empty),
-		strings.Join(empty, ", "), name)
+// PauseWhy is the line a pause is said with.
+func PauseWhy(name string, empty []string) string {
+	last := fmt.Sprintf("its last %d tasks were", len(empty))
+	if len(empty) == 1 {
+		last = "its last task was"
+	}
+
+	return fmt.Sprintf("paused: %s closed with nothing (%s); zmina watch resume %s runs it again", last, strings.Join(empty, ", "), name)
 }
 
 // ResumeScout runs a paused scout again: the closes before now no longer count.
@@ -173,6 +185,11 @@ func (s *Shift) ResumeScout(name string) (string, error) {
 
 	if w.Task == nil {
 		return "", fmt.Errorf("watch %s is no scout (it has no task:)", name)
+	}
+
+	// Its pause is judged where it runs: what this node would write is read by no run.
+	if !s.Crew.WatchHere(w) {
+		return "", s.watchAway(w)
 	}
 
 	st := s.readScoutState(name)
@@ -261,7 +278,7 @@ func (s *Shift) scoutQueue(w *crew.Watch, e watch.Event, made *string) (string, 
 	}
 
 	*made = t.ID
-	s.log("watch:"+w.Name, "scout-task", t.ID, "key="+e.Key+" "+t.Role+" "+e.Line())
+	s.log("watch:"+w.Name, "scout-task", t.ID, "key="+e.Key+" "+t.Role+" "+e.Text)
 
 	return t.ID, nil
 }
@@ -270,7 +287,7 @@ func (s *Shift) scoutQueue(w *crew.Watch, e watch.Event, made *string) (string, 
 func (s *Shift) scoutFallback(w *crew.Watch, e watch.Event, why error) (string, error) {
 	s.log("watch:"+w.Name, "scout-failed", "", "key="+e.Key+" "+why.Error())
 
-	note, _, err := s.note(w.Name, e.Line()+" (scout: no task made: "+watch.OneLine(why.Error())+")", false, false)
+	note, _, err := s.note(w.Name, e.Text+" (scout: no task made: "+watch.OneLine(why.Error())+")", false, false)
 
 	return note, err
 }

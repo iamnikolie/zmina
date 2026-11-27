@@ -250,3 +250,49 @@ func TestAScoutTaskBlockIsChecked(t *testing.T) {
 	assert.ErrorContains(t, bad("      asked: x\n      role: designer\n      pause_after: 0.5\n"), "pause_after")
 	require.NoError(t, bad("      asked: x\n      role: designer\n      pause_after: off\n      memory: notes/errs.md\n"))
 }
+
+func TestAPauseNoticeRefusedByAFullQueueIsSaidOnceItDrains(t *testing.T) {
+	f, told := scoutFix(t, strings.Replace(scoutYAML, "      role: designer\n", "      role: designer\n      pause_after: 1\n", 1))
+
+	cycle(t, f, watch.Result{Events: []watch.Event{ev("api", "1")}})
+	require.Len(t, *told, 1)
+	closeTask(t, f, "T-1", task.Dropped)
+
+	for i := range signalsMax {
+		f.s.State.Signals = append(f.s.State.Signals, fmt.Sprintf("other: note %d", i))
+	}
+
+	*f.now = f.now.Add(2 * time.Hour)
+	assert.Empty(t, f.s.DueWatches(), "paused")
+	assert.Len(t, f.s.State.Signals, signalsMax, "the queue is full: the pause notice is not queued")
+	assert.False(t, f.ev.has("watch:errs", "watch-paused"))
+	assert.Empty(t, f.s.readScoutState("errs").Told, "not marked said")
+
+	f.s.State.Signals = nil
+
+	*f.now = f.now.Add(time.Minute)
+	assert.Empty(t, f.s.DueWatches())
+	assert.Equal(t, []string{"errs: paused: its last task was closed with nothing (T-1); zmina watch resume errs runs it again"},
+		f.s.State.Signals, "said once the queue drained")
+
+	*f.now = f.now.Add(time.Minute)
+	assert.Empty(t, f.s.DueWatches())
+	assert.Len(t, f.s.State.Signals, 1, "and only once")
+}
+
+func TestResumeIsRefusedOnANodeThatDoesNotRunTheScout(t *testing.T) {
+	body := spreadYAML + "watch:\n  errs:\n    kind: exec\n    every: 1h\n    run: [gate]\n    place: beta\n" +
+		"    task:\n      asked: look\n      role: dev\n"
+
+	a, _ := placedFixture(t, body, "alpha")
+
+	_, err := a.s.ResumeScout("errs")
+	require.EqualError(t, err, "watch errs is placed on beta, not on this node (alpha): run it there")
+	assert.NoFileExists(t, a.s.Crew.Layout().ScoutState("errs"), "nothing written")
+
+	b, _ := placedFixture(t, body, "beta")
+
+	line, err := b.s.ResumeScout("errs")
+	require.NoError(t, err)
+	assert.Equal(t, "errs: was not paused; the closes so far no longer count", line)
+}

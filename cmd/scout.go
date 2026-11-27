@@ -28,11 +28,9 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 		return task.Task{}, fmt.Errorf("the scout's memory %s does not read: %w", wt.MemoryPath(), err)
 	}
 
-	// The news of a run with several events comes folded under the watch's name: "<watch> — a, b". It is said once.
+	// The news of a run with several events comes folded under the watch's name: "<watch> — a <url a>, b <url b>". It is said
+	// once. Each event's text carries its own url (shift.FinishWatch); the first is the task's --url.
 	news := strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")
-	if e.URL != "" {
-		news += " " + e.URL
-	}
 
 	asked := wt.Asked + "\n\n" + w.Name + ": " + news
 
@@ -48,7 +46,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	title := wt.Title
 	if title == "" {
-		title = clip(w.Name+": "+strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — "), scoutTitleMax)
+		title = clip(w.Name+": "+withoutURLs(strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")), scoutTitleMax)
 	}
 
 	t, pane, err := a.openTask(s, pick, ledger.NewTask{
@@ -72,6 +70,26 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 	}
 
 	return t, nil
+}
+
+// withoutURLs is a line without its links: a title says what, the asked text says where.
+func withoutURLs(s string) string {
+	words := strings.Fields(s)
+	out := words[:0]
+
+	for _, w := range words {
+		if strings.HasPrefix(w, "https://") || strings.HasPrefix(w, "http://") {
+			if n := len(out); n > 0 && strings.HasSuffix(w, ",") {
+				out[n-1] += ","
+			}
+
+			continue
+		}
+
+		out = append(out, w)
+	}
+
+	return strings.Join(out, " ")
 }
 
 func (a *app) watchResumeCommand() *cobra.Command {
@@ -105,8 +123,7 @@ func scoutLine(name string, v *shift.ScoutView) string {
 
 	switch {
 	case v.Paused:
-		parts = append(parts, fmt.Sprintf("paused: its last %d tasks were closed with nothing (%s); zmina watch resume %s",
-			v.PauseAfter, strings.Join(v.Empty[:v.PauseAfter], ", "), name))
+		parts = append(parts, shift.PauseWhy(name, v.Empty[:v.PauseAfter]))
 	case v.Open != "":
 		parts = append(parts, v.Open+" open: no new task until it closes")
 	}

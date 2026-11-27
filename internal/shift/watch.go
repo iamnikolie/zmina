@@ -262,7 +262,12 @@ func (s *Shift) FinishWatch(run WatchRun, res watch.Result, baseline bool) []str
 		cfg.Renotify = 0
 		events = make([]watch.Event, len(res.Events))
 
+		// The fold keeps the first event's url only: each event's url goes into its own text, so the task has every one.
 		for i, e := range res.Events {
+			if e.URL != "" {
+				e.Text += " " + e.URL
+			}
+
 			e.Fold = name
 			events[i] = e
 		}
@@ -304,7 +309,7 @@ func (s *Shift) FinishWatch(run WatchRun, res watch.Result, baseline bool) []str
 		case watch.Noted:
 			// The news of a scout's run went into one task.
 			if made != "" {
-				st.Remember(now.Format("01-02 15:04") + " " + made + " " + o.Event.Line())
+				st.Remember(now.Format("01-02 15:04") + " " + made + " " + o.Event.Text)
 				did = append(did, name+": "+made+" for "+o.Event.Key)
 
 				continue

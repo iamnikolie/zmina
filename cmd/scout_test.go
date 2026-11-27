@@ -167,3 +167,30 @@ func TestAScoutRunWithSeveralEventsIsOneTaskSaidOnce(t *testing.T) {
 	assert.Equal(t, "errs: 2 errors in api, 1 error in web", rec["title"])
 	assert.NoFileExists(t, filepath.Join(filepath.Dir(file), "tasks", "T-2.json"))
 }
+
+func TestAScoutTaskKeepsEveryEventsURL(t *testing.T) {
+	file, gate := scoutCrew(t)
+
+	require.NoError(t, os.WriteFile(gate, []byte(`{"key":"a","fingerprint":"1","text":"failure A","url":"https://example.com/a"}`+"\n"+
+		`{"key":"b","fingerprint":"1","text":"failure B","url":"https://example.com/b"}`+"\n"), 0o600))
+
+	out, _, err := zm(t, file, "watch", "run", "errs")
+	require.NoError(t, err)
+	assert.Contains(t, out, "errs: T-1 for a")
+	assert.Contains(t, out, "errs: T-1 for b")
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(file), "tasks", "T-2.json"), "one task")
+
+	rec := readTaskFile(t, file, "T-1")
+	assert.Equal(t, "look into the new errors in the dev logs\n\nerrs: failure A https://example.com/a, failure B https://example.com/b",
+		rec["asked"])
+	assert.Equal(t, "https://example.com/a", rec["url"])
+	assert.Equal(t, "errs: failure A, failure B", rec["title"])
+
+	pj, _, err := zm(t, file, "task", "handoff", "T-1", "--json")
+	require.NoError(t, err)
+
+	var p handoff.Packet
+	require.NoError(t, json.Unmarshal([]byte(pj), &p))
+	assert.Contains(t, p.Task.Asked, "https://example.com/a")
+	assert.Contains(t, p.Task.Asked, "https://example.com/b")
+}
