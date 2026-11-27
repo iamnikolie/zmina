@@ -22,6 +22,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	if s.reviewApplies(t) {
 		instructions += fmt.Sprintf(ReviewCloseRule, shellWord(s.Crew.Path), t.ID)
 	}
+	instructions += s.scoutRule(t)
 	return handoff.Packet{Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
 }
 

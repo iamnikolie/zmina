@@ -473,6 +473,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.out, "route:", routeLine(t.Route))
 				}
 
+				if t.Scout != nil {
+					fmt.Fprintf(a.out, "scout: %s · memory %s\n", t.Scout.Watch, t.Scout.Memory)
+				}
+
 				printReview(a.out, t)
 
 				if t.Worktree != "" {

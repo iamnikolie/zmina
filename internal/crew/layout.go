@@ -166,6 +166,12 @@ func (l Layout) RotationsFailed() string { return filepath.Join(l.Dir, "rotation
 // Worktrees holds the tasks' git worktrees.
 func (l Layout) Worktrees() string { return filepath.Join(l.Dir, "worktrees") }
 
+// ScoutMemory is a scout's memory file by default (a watch with task:): what its seat keeps between its tasks.
+func (l Layout) ScoutMemory(name string) string { return filepath.Join(l.Dir, "scouts", name+".md") }
+
+// ScoutState is what zmina keeps of a scout beside its memory: when it was last resumed, and which pause it last said.
+func (l Layout) ScoutState(name string) string { return filepath.Join(l.Dir, "scouts", name+".json") }
+
 // Watch is one watch's own directory (its cache); its seen file sits beside it.
 func (l Layout) Watch(name string) string { return filepath.Join(l.Dir, "watch", name) }
 

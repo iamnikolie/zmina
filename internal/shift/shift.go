@@ -25,6 +25,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/watch"
 )
 
 const (
@@ -232,6 +233,9 @@ type Shift struct {
 	HasTranscript func(namespace, sessionID string) bool
 	// OtherCrews names the crews of this crew's name elsewhere, each with how it stands; nil when none are known.
 	OtherCrews func() []string
+	// ScoutTask makes the task of a scout's news (a watch with task:), as task new makes one: the command layer sets it. Nil notes
+	// the dispatcher instead, saying no task was made.
+	ScoutTask func(s *Shift, w *crew.Watch, e watch.Event) (task.Task, error)
 	// PeerHeld says which other nodes lately told this crew's roles up (role -> node names), from the address book (no network);
 	// nil for a crew that declares no nodes. A role up here and on another node is one role twice (roleTwice).
 	PeerHeld func() map[string][]string

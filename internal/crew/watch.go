@@ -88,6 +88,9 @@ type Watch struct {
 	// Info also notes new comments outside open threads.
 	Info bool `yaml:"info"`
 
+	// Task makes the watch a scout: what it finds becomes a task through the routes instead of a note for the dispatcher.
+	Task *WatchTask `yaml:"task,omitempty"`
+
 	every, quiet, timeout, forgetAfter, renotify time.Duration
 }
 
@@ -298,6 +301,12 @@ func (w *Watch) Check(c *Crew) error {
 		return fmt.Errorf("needs a kind: %s or %s", WatchGitLabMR, WatchExec)
 	default:
 		return fmt.Errorf("kind %q: %s or %s", w.Kind, WatchGitLabMR, WatchExec)
+	}
+
+	if w.Task != nil {
+		if err := w.Task.check(c, w.Name); err != nil {
+			return fmt.Errorf("task: %w", err)
+		}
 	}
 
 	return nil

@@ -1,0 +1,124 @@
+package cmd
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/watch"
+)
+
+// scoutTitleMax bounds the title a scout's task gets from its news.
+const scoutTitleMax = 80
+
+// scoutTask makes the task of a scout's news the way task new makes one: the routes pick the seat (or the task: block's role,
+// with the routes asked all the same), the task carries the scout's memory as the file says it now, and it is handed to the seat
+// at once when it is up, or the seat is started on it with reconcile: assign. No dispatcher is asked.
+func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task, error) {
+	wt := w.Task
+
+	text, cut, err := shift.ReadScoutMemory(wt.MemoryPath())
+	if err != nil {
+		return task.Task{}, fmt.Errorf("the scout's memory %s does not read: %w", wt.MemoryPath(), err)
+	}
+
+	// The news of a run with several events comes folded under the watch's name: "<watch> — a, b". It is said once.
+	news := strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")
+	if e.URL != "" {
+		news += " " + e.URL
+	}
+
+	asked := wt.Asked + "\n\n" + w.Name + ": " + news
+
+	args, byRoute := []string{asked}, wt.Role == ""
+	if !byRoute {
+		args = []string{wt.Role, asked}
+	}
+
+	pick, err := a.pickRole(s, routeAsk{repo: wt.Repo, project: wt.Project, kind: wt.Kind}, byRoute, "", args)
+	if err != nil {
+		return task.Task{}, err
+	}
+
+	title := wt.Title
+	if title == "" {
+		title = clip(w.Name+": "+strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — "), scoutTitleMax)
+	}
+
+	t, pane, err := a.openTask(s, pick, ledger.NewTask{
+		Title: title, Project: wt.Project, URL: e.URL, Repo: wt.Repo, Worktree: wt.Worktree, Criteria: wt.Criteria,
+		Note:  "made by scout " + w.Name,
+		Scout: &task.Scout{Watch: w.Name, Memory: wt.MemoryPath(), Text: text, Cut: cut},
+	})
+	if err != nil {
+		return t, err
+	}
+
+	if pane.State == tmux.Up {
+		return a.handOut(s, t)
+	}
+
+	// A seat that is down is started on it with reconcile: assign; else the task waits for it, as any task does.
+	if started, _ := a.assignTo(s, t, pane); started {
+		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
+			t = again
+		}
+	}
+
+	return t, nil
+}
+
+func (a *app) watchResumeCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "resume <watch>",
+		Short: "Run a paused scout again: the tasks it made that were closed with nothing so far no longer count",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.withState(func(s *shift.Shift) error {
+				line, err := s.ResumeScout(args[0])
+				if err != nil {
+					return err
+				}
+
+				fmt.Fprintln(a.out, line)
+
+				return nil
+			})
+		},
+	}
+}
+
+// scoutLine is what watch ls says of a scout under its table.
+func scoutLine(name string, v *shift.ScoutView) string {
+	seat := "the routes pick"
+	if v.Seat != "" {
+		seat = v.Seat
+	}
+
+	var parts []string
+
+	switch {
+	case v.Paused:
+		parts = append(parts, fmt.Sprintf("paused: its last %d tasks were closed with nothing (%s); zmina watch resume %s",
+			v.PauseAfter, strings.Join(v.Empty[:v.PauseAfter], ", "), name))
+	case v.Open != "":
+		parts = append(parts, v.Open+" open: no new task until it closes")
+	}
+
+	if !v.Paused && len(v.Empty) > 0 && v.PauseAfter > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d empty closes", len(v.Empty), v.PauseAfter))
+	}
+
+	out := fmt.Sprintf("%s is a scout: %s; memory %s", name, seat, v.Memory)
+	if len(parts) > 0 {
+		out += "; " + strings.Join(parts, "; ")
+	}
+
+	return out
+}

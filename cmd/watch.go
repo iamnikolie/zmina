@@ -17,11 +17,11 @@ import (
 func (a *app) watchCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "watch",
-		Short: "Watches: periodic detectors the ticker runs; each queues notes for the dispatcher (ls, run, ack, baseline, forget)",
+		Short: "Watches: periodic detectors the ticker runs; each queues notes for the dispatcher, a scout makes tasks (ls, run, ack, baseline, forget, resume)",
 	}
 
 	c.AddCommand(a.watchLsCommand(), a.watchRunCommand(), a.watchAckCommand(), a.watchBaselineCommand(),
-		a.watchForgetCommand())
+		a.watchForgetCommand(), a.watchResumeCommand())
 
 	return c
 }
@@ -59,6 +59,10 @@ func (a *app) watchLsCommand() *cobra.Command {
 				}
 
 				for _, v := range views {
+					if v.Scout != nil {
+						fmt.Fprintf(a.out, "\n%s\n", scoutLine(v.Name, v.Scout))
+					}
+
 					if v.LastError != "" {
 						fmt.Fprintf(a.out, "\n%s failed (%d in a row): %s\n", v.Name, v.Failures, v.LastError)
 					}
