@@ -191,8 +191,8 @@ func TestCodexThreadSignsSeatEditsRestoresRetentionAndRefusedScreenRules(t *test
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, screenRulesEvent), "a refused screen-rules.yaml")
 			assert.Equal(t, 1, strings.Count(errOut, "is ignored and the embedded screen rules stay in force"), errOut)
-			assert.Equal(t, 1, strings.Count(errOut, `unknown key "nonsense_key"`),
-				"the crew file's own warning is said once: the actor's state read does not load the crew again")
+			assert.Zero(t, strings.Count(errOut, `unknown key "nonsense_key"`),
+				"an earlier command already warned of this crew-file version")
 		})
 	}
 }

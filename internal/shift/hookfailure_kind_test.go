@@ -516,7 +516,7 @@ func TestAPIErrorNoteSaysTheKind(t *testing.T) {
 		{name: "the transcript's words of an account problem, no hook: no hold claimed", transcript: "OAuth token has expired",
 			want: accountLine + "OAuth token has expired"},
 		{name: "the transcript's words of a transient one, no hook", transcript: "API Error: Connection lost mid-response.",
-			want: "designer: its last turn ended in an API error: API Error: Connection lost mid-response."},
+			want: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixtureWith(t, crewYAML)

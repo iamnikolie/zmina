@@ -82,6 +82,9 @@ func (a *app) worktreeBeat(now time.Time) {
 	var gone []string
 
 	for _, m := range missing {
+		if !firstNoiseNotice(s.Crew.StateDir(), "moved-repositories", m.Repo) {
+			continue
+		}
 		lines = append(lines, "worktree sweep: "+m.Line())
 		gone = append(gone, m.Line())
 	}

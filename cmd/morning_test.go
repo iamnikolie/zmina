@@ -103,3 +103,64 @@ func TestMorningTickBrokenCrew(t *testing.T) {
 	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
 	assert.NotPanics(t, func() { a.morningTick(time.Now()) }, "a crew file left broken mid-edit stops no beat")
 }
+
+func TestMorningIgnoresNoticeReplies(t *testing.T) {
+	for _, work := range []bool{false, true} {
+		t.Run(map[bool]string{false: "notices only", true: "work too"}[work], func(t *testing.T) {
+			file, projects, name := usageCrew(t, "timezone: UTC\n")
+			at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+			prompt := func(text string, at time.Time) string {
+				return `{"type":"user","timestamp":"` + at.Format(time.RFC3339) + `","message":{"content":"` + text + `"}}` + "\n"
+			}
+			body := `{"type":"agent-name","agentName":"` + name + `"}` + "\n" + prompt("[zmina:abcdefghijkl] [zmina] dev idle 40m", at) + usageTurn("notice", at.Add(time.Second))
+			if work {
+				body += prompt("Fix the parser", at.Add(time.Hour)) + usageTurn("work", at.Add(time.Hour+time.Second))
+			}
+			usageWrite(t, filepath.Join(projects, "-work", "s1.jsonl"), body)
+			crews := []uiCrew{{Key: "acme", Path: file}}
+			until := at.Add(12 * time.Hour)
+			cells, fills, stretches, problems := usageReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
+			require.Empty(t, problems)
+			want := 0
+			if work {
+				want = 1
+			}
+			assert.Equal(t, want, cost.Total(cells).Turns)
+			if !work {
+				assert.Empty(t, fills)
+				assert.Empty(t, stretches)
+			} else {
+				assert.Len(t, fills, 1)
+				assert.Equal(t, 1, fills[0].Calls)
+				assert.Len(t, stretches[0].Stretches, 1)
+			}
+			all, _, _, _ := usageRead(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
+			assert.Equal(t, want+1, cost.Total(all).Turns, "ordinary accounting keeps the notices")
+			a := &app{crew: file, out: io.Discard, err: io.Discard}
+			a.morningTick(until.Add(8 * time.Hour))
+			st, e := shift.Read(filepath.Dir(file))
+			require.NoError(t, e)
+			assert.Len(t, st.Notes, want)
+		})
+	}
+}
+
+func TestMorningRunsOnlyAtHome(t *testing.T) {
+	file, projects, name := usageCrew(t, "timezone: UTC\n"+spreadDecl)
+	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	usageWrite(t, filepath.Join(projects, "-work", "s1.jsonl"), `{"type":"agent-name","agentName":"`+name+`"}`+"\n"+usageTurn("work", at))
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	for _, node := range []string{"beta", "unknown"} {
+		asNode(t, node)
+		a.morningTick(at.Add(20 * time.Hour))
+		st, e := shift.Read(filepath.Dir(file))
+		require.NoError(t, e)
+		assert.Empty(t, st.MorningDay)
+		assert.Empty(t, st.Notes)
+	}
+	asNode(t, "alpha")
+	a.morningTick(at.Add(20 * time.Hour))
+	st, e := shift.Read(filepath.Dir(file))
+	require.NoError(t, e)
+	assert.Len(t, st.Notes, 1)
+}

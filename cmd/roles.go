@@ -1385,7 +1385,16 @@ func (a *app) tickCommand() *cobra.Command {
 		Use:   "tick",
 		Short: "One beat of the ticker (zmina ticker runs it every minute)",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
+			// Cobra normally prints errors itself; the scheduled command folds those lines too, preserving its exit status.
+			defer func() {
+				if err != nil {
+					cmd.SilenceErrors = true
+					for _, line := range foldTickLines(filepath.Dir(a.crewPath()), []string{"Error: " + err.Error()}) {
+						fmt.Fprintln(a.err, time.Now().Format(time.DateTime), line)
+					}
+				}
+			}()
 			if deliver {
 				return a.deliverPass()
 			}
@@ -1402,7 +1411,7 @@ func (a *app) tickCommand() *cobra.Command {
 				}
 			}
 
-			err := shift.RunTick(locked, runWatches, a.rang, a.printTick)
+			err = shift.RunTick(locked, runWatches, a.rang, a.printTick)
 			if errors.Is(err, shift.ErrStateFuture) {
 				// The state is a newer zmina's: the rest of the beat would run on an empty one.
 				return err
@@ -1456,7 +1465,7 @@ func (a *app) crewRuns() bool {
 }
 
 func (a *app) printTick(lines []string) {
-	for _, line := range lines {
+	for _, line := range foldTickLines(filepath.Dir(a.crewPath()), lines) {
 		fmt.Fprintln(a.out, time.Now().Format(time.DateTime), line)
 	}
 }

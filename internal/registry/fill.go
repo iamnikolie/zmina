@@ -44,14 +44,31 @@ func Fills(t Transcript, since, until time.Time) (map[string]Fill, error) {
 // FillsOnce is Fills for a read of several transcripts that share seen, the ids of the calls and results read so far:
 // one in it is skipped, as a reply is in MessagesOnce.
 func FillsOnce(t Transcript, since, until time.Time, seen map[string]bool) (map[string]Fill, error) {
+	return fillsOnce(t, since, until, seen, nil)
+}
+
+// WorkFillsOnce leaves out tools of notice replies, including subagents of those turns, for the morning summary.
+func WorkFillsOnce(t Transcript, since, until time.Time, seen map[string]bool, noticeOnly func(Message) bool) (map[string]Fill, error) {
+	return fillsOnce(t, since, until, seen, noticeOnly)
+}
+
+func fillsOnce(t Transcript, since, until time.Time, seen map[string]bool, noticeOnly func(Message) bool) (map[string]Fill, error) {
 	out := map[string]Fill{}
+	var cues []cue
+	if noticeOnly != nil {
+		var err error
+		_, cues, err = readMessages(t.Path, time.Time{}, map[string]bool{}, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	paths := []string{t.Path}
 	subs, _ := filepath.Glob(filepath.Join(strings.TrimSuffix(t.Path, ".jsonl"), "subagents", "*.jsonl"))
 	paths = append(paths, subs...)
 
 	for _, p := range paths {
-		if err := readFills(p, since, until, seen, out); err != nil {
+		if err := readFills(p, since, until, seen, out, cues, noticeOnly); err != nil {
 			return nil, err
 		}
 	}
@@ -79,7 +96,7 @@ type fillBlock struct {
 	Content   json.RawMessage `json:"content"`
 }
 
-func readFills(path string, since, until time.Time, seen map[string]bool, out map[string]Fill) error {
+func readFills(path string, since, until time.Time, seen map[string]bool, out map[string]Fill, cues []cue, noticeOnly func(Message) bool) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -92,7 +109,15 @@ func readFills(path string, since, until time.Time, seen map[string]bool, out ma
 	for {
 		raw, err := rd.ReadBytes('\n')
 		if len(raw) > 0 && (bytes.Contains(raw, []byte(`"tool_use"`)) || bytes.Contains(raw, []byte(`"tool_result"`))) {
-			fillFrom(raw, since, until, kinds, seen, out)
+			var l fillLine
+			if noticeOnly == nil {
+				fillFrom(raw, since, until, kinds, seen, out)
+			} else if json.Unmarshal(raw, &l) == nil {
+				c := cueAt(cues, l.Timestamp)
+				if !noticeOnly(Message{Trigger: c.trigger, DeliveryBody: c.deliveryBody}) {
+					fillFrom(raw, since, until, kinds, seen, out)
+				}
+			}
 		}
 
 		if errors.Is(err, io.EOF) {

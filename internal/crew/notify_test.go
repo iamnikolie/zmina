@@ -23,6 +23,7 @@ func TestNotifyRules(t *testing.T) {
 	assert.True(t, c.NotifiesOn(NotifyReminder))
 	assert.True(t, c.NotifiesOn(NotifyBlocking), "reminders and blocking items by default")
 	assert.False(t, c.NotifiesOn(NotifyAsk))
+	assert.True(t, c.NotifiesOn(NotifyVersion))
 	assert.Equal(t, 24*time.Hour, c.NotifyAgainD())
 
 	c, err = load("notify: push\nnotify_on: [ask, reminder, ask]\nnotify_again: \"off\"\n")
@@ -54,7 +55,7 @@ func TestNotifyRules(t *testing.T) {
 	assert.True(t, c.NotifiesOn(NotifyReminder))
 
 	for body, want := range map[string]string{
-		"notify_on: [stuck]\n":       `notify_on "stuck": one of reminder, blocking, ask`,
+		"notify_on: [stuck]\n":       `notify_on "stuck": one of reminder, blocking, ask, version`,
 		"quiet_hours: \"23:00\"\n":   `quiet_hours "23:00": two times of day such as 23:00-08:00, or off`,
 		"quiet_hours: 08:00-08:00\n": `quiet_hours "08:00-08:00"`,
 		"quiet_hours: 25:00-08:00\n": `quiet_hours "25:00-08:00"`,

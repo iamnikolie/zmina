@@ -203,6 +203,13 @@ func (s *Shift) NotifyClosed() {
 			s.State.RecordNotified = map[string]bool{}
 		}
 
+		// An uneventful scheduled run is already in the ledger. Only a note or result asks for attention.
+		if t.By == "schedule" && c.State == task.Done && strings.TrimSpace(c.Note) == "" {
+			s.State.RecordNotified[key] = true
+
+			continue
+		}
+
 		// A review the crew's auto_review runs, and the task it is of, have lines of the loop's own (NoteOnce): not this one. With
 		// the key off a review still on the ledger closes as any task does, and its line says the verdict.
 		if (t.Review != nil || c.Review != nil) && s.Crew.AutoReviewRounds() > 0 {

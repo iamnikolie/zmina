@@ -251,9 +251,9 @@ func TestAPIErrorFromTheHookIsToldOnce(t *testing.T) {
 	assert.Empty(t, f.s.apiErrorNote("designer", rs))
 
 	// A new error is news.
-	f.rg.errors["sid-designer"] = "API Error: Connection lost mid-response."
+	f.rg.errors["sid-designer"] = "API Error: 529 overloaded."
 	f.rg.errorAt["sid-designer"] = f.now.Add(time.Hour)
-	assert.Equal(t, "designer: its last turn ended in an API error: API Error: Connection lost mid-response.",
+	assert.Equal(t, "designer: its last turn ended in an API error: API Error: 529 overloaded.",
 		f.s.apiErrorNote("designer", rs))
 }
 
@@ -287,12 +287,12 @@ func TestAPIErrorToldFromTheHookIsNotToldAgainFromTheTranscript(t *testing.T) {
 			// still the failed turn's.
 			*f.now = failedAt.Add(time.Minute)
 			f.status("designer", "busy", *f.now)
-			f.rg.errors["sid-designer"] = "API Error: Connection lost mid-response."
+			f.rg.errors["sid-designer"] = "API Error: 529 overloaded."
 			f.rg.errorAt["sid-designer"] = tc.errorAt
 
 			got := f.s.apiErrorNote("designer", rs)
 			if tc.told {
-				assert.Contains(t, got, "its last turn ended in an API error: API Error: Connection lost")
+				assert.Contains(t, got, "its last turn ended in an API error: API Error: 529 overloaded")
 			} else {
 				assert.Empty(t, got, "the same failed turn")
 			}
@@ -310,8 +310,8 @@ func TestAPIErrorWordsAreTheTranscriptsWhenItHasThem(t *testing.T) {
 	f.status("designer", "idle", *f.now)
 	f.failed(t, "designer", transientInput, *f.now)
 
-	f.rg.errors["sid-designer"] = "API Error: Connection lost mid-response."
-	assert.Equal(t, "designer: its last turn ended in an API error: API Error: Connection lost mid-response.",
+	f.rg.errors["sid-designer"] = "API Error: 529 overloaded."
+	assert.Equal(t, "designer: its last turn ended in an API error: API Error: 529 overloaded.",
 		f.s.apiErrorNote("designer", f.s.State.Role("designer")))
 }
 
@@ -564,4 +564,33 @@ func TestTheOwnersOwnMessageIsNotHeldAfterAFailedTurn(t *testing.T) {
 	assert.Equal(t, 0, f.s.ownerLine("designer"), "the owner's line is the head of the queue")
 	assert.NotEmpty(t, f.s.DeliverTo("designer"), "and it goes")
 	assert.Equal(t, []string{"[dispatcher] second"}, rs.Inbox, "what zmina queued behind it waits for that turn")
+}
+
+func TestNetworkAPIErrorsStayInLogWithoutDispatcherNotes(t *testing.T) {
+	for _, text := range []string{"API Error: getaddrinfo ENOTFOUND api.example.test", "API Error: connection reset by peer", "API Error: Unable to connect to API (ECONNRESET)", "API Error: Connection lost mid-response."} {
+		t.Run(text, func(t *testing.T) {
+			f := fixtureWith(t, crewYAML)
+			require.NoError(t, f.s.Up("designer"))
+			f.status("designer", "idle", *f.now)
+			f.rg.errors["sid-designer"] = text
+			rs := f.s.State.Role("designer")
+			assert.Empty(t, f.s.apiErrorNote("designer", rs))
+			assert.True(t, f.ev.has("designer", "api-error"))
+			assert.NotEmpty(t, rs.ErrorNoted)
+			assert.Empty(t, f.s.apiErrorNote("designer", rs), "no repeated signal")
+		})
+	}
+}
+
+func TestNetworkErrorInHookDetailsStaysQuiet(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	require.NoError(t, f.s.Up("designer"))
+	f.status("designer", "idle", *f.now)
+	f.live("designer")
+	f.failed(t, "designer", `{"session_id":"sid-designer","error":"api_error","error_details":"getaddrinfo ENOTFOUND api.example.test","last_assistant_message":"API Error: Request failed"}`, *f.now)
+	assert.Empty(t, f.s.apiErrorNote("designer", f.s.State.Role("designer")))
+	assert.True(t, f.ev.has("designer", "api-error"))
+	rec, held := f.s.failureRecord("designer", *f.now)
+	require.NotNil(t, rec)
+	assert.True(t, held, "network failure still holds retries")
 }

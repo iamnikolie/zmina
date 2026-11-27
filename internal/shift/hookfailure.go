@@ -416,6 +416,14 @@ func (s *Shift) apiErrorNote(name string, rs *RoleState) string {
 	note := apiErrorLine(name, text, class, held)
 	s.log(name, "api-error", "", note)
 
+	networkText := text
+	if rec != nil && (turn.Error == "" || rec.sameTurn(turn)) {
+		networkText += " " + rec.Error + " " + rec.ErrorDetails + " " + rec.Details
+	}
+	if class.Kind == KindTransient && networkFailure.MatchString(networkText) {
+		return ""
+	}
+
 	// A dispatcher that is held hears nothing of it: the owner must see it in the log (and zmina ls, zmina doctor).
 	if held && name == s.Crew.Dispatcher && class.Kind != KindTransient {
 		s.log(name, "dispatcher-held", "", "its turn ended on an API error ("+class.Words()+") and its queue, the crew's signals "+

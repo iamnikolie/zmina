@@ -35,6 +35,7 @@ func (a *app) morningTick(now time.Time) {
 	// A crew file that does not load (left broken mid-edit) sends nothing: the beat goes on.
 	err := a.readState(func(s *shift.Shift) error {
 		h, m, on = s.Crew.MorningAt()
+		on = on && (!s.Crew.Spread() || s.Crew.Here == s.Crew.Home)
 		done, crewFile, loc = s.State.MorningDay, s.Crew.Path, s.Crew.Location()
 
 		return nil
@@ -57,7 +58,7 @@ func (a *app) morningTick(now time.Time) {
 	claimed := false
 
 	_ = a.withState(func(s *shift.Shift) error {
-		if s.State.MorningDay != day.Format(time.DateOnly) {
+		if s.State.MorningDay != day.Format(time.DateOnly) && (!s.Crew.Spread() || s.Crew.Here == s.Crew.Home) {
 			s.State.MorningDay, claimed = day.Format(time.DateOnly), true
 		}
 
@@ -74,8 +75,8 @@ func (a *app) morningTick(now time.Time) {
 	}
 
 	crews := []uiCrew{{Key: a.crewKey(), Path: crewFile}}
-	cells, _, stretches, _ := usageRead(crews, "", day.AddDate(0, 0, -1), prices, nil, loc)
-	_, fills, _, _ := usageRead(crews, "", day, prices, &today, loc)
+	cells, _, stretches, _ := usageReadForMorning(crews, day.AddDate(0, 0, -1), prices, nil, loc)
+	_, fills, _, _ := usageReadForMorning(crews, day, prices, &today, loc)
 
 	line := morningLine(cells, fills, stretches, day)
 	if line == "" {

@@ -45,6 +45,8 @@ type FailureClass struct {
 }
 
 var (
+	// Network errors remain in the log and queue hold; they require no dispatcher turn.
+	networkFailure = regexp.MustCompile(`(?i)\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT)\b|connection (?:reset|lost|refused|timed out)|unable to connect|socket hang up|network (?:error|unreachable)|fetch failed`)
 	// limitCodes are the codes of an error that is a limit reached.
 	limitCodes = map[string]bool{"rate_limit": true, "rate_limit_error": true}
 

@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -228,6 +229,17 @@ type usageStretch struct {
 // its file sets one, else this machine's.
 func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
 	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
+	return usageReadMatching(crews, node, since, prices, fills, loc, false)
+}
+
+// usageReadForMorning leaves notice replies out of the day's work; ordinary usage still accounts for their cost.
+func usageReadForMorning(crews []uiCrew, since time.Time, prices cost.Table, fills *time.Time,
+	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
+	return usageReadMatching(crews, "", since, prices, fills, loc, true)
+}
+
+func usageReadMatching(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
+	loc *time.Location, workOnly bool) ([]cost.Cell, []usageFill, []usageStretch, []string) {
 	var (
 		filled   []usageFill
 		problems []string
@@ -289,7 +301,11 @@ func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, 
 		if usageErr != nil {
 			problems = append(problems, fmt.Sprintf("crew %s: Codex usage: %v", key, usageErr))
 		}
+		noticeOnly := noticeReplies(c)
 		for _, u := range us {
+			if workOnly && noticeOnly(u.Message) {
+				continue
+			}
 			if u.Message.UnpricedReason != "" {
 				problem := fmt.Sprintf("crew %s: Codex role %s: %s", key, u.Role, u.Message.UnpricedReason)
 				if !slices.Contains(problems, problem) {
@@ -324,8 +340,21 @@ func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, 
 				continue
 			}
 
+			if workOnly {
+				ms = slices.DeleteFunc(ms, noticeOnly)
+				if len(ms) == 0 {
+					continue
+				}
+			}
+
 			if fills != nil {
-				fs, err := registry.FillsOnce(t, since, *fills, calls)
+				var fs map[string]registry.Fill
+				var err error
+				if workOnly {
+					fs, err = registry.WorkFillsOnce(t, since, *fills, calls, noticeOnly)
+				} else {
+					fs, err = registry.FillsOnce(t, since, *fills, calls)
+				}
 				if err != nil {
 					problems = append(problems, fmt.Sprintf("crew %s: %s: %v", key, t.ID, err))
 				}
@@ -352,6 +381,32 @@ func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, 
 	}
 
 	return cost.Cells(sessions, ledgers, prices, loc), filled, stretches, problems
+}
+
+// noticeReplies resolves doorbells through this crew's stored bodies. Missing or unreadable bodies stay
+// work: a transport envelope alone is no evidence that its contents were notices. Cache each lookup for this read.
+func noticeReplies(c *crew.Crew) func(registry.Message) bool {
+	store := inbox.Store{Dir: c.Layout().Inbox()}
+	bodies := map[string]bool{}
+	return func(m registry.Message) bool {
+		if m.Trigger == registry.TriggerNotice {
+			return true
+		}
+		if m.Trigger != registry.TriggerDelivery || m.DeliveryBody == "" {
+			return false
+		}
+		if notice, ok := bodies[m.DeliveryBody]; ok {
+			return notice
+		}
+		e, err := store.Get(m.DeliveryBody)
+		notice := false
+		if err == nil && !e.Remote && e.Role != "" {
+			trigger, _ := registry.TextTrigger(e.Body)
+			notice = trigger == registry.TriggerNotice
+		}
+		bodies[m.DeliveryBody] = notice
+		return notice
+	}
 }
 
 func dispatcherSession(c *crew.Crew) string {

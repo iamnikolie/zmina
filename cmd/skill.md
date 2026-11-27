@@ -79,7 +79,7 @@ restart_at: 250k                         # a role holding a task this full resta
 restart_idle: 1h                         # ... and one idle this long over 100k (default 1h, 20m at least; off)
 restart_done: 150k                       # a role whose task is done, holding none, this full restarts fresh (default 150k; off)
 notify: [push-cli, send, --title, zmina] # a push to you goes through this (text last; a string: sh -c, $1; a leading ~/ in a list is your home); off: none wanted, doctor stops warning
-notify_on: [reminder, blocking]          # what is pushed: reminder, blocking (an item that holds a role up), ask (every new ask); default reminder, blocking
+notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (holds a role up), ask (every new ask), version; default reminder, blocking, version
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
@@ -452,8 +452,7 @@ earlier zmina wrote and run them with the new executable: the hidden commands an
 keeps its old name. A Codex role's bridge and a running `zmina ui` keep the earlier zmina's code until they are started
 again. `zmina doctor` says which (`versions`): a cockpit or a Codex bridge of another version warns, Claude roles
 started by another version are listed without a warning; `zmina restart <role> --continue` starts one with this
-zmina. A `zmina ui` that finds the cockpit running says so when that one is of another version. The ticker tells
-the dispatcher what runs another zmina's code (`version: ...` health note, `version-skew` event): the cockpit and
+zmina. A `zmina ui` that finds the cockpit running says so when that one is of another version. The ticker pushes through the owner's `notify` command (`notify_on: version`, on by default) what runs another zmina's code (`version: ...`, `version-skew` event), never a dispatcher note: the cockpit and
 each Codex bridge, once a day for each while it lasts (`versions.json` next to the crew file keeps when); Claude
 roles are not told, their hooks keep working.
 
@@ -501,6 +500,9 @@ Nothing is typed into the bridge's console, so the owner's input there never mix
 earlier zmina has no inbox: its role is typed into until it restarts.
 
 ### Failed turns: how an API error is sorted and held
+
+Network API errors (DNS resolution, connection reset or refusal, and similar connection failures) remain in `api-error` events and keep their retry hold, but send no dispatcher note. Other API failures still report as before.
+
 
 The `StopFailure` hook's record (see Delivery) is sorted once, when it is written, by one pure function over the code and
 the words, strictly, into three kinds. `transient`: any 5xx status or a `server_error`, `overloaded_error` or `api_error`
@@ -585,6 +587,8 @@ delivery. Every role that has a boot is told in one sentence at boot to say the 
 T-n`; a crew with `crossing: off` leaves the sentence out.
 
 ### Acks: at least once
+
+An ack record with no first delivery and no remaining queued, in-flight or failed line is discarded on the next beat: no reader ever received it. Delivered lines and lines still waiting to be retried retain their acks.
 
 The lines of a role on its own channel wait for its ack: the dispatcher's signals (`zmina note`, a closure's note, remote
 lines — not health notes, not FYI lines (below), and not watch notes, which have their own `zmina watch ack`), lines queued with `zmina send
@@ -840,6 +844,8 @@ in the log.
 Exit codes: `0` queued (or already waiting), `1` error (no crew file, 20 signals already wait),
 `3` with `--if-up`: the dispatcher is not up, nothing queued — the caller falls back to its own way.
 To look first: `zmina --config <crew> ls --json`, the dispatcher's `state` is `up`.
+
+Identical consecutive ticker output is folded across commands: the first line prints whole, then repeat totals at powers of two and the final total before a different line. `tick-lines.json` beside the crew file keeps only the current run. Unknown crew-file keys warn once per file content version, across commands (`noise/crew-warnings/`); `doctor` and strict validation still show them. The daily worktree sweep reports a moved or missing repository once per path (`noise/moved-repositories/`), not again every day; a manual `task gc` still lists it.
 
 Safe from launchd and systemd: no TTY needed, the state lock is the one every command takes, and tmux is found
 in `/opt/homebrew/bin` or `/usr/local/bin` when PATH is `/usr/bin:/bin`. Pass the crew explicitly
@@ -2687,7 +2693,7 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   git 24%, Read 17%; jumped: devops context 127k -> 176k; compacted 3 (zmina usage --since 24h, --by ctx, --by
   tool)`. The four costliest roles' context; `jumped` names a role whose context per turn grew by a quarter and
   30k or more, or whose price per turn grew by a quarter and a cent or more, from the day before (30 turns on
-  both days at least). Nobody at work yesterday: no line. The state keeps the day told (`morning_day`).
+  both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices, including doorbells whose stored inbox body contains only notices, are excluded from cost, turns, hours and tool fills; mixed doorbells and missing or unreadable bodies remain work; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
@@ -3712,6 +3718,8 @@ For a worker's repeated conclusion use `zmina report --key T-1/direction 'Direct
 `zmina restart <role>` ends and starts a role using the configured resume policy (including `resume: always`); it is not an unconditional context reset. `restart <role> --fresh` forces a new conversation; `restart <role> --continue` requires and resumes its last known conversation. The two flags are mutually exclusive. `--clear` still controls only draft/dialog clearing before shutdown.
 
 ### Task results
+
+A scheduled task (`by: schedule`) finished as done without a note sends no closure signal; its ledger and log remain.
 
 `zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
 
