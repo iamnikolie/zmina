@@ -1,8 +1,10 @@
 package shift
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -19,20 +21,22 @@ func (s *Shift) instanced(name string) bool {
 	return ok && r.Instances > 0
 }
 
-// Spent is every seat of a role with instances: that is up, has closed a task since it started and holds no active task
-// handed to this session, by name, with the newest such task. Its conversation is a past task's, so the beat puts it down
-// (downSpent), and work given to it meanwhile is only queued (it holds the task, not handed): it starts in a fresh session
-// once the seat is down (StartNext). Nil for a crew with no such role up.
+// Spent is every seat of a role with instances: that is up and holds no active task handed to this session, but has closed
+// one since it started, or holds one queued at it (a task reopened while it ran another conversation), by name, with that
+// task: the newest closed, else the one queued. Its conversation is no place for that task or the next, so the beat puts
+// it down (downSpent), and work given to it meanwhile is only queued (it holds the task, not handed): it starts in a session
+// of its own once the seat is down (startNext). Nil for a crew with no such role up.
 func (s *Shift) Spent() map[string]string {
 	if s.Tasks == nil {
 		return nil
 	}
 
 	since := map[string]time.Time{}
+	conv := map[string]string{}
 
 	for name, rs := range s.State.Roles {
 		if rs.Up && !rs.Started.IsZero() && s.instanced(name) {
-			since[name] = rs.Started
+			since[name], conv[name] = rs.Started, rs.LastSession
 		}
 	}
 
@@ -46,6 +50,7 @@ func (s *Shift) Spent() map[string]string {
 	}
 
 	handed := map[string]bool{}
+	queued := map[string]string{}
 	closed := map[string]string{}
 	at := map[string]time.Time{}
 
@@ -56,8 +61,10 @@ func (s *Shift) Spent() map[string]string {
 		}
 
 		if t.State.Active() {
-			if d := t.Delivery; d != nil && d.Role == t.Role && !d.QueuedAt.Before(started) {
+			if onThisSession(t, started, conv[t.Role]) {
 				handed[t.Role] = true
+			} else if t.State == task.Open && queued[t.Role] == "" {
+				queued[t.Role] = t.ID
 			}
 
 			continue
@@ -75,13 +82,27 @@ func (s *Shift) Spent() map[string]string {
 
 	out := map[string]string{}
 
-	for name, id := range closed {
-		if !handed[name] {
+	for name := range since {
+		if handed[name] {
+			continue
+		}
+
+		if id := cmp.Or(closed[name], queued[name]); id != "" {
 			out[name] = id
 		}
 	}
 
 	return out
+}
+
+// onThisSession reports whether task t, held by an instance that started at started on the conversation conv, is this
+// session's: handed to it since it started, or its conversation is the task's own (resumed on it).
+func onThisSession(t task.Task, started time.Time, conv string) bool {
+	if d := t.Delivery; d != nil && d.Role == t.Role && (!d.QueuedAt.Before(started) || conv != "" && d.Session == conv) {
+		return true
+	}
+
+	return conv != "" && slices.ContainsFunc(t.Conversations, func(c task.Conversation) bool { return c.Session == conv })
 }
 
 // downSpent puts down a spent seat (Spent: id is the task it closed) once it sits at its empty input line with nothing queued
@@ -112,6 +133,9 @@ func (s *Shift) downSpent(name string, r *crew.Role, id string, now time.Time) s
 	rs.Pending = &PendingDown{Kind: pendingRelease, Claim: rs.Downing}
 
 	why := "down after " + id + ": its next task goes to a fresh instance (instances: " + strconv.Itoa(r.Instances) + ")"
+	if s.holds(name, id) {
+		why = "down to start " + id + ", queued at it, in a session of its own (instances: " + strconv.Itoa(r.Instances) + ")"
+	}
 	s.log(name, "instance-down", id, why)
 
 	return name + ": " + why
@@ -228,4 +252,9 @@ func (s *Shift) startNext(name string) string {
 	s.log(name, "instance-next", t.ID, "a fresh instance on "+t.ID+" ("+how+")")
 
 	return name + ": started on " + t.ID + ", queued at it (" + how + ")"
+}
+
+// holds reports whether the role holds the active task of id.
+func (s *Shift) holds(name, id string) bool {
+	return slices.ContainsFunc(s.allHeld(name), func(t task.Task) bool { return t.ID == id })
 }

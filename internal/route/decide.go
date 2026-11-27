@@ -380,6 +380,17 @@ func (e *engine) instance(s Seat, why string) (string, Action, string) {
 	}
 
 	if least == nil {
+		// Work that resumes its own conversation and finds every instance idle in another's waits at the first: it is recorded for
+		// it, not handed, and the instance goes down and starts on it in the task's conversation (zmina's beat).
+		if e.resume {
+			for _, c := range group {
+				if c.State == StateIdle && c.Away == "" {
+					return c.Name, ActionTask, join(why, fmt.Sprintf("every instance of %s is idle in another conversation: it waits at %s, "+
+						"which goes down and resumes it", base, c.Name))
+				}
+			}
+		}
+
 		return s.Name, ActionTask, join(why, "no instance of "+base+" can take work: it queues at "+s.Name)
 	}
 

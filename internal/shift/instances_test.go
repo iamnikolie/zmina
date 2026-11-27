@@ -14,6 +14,14 @@ import (
 // instancesCrew is a dispatcher, dev with three instances and ops, an ordinary role.
 const instancesCrew = "namespace: /ns\nclaude: claude\nroles:\n  dispatcher:\n    boot: read d and boot\n  dev:\n    instances: 3\n  ops:\n"
 
+// handed is a task of id handed to role's session at the time at.
+func handed(id, role string, at time.Time) task.Task {
+	t := openTask(id, role)
+	t.Delivery = &task.Delivery{Role: role, QueuedAt: at}
+
+	return t
+}
+
 // closeTask closes the task of id as done now.
 func (f fix) closeTask(id string) {
 	for i := range f.tk.list {
@@ -32,7 +40,7 @@ func TestAnInstanceGoesDownAsSoonAsItClosedItsTask(t *testing.T) {
 		require.NoError(t, f.s.Up(name))
 	}
 
-	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("dev#2", handed("T-1", "dev#2", *f.now))
 	f.holds("ops", openTask("T-2", "ops"))
 	*f.now = f.now.Add(5 * time.Minute)
 
@@ -68,7 +76,7 @@ func TestAnInstanceWaitsForItsInputLineBeforeItGoesDown(t *testing.T) {
 	f := fixtureWith(t, instancesCrew)
 	f.s.Tick()
 	require.NoError(t, f.s.Up("dev#2"))
-	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("dev#2", handed("T-1", "dev#2", *f.now))
 	*f.now = f.now.Add(5 * time.Minute)
 	f.status("dev#2", "idle", *f.now)
 	f.closeTask("T-1")
@@ -93,7 +101,7 @@ func TestADeadInstanceHoldingItsTaskIsStartedAgain(t *testing.T) {
 	require.NoError(t, f.s.Up("ops#2"))
 	f.status("dev#2", "idle", *f.now)
 	f.status("ops#2", "idle", *f.now)
-	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("dev#2", handed("T-1", "dev#2", *f.now))
 	f.holds("ops#2", openTask("T-2", "ops#2"))
 
 	f.beat(11 * time.Minute)
@@ -115,7 +123,7 @@ func TestADownInstanceIsKeptOnlyWhileItHoldsATask(t *testing.T) {
 	f.s.Tick()
 	require.NoError(t, f.s.Up("dev#2"))
 	f.status("dev#2", "idle", *f.now)
-	f.holds("dev#2", openTask("T-1", "dev#2"))
+	f.holds("dev#2", handed("T-1", "dev#2", *f.now))
 
 	f.beat(time.Minute)
 	f.tm.die("dev#2")
@@ -229,4 +237,28 @@ func TestAContextRestartOfAnInstanceKeepsItsQueueQueued(t *testing.T) {
 	got, err := f.tk.Get("T-2")
 	require.NoError(t, err)
 	assert.Nil(t, got.Delivery, "T-2 waits for a session of its own")
+}
+
+func TestAnInstanceIdleInAnotherConversationGoesDownForATaskReopenedForIt(t *testing.T) {
+	f := reconciling(t, "reconcile: {assign: true}\n", instancesCrew)
+	require.NoError(t, f.s.Up("dev#2"))
+	f.s.State.Role("dev#2").LastSession = "another"
+
+	// Handed to an earlier session of it, and taken there; reopened now.
+	reopened := openTask("T-1", "dev#2")
+	reopened.Delivery = &task.Delivery{Role: "dev#2", Session: "the-task-one", QueuedAt: f.now.Add(-time.Hour), AcceptedAt: f.now.Add(-time.Hour)}
+	reopened.Conversations = []task.Conversation{{Role: "dev#2", Session: "the-task-one"}}
+	f.holds("dev#2", reopened)
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	assert.Equal(t, map[string]string{"dev#2": "T-1"}, f.s.Spent())
+
+	assert.Contains(t, f.s.Tick(), "dev#2: down to start T-1, queued at it, in a session of its own (instances: 3)")
+	require.NoError(t, f.s.FinishDown("dev#2"))
+	assert.Contains(t, f.s.startNext("dev#2"), "dev#2: started on T-1, queued at it")
+
+	// Resumed on the task's own conversation, it is the task's session: not spent.
+	f.s.State.Role("dev#2").LastSession = "the-task-one"
+	assert.Empty(t, f.s.Spent())
 }

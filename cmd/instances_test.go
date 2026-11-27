@@ -1,11 +1,16 @@
 package cmd
 
 import (
+	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // instancesYAML is dev with three instances, and ops, an ordinary role; every one is down, so nothing starts.
@@ -105,4 +110,75 @@ func TestAReopenedTaskOfABusyInstanceGoesToAFreeOne(t *testing.T) {
 	out, _, err = zm(t, file, "task", "set", "T-2", "open")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(out, "T-2 · dev · open\n"), out)
+}
+
+// idleTmux is the fake tmux of an idle seat whose screen shows nothing.
+type idleTmux struct{ nowTmux }
+
+func (idleTmux) Capture(string, int) (string, error) { return "", nil }
+
+// A task reopened for the one instance of its role, idle in another conversation, waits for it to go down: it is never handed
+// into that conversation, by a reject in review or by hand.
+func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T) {
+	for _, how := range []string{"review", "hand"} {
+		file := testCrew(t, "  dev:\n    instances: 1\n")
+		n := &nowRoles{status: "idle"}
+		n.up(t, file, time.Now())
+
+		var out, errb bytes.Buffer
+
+		a := n.app(&out, &errb)
+		a.crew = file
+		seams := a.shiftSeams
+		a.shiftSeams = func(s *shift.Shift) { seams(s); s.Tmux = idleTmux{} }
+
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			r, err := s.Role("dev")
+			require.NoError(t, err)
+
+			old := task.Task{ID: "T-1", Role: "dev", State: task.Done, Created: s.Now().Add(-3 * time.Hour), Updated: s.Now().Add(-2 * time.Hour),
+				Worktree: r.Dir}
+			old.Conversations = []task.Conversation{{Role: "dev", Runtime: "claude", Home: s.Crew.Namespace, Crew: s.Crew.Name,
+				CrewPath: s.Crew.Path, Node: s.Node, Cwd: r.Dir, Session: "task-one-conversation", LastObservedWork: old.Updated}}
+			require.NoError(t, s.Tasks.Put(old))
+
+			opts, _, err := s.TaskStart("dev", old, false, true)
+			require.NoError(t, err)
+			require.Equal(t, "task-one-conversation", opts.Resume, "the task has a conversation of its own to resume")
+			require.Empty(t, s.Spent())
+
+			return nil
+		}))
+
+		before := stateOf(t, file).Role("dev").Started
+
+		if how == "review" {
+			require.NoError(t, a.withState(func(s *shift.Shift) error {
+				root, err := s.Tasks.Get("T-1")
+				require.NoError(t, err)
+
+				_, err = a.reviewRejected(s, root, task.Task{ID: "T-2", Role: "dispatcher", State: task.Done, Review: &task.Review{Of: "T-1", Round: 1}}, 2)
+
+				return err
+			}))
+		} else {
+			root := newRoot(a)
+			root.SetArgs([]string{"--crew", file, "task", "set", "T-1", "open"})
+			require.NoError(t, root.Execute())
+		}
+
+		after := stateOf(t, file).Role("dev")
+		got := readTask(t, file, "T-1")
+		assert.Equal(t, "dev", got.Role, how)
+		assert.Nil(t, got.Delivery, how+": never handed to the conversation dev runs")
+		assert.True(t, after.Started.Equal(before), how)
+
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			assert.Equal(t, map[string]string{"dev": "T-1"}, s.Spent(), how+": dev goes down at its prompt to resume T-1 in its own")
+
+			return nil
+		}))
+
+		assert.Contains(t, strings.Join(dispatcherLines(t, file), "\n"), "T-1 waits at dev, idle in another conversation", how)
+	}
 }

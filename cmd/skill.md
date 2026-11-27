@@ -3142,7 +3142,7 @@ conversation of another task: every start, restart (by hand, `restart_done`, the
 instance hands its session one task, the one it works (handed to it last), else the oldest queued, and the rest keep no
 packet and no delivery until a session of their own. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is going
 down, is refused (`name dev, and a free instance takes it`). An instance that closed its task (done, dropped, parked) and
-holds no task handed to its session goes down at the next beat that finds it at its empty input line, nothing queued for it
+holds no task handed to its session (or resumed on its conversation) goes down at the next beat that finds it at its empty input line, nothing queued for it
 and no terminal attached: no `release_idle_minutes` wait, no `restart_done` (`dev#2: down after T-7: its next task goes to a
 fresh instance`, event `instance-down`); the down is zmina's own, not held. Until then it is busy for the routes (`done with
 T-7: goes down for a fresh instance`, idle or still in the turn that closed it), and work queued at it waits for its next
@@ -3153,7 +3153,10 @@ holding it, `reconcile: restart` starts it so on a later beat, and the dispatche
 not forgotten, while it holds one. A closed task reopened (`zmina task set T-n open`, or a reject of its review) stays with its
 instance while that is down holding no other task, or still up on the task's conversation; else it goes to an instance that is
 down, or a new one, never an idle one (its conversation is another task's), and that start resumes the task's conversation
-(`up --task` takes it on any instance). With `reconcile: restart` an instance that died holding an open task is started again
+(`up --task` takes it on any instance). With every instance idle in another conversation (`instances: 1` and the role up, say)
+it waits at the first, recorded and not handed, and the dispatcher hears it once (`T-5 waits at dev, idle in another
+conversation: dev goes down at its prompt and resumes T-5 in its own; …`): that instance goes down at its empty prompt as one
+done with its task does (`dev: down to start T-5, queued at it, in a session of its own`), and starts on it as above. With `reconcile: restart` an instance that died holding an open task is started again
 on it, in the task's conversation (the one it was working, else the oldest queued), one task handed; it is forgotten once it
 holds none. Without the key a role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a
 task was added; an older zmina warns of the key and runs the role as an ordinary one.

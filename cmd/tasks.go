@@ -238,7 +238,21 @@ func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
 		}
 	}
 
-	if id := s.Spent()[t.Role]; behind == "" && id != t.ID {
+	id := s.Spent()[t.Role]
+
+	switch {
+	case behind == "" && id == t.ID:
+		// The instance runs another conversation, idle: the task waits for it to go down and resumes in a session of its own.
+		text := fmt.Sprintf("%s waits at %s, idle in another conversation: %s goes down at its prompt and resumes %s in its own; "+
+			"with reconcile: assign zmina starts it, else %s", t.ID, t.Role, t.Role, t.ID, a.upTaskLine(s, t))
+		fmt.Fprintln(a.err, "zmina: "+text)
+
+		if _, err := s.NoteOnce("instance-waits/"+t.ID+"/"+t.Updated.Format(time.RFC3339Nano), "zmina", text, false); err != nil {
+			fmt.Fprintln(a.err, "zmina: warning:", err)
+		}
+
+		return true
+	case behind == "":
 		behind = id
 	}
 
@@ -1069,12 +1083,15 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		}
 
 		// A closed task reopened for an instance of a role with instances: that is busy with another task goes to a free one.
-		var full bool
+		var full, kept bool
 
 		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.role == "" && !held.State.Active() {
-			if role, f := a.reopenSeat(s, held); role != held.Role {
+			role, f := a.reopenSeat(s, held)
+			if role != held.Role {
 				o.role, full = role, f
 			}
+
+			kept = role == held.Role
 		}
 
 		change := a.changeOf(s, st, o)
@@ -1112,6 +1129,11 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		}
 
 		a.tellFull(s, rolePick{full: full}, t)
+
+		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
+		if kept && t.State == task.Open && s.Spent()[t.Role] == t.ID {
+			a.queuesBehind(s, t)
+		}
 
 		// A task given to a seat that is down starts it when the crew file says reconcile: assign (a task waiting on the owner is
 		// not started: it waits); the hand-out is the start's. Otherwise the packet is queued, as always, and waits for the seat.

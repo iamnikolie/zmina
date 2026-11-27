@@ -195,6 +195,9 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 		// the turn that closed it.
 		if id := spent[v.Role]; id != "" && (seat.State == route.StateIdle || seat.State == route.StateBusy) {
 			seat.State, seat.Note, seat.Done = route.StateBusy, "done with "+id+": goes down for a fresh instance", id
+			if slices.Contains(seat.Tasks, id) {
+				seat.Note = "idle in another conversation: goes down to start " + id + " in its own"
+			}
 		}
 
 		// A seat the crew file places on another node is that crew's: work for it is told to its dispatcher.
