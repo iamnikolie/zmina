@@ -228,6 +228,17 @@ type usageStretch struct {
 // its file sets one, else this machine's.
 func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
 	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
+	return usageReadMatching(crews, node, since, prices, fills, loc, false)
+}
+
+// usageReadForMorning leaves notice replies out of the day's work; ordinary usage still accounts for their cost.
+func usageReadForMorning(crews []uiCrew, since time.Time, prices cost.Table, fills *time.Time,
+	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
+	return usageReadMatching(crews, "", since, prices, fills, loc, true)
+}
+
+func usageReadMatching(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
+	loc *time.Location, workOnly bool) ([]cost.Cell, []usageFill, []usageStretch, []string) {
 	var (
 		filled   []usageFill
 		problems []string
@@ -290,6 +301,9 @@ func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, 
 			problems = append(problems, fmt.Sprintf("crew %s: Codex usage: %v", key, usageErr))
 		}
 		for _, u := range us {
+			if workOnly && u.Message.Trigger == registry.TriggerNotice {
+				continue
+			}
 			if u.Message.UnpricedReason != "" {
 				problem := fmt.Sprintf("crew %s: Codex role %s: %s", key, u.Role, u.Message.UnpricedReason)
 				if !slices.Contains(problems, problem) {
@@ -324,8 +338,19 @@ func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, 
 				continue
 			}
 
+			if workOnly {
+				ms = slices.DeleteFunc(ms, func(m registry.Message) bool { return m.Trigger == registry.TriggerNotice })
+				if len(ms) == 0 {
+					continue
+				}
+			}
+
 			if fills != nil {
-				fs, err := registry.FillsOnce(t, since, *fills, calls)
+				readFills := registry.FillsOnce
+				if workOnly {
+					readFills = registry.WorkFillsOnce
+				}
+				fs, err := readFills(t, since, *fills, calls)
 				if err != nil {
 					problems = append(problems, fmt.Sprintf("crew %s: %s: %v", key, t.ID, err))
 				}

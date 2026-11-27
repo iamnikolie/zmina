@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -13,7 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// versionNoteEvery is how often the dispatcher hears of the same skew again while it lasts.
+// versionNoteEvery is how often the owner hears of the same skew again while it lasts.
 const versionNoteEvery = 24 * time.Hour
 
 // codeSkew is one thing that runs the code of an earlier zmina and only a restart brings up to date: the cockpit, or
@@ -42,7 +43,7 @@ func codeSkews(c *crew.Crew, st *shift.State) []codeSkew {
 	return out
 }
 
-// versionTold is versions.json next to the crew file: when the dispatcher was last told of each skew that still
+// versionTold is versions.json next to the crew file: when the owner was last told of each skew that still
 // lasts. Its own small file, not a field of the state, so the beat's note needs no more of the state than a note.
 type versionTold map[string]time.Time
 
@@ -71,22 +72,32 @@ func writeVersionTold(dir string, told versionTold) error {
 	return fsx.WriteFile(versionToldPath(dir), append(raw, '\n'), 0o600)
 }
 
-// versionBeat tells the dispatcher what runs the code of an earlier zmina, once a day for each skew while it lasts.
+// versionBeat notifies the owner of code running an earlier zmina, once a day for each skew while it lasts.
 // A skew that is gone is forgotten, so one that comes back after the next install is told at once. It runs after the
-// beat's locked phases; the note goes through the health-note queue like the other beats', and the owner reads it from
-// the dispatcher. The stamp is written before the note: a beat that cannot record it says nothing, rather than say it
+// beat's locked phases; the configured notify command receives it, with no dispatcher line.
+// The stamp is written before the notification: a beat that cannot record it says nothing, rather than say it
 // every minute.
 func (a *app) versionBeat(now time.Time) {
 	var (
 		skews []codeSkew
 		dir   string
+		c     *crew.Crew
 	)
 
 	if err := a.readState(func(s *shift.Shift) error {
 		skews, dir = codeSkews(s.Crew, s.State), s.Crew.StateDir()
+		c = s.Crew
 
 		return nil
 	}); err != nil {
+		return
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "versions.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return
+	}
+	defer func() { _ = lock.Close() }()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return
 	}
 
@@ -98,6 +109,9 @@ func (a *app) versionBeat(now time.Time) {
 	for _, sk := range skews {
 		at, was := told[sk.key]
 		if !was || now.Sub(at) >= versionNoteEvery || at.After(now) {
+			if quiet, _ := c.QuietAt(now); quiet && c.NotifiesOn(crew.NotifyVersion) {
+				continue
+			}
 			due = append(due, sk)
 			next[sk.key] = now
 
@@ -125,10 +139,20 @@ func (a *app) versionBeat(now time.Time) {
 			s.Log("", "version-skew", "", n)
 		}
 
-		s.AddNotes(notes)
-
 		return nil
 	})
+
+	for _, sk := range due {
+		if !c.NotifiesOn(crew.NotifyVersion) {
+			continue
+		}
+		if err := notify(c, crew.NotifyVersion, sk.key, "version: "+sk.text); err != nil {
+			// Leave this skew due for a later beat after the notification command failed.
+			delete(next, sk.key)
+			a.printTick([]string{"version notify: " + err.Error()})
+		}
+	}
+	_ = writeVersionTold(dir, next)
 
 	a.printTick(notes)
 }

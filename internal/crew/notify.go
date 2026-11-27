@@ -16,9 +16,11 @@ const (
 	NotifyBlocking = "blocking"
 	// NotifyAsk is every new ask on the todo, a decision or a check, once.
 	NotifyAsk = "ask"
+	// NotifyVersion is code running an older version that the owner may restart.
+	NotifyVersion = "version"
 )
 
-var notifyEvents = []string{NotifyReminder, NotifyBlocking, NotifyAsk}
+var notifyEvents = []string{NotifyReminder, NotifyBlocking, NotifyAsk, NotifyVersion}
 
 // defaultNotifyAgain is how long a blocking item waits before it is pushed again while it still blocks.
 const defaultNotifyAgain = 24 * time.Hour
@@ -37,7 +39,7 @@ func (c *Crew) parseNotify() error {
 		c.Notify, c.notifyOff = Command{}, true
 	}
 
-	r := notifyRules{on: []string{NotifyReminder, NotifyBlocking}, again: defaultNotifyAgain}
+	r := notifyRules{on: []string{NotifyReminder, NotifyBlocking, NotifyVersion}, again: defaultNotifyAgain}
 
 	if len(c.NotifyOn) > 0 {
 		r.on = nil

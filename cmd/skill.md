@@ -79,7 +79,7 @@ restart_at: 250k                         # a role holding a task this full resta
 restart_idle: 1h                         # ... and one idle this long over 100k (default 1h, 20m at least; off)
 restart_done: 150k                       # a role whose task is done, holding none, this full restarts fresh (default 150k; off)
 notify: [push-cli, send, --title, zmina] # a push to you goes through this (text last; a string: sh -c, $1; a leading ~/ in a list is your home); off: none wanted, doctor stops warning
-notify_on: [reminder, blocking]          # what is pushed: reminder, blocking (an item that holds a role up), ask (every new ask); default reminder, blocking
+notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (holds a role up), ask (every new ask), version; default reminder, blocking, version
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
@@ -452,8 +452,7 @@ earlier zmina wrote and run them with the new executable: the hidden commands an
 keeps its old name. A Codex role's bridge and a running `zmina ui` keep the earlier zmina's code until they are started
 again. `zmina doctor` says which (`versions`): a cockpit or a Codex bridge of another version warns, Claude roles
 started by another version are listed without a warning; `zmina restart <role> --continue` starts one with this
-zmina. A `zmina ui` that finds the cockpit running says so when that one is of another version. The ticker tells
-the dispatcher what runs another zmina's code (`version: ...` health note, `version-skew` event): the cockpit and
+zmina. A `zmina ui` that finds the cockpit running says so when that one is of another version. The ticker pushes through the owner's `notify` command (`notify_on: version`, on by default) what runs another zmina's code (`version: ...`, `version-skew` event), never a dispatcher note: the cockpit and
 each Codex bridge, once a day for each while it lasts (`versions.json` next to the crew file keeps when); Claude
 roles are not told, their hooks keep working.
 
@@ -2687,7 +2686,7 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   git 24%, Read 17%; jumped: devops context 127k -> 176k; compacted 3 (zmina usage --since 24h, --by ctx, --by
   tool)`. The four costliest roles' context; `jumped` names a role whose context per turn grew by a quarter and
   30k or more, or whose price per turn grew by a quarter and a cent or more, from the day before (30 turns on
-  both days at least). Nobody at work yesterday: no line. The state keeps the day told (`morning_day`).
+  both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices are excluded from cost, turns, hours and tool fills; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the

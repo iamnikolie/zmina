@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,8 @@ import (
 
 // The dispatcher hears once a day, for each thing that runs the code of an earlier zmina, that it needs a restart:
 // the cockpit and a Codex role's bridge. Claude roles are only listed by doctor, and a skew that is gone is forgotten.
-func TestVersionBeatTellsTheDispatcherOnceADayPerSkew(t *testing.T) {
-	crewFile := testCrew(t, "  dev:\n    boot: hi\n  rev:\n    runtime: codex\n    boot: hi\n")
+func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
+	crewFile, pushed := versionNotifyCrew(t, "  dev:\n    boot: hi\n  rev:\n    runtime: codex\n    boot: hi\n")
 	dir := filepath.Dir(crewFile)
 
 	keep := version
@@ -44,7 +45,13 @@ func TestVersionBeatTellsTheDispatcherOnceADayPerSkew(t *testing.T) {
 		printed = nil
 		a.versionBeat(now)
 
-		return state().Notes
+		assert.Empty(t, state().Notes, "version skew never queues a dispatcher turn")
+		raw, _ := os.ReadFile(pushed)
+		_ = os.Remove(pushed)
+		if len(raw) == 0 {
+			return nil
+		}
+		return strings.Split(strings.TrimSpace(string(raw)), "\n")
 	}
 
 	day := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
@@ -101,7 +108,7 @@ func TestVersionBeatTellsTheDispatcherOnceADayPerSkew(t *testing.T) {
 
 // A beat that cannot record that it told says nothing, and a missing or unreadable record is a first time.
 func TestVersionBeatWithoutARecord(t *testing.T) {
-	crewFile := testCrew(t, "  rev:\n    runtime: codex\n    boot: hi\n")
+	crewFile, pushed := versionNotifyCrew(t, "  rev:\n    runtime: codex\n    boot: hi\n")
 	dir := filepath.Dir(crewFile)
 
 	keep := version
@@ -120,7 +127,9 @@ func TestVersionBeatWithoutARecord(t *testing.T) {
 
 	st, err := shift.Read(dir)
 	require.NoError(t, err)
-	assert.Len(t, st.Notes, 1, "an unreadable record is no record")
+	assert.Empty(t, st.Notes)
+	assert.FileExists(t, pushed, "an unreadable record is no record")
+	require.NoError(t, os.Remove(pushed))
 
 	// The record cannot be written: a directory stands where the file goes.
 	require.NoError(t, os.Remove(versionToldPath(dir)))
@@ -131,10 +140,25 @@ func TestVersionBeatWithoutARecord(t *testing.T) {
 
 	st, err = shift.Read(dir)
 	require.NoError(t, err)
-	assert.Empty(t, st.Notes, "said nothing: it could not be recorded, so it would be said every minute")
+	assert.Empty(t, st.Notes)
+	assert.NoFileExists(t, pushed, "said nothing: the claim could not be recorded")
 }
 
 // writerFunc is an io.Writer that hands each write to a function.
 type writerFunc func(p []byte)
 
 func (f writerFunc) Write(p []byte) (int, error) { f(p); return len(p), nil }
+
+func versionNotifyCrew(t *testing.T, tail string) (string, string) {
+	t.Helper()
+	file := testCrew(t, tail)
+	pushed := filepath.Join(filepath.Dir(file), "pushed")
+	script := filepath.Join(filepath.Dir(file), "notify")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$ZMINA_REMIND\" >> "+pushed+"\n"), 0700))
+	f, e := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
+	require.NoError(t, e)
+	_, e = f.WriteString("notify: [" + script + "]\n")
+	require.NoError(t, e)
+	require.NoError(t, f.Close())
+	return file, pushed
+}
