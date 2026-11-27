@@ -1,0 +1,252 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// testLoopEnv is the loop's world with real git in the test's repository, and a fake make.
+type testLoopEnv struct {
+	*loopEnv
+	verify   error
+	onVerify func()
+	made     []string
+}
+
+func (e *testLoopEnv) Make(_ context.Context, dir, target string) (string, error) {
+	e.made = append(e.made, target)
+	if target == "verify" && e.onVerify != nil {
+		e.onVerify()
+	}
+
+	if target == "verify" && e.verify != nil {
+		return "FAIL\n", e.verify
+	}
+
+	return "ok\n", nil
+}
+
+// loopCrewFile is a crew with a loop on its repository api, and T-1 for dev done there with a commit, its review T-2 accepting
+// that head.
+func loopCrewFile(t *testing.T, change string) (string, func(dir string, args ...string) string) {
+	t.Helper()
+
+	file, _ := afterMergeCrew(t)
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, append(raw, []byte("loop: {repo: api}\n")...), 0o600))
+
+	git := func(dir string, args ...string) string {
+		t.Helper()
+
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+
+		return strings.TrimSpace(string(out))
+	}
+
+	tk := afterMergeTask(t, file, "T-1")
+	if change != "" {
+		require.NoError(t, os.WriteFile(filepath.Join(tk.Worktree, "shared"), []byte(change), 0o600))
+		git(tk.Worktree, "add", ".")
+		git(tk.Worktree, "commit", "-q", "-m", "shared")
+	}
+
+	head := git(tk.Worktree, "rev-parse", "HEAD")
+	store := taskStore(mustCrew(t, file))
+
+	tk.State, tk.Closed = task.Done, &task.Closure{By: "dev", At: time.Now().Add(-time.Minute)}
+	require.NoError(t, store.Put(tk))
+
+	_, err = store.Add(task.Task{ID: "T-2", Role: "dispatcher", Asked: "review T-1", State: task.Done,
+		Closed: &task.Closure{By: "dispatcher", At: time.Now()},
+		Review: &task.Review{Of: "T-1", Round: 1, Verdict: task.VerdictAccept, Head: head}}, time.Now())
+	require.NoError(t, err)
+
+	return file, git
+}
+
+// testLoop is the crew's loop with testLoopEnv, begun an hour ago.
+func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
+	t.Helper()
+
+	var out bytes.Buffer
+
+	c := mustCrew(t, file)
+	env := &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ()}}
+	a := &app{out: &out, err: &out, crew: file}
+	a.loopNew = func(c *crew.Crew) *loop.Loop {
+		return &loop.Loop{Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)}, Env: env,
+			Crew: &loopCrew{a: a, c: c}}
+	}
+
+	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `"}`
+	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(raw), 0o600))
+
+	return a, env, &out
+}
+
+func loopPass(t *testing.T, a *app) []string {
+	t.Helper()
+
+	lines, err := a.newLoop(mustCrew(t, a.crew)).Pass(context.Background())
+	require.NoError(t, err)
+
+	return lines
+}
+
+func loopEvents(t *testing.T, file string) string {
+	t.Helper()
+
+	raw, err := os.ReadFile(mustCrew(t, file).Layout().Events())
+	require.NoError(t, err)
+
+	return string(raw)
+}
+
+// Through the crew: the accepted task is merged into main with a merge commit of its title; nothing is installed, and task show
+// says to install it by hand.
+func TestLoopMergesThroughTheCrew(t *testing.T) {
+	file, git := loopCrewFile(t, "")
+	repo := filepath.Join(filepath.Dir(file), "api")
+	a, env, _ := testLoop(t, file)
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1, "%v", lines)
+	assert.Contains(t, lines[0], "loop T-1: merged into main at ")
+	assert.Equal(t, []string{"verify"}, env.made, "make verify on the merge, no make install")
+
+	assert.Equal(t, "Merge Fix the login", git(repo, "log", "-1", "--format=%s", "main"))
+	assert.Len(t, strings.Fields(git(repo, "rev-list", "--parents", "-n", "1", "main")), 3, "a merge commit with two parents")
+	assert.FileExists(t, filepath.Join(repo, "fix"), "main's checkout has the work")
+
+	tk := afterMergeTask(t, file, "T-1")
+	require.NotNil(t, tk.Loop)
+	assert.Equal(t, git(repo, "rev-parse", "main"), tk.Loop.Merge)
+	assert.Equal(t, task.Done, tk.State)
+	assert.Contains(t, loopEvents(t, file), `"loop-merged"`)
+	assert.Empty(t, loop.ReadRecord(mustCrew(t, file).Layout().Loop()).Phase, "nothing in hand")
+
+	out, _, err := zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "loop: merged "+tk.Loop.Merge[:10]+" into main (")
+	assert.Contains(t, out, "install by hand")
+
+	assert.Empty(t, loopPass(t, a), "taken at that head: not merged again")
+}
+
+// The merge is decided holding the ledger: a task reopened while its gate ran is not merged.
+func TestLoopTaskReopenedDuringTheGateIsNotMerged(t *testing.T) {
+	file, git := loopCrewFile(t, "")
+	repo := filepath.Join(filepath.Dir(file), "api")
+	before := git(repo, "rev-parse", "main")
+
+	a, env, _ := testLoop(t, file)
+	env.onVerify = func() {
+		store := taskStore(mustCrew(t, file))
+		tk, err := store.Get("T-1")
+		require.NoError(t, err)
+		tk.State = task.Open
+		require.NoError(t, store.Put(tk))
+	}
+
+	lines := loopPass(t, a)
+	assert.Equal(t, []string{"loop T-1: green, not merged: it is open, no longer done"}, lines)
+	assert.Equal(t, before, git(repo, "rev-parse", "main"))
+	assert.Nil(t, afterMergeTask(t, file, "T-1").Loop)
+}
+
+// A merge that conflicts with main sends the task back to dev: reopened with why, main as it was.
+func TestLoopConflictReopensTheTaskForItsAuthor(t *testing.T) {
+	file, git := loopCrewFile(t, "the task's")
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "shared"), []byte("main's"), 0o600))
+	git(repo, "add", ".")
+	git(repo, "commit", "-q", "-m", "main's")
+	before := git(repo, "rev-parse", "main")
+
+	a, env, _ := testLoop(t, file)
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "loop T-1: conflict, back to dev: the merge with main conflicts in shared")
+	assert.Empty(t, env.made, "no make verify on a merge that did not build")
+	assert.Equal(t, before, git(repo, "rev-parse", "main"))
+	assert.Empty(t, git(repo, "status", "--porcelain"), "the checkout is as it was")
+	assert.NotContains(t, git(repo, "worktree", "list"), "zmina-loop-", "the gate's worktree is gone")
+
+	tk := afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Open, tk.State)
+	assert.Contains(t, tk.Note, "The merge loop did not merge it: the merge with main conflicts in shared")
+	assert.Equal(t, task.GateConflict, tk.Loop.Gate)
+
+	out, _, err := zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "loop: gate conflict at ")
+}
+
+// A red make verify sends it back the same way.
+func TestLoopRedGateReopensTheTask(t *testing.T) {
+	file, git := loopCrewFile(t, "")
+	repo := filepath.Join(filepath.Dir(file), "api")
+	before := git(repo, "rev-parse", "main")
+
+	a, env, _ := testLoop(t, file)
+	env.verify = errors.New("exit 2")
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "loop T-1: red, back to dev")
+	assert.Equal(t, before, git(repo, "rev-parse", "main"))
+	assert.Equal(t, task.Open, afterMergeTask(t, file, "T-1").State)
+}
+
+// The ticker's step spawns a pass only when the crew has a loop and the pass has something to look at.
+func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
+	file, _ := loopCrewFile(t, "")
+
+	var spawned int
+
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
+
+	a.loopBeat(time.Now())
+	assert.Equal(t, 1, spawned, "the first pass, to note when the loop began")
+
+	c := mustCrew(t, file)
+	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(`{"since": "`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`), 0o600))
+	a.loopBeat(time.Now())
+	assert.Equal(t, 1, spawned, "nothing accepted since")
+
+	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(`{"since": "`+time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)+`"}`), 0o600))
+	a.loopBeat(time.Now())
+	assert.Equal(t, 2, spawned, "T-1 accepted")
+
+	// A pass that runs holds the lock: no second one.
+	unlock, err := tryLockFile(c.Layout().LoopLock())
+	require.NoError(t, err)
+	a.loopBeat(time.Now())
+	unlock()
+	assert.Equal(t, 2, spawned)
+
+	// No loop in the crew file: nothing.
+	off, _ := afterMergeCrew(t)
+	a = &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: off, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
+	a.loopBeat(time.Now())
+	assert.Equal(t, 2, spawned)
+}

@@ -17,6 +17,7 @@ var execWithoutDeadline = map[string]string{
 	"cmd/attach.go":            "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
 	"cmd/turnend.go":           "started detached and never waited for; it ends itself within turnEndWait",
 	"cmd/lesson.go":            "the daily run started detached and never waited for; its own git and seat calls end",
+	"cmd/loop.go":              "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
 	"cmd/ui.go":                "the browser opener is started and never waited for",
 	"internal/codex/runner.go": "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
 }

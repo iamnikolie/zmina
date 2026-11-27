@@ -93,6 +93,7 @@ worktree_gc: daily                       # the ticker runs `task gc` once a day:
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; see Review
+loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
@@ -1023,7 +1024,7 @@ roles:
 
 The beat's jobs for the crew itself are not placed: each runs on **every listed node, on that node's own ledger, state and
 files**, and none on a node that runs nothing of it. They are: the morning line for the dispatcher (`morning:`, that node's cost), pushes through
-`notify` (`notify_on`), plugins, lessons (`lessons:`), the review loop (`auto_review:`), the later sweep (`later_sweep:`), the daily
+`notify` (`notify_on`), plugins, lessons (`lessons:`), the review loop (`auto_review:`), the merge loop (`loop:`), the later sweep (`later_sweep:`), the daily
 worktree sweep (`worktree_gc:`), the budget notes, and the dispatcher's own `schedule:`. A job that
 would be done twice, with two lessons runs or two pushes of one reminder to one bot, is kept to one node by the keys a node may
 set for itself: `lessons: off`, `plugins: []`, `notify: []` (or `notify: off`), `worktree_gc: off` under the nodes that should not. The
@@ -1927,6 +1928,50 @@ again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; def
   `--env-rc`) judged nothing: a note to the dispatcher, no task (`after-merge-env`).
 - **Where it shows.** `zmina task after-merge T-4` and `task show T-4`: `after merge, 24h after the merge: <command> · waits for the
   merge`, then `due 28 Nov 14:00`, `passed …`, or `failed: exit 1, T-9`. The task's JSON carries it as `after_merge`.
+
+## Loop — merge
+
+`loop: {repo: <path>}` in the crew file has the ticker take an accepted task of that repository into local main, with no model:
+gated, merged, recorded. Off unless the file says so (`loop: off` is the same). `repo` is required (a path; `~` and a path
+relative to the crew's dir are taken). It installs nothing: what it merged is installed by hand (`make install` in the
+checkout), when the owner says so. `install` may be written only as `off`; any other value is refused when the file is read, and
+so is any other key. Every zmina that works the crew's directory must be this build before it is set: an older one warns of the
+unknown key and runs no loop, and drops `loop` from a task file it rewrites (a merged head is in main all the same, so nothing is
+merged twice). It never pushes, tags or releases, and never touches a seat's session. It runs on every node that runs the crew.
+
+Why install stays by hand: a loop that installs must keep the build it replaces able to roll back to, watched by something that
+is not the new build, alone over a binary every crew of the machine shares, and on the exact source it gated; the three paths
+the reviews found still open there (a checkout that moves during make install, two crews claiming one binary at once, resident
+jobs that cannot be listed for certain) are parked, not shipped.
+
+- **What it takes.** A task of the repository that is `done`, has a worktree, and whose last review (the highest round, Review)
+  accepted exactly the worktree's current head; the head is not in main already, and the loop has not taken that head. Only
+  what a review accepted after the loop's first pass (`since` in `loop.json`): work accepted before is the owner's to merge. One
+  at a time, in the order the tasks were closed: while one is in hand (merging, a failed gate being sent back, held for the
+  owner), nothing more is merged.
+- **The journal.** `loop.json` is the loop's journal: the task in hand, its phase (`failing`, `merging`, `held`) and each step
+  done of it (the failed gate recorded, the task sent back). A step that changes anything outside it is written there first, so a
+  pass that died half way (a signal, a crash, a ledger that could not be written) is finished by the next one from the step it
+  reached; none is done twice (a merge already in main is only recorded on the task).
+- **The beat.** The ticker's step reads the ledger and `loop.json` and spawns `zmina _loop` on its own (output to the ticker's
+  log) only when there is something to look at; a pass holds `loop.lock`, so one runs at a time, and the beat is never held up by
+  a make verify.
+- **The gate.** The checkout of the repository must be on `main` and clean (`git status --porcelain` empty), else the loop waits
+  and says why once (`loop-waits`). The merge is built in a temporary worktree of local main: `git merge --no-ff -m "Merge <the
+  task's title>" <head>`, then `make verify` there (30m at most). A conflict or a red gate merges nothing: the task is reopened
+  for its author with why (`The merge loop did not merge it: …`, the files that conflict or the end of make verify's output) and
+  handed out, as a reject in review is (`loop-gate`). The second failure of the task in a row reopens nothing: a check on the
+  owner's list, and the loop takes nothing more until he closed it (`loop-held`, then `loop-released`). A gate the machine could
+  not run (make not found) judges nothing and is run again.
+- **The merge.** A green gate moves main, decided holding the state's lock (every change of the ledger takes it): the task still
+  `done`, its last review still accepting the head its worktree is still at, the loop still on and the crew not stopped, the
+  checkout on main, clean and where the gate found it. Then `git merge --ff-only <merge>` in the checkout, and the task records
+  the head, the gate, the merge and when (`loop` in its JSON) in the same hold (`loop-merged`). That is the end of it: nothing is
+  in hand, and the next task may go. Anything of that changed meanwhile: nothing is merged (`loop-not-merged`, with why); what is
+  still accepted is gated again.
+- **Where it shows.** `task show T-4`: `loop: merged 9f8e7d6c5b into main (27 Nov 14:00, make verify green); install by hand`,
+  or `loop: gate conflict at 1a2b3c4d5e (27 Nov 14:00): the merge with main conflicts in …`. The events `loop-merged`,
+  `loop-not-merged`, `loop-gate`, `loop-waits`, `loop-held` and `loop-released` are in `zmina log`.
 
 ## Todo — what waits on the owner
 

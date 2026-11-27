@@ -107,6 +107,12 @@ func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.j
 // overlap do not run a check twice.
 func (l Layout) AfterMergeLock() string { return filepath.Join(l.Dir, "after-merge.lock") }
 
+// Loop is the merge loop's own file (see internal/loop): since when it runs, and the merge it has in hand.
+func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
+
+// LoopLock is the lock a pass of the merge loop holds while it runs: one pass at a time.
+func (l Layout) LoopLock() string { return filepath.Join(l.Dir, "loop.lock") }
+
 // Deploys is where zmina deployed marks the named deploys: name to the times it was marked, newest last.
 func (l Layout) Deploys() string { return filepath.Join(l.Dir, "deploys.json") }
 
