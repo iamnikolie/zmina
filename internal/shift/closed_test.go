@@ -48,6 +48,35 @@ func TestClosedTaskByHandOrDispatcherIsQuiet(t *testing.T) {
 	assert.Empty(t, f.s.State.Signals)
 }
 
+func TestScheduledTaskDoneWithoutANoteIsQuiet(t *testing.T) {
+	for _, note := range []string{"", " \n\t", "something changed"} {
+		t.Run(note, func(t *testing.T) {
+			f := fixtureWith(t, crewYAML)
+			closedTask(f, "T-1", "designer", note)
+			f.s.Tasks.(*fakeTasks).list[0].By = "schedule"
+			f.s.NotifyClosed()
+			if strings.TrimSpace(note) == "" {
+				assert.Empty(t, f.s.State.Signals)
+				// Reconciliation after state loss must stay quiet too.
+				f.s.State = NewState()
+				f.s.NotifyClosed()
+				assert.Empty(t, f.s.State.Signals)
+			} else {
+				require.Len(t, f.s.State.Signals, 1)
+				assert.Contains(t, f.s.State.Signals[0], note)
+			}
+		})
+	}
+	// A dropped scheduled task and an ordinary task without a note still need attention.
+	f := fixtureWith(t, crewYAML)
+	closedTask(f, "T-1", "designer", "")
+	closedTask(f, "T-2", "designer", "")
+	tasks := f.s.Tasks.(*fakeTasks)
+	tasks.list[1].By, tasks.list[1].Closed.State = "schedule", task.Dropped
+	f.s.NotifyClosed()
+	assert.Len(t, f.s.State.Signals, 2)
+}
+
 // A result of the same assignment tells the dispatcher already: closing after it adds no second signal. One from
 // an earlier assignment does not count.
 func TestClosedTaskWithAResultIsNotToldTwice(t *testing.T) {
