@@ -20,7 +20,7 @@ func TestNoLimitsKeyIsTodaysRules(t *testing.T) {
 
 	assert.Nil(t, c.Limits)
 	assert.Equal(t, limits.DefaultPolicy(), c.LimitsPolicy())
-	assert.Equal(t, limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 80}}, c.LimitsPolicy())
+	assert.Equal(t, limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99, Pace: true}, Codex: limits.CodexPolicy{Pinned: 80, Pace: true}}, c.LimitsPolicy())
 	assert.Empty(t, c.Warnings)
 }
 
@@ -32,15 +32,18 @@ func TestLimitsKeyOverridesOneShareAtATime(t *testing.T) {
 		want       limits.Policy
 	}{
 		{"all four", "limits:\n  claude: {pinned: 60, stop: 90}\n  codex: {pinned: 50}\n",
-			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 60, Stop: 90}, Codex: limits.CodexPolicy{Pinned: 50}}},
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 60, Stop: 90, Pace: true}, Codex: limits.CodexPolicy{Pinned: 50, Pace: true}}},
 		{"claude pinned only", "limits:\n  claude: {pinned: 70}\n",
-			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 70, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 80}}},
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 70, Stop: 99, Pace: true}, Codex: limits.CodexPolicy{Pinned: 80, Pace: true}}},
 		{"codex only", "limits:\n  codex:\n    pinned: 95\n",
-			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 95}}},
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99, Pace: true}, Codex: limits.CodexPolicy{Pinned: 95, Pace: true}}},
 		{"an empty block", "limits: {}\n", limits.DefaultPolicy()},
 		{"empty plans", "limits:\n  claude:\n  codex:\n", limits.DefaultPolicy()},
 		{"pinned equal to stop", "limits:\n  claude: {pinned: 99}\n",
-			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 99, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 80}}},
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 99, Stop: 99, Pace: true}, Codex: limits.CodexPolicy{Pinned: 80, Pace: true}}},
+		{"pace off", "limits:\n  claude: {pace: off}\n  codex: {pace: false}\n",
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 80}}},
+		{"pace on", "limits:\n  codex: {pace: on}\n", limits.DefaultPolicy()},
 	}
 
 	for _, c := range cases {
@@ -64,6 +67,7 @@ func TestLimitsKeyIsChecked(t *testing.T) {
 		"limits:\n  claude: {stop: 50}\n":             "limits.claude: pinned 80 is above stop 50",
 		"limits:\n  claude: {pinned: eighty}\n":       "cannot unmarshal !!str `eighty` into int",
 		"limits:\n  claude: [pinned, 80]\n":           "ClaudeLimits",
+		"limits:\n  codex: {pace: sometimes}\n":       "want on or off, not \"sometimes\"",
 	}
 
 	for in, want := range cases {
@@ -222,4 +226,21 @@ func TestThresholdKeysAreNoUnknownKeys(t *testing.T) {
 	require.Len(t, c.Warnings, 2)
 	assert.Contains(t, c.Warnings[0]+c.Warnings[1], `unknown key "hold_at"`)
 	assert.Contains(t, c.Warnings[0]+c.Warnings[1], `unknown key "stop"`)
+}
+
+// A role's pace: off lets its scheduled runs and loop tasks go ahead of the weekly pace; on, or no key, keeps them paced. A copy keeps it.
+func TestRolePaceKey(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	c, err := Load(write(t, limitsBase+"  health:\n    schedule: \"0 9 * * *\"\n    prompt: check the logs\n    pace: off\n  dev:\n    pace: on\n  ops:\n"))
+	require.NoError(t, err)
+
+	assert.True(t, c.Roles["health"].Unpaced())
+	assert.True(t, c.Roles["health"].Instance(2).Unpaced())
+	assert.False(t, c.Roles["dev"].Unpaced())
+	assert.False(t, c.Roles["ops"].Unpaced())
+
+	_, err = Load(write(t, limitsBase+"  dev:\n    pace: later\n"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `want on or off, not "later"`)
 }

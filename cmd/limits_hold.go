@@ -13,8 +13,8 @@ import (
 
 // limitsSnapshot is how full the plans are as the beat judges the crew's thresholds by: read here, outside the state lock,
 // because a Codex rollout is found by walking a directory. A plan no role of the crew bills is not read (a crew with no Codex
-// seat never walks ~/.codex). A crew whose thresholds are all off reads nothing, and the report is empty: the beat still ends a
-// hold that is on the book (the share was turned off, or its reset time passed). Nil: the beat judges none, because the crew
+// seat never walks ~/.codex). A crew whose thresholds are all off and that paces no scheduled run reads nothing, and the report is
+// empty: the beat still ends a hold that is on the book (the share was turned off, or its reset time passed). Nil: the beat judges none, because the crew
 // file does not load; the holds already on the book still hold until their reset time.
 func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 	c, err := a.loadCrew()
@@ -25,7 +25,7 @@ func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 	// The beat's first shift is built over this crew, not over a second parse of the file.
 	a.crewOnce = c
 
-	if !c.LimitsThresholds().Any() {
+	if !c.LimitsThresholds().Any() && !pacesSchedules(c) {
 		return &limits.Report{Policy: c.LimitsPolicy()}
 	}
 
@@ -45,6 +45,20 @@ func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 	}
 
 	return &r
+}
+
+// pacesSchedules reports whether a scheduled run of the crew waits on the weekly pace: a role with a schedule, not pace: off, whose
+// plan the crew file paces.
+func pacesSchedules(c *crew.Crew) bool {
+	p := c.LimitsPolicy()
+
+	for _, name := range c.Names() {
+		if r := c.Roles[name]; r.Scheduled() != nil && !r.Unpaced() && p.Paced(shift.PlanOf(r)) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // planHolds are the plan holds on at now, by the test the delivery makes (the holds file and the clock), with the roles each

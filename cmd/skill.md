@@ -96,6 +96,7 @@ retention: 45d                           # how long finished work stays where it
 limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
   claude: {pinned: 80, stop: 99, warn: 75, checkpoint: 90, hold: 97}   # from pinned only work that needs Claude goes to it, from stop nothing (defaults 80 and 99); warn, checkpoint: % of every window the plan reports, tell the dispatcher / ask for checkpoints; hold: deliver nothing until the reset, a number for the short window, off, or {five_hour: 97, seven_day: off} (defaults 75, 90, 97 on the 5-hour window only)
   codex: {pinned: 80, warn: 75, checkpoint: 90}                        # from pinned only work that needs Codex goes to it (default 80); the same warn and checkpoint for its weekly window; hold: {week: 97} to hold it (Codex has no short window, so by default nothing is held)
+  # pace: on (default) or off, in either plan: scheduled runs and task new --loop wait while its long window is spent ahead of the weekly pace
 routes:                                  # the dispatcher's routing rules in order, the first that matches and yields a seat wins; see Routes
   - other_crew: {repo_under: ~/work/acme-lg, tell: box/acme}   # a repo under it is another crew's: tell its dispatcher
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
@@ -143,6 +144,7 @@ roles:
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
     prompt: write today's summary        # one line typed at each run
+    pace: off                            # its runs (and its task new --loop) go ahead of the weekly pace: urgent work (default on: they wait; see Limits)
 ```
 
 **Recommended context sizes**: `context_max: 250k`, `restart_at: 180k`, `restart_done: 60k`. Every turn of a Claude role
@@ -1660,7 +1662,7 @@ which edit files in a repository checkout.
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev`. If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
+| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev`. If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
@@ -1679,24 +1681,6 @@ deadline and what it did not reach waits for the next day's sweep. Each removal 
 `zmina log`; closed tasks of a repository that moved are one line each in the beat's output (`worktree sweep:
 repository moved or gone: <path>, N closed tasks`) and one `worktree-sweep` event, and the sweep never drops a worktree
 record (`task gc --drop-gone` is by hand); `zmina doctor` shows the last sweep. Default off (`off` or absent).
-
-**Retention.** Stores that only grow are kept down by a pass the ticker runs once every 24 h (`retention: 30d`, or
-`45d`, `90d`; at least 30 days; `off` turns it off; default 30d), after the beat's locked steps. It holds no state
-lock for its work (its own `retention.lock` file keeps two passes apart; it only tries the state lock, without waiting,
-to drop the old delivery cards from the files no delivery has written to lately, and leaves them to tomorrow when it is
-held), is stamped by its own small file `retention.json`, stops
-at a 60 s deadline (what it did not reach waits for the next pass) and fails nothing: a problem is a line in the
-beat's output. It moves, never deletes, into `archive/retention/<yyyy-mm>/` beside the crew file: the `handoffs/<task>/`,
-`results/<task>/` and `checkpoints/<task>/` directories of tasks closed (done or dropped) longer ago than the span (a
-directory no task names moves when its files are that old; a note `archived.txt` in an emptied `results/` or
-`checkpoints/` directory says where its files went; `task result`, `task checkpoint` and `task show` read them there,
-read-only, and a note whose files are gone from the archive is an error naming it); the files of `releases/` and
-`restarts/` older than the span that `state.json` does not name; finished report records (every revision read by its
-destination or superseded, all envelopes queued, nothing new for the span) from `messages/` to `messages/archive/`,
-where `message show <id>` still finds them. What an open, waiting, parked or recently closed task points at stays, and
-so does everything while a task file does not read. `reads.jsonl` loses the lines older than the span to
-`archive/retention/<yyyy-mm>/reads.jsonl`; `tick.log` and `courier.log` past 5 MB are cut to their last 1 MB; a role's `rotations/<role>.jsonl` (Rotations) goes whole once nothing was written to it for the span, and one past 1 MiB whose newest rotation is closed is set aside as `<role>.jsonl.old`, replacing the one set aside before it. One `retention` event in
-`zmina log` carries the counts. `zmina retention --dry-run` lists what the next pass would move.
 
 **What the work is.** `--title` is the work in one short plain sentence in the owner's language ("Landing page —
 rework"), `--project` the project or product it is for (default: the repo's directory name), `--url` the live thing
@@ -1794,6 +1778,26 @@ it as the actor.
 `zmina task set <id> --note "<what is done> · left: <what is left>"`. The latest note is the task's last milestone:
 the ui page shows it as the work's «now» line, and `task show` keeps every one in the log. Waiting on someone
 else: `task set <id> waiting --on <who>`.
+
+## Retention — what the ticker moves to the archive
+
+Stores that only grow are kept down by a pass the ticker runs once every 24 h (`retention: 30d`, or
+`45d`, `90d`; at least 30 days; `off` turns it off; default 30d), after the beat's locked steps. It holds no state
+lock for its work (its own `retention.lock` file keeps two passes apart; it only tries the state lock, without waiting,
+to drop the old delivery cards from the files no delivery has written to lately, and leaves them to tomorrow when it is
+held), is stamped by its own small file `retention.json`, stops
+at a 60 s deadline (what it did not reach waits for the next pass) and fails nothing: a problem is a line in the
+beat's output. It moves, never deletes, into `archive/retention/<yyyy-mm>/` beside the crew file: the `handoffs/<task>/`,
+`results/<task>/` and `checkpoints/<task>/` directories of tasks closed (done or dropped) longer ago than the span (a
+directory no task names moves when its files are that old; a note `archived.txt` in an emptied `results/` or
+`checkpoints/` directory says where its files went; `task result`, `task checkpoint` and `task show` read them there,
+read-only, and a note whose files are gone from the archive is an error naming it); the files of `releases/` and
+`restarts/` older than the span that `state.json` does not name; finished report records (every revision read by its
+destination or superseded, all envelopes queued, nothing new for the span) from `messages/` to `messages/archive/`,
+where `message show <id>` still finds them. What an open, waiting, parked or recently closed task points at stays, and
+so does everything while a task file does not read. `reads.jsonl` loses the lines older than the span to
+`archive/retention/<yyyy-mm>/reads.jsonl`; `tick.log` and `courier.log` past 5 MB are cut to their last 1 MB; a role's `rotations/<role>.jsonl` (Rotations) goes whole once nothing was written to it for the span, and one past 1 MiB whose newest rotation is closed is set aside as `<role>.jsonl.old`, replacing the one set aside before it. One `retention` event in
+`zmina log` carries the counts. `zmina retention --dry-run` lists what the next pass would move.
 
 ## Todo — what waits on the owner
 
@@ -2582,7 +2586,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
 Every edit keeps the file's comments, is checked by loading it before it is written (a crew that
@@ -2704,6 +2708,7 @@ spending them. The dispatcher reads it before it routes work by plan; no status 
 claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Tue 13:15   seen 2m ago
 codex    week 50%         resets Thu 09:00                        seen 3h ago (codex-dev)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
+pace     claude 41% with 18% of the week gone: ahead of pace, scheduled work waits · codex 50% with 64% of the week gone: under pace, scheduled work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week off
 hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the owner's own line passes
 ```
@@ -2734,6 +2739,18 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   <seat>`), `policy`, `thresholds` (`warn`, `checkpoint` for each plan, a number or `"off"`, and `hold`, a share for each window:
   `{"five_hour": 97, "seven_day": "off"}`) and `holds` (the holds that are on, each with `plan`, `window`, `used`, `since`, `reset`, `roles`,
   `lines`, and `ask` when it opened a todo item). Times are on the crew's `timezone:`.
+- **Pace** is a plan's long window (Claude's 7 days, Codex's week) against the share of it gone: the pace line is the share of
+  the week's time gone (from the window's reset), and a plan above it spends faster than the week lasts. Scheduled and loop work
+  goes only while its plan is not above the line; above it only work that is not loop work goes (the owner's, a role's, a
+  dispatcher's), and a role with `pace: off` (urgent work) goes all the same. Loop work is a role's `schedule:` run (postponed, as
+  for a hold, and run once when the plan is back on the line: event `schedule-paced`, once a run) and `zmina task new --loop` (a cron's
+  or a script's: nothing is made, it prints `not made: loop work for dev waits while claude 41% with 18% of the week gone: ahead of
+  pace (zmina limits)` and exits 0; `--json` `{"made": false, "why": …}`). Claude's line is read from the status-line tap's reading and its reset. A **stale** reading (Codex's, mostly: its seats
+  sleep) is counted on pace: its reset, passed, is carried a week on as often as it takes, and the plan is taken to stand on the line,
+  so it keeps nothing back (`codex unknown, 52% of the week gone: counted on pace`). A plan with no reading or no reset has no pace
+  and keeps nothing back either. `limits: {claude: {pace: off}}` (or `codex:`) paces nothing of that plan; the default is on. The
+  beat reads the plans for it when a role has a paced `schedule:`, even with every mark off. `--json` has `pace` (one entry a plan
+  that has one: `plan`, `window`, `used`, `line`, `resets`, `estimated` when counted on pace) and `policy.<plan>.pace`.
 - **Policy** is the crew file's `limits:` key, in percent of the 7-day window for Claude and of the weekly window for
   Codex. From `pinned` only work that needs that plan goes to it; from Claude's `stop` nothing does. The defaults are
   the rules the dispatcher has always followed: Claude `pinned: 80`, `stop: 99`, Codex `pinned: 80` (Codex has no
@@ -3168,10 +3185,10 @@ until it can go.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role still holds an active task; the dispatcher hears `<role>: scheduled run skipped,
-   still holds T-15` once per such stretch. A changed schedule counts from the moment it changed.
-   Across a daylight-saving change each wall-clock time fires once: a time that does not exist that
-   day does not fire, a repeated one fires the first time. Nothing is started while the shift is
-   stopped.
+   still holds T-15` once per such stretch. A changed schedule counts from its change.
+   A run waits while its plan is ahead of the weekly pace (Limits). Across a daylight-saving
+   change a time that does not exist that day does not fire, a repeated one fires once. Nothing
+   starts while the shift is stopped.
 4. Notes: busy past `stuck_minutes` → `<role>: busy for N min on T-14` (once per busy stretch);
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
    active task` (once per idle stretch; never for the dispatcher, nor for a role that is released,

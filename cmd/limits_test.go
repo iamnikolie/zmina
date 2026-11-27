@@ -34,6 +34,7 @@ func TestLimitsTextIsOneLineAPlanAndThePolicy(t *testing.T) {
 		},
 		Policy: limits.DefaultPolicy(),
 	}
+	r.Pace = r.Paces(limitsNow)
 
 	var out strings.Builder
 	require.NoError(t, writeLimits(&out, r, limitsNow))
@@ -41,6 +42,7 @@ func TestLimitsTextIsOneLineAPlanAndThePolicy(t *testing.T) {
 	assert.Equal(t, `claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Mon 13:15   seen 2m ago
 codex    week 50%         resets Fri 08:58                        seen 3h ago (codex-dev)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
+pace     claude 41% with 18% of the week gone: ahead of pace, scheduled work waits · codex 50% with 64% of the week gone: under pace, scheduled work runs
 `, out.String())
 }
 
@@ -79,6 +81,7 @@ func TestLimitsTextForPlansNeverSeen(t *testing.T) {
 	assert.Equal(t, `claude   unknown (no status line has drawn the limits yet)
 codex    unknown (no Codex rollout with the limits found)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
+pace     claude unknown, scheduled work runs · codex unknown, scheduled work runs
 `, out.String())
 }
 
@@ -126,7 +129,9 @@ func TestLimitsFlowReadsTheTapFileAndTheCodexRollouts(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &none))
 	assert.Nil(t, none["claude"])
 	assert.Nil(t, none["codex"])
-	assert.Equal(t, map[string]any{"claude": map[string]any{"pinned": 80.0, "stop": 99.0}, "codex": map[string]any{"pinned": 80.0}}, none["policy"])
+	assert.Equal(t, map[string]any{"claude": map[string]any{"pinned": 80.0, "stop": 99.0, "pace": true},
+		"codex": map[string]any{"pinned": 80.0, "pace": true}}, none["policy"])
+	assert.Nil(t, none["pace"], "no reading, no pace")
 
 	// A status line drew two minutes ago; a Codex session wrote its limits an hour ago.
 	now := time.Now()
@@ -141,6 +146,7 @@ func TestLimitsFlowReadsTheTapFileAndTheCodexRollouts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Regexp(t, `claude +5h 12% +7d 41% +5h resets .+ · 7d resets .* seen 2m ago\n`, out)
 	assert.Regexp(t, `codex +week 50% +resets .* seen 1h ago \(~/\.codex\)\n`, out)
+	assert.Contains(t, out, "pace     claude 41% with 57% of the week gone: under pace, scheduled work runs · codex 50% with 71% of the week gone: under pace")
 
 	out, _, err = zm(t, crewFile, "limits", "--json")
 	require.NoError(t, err)
@@ -163,8 +169,14 @@ func TestLimitsFlowReadsTheTapFileAndTheCodexRollouts(t *testing.T) {
 			}
 			Plan, Source string
 		}
+		Pace []limits.Pace
 	}
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
+	require.Len(t, got.Pace, 2)
+	assert.Equal(t, limits.PlanClaude, got.Pace[0].Plan)
+	assert.Equal(t, limits.WindowSevenDay, got.Pace[0].Window)
+	assert.InDelta(t, 57.1, got.Pace[0].Line, 0.2)
+	assert.False(t, got.Pace[1].Estimated)
 	assert.Equal(t, 12.0, got.Claude.FiveHour.Used)
 	assert.False(t, got.Claude.FiveHour.Stale)
 	assert.Equal(t, 41.0, got.Claude.SevenDay.Used)
