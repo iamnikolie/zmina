@@ -1987,7 +1987,7 @@ open ask.
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
-waiting on its screen reach a plugin as events too, as the Telegram hub in `contrib/telegram` shows them — sets
+waiting on its screen reach a plugin as events too — sets
 `notify: off`, so nothing reaches him twice): each beat it reads the todo and sends what is due as one message
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
@@ -2034,6 +2034,11 @@ event on its stdin whenever something reaches the owner — a question on his to
 that can answer back, so a bridge to a chat app lets him answer from a phone. zmina has the mechanism only: no plugin
 store, catalog, download or install command, and no network code. `notify` keeps working unchanged; a crew may have both. An older zmina ignores `plugins:` with a warning (an unknown key): no
 plugin is told of anything there, so every zmina that runs the crew's ticker must be this build.
+
+What zmina does not ship: a chat bridge. The two classes reach a plugin as the event's `class` and its options,
+and how they look on a phone is the plugin's: zmina sends no digest, draws no buttons and keeps no Telegram code. The
+Telegram hub that showed a decide as a card with buttons and made the morning digest a diff of what changed (with the
+top three and their buttons) is not in this repository.
 
 ```yaml
 plugins:
