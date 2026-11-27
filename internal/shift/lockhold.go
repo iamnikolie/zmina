@@ -35,6 +35,7 @@ var (
 	lockNow     = time.Now
 	lockSleep   = time.Sleep
 	slowestTmux = tmux.Slowest
+	spentTmux   = tmux.Spent
 	pidAlive    = func(pid int) bool {
 		err := syscall.Kill(pid, 0)
 
@@ -402,6 +403,11 @@ func (h *hold) detail(held time.Duration, end time.Time) string {
 		kv = append(kv, "tmux="+safe(name), "tmux_for="+shortDur(took))
 	}
 
+	// Every tmux call of the hold, and their time in all: how much of a long hold was spent asking tmux.
+	if n, total := spentTmux(); n > 0 {
+		kv = append(kv, "tmux_calls="+strconv.Itoa(n), "tmux_total="+shortDur(total))
+	}
+
 	var all []string
 
 	for _, p := range order {
@@ -420,9 +426,12 @@ type HoldEvent struct {
 	// Step is the longest single stretch when it named a thing (roles/dev), StepFor how long it took.
 	Step    string
 	StepFor time.Duration
-	// Tmux is the slowest tmux subcommand during the hold, TmuxFor how long it took.
-	Tmux    string
-	TmuxFor time.Duration
+	// Tmux is the slowest tmux subcommand during the hold, TmuxFor how long it took; TmuxCalls how many tmux calls the hold made,
+	// TmuxTotal their time in all.
+	Tmux      string
+	TmuxFor   time.Duration
+	TmuxCalls int
+	TmuxTotal time.Duration
 }
 
 // ParseHoldEvent reads the detail of a lock-held event.
@@ -432,6 +441,7 @@ func ParseHoldEvent(detail string) HoldEvent {
 	return HoldEvent{
 		Verb: unsafe(kv["verb"]), Held: parseDur(kv["held"]), Phase: kv["phase"], PhaseFor: parseDur(kv["phase_for"]),
 		Step: kv["step"], StepFor: parseDur(kv["step_for"]), Tmux: kv["tmux"], TmuxFor: parseDur(kv["tmux_for"]),
+		TmuxCalls: atoi(kv["tmux_calls"]), TmuxTotal: parseDur(kv["tmux_total"]),
 	}
 }
 
@@ -468,6 +478,12 @@ func words(detail string) map[string]string {
 	}
 
 	return out
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+
+	return n
 }
 
 func parseDur(s string) time.Duration {

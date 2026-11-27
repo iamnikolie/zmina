@@ -165,8 +165,11 @@ func (s *Shift) Tick() []string {
 			s.remember(name, p)
 			s.closeTakenTyped(name)
 			s.observeRecovery(name)
-			// A role started by an older zmina would vanish without a screen.
-			_ = s.Tmux.KeepScreens(name)
+			// A role started by an older zmina would vanish without a screen. One this crew's start tagged has it already:
+			// three tmux calls a role a beat, under the lock, for nothing.
+			if !p.Kept {
+				_ = s.Tmux.KeepScreens(name)
+			}
 		}
 
 		if !up && rs.Up {

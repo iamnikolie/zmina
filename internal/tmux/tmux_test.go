@@ -153,7 +153,21 @@ func TestKeepScreensOnOlderSession(t *testing.T) {
 	// A session started the old way, without remain-on-exit.
 	_, err := c.run("new-session", "-d", "-s", "old", "--", "cat")
 	require.NoError(t, err)
+
+	p, err := c.Probe("old")
+	require.NoError(t, err)
+	assert.False(t, p.Kept, "not tagged: KeepScreens has work to do")
+
 	require.NoError(t, c.KeepScreens("old"))
+
+	p, err = c.Probe("old")
+	require.NoError(t, err)
+	assert.True(t, p.Kept, "tagged now: the ticker does not ask again")
+
+	require.NoError(t, c.Start("fresh", t.TempDir(), nil, []string{"cat"}))
+	p, err = c.Probe("fresh")
+	require.NoError(t, err)
+	assert.True(t, p.Kept, "a start tags its pane")
 
 	// cat may not read yet when the first C-d arrives: press it until it ends.
 	eventually(t, func() bool {
@@ -162,7 +176,7 @@ func TestKeepScreensOnOlderSession(t *testing.T) {
 		return c.Dead("old")
 	})
 
-	p, err := c.Probe("old")
+	p, err = c.Probe("old")
 	require.NoError(t, err)
 	assert.Equal(t, Dead, p.State, "its screen is kept now")
 }

@@ -3075,8 +3075,9 @@ why`, zmina doctor names it), `retention` the daily pass's counts.
 The state lock leaves two events, crew-wide (no role): `lock-wait` when a command waited 5 s or more for the lock
 (`waited=12.4s holder=tick holder_pid=4242 holder_for=11m2s holder_phase=roles/dev`, `gave_up=yes` when it ran out of
 `LockWait` and failed) and `lock-held` when a hold lasted 20 s or more (`held=4m10s verb=tick phase=roles phase_for=3m58s
-step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s phases=…`: the phase it spent longest in, the one thing in
-it that took longest, the slowest single tmux call, then every phase longest first). The beat's phases are `reconcile`,
+step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux_total=47s phases=…`: the phase it spent
+longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux calls the hold made and their
+time in all, then every phase longest first). The beat's phases are `reconcile`,
 `notices`, `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `notes`, `deliver`, `trim`, `reconcile-end`, `finish` and the final
 `save`; what a command does before its first mark is `run`. Verbs are the command (`tick`, `task set`), never its
 arguments. `zmina doctor` counts them for the last 24 h.
@@ -3315,6 +3316,24 @@ The lock file `lock` has a record beside it, `lock.holder`: pid, the command's v
 it is in. Whoever takes the lock writes it (one small write, no sync; a write that fails fails nothing) and clears it
 before letting go; the beat updates its phase at each big step and per role, in memory and in that file only. It is
 advisory: nothing decides by it. `zmina lock` reads it.
+
+**What the beat asks tmux and ssh under the state lock, and why.** No ssh: the node's round (`meshTick`), an alarm's tell to
+another crew and its `notify` command run after the lock is let go. The waits run outside it too: for a released or restarted
+role's claude to end (`ExitWait`), and the watches' sources. What stays under it, each because the act and its record must be
+one step that no other zmina can come between:
+- a role's probe (`list-panes`, one a role a beat; every call below asks it first for the pane): whether a role is up decides
+  ending, starting and settling it, all recorded in the same hold — a probe before the lock could miss a start or a down another
+  command made while the beat waited for it;
+- a start (`new-session`: an always role, a reconcile restart, a schedule, an alarm, a restart's fresh start in the second
+  hold) and a kill (a dead pane, after its screen is saved; an orphan): a start outside would race `zmina up` of the same role and
+  leave two, and the start's record (its time, rotation, hand-out) is what the next command reads;
+- `KeepScreens` (`if-shell`, `set-option`) only for a pane its crew's start did not tag (an older zmina's);
+- reading a role's screen (`capture-pane`: dialogs, screen rules, its input line, an exit dialog, a last screen) where what is read
+  is judged against the state of that beat (a dialog's first sight, a line typed and not seen, a draft);
+- typing (`send-keys`: a line, a doorbell, `/compact`, `/clear`, `/exit`, a dialog's answer): a line is saved as typed at once
+  (flush), so a beat killed after it never types it again, and a command that delivers too (`zmina send`, the courier) cannot
+  type the same line twice;
+- `Attached` for a seat that ended (whether a terminal held it).
 
 State: `~/.zmina/state.json` (version 4; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is

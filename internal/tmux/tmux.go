@@ -106,6 +106,9 @@ type Pane struct {
 	State State
 	ID    string
 	PID   int
+	// Kept is that the pane carries this crew's tag, as Start (or KeepScreens) sets it with remain-on-exit: KeepScreens has
+	// nothing to do for it.
+	Kept bool
 }
 
 // tag marks the role's pane: its value is the crew that started it (Client.Owner), "1" for a pane tagged by a zmina that did not say.
@@ -163,7 +166,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 			continue
 		}
 
-		p := Pane{ID: f[0], State: Up}
+		p := Pane{ID: f[0], State: Up, Kept: f[1] != "" && f[1] == c.tagValue()}
 		if f[2] == "1" {
 			p.State = Dead
 		} else {
