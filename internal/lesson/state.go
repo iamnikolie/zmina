@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -44,6 +47,65 @@ type RunState struct {
 	// Held is why scheduled runs wait: a push the remote or its pre-push hook refused would be refused again, the
 	// seats paid each day for nothing. A run by hand tries again; one that pushes clears it.
 	Held string `json:"held,omitempty"`
+	// Asked are the questions the runs put to the owner, as QuestionKey has them: the same question is not asked again.
+	Asked []string `json:"asked,omitempty"`
+}
+
+// askedKeep is how many asked questions the state remembers, the newest.
+const askedKeep = 500
+
+// QuestionKey is a question as two runs' are compared, case and spacing aside. A question the run made of a lesson,
+// `LS-4 (<rule>): …`, loses its id: the rule it quotes stays, so the same question about another rule is another
+// question, and only the same rule filed again (by another role, or after its lesson was settled) asks nothing new. A
+// question in the run's own words keeps a leading id: there it may be all that says which lesson it is about.
+func QuestionKey(q string) string {
+	q = strings.TrimSpace(q)
+	if m := generatedHead.FindStringSubmatchIndex(q); m != nil {
+		q = q[m[2]:]
+	}
+
+	return strings.ToLower(strings.Join(strings.Fields(q), " "))
+}
+
+// generatedHead is the head Triage gives the questions it makes of a lesson: its id, then its rule in parentheses and a
+// colon. Its group is what is kept.
+var generatedHead = regexp.MustCompile(`^LS-[0-9]+\s+(\(.+\):\s)`)
+
+// Fresh is the questions not asked before, nor twice among them. It records nothing: Remember does, once they reached
+// the owner's todo, so a question whose todo could not be written is asked again.
+func (st *RunState) Fresh(questions []string) []string {
+	seen := map[string]bool{}
+	for _, k := range st.Asked {
+		seen[k] = true
+	}
+
+	var out []string
+
+	for _, q := range questions {
+		k := QuestionKey(q)
+		if seen[k] {
+			continue
+		}
+
+		seen[k] = true
+
+		out = append(out, q)
+	}
+
+	return out
+}
+
+// Remember records questions as asked, keeping the newest askedKeep.
+func (st *RunState) Remember(questions []string) {
+	for _, q := range questions {
+		if k := QuestionKey(q); !slices.Contains(st.Asked, k) {
+			st.Asked = append(st.Asked, k)
+		}
+	}
+
+	if len(st.Asked) > askedKeep {
+		st.Asked = st.Asked[len(st.Asked)-askedKeep:]
+	}
 }
 
 func statePath(dir string) string { return filepath.Join(dir, "state.json") }

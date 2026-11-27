@@ -2,6 +2,7 @@ package shift
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -15,12 +16,14 @@ const (
 	// longTalkAt is how full a conversation is long at the least, whatever the role's restart_at: past 200k a Claude
 	// turn is priced higher, and the whole of it is read again with every turn after.
 	longTalkAt = 200_000
+	// longTalkClosed ends the answer of a check zmina closed because its conversation was over.
+	longTalkClosed = "; zmina closed it"
 )
 
 // longTalk files one check for the owner about a Claude role whose conversation has grown long and that nothing of
 // zmina's is about to shorten: it holds no task a restart_at would restart it for (a role the owner talks to), that
-// restart was given up for this conversation (no note came, a fresh start failed), and its context_max is off, not
-// reached yet, or its trim left it over the limit. Every turn of such a conversation reads the whole of it again,
+// restart was given up for this conversation (no note came, a fresh start failed), and its context_max is off or its
+// trim left it over the limit (a context_max that is on compacts it when it gets there: not his to decide). Every turn of such a conversation reads the whole of it again,
 // and the owner is the one who decides whether it goes on: he is told once a conversation. The dispatcher is left
 // out: its recovery pack and context_max keep it. It returns a line for the log.
 func (s *Shift) longTalk(name string, r *crew.Role, now time.Time, tasks []string) string {
@@ -54,11 +57,12 @@ func (s *Shift) longTalk(name string, r *crew.Role, now time.Time, tasks []strin
 		return ""
 	}
 
-	// A trim that is due compacts it at the next idle moment; one that left it over the limit will not come again.
+	// A context_max compacts it when it gets there, or at the next idle moment once it is; a trim that left it over
+	// the limit will not come again.
 	limit := r.ContextLimit()
 	stuck := rs.TrimSession == sess.SessionID && rs.TrimBase > limit
 
-	if limit > 0 && turn.Context >= limit && !stuck {
+	if limit > 0 && !stuck {
 		return ""
 	}
 
@@ -69,8 +73,10 @@ func (s *Shift) longTalk(name string, r *crew.Role, now time.Time, tasks []strin
 		return ""
 	}
 
+	// Once a conversation, answered or not; one zmina closed because the conversation shrank is told again when it
+	// grows long again.
 	for _, a := range all {
-		if a.By == longTalkBy && strings.Contains(a.Text, mark) {
+		if a.By == longTalkBy && strings.Contains(a.Text, mark) && !strings.HasSuffix(a.Answer, longTalkClosed) {
 			return ""
 		}
 	}
@@ -88,6 +94,84 @@ func (s *Shift) longTalk(name string, r *crew.Role, now time.Time, tasks []strin
 	s.log(name, "long-talk", "", fmt.Sprintf("%s at %s, told the owner (%s)", mark, Tokens(turn.Context), ask.ID))
 
 	return fmt.Sprintf("%s: a long conversation (%s): told the owner (%s)", name, Tokens(turn.Context), ask.ID)
+}
+
+// longTalkMark reads the conversation a long-conversation check is about from the end of its text: the role and the
+// head of its session id.
+var longTalkMark = regexp.MustCompile(`\(conversation (\S+) (\S+)\)$`)
+
+// staleLongTalks closes each open long-conversation check whose conversation is over: the role runs another one now
+// (a restart, a /clear, a compaction that started it again) or this one shrank below what is long. A role that is not
+// up here, or whose conversation cannot be read, keeps its check: nothing says it ended. Closed as done, by zmina,
+// with why in the answer; the plugins told of it hear it closed. It returns a line for the log for each.
+func (s *Shift) staleLongTalks(now time.Time) []string {
+	if s.Asks == nil {
+		return nil
+	}
+
+	all, _, err := s.Asks.Scan()
+	if err != nil {
+		return nil
+	}
+
+	var did []string
+
+	for _, a := range all {
+		if !a.Open() || a.By != longTalkBy || a.Kind != asks.Check {
+			continue
+		}
+
+		m := longTalkMark.FindStringSubmatch(a.Text)
+		if m == nil {
+			continue
+		}
+
+		why := s.longTalkOver(m[1], m[2])
+		if why == "" {
+			continue
+		}
+
+		if _, err := s.Asks.Close(a.ID, asks.Done, why+longTalkClosed, now); err != nil {
+			continue
+		}
+
+		s.log(m[1], "long-talk-closed", "", fmt.Sprintf("%s: %s", a.ID, why))
+		did = append(did, fmt.Sprintf("%s: the long conversation check %s closed: %s", m[1], a.ID, why))
+	}
+
+	return did
+}
+
+// longTalkOver says why the conversation of a long-conversation check is over, or "" while it may still go on.
+func (s *Shift) longTalkOver(name, head string) string {
+	r, err := s.Role(name)
+	if err != nil {
+		return "no role " + name + " any more"
+	}
+
+	if !s.Crew.PlacedHere(r) || !s.State.Role(name).Up {
+		return ""
+	}
+
+	sess := s.session(name)
+	if sess == nil || sess.SessionID == "" {
+		return ""
+	}
+
+	if shortSession(sess.SessionID) != head {
+		return "its conversation started again"
+	}
+
+	turn, err := s.registryFor(name).Last(sess.SessionID)
+	if err != nil {
+		return ""
+	}
+
+	if at := max(r.RestartContext(), longTalkAt); turn.Context < at {
+		return "its conversation is down to " + Tokens(turn.Context)
+	}
+
+	return ""
 }
 
 // shortSession is the head of a conversation's id, enough to tell one from another in a text.

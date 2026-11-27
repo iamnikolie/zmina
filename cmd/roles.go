@@ -62,6 +62,9 @@ func (a *app) initCommand() *cobra.Command {
 			}
 
 			fmt.Fprintln(a.out, "wrote", path)
+			fmt.Fprintln(a.out, "to set: notify: [<a command that pushes its last word to your phone>] (or plugins:), so what "+
+				"waits on you reaches you, or notify: off; later_sweep: {role: dispatcher}, so parked items get a verdict "+
+				"instead of piling up")
 
 			if _, err := os.Stat(filepath.Join(crew.ExpandHome(agents), "dispatcher", "AGENT.md")); err != nil {
 				fmt.Fprintln(a.out, "no", filepath.Join(agents, "dispatcher", "AGENT.md"), "yet: the dispatcher boots "+
@@ -1436,6 +1439,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.worktreeBeat(time.Now())
 				a.laterSweepBeat(time.Now())
 				a.afterMergeBeat(time.Now())
+				a.todoBeat(time.Now())
 				a.reviewBeat()
 			}
 

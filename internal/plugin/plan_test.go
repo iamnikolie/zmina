@@ -696,3 +696,73 @@ func TestSaveWritesOnlyWhatChanged(t *testing.T) {
 	fi, _ = os.Stat(path)
 	assert.True(t, fi.ModTime().After(old), "changed: written")
 }
+
+// An unanswered decision is told once more a day after it was told, and again a week after the first time; then never.
+// A check is told once. A repeat that fails all its tries is given up, and the next waits its span from then.
+func TestPlanAnUnansweredDecisionIsToldAgain(t *testing.T) {
+	st := started(t0)
+	decision := item("A-1", t0.Add(time.Minute), false)
+	decision.Decision = true
+	things := []Thing{decision, item("A-2", t0.Add(time.Minute), false)}
+	now := t0.Add(2 * time.Minute)
+
+	send := func(at time.Time) []string {
+		p := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: at})
+		for _, d := range p.Send {
+			st.Succeed(d, at)
+		}
+
+		return kinds(p)
+	}
+
+	assert.Equal(t, []string{"ask A-1", "ask A-2"}, send(now))
+	assert.Empty(t, send(now.Add(23*time.Hour)), "not yet a day")
+
+	day := now.Add(24 * time.Hour)
+	p := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: day})
+	require.Len(t, p.Send, 1, "the decision, not the check")
+	assert.Equal(t, 1, p.Send[0].Entry.Repeats)
+	st.Succeed(p.Send[0], day)
+	assert.Equal(t, 1, st.Told[ItemKey("A-1")].Repeats)
+
+	assert.Empty(t, send(day.Add(5*24*time.Hour)), "the week is not over")
+
+	week := now.Add(7 * 24 * time.Hour)
+	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: week})
+	require.Len(t, p.Send, 1)
+	assert.Equal(t, 2, p.Send[0].Entry.Repeats)
+	st.Succeed(p.Send[0], week)
+
+	assert.Empty(t, send(week.Add(30*24*time.Hour)), "twice, then it stays on the todo")
+
+	// A repeat whose every try failed is given up: what was told stands, and the next repeat waits its span from then.
+	st = started(t0)
+	assert.Equal(t, []string{"ask A-1", "ask A-2"}, send(now))
+
+	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: day})
+	require.Len(t, p.Send, 1)
+
+	at := day
+	for range MaxTries {
+		st.Fail(p.Send[0], "line", at, "exit 1")
+		at = at.Add(20 * time.Minute)
+	}
+
+	e := st.Told[ItemKey("A-1")]
+	assert.False(t, e.Dropped)
+	assert.False(t, e.Escalated)
+	assert.Equal(t, 1, e.Repeats)
+	assert.Empty(t, send(at), "given up for this span")
+
+	// Answered: told of the end, never again.
+	things = things[1:]
+	assert.Equal(t, []string{"answered A-1"}, send(week))
+}
+
+// The event of a decision told again says how many times it was told before.
+func TestEventRepeat(t *testing.T) {
+	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
+
+	assert.NotContains(t, string(b.Item(Ask, Item{ID: "A-1", Rec: "yes"}).Line()), `"repeat"`)
+	assert.Contains(t, string(b.Item(Ask, Item{ID: "A-1", Rec: "yes", Repeat: 2}).Line()), `"repeat":2`)
+}

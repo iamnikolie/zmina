@@ -94,7 +94,12 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	}
 
 	if len(old) > 0 {
-		add("asks", "warn", "%d open for the owner over %s (%s): zmina todo ls", len(old), days(askAge), clipList(old))
+		push := ""
+		if c.Notify.Empty() && !c.NotifyOff() && len(c.Plugins) == 0 {
+			push = "; nothing pushes them to you: notify: or plugins: in the crew file"
+		}
+
+		add("asks", "warn", "%d open for the owner over %s (%s): zmina todo ls%s", len(old), days(askAge), clipList(old), push)
 	}
 
 	old = old[:0]
@@ -106,8 +111,13 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	}
 
 	if len(old) > 0 {
-		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls", len(old), days(parkedAge),
-			clipList(old))
+		sweep := ""
+		if c.LaterSweep == nil {
+			sweep = "; later_sweep: {role: " + c.Dispatcher + "} in the crew file has the ticker hand them to a role for a verdict"
+		}
+
+		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls%s", len(old), days(parkedAge),
+			clipList(old), sweep)
 	}
 
 	if copies := crewCopies(c.Path); len(copies) > 0 {

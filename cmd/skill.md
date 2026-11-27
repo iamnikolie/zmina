@@ -37,7 +37,8 @@ refused naming the crews that are: `crew: … does not exist; the crews here: op
 the file are relative to the file. Keys zmina does not know are warnings with their line (a typo
 shows), not errors; a top-level key of your own is named `x-<name>` (notes, anchors for `<<`): never read, never warned of. `zmina init` writes a starter with
 every role that has `<agents>/<role>/AGENT.md` (`--agents`, default `agents/` next to the crew
-file). Change it with `zmina seat` (below), not by hand. A full example crew with boot documents
+file), and says what to set next: `notify:` (or `plugins:`), so what waits on the owner reaches him, and `later_sweep:`,
+so parked items get a verdict (both are in the starter as comments). Change it with `zmina seat` (below), not by hand. A full example crew with boot documents
 is in the repository's `examples/`.
 
 ```yaml
@@ -157,8 +158,11 @@ running crew changes unless its file does. `zmina doctor` reports each crew-leve
 that names the key to set, and lists in one line the roles whose own value is past them; a role the owner talks to
 directly may keep a higher value, and nothing silences that line. A Claude role's conversation past `restart_at` (200k at
 the least) that nothing is about to shorten — it holds no task to be restarted for, or that restart was given up (no note
-came), and `context_max` is off, not reached yet or left it over the limit — is put on the owner's todo once a
-conversation (a check, by `context`, event `long-talk`): he decides whether it goes on. Not the dispatcher's. Codex roles are not measured, since the sizes
+came), and `context_max` is off or its trim left it over the limit (a `context_max` that is on compacts it when it gets
+there) — is put on the owner's todo once a conversation (a check, by `context`, event `long-talk`): he decides whether it
+goes on. Not the dispatcher's. The check closes itself (done, `<why>; zmina closed it`, event `long-talk-closed`) once its
+conversation is over: the role, up on this node, runs another one (a restart, a `/clear`) or this one shrank below what is
+long; a conversation that shrank and grows long again is told again. A role that is down keeps its check. Codex roles are not measured, since the sizes
 come from Claude crews, and the dispatcher only by `context_max`: it is never restarted for its context.
 `zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
 
@@ -762,7 +766,7 @@ line behind a fact read from the screen.
 | `zmina stop` | the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. |
 | `zmina start` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. |
 | `zmina retire [--moved-to <node>/<crew>] [--clear]` / `retire --off` | the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
-| `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days, parked items over 14 days, copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days). Exit 1 on a fail. |
+| `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days (naming `notify:` / `plugins:` when the crew has neither and no `notify: off`), parked items over 14 days (naming `later_sweep:` when it is not set), copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days). Exit 1 on a fail. |
 | `zmina retention [--dry-run]` | the ticker's daily retention pass, run now (see Retention): finished work older than the crew's retention span moves to `archive/retention/<yyyy-mm>/`, old lines leave `reads.jsonl`, `tick.log` and `courier.log` are cut to their tails, delivery cards finished over 7 days ago leave `delivery/<role>.json`, a fetches file nothing was written to for 7 days goes, and so does a `rotations/<role>.jsonl` nothing was written to for the span (see Rotations). `--dry-run` lists each thing that would move and moves nothing. Runs whatever `retention:` says (`off` only stops the ticker); prints what it moved, and logs one `retention` event. |
 | `zmina queue ls [--full] [--json]` | what waits to be typed: the dispatcher's signals and health notes, each role's inbox, lines posted to its inbox socket not yet seen in its conversation (a post that joined several lines as one row for each, `2 of 3 in one post`, each with its own facts; the same for a joined post kept as failed, and for a doorbell, `2 of 3 in one bell`, typed or posted; under a line that went in a bell the facts say `bell shown 11-12 14:03, not fetched`, `bell, fetched 11-12 14:07` or `bell, not shown yet`), the line typed into it last while it has not landed (`typed`), and its failed lines in two groups, the posted and the failed ones with their age: `attention required` (the line may have reached the role: look at it before retrying) and `failed` (nothing reached it: a retry is safe); each line its words first (clipped to 160 characters, `--full` whole) and the ids it carries after them (`fix the login · T-12 · S-610`: a head id like `S-12` or `T-12`, and the `(zmina S-610)` ack tail). `--json` has the stored lines as they are, each failed one with `unclear: true` when it needs attention, and `sent` for the line in flight. Under a line that has a delivery card of its own, one indented line says what was seen (`from dev 11-12 14:02 · on T-12 · given back 11-12 14:09 · accepted 11-12 14:03 socket · crossed (newer) · seen 11-12 14:04 transcript · attention 11-12 14:05`, and `closed failed 11-12 14:05` under a failed line; times are local, nothing is printed for a line with none), and `--json` carries those cards as `facts` (Delivery cards). |
 | `zmina queue retry <role> [--unclear]` / `queue drop <role> [--all]` | put failed lines back at the head of the inbox, except the ones that may have reached the role (`attention required`), which stay failed unless `--unclear`; it says how many it left and why / drop them (`--all`: the inbox too; for the dispatcher its signals and notes). Without `--all`, any retained inbox count and the command needed to drop it are printed. The hint includes the resolved `--crew` path and shell-quotes both path and role, so it still targets this crew when pasted into another shell. |
@@ -1925,16 +1929,19 @@ file's `owner:` lists that name as the owner's, any case, with or without `@`). 
 alone like tasks. An ask file that does not read is on no list: `doctor` names it (`asks` line) and the ticker tells
 the dispatcher once, as for tasks. An ask with `--task T-n` about a waiting task is that task's question: the two show as one item
 (the ask's question and recommendation, the task's note). Order: items that block a role first (a waiting task
-blocks its role while that role is up and idle; an ask with `--blocks`), then the overdue ones (older than 24 h),
-then the rest; oldest first in each group. A reminder for the owner (`zmina remind`) lands here as a `check` when it
+blocks its role while that role is up and idle; an ask with `--blocks`), then the asks about security (`--security`), then
+the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
+owner, a check, a parked item back — then oldest first. A reminder for the owner (`zmina remind`) lands here as a `check` when it
 rings, from whoever set it; a parked item set to come back (`later add --until`) as kind `later` (Bring back,
-Later, Discard). Once the owner answers a waiting task (or its ask), it leaves the todo
+Later, Discard). A check that stands for parked items — its title (else its text) names `L-n`, as a reminder about one does —
+closes on the ticker's beat once every item it names is closed (done, `L-3 done, L-5 taken T-9; zmina closed it`, event
+`twin-closed`); one that names an item still parked, or one that does not read, stays. Once the owner answers a waiting task (or its ask), it leaves the todo
 until the task changes again (`task set`): the turn is the dispatcher's.
 
 A role that has a recommendation need not wait for the owner: it takes it, carries on, and records a **decided** item
 (`zmina todo decided`). It waits on nobody: it is the last group of the list, after everything that waits, newest first;
 never overdue, never blocking, never counted as waiting, never pushed and never told to a plugin. One older than 7 days
-is not listed, and the next `todo decided` closes it (state ignored, no closer; event `decided-expired` with the ids;
+is not listed, and the ticker's next beat (or a `todo decided` before it) closes it (state ignored, no closer; event `decided-expired` with the ids;
 `zmina show` reads it as closed after a week, not reviewed). On the ui page it is a group of its own, "Decided, for your
 review", last and newest first, in no count; each reads like a check (Done says Reviewed, Later, or an answer in words).
 **Every zmina on a crew's files must be this build before `decide: on`:** an older one lists a decided item as an ordinary
@@ -1942,10 +1949,10 @@ open ask.
 
 | Command | Does |
 |---|---|
-| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--project <p>]` | ask the owner; prints `A-3`. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
+| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--security] [--project <p>]` | ask the owner; prints `A-3`. `--security` marks a question about security (a secret in the open, a leak, access): it is listed right after what blocks. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …]` | change an open ask's words (`-` clears one; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
-| `zmina todo ls [--full] [--json]` | what waits, in that order, one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later}` (an item's `pushed` time, `options`, `reason` and `instead` too). |
+| `zmina todo ls [--full] [--json]` | what waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later}` (an item's `pushed` time, `options`, `reason` and `instead` too). |
 | `zmina todo yes <id>` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). |
 | `zmina todo done <id>` | a check (or a decision) is dealt with; a decided item is read and fine: closed, and the dispatcher hears nothing. `ignore` and `park` do the same (`park` still makes the `L-n`). That holds when the owner does it (terminal, page, a plugin); a role that closes one records what he said, and the dispatcher is told as for any ask. |
 | `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; every other action here takes `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
@@ -1959,7 +1966,7 @@ phone without anyone remembering to: each beat it reads the todo and sends what 
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
 and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder`): an item that holds a role up (an ask with `--blocks`,
-a task waiting on him while its role sits idle) the first time it does and again every `notify_again` (default 24h;
+a task waiting on him while its role sits idle, a role that has waited on its screen 15 minutes: Plugins, A role that waits) the first time it does and again every `notify_again` (default 24h;
 `off`: once) while it still does. `notify_on: ask`: every new ask, decision or check, once (not those open when
 pushing began, not the check a reminder made: its text already went). Nothing is pushed in `quiet_hours` (the crew's
 `timezone:`); what was due then goes on the first beat after, if it is still there. Reminders are not held: their time
@@ -2030,9 +2037,9 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
-| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking` |
+| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decision told again: how many times it was told before) |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
-| `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question` or `turn`), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
+| `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question`, `turn` or `waiting`: see A role that waits), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
 | `answered` | an item or dialog the plugin was **told of** is closed, so it can mark its card | `for` (the event it was sent as), `how` (`answered`, `done`, `dropped` — parked or set aside —, `chosen`, `gone`), `by` (`owner`, `plugin <name>`, `role <name>`, empty when zmina closed it), `text` (the answer when there is one), `closed` |
 
@@ -2057,6 +2064,8 @@ with `(answered through plugin pager)` in the dispatcher's note and the log. **A
 itself check who is talking to it** (zmina cannot: `--by` guards against a mistake, not a forger). The first answer wins: the
 ledger refuses a second answer to a closed ask, and a plugin's answer to a waiting task already answered.
 
+### Plugin dialogs — prompts, questions and presses
+
 **Permission prompts and one-shot presses.** The screen of a permission prompt says "Do you want to proceed?" and the call stands above
 it, so the role's `PermissionRequest` hook records each call (`hooks/<role>.permission.json`, see the hook paragraph), and a
 permission prompt gets a subject, and a card that presses, **only when the call is certainly the one on the screen**:
@@ -2080,7 +2089,7 @@ permission prompt gets a subject, and a card that presses, **only when the call 
    check from a golden of that tool's screen.
 
 Everything else is the same rule at work: a prompt with no record, one the session file does not say what it waits on, and one with no moment
-its wait began (0 is no moment) are not told. `subject_cut` also says the call has parts the subject does not show that change what runs (a
+its wait began (0 is no moment) are not told as a card that presses (a wait with a moment is told as `waiting` once it has stood 15 minutes: below). `subject_cut` also says the call has parts the subject does not show that change what runs (a
 shell call's sandbox switch, a file call's content: any key but the command, its `description` and `timeout`), that several lines are several
 things to run, or that folding changed anything else (a double space, a control character, a hidden mark): the event says `needs_terminal`
 and offers no argv, never a working Yes for a call the phone cannot show whole. The subject is in the fingerprint, so two commands never
@@ -2093,6 +2102,16 @@ screen's reading is not one a card presses, whatever the file says. And not when
 the file lost or could not read one), nor when the screen has a permission prompt's title (`Bash command`): the file is not written again
 while a session stays waiting, so a permission prompt can follow an answered question under the same words. The same check runs at the
 press.
+
+**A role that waits** (`prompt: "waiting"`): a role whose session has said it waits (`status: waiting`) for 15 minutes on end, on what
+none of the rules above tells for certain — a permission prompt whose call is not known or not this wait's, a question its hook did not
+record, any dialog — is told all the same, so a role stuck on a dialog for hours is never silent. The event has the screen's question
+when it reads as one (else the session's words, else `<role> has waited on its screen since Mon 14:02`), its choices as text, the tool,
+`task`, `needs_terminal` and **no argv**: the owner answers in the terminal. Its id is of the wait (`<role>:wait-<ms the wait began>:<mark>`),
+so one wait is one card, told after `dialog_after` as any dialog and held by `quiet_when_active` likewise; once the role goes on it ends
+as `answered` / `gone`. A dialog told as a card that presses is never told as waiting too. With a `notify` command (`notify_on:
+blocking`, the default) the same wait is pushed as an item that holds the role up: `waits on you: dev waits on its screen since Mon
+14:02`, `$ZMINA_ALARM` `dialog:<role>:<ms>`, again every `notify_again` while that wait lasts.
 
 **A turn's question** (`prompt: "turn"`) is the fallback for a role that ends its turn with a question to the owner written in plain
 words, and puts nothing on his todo and nothing on its screen: it is idle, and nobody would hear that he is awaited. Its `Stop` hook
@@ -2166,6 +2185,8 @@ session says it waits on a dialog, and is the CLI of Chat's `choose`. The cockpi
 is cut or was not checked against the screen. `plugin test` and `plugin deliver` refuse a role, and a role that says `--from hand` does not hold
 the owner's pushes.
 
+### Plugin delivery
+
 **Delivery.** The beat starts `zmina plugin deliver --beat` (hidden; a role refuses it: it is the ticker's and the owner's, and the log names who
 ran it) detached, as it starts the lessons run, and never waits for it:
 a plugin may take its whole deadline. It reads the todo and the screens under no state lock and serves the plugins in
@@ -2175,7 +2196,10 @@ its plugin's lock (`plugins/<name>.lock`): the next beat skips that plugin. What
 one small file a plugin, apart from `state.json` (nothing in the state moved), pruned after 7 days: an event goes once and
 `answered` goes only to a plugin that was told — but delivery is **at-least-once**: a run that timed out after the plugin had
 acted, or a crash between a run and its record, sends the event again with the same line, so a plugin dedupes by `id`. An ask open before the plugin was first looked at is not new to it (only one
-that holds a role up is told, as `notify_on: blocking` does); `notify_again` has no counterpart: an event is not repeated. A run
+that holds a role up is told, as `notify_on: blocking` does). An unanswered **decision** is told again — a day after it was
+told, then a week after the first time, then no more — as the same event and id with `repeat` (1, then 2), which a plugin that
+dedupes by `id` takes as "show it again"; a repeat whose every try fails is given up, and the next waits its span from then.
+Nothing else is repeated (`notify_again` is the push's). A run
 that fails (non-zero, past the deadline, a program that is not there) is tried again after 1, 5 and 15 minutes, then dropped
 with one event `plugin-failed` in the log; a delivery is `plugin-told` there, each with the plugin's stdout and stderr cut to
 4 KB; what else the delivery has to say (a try that failed and will be repeated, a program that does not resolve, a file that did
@@ -2423,7 +2447,7 @@ costs money and pushes a branch.
 
 | Command | Does |
 |---|---|
-| `zmina lesson add "<rule>" --why "<why>" --applies every\|role\|task\|unsure [--in-file p] [--task T-n]` | file a lesson (role from `$ZMINA_ROLE`, `--from` to name another); prints `LS-<n>`. `--file <md>` (or `-`) takes several in the format `### rule` / `Why:` / `Applies to: every seat \| this role \| one task \| not sure` / `In a file already: <path> \| no`. A lesson that carries a secret or a customer's data is refused whole, naming its place in the input (`item n`, never an id: ids are `LS-n`), the rule and line, never the text: provider tokens, private keys, JWTs, URLs with a password, Stripe keys, Telegram bot tokens, long random strings (not a git hash, not names made of words), hex runs of 48 or more, IPv4 outside the documentation ranges, mail other than example.* and no-reply, and the crew's own words (`lessons.deny`). |
+| `zmina lesson add "<rule>" --why "<why>" --applies every\|role\|task\|unsure [--in-file p] [--task T-n]` | file a lesson (role from `$ZMINA_ROLE`, `--from` to name another); prints `LS-<n>`. The same rule the same role filed already (case, spacing and a closing full stop aside; in any state) is that lesson: its id again, `you filed this rule already` on stderr, nothing new, event `lesson-dup` (a checkpoint's lessons section the same). `--file <md>` (or `-`) takes several in the format `### rule` / `Why:` / `Applies to: every seat \| this role \| one task \| not sure` / `In a file already: <path> \| no`. A lesson that carries a secret or a customer's data is refused whole, naming its place in the input (`item n`, never an id: ids are `LS-n`), the rule and line, never the text: provider tokens, private keys, JWTs, URLs with a password, Stripe keys, Telegram bot tokens, long random strings (not a git hash, not names made of words), hex runs of 48 or more, IPv4 outside the documentation ranges, mail other than example.* and no-reply, and the crew's own words (`lessons.deny`). |
 | a checkpoint or result with a `lessons` section | the section (same markdown) is filed as lessons and leaves the record; a refused one is said on stderr, the record is saved. Add `lessons` to the crew's handoff shape to ask for it: the record is held to the shape without that section, so a role that learned nothing leaves it out or writes `none`. |
 | `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
 | `zmina lesson triage [--dry-run]` | run now (the ticker runs it daily); `--dry-run` runs both passes and prints the plan, pushes nothing, works with lessons off. |
@@ -2431,10 +2455,13 @@ costs money and pushes a branch.
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
 (default opus), `budget` (dollars a run, default 8), `week_budget` (dollars a week from Monday, default 50), `deny` (a
-file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
+file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
+in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AGENT.md` go; without one, the repository's
+`AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
+does not have, is refused), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
-The run (once a day after `at`, only when lessons wait, no lessons MR is open and the week's budget has room; the
+The run (once a day after `at`, only when lessons wait and the week's budget has room; the
 ticker starts it as a process of its own, output in `<state>/lessons/run.log`): fetch origin, cut `lessons/<date>`
 from `origin/<branch>` in a worktree of zmina's own (the checkout's unpushed commits are not in it), then two
 read-only passes of `claude -p` under the crew's `namespace`, so with its roles' login (`--restricted --tools
@@ -2442,10 +2469,11 @@ Read,Grep,Glob --permission-mode dontAsk`: no settings file of
 the user's — no hooks, no bypass mode —, file tools confined to the worktree, no other tool, no MCP; `--max-budget-usd`,
 a pass that fails without a cost counted at its whole budget; answers held to a JSON schema):
 the sorting seat (60% of the run's budget) gives every lesson a verdict — every seat -> CLAUDE.md/AGENTS.md, one role
--> its AGENT.md, skill -> its SKILL.md, written already, stale, drop (models, budgets, permissions, hooks, credentials
+-> its AGENT.md (or its target, above: the brief names every role's file, and never has the seat ask the owner where a
+role's boot document lives), skill -> its SKILL.md, written already, stale, drop (models, budgets, permissions, hooks, credentials
 are the owner's), conflict -> a question, never an edit — and the smallest edit; the checker (40%) reads each
 proposed edit again on its own and holds back a duplicate, a conflict, a wrong file or an unclear text as a question.
-zmina applies what passed: only CLAUDE.md, AGENTS.md, `<agents>/<role>/AGENT*.md` and `skills/*/SKILL.md`, existing
+zmina applies what passed: only CLAUDE.md, AGENTS.md, `<agents>/<role>/AGENT*.md`, the `targets` and `skills/*/SKILL.md`, existing
 regular files with no symlink on their path, the old text found exactly once, at most 40 lines, the edit and the
 commit message scanned again; one commit per lesson (the rule,
 `Why:`, `From:`, `Lesson: LS-n`). It pushes that one branch and nothing else, through the repository's own
@@ -2466,9 +2494,23 @@ way. A lesson, or the owner's todo, that a run could not save does not stop it r
 triage` by hand exits with it.
 
 The owner gets one todo per MR: its url, each lesson and its file, what was dropped and why, the questions, and how
-many new lessons wait for it (new ones wait while it is open; `zmina ls` shows `lessons: 4 waiting · MR open <url>`).
+many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <url>`). New lessons do not wait for it to
+close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
+it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
+held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
+grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are a new todo of their
+own, `Lessons: questions` (event `lessons-asked`): never added to one the plugins told of already, so each list the owner
+ticks is all he was shown. A question the owner was asked before — the same rule and words, only the id of the
+`LS-4 (<rule>): …` head zmina gives a lesson's question aside, as when the same rule is filed again — is not asked again
+(its lesson is dropped, `asked before: …`; event `lessons-asked-before`); the same words about another rule are another
+question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its todo
+is written: then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
+When that write fails the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
+merge or close leaves it alone and the next run asks it. The lessons state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
+again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
-looks at the MR: merged (its tip on origin's branch, or —
+looks at the MR (an answer about a tip or lessons a run changed meanwhile settles nothing: event `lessons-recheck`, and the
+next beat asks again): merged (its tip on origin's branch, or —
 a squash or rebase merge — origin's commits since the base naming every lesson, or its files carrying every line the
 lessons added) or its branch gone (closed) — then the lessons are merged or dropped, the todo is done, and the checkout the roles read is fast-forwarded
 when it is on that branch, clean and not ahead; otherwise zmina leaves it alone and adds a check with the one command,

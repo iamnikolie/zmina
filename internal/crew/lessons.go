@@ -2,6 +2,7 @@ package crew
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -37,6 +38,9 @@ type Lessons struct {
 	Deny string `yaml:"deny"`
 	// Enabled false turns a block off without removing it.
 	Enabled *bool `yaml:"enabled"`
+	// Targets name, for a role with no AGENT.md in the agents dir, the instruction file its lessons go to: a path in
+	// the repository (default: the repository's AGENTS.md, else its CLAUDE.md, under a heading for the role).
+	Targets map[string]string `yaml:"targets"`
 }
 
 // UnmarshalYAML reads on/off (true/false) or a block.
@@ -73,7 +77,7 @@ func (l *Lessons) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML writes on/off for a plain switch, else the block.
 func (l Lessons) MarshalYAML() (any, error) {
 	if l.Repo == "" && l.Branch == "" && l.At == "" && l.Model == "" && l.Budget == 0 && l.WeekBudget == 0 &&
-		l.Deny == "" && l.Enabled == nil {
+		l.Deny == "" && l.Enabled == nil && len(l.Targets) == 0 {
 		if l.On {
 			return "on", nil
 		}
@@ -127,6 +131,13 @@ func (l Lessons) check() error {
 
 	if l.Budget < 0 || l.WeekBudget < 0 {
 		return fmt.Errorf("lessons.budget %v, week_budget %v: dollars above 0", l.Budget, l.WeekBudget)
+	}
+
+	for role, file := range l.Targets {
+		if file != path.Clean(file) || path.IsAbs(file) || strings.HasPrefix(file, "..") || strings.ContainsAny(file, "*?[\\") ||
+			!strings.HasSuffix(file, ".md") {
+			return fmt.Errorf("lessons.targets.%s %q: a markdown file's path inside the repository, no .. and no pattern", role, file)
+		}
 	}
 
 	return nil

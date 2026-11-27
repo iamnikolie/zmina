@@ -26,9 +26,12 @@ func TestInitStarterCarriesRecommendedContextValues(t *testing.T) {
 	out, _, err := zm(t, path, "init", "--agents", agents)
 	require.NoError(t, err)
 	assert.Contains(t, out, "wrote "+path)
+	assert.Contains(t, out, "to set: notify:", "init suggests a push")
+	assert.Contains(t, out, "later_sweep: {role: dispatcher}", "and a sweep of the parked list")
 
 	body, err := os.ReadFile(path)
 	require.NoError(t, err)
+	assert.Contains(t, string(body), "# notify: [~/bin/push]")
 	assert.Contains(t, string(body), "context_max: 250k ")
 	assert.Contains(t, string(body), "restart_at: 180k ")
 	assert.Contains(t, string(body), "restart_done: 60k ")

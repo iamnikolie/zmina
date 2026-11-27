@@ -919,3 +919,71 @@ func TestARoleCannotPageTheOwnerOrHoldHisPushes(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, plugin.ReadOwner(filepath.Join(filepath.Dir(file), "plugins", "owner.json")).Active.IsZero())
 }
+
+// A role that has stood waiting on its screen a quarter of an hour on what no rule tells for certain is told all the same, as
+// waiting: the screen's question and choices, needs_terminal and nothing to press. Once it goes on, the card ends as gone.
+func TestPluginsTellOfARoleWaitingAQuarterOfAnHour(t *testing.T) {
+	file, f, seams, ns := dialogWorld(t, "  - {name: pager, quiet_when_active: off}\n")
+	log := recorder(t, file, "pager", "")
+
+	f.mu.Lock()
+	f.waitingFor = "something else"
+	f.mu.Unlock()
+	f.show(t, ns, true)
+
+	now := time.Now()
+
+	deliver(t, file, now.Add(2*time.Minute), seams)
+	deliver(t, file, now.Add(10*time.Minute), seams)
+	assert.Empty(t, told(t, log), "not a quarter of an hour yet")
+
+	deliver(t, file, now.Add(16*time.Minute), seams)
+	deliver(t, file, now.Add(17*time.Minute+5*time.Second), seams)
+	deliver(t, file, now.Add(18*time.Minute), seams)
+
+	got := told(t, log)
+	require.Len(t, got, 1, "once, after it stood dialog_after as any question")
+	ev := got[0].Line
+	assert.Equal(t, "dialog", ev["event"])
+	assert.Equal(t, "waiting", ev["prompt"])
+	assert.Equal(t, "dev", ev["role"])
+	assert.Contains(t, ev["question"], "Ship it?")
+	assert.Equal(t, true, ev["needs_terminal"])
+	assert.Nil(t, ev["answer"], "nothing to press: the owner answers in the terminal")
+	assert.NotEmpty(t, ev["options"])
+
+	// The role goes on: the card ends.
+	f.show(t, ns, false)
+	deliver(t, file, now.Add(19*time.Minute), seams)
+
+	got = told(t, log)
+	require.Len(t, got, 2)
+	assert.Equal(t, "answered", got[1].Event)
+	assert.Equal(t, "gone", got[1].Line["how"])
+}
+
+// A permission prompt whose call the hook did not record is told as waiting after a quarter of an hour, with no subject.
+func TestPluginsTellOfAnUnknownPermissionPromptAsWaiting(t *testing.T) {
+	file, f, seams, ns := dialogWorld(t, "  - {name: pager, quiet_when_active: off}\n")
+	log := recorder(t, file, "pager", "")
+
+	f.mu.Lock()
+	f.waitingFor = "permission prompt"
+	f.screen = " Bash command\n\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"
+	f.mu.Unlock()
+	f.show(t, ns, true)
+
+	now := time.Now()
+	deliver(t, file, now.Add(2*time.Minute), seams)
+	assert.Empty(t, told(t, log), "no record of the call: nothing told for certain")
+
+	deliver(t, file, now.Add(16*time.Minute), seams)
+	deliver(t, file, now.Add(17*time.Minute+5*time.Second), seams)
+
+	got := told(t, log)
+	require.Len(t, got, 1)
+	assert.Equal(t, "waiting", got[0].Line["prompt"])
+	assert.Nil(t, got[0].Line["subject"])
+	assert.Equal(t, true, got[0].Line["needs_terminal"])
+	assert.Nil(t, got[0].Line["answer"])
+}

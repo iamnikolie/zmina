@@ -263,3 +263,31 @@ func TestParseApplies(t *testing.T) {
 		assert.ErrorContains(t, err, "every seat, this role, one task or not sure")
 	}
 }
+
+// A question is the same with another lesson's id before it, or another spacing; not with another rule, nor a free
+// question naming other lessons, nor one starting with another id in the run's own words. Fresh keeps the new ones once and records nothing; Remember does.
+func TestQuestionKeyAndFresh(t *testing.T) {
+	assert.Equal(t, QuestionKey("LS-4 (Rule one): Where does the ops seat's doc live?"),
+		QuestionKey("LS-9 (rule one):  where does the  ops seat's doc live?"))
+	assert.NotEqual(t, QuestionKey("LS-4 (Use Python for services): Should this apply to every role?"),
+		QuestionKey("LS-5 (Use Go for services): Should this apply to every role?"))
+	assert.NotEqual(t, QuestionKey("LS-2 (a): the seat gave it no verdict"), QuestionKey("LS-3 (b): the seat gave it no verdict"))
+	assert.NotEqual(t, QuestionKey("LS-2 and LS-3 say the same: keep which?"), QuestionKey("LS-4 and LS-5 say the same: keep which?"))
+	assert.NotEqual(t, QuestionKey("LS-1 needs confirmation: should this apply to every role?"),
+		QuestionKey("LS-2 needs confirmation: should this apply to every role?"), "only a generated head loses its id")
+	assert.Equal(t, "ls-1 (r) is it?", QuestionKey("LS-1 (r) is it?"), "no colon after the rule: not a generated head")
+	assert.Equal(t, "(a (b)): c (d): e?", QuestionKey("LS-3 (a (b)): c (d): e?"))
+
+	var st RunState
+
+	fresh := st.Fresh([]string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-3 (r): a?", "LS-4 (s): a?"})
+	assert.Equal(t, []string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-4 (s): a?"}, fresh)
+	assert.Empty(t, st.Asked, "nothing is recorded until the todo is written")
+	assert.Len(t, st.Fresh([]string{"LS-7 (r): b?"}), 1)
+
+	st.Remember(fresh)
+	st.Remember(fresh)
+	assert.Len(t, st.Asked, 3)
+	assert.Empty(t, st.Fresh([]string{"LS-7 (r): b?"}))
+	assert.Len(t, st.Fresh([]string{"LS-7 (t): b?"}), 1)
+}

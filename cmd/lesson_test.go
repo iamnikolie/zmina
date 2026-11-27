@@ -3,9 +3,11 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -68,6 +71,43 @@ func TestLessonAddRefusesSecretsAndStoresTheRest(t *testing.T) {
 	_, _, err = zm(t, file, "lesson", "triage")
 	require.Error(t, err, "off by default: a run by hand says so")
 	assert.Contains(t, err.Error(), "lessons: on")
+}
+
+// The same rule from the same role is the lesson it filed already: its id again, nothing new, a word on stderr. Another
+// role's same rule is its own lesson.
+func TestLessonAddDedupesTheSameRuleFromTheSameRole(t *testing.T) {
+	file := testCrew(t, "  dev:\n  qa:\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	out, _, err := zm(t, file, "lesson", "add", "Run make lint before a commit", "--why", "CI failed twice")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-1\n", out)
+
+	out, errOut, err := zm(t, file, "lesson", "add", "  run make lint  before a commit.", "--why", "again")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-1\n", out)
+	assert.Contains(t, errOut, "LS-1: you filed this rule already (new); nothing new is filed")
+
+	// In one file twice: one lesson.
+	md := filepath.Join(t.TempDir(), "l.md")
+	require.NoError(t, os.WriteFile(md, []byte("### Say the file a result is in\nWhy: a\nApplies to: every seat\nIn a file already: no\n\n"+
+		"### Say the file a result is in\nWhy: b\nApplies to: every seat\nIn a file already: no\n"), 0o600))
+	out, _, err = zm(t, file, "lesson", "add", "--file", md)
+	require.NoError(t, err)
+	assert.Equal(t, "LS-2\nLS-2\n", out)
+
+	t.Setenv("ZMINA_ROLE", "qa")
+	out, _, err = zm(t, file, "lesson", "add", "Run make lint before a commit", "--why", "CI failed")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-3\n", out, "another role's lesson")
+
+	all, err := lessonStore(mustCrew(t, file)).All()
+	require.NoError(t, err)
+	assert.Len(t, all, 3)
+
+	out, _, err = zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(out, "lesson-dup"))
 }
 
 // A checkpoint's lessons section is filed as lessons and does not stay in the record.
@@ -145,7 +185,7 @@ func TestLessonsDue(t *testing.T) {
 	assert.False(t, lessonsDue(c, lesson.RunState{}, 3, morning.Add(-time.Hour)), "before its time")
 	assert.False(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-10 * time.Minute)}, 3, morning), "ran today")
 	assert.True(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-24 * time.Hour)}, 3, morning), "ran yesterday")
-	assert.False(t, lessonsDue(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an MR is open")
+	assert.True(t, lessonsDue(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an open MR takes them")
 	assert.False(t, lessonsDue(c, lesson.RunState{Running: morning.Add(-5 * time.Minute)}, 3, morning), "one is going")
 
 	off := &crew.Crew{Lessons: crew.Lessons{}}
@@ -202,13 +242,21 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	t.Cleanup(func() { lessonSeat = was })
 
 	lessonSeat = func(string) lesson.Seat {
-		return func(_ context.Context, _, _, schema string, _ float64) ([]byte, error) {
+		return func(_ context.Context, _, prompt, schema string, _ float64) ([]byte, error) {
 			var structured any = lesson.Plan{Items: []lesson.Item{
 				{ID: "LS-1", Verdict: "every", File: "CLAUDE.md", New: "- Say which file a result is in.", Reason: "all"},
 				{ID: "LS-2", Verdict: "written", Reason: "said in CLAUDE.md"},
 			}}
 			if schema == lesson.CheckSchema {
 				structured = map[string]any{"checks": []lesson.Check{{ID: "LS-1", OK: true, Reason: "fine"}}}
+			}
+
+			// The second run has the third lesson alone.
+			if strings.Contains(prompt, `"LS-3"`) {
+				structured = lesson.Plan{Items: []lesson.Item{{ID: "LS-3", Verdict: "every", File: "CLAUDE.md", New: "- A third.", Reason: "all"}}}
+				if schema == lesson.CheckSchema {
+					structured = map[string]any{"checks": []lesson.Check{{ID: "LS-3", OK: true, Reason: "fine"}}}
+				}
 			}
 
 			raw, _ := json.Marshal(structured)
@@ -232,10 +280,6 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	assert.Contains(t, out, "LS-2   dropped")
 	assert.Contains(t, out, "lessons: 1 waiting · branch lessons/")
 
-	_, _, err = zm(t, file, "lesson", "triage")
-	require.Error(t, err, "one MR at a time: new lessons wait")
-	assert.Contains(t, err.Error(), "new lessons wait")
-
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lessons MR to review")
@@ -246,7 +290,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	a := &app{out: os.Stdout, err: os.Stderr, crew: file}
 
 	// While it is open the todo learns how many lessons wait.
-	a.lessonsBeat(time.Now())
+	a.lessonsFollow(mustCrew(t, file), mustLessonState(t, file), 1, time.Now())
 
 	var st lesson.RunState
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
@@ -258,6 +302,29 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 		return nil
 	}))
+
+	// The next run adds them to the open MR: its branch moves on, its todo says what was added, no second MR or todo.
+	out, _, err = zm(t, file, "lesson", "triage")
+	require.NoError(t, err)
+	assert.Contains(t, out, "LS-3 -> CLAUDE.md")
+	assert.Equal(t, []string{branch}, strings.Fields(gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")))
+	assert.Equal(t, "2", gitOut(t, origin, "rev-list", "--count", "main.."+branch))
+
+	require.NoError(t, a.readState(func(s *shift.Shift) error {
+		st, _ = lesson.LoadState(lessonDir(s.Crew))
+		assert.Equal(t, []string{"LS-1", "LS-3"}, st.Open.Applied)
+		assert.Equal(t, gitOut(t, origin, "rev-parse", branch), st.Open.Tip)
+		ask, err := askStore(s.Crew).Get(st.Open.Todo)
+		require.NoError(t, err)
+		assert.Contains(t, ask.Text, "LS-3 -> CLAUDE.md: A third")
+		assert.NotContains(t, ask.Text, "new lessons wait for this MR.")
+
+		return nil
+	}))
+
+	todo, _, err = zm(t, file, "todo", "ls")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(todo, "Lessons MR to review"))
 
 	// The owner merges it on the forge and the source branch goes.
 	other := filepath.Join(t.TempDir(), "other")
@@ -273,6 +340,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	out, _, err = zm(t, file, "lesson", "ls", "--all")
 	require.NoError(t, err)
 	assert.Contains(t, out, "LS-1   merged")
+	assert.Contains(t, out, "LS-3   merged")
 	assert.NotContains(t, out, "branch lessons/")
 
 	todo, _, err = zm(t, file, "todo", "ls")
@@ -282,7 +350,17 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 	usage, _, err := zm(t, file, "usage", "--since", "24h")
 	require.NoError(t, err)
-	assert.Contains(t, usage, "Lessons triage $0.80")
+	assert.Contains(t, usage, "Lessons triage $1.60")
+}
+
+// mustLessonState is the crew's lessons run state.
+func mustLessonState(t *testing.T, file string) lesson.RunState {
+	t.Helper()
+
+	st, err := lesson.LoadState(lessonDir(mustCrew(t, file)))
+	require.NoError(t, err)
+
+	return st
 }
 
 func gitOut(t *testing.T, dir string, args ...string) string {
@@ -330,4 +408,417 @@ func TestLessonsHeldAfterARefusedPush(t *testing.T) {
 	morning := time.Date(2026, 11, 9, 6, 30, 0, 0, c.Location())
 
 	assert.False(t, lessonsDue(c, lesson.RunState{Held: "push refused"}, 3, morning))
+}
+
+// A role with its own AGENT.md keeps it; one without goes to the crew file's target, else the repository's AGENTS.md, else
+// its CLAUDE.md.
+func TestLessonTargets(t *testing.T) {
+	file := testCrew(t, "  dev:\n  ops:\n  qa:\n")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons:\n  targets: {qa: docs/qa.md}\n")
+
+	got := lessonTargets(mustCrew(t, file), checkout)
+	assert.NotContains(t, got, "dev", "it has its AGENT.md")
+	assert.Equal(t, "CLAUDE.md", got["ops"], "no AGENTS.md in the repository")
+	assert.Equal(t, "docs/qa.md", got["qa"])
+
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "AGENTS.md"), []byte("# Agents\n"), 0o644))
+	assert.Equal(t, "AGENTS.md", lessonTargets(mustCrew(t, file), checkout)["ops"])
+}
+
+// questionSeat is a lessons seat that answers every lesson in its prompt as a conflict, with the question asks gives
+// its rule (default: the rule's own words turned into a question), and commits nothing.
+func questionSeat(t *testing.T, asks func(rule string) string) {
+	t.Helper()
+
+	was := lessonSeat
+	t.Cleanup(func() { lessonSeat = was })
+
+	itemRe := regexp.MustCompile(`"id": "(LS-[0-9]+)",\s*"rule": "([^"]*)"`)
+
+	lessonSeat = func(string) lesson.Seat {
+		return func(_ context.Context, _, prompt, _ string, _ float64) ([]byte, error) {
+			var items []lesson.Item
+
+			for _, m := range itemRe.FindAllStringSubmatch(prompt, -1) {
+				q := asks(m[2])
+				if q == "" {
+					q = "should " + strings.ToLower(m[2]) + " hold everywhere?"
+				}
+
+				items = append(items, lesson.Item{ID: m[1], Verdict: "conflict", Question: q})
+			}
+
+			raw, _ := json.Marshal(lesson.Plan{Items: items})
+
+			return json.Marshal(map[string]any{"subtype": "success", "total_cost_usd": 0.1, "structured_output": json.RawMessage(raw)})
+		}
+	}
+}
+
+// A question the owner was asked is not asked again when the same rule comes back; the same words about another rule are
+// another question. Each run's new questions are a todo of their own, told to the plugins as new.
+func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
+	file := pluginCrew(t, "  dev:\n  ops:\n", "  - {name: pager, quiet_when_active: off}\n")
+	pager := recorder(t, file, "pager", "")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons: on\n")
+
+	shared := "Should this apply to every role?"
+	questionSeat(t, func(rule string) string {
+		if strings.HasPrefix(rule, "Use ") {
+			return shared
+		}
+
+		return ""
+	})
+
+	triage := func(role, rule string) {
+		t.Helper()
+		t.Setenv("ZMINA_ROLE", role)
+
+		_, _, err := zm(t, file, "lesson", "add", rule, "--why", "it broke", "--applies", "role")
+		require.NoError(t, err)
+		_, _, err = zm(t, file, "lesson", "triage")
+		require.NoError(t, err)
+	}
+
+	pending := func() []asks.Ask { return askStore(mustCrew(t, file)).Pending() }
+	at := time.Now()
+	tell := func() []string {
+		at = at.Add(time.Minute)
+		deliver(t, file, at)
+
+		return toldIDs(t, pager)
+	}
+
+	tell()
+	triage("dev", "Check the ops host after an outage")
+	require.Len(t, pending(), 1)
+	first := pending()[0]
+	assert.Contains(t, first.Text, "check the ops host after an outage")
+	assert.Equal(t, []string{"ask " + first.ID}, tell())
+
+	// Answered, set aside: the same rule filed again by another role asks nothing new, and its lesson is settled.
+	_, _, err := zm(t, file, "todo", "done", first.ID)
+	require.NoError(t, err)
+	triage("ops", "Check the ops host after an outage")
+	assert.Empty(t, pending())
+
+	out, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Contains(t, out, "1 questions not asked again")
+
+	l, err := lessonStore(mustCrew(t, file)).Get("LS-2")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.Dropped, l.State, "its lesson is settled all the same")
+	assert.Contains(t, l.Reason, "asked before")
+
+	// Two rules asked in the same words are two questions, both shown.
+	triage("dev", "Use Python for services")
+	require.Len(t, pending(), 1)
+	python := pending()[0]
+	assert.Contains(t, python.Text, "Use Python for services")
+
+	triage("dev", "Use Go for services")
+	require.Len(t, pending(), 2, "a todo of its own, not added to the one told already")
+
+	var golang asks.Ask
+
+	for _, p := range pending() {
+		if p.ID != python.ID {
+			golang = p
+		}
+	}
+
+	assert.Contains(t, golang.Text, "Use Go for services")
+	assert.NotContains(t, golang.Text, "Python")
+
+	python, err = askStore(mustCrew(t, file)).Get(python.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, python.Text, "Use Go", "the list the plugins told of is not changed under them")
+
+	seen := len(told(t, pager))
+	now := tell()
+	assert.Equal(t, []string{"answered " + first.ID, "ask " + python.ID, "ask " + golang.ID}, now[seen:])
+
+	last := toldLine(t, pager, golang.ID)
+	assert.Contains(t, last["text"], "Use Go for services", "the plugin got the new question")
+}
+
+// toldLine is the line a recorder got for an id, the last.
+func toldLine(t *testing.T, log, id string) map[string]any {
+	t.Helper()
+
+	var line map[string]any
+
+	for _, g := range told(t, log) {
+		if g.Line["id"] == id {
+			line = g.Line
+		}
+	}
+
+	require.NotNil(t, line, "nothing told for "+id)
+
+	return line
+}
+
+// A question whose todo could not be written is not remembered as asked, and its lesson stays new: the next run asks it.
+func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+
+	file := testCrew(t, "  dev:\n")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons: on\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+	questionSeat(t, func(string) string { return "" })
+
+	c := mustCrew(t, file)
+
+	_, _, err := zm(t, file, "lesson", "add", "Check the ops host after an outage", "--why", "it broke", "--applies", "role")
+	require.NoError(t, err)
+
+	readOnly(t, c.Layout().Asks())
+
+	_, _, err = zm(t, file, "lesson", "triage")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "the owner's todo with the questions")
+
+	st := mustLessonState(t, file)
+	assert.Empty(t, st.Asked, "not asked: not remembered")
+
+	l, err := lessonStore(c).Get("LS-1")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.New, l.State, "kept for the next run")
+
+	require.NoError(t, os.Chmod(c.Layout().Asks(), 0o700))
+
+	_, _, err = zm(t, file, "lesson", "triage")
+	require.NoError(t, err)
+
+	pending := askStore(c).Pending()
+	require.Len(t, pending, 1)
+	assert.Contains(t, pending[0].Text, "check the ops host after an outage")
+	assert.Len(t, mustLessonState(t, file).Asked, 1)
+
+	l, err = lessonStore(c).Get("LS-1")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.Dropped, l.State)
+}
+
+// A question's lesson is settled only once the todo that asks it is written, whatever the run did besides: folded into
+// the open MR, opened a new one, or committed nothing. One whose todo could not be written stays new and out of the
+// MR's lessons, so that the MR's settling leaves it alone, and the next run asks it; the MR's own record is kept.
+func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+
+	for _, mode := range []string{"fold", "new MR", "questions only"} {
+		for _, fail := range []bool{false, true} {
+			name := mode + "/written"
+			if fail {
+				name = mode + "/failed"
+			}
+
+			t.Run(name, func(t *testing.T) {
+				file := testCrew(t, "  dev: {}\n")
+				c := mustCrew(t, file)
+				c.Lessons.Repo = t.TempDir()
+				now := time.Now()
+				a := &app{crew: file, out: io.Discard, err: io.Discard}
+
+				q, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Use Go for services"}, now)
+				require.NoError(t, err)
+				ap, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Keep test fixtures neutral"}, now)
+				require.NoError(t, err)
+
+				question := q.ID + " (" + q.Rule + "): Should this apply to every role?"
+				run := lessonRun{dir: lessonDir(c), crew: c, cfg: lesson.Config{Branch: "main"}, lessons: []lesson.Lesson{q}}
+				res := lesson.Result{Questions: []string{question}}
+				pushed := mode != "questions only"
+
+				if pushed {
+					run.lessons = append(run.lessons, ap)
+					res.Pushed, res.Branch, res.Base, res.Tip = true, "lessons/review", "base", "new-tip"
+					res.Applied = []lesson.Applied{{ID: ap.ID, File: "AGENTS.md", Commit: "new-tip"}}
+				}
+
+				if mode == "fold" {
+					mrTodo, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Lessons MR to review"}, now)
+					require.NoError(t, err)
+
+					open := &lesson.Open{Branch: "lessons/review", Target: "main", Base: "base", Tip: "old-tip",
+						Todo: mrTodo.ID}
+					require.NoError(t, lesson.SaveState(lessonDir(c), lesson.RunState{Open: open}))
+
+					run.cfg.Onto = open
+				}
+
+				finish := func(run lessonRun, res lesson.Result) error {
+					return a.withState(func(s *shift.Shift) error { return lessonFinish(s, run, res, nil, false) })
+				}
+
+				stateOf := func(id string) lesson.State {
+					l, err := lessonStore(c).Get(id)
+					require.NoError(t, err)
+
+					return l.State
+				}
+
+				asking := func() bool {
+					for _, p := range askStore(c).Pending() {
+						if strings.Contains(p.Text, question) {
+							return true
+						}
+					}
+
+					return false
+				}
+
+				was := lessonFinished
+				t.Cleanup(func() { lessonFinished = was })
+				lessonFinished = func(string, string, string, string, string, string, []string) (bool, bool, error) {
+					return true, true, nil
+				}
+
+				settle := func() {
+					a.lessonsFollow(c, mustLessonState(t, file), 0, now.Add(2*time.Hour))
+					require.Nil(t, mustLessonState(t, file).Open, "the MR is settled")
+					assert.Equal(t, lesson.Merged, stateOf(ap.ID), "the applied lesson is merged with it")
+				}
+
+				if !fail {
+					require.NoError(t, finish(run, res))
+					assert.True(t, asking(), "the question is on the owner's todo")
+					assert.Len(t, mustLessonState(t, file).Asked, 1)
+
+					if !pushed {
+						assert.Equal(t, lesson.Dropped, stateOf(q.ID), "asked: settled")
+
+						return
+					}
+
+					st := mustLessonState(t, file)
+					require.NotNil(t, st.Open)
+					assert.Contains(t, st.Open.IDs, q.ID, "it rides with the MR")
+					assert.Equal(t, lesson.InMR, stateOf(q.ID))
+
+					settle()
+					assert.Equal(t, lesson.Dropped, stateOf(q.ID), "settled with the MR, not merged")
+
+					return
+				}
+
+				readOnly(t, c.Layout().Asks())
+				require.Error(t, finish(run, res))
+				require.NoError(t, os.Chmod(c.Layout().Asks(), 0o700))
+
+				st := mustLessonState(t, file)
+				assert.Empty(t, st.Asked, "not asked: not remembered")
+				assert.Equal(t, lesson.New, stateOf(q.ID), "kept for the next run")
+				assert.False(t, asking())
+
+				if pushed {
+					require.NotNil(t, st.Open, "the pushed MR is recorded all the same")
+					assert.Equal(t, "new-tip", st.Open.Tip)
+					assert.Contains(t, st.Open.Applied, ap.ID)
+					assert.NotContains(t, st.Open.IDs, q.ID, "an unasked question does not ride with the MR")
+
+					settle()
+					assert.Equal(t, lesson.New, stateOf(q.ID), "the MR's settling leaves an unasked question alone")
+				}
+
+				// The next run, the todo writable again, asks it.
+				q, err = lessonStore(c).Get(q.ID)
+				require.NoError(t, err)
+				require.NoError(t, finish(lessonRun{dir: lessonDir(c), crew: c, cfg: lesson.Config{Branch: "main"},
+					lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}))
+				assert.True(t, asking(), "asked by the next run")
+				assert.Equal(t, lesson.Dropped, stateOf(q.ID))
+				assert.Len(t, mustLessonState(t, file).Asked, 1)
+			})
+		}
+	}
+}
+
+// A question in the run's own words keeps the lesson id it starts with: two about two lessons, alike but for the id,
+// are two questions, each on the owner's todo.
+func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+
+	for _, rule := range []string{"Use Python for services", "Use Go for services"} {
+		l, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: rule}, time.Now())
+		require.NoError(t, err)
+
+		res := lesson.Result{Questions: []string{l.ID + " needs confirmation: should this apply to every role?"}}
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			return lessonFinish(s, lessonRun{dir: lessonDir(c), crew: c, lessons: []lesson.Lesson{l}}, res, nil, false)
+		}))
+	}
+
+	pending := askStore(c).Pending()
+	require.Len(t, pending, 2)
+	assert.Contains(t, pending[0].Text+pending[1].Text, "LS-1 needs confirmation")
+	assert.Contains(t, pending[0].Text+pending[1].Text, "LS-2 needs confirmation")
+}
+
+// The remote's answer is about the MR as it was read: when a run folded new lessons into it meanwhile, the answer
+// settles nothing, and the next beat asks again about what the MR is now.
+func TestLessonsFollowDoesNotSettleWhatWasFoldedInMeanwhile(t *testing.T) {
+	file, _, c := lessonsCrew(t, nil)
+
+	_, _, err := zm(t, file, "lesson", "triage")
+	require.NoError(t, err)
+
+	before := mustLessonState(t, file)
+	require.NotNil(t, before.Open)
+
+	was := lessonFinished
+	t.Cleanup(func() { lessonFinished = was })
+
+	asked := []string{}
+	lessonFinished = func(_, _, _, _, _, tip string, _ []string) (bool, bool, error) {
+		asked = append(asked, tip)
+
+		// The first time, a triage run folds a lesson in while the remote is asked about the old tip.
+		if len(asked) == 1 {
+			st := mustLessonState(t, file)
+			st.Open.Tip = "b" + st.Open.Tip[1:]
+			st.Open.IDs = append(st.Open.IDs, "LS-9")
+			st.Open.Applied = append(st.Open.Applied, "LS-9")
+			require.NoError(t, lesson.SaveState(lessonDir(c), st))
+		}
+
+		return true, true, nil
+	}
+
+	a := &app{out: io.Discard, err: os.Stderr, crew: file}
+	later := time.Now().Add(lessonsCheckEvery)
+
+	a.lessonsBeat(later)
+
+	st := mustLessonState(t, file)
+	require.NotNil(t, st.Open, "not settled on an answer about the old tip")
+	assert.Contains(t, st.Open.Applied, "LS-9")
+	assert.Equal(t, before.Checked, st.Checked, "not recorded as looked at")
+
+	l, err := lessonStore(c).Get("LS-1")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.InMR, l.State)
+
+	log, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Contains(t, log, "lessons-recheck")
+	assert.NotContains(t, log, "lessons-merged")
+
+	// The next beat asks about the tip as it is now.
+	a.lessonsBeat(later)
+	require.Len(t, asked, 2)
+	assert.Equal(t, st.Open.Tip, asked[1])
+	assert.Nil(t, mustLessonState(t, file).Open)
 }

@@ -3,11 +3,13 @@ package cmd
 import (
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -50,7 +52,9 @@ func (a *app) pushTick(now time.Time) {
 			return nil
 		}
 
-		items, _ := todo(c, now, s.Views())
+		views := s.Views()
+		items, _ := todo(c, now, views)
+		items = append(items, stuckItems(c, views, now)...)
 		prev = maps.Clone(s.State.Pushed)
 		due = pushDue(c, s.State, items, now)
 
@@ -165,11 +169,35 @@ func pushDue(c *crew.Crew, st *shift.State, items []todoItem, now time.Time) []t
 	return due
 }
 
+// stuckItems are the roles that have stood waiting on their screens plugin.StuckAfter or more, as items that hold them up: a
+// push says so, whatever the question (a permission prompt, AskUserQuestion, any dialog), and says it again every notify_again
+// while the same wait lasts. The id is the wait's (role and the moment it began), so the next wait is pushed afresh.
+func stuckItems(c *crew.Crew, views []shift.View, now time.Time) []todoItem {
+	var out []todoItem
+
+	for _, v := range views {
+		if v.State != shift.PresenceUp || v.Status != "waiting" || v.Since.UnixMilli() <= 0 || now.Sub(v.Since) < plugin.StuckAfter {
+			continue
+		}
+
+		out = append(out, todoItem{ID: "dialog:" + v.Role + ":" + strconv.FormatInt(v.Since.UnixMilli(), 10), Kind: "dialog",
+			Role: v.Role, Blocks: v.Role, Created: v.Since,
+			named: "waits on its screen since " + v.Since.In(c.Location()).Format("Mon 15:04")})
+	}
+
+	return out
+}
+
 // pushText is a push in plain words: each item's id with the title someone gave it, else its kind, and the role it
 // holds up; several in one message. Nothing else of an item leaves the machine: not its text, not a recommendation.
 func pushText(items []todoItem) string {
 	one := func(it todoItem) string {
 		line := it.ID
+		if it.Kind == "dialog" {
+			// A role on a question on its screen: its name says it; the id is the state's.
+			line = it.Role
+		}
+
 		switch {
 		case strings.TrimSpace(it.named) != "":
 			line += " " + clip(oneLine(it.named), 80)
@@ -179,7 +207,7 @@ func pushText(items []todoItem) string {
 			line += " " + it.Kind
 		}
 
-		if it.Blocks != "" {
+		if it.Blocks != "" && it.Kind != "dialog" {
 			line += " (blocks " + it.Blocks + ")"
 		}
 

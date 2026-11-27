@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -102,9 +104,13 @@ func (a *app) lessonAddCommand() *cobra.Command {
 					role = s.By
 				}
 
-				added, err := addLessons(s, items, role, taskID)
+				added, again, err := addLessons(s, items, role, taskID)
 				for _, l := range added {
 					fmt.Fprintln(a.out, l.ID)
+
+					if again[l.ID] {
+						fmt.Fprintf(a.err, "zmina: %s: you filed this rule already (%s); nothing new is filed\n", l.ID, l.State)
+					}
 				}
 
 				return err
@@ -154,16 +160,22 @@ func readAllStdin() ([]byte, error) {
 
 // addLessons scans and stores lessons. One that carries a secret or a customer's data is refused whole — the scan
 // names the rule and the line, never the text — and nothing of it is kept. The rest are stored.
-func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) ([]lesson.Lesson, error) {
+// addLessons files lessons the scan lets through; the same rule the role filed already is that lesson again (again
+// names it), not a new one.
+func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) (added []lesson.Lesson, again map[string]bool,
+	err error,
+) {
 	deny, err := lessonDeny(s.Crew)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	var (
-		added   []lesson.Lesson
-		refused []string
-	)
+	var refused []string
+
+	again = map[string]bool{}
+
+	// What the role filed already, read once: the same rule again is the lesson it is, not a new one.
+	all, _ := lessonStore(s.Crew).All()
 
 	for i, l := range items {
 		text := l.Rule + "\n" + l.Why + "\n" + l.InFile
@@ -176,20 +188,28 @@ func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) ([]l
 
 		l.Role, l.Task = role, taskID
 
+		if had, ok := lesson.Filed(all, role, l.Rule); ok {
+			s.Log(role, "lesson-dup", taskID, had.ID+": "+had.Rule)
+			added, again[had.ID] = append(added, had), true
+
+			continue
+		}
+
 		got, err := lessonStore(s.Crew).Add(l, s.Now())
 		if err != nil {
-			return added, err
+			return added, again, err
 		}
 
 		s.Log(role, "lesson-add", taskID, got.ID+": "+got.Rule)
 		added = append(added, got)
+		all = append(all, got)
 	}
 
 	if len(refused) > 0 {
-		return added, errors.New(strings.Join(refused, "; ") + "; no secret or customer data goes into a lesson")
+		return added, again, errors.New(strings.Join(refused, "; ") + "; no secret or customer data goes into a lesson")
 	}
 
-	return added, nil
+	return added, again, nil
 }
 
 // lessonDeny is the crew's own words no lesson may carry (lessons.deny). A deny file named but unreadable is an
@@ -229,7 +249,7 @@ func lessonsFromCheckpoint(s *shift.Shift, values map[string]string, role, taskI
 		return fmt.Errorf("the lessons section: %w", err)
 	}
 
-	_, err = addLessons(s, items, role, taskID)
+	_, _, err = addLessons(s, items, role, taskID)
 
 	return err
 }
@@ -454,7 +474,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 			len(res.Applied), len(res.Dropped), len(res.Questions))
 
 		terr = lesson.Push(run.cfg, &res, title, desc)
-		if terr == nil && res.MRURL != "" {
+		if terr == nil && res.MRURL != "" && run.cfg.Onto == nil {
 			res.Draft, res.DraftVia = lesson.ReadDraft(res.MRURL)
 		}
 	}
@@ -487,8 +507,15 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 		return lessonRun{}, quiet(scheduled, "a lessons run is already going since "+st.Running.Local().Format(time.TimeOnly))
 	}
 
+	// The open MR takes the new lessons, unless the owner marked its todo done: then it is closing, and they wait for the next.
+	var onto *lesson.Open
+
 	if st.Open != nil && !dry {
-		return lessonRun{}, quiet(scheduled, "a lessons MR is open ("+or(st.Open.URL, st.Open.Branch)+"): new lessons wait for it")
+		if !openTodo(c, st.Open) {
+			return lessonRun{}, quiet(scheduled, "the lessons MR "+or(st.Open.URL, st.Open.Branch)+" is closing: new lessons wait for the next")
+		}
+
+		onto = st.Open
 	}
 
 	if st.Held != "" && scheduled {
@@ -550,10 +577,36 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 	s.Log("ticker", "triage", "", fmt.Sprintf("%d lessons, %s on %s", len(fresh), c.Lessons.RunModel(), filepath.Base(repo)))
 
 	return lessonRun{
-		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Work: filepath.Join(dir, "work"),
-			Deny: deny, Budget: budget, Now: s.Now()},
+		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Targets: lessonTargets(c, repo),
+			Work: filepath.Join(dir, "work"),
+			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto},
 		lessons: fresh, model: c.Lessons.RunModel(), budget: budget, dir: dir, crew: c,
 	}, nil
+}
+
+// lessonTargets is the instruction file, relative to the repository, of each role that has no AGENT.md (or AGENTS.md) in
+// the agents dir: the crew file's lessons.targets, else the repository's AGENTS.md, else its CLAUDE.md. A role with its own
+// file is not in it.
+func lessonTargets(c *crew.Crew, repo string) map[string]string {
+	fallback := "CLAUDE.md"
+	if _, err := os.Stat(filepath.Join(repo, "AGENTS.md")); err == nil {
+		fallback = "AGENTS.md"
+	}
+
+	out := map[string]string{}
+
+	for _, r := range c.Names() {
+		base, _, _ := strings.Cut(r, "#")
+		dir := filepath.Join(crew.ExpandHome(c.Agents), base)
+
+		if c.Agents != "" && (fileExists(filepath.Join(dir, "AGENT.md")) || fileExists(filepath.Join(dir, "AGENTS.md"))) {
+			continue
+		}
+
+		out[r] = cmp.Or(c.Lessons.Targets[base], fallback)
+	}
+
+	return out
 }
 
 // lessonsWeekSpend is what the crew's lessons runs cost since Monday (the crew's clock), from the log.
@@ -663,21 +716,113 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		mark(d.ID, lesson.Dropped, d.Verdict, d.Reason)
 	}
 
-	// A lesson the run asked the owner about rides with the MR (or with the todo when nothing was committed).
+	// A question the owner was asked before (the same rule and words, see lesson.QuestionKey) is not asked again.
+	fresh := st.Fresh(res.Questions)
+	isFresh := map[string]bool{}
+
+	for _, q := range fresh {
+		isFresh[q] = true
+	}
+
+	if again := len(res.Questions) - len(fresh); again > 0 {
+		s.Log("ticker", "lessons-asked-before", "", fmt.Sprintf("%d questions not asked again", again))
+	}
+
+	// A lesson the run asked the owner about is settled only once its question is on the owner's todo: then it rides
+	// with the MR pushed (one of the MR's lessons, settled with it), or, with nothing pushed, is dropped as asked. One
+	// asked before is dropped now. One whose todo could not be written stays new and out of the MR's lessons, so that
+	// the MR's settling never settles it: the next run asks again.
+	var asking []string
+
 	for _, l := range run.lessons {
-		if q := questionFor(res.Questions, l.ID); q != "" {
-			if res.Pushed {
-				mark(l.ID, lesson.InMR, "question", q)
-				ids = append(ids, l.ID)
-			} else {
-				mark(l.ID, lesson.Dropped, "question", q)
-			}
+		q := questionFor(res.Questions, l.ID)
+
+		switch {
+		case q == "":
+		case !isFresh[q]:
+			mark(l.ID, lesson.Dropped, "question", "asked before: "+q)
+		default:
+			asking = append(asking, l.ID)
 		}
+	}
+
+	res.Questions = fresh
+
+	// asked records the questions as put to the owner, once their todo is written, and settles their lessons; it
+	// returns those that ride with the MR, for its lessons.
+	asked := func() []string {
+		st.Remember(res.Questions)
+
+		var riding []string
+
+		for _, id := range asking {
+			q := questionFor(res.Questions, id)
+			if !res.Pushed {
+				mark(id, lesson.Dropped, "question", q)
+
+				continue
+			}
+
+			mark(id, lesson.InMR, "question", q)
+			riding = append(riding, id)
+		}
+
+		return riding
+	}
+
+	// askQuestions puts the questions on a todo of their own: a new one each time, so that what the plugins told of is
+	// all it holds, and the owner's tick on it closes no question he was never shown. It returns the lessons that ride
+	// with the MR; none when the todo could not be written.
+	askQuestions := func(text string) []string {
+		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
+			Text: text, Role: "ticker", By: "ticker"}, s.Now())
+		if err != nil {
+			problems.add("the owner's todo with the questions", err)
+
+			return nil
+		}
+
+		s.Log("ticker", "lessons-asked", "", ask.ID)
+
+		return asked()
 	}
 
 	text := lessonTodoText(res, run, 0)
 
+	folded := res.Pushed && run.cfg.Onto != nil && st.Open != nil && st.Open.Branch == res.Branch
+	if res.Pushed && run.cfg.Onto != nil && !folded {
+		// The MR it was added to was settled meanwhile: the branch is pushed again, and has no MR.
+		res.PushNote = "the MR these were added to was closed meanwhile: open a merge request from the branch by hand"
+		text = lessonTodoText(res, run, 0)
+	}
+
 	switch {
+	case folded:
+		st.Open.IDs = append(st.Open.IDs, ids...)
+		st.Open.Applied = append(st.Open.Applied, applied...)
+		st.Open.Tip, st.Open.Waiting = res.Tip, 0
+
+		// The MR's todo gains what was committed and dropped; its questions are a todo of their own, told as new.
+		questions := res.Questions
+		res.Questions = nil
+
+		if ask, err := askStore(s.Crew).Get(st.Open.Todo); err == nil && ask.Open() {
+			ask.Text = withWaiting(ask.Text, 0) + "\nAdded " + s.Now().In(s.Crew.Location()).Format("Mon 2 Jan") + ":" +
+				lessonLines(res, run)
+			ask.Updated = s.Now()
+
+			if err := askStore(s.Crew).Put(ask); err != nil {
+				problems.add("todo "+ask.ID, err)
+			}
+		}
+
+		res.Questions = questions
+		if len(questions) > 0 {
+			st.Open.IDs = append(st.Open.IDs, askQuestions("The lessons run added to the MR "+or(st.Open.URL, st.Open.Branch)+
+				" and has questions for you."+questionLines(questions))...)
+		}
+
+		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), or(st.Open.URL, st.Open.Branch)))
 	case res.Pushed:
 		// The MR is on the remote: it is recorded as open even when the owner's todo could not be written, or the
 		// next day's run would open another.
@@ -688,6 +833,8 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 			problems.add("the owner's todo for the MR", err)
 
 			ask.ID = ""
+		} else {
+			ids = append(ids, asked()...)
 		}
 
 		st.Open = &lesson.Open{Branch: res.Branch, Target: run.cfg.Branch, URL: res.MRURL, Base: res.Base, Tip: res.Tip,
@@ -695,13 +842,7 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		s.Log("ticker", "lessons-mr", "", strings.TrimSpace(or(res.MRURL, res.Branch)+" "+ask.ID))
 		s.Log("ticker", "lessons-draft", "", lessonDraftLine(res, run.cfg.Remote))
 	case len(res.Questions) > 0:
-		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Lessons: questions",
-			Text: text, Role: "ticker", By: "ticker"}, s.Now())
-		if err != nil {
-			problems.add("the owner's todo with the questions", err)
-		} else {
-			s.Log("ticker", "lessons-asked", "", ask.ID)
-		}
+		askQuestions(text)
 	}
 
 	if perr := problems.report(s); perr != nil {
@@ -713,6 +854,9 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 	return lesson.SaveState(run.dir, st)
 }
+
+// lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions.
+const lessonQuestionsTitle = "Lessons: questions"
 
 // lessonProblems collects what a record of lessons could not read or write. Such a failure must not stop the record
 // (the state of an MR that was pushed has to be saved all the same), and must not go unseen: report makes it an event
@@ -793,6 +937,20 @@ func lessonTodoText(res lesson.Result, run lessonRun, waiting int) string {
 		b.WriteString("The lessons run committed nothing; it has questions for you.")
 	}
 
+	b.WriteString(lessonLines(res, run))
+
+	if waiting > 0 {
+		fmt.Fprintf(&b, "\n%d new lessons wait for this MR.", waiting)
+	}
+
+	return b.String()
+}
+
+// lessonLines is a run's lessons for the owner's todo, a line each: what was committed and to which file, what was
+// dropped and why, the questions.
+func lessonLines(res lesson.Result, run lessonRun) string {
+	var b strings.Builder
+
 	rule := map[string]string{}
 	for _, l := range run.lessons {
 		rule[l.ID] = l.Rule
@@ -806,12 +964,17 @@ func lessonTodoText(res lesson.Result, run lessonRun, waiting int) string {
 		fmt.Fprintf(&b, "\n- %s dropped (%s): %s", d.ID, d.Verdict, d.Reason)
 	}
 
-	for _, q := range res.Questions {
-		b.WriteString("\nQuestion: " + q)
-	}
+	b.WriteString(questionLines(res.Questions))
 
-	if waiting > 0 {
-		fmt.Fprintf(&b, "\n%d new lessons wait for this MR.", waiting)
+	return b.String()
+}
+
+// questionLines is the questions for the owner's todo, a line each.
+func questionLines(questions []string) string {
+	var b strings.Builder
+
+	for _, q := range questions {
+		b.WriteString("\nQuestion: " + q)
 	}
 
 	return b.String()
@@ -882,7 +1045,11 @@ func (a *app) lessonsBeat(now time.Time) {
 	if st.Open != nil {
 		a.lessonsFollow(c, st, waiting, now)
 
-		return
+		// The day's new lessons go into the open MR rather than wait for it: once the look above left it open and its
+		// todo still waits on the owner (one he marked done is closing).
+		if cur, err := lesson.LoadState(lessonDir(c)); err != nil || cur.Open == nil || !openTodo(c, cur.Open) {
+			return
+		}
 	}
 
 	if due {
@@ -890,10 +1057,22 @@ func (a *app) lessonsBeat(now time.Time) {
 	}
 }
 
+// openTodo reports whether the open MR's todo still waits on the owner; an MR whose todo could not be written has none,
+// and waits all the same.
+func openTodo(c *crew.Crew, open *lesson.Open) bool {
+	if open.Todo == "" {
+		return true
+	}
+
+	ask, err := askStore(c).Get(open.Todo)
+
+	return err == nil && ask.Open()
+}
+
 // lessonsDue reports whether the day's run should start: on, past its time today, not run today, lessons waiting,
-// no MR open, no run going.
+// no run going. An MR that is open takes the run's commits (Config.Onto).
 func lessonsDue(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) bool {
-	if !c.Lessons.On || waiting == 0 || st.Open != nil || st.Held != "" {
+	if !c.Lessons.On || waiting == 0 || st.Held != "" {
 		return false
 	}
 
@@ -912,6 +1091,15 @@ func lessonsDue(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) bo
 	last := st.LastRun.In(c.Location())
 
 	return st.LastRun.IsZero() || last.Year() != local.Year() || last.YearDay() != local.YearDay()
+}
+
+// lessonFinished asks the remote whether the open MR is merged or gone; a seam for tests.
+var lessonFinished = lesson.Finished
+
+// sameOpenMR reports whether two reads of the open MR are of the same commits and lessons.
+func sameOpenMR(a, b lesson.Open) bool {
+	return a.Branch == b.Branch && a.Target == b.Target && a.Base == b.Base && a.Tip == b.Tip && a.Todo == b.Todo &&
+		slices.Equal(a.IDs, b.IDs) && slices.Equal(a.Applied, b.Applied)
 }
 
 // lessonsFollow looks at the open MR: the owner marked its todo done, or it is merged or gone on the remote. Then
@@ -937,7 +1125,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 		if repo == "" {
 			done = ownerDone
-		} else if d, m, err := lesson.Finished(repo, "origin", open.Branch, open.Target, open.Base, open.Tip, open.Applied); err == nil {
+		} else if d, m, err := lessonFinished(repo, "origin", open.Branch, open.Target, open.Base, open.Tip, open.Applied); err == nil {
 			done, merged = d || ownerDone, m
 		}
 
@@ -963,6 +1151,14 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 		cur, err := lesson.LoadState(lessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
+		}
+
+		// A run folded lessons into the MR while the remote was asked: the answer is about the tip and lessons read
+		// before, and would settle the new ones, unmerged, as merged. Nothing is recorded; the next beat asks again.
+		if done && !sameOpenMR(*cur.Open, *open) {
+			s.Log("ticker", "lessons-recheck", "", "the MR moved while it was looked at: "+or(cur.Open.URL, cur.Open.Branch))
+
+			return nil
 		}
 
 		cur.Checked = st.Checked

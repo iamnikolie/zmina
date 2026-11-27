@@ -211,3 +211,34 @@ func TestPushFailedSendStaysDue(t *testing.T) {
 	assert.Contains(t, out, "push: A-1")
 	assert.Equal(t, "waits on you: A-1 pick a name\n", string(mustRead(t, pushed)))
 }
+
+// A role waiting on its screen a quarter of an hour, whatever on, is an item that holds it up: pushed once, again after
+// notify_again while the same wait lasts, and said by the role's name.
+func TestPushTellsOfARoleWaitingOnItsScreen(t *testing.T) {
+	c := pushCrew(t, "notify_on: [blocking]\nnotify_again: 6h\n")
+	st := shift.NewState()
+	now := time.Now()
+
+	since := now.Add(-20 * time.Minute)
+	views := []shift.View{
+		{Role: "dev", State: shift.PresenceUp, Status: "waiting", Since: since},
+		{Role: "qa", State: shift.PresenceUp, Status: "waiting", Since: now.Add(-5 * time.Minute)},
+		{Role: "ops", State: shift.PresenceUp, Status: "idle", Since: since},
+	}
+
+	stuck := stuckItems(c, views, now)
+	require.Len(t, stuck, 1, "only the one that has stood a quarter of an hour")
+	assert.Equal(t, "dev", stuck[0].Blocks)
+
+	due := pushDue(c, st, stuck, now)
+	require.Len(t, due, 1)
+	assert.Equal(t, "waits on you: dev waits on its screen since "+since.In(c.Location()).Format("Mon 15:04"), pushText(due))
+
+	views = views[:1]
+	assert.Empty(t, pushDue(c, st, stuckItems(c, views, now.Add(time.Hour)), now.Add(time.Hour)), "once")
+	assert.Len(t, pushDue(c, st, stuckItems(c, views, now.Add(7*time.Hour)), now.Add(7*time.Hour)), 1, "again after notify_again")
+
+	// The next wait is another item, pushed afresh.
+	views[0].Since = now.Add(7*time.Hour - 30*time.Minute)
+	assert.Len(t, pushDue(c, st, stuckItems(c, views, now.Add(7*time.Hour+time.Minute)), now.Add(7*time.Hour+time.Minute)), 1)
+}
