@@ -1811,7 +1811,9 @@ blocks its role while that role is up and idle; an ask with `--blocks`), then th
 the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
 owner, a check, a parked item back — then oldest first. A reminder for the owner (`zmina remind`) lands here as a `check` when it
 rings, from whoever set it; a parked item set to come back (`later add --until`) as kind `later` (Bring back,
-Later, Discard). Once the owner answers a waiting task (or its ask), it leaves the todo
+Later, Discard). A check that stands for parked items — its title (else its text) names `L-n`, as a reminder about one does —
+closes on the ticker's beat once every item it names is closed (done, `L-3 done, L-5 taken T-9; zmina closed it`, event
+`twin-closed`); one that names an item still parked, or one that does not read, stays. Once the owner answers a waiting task (or its ask), it leaves the todo
 until the task changes again (`task set`): the turn is the dispatcher's.
 
 A role that has a recommendation need not wait for the owner: it takes it, carries on, and records a **decided** item

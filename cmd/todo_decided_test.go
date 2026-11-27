@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -600,7 +601,7 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	a.decidedBeat(now)
+	a.todoBeat(now)
 
 	got, err := store.Get(stale.ID)
 	require.NoError(t, err)
@@ -610,10 +611,65 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Open())
 
-	a.decidedBeat(now)
+	a.todoBeat(now)
 
 	out, _, err := zm(t, file, "log", "--full")
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(out, "decided-expired"))
 	assert.Empty(t, dispatcherNotes(t, file), "nothing is told to anyone")
+}
+
+// A check that stands for parked items (a reminder about L-2) closes on the beat once every one it names is closed, and says
+// how; one that names an item still parked, or none, stays.
+func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := time.Now()
+
+	one, err := laterStore(c).Add(later.Item{Text: "the holding page"}, now)
+	require.NoError(t, err)
+	two, err := laterStore(c).Add(later.Item{Text: "the site brief"}, now)
+	require.NoError(t, err)
+
+	single, err := store.Add(asks.Ask{Kind: asks.Check, Title: "acme.example is still on the holding page (" + one.ID + ")", By: "alarm"}, now)
+	require.NoError(t, err)
+	both, err := store.Add(asks.Ask{Kind: asks.Check, Title: "back to " + one.ID + " and " + two.ID, By: "alarm"}, now)
+	require.NoError(t, err)
+	plain, err := store.Add(asks.Ask{Kind: asks.Check, Title: "sign in"}, now)
+	require.NoError(t, err)
+	decision, err := store.Add(asks.Ask{Kind: asks.Decision, Title: "drop " + one.ID + "?", Rec: "yes"}, now)
+	require.NoError(t, err)
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a.todoBeat(now)
+	assert.Len(t, store.Pending(), 4, "every parked item still parked")
+
+	_, _, err = zm(t, file, "later", "done", one.ID)
+	require.NoError(t, err)
+	a.todoBeat(now)
+
+	got, err := store.Get(single.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Done, got.State)
+	assert.Equal(t, one.ID+" done; zmina closed it", got.Answer)
+
+	for _, id := range []string{both.ID, plain.ID, decision.ID} {
+		got, err := store.Get(id)
+		require.NoError(t, err)
+		assert.True(t, got.Open(), id)
+	}
+
+	_, _, err = zm(t, file, "later", "drop", two.ID)
+	require.NoError(t, err)
+	a.todoBeat(now)
+
+	got, err = store.Get(both.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Done, got.State)
+	assert.Equal(t, one.ID+" done, "+two.ID+" dropped; zmina closed it", got.Answer)
+
+	out, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(out, "twin-closed"))
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -384,9 +385,10 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	return c
 }
 
-// decidedBeat closes, each beat, the decided items the list stopped showing (expireDecided), so none stays open and
-// unseen until the next todo decided. It takes the state lock only when there is one to close.
-func (a *app) decidedBeat(now time.Time) {
+// todoBeat keeps the owner's todo from holding what is over, each beat: the decided items the list stopped showing
+// (expireDecided), so none stays open and unseen until the next todo decided, and the checks whose parked items are all
+// closed (closeTwins). It takes the state lock only when there is one to close.
+func (a *app) todoBeat(now time.Time) {
 	var c *crew.Crew
 
 	if a.readState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
@@ -394,15 +396,79 @@ func (a *app) decidedBeat(now time.Time) {
 	}
 
 	all, _, _ := askStore(c).Scan()
-	if !slices.ContainsFunc(all, func(it asks.Ask) bool { return decidedExpired(it, now) }) {
+	parked := laterStates(c)
+
+	if !slices.ContainsFunc(all, func(it asks.Ask) bool { return decidedExpired(it, now) || twinClosed(it, parked) != "" }) {
 		return
 	}
 
 	_ = a.withState(func(s *shift.Shift) error {
 		expireDecided(s)
+		closeTwins(s)
 
 		return nil
 	})
+}
+
+// parkedRef is a parked item named in a text.
+var parkedRef = regexp.MustCompile(`\bL-[0-9]+\b`)
+
+// laterStates is the state of every parked item that reads, by id.
+func laterStates(c *crew.Crew) map[string]later.Item {
+	items, _, _ := laterStore(c).Scan()
+
+	out := make(map[string]later.Item, len(items))
+	for _, it := range items {
+		out[it.ID] = it
+	}
+
+	return out
+}
+
+// twinClosed says how the parked items an open check names (its title, else its text: a reminder about L-26) were closed,
+// when every one of them was, or "" while one is open, does not read or the check names none: the check stood for them,
+// and is over with them.
+func twinClosed(a asks.Ask, parked map[string]later.Item) string {
+	if a.Kind != asks.Check || !a.Open() {
+		return ""
+	}
+
+	refs := parkedRef.FindAllString(cmp.Or(a.Title, a.Text), -1)
+	if len(refs) == 0 {
+		return ""
+	}
+
+	var how []string
+
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(refs))) {
+		it, ok := parked[id]
+		if !ok || it.Open() {
+			return ""
+		}
+
+		how = append(how, id+" "+laterState(it))
+	}
+
+	return strings.Join(how, ", ")
+}
+
+// closeTwins closes each open check whose parked items are all closed (twinClosed): done, by zmina, with how they
+// closed in the answer, one twin-closed event for each. The caller holds the state lock.
+func closeTwins(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+	parked := laterStates(s.Crew)
+
+	for _, a := range all {
+		how := twinClosed(a, parked)
+		if how == "" {
+			continue
+		}
+
+		if _, err := store.Close(a.ID, asks.Done, how+"; zmina closed it", s.Now()); err == nil {
+			s.Log(a.Role, "twin-closed", a.Task, a.ID+": "+how)
+		}
+	}
 }
 
 // decidedExpired reports whether a decided item is past decidedKeep and still open: the list no longer shows it.
