@@ -2047,9 +2047,10 @@ The owner can also say yes to one on his phone, bound to what he was shown:
    close it, and push nothing. `todo ls` shows `crew push <crew> to <node>: <target> there replaced by <source>`, `--full` the diff.
 2. **The card.** A plugin whose `actions:` in the crew file names `crew-push` is told the ask with its `diff` whole and
    `answer.yes` = `["zmina","--crew","<file>","todo","yes","--by","<plugin>","--action-sum","<sum>","--","A-3"]`; its title and
-   text are the action's (`crew push <crew> to <node>`), never words a role wrote on the ask. A diff over 2000 characters, or one
-   that is not plain or holds a session tag, goes to no card: `needs_terminal`, no `diff`, no yes; the owner pushes in a
-   terminal. Any other plugin gets the same, without the diff and the yes.
+   text are the action's (`crew push <crew> to <node>`), never words a role wrote on the ask. Only a whole diff goes to a card: diffed line by line (not
+   the note that the two files are too different to show so), both files valid UTF-8 with no character that making it plain
+   would drop, no session tag, at most 2000 characters (the ask's `action.whole`). Any other goes to no card: `needs_terminal`,
+   no `diff`, no yes; the owner pushes in a terminal. The cockpit's card of the ask offers no Yes. Any other plugin gets the same, without the diff and the yes.
 3. **The yes** is taken only from a plugin's own run (`--by`, `ZMINA_PLUGIN`, no role, not a Codex session) whose `actions:`
    names `crew-push`, on an open ask whose diff goes whole to a card, with the `--action-sum` of that ask: a sum of another ask or
    another diff (an ask rewritten after the card went out) is refused, and the ask stays open. A yes that passes is spent,
@@ -2060,7 +2061,8 @@ The owner can also say yes to one on his phone, bound to what he was shown:
    one last sent (an edit made there): the diff showed what it loses.
 4. **The result** is `pushed …` (as `crew push` says it, and recorded as the file held there), `refused: drift: …` (this node's
    file or the node's changed since the ask; the diff as it would go now is printed for the owner), or `failed: …`; it is the
-   ask's answer and `action.result`. A second yes, or any later answer, is refused: the ask took its first one.
+   ask's answer and `action.result`, and the `answered` event's `text`. While the push runs (`pushing`, up to 90s) no plugin is
+   told the ask ended. A second yes, or any later answer, is refused: the ask took its first one.
 5. **The trail.** Event `crew-push` in the log for the ask (`A-3 asked: <crew> to <node>, source, target, action`), for the yes
    (`A-3 yes, owner via plugin <name>: …`), for a refused sum, and for the result; the node keeps what it replaced in its crew
    file's history (by `mesh <owner node>`, how `crew push`); the dispatcher hears `A-3 · yes: crew push <node>: <result>

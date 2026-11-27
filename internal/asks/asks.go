@@ -181,8 +181,11 @@ type Action struct {
 	Target     string `json:"target"`
 	TargetFile []byte `json:"target_file"`
 	Diff       string `json:"diff"`
-	Sum        string `json:"sum"`
-	Result     string `json:"result,omitempty"`
+	// Whole says the diff is the whole difference, as the files hold it, and fits a plugin's event: only then is a plugin offered
+	// its yes. It is checked again against the files when the yes comes.
+	Whole  bool   `json:"whole,omitempty"`
+	Sum    string `json:"sum"`
+	Result string `json:"result,omitempty"`
 }
 
 // ActionSum is the sum a yes to the action of ask id names: the SHA-256 of the ask's id, the action's kind, crew, node, both

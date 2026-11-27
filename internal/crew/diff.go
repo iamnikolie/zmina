@@ -14,15 +14,23 @@ const diffCells = 16 << 20
 
 // UnifiedDiff is what turns a into b, in unified format with a few lines of context; empty when they are the same.
 func UnifiedDiff(a, b []byte, nameA, nameB string) string {
+	d, _ := UnifiedDiffWhole(a, b, nameA, nameB)
+
+	return d
+}
+
+// UnifiedDiffWhole is UnifiedDiff, and whether it is the difference line by line: false when the two are too different to diff
+// within its bounds and it only says so.
+func UnifiedDiffWhole(a, b []byte, nameA, nameB string) (string, bool) {
 	if string(a) == string(b) {
-		return ""
+		return "", true
 	}
 
 	la, lb := splitLines(a), splitLines(b)
 
 	ops, ok := diffOps(la, lb)
 	if !ok {
-		return fmt.Sprintf("--- %s\n+++ %s\n(too different to show line by line: %d lines against %d)\n", nameA, nameB, len(la), len(lb))
+		return fmt.Sprintf("--- %s\n+++ %s\n(too different to show line by line: %d lines against %d)\n", nameA, nameB, len(la), len(lb)), false
 	}
 
 	var out strings.Builder
@@ -37,7 +45,7 @@ func UnifiedDiff(a, b []byte, nameA, nameB string) string {
 		}
 	}
 
-	return out.String()
+	return out.String(), true
 }
 
 func splitLines(raw []byte) []string {

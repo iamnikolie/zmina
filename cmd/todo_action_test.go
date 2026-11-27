@@ -3,10 +3,12 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -404,7 +406,7 @@ func TestActionWithALongDiffTakesTheTerminal(t *testing.T) {
 	assert.Empty(t, ev.Diff)
 	assert.Empty(t, ev.ActionSum)
 	assert.Empty(t, ev.Answer.Yes)
-	assert.Contains(t, ev.Text, "too long for this card")
+	assert.Contains(t, ev.Text, "does not go whole on this card")
 
 	puts := len(w.puts)
 
@@ -453,4 +455,105 @@ func TestPluginActionsAreCheckedAndNoSeatSetsThem(t *testing.T) {
 	_, _, err = zm(t, file, "seat", "set", "dev", "actions=crew-push")
 	require.Error(t, err)
 	assert.NotContains(t, string(must(os.ReadFile(file))), "actions")
+}
+
+// Files too different to diff line by line give a short note, not the difference: no yes is offered to it, and none is taken.
+func TestActionDiffTooDifferentOrUnfaithfulTakesTheTerminal(t *testing.T) {
+	for name, edit := range map[string]func(w *pushWorld){
+		"too different": func(w *pushWorld) {
+			var here, there strings.Builder
+			for i := range 4200 {
+				fmt.Fprintf(&here, "# here %d\n", i)
+				fmt.Fprintf(&there, "# there %d\n", i)
+			}
+
+			require.NoError(t, os.WriteFile(w.file, append(must(os.ReadFile(w.file)), here.String()...), 0o600))
+			w.setBeta(string(must(os.ReadFile(w.betaFile()))) + there.String())
+		},
+		"a character it cannot show": func(w *pushWorld) {
+			require.NoError(t, os.WriteFile(w.file, append(must(os.ReadFile(w.file)), "# zero\u200bwidth\n"...), 0o600))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newActionWorld(t)
+			edit(w)
+
+			id, act := w.ask()
+			assert.False(t, act.Whole)
+
+			cr := mustCrew(t, w.file)
+			tg, _ := cr.PluginNamed("telegram")
+			ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, tg))
+			assert.Empty(t, ev.Answer.Yes)
+			assert.True(t, ev.NeedsTerminal)
+
+			before, puts := w.betaSum(), len(w.puts)
+
+			_, _, err := w.yes("telegram", act.Sum, id)
+			require.ErrorContains(t, err, "does not go whole to a plugin")
+			assert.True(t, w.askOf(id).Open())
+
+			// A role that marks it whole: the files say otherwise, and nothing is pushed.
+			store := askStore(cr)
+			a, err := store.Get(id)
+			require.NoError(t, err)
+			a.Action.Whole = true
+			require.NoError(t, store.Put(a))
+
+			_, _, err = w.yes("telegram", act.Sum, id)
+			require.ErrorContains(t, err, "is not whole")
+			assert.Len(t, w.puts, puts)
+			assert.Equal(t, before, w.betaSum())
+		})
+	}
+}
+
+// The cockpit offers no Yes for a crew push: its card has no decision.
+func TestActionAskHasNoCockpitYes(t *testing.T) {
+	w := newActionWorld(t)
+	id, _ := w.ask()
+
+	data, err := (&app{out: &bytes.Buffer{}, err: &bytes.Buffer{}}).localItems(w.key, id)
+	require.NoError(t, err)
+
+	var out struct {
+		Items map[string]itemCard `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(data, &out))
+	assert.Equal(t, "need", out.Items[id].State)
+	assert.Nil(t, out.Items[id].Decision)
+}
+
+// A plugin hears how the push ended, and not before it has.
+func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
+	w := newActionWorld(t)
+	id, act := w.ask()
+
+	_, errOut, err := w.yes("telegram", act.Sum, id)
+	require.NoError(t, err, errOut)
+
+	cr := mustCrew(t, w.file)
+	cl := closureOf(cr, plugin.Entry{ID: id, Kind: plugin.Ask}, time.Now())
+	assert.Equal(t, plugin.HowAnswered, cl.How)
+	assert.Contains(t, cl.Text, "pushed ops to beta")
+	assert.False(t, readGaps(cr, time.Now()).Items[id], "a result: told as ended")
+
+	// While the push runs, the ask is closed with no result yet: no plugin is told it ended.
+	store := askStore(cr)
+	a, err := store.Get(id)
+	require.NoError(t, err)
+	a.Action.Result, a.Updated = actionPushing, time.Now()
+	require.NoError(t, store.Put(a))
+
+	assert.True(t, readGaps(cr, time.Now()).Items[id])
+	assert.False(t, readGaps(cr, time.Now().Add(actionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
+
+	// A drift refusal is told as such.
+	w2 := newActionWorld(t)
+	id2, act2 := w2.ask()
+	require.NoError(t, os.WriteFile(w2.file, append(must(os.ReadFile(w2.file)), "# changed\n"...), 0o600))
+
+	_, _, err = w2.yes("telegram", act2.Sum, id2)
+	require.Error(t, err)
+	assert.Contains(t, closureOf(mustCrew(t, w2.file), plugin.Entry{ID: id2, Kind: plugin.Ask}, time.Now()).Text, "refused: drift")
 }

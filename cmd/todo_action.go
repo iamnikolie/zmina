@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -24,9 +26,23 @@ import (
 var actionFlags = []string{"kind", "rec", "option", "reason", "title", "blocks", "security", "decide"}
 
 // actionDiff is the difference an action ask shows: the file on the node against this node's, made plain as crew push prints it.
-// Its names are the ask's own, so the same files always give the same diff.
-func actionDiff(node, key string, there, here []byte) string {
-	return mesh.PlainText(crew.UnifiedDiff(there, here, node+"/"+key+" crew.yaml", "this node's crew.yaml"))
+// Its names are the ask's own, so the same files always give the same diff. whole says it is the whole difference as the files
+// hold it, and fits a plugin's event: diffed line by line (not the note that the two are too different), both files valid UTF-8
+// with no character that making it plain drops or a terminal would act on, no session tag in it, at most plugin.DiffMax
+// characters. Only a whole diff is offered a plugin's yes.
+func actionDiff(node, key string, there, here []byte) (diff string, whole bool) {
+	raw, lineByLine := crew.UnifiedDiffWhole(there, here, node+"/"+key+" crew.yaml", "this node's crew.yaml")
+	diff = mesh.PlainText(raw)
+
+	whole = lineByLine && diff != "" && faithful(there) && faithful(here) && diff == raw && shift.MaskTags(diff) == diff &&
+		utf8.RuneCountInString(diff) <= plugin.DiffMax
+
+	return diff, whole
+}
+
+// faithful reports whether a file shows as it is: valid UTF-8, and nothing in it that making it plain would drop or change.
+func faithful(raw []byte) bool {
+	return utf8.Valid(raw) && mesh.PlainText(string(raw)) == string(raw)
 }
 
 // pushSetup is what a push from an ask sends and through what: this node, the crew's key there, this node's file.
@@ -150,8 +166,9 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 		return fmt.Errorf("%s sent a file that is not the one it names (%s): nothing is asked", target, short12(conflict.Have))
 	}
 
+	diff, whole := actionDiff(target, set.key, conflict.Current, set.raw)
 	act := asks.Action{Kind: asks.ActionCrewPush, Node: target, Crew: set.key, Source: crew.SumOf(set.raw), Target: conflict.Have,
-		TargetFile: conflict.Current, Diff: actionDiff(target, set.key, conflict.Current, set.raw)}
+		TargetFile: conflict.Current, Diff: diff, Whole: whole}
 
 	return a.withState(func(s *shift.Shift) error {
 		ask.By = s.By
@@ -191,6 +208,13 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 		return nil
 	})
 }
+
+// actionPushing is the result of an action whose yes is being run; actionInFlight is how long it may stand so before a plugin
+// is told of the ask as it stands (a push that never came back: its process was killed).
+const (
+	actionPushing  = "pushing"
+	actionInFlight = 3 * peerActTimeout
+)
 
 // actionRun is a yes the checks let through: the ask, its action, and what to send.
 type actionRun struct {
@@ -245,7 +269,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 				via, short12(sum)))
 
 			return fmt.Errorf("%s: the yes names %s, which is not this ask's diff: nothing is pushed, the ask stays open", ask.ID, short12(sum))
-		case !diffShown(ask.Action.Diff):
+		case !ask.Action.Whole:
 			// No plugin was shown this diff whole, so none was offered its yes.
 			return fmt.Errorf("%s: its diff does not go whole to a plugin, so its yes is not given there: zmina crew push %s in a terminal",
 				ask.ID, ask.Action.Node)
@@ -265,13 +289,21 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 			why = fmt.Sprintf("the ask is for crew %s, this is %s", act.Crew, set.key)
 		case crew.SumOf(set.raw) != act.Source:
 			why = fmt.Sprintf("drift: this node's file is %s now, not %s the yes was given to", short12(crew.SumOf(set.raw)), short12(act.Source))
-		case crew.SumOf(act.TargetFile) != act.Target || actionDiff(act.Node, act.Crew, act.TargetFile, set.raw) != act.Diff:
-			why = "the ask does not hold together: its diff is not the one of its files"
+		case crew.SumOf(act.TargetFile) != act.Target:
+			why = "the ask does not hold together: its target file is not the one of its sum"
+		default:
+			switch diff, whole := actionDiff(act.Node, act.Crew, act.TargetFile, set.raw); {
+			case diff != act.Diff:
+				why = "the ask does not hold together: its diff is not the one of its files"
+			case !whole:
+				why = "the diff of its files is not whole (too different to show line by line, a character it could not show, or too long): " +
+					"zmina crew push " + act.Node + " in a terminal"
+			}
 		}
 
 		run.set = set
 
-		state, by := "pushing", "plugin "+via
+		state, by := actionPushing, "plugin "+via
 		if why != "" {
 			state = "refused: " + why
 		}
@@ -292,7 +324,8 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		run = nil
 
 		if set.raw != nil && crew.SumOf(set.raw) != act.Source {
-			fmt.Fprint(a.out, actionDiff(act.Node, act.Crew, act.TargetFile, set.raw))
+			diff, _ := actionDiff(act.Node, act.Crew, act.TargetFile, set.raw)
+			fmt.Fprint(a.out, diff)
 		}
 
 		if err := actionDone(s, ask.ID, act, via, ask.Task, state); err != nil {
@@ -372,7 +405,7 @@ func (a *app) actionPush(ctx context.Context, run *actionRun) (result, diff stri
 	switch {
 	case errors.As(err, &conflict):
 		if conflict.Current != nil {
-			diff = actionDiff(act.Node, act.Crew, conflict.Current, set.raw)
+			diff, _ = actionDiff(act.Node, act.Crew, conflict.Current, set.raw)
 		}
 
 		return fmt.Sprintf("refused: drift: %s's file is %s now, not %s the yes was given to; nothing was written", act.Node,
