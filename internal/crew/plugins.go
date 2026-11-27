@@ -57,6 +57,20 @@ type Plugin struct {
 	Timeout string `yaml:"timeout"`
 	// DialogAfter is how long a question on a role's screen stands before the plugin is told (default 60s, up to 1h).
 	DialogAfter string `yaml:"dialog_after"`
+	// Actions are what a yes given through this plugin may run (PluginActions): none unless named. It is the owner's word
+	// in the crew file, which no seat edit writes.
+	Actions []string `yaml:"actions"`
+}
+
+// PluginActionCrewPush is the action of a crew push asked of the owner (zmina todo add --action crew-push): a plugin that
+// names it is told the diff and may say yes to it.
+const PluginActionCrewPush = "crew-push"
+
+var pluginActions = []string{PluginActionCrewPush}
+
+// Allows reports whether a yes given through the plugin may run the action.
+func (p Plugin) Allows(action string) bool {
+	return action != "" && slices.ContainsFunc(p.Actions, func(w string) bool { return strings.TrimSpace(w) == action })
 }
 
 // Takes reports whether the plugin is told of an event.
@@ -168,6 +182,12 @@ func (c *Crew) checkPlugins() error {
 		for _, e := range p.On {
 			if !slices.Contains(pluginEvents, strings.TrimSpace(e)) {
 				return fmt.Errorf("%s: on %q: one of %s", label, e, strings.Join(pluginEvents, ", "))
+			}
+		}
+
+		for _, w := range p.Actions {
+			if !slices.Contains(pluginActions, strings.TrimSpace(w)) {
+				return fmt.Errorf("%s: actions %q: one of %s", label, w, strings.Join(pluginActions, ", "))
 			}
 		}
 

@@ -126,6 +126,9 @@ type Ask struct {
 	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. Absent on
 	// every other ask, and on an ask closed before this was kept.
 	Lapse *Lapse `json:"lapse,omitempty"`
+	// Action is what zmina itself runs on the owner's yes to this ask, bound to the content it showed (zmina todo add
+	// --action); absent on every other ask.
+	Action *Action `json:"action,omitempty"`
 }
 
 // Lapse is a lapsed ask's effects that are not done yet: Note for the dispatcher, Task to settle (Yes: as answered, else
@@ -160,6 +163,43 @@ func (a Ask) ShelfStart() time.Time {
 	}
 
 	return a.Created
+}
+
+// ActionCrewPush is the one action an ask carries: this crew's file sent to one node of its nodes:, in place of the file
+// there (zmina crew push).
+const ActionCrewPush = "crew-push"
+
+// Action is a crew push the owner is asked to say yes to, as zmina built it: the node and the crew, the sum of the file to
+// send (Source), the sum and the content of the file it replaces there (Target, TargetFile), the diff between the two the
+// owner is shown, and Sum, which binds all of them to this ask. Nothing in it is taken on trust when the yes comes: every
+// field is checked again against the files themselves (cmd: actionYes). Result is how the one try ended.
+type Action struct {
+	Kind       string `json:"kind"`
+	Node       string `json:"node"`
+	Crew       string `json:"crew"`
+	Source     string `json:"source"`
+	Target     string `json:"target"`
+	TargetFile []byte `json:"target_file"`
+	Diff       string `json:"diff"`
+	// Whole says the diff is the whole difference, as the files hold it, and fits a plugin's event: only then is a plugin offered
+	// its yes. It is checked again against the files when the yes comes.
+	Whole  bool   `json:"whole,omitempty"`
+	Sum    string `json:"sum"`
+	Result string `json:"result,omitempty"`
+}
+
+// ActionSum is the sum a yes to the action of ask id names: the SHA-256 of the ask's id, the action's kind, crew, node, both
+// file sums and the diff shown, so a yes given to one ask, or to another diff, names another sum.
+func ActionSum(id string, a Action) string {
+	d := sha256.Sum256([]byte(a.Diff))
+	h := sha256.New()
+
+	for _, part := range []string{"zmina action v1", id, a.Kind, a.Crew, a.Node, a.Source, a.Target, hex.EncodeToString(d[:])} {
+		h.Write([]byte(part))
+		h.Write([]byte{0})
+	}
+
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Open reports whether the ask still waits on the owner.

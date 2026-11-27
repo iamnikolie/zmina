@@ -295,3 +295,36 @@ func TestTurnDialogEventIsCleanedAndNeverInjectsArgv(t *testing.T) {
 		assert.Equal(t, []string{"--", role, "<text>"}, ev.Answer.Text[len(ev.Answer.Text)-3:], role)
 	}
 }
+
+// An action's yes goes only with its diff, whole, to a plugin allowed it, and names the action's sum; else the event says the
+// terminal, and carries neither.
+func TestEventOfAnActionOffersItsYesOnlyWithItsDiff(t *testing.T) {
+	b := builder()
+	sum := strings.Repeat("ab", 32)
+	it := Item{ID: "A-7", Title: "crew push acme to beta", Text: "Push crew acme to beta", Action: "crew-push", ActionSum: sum,
+		Diff: "--- a\n+++ b\n+  dev: {}\n", ActionOK: true}
+
+	ev := b.Item(Ask, it)
+	assert.Equal(t, "crew-push", ev.Action)
+	assert.Equal(t, it.Diff, ev.Diff)
+	assert.Equal(t, sum, ev.ActionSum)
+	assert.Equal(t, []string{"zmina", "--crew", b.Crew, "todo", "yes", "--by", "pager", "--action-sum", sum, "--", "A-7"}, ev.Answer.Yes)
+	assert.False(t, ev.NeedsTerminal)
+
+	for name, change := range map[string]func(*Item){
+		"not allowed": func(i *Item) { i.ActionOK = false },
+		"too long":    func(i *Item) { i.Diff = strings.Repeat("x", DiffMax+1) },
+		"no diff":     func(i *Item) { i.Diff = "" },
+		"no sum":      func(i *Item) { i.ActionSum = "--crew" },
+		"a rec too":   func(i *Item) { i.Rec = "push"; i.ActionOK = false },
+	} {
+		x := it
+		change(&x)
+
+		ev := b.Item(Ask, x)
+		assert.Empty(t, ev.Diff, name)
+		assert.Empty(t, ev.ActionSum, name)
+		assert.Empty(t, ev.Answer.Yes, name)
+		assert.True(t, ev.NeedsTerminal, name)
+	}
+}

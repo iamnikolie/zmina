@@ -383,9 +383,12 @@ func (x *itemIndex) todoDecision(it todoItem) *itemDecision {
 	return &itemDecision{ID: it.ID, Action: "answer", Text: "Yes", Word: "Yes"}
 }
 
-// askDecision is an open ask's one answer: its recommendation, a check's (and a decided item's) Mark checked, else Yes.
+// askDecision is an open ask's one answer: its recommendation, a check's (and a decided item's) Mark checked, else Yes. A crew
+// push ask has none: its yes is bound to the diff a plugin showed, and a Yes here would close it with nothing pushed.
 func askDecision(a asks.Ask) *itemDecision {
 	switch {
+	case a.Action != nil:
+		return nil
 	case a.Kind == asks.Check || a.Kind == asks.Decided:
 		return &itemDecision{ID: a.ID, Action: "done", Word: "Mark checked"}
 	case a.Rec != "":

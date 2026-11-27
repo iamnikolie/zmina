@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -65,7 +66,7 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 	err := a.readState(func(s *shift.Shift) error {
 		views := s.Views()
 		items, _ := todo(c, now, views)
-		w.gaps = readGaps(c)
+		w.gaps = readGaps(c, now)
 
 		for _, it := range items {
 			// A decided item waits on nobody: no plugin is told of it.
@@ -169,8 +170,18 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 
 // readGaps is what the files of the todo's sources did not read: an ask or a task whose file does not read is named by its id,
 // the parked list as a whole when one of its files does not. What a gap hides is not judged ended, and is not forgotten.
-func readGaps(c *crew.Crew) plugin.Gaps {
+func readGaps(c *crew.Crew, now time.Time) plugin.Gaps {
 	g := plugin.Gaps{Items: map[string]bool{}, Roles: map[string]bool{}}
+
+	// A crew push whose yes is being run has no result yet: it is not told as ended until it has one (or the push is long past
+	// its deadline, and then as it stands).
+	if all, _, _ := askStore(c).Scan(); len(all) > 0 {
+		for _, a := range all {
+			if a.Action != nil && a.Action.Result == actionPushing && now.Sub(a.Updated) < actionInFlight {
+				g.Items[a.ID] = true
+			}
+		}
+	}
 
 	if bad, _ := askStore(c).Unreadable(); len(bad) > 0 {
 		for name := range bad {
@@ -401,6 +412,26 @@ func standingTurn(c *crew.Crew, v shift.View) (plugin.DialogFacts, bool, bool) {
 	return f, true, true
 }
 
+// actionFacts is what an event of a crew push ask says: its title and text from the action itself (never from words a role could
+// have written on the ask), the sum of its yes, and its diff when it goes whole: plain, no session tag in it, and within the event.
+// Only a plugin the crew file allows the action is offered the yes.
+func actionFacts(f plugin.Item, act asks.Action, pl crew.Plugin) plugin.Item {
+	f.Title = "crew push " + act.Crew + " to " + act.Node
+	f.Text = fmt.Sprintf("Push crew %s to %s: the file there (%s) is replaced by the owner's node's (%s), as the diff shows.", act.Crew,
+		act.Node, short12(act.Target), short12(act.Source))
+	f.Rec, f.Options, f.Action, f.ActionSum = "", nil, act.Kind, act.Sum
+	f.ActionOK = pl.Allows(act.Kind)
+
+	if act.Whole && utf8.RuneCountInString(act.Diff) <= plugin.DiffMax {
+		f.Diff = act.Diff
+	} else {
+		f.Text += " The diff does not go whole on this card (too long, too different to show line by line, or a character it could not " +
+			"show): zmina todo ls --full shows what it can, and zmina crew push " + act.Node + " runs it in a terminal."
+	}
+
+	return f
+}
+
 // itemFacts is what an event of a todo item says of it.
 func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
 	c := w.crew
@@ -467,6 +498,10 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 			cl.How, cl.Text = plugin.HowAnswered, ask.Answer
 		case asks.Yes:
 			cl.How, cl.Text = plugin.HowAnswered, ask.Rec
+			// A crew push's yes ends in what came of it: pushed, refused or failed.
+			if ask.Action != nil {
+				cl.Text = ask.Action.Result
+			}
 		case asks.Done:
 			cl.How, cl.Text = plugin.HowDone, ask.Answer
 		case asks.Parked, asks.Ignored:
@@ -815,6 +850,11 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 
 	facts := w.itemFacts(it)
 	facts.Repeat = d.Entry.Repeats
+
+	if act := it.action; act != nil {
+		pl, _ := w.crew.PluginNamed(b.Plugin)
+		facts = actionFacts(facts, *act, pl)
+	}
 
 	return b.Item(d.Kind, facts).Line(), d.Entry.ID, nil
 }
