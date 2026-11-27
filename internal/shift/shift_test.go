@@ -400,7 +400,19 @@ func fixtureWith(t *testing.T, body string) fix {
 		now: &now,
 	}
 	s.Tmux, s.Reg, s.Tasks, s.Later, s.Events, s.State, s.Path = f.tm, f.rg, f.tk, f.lt, f.ev, NewState(), "/bin"
-	s.Now = func() time.Time { return *f.now }
+	// The fakes' clock jumps minutes and hours between beats; the host is taken to have slept through each jump and woken
+	// as the clock is read, so a gap with no seat ended in it is only logged (beatGap). A test that sets Woke itself keeps
+	// its own: the wake follows the clock only while it is the one set here.
+	wake := now
+	s.Woke = wake
+	s.Now = func() time.Time {
+		if s.Woke.Equal(wake) {
+			wake = *f.now
+			s.Woke = wake
+		}
+
+		return *f.now
+	}
 	s.Pause = func(time.Duration) {}
 	s.By = "hand"
 	f.tm.onType = func(n string) {
@@ -477,7 +489,7 @@ func TestTickPausesBetweenRestarts(t *testing.T) {
 	*now = now.Add(time.Minute)
 	s.Tick()
 	assert.Len(t, tm.starts, 2, "no restart within five minutes")
-	assert.Contains(t, s.State.Notes, "harvester: ended")
+	assert.Contains(t, s.State.Notes, "harvester: ended; it ended before its boot turn was over (1 in a row): not started again for 5m")
 
 	*now = now.Add(5 * time.Minute)
 	s.Tick()

@@ -465,7 +465,9 @@ func TestReconcileKeyOffLeavesTheBeatAsItWas(t *testing.T) {
 			f.rg.outside["zm-harvester"] = &registry.Session{PID: 9, Name: "zm-harvester"}
 			f.beat(time.Hour)
 			assert.False(t, f.tm.Has("harvester"))
-			assert.Empty(t, f.s.State.RecordNotified, "no key of the new kinds")
+			for key := range f.s.State.RecordNotified {
+				assert.True(t, strings.HasPrefix(key, beatGapPrefix), "no key of the new kinds: %s", key)
+			}
 
 			for _, e := range f.ev.list {
 				assert.NotContains(t, []string{"held-attached", "reconcile-outside", "orphan", "orphan-down", "start-failing"}, e.Event)

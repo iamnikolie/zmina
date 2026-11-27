@@ -889,7 +889,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node revoke <n>` | on the owner's node: put the key of the certificate this node holds for `<n>` on the revocation list (the next version, signed). The list rides in every hello, so a node that meets it refuses that key's sessions and envelopes and does not keep it in a told node; a node of an older zmina ignores it. Revoking cannot be undone from the command line. `zmina node peer rm <n>` stops this node calling it. |
 | `zmina node peer add <n> --ssh … \| --cmd …` / `peer rm <n>` | the address book by hand. |
 | `zmina node peer add <n> [--ssh … \| --cmd …] --relay[=false]` | let that peer carry for the nodes it says it reaches (`--relay=false` takes it back; with no address it marks a peer that calls in). Only a relay may: an envelope for a node this one cannot reach goes to a relay that says it reaches it, and a terminal tunnel to such a node runs through one. A peer's own claim never makes it a relay, so a certified node cannot draw other nodes' envelopes (signed, not encrypted) or tunnels to itself. Default off: direct addresses need nothing. |
-| `zmina node ls [--json]` | this node and its crews, each with its dispatcher's session name (`ops (ops-dispatcher)`; `--json`: `dispatchers`) and, when not running, why (`[stopped 2d ago]`; `--json`: `health`); each peer: how known (`hand`, `called` — it called in, `told` — another node told of it), `relay` when the owner made it one, its addresses or the relays that reach it (`through`), last good session, `terminal_v2` or `no terminal_v2` and `crew_sync` or `no crew_sync` (it takes the owner's push of a crew file and moves: Placement, Move) as of that session, its certificate's expiry when it is near or past and `key revoked`, last failure, its crews as of that session (`crews: ops, site [retired, moved to box-ops/site]`); what waits to leave. Under the node's line: its own certificate (`certificate: expires 2028-03-01 (in 364 days)`, `[warn]` 30 days before, `[fail]` once expired, `[warn] no expiry` for one issued before expiries) and the revocation list it holds (`revoked (list version 2): box (key 3fa9c1d2e4b5…)`); `--json`: `cert`, `peer_certs`, `revoked`. A crew whose file declares `nodes:` also tells its file's `sum` and the roles it has up (`held`; `--json`: `health`), and `node ls` adds a line for it: `ops: in sync with beta`, `ops: differs from beta`, a role up on two nodes, a role held by no node (Placement). |
+| `zmina node ls [--json]` | this node and its crews, each with its dispatcher's session name (`ops (ops-dispatcher)`; `--json`: `dispatchers`) and, when not running, why (`[stopped 2d ago]`; `--json`: `health`); each peer: how known (`hand`, `called` — it called in, `told` — another node told of it), `relay` when the owner made it one, its addresses or the relays that reach it (`through`), last good session, `terminal_v2` or `no terminal_v2` and `crew_sync` or `no crew_sync` (it takes the owner's push of a crew file and moves: Placement, Move) as of that session, its certificate's expiry when it is near or past and `key revoked`, last failure, its crews as of that session (`crews: ops, site [retired, moved to box-ops/site]`); what waits to leave. A crew, this node's or a peer's, whose ticker has not beaten for over 10 min — the age its node told and the time since that session, a node out of reach telling nothing newer — and that is neither stopped nor retired is warned of: `site [warn: no ticker beat for 3h]`; `zmina doctor` says the same of each peer's (`beta/site: no ticker beat for 3h, as of 2h ago (a ticker that died, or a node out of reach; zmina node ls)`). Under the node's line: its own certificate (`certificate: expires 2028-03-01 (in 364 days)`, `[warn]` 30 days before, `[fail]` once expired, `[warn] no expiry` for one issued before expiries) and the revocation list it holds (`revoked (list version 2): box (key 3fa9c1d2e4b5…)`); `--json`: `cert`, `peer_certs`, `revoked`. A crew whose file declares `nodes:` also tells its file's `sum` and the roles it has up (`held`; `--json`: `health`), and `node ls` adds a line for it: `ops: in sync with beta`, `ops: differs from beta`, a role up on two nodes, a role held by no node (Placement). |
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
 | `zmina tell [--queue] <node>[/<crew>] <text>` | one line for that crew's dispatcher (no crew: the node's default crew, or its only one). On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
@@ -3246,7 +3246,11 @@ loses its gate and the author's closing its due review.
 `zmina log [--since 12h|3d] [--role r] [--task T-14] [-n|--last 50] [--full] [--json]` — ups, downs, ends, broken
 roles, stuck/idle/expired notes, lines told or typed, keys, sends, tasks, seats, `route` (which seat a new task went to
 and what the routes said, see Routes), scheduled runs, restarts, `beat-gap` (a beat more than 5 minutes after the one
-before: the machine slept or the ticker stood still, and for how long),
+before: the machine slept or the ticker stood still, for how long, and `ended meanwhile: …` the seats the beat found ended;
+the dispatcher hears `the ticker was silent 85h (since 11-22 07:04); ended meanwhile: dispatcher, dev` unless the machine
+slept through it (macOS: it woke after the last beat, and this beat came within 5 min of the wake; a longer silence after
+the wake is told however briefly it slept) and no seat ended), `start-held` (the host short of memory: the
+ticker starts no role again; The ticker, item 2),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
 `--full` whole. File `~/.zmina/events.jsonl`,
@@ -3258,8 +3262,9 @@ why`, zmina doctor names it), `retention` the daily pass's counts.
 The state lock leaves two events, crew-wide (no role): `lock-wait` when a command waited 5 s or more for the lock
 (`waited=12.4s holder=tick holder_pid=4242 holder_for=11m2s holder_phase=roles/dev`, `gave_up=yes` when it ran out of
 `LockWait` and failed) and `lock-held` when a hold lasted 20 s or more (`held=4m10s verb=tick phase=roles phase_for=3m58s
-step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s phases=…`: the phase it spent longest in, the one thing in
-it that took longest, the slowest single tmux call, then every phase longest first). The beat's phases are `reconcile`,
+step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux_total=47s phases=…`: the phase it spent
+longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux calls the hold made and their
+time in all, then every phase longest first). The beat's phases are `reconcile`,
 `notices`, `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `notes`, `deliver`, `trim`, `reconcile-end`, `finish` and the final
 `save`; what a command does before its first mark is `run`. Verbs are the command (`tick`, `task set`), never its
 arguments. `zmina doctor` counts them for the last 24 h.
@@ -3347,7 +3352,16 @@ until it can go.
    one put down by hand with `zmina down` (until its next `up`), never while a claude outside zmina
    holds its name. Two ends in a row within 10 min of a start mark it **broken**: noted
    `<role>: dies on boot …` and not started again until a hand `zmina up`. The dispatcher is always
-   `always` (and never marked broken).
+   `always` (and never marked broken). A session that ended before its boot turn was over (no turn of
+   this start ended) is a **lost boot**: the end's note adds `it ended before its boot turn was over (2
+   in a row): not started again for 15m`, and the ticker waits 5 min after the first, then 15 min after
+   each next one in a row, before it starts that role again (the dispatcher too); an end after a boot,
+   or a `zmina up`, clears the row. While the host is short of memory (Linux: MemAvailable under 512 MiB
+   or under 5% of MemTotal, or `/proc/pressure/memory` full avg10 at 10% or more; macOS: the kernel's
+   pressure level critical), read before each beat, the ticker starts no role again (this item and
+   reconcile's restarts): the dispatcher hears `<role>: not started, the host is short of memory
+   (MemAvailable 380 MiB of 7.8 GiB); …` once (`start-held` in the log), until a beat finds memory
+   enough (any beat, one with no role to start too): the next shortage is told again. A start by hand, a schedule's or an alarm's is not held.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role holds an active task; the dispatcher hears `<role>: scheduled run skipped,
@@ -3493,10 +3507,30 @@ until it can go.
    bottom of the screen → `<role>: stopped by a usage limit: …` (once per stretch). Folder trust in
    a role's own task worktree is answered (`trusted` in the log).
 
+### State — the lock and state.json
+
 The lock file `lock` has a record beside it, `lock.holder`: pid, the command's verb, when it took the lock and the phase
 it is in. Whoever takes the lock writes it (one small write, no sync; a write that fails fails nothing) and clears it
 before letting go; the beat updates its phase at each big step and per role, in memory and in that file only. It is
 advisory: nothing decides by it. `zmina lock` reads it.
+
+**What the beat asks tmux and ssh under the state lock, and why.** No ssh: the node's round (`meshTick`), an alarm's tell to
+another crew and its `notify` command run after the lock is let go. The waits run outside it too: for a released or restarted
+role's claude to end (`ExitWait`), and the watches' sources. What stays under it, each because the act and its record must be
+one step that no other zmina can come between:
+- a role's probe (`list-panes`, one a role a beat; every call below asks it first for the pane): whether a role is up decides
+  ending, starting and settling it, all recorded in the same hold — a probe before the lock could miss a start or a down another
+  command made while the beat waited for it;
+- a start (`new-session`: an always role, a reconcile restart, a schedule, an alarm, a restart's fresh start in the second
+  hold) and a kill (a dead pane, after its screen is saved; an orphan): a start outside would race `zmina up` of the same role and
+  leave two, and the start's record (its time, rotation, hand-out) is what the next command reads;
+- `KeepScreens` (`if-shell`, `set-option`) only for a pane its crew's start did not tag (an older zmina's);
+- reading a role's screen (`capture-pane`: dialogs, screen rules, its input line, an exit dialog, a last screen) where what is read
+  is judged against the state of that beat (a dialog's first sight, a line typed and not seen, a draft);
+- typing (`send-keys`: a line, a doorbell, `/compact`, `/clear`, `/exit`, a dialog's answer): a line is saved as typed at once
+  (flush), so a beat killed after it never types it again, and a command that delivers too (`zmina send`, the courier) cannot
+  type the same line twice;
+- `Attached` for a seat that ended (whether a terminal held it).
 
 State: `~/.zmina/state.json` (version 4; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
@@ -3612,7 +3646,10 @@ What the ticker does once a restart's down is over (item 7, and restart_done aft
   for the role while it was down comes after them, in its order (a line the old session was posted and never showed is
   among that). The start's own save of the state therefore has them: a zmina that dies right after the start leaves a
   session with its context in its queue, never one with only its boot. The `restarted` event is logged once the start
-  went through, as before.
+  went through, as before. A task the role holds that is `waiting` gets no packet (on any fresh start that hands tasks:
+  restart, `up`, a crash reopen, `rotation retry`): the line names it, `Waiting, no packet: T-7; zmina task show <id>
+  once one is open again.`, a packet of it still in the role's queue or failed lines from before it waited is taken out,
+  out of a failed doorbell too, whose other lines stay (its card closed as dropped; the task is left as it is), and the rotation does not wait for its acceptance.
 - **One restart line.** A restart line is never queued beside another: one of an earlier hand-out that the role never took
   (a crash loop of a role that does not boot, `zmina up` after `zmina down`) is taken out, its card closed as dropped, and the
   newest goes in. A hand-out by a command or a reopen (not the ticker's restart, which made its room first) queues its line only

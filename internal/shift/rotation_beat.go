@@ -582,8 +582,8 @@ func (s *Shift) packetAccepted(r Rotation, id string) (time.Time, bool) {
 	return t.Delivery.AcceptedAt, true
 }
 
-// rotationHeld are the tasks of the rotation the role still holds: a task closed, parked or given to another role since
-// cannot be accepted by it, and is not waited for.
+// rotationHeld are the tasks of the rotation the role still holds open: a task closed, parked or given to another role since
+// cannot be accepted by it, and one that waits was handed no packet; neither is waited for.
 func (s *Shift) rotationHeld(name string, r Rotation) []string {
 	var held []string
 
@@ -592,7 +592,7 @@ func (s *Shift) rotationHeld(name string, r Rotation) []string {
 			break
 		}
 
-		if t, err := s.Tasks.Get(id); err == nil && t.State.Active() && t.Role == name {
+		if t, err := s.Tasks.Get(id); err == nil && t.State == task.Open && t.Role == name {
 			held = append(held, id)
 		}
 	}

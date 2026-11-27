@@ -170,10 +170,11 @@ func TestRestartTakesANoteAlreadyWritten(t *testing.T) {
 	f.finish(t)
 	rs := f.s.State.Role("designer")
 	assert.Equal(t, wt, rs.Dir, "fresh in the worktree of a task it holds")
-	require.Len(t, rs.Inbox, 3, "the Talk line, then a packet per task")
+	require.Len(t, rs.Inbox, 2, "the Talk line, then a packet per open task: T-2 waits")
 	assert.Contains(t, rs.Inbox[0], "Your note: T-1 ")
 	assert.Contains(t, rs.Inbox[0], ", T-2 ")
-	assert.True(t, strings.HasPrefix(rs.Inbox[2], "[zmina T-2] Read handoff packet "))
+	assert.Contains(t, rs.Inbox[0], "Waiting, no packet: T-2")
+	assert.True(t, strings.HasPrefix(rs.Inbox[1], "[zmina T-1] Read handoff packet "))
 }
 
 func TestRestartWaitsForBetweenTurns(t *testing.T) {
@@ -1081,7 +1082,7 @@ func savedStates(t *testing.T, f fix, fn func()) []*State {
 func TestRestartHandsOutAheadOfWhatWaited(t *testing.T) {
 	f, _ := restartBegun(t, 0)
 	wt := t.TempDir()
-	f.tk.list = append(f.tk.list, task.Task{ID: "T-2", Role: "designer", State: task.Waiting, Worktree: wt})
+	f.tk.list = append(f.tk.list, task.Task{ID: "T-2", Role: "designer", State: task.Open, Worktree: wt})
 	f.note(t, "T-2", f.now.Add(-9*time.Minute))
 	f.s.Restarts[0].Tasks = []string{"T-1", "T-2"}
 	f.s.Restarts[0].Notes = "T-1 a, T-2 b"

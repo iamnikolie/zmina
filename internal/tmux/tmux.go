@@ -106,6 +106,9 @@ type Pane struct {
 	State State
 	ID    string
 	PID   int
+	// Kept is that the pane carries this crew's tag and its window has remain-on-exit on, as Start (or KeepScreens) sets
+	// both: KeepScreens has nothing to do for it. A tag without the option (a KeepScreens that failed half way) is not kept.
+	Kept bool
 }
 
 // tag marks the role's pane: its value is the crew that started it (Client.Owner), "1" for a pane tagged by a zmina that did not say.
@@ -145,7 +148,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 	// "=name:" — without the colon tmux 3.8 reads the target as a window too and takes an unambiguous prefix:
 	// "=dev" would find dev3's panes while dev is down.
 	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F",
-		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{pane_pid}")
+		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{pane_pid}")
 	if err != nil {
 		if absent(err) {
 			return Pane{State: Absent}, nil
@@ -159,15 +162,15 @@ func (c *Client) Probe(name string) (Pane, error) {
 	// Only newlines are trimmed: a dead pane has no pid, so its line ends in a tab that is a field separator.
 	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) != 4 || f[0] == "" {
+		if len(f) != 5 || f[0] == "" {
 			continue
 		}
 
-		p := Pane{ID: f[0], State: Up}
+		p := Pane{ID: f[0], State: Up, Kept: f[1] != "" && f[1] == c.tagValue() && f[3] == "on"}
 		if f[2] == "1" {
 			p.State = Dead
 		} else {
-			p.PID, _ = strconv.Atoi(f[3])
+			p.PID, _ = strconv.Atoi(f[4])
 		}
 
 		if first == nil {
@@ -257,12 +260,13 @@ func (c *Client) Sessions() ([]SessionInfo, error) {
 	return list, nil
 }
 
-// absent tells "there is no such session or server" from a failure to ask.
+// absent tells "there is no such session or server" from a failure to ask. A server that died while it was
+// asked ("server exited unexpectedly", as an OOM kill leaves it) is gone too: the next start makes a new one.
 func absent(err error) bool {
 	msg := err.Error()
 
 	for _, m := range []string{"can't find session", "can't find window", "can't find pane", "no server running",
-		"error connecting to", "session not found"} {
+		"error connecting to", "session not found", "server exited unexpectedly"} {
 		if strings.Contains(msg, m) {
 			return true
 		}

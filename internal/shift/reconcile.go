@@ -135,8 +135,12 @@ func (s *Shift) reopen(name string, r *crew.Role, rs *RoleState, why string, now
 		return false, nil, nil
 	}
 
-	if now.Sub(rs.Started) < s.restartWait(rs) || s.planHeld(name, now) {
+	if now.Sub(rs.Started) < s.restartWait(rs) || s.bootWait(name, now) > 0 || s.planHeld(name, now) {
 		return false, nil, nil
+	}
+
+	if held, notes := s.memoryHeld(name); held {
+		return false, nil, notes
 	}
 
 	if rc && (!rs.Downing.IsZero() || !rs.Releasing.IsZero() || name != s.Crew.Dispatcher && *restarts >= reconcileBeatMax) {

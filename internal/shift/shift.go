@@ -242,6 +242,12 @@ type Shift struct {
 	// lastStop is the stop Start just lifted, lastBeat the beat before this one: the boot either goes on to is still
 	// the boot of a crew that stood still.
 	lastStop, lastBeat time.Time
+	// MemoryLow is why the host was short of memory when this beat began (host.MemoryLow, read by the caller outside the state
+	// lock); empty when it was not, or it is not known. The beat starts no role again meanwhile (memoryHeld).
+	MemoryLow string
+	// Woke is when the machine last woke from sleep (host.Woke, read by the caller); zero when not known. A gap between beats the
+	// machine slept through is not told to the dispatcher (beatGap).
+	Woke time.Time
 	// Limits is how full the plans were when this beat began, read by the caller outside the state lock (limits.Collect: a
 	// Codex rollout is a directory walk). The beat judges the crew's thresholds by it (limitsStep); nil: it judges none, and
 	// the holds already on the book still hold until their reset time.
@@ -973,6 +979,7 @@ func (s *Shift) UpWith(name string, o UpOptions) error {
 
 	rs := s.State.Role(name)
 	rs.Held, rs.Broken, rs.QuickEnds = false, false, 0
+	s.clearBootLost(name)
 	s.State.forgetRestarts(name)
 	s.flush() // with the start it belongs to, whatever the command does after
 

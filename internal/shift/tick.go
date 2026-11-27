@@ -85,10 +85,16 @@ func (s *Shift) Tick() []string {
 	s.State.LastTick = now
 
 	// A gap between beats is on the record: the machine slept or the ticker stood still, and whatever waited did so
-	// for that long with nobody to move it.
-	if gap := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && gap > beatGapMax {
-		s.log("", "beat-gap", "", fmt.Sprintf("no beat for %s, since %s", gap.Round(time.Minute), s.lastBeat.Format("01-02 15:04")))
+	// for that long with nobody to move it. It is told after the roles are looked at, with the seats that ended (beatGap).
+	var (
+		gap      time.Duration
+		gapEnded []string
+	)
+
+	if d := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
+		gap = d
 	}
+	s.memoryRearm()
 	s.pruneAbsent(now)
 
 	// The plans' thresholds before anything is delivered or started: a hold that begins now is on the book for every step below.
@@ -165,11 +171,15 @@ func (s *Shift) Tick() []string {
 			s.remember(name, p)
 			s.closeTakenTyped(name)
 			s.observeRecovery(name)
-			// A role started by an older zmina would vanish without a screen.
-			_ = s.Tmux.KeepScreens(name)
+			// A role started by an older zmina would vanish without a screen. One this crew's start tagged has it already:
+			// three tmux calls a role a beat, under the lock, for nothing.
+			if !p.Kept {
+				_ = s.Tmux.KeepScreens(name)
+			}
 		}
 
 		if !up && rs.Up {
+			gapEnded = append(gapEnded, name)
 			notes = append(notes, s.ended(name, r, now, held[name], p)...)
 
 			if isInstance(name) {
@@ -261,6 +271,10 @@ func (s *Shift) Tick() []string {
 				notes = append(notes, note)
 			}
 		}
+	}
+
+	if gap > 0 {
+		notes = append(notes, s.beatGap(gap, now, gapEnded)...)
 	}
 
 	// A role up here that another node lately told up too: one role on two nodes (nothing is taken down).
@@ -640,6 +654,8 @@ func (s *Shift) ended(name string, r *crew.Role, now time.Time, tasks []string, 
 	if attached {
 		rs.Held = true
 		note += "; ended with a terminal attached: left down (zmina up " + name + ")"
+	} else if s.bootEnded(name, now) {
+		note += s.bootLostNote(name, now)
 	}
 
 	s.log(name, "ended", strings.Join(tasks, ","), note)

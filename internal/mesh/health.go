@@ -34,6 +34,35 @@ func (h CrewHealth) Running() bool {
 	return !h.Retired && h.Stopped == 0 && h.TickAge >= 0 && time.Duration(h.TickAge)*time.Second <= tickerGone
 }
 
+// SilentAfter is how long a crew's ticker may go without a beat before the owner is warned: twice tickerGone, so one slow
+// beat or a machine that slept a few minutes is not a warning.
+const SilentAfter = 10 * time.Minute
+
+// Silent is how long the crew's ticker has gone without a beat as of now, as a node told it at at: the age it told and the
+// time since, a node that cannot be reached telling nothing newer. Zero when that is not over SilentAfter, the crew is stopped
+// or retired (nobody wants it to beat), or its ticker never beat (a crew not set up yet).
+func (h CrewHealth) Silent(at, now time.Time) time.Duration {
+	if h.Retired || h.Stopped > 0 || h.TickAge < 0 {
+		return 0
+	}
+
+	d := time.Duration(h.TickAge) * time.Second
+	if !at.IsZero() && now.After(at) {
+		d += now.Sub(at)
+	}
+
+	if d <= SilentAfter {
+		return 0
+	}
+
+	return d
+}
+
+// SilentWords is a silence in words: "no ticker beat for 2h".
+func SilentWords(d time.Duration) string {
+	return "no ticker beat for " + spanWords(int64(d/time.Second))
+}
+
 // Why says in words why it is not running; "running" when it is.
 func (h CrewHealth) Why() string {
 	switch {

@@ -872,6 +872,16 @@ func (h handout) befores() []RotationBefore {
 	return out
 }
 
+// waitingNote is what a restart line says of the tasks the role holds that wait (on the owner, or on someone else): their ids,
+// and no packet each, the packet being a hand-out of work the role is to take up now.
+func waitingNote(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf(" Waiting, no packet: %s; zmina task show <id> once one is open again.", strings.Join(ids, ", "))
+}
+
 // restartLineFor is the line a restart queues first for the fresh session: why it was restarted, and where its note is (in each
 // task's packet), or after a task was done which task's result it ended with.
 func restartLineFor(why, notes, done string) string {
@@ -901,12 +911,22 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 
 	line := restartLineFor(job.Why, job.Notes, job.Done)
 
-	var heads []headLine
+	var (
+		heads   []headLine
+		waiting []string
+	)
 
 	for _, id := range job.Tasks {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
 			return out, err
+		}
+
+		// A task waiting on someone is not the fresh session's work yet: it gets no packet, only its id in the line.
+		if t.State == task.Waiting {
+			waiting = append(waiting, id)
+
+			continue
 		}
 
 		h, err := s.prepareHand(job.Name, t, true)
@@ -923,6 +943,8 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 		}
 	}
 
+	line += waitingNote(waiting)
+
 	// The restart line: the newest replaces what waits of the earlier ones.
 	rs := s.State.Role(job.Name)
 
@@ -934,10 +956,66 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 		out.line = line
 	}
 
+	s.retireWaitingPackets(job.Name, waiting)
 	s.enqueueHeadLines(job.Name, heads...)
 	out.queued = true
 
 	return out, nil
+}
+
+// retireWaitingPackets takes out of the role's queue and its failed lines the packets of tasks that wait, each card closed as
+// dropped: one queued before the task began to wait would hand the fresh session work it is not to do yet. A failed doorbell
+// keeps its lines as parts: such a packet is taken out of the record, which goes when nothing of it is left. The task, its
+// delivery and its checkpoint are left as they are.
+func (s *Shift) retireWaitingPackets(name string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+
+	packet := func(line string) bool {
+		return slices.ContainsFunc(ids, func(id string) bool { return strings.HasPrefix(line, "[zmina "+id+"] Read handoff packet ") })
+	}
+
+	const why = "the task waits: a fresh session gets no packet for it"
+
+	rs := s.State.Role(name)
+	head := ""
+
+	if len(rs.Inbox) > 0 {
+		head = rs.Inbox[0]
+	}
+
+	s.trimInbox(name, packet, ClosedDropped, why)
+	s.trimFailed(name, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, why)
+
+	now := s.cardNow()
+	kept := rs.Failed[:0]
+
+	for _, f := range rs.Failed {
+		had := len(f.Parts)
+		f.Parts = slices.DeleteFunc(f.Parts, func(p Part) bool {
+			if p.Line == "" || !packet(p.Line) {
+				return false
+			}
+
+			s.cardClose(name, p.Line, ClosedDropped, why, now)
+			f.IDs = slices.DeleteFunc(f.IDs, func(id string) bool { return slices.Contains(p.IDs, id) })
+
+			return true
+		})
+
+		if had > 0 && len(f.Parts) == 0 {
+			continue
+		}
+
+		kept = append(kept, f)
+	}
+
+	rs.Failed = kept
+
+	if head != "" && (len(rs.Inbox) == 0 || rs.Inbox[0] != head) {
+		rs.clearTries()
+	}
 }
 
 // restartRollback answers a fresh start that failed (or a hand-out that could not be made): what was queued for the
