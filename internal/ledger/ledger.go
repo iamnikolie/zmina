@@ -145,6 +145,8 @@ type NewTask struct {
 	Check *donecheck.Spec
 	// Sweep is the parked items the task asks a verdict on (task.Task.Sweep).
 	Sweep []string
+	// Scout is the scout that made the task (task.Task.Scout).
+	Scout *task.Scout
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
@@ -169,7 +171,8 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
-		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Review: n.Review}
+		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
+		Review: n.Review}
 
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {

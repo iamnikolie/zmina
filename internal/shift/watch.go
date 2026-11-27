@@ -47,6 +47,8 @@ type WatchView struct {
 	Unacked int          `json:"unacked,omitempty"`
 	Waiting []WaitingKey `json:"waiting,omitempty"`
 	Recent  []string     `json:"recent,omitempty"`
+	// Scout is how a watch with task: stands; nil for one without.
+	Scout *ScoutView `json:"scout,omitempty"`
 }
 
 // watchState is the state of a watch, made on first use.
@@ -80,6 +82,11 @@ func (s *Shift) DueWatches() []WatchRun {
 
 		st := s.State.Watch[name]
 		if st != nil && now.Sub(st.LastRun) < w.EveryD() {
+			continue
+		}
+
+		// A scout runs its source only when it may make a task: none of its own still active, and not paused.
+		if w.Task != nil && s.scoutHolds(w) != "" {
 			continue
 		}
 
@@ -247,6 +254,25 @@ func (s *Shift) FinishWatch(run WatchRun, res watch.Result, baseline bool) []str
 		st.Baselined, cfg.Baseline = false, true
 	}
 
+	// A scout's news of one run is one task, and a task is no note that waits on an ack: nothing of it is said again.
+	events := res.Events
+	made := ""
+
+	if w.Task != nil {
+		cfg.Renotify = 0
+		events = make([]watch.Event, len(res.Events))
+
+		// The fold keeps the first event's url only: each event's url goes into its own text, so the task has every one.
+		for i, e := range res.Events {
+			if e.URL != "" {
+				e.Text += " " + e.URL
+			}
+
+			e.Fold = name
+			events[i] = e
+		}
+	}
+
 	// A note the dispatcher turned into a task is acked before the run decides what to say again.
 	if len(st.Waiting()) > 0 {
 		for _, a := range ackByTasks(name, st, s.allTasks(), now) {
@@ -254,7 +280,11 @@ func (s *Shift) FinishWatch(run WatchRun, res watch.Result, baseline bool) []str
 		}
 	}
 
-	outs := watch.Apply(st, res.Events, cfg, now, func(e watch.Event) (string, error) {
+	outs := watch.Apply(st, events, cfg, now, func(e watch.Event) (string, error) {
+		if w.Task != nil {
+			return s.scoutQueue(w, e, &made)
+		}
+
 		line := e.Line()
 		if !e.Since.IsZero() {
 			if s.stillQueued(st.Keys[e.Key]) {
@@ -277,6 +307,14 @@ func (s *Shift) FinishWatch(run WatchRun, res watch.Result, baseline bool) []str
 
 		switch o.Fate {
 		case watch.Noted:
+			// The news of a scout's run went into one task.
+			if made != "" {
+				st.Remember(now.Format("01-02 15:04") + " " + made + " " + o.Event.Text)
+				did = append(did, name+": "+made+" for "+o.Event.Key)
+
+				continue
+			}
+
 			st.Remember(now.Format("01-02 15:04") + " noted " + o.Event.Line())
 			s.log(role, "watch-noted", "", "key="+o.Event.Key+" "+o.Event.Line())
 		case watch.Renoted:
@@ -354,7 +392,7 @@ func (s *Shift) WatchViews() []WatchView {
 	for _, name := range s.Crew.WatchNames() {
 		w := s.Crew.Watches[name]
 		v := WatchView{Name: name, Kind: w.Kind, Every: w.Every, Enabled: w.On(), Place: s.Crew.WatchPlace(w),
-			Away: !s.Crew.WatchHere(w)}
+			Away: !s.Crew.WatchHere(w), Scout: s.scoutView(w, tasks)}
 
 		if st := s.State.Watch[name]; st != nil {
 			v.LastRun, v.LastOK, v.LastError, v.Failures = st.LastRun, st.LastOK, st.LastError, st.Failures

@@ -127,6 +127,8 @@ type Task struct {
 	// Sweep is the parked items (L-<n>, oldest first) a sweep of the parked list handed this task for a verdict each
 	// (zmina later sweep); a task that has some is a sweep, and closing it as done waits on zmina later swept.
 	Sweep []string `json:"sweep,omitempty"`
+	// Scout is set on a task a scout made (a watch with task:): which, its memory file and what that said when the task was made.
+	Scout *Scout `json:"scout,omitempty"`
 	// Budget is what the task may cost, in API-equivalent dollars, before the ticker tells the dispatcher; 0: none.
 	Budget float64 `json:"budget,omitempty"`
 	// Closed is who closed the task, when, and with what note; nil while it is active, or closed by a zmina that
@@ -282,6 +284,15 @@ type Route struct {
 	Why      string `json:"why,omitempty"`
 	Said     string `json:"said,omitempty"`
 	Override string `json:"override,omitempty"`
+}
+
+// Scout is what a task a scout made keeps of it: the watch, the memory file its seat writes back before it closes the task, and
+// what that file said when the task was made (Text, the head of it when Cut).
+type Scout struct {
+	Watch  string `json:"watch"`
+	Memory string `json:"memory"`
+	Text   string `json:"text,omitempty"`
+	Cut    bool   `json:"cut,omitempty"`
 }
 
 // Closure is how a task was closed: by whom (a role, "hand" for the owner), when, as what, and the note it was

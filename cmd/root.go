@@ -293,6 +293,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
 		HasTranscript:     hasTranscript,
 	}
+	s.ScoutTask = a.scoutTask
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if c.Spread() {
