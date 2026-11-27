@@ -19,11 +19,29 @@ var (
 	channelTag = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\](?:\s+|$)`)
 	// bellLine is a doorbell as shift.bellText writes it: the lines it stands for wait in zmina's inbox, so the text
 	// of the turn says nothing of what they are.
-	bellLine = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina inbox show in-[0-9a-f]{12}$`)
+	bellLine = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina inbox show (in-[0-9a-f]{12})$`)
 	// crossingMark is what a line carries in front of its words when it was written before a reader's newer line
 	// (shift's crossing marks).
 	crossingMark = regexp.MustCompile(`^\[written [^\]]*\]\s+`)
 )
+
+// DeliveryBody is the inbox entry named by a doorbell, without retaining the prompt's text.
+// A posted Claude message may carry the peer wrapper around the same tagged doorbell.
+func DeliveryBody(text string) string {
+	text = strings.TrimSpace(text)
+	if body, ok := strings.CutPrefix(text, peerWrapHead); ok {
+		text = body
+		if i := strings.LastIndex(text, peerWrapTail); i >= 0 {
+			text = text[:i]
+		}
+	}
+	text, _ = cutTag(strings.TrimSpace(text))
+	text = crossingMark.ReplaceAllString(strings.TrimSpace(text), "")
+	if m := bellLine.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
+}
 
 // cutTag takes zmina's channel tag off the front of a text; ok is false for a text that has none.
 func cutTag(text string) (rest string, ok bool) {

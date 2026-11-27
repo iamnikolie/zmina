@@ -48,6 +48,7 @@ type runner struct {
 	requests                             []message
 	turn                                 string
 	model, tier, provider, trigger, from string
+	deliveryBody                         string
 	accountingTurns                      map[string]registry.Message
 }
 
@@ -349,6 +350,10 @@ func (r *runner) drainInbox() error {
 func (r *runner) startTurn(text string) error {
 	r.rec.Turn.Ended, r.rec.Turn.At, r.rec.Turn.Error, r.rec.Turn.ErrorID = false, time.Time{}, "", ""
 	r.trigger, r.from = registry.TextTrigger(text)
+	r.deliveryBody = ""
+	if r.trigger == registry.TriggerDelivery {
+		r.deliveryBody = registry.DeliveryBody(text)
+	}
 	if err := r.status("busy"); err != nil {
 		return err
 	}
@@ -578,5 +583,5 @@ func (r *runner) noteTurn(id string) {
 	if r.provider != "" && r.provider != "openai" {
 		model = r.provider + "/" + model
 	}
-	r.accountingTurns[id] = registry.Message{Model: model, Speed: speed, Cwd: r.o.Dir, Trigger: r.trigger, From: r.from}
+	r.accountingTurns[id] = registry.Message{Model: model, Speed: speed, Cwd: r.o.Dir, Trigger: r.trigger, From: r.from, DeliveryBody: r.deliveryBody}
 }

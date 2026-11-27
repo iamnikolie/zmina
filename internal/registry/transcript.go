@@ -468,7 +468,9 @@ type Message struct {
 	// Trigger is what started the turn the reply is part of (see Trigger*); From names the session a peer
 	// message came from.
 	Trigger string `json:"trigger"`
-	From    string `json:"from,omitempty"`
+	// DeliveryBody names the inbox body of a doorbell; empty for older accounting records.
+	DeliveryBody string `json:"delivery_body,omitempty"`
+	From         string `json:"from,omitempty"`
 	// Wait is set for a reply of a polling chain past its first wait and look (see waitChain): it read the whole
 	// conversation again only to see whether something was done, which a background wait does once.
 	Wait bool `json:"wait,omitempty"`
@@ -600,6 +602,7 @@ func (l *line) toolResult() bool {
 type cue struct {
 	at            time.Time
 	trigger, from string
+	deliveryBody  string
 }
 
 // cueAt is the last turn start at or before a time; the owner before the first.
@@ -696,6 +699,7 @@ func readMessages(path string, since time.Time, seen map[string]bool, parent []c
 				}
 
 				m.Trigger, m.From, m.Wait = at.trigger, at.from, wait
+				m.DeliveryBody = at.deliveryBody
 				if parent == nil && !m.Sub {
 					m.Compacted, compacted = compacted, false
 				}
@@ -740,7 +744,11 @@ func parseLine(raw []byte) (m Message, c cue, ok bool) {
 
 		t, from := l.trigger()
 
-		return Message{At: l.Timestamp}, cue{at: l.Timestamp, trigger: t, from: from}, t != ""
+		c = cue{at: l.Timestamp, trigger: t, from: from}
+		if t == TriggerDelivery {
+			c.deliveryBody = DeliveryBody(l.text())
+		}
+		return Message{At: l.Timestamp}, c, t != ""
 	}
 
 	u := l.Message.Usage

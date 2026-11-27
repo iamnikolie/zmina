@@ -125,6 +125,11 @@ func TestUsageTriggerOfInboxLines(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, us, 1)
 			assert.Equal(t, c.want, us[0].Message.Trigger)
+			wantBody := ""
+			if c.name == "doorbell" {
+				wantBody = "in-0123456789ab"
+			}
+			assert.Equal(t, wantBody, us[0].Message.DeliveryBody)
 		})
 	}
 }

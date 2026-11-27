@@ -2693,7 +2693,7 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   git 24%, Read 17%; jumped: devops context 127k -> 176k; compacted 3 (zmina usage --since 24h, --by ctx, --by
   tool)`. The four costliest roles' context; `jumped` names a role whose context per turn grew by a quarter and
   30k or more, or whose price per turn grew by a quarter and a cent or more, from the day before (30 turns on
-  both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices are excluded from cost, turns, hours and tool fills; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
+  both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices, including doorbells whose stored inbox body contains only notices, are excluded from cost, turns, hours and tool fills; mixed doorbells and missing or unreadable bodies remain work; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
