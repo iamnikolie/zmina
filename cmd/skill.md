@@ -3415,6 +3415,14 @@ newer before it is set: an older one only warns of the unknown key.
 
 ## Restart — hand-out, failed start
 
+**Inside a turn.** The ticker compacts and restarts only between turns, so a long turn ran on past `context_max` (329k
+at 250k). A Claude role with `context_max` (else, not the dispatcher, `restart_at`) has a `PostToolUse` hook (`zmina
+_context-check`): after each tool call it reads the size the turn reached in the transcript and, past that bound, adds
+for the model `[zmina] context: your conversation holds 329k, over its context_max 250k, and this turn is still going.
+… finish the step at hand, save your checkpoint if you hold a task …, and end the turn.` Once a conversation, again
+each time it grew a quarter of the bound (`hooks/<role>.context.json`); a subagent's calls are not counted. A role
+started before this zmina gets it at its next start.
+
 What the ticker does once a restart's down is over (item 7, and restart_done after a task):
 
 - **Hand-out first.** The line that says why (`[zmina] restarted fresh: …`) and each task's packet are queued before

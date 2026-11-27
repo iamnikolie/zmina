@@ -12,3 +12,4 @@ v0.12.0 --crew /crew/crew.yaml _limits-tap
 v0.12.0 --crew /crew/crew.yaml _limits-tap -- /opt/line/status.sh
 v0.12.0 --crew /crew/crew.yaml _permission-request --role dev
 v0.12.0 --crew /crew/crew.yaml _stop-failure --role dev
+v0.14.0 --crew /crew/crew.yaml _context-check --role dev

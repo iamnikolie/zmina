@@ -126,6 +126,12 @@ func (l Layout) HookTurn(role string) string {
 	return filepath.Join(l.Hooks(), role+".turn.json")
 }
 
+// HookContext is what a role's PostToolUse hook last told it of its conversation's size inside a turn: the session and the
+// size (zmina _context-check), so it says it once and again only once the conversation grew a quarter of the limit.
+func (l Layout) HookContext(role string) string {
+	return filepath.Join(l.Hooks(), role+".context.json")
+}
+
 // Delivery is the directory of the delivery cards: one file a role (DeliveryCards), the facts zmina saw of each line it
 // queued, typed or posted. Cards are read by looks and never decide a delivery.
 func (l Layout) Delivery() string { return filepath.Join(l.Dir, "delivery") }
