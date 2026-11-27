@@ -85,9 +85,14 @@ func (s *Shift) Tick() []string {
 	s.State.LastTick = now
 
 	// A gap between beats is on the record: the machine slept or the ticker stood still, and whatever waited did so
-	// for that long with nobody to move it.
-	if gap := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && gap > beatGapMax {
-		s.log("", "beat-gap", "", fmt.Sprintf("no beat for %s, since %s", gap.Round(time.Minute), s.lastBeat.Format("01-02 15:04")))
+	// for that long with nobody to move it. It is told after the roles are looked at, with the seats that ended (beatGap).
+	var (
+		gap      time.Duration
+		gapEnded []string
+	)
+
+	if d := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
+		gap = d
 	}
 	s.pruneAbsent(now)
 
@@ -173,6 +178,7 @@ func (s *Shift) Tick() []string {
 		}
 
 		if !up && rs.Up {
+			gapEnded = append(gapEnded, name)
 			notes = append(notes, s.ended(name, r, now, held[name], p)...)
 
 			if isInstance(name) {
@@ -262,6 +268,10 @@ func (s *Shift) Tick() []string {
 				notes = append(notes, note)
 			}
 		}
+	}
+
+	if gap > 0 {
+		notes = append(notes, s.beatGap(gap, now, gapEnded)...)
 	}
 
 	// A role up here that another node lately told up too: one role on two nodes (nothing is taken down).

@@ -1,6 +1,9 @@
-package hostmem
+package host
 
-import "os"
+import (
+	"os"
+	"time"
+)
 
 func low() string {
 	if f, err := os.Open("/proc/meminfo"); err == nil {
@@ -19,3 +22,5 @@ func low() string {
 
 	return ""
 }
+
+func woke() time.Time { return time.Time{} }

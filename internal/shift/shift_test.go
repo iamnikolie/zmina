@@ -403,6 +403,9 @@ func fixtureWith(t *testing.T, body string) fix {
 	s.Now = func() time.Time { return *f.now }
 	s.Pause = func(time.Duration) {}
 	s.By = "hand"
+	// The fakes' clock jumps minutes and hours between beats; the host is taken to have slept through each jump, so a gap
+	// with no seat ended in it is only logged (beatGap). The tests of the gap note clear it.
+	s.Woke = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 	f.tm.onType = func(n string) {
 		if sess := f.rg.byPID[f.tm.up[n]]; sess != nil {
 			sess.StatusUpdatedAt = f.now.UnixMilli() + 1

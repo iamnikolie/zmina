@@ -43,11 +43,21 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 		add("node", "fail", "this node's key was revoked by its owner: it opens no session")
 	}
 
+	peers, _ := me.Peers()
+
+	// A crew of another node whose ticker has gone silent: nothing there tells anyone, and its seats may be dead since.
+	for _, p := range peers {
+		for _, h := range p.Crews {
+			if d := h.Silent(p.CrewsAt, now); d > 0 {
+				add("node", "warn", "%s/%s: %s%s (a ticker that died, or a node out of reach; zmina node ls)", p.Name, h.Crew,
+					mesh.SilentWords(d), seenAgo(p.CrewsAt, now))
+			}
+		}
+	}
+
 	if !me.IsOwner() {
 		return
 	}
-
-	peers, _ := me.Peers()
 
 	for _, p := range peers {
 		if p.Cert == nil {

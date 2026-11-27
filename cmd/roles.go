@@ -17,7 +17,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/hostmem"
+	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -1393,14 +1393,14 @@ func (a *app) tickCommand() *cobra.Command {
 
 			// How full the plans are, and whether the host is short of memory, read before the lock is taken: the beat judges
 			// the crew's thresholds by the one and starts no role again during the other.
-			snap, low := a.limitsSnapshot(time.Now()), hostmem.Low()
+			snap, low, woke := a.limitsSnapshot(time.Now()), host.MemoryLow(), host.Woke()
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.withState(func(s *shift.Shift) error {
 					if snap != nil {
 						s.Limits = snap
 					}
 
-					s.MemoryLow = low
+					s.MemoryLow, s.Woke = low, woke
 
 					return fn(s)
 				})

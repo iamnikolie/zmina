@@ -1,6 +1,7 @@
-// Package hostmem tells whether the machine is short of memory: on Linux by MemAvailable (/proc/meminfo) and the kernel's
-// memory pressure (/proc/pressure/memory), on macOS by the kernel's pressure level. No crew, no state, no clock.
-package hostmem
+// Package host reads what the machine itself says: whether it is short of memory (on Linux by MemAvailable, /proc/meminfo, and
+// the kernel's memory pressure, /proc/pressure/memory; on macOS by the kernel's pressure level) and when it last woke from sleep
+// (macOS). No crew, no state, no clock.
+package host
 
 import (
 	"bufio"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -18,8 +20,11 @@ const (
 	pressureFull = 10.0
 )
 
-// Low says why the host is short of memory now, empty when it is not or cannot be told.
-func Low() string { return low() }
+// MemoryLow says why the host is short of memory now, empty when it is not or cannot be told.
+func MemoryLow() string { return low() }
+
+// Woke is when the machine last woke from sleep; zero when it never slept since its boot, or it cannot be told (Linux).
+func Woke() time.Time { return woke() }
 
 // fromMeminfo reads /proc/meminfo: short when MemAvailable is under availMin or under availShare percent of MemTotal.
 func fromMeminfo(r io.Reader) string {

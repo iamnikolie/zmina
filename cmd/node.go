@@ -528,7 +528,7 @@ func (a *app) nodeLs() *cobra.Command {
 				}
 
 				if i := slices.IndexFunc(v.Health, func(h mesh.CrewHealth) bool { return h.Crew == c }); i >= 0 && !v.Health[i].Running() {
-					word += " [" + v.Health[i].Why() + "]"
+					word += " [" + silentOr(v.Health[i], now, now) + "]"
 				}
 
 				crews = append(crews, word)
@@ -622,8 +622,8 @@ func peerLine(p mesh.Peer, now time.Time) string {
 
 		for _, h := range p.Crews {
 			word := h.Crew
-			if !h.Running() {
-				word += " [" + h.Why() + "]"
+			if h.Silent(p.CrewsAt, now) > 0 || !h.Running() {
+				word += " [" + silentOr(h, p.CrewsAt, now) + "]"
 			}
 
 			crews = append(crews, word)
@@ -633,6 +633,16 @@ func peerLine(p mesh.Peer, now time.Time) string {
 	}
 
 	return strings.Join(parts, " · ")
+}
+
+// silentOr is what node ls says of a crew that is not running: a warning when its ticker has been silent past mesh.SilentAfter as
+// of now (counting the time since its node told it), else why.
+func silentOr(h mesh.CrewHealth, at, now time.Time) string {
+	if d := h.Silent(at, now); d > 0 {
+		return "warn: " + mesh.SilentWords(d)
+	}
+
+	return h.Why()
 }
 
 func ago(at string, now time.Time) string {
