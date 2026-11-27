@@ -36,13 +36,43 @@ func TestFirstBeatAfterAGapTellsHowLongAndWhoEnded(t *testing.T) {
 	assert.Equal(t, 85*time.Hour, gaps[0].Until.Sub(gaps[0].Since))
 	assert.Empty(t, f.s.State.BeatGaps(f.now.Add(beatGapTold+time.Minute)), "on the record for half an hour")
 
-	// A night the machine slept through, nothing ended: logged, not told.
+	// A night the machine slept through, the beat a minute after the wake, nothing ended: logged, not told.
 	f.s.State.Notes = nil
 	f.s.Woke = f.now.Add(8 * time.Hour)
-	*f.now = f.now.Add(9 * time.Hour)
+	*f.now = f.s.Woke.Add(time.Minute)
 	f.s.Tick()
 
 	assert.False(t, slices.ContainsFunc(f.s.State.Notes, func(n string) bool { return strings.HasPrefix(n, "the ticker was silent") }),
 		"%v", f.s.State.Notes)
 	assert.Empty(t, f.s.State.BeatGaps(*f.now), "nothing on the record either")
+}
+
+// A brief sleep does not explain hours of silence after the wake: the ticker was silent awake, and the dispatcher hears it though
+// no seat ended. A beat that came soon after the wake is still only logged.
+func TestBriefSleepDoesNotHideAwakeSilence(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	f.s.Woke = time.Time{}
+	f.s.Tick()
+
+	told := func() bool {
+		return slices.ContainsFunc(f.s.State.Notes, func(n string) bool { return strings.HasPrefix(n, "the ticker was silent") })
+	}
+
+	// Slept two minutes after the beat, then three hours awake without one.
+	last := *f.now
+	f.s.Woke = last.Add(2 * time.Minute)
+	*f.now = last.Add(3 * time.Hour)
+	f.s.Tick()
+
+	assert.True(t, told(), "%v", f.s.State.Notes)
+	require.Len(t, f.s.State.BeatGaps(*f.now), 1)
+
+	// A night asleep, the beat a minute after the wake: sleep explains it.
+	f.s.State.Notes = nil
+	last = *f.now
+	f.s.Woke = last.Add(8 * time.Hour)
+	*f.now = f.s.Woke.Add(time.Minute)
+	f.s.Tick()
+
+	assert.False(t, told(), "%v", f.s.State.Notes)
 }

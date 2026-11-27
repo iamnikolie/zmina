@@ -3065,7 +3065,8 @@ roles, stuck/idle/expired notes, lines told or typed, keys, sends, tasks, seats,
 and what the routes said, see Routes), scheduled runs, restarts, `beat-gap` (a beat more than 5 minutes after the one
 before: the machine slept or the ticker stood still, for how long, and `ended meanwhile: …` the seats the beat found ended;
 the dispatcher hears `the ticker was silent 85h (since 11-22 07:04); ended meanwhile: dispatcher, dev` unless the machine
-slept through it (macOS: it woke after the last beat) and no seat ended), `start-held` (the host short of memory: the
+slept through it (macOS: it woke after the last beat, and this beat came within 5 min of the wake; a longer silence after
+the wake is told however briefly it slept) and no seat ended), `start-held` (the host short of memory: the
 ticker starts no role again; The ticker, item 2),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
