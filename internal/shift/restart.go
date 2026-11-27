@@ -402,6 +402,40 @@ func (s *Shift) restartDone(name string, r *crew.Role, now time.Time, sess *regi
 	return s.beginRestart(name, nil, why, done)
 }
 
+// freshRun is why a scheduled role of fresh_each_run is restarted fresh for the run that is due ("" when it is not): it
+// holds no task (schedule skips a run otherwise), is plainly idle, and its conversation has grown past restart_done
+// (any size when restart_done is off: the key asks for a fresh start each run). No note is asked for: a run's result is
+// in its task. Call it before the run's prompt is queued.
+func (s *Shift) freshRun(name string, r *crew.Role, now time.Time) string {
+	rs := s.State.Role(name)
+	if !r.FreshEachRun || name == s.Crew.Dispatcher || !rs.Downing.IsZero() || !rs.Releasing.IsZero() {
+		return ""
+	}
+
+	sess := s.session(name)
+	if sess == nil {
+		return ""
+	}
+
+	turn, err := s.registryFor(name).Last(sess.SessionID)
+	if err != nil || turn.Context <= 0 || turn.Context < r.RestartDoneAt() {
+		return ""
+	}
+
+	act, ok := s.plainIdle(name, now, sess)
+	if !ok {
+		s.restartHeld(name, act.Background, nil)
+
+		return ""
+	}
+
+	if r.RestartDoneAt() == 0 {
+		return fmt.Sprintf("(fresh_each_run, restart_done off): context %s", Tokens(turn.Context))
+	}
+
+	return fmt.Sprintf("(fresh_each_run): context %s over restart_done %s", Tokens(turn.Context), Tokens(r.RestartDoneAt()))
+}
+
 // lastDone is the role's task closed done most recently, and when, if it was closed after a time (the role's start).
 // The ledger is read once a beat (now), for every role at once.
 func (s *Shift) lastDone(name string, after, now time.Time) (string, time.Time, bool) {
@@ -716,7 +750,7 @@ func (s *Shift) beginRestart(name string, tasks []task.Task, why, done string) s
 	s.Restarts = append(s.Restarts, job)
 	rs.Pending = pendingOf(job) // saved with Downing: a beat that dies during the wait is finished by the next one
 
-	if done != "" {
+	if done != "" || len(ids) == 0 {
 		return fmt.Sprintf("%s: %s; restarting fresh", name, why)
 	}
 
@@ -775,7 +809,7 @@ func (s *Shift) FinishRestart(job Restart) string {
 
 	s.rotationStarted(job.Name, rid, out)
 
-	if job.Done != "" {
+	if job.Done != "" || len(job.Tasks) == 0 {
 		s.log(job.Name, "restarted", job.Done, job.Why)
 
 		return fmt.Sprintf("%s: restarted fresh (%s)", job.Name, job.Why)
@@ -843,6 +877,10 @@ func (h handout) befores() []RotationBefore {
 func restartLineFor(why, notes, done string) string {
 	if done != "" {
 		return restartLineHead + fmt.Sprintf("%s. You hold no task; what it ended with: zmina task show %s.", why, done)
+	}
+
+	if notes == "" {
+		return restartLineHead + why + "."
 	}
 
 	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows.", why, notes)

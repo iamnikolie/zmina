@@ -143,6 +143,7 @@ roles:
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
     prompt: write today's summary        # one line typed at each run
+    fresh_each_run: true                 # a run finds it plainly idle at or over restart_done (any size if off): restarted fresh first, no note
 ```
 
 **Recommended context sizes**: `context_max: 250k`, `restart_at: 180k`, `restart_done: 60k`. Every turn of a Claude role
@@ -2582,7 +2583,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
 Every edit keeps the file's comments, is checked by loading it before it is written (a crew that
@@ -3294,13 +3295,10 @@ until it can go.
    next beat, before any signal: a fresh conversation (`resume: always` then resumes that one). A
    role holding an active task is compacted, never cleared. At most once per 30 min per role;
    `zmina log` shows `compacted` / `cleared` with the size. A conversation already over the limit
-   on its first turn after a trim (a boot that alone fills it) is trimmed again only once it has grown a
-   quarter of the limit past that size (`trim-stuck` in the log); the dispatcher hears `<role>: fills 60k
-   right after a trim, over its context_max 50k; trimmed again only once it grows past 72k …`, each
-   time it happens. That first turn counts only once the trim took — a compaction written after the
-   `/compact`, or the new conversation a `/clear` started; once it took the trim is no longer pending,
-   even while no turn has shown the new size yet. A trim of which nothing shows within 30 min is let go
-   (`trim-unseen` in the log) and may be tried again.
+   on its first turn after a trim (a boot that alone fills it) is trimmed again once it grew limit/4
+   past that; each time the dispatcher hears `<role>: fills 60k right after a trim, over its context_max 50k …`.
+   That first turn counts only once the trim took — a compaction written after the `/compact`, or the new
+   conversation a `/clear` started; a trim nothing shows of in 30 min is let go (`trim-unseen`) and tried again.
 9. Screens: each up role's screen and transcript end are read. No input line for 3 min (a dialog,
    a login, a permission question) → `<role>: no input line on its screen for 3 min, waiting on:
    <the screen's last lines>` (once per stretch; `waiting on a question:` or `a permission prompt:` when

@@ -223,6 +223,8 @@ func (s *Shift) Tick() []string {
 			up, rs.Up = true, true
 		}
 
+		up = up && rs.Downing.IsZero() // a scheduled run of fresh_each_run began a restart
+
 		if note := s.stuck(name, now, held[name]); note != "" {
 			notes = append(notes, note)
 		}
@@ -788,6 +790,12 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 
 	rs.SkipNoted = ""
 
+	// fresh_each_run is decided before the prompt is queued: a plain idle wants an empty queue (freshRun).
+	fresh := ""
+	if up {
+		fresh = s.freshRun(name, r, now)
+	}
+
 	t := task.Task{Role: name, Asked: r.Prompt, By: "schedule"}
 	if s.Tasks != nil {
 		var err error
@@ -803,6 +811,10 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 
 	s.enqueue(name, queued, Facts{From: "zmina", Task: t.ID})
 	s.log(name, "scheduled", t.ID, r.Prompt)
+
+	if fresh != "" {
+		return s.beginRestart(name, nil, "scheduled run "+strings.TrimSpace(t.ID+" "+fresh), ""), "", false
+	}
 
 	if up || rs.Broken || s.registryFor(name).LiveByName(r.Session) != nil {
 		return name + ": scheduled run " + t.ID, "", false

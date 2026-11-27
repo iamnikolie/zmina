@@ -304,7 +304,7 @@ func newRotationID() string { return strings.ToLower(rand.Text()[:8]) }
 // rotationKind is the key a restart's why says it was made for.
 func rotationKind(why, done string) string {
 	switch {
-	case done != "":
+	case done != "", strings.Contains(why, "fresh_each_run"):
 		return KindRestartDone
 	case strings.Contains(why, "restart_idle"):
 		return KindRestartIdle

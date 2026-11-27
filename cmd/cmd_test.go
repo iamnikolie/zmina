@@ -715,7 +715,7 @@ func TestSeatSetOfOwnContextKeysIsRefusedFromTheRole(t *testing.T) {
 	for _, who := range []string{"dev", "dev#2"} {
 		t.Setenv("ZMINA_ROLE", who)
 
-		for _, kv := range []string{"restart_at=off", "restart_idle=off", "restart_done=off", "context_max=off", "context_action=clear"} {
+		for _, kv := range []string{"restart_at=off", "restart_idle=off", "restart_done=off", "fresh_each_run=false", "context_max=off", "context_action=clear"} {
 			_, _, err := zm(t, crewFile, "seat", "set", "dev", kv)
 			require.Error(t, err, "%s: %s", who, kv)
 			assert.Contains(t, err.Error(), "a role does not change its own")

@@ -108,7 +108,7 @@ func (a *app) seatSetCommand() *cobra.Command {
 
 // ownKeys are the keys that bound a role's conversation: what restarts it fresh and what compacts it. A role does not
 // change its own: the owner and the dispatcher do.
-var ownKeys = []string{"restart_at", "restart_idle", "restart_done", "context_max", "context_action"}
+var ownKeys = []string{"restart_at", "restart_idle", "restart_done", "fresh_each_run", "context_max", "context_action"}
 
 // ownContextKeys refuses a role's own session (or a copy's of it) a change of its own ownKeys (its restart and context keys): a role that turned its
 // restarts off would grow without bound, and the owner would not know. The owner's hand and the dispatcher pass.
