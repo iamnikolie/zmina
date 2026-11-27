@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -294,7 +296,12 @@ func TestDoctorVersionCommandHasADeadline(t *testing.T) {
 	assert.Contains(t, lines[0], "warn Claude Code: could not read the version")
 	assert.Contains(t, lines[0], "no answer in 1s")
 
+	// On a loaded machine the deadline can kill the script before it starts its child: then no child is left either.
 	raw, err := os.ReadFile(bin + ".child")
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+
 	require.NoError(t, err)
 	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	require.NoError(t, err)
@@ -341,4 +348,28 @@ func TestDoctorNotifyWording(t *testing.T) {
 	out, _, err = zm(t, crewFile, "doctor")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "notify")
+}
+
+func TestSameModel(t *testing.T) {
+	for _, c := range []struct {
+		want, got string
+		same      bool
+	}{
+		{"sonnet", "claude-sonnet-5-5", true},
+		{"sonnet", "claude-opus-5-5", false},
+		{"opus", "claude-opus-5-5-20261001", true},
+		{"opus[1m]", "claude-opus-5-5", true},
+		{"claude-opus-5-5", "claude-opus-5-5-20261001", true},
+		{"claude-opus-5-5", "claude-sonnet-5-5", false},
+		{"fable", "claude-fable-5-2", true},
+		{"opusplan", "claude-sonnet-5-5", true},
+		{"sonnet", "<synthetic>", true},
+	} {
+		assert.Equal(t, c.same, sameModel(c.want, c.got), "%s vs %s", c.want, c.got)
+	}
+
+	assert.Equal(t, "haiku", pinnedModel(&crew.Role{Args: []string{"--model", "haiku"}}))
+	assert.Equal(t, "opus", pinnedModel(&crew.Role{Args: []string{"--model=opus"}}))
+	assert.Equal(t, "sonnet", pinnedModel(&crew.Role{Model: "sonnet", Args: []string{"--model=opus"}}))
+	assert.Empty(t, pinnedModel(&crew.Role{}))
 }

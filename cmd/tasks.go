@@ -76,6 +76,10 @@ func (a *app) taskNewCommand() *cobra.Command {
 			return a.withState(func(s *shift.Shift) error {
 				ask.repo, ask.project = n.Repo, n.Project
 
+				if err := a.refuseHandReview(s, ask); err != nil {
+					return err
+				}
+
 				pick, err := a.pickRole(s, ask, routed, because, args)
 				if err != nil {
 					return err
@@ -614,7 +618,15 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 	}
 
 	// What a file says of a command or an output is shown as plain text: a file edited by hand may hold more.
-	if c := t.Closed.Check; c != nil {
+	if c := t.Closed.Check; c != nil && c.Nothing() {
+		fmt.Fprintf(a.out, "unchecked: %s found nothing to check · exit %d in %s at %s · %s · %s's check\n",
+			donecheck.Line(c.Run), c.Exit, c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit),
+			c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
+
+		if full && c.Output != "" {
+			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
+		}
+	} else if c != nil {
 		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check\n", donecheck.Line(c.Run), c.Exit,
 			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
 
@@ -638,6 +650,8 @@ type taskChange struct {
 	force   bool
 	// verdict is --verdict: what a review task is closed with (done only).
 	verdict string
+	// noReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
+	noReview bool
 	// criteria is the values of --criteria; setCriteria the list they make when the flag was given (set only).
 	criteria    []string
 	setCriteria *[]string
@@ -732,6 +746,8 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 		c.Flags().StringVar(&resultFile, "result", "", "save a role-shaped JSON result before closing (file or -)")
 		c.Flags().StringVar(&o.verdict, "verdict", "", "accept or reject: how a review task zmina made (auto_review) is closed; "+
 			"closing one without it is refused")
+		c.Flags().BoolVar(&o.noReview, "no-review", false, "the dispatcher closes a role's worktree task with no review made of "+
+			"it (auto_review): it was reviewed already, or it is no code")
 	}
 
 	o.flags(c, false)
@@ -933,7 +949,7 @@ func checkExit(err error) error {
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Budget: o.budget, Criteria: o.setCriteria, By: s.By, Check: o.check,
-		ClearCheck: o.clearCheck, Verdict: o.verdict, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
+		ClearCheck: o.clearCheck, Verdict: o.verdict, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
 }
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the

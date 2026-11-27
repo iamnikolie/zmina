@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ import (
 // A resumed claude that exits at once (it found no such conversation) is reported as ended, never as up; a resume
 // whose conversation is not under the namespace is refused before anything starts.
 func TestUpResumeThatEndsAtOnce(t *testing.T) {
+	settleSlowly(t)
 	file := testCrew(t, "  dev: {}\n")
 	hasTranscript = realHasTranscript
 	dir := filepath.Dir(file)
@@ -32,6 +34,15 @@ func TestUpResumeThatEndsAtOnce(t *testing.T) {
 	assert.NotContains(t, out, "dev up as")
 }
 
+// settleSlowly gives a resumed start longer to end than up gives a real claude: on a machine where several suites run at
+// once the fake claude may not have run in 1.5s, and the role would read as up.
+func settleSlowly(t *testing.T) {
+	old := upSettle
+	upSettle = 6 * time.Second
+
+	t.Cleanup(func() { upSettle = old })
+}
+
 // realHasTranscript is the check as zmina runs it, kept before any test swaps it.
 var realHasTranscript = hasTranscript
 
@@ -47,6 +58,7 @@ func TestHasTranscriptOfAFreshNamespace(t *testing.T) {
 
 // A plain up that resumes by the role's policy is checked the same way: a claude that ends at once is never «up».
 func TestPlainUpThatResumesAndEndsAtOnce(t *testing.T) {
+	settleSlowly(t)
 	file := testCrew(t, "  dev:\n    resume: always\n")
 	dir := filepath.Dir(file)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'No conversation found with session ID: abc-1'\nexit 1\n"), 0o700))

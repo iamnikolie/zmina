@@ -77,10 +77,12 @@ func sameVerdict(t task.Task, c Change) error {
 }
 
 // reviewDue is the review that closing t as done makes due, nil when none is. It is due when the crew has auto_review, a role
-// closes the task (not the owner at the keyboard, not the dispatcher), the task has a worktree to read and is no review
-// itself, and the rounds of its reviews are not used up.
+// closes the task (not the owner at the keyboard; the dispatcher only for another role's task, and not with --no-review), the
+// task has a worktree to read and is no review itself, and the rounds of its reviews are not used up.
 func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
-	if l.AutoReview == 0 || t.Worktree == "" || t.Review != nil || c.By == Hand || c.By == l.Dispatcher {
+	dispatcherSkips := c.By == l.Dispatcher && (c.NoReview || t.Role == l.Dispatcher)
+
+	if l.AutoReview == 0 || t.Worktree == "" || t.Review != nil || c.By == Hand || dispatcherSkips {
 		return nil, nil //nolint:nilnil // no review due is not an error
 	}
 
@@ -89,7 +91,38 @@ func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 		return nil, err
 	}
 
-	return &task.ReviewDue{Round: round}, nil
+	// A head a review accepted is not reviewed again: reopened and closed with no new commit, it spends no round.
+	tr := tree(t)
+	head, _ := tr.Head()
+	if by, err := l.acceptedAt(t.ID, head); err != nil || by != "" {
+		if by != "" {
+			l.log(c.By, "review", t.ID, "no review: "+head[:min(len(head), 10)]+" was accepted by "+by)
+		}
+
+		return nil, err
+	}
+
+	return &task.ReviewDue{Round: round, Head: head}, nil
+}
+
+// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known).
+func (l *Ledger) acceptedAt(id, head string) (string, error) {
+	if head == "" {
+		return "", nil
+	}
+
+	all, err := l.Store.All()
+	if err != nil {
+		return "", err
+	}
+
+	for _, t := range all {
+		if r := t.Review; r != nil && r.Of == id && r.Verdict == task.VerdictAccept && r.Head == head {
+			return t.ID, nil
+		}
+	}
+
+	return "", nil
 }
 
 // reviewRound is the round the next review of task id is: one over the highest round of the reviews made of it, whatever
@@ -110,6 +143,21 @@ func (l *Ledger) reviewRound(id string) (int, error) {
 	}
 
 	return round, nil
+}
+
+// ReviewPending reports whether zmina's own review loop has t's review in hand: due on its close, or made and not closed.
+func (l *Ledger) ReviewPending(t task.Task) (bool, error) {
+	all, err := l.Store.All()
+	if err != nil {
+		return false, err
+	}
+
+	byID := make(map[string]task.Task, len(all))
+	for _, x := range all {
+		byID[x.ID] = x
+	}
+
+	return l.reviewPending(t, byID), nil
 }
 
 // reviewPending reports whether t is a done task whose review is yet to be made or still under way: its worktree is what the

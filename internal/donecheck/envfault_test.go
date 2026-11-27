@@ -137,3 +137,28 @@ func TestSpecReadsEnvFaultRC(t *testing.T) {
 		})
 	}
 }
+
+// A check that exits its NothingRC found nothing to check: neither a pass nor a failure nor the environment's fault.
+func TestRunTellsACheckThatFoundNothing(t *testing.T) {
+	r := Run(context.Background(), Spec{Run: "echo none; exit 78", NothingRC: 78, EnvFaultRC: 75}, t.TempDir(), nil)
+	assert.True(t, r.Nothing())
+	assert.False(t, r.Passed())
+	assert.False(t, r.Environment())
+
+	r = Run(context.Background(), Spec{Run: "exit 77", NothingRC: 78}, t.TempDir(), nil)
+	assert.False(t, r.Nothing(), "another status is a failure")
+}
+
+func TestNothingRCIsAStatusOfItsOwn(t *testing.T) {
+	for _, rc := range []int{1, 2, 126, 127, 256, -1} {
+		assert.Error(t, Spec{Run: "x", NothingRC: rc}.Validate(), rc)
+	}
+
+	assert.ErrorContains(t, Spec{Run: "x", NothingRC: 75, EnvFaultRC: 75}.Validate(), "env_fault_rc too")
+	assert.NoError(t, Spec{Run: "x", NothingRC: 78, EnvFaultRC: 75}.Validate())
+
+	var s Spec
+	require.NoError(t, yaml.Unmarshal([]byte("{run: x, nothing_rc: 78}"), &s))
+	assert.Equal(t, 78, s.NothingRC)
+	assert.ErrorContains(t, yaml.Unmarshal([]byte("{run: x, nothing_rc: 0}"), &s), "not 0")
+}

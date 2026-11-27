@@ -628,3 +628,41 @@ func integers(v any) any {
 
 	return v
 }
+
+// A review is never its author's: the project the author owns, the task it goes on from, the pool and a free seat of the
+// busy reviewer's plan all pass over the author's role and its copies.
+func TestAReviewNeverGoesToItsAuthor(t *testing.T) {
+	seats := with(crewSeats(), claude("app-dev", StateBusy, "T-14"), seat("codex-reviewer", "codex", StateBusy, "T-9"),
+		seat("codex-dev", "codex", StateIdle))
+	of := &Task{ID: "T-14", Seat: "app-dev#2"}
+
+	in := Input{Kind: "review", Of: of, Project: "app", After: of, Rereview: false}
+	d := Decide(table, in, env(seats, plans(41, 50)))
+	assert.Equal(t, 5, d.Rule, "the review rule, not the project's owner nor the continuation")
+	assert.NotEqual(t, "app-dev", Base(d.To))
+
+	// The author in the review's own list and in the pool is passed over too.
+	authored := Table{Rules: []Rule{
+		{Kind: Review, First: "codex-reviewer", Again: []string{"codex-dev"}},
+		{Kind: Pool, Seats: []string{"codex-dev", "dev"}},
+	}}
+	in = Input{Kind: "review", Of: &Task{ID: "T-15", Seat: "codex-dev"}, Rereview: true}
+	d = Decide(authored, in, env(seats, plans(41, 50)))
+	assert.NotEqual(t, "codex-dev", Base(d.To), d.Why)
+
+	// A busy first reviewer does not give way to the author because it bills the same plan.
+	in.Rereview = false
+	d = Decide(authored, in, env(with(seats, seat("codex-reviewer", "codex", StateBusy, "T-9")), plans(41, 50)))
+	assert.NotEqual(t, "codex-dev", Base(d.To), d.Why)
+}
+
+// The kind rule never hands a review to its author, nor tells another node to, when the author's seat is placed there.
+func TestKindSendsNoReviewToAnAwayAuthor(t *testing.T) {
+	author := claude("dev", StateUnavailable)
+	author.Away = "beta/crew"
+	tb := Table{Rules: []Rule{{Kind: WorkKind, Owners: map[string]string{"review": "dev"}}, {Kind: Review, First: "reviewer"}}}
+
+	d := Decide(tb, Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev#2"}}, env([]Seat{author, codex("reviewer", StateIdle)}, plans(40, 40)))
+	assert.Equal(t, "reviewer", d.To, d.Why)
+	assert.Empty(t, d.AwaySeat)
+}

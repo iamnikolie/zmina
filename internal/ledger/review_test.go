@@ -57,15 +57,16 @@ func TestNoReviewIsDueExceptForARolesCloseOfAWorktreeTask(t *testing.T) {
 	rv := madeReview(t, l, tk.ID, 1)
 
 	for name, c := range map[string]struct {
-		id string
-		by string
+		id       string
+		by       string
+		noReview bool
 	}{
-		"the owner's hand": {tk.ID, Hand},
-		"the dispatcher":   {tk.ID, "boss"},
-		"no worktree":      {plain.ID, "dev"},
-		"a review task":    {rv.ID, "reviewer"},
+		"the owner's hand":              {id: tk.ID, by: Hand},
+		"the dispatcher with no-review": {id: tk.ID, by: "boss", noReview: true},
+		"no worktree":                   {id: plain.ID, by: "dev"},
+		"a review task":                 {id: rv.ID, by: "reviewer"},
 	} {
-		change := Change{State: task.Done, By: c.by}
+		change := Change{State: task.Done, By: c.by, NoReview: c.noReview}
 		if c.id == rv.ID {
 			change.Verdict = task.VerdictAccept
 		}
@@ -80,9 +81,25 @@ func TestNoReviewIsDueExceptForARolesCloseOfAWorktreeTask(t *testing.T) {
 		require.NoError(t, err, name)
 	}
 
+	// The dispatcher closing a role's worktree task is that role's close: reviewed.
+	got, err := l.Set(tk.ID, Change{State: task.Done, By: "boss"})
+	require.NoError(t, err)
+	require.NotNil(t, got.Closed.Review, "the dispatcher's close of dev's task")
+
+	_, err = l.Set(tk.ID, Change{State: task.Open, By: "boss"})
+	require.NoError(t, err)
+
+	// Its own task is not.
+	own, err := l.New(NewTask{Role: "boss", Asked: "its own", Repo: tk.Repo, Worktree: true})
+	require.NoError(t, err)
+
+	got, err = l.Set(own.ID, Change{State: task.Done, By: "boss"})
+	require.NoError(t, err)
+	assert.Nil(t, got.Closed.Review, "the dispatcher's own task")
+
 	l.AutoReview = 0
 
-	got, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	got, err = l.Set(tk.ID, Change{State: task.Done, By: "dev"})
 	require.NoError(t, err)
 	assert.Nil(t, got.Closed.Review, "with the key off nothing is stamped")
 }

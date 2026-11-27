@@ -278,6 +278,10 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		// a line to another crew is a decision of the dispatcher's, and this note says which.
 		return a.reviewWaits(s, root, fmt.Sprintf("review seat %s is placed on %s: tell %s with what is to be reviewed (zmina does not tell for you)",
 			tell.d.AwaySeat, tell.d.To, tell.d.To))
+	case err != nil && len(pick.d.Trace) > 0 && !pick.d.Matched():
+		// No rule took it, the pool passing over the author too: the review rule's own why, never "name the role", since a
+		// review made by hand would come on top of the one zmina makes.
+		return a.reviewWaits(s, root, "no seat takes it: "+reviewNoSeat(pick.d))
 	case err != nil:
 		return a.reviewWaits(s, root, "no seat takes it: "+refusalReason(err))
 	case pick.d.Rule != route.Review.Number():
@@ -299,7 +303,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
 		Project:  root.Project,
-		Review:   &task.Review{Of: root.ID, Round: round},
+		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
 		AskedFor: reviewAskedFor(s, root, byID, round, rounds),
 	})
 	if err != nil && t.ID == "" {
@@ -627,7 +631,14 @@ func reviewAsked(x reviewText) string {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)
 
 		if c := of.Closed; c != nil && c.Check != nil {
-			fmt.Fprintf(&b, " Its check passed at %s: %s.", donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run))
+			at, run := donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run)
+
+			switch {
+			case c.Check.Passed():
+				fmt.Fprintf(&b, " Its check passed at %s: %s.", at, run)
+			case c.Check.Nothing():
+				fmt.Fprintf(&b, " Unchecked: its check found nothing to check at %s (exit %d): %s.", at, c.Check.Exit, run)
+			}
 		}
 
 		b.WriteString("\n")
@@ -707,4 +718,31 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 	}
 
 	return ids
+}
+
+// refuseHandReview refuses a review made by hand (task new --kind review --of T-n) of a task whose review is zmina's own: with
+// auto_review on, a role's worktree task is reviewed when it is closed, and one made by hand beside it is the same review twice.
+// A task still open has its review to come; a closed one has it while it is due or under way. Once the loop is over (or the
+// task was closed with none) a review by hand is the owner's or the dispatcher's own, and made.
+func (a *app) refuseHandReview(s *shift.Shift, ask routeAsk) error {
+	if strings.TrimSpace(ask.kind) != route.ReviewKind || ask.of == "" || s.Crew.AutoReviewRounds() == 0 {
+		return nil
+	}
+
+	t, err := s.Tasks.Get(ask.of)
+	if err != nil || t.Worktree == "" || t.Review != nil || t.Role == s.Crew.Dispatcher {
+		return nil //nolint:nilerr // a task that does not read is routeInput's to say
+	}
+
+	if t.State.Active() {
+		return fmt.Errorf("%s is a worktree task of %s and auto_review is on: zmina makes its review itself when it is closed "+
+			"(by %s, or by the dispatcher without --no-review); do not make one by hand", t.ID, t.Role, t.Role)
+	}
+
+	pending, err := a.ledger(s).ReviewPending(t)
+	if err != nil || !pending {
+		return err
+	}
+
+	return fmt.Errorf("%s: its review is zmina's own and under way (zmina task show %s): do not make one by hand", t.ID, t.ID)
 }

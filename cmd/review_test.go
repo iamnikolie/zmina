@@ -13,7 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -244,7 +246,8 @@ func TestARoleClosingAWorktreeTaskMakesTheReviewAndStartsTheReviewer(t *testing.
 	rv := readTask(t, file, "T-2")
 	assert.Equal(t, "reviewer", rv.Role)
 	assert.Equal(t, task.Open, rv.State)
-	assert.Equal(t, &task.Review{Of: "T-1", Round: 1}, rv.Review)
+	assert.NotEmpty(t, rv.Review.Head, "the commit it is of")
+	assert.Equal(t, task.Review{Of: "T-1", Round: 1, Head: rv.Review.Head}, *rv.Review)
 	assert.Empty(t, rv.Worktree, "it reads the author's")
 	assert.Equal(t, work.Repo, rv.Repo)
 	assert.Equal(t, "zmina", rv.By)
@@ -365,14 +368,14 @@ func TestZminaRoleOverTheThreadDecidesWhoClosed(t *testing.T) {
 }
 
 // The owner at the keyboard and the dispatcher close as they always did: no review. A task with no worktree has none either.
-func TestNoReviewForTheOwnersOrTheDispatchersCloseOrATaskWithoutAWorktree(t *testing.T) {
+func TestNoReviewForTheOwnersOrTheDispatchersNoReviewCloseOrATaskWithoutAWorktree(t *testing.T) {
 	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
 
 	byHand := workTask(t, file, "dev")
 	closeAs(t, file, "", byHand)
 
 	byDispatcher := workTask(t, file, "dev")
-	closeAs(t, file, "dispatcher", byDispatcher)
+	closeAs(t, file, "dispatcher", byDispatcher, "--no-review")
 
 	_, _, err := zm(t, file, "task", "new", "dev", "no worktree here")
 	require.NoError(t, err)
@@ -386,6 +389,24 @@ func TestNoReviewForTheOwnersOrTheDispatchersCloseOrATaskWithoutAWorktree(t *tes
 
 	assert.Equal(t, 3, taskCount(t, file), "no review task was made")
 	assert.Empty(t, reviewBeatOutput(t, file))
+}
+
+// The dispatcher closing a role's worktree task is the role's close, reviewed; and while zmina has a task's review in hand, a
+// review of it made by hand is refused.
+func TestTheDispatchersCloseOfARolesTaskIsReviewedAndAHandReviewIsRefused(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+
+	id := workTask(t, file, "dev")
+
+	_, _, err := zm(t, file, "task", "new", "reviewer", "--kind", "review", "--of", id, "review it by hand")
+	require.ErrorContains(t, err, "zmina makes its review itself when it is closed")
+
+	out := closeAs(t, file, "dispatcher", id)
+	assert.Contains(t, out, "review T-")
+	require.NotNil(t, readTask(t, file, id).Closed.Review, "the dispatcher's close of dev's task is reviewed")
+
+	_, _, err = zm(t, file, "task", "new", "reviewer", "--kind", "review", "--of", id, "review it by hand")
+	require.ErrorContains(t, err, "its review is zmina's own and under way")
 }
 
 func TestAnAcceptIsOneQuietLineAndNoDoneNote(t *testing.T) {
@@ -475,7 +496,8 @@ func TestARejectReopensTheAuthorsTaskAndTheNextCloseIsReviewedAgain(t *testing.T
 	assert.Equal(t, "T-1 · dev · done\nreview: review T-3 of T-1 for dev2, round 2 of 2\n", out)
 
 	second := readTask(t, file, "T-3")
-	assert.Equal(t, &task.Review{Of: "T-1", Round: 2}, second.Review)
+	assert.NotEmpty(t, second.Review.Head, "the commit it is of")
+	assert.Equal(t, task.Review{Of: "T-1", Round: 2, Head: second.Review.Head}, *second.Review)
 	assert.Equal(t, "dev2", second.Role)
 	assert.Contains(t, second.Asked, "Review of T-1 (round 2 of 2)")
 	assert.Contains(t, second.Asked, "The review before this one, T-2, rejected it: ")
@@ -747,42 +769,28 @@ func TestTheAuthorNeverReviewsItsOwnWork(t *testing.T) {
 
 	id := workTask(t, file, "dev")
 
-	out := closeAs(t, file, "dev", id)
-	assert.Contains(t, out, "review: review of T-2 waits for a seat: the routes pick dev, the seat that did the work")
-
-	// What the routes say for this review: the busy reviewer gives way to dev, the seat that did the work. The guard is needed.
+	// The busy reviewer gives way to a free seat of its plan that is not dev, the seat that did the work.
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		d, err := a.decideRoute(s, routeAsk{kind: "review", of: id})
 		require.NoError(t, err)
-		assert.Equal(t, "dev", d.To, d.Why)
+		assert.Equal(t, "dev2", d.To, d.Why)
 		assert.Equal(t, 5, d.Rule)
 
 		return nil
 	}))
-	assert.Equal(t, 2, taskCount(t, file), "no review task was made")
 
-	lines := dispatcherLines(t, file)
-	require.Len(t, lines, 1)
-	assert.Contains(t, lines[0], "zmina: review of T-2 waits for a seat: the routes pick dev, the seat that did the work; zmina makes it when one is free, and gives up after 24h (zmina --crew ")
+	out := closeAs(t, file, "dev", id)
+	assert.Contains(t, out, "review T-3 of T-2 for dev2")
+	assert.Equal(t, "dev2", readTask(t, file, "T-3").Role)
 
-	// The beat asks again each minute, and says nothing more.
-	assert.Empty(t, reviewBeatOutput(t, file))
-	assert.Len(t, dispatcherLines(t, file), 1)
-
-	// Once the reviewer is free the review is made, by the beat.
-	_, _, err = zm(t, file, "task", "done", "T-1")
-	require.NoError(t, err)
-	assert.Contains(t, reviewBeatOutput(t, file), "review T-3 of T-2 for reviewer")
-	assert.Equal(t, "reviewer", readTask(t, file, "T-3").Role)
-
-	// What came of that round before is not what comes of this one: a review dropped now is told as its own.
+	// What came of it is told as its own: a review dropped is a review with no verdict.
 	_, _, err = zm(t, file, "task", "drop", "T-3")
 	require.NoError(t, err)
 
-	lines = dispatcherLines(t, file)
-	require.Len(t, lines, 2)
-	assert.Contains(t, lines[1], "review of T-2 has no verdict: its review T-3 was closed without a verdict")
+	lines := dispatcherLines(t, file)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[len(lines)-1], "review of T-2 has no verdict: its review T-3 was closed without a verdict")
 }
 
 // A crew whose only reviewer is the author has no seat for the review: the dispatcher is told once.
@@ -1204,4 +1212,44 @@ func putDownByHand(t *testing.T, file, role string) {
 
 	_, _, err := zm(t, file, "down", role)
 	require.NoError(t, err)
+}
+
+// The reviewer is told a gate that found nothing to check as unchecked, never as passed.
+func TestTheReviewPacketSaysAGateThatCheckedNothing(t *testing.T) {
+	of := task.Task{ID: "T-1", Role: "dev", Result: &record.Ref{}}
+
+	of.Closed = &task.Closure{Check: &donecheck.Result{Run: "gate", Kind: donecheck.KindNothing, Exit: 78, Commit: "abcdef01"}}
+	text := reviewAsked(reviewText{Of: of, Round: 1, Rounds: 2})
+	assert.NotContains(t, text, "check passed")
+	assert.Contains(t, text, "Unchecked: its check found nothing to check at abcdef01 (exit 78): gate.")
+
+	of.Closed = &task.Closure{Check: &donecheck.Result{Run: "gate", Commit: "abcdef01"}}
+	assert.Contains(t, reviewAsked(reviewText{Of: of, Round: 1, Rounds: 2}), "Its check passed at abcdef01: gate.")
+}
+
+// A head a review accepted is not reviewed again when the task is reopened and closed with no new commit; a new commit is.
+func TestAnAcceptedHeadIsNotReviewedAgain(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	id := workTask(t, file, "dev")
+	closeAs(t, file, "dev", id)
+
+	first := readTask(t, file, id).Closed.Review.Task
+	require.NotEmpty(t, first)
+	assert.NotEmpty(t, readTask(t, file, first).Review.Head, "the review knows the commit it is of")
+	closeAs(t, file, "reviewer", first, "--verdict", "accept")
+
+	_, _, err := zm(t, file, "task", "set", id, "open")
+	require.NoError(t, err)
+	closeAs(t, file, "dev", id)
+	assert.Nil(t, readTask(t, file, id).Closed.Review, "the accepted head spends no round")
+	assert.Equal(t, 2, taskCount(t, file))
+
+	_, _, err = zm(t, file, "task", "set", id, "open")
+	require.NoError(t, err)
+	commit(t, readTask(t, file, id).Worktree, "more-"+id)
+	closeAs(t, file, "dev", id)
+
+	got := readTask(t, file, id).Closed.Review
+	require.NotNil(t, got, "a changed head is reviewed")
+	assert.Equal(t, 2, got.Round)
 }

@@ -25,6 +25,22 @@ func (s *Shift) runtimeScope(r *crew.Role) (string, string) {
 	return runtime, scopePath(home)
 }
 
+// RunningModel is the model id the role's live conversation answered its last turn with: "" when the role is not up, has no
+// session, or no turn of it is known yet.
+func (s *Shift) RunningModel(name string) string {
+	sess := s.session(name)
+	if sess == nil {
+		return ""
+	}
+
+	turn, err := s.registryFor(name).Last(sess.SessionID)
+	if err != nil {
+		return ""
+	}
+
+	return turn.Model
+}
+
 func (s *Shift) rememberTaskConversation(name string, sess *registry.Session, r *crew.Role) {
 	if s.Tasks == nil {
 		return

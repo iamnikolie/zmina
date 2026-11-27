@@ -40,6 +40,8 @@ type Turn struct {
 	// Compacted is when the newest compaction read in the conversation was written (its compact boundary); zero when
 	// none is in the part read. A /compact typed at the prompt took once a compaction after it shows here.
 	Compacted time.Time `json:",omitzero"`
+	// Model is the model id of the last turn's reply (claude-sonnet-5-5); empty when it is not known, as Context.
+	Model string `json:",omitempty"`
 }
 
 // line is the part of a transcript line zmina reads.
@@ -261,7 +263,7 @@ func readTurn(lines []line) Turn {
 
 		// An API error or "No response requested." has all-zero usage: not a turn of the conversation.
 		if n := l.tokens(); n > 0 {
-			t.Context = n
+			t.Context, t.Model = n, l.Message.Model
 
 			return t
 		}

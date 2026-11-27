@@ -107,8 +107,8 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 	}
 
 	if len(differs) > 0 {
-		add("warn", "differs from %s: the file is not the same on every node; copy one file to every node (crew.yaml, byte "+
-			"for byte), or compare them by hand", strings.Join(differs, ", "))
+		add("warn", "differs from %s: the file is not the same on every node; zmina crew pull <node> says which roles and keys "+
+			"differ, then take one file to every node (crew pull --write here, crew push there)", strings.Join(differs, ", "))
 	}
 
 	if len(silent) > 0 {

@@ -306,6 +306,9 @@ type Change struct {
 	By string
 	// Verdict is accept or reject: what a review task is closed as done with (see closeReview); a task that is no review takes none.
 	Verdict string
+	// NoReview is --no-review: the dispatcher closes a role's worktree task as done with no review made of it (it was
+	// reviewed already, or it is no code); without it the dispatcher's close of a role's task is reviewed as the role's.
+	NoReview bool
 	// Caller, when set, is held to the task's current hand-out: a change from a session that does not hold it is refused
 	// as a late report (ErrLate) before anything is read or run. nil: the change is zmina's own, or is not made by a session.
 	Caller *Caller

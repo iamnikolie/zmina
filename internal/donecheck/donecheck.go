@@ -46,19 +46,23 @@ type Spec struct {
 	// tests: a missing tool, a service that is down. Like the shell's 126 and 127 it is an environment fault, not a
 	// failed check (Result.Kind). 1 and 2 are the statuses of a check that ran and failed, and are refused.
 	EnvFaultRC int `yaml:"env_fault_rc,omitempty" json:"env_fault_rc,omitempty"`
+	// NothingRC is an exit status (3 to 255, not EnvFaultRC; 0 is unset) that this check uses to say it found nothing to
+	// check in this worktree: a repository with no gate of its own. The task closes, and the run is kept as one that
+	// checked nothing (Result.Kind), never as passed.
+	NothingRC int `yaml:"nothing_rc,omitempty" json:"nothing_rc,omitempty"`
 }
 
 // Off reports a spec that says there is no check: the crew file's done_check given as off or none, or as nothing.
 func (s Spec) Off() bool {
 	switch strings.ToLower(strings.TrimSpace(s.Run)) {
 	case "", "off", "none":
-		return s.Timeout == "" && !s.Commit && s.EnvFaultRC == 0
+		return s.Timeout == "" && !s.Commit && s.EnvFaultRC == 0 && s.NothingRC == 0
 	}
 
 	return false
 }
 
-// UnmarshalYAML reads a string (the command) or a mapping of the four keys. A key it does not know is an error, not
+// UnmarshalYAML reads a string (the command) or a mapping of the five keys. A key it does not know is an error, not
 // a warning: a mistyped commit or timeout would otherwise be a gate that silently asks for less.
 func (s *Spec) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
@@ -68,13 +72,14 @@ func (s *Spec) UnmarshalYAML(n *yaml.Node) error {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch key := n.Content[i]; key.Value {
 		case "run", "timeout", "commit":
-		case "env_fault_rc":
+		case "env_fault_rc", "nothing_rc":
 			// 0 is how an unset one reads, so a 0 written out is a mistake, not a choice.
 			if v, err := strconv.ParseInt(n.Content[i+1].Value, 0, 64); err == nil && v == 0 {
-				return fmt.Errorf("line %d: env_fault_rc is an exit status from 3 to 255, not 0", key.Line)
+				return fmt.Errorf("line %d: %s is an exit status from 3 to 255, not 0", key.Line, key.Value)
 			}
 		default:
-			return fmt.Errorf("line %d: a check has no key %q (run, timeout, commit, env_fault_rc)", key.Line, key.Value)
+			return fmt.Errorf("line %d: a check has no key %q (run, timeout, commit, env_fault_rc, nothing_rc)", key.Line,
+				key.Value)
 		}
 	}
 
@@ -107,6 +112,12 @@ func (s Spec) Validate() error {
 
 	if s.EnvFaultRC != 0 {
 		if err := CheckEnvFaultRC(s.EnvFaultRC); err != nil {
+			return fmt.Errorf("check %w", err)
+		}
+	}
+
+	if s.NothingRC != 0 {
+		if err := CheckNothingRC(s.NothingRC, s.EnvFaultRC); err != nil {
 			return fmt.Errorf("check %w", err)
 		}
 	}
@@ -145,6 +156,24 @@ func CheckEnvFaultRC(rc int) error {
 
 // unprintable is a rune that is no part of plain text: a control character (C0, DEL, C1), a format character (zero
 // width, bidirectional marks and overrides, the byte order mark) or a line or paragraph separator.
+// CheckNothingRC says what is wrong with a status named as nothing_rc, nil when it can be one: as with env_fault_rc, 1 and
+// 2 are a check that ran and failed, and 126 and 127 are the shell's own faults; nor may it be the check's env_fault_rc.
+func CheckNothingRC(rc, envFaultRC int) error {
+	switch {
+	case rc == 1 || rc == 2:
+		return fmt.Errorf("nothing_rc %d is the status of a check that ran and failed: name a status from 3 to 255 that "+
+			"the check exits only when it found nothing to check", rc)
+	case rc == exitNotExecutable || rc == exitNotFound:
+		return fmt.Errorf("nothing_rc %d is the shell's own status for a command it could not run", rc)
+	case rc < 0 || rc > 255:
+		return fmt.Errorf("nothing_rc %d: an exit status from 3 to 255", rc)
+	case rc == envFaultRC:
+		return fmt.Errorf("nothing_rc %d is the check's env_fault_rc too: one status says one thing", rc)
+	default:
+		return nil
+	}
+}
+
 func unprintable(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029'
 }
@@ -210,7 +239,8 @@ type Result struct {
 	// Exit is the command's exit status: 0 passes. -1 when it did not exit by itself (timed out, killed, did not start).
 	Exit int `json:"exit"`
 	// Kind is KindEnvironment when the run says nothing of the work: the shell could not run the command (exit 126 or
-	// 127, or it did not start) or the command exited with the spec's EnvFaultRC. Empty for any other run.
+	// 127, or it did not start) or the command exited with the spec's EnvFaultRC. KindNothing when the command exited
+	// with the spec's NothingRC: it found nothing to check. Empty for any other run.
 	Kind string `json:"kind,omitempty"`
 	// TimedOut says the timeout ended it, Interrupted that the caller stopped it (a signal to zmina); Err says why else it
 	// has no status of its own (could not start, killed by a signal).
@@ -228,6 +258,13 @@ const KindEnvironment = "environment"
 
 // Environment reports a run that says nothing of the work (see KindEnvironment).
 func (r Result) Environment() bool { return r.Kind == KindEnvironment }
+
+// KindNothing is the Kind of a run that found nothing to check (the spec's NothingRC): the task may close, and the run
+// is shown as a close that checked nothing, never as a pass.
+const KindNothing = "nothing"
+
+// Nothing reports a run that found nothing to check (see KindNothing).
+func (r Result) Nothing() bool { return r.Kind == KindNothing }
 
 // Fault is what an environment fault was, in one phrase; empty for any other run. It is what a fault is told once for.
 func (r Result) Fault() string {

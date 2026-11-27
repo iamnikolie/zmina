@@ -57,6 +57,10 @@ func (e *engine) pool(r Rule) outcome {
 			out = append(out, Alternative{To: name, Why: s.why()})
 
 			continue
+		case e.in.reviewOf() != "" && s.Base() == e.in.reviewOf():
+			out = append(out, Alternative{To: name, Why: "the author"})
+
+			continue
 		}
 
 		used, ok := e.env.used(s.Runtime)

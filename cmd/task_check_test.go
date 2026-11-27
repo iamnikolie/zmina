@@ -854,3 +854,35 @@ func TestTaskDoneEnvironmentFaultSaysWhenTheDispatcherCouldNotBeTold(t *testing.
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.ErrorContains(t, err, "the dispatcher was told of this cause already")
 }
+
+// A crew's done_check that exits its nothing_rc found nothing to check in the worktree (a repository with no gate of its
+// own): the task closes, and the close is shown and logged as unchecked, never as passed.
+func TestTaskDoneOnACheckThatFoundNothingIsUnchecked(t *testing.T) {
+	c := newCheckCrew(t, "done_check: {run: \"echo no gate here; exit 78\", nothing_rc: 78, env_fault_rc: 75}\n")
+	wt := c.task(t)
+	commit(t, wt, "b")
+
+	_, _, err := zm(t, c.file, "task", "done", "1")
+	require.NoError(t, err, "nothing to check is no failed check")
+
+	closed := closedOf(t, c.file, "T-1")
+	require.NotNil(t, closed)
+	assert.Equal(t, "done", closed["state"])
+
+	chk, _ := closed["check"].(map[string]any)
+	require.NotNil(t, chk)
+	assert.Equal(t, "nothing", chk["kind"])
+	assert.EqualValues(t, 78, chk["exit"])
+
+	shown, _, err := zm(t, c.file, "task", "show", "1")
+	require.NoError(t, err)
+	assert.Contains(t, shown, "unchecked: echo no gate here; exit 78 found nothing to check · exit 78 in ")
+	assert.NotContains(t, shown, "\nchecked: ")
+	assert.Contains(t, shown, "found nothing to check (crew, exit 78", "the event")
+	assert.Contains(t, shown, "): no gate here", "with the last line it printed")
+
+	log, _, err := zm(t, c.file, "log", "--task", "1")
+	require.NoError(t, err)
+	assert.Contains(t, log, "unchecked: echo no gate here; exit 78 found nothing to check (crew, exit 78")
+	assert.NotContains(t, log, "passed:")
+}
