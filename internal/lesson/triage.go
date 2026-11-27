@@ -155,8 +155,10 @@ type Answer struct {
 type Config struct {
 	// Repo is the agentic-os checkout, Branch the target branch, Agents the crew's agents dir (inside Repo).
 	Repo, Branch, Agents string
-	// Roles are the crew's role names (their AGENT.md files are the role verdict's targets).
-	Roles []string
+	// Roles are the crew's role names (their AGENT.md files are the role verdict's targets); Targets the file, relative
+	// to Repo, of each role that has no AGENT.md (a crew-file target, else the repository's AGENTS.md or CLAUDE.md).
+	Roles   []string
+	Targets map[string]string
 	// Work is a directory of zmina's own for the run's worktree.
 	Work string
 	// Deny are the crew's own words no edit may carry.
@@ -443,6 +445,12 @@ func allowlist(cfg Config) []string {
 	}
 
 	out := []string{"CLAUDE.md", "AGENTS.md"}
+
+	for _, r := range cfg.Roles {
+		if t, ok := cfg.Targets[r]; ok && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
 
 	if rel != "" && rel != "." {
 		out = append(out, path.Join(filepath.ToSlash(rel), "*", "AGENT.md"), path.Join(filepath.ToSlash(rel), "*", "AGENTS.md"))

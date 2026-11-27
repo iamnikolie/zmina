@@ -351,3 +351,17 @@ func TestAskCountsTheBudgetWhenTheCostIsUnknown(t *testing.T) {
 	cost, _ = ask(context.Background(), missing, "", "", "", 2, &out)
 	assert.Zero(t, cost)
 }
+
+// A role with no AGENT.md has a file of its own in the brief, the repository's AGENTS.md or one the crew file names, and an
+// edit may go there; the brief never sends the seat to ask the owner where a role's boot document lives.
+func TestPromptAndAllowlistNameARolesTarget(t *testing.T) {
+	cfg := Config{Repo: "/r", Agents: "/r/agents", Roles: []string{"dev", "ops", "qa"},
+		Targets: map[string]string{"ops": "AGENTS.md", "qa": "docs/qa.md"}}
+
+	p := prompt(cfg, nil, allowlist(cfg))
+	assert.Contains(t, p, "dev -> agents/dev/AGENT.md; ops -> AGENTS.md; qa -> docs/qa.md")
+	assert.Contains(t, p, "Never ask the owner where a role's boot document lives")
+
+	assert.True(t, allowed("docs/qa.md", allowlist(cfg)))
+	assert.False(t, allowed("docs/other.md", allowlist(cfg)))
+}

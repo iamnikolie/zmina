@@ -34,6 +34,12 @@ func prompt(cfg Config, lessons []Lesson, allowed []string) string {
 
 	var roles []string
 	for _, r := range cfg.Roles {
+		if t, ok := cfg.Targets[r]; ok {
+			roles = append(roles, fmt.Sprintf("%s -> %s", r, t))
+
+			continue
+		}
+
 		roles = append(roles, fmt.Sprintf("%s -> %s/%s/AGENT.md", r, filepath.ToSlash(rel), r))
 	}
 
@@ -45,7 +51,9 @@ func prompt(cfg Config, lessons []Lesson, allowed []string) string {
 		"",
 		"Give every lesson exactly one verdict:",
 		"- every: a rule for every seat -> the repository's CLAUDE.md (or AGENTS.md where that is the file in use).",
-		"- role: a rule for one role -> that role's AGENT.md (roles: " + strings.Join(roles, "; ") + ").",
+		"- role: a rule for one role -> that role's file (roles: " + strings.Join(roles, "; ") + "). A role whose file",
+		"  is the repository's CLAUDE.md or AGENTS.md has no file of its own: put its rule under a heading for that role",
+		"  (## <role>), adding the heading when there is none. Never ask the owner where a role's boot document lives.",
 		"- skill: belongs in a skill -> that skill's SKILL.md.",
 		"- written: the files already say it (reason: quote the file and the words).",
 		"- stale: a one-off, or no longer true.",

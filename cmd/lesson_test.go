@@ -406,3 +406,19 @@ func TestLessonsHeldAfterARefusedPush(t *testing.T) {
 
 	assert.False(t, lessonsDue(c, lesson.RunState{Held: "push refused"}, 3, morning))
 }
+
+// A role with its own AGENT.md keeps it; one without goes to the crew file's target, else the repository's AGENTS.md, else
+// its CLAUDE.md.
+func TestLessonTargets(t *testing.T) {
+	file := testCrew(t, "  dev:\n  ops:\n  qa:\n")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons:\n  targets: {qa: docs/qa.md}\n")
+
+	got := lessonTargets(mustCrew(t, file), checkout)
+	assert.NotContains(t, got, "dev", "it has its AGENT.md")
+	assert.Equal(t, "CLAUDE.md", got["ops"], "no AGENTS.md in the repository")
+	assert.Equal(t, "docs/qa.md", got["qa"])
+
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "AGENTS.md"), []byte("# Agents\n"), 0o644))
+	assert.Equal(t, "AGENTS.md", lessonTargets(mustCrew(t, file), checkout)["ops"])
+}

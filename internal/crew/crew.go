@@ -1177,6 +1177,12 @@ func (c *Crew) resolve(strict bool) error {
 		return err
 	}
 
+	for role := range c.Lessons.Targets {
+		if _, ok := c.Roles[role]; !ok {
+			return fmt.Errorf("lessons.targets: no role %s", role)
+		}
+	}
+
 	if _, err := resolveOutputCap(c.OutputCap, nil); err != nil {
 		return err
 	}

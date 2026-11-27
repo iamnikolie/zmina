@@ -43,7 +43,14 @@ func TestLessonsKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, c.Lessons.On, "enabled: false keeps the block, off")
 
-	for _, body := range []string{"lessons: maybe\n", "lessons:\n  at: soon\n", "lessons:\n  budget: -1\n", "lessons:\n  week_budget: -5\n"} {
+	// A role with no AGENT.md names where its lessons go.
+	c, err = Load(write(t, "dir: "+dir+"\nlessons:\n  targets: {ops: docs/ops.md}\nroles:\n  dispatcher:\n  ops:\n"))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"ops": "docs/ops.md"}, c.Lessons.Targets)
+
+	for _, body := range []string{"lessons: maybe\n", "lessons:\n  at: soon\n", "lessons:\n  budget: -1\n", "lessons:\n  week_budget: -5\n",
+		"lessons:\n  targets: {dispatcher: ../x.md}\n", "lessons:\n  targets: {dispatcher: /etc/x.md}\n",
+		"lessons:\n  targets: {dispatcher: docs/*.md}\n", "lessons:\n  targets: {dispatcher: run.sh}\n", "lessons:\n  targets: {ghost: x.md}\n"} {
 		_, err := Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))
 		assert.ErrorContains(t, err, "lessons", body)
 	}

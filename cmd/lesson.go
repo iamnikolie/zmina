@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -575,10 +576,36 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 	s.Log("ticker", "triage", "", fmt.Sprintf("%d lessons, %s on %s", len(fresh), c.Lessons.RunModel(), filepath.Base(repo)))
 
 	return lessonRun{
-		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Work: filepath.Join(dir, "work"),
+		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Targets: lessonTargets(c, repo),
+			Work: filepath.Join(dir, "work"),
 			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto},
 		lessons: fresh, model: c.Lessons.RunModel(), budget: budget, dir: dir, crew: c,
 	}, nil
+}
+
+// lessonTargets is the instruction file, relative to the repository, of each role that has no AGENT.md (or AGENTS.md) in
+// the agents dir: the crew file's lessons.targets, else the repository's AGENTS.md, else its CLAUDE.md. A role with its own
+// file is not in it.
+func lessonTargets(c *crew.Crew, repo string) map[string]string {
+	fallback := "CLAUDE.md"
+	if _, err := os.Stat(filepath.Join(repo, "AGENTS.md")); err == nil {
+		fallback = "AGENTS.md"
+	}
+
+	out := map[string]string{}
+
+	for _, r := range c.Names() {
+		base, _, _ := strings.Cut(r, "#")
+		dir := filepath.Join(crew.ExpandHome(c.Agents), base)
+
+		if c.Agents != "" && (fileExists(filepath.Join(dir, "AGENT.md")) || fileExists(filepath.Join(dir, "AGENTS.md"))) {
+			continue
+		}
+
+		out[r] = cmp.Or(c.Lessons.Targets[base], fallback)
+	}
+
+	return out
 }
 
 // lessonsWeekSpend is what the crew's lessons runs cost since Monday (the crew's clock), from the log.

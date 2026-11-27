@@ -2330,7 +2330,10 @@ costs money and pushes a branch.
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
 (default opus), `budget` (dollars a run, default 8), `week_budget` (dollars a week from Monday, default 50), `deny` (a
-file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
+file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
+in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AGENT.md` go; without one, the repository's
+`AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
+does not have, is refused), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
@@ -2341,10 +2344,11 @@ Read,Grep,Glob --permission-mode dontAsk`: no settings file of
 the user's — no hooks, no bypass mode —, file tools confined to the worktree, no other tool, no MCP; `--max-budget-usd`,
 a pass that fails without a cost counted at its whole budget; answers held to a JSON schema):
 the sorting seat (60% of the run's budget) gives every lesson a verdict — every seat -> CLAUDE.md/AGENTS.md, one role
--> its AGENT.md, skill -> its SKILL.md, written already, stale, drop (models, budgets, permissions, hooks, credentials
+-> its AGENT.md (or its target, above: the brief names every role's file, and never has the seat ask the owner where a
+role's boot document lives), skill -> its SKILL.md, written already, stale, drop (models, budgets, permissions, hooks, credentials
 are the owner's), conflict -> a question, never an edit — and the smallest edit; the checker (40%) reads each
 proposed edit again on its own and holds back a duplicate, a conflict, a wrong file or an unclear text as a question.
-zmina applies what passed: only CLAUDE.md, AGENTS.md, `<agents>/<role>/AGENT*.md` and `skills/*/SKILL.md`, existing
+zmina applies what passed: only CLAUDE.md, AGENTS.md, `<agents>/<role>/AGENT*.md`, the `targets` and `skills/*/SKILL.md`, existing
 regular files with no symlink on their path, the old text found exactly once, at most 40 lines, the edit and the
 commit message scanned again; one commit per lesson (the rule,
 `Why:`, `From:`, `Lesson: LS-n`). It pushes that one branch and nothing else, through the repository's own
