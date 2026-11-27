@@ -3008,7 +3008,9 @@ its lines is held back any more.
 - **Due.** A role (`$ZMINA_ROLE`) that closes as done a task with a worktree, which is no review itself, makes its closing "review
   due" (`task show`: `review: round 1 due`). The packet of such a task tells the worker to close it after saving its result: the
   review starts on the close. The dispatcher closing another role's worktree task is that role's close, reviewed the same, unless
-  it closes it with `--no-review` (it was reviewed already, or it is no code). The owner's own close, the dispatcher's close of its
+  it closes it with `--no-review` (it was reviewed already, or it is no code). A head a review accepted is not reviewed again:
+  the task reopened and closed with no new commit makes no review (the log says `no review: <commit> was accepted by T-n`);
+  a review keeps the commit it is of (`review.head`). The owner's own close, the dispatcher's close of its
   own task, a task with no worktree and a close past the rounds are as they always were. A shared Codex daemon's tools carry no `$ZMINA_ROLE` but their thread: a close whose `$CODEX_THREAD_ID` is a
   Codex seat's live thread is that seat's, and reviewed; a thread no seat runs (a child thread, the owner's own Codex) closes as
   `codex-thread`, which is a role's close and reviewed, where the crew has a seat on the daemon, and as the owner's hand, no review, where it has none.

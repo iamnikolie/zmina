@@ -798,3 +798,28 @@ func TestCrewPullIsNotARolesCommand(t *testing.T) {
 	_, _, err := w.pull("beta")
 	require.ErrorContains(t, err, "zmina crew pull is the owner's")
 }
+
+// A node that says it holds this node's file and names the hash of another confirms nothing: pull fails, and the next push
+// still meets that node's own file as a conflict rather than writing over it.
+func TestCrewPullTrustsNoSameWithAnotherHash(t *testing.T) {
+	w := newPushWorld(t)
+	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  poller: {model: haiku}\n")
+	there := w.betaSum()
+
+	w.answer = func(string, []byte, string, bool, string) (mesh.CrewPutResult, error) {
+		return mesh.CrewPutResult{Status: mesh.PutSame, Sum: there}, nil
+	}
+	_, _, err := w.pull("beta")
+	require.ErrorContains(t, err, "says it holds this node's file but names another")
+
+	w.answer = func(string, []byte, string, bool, string) (mesh.CrewPutResult, error) {
+		return mesh.CrewPutResult{Status: mesh.PutSame}, nil
+	}
+	_, _, err = w.pull("beta")
+	require.Error(t, err, "a same with no hash is no answer either")
+
+	w.answer = nil
+	_, _, err = w.push("beta")
+	require.Error(t, err)
+	assert.Equal(t, there, w.betaSum(), "beta's file, never seen here, is not written over")
+}

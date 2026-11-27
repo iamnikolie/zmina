@@ -655,3 +655,14 @@ func TestAReviewNeverGoesToItsAuthor(t *testing.T) {
 	d = Decide(authored, in, env(with(seats, seat("codex-reviewer", "codex", StateBusy, "T-9")), plans(41, 50)))
 	assert.NotEqual(t, "codex-dev", Base(d.To), d.Why)
 }
+
+// The kind rule never hands a review to its author, nor tells another node to, when the author's seat is placed there.
+func TestKindSendsNoReviewToAnAwayAuthor(t *testing.T) {
+	author := claude("dev", StateUnavailable)
+	author.Away = "beta/crew"
+	tb := Table{Rules: []Rule{{Kind: WorkKind, Owners: map[string]string{"review": "dev"}}, {Kind: Review, First: "reviewer"}}}
+
+	d := Decide(tb, Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev#2"}}, env([]Seat{author, codex("reviewer", StateIdle)}, plans(40, 40)))
+	assert.Equal(t, "reviewer", d.To, d.Why)
+	assert.Empty(t, d.AwaySeat)
+}

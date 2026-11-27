@@ -317,12 +317,16 @@ type Review struct {
 	Of      string `json:"of"`
 	Round   int    `json:"round"`
 	Verdict string `json:"verdict,omitempty"`
+	// Head is the commit of the work's worktree this review is of, when it was known: an accepted head is not reviewed again.
+	Head string `json:"head,omitempty"`
 }
 
 // ReviewDue says the review of a closed task is due: which round, and the review task once zmina made it.
 type ReviewDue struct {
 	Round int    `json:"round"`
 	Task  string `json:"task,omitempty"`
+	// Head is the commit of the worktree the close made the review due at.
+	Head string `json:"head,omitempty"`
 }
 
 // Unchecked says who closed a task past its check, and which check it was.

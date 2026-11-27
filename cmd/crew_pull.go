@@ -99,6 +99,9 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 			case errors.As(err, &conflict):
 			case err != nil:
 				return fmt.Errorf("%s: %w", target, err)
+			case res.Status == mesh.PutSame && (res.Sum == "" || res.Sum != crew.SumOf(local)):
+				// Same as this file, says a node, with the hash of another: nothing is confirmed, as crew push refuses it too.
+				return fmt.Errorf("%s says it holds this node's file but names another (%s): nothing is confirmed", target, short12(res.Sum))
 			case res.Status == mesh.PutSame:
 				if err := me.MarkPushed(target, key, res.Sum); err != nil {
 					fmt.Fprintf(a.err, "zmina: warning: %v\n", err)

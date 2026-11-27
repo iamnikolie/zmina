@@ -303,7 +303,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
 		Project:  root.Project,
-		Review:   &task.Review{Of: root.ID, Round: round},
+		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
 		AskedFor: reviewAskedFor(s, root, byID, round, rounds),
 	})
 	if err != nil && t.ID == "" {
@@ -631,7 +631,14 @@ func reviewAsked(x reviewText) string {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)
 
 		if c := of.Closed; c != nil && c.Check != nil {
-			fmt.Fprintf(&b, " Its check passed at %s: %s.", donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run))
+			at, run := donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run)
+
+			switch {
+			case c.Check.Passed():
+				fmt.Fprintf(&b, " Its check passed at %s: %s.", at, run)
+			case c.Check.Nothing():
+				fmt.Fprintf(&b, " Unchecked: its check found nothing to check at %s (exit %d): %s.", at, c.Check.Exit, run)
+			}
 		}
 
 		b.WriteString("\n")

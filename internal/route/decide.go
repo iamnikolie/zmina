@@ -479,12 +479,13 @@ func (e *engine) workKind(r Rule) outcome {
 		return outcome{seen: true, why: fmt.Sprintf("kind %s has no seat in routes (%s)", kind, ownerNames(r.Owners))}
 	}
 
-	if a, ok := e.env.seat(seat); ok && a.Away != "" {
-		return awayTell(a, fmt.Sprintf("kind %s goes to %s", kind, seat))
-	}
-
+	// The author first: a review is never handed back to it, here or on another node.
 	if Base(seat) == e.in.reviewOf() {
 		return outcome{seen: true, why: fmt.Sprintf("kind %s goes to %s, the author", kind, seat)}
+	}
+
+	if a, ok := e.env.seat(seat); ok && a.Away != "" {
+		return awayTell(a, fmt.Sprintf("kind %s goes to %s", kind, seat))
 	}
 
 	s, why := e.usable(seat)

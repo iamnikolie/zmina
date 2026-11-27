@@ -91,7 +91,38 @@ func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 		return nil, err
 	}
 
-	return &task.ReviewDue{Round: round}, nil
+	// A head a review accepted is not reviewed again: reopened and closed with no new commit, it spends no round.
+	tr := tree(t)
+	head, _ := tr.Head()
+	if by, err := l.acceptedAt(t.ID, head); err != nil || by != "" {
+		if by != "" {
+			l.log(c.By, "review", t.ID, "no review: "+head[:min(len(head), 10)]+" was accepted by "+by)
+		}
+
+		return nil, err
+	}
+
+	return &task.ReviewDue{Round: round, Head: head}, nil
+}
+
+// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known).
+func (l *Ledger) acceptedAt(id, head string) (string, error) {
+	if head == "" {
+		return "", nil
+	}
+
+	all, err := l.Store.All()
+	if err != nil {
+		return "", err
+	}
+
+	for _, t := range all {
+		if r := t.Review; r != nil && r.Of == id && r.Verdict == task.VerdictAccept && r.Head == head {
+			return t.ID, nil
+		}
+	}
+
+	return "", nil
 }
 
 // reviewRound is the round the next review of task id is: one over the highest round of the reviews made of it, whatever
