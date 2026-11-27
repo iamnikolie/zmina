@@ -4,6 +4,8 @@
 package asks
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +52,21 @@ func ParseKind(s, rec string) (Kind, error) {
 	return "", fmt.Errorf("kind %q: decision, check or decided", s)
 }
 
+// Class is how a question reaches the owner. Decide (what cannot be taken back, security, money, keys and access, what
+// leaves the crew) goes to him at once with its answers to tap, is told again, and never lapses. Look is the rest: it
+// waits for his daily digest and, unanswered, lapses (crew ask_shelf). zmina todo add writes one of the two on every ask
+// it makes. An ask with none (written by a zmina from before the classes, or made by zmina itself: a reminder, a limits
+// hold, the lessons MR) never lapses: an old one may be a question that must not be answered by default, so it waits
+// until it is classed (todo edit --decide or --decide=false) or answered.
+type Class string
+
+const (
+	// Decide is a question only the owner may settle, now.
+	Decide Class = "decide"
+	// Look is a question for his digest.
+	Look Class = "look"
+)
+
 // State is where an ask is.
 type State string
 
@@ -92,6 +109,10 @@ type Ask struct {
 	// Security marks a question about security (a secret in the open, a leak, access): it heads the owner's list after
 	// what holds a role up.
 	Security bool `json:"security,omitempty"`
+	// Class is decide or look (see Class); empty is unclassed, which never lapses. A question about security decides
+	// whatever it says. Looked is when it was made a look by an edit: its shelf counts from then, not from Created.
+	Class  Class     `json:"class,omitempty"`
+	Looked time.Time `json:"looked,omitzero"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`
@@ -101,6 +122,44 @@ type Ask struct {
 	ClosedBy string    `json:"closed_by,omitempty"`
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
+	// Lapse is what a look that lapsed still owes once it is closed: its task settled, the dispatcher told. It is written
+	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. Absent on
+	// every other ask, and on an ask closed before this was kept.
+	Lapse *Lapse `json:"lapse,omitempty"`
+}
+
+// Lapse is a lapsed ask's effects that are not done yet: Note for the dispatcher, Task to settle (Yes: as answered, else
+// as set aside), and which of the two are done.
+type Lapse struct {
+	Note     string    `json:"note"`
+	Task     string    `json:"task,omitempty"`
+	Yes      bool      `json:"yes,omitempty"`
+	At       time.Time `json:"at"`
+	TaskDone bool      `json:"task_done,omitempty"`
+	NoteDone bool      `json:"note_done,omitempty"`
+}
+
+// RecSum is the sum of a recommendation as it was shown: a yes given from what was shown carries it, and is refused when
+// the ask's recommendation is no longer that one. The first 16 hex digits of its SHA-256.
+func RecSum(rec string) string {
+	h := sha256.Sum256([]byte(rec))
+
+	return hex.EncodeToString(h[:8])
+}
+
+// Decides reports whether the ask is of the class decide: named so, or about security.
+func (a Ask) Decides() bool { return a.Class == Decide || a.Security }
+
+// Looks reports whether the ask is of the class look: named so, and not about security. An unclassed ask is neither.
+func (a Ask) Looks() bool { return a.Class == Look && !a.Security }
+
+// ShelfStart is when a look's shelf began: when it was made a look, or asked as one.
+func (a Ask) ShelfStart() time.Time {
+	if a.Looked.After(a.Created) {
+		return a.Looked
+	}
+
+	return a.Created
 }
 
 // Open reports whether the ask still waits on the owner.
@@ -300,6 +359,23 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 	if answer != "" {
 		it.Answer = answer
 	}
+
+	return it, s.Put(it)
+}
+
+// CloseLapsed closes an open ask that lapsed, with what it still owes (Lapse) in the same write: a close is never kept
+// without its effects, nor its effects without the close.
+func (s *Store) CloseLapsed(id string, st State, answer string, l Lapse, now time.Time) (Ask, error) {
+	it, err := s.Get(id)
+	if err != nil {
+		return it, err
+	}
+
+	if !it.Open() {
+		return it, fmt.Errorf("%s is already %s (an ask takes its first answer)", it.ID, it.State)
+	}
+
+	it.State, it.Updated, it.ClosedBy, it.Answer, it.Lapse = st, now, "", answer, &l
 
 	return it, s.Put(it)
 }

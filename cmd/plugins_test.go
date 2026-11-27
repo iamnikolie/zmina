@@ -145,8 +145,12 @@ func TestPluginsTellOnceAndTellTheEnd(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", blocking, "acme")
 	require.NoError(t, err)
 
+	// Through the plugin, with the yes its event carried: it names the recommendation it showed.
+	yes := told(t, pager)[1].Line["answer"].(map[string]any)["yes"].([]any)
+	require.Equal(t, []any{"zmina", "--crew", file, "todo", "yes", "--by", "pager", "--rec-sum", asks.RecSum("yes"), "--", plain}, yes)
+
 	t.Setenv("ZMINA_PLUGIN", "pager")
-	out, _, err = zm(t, file, "todo", "yes", plain, "--by", "pager")
+	out, _, err = zm(t, file, "todo", "yes", "--by", "pager", "--rec-sum", asks.RecSum("yes"), "--", plain)
 	require.NoError(t, err)
 	assert.Contains(t, out, plain+" · yes")
 
@@ -800,6 +804,11 @@ func TestPluginsTellOfReminders(t *testing.T) {
 	assert.Equal(t, []string{"reminder " + ask.ID, "reminder " + it.ID}, toldIDs(t, bell))
 	assert.Equal(t, []string{"ask " + ask.ID, "ask " + it.ID}, toldIDs(t, pager), "a plugin that takes no reminder is told of them as asks")
 
+	// As asks they still carry no class: the plugin never takes a reminder for an item to keep for a digest.
+	for _, g := range append(told(t, pager), told(t, bell)...) {
+		assert.Nil(t, g.Line["class"], g.Line["id"])
+	}
+
 	back := told(t, bell)[1].Line
 	assert.Equal(t, "Renew the domain", back["title"])
 
@@ -896,18 +905,18 @@ func TestTickStartsThePluginDelivery(t *testing.T) {
 	assert.Contains(t, spawned, []string{"--crew", file, "plugin", "deliver", "--beat"})
 }
 
-// A decision the owner has not answered is told again a day later, with its repeat; a check is not.
-func TestPluginsTellAnUnansweredDecisionAgain(t *testing.T) {
+// A decide the owner has not answered is told again a day later, with its repeat; a look is not: his digest shows it.
+func TestPluginsTellAnUnansweredDecideAgain(t *testing.T) {
 	file := pluginCrew(t, "  dev: {}\n", "  - {name: pager, quiet_when_active: off}\n")
 	log := recorder(t, file, "pager", "")
 	now := time.Now()
 
 	deliver(t, file, now)
 
-	out, _, err := zm(t, file, "todo", "add", "Tag the release?", "--rec", "yes", "--from", "dev")
+	out, _, err := zm(t, file, "todo", "add", "Tag the release?", "--rec", "yes", "--from", "dev", "--decide")
 	require.NoError(t, err)
 	decision := askID(t, out)
-	out, _, err = zm(t, file, "todo", "add", "sign in on the box", "--from", "dev")
+	out, _, err = zm(t, file, "todo", "add", "Pick a colour?", "--rec", "blue", "--from", "dev")
 	require.NoError(t, err)
 	check := askID(t, out)
 
@@ -919,4 +928,47 @@ func TestPluginsTellAnUnansweredDecisionAgain(t *testing.T) {
 	assert.Equal(t, []string{"ask " + decision, "ask " + check, "ask " + decision}, toldIDs(t, log))
 	assert.Nil(t, told(t, log)[0].Line["repeat"])
 	assert.InDelta(t, 1, told(t, log)[2].Line["repeat"], 0)
+	assert.Equal(t, "decide", told(t, log)[0].Line["class"])
+	assert.Equal(t, "look", told(t, log)[1].Line["class"])
+	assert.NotEmpty(t, told(t, log)[1].Line["lapses"])
+}
+
+// A look made a decide by the dispatcher is told again on the next delivery, as a decide, not a day later; made a look
+// again, it is told once more, as a look. An ask with no class (written by an older zmina) is told with none.
+func TestPluginsTellAPromotionAtOnce(t *testing.T) {
+	file := pluginCrew(t, "  dev: {}\n", "  - {name: pager, quiet_when_active: off}\n")
+	log := recorder(t, file, "pager", "")
+	now := time.Now()
+
+	deliver(t, file, now)
+
+	out, _, err := zm(t, file, "todo", "add", "Rotate the signing key?", "--rec", "yes", "--from", "dev")
+	require.NoError(t, err)
+	id := askID(t, out)
+
+	legacy, err := askStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decision, Text: "Wipe the bucket?", Rec: "yes", Role: "dev"}, time.Now())
+	require.NoError(t, err)
+
+	deliver(t, file, now.Add(time.Minute))
+	require.Equal(t, []string{"ask " + id, "ask " + legacy.ID}, toldIDs(t, log))
+	assert.Equal(t, "look", told(t, log)[0].Line["class"])
+	assert.Nil(t, told(t, log)[1].Line["class"], "an unclassed ask goes with no class")
+
+	_, _, err = zm(t, file, "todo", "edit", id, "--decide")
+	require.NoError(t, err)
+
+	deliver(t, file, now.Add(2*time.Minute))
+	require.Len(t, told(t, log), 3, "the promotion goes on the next delivery")
+	assert.Equal(t, "ask "+id, toldIDs(t, log)[2])
+	assert.Equal(t, "decide", told(t, log)[2].Line["class"])
+	assert.Nil(t, told(t, log)[2].Line["repeat"])
+
+	deliver(t, file, now.Add(3*time.Minute))
+	assert.Len(t, told(t, log), 3, "told once")
+
+	_, _, err = zm(t, file, "todo", "edit", id, "--decide=false")
+	require.NoError(t, err)
+	deliver(t, file, now.Add(4*time.Minute))
+	require.Len(t, told(t, log), 4)
+	assert.Equal(t, "look", told(t, log)[3].Line["class"])
 }

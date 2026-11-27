@@ -74,3 +74,19 @@ func TestBootCarriesTheLessonRuleWhenOn(t *testing.T) {
 	s.Crew.Lessons.On = true
 	assert.Contains(t, s.BootText(r), LessonRule)
 }
+
+// A crew with owner_lang tells every role to write what goes on the owner's list in his language; without it the boot
+// text says nothing of it.
+func TestBootCarriesTheOwnerLanguage(t *testing.T) {
+	s, _, _, _ := fixture(t)
+	r, err := s.Role("designer")
+	require.NoError(t, err)
+	r.Boot = "read AGENTS.md"
+
+	assert.NotContains(t, s.BootText(r), "The owner reads")
+
+	s.Crew.OwnerLang = "ru"
+	assert.Contains(t, s.BootText(r), OwnerLangRule("ru"))
+	assert.Contains(t, OwnerLangRule("ru"), "every --option")
+	assert.Contains(t, s.BootText(s.Crew.Roles["dispatcher"]), OwnerLangRule("ru"), "the dispatcher too")
+}

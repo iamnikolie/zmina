@@ -770,19 +770,17 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		return riding
 	}
 
-	// askQuestions puts the questions on a todo of their own: a new one each time, so that what the plugins told of is
-	// all it holds, and the owner's tick on it closes no question he was never shown. It returns the lessons that ride
-	// with the MR; none when the todo could not be written.
+	// askQuestions hands the questions to the dispatcher, not to the owner: they are hygiene, which never reaches him
+	// by itself. The dispatcher answers what it can and puts to him, as an ask of its own, only what only he can answer.
+	// It returns the lessons that ride with the MR; none when the note could not be queued.
 	askQuestions := func(text string) []string {
-		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
-			Text: text, Role: "ticker", By: "ticker"}, s.Now())
-		if err != nil {
-			problems.add("the owner's todo with the questions", err)
+		if _, err := s.Note("ticker", lessonQuestionsNote(text), false); err != nil {
+			problems.add("the dispatcher's note with the questions", err)
 
 			return nil
 		}
 
-		s.Log("ticker", "lessons-asked", "", ask.ID)
+		s.Log("ticker", "lessons-asked", "", "the dispatcher")
 
 		return asked()
 	}
@@ -855,8 +853,18 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 	return lesson.SaveState(run.dir, st)
 }
 
-// lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions.
+// lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions, as earlier builds made it;
+// the beat moves such a todo to the dispatcher (staleLessonQuestions).
 const lessonQuestionsTitle = "Lessons: questions"
+
+// lessonQuestionsMoved is the answer of such a todo zmina closed because the questions are the dispatcher's now.
+const lessonQuestionsMoved = "lesson questions go to the dispatcher now, not to the owner; zmina moved it"
+
+// lessonQuestionsNote is the dispatcher's note with a lessons run's questions.
+func lessonQuestionsNote(text string) string {
+	return lessonQuestionsTitle + " (not put to the owner: answer what you can; what only he can answer, ask him with " +
+		"zmina todo add). " + text
+}
 
 // lessonProblems collects what a record of lessons could not read or write. Such a failure must not stop the record
 // (the state of an MR that was pushed has to be saved all the same), and must not go unseen: report makes it an event

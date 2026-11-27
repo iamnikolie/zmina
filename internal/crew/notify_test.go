@@ -109,3 +109,35 @@ func TestQuietHours(t *testing.T) {
 	quiet, _ = c.QuietAt(at(10, 3, 0))
 	assert.False(t, quiet, "none set")
 }
+
+// ask_shelf is how long a look waits unanswered (default a week, off never); owner_lang a language code.
+func TestAskShelfAndOwnerLang(t *testing.T) {
+	dir := t.TempDir()
+	load := func(body string) (*Crew, error) {
+		return Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))
+	}
+
+	c, err := load("")
+	require.NoError(t, err)
+	assert.Equal(t, 7*24*time.Hour, c.AskShelfD())
+	assert.Empty(t, c.OwnerLang)
+
+	c, err = load("ask_shelf: 3d\nowner_lang: ru\n")
+	require.NoError(t, err)
+	assert.Equal(t, 3*24*time.Hour, c.AskShelfD())
+	assert.Equal(t, "ru", c.OwnerLang)
+
+	c, err = load("ask_shelf: \"off\"\n")
+	require.NoError(t, err)
+	assert.Zero(t, c.AskShelfD())
+
+	for body, want := range map[string]string{
+		"ask_shelf: 10m\n":       `ask_shelf "10m": a span of an hour at least`,
+		"ask_shelf: soon\n":      `ask_shelf "soon"`,
+		"owner_lang: Russian!\n": `owner_lang "Russian!": a language code`,
+	} {
+		_, err := load(body)
+		require.Error(t, err, body)
+		assert.Contains(t, err.Error(), want)
+	}
+}

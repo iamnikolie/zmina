@@ -362,6 +362,12 @@ type Crew struct {
 	NotifyOn    []string `yaml:"notify_on"`
 	QuietHours  string   `yaml:"quiet_hours"`
 	NotifyAgain string   `yaml:"notify_again"`
+	// AskShelf is how long a question of the class look waits unanswered before it lapses: a decision takes its
+	// recommendation, any other closes as lapsed, and the dispatcher hears it (default 7d; off). A decide never lapses.
+	AskShelf string `yaml:"ask_shelf"`
+	// OwnerLang is the language the owner reads (ru, en, …): every role is told to write the titles, texts and answers
+	// of its questions to him in it. Empty: nothing is said of it.
+	OwnerLang string `yaml:"owner_lang"`
 	// DayStart is when a day named without a time rings (morning, tomorrow, thu, a date): HH:MM, default 09:00.
 	DayStart string `yaml:"day_start"`
 	// Timezone is the clock the times of reminders, role schedules, the budget's day and usage's days are read on
@@ -410,6 +416,7 @@ type Crew struct {
 	sum       string
 	bootGrace time.Duration
 	renotify  time.Duration
+	askShelf  time.Duration
 	morning   time.Duration // past midnight; -1 off
 	notify    notifyRules
 	notifyOff bool
@@ -631,6 +638,15 @@ func (c *Crew) MorningAt() (hour, minute int, ok bool) {
 
 // defaultMorning is when the morning line is due unless the crew file says otherwise.
 const defaultMorning = 8 * time.Hour
+
+// ownerLangRe is what owner_lang takes: a language code (ru, en, pt-BR).
+var ownerLangRe = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,4})?$`)
+
+// defaultAskShelf is how long a look waits unanswered before it lapses unless the crew file says otherwise.
+const defaultAskShelf = 7 * 24 * time.Hour
+
+// AskShelfD is how long a question of the class look waits unanswered before it lapses; zero is never.
+func (c *Crew) AskShelfD() time.Duration { return c.askShelf }
 
 // RenotifyD is how long a delivered line waits for its ack before it is said again; zero is never.
 func (c *Crew) RenotifyD() time.Duration { return c.renotify }
@@ -1121,6 +1137,24 @@ func (c *Crew) resolve(strict bool) error {
 		}
 
 		c.renotify = d
+	}
+
+	c.askShelf = defaultAskShelf
+	switch v := strings.TrimSpace(c.AskShelf); v {
+	case "":
+	case "off", "0":
+		c.askShelf = 0
+	default:
+		d, err := ParseSpan(v)
+		if err != nil || d < time.Hour {
+			return fmt.Errorf("ask_shelf %q: a span of an hour at least, such as 7d or 72h, or off", c.AskShelf)
+		}
+
+		c.askShelf = d
+	}
+
+	if v := strings.TrimSpace(c.OwnerLang); v != "" && !ownerLangRe.MatchString(v) {
+		return fmt.Errorf("owner_lang %q: a language code such as ru or en", c.OwnerLang)
 	}
 
 	c.morning = defaultMorning

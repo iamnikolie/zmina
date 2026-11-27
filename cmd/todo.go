@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -56,6 +57,10 @@ type todoItem struct {
 	Blocks  string   `json:"blocks,omitempty"`
 	// Security: an ask about security (todo add --security).
 	Security bool `json:"security,omitempty"`
+	// Decide: an ask of the class decide (todo add --decide, or about security), which goes to the owner at once and
+	// never lapses; every other ask is a look, for his digest. Lapses is when a look lapses unanswered (crew ask_shelf).
+	Decide bool      `json:"decide,omitempty"`
+	Lapses time.Time `json:"lapses,omitzero"`
 	// Holds is set on the ui page: something stands until the owner answers (a waiting task, a blocking ask).
 	Holds   bool      `json:"holds,omitempty"`
 	Created time.Time `json:"created"`
@@ -64,6 +69,8 @@ type todoItem struct {
 	Pushed time.Time `json:"pushed,omitzero"`
 	// byAlarm: an ask a reminder made when it rang (its push went with the reminder).
 	byAlarm bool
+	// class is the ask's class as plugins are told it (classOf): decide, look, or none.
+	class string
 	// named is the title someone gave it (an ask's --title, a task's title), never one made from its text: the only
 	// words of it a push sends.
 	named string
@@ -75,7 +82,8 @@ func (it todoItem) decided() bool { return it.Kind == string(asks.Decided) }
 // todo is what waits on the owner, in the order it is shown: blocking first, then overdue, then the rest, oldest
 // first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
 // blocks only while its role is up and idle (held up by it, not busy elsewhere or down); an ask blocks when it says
-// so. A decided item older than decidedKeep is left out. Files that do not read are returned as problems.
+// so. A decided item older than decidedKeep is left out. Files that do not read, and a store that does not, are returned
+// as problems: the list is then not all there is.
 func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string) {
 	idle := map[string]bool{}
 	for _, v := range views {
@@ -87,8 +95,12 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 		problems []string
 	)
 
-	all, p, _ := askStore(c).Scan()
+	all, p, err := askStore(c).Scan()
 	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 
 	// An ask about a task is that task's question: the task's waiting item folds into it, never shows twice.
 	asked := map[string]int{}
@@ -114,14 +126,23 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 				asked[a.Task] = len(items)
 			}
 
-			items = append(items, todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
+			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
-				Security: a.Security, byAlarm: a.By == "alarm", named: a.Title})
+				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a)}
+			if lapses(a, c) {
+				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
+			}
+
+			items = append(items, it)
 		}
 	}
 
-	tasks, p, _ := taskStore(c).Scan()
+	tasks, p, err := taskStore(c).Scan()
 	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 
 	for _, t := range tasks {
 		if i, ok := asked[t.ID]; ok {
@@ -160,8 +181,15 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	}
 
 	// A parked item its alarm brought back (later add --until) is the owner's again until it is dealt with.
-	for _, it := range laterStore(c).Parked() {
-		if !it.Back.IsZero() {
+	parked, p, err := laterStore(c).Scan()
+	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	for _, it := range parked {
+		if it.Open() && !it.Back.IsZero() {
 			items = append(items, todoItem{ID: it.ID, Kind: "later", Text: it.Text, Title: it.Text, Note: it.Note,
 				Created: it.Back})
 		}
@@ -176,8 +204,21 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	return items, problems
 }
 
-// sortTodo puts blocking items first, then the questions about security, then overdue ones, then the rest; inside each
-// group by kind (a decision, a task that waits on the owner, a check, a parked item back), then oldest first. The decided
+// classOf is an ask's class as the plugins are told it: decide, look, or none for an unclassed ask (from an older
+// zmina, or made by zmina itself), which goes to them as every item went before the classes.
+func classOf(a asks.Ask) string {
+	switch {
+	case a.Decides():
+		return string(asks.Decide)
+	case a.Looks():
+		return string(asks.Look)
+	}
+
+	return ""
+}
+
+// sortTodo puts blocking items first, then the decides (security first among them), then overdue ones, then the rest;
+// inside each group by kind (a decision, a task that waits on the owner, a check, a parked item back), then oldest first. The decided
 // items are the last group, newest first.
 func sortTodo(items []todoItem) {
 	group := func(it todoItem) int {
@@ -186,7 +227,7 @@ func sortTodo(items []todoItem) {
 			return 4
 		case it.Blocks != "":
 			return 0
-		case it.Security:
+		case it.Security || it.Decide:
 			return 1
 		case it.Overdue:
 			return 2
@@ -265,7 +306,10 @@ func (a *app) todoCommand() *cobra.Command {
 func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
-	var kind string
+	var (
+		kind   string
+		decide bool
+	)
 
 	c := &cobra.Command{
 		Use:   "add <text...>",
@@ -293,7 +337,12 @@ func (a *app) todoAddCommand() *cobra.Command {
 				return errors.New("a decided item is recorded with zmina todo decided, which asks for its reason")
 			}
 
-			ask.Kind, ask.Text = k, strings.Join(args, " ")
+			// Every ask zmina todo add makes has its class written: an ask with none is one from before the classes,
+			// which never lapses.
+			ask.Kind, ask.Text, ask.Class = k, strings.Join(args, " "), asks.Look
+			if decide || ask.Security {
+				ask.Class = asks.Decide
+			}
 
 			if ask.Task != "" {
 				ask.Task = task.Normalize(ask.Task)
@@ -327,7 +376,8 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().SetNormalizeFunc(recommendIsRec)
 	c.Flags().StringVar(&ask.Reason, "reason", "", "why, in one line")
 	c.Flags().StringVar(&ask.Blocks, "blocks", "", "the role it holds up until answered")
-	c.Flags().BoolVar(&ask.Security, "security", false, "a question about security (a secret in the open, a leak, access): first after what blocks")
+	c.Flags().BoolVar(&ask.Security, "security", false, "a question about security (a secret in the open, a leak, access): a decide, first after what blocks")
+	c.Flags().BoolVar(&decide, "decide", false, "a question only the owner may settle, now (cannot be taken back, security, money, keys or access, leaves the crew): it reaches him at once and never lapses; without it the ask waits for his digest and lapses after the crew's ask_shelf")
 	c.Flags().StringVar(&ask.Title, "title", "", "the ask in a few plain words (the page shows it, the text on expand)")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 
@@ -398,13 +448,18 @@ func (a *app) todoBeat(now time.Time) {
 	all, _, _ := askStore(c).Scan()
 	parked := laterStates(c)
 
-	if !slices.ContainsFunc(all, func(it asks.Ask) bool { return decidedExpired(it, now) || twinClosed(it, parked) != "" }) {
+	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
+		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now) || lapseOwed(it) ||
+			staleLessonQuestion(it)
+	}) {
 		return
 	}
 
 	_ = a.withState(func(s *shift.Shift) error {
 		expireDecided(s)
 		closeTwins(s)
+		moveLessonQuestions(s)
+		lapseAsks(s)
 
 		return nil
 	})
@@ -471,6 +526,198 @@ func closeTwins(s *shift.Shift) {
 	}
 }
 
+// staleLessonQuestion reports whether an ask is a lessons run's questions as an earlier build put them on the owner's
+// todo: made by the ticker, a check, with that title. The questions are the dispatcher's now.
+func staleLessonQuestion(a asks.Ask) bool {
+	return a.Open() && a.By == "ticker" && a.Kind == asks.Check && a.Title == lessonQuestionsTitle
+}
+
+// moveLessonQuestions hands each such todo to the dispatcher, its questions whole in the note, and closes it as done
+// by zmina with why in the answer; the plugins told of it hear it closed. One whose note could not be queued stays, for
+// the next beat. The caller holds the state lock.
+func moveLessonQuestions(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+
+	for _, a := range all {
+		if !staleLessonQuestion(a) {
+			continue
+		}
+
+		if _, err := s.Note("ticker", lessonQuestionsNote(a.ID+", from the owner's todo: "+a.Text), false); err != nil {
+			continue
+		}
+
+		if _, err := store.Close(a.ID, asks.Done, lessonQuestionsMoved, s.Now()); err != nil {
+			continue
+		}
+
+		s.Log("ticker", "lessons-asked", "", a.ID+": "+lessonQuestionsMoved)
+	}
+}
+
+// lapses reports whether an ask lapses when it is left unanswered: an open decision or check written as a look, not a
+// reminder that rang (the owner set it himself), in a crew with an ask_shelf. An unclassed ask (from an older zmina, or
+// one zmina made itself) never does: it may be what must not be taken by default.
+func lapses(a asks.Ask, c *crew.Crew) bool {
+	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && a.Looks() && a.By != "alarm" &&
+		c.AskShelfD() > 0
+}
+
+// lapsed reports whether an ask that lapses has waited past the crew's ask_shelf since it became a look.
+func lapsed(a asks.Ask, c *crew.Crew, now time.Time) bool {
+	return lapses(a, c) && now.Sub(a.ShelfStart()) >= c.AskShelfD()
+}
+
+// lapseAsks closes the looks the owner left unanswered past the crew's ask_shelf: a decision with a recommendation takes
+// it (yes), any other closes as set aside (ignored); the answer says it lapsed, and the dispatcher hears it as it hears
+// an answer, from zmina ("A-3 · lapsed, recommendation taken: <rec> — <text>"), to act on as on his. A waiting task
+// the ask was about leaves the owner's todo either way, as by his answer or his ignore: its turn is the dispatcher's,
+// who heard the note; nothing says the work was done. The plugins told of it hear it closed. The caller holds the state
+// lock; an ask that cannot be closed stays, for the next beat.
+//
+// The close and what it owes (the task settled, the note) are written together, in the ask's file (Lapse), and done
+// by settleLapses: a note the dispatcher's full queue refused, or a task that did not write, is tried again each beat
+// until it is done, though the ask is closed.
+func lapseAsks(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+	span := age(s.Crew.AskShelfD())
+
+	for _, a := range all {
+		if !lapsed(a, s.Crew, s.Now()) {
+			continue
+		}
+
+		st, answer, note := asks.Ignored, "lapsed after "+span+" unanswered", a.ID+" · lapsed after "+span+" unanswered"
+		if a.Kind == asks.Decision && a.Rec != "" {
+			st, answer = asks.Yes, "lapsed after "+span+" unanswered: the recommendation is taken"
+			note = a.ID + " · lapsed after " + span + ", recommendation taken: " + a.Rec
+		}
+
+		note += " — " + clip(a.Text, 120)
+
+		l := asks.Lapse{Note: note, Task: a.Task, Yes: st == asks.Yes, At: s.Now()}
+		if _, err := store.CloseLapsed(a.ID, st, answer, l, s.Now()); err != nil {
+			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
+
+			continue
+		}
+
+		s.Log("zmina", "lapsed", a.Task, note)
+	}
+
+	settleLapses(s)
+}
+
+// lapseOwed reports whether a closed ask still owes what its lapse did: a task to settle or a note to tell.
+func lapseOwed(a asks.Ask) bool { return a.Lapse != nil }
+
+// settleLapses does what each lapsed ask still owes: its waiting task settled (answered for a recommendation taken, set
+// aside otherwise; a task gone, or no longer waiting, has nothing to settle) and the dispatcher's note queued. What is done
+// is marked in the ask's file, the rest stays for the next beat; once both are done the mark goes. A note is marked only
+// once state.json holds it (tellLapse); one the dispatcher has but the ask did not mark is marked the next beat, not
+// queued again. The caller holds the state lock.
+func settleLapses(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+	tasks := taskStore(s.Crew)
+
+	for _, a := range all {
+		if !lapseOwed(a) {
+			continue
+		}
+
+		l := *a.Lapse
+		if !l.TaskDone {
+			l.TaskDone = settleLapsedTask(s, tasks, l)
+		}
+
+		if !l.NoteDone {
+			l.NoteDone = tellLapse(s, a.ID, l)
+		}
+
+		if l == *a.Lapse {
+			continue
+		}
+
+		a.Lapse = &l
+		if l.TaskDone && l.NoteDone {
+			a.Lapse = nil
+		}
+
+		if err := store.Put(a); err != nil {
+			s.Log("zmina", "lapse-failed", l.Task, a.ID+": "+err.Error())
+		}
+	}
+}
+
+// tellLapse queues a lapsed ask's note for the dispatcher and reports whether it is told: committed in state.json, so
+// the ask's file may stop owing it. A note queued in memory only is not told: a state that then fails to save, or a
+// crash before it does, would lose it with the debt already cleared. A note the dispatcher already has (it waits in his
+// queue, or was delivered and waits for his ack) is told: one committed before a crash kept its mark from the ask's file
+// is not queued twice.
+func tellLapse(s *shift.Shift, id string, l asks.Lapse) bool {
+	if s.Noted("zmina", l.Note) {
+		return true
+	}
+
+	if _, err := s.Note("zmina", l.Note, false); err != nil {
+		s.Log("zmina", "lapse-note-waits", l.Task, id+": "+err.Error())
+
+		return false
+	}
+
+	if s.Flush == nil {
+		return false
+	}
+
+	if err := s.Flush(); err != nil {
+		s.Log("zmina", "lapse-note-waits", l.Task, id+": the note is not saved yet: "+err.Error())
+
+		return false
+	}
+
+	return true
+}
+
+// settleLapsedTask settles the waiting task a lapsed ask was about; it reports whether nothing of it is left to do.
+func settleLapsedTask(s *shift.Shift, tasks *task.Store, l asks.Lapse) bool {
+	if l.Task == "" {
+		return true
+	}
+
+	t, err := tasks.Get(l.Task)
+	if err != nil {
+		if _, statErr := os.Stat(filepath.Join(tasks.Dir, task.Normalize(l.Task)+".json")); errors.Is(statErr, os.ErrNotExist) {
+			return true // the task is gone: nothing to settle
+		}
+
+		s.Log("zmina", "lapse-failed", l.Task, err.Error())
+
+		return false
+	}
+
+	if t.State != task.Waiting || t.Answered.After(t.Updated) || t.Ignored.After(t.Updated) {
+		return true
+	}
+
+	if l.Yes {
+		t.Answered = s.Now()
+	} else {
+		t.Ignored = s.Now()
+	}
+
+	t.AnsweredBy = "zmina (lapsed)"
+	if err := tasks.Put(t); err != nil {
+		s.Log("zmina", "lapse-failed", l.Task, err.Error())
+
+		return false
+	}
+
+	return true
+}
+
 // decidedExpired reports whether a decided item is past decidedKeep and still open: the list no longer shows it.
 func decidedExpired(it asks.Ask, now time.Time) bool {
 	return it.Kind == asks.Decided && it.Open() && now.Sub(it.Created) > decidedKeep
@@ -504,6 +751,7 @@ func (a *app) todoEditCommand() *cobra.Command {
 	var e struct {
 		text, title, rec, reason, blocks, project string
 		options                                   []string
+		decide                                    bool
 	}
 
 	c := &cobra.Command{
@@ -566,8 +814,24 @@ func (a *app) todoEditCommand() *cobra.Command {
 					}
 				}
 
+				// The dispatcher corrects a role's class: --decide makes it a decide, --decide=false a look.
+				// A look made so now has its shelf from now: an old unclassed ask is not taken by default the beat it
+				// is classed.
+				if cmd.Flags().Changed("decide") {
+					was := ask.Class
+
+					ask.Class = asks.Look
+					if e.decide {
+						ask.Class = asks.Decide
+					} else if was != asks.Look {
+						ask.Looked = s.Now()
+					}
+
+					changed = append(changed, "class "+string(ask.Class))
+				}
+
 				if len(changed) == 0 {
-					return errors.New("nothing to change: give --title, --text, --rec, --option, --reason, --blocks or --project")
+					return errors.New("nothing to change: give --title, --text, --rec, --option, --reason, --blocks, --project or --decide")
 				}
 
 				// A recommendation or answers to pick from make it a decision; without either it is a check.
@@ -598,6 +862,7 @@ func (a *app) todoEditCommand() *cobra.Command {
 	c.Flags().StringVar(&e.reason, "reason", "", "why, in one line")
 	c.Flags().StringVar(&e.blocks, "blocks", "", "the role it holds up")
 	c.Flags().StringVar(&e.project, "project", "", "the project it is for")
+	c.Flags().BoolVar(&e.decide, "decide", false, "make it a decide (reaches the owner at once, never lapses); --decide=false a look")
 
 	return c
 }
@@ -628,10 +893,14 @@ func (a *app) todoLsCommand() *cobra.Command {
 						parked = []later.Item{}
 					}
 
+					// Complete says the list is all there is: every ask, task and parked item read. A reader that
+					// compares lists (a digest saying what closed) takes nothing from one that is not.
 					return a.printJSON(struct {
-						Items []todoItem   `json:"items"`
-						Later []later.Item `json:"later"`
-					}{items, parked})
+						Items    []todoItem   `json:"items"`
+						Later    []later.Item `json:"later"`
+						Complete bool         `json:"complete"`
+						Problems []string     `json:"problems,omitempty"`
+					}{items, parked, len(problems) == 0, problems})
 				}
 
 				// A decided item waits on nobody: it is no reason to say something does.
@@ -684,7 +953,12 @@ func (a *app) todoLsCommand() *cobra.Command {
 						line = clip(oneLine(line), 160)
 					}
 
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, it.Kind, age(s.Now().Sub(it.Created)), meta, line)
+					kind := it.Kind
+					if it.Decide {
+						kind += "!"
+					}
+
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, age(s.Now().Sub(it.Created)), meta, line)
 				}
 
 				if err := w.Flush(); err != nil {
@@ -736,7 +1010,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 		use, args = "answer <id> <text...>", cobra.MinimumNArgs(2)
 	}
 
-	var from, voice string
+	var from, voice, recSum string
 
 	c := &cobra.Command{
 		Use:   use,
@@ -759,7 +1033,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 					who = "hand"
 				}
 
-				out, err := answerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "))
+				out, err := answerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "), recSum)
 				if err != nil {
 					return err
 				}
@@ -773,6 +1047,10 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 
 	c.Flags().StringVar(&from, "from", "", "who answers (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&voice, "by", "", "a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set (see Plugins)")
+
+	if action == "yes" {
+		c.Flags().StringVar(&recSum, "rec-sum", "", "the sum of the recommendation the owner was shown (a plugin's yes carries it): refused when it is no longer the ask's")
+	}
 
 	return c
 }
@@ -816,6 +1094,30 @@ func answeredBy(from, via string) string {
 	return "role " + from
 }
 
+// yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
+// the ask's recommendation is another now (edited since it was shown), and a plugin's yes must name one, so a button
+// sent before an edit never approves what replaced it. A yes typed by hand, or given on the page, sees the ask as it is.
+// Checked under the state lock, with the close that follows.
+func yesShown(ask asks.Ask, action, via, recSum string) error {
+	if action != "yes" || ask.Kind == asks.Decided {
+		return nil
+	}
+
+	if recSum == "" {
+		if via != "" {
+			return fmt.Errorf("%s: this yes does not say which recommendation it was shown (a card from an older zmina): answer it again from what is shown now", ask.ID)
+		}
+
+		return nil
+	}
+
+	if asks.RecSum(ask.Rec) != strings.ToLower(strings.TrimSpace(recSum)) {
+		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, clip(ask.Rec, 200))
+	}
+
+	return nil
+}
+
 // answerTodo closes an ask (yes, done, answer, park) or answers a waiting task (answer, park), and queues the
 // answer for the dispatcher as a note from `from` — "A-3 · yes: <rec>", "T-62 · <words>", "A-4 · later" — unless
 // `from` is the dispatcher itself. A decided ask is the owner's to read: when he closes it with yes, done, ignore or park
@@ -824,7 +1126,7 @@ func answeredBy(from, via string) string {
 // said, as for any ask: the dispatcher is told. via is the plugin the owner answered through, when he did: the note says so. The first
 // answer wins: an item that is closed or answered already is refused, whoever answers. The caller holds the state lock. It
 // returns the line to print.
-func answerTodo(s *shift.Shift, from, via, action, id, words string) (string, error) {
+func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (string, error) {
 	id = asks.Normalize(id)
 	if action == "answer" && strings.TrimSpace(words) == "" {
 		return "", errors.New("an answer needs words")
@@ -853,6 +1155,10 @@ func answerTodo(s *shift.Shift, from, via, action, id, words string) (string, er
 
 		if action == "yes" && ask.Rec == "" && !decided {
 			return "", fmt.Errorf("%s has no recommendation to say yes to: answer it", ask.ID)
+		}
+
+		if err := yesShown(ask, action, via, recSum); err != nil {
+			return "", err
 		}
 
 		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(from, via), s.Now()); err != nil {

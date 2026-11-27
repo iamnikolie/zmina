@@ -83,6 +83,8 @@ notify: [push-cli, send, --title, zmina] # a push to you goes through this (text
 notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (holds a role up), ask (every new ask), version; default reminder, blocking, version
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
+ask_shelf: 7d                            # a look left unanswered this long lapses: a decision takes its recommendation, a check is set aside (default 7d, 1h at least; off)
+owner_lang: ru                           # the language you read: every role writes its questions to you in it (default: none said)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
 timezone: Europe/Warsaw                  # the clock reminder times, role schedules, the budget's day and usage's days are read on (default: this machine's)
@@ -1927,9 +1929,33 @@ file's `owner:` lists that name as the owner's, any case, with or without `@`). 
 alone like tasks. An ask file that does not read is on no list: `doctor` names it (`asks` line) and the ticker tells
 the dispatcher once, as for tasks. An ask with `--task T-n` about a waiting task is that task's question: the two show as one item
 (the ask's question and recommendation, the task's note). Order: items that block a role first (a waiting task
-blocks its role while that role is up and idle; an ask with `--blocks`), then the asks about security (`--security`), then
-the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
-owner, a check, a parked item back — then oldest first. A reminder for the owner (`zmina remind`) lands here as a `check` when it
+blocks its role while that role is up and idle; an ask with `--blocks`), then the decides (`--decide`, and every ask about
+security, `--security`, first among them), then the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
+owner, a check, a parked item back — then oldest first.
+
+**Two classes.** An ask is a **decide** (`todo add --decide`; one about security is one whatever it says) when only the
+owner may settle it, now: it cannot be taken back, it is about security, money, keys or access, or it leaves the crew. A
+decide reaches him at once (a plugin shows it as its own message with its answers to tap), is told again a day and three
+days on, never lapses, and `todo ls` marks it with `!` after its kind (`decision!`, `check!`; `decide` in `--json`).
+Every other ask `todo add` makes is a **look**, and its file says so (`"class": "look"`): a plugin keeps it for the
+owner's daily digest, it is not told again, and unanswered for the crew's `ask_shelf` (default 7d; `off`) it **lapses**
+on the beat: a decision with a recommendation takes it (state yes, answer `lapsed after 7d unanswered: the recommendation
+is taken`), any other is set aside (ignored, `lapsed after 7d unanswered`); the dispatcher hears it from zmina as an
+answer (`zmina: A-3 · lapsed after 7d, recommendation taken: <rec> — <text>`), a waiting task it was about leaves the
+owner's todo either way (answered, or set aside: the task stays as it is, its turn is the dispatcher's), event `lapsed`;
+`--json` gives a look's `lapses` time. The close and what it owes (the task settled, the note) are one write to the ask's
+file (`lapse`, cleared once both are done): a note the dispatcher's full queue refused, or a task file that did not write,
+is tried again on each beat until it is done (events `lapse-note-waits`, `lapse-failed`), though the ask is closed. The note counts as told only once it is saved in `state.json`: a state that fails to save keeps the debt, and a note the dispatcher already has (in his queue, or delivered and waiting for his ack) is marked told, not queued again. A reminder that rang and a parked item back never lapse. An ask with **no class**
+never lapses either: one written by a zmina from before the classes (it may be a question that must not be answered by
+default: money, keys, what cannot be taken back), or one zmina makes itself (a reminder, a limits hold, the lessons MR),
+which it closes itself. Plugins are told it with no class, as every item was before. `todo edit <id> --decide` makes an
+ask a decide, `--decide=false` a look — the dispatcher corrects a role's choice, or classes an old ask — and a look made so
+by an edit has its shelf from then (`looked` in its file), so an old ask is never taken by default the beat it is classed.
+A plugin told of an ask is told again at once when its class changes (`class` says the new one). Long conversations and
+a lessons run's questions are no ask at all: they are hygiene, the dispatcher's (see the crew file and Lessons). A crew with `owner_lang: ru` tells every role to write the title, text, recommendation, reason and
+options of what it puts on his list in that language.
+
+A reminder for the owner (`zmina remind`) lands here as a `check` when it
 rings, from whoever set it; a parked item set to come back (`later add --until`) as kind `later` (Bring back,
 Later, Discard). A check that stands for parked items — its title (else its text) names `L-n`, as a reminder about one does —
 closes on the ticker's beat once every item it names is closed (done, `L-3 done, L-5 taken T-9; zmina closed it`, event
@@ -1947,11 +1973,11 @@ open ask.
 
 | Command | Does |
 |---|---|
-| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--security] [--project <p>]` | ask the owner; prints `A-3`. `--security` marks a question about security (a secret in the open, a leak, access): it is listed right after what blocks. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
+| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--decide] [--security] [--project <p>]` | ask the owner; prints `A-3`. `--decide` makes it a decide (see Two classes): it reaches him at once and never lapses; without it, a look for his digest. `--security` marks a question about security (a secret in the open, a leak, access): a decide, listed first among them. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
-| `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …]` | change an open ask's words (`-` clears one; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
-| `zmina todo ls [--full] [--json]` | what waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later}` (an item's `pushed` time, `options`, `reason` and `instead` too). |
-| `zmina todo yes <id>` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). |
+| `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …] [--decide[=false]]` | change an open ask's words (`-` clears one; `--decide` makes it a decide, `--decide=false` a look; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
+| `zmina todo ls [--full] [--json]` | what waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. |
+| `zmina todo yes <id> [--rec-sum <sum>]` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). `--rec-sum` is the sum of the recommendation the owner was shown (a plugin's `answer.yes` carries it): refused when the ask's recommendation is another now, edited since it was shown (`A-3: the recommendation changed since it was shown; it is now: …`), so a button sent before an edit never approves what replaced it. A plugin's yes (`--by`) without one is refused; a yes typed by hand or given on the page takes the ask as it is. |
 | `zmina todo done <id>` | a check (or a decision) is dealt with; a decided item is read and fine: closed, and the dispatcher hears nothing. `ignore` and `park` do the same (`park` still makes the `L-n`). That holds when the owner does it (terminal, page, a plugin); a role that closes one records what he said, and the dispatcher is told as for any ask. |
 | `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; every other action here takes `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
 | `zmina choose <role> <n> [--dialog <id>] [--by <plugin>]` | answer the question on a role's screen (a dialog with numbered choices, as `zmina ls --json` gives it) with choice n: the cursor moves there and Enter takes it, as Chat's `choose` does, and only while the session says it waits. `--dialog <id>` (`<role>:<fingerprint>`, or the fingerprint) refuses the press unless the question on the screen is still that one; a plugin must give it (see Plugins). Logged as `chose`. |
@@ -1960,7 +1986,9 @@ open ask.
 | `zmina todo ignore <id>` | set it aside for good: an ask closes with no parked entry; a waiting task only leaves the todo (until it changes), the task stays as it is. The dispatcher hears `A-3 · ignored`. |
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
-phone without anyone remembering to: each beat it reads the todo and sends what is due as one message
+phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
+waiting on its screen reach a plugin as events too — sets
+`notify: off`, so nothing reaches him twice): each beat it reads the todo and sends what is due as one message
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
 and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder`): an item that holds a role up (an ask with `--blocks`,
@@ -2007,6 +2035,11 @@ that can answer back, so a bridge to a chat app lets him answer from a phone. zm
 store, catalog, download or install command, and no network code. `notify` keeps working unchanged; a crew may have both. An older zmina ignores `plugins:` with a warning (an unknown key): no
 plugin is told of anything there, so every zmina that runs the crew's ticker must be this build.
 
+What zmina does not ship: a chat bridge. The two classes reach a plugin as the event's `class` and its options,
+and how they look on a phone is the plugin's: zmina sends no digest, draws no buttons and keeps no Telegram code. The
+Telegram hub that showed a decide as a card with buttons and made the morning digest a diff of what changed (with the
+top three and their buttons) is not in this repository.
+
 ```yaml
 plugins:
   - name: pager                        # a plain word, unique; zmina-plugin-pager on PATH, or <crew dir>/plugins/pager
@@ -2035,7 +2068,7 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
-| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decision told again: how many times it was told before) |
+| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder, whatever event it goes as, nor on a task or an ask with no class; the same id told again with another class is that change), `lapses` (a look: when it lapses unanswered, RFC 3339) |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
 | `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question`, `turn` or `waiting`: see A role that waits), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
@@ -2044,7 +2077,9 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 `"test": true` marks an event `zmina plugin test` made up. `answer` is the exact argv to run, with `ZMINA_PLUGIN=<name>` in
 the environment, every flag before the `--` and after it the id and the words: `text` is `["zmina","--crew","<crew file>",
 "todo","answer","--by","pager","--","A-3","<text>"]` (`<text>` is the owner's words); `options` is one `{n, argv}` per option,
-the argv with that option's words; `yes` takes the recommendation; `done` says a check is done; for a dialog `options[n].argv` is
+the argv with that option's words; `yes` takes the recommendation, `["zmina","--crew","<file>","todo","yes","--by","pager",
+"--rec-sum","<16 hex>","--","A-3"]`, and is given only when the event's `recommendation` is the whole of it (not cut), so a
+yes is never offered for words the owner was not shown, and is refused once the recommendation changed; `done` says a check is done; for a dialog `options[n].argv` is
 `["zmina","--crew","<file>","choose","<role>","<n>","--dialog","<role>:<fingerprint>:<mark>","--by","pager"]`, and none is given
 for a choice above 9 (`choose` takes 1 to 9) and none at all when `needs_terminal`: several choices can be ticked (pressing one
 answers nothing), or a permission prompt's subject is cut or was not checked (below). A turn's question has no `options`:
@@ -2194,8 +2229,8 @@ its plugin's lock (`plugins/<name>.lock`): the next beat skips that plugin. What
 one small file a plugin, apart from `state.json` (nothing in the state moved), pruned after 7 days: an event goes once and
 `answered` goes only to a plugin that was told — but delivery is **at-least-once**: a run that timed out after the plugin had
 acted, or a crash between a run and its record, sends the event again with the same line, so a plugin dedupes by `id`. An ask open before the plugin was first looked at is not new to it (only one
-that holds a role up is told, as `notify_on: blocking` does). An unanswered **decision** is told again — a day after it was
-told, then a week after the first time, then no more — as the same event and id with `repeat` (1, then 2), which a plugin that
+that holds a role up is told, as `notify_on: blocking` does). An unanswered **decide** is told again — a day after it was
+told, then three days after the first time, then no more (a look is never told again: the owner's digest has it) — as the same event and id with `repeat` (1, then 2), which a plugin that
 dedupes by `id` takes as "show it again"; a repeat whose every try fails is given up, and the next waits its span from then.
 Nothing else is repeated (`notify_again` is the push's). A run
 that fails (non-zero, past the deadline, a program that is not there) is tried again after 1, 5 and 15 minutes, then dropped
@@ -2496,14 +2531,16 @@ many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <u
 close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
 it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
 held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
-grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are a new todo of their
-own, `Lessons: questions` (event `lessons-asked`): never added to one the plugins told of already, so each list the owner
-ticks is all he was shown. A question the owner was asked before — the same rule and words, only the id of the
+grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are hygiene, not the
+owner's: they go to the dispatcher as a note of their own, `ticker: Lessons: questions (not put to the owner: …) …`
+(event `lessons-asked`), which answers what it can and asks him, with `zmina todo add`, only what only he can answer; the
+plugins are told nothing. A `Lessons: questions` todo an earlier build put on his list goes to the dispatcher the same way
+on the beat, whole, and closes as done (`lesson questions go to the dispatcher now, not to the owner; zmina moved it`). A question the owner was asked before — the same rule and words, only the id of the
 `LS-4 (<rule>): …` head zmina gives a lesson's question aside, as when the same rule is filed again — is not asked again
 (its lesson is dropped, `asked before: …`; event `lessons-asked-before`); the same words about another rule are another
-question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its todo
-is written: then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
-When that write fails the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
+question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its note
+is queued (or, for a new MR, its todo is written): then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
+When that fails (the dispatcher's notes are at their cap, the todo does not write) the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
 merge or close leaves it alone and the next run asks it. The lessons state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
 again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
