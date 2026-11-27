@@ -119,6 +119,7 @@ func (a *app) diagnose() []check {
 	checkBoot(c, add)
 	checkContext(c, add)
 	checkModels(c, add)
+	checkRemoteControl(c, add)
 	if hasCodex {
 		a.checkCodex(c, add)
 	}

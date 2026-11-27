@@ -227,9 +227,11 @@ roles:
   dispatcher:
   phone:
     remote_control: true
+  desk:
 `)
 
-	assert.NotContains(t, f.s.Command(f.s.Crew.Roles["dispatcher"], ""), "--remote-control")
+	assert.Contains(t, f.s.Command(f.s.Crew.Roles["dispatcher"], ""), "--remote-control", "the dispatcher is open unless its own key says no")
+	assert.NotContains(t, f.s.Command(f.s.Crew.Roles["desk"], ""), "--remote-control")
 	assert.Equal(t, []string{"claude", "--name", "zm-phone", "--remote-control", "zm-phone"},
 		f.s.Command(f.s.Crew.Roles["phone"], ""))
 

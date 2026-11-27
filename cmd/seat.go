@@ -19,7 +19,7 @@ func (a *app) seatCommand() *cobra.Command {
 		Short: "Add, change or remove a role in the crew file, comments kept, checked before it is written",
 	}
 
-	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRmCommand())
+	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand())
 
 	return c
 }
@@ -102,6 +102,63 @@ func (a *app) seatSetCommand() *cobra.Command {
 				}
 				return "changed", e.Set(args[0], set)
 			})
+		},
+	}
+}
+
+// seatRemoteCommand opens a Claude role to Remote Control or closes it: the role's remote_control key in the crew file,
+// which every later start carries, and what its running session does now (shift.RemoteLive). A copy (dev#2) is refused:
+// it runs on its role's key.
+func (a *app) seatRemoteCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remote <role> on|off",
+		Short: "Open a Claude role to Remote Control or close it: its crew-file key, and a running session opened at once",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+
+			var value string
+
+			switch args[1] {
+			case "on":
+				value = "true"
+			case "off":
+				value = "false"
+			default:
+				return fmt.Errorf("%q: on or off", args[1])
+			}
+
+			// A copy runs on its role's key: naming one would open or close the role and every copy of it.
+			if base, _, copied := shift.SplitInstance(name); copied {
+				return fmt.Errorf("%s is a copy of %s and runs on its key, which opens or closes %s and every copy: "+
+					"zmina seat remote %s %s if that is meant", name, base, base, base, args[1])
+			}
+
+			var live string
+
+			err := a.editSeat(name, "remote_control="+value, func(s *shift.Shift, e *crew.Edit) (string, error) {
+				if r, err := s.Role(name); err != nil {
+					return "", err
+				} else if r.IsCodex() {
+					return "", fmt.Errorf("%s runs codex: Remote Control is Claude-only", name)
+				}
+
+				if err := e.Set(name, map[string]string{"remote_control": value}); err != nil {
+					return "", err
+				}
+
+				var err error
+				live, err = s.RemoteLive(name, value == "true")
+
+				return "changed", err
+			})
+			if err != nil {
+				return err
+			}
+
+			fmt.Fprintln(a.out, live)
+
+			return nil
 		},
 	}
 }

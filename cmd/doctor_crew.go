@@ -42,6 +42,30 @@ func checkModels(c *crew.Crew, add func(name, level, format string, args ...any)
 		"reprices them unseen; zmina seat set <role> model=<name> pins one", len(open), noun, clipList(open))
 }
 
+// checkRemoteControl says in one line which roles start with --remote-control, each one more entry in the owner's
+// phone list, and warns when the dispatcher's own key leaves it out: the dispatcher is the seat he reaches from the
+// phone. The rest start without the flag; Claude's own auto-connect setting may still open them, which zmina does not see.
+func checkRemoteControl(c *crew.Crew, add func(name, level, format string, args ...any)) {
+	var open []string
+
+	for _, name := range c.Names() {
+		if c.RemoteControlFor(c.Roles[name]) {
+			open = append(open, name)
+		}
+	}
+
+	if len(open) == 0 {
+		add("remote", "ok", "no role starts with --remote-control")
+	} else {
+		add("remote", "ok", "--remote-control at start: %s (copies follow their role)", strings.Join(open, ", "))
+	}
+
+	if d, ok := c.Roles[c.Dispatcher]; ok && !d.IsCodex() && d.RemoteControl != nil && !*d.RemoteControl {
+		add("remote", "warn", "the dispatcher %s has remote_control: false, so it starts without --remote-control; "+
+			"zmina seat remote %s on opens it", c.Dispatcher, c.Dispatcher)
+	}
+}
+
 // checkRunningModels warns about Claude roles that run another model than the crew file names: a role started before the
 // file changed, or a model switched by hand in its session, bills at the price of the model it runs, not of the file's. A
 // model change takes at the role's next start. A warning, never a failure; a role whose model is not known is passed over.
