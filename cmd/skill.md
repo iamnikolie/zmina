@@ -3128,25 +3128,33 @@ With none of those the seat keeps it and the task queues behind its work, said s
 stays the owner's call, as in For the dispatcher.
 
 **Instances.** A role with `instances: N` (1 to 9, counting the role itself; `keep: manual`; never the dispatcher) is a
-set of instances, `dev` and `dev#2` … `dev#N`, one task each, each started fresh. Its name is any of them: a rule that picks it
-(a `pool: {seats: [dev]}` is the usual one for code work), a continuation of a task one of them did, and `zmina task new dev …`
-by hand all take an instance that is free, by the same pick: idle and holding nothing, else down (`dev is down: a free
-instance of dev`), else a new copy, the lowest free number up to N (`no instance of dev is free: a new one, dev#3 (3 of 6)`,
-action `copy`), else, all N taken, the least loaded one (fewest tasks, then the lowest number: `all 6 instances of dev are
-taken: it queues at the least loaded, dev#2 (busy on T-4)`), where the task queues, and the dispatcher gets one line (`T-9
-queues at dev#2: every instance of dev is busy (instances: 6)`; not when the dispatcher made it). The busy policy and
-`fresh_over` do not apply to it. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is
-going down, is refused (`name dev, and a free instance takes it`): a second task would land in a conversation that is not
-fresh. An instance that closed its task (done, dropped, parked) and holds none goes down at the next beat that finds it at
-its empty input line, nothing queued for it and no terminal attached: no `release_idle_minutes` wait, no `restart_done`
-(`dev#2: down after T-7: its next task goes to a fresh instance`, event `instance-down`); the down is zmina's own, not held.
-Until then it is busy for the routes (`done with T-7: goes down for a fresh instance`) and nothing queues at it. An
-instance that holds a task while down (never started on it, or gone) is busy too. A closed task reopened (`zmina task set
-T-n open`, or a reject of its review) for an instance that holds another task by then goes to a free instance, by the same
-pick, with the task's conversation (`up --task` takes it on any instance). With `reconcile: restart` an instance that died
-holding an open task is kept and started again on it, as a role is; it is forgotten once it holds none. Without the key a
-role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a task was added; an older
-zmina warns of the key and runs the role as an ordinary one.
+set of instances, `dev` and `dev#2` … `dev#N`, one task to a session, each started fresh. Its name is any of them: a rule that
+picks it (a `pool: {seats: [dev]}` is the usual one for code work; with `dev` asleep or broken the rule sees its first instance
+that can work), a continuation of a task one of them did, and `zmina task new dev …` by hand all take an instance that is free,
+by the same pick: idle and holding nothing, else down (`dev is down: a free instance of dev`), else a new copy, the lowest free
+number up to N (`no instance of dev is free: a new one, dev#3 (3 of 6)`, action `copy`), else, all N taken, the least loaded
+one (fewest tasks, then the lowest number: `all 6 instances of dev are taken: it queues at the least loaded, dev#2 (busy on
+T-4)`), where the task queues, and the dispatcher gets one line (`T-9 queues at dev#2: every instance of dev is busy
+(instances: 6)`; not when the dispatcher made it). The busy policy and `fresh_over` do not apply to it. A task that queues at
+an instance is recorded for it and not handed while the instance holds another or has closed one and goes down (stderr:
+`T-9 queues behind T-4 on dev#2: it is handed in a fresh session once T-4 is done and dev#2 is down`): it never lands in a
+conversation of another task. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is going
+down, is refused (`name dev, and a free instance takes it`). An instance that closed its task (done, dropped, parked) and
+holds no task handed to its session goes down at the next beat that finds it at its empty input line, nothing queued for it
+and no terminal attached: no `release_idle_minutes` wait, no `restart_done` (`dev#2: down after T-7: its next task goes to a
+fresh instance`, event `instance-down`); the down is zmina's own, not held. Until then it is busy for the routes (`done with
+T-7: goes down for a fresh instance`, idle or still in the turn that closed it), and work queued at it waits for its next
+session. Once it is down with a task queued at it, `reconcile: assign` starts it on the oldest at once, in that task's worktree
+and on a fresh conversation (`dev#2: started on T-9, queued at it`, event `instance-next`); without the key it stays down
+holding it, `reconcile: restart` starts it so on a later beat, and the dispatcher hears of a task it has not taken with the
+`up --task` that starts it. An instance that holds a task while down (never started on it, or gone) is busy too, and is kept,
+not forgotten, while it holds one. A closed task reopened (`zmina task set T-n open`, or a reject of its review) stays with its
+instance while that is down holding no other task, or still up on the task's conversation; else it goes to an instance that is
+down, or a new one, never an idle one (its conversation is another task's), and that start resumes the task's conversation
+(`up --task` takes it on any instance). With `reconcile: restart` an instance that died holding an open task is started again
+on it, in the task's conversation (the one it was working, else the oldest queued), one task handed; it is forgotten once it
+holds none. Without the key a role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a
+task was added; an older zmina warns of the key and runs the role as an ordinary one.
 
 **`route_override`** is `optional` (the default) or `required`: whether a role picked by hand against the routes has to say
 why, with `--because` (below).

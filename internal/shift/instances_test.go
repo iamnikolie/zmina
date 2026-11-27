@@ -126,3 +126,53 @@ func TestADownInstanceIsKeptOnlyWhileItHoldsATask(t *testing.T) {
 	f.beat(time.Minute)
 	assert.NotContains(t, f.s.Names(), "dev#2", "forgotten once its task is closed")
 }
+
+func TestAnInstanceStartsFreshOnTheTaskQueuedAtIt(t *testing.T) {
+	for _, assign := range []bool{true, false} {
+		key := "reconcile: {assign: false}\n"
+		if assign {
+			key = "reconcile: {assign: true}\n"
+		}
+
+		f := reconciling(t, key, instancesCrew)
+		require.NoError(t, f.s.Up("dev#2"))
+
+		handed := openTask("T-1", "dev#2")
+		handed.Delivery = &task.Delivery{Role: "dev#2", QueuedAt: *f.now}
+		queued := openTask("T-2", "dev#2")
+		queued.Created = f.now.Add(time.Minute)
+		f.holds("dev#2", handed, queued)
+
+		*f.now = f.now.Add(5 * time.Minute)
+		f.status("dev#2", "idle", *f.now)
+		assert.Empty(t, f.s.Spent(), "busy on the task handed to this session")
+
+		f.closeTask("T-1")
+		*f.now = f.now.Add(time.Minute)
+		assert.Equal(t, map[string]string{"dev#2": "T-1"}, f.s.Spent(), "T-2 waits for it, never handed to this conversation")
+
+		assert.Contains(t, f.s.Tick(), "dev#2: down after T-1: its next task goes to a fresh instance (instances: 3)")
+		require.NoError(t, f.s.FinishDown("dev#2"))
+
+		line := f.s.startNext("dev#2")
+
+		if !assign {
+			assert.Empty(t, line, "without reconcile: assign it stays down holding T-2: the dispatcher hears of it (unstarted)")
+			assert.False(t, f.tm.Has("dev#2"))
+
+			f.s.Tick()
+			assert.Contains(t, f.s.Names(), "dev#2", "kept: it holds T-2")
+
+			continue
+		}
+
+		assert.Equal(t, "dev#2: started on T-2, queued at it (fresh (no compatible task conversation))", line)
+		assert.True(t, f.tm.Has("dev#2"))
+		assert.True(t, f.ev.has("dev#2", "instance-next"))
+
+		got, err := f.tk.Get("T-2")
+		require.NoError(t, err)
+		require.NotNil(t, got.Delivery, "handed to the fresh session")
+		assert.Equal(t, "dev#2", got.Delivery.Role)
+	}
+}

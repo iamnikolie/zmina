@@ -175,16 +175,36 @@ func (s *Shift) reopen(name string, r *crew.Role, rs *RoleState, why string, now
 		*restarts++
 	}
 
-	if err := s.start(name, opts); err != nil {
+	// An instance of a role with instances: takes one task to a session, in that task's conversation: the one it was on, else
+	// the oldest queued at it.
+	next, one := task.Task{}, false
+	if s.instanced(name) {
+		next, one = s.nextTask(name)
+	}
+
+	var err error
+	if one {
+		_, err = s.startTask(name, next, s.start)
+	} else {
+		err = s.start(name, opts)
+	}
+
+	if err != nil && (!one || !s.State.Role(name).Up) {
 		// Wait the usual pause before the next try, so a role that cannot start does not fill the log.
 		rs.Started = now
 
 		return false, []string{"start " + name + ": " + err.Error()}, s.failedStart(name, rs, err)
 	}
 
-	s.rotationReopened(name, from, tasks)
+	if one {
+		if err != nil {
+			did = append(did, name+": "+err.Error())
+		}
+	} else {
+		s.rotationReopened(name, from, tasks)
+	}
 
-	did = []string{"started " + name}
+	did = append([]string{"started " + name}, did...)
 
 	if name != s.Crew.Dispatcher {
 		// What zmina did, told once: an info line.

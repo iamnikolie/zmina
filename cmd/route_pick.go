@@ -292,10 +292,11 @@ type routeTellError struct {
 
 func (e *routeTellError) Error() string { return e.msg }
 
-// reopenSeat is the seat a task that is reopened goes to: its own, unless that is an instance of a role with instances: that holds
-// another task or closed another and goes down, when a free instance takes it (route.Instance; full: every one is busy, it queues
-// at the least loaded). The task's conversation goes with it: up --task starts any instance on it. A seat that is down, or idle,
-// keeps it.
+// reopenSeat is the seat a task that is reopened goes to, to go on in the task's own conversation: its own, while that is an
+// instance of a role with instances: that is gone, or down holding no other task, or up on that conversation still (it closed
+// this task last and holds no other). Else an instance that is down, or a new one, starts on it and resumes the conversation
+// (route.InstanceToResume: never an idle one, whose conversation is another's); full: every one is busy, it queues at the least
+// loaded.
 func (a *app) reopenSeat(s *shift.Shift, t task.Task) (role string, full bool) {
 	r, err := s.Role(t.Role)
 	if err != nil || r.Instances == 0 {
@@ -304,21 +305,19 @@ func (a *app) reopenSeat(s *shift.Shift, t task.Task) (role string, full bool) {
 
 	env := route.Env{Seats: a.routeSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher, MaxCopy: crew.MaxInstance}
 
-	for _, seat := range env.Seats {
-		if seat.Name != t.Role {
-			continue
-		}
-
-		// Its conversation is its own task's while it holds no other, nor closed another since it started.
-		other := slices.ContainsFunc(seat.Tasks, func(id string) bool { return id != t.ID })
-		if !other && (seat.Done == "" || seat.Done == t.ID) {
-			return t.Role, false
-		}
-
-		to, _, _, full := route.Instance(route.Base(t.Role), env)
-
-		return to, full
+	i := slices.IndexFunc(env.Seats, func(seat route.Seat) bool { return seat.Name == t.Role })
+	if i < 0 {
+		return t.Role, false
 	}
 
-	return t.Role, false
+	seat := env.Seats[i]
+	other := slices.ContainsFunc(seat.Tasks, func(id string) bool { return id != t.ID })
+
+	if !other && (seat.State == route.StateDown || seat.Done == t.ID) {
+		return t.Role, false
+	}
+
+	to, _, _, full := route.InstanceToResume(route.Base(t.Role), env)
+
+	return to, full
 }

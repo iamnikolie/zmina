@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,4 +32,24 @@ func TestInstancesKey(t *testing.T) {
 	assert.ErrorContains(t, err, "the dispatcher has no instances")
 
 	assert.Contains(t, SeatKeys, "instances", "zmina seat set dev instances=6")
+}
+
+func TestSeatSetWritesInstancesAsANumber(t *testing.T) {
+	path := write(t, "dir: "+t.TempDir()+"\nroles:\n  dispatcher:\n  dev:\n")
+
+	e, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e.Set("dev", map[string]string{"instances": "3"}))
+	require.NoError(t, e.Save(), "an instances seat set wrote loads again")
+
+	raw, _ := os.ReadFile(path)
+	assert.Contains(t, string(raw), "instances: 3\n", "a number, unquoted")
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Roles["dev"].Instances)
+
+	for _, bad := range []string{"abc", "2.5", "three"} {
+		assert.ErrorContains(t, e.Set("dev", map[string]string{"instances": bad}), "instances:", bad)
+	}
 }

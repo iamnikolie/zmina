@@ -1422,9 +1422,10 @@ func exitKey(rules *screenrules.Table, screen string) (string, bool) {
 	return "", false
 }
 
-// forget drops an instance once it is down: instances are not seats.
+// forget drops an instance once it is down: instances are not seats. One of a role with instances: that still holds an active
+// task is kept (keepsInstance): it is started again on it.
 func (s *Shift) forget(name string) {
-	if isInstance(name) {
+	if isInstance(name) && !s.keepsInstance(name) {
 		delete(s.State.Roles, name)
 	}
 }

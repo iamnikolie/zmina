@@ -1,10 +1,14 @@
 package shift
 
 import (
+	"errors"
+	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // instanced reports whether the crew file gives the role of name (an instance's base) the instances: key.
@@ -15,9 +19,10 @@ func (s *Shift) instanced(name string) bool {
 	return ok && r.Instances > 0
 }
 
-// Spent is every seat of a role with instances: that is up, holds no active task and has closed one since it started, by
-// name, with the newest such task. Its conversation is a past task's, so the beat puts it down (downSpent) and the routes
-// never give it work: the next task goes to a fresh instance. Nil for a crew with no such role up.
+// Spent is every seat of a role with instances: that is up, has closed a task since it started and holds no active task
+// handed to this session, by name, with the newest such task. Its conversation is a past task's, so the beat puts it down
+// (downSpent), and work given to it meanwhile is only queued (it holds the task, not handed): it starts in a fresh session
+// once the seat is down (StartNext). Nil for a crew with no such role up.
 func (s *Shift) Spent() map[string]string {
 	if s.Tasks == nil {
 		return nil
@@ -40,7 +45,7 @@ func (s *Shift) Spent() map[string]string {
 		return nil
 	}
 
-	held := map[string]bool{}
+	handed := map[string]bool{}
 	closed := map[string]string{}
 	at := map[string]time.Time{}
 
@@ -51,7 +56,9 @@ func (s *Shift) Spent() map[string]string {
 		}
 
 		if t.State.Active() {
-			held[t.Role] = true
+			if d := t.Delivery; d != nil && d.Role == t.Role && !d.QueuedAt.Before(started) {
+				handed[t.Role] = true
+			}
 
 			continue
 		}
@@ -69,7 +76,7 @@ func (s *Shift) Spent() map[string]string {
 	out := map[string]string{}
 
 	for name, id := range closed {
-		if !held[name] {
+		if !handed[name] {
 			out[name] = id
 		}
 	}
@@ -125,4 +132,83 @@ func (s *Shift) keepsInstance(name string) bool {
 	}
 
 	return false
+}
+
+// nextTask is the task an instance that is down starts on: of the open tasks it holds, the one handed to it and taken
+// (the one it was working when it died), else the oldest, queued at it while it was busy.
+func (s *Shift) nextTask(name string) (task.Task, bool) {
+	var open []task.Task
+
+	for _, t := range s.heldTasks(name) {
+		if t.State != task.Open {
+			continue
+		}
+
+		if d := t.Delivery; d != nil && d.Role == name && !d.AcceptedAt.IsZero() {
+			return t, true
+		}
+
+		open = append(open, t)
+	}
+
+	if len(open) == 0 {
+		return task.Task{}, false
+	}
+
+	sort.SliceStable(open, func(i, j int) bool { return open[i].Created.Before(open[j].Created) })
+
+	return open[0], true
+}
+
+// startTask starts the instance name on task t with start (s.start or upFor), in the task's worktree and on its conversation
+// (TaskStart: a fresh one for a task never worked), and hands it the task: one task to a session.
+func (s *Shift) startTask(name string, t task.Task, start func(string, UpOptions) error) (how string, err error) {
+	if t.Worktree != "" && !dirExists(t.Worktree) {
+		return "", errors.New("its worktree " + t.Worktree + " is gone")
+	}
+
+	opts, how, err := s.TaskStart(name, t, false, false)
+	if err == nil {
+		err = start(name, opts)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := s.HandTask(name, t); err != nil {
+		return how, fmt.Errorf("started, %s not handed: %w", t.ID, err)
+	}
+
+	return how, nil
+}
+
+// startNext starts an instance that went down after its task on the next task queued at it (nextTask), with reconcile: assign.
+// Without the key, or with something in the way (StartBlock), it stays down holding the task: reconcile: restart starts it on a
+// later beat, and the dispatcher is told of a task it has not taken with the command that starts it (unstarted). It returns a
+// line for the log, "" when it did nothing.
+func (s *Shift) startNext(name string) string {
+	if !s.Crew.Reconcile.Assign || !s.instanced(name) {
+		return ""
+	}
+
+	t, ok := s.nextTask(name)
+	if !ok {
+		return ""
+	}
+
+	if why := s.StartBlock(name, s.Now()); why != "" {
+		return name + ": holds " + t.ID + ", not started on it: " + why
+	}
+
+	how, err := s.startTask(name, t, s.upFor)
+	if err != nil {
+		s.log(name, "instance-next", t.ID, startReason(err))
+
+		return name + ": " + t.ID + ": " + startReason(err)
+	}
+
+	s.log(name, "instance-next", t.ID, "a fresh instance on "+t.ID+" ("+how+")")
+
+	return name + ": started on " + t.ID + ", queued at it (" + how + ")"
 }

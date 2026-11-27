@@ -75,6 +75,10 @@ func (s *Shift) finishStale(name string, rs *RoleState, now time.Time) string {
 
 			s.log(name, "released-late", "", "its beat ended before it finished the release")
 
+			if line := s.startNext(name); line != "" {
+				return name + ": release finished after its beat ended; " + line
+			}
+
 			return name + ": release finished after its beat ended"
 		}
 	}

@@ -191,8 +191,9 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 		seat := seatFromView(v, budget, now)
 		seat.Family, seat.Instances = family, instances
 
-		// An instance that closed its task goes down for a fresh one: its conversation is no place for the next.
-		if id := spent[v.Role]; id != "" && seat.State == route.StateIdle {
+		// An instance that closed its task goes down for a fresh one: its conversation is no place for the next, idle or still in
+		// the turn that closed it.
+		if id := spent[v.Role]; id != "" && (seat.State == route.StateIdle || seat.State == route.StateBusy) {
 			seat.State, seat.Note, seat.Done = route.StateBusy, "done with "+id+": goes down for a fresh instance", id
 		}
 

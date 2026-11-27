@@ -42,10 +42,14 @@ func TestAnInstanceIsChosenPerTask(t *testing.T) {
 			seats: with(base, inst(claude("dev", StateBusy, "T-1", "T-4"), 3), inst(claude("dev#2", StateBusy, "T-2"), 3),
 				inst(claude("dev#3", StateBusy, "T-3", "T-5"), 3)),
 			to: "dev#2", action: ActionTask, why: "all 3 instances of dev are taken: it queues at the least loaded, dev#2 (busy on T-2)", full: true},
-		{name: "one done with its task is neither free nor queued at",
+		{name: "one done with its task is not free: work queues at it for its fresh session",
 			seats: with(base, inst(claude("dev", StateBusy, "T-1"), 2), inst(Seat{Name: "dev#2", Runtime: "claude", State: StateBusy,
 				Note: "done with T-2: goes down for a fresh instance", Done: "T-2"}, 2)),
-			to: "dev", action: ActionTask, full: true},
+			to: "dev#2", action: ActionTask, full: true},
+		{name: "a broken role stands aside for an instance that can work",
+			seats: with(base, inst(Seat{Name: "dev", Runtime: "claude", State: StateUnavailable, Note: "broken"}, 3),
+				inst(claude("dev#2", StateIdle), 3)),
+			to: "dev#2", action: ActionTask, why: "dev#2 is idle: a free instance of dev"},
 		{name: "a continuation of a busy instance goes to a free one",
 			seats: with(base, inst(claude("dev", StateIdle), 3), inst(claude("dev#2", StateBusy, "T-9"), 3)),
 			in:    Input{After: &Task{ID: "T-2", Seat: "dev#2"}}, to: "dev", action: ActionTask, why: "goes on from T-2, done by dev#2"},
@@ -90,4 +94,24 @@ func TestARoleWithoutInstancesKeepsItsCopiesAndThePool(t *testing.T) {
 
 	assert.Equal(t, "dev2", d.To, "the pool policy is unchanged")
 	assert.False(t, d.Full)
+}
+
+func TestAReopenedTaskResumesInAnInstanceThatIsNotIdle(t *testing.T) {
+	base := []Seat{claude("dispatcher", StateIdle)}
+
+	seats := with(base, inst(claude("dev", StateBusy, "T-1"), 3), inst(claude("dev#2", StateIdle), 3))
+	to, act, _, full := InstanceToResume("dev", env(seats, plans(41, 50)))
+	assert.Equal(t, "dev#3", to, "an idle one's conversation is another's: a new one resumes the task")
+	assert.Equal(t, ActionCopy, act)
+	assert.False(t, full)
+
+	seats = with(base, inst(claude("dev", StateDown), 2), inst(claude("dev#2", StateIdle), 2))
+	to, act, _, _ = InstanceToResume("dev", env(seats, plans(41, 50)))
+	assert.Equal(t, "dev", to, "one that is down starts on it")
+	assert.Equal(t, ActionUpTask, act)
+
+	seats = with(base, inst(claude("dev", StateBusy, "T-1"), 2), inst(claude("dev#2", StateIdle), 2))
+	to, _, _, full = InstanceToResume("dev", env(seats, plans(41, 50)))
+	assert.Equal(t, "dev", to, "with none down nor new it queues at the least loaded busy one")
+	assert.True(t, full)
 }

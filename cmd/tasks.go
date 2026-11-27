@@ -218,6 +218,40 @@ func (a *app) tellFull(s *shift.Shift, pick rolePick, t task.Task) {
 	}
 }
 
+// queuesBehind reports whether a task recorded for an instance of a role with instances: waits behind another: the instance
+// holds another active task, or closed one and goes down. Its packet is then not handed (an instance takes one task to a
+// session): the instance starts on it in a fresh session once it is down (reconcile: assign, else the dispatcher is told of it
+// with the command that starts it). The line that says so goes to stderr.
+func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
+	r, err := s.Role(t.Role)
+	if err != nil || r.Instances == 0 || s.Tasks == nil {
+		return false
+	}
+
+	behind := ""
+
+	for _, o := range s.Tasks.Active() {
+		if o.Role == t.Role && o.ID != t.ID {
+			behind = o.ID
+
+			break
+		}
+	}
+
+	if id := s.Spent()[t.Role]; behind == "" && id != t.ID {
+		behind = id
+	}
+
+	if behind == "" {
+		return false
+	}
+
+	fmt.Fprintf(a.err, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
+		t.ID, behind, t.Role, behind, t.Role)
+
+	return true
+}
+
 // instancesOf is the instances: key of a seat's role, as a word.
 func instancesOf(s *shift.Shift, name string) string {
 	if r, err := s.Role(name); err == nil {
@@ -306,6 +340,10 @@ func notStartedWhy(why string) string {
 // handOut gives a task recorded for a role that is up its handoff packet: the line is queued, and goes now when the role can
 // take it, else with the beat. It returns the task as the hand-out left it.
 func (a *app) handOut(s *shift.Shift, t task.Task) (task.Task, error) {
+	if a.queuesBehind(s, t) {
+		return t, nil
+	}
+
 	if _, err := s.HandTask(t.Role, t); err != nil {
 		return t, fmt.Errorf("%s recorded, but handoff failed: %w", t.ID, err)
 	}
@@ -1089,7 +1127,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 				}
 			}
 
-			if !startedOn {
+			if !startedOn && !a.queuesBehind(s, t) {
 				if _, err := s.HandTask(t.Role, t); err != nil {
 					return err
 				}
