@@ -100,9 +100,13 @@ type Event struct {
 	Answer         *Answer  `json:"answer,omitempty"`
 	Opened         string   `json:"opened,omitempty"`
 	Blocking       *bool    `json:"blocking,omitempty"`
-	// Repeat is how many times an unanswered decision was told before (1 a day on, 2 a week on); absent the first time. A
-	// plugin that dedupes by id shows it again when this is higher than what it showed.
+	// Repeat is how many times an unanswered decide was told before (1 a day on, 2 three days on); absent the first time.
+	// A plugin that dedupes by id shows it again when this is higher than what it showed.
 	Repeat int `json:"repeat,omitempty"`
+	// Class is how the item reaches the owner: decide (now, its own message, its answers to tap) or look (his digest);
+	// Lapses when a look lapses unanswered (RFC 3339; absent when it does not).
+	Class  string `json:"class,omitempty"`
+	Lapses string `json:"lapses,omitempty"`
 
 	// A dialog: the question on the role's screen, and the task the role holds. Prompt says what it is, permission (a tool's
 	// approval: Tool and Subject are the call, what is being approved), question or turn (on no screen: the role ended its turn on
@@ -160,8 +164,11 @@ type Item struct {
 	Check bool
 	// Later is a parked item brought back by its alarm: only done answers it.
 	Later bool
-	// Repeat is how many times an unanswered decision was told before.
+	// Repeat is how many times an unanswered decide was told before.
 	Repeat int
+	// Decide is an item of the class decide; every other is a look. Lapses is when a look lapses unanswered (zero: never).
+	Decide bool
+	Lapses time.Time
 }
 
 // Item is the event of a todo item as kind: Ask, Blocking or Reminder.
@@ -169,6 +176,19 @@ func (b Builder) Item(kind string, it Item) Event {
 	ev := Event{V: Version, Event: kind, ID: it.ID, Role: b.clean(it.Role, roleMax), Title: b.clean(it.Title, TitleMax),
 		Text: b.clean(it.Text, TextMax), Note: b.clean(it.Note, NoteMax), Why: b.clean(it.Why, WhyMax), Reason: b.clean(it.Reason, ReasonMax),
 		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat}
+
+	// A reminder rings when it was set to: it has no class.
+	switch {
+	case kind == Reminder:
+	case it.Decide:
+		ev.Class = "decide"
+	default:
+		ev.Class = "look"
+	}
+
+	if !it.Lapses.IsZero() {
+		ev.Lapses = stamp(it.Lapses)
+	}
 
 	blocking := it.Blocking
 	ev.Blocking = &blocking

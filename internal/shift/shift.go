@@ -747,6 +747,10 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 			rules += "\n\n" + DecideRule
 		}
 
+		if lang := strings.TrimSpace(s.Crew.OwnerLang); lang != "" {
+			rules += "\n\n" + OwnerLangRule(lang)
+		}
+
 		text = strings.TrimSpace(text + "\n\n" + rules)
 	}
 	if s.Crew.ReadGuardFor(r) {
@@ -817,8 +821,11 @@ func (s *Shift) ackRuleFor(r *crew.Role) string {
 // in chat are recorded there, so nothing he answered stays open and nothing he was asked is lost in a conversation.
 const AsksRule = registry.BootMark + " one only he can answer (a decision, a check only he can do) goes on " +
 	"his list, not only into chat: zmina todo add \"<question>\" --title \"<few words>\" [--rec \"<your answer>\" " +
-	"--reason \"<why>\"] [--option \"<answer>\"...] [--task T-n] [--security]; it prints A-n: name A-n when you ask in chat. " +
-	"--security marks one about a secret in the open, a leak or access: it is listed first. Give a " +
+	"--reason \"<why>\"] [--option \"<answer>\"...] [--task T-n] [--decide] [--security]; it prints A-n: name A-n when you ask in chat. " +
+	"--decide marks one only he may settle, now (it cannot be taken back, security, money, keys or access, it leaves the " +
+	"crew): it reaches his phone at once and never lapses; every other waits for his daily digest and lapses unanswered " +
+	"after a week, its recommendation taken. --security marks one about a secret in the open, a leak or access: a " +
+	"decide, listed first. Give a " +
 	"decision two to four --option answers of a few words each, your recommended one among them: his phone shows " +
 	"them as buttons and he answers with one tap. When he answers it in chat, " +
 	"record it at once: zmina todo answer A-n \"<his words>\" (zmina todo yes A-n takes your recommendation, zmina todo " +
@@ -864,6 +871,13 @@ const CodexWaitRule = "[zmina] Waiting: wait for a build, CI, a deploy or a file
 // says by structure, so a line that crossed a newer one can be marked (crossing.go) only for a task it was told.
 const CrossingRule = "[zmina] Say the task with `zmina send <role> --when-idle --task T-n …` when a line is about one: zmina cannot " +
 	"tell it from the words, and a line that crossed a newer one on that task can be marked only when it knows it."
+
+// OwnerLangRule is what every role of a crew with owner_lang hears at boot: what reaches the owner is in his language.
+func OwnerLangRule(lang string) string {
+	return "[zmina] The owner reads " + lang + ": write the --title, the text, --rec, --reason and every --option of what " +
+		"you put on his list (zmina todo add, todo decided) in " + lang + ", short and plain, for a phone screen. Code, " +
+		"commands and ids stay as they are."
+}
 
 // DecideRule is what a role of a crew with decide on is told at boot, on top of the others: it does not stop for an answer
 // it can give itself, it takes its recommendation and records it for the owner's review; only what is critical waits.

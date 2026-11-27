@@ -25,18 +25,19 @@ type Thing struct {
 	Class   ThingClass
 	Opened  time.Time
 	Role    string
-	// Blocking: it holds a role up. Reminder: it is a reminder ringing or a parked item back. Decision: it is a decision the
-	// owner has not answered, told again after a day and after a week (Again).
-	Blocking, Reminder, Decision bool
+	// Blocking: it holds a role up. Reminder: it is a reminder ringing or a parked item back. Decide: it is an ask of the
+	// class decide the owner has not answered, told again after a day and after three days (Again); a look is not told
+	// again: the owner's digest shows it.
+	Blocking, Reminder, Decide bool
 }
 
-// Again is how long an unanswered decision waits after it was last told before it is told once more: a day after the
-// first time, then the rest of a week. Then it is not told again: it stays on the todo.
-var Again = [...]time.Duration{24 * time.Hour, 6 * 24 * time.Hour}
+// Again is how long an unanswered decide waits after it was last told before it is told once more: a day after the
+// first time, then two more days. Then it is not told again: it stays on the todo, first in the owner's digest.
+var Again = [...]time.Duration{24 * time.Hour, 2 * 24 * time.Hour}
 
-// repeatDue reports whether a thing told of is to be told once more now, as an unanswered decision is.
+// repeatDue reports whether a thing told of is to be told once more now, as an unanswered decide is.
 func repeatDue(t Thing, e *Entry, now time.Time) bool {
-	return t.Decision && !e.Dropped && e.Repeats < len(Again) && !e.Told.IsZero() && now.Sub(e.Told) >= Again[e.Repeats]-Jitter
+	return t.Decide && !e.Dropped && e.Repeats < len(Again) && !e.Told.IsZero() && now.Sub(e.Told) >= Again[e.Repeats]-Jitter
 }
 
 // Due is one event to send. A new one has no Line (the caller builds it from the thing); a retry or the answered of an

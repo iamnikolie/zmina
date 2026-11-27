@@ -896,18 +896,18 @@ func TestTickStartsThePluginDelivery(t *testing.T) {
 	assert.Contains(t, spawned, []string{"--crew", file, "plugin", "deliver", "--beat"})
 }
 
-// A decision the owner has not answered is told again a day later, with its repeat; a check is not.
-func TestPluginsTellAnUnansweredDecisionAgain(t *testing.T) {
+// A decide the owner has not answered is told again a day later, with its repeat; a look is not: his digest shows it.
+func TestPluginsTellAnUnansweredDecideAgain(t *testing.T) {
 	file := pluginCrew(t, "  dev: {}\n", "  - {name: pager, quiet_when_active: off}\n")
 	log := recorder(t, file, "pager", "")
 	now := time.Now()
 
 	deliver(t, file, now)
 
-	out, _, err := zm(t, file, "todo", "add", "Tag the release?", "--rec", "yes", "--from", "dev")
+	out, _, err := zm(t, file, "todo", "add", "Tag the release?", "--rec", "yes", "--from", "dev", "--decide")
 	require.NoError(t, err)
 	decision := askID(t, out)
-	out, _, err = zm(t, file, "todo", "add", "sign in on the box", "--from", "dev")
+	out, _, err = zm(t, file, "todo", "add", "Pick a colour?", "--rec", "blue", "--from", "dev")
 	require.NoError(t, err)
 	check := askID(t, out)
 
@@ -919,4 +919,7 @@ func TestPluginsTellAnUnansweredDecisionAgain(t *testing.T) {
 	assert.Equal(t, []string{"ask " + decision, "ask " + check, "ask " + decision}, toldIDs(t, log))
 	assert.Nil(t, told(t, log)[0].Line["repeat"])
 	assert.InDelta(t, 1, told(t, log)[2].Line["repeat"], 0)
+	assert.Equal(t, "decide", told(t, log)[0].Line["class"])
+	assert.Equal(t, "look", told(t, log)[1].Line["class"])
+	assert.NotEmpty(t, told(t, log)[1].Line["lapses"])
 }

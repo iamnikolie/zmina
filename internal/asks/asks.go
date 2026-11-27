@@ -50,6 +50,19 @@ func ParseKind(s, rec string) (Kind, error) {
 	return "", fmt.Errorf("kind %q: decision, check or decided", s)
 }
 
+// Class is how a question reaches the owner. Decide (what cannot be taken back, security, money, keys and access, what
+// leaves the crew) goes to him at once with its answers to tap, is told again, and never lapses. Look is the rest: it
+// waits for his daily digest and, unanswered, lapses (crew ask_shelf). An ask that names none is a look, unless it is
+// about security.
+type Class string
+
+const (
+	// Decide is a question only the owner may settle, now.
+	Decide Class = "decide"
+	// Look is a question for his digest.
+	Look Class = "look"
+)
+
 // State is where an ask is.
 type State string
 
@@ -92,6 +105,8 @@ type Ask struct {
 	// Security marks a question about security (a secret in the open, a leak, access): it heads the owner's list after
 	// what holds a role up.
 	Security bool `json:"security,omitempty"`
+	// Class is decide or look (see Class); empty reads as look. A question about security decides whatever it says.
+	Class Class `json:"class,omitempty"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`
@@ -102,6 +117,9 @@ type Ask struct {
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
 }
+
+// Decides reports whether the ask is of the class decide: named so, or about security.
+func (a Ask) Decides() bool { return a.Class == Decide || a.Security }
 
 // Open reports whether the ask still waits on the owner.
 func (a Ask) Open() bool {

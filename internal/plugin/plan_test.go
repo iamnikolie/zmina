@@ -697,12 +697,12 @@ func TestSaveWritesOnlyWhatChanged(t *testing.T) {
 	assert.True(t, fi.ModTime().After(old), "changed: written")
 }
 
-// An unanswered decision is told once more a day after it was told, and again a week after the first time; then never.
-// A check is told once. A repeat that fails all its tries is given up, and the next waits its span from then.
-func TestPlanAnUnansweredDecisionIsToldAgain(t *testing.T) {
+// An unanswered decide is told once more a day after it was told, and again three days after the first time; then never.
+// A look is told once. A repeat that fails all its tries is given up, and the next waits its span from then.
+func TestPlanAnUnansweredDecideIsToldAgain(t *testing.T) {
 	st := started(t0)
 	decision := item("A-1", t0.Add(time.Minute), false)
-	decision.Decision = true
+	decision.Decide = true
 	things := []Thing{decision, item("A-2", t0.Add(time.Minute), false)}
 	now := t0.Add(2 * time.Minute)
 
@@ -720,14 +720,14 @@ func TestPlanAnUnansweredDecisionIsToldAgain(t *testing.T) {
 
 	day := now.Add(24 * time.Hour)
 	p := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: day})
-	require.Len(t, p.Send, 1, "the decision, not the check")
+	require.Len(t, p.Send, 1, "the decide, not the look")
 	assert.Equal(t, 1, p.Send[0].Entry.Repeats)
 	st.Succeed(p.Send[0], day)
 	assert.Equal(t, 1, st.Told[ItemKey("A-1")].Repeats)
 
-	assert.Empty(t, send(day.Add(5*24*time.Hour)), "the week is not over")
+	assert.Empty(t, send(day.Add(47*time.Hour)), "three days are not over")
 
-	week := now.Add(7 * 24 * time.Hour)
+	week := now.Add(3 * 24 * time.Hour)
 	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: week})
 	require.Len(t, p.Send, 1)
 	assert.Equal(t, 2, p.Send[0].Entry.Repeats)
@@ -759,10 +759,23 @@ func TestPlanAnUnansweredDecisionIsToldAgain(t *testing.T) {
 	assert.Equal(t, []string{"answered A-1"}, send(week))
 }
 
-// The event of a decision told again says how many times it was told before.
+// The event of a decide told again says how many times it was told before.
 func TestEventRepeat(t *testing.T) {
 	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
 
 	assert.NotContains(t, string(b.Item(Ask, Item{ID: "A-1", Rec: "yes"}).Line()), `"repeat"`)
 	assert.Contains(t, string(b.Item(Ask, Item{ID: "A-1", Rec: "yes", Repeat: 2}).Line()), `"repeat":2`)
+}
+
+// The event of an item says its class, and when a look lapses.
+func TestEventClassAndLapse(t *testing.T) {
+	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
+
+	look := string(b.Item(Ask, Item{ID: "A-1", Lapses: t0.Add(7 * 24 * time.Hour)}).Line())
+	assert.Contains(t, look, `"class":"look"`)
+	assert.Contains(t, look, `"lapses":"`+t0.Add(7*24*time.Hour).UTC().Format(time.RFC3339)+`"`)
+
+	decide := string(b.Item(Ask, Item{ID: "A-2", Decide: true}).Line())
+	assert.Contains(t, decide, `"class":"decide"`)
+	assert.NotContains(t, decide, `"lapses"`)
 }
