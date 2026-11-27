@@ -340,3 +340,27 @@ func TestDoctorNotifyWording(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, "notify")
 }
+
+func TestSameModel(t *testing.T) {
+	for _, c := range []struct {
+		want, got string
+		same      bool
+	}{
+		{"sonnet", "claude-sonnet-5-5", true},
+		{"sonnet", "claude-opus-5-5", false},
+		{"opus", "claude-opus-5-5-20261001", true},
+		{"opus[1m]", "claude-opus-5-5", true},
+		{"claude-opus-5-5", "claude-opus-5-5-20261001", true},
+		{"claude-opus-5-5", "claude-sonnet-5-5", false},
+		{"fable", "claude-fable-5-2", true},
+		{"opusplan", "claude-sonnet-5-5", true},
+		{"sonnet", "<synthetic>", true},
+	} {
+		assert.Equal(t, c.same, sameModel(c.want, c.got), "%s vs %s", c.want, c.got)
+	}
+
+	assert.Equal(t, "haiku", pinnedModel(&crew.Role{Args: []string{"--model", "haiku"}}))
+	assert.Equal(t, "opus", pinnedModel(&crew.Role{Args: []string{"--model=opus"}}))
+	assert.Equal(t, "sonnet", pinnedModel(&crew.Role{Model: "sonnet", Args: []string{"--model=opus"}}))
+	assert.Empty(t, pinnedModel(&crew.Role{}))
+}

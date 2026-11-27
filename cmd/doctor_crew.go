@@ -42,6 +42,91 @@ func checkModels(c *crew.Crew, add func(name, level, format string, args ...any)
 		"reprices them unseen; zmina seat set <role> model=<name> pins one", len(open), noun, clipList(open))
 }
 
+// checkRunningModels warns about Claude roles that run another model than the crew file names: a role started before the
+// file changed, or a model switched by hand in its session, bills at the price of the model it runs, not of the file's. A
+// model change takes at the role's next start. A warning, never a failure; a role whose model is not known is passed over.
+func checkRunningModels(s *shift.Shift, add func(name, level, format string, args ...any)) {
+	var off []string
+
+	names := make([]string, 0, len(s.State.Roles))
+	for name := range s.State.Roles {
+		names = append(names, name)
+	}
+
+	slices.Sort(names)
+
+	for _, name := range names {
+		base, _, _ := shift.SplitInstance(name)
+
+		r := s.Crew.Roles[base]
+		if r == nil || r.IsCodex() || !s.State.Roles[name].Up {
+			continue
+		}
+
+		want := pinnedModel(r)
+		if want == "" {
+			continue
+		}
+
+		if got := s.RunningModel(name); got != "" && !sameModel(want, got) {
+			off = append(off, fmt.Sprintf("%s runs %s, the file says %s", name, got, want))
+		}
+	}
+
+	if len(off) == 0 {
+		return
+	}
+
+	add("models", "warn", "%s: it bills the model it runs; zmina restart <role> starts it on the file's", clipList(off))
+}
+
+// pinnedModel is the model a Claude role's crew file names: model:, else the value of a --model among its args; "" when it
+// names none.
+func pinnedModel(r *crew.Role) string {
+	if r.Model != "" {
+		return r.Model
+	}
+
+	for i, a := range r.Args {
+		if v, ok := strings.CutPrefix(a, "--model="); ok {
+			return v
+		}
+
+		if a == "--model" && i+1 < len(r.Args) {
+			return r.Args[i+1]
+		}
+	}
+
+	return ""
+}
+
+// sameModel reports whether a model id a conversation answered with is the model a crew file names: an alias (sonnet, opus,
+// haiku, fable) is any id of its family, a full id is that id or a dated release of it; a [1m]-style suffix is not part of
+// the name. A name it cannot judge (opusplan, default, an id of another vendor) is taken as the same.
+func sameModel(want, got string) bool {
+	norm := func(m string) string {
+		m = strings.ToLower(strings.TrimSpace(m))
+		if i := strings.IndexByte(m, '['); i >= 0 {
+			m = m[:i]
+		}
+
+		return m
+	}
+
+	want, got = norm(want), norm(got)
+
+	switch {
+	case want == "" || got == "" || got == "<synthetic>":
+		return true
+	case want == "sonnet" || want == "opus" || want == "haiku" || want == "fable":
+		return strings.Contains(got, "-"+want+"-") || strings.HasSuffix(got, "-"+want)
+	case strings.HasPrefix(want, "claude-"):
+		return strings.HasPrefix(got, want) || strings.HasPrefix(want, got)
+	default:
+		return true
+	}
+}
+
 // pinsModel reports whether a role's model is named by the crew file: model:, a --model among its args (Claude), or a
 // profile (Codex), which carries the model of its own.
 func pinsModel(r *crew.Role) bool {
@@ -65,7 +150,7 @@ func pinsModel(r *crew.Role) bool {
 // when zmina starts to need something a release added (the native delivery of Claude Code needed 2.1.224). An empty
 // bound is no bound.
 var (
-	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.322"}
+	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.332"}
 	codexTested      = versionRange{max: "0.167.0"}
 )
 

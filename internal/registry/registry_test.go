@@ -574,3 +574,19 @@ func TestLastTurnErrorSaysWhenItWasWritten(t *testing.T) {
 	assert.Empty(t, got.Error)
 	assert.True(t, got.ErrorAt.IsZero(), "no error, no time")
 }
+
+// The last turn names the model its reply came from; an API error's synthetic line does not.
+func TestLastTurnNamesItsModel(t *testing.T) {
+	ns := t.TempDir()
+	dir := filepath.Join(ns, "projects", "-work")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+
+	reply := `{"type":"assistant","message":{"model":"claude-sonnet-5-5","stop_reason":"end_turn","usage":{"input_tokens":2,` +
+		`"cache_read_input_tokens":900,"output_tokens":10}}}`
+	synthetic := `{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(reply+"\n"+synthetic+"\n"), 0o600))
+
+	turn, err := (&Registry{Namespace: ns}).Last("s1")
+	require.NoError(t, err)
+	assert.Equal(t, "claude-sonnet-5-5", turn.Model)
+}

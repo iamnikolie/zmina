@@ -143,6 +143,13 @@ func (a *app) diagnose() []check {
 				st.Stopped.Format("01-02 15:04"))
 		}
 
+		if hasClaude {
+			if s, err := a.newShift(); err == nil {
+				s.State = st
+				checkRunningModels(s, add)
+			}
+		}
+
 		failed, attention := 0, 0
 		for _, r := range st.Roles {
 			for _, f := range r.Failed {
