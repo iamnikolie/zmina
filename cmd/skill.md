@@ -1943,6 +1943,8 @@ with `(answered through plugin pager)` in the dispatcher's note and the log. **A
 itself check who is talking to it** (zmina cannot: `--by` guards against a mistake, not a forger). The first answer wins: the
 ledger refuses a second answer to a closed ask, and a plugin's answer to a waiting task already answered.
 
+### Plugin dialogs — prompts, questions and presses
+
 **Permission prompts and one-shot presses.** The screen of a permission prompt says "Do you want to proceed?" and the call stands above
 it, so the role's `PermissionRequest` hook records each call (`hooks/<role>.permission.json`, see the hook paragraph), and a
 permission prompt gets a subject, and a card that presses, **only when the call is certainly the one on the screen**:
@@ -2061,6 +2063,8 @@ a mark of its own. A mark that cannot be written is said once (`plugin-error`) a
 session says it waits on a dialog, and is the CLI of Chat's `choose`. The cockpit shows a prompt's subject under the same rules, and says when it
 is cut or was not checked against the screen. `plugin test` and `plugin deliver` refuse a role, and a role that says `--from hand` does not hold
 the owner's pushes.
+
+### Plugin delivery
 
 **Delivery.** The beat starts `zmina plugin deliver --beat` (hidden; a role refuses it: it is the ticker's and the owner's, and the log names who
 ran it) detached, as it starts the lessons run, and never waits for it:
