@@ -26,8 +26,9 @@ import (
 // DispatchTriedAt among them). All of them are optional, so a 2 reads as it is and no conversion is made. 4 adds Sent.Typed,
 // the text a queued line was typed as when that is not the line (behind a crossing mark): a 3 reads as it is, and a zmina
 // that does not know the field must not save the state back without it, or an input line it holds would no longer be
-// recognised as the line's.
-const stateVersion = 4
+// recognised as the line's. 5 adds RoleState.LongTalk, the conversation the dispatcher was told is long: a 4 reads as
+// it is, and a zmina that does not know the field would tell the dispatcher again.
+const stateVersion = 5
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -225,6 +226,9 @@ type RoleState struct {
 	RestartWhy     string    `json:"restart_why,omitempty"`
 	RestartOff     time.Time `json:"restart_off,omitzero"`
 	RestartGaveUp  string    `json:"restart_gave_up,omitempty"`
+	// LongTalk is the conversation the dispatcher was told is long and nothing shortens (see longTalk): told once; a
+	// conversation that shrank clears it.
+	LongTalk string `json:"long_talk,omitempty"`
 	// RestartHeld is the background work (its ids) the log last said holds a restart off, so it is said once.
 	RestartHeld string `json:"restart_held,omitempty"`
 	// RestartDue is the conversation whose turn ended at or over restart_at with a task held (seen by its Stop hook):

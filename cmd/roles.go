@@ -395,7 +395,8 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	return nil
 }
 
-// contextCell is how full the conversation is, with the role's context_max when it has one: 362k/150k.
+// contextCell is how full the conversation is, with the role's context_max when it has one: 362k/150k; "long" after
+// it when nothing of zmina's will shorten it (362k long).
 func contextCell(v shift.View) string {
 	cell := "-"
 	if v.Context > 0 {
@@ -404,6 +405,10 @@ func contextCell(v shift.View) string {
 
 	if v.ContextMax > 0 {
 		cell += "/" + shift.Tokens(v.ContextMax)
+	}
+
+	if v.Long {
+		cell += " long"
 	}
 
 	return cell

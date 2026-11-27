@@ -1326,9 +1326,9 @@ func TestAnOwnersDraftThatStartsLikeAMarkIsNotTakenForTheTypedLine(t *testing.T)
 }
 
 // A state of version 3, which has no typed text, reads as it is; the field is left out when it is empty and written when it
-// is not, under version 4.
+// is not, under version 4 and later.
 func TestSentTypedIsOptionalInTheState(t *testing.T) {
-	assert.Equal(t, 4, stateVersion)
+	assert.GreaterOrEqual(t, stateVersion, 4)
 
 	st, _, err := decode([]byte(`{"version":3,"roles":{"dev":{"sent":{"line":"look at the build","at":"2026-10-24T14:06:00Z"}}}}`))
 	require.NoError(t, err)
