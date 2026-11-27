@@ -165,6 +165,8 @@ type Task struct {
 	AfterMerge *AfterMerge `json:"after_merge,omitempty"`
 	// AfterMergeOf is the task whose check after merge failed and made this one.
 	AfterMergeOf string `json:"after_merge_of,omitempty"`
+	// Loop is what the crew's merge loop did with the task (see Loop); nil: it never took it.
+	Loop *Loop `json:"loop,omitempty"`
 }
 
 // CheckEnvToldMax is how many causes of an environment fault a task remembers having told.

@@ -1,0 +1,603 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+const repo = "/src/acme"
+
+// fakeGit is the repository as the loop sees it through git: main's commit and checkout, the commits main has, each
+// worktree's head, and what the gate's merge gives.
+type fakeGit struct {
+	main, branch, status string
+	has                  map[string]bool   // commits main has
+	heads                map[string]string // worktree -> HEAD
+	mergeOf              map[string]string // the gate's merge -> the head it merged
+	conflict             string            // files a merge conflicts in
+	merges               int
+	gateDir              string
+	onGate               func() // runs while the gate merges, as if it took long
+	ffs                  []string
+	calls                []string
+}
+
+func newGit() *fakeGit {
+	return &fakeGit{main: "base1", branch: "main", has: map[string]bool{"base1": true}, heads: map[string]string{},
+		mergeOf: map[string]string{}}
+}
+
+func (g *fakeGit) run(dir string, args ...string) (string, error) {
+	g.calls = append(g.calls, dir+": git "+strings.Join(args, " "))
+	cmd := strings.Join(args, " ")
+
+	switch {
+	case dir == repo && cmd == "symbolic-ref --short -q HEAD":
+		return g.branch + "\n", nil
+	case dir == repo && cmd == "status --porcelain":
+		return g.status, nil
+	case dir == repo && cmd == "rev-parse --verify main", dir == repo && cmd == "rev-parse --verify HEAD":
+		return g.main + "\n", nil
+	case args[0] == "merge-base":
+		if g.has[args[2]] {
+			return "", nil
+		}
+
+		return "", errors.New("exit status 1")
+	case args[0] == "worktree" && args[1] == "add":
+		g.gateDir = args[3]
+
+		return "", nil
+	case args[0] == "worktree":
+		return "", nil
+	case dir == g.gateDir && args[0] == "merge" && args[1] == "--no-ff":
+		g.merges++
+		g.mergeOf[fmt.Sprintf("merge%d", g.merges)] = args[len(args)-1]
+
+		if g.onGate != nil {
+			g.onGate()
+		}
+
+		if g.conflict != "" {
+			return "CONFLICT (content): Merge conflict", errors.New("exit status 1")
+		}
+
+		return "", nil
+	case dir == g.gateDir && cmd == "diff --name-only --diff-filter=U":
+		return g.conflict, nil
+	case dir == g.gateDir && cmd == "rev-parse --verify HEAD":
+		return fmt.Sprintf("merge%d\n", g.merges), nil
+	case args[0] == "merge" && args[1] == "--abort":
+		return "", nil
+	case dir == repo && args[0] == "merge" && args[1] == "--ff-only":
+		g.ffs = append(g.ffs, args[2])
+		g.main, g.has[args[2]], g.has[g.mergeOf[args[2]]] = args[2], true, true
+
+		return "", nil
+	case cmd == "rev-parse --verify HEAD":
+		if h, ok := g.heads[dir]; ok {
+			return h + "\n", nil
+		}
+	}
+
+	return "", fmt.Errorf("fake git: no answer to %q in %s", cmd, dir)
+}
+
+type fakeEnv struct {
+	git     *fakeGit
+	now     time.Time
+	verify  error
+	onMake  func(target string)
+	made    []string
+	removed []string
+}
+
+func (e *fakeEnv) Git(_ context.Context, dir string, args ...string) (string, error) {
+	return e.git.run(dir, args...)
+}
+
+func (e *fakeEnv) Make(_ context.Context, dir, target string) (string, error) {
+	e.made = append(e.made, target+" in "+dir)
+
+	if e.onMake != nil {
+		e.onMake(target)
+	}
+
+	if target == "verify" && e.verify != nil {
+		return "--- FAIL: TestSomething\nFAIL\n", e.verify
+	}
+
+	return "ok\n", nil
+}
+
+func (e *fakeEnv) TempDir() (string, error) { return "/tmp/gate", nil }
+func (e *fakeEnv) Remove(dir string) error  { e.removed = append(e.removed, dir); return nil }
+
+func (e *fakeEnv) Now() time.Time { return e.now }
+
+type fakeCrew struct {
+	tasks       map[string]task.Task
+	on          bool
+	putErr      func(t task.Task) error
+	sendBackErr error
+	sentBack    []string
+	asks        map[string]bool
+	events      []string
+}
+
+func (c *fakeCrew) Tasks() ([]task.Task, error) {
+	out := make([]task.Task, 0, len(c.tasks))
+	for _, t := range c.tasks {
+		out = append(out, t)
+	}
+
+	slices.SortFunc(out, func(a, b task.Task) int { return strings.Compare(a.ID, b.ID) })
+
+	return out, nil
+}
+
+func (c *fakeCrew) Get(id string) (task.Task, error) {
+	t, ok := c.tasks[id]
+	if !ok {
+		return t, errors.New("no task " + id)
+	}
+
+	return t, nil
+}
+
+func (c *fakeCrew) Put(t task.Task) error {
+	if c.putErr != nil {
+		if err := c.putErr(t); err != nil {
+			return err
+		}
+	}
+
+	cur := c.tasks[t.ID]
+	cur.Loop = t.Loop
+
+	if t.AfterMerge != nil && t.AfterMerge.Ended != "" && cur.AfterMerge.Pending() {
+		cur.AfterMerge.Ended = t.AfterMerge.Ended
+	}
+
+	c.tasks[t.ID] = cur
+
+	return nil
+}
+
+func (c *fakeCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error {
+	tasks, _ := c.Tasks()
+
+	t, err := fn(tasks, c.on)
+	if err != nil || t == nil {
+		return err
+	}
+
+	return c.Put(*t)
+}
+
+func (c *fakeCrew) SendBack(t task.Task, why string) error {
+	if c.sendBackErr != nil {
+		return c.sendBackErr
+	}
+
+	t = c.tasks[t.ID]
+	t.State = task.Open
+	c.tasks[t.ID] = t
+	c.sentBack = append(c.sentBack, t.ID+": "+why)
+
+	return nil
+}
+
+func (c *fakeCrew) Ask(_ task.Task, title, _ string) (string, error) {
+	id := fmt.Sprintf("A-%d", len(c.asks)+1)
+	c.asks[id] = true
+	c.events = append(c.events, "ask "+id+" "+title)
+
+	return id, nil
+}
+
+func (c *fakeCrew) AskOpen(id string) bool { return c.asks[id] }
+
+func (c *fakeCrew) Log(_, kind, id, detail string) {
+	c.events = append(c.events, kind+" "+id+" "+detail)
+}
+
+func (c *fakeCrew) logged(kind string) bool {
+	return slices.ContainsFunc(c.events, func(e string) bool { return strings.HasPrefix(e, kind+" ") })
+}
+
+type fix struct {
+	l    *Loop
+	git  *fakeGit
+	env  *fakeEnv
+	crew *fakeCrew
+}
+
+var start = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+
+// fixture is a loop on repo that started an hour ago, with T-1 done at head h1 and its review T-2 accepting h1.
+func fixture(t *testing.T) fix {
+	t.Helper()
+
+	g := newGit()
+	g.heads["/wt/T-1"] = "h1"
+
+	env := &fakeEnv{git: g, now: start}
+	crew := &fakeCrew{tasks: map[string]task.Task{}, asks: map[string]bool{}, on: true}
+	crew.tasks["T-1"] = task.Task{ID: "T-1", Role: "dev", Title: "Make the widget faster", State: task.Done, Repo: repo,
+		Worktree: "/wt/T-1", Branch: "zmina/t-1", Base: "main", Closed: &task.Closure{At: start.Add(-30 * time.Minute)}}
+	crew.tasks["T-2"] = review("T-2", "T-1", 1, "h1", start.Add(-10*time.Minute))
+
+	dir := t.TempDir()
+	l := &Loop{Config: Config{Repo: repo, Record: filepath.Join(dir, "loop.json")}, Env: env, Crew: crew}
+	require.NoError(t, l.save(&Record{Since: start.Add(-time.Hour)}))
+
+	return fix{l: l, git: g, env: env, crew: crew}
+}
+
+func review(id, of string, round int, head string, at time.Time) task.Task {
+	return task.Task{ID: id, Role: "reviewer", State: task.Done, Closed: &task.Closure{At: at},
+		Review: &task.Review{Of: of, Round: round, Verdict: task.VerdictAccept, Head: head}}
+}
+
+// another adds T-7 done at h7 and its review T-8 accepting it, closed after T-1.
+func (f fix) another() {
+	f.git.heads["/wt/T-7"] = "h7"
+	f.crew.tasks["T-7"] = task.Task{ID: "T-7", Role: "dev", Title: "Other work", State: task.Done, Repo: repo, Worktree: "/wt/T-7",
+		Closed: &task.Closure{At: start}}
+	f.crew.tasks["T-8"] = review("T-8", "T-7", 1, "h7", start.Add(time.Minute))
+}
+
+func (f fix) pass(t *testing.T) []string {
+	t.Helper()
+
+	lines, err := f.l.Pass(context.Background())
+	require.NoError(t, err)
+
+	return lines
+}
+
+// at moves the clock.
+func (f fix) at(d time.Duration) { f.env.now = start.Add(d) }
+
+func (f fix) record() Record { return ReadRecord(f.l.Record) }
+
+// An accepted task goes through: the merge built on main and verified, main fast-forwarded to it, the task recorded; nothing
+// is installed, and nothing is left in hand.
+func TestAcceptedTaskIsMerged(t *testing.T) {
+	f := fixture(t)
+
+	lines := f.pass(t)
+	assert.Equal(t, []string{"loop T-1: merged into main at merge1"}, lines)
+
+	assert.Equal(t, []string{"merge1"}, f.git.ffs, "main fast-forwarded to the gated merge")
+	assert.Equal(t, []string{"verify in /tmp/gate"}, f.env.made, "make verify on the merge, no make install")
+	assert.Contains(t, f.git.calls, "/tmp/gate: git merge --no-ff -m Merge Make the widget faster h1")
+	assert.Contains(t, f.git.calls, repo+": git worktree remove --force /tmp/gate", "the gate's worktree is removed")
+
+	tk := f.crew.tasks["T-1"]
+	require.NotNil(t, tk.Loop)
+	assert.Equal(t, task.GateGreen, tk.Loop.Gate)
+	assert.Equal(t, "merge1", tk.Loop.Merge)
+	assert.True(t, f.crew.logged("loop-merged"))
+	assert.Empty(t, f.record().Phase, "nothing in hand: the next merge may go")
+
+	// Taken at this head: not taken again.
+	assert.Empty(t, f.pass(t))
+	assert.Equal(t, 1, f.git.merges)
+}
+
+// One merge at a time, in the order the tasks were closed: the second goes on the next pass.
+func TestOneMergeAtATimeInCloseOrder(t *testing.T) {
+	f := fixture(t)
+	f.git.heads["/wt/T-3"] = "h3"
+	f.crew.tasks["T-3"] = task.Task{ID: "T-3", Role: "dev2", Title: "Earlier work", State: task.Done, Repo: repo, Worktree: "/wt/T-3",
+		Closed: &task.Closure{At: start.Add(-50 * time.Minute)}}
+	f.crew.tasks["T-4"] = review("T-4", "T-3", 1, "h3", start.Add(-5*time.Minute))
+
+	lines := f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "loop T-3: merged", "T-3 was closed first")
+	assert.Nil(t, f.crew.tasks["T-1"].Loop)
+
+	lines = f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "loop T-1: merged")
+}
+
+// Only the last review counts, at exactly the head it accepted: a head moved since, a review that rejected, an older accept, a
+// review accepted before the loop ran, and work main has already are not taken.
+func TestOnlyTheLastReviewAcceptingTheCurrentHeadIsTaken(t *testing.T) {
+	for name, change := range map[string]func(f fix){
+		"head moved since": func(f fix) { f.git.heads["/wt/T-1"] = "h2" },
+		"last review rejected": func(f fix) {
+			r := review("T-5", "T-1", 2, "h1", start)
+			r.Review.Verdict = task.VerdictReject
+			f.crew.tasks["T-5"] = r
+		},
+		"accepted before since": func(f fix) { f.crew.tasks["T-2"] = review("T-2", "T-1", 1, "h1", start.Add(-2*time.Hour)) },
+		"main has it":           func(f fix) { f.git.has["h1"] = true },
+		"task reopened":         func(f fix) { tk := f.crew.tasks["T-1"]; tk.State = task.Open; f.crew.tasks["T-1"] = tk },
+		"other repository":      func(f fix) { tk := f.crew.tasks["T-1"]; tk.Repo = "/src/other"; f.crew.tasks["T-1"] = tk },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t)
+			change(f)
+
+			assert.Empty(t, f.pass(t))
+			assert.Zero(t, f.git.merges)
+		})
+	}
+}
+
+// The checkout must be on main and clean: else the loop waits, says so once, and gates nothing.
+func TestDirtyMainWaits(t *testing.T) {
+	for name, change := range map[string]func(g *fakeGit){
+		"dirty":       func(g *fakeGit) { g.status = " M cmd/skill.md\n" },
+		"not on main": func(g *fakeGit) { g.branch = "feature" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t)
+			change(f.git)
+
+			lines := f.pass(t)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], "loop T-1: waits: the checkout "+repo)
+			assert.Empty(t, f.pass(t), "said once")
+			assert.Zero(t, f.git.merges, "nothing gated")
+			assert.Nil(t, f.crew.tasks["T-1"].Loop)
+
+			f.git.status, f.git.branch = "", "main"
+			lines = f.pass(t)
+			require.NotEmpty(t, lines)
+			assert.Contains(t, lines[0], "merged")
+		})
+	}
+}
+
+// A merge that conflicts with main, or a red make verify, merges nothing: the task goes back to its author with why. The second
+// failure in a row asks the owner instead, and the loop takes nothing more until he closed the ask.
+func TestFailedGateSendsTheTaskBackThenHoldsForTheOwner(t *testing.T) {
+	for name, fail := range map[string]func(f fix){
+		"conflict": func(f fix) { f.git.conflict = "cmd/skill.md\ninternal/shift/tick.go\n" },
+		"red gate": func(f fix) { f.env.verify = errors.New("exit 2") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t)
+			fail(f)
+
+			lines := f.pass(t)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], "back to dev")
+			assert.Equal(t, "base1", f.git.main, "main did not move")
+			assert.Empty(t, f.git.ffs)
+
+			tk := f.crew.tasks["T-1"]
+			assert.Equal(t, task.Open, tk.State, "back to its author")
+			require.Len(t, f.crew.sentBack, 1)
+			require.NotNil(t, tk.Loop)
+			assert.Equal(t, 1, tk.Loop.Fails)
+
+			if name == "conflict" {
+				assert.Equal(t, task.GateConflict, tk.Loop.Gate)
+				assert.Contains(t, f.crew.sentBack[0], "conflicts in cmd/skill.md, internal/shift/tick.go")
+				assert.Contains(t, f.git.calls, "/tmp/gate: git merge --abort")
+			} else {
+				assert.Equal(t, task.GateRed, tk.Loop.Gate)
+				assert.Contains(t, f.crew.sentBack[0], "make verify on the merge with main failed: exit 2: FAIL")
+			}
+
+			// The author commits again, closes it, the review accepts the new head: the gate fails a second time.
+			f.git.heads["/wt/T-1"] = "h2"
+			tk.State = task.Done
+			tk.Closed = &task.Closure{At: start.Add(time.Minute)}
+			f.crew.tasks["T-1"] = tk
+			f.crew.tasks["T-6"] = review("T-6", "T-1", 2, "h2", start.Add(2*time.Minute))
+			f.at(5 * time.Minute)
+
+			lines = f.pass(t)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], "holds: "+f.crew.tasks["T-1"].Loop.Gate+" a second time in a row")
+			assert.Contains(t, lines[0], "(A-1)")
+			assert.Len(t, f.crew.sentBack, 1, "not sent back again")
+			assert.Equal(t, task.Done, f.crew.tasks["T-1"].State)
+			assert.Equal(t, 2, f.crew.tasks["T-1"].Loop.Fails)
+			assert.Equal(t, "A-1", f.crew.tasks["T-1"].Loop.Ask)
+			assert.Equal(t, Held, f.record().Phase)
+
+			// Another accepted task is not taken while the owner has not answered.
+			f.git.conflict, f.env.verify = "", nil
+			f.another()
+			assert.Empty(t, f.pass(t))
+			assert.Equal(t, 2, f.git.merges)
+
+			f.crew.asks["A-1"] = false
+			assert.Empty(t, f.pass(t), "released; the next pass takes the next task")
+			assert.True(t, f.crew.logged("loop-released"))
+
+			lines = f.pass(t)
+			require.NotEmpty(t, lines)
+			assert.Contains(t, lines[0], "loop T-7: merged", "the same head of T-1 is not gated a third time")
+		})
+	}
+}
+
+// A green gate after a red one sets the count back: a later failure sends the task back again.
+func TestGreenGateSetsTheFailuresBack(t *testing.T) {
+	f := fixture(t)
+	tk := f.crew.tasks["T-1"]
+	tk.Loop = &task.Loop{Head: "h0", Gate: task.GateRed, Fails: 1}
+	f.crew.tasks["T-1"] = tk
+
+	f.pass(t)
+	assert.Equal(t, 0, f.crew.tasks["T-1"].Loop.Fails)
+	assert.Equal(t, task.GateGreen, f.crew.tasks["T-1"].Loop.Gate)
+}
+
+// While the gate ran, main moved, the task moved on, its acceptance was replaced, or the loop was turned off: nothing is merged;
+// what is still accepted is gated again.
+func TestWhatChangedDuringTheGateIsNotMerged(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(f fix)
+		says   string
+	}{
+		"main moved": {func(f fix) { f.git.main = "elsewhere" }, "main moved during the gate"},
+		"head moved": {func(f fix) { f.git.heads["/wt/T-1"] = "h2" }, "its worktree is no longer at h1"},
+		"task dropped": {func(f fix) {
+			tk := f.crew.tasks["T-1"]
+			tk.State = task.Dropped
+			f.crew.tasks["T-1"] = tk
+		}, "it is dropped, no longer done"},
+		"acceptance replaced": {func(f fix) {
+			r := review("T-5", "T-1", 2, "h1", start)
+			r.Review.Verdict = task.VerdictReject
+			f.crew.tasks["T-5"] = r
+		}, "its last review does not accept h1"},
+		"loop turned off": {func(f fix) { f.crew.on = false }, "the loop is off or the crew stopped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t)
+			f.git.onGate = func() { c.change(f) }
+
+			lines := f.pass(t)
+			assert.Equal(t, []string{"loop T-1: green, not merged: " + c.says}, lines)
+			assert.Empty(t, f.git.ffs, "main not moved")
+			assert.Nil(t, f.crew.tasks["T-1"].Loop)
+			assert.Empty(t, f.record().Phase)
+		})
+	}
+
+	f := fixture(t)
+	f.git.onGate = func() { f.git.main = "elsewhere"; f.git.has["elsewhere"] = true; f.git.onGate = nil }
+	f.pass(t)
+
+	lines := f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "merged", "gated again on the new main")
+	assert.Equal(t, 2, f.git.merges)
+}
+
+// A pass that died half way is finished by the next one from the step it reached, without doing a step twice.
+func TestPassThatDiedIsFinished(t *testing.T) {
+	t.Run("task not recorded after main moved", func(t *testing.T) {
+		f := fixture(t)
+		failed := false
+		f.crew.putErr = func(tk task.Task) error {
+			if !failed && tk.Loop != nil && tk.Loop.Merge != "" {
+				failed = true
+
+				return errors.New("disk full")
+			}
+
+			return nil
+		}
+
+		_, err := f.l.Pass(context.Background())
+		require.Error(t, err)
+		assert.Equal(t, "merge1", f.git.main)
+		assert.Equal(t, Merging, f.record().Phase)
+
+		assert.Empty(t, f.pass(t), "main has the merge: only the task is recorded")
+		assert.Equal(t, "merge1", f.crew.tasks["T-1"].Loop.Merge)
+		assert.Empty(t, f.record().Phase)
+		assert.Equal(t, []string{"merge1"}, f.git.ffs, "main moved once")
+	})
+
+	t.Run("send back failed", func(t *testing.T) {
+		f := fixture(t)
+		f.env.verify = errors.New("exit 2")
+		f.crew.sendBackErr = errors.New("state locked")
+
+		_, err := f.l.Pass(context.Background())
+		require.Error(t, err)
+		assert.Equal(t, Failing, f.record().Phase)
+		assert.Equal(t, task.Done, f.crew.tasks["T-1"].State)
+
+		f.crew.sendBackErr = nil
+		lines := f.pass(t)
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], "back to dev")
+		assert.Equal(t, task.Open, f.crew.tasks["T-1"].State)
+		assert.Equal(t, 1, f.git.merges, "not gated again")
+	})
+}
+
+// The first pass only notes when the loop began: work accepted before is the owner's to merge.
+func TestFirstPassOnlyStarts(t *testing.T) {
+	f := fixture(t)
+	require.NoError(t, f.l.save(&Record{}))
+
+	assert.Empty(t, f.pass(t))
+	assert.Equal(t, start, f.record().Since)
+	assert.Empty(t, f.pass(t), "T-2 accepted before the loop began")
+	assert.Zero(t, f.git.merges)
+}
+
+// Due needs no git: it is true for a task in hand the ticker finishes, or an accepted head not taken.
+func TestDue(t *testing.T) {
+	f := fixture(t)
+	tasks, _ := f.crew.Tasks()
+	same := func(a, b string) bool { return a == b }
+	since := start.Add(-time.Hour)
+
+	assert.True(t, Due(Record{}, nil, repo, start, same), "the first pass")
+	assert.True(t, Due(Record{Since: since}, tasks, repo, start, same))
+	assert.False(t, Due(Record{Since: since}, tasks, "/src/other", start, same))
+	assert.True(t, Due(Record{Since: since, Phase: Held}, nil, repo, start, same))
+	assert.True(t, Due(Record{Since: since, Phase: Failing}, nil, repo, start, same))
+
+	tk := f.crew.tasks["T-1"]
+	tk.Loop = &task.Loop{Head: "h1"}
+	f.crew.tasks["T-1"] = tk
+	tasks, _ = f.crew.Tasks()
+	assert.False(t, Due(Record{Since: since}, tasks, repo, start, same), "taken at that head")
+}
+
+func TestMergeMessageIsTheTitle(t *testing.T) {
+	assert.Equal(t, "Merge Make the widget faster", MergeMessage(task.Task{ID: "T-1", Title: "Make the  widget\nfaster"}))
+	assert.Equal(t, "Merge the accepted work", MergeMessage(task.Task{ID: "T-1"}))
+}
+
+// A gate the machine could not run judges nothing: no task goes back, the loop waits and says why once, and gates again.
+func TestGateThatCouldNotRunWaits(t *testing.T) {
+	f := fixture(t)
+	f.env.verify = fmt.Errorf("%w: exit 127: make: not found", ErrEnv)
+
+	lines := f.pass(t)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "loop T-1: waits: make verify could not run")
+	assert.Empty(t, f.crew.sentBack)
+	assert.Nil(t, f.crew.tasks["T-1"].Loop, "no verdict on the work")
+	assert.Empty(t, f.pass(t), "said once")
+
+	f.env.verify = nil
+	lines = f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "merged")
+}
+
+// A gate cut short by a signal sends nothing back and records nothing.
+func TestGateCutShortRecordsNothing(t *testing.T) {
+	f := fixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	f.env.verify = errors.New("killed")
+	f.env.onMake = func(string) { cancel() }
+
+	lines, err := f.l.Pass(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"loop T-1: the gate was cut short; it is gated again"}, lines)
+	assert.Empty(t, f.crew.sentBack)
+	assert.Nil(t, f.crew.tasks["T-1"].Loop)
+	assert.Empty(t, f.git.ffs)
+}

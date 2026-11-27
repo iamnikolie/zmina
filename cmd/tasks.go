@@ -604,6 +604,10 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 		fmt.Fprintf(a.out, "after merge of %s: its check failed and made this task\n", t.AfterMergeOf)
 	}
 
+	if l := t.Loop; l != nil {
+		fmt.Fprintln(a.out, "loop: "+loopWords(*l, s.Crew.Location()))
+	}
+
 	if c := t.CheckEnv; c != nil && t.State.Active() {
 		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · the environment is broken, the work was not judged\n",
 			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime))
