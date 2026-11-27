@@ -1,6 +1,8 @@
 package tmux
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -381,4 +383,38 @@ func TestSessionsTellTheCrewsOfOneServerApart(t *testing.T) {
 
 	require.NoError(t, b.KeepScreens("a-dev"))
 	assert.Equal(t, SessionInfo{Name: "a-dev", Tagged: true}, seenBy(a)["a-dev"], "still a's")
+}
+
+// A KeepScreens that tagged the pane and failed to set remain-on-exit leaves the pane not kept, so the next beat tries again;
+// the tag alone does not stop it. Once the option is set it is kept.
+func TestKeepScreensThatFailedHalfWayIsTriedAgain(t *testing.T) {
+	c := server(t)
+	c.Owner = "crew-owner"
+
+	_, err := c.run("new-session", "-d", "-s", "old", "--", "cat")
+	require.NoError(t, err)
+	_, err = c.run("set-option", "-w", "-t", "=old:", "remain-on-exit", "off")
+	require.NoError(t, err)
+
+	// A tmux that refuses the option call and runs every other.
+	real := c.Bin
+	wrapper := filepath.Join(t.TempDir(), "tmux")
+	script := "#!/bin/sh\nfor arg in \"$@\"; do\n  [ \"$arg\" = remain-on-exit ] && exit 1\ndone\nexec '" +
+		strings.ReplaceAll(real, "'", `'"'"'`) + "' \"$@\"\n"
+	require.NoError(t, os.WriteFile(wrapper, []byte(script), 0o700))
+
+	c.Bin = wrapper
+	require.Error(t, c.KeepScreens("old"), "tagged, then the option failed")
+
+	c.Bin = real
+
+	p, err := c.Probe("old")
+	require.NoError(t, err)
+	assert.False(t, p.Kept, "the tag alone: the next beat keeps the screens again")
+
+	require.NoError(t, c.KeepScreens("old"))
+
+	p, err = c.Probe("old")
+	require.NoError(t, err)
+	assert.True(t, p.Kept)
 }

@@ -33,7 +33,7 @@ func fakeTmux(t *testing.T) (*Client, string) {
 	dir := t.TempDir()
 	bin, log := filepath.Join(dir, "tmux"), filepath.Join(dir, "calls.log")
 	script := "#!/bin/sh\nshift 3\necho \"$*\" >> '" + log + "'\ncase \"$1\" in\n" +
-		"list-panes) printf '%%1\\t1\\t0\\t4242\\n' ;;\n" +
+		"list-panes) printf '%%1\\t1\\t0\\ton\\t4242\\n' ;;\n" +
 		"capture-pane) cat \"$FAKE_TMUX_PANE\" ;;\n*) echo \"fake tmux: $1\" >&2; exit 1 ;;\nesac\n"
 	require.NoError(t, os.WriteFile(bin, []byte(script), 0o700))
 

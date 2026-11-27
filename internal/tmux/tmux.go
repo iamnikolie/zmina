@@ -106,8 +106,8 @@ type Pane struct {
 	State State
 	ID    string
 	PID   int
-	// Kept is that the pane carries this crew's tag, as Start (or KeepScreens) sets it with remain-on-exit: KeepScreens has
-	// nothing to do for it.
+	// Kept is that the pane carries this crew's tag and its window has remain-on-exit on, as Start (or KeepScreens) sets
+	// both: KeepScreens has nothing to do for it. A tag without the option (a KeepScreens that failed half way) is not kept.
 	Kept bool
 }
 
@@ -148,7 +148,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 	// "=name:" — without the colon tmux 3.8 reads the target as a window too and takes an unambiguous prefix:
 	// "=dev" would find dev3's panes while dev is down.
 	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F",
-		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{pane_pid}")
+		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{pane_pid}")
 	if err != nil {
 		if absent(err) {
 			return Pane{State: Absent}, nil
@@ -162,15 +162,15 @@ func (c *Client) Probe(name string) (Pane, error) {
 	// Only newlines are trimmed: a dead pane has no pid, so its line ends in a tab that is a field separator.
 	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) != 4 || f[0] == "" {
+		if len(f) != 5 || f[0] == "" {
 			continue
 		}
 
-		p := Pane{ID: f[0], State: Up, Kept: f[1] != "" && f[1] == c.tagValue()}
+		p := Pane{ID: f[0], State: Up, Kept: f[1] != "" && f[1] == c.tagValue() && f[3] == "on"}
 		if f[2] == "1" {
 			p.State = Dead
 		} else {
-			p.PID, _ = strconv.Atoi(f[3])
+			p.PID, _ = strconv.Atoi(f[4])
 		}
 
 		if first == nil {

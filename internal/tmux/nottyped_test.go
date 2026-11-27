@@ -38,7 +38,7 @@ for a in "$@"; do
 done
 if [ "$sub" = list-panes ]; then
   [ "$mode" = list-hangs ] && exec sleep 60
-  printf '%%1\t@zmina\t0\t4242\n'
+  printf '%%1\t@zmina\t0\ton\t4242\n'
   exit 0
 fi
 n=0
