@@ -256,8 +256,8 @@ func TestCrashLoopIsToldByTheCrashNotesAndNotByItsRotations(t *testing.T) {
 			delete(f.tm.up, role)
 			f.s.Tick() // it ended
 
-			*f.now = f.now.Add(reopenPause)
-			f.s.Tick() // opened again, hand-out made
+			*f.now = f.now.Add(bootLostAgain)
+			f.s.Tick() // opened again once its lost boot's wait is over, hand-out made
 
 			f.newSession(role, "sid-"+role+"-new") // it runs a minute or so, never confirms
 			*f.now = f.now.Add(time.Minute)

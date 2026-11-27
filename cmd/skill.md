@@ -3063,7 +3063,8 @@ loses its gate and the author's closing its due review.
 `zmina log [--since 12h|3d] [--role r] [--task T-14] [-n|--last 50] [--full] [--json]` — ups, downs, ends, broken
 roles, stuck/idle/expired notes, lines told or typed, keys, sends, tasks, seats, `route` (which seat a new task went to
 and what the routes said, see Routes), scheduled runs, restarts, `beat-gap` (a beat more than 5 minutes after the one
-before: the machine slept or the ticker stood still, and for how long),
+before: the machine slept or the ticker stood still, and for how long), `start-held` (the host short of memory: the
+ticker starts no role again; The ticker, item 2),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
 `--full` whole. File `~/.zmina/events.jsonl`,
@@ -3165,7 +3166,16 @@ until it can go.
    one put down by hand with `zmina down` (until its next `up`), never while a claude outside zmina
    holds its name. Two ends in a row within 10 min of a start mark it **broken**: noted
    `<role>: dies on boot …` and not started again until a hand `zmina up`. The dispatcher is always
-   `always` (and never marked broken).
+   `always` (and never marked broken). A session that ended before its boot turn was over (no turn of
+   this start ended) is a **lost boot**: the end's note adds `it ended before its boot turn was over (2
+   in a row): not started again for 15m`, and the ticker waits 5 min after the first, then 15 min after
+   each next one in a row, before it starts that role again (the dispatcher too); an end after a boot,
+   or a `zmina up`, clears the row. While the host is short of memory (Linux: MemAvailable under 512 MiB
+   or under 5% of MemTotal, or `/proc/pressure/memory` full avg10 at 10% or more; macOS: the kernel's
+   pressure level critical), read before each beat, the ticker starts no role again (this item and
+   reconcile's restarts): the dispatcher hears `<role>: not started, the host is short of memory
+   (MemAvailable 380 MiB of 7.8 GiB); …` once (`start-held` in the log), until a beat finds memory
+   enough. A start by hand, a schedule's or an alarm's is not held.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role still holds an active task; the dispatcher hears `<role>: scheduled run skipped,
@@ -3311,6 +3321,8 @@ until it can go.
    transcript; kinds: Failed turns). A usage-limit notice at the
    bottom of the screen → `<role>: stopped by a usage limit: …` (once per stretch). Folder trust in
    a role's own task worktree is answered (`trusted` in the log).
+
+### State — the lock and state.json
 
 The lock file `lock` has a record beside it, `lock.holder`: pid, the command's verb, when it took the lock and the phase
 it is in. Whoever takes the lock writes it (one small write, no sync; a write that fails fails nothing) and clears it

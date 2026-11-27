@@ -477,7 +477,7 @@ func TestTickPausesBetweenRestarts(t *testing.T) {
 	*now = now.Add(time.Minute)
 	s.Tick()
 	assert.Len(t, tm.starts, 2, "no restart within five minutes")
-	assert.Contains(t, s.State.Notes, "harvester: ended")
+	assert.Contains(t, s.State.Notes, "harvester: ended; it ended before its boot turn was over (1 in a row): not started again for 5m")
 
 	*now = now.Add(5 * time.Minute)
 	s.Tick()

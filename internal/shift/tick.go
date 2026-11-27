@@ -617,6 +617,8 @@ func (s *Shift) ended(name string, r *crew.Role, now time.Time, tasks []string, 
 	if attached {
 		rs.Held = true
 		note += "; ended with a terminal attached: left down (zmina up " + name + ")"
+	} else if s.bootEnded(name, now) {
+		note += s.bootLostNote(name, now)
 	}
 
 	s.log(name, "ended", strings.Join(tasks, ","), note)
