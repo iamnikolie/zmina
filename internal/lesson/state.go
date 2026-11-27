@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -44,6 +46,52 @@ type RunState struct {
 	// Held is why scheduled runs wait: a push the remote or its pre-push hook refused would be refused again, the
 	// seats paid each day for nothing. A run by hand tries again; one that pushes clears it.
 	Held string `json:"held,omitempty"`
+	// Asked are the questions the runs put to the owner, as QuestionKey has them: the same question is not asked again.
+	Asked []string `json:"asked,omitempty"`
+}
+
+// askedKeep is how many asked questions the state remembers, the newest.
+const askedKeep = 500
+
+// QuestionKey is a question as two runs' are compared: the lesson ids masked, the rule the run quotes before it left
+// out, case and spacing aside — the same question about another lesson of the same kind is the same question.
+func QuestionKey(q string) string {
+	if _, rest, ok := strings.Cut(q, "): "); ok && strings.HasPrefix(q, "LS-") {
+		q = rest
+	}
+
+	q = lessonID.ReplaceAllString(q, "LS-*")
+
+	return strings.ToLower(strings.Join(strings.Fields(q), " "))
+}
+
+var lessonID = regexp.MustCompile(`\bLS-[0-9]+\b`)
+
+// Fresh keeps the questions not asked before (nor twice among them), and remembers them as asked.
+func (st *RunState) Fresh(questions []string) []string {
+	seen := map[string]bool{}
+	for _, k := range st.Asked {
+		seen[k] = true
+	}
+
+	var out []string
+
+	for _, q := range questions {
+		k := QuestionKey(q)
+		if seen[k] {
+			continue
+		}
+
+		seen[k] = true
+		st.Asked = append(st.Asked, k)
+		out = append(out, q)
+	}
+
+	if len(st.Asked) > askedKeep {
+		st.Asked = st.Asked[len(st.Asked)-askedKeep:]
+	}
+
+	return out
 }
 
 func statePath(dir string) string { return filepath.Join(dir, "state.json") }

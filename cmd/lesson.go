@@ -727,6 +727,14 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		}
 	}
 
+	// A question the owner was asked before is not asked again: its lesson is settled above all the same.
+	asked := len(res.Questions)
+	res.Questions = st.Fresh(res.Questions)
+
+	if again := asked - len(res.Questions); again > 0 {
+		s.Log("ticker", "lessons-asked-before", "", fmt.Sprintf("%d questions not asked again", again))
+	}
+
 	text := lessonTodoText(res, run, 0)
 
 	folded := res.Pushed && run.cfg.Onto != nil && st.Open != nil && st.Open.Branch == res.Branch
@@ -770,7 +778,19 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		s.Log("ticker", "lessons-mr", "", strings.TrimSpace(or(res.MRURL, res.Branch)+" "+ask.ID))
 		s.Log("ticker", "lessons-draft", "", lessonDraftLine(res, run.cfg.Remote))
 	case len(res.Questions) > 0:
-		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Lessons: questions",
+		// One list of questions at a time: new ones join the one still open.
+		if open, ok := openLessonQuestions(s.Crew); ok {
+			open.Text, open.Updated = open.Text+"\nAdded "+s.Now().In(s.Crew.Location()).Format("Mon 2 Jan")+":"+lessonLines(res, run), s.Now()
+			if err := askStore(s.Crew).Put(open); err != nil {
+				problems.add("the owner's todo with the questions", err)
+			} else {
+				s.Log("ticker", "lessons-asked", "", open.ID+" (added)")
+			}
+
+			break
+		}
+
+		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
 			Text: text, Role: "ticker", By: "ticker"}, s.Now())
 		if err != nil {
 			problems.add("the owner's todo with the questions", err)
@@ -787,6 +807,22 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 	}
 
 	return lesson.SaveState(run.dir, st)
+}
+
+// lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions.
+const lessonQuestionsTitle = "Lessons: questions"
+
+// openLessonQuestions is the lessons questions todo still open, the newest.
+func openLessonQuestions(c *crew.Crew) (asks.Ask, bool) {
+	all, _, _ := askStore(c).Scan()
+
+	for i := len(all) - 1; i >= 0; i-- {
+		if a := all[i]; a.Open() && a.By == "ticker" && a.Title == lessonQuestionsTitle {
+			return a, true
+		}
+	}
+
+	return asks.Ask{}, false
 }
 
 // lessonProblems collects what a record of lessons could not read or write. Such a failure must not stop the record

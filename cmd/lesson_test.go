@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -421,4 +423,74 @@ func TestLessonTargets(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "AGENTS.md"), []byte("# Agents\n"), 0o644))
 	assert.Equal(t, "AGENTS.md", lessonTargets(mustCrew(t, file), checkout)["ops"])
+}
+
+// A question the owner was asked once is not asked again, about another lesson either; a new one joins the questions todo
+// that is still open instead of making another.
+func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
+	file := testCrew(t, "  dev:\n")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons: on\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	was := lessonSeat
+	t.Cleanup(func() { lessonSeat = was })
+
+	question := "where does the ops seat's boot document live?"
+	idRe := regexp.MustCompile(`"id": "(LS-[0-9]+)"`)
+
+	lessonSeat = func(string) lesson.Seat {
+		return func(_ context.Context, _, prompt, _ string, _ float64) ([]byte, error) {
+			var items []lesson.Item
+			for _, m := range idRe.FindAllStringSubmatch(prompt, -1) {
+				q := map[string]string{"LS-3": "should the deploy rule cover staging too?", "LS-4": "which host is staging?"}[m[1]]
+				if q == "" {
+					q = question
+				}
+
+				items = append(items, lesson.Item{ID: m[1], Verdict: "conflict", Question: q})
+			}
+
+			raw, _ := json.Marshal(lesson.Plan{Items: items})
+
+			return json.Marshal(map[string]any{"subtype": "success", "total_cost_usd": 0.1, "structured_output": json.RawMessage(raw)})
+		}
+	}
+
+	triage := func(rule string) {
+		_, _, err := zm(t, file, "lesson", "add", rule, "--why", "it broke", "--applies", "role")
+		require.NoError(t, err)
+		_, _, err = zm(t, file, "lesson", "triage")
+		require.NoError(t, err)
+	}
+
+	pending := func() []asks.Ask { return askStore(mustCrew(t, file)).Pending() }
+
+	triage("Check the ops host after an outage")
+	require.Len(t, pending(), 1)
+	assert.Contains(t, pending()[0].Text, question)
+
+	// Answered, set aside: the same question about another lesson is not asked again.
+	_, _, err := zm(t, file, "todo", "done", pending()[0].ID)
+	require.NoError(t, err)
+	triage("Record who approved a host change")
+	assert.Empty(t, pending())
+
+	out, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Contains(t, out, "1 questions not asked again")
+
+	// A new question while one list is open joins it.
+	triage("Deploy rule for prod")
+	require.Len(t, pending(), 1)
+	first := pending()[0].ID
+
+	triage("Deploy rule for staging")
+	require.Len(t, pending(), 1, "joined the open list")
+	assert.Equal(t, first, pending()[0].ID)
+	assert.Contains(t, pending()[0].Text, "Added ")
+
+	l, err := lessonStore(mustCrew(t, file)).Get("LS-2")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.Dropped, l.State, "its lesson is settled all the same")
 }

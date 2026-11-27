@@ -263,3 +263,15 @@ func TestParseApplies(t *testing.T) {
 		assert.ErrorContains(t, err, "every seat, this role, one task or not sure")
 	}
 }
+
+// A question is the same with another lesson's id and rule before it, or another spacing; Fresh keeps the new ones once.
+func TestQuestionKeyAndFresh(t *testing.T) {
+	assert.Equal(t, QuestionKey("LS-4 (Rule one): Where does the ops seat's doc live?"),
+		QuestionKey("LS-9 (Another rule):  where does the  ops seat's doc live?"))
+	assert.Equal(t, "ls-* and ls-* say the same: keep which?", QuestionKey("LS-2 and LS-3 say the same: keep which?"))
+
+	var st RunState
+	assert.Equal(t, []string{"LS-1 (r): a?", "LS-2 (r): b?"}, st.Fresh([]string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-3 (s): a?"}))
+	assert.Empty(t, st.Fresh([]string{"LS-7 (t): b?"}))
+	assert.Len(t, st.Asked, 2)
+}

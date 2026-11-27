@@ -2373,7 +2373,10 @@ many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <u
 close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
 it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
 held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
-grow, event `lessons-folded`. A branch the remote no longer has fails the run; one settled while the run went is pushed
+grow, event `lessons-folded`. A run that commits nothing and has questions puts them on one todo, `Lessons: questions`; while one is open, new
+questions join it (`Added <day>:`). A question the owner was asked before — the same words with the lesson's id and rule
+masked, about any lesson — is not asked again (its lesson is settled as ever; event `lessons-asked-before`); the lessons
+state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
 again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
 looks at the MR: merged (its tip on origin's branch, or —
