@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -79,4 +80,67 @@ func TestCrashReopenRetiresAWaitingTasksQueuedPacket(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, task.Waiting, kept.State)
 	assert.Equal(t, old, kept.Delivery.Line, "the task's delivery is left as it is")
+}
+
+// A doorbell that may have reached the pane keeps its lines as parts of one failed record. A fresh start takes a waiting task's
+// packet out of it, its card closed as dropped, and leaves the other lines, so a retry brings back those and not the packet; a
+// record left with nothing goes.
+func TestFreshStartRetiresAWaitingTasksPacketFromAFailedBell(t *testing.T) {
+	for _, other := range []bool{false, true} {
+		t.Run(map[bool]string{false: "the packet alone", true: "with another line"}[other], func(t *testing.T) {
+			f := fixtureWith(t, bellYAML)
+			require.NoError(t, f.s.Up("designer"))
+			f.status("designer", "idle", *f.now)
+
+			f.tk.list = []task.Task{{ID: "T-1", Role: "designer", State: task.Open, Updated: f.now.UTC()}}
+			_, err := f.s.HandTask("designer", f.tk.list[0])
+			require.NoError(t, err)
+
+			packet := deliveryOf(t, f).Line
+			run := []string{packet}
+
+			if other {
+				f.s.State.Role("designer").Inbox = append(f.s.State.Role("designer").Inbox, "[zmina] a line of its own")
+				run = append(run, "[zmina] a line of its own")
+			}
+
+			b := f.s.bellFor("designer", run, nil, true, *f.now)
+			require.NotNil(t, b)
+
+			f.tm.typeErr = errors.New("tmux timed out while typing")
+			f.s.typeBell("designer", run, nil, b, *f.now)
+			f.tm.typeErr = nil
+
+			rs := f.s.State.Role("designer")
+			require.Len(t, rs.Failed, 1)
+			require.Len(t, rs.Failed[0].Parts, len(run))
+
+			tk, err := f.tk.Get("T-1")
+			require.NoError(t, err)
+			tk.State = task.Waiting
+			require.NoError(t, f.tk.Put(tk))
+
+			_, err = f.restartByHand(t, UpOptions{Fresh: true})
+			require.NoError(t, err)
+
+			rs = f.s.State.Role("designer")
+			if other {
+				require.Len(t, rs.Failed, 1, "the other line stays failed")
+				require.Len(t, rs.Failed[0].Parts, 1)
+				assert.Equal(t, "[zmina] a line of its own", rs.Failed[0].Parts[0].Line)
+			} else {
+				assert.Empty(t, rs.Failed, "nothing of the record is left")
+			}
+
+			_, _, err = f.s.Retry("designer", true)
+			require.NoError(t, err)
+
+			inbox := f.s.State.Role("designer").Inbox
+			assert.NotContains(t, inbox, packet, "a retry does not bring the waiting task's packet back")
+
+			if other {
+				assert.Contains(t, inbox, "[zmina] a line of its own")
+			}
+		})
+	}
 }

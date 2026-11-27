@@ -926,7 +926,8 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 }
 
 // retireWaitingPackets takes out of the role's queue and its failed lines the packets of tasks that wait, each card closed as
-// dropped: one queued before the task began to wait would hand the fresh session work it is not to do yet. The task, its
+// dropped: one queued before the task began to wait would hand the fresh session work it is not to do yet. A failed doorbell
+// keeps its lines as parts: such a packet is taken out of the record, which goes when nothing of it is left. The task, its
 // delivery and its checkpoint are left as they are.
 func (s *Shift) retireWaitingPackets(name string, ids []string) {
 	if len(ids) == 0 {
@@ -948,6 +949,31 @@ func (s *Shift) retireWaitingPackets(name string, ids []string) {
 
 	s.trimInbox(name, packet, ClosedDropped, why)
 	s.trimFailed(name, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, why)
+
+	now := s.cardNow()
+	kept := rs.Failed[:0]
+
+	for _, f := range rs.Failed {
+		had := len(f.Parts)
+		f.Parts = slices.DeleteFunc(f.Parts, func(p Part) bool {
+			if p.Line == "" || !packet(p.Line) {
+				return false
+			}
+
+			s.cardClose(name, p.Line, ClosedDropped, why, now)
+			f.IDs = slices.DeleteFunc(f.IDs, func(id string) bool { return slices.Contains(p.IDs, id) })
+
+			return true
+		})
+
+		if had > 0 && len(f.Parts) == 0 {
+			continue
+		}
+
+		kept = append(kept, f)
+	}
+
+	rs.Failed = kept
 
 	if head != "" && (len(rs.Inbox) == 0 || rs.Inbox[0] != head) {
 		rs.clearTries()
