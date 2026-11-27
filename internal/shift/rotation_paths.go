@@ -685,6 +685,13 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 			continue
 		}
 
+		if t.State == task.Waiting {
+			report = append(report, a+": left, it waits (no packet)")
+			s.retireWaitingPackets(name, []string{a})
+
+			continue
+		}
+
 		// The restart line names what the role still holds, and no task it has lost.
 		held = append(held, rotationArtifact(rot, a))
 

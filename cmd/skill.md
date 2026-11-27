@@ -3441,7 +3441,10 @@ What the ticker does once a restart's down is over (item 7, and restart_done aft
   for the role while it was down comes after them, in its order (a line the old session was posted and never showed is
   among that). The start's own save of the state therefore has them: a zmina that dies right after the start leaves a
   session with its context in its queue, never one with only its boot. The `restarted` event is logged once the start
-  went through, as before.
+  went through, as before. A task the role holds that is `waiting` gets no packet (on any fresh start that hands tasks:
+  restart, `up`, a crash reopen, `rotation retry`): the line names it, `Waiting, no packet: T-7; zmina task show <id>
+  once one is open again.`, a packet of it still in the role's queue or failed lines from before it waited is taken out
+  (its card closed as dropped; the task is left as it is), and the rotation does not wait for its acceptance.
 - **One restart line.** A restart line is never queued beside another: one of an earlier hand-out that the role never took
   (a crash loop of a role that does not boot, `zmina up` after `zmina down`) is taken out, its card closed as dropped, and the
   newest goes in. A hand-out by a command or a reopen (not the ticker's restart, which made its room first) queues its line only
