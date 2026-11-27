@@ -257,12 +257,13 @@ func (c *Client) Sessions() ([]SessionInfo, error) {
 	return list, nil
 }
 
-// absent tells "there is no such session or server" from a failure to ask.
+// absent tells "there is no such session or server" from a failure to ask. A server that died while it was
+// asked ("server exited unexpectedly", as an OOM kill leaves it) is gone too: the next start makes a new one.
 func absent(err error) bool {
 	msg := err.Error()
 
 	for _, m := range []string{"can't find session", "can't find window", "can't find pane", "no server running",
-		"error connecting to", "session not found"} {
+		"error connecting to", "session not found", "server exited unexpectedly"} {
 		if strings.Contains(msg, m) {
 			return true
 		}
