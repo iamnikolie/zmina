@@ -145,8 +145,12 @@ func TestPluginsTellOnceAndTellTheEnd(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", blocking, "acme")
 	require.NoError(t, err)
 
+	// Through the plugin, with the yes its event carried: it names the recommendation it showed.
+	yes := told(t, pager)[1].Line["answer"].(map[string]any)["yes"].([]any)
+	require.Equal(t, []any{"zmina", "--crew", file, "todo", "yes", "--by", "pager", "--rec-sum", asks.RecSum("yes"), "--", plain}, yes)
+
 	t.Setenv("ZMINA_PLUGIN", "pager")
-	out, _, err = zm(t, file, "todo", "yes", plain, "--by", "pager")
+	out, _, err = zm(t, file, "todo", "yes", "--by", "pager", "--rec-sum", asks.RecSum("yes"), "--", plain)
 	require.NoError(t, err)
 	assert.Contains(t, out, plain+" · yes")
 

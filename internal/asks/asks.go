@@ -4,6 +4,8 @@
 package asks
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,6 +122,29 @@ type Ask struct {
 	ClosedBy string    `json:"closed_by,omitempty"`
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
+	// Lapse is what a look that lapsed still owes once it is closed: its task settled, the dispatcher told. It is written
+	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. Absent on
+	// every other ask, and on an ask closed before this was kept.
+	Lapse *Lapse `json:"lapse,omitempty"`
+}
+
+// Lapse is a lapsed ask's effects that are not done yet: Note for the dispatcher, Task to settle (Yes: as answered, else
+// as set aside), and which of the two are done.
+type Lapse struct {
+	Note     string    `json:"note"`
+	Task     string    `json:"task,omitempty"`
+	Yes      bool      `json:"yes,omitempty"`
+	At       time.Time `json:"at"`
+	TaskDone bool      `json:"task_done,omitempty"`
+	NoteDone bool      `json:"note_done,omitempty"`
+}
+
+// RecSum is the sum of a recommendation as it was shown: a yes given from what was shown carries it, and is refused when
+// the ask's recommendation is no longer that one. The first 16 hex digits of its SHA-256.
+func RecSum(rec string) string {
+	h := sha256.Sum256([]byte(rec))
+
+	return hex.EncodeToString(h[:8])
 }
 
 // Decides reports whether the ask is of the class decide: named so, or about security.
@@ -334,6 +359,23 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 	if answer != "" {
 		it.Answer = answer
 	}
+
+	return it, s.Put(it)
+}
+
+// CloseLapsed closes an open ask that lapsed, with what it still owes (Lapse) in the same write: a close is never kept
+// without its effects, nor its effects without the close.
+func (s *Store) CloseLapsed(id string, st State, answer string, l Lapse, now time.Time) (Ask, error) {
+	it, err := s.Get(id)
+	if err != nil {
+		return it, err
+	}
+
+	if !it.Open() {
+		return it, fmt.Errorf("%s is already %s (an ask takes its first answer)", it.ID, it.State)
+	}
+
+	it.State, it.Updated, it.ClosedBy, it.Answer, it.Lapse = st, now, "", answer, &l
 
 	return it, s.Put(it)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -81,7 +82,8 @@ func (it todoItem) decided() bool { return it.Kind == string(asks.Decided) }
 // todo is what waits on the owner, in the order it is shown: blocking first, then overdue, then the rest, oldest
 // first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
 // blocks only while its role is up and idle (held up by it, not busy elsewhere or down); an ask blocks when it says
-// so. A decided item older than decidedKeep is left out. Files that do not read are returned as problems.
+// so. A decided item older than decidedKeep is left out. Files that do not read, and a store that does not, are returned
+// as problems: the list is then not all there is.
 func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string) {
 	idle := map[string]bool{}
 	for _, v := range views {
@@ -93,8 +95,12 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 		problems []string
 	)
 
-	all, p, _ := askStore(c).Scan()
+	all, p, err := askStore(c).Scan()
 	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 
 	// An ask about a task is that task's question: the task's waiting item folds into it, never shows twice.
 	asked := map[string]int{}
@@ -131,8 +137,12 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 		}
 	}
 
-	tasks, p, _ := taskStore(c).Scan()
+	tasks, p, err := taskStore(c).Scan()
 	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 
 	for _, t := range tasks {
 		if i, ok := asked[t.ID]; ok {
@@ -171,8 +181,15 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	}
 
 	// A parked item its alarm brought back (later add --until) is the owner's again until it is dealt with.
-	for _, it := range laterStore(c).Parked() {
-		if !it.Back.IsZero() {
+	parked, p, err := laterStore(c).Scan()
+	problems = append(problems, p...)
+
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	for _, it := range parked {
+		if it.Open() && !it.Back.IsZero() {
 			items = append(items, todoItem{ID: it.ID, Kind: "later", Text: it.Text, Title: it.Text, Note: it.Note,
 				Created: it.Back})
 		}
@@ -432,7 +449,8 @@ func (a *app) todoBeat(now time.Time) {
 	parked := laterStates(c)
 
 	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
-		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now) || staleLessonQuestion(it)
+		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now) || lapseOwed(it) ||
+			staleLessonQuestion(it)
 	}) {
 		return
 	}
@@ -557,6 +575,10 @@ func lapsed(a asks.Ask, c *crew.Crew, now time.Time) bool {
 // the ask was about leaves the owner's todo either way, as by his answer or his ignore: its turn is the dispatcher's,
 // who heard the note; nothing says the work was done. The plugins told of it hear it closed. The caller holds the state
 // lock; an ask that cannot be closed stays, for the next beat.
+//
+// The close and what it owes (the task settled, the note) are written together, in the ask's file (Lapse), and done
+// by settleLapses: a note the dispatcher's full queue refused, or a task that did not write, is tried again each beat
+// until it is done, though the ask is closed.
 func lapseAsks(s *shift.Shift) {
 	store := askStore(s.Crew)
 	all, _, _ := store.Scan()
@@ -575,28 +597,99 @@ func lapseAsks(s *shift.Shift) {
 
 		note += " — " + clip(a.Text, 120)
 
-		if _, err := store.CloseBy(a.ID, st, answer, "", s.Now()); err != nil {
+		l := asks.Lapse{Note: note, Task: a.Task, Yes: st == asks.Yes, At: s.Now()}
+		if _, err := store.CloseLapsed(a.ID, st, answer, l, s.Now()); err != nil {
+			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
+
 			continue
 		}
 
-		if a.Task != "" {
-			tasks := taskStore(s.Crew)
-			if t, err := tasks.Get(a.Task); err == nil && t.State == task.Waiting {
-				if st == asks.Yes {
-					t.Answered = s.Now()
-				} else {
-					t.Ignored = s.Now()
-				}
+		s.Log("zmina", "lapsed", a.Task, note)
+	}
 
-				t.AnsweredBy = "zmina (lapsed)"
-				_ = tasks.Put(t)
+	settleLapses(s)
+}
+
+// lapseOwed reports whether a closed ask still owes what its lapse did: a task to settle or a note to tell.
+func lapseOwed(a asks.Ask) bool { return a.Lapse != nil }
+
+// settleLapses does what each lapsed ask still owes: its waiting task settled (answered for a recommendation taken, set
+// aside otherwise; a task gone, or no longer waiting, has nothing to settle) and the dispatcher's note queued. What is done
+// is marked in the ask's file, the rest stays for the next beat; once both are done the mark goes. A note queued but not
+// marked (the ask did not write) is queued again the next beat: told at least once. The caller holds the state lock.
+func settleLapses(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+	tasks := taskStore(s.Crew)
+
+	for _, a := range all {
+		if !lapseOwed(a) {
+			continue
+		}
+
+		l := *a.Lapse
+		if !l.TaskDone {
+			l.TaskDone = settleLapsedTask(s, tasks, l)
+		}
+
+		if !l.NoteDone {
+			if _, err := s.Note("zmina", l.Note, false); err != nil {
+				s.Log("zmina", "lapse-note-waits", l.Task, a.ID+": "+err.Error())
+			} else {
+				l.NoteDone = true
 			}
 		}
 
-		s.Log("zmina", "lapsed", a.Task, note)
+		if l == *a.Lapse {
+			continue
+		}
 
-		_, _ = s.Note("zmina", note, false)
+		a.Lapse = &l
+		if l.TaskDone && l.NoteDone {
+			a.Lapse = nil
+		}
+
+		if err := store.Put(a); err != nil {
+			s.Log("zmina", "lapse-failed", l.Task, a.ID+": "+err.Error())
+		}
 	}
+}
+
+// settleLapsedTask settles the waiting task a lapsed ask was about; it reports whether nothing of it is left to do.
+func settleLapsedTask(s *shift.Shift, tasks *task.Store, l asks.Lapse) bool {
+	if l.Task == "" {
+		return true
+	}
+
+	t, err := tasks.Get(l.Task)
+	if err != nil {
+		if _, statErr := os.Stat(filepath.Join(tasks.Dir, task.Normalize(l.Task)+".json")); errors.Is(statErr, os.ErrNotExist) {
+			return true // the task is gone: nothing to settle
+		}
+
+		s.Log("zmina", "lapse-failed", l.Task, err.Error())
+
+		return false
+	}
+
+	if t.State != task.Waiting || t.Answered.After(t.Updated) || t.Ignored.After(t.Updated) {
+		return true
+	}
+
+	if l.Yes {
+		t.Answered = s.Now()
+	} else {
+		t.Ignored = s.Now()
+	}
+
+	t.AnsweredBy = "zmina (lapsed)"
+	if err := tasks.Put(t); err != nil {
+		s.Log("zmina", "lapse-failed", l.Task, err.Error())
+
+		return false
+	}
+
+	return true
 }
 
 // decidedExpired reports whether a decided item is past decidedKeep and still open: the list no longer shows it.
@@ -774,10 +867,14 @@ func (a *app) todoLsCommand() *cobra.Command {
 						parked = []later.Item{}
 					}
 
+					// Complete says the list is all there is: every ask, task and parked item read. A reader that
+					// compares lists (a digest saying what closed) takes nothing from one that is not.
 					return a.printJSON(struct {
-						Items []todoItem   `json:"items"`
-						Later []later.Item `json:"later"`
-					}{items, parked})
+						Items    []todoItem   `json:"items"`
+						Later    []later.Item `json:"later"`
+						Complete bool         `json:"complete"`
+						Problems []string     `json:"problems,omitempty"`
+					}{items, parked, len(problems) == 0, problems})
 				}
 
 				// A decided item waits on nobody: it is no reason to say something does.
@@ -887,7 +984,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 		use, args = "answer <id> <text...>", cobra.MinimumNArgs(2)
 	}
 
-	var from, voice string
+	var from, voice, recSum string
 
 	c := &cobra.Command{
 		Use:   use,
@@ -910,7 +1007,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 					who = "hand"
 				}
 
-				out, err := answerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "))
+				out, err := answerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "), recSum)
 				if err != nil {
 					return err
 				}
@@ -924,6 +1021,10 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 
 	c.Flags().StringVar(&from, "from", "", "who answers (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&voice, "by", "", "a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set (see Plugins)")
+
+	if action == "yes" {
+		c.Flags().StringVar(&recSum, "rec-sum", "", "the sum of the recommendation the owner was shown (a plugin's yes carries it): refused when it is no longer the ask's")
+	}
 
 	return c
 }
@@ -967,6 +1068,30 @@ func answeredBy(from, via string) string {
 	return "role " + from
 }
 
+// yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
+// the ask's recommendation is another now (edited since it was shown), and a plugin's yes must name one, so a button
+// sent before an edit never approves what replaced it. A yes typed by hand, or given on the page, sees the ask as it is.
+// Checked under the state lock, with the close that follows.
+func yesShown(ask asks.Ask, action, via, recSum string) error {
+	if action != "yes" || ask.Kind == asks.Decided {
+		return nil
+	}
+
+	if recSum == "" {
+		if via != "" {
+			return fmt.Errorf("%s: this yes does not say which recommendation it was shown (a card from an older zmina): answer it again from what is shown now", ask.ID)
+		}
+
+		return nil
+	}
+
+	if asks.RecSum(ask.Rec) != strings.ToLower(strings.TrimSpace(recSum)) {
+		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, clip(ask.Rec, 200))
+	}
+
+	return nil
+}
+
 // answerTodo closes an ask (yes, done, answer, park) or answers a waiting task (answer, park), and queues the
 // answer for the dispatcher as a note from `from` — "A-3 · yes: <rec>", "T-62 · <words>", "A-4 · later" — unless
 // `from` is the dispatcher itself. A decided ask is the owner's to read: when he closes it with yes, done, ignore or park
@@ -975,7 +1100,7 @@ func answeredBy(from, via string) string {
 // said, as for any ask: the dispatcher is told. via is the plugin the owner answered through, when he did: the note says so. The first
 // answer wins: an item that is closed or answered already is refused, whoever answers. The caller holds the state lock. It
 // returns the line to print.
-func answerTodo(s *shift.Shift, from, via, action, id, words string) (string, error) {
+func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (string, error) {
 	id = asks.Normalize(id)
 	if action == "answer" && strings.TrimSpace(words) == "" {
 		return "", errors.New("an answer needs words")
@@ -1004,6 +1129,10 @@ func answerTodo(s *shift.Shift, from, via, action, id, words string) (string, er
 
 		if action == "yes" && ask.Rec == "" && !decided {
 			return "", fmt.Errorf("%s has no recommendation to say yes to: answer it", ask.ID)
+		}
+
+		if err := yesShown(ask, action, via, recSum); err != nil {
+			return "", err
 		}
 
 		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(from, via), s.Now()); err != nil {

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -233,8 +234,10 @@ func (b Builder) answer(it Item, opts []Option) *Answer {
 		}
 	}
 
-	if it.Rec != "" && !it.Later {
-		a.Yes = todo("yes")
+	// A yes takes the recommendation the owner was shown, and only that one: it is offered only when the event carries it
+	// whole, and names its sum, so a yes from before an edit of it is refused.
+	if it.Rec != "" && !it.Later && b.clean(it.Rec, RecMax) == it.Rec {
+		a.Yes = []string{zminaBinary, "--crew", b.Crew, "todo", "yes", "--by", b.Plugin, "--rec-sum", asks.RecSum(it.Rec), "--", it.ID}
 	}
 
 	if it.Check || it.Later {

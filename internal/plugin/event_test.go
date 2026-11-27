@@ -33,7 +33,7 @@ func TestEventsGolden(t *testing.T) {
 			`{"v":1,"event":"ask","id":"A-3","role":"dev","title":"Which name?","text":"Which name for the site?",` +
 				`"why":"about T-12 Rename the site","reason":"short","recommendation":"acme","options":[{"n":1,"text":"acme"},` +
 				`{"n":2,"text":"acme-lab"}],"answer":{"text":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer",` +
-				`"--by","pager","--","A-3","<text>"],"yes":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","yes","--by","pager","--","A-3"],` +
+				`"--by","pager","--","A-3","<text>"],"yes":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","yes","--by","pager","--rec-sum","822b33ad87c148a0","--","A-3"],` +
 				`"options":[{"n":1,"argv":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer","--by","pager","--","A-3","acme"]},` +
 				`{"n":2,"argv":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer","--by","pager","--","A-3","acme-lab"]}]},` +
 				`"opened":"2026-11-13T09:30:00Z","blocking":false}`},
