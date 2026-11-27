@@ -2131,10 +2131,11 @@ that can answer back, so a bridge to a chat app lets him answer from a phone. zm
 store, catalog, download or install command, and no network code. `notify` keeps working unchanged; a crew may have both. An older zmina ignores `plugins:` with a warning (an unknown key): no
 plugin is told of anything there, so every zmina that runs the crew's ticker must be this build.
 
-What zmina does not ship: a chat bridge. The two classes reach a plugin as the event's `class` and its options,
-and how they look on a phone is the plugin's: zmina sends no digest, draws no buttons and keeps no Telegram code. The
-Telegram hub that showed a decide as a card with buttons and made the morning digest a diff of what changed (with the
-top three and their buttons) is not in this repository.
+zmina itself has no chat bridge. The two classes reach a plugin as the event's `class` and its options, and how they
+look on a phone is the plugin's: zmina sends no digest, draws no buttons and keeps no Telegram code. One plugin is in the
+repository beside it, apart from the binary: `contrib/telegram` (`zmina-telegram`, its README says how to set it up), a hub
+that shows a decide as its own message with its answers as buttons, a look in a one-screen daily digest with the
+difference from the last one, and a crew push with its diff whole and a Yes only to it; it is built and installed by hand.
 
 ```yaml
 plugins:
