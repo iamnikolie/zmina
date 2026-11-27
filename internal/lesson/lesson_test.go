@@ -264,14 +264,26 @@ func TestParseApplies(t *testing.T) {
 	}
 }
 
-// A question is the same with another lesson's id and rule before it, or another spacing; Fresh keeps the new ones once.
+// A question is the same with another lesson's id before it, or another spacing; not with another rule, nor a free
+// question naming other lessons. Fresh keeps the new ones once and records nothing; Remember does.
 func TestQuestionKeyAndFresh(t *testing.T) {
 	assert.Equal(t, QuestionKey("LS-4 (Rule one): Where does the ops seat's doc live?"),
-		QuestionKey("LS-9 (Another rule):  where does the  ops seat's doc live?"))
-	assert.Equal(t, "ls-* and ls-* say the same: keep which?", QuestionKey("LS-2 and LS-3 say the same: keep which?"))
+		QuestionKey("LS-9 (rule one):  where does the  ops seat's doc live?"))
+	assert.NotEqual(t, QuestionKey("LS-4 (Use Python for services): Should this apply to every role?"),
+		QuestionKey("LS-5 (Use Go for services): Should this apply to every role?"))
+	assert.NotEqual(t, QuestionKey("LS-2 (a): the seat gave it no verdict"), QuestionKey("LS-3 (b): the seat gave it no verdict"))
+	assert.NotEqual(t, QuestionKey("LS-2 and LS-3 say the same: keep which?"), QuestionKey("LS-4 and LS-5 say the same: keep which?"))
 
 	var st RunState
-	assert.Equal(t, []string{"LS-1 (r): a?", "LS-2 (r): b?"}, st.Fresh([]string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-3 (s): a?"}))
-	assert.Empty(t, st.Fresh([]string{"LS-7 (t): b?"}))
-	assert.Len(t, st.Asked, 2)
+
+	fresh := st.Fresh([]string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-3 (r): a?", "LS-4 (s): a?"})
+	assert.Equal(t, []string{"LS-1 (r): a?", "LS-2 (r): b?", "LS-4 (s): a?"}, fresh)
+	assert.Empty(t, st.Asked, "nothing is recorded until the todo is written")
+	assert.Len(t, st.Fresh([]string{"LS-7 (r): b?"}), 1)
+
+	st.Remember(fresh)
+	st.Remember(fresh)
+	assert.Len(t, st.Asked, 3)
+	assert.Empty(t, st.Fresh([]string{"LS-7 (r): b?"}))
+	assert.Len(t, st.Fresh([]string{"LS-7 (t): b?"}), 1)
 }

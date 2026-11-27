@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,21 +54,19 @@ type RunState struct {
 // askedKeep is how many asked questions the state remembers, the newest.
 const askedKeep = 500
 
-// QuestionKey is a question as two runs' are compared: the lesson ids masked, the rule the run quotes before it left
-// out, case and spacing aside — the same question about another lesson of the same kind is the same question.
+// QuestionKey is a question as two runs' are compared: the lesson id it starts with left out, case and spacing aside.
+// The rule the run quotes after the id stays in it: the same question about another rule is another question, and only
+// the same rule filed again (by another role, or after its lesson was settled) asks nothing new.
 func QuestionKey(q string) string {
-	if _, rest, ok := strings.Cut(q, "): "); ok && strings.HasPrefix(q, "LS-") {
-		q = rest
-	}
-
-	q = lessonID.ReplaceAllString(q, "LS-*")
+	q = leadingID.ReplaceAllString(strings.TrimSpace(q), "")
 
 	return strings.ToLower(strings.Join(strings.Fields(q), " "))
 }
 
-var lessonID = regexp.MustCompile(`\bLS-[0-9]+\b`)
+var leadingID = regexp.MustCompile(`^LS-[0-9]+\s+`)
 
-// Fresh keeps the questions not asked before (nor twice among them), and remembers them as asked.
+// Fresh is the questions not asked before, nor twice among them. It records nothing: Remember does, once they reached
+// the owner's todo, so a question whose todo could not be written is asked again.
 func (st *RunState) Fresh(questions []string) []string {
 	seen := map[string]bool{}
 	for _, k := range st.Asked {
@@ -83,15 +82,24 @@ func (st *RunState) Fresh(questions []string) []string {
 		}
 
 		seen[k] = true
-		st.Asked = append(st.Asked, k)
+
 		out = append(out, q)
+	}
+
+	return out
+}
+
+// Remember records questions as asked, keeping the newest askedKeep.
+func (st *RunState) Remember(questions []string) {
+	for _, q := range questions {
+		if k := QuestionKey(q); !slices.Contains(st.Asked, k) {
+			st.Asked = append(st.Asked, k)
+		}
 	}
 
 	if len(st.Asked) > askedKeep {
 		st.Asked = st.Asked[len(st.Asked)-askedKeep:]
 	}
-
-	return out
 }
 
 func statePath(dir string) string { return filepath.Join(dir, "state.json") }

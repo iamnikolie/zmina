@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -715,24 +716,57 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		mark(d.ID, lesson.Dropped, d.Verdict, d.Reason)
 	}
 
-	// A lesson the run asked the owner about rides with the MR (or with the todo when nothing was committed).
+	// A question the owner was asked before (the same rule and words, see lesson.QuestionKey) is not asked again.
+	fresh := st.Fresh(res.Questions)
+	isFresh := map[string]bool{}
+
+	for _, q := range fresh {
+		isFresh[q] = true
+	}
+
+	if again := len(res.Questions) - len(fresh); again > 0 {
+		s.Log("ticker", "lessons-asked-before", "", fmt.Sprintf("%d questions not asked again", again))
+	}
+
+	// A lesson the run asked the owner about rides with the MR. With nothing pushed it is settled once its question is
+	// on the owner's todo, or was asked before; one whose todo could not be written stays new, and is asked again.
+	var asking []string
+
 	for _, l := range run.lessons {
-		if q := questionFor(res.Questions, l.ID); q != "" {
-			if res.Pushed {
-				mark(l.ID, lesson.InMR, "question", q)
-				ids = append(ids, l.ID)
-			} else {
-				mark(l.ID, lesson.Dropped, "question", q)
-			}
+		q := questionFor(res.Questions, l.ID)
+
+		switch {
+		case q == "":
+		case res.Pushed:
+			mark(l.ID, lesson.InMR, "question", q)
+			ids = append(ids, l.ID)
+		case !isFresh[q]:
+			mark(l.ID, lesson.Dropped, "question", "asked before: "+q)
+		default:
+			asking = append(asking, l.ID)
 		}
 	}
 
-	// A question the owner was asked before is not asked again: its lesson is settled above all the same.
-	asked := len(res.Questions)
-	res.Questions = st.Fresh(res.Questions)
+	res.Questions = fresh
 
-	if again := asked - len(res.Questions); again > 0 {
-		s.Log("ticker", "lessons-asked-before", "", fmt.Sprintf("%d questions not asked again", again))
+	// askQuestions puts the questions on a todo of their own: a new one each time, so that what the plugins told of is
+	// all it holds, and the owner's tick on it closes no question he was never shown.
+	askQuestions := func(text string) {
+		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
+			Text: text, Role: "ticker", By: "ticker"}, s.Now())
+		if err != nil {
+			problems.add("the owner's todo with the questions", err)
+
+			return
+		}
+
+		st.Remember(res.Questions)
+
+		for _, id := range asking {
+			mark(id, lesson.Dropped, "question", questionFor(res.Questions, id))
+		}
+
+		s.Log("ticker", "lessons-asked", "", ask.ID)
 	}
 
 	text := lessonTodoText(res, run, 0)
@@ -750,6 +784,10 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		st.Open.Applied = append(st.Open.Applied, applied...)
 		st.Open.Tip, st.Open.Waiting = res.Tip, 0
 
+		// The MR's todo gains what was committed and dropped; its questions are a todo of their own, told as new.
+		questions := res.Questions
+		res.Questions = nil
+
 		if ask, err := askStore(s.Crew).Get(st.Open.Todo); err == nil && ask.Open() {
 			ask.Text = withWaiting(ask.Text, 0) + "\nAdded " + s.Now().In(s.Crew.Location()).Format("Mon 2 Jan") + ":" +
 				lessonLines(res, run)
@@ -758,6 +796,12 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 			if err := askStore(s.Crew).Put(ask); err != nil {
 				problems.add("todo "+ask.ID, err)
 			}
+		}
+
+		res.Questions = questions
+		if len(questions) > 0 {
+			askQuestions("The lessons run added to the MR " + or(st.Open.URL, st.Open.Branch) +
+				" and has questions for you." + questionLines(questions))
 		}
 
 		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), or(st.Open.URL, st.Open.Branch)))
@@ -771,6 +815,8 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 			problems.add("the owner's todo for the MR", err)
 
 			ask.ID = ""
+		} else {
+			st.Remember(res.Questions)
 		}
 
 		st.Open = &lesson.Open{Branch: res.Branch, Target: run.cfg.Branch, URL: res.MRURL, Base: res.Base, Tip: res.Tip,
@@ -778,25 +824,7 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		s.Log("ticker", "lessons-mr", "", strings.TrimSpace(or(res.MRURL, res.Branch)+" "+ask.ID))
 		s.Log("ticker", "lessons-draft", "", lessonDraftLine(res, run.cfg.Remote))
 	case len(res.Questions) > 0:
-		// One list of questions at a time: new ones join the one still open.
-		if open, ok := openLessonQuestions(s.Crew); ok {
-			open.Text, open.Updated = open.Text+"\nAdded "+s.Now().In(s.Crew.Location()).Format("Mon 2 Jan")+":"+lessonLines(res, run), s.Now()
-			if err := askStore(s.Crew).Put(open); err != nil {
-				problems.add("the owner's todo with the questions", err)
-			} else {
-				s.Log("ticker", "lessons-asked", "", open.ID+" (added)")
-			}
-
-			break
-		}
-
-		ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle,
-			Text: text, Role: "ticker", By: "ticker"}, s.Now())
-		if err != nil {
-			problems.add("the owner's todo with the questions", err)
-		} else {
-			s.Log("ticker", "lessons-asked", "", ask.ID)
-		}
+		askQuestions(text)
 	}
 
 	if perr := problems.report(s); perr != nil {
@@ -811,19 +839,6 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 
 // lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions.
 const lessonQuestionsTitle = "Lessons: questions"
-
-// openLessonQuestions is the lessons questions todo still open, the newest.
-func openLessonQuestions(c *crew.Crew) (asks.Ask, bool) {
-	all, _, _ := askStore(c).Scan()
-
-	for i := len(all) - 1; i >= 0; i-- {
-		if a := all[i]; a.Open() && a.By == "ticker" && a.Title == lessonQuestionsTitle {
-			return a, true
-		}
-	}
-
-	return asks.Ask{}, false
-}
 
 // lessonProblems collects what a record of lessons could not read or write. Such a failure must not stop the record
 // (the state of an MR that was pushed has to be saved all the same), and must not go unseen: report makes it an event
@@ -931,7 +946,16 @@ func lessonLines(res lesson.Result, run lessonRun) string {
 		fmt.Fprintf(&b, "\n- %s dropped (%s): %s", d.ID, d.Verdict, d.Reason)
 	}
 
-	for _, q := range res.Questions {
+	b.WriteString(questionLines(res.Questions))
+
+	return b.String()
+}
+
+// questionLines is the questions for the owner's todo, a line each.
+func questionLines(questions []string) string {
+	var b strings.Builder
+
+	for _, q := range questions {
 		b.WriteString("\nQuestion: " + q)
 	}
 
@@ -1051,6 +1075,15 @@ func lessonsDue(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) bo
 	return st.LastRun.IsZero() || last.Year() != local.Year() || last.YearDay() != local.YearDay()
 }
 
+// lessonFinished asks the remote whether the open MR is merged or gone; a seam for tests.
+var lessonFinished = lesson.Finished
+
+// sameOpenMR reports whether two reads of the open MR are of the same commits and lessons.
+func sameOpenMR(a, b lesson.Open) bool {
+	return a.Branch == b.Branch && a.Target == b.Target && a.Base == b.Base && a.Tip == b.Tip && a.Todo == b.Todo &&
+		slices.Equal(a.IDs, b.IDs) && slices.Equal(a.Applied, b.Applied)
+}
+
 // lessonsFollow looks at the open MR: the owner marked its todo done, or it is merged or gone on the remote. Then
 // its lessons are settled, the todo is done, and the roles' checkout is brought up to it (or the owner gets the one
 // command). While it is open, its todo tells how many new lessons wait.
@@ -1074,7 +1107,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 		if repo == "" {
 			done = ownerDone
-		} else if d, m, err := lesson.Finished(repo, "origin", open.Branch, open.Target, open.Base, open.Tip, open.Applied); err == nil {
+		} else if d, m, err := lessonFinished(repo, "origin", open.Branch, open.Target, open.Base, open.Tip, open.Applied); err == nil {
 			done, merged = d || ownerDone, m
 		}
 
@@ -1100,6 +1133,14 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 		cur, err := lesson.LoadState(lessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
+		}
+
+		// A run folded lessons into the MR while the remote was asked: the answer is about the tip and lessons read
+		// before, and would settle the new ones, unmerged, as merged. Nothing is recorded; the next beat asks again.
+		if done && !sameOpenMR(*cur.Open, *open) {
+			s.Log("ticker", "lessons-recheck", "", "the MR moved while it was looked at: "+or(cur.Open.URL, cur.Open.Branch))
+
+			return nil
 		}
 
 		cur.Checked = st.Checked

@@ -2377,13 +2377,17 @@ many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <u
 close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
 it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
 held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
-grow, event `lessons-folded`. A run that commits nothing and has questions puts them on one todo, `Lessons: questions`; while one is open, new
-questions join it (`Added <day>:`). A question the owner was asked before — the same words with the lesson's id and rule
-masked, about any lesson — is not asked again (its lesson is settled as ever; event `lessons-asked-before`); the lessons
-state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
+grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are a new todo of their
+own, `Lessons: questions` (event `lessons-asked`): never added to one the plugins told of already, so each list the owner
+ticks is all he was shown. A question the owner was asked before — the same rule and words, only the lesson's id aside,
+as when the same rule is filed again — is not asked again (its lesson is dropped, `asked before: …`; event
+`lessons-asked-before`); the same words about another rule are another question. A question counts as asked once its todo
+is written: when that fails it is not remembered, and its lesson stays new for the next run. The lessons state keeps the
+last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
 again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker
-looks at the MR: merged (its tip on origin's branch, or —
+looks at the MR (an answer about a tip or lessons a run changed meanwhile settles nothing: event `lessons-recheck`, and the
+next beat asks again): merged (its tip on origin's branch, or —
 a squash or rebase merge — origin's commits since the base naming every lesson, or its files carrying every line the
 lessons added) or its branch gone (closed) — then the lessons are merged or dropped, the todo is done, and the checkout the roles read is fast-forwarded
 when it is on that branch, clean and not ahead; otherwise zmina leaves it alone and adds a check with the one command,
