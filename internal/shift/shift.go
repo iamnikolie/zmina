@@ -305,6 +305,9 @@ type View struct {
 	// Context is how many tokens the conversation fills (0: not known); ContextMax the role's context_max.
 	Context    int `json:"context,omitempty"`
 	ContextMax int `json:"context_max,omitempty"`
+	// Long is that this conversation is long and nothing of zmina's will shorten it (the dispatcher was told: see
+	// longTalk): the role's status says so, for the owner who talks to it.
+	Long bool `json:"long,omitempty"`
 	// Tasks are the active tasks the role holds.
 	Tasks  []string `json:"tasks,omitempty"`
 	Inbox  int      `json:"inbox,omitempty"`
@@ -534,6 +537,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		v.WaitingFor = waitKind(sess)
 		turn, _ := s.registryFor(name).Last(sess.SessionID)
 		v.Context = turn.Context
+		v.Long = rs.LongTalk != "" && rs.LongTalk == sess.SessionID
 	}
 
 	if v.State == PresenceUp {

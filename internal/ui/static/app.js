@@ -43,7 +43,7 @@ const W = {
   spentRole: (v) => v + " today", spentTip: "API-equivalent dollars: what these tokens would cost at API rates; the crews run on a subscription", fvCost: "cost",
   sessions: "sessions", upN: (n) => n + " up", downN: (n) => n + " not started",
   notUp: "not started: ", tick: "tick ", always: "always", working: "working", free: "idle",
-  onScreen: "question on screen", stuck: "stuck", check: "check", nobodyUp: "nobody up",
+  onScreen: "question on screen", longTalk: (n) => "long conversation " + n, longTip: "nothing of zmina's will shorten it: every turn reads all of it again; restart it from its note when it suits you", stuck: "stuck", check: "check", nobodyUp: "nobody up",
   stopped: (c, t) => c + ": ticker stopped" + (t ? " " + t + " ago" : ""), shiftStopped: (c) => c + ": shift stopped",
   lost: "reconnecting…", noCrew: "No crew under ~/.zmina — zmina init",
   min: "min", h: "h", d: "d", lessMin: "<1 min", busyLive: "working", notLive: "not working",
@@ -1449,6 +1449,13 @@ function sessionCard(c, r, at) {
   if (usd >= 0.01 && !r.role.includes("#")) {
     const m = el("span", "role-c", W.spentRole(money(usd)));
     m.title = W.spentTip;
+    line.append(m);
+  }
+  // A long conversation nothing of zmina's will shorten is said here, for the owner who talks to the role, and never
+  // on his todo.
+  if (r.long) {
+    const m = el("span", "role-c", W.longTalk(Math.round((r.context || 0) / 1000) + "k"));
+    m.title = W.longTip;
     line.append(m);
   }
   card.setAttribute("aria-label", W.talkTo(r.role) + (where ? " · " + where : ""));
