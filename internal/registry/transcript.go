@@ -147,6 +147,9 @@ func (r *Registry) Last(sessionID string) (Turn, error) {
 	return lastTurn(path)
 }
 
+// LastIn is Last for a transcript named by its path (a hook's transcript_path).
+func LastIn(path string) (Turn, error) { return lastTurn(path) }
+
 func lastTurn(path string) (Turn, error) {
 	f, err := os.Open(path)
 	if err != nil {

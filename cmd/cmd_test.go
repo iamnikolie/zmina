@@ -706,3 +706,38 @@ func TestTaskParkAndResume(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "[zmina T-2] Read handoff packet")
 }
+
+// A role's own session (or a copy's) cannot change the keys that bound its conversation; another of its keys it can,
+// another role's it can, and the dispatcher and the owner change them.
+func TestSeatSetOfOwnContextKeysIsRefusedFromTheRole(t *testing.T) {
+	crewFile := testCrew(t, "  dev:\n    about: builds\n  ops:\n    about: runs\n")
+
+	for _, who := range []string{"dev", "dev#2"} {
+		t.Setenv("ZMINA_ROLE", who)
+
+		for _, kv := range []string{"restart_at=off", "restart_idle=off", "restart_done=off", "fresh_each_run=false", "context_max=off", "context_action=clear"} {
+			_, _, err := zm(t, crewFile, "seat", "set", "dev", kv)
+			require.Error(t, err, "%s: %s", who, kv)
+			assert.Contains(t, err.Error(), "a role does not change its own")
+		}
+	}
+
+	body := string(mustRead(t, crewFile))
+	assert.NotContains(t, body, "restart_at")
+	assert.NotContains(t, body, "context_max")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	_, _, err := zm(t, crewFile, "seat", "set", "dev", "about=builds things")
+	require.NoError(t, err, "its other keys")
+	_, _, err = zm(t, crewFile, "seat", "set", "ops", "restart_at=200k")
+	require.NoError(t, err, "another role's")
+
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+	_, _, err = zm(t, crewFile, "seat", "set", "dev", "restart_at=200k")
+	require.NoError(t, err, "the dispatcher")
+
+	t.Setenv("ZMINA_ROLE", "")
+	_, _, err = zm(t, crewFile, "seat", "set", "dev", "restart_done=80k")
+	require.NoError(t, err, "the owner's hand")
+	assert.Contains(t, string(mustRead(t, crewFile)), "restart_done: 80k")
+}

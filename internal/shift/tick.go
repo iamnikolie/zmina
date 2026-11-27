@@ -223,6 +223,8 @@ func (s *Shift) Tick() []string {
 			up, rs.Up = true, true
 		}
 
+		up = up && rs.Downing.IsZero() // a scheduled run of fresh_each_run began a restart
+
 		if note := s.stuck(name, now, held[name]); note != "" {
 			notes = append(notes, note)
 		}
@@ -341,11 +343,41 @@ func (s *Shift) Tick() []string {
 	return did
 }
 
+// trimBase records the first size the conversation a trim left shows (TrimBase), and whether a turn has shown one yet. Over the
+// limit, the trim is stuck: the dispatcher is told, each time, and the conversation is trimmed again only once it has grown
+// past it (trim). It returns the note for the log.
+func (s *Shift) trimBase(name string, rs *RoleState, sess *registry.Session, limit int) (string, bool) {
+	turn, err := s.registryFor(name).Last(sess.SessionID)
+	if err != nil || turn.Context <= 0 {
+		return "", false
+	}
+
+	used := turn.Context
+	rs.TrimBase = used
+	// The trim queued its own recovery line: the drop it caused is the new baseline, not a native compaction
+	// for observeRecovery to post a second line for.
+	if rs.RecoverySession == sess.SessionID {
+		rs.RecoveryContext, rs.RecoveryDrops = used, 0
+	}
+
+	if used <= limit {
+		return "", true
+	}
+
+	note := fmt.Sprintf("%s: fills %s right after a trim, over its context_max %s; trimmed again only once it grows past %s "+
+		"— zmina restart %s --fresh starts it again from its note", name, Tokens(used), Tokens(limit), Tokens(used+limit/trimFar), name)
+	s.log(name, "trim-stuck", "", note)
+	s.addNotes([]string{note})
+
+	return note, true
+}
+
 // trim types /compact into a role whose conversation fills more than its context_max — or, with context_action:
 // clear, /clear and then its boot line — once it has sat idle with nothing waiting for it and an empty input line
 // on its screen (a half-typed line would swallow the command). A clear also waits for no terminal to be attached. A role holding an active task is compacted, never cleared: the task's work lives in its
 // conversation. A conversation that is over the limit from its first turn after a trim (a boot that alone fills
-// it) is left alone, so a trim never feeds itself. It returns a line for the log.
+// it) is trimmed again only once it has grown a quarter of the limit past that, so a trim never feeds itself and the
+// conversation is not left to grow for good. It returns a line for the log.
 func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) string {
 	limit := r.ContextLimit()
 	rs := s.State.Role(name)
@@ -403,29 +435,15 @@ func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) s
 
 		s.rotationTrimTook(name, sess.SessionID, compacted)
 
-		used := turn.Context
-		if used == 0 {
-			return ""
-		}
-
-		rs.TrimPending, rs.TrimTook, rs.TrimSession, rs.TrimBase = false, false, sess.SessionID, used
-		// The trim queued its own recovery line: the drop it caused is the new baseline, not a native compaction
-		// for observeRecovery to post a second line for.
-		if rs.RecoverySession == sess.SessionID {
-			rs.RecoveryContext, rs.RecoveryDrops = used, 0
-		}
-		if used > limit {
-			note := fmt.Sprintf("%s: fills %s right after a trim, over its context_max %s; not trimmed again in "+
-				"this conversation — zmina restart %s --fresh starts it again from its note", name, Tokens(used), Tokens(limit), name)
-			s.log(name, "trim-stuck", "", note)
-			s.addNotes([]string{note})
-
-			return note
-		}
+		// It took: no longer pending, whether or not a turn has shown the new size yet. Its base (TrimBase) is the first size
+		// one shows; 0 until then.
+		rs.TrimPending, rs.TrimTook, rs.TrimSession, rs.TrimBase = false, false, sess.SessionID, 0
 	}
 
-	if rs.TrimSession == sess.SessionID && rs.TrimBase > limit {
-		return ""
+	if rs.TrimSession == sess.SessionID && rs.TrimBase == 0 {
+		if note, measured := s.trimBase(name, rs, sess, limit); !measured || note != "" {
+			return note
+		}
 	}
 
 	if len(rs.Inbox) > 0 || now.Sub(rs.Trimmed) < trimPause {
@@ -441,6 +459,12 @@ func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) s
 	used := turn.Context
 
 	if err != nil || used <= limit {
+		return ""
+	}
+
+	// A trim that left it over the limit (trim-stuck) is not typed again until it has grown a quarter of the limit past
+	// that: a boot that alone fills it never feeds a trim at every pause, and one that grows is not left to grow for good.
+	if rs.TrimSession == sess.SessionID && rs.TrimBase > limit && used < rs.TrimBase+limit/trimFar {
 		return ""
 	}
 
@@ -776,6 +800,12 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 
 	rs.SkipNoted = ""
 
+	// fresh_each_run is decided before the prompt is queued: a plain idle wants an empty queue (freshRun).
+	fresh := ""
+	if up {
+		fresh = s.freshRun(name, r, now)
+	}
+
 	t := task.Task{Role: name, Asked: r.Prompt, By: "schedule"}
 	if s.Tasks != nil {
 		var err error
@@ -791,6 +821,10 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 
 	s.enqueue(name, queued, Facts{From: "zmina", Task: t.ID})
 	s.log(name, "scheduled", t.ID, r.Prompt)
+
+	if fresh != "" {
+		return s.beginRestart(name, nil, "scheduled run "+strings.TrimSpace(t.ID+" "+fresh), ""), "", false
+	}
 
 	if up || rs.Broken || s.registryFor(name).LiveByName(r.Session) != nil {
 		return name + ": scheduled run " + t.ID, "", false

@@ -104,6 +104,9 @@ type Role struct {
 	// Pace off lets the role's scheduled runs and loop tasks go while its plan is spent ahead of the weekly pace (urgent work);
 	// on, the default, keeps them back then (see limits: pace).
 	Pace *OnOff `yaml:"pace"`
+	// FreshEachRun restarts a scheduled role fresh for a run when its conversation has grown past restart_done since the
+	// last (every run when restart_done is off), so a poller does not carry every earlier run in its context.
+	FreshEachRun bool `yaml:"fresh_each_run"`
 	// Expires marks a temporary seat: past it, a role that is down is reported for removal.
 	Expires string `yaml:"expires"`
 	// ContextMax is how full the role's conversation may get (150k, 1m or a number of tokens) before the ticker
@@ -239,7 +242,7 @@ func (r *Role) Instance(n int) *Role {
 	cp.Name = r.Name + "#" + strconv.Itoa(n)
 	cp.Session = r.Session + "-" + strconv.Itoa(n)
 	cp.Keep = KeepManual
-	cp.Resume, cp.Schedule, cp.Prompt, cp.Expires = "", "", "", ""
+	cp.Resume, cp.Schedule, cp.Prompt, cp.Expires, cp.FreshEachRun = "", "", "", "", false
 	cp.schedule, cp.expiresAt = nil, time.Time{}
 	cp.Args = slices.Clone(r.Args)
 	cp.DropTools, cp.KeepTools = slices.Clone(r.DropTools), slices.Clone(r.KeepTools)
@@ -1281,6 +1284,10 @@ func (r *Role) parseSchedule() error {
 	if r.Schedule == "" {
 		if r.Prompt != "" {
 			return errors.New("prompt without a schedule")
+		}
+
+		if r.FreshEachRun {
+			return errors.New("fresh_each_run without a schedule")
 		}
 
 		return nil

@@ -807,6 +807,13 @@ func (s *Shift) roleSettingsIn(name, dir string) string {
 			hooks["PreToolUse"] = []any{map[string]any{"matcher": "Bash|Read", "hooks": guard}}
 		}
 
+		// The ticker trims or restarts a role only between turns: inside a long turn, after each tool call, the in-turn check
+		// (zmina _context-check) tells it once past its context_max (else restart_at) to end the turn. Silent, exit 0 always.
+		if r, ok := s.Crew.Roles[role]; ok && (r.ContextLimit() > 0 || r.RestartContext() > 0 && role != s.Crew.Dispatcher) {
+			hooks["PostToolUse"] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command",
+				"timeout": recordTimeout, "command": base + " _context-check --role " + shellWord(name)}}}}
+		}
+
 		// The question a role puts to the owner (AskUserQuestion) is recorded as it is shown, so zmina need not read it
 		// off the screen (zmina _permission-request). Silent, no decision, exit 0 always.
 		hooks["PermissionRequest"] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command",

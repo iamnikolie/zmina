@@ -1073,3 +1073,16 @@ func TestOwnKeyPrefixIsLowerCase(t *testing.T) {
 		assert.Contains(t, c.Warnings[0], "unknown key", key)
 	}
 }
+
+func TestFreshEachRunNeedsASchedule(t *testing.T) {
+	dir := t.TempDir()
+
+	_, err := Load(write(t, "dir: "+dir+"\nroles:\n  dispatcher:\n  poller:\n    fresh_each_run: true\n"))
+	require.ErrorContains(t, err, "fresh_each_run without a schedule")
+
+	c, err := Load(write(t, "dir: "+dir+"\nroles:\n  dispatcher:\n  poller:\n    schedule: \"*/5 * * * *\"\n    prompt: look\n    fresh_each_run: true\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Roles["poller"].FreshEachRun)
+	assert.False(t, c.Roles["poller"].Instance(2).FreshEachRun, "a copy is never scheduled")
+	assert.Contains(t, SeatKeys, "fresh_each_run")
+}

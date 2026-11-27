@@ -85,6 +85,10 @@ func (a *app) seatSetCommand() *cobra.Command {
 			}
 
 			return a.editSeat(args[0], sortedPairs(set), func(s *shift.Shift, e *crew.Edit) (string, error) {
+				if err := ownContextKeys(s, args[0], set); err != nil {
+					return "", err
+				}
+
 				for _, key := range []string{"runtime", "codex_home", "profile", "codex_transport"} {
 					if _, changed := set[key]; !changed {
 						continue
@@ -100,6 +104,37 @@ func (a *app) seatSetCommand() *cobra.Command {
 			})
 		},
 	}
+}
+
+// ownKeys are the keys that bound a role's conversation: what restarts it fresh and what compacts it. A role does not
+// change its own: the owner and the dispatcher do.
+var ownKeys = []string{"restart_at", "restart_idle", "restart_done", "fresh_each_run", "context_max", "context_action"}
+
+// ownContextKeys refuses a role's own session (or a copy's of it) a change of its own ownKeys (its restart and context keys): a role that turned its
+// restarts off would grow without bound, and the owner would not know. The owner's hand and the dispatcher pass.
+func ownContextKeys(s *shift.Shift, role string, set map[string]string) error {
+	if s.By == "" || s.By == "hand" || s.By == s.Crew.Dispatcher {
+		return nil
+	}
+
+	if base, _, _ := shift.SplitInstance(s.By); base != role {
+		return nil
+	}
+
+	var own []string
+
+	for _, k := range ownKeys {
+		if _, ok := set[k]; ok {
+			own = append(own, k)
+		}
+	}
+
+	if len(own) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("%s: a role does not change its own %s; the owner or the dispatcher does (zmina todo add asks him)",
+		role, strings.Join(own, ", "))
 }
 
 func (a *app) seatRmCommand() *cobra.Command {
