@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -39,15 +40,17 @@ const (
 
 // The bounds of the words in an event: what a role wrote is cut to these after it is cleaned.
 const (
-	TitleMax    = 200
-	TextMax     = 2000
-	WhyMax      = 300
-	ReasonMax   = 300
-	RecMax      = 500
-	OptionMax   = 200
-	DetailMax   = 300
-	AnswerMax   = 500
-	OptionsMax  = 12
+	TitleMax   = 200
+	TextMax    = 2000
+	WhyMax     = 300
+	ReasonMax  = 300
+	RecMax     = 500
+	OptionMax  = 200
+	DetailMax  = 300
+	AnswerMax  = 500
+	OptionsMax = 12
+	// DiffMax is the most of a diff an event carries: one that is longer is not shown, and no yes is offered to it.
+	DiffMax     = 2000
 	SubjectMax  = 1000
 	NoteMax     = 1000
 	roleMax     = 64
@@ -126,6 +129,13 @@ type Event struct {
 	Task           string `json:"task,omitempty"`
 	TaskTitle      string `json:"task_title,omitempty"`
 
+	// An action (an ask zmina built for a crew push, Action names it): Diff is the whole difference the yes runs, and ActionSum the
+	// sum the yes names (Answer.Yes carries it). Both only to a plugin the crew file allows the action and only when the diff fits
+	// whole; else NeedsTerminal, and no yes.
+	Action    string `json:"action,omitempty"`
+	ActionSum string `json:"action_sum,omitempty"`
+	Diff      string `json:"diff,omitempty"`
+
 	// An answered: what it closes (the event it went as), how, by whom, the words of the answer, when.
 	For    string `json:"for,omitempty"`
 	How    string `json:"how,omitempty"`
@@ -175,6 +185,20 @@ type Item struct {
 	Class    string
 	Reminder bool
 	Lapses   time.Time
+	// Action is the action the ask runs on a yes (asks.ActionCrewPush), ActionSum the sum a yes names, Diff the difference it
+	// shows, already made plain and whole by the caller (empty when it is not); ActionOK says the plugin may say yes to it.
+	Action, ActionSum, Diff string
+	ActionOK                bool
+}
+
+// actionSumRe is what an action's sum looks like: one that is not is never put in an argv.
+var actionSumRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// offersAction reports whether the event of the item carries its diff and a yes to it: only to a plugin allowed the action,
+// only a diff that is there whole and fits, and only with a sum that is one.
+func offersAction(it Item) bool {
+	return it.Action != "" && it.ActionOK && it.Diff != "" && utf8.RuneCountInString(it.Diff) <= DiffMax && actionSumRe.MatchString(it.ActionSum) &&
+		itemIDRe.MatchString(it.ID)
 }
 
 // Item is the event of a todo item as kind: Ask, Blocking or Reminder.
@@ -205,6 +229,16 @@ func (b Builder) Item(kind string, it Item) Event {
 
 	ev.Answer = b.answer(it, ev.Options)
 
+	// An action shows its diff whole with its yes, or neither: what cannot be read here is said yes to in a terminal.
+	if it.Action != "" {
+		ev.Action = it.Action
+		if offersAction(it) {
+			ev.Diff, ev.ActionSum = it.Diff, it.ActionSum
+		} else {
+			ev.NeedsTerminal = true
+		}
+	}
+
 	return ev
 }
 
@@ -234,9 +268,15 @@ func (b Builder) answer(it Item, opts []Option) *Answer {
 		}
 	}
 
-	// A yes takes the recommendation the owner was shown, and only that one: it is offered only when the event carries it
-	// whole, and names its sum, so a yes from before an edit of it is refused.
-	if it.Rec != "" && !it.Later && b.clean(it.Rec, RecMax) == it.Rec {
+	switch {
+	case it.Action != "":
+		// An action's yes names its sum, and is there only when the event shows what it runs.
+		if offersAction(it) {
+			a.Yes = append([]string{zminaBinary, "--crew", b.Crew, "todo", "yes", "--by", b.Plugin, "--action-sum", it.ActionSum, "--"}, it.ID)
+		}
+	case it.Rec != "" && !it.Later && b.clean(it.Rec, RecMax) == it.Rec:
+		// A yes takes the recommendation the owner was shown, and only that one: it is offered only when the event carries it
+		// whole, and names its sum, so a yes from before an edit of it is refused.
 		a.Yes = []string{zminaBinary, "--crew", b.Crew, "todo", "yes", "--by", b.Plugin, "--rec-sum", asks.RecSum(it.Rec), "--", it.ID}
 	}
 

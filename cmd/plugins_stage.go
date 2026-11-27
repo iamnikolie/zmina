@@ -9,11 +9,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -399,6 +401,31 @@ func standingTurn(c *crew.Crew, v shift.View) (plugin.DialogFacts, bool, bool) {
 	}
 
 	return f, true, true
+}
+
+// actionFacts is what an event of a crew push ask says: its title and text from the action itself (never from words a role could
+// have written on the ask), the sum of its yes, and its diff when it goes whole: plain, no session tag in it, and within the event.
+// Only a plugin the crew file allows the action is offered the yes.
+func actionFacts(f plugin.Item, act asks.Action, pl crew.Plugin) plugin.Item {
+	f.Title = "crew push " + act.Crew + " to " + act.Node
+	f.Text = fmt.Sprintf("Push crew %s to %s: the file there (%s) is replaced by the owner's node's (%s), as the diff shows.", act.Crew,
+		act.Node, short12(act.Target), short12(act.Source))
+	f.Rec, f.Options, f.Action, f.ActionSum = "", nil, act.Kind, act.Sum
+	f.ActionOK = pl.Allows(act.Kind)
+
+	if diffShown(act.Diff) {
+		f.Diff = act.Diff
+	} else {
+		f.Text += " The diff is too long for this card: zmina todo ls --full shows it, and zmina crew push " + act.Node + " runs it in a terminal."
+	}
+
+	return f
+}
+
+// diffShown reports whether a crew push's diff goes to a plugin whole, so that a yes to it can be given there: plain, with no
+// session tag in it, and within an event.
+func diffShown(diff string) bool {
+	return diff != "" && mesh.PlainText(diff) == diff && shift.MaskTags(diff) == diff && utf8.RuneCountInString(diff) <= plugin.DiffMax
 }
 
 // itemFacts is what an event of a todo item says of it.
@@ -815,6 +842,11 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 
 	facts := w.itemFacts(it)
 	facts.Repeat = d.Entry.Repeats
+
+	if act := it.action; act != nil {
+		pl, _ := w.crew.PluginNamed(b.Plugin)
+		facts = actionFacts(facts, *act, pl)
+	}
 
 	return b.Item(d.Kind, facts).Line(), d.Entry.ID, nil
 }

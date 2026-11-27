@@ -266,6 +266,9 @@ func maskTags(text string) string {
 // any session tag marked as there and not shown, then cut to evidenceMax characters.
 func Quote(text string) string { return quoteN(text, evidenceMax) }
 
+// MaskTags is a text of several lines (a diff) with each session tag in it shown as masked, and nothing else changed.
+func MaskTags(text string) string { return maskTags(text) }
+
 // QuoteN is Quote cut to n characters: for a text that goes into a line another session reads, where it is data.
 func QuoteN(text string, n int) string { return quoteN(text, n) }
 

@@ -74,6 +74,8 @@ type todoItem struct {
 	// named is the title someone gave it (an ask's --title, a task's title), never one made from its text: the only
 	// words of it a push sends.
 	named string
+	// action is an ask's crew push (todo add --action): a plugin allowed it is told its diff and the sum of its yes.
+	action *asks.Action
 }
 
 // decided reports whether the item is a decided one: a role took the decision itself, and nothing waits on the owner.
@@ -128,7 +130,7 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 
 			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
-				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a)}
+				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action}
 			if lapses(a, c) {
 				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}
@@ -307,12 +309,12 @@ func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
-		kind   string
-		decide bool
+		kind, action string
+		decide       bool
 	)
 
 	c := &cobra.Command{
-		Use:   "add <text...>",
+		Use:   "add <text...> | add --action crew-push <node>",
 		Short: "Ask the owner: a decision (--rec, --reason) or a check; prints its id (A-3)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -322,6 +324,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 			}
 
 			ask.Options = opts
+
+			if action != "" {
+				return a.todoAddAction(cmd.Context(), action, args, ask, cmd.Flags().Changed)
+			}
 
 			// A question with answers to pick from is a decision, with or without a recommendation among them.
 			if kind == "" && len(opts) > 0 {
@@ -380,6 +386,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().BoolVar(&decide, "decide", false, "a question only the owner may settle, now (cannot be taken back, security, money, keys or access, leaves the crew): it reaches him at once and never lapses; without it the ask waits for his digest and lapses after the crew's ask_shelf")
 	c.Flags().StringVar(&ask.Title, "title", "", "the ask in a few plain words (the page shows it, the text on expand)")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
+	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
 
 	return c
 }
@@ -775,6 +782,11 @@ func (a *app) todoEditCommand() *cobra.Command {
 					return fmt.Errorf("%s is a decision already taken: it is not edited (record another with zmina todo decided)", ask.ID)
 				}
 
+				if ask.Action != nil {
+					return fmt.Errorf("%s is a crew push zmina built from the files: it is not edited (ask again with zmina todo add --action %s %s)",
+						ask.ID, ask.Action.Kind, ask.Action.Node)
+				}
+
 				var changed []string
 
 				for _, f := range []struct {
@@ -938,6 +950,11 @@ func (a *app) todoLsCommand() *cobra.Command {
 						line += " · " + it.Note
 					}
 
+					if it.action != nil {
+						line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
+							it.action.Crew, it.action.Node, short12(it.action.Target), short12(it.action.Source), it.action.Node)
+					}
+
 					if full && len(it.Options) > 0 {
 						line += " · options: " + optionsLine(it.Options)
 					}
@@ -959,6 +976,10 @@ func (a *app) todoLsCommand() *cobra.Command {
 					}
 
 					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, age(s.Now().Sub(it.Created)), meta, line)
+
+					if full && it.action != nil {
+						fmt.Fprint(w, it.action.Diff)
+					}
 				}
 
 				if err := w.Flush(); err != nil {
@@ -1010,13 +1031,17 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 		use, args = "answer <id> <text...>", cobra.MinimumNArgs(2)
 	}
 
-	var from, voice, recSum string
+	var from, voice, recSum, actionSum string
 
 	c := &cobra.Command{
 		Use:   use,
 		Short: short + "; the dispatcher hears it as a note" + quiet,
 		Args:  args,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if actionSum != "" {
+				return a.actionYes(cmd.Context(), args[0], voice, actionSum)
+			}
+
 			return a.withState(func(s *shift.Shift) error {
 				if from == "" {
 					from = s.By
@@ -1050,6 +1075,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 
 	if action == "yes" {
 		c.Flags().StringVar(&recSum, "rec-sum", "", "the sum of the recommendation the owner was shown (a plugin's yes carries it): refused when it is no longer the ask's")
+		c.Flags().StringVar(&actionSum, "action-sum", "", "the sum of the crew push the plugin showed (its event's action_sum): the yes runs that push, once")
 	}
 
 	return c
@@ -1152,6 +1178,13 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			"park": asks.Parked, "ignore": asks.Ignored}[action]
 		decided = ask.Kind == asks.Decided
 		reviewed = decided && action != "answer" && (from == "hand" || from == "ui" || via != "")
+
+		// A crew push's yes runs it: it is the owner's through a plugin allowed it, with the sum of the diff it showed (actionYes),
+		// never a yes on the page, in a terminal or from a role.
+		if action == "yes" && ask.Action != nil {
+			return "", fmt.Errorf("%s is a crew push: its yes is the owner's, through a plugin the crew file allows it, with the sum "+
+				"of the diff it showed; in a terminal, zmina crew push %s does it yourself", ask.ID, ask.Action.Node)
+		}
 
 		if action == "yes" && ask.Rec == "" && !decided {
 			return "", fmt.Errorf("%s has no recommendation to say yes to: answer it", ask.ID)
@@ -1303,13 +1336,9 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 
 	// The task's turn is the dispatcher's now: it leaves the todo until the task changes. A decided item is not the
 	// task's question, so it leaves the task as it is.
-	if tid := taskOf(s, id); tid != "" && !decided {
-		store := taskStore(s.Crew)
-		if t, err := store.Get(tid); err == nil && t.State == task.Waiting {
-			t.Answered, t.AnsweredBy = s.Now(), answeredBy(from, via)
-			if err := store.Put(t); err != nil {
-				return "", shift.Partial(err) // the ask is closed and the dispatcher's note queued: keep the note
-			}
+	if !decided {
+		if err := markTaskAnswered(s, id, from, via); err != nil {
+			return "", err
 		}
 	}
 
@@ -1336,6 +1365,25 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 	s.Deliver()
 
 	return id + " · " + action + " · queued for the dispatcher", nil
+}
+
+// markTaskAnswered marks the waiting task an answered ask or task is about as answered: its turn is the dispatcher's now, and it
+// leaves the todo until it changes. A failure is partial: the ask is closed and the dispatcher's note queued, which are kept.
+func markTaskAnswered(s *shift.Shift, id, from, via string) error {
+	tid := taskOf(s, id)
+	if tid == "" {
+		return nil
+	}
+
+	store := taskStore(s.Crew)
+	if t, err := store.Get(tid); err == nil && t.State == task.Waiting {
+		t.Answered, t.AnsweredBy = s.Now(), answeredBy(from, via)
+		if err := store.Put(t); err != nil {
+			return shift.Partial(err)
+		}
+	}
+
+	return nil
 }
 
 // taskOf is the task an ask or a task id is about, for the log.

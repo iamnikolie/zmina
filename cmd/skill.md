@@ -1122,7 +1122,7 @@ What a peer told may be a minute old (the ticker syncs every minute), and a peer
 | Command | Does |
 |---|---|
 | `zmina crew pull <node> [--diff] [--write]` | on the owner's node, by the owner's hand: read this crew's file as `<node>` holds it and say how it differs from this node's, role by role (`roles only on beta: poller`, `role dev differs in keep, place`, `keys that differ: morning`; comments, order and spacing are no difference); `--diff` prints the whole difference too. Nothing is written there: the request is a push based on no file, which the node refuses with the file it holds (signed, as any answer). `--write` puts that file in place of this node's (it must load here; kept in the history as `crew pull <node>`, compare and swap on the file read) and records it as the file that node holds, so the next `crew push` to it is based on it. |
-| `zmina crew push <node> [--create] [--base <sum>]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused): send this crew's file to `<node>` (a node of `nodes:`, not this one), in place of its own. The file goes as it is on disk, with the crew's key (`~/.zmina/<key>/`; `default` for the default crew). Refused, nothing sent, when that node did not say `crew_sync` in its last session. |
+| `zmina crew push <node> [--create] [--base <sum>]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused; a role asks for one with `zmina todo add --action crew-push <node>`, and the owner's yes through a plugin runs it, bound to the diff he saw: Todo, A crew push asked of the owner): send this crew's file to `<node>` (a node of `nodes:`, not this one), in place of its own. The file goes as it is on disk, with the crew's key (`~/.zmina/<key>/`; `default` for the default crew). Refused, nothing sent, when that node did not say `crew_sync` in its last session. |
 
 - **It replaces one file: the one this node last sent to that node, or last confirmed there.** The owner's node keeps, for each node and
   crew, the hash of the file it last pushed (written, or found in place) or left on both nodes with a move that ended `crew files equal`,
@@ -1985,7 +1985,9 @@ open ask.
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …] [--decide[=false]]` | change an open ask's words (`-` clears one; `--decide` makes it a decide, `--decide=false` a look; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
 | `zmina todo ls [--full] [--json]` | what waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. |
-| `zmina todo yes <id> [--rec-sum <sum>]` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). `--rec-sum` is the sum of the recommendation the owner was shown (a plugin's `answer.yes` carries it): refused when the ask's recommendation is another now, edited since it was shown (`A-3: the recommendation changed since it was shown; it is now: …`), so a button sent before an edit never approves what replaced it. A plugin's yes (`--by`) without one is refused; a yes typed by hand or given on the page takes the ask as it is. |
+| `zmina todo yes <id> [--rec-sum <sum>]` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). `--rec-sum` is the sum of the recommendation the owner was shown (a plugin's `answer.yes` carries it): refused when the ask's recommendation is another now, edited since it was shown (`A-3: the recommendation changed since it was shown; it is now: …`), so a button sent before an edit never approves what replaced it. A plugin's yes (`--by`) without one is refused; a yes typed by hand or given on the page takes the ask as it is. A crew push ask (below) takes no plain yes. |
+| `zmina todo add --action crew-push <node> [--task T-n] [--from <role>] [--project <p>]` | ask the owner to push this crew's file to one node of its `nodes:` (below); zmina reads both files and builds the ask itself, prints `A-3`. Any other words (`--rec`, `--option`, `--reason`, `--title`, `--kind`, `--blocks`, `--security`, `--decide`, text after the node) are refused. It has no class: it never lapses. |
+| `zmina todo yes <id> --by <plugin> --action-sum <sum>` | the owner's yes to a crew push ask, through a plugin the crew file allows it: runs that push, once (below). |
 | `zmina todo done <id>` | a check (or a decision) is dealt with; a decided item is read and fine: closed, and the dispatcher hears nothing. `ignore` and `park` do the same (`park` still makes the `L-n`). That holds when the owner does it (terminal, page, a plugin); a role that closes one records what he said, and the dispatcher is told as for any ask. |
 | `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; every other action here takes `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
 | `zmina choose <role> <n> [--dialog <id>] [--by <plugin>]` | answer the question on a role's screen (a dialog with numbered choices, as `zmina ls --json` gives it) with choice n: the cursor moves there and Enter takes it, as Chat's `choose` does, and only while the session says it waits. `--dialog <id>` (`<role>:<fingerprint>`, or the fingerprint) refuses the press unless the question on the screen is still that one; a plugin must give it (see Plugins). Logged as `chose`. |
@@ -2029,6 +2031,45 @@ cannot be brought back, anything that leaves the crew, a choice with no recommen
 start. A role whose boot is empty (no `boot:`, no `AGENT.md`, not the dispatcher, no Codex seat in the crew) starts
 with no prompt and hears none of these rules.
 
+### A crew push asked of the owner
+
+A crew push changes what another node runs, signed with `owner.key`, so it is the owner's: `zmina crew push` refuses a role.
+The owner can also say yes to one on his phone, bound to what he was shown:
+
+1. **The ask.** A role (or the owner) runs `zmina todo add --action crew-push <node>`, nothing more. zmina, on the owner's node
+   only, checks what `crew push` checks (a node of `nodes:` that is not this one and said `crew_sync`, a file within the cap that
+   loads for every node), reads the file the node holds (as `crew pull` does: nothing is written there) and keeps in the ask, as
+   its `action`: the node, the crew, the sum of this node's file (`source`), the sum and the content of the file there
+   (`target`), the diff between them (made plain), and `sum`, the SHA-256 that binds the ask's id, the crew, the node, both sums
+   and the diff. No ask is made for a node that holds this file already, has no such crew (an ask never makes one: no
+   `--create`), or sent a file that is not the one it names. `todo edit` refuses it. The ask is a decision with no recommendation: no yes on the page or
+   in a terminal (`todo yes A-3` is refused, `crew push <node>` is the terminal's way); `todo answer`, `done`, `park` and `ignore`
+   close it, and push nothing. `todo ls` shows `crew push <crew> to <node>: <target> there replaced by <source>`, `--full` the diff.
+2. **The card.** A plugin whose `actions:` in the crew file names `crew-push` is told the ask with its `diff` whole and
+   `answer.yes` = `["zmina","--crew","<file>","todo","yes","--by","<plugin>","--action-sum","<sum>","--","A-3"]`; its title and
+   text are the action's (`crew push <crew> to <node>`), never words a role wrote on the ask. A diff over 2000 characters, or one
+   that is not plain or holds a session tag, goes to no card: `needs_terminal`, no `diff`, no yes; the owner pushes in a
+   terminal. Any other plugin gets the same, without the diff and the yes.
+3. **The yes** is taken only from a plugin's own run (`--by`, `ZMINA_PLUGIN`, no role, not a Codex session) whose `actions:`
+   names `crew-push`, on an open ask whose diff goes whole to a card, with the `--action-sum` of that ask: a sum of another ask or
+   another diff (an ask rewritten after the card went out) is refused, and the ask stays open. A yes that passes is spent,
+   whatever comes of it: zmina checks every field of the ask against the files (this node's file must have the `source` sum, the
+   kept file the `target` sum, the diff must be the one of the two: an ask whose fields a role rewrote does not hold together),
+   closes the ask as yes, and outside the state lock sends this node's file **once**, at once, to that node only, based on the
+   `target` sum: an edit there since the ask makes the node refuse it, and nothing is written. The file there may differ from the
+   one last sent (an edit made there): the diff showed what it loses.
+4. **The result** is `pushed …` (as `crew push` says it, and recorded as the file held there), `refused: drift: …` (this node's
+   file or the node's changed since the ask; the diff as it would go now is printed for the owner), or `failed: …`; it is the
+   ask's answer and `action.result`. A second yes, or any later answer, is refused: the ask took its first one.
+5. **The trail.** Event `crew-push` in the log for the ask (`A-3 asked: <crew> to <node>, source, target, action`), for the yes
+   (`A-3 yes, owner via plugin <name>: …`), for a refused sum, and for the result; the node keeps what it replaced in its crew
+   file's history (by `mesh <owner node>`, how `crew push`); the dispatcher hears `A-3 · yes: crew push <node>: <result>
+   (answered through plugin <name>)`, and on a refusal how to ask again (`zmina todo add --action crew-push <node>`).
+
+Never through an ask: another node or crew than the one it names, `--create`, a move, a retire, `crew pull --write`,
+`node enroll`, all nodes at once, or a second try on an old yes. `--action-sum` is no flag of `crew push`: the push a yes runs
+is zmina's own, from the ask. Nothing of this is in `state.json`.
+
 Every answer — from these commands or the ui page — closes the ask (a waiting task keeps its state) and queues a
 note for the dispatcher like `zmina note`: `hand: A-3 · yes: <rec> — <text>`, `ui: T-62 · <words>`,
 `ui: A-4 · later (L-5) — <text>`. **The dispatcher acts on it**: does what was decided, hands the answer to the
@@ -2056,7 +2097,11 @@ plugins:
     quiet_when_active: 5m              # hold the push while the owner was at the machine this recently (default 5m; off)
     timeout: 10s                       # one run's deadline (default 10s, 1s to 60s)
     dialog_after: 60s                  # a question on a role's screen stands this long before it is told (default 60s, up to 1h)
+    actions: [crew-push]               # optional: what a yes through it may run (Todo, A crew push asked of the owner); none by default
 ```
+
+`actions:` is the owner's word in the crew file (no `seat` edit writes it): a plugin named there is told a crew push ask's diff and
+the sum of its yes, and its yes runs that push. The crew check refuses an action it does not know (`crew-push` is the one).
 
 The crew check refuses a name that is not a plain word or is given twice, an event it does not know, a span that is not
 one. The program is, in this order: the path `run`'s first word gives (absolute, or read from the crew dir), else
@@ -2076,7 +2121,7 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
-| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder, whatever event it goes as, nor on a task or an ask with no class; the same id told again with another class is that change), `lapses` (a look: when it lapses unanswered, RFC 3339) |
+| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder, whatever event it goes as, nor on a task or an ask with no class; the same id told again with another class is that change), `lapses` (a look: when it lapses unanswered, RFC 3339); a crew push ask: `action` (`crew-push`), and to a plugin allowed it with a diff that fits, `diff` (several lines, whole) and `action_sum`, else `needs_terminal` |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
 | `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question`, `turn` or `waiting`: see A role that waits), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
@@ -2087,7 +2132,7 @@ the environment, every flag before the `--` and after it the id and the words: `
 "todo","answer","--by","pager","--","A-3","<text>"]` (`<text>` is the owner's words); `options` is one `{n, argv}` per option,
 the argv with that option's words; `yes` takes the recommendation, `["zmina","--crew","<file>","todo","yes","--by","pager",
 "--rec-sum","<16 hex>","--","A-3"]`, and is given only when the event's `recommendation` is the whole of it (not cut), so a
-yes is never offered for words the owner was not shown, and is refused once the recommendation changed; `done` says a check is done; for a dialog `options[n].argv` is
+yes is never offered for words the owner was not shown, and is refused once the recommendation changed (a crew push ask's names `--action-sum <sum>` instead, and is there only with its `diff`); `done` says a check is done; for a dialog `options[n].argv` is
 `["zmina","--crew","<file>","choose","<role>","<n>","--dialog","<role>:<fingerprint>:<mark>","--by","pager"]`, and none is given
 for a choice above 9 (`choose` takes 1 to 9) and none at all when `needs_terminal`: several choices can be ticked (pressing one
 answers nothing), or a permission prompt's subject is cut or was not checked (below). A turn's question has no `options`:
@@ -2811,7 +2856,7 @@ nothing, so the ticker's every beat costs one small read.
 | `zmina crew history --diff <n>` | what changed between version `n` and the file as it is now (unified diff). |
 | `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. |
 | `zmina crew pull <node> [--diff] [--write]` | which roles and keys of this crew's file differ on another node of its `nodes:`; `--write` takes that node's file here (owner's node only; nothing is written there). See Placement. |
-| `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. |
+| `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. A role asks the owner for one with `zmina todo add --action crew-push <node>` (Todo). |
 | `zmina move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
 
 ## Usage
