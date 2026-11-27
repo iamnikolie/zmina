@@ -737,3 +737,64 @@ func TestSeatEditThatLostARaceToAPushFailsInsteadOfWinning(t *testing.T) {
 	assert.Contains(t, string(got), "x-pushed: 1", "the push stays")
 	assert.NotContains(t, string(got), "stale")
 }
+
+// pull runs zmina crew pull over the world's pipes.
+func (w *pushWorld) pull(args ...string) (string, string, error) {
+	w.t.Helper()
+
+	var out, errb bytes.Buffer
+
+	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root.SetArgs(append([]string{"--crew", w.file, "crew", "pull"}, args...))
+	err := root.Execute()
+
+	return out.String(), errb.String(), err
+}
+
+// A pull reads the node's file, says which roles differ and writes nothing there; --write takes it here, and the next push is
+// based on it.
+func TestCrewPullSaysWhatDiffersAndTakesTheFileWithWrite(t *testing.T) {
+	w := newPushWorld(t)
+
+	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  poller: {model: haiku}\n")
+	there := w.betaSum()
+
+	vs, err := crew.HistoryOf(w.betaFile()).List()
+	require.NoError(t, err)
+
+	out, errOut, err := w.pull("beta")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, out, "beta holds file "+there[:12])
+	assert.Contains(t, out, "roles only on beta: poller")
+	assert.Contains(t, out, "roles only on this node: dev")
+	assert.Contains(t, out, "nothing was written")
+
+	after, err := crew.HistoryOf(w.betaFile()).List()
+	require.NoError(t, err)
+	assert.Len(t, after, len(vs), "nothing was written on beta")
+	assert.Equal(t, there, w.betaSum())
+
+	out, errOut, err = w.pull("beta", "--write")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, out, "took beta's file here")
+
+	local, err := os.ReadFile(w.file)
+	require.NoError(t, err)
+	assert.Equal(t, crew.SumOf(local), there, "this node holds beta's file")
+
+	out, _, err = w.pull("beta")
+	require.NoError(t, err)
+	assert.Contains(t, out, "beta holds this node's file")
+
+	out, errOut, err = w.push("beta")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, out, "beta already holds this file")
+}
+
+func TestCrewPullIsNotARolesCommand(t *testing.T) {
+	w := newPushWorld(t)
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err := w.pull("beta")
+	require.ErrorContains(t, err, "zmina crew pull is the owner's")
+}

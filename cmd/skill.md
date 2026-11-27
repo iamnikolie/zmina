@@ -1088,7 +1088,7 @@ them is another crew):
 | Line | Means |
 |---|---|
 | `in sync with beta` | beta holds the same file, byte for byte. |
-| `differs from beta` | the files differ (an edit on one node, a `retire`, a file not copied yet): copy one file to every node. |
+| `differs from beta` | the files differ (an edit on one node, a `retire`, a file not copied yet): `zmina crew pull beta` says which roles and keys differ; then one file to every node (`crew pull beta --write` takes that node's here, `crew push beta` sends this one there). |
 | `beta tells no sum for this crew` | an older zmina that reads no `nodes:` (it runs **every** role: do not leave it so), or a file that declares none. |
 | `dev is up on this node and on beta` | one role on two nodes: `zmina down dev` on the one the file does not place it on. Nothing is taken down by zmina. The ticker of each node also logs it, event `role-twice`, and tells its dispatcher once a day for each such role and set of nodes, while the other node's word is under 10 min old. Only nodes the file lists are believed (a peer that is none says what it likes), and a node that tells no roles cannot be seen at all. |
 | `dev is up on this node, but the crew file places it on beta` | the same, seen from the state here. |
@@ -1101,6 +1101,7 @@ What a peer told may be a minute old (the ticker syncs every minute), and a peer
 
 | Command | Does |
 |---|---|
+| `zmina crew pull <node> [--diff] [--write]` | on the owner's node, by the owner's hand: read this crew's file as `<node>` holds it and say how it differs from this node's, role by role (`roles only on beta: poller`, `role dev differs in keep, place`, `keys that differ: morning`; comments, order and spacing are no difference); `--diff` prints the whole difference too. Nothing is written there: the request is a push based on no file, which the node refuses with the file it holds (signed, as any answer). `--write` puts that file in place of this node's (it must load here; kept in the history as `crew pull <node>`, compare and swap on the file read) and records it as the file that node holds, so the next `crew push` to it is based on it. |
 | `zmina crew push <node> [--create] [--base <sum>]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused): send this crew's file to `<node>` (a node of `nodes:`, not this one), in place of its own. The file goes as it is on disk, with the crew's key (`~/.zmina/<key>/`; `default` for the default crew). Refused, nothing sent, when that node did not say `crew_sync` in its last session. |
 
 - **It replaces one file: the one this node last sent to that node, or last confirmed there.** The owner's node keeps, for each node and
@@ -2610,6 +2611,7 @@ nothing, so the ticker's every beat costs one small read.
 | `zmina crew history [--json]` | the versions, newest first: number (0 is the file as it is now), when, who, what changed and how. |
 | `zmina crew history --diff <n>` | what changed between version `n` and the file as it is now (unified diff). |
 | `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. |
+| `zmina crew pull <node> [--diff] [--write]` | which roles and keys of this crew's file differ on another node of its `nodes:`; `--write` takes that node's file here (owner's node only; nothing is written there). See Placement. |
 | `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. |
 | `zmina move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
 
