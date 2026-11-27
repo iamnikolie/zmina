@@ -68,6 +68,8 @@ type Entry struct {
 	// Escalated: it was told as ask and then held a role up, and the plugin has been told once more as blocking, or the try
 	// to was given up.
 	Escalated bool `json:"escalated,omitempty"`
+	// Repeats is how many times an unanswered decision was told once more (plan.Again), or the try to was given up.
+	Repeats int `json:"repeats,omitempty"`
 	// Closed is when its answered went out (or was given up, or the plugin takes none); zero while it is open.
 	Closed time.Time `json:"closed,omitzero"`
 }
@@ -355,8 +357,13 @@ func (s *State) Fail(d Due, line string, now time.Time, reason string) (dropped 
 				e.Closed = now
 			}
 		} else if prev, ok := s.Told[d.Key]; ok && !prev.Dropped && prev.Closed.IsZero() {
-			// A try to tell it once more (as blocking) that failed: what it was told as before stands.
-			prev.Escalated = true
+			// A try to tell it once more (as blocking, or again unanswered) that failed: what it was told as before stands, and
+			// the next repeat waits its span from now.
+			if d.Entry.Repeats > prev.Repeats {
+				prev.Repeats, prev.Told = d.Entry.Repeats, now
+			} else {
+				prev.Escalated = true
+			}
 		} else {
 			e := d.Entry
 			e.Told, e.Dropped = now, true

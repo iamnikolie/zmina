@@ -89,6 +89,9 @@ type Ask struct {
 	Role   string `json:"role,omitempty"`
 	Task   string `json:"task,omitempty"`
 	Blocks string `json:"blocks,omitempty"`
+	// Security marks a question about security (a secret in the open, a leak, access): it heads the owner's list after
+	// what holds a role up.
+	Security bool `json:"security,omitempty"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`

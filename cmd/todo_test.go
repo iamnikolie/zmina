@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -329,4 +330,41 @@ func TestTaskDoneAgainChangesNothing(t *testing.T) {
 	out, _, err := zm(t, crewFile, "task", "done", "T-1", "--force", "--note", "merged")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1 · dev · done\n", out)
+}
+
+// The list puts what holds a role up first, then what is about security, then the overdue, then the rest; by kind inside
+// each group (a decision, a task waiting on the owner, a check), then oldest first.
+func TestTodoSortsByWhatBlocksThenSecurityThenKind(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := time.Now()
+
+	add := func(a asks.Ask, age time.Duration) string {
+		got, err := store.Add(a, now.Add(-age))
+		require.NoError(t, err)
+
+		return got.ID
+	}
+
+	oldCheck := add(asks.Ask{Kind: asks.Check, Text: "sign in"}, 3*time.Hour)
+	decision := add(asks.Ask{Kind: asks.Decision, Text: "which db", Rec: "pg"}, time.Hour)
+	secret := add(asks.Ask{Kind: asks.Check, Text: "rotate the key", Security: true}, time.Minute)
+	lateCheck := add(asks.Ask{Kind: asks.Check, Text: "publish"}, 40*time.Hour)
+	lateDecision := add(asks.Ask{Kind: asks.Decision, Text: "drop the table", Rec: "no"}, 30*time.Hour)
+	blocks := add(asks.Ask{Kind: asks.Check, Text: "log in", Blocks: "dev"}, time.Minute)
+
+	items, _ := todo(c, now, nil)
+	assert.Equal(t, []string{blocks, secret, lateDecision, lateCheck, decision, oldCheck}, ids(items))
+
+	out, _, err := zm(t, file, "todo", "add", "the token is in a log", "--security")
+	require.NoError(t, err)
+
+	a, err := store.Get(strings.TrimSpace(out))
+	require.NoError(t, err)
+	assert.True(t, a.Security)
+
+	out, _, err = zm(t, file, "todo", "ls", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"security": true`)
 }

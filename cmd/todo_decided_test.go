@@ -586,3 +586,34 @@ func TestUIDecidedHoldsNothingAndIsNotCounted(t *testing.T) {
 	assert.True(t, x.card("A-2").Overdue)
 	assert.Equal(t, "need", x.card("A-1").State)
 }
+
+// The beat closes a decided item past the week by itself: it is not left open and unseen until the next todo decided. A
+// beat with none to close takes no lock and logs nothing.
+func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	store := askStore(mustCrew(t, file))
+	now := time.Now()
+
+	stale, err := store.Add(asks.Ask{Kind: asks.Decided, Text: "stale call", Reason: "why", Role: "dev"}, now.Add(-8*24*time.Hour))
+	require.NoError(t, err)
+	fresh, err := store.Add(asks.Ask{Kind: asks.Decided, Text: "recent call", Reason: "why", Role: "dev"}, now.Add(-6*24*time.Hour))
+	require.NoError(t, err)
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a.decidedBeat(now)
+
+	got, err := store.Get(stale.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Ignored, got.State)
+
+	got, err = store.Get(fresh.ID)
+	require.NoError(t, err)
+	assert.True(t, got.Open())
+
+	a.decidedBeat(now)
+
+	out, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(out, "decided-expired"))
+	assert.Empty(t, dispatcherNotes(t, file), "nothing is told to anyone")
+}

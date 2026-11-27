@@ -100,6 +100,9 @@ type Event struct {
 	Answer         *Answer  `json:"answer,omitempty"`
 	Opened         string   `json:"opened,omitempty"`
 	Blocking       *bool    `json:"blocking,omitempty"`
+	// Repeat is how many times an unanswered decision was told before (1 a day on, 2 a week on); absent the first time. A
+	// plugin that dedupes by id shows it again when this is higher than what it showed.
+	Repeat int `json:"repeat,omitempty"`
 
 	// A dialog: the question on the role's screen, and the task the role holds. Prompt says what it is, permission (a tool's
 	// approval: Tool and Subject are the call, what is being approved), question or turn (on no screen: the role ended its turn on
@@ -157,13 +160,15 @@ type Item struct {
 	Check bool
 	// Later is a parked item brought back by its alarm: only done answers it.
 	Later bool
+	// Repeat is how many times an unanswered decision was told before.
+	Repeat int
 }
 
 // Item is the event of a todo item as kind: Ask, Blocking or Reminder.
 func (b Builder) Item(kind string, it Item) Event {
 	ev := Event{V: Version, Event: kind, ID: it.ID, Role: b.clean(it.Role, roleMax), Title: b.clean(it.Title, TitleMax),
 		Text: b.clean(it.Text, TextMax), Note: b.clean(it.Note, NoteMax), Why: b.clean(it.Why, WhyMax), Reason: b.clean(it.Reason, ReasonMax),
-		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened)}
+		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat}
 
 	blocking := it.Blocking
 	ev.Blocking = &blocking

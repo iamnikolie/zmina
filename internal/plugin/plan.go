@@ -25,8 +25,18 @@ type Thing struct {
 	Class   ThingClass
 	Opened  time.Time
 	Role    string
-	// Blocking: it holds a role up. Reminder: it is a reminder ringing or a parked item back.
-	Blocking, Reminder bool
+	// Blocking: it holds a role up. Reminder: it is a reminder ringing or a parked item back. Decision: it is a decision the
+	// owner has not answered, told again after a day and after a week (Again).
+	Blocking, Reminder, Decision bool
+}
+
+// Again is how long an unanswered decision waits after it was last told before it is told once more: a day after the
+// first time, then the rest of a week. Then it is not told again: it stays on the todo.
+var Again = [...]time.Duration{24 * time.Hour, 6 * 24 * time.Hour}
+
+// repeatDue reports whether a thing told of is to be told once more now, as an unanswered decision is.
+func repeatDue(t Thing, e *Entry, now time.Time) bool {
+	return t.Decision && !e.Dropped && e.Repeats < len(Again) && !e.Told.IsZero() && now.Sub(e.Told) >= Again[e.Repeats]-Jitter
 }
 
 // Due is one event to send. A new one has no Line (the caller builds it from the thing); a retry or the answered of an
@@ -71,7 +81,8 @@ type Plan struct {
 
 // Make plans a beat for one plugin: the events waiting for a retry that are due, then the answered of what ended (before the
 // new ones, so that a task that waits on the owner a second time, which has the same id, is closed before it is opened
-// again), then the new ones (a blocking item first, then oldest first) — at most MaxPerBeat in all. A new event is held while the owner
+// again), then the new ones (a blocking item first, then oldest first), an unanswered decision told again among them (Again) — at
+// most MaxPerBeat in all. A new event is held while the owner
 // was at the machine within the plugin's quiet_when_active, and one of a question on a role's screen until it has stood
 // dialog_after; it goes when the span has passed if it is still open, so what the owner answered at the keyboard never
 // pages. An answered is never held.
@@ -165,12 +176,17 @@ func Make(in Inputs) Plan {
 		// on the screen again, is a new question: the same words, another time.
 		kind := KindFor(pl, t)
 		revived := false
+		repeats := 0
 
 		if e, told := st.Told[t.Key]; told && e.Closed.IsZero() {
 			switch {
 			case e.Dropped && e.Revive:
 				revived = true
 			case !e.Dropped && e.Kind == Ask && kind == Blocking && !e.Escalated:
+				repeats = e.Repeats
+			case repeatDue(t, e, in.Now):
+				// Unanswered for a day, or a week: told once more, the same id with its repeat.
+				repeats = e.Repeats + 1
 			default:
 				continue
 			}
@@ -204,7 +220,7 @@ func Make(in Inputs) Plan {
 		}
 
 		fresh = append(fresh, Due{Key: t.Key, Kind: kind, Entry: Entry{ID: t.ID, Kind: kind, Role: t.Role, Opened: t.Opened,
-			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil}})
+			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil, Repeats: repeats}})
 	}
 
 	byKey := map[string]Thing{}

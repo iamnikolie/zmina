@@ -75,7 +75,7 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 			key := plugin.ItemKey(it.ID)
 			w.items[key] = it
 			w.things = append(w.things, plugin.Thing{Key: key, ID: it.ID, Class: plugin.ItemThing, Opened: it.Created, Role: it.Role,
-				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.byAlarm})
+				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.byAlarm, Decision: it.Kind == string(asks.Decision)})
 		}
 
 		for _, v := range views {
@@ -761,7 +761,10 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 		return nil, d.Entry.ID, errNotInLook
 	}
 
-	return b.Item(d.Kind, w.itemFacts(it)).Line(), d.Entry.ID, nil
+	facts := w.itemFacts(it)
+	facts.Repeat = d.Entry.Repeats
+
+	return b.Item(d.Kind, facts).Line(), d.Entry.ID, nil
 }
 
 // pluginLog puts what happened to an event in the event log: a delivery (plugin-told) or the giving up (plugin-failed), with

@@ -1807,8 +1807,9 @@ file's `owner:` lists that name as the owner's, any case, with or without `@`). 
 alone like tasks. An ask file that does not read is on no list: `doctor` names it (`asks` line) and the ticker tells
 the dispatcher once, as for tasks. An ask with `--task T-n` about a waiting task is that task's question: the two show as one item
 (the ask's question and recommendation, the task's note). Order: items that block a role first (a waiting task
-blocks its role while that role is up and idle; an ask with `--blocks`), then the overdue ones (older than 24 h),
-then the rest; oldest first in each group. A reminder for the owner (`zmina remind`) lands here as a `check` when it
+blocks its role while that role is up and idle; an ask with `--blocks`), then the asks about security (`--security`), then
+the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
+owner, a check, a parked item back — then oldest first. A reminder for the owner (`zmina remind`) lands here as a `check` when it
 rings, from whoever set it; a parked item set to come back (`later add --until`) as kind `later` (Bring back,
 Later, Discard). Once the owner answers a waiting task (or its ask), it leaves the todo
 until the task changes again (`task set`): the turn is the dispatcher's.
@@ -1816,7 +1817,7 @@ until the task changes again (`task set`): the turn is the dispatcher's.
 A role that has a recommendation need not wait for the owner: it takes it, carries on, and records a **decided** item
 (`zmina todo decided`). It waits on nobody: it is the last group of the list, after everything that waits, newest first;
 never overdue, never blocking, never counted as waiting, never pushed and never told to a plugin. One older than 7 days
-is not listed, and the next `todo decided` closes it (state ignored, no closer; event `decided-expired` with the ids;
+is not listed, and the ticker's next beat (or a `todo decided` before it) closes it (state ignored, no closer; event `decided-expired` with the ids;
 `zmina show` reads it as closed after a week, not reviewed). On the ui page it is a group of its own, "Decided, for your
 review", last and newest first, in no count; each reads like a check (Done says Reviewed, Later, or an answer in words).
 **Every zmina on a crew's files must be this build before `decide: on`:** an older one lists a decided item as an ordinary
@@ -1824,10 +1825,10 @@ open ask.
 
 | Command | Does |
 |---|---|
-| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--project <p>]` | ask the owner; prints `A-3`. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
+| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--security] [--project <p>]` | ask the owner; prints `A-3`. `--security` marks a question about security (a secret in the open, a leak, access): it is listed right after what blocks. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …]` | change an open ask's words (`-` clears one; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
-| `zmina todo ls [--full] [--json]` | what waits, in that order, one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later}` (an item's `pushed` time, `options`, `reason` and `instead` too). |
+| `zmina todo ls [--full] [--json]` | what waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later}` (an item's `pushed` time, `options`, `reason` and `instead` too). |
 | `zmina todo yes <id>` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). |
 | `zmina todo done <id>` | a check (or a decision) is dealt with; a decided item is read and fine: closed, and the dispatcher hears nothing. `ignore` and `park` do the same (`park` still makes the `L-n`). That holds when the owner does it (terminal, page, a plugin); a role that closes one records what he said, and the dispatcher is told as for any ask. |
 | `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; every other action here takes `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
@@ -1912,7 +1913,7 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
-| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking` |
+| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decision told again: how many times it was told before) |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
 | `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question` or `turn`), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
@@ -2057,7 +2058,10 @@ its plugin's lock (`plugins/<name>.lock`): the next beat skips that plugin. What
 one small file a plugin, apart from `state.json` (nothing in the state moved), pruned after 7 days: an event goes once and
 `answered` goes only to a plugin that was told — but delivery is **at-least-once**: a run that timed out after the plugin had
 acted, or a crash between a run and its record, sends the event again with the same line, so a plugin dedupes by `id`. An ask open before the plugin was first looked at is not new to it (only one
-that holds a role up is told, as `notify_on: blocking` does); `notify_again` has no counterpart: an event is not repeated. A run
+that holds a role up is told, as `notify_on: blocking` does). An unanswered **decision** is told again — a day after it was
+told, then a week after the first time, then no more — as the same event and id with `repeat` (1, then 2), which a plugin that
+dedupes by `id` takes as "show it again"; a repeat whose every try fails is given up, and the next waits its span from then.
+Nothing else is repeated (`notify_again` is the push's). A run
 that fails (non-zero, past the deadline, a program that is not there) is tried again after 1, 5 and 15 minutes, then dropped
 with one event `plugin-failed` in the log; a delivery is `plugin-told` there, each with the plugin's stdout and stderr cut to
 4 KB; what else the delivery has to say (a try that failed and will be repeated, a program that does not resolve, a file that did

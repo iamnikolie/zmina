@@ -53,6 +53,8 @@ type todoItem struct {
 	Role    string   `json:"role,omitempty"`
 	Task    string   `json:"task,omitempty"`
 	Blocks  string   `json:"blocks,omitempty"`
+	// Security: an ask about security (todo add --security).
+	Security bool `json:"security,omitempty"`
 	// Holds is set on the ui page: something stands until the owner answers (a waiting task, a blocking ask).
 	Holds   bool      `json:"holds,omitempty"`
 	Created time.Time `json:"created"`
@@ -113,7 +115,7 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 
 			items = append(items, todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
-				byAlarm: a.By == "alarm", named: a.Title})
+				Security: a.Security, byAlarm: a.By == "alarm", named: a.Title})
 		}
 	}
 
@@ -173,21 +175,26 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	return items, problems
 }
 
-// sortTodo puts blocking items first, then overdue ones, then the rest, oldest first inside each group; the decided
+// sortTodo puts blocking items first, then the questions about security, then overdue ones, then the rest; inside each
+// group by kind (a decision, a task that waits on the owner, a check, a parked item back), then oldest first. The decided
 // items are the last group, newest first.
 func sortTodo(items []todoItem) {
 	group := func(it todoItem) int {
 		switch {
 		case it.decided():
-			return 3
+			return 4
 		case it.Blocks != "":
 			return 0
-		case it.Overdue:
+		case it.Security:
 			return 1
+		case it.Overdue:
+			return 2
 		}
 
-		return 2
+		return 3
 	}
+
+	rank := map[string]int{string(asks.Decision): 0, "waiting": 1, string(asks.Check): 2, "later": 3}
 
 	sort.SliceStable(items, func(i, j int) bool {
 		gi, gj := group(items[i]), group(items[j])
@@ -195,8 +202,16 @@ func sortTodo(items []todoItem) {
 			return gi < gj
 		}
 
-		if gi == 3 {
+		if gi == 4 {
 			return items[i].Created.After(items[j].Created)
+		}
+
+		if si, sj := items[i].Security, items[j].Security; si != sj {
+			return si
+		}
+
+		if ki, kj := rank[items[i].Kind], rank[items[j].Kind]; ki != kj {
+			return ki < kj
 		}
 
 		return items[i].Created.Before(items[j].Created)
@@ -311,6 +326,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().SetNormalizeFunc(recommendIsRec)
 	c.Flags().StringVar(&ask.Reason, "reason", "", "why, in one line")
 	c.Flags().StringVar(&ask.Blocks, "blocks", "", "the role it holds up until answered")
+	c.Flags().BoolVar(&ask.Security, "security", false, "a question about security (a secret in the open, a leak, access): first after what blocks")
 	c.Flags().StringVar(&ask.Title, "title", "", "the ask in a few plain words (the page shows it, the text on expand)")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 
@@ -368,6 +384,32 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	return c
 }
 
+// decidedBeat closes, each beat, the decided items the list stopped showing (expireDecided), so none stays open and
+// unseen until the next todo decided. It takes the state lock only when there is one to close.
+func (a *app) decidedBeat(now time.Time) {
+	var c *crew.Crew
+
+	if a.readState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
+		return
+	}
+
+	all, _, _ := askStore(c).Scan()
+	if !slices.ContainsFunc(all, func(it asks.Ask) bool { return decidedExpired(it, now) }) {
+		return
+	}
+
+	_ = a.withState(func(s *shift.Shift) error {
+		expireDecided(s)
+
+		return nil
+	})
+}
+
+// decidedExpired reports whether a decided item is past decidedKeep and still open: the list no longer shows it.
+func decidedExpired(it asks.Ask, now time.Time) bool {
+	return it.Kind == asks.Decided && it.Open() && now.Sub(it.Created) > decidedKeep
+}
+
 // expireDecided closes the decided items still open past decidedKeep, which the list stopped showing: they would stay
 // open for good. zmina closes them itself (state ignored, no closer) and the log says which. The caller holds the state
 // lock; an item that cannot be closed stays as it is, for the next time.
@@ -378,7 +420,7 @@ func expireDecided(s *shift.Shift) {
 	var expired []string
 
 	for _, a := range all {
-		if a.Kind != asks.Decided || !a.Open() || s.Now().Sub(a.Created) <= decidedKeep {
+		if !decidedExpired(a, s.Now()) {
 			continue
 		}
 
