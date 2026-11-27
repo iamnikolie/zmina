@@ -3294,11 +3294,13 @@ until it can go.
    next beat, before any signal: a fresh conversation (`resume: always` then resumes that one). A
    role holding an active task is compacted, never cleared. At most once per 30 min per role;
    `zmina log` shows `compacted` / `cleared` with the size. A conversation already over the limit
-   on its first turn after a trim (a boot that alone fills it) is not trimmed again; the dispatcher
-   hears `<role>: fills 60k right after a trim, over its context_max 50k …`. That first turn counts
-   only once the trim took — a compaction written after the `/compact`, or the new conversation a
-   `/clear` started; a trim of which nothing shows within 30 min is let go (`trim-unseen` in the log)
-   and may be tried again.
+   on its first turn after a trim (a boot that alone fills it) is trimmed again only once it has grown a
+   quarter of the limit past that size (`trim-stuck` in the log); the dispatcher hears `<role>: fills 60k
+   right after a trim, over its context_max 50k; trimmed again only once it grows past 72k …`, each
+   time it happens. That first turn counts only once the trim took — a compaction written after the
+   `/compact`, or the new conversation a `/clear` started; once it took the trim is no longer pending,
+   even while no turn has shown the new size yet. A trim of which nothing shows within 30 min is let go
+   (`trim-unseen` in the log) and may be tried again.
 9. Screens: each up role's screen and transcript end are read. No input line for 3 min (a dialog,
    a login, a permission question) → `<role>: no input line on its screen for 3 min, waiting on:
    <the screen's last lines>` (once per stretch; `waiting on a question:` or `a permission prompt:` when

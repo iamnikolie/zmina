@@ -120,8 +120,8 @@ func TestTrimNeverFeedsItself(t *testing.T) {
 	f.rg.context["sid-dev-2"] = 110_000
 	*f.now = f.now.Add(time.Minute)
 	did := f.s.Tick()
-	assert.Contains(t, did, "dev: fills 110k right after a trim, over its context_max 100k; not trimmed again in "+
-		"this conversation — zmina restart dev --fresh starts it again from its note")
+	assert.Contains(t, did, "dev: fills 110k right after a trim, over its context_max 100k; trimmed again only once it "+
+		"grows past 135k — zmina restart dev --fresh starts it again from its note")
 
 	*f.now = f.now.Add(3 * time.Hour)
 	sess.StatusUpdatedAt = f.now.Add(-time.Hour).UnixMilli()
@@ -226,13 +226,15 @@ func TestTrimBaseWaitsForTheCompaction(t *testing.T) {
 	f.rg.compacted["sid-dispatcher"] = *f.now
 	f.rg.context["sid-dispatcher"] = 0
 	f.s.Tick()
-	assert.True(t, f.s.State.Role("dispatcher").TrimPending, "compacted: the size is known after the next turn")
+	rs := f.s.State.Role("dispatcher")
+	assert.False(t, rs.TrimPending, "compacted: it took, though the size is known only after the next turn")
+	assert.Equal(t, "sid-dispatcher", rs.TrimSession)
+	assert.Zero(t, rs.TrimBase, "not measured yet")
 
 	f.rg.context["sid-dispatcher"] = 43_600
 	*f.now = f.now.Add(time.Minute)
 	did = f.s.Tick()
 	assert.NotContains(t, strings.Join(did, "\n"), "right after a trim")
-	rs := f.s.State.Role("dispatcher")
 	assert.False(t, rs.TrimPending)
 	assert.Equal(t, 43_600, rs.TrimBase)
 
@@ -282,7 +284,7 @@ func TestTrimRemembersItsCompaction(t *testing.T) {
 	f.rg.compacted["sid-dispatcher"] = *f.now
 	f.rg.context["sid-dispatcher"] = 0
 	f.s.Tick()
-	assert.True(t, f.s.State.Role("dispatcher").TrimTook)
+	assert.False(t, f.s.State.Role("dispatcher").TrimPending, "it took; the size is not known yet")
 
 	delete(f.rg.compacted, "sid-dispatcher") // out of the tail read
 	f.rg.context["sid-dispatcher"] = 180_000
@@ -296,8 +298,28 @@ func TestTrimRemembersItsCompaction(t *testing.T) {
 	*f.now = f.now.Add(35 * time.Minute)
 	f.status("dispatcher", "idle", f.now.Add(-10*time.Minute))
 	f.s.Tick()
-	assert.Equal(t, 1, compactCount(f.tm.typed["dispatcher"]), "not trimmed again in this conversation")
+	assert.Equal(t, 1, compactCount(f.tm.typed["dispatcher"]), "not trimmed again at the size it was left at")
 	assert.False(t, f.ev.has("dispatcher", "trim-unseen"))
+
+	// Grown a quarter of the limit past it: trimmed again, and told again when that one is stuck too.
+	f.rg.context["sid-dispatcher"] = 200_000
+	*f.now = f.now.Add(time.Hour)
+	f.status("dispatcher", "idle", f.now.Add(-10*time.Minute))
+	f.s.Tick()
+	assert.Equal(t, 1, compactCount(f.tm.typed["dispatcher"]), "under 180k + 37.5k")
+
+	f.rg.context["sid-dispatcher"] = 230_000
+	*f.now = f.now.Add(time.Hour)
+	f.status("dispatcher", "idle", f.now.Add(-10*time.Minute))
+	f.s.Tick()
+	require.Equal(t, 2, compactCount(f.tm.typed["dispatcher"]), "grown past it: trimmed again")
+
+	*f.now = f.now.Add(time.Minute)
+	f.rg.compacted["sid-dispatcher"] = *f.now
+	f.rg.context["sid-dispatcher"] = 170_000
+	did = f.s.Tick()
+	assert.Contains(t, strings.Join(did, "\n"), "dispatcher: fills 170k right after a trim")
+	assert.Equal(t, 2, f.ev.count("dispatcher", "trim-stuck"), "told again")
 }
 
 // A dispatcher whose watcher keeps a background shell running is between turns all the same: compacted, never cleared.
