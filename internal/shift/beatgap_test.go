@@ -76,3 +76,30 @@ func TestBriefSleepDoesNotHideAwakeSilence(t *testing.T) {
 
 	assert.False(t, told(), "%v", f.s.State.Notes)
 }
+
+// A wake that is not between the two beats proves no sleep: a wall clock set back after the wake leaves the wake ahead of the
+// beat, and the hours of silence are told; a wake from before the last beat is no sleep in this gap either.
+func TestWakeOutsideTheGapProvesNoSleep(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wake, beat time.Duration
+	}{
+		{"clock set back after the wake", 3 * time.Hour, 2 * time.Hour},
+		{"wake before the last beat", -time.Minute, time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fixtureWith(t, crewYAML)
+			f.s.Woke = time.Time{}
+			f.s.Tick()
+
+			last := *f.now
+			f.s.Woke = last.Add(tc.wake)
+			*f.now = last.Add(tc.beat)
+			f.s.Tick()
+
+			assert.True(t, slices.ContainsFunc(f.s.State.Notes, func(n string) bool { return strings.HasPrefix(n, "the ticker was silent") }),
+				"%v", f.s.State.Notes)
+			assert.Len(t, f.s.State.BeatGaps(*f.now), 1)
+		})
+	}
+}

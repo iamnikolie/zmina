@@ -34,9 +34,10 @@ func (g BeatGap) Words(loc *time.Location) string {
 
 // beatGap is what the first beat after a gap does: the gap goes in the log (beat-gap, with the seats that ended), and the
 // dispatcher hears it (kept for BeatGaps), unless sleep explains it and no seat ended: a laptop asleep at night is no news.
-// Sleep explains it when the machine woke after the last beat and this beat came within beatGapMax of the wake; a ticker
-// silent longer than that after the wake was silent awake, however briefly the machine slept before. Woke is when the
-// machine last woke (zero: not known, as on Linux, where it is told).
+// Sleep explains it when the machine woke after the last beat, not after this one, and this beat came within beatGapMax
+// of the wake; a ticker silent longer than that after the wake was silent awake, however briefly the machine slept before.
+// A wake that is not between the two beats (a clock set back since, a time that cannot be) proves no sleep. Woke is when
+// the machine last woke (zero: not known, as on Linux, where it is told).
 func (s *Shift) beatGap(gap time.Duration, now time.Time, ended []string) []string {
 	g := BeatGap{Since: s.lastBeat, Until: now, Ended: ended}
 
@@ -47,7 +48,7 @@ func (s *Shift) beatGap(gap time.Duration, now time.Time, ended []string) []stri
 
 	s.log("", "beat-gap", "", detail)
 
-	slept := !s.Woke.IsZero() && s.Woke.After(s.lastBeat) && now.Sub(s.Woke) <= beatGapMax
+	slept := !s.Woke.IsZero() && s.Woke.After(s.lastBeat) && !s.Woke.After(now) && now.Sub(s.Woke) <= beatGapMax
 	if slept && len(ended) == 0 {
 		return nil
 	}
