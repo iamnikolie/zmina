@@ -99,6 +99,8 @@ func TestDoctorHygiene(t *testing.T) {
 	assert.NotContains(t, out, "copies of the crew file", "zmina keeps no copy beside the file now, only crew.d/history")
 	assert.Contains(t, out, "warn  asks      1 open for the owner over 7 days (A-1)")
 	assert.Contains(t, out, "warn  later     1 parked over 14 days (L-1)")
+	assert.Contains(t, out, "later_sweep: {role: dispatcher} in the crew file", "a crew with no sweep is told of it")
+	assert.Contains(t, out, "nothing pushes them to you: notify: or plugins:", "a crew with no push is told of it")
 	assert.Contains(t, out, "warn  worktrees 1 closed tasks keep their worktree", "an open task's worktree is not counted")
 	assert.Contains(t, out, "worktree_gc: daily in the crew file", "the warning names the key that sweeps them")
 
