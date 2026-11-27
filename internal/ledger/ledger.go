@@ -662,7 +662,7 @@ func (l *Ledger) GCWith(ctx context.Context, o GCOptions) ([]Collected, error) {
 			return out, err
 		}
 
-		if t.State.Active() || t.Branch == "" || l.reviewPending(t, byID) {
+		if t.State.Active() || t.Branch == "" || l.reviewPending(t, byID) || afterMergeUnseen(t) {
 			continue
 		}
 
@@ -675,6 +675,12 @@ func (l *Ledger) GCWith(ctx context.Context, o GCOptions) ([]Collected, error) {
 	}
 
 	return out, nil
+}
+
+// afterMergeUnseen reports whether t has a check after merge that has not yet seen the merge it waits for: its branch is how the
+// ticker finds the merge, so a collection leaves it until then. A dropped task's check never runs.
+func afterMergeUnseen(t task.Task) bool {
+	return t.State != task.Dropped && t.AfterMerge.Pending() && t.AfterMerge.Merged.IsZero()
 }
 
 // collect reports what became of one closed task's worktree. A task the deadline cut short is not reported (false):

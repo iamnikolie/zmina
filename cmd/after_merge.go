@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -40,9 +43,9 @@ const (
 // taskAfterMergeCommand is zmina task after-merge: the check the ticker runs a while after the task's branch is merged.
 func (a *app) taskAfterMergeCommand() *cobra.Command {
 	var (
-		window, deploy, timeout string
-		envRC                   int
-		clear, asJSON           bool
+		window, deploy, timeout, handoff string
+		envRC                            int
+		clear, asJSON                    bool
 	)
 
 	c := &cobra.Command{
@@ -100,8 +103,18 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					return err
 				}
 
-				if who := s.By; who != ledger.Hand && who != s.Crew.Dispatcher && route.Base(who) != route.Base(t.Role) {
+				if who := s.By; who != ledger.Hand && who != s.Crew.Dispatcher && who != t.Role {
 					return fmt.Errorf("only the task's role (%s), the dispatcher or the owner sets its check after merge", t.Role)
+				}
+
+				// The role's session that holds the task's hand-out sets it, as it closes it: an earlier one is late.
+				t, st, err := a.hold(s, t, handoff, true)
+				if err != nil {
+					return err
+				}
+
+				if st.Late {
+					return a.lateReport(s, t, "set", "", st)
 				}
 
 				if clear {
@@ -139,6 +152,16 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					}
 				}
 
+				// The branch's head now, so that its merge is known even if the branch is gone before the ticker first looks.
+				if am.Merged.IsZero() {
+					ctx, cancel := context.WithTimeout(cmd.Context(), afterMergeGit)
+					if head, err := worktree.BranchHead(ctx, t.Repo, t.Branch); err == nil && head != "" && head != t.Fork {
+						am.Head = head
+					}
+
+					cancel()
+				}
+
 				t.AfterMerge = &am
 				if err := s.Tasks.Put(t); err != nil {
 					return err
@@ -161,6 +184,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 		"down): no new task is made for it")
 	c.Flags().BoolVar(&clear, "clear", false, "take the check away")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output (without a command)")
+	handoffFlag(c, &handoff)
 
 	return c
 }
@@ -206,8 +230,9 @@ func (m deployMarks) firstAfter(name string, t time.Time) time.Time {
 	return time.Time{}
 }
 
-// deployedCommand is zmina deployed <name>: a deploy script's word that a named deploy is out. Checks after merge that wait for
-// it start their window at the first mark after their merge.
+// deployedCommand is zmina deployed <name>: a deploy script's word that a named deploy is out. A check after merge that waits for
+// it and whose branch is merged by then starts its window at this mark: it looks in git for those merges itself, so that a merge
+// the ticker has not yet seen is in the deploy all the same. A check merged later starts at the first mark after its merge.
 func (a *app) deployedCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "deployed <name>",
@@ -218,6 +243,25 @@ func (a *app) deployedCommand() *cobra.Command {
 			if err := task.ValidDeploy(name); err != nil || name == "" {
 				return fmt.Errorf("deploy %q: a name of letters, digits, dot, dash and underscore", name)
 			}
+
+			// What is merged now is in this deploy: looked up in git before the lock, which it does not hold that long.
+			var waiting []task.Task
+
+			if err := a.readState(func(s *shift.Shift) error {
+				tasks, _, err := taskStore(s.Crew).ScanFiles()
+				for _, t := range tasks {
+					if am := t.AfterMerge; am.Pending() && am.Deploy == name && am.Deployed.IsZero() && t.State != task.Dropped {
+						waiting = append(waiting, t)
+					}
+				}
+
+				return err
+			}); err != nil {
+				return err
+			}
+
+			looked := time.Now()
+			merged := afterMergeMergedNow(cmd.Context(), waiting)
 
 			return a.withState(func(s *shift.Shift) error {
 				path := s.Crew.Layout().Deploys()
@@ -241,10 +285,80 @@ func (a *app) deployedCommand() *cobra.Command {
 
 				fmt.Fprintf(a.out, "deployed %s at %s\n", name, now.In(s.Crew.Location()).Format("15:04"))
 
+				for _, w := range merged {
+					a.afterMergeDeployed(s, w, looked, now)
+				}
+
 				return nil
 			})
 		},
 	}
+}
+
+// afterMergeSeen is a check after merge whose task's branch a look found merged: the check as it was read, and the head judged.
+type afterMergeSeen struct {
+	id   string
+	set  time.Time
+	head string
+}
+
+// afterMergeMergedNow is which of these tasks' branches are merged now, by git, each bounded; one git cannot read is left out.
+func afterMergeMergedNow(parent context.Context, tasks []task.Task) []afterMergeSeen {
+	if len(tasks) == 0 {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(parent, afterMergeGit)
+	defer cancel()
+
+	var out []afterMergeSeen
+
+	for _, t := range tasks {
+		am := t.AfterMerge
+		if !am.Merged.IsZero() {
+			out = append(out, afterMergeSeen{id: t.ID, set: am.Set, head: am.Head})
+
+			continue
+		}
+
+		if head, merged, err := worktree.MergedHead(ctx, t.Repo, t.Branch, t.Base, t.Fork, afterMergeKnown(t)...); err == nil && merged {
+			out = append(out, afterMergeSeen{id: t.ID, set: am.Set, head: head})
+		}
+	}
+
+	return out
+}
+
+// afterMergeDeployed starts the window of one check at the deploy marked at mark, under the lock, unless the check was set again
+// or started meanwhile. A merge not yet recorded is recorded as found at looked.
+func (a *app) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark time.Time) {
+	t, err := s.Tasks.Get(w.id)
+	if err != nil || !t.AfterMerge.Pending() || !t.AfterMerge.Set.Equal(w.set) || !t.AfterMerge.Deployed.IsZero() {
+		return
+	}
+
+	am := *t.AfterMerge
+	if am.Merged.IsZero() {
+		am.Merged, am.Head = looked, w.head
+	}
+
+	am.Deployed = mark
+
+	t.AfterMerge = &am
+	if s.Tasks.Put(t) == nil {
+		s.Log(t.Role, "after-merge-deployed", t.ID, am.Deploy+", due "+am.Due().In(s.Crew.Location()).Format("2 Jan 15:04"))
+	}
+}
+
+// afterMergeKnown are the heads known of a task's branch, for when it is gone: the one the ticker last saw (or the one it had
+// when its check was set), then the commit its done check ran at.
+func afterMergeKnown(t task.Task) []string {
+	known := []string{t.AfterMerge.Head}
+	if t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Commit != "" {
+		known = append(known, t.Closed.Check.Commit)
+	}
+
+	return known
 }
 
 // afterMergeFound is what the beat's look found of one task's check: the check as it now stands, and whether it changed.
@@ -255,14 +369,17 @@ type afterMergeFound struct {
 	line string
 }
 
-// afterMergeBeat runs the checks after merge that are due: with no lock it reads the ledger (when the marker says it is time), looks in
-// git for the merges it waits for, and runs the checks whose window has passed; then, under the lock, it records what it found and
-// makes a new task for the same role for each check that failed. A check that could not run (exit 126 or 127, its --env-rc) is told
-// to the dispatcher and makes no task. It fails nothing: what goes wrong is a line of the beat's output.
+// afterMergeBeat runs the checks after merge that are due: with no state lock it reads the ledger (when the marker says it is time),
+// looks in git for the merges it waits for, and runs the checks whose window has passed; then, under the lock, it records what it
+// found and makes a new task for the same role for each check that failed. A check that could not run (exit 126 or 127, its
+// --env-rc) is told to the dispatcher and makes no task. The pass holds a lock of its own from its read to its record, so a beat
+// that overlaps it runs none of its checks again; a signal to the ticker ends the check that runs (its process group), records
+// the rest, and is then let end the ticker. It fails nothing: what goes wrong is a line of the beat's output.
 func (a *app) afterMergeBeat(now time.Time) {
 	var (
 		c       *crew.Crew
 		pending []task.Task
+		unlock  func()
 	)
 
 	if a.readState(func(s *shift.Shift) error {
@@ -272,6 +389,12 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		if readSweepMarker(s.Crew.Layout().AfterMerge()).NotBefore.After(now) {
 			return nil
+		}
+
+		// Another pass runs: it has read the ledger, and this one would run what it runs.
+		var err error
+		if unlock, err = tryLockFile(s.Crew.Layout().AfterMergeLock()); err != nil {
+			return nil //nolint:nilerr // busy: the pass that runs looks
 		}
 
 		c = s.Crew
@@ -289,44 +412,56 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		return nil
 	}) != nil || c == nil {
+		if unlock != nil {
+			unlock()
+		}
+
 		return
 	}
 
-	found, next := afterMergeLookAt(c, pending, now)
+	defer unlock()
+
+	ctx, stop := signalContext(checkSignals...)
+	found, next := afterMergeLookAt(ctx, c, pending, now)
+	sig := stop()
 
 	m := readSweepMarker(c.Layout().AfterMerge())
 	m.NotBefore = next
 	m.write(c.Layout().AfterMerge())
 
-	if len(found) == 0 {
-		return
+	if len(found) > 0 {
+		var lines []string
+
+		_ = a.withState(func(s *shift.Shift) error {
+			s.By = "ticker"
+
+			for _, f := range found {
+				if line := a.afterMergeRecord(s, f); line != "" {
+					lines = append(lines, line)
+				}
+			}
+
+			return nil
+		})
+
+		a.printTick(lines)
 	}
 
-	var lines []string
-
-	_ = a.withState(func(s *shift.Shift) error {
-		s.By = "ticker"
-
-		for _, f := range found {
-			if line := a.afterMergeRecord(s, f); line != "" {
-				lines = append(lines, line)
-			}
-		}
-
-		return nil
-	})
-
-	a.printTick(lines)
+	if sig != nil {
+		unlock()
+		raise(sig)
+	}
 }
 
-// afterMergeLookAt is the look with no lock: for each pending check, its merge and deploy, and its run when due. It says when to look
-// again: at the next check due, at most afterMergeLook on, and at once while checks wait for a beat with a run to spare.
-func afterMergeLookAt(c *crew.Crew, pending []task.Task, now time.Time) ([]afterMergeFound, time.Time) {
+// afterMergeLookAt is the look with no state lock: for each pending check, its merge and deploy, and its run when due. It says when
+// to look again: at the next check due, at most afterMergeLook on, and at once while checks wait for a beat with a run to spare or
+// a run was cut short. Once ctx is done it starts nothing more.
+func afterMergeLookAt(ctx context.Context, c *crew.Crew, pending []task.Task, now time.Time) ([]afterMergeFound, time.Time) {
 	next := now.Add(afterMergeLook)
 	deploys := readDeploys(c.Layout().Deploys())
 	env := tmux.CleanEnv(os.Environ(), c.DropEnv)
 
-	ctx, cancel := context.WithTimeout(context.Background(), afterMergeGit)
+	gctx, cancel := context.WithTimeout(ctx, afterMergeGit)
 	defer cancel()
 
 	var (
@@ -335,6 +470,10 @@ func afterMergeLookAt(c *crew.Crew, pending []task.Task, now time.Time) ([]after
 	)
 
 	for _, t := range pending {
+		if ctx.Err() != nil {
+			return found, now
+		}
+
 		am := *t.AfterMerge
 		f := afterMergeFound{id: t.ID, set: am.Set}
 		changed := false
@@ -343,12 +482,12 @@ func afterMergeLookAt(c *crew.Crew, pending []task.Task, now time.Time) ([]after
 		case t.State == task.Dropped:
 			am.Ended, changed = "the task was dropped", true
 		case am.Merged.IsZero():
-			head, merged, err := worktree.MergedHead(ctx, t.Repo, t.Branch, t.Base, t.Fork, am.Head)
-			if err != nil {
+			head, merged, err := worktree.MergedHead(gctx, t.Repo, t.Branch, t.Base, t.Fork, afterMergeKnown(t)...)
+			if err != nil && ctx.Err() == nil {
 				f.line = fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
 			}
 
-			if head != am.Head {
+			if head != "" && head != am.Head {
 				am.Head, changed = head, true
 			}
 
@@ -369,11 +508,14 @@ func afterMergeLookAt(c *crew.Crew, pending []task.Task, now time.Time) ([]after
 				if due.Before(next) {
 					next = due
 				}
-			case runs < afterMergeRuns:
+			case runs < afterMergeRuns && ctx.Err() == nil:
 				runs++
 
-				res := donecheck.Run(context.Background(), afterMergeSpec(am.Check), t.Repo, env)
-				if !res.Interrupted {
+				res := donecheck.Run(ctx, afterMergeSpec(am.Check), t.Repo, env)
+				if res.Interrupted {
+					// Cut short by a signal: not a result; the next beat runs it again.
+					next = now
+				} else {
 					am.Ran, changed = &res, true
 				}
 			default:
@@ -388,6 +530,84 @@ func afterMergeLookAt(c *crew.Crew, pending []task.Task, now time.Time) ([]after
 	}
 
 	return found, next
+}
+
+// tryLockFile takes the lock at path without waiting; errBusy when another process holds it. The func lets it go; once is enough,
+// and a second call does nothing.
+func tryLockFile(path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errBusy
+		}
+
+		return nil, err
+	}
+
+	var once sync.Once
+
+	return func() {
+		once.Do(func() {
+			_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+			_ = f.Close()
+		})
+	}, nil
+}
+
+// errBusy is a lock another process holds.
+var errBusy = errors.New("another pass is running")
+
+// signalContext is a context one of sigs ends. Its stop stops listening and says which signal came, nil when none did: the caller,
+// having ended what it ran in good order, raises it again (raise), so that the process ends by it as it would have.
+func signalContext(sigs ...os.Signal) (context.Context, func() os.Signal) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	got := make(chan os.Signal, 1)
+
+	signal.Notify(ch, sigs...)
+
+	go func() {
+		defer close(exited)
+
+		select {
+		case sig := <-ch:
+			got <- sig
+
+			cancel()
+		case <-done:
+		}
+	}()
+
+	return ctx, func() os.Signal {
+		signal.Stop(ch)
+		close(done)
+		<-exited
+		cancel()
+
+		select {
+		case sig := <-got:
+			return sig
+		case sig := <-ch:
+			return sig
+		default:
+			return nil
+		}
+	}
+}
+
+// raise sends sig to this process again, its handling given back to what it was: a signal that ends a process ends it.
+func raise(sig os.Signal) {
+	if n, ok := sig.(syscall.Signal); ok {
+		_ = syscall.Kill(os.Getpid(), n)
+	}
 }
 
 // afterMergeSpec is the check as the beat runs it: its own timeout within afterMergeMaxTimeout, afterMergeTimeout when it names none.
@@ -410,7 +630,16 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 		return f.line
 	}
 
-	am := f.am
+	// What was found meanwhile under the lock (zmina deployed starts a window) stands where the look found nothing.
+	am, cur := f.am, t.AfterMerge
+	if am.Merged.IsZero() {
+		am.Merged = cur.Merged
+	}
+
+	if am.Deployed.IsZero() {
+		am.Deployed = cur.Deployed
+	}
+
 	loc := s.Crew.Location()
 	line := f.line
 

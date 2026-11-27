@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -247,4 +248,269 @@ func TestAfterMergeWindowReadsDays(t *testing.T) {
 		_, err := task.ParseWindow(in)
 		require.Error(t, err, in)
 	}
+}
+
+// A deploy marked after the merge and before the ticker's first look is the deploy of this change: zmina deployed looks in git
+// itself, and the check's window starts at its mark.
+func TestAfterMergeDeployBeforeTheFirstLookStartsTheWindow(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "test -f fix", "--window", "0s", "--deploy", "web")
+	require.NoError(t, err)
+
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
+
+	_, _, err = zm(t, file, "deployed", "web")
+	require.NoError(t, err)
+
+	am := afterMergeTask(t, file, "T-1").AfterMerge
+	require.False(t, am.Merged.IsZero(), "the deploy found the merge")
+	require.False(t, am.Deployed.IsZero(), "and started the window")
+
+	line := afterMergeBeatAt(t, file, time.Now())
+	assert.Contains(t, line, "after merge T-1: passed (test -f fix)")
+}
+
+// The branch's head is kept when the check is set, so a branch merged and deleted before the ticker first looks is still found
+// merged; a branch the ticker saw that got more commits before it was merged and deleted is found by the head it saw.
+func TestAfterMergeFindsTheMergeOfABranchGoneBeforeTheFirstLook(t *testing.T) {
+	t.Run("gone before the first look", func(t *testing.T) {
+		file, git := afterMergeCrew(t)
+		repo := filepath.Join(filepath.Dir(file), "api")
+
+		_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
+		require.NoError(t, err)
+
+		tk := afterMergeTask(t, file, "T-1")
+		assert.NotEmpty(t, tk.AfterMerge.Head, "the head is kept when the check is set")
+
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge", tk.Branch)
+		git(repo, "worktree", "remove", "--force", tk.Worktree)
+		git(repo, "branch", "-D", tk.Branch)
+
+		afterMergeBeatAt(t, file, time.Now())
+		assert.False(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero())
+	})
+
+	t.Run("commits after a look", func(t *testing.T) {
+		file, git := afterMergeCrew(t)
+		repo := filepath.Join(filepath.Dir(file), "api")
+
+		_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
+		require.NoError(t, err)
+
+		afterMergeBeatAt(t, file, time.Now())
+
+		tk := afterMergeTask(t, file, "T-1")
+		require.NoError(t, os.WriteFile(filepath.Join(tk.Worktree, "more"), []byte("more"), 0o600))
+		git(tk.Worktree, "add", ".")
+		git(tk.Worktree, "commit", "-q", "-m", "more")
+
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge", tk.Branch)
+		git(repo, "worktree", "remove", "--force", tk.Worktree)
+		git(repo, "branch", "-D", tk.Branch)
+
+		afterMergeBeatAt(t, file, time.Now())
+		assert.False(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero())
+	})
+}
+
+// A collection leaves the branch of a task whose check after merge has not yet seen the merge: the ticker finds the merge by it.
+// Once seen, the branch goes.
+func TestAfterMergeKeepsTheBranchFromACollectionUntilTheMergeIsSeen(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true", "--window", "1h")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	tk := afterMergeTask(t, file, "T-1")
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", tk.Branch)
+
+	_, _, err = zm(t, file, "task", "gc")
+	require.NoError(t, err)
+
+	_, err = os.Stat(tk.Worktree)
+	require.NoError(t, err, "kept: the check has not seen the merge")
+
+	afterMergeBeatAt(t, file, time.Now())
+	require.False(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero())
+
+	_, _, err = zm(t, file, "task", "gc")
+	require.NoError(t, err)
+
+	_, err = os.Stat(tk.Worktree)
+	assert.True(t, os.IsNotExist(err), "the merge seen, the worktree goes")
+}
+
+// Two beats that overlap run a check once: the pass that runs it holds a lock of its own until it has recorded the run.
+func TestAfterMergeChecksRunOnceWhenBeatsOverlap(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	ran := filepath.Join(t.TempDir(), "ran")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "printf x >> '"+ran+"'; sleep 1", "--window", "0s")
+	require.NoError(t, err)
+
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
+	afterMergeBeatAt(t, file, time.Now()) // finds the merge, and runs it: the window is 0s
+
+	raw, err := os.ReadFile(ran)
+	require.NoError(t, err)
+	require.Equal(t, "x", string(raw))
+
+	// Set again: pending once more; two beats at once run it once.
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "printf y >> '"+ran+"'; sleep 1", "--window", "0s")
+	require.NoError(t, err)
+
+	done := make(chan struct{}, 2)
+
+	for range 2 {
+		go func() {
+			defer func() { done <- struct{}{} }()
+
+			var out bytes.Buffer
+
+			a := &app{out: &out, err: &out, crew: file}
+			a.afterMergeBeat(time.Now())
+		}()
+	}
+
+	<-done
+	<-done
+
+	raw, err = os.ReadFile(ran)
+	require.NoError(t, err)
+	assert.Equal(t, "xy", string(raw), "the check ran once")
+}
+
+// A beat held by another pass runs nothing.
+func TestAfterMergeBeatWaitsForThePassThatRuns(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true", "--window", "0s")
+	require.NoError(t, err)
+
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
+
+	unlock, err := tryLockFile(mustCrew(t, file).Layout().AfterMergeLock())
+	require.NoError(t, err)
+
+	afterMergeBeatAt(t, file, time.Now())
+	assert.True(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero(), "the other pass looks")
+
+	unlock()
+
+	afterMergeBeatAt(t, file, time.Now())
+	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge.Ran)
+}
+
+// afterMergeChildEnv names the crew file a child of TestAfterMergeSignalEndsTheCheck runs one beat of.
+const afterMergeChildEnv = "ZMINA_TEST_AFTER_MERGE_CHILD"
+
+// TestAfterMergeChild is the child: one beat of the crew file it is given, nothing when it is given none.
+func TestAfterMergeChild(t *testing.T) {
+	file := os.Getenv(afterMergeChildEnv)
+	if file == "" {
+		t.Skip("run by TestAfterMergeSignalEndsTheCheck")
+	}
+
+	var out bytes.Buffer
+
+	a := &app{out: &out, err: &out, crew: file}
+	a.afterMergeBeat(time.Now())
+}
+
+// A signal to the ticker ends the check it runs, its whole process group, and then the ticker: nothing of the check goes on, and
+// it is not recorded as run, so the next beat runs it.
+func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	dir := t.TempDir()
+	started, escaped := filepath.Join(dir, "started"), filepath.Join(dir, "escaped")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "touch '"+started+"'; sleep 2; touch '"+escaped+"'", "--window", "0s")
+	require.NoError(t, err)
+
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
+
+	child := exec.Command(os.Args[0], "-test.run=^TestAfterMergeChild$")
+	child.Env = append(os.Environ(), afterMergeChildEnv+"="+file)
+	require.NoError(t, child.Start())
+
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+
+		require.True(t, time.Now().Before(deadline), "the check did not start")
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	require.NoError(t, child.Process.Signal(syscall.SIGTERM))
+
+	err = child.Wait()
+	require.Error(t, err)
+
+	ws, ok := child.ProcessState.Sys().(syscall.WaitStatus)
+	require.True(t, ok)
+	assert.True(t, ws.Signaled(), "the ticker ends by the signal: %v", err)
+	assert.Equal(t, syscall.SIGTERM, ws.Signal())
+
+	time.Sleep(3 * time.Second)
+
+	_, err = os.Stat(escaped)
+	assert.True(t, os.IsNotExist(err), "nothing of the check went on")
+
+	am := afterMergeTask(t, file, "T-1").AfterMerge
+	assert.Nil(t, am.Ran, "cut short: not a result")
+	assert.False(t, am.Merged.IsZero(), "what the look found is kept")
+	assert.True(t, am.Pending())
+}
+
+// The session that holds the task's hand-out sets its check after merge; an earlier session of the role, or a copy of it, does
+// not: refused as late, exit 5, the task unchanged. The owner and the dispatcher still may.
+func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+	c := mustCrew(t, file)
+
+	tk := afterMergeTask(t, file, "T-1")
+	tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "dev", Gen: 2, Session: "new-session", QueuedAt: time.Now().UTC()}
+	require.NoError(t, taskStore(c).Put(tk))
+
+	asSession(t, "dev", "old-session")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
+	require.Error(t, err)
+	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Nil(t, afterMergeTask(t, file, "T-1").AfterMerge)
+
+	asSession(t, "dev", "new-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "true")
+	require.NoError(t, err)
+
+	asSession(t, "dev", "old-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.Error(t, err)
+	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge)
+
+	asSession(t, "dev#2", "other-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "only the task's role (dev)")
+
+	asSession(t, "", "")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.NoError(t, err, "the owner")
 }

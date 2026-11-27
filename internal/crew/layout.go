@@ -103,6 +103,10 @@ func (l Layout) LaterSweep() string { return filepath.Join(l.Dir, "later-sweep.j
 // so that a beat reads no task to know it is too early. A file that is missing or does not read says to look.
 func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.json") }
 
+// AfterMergeLock is the lock a pass of the checks after merge holds from its read of the ledger to its record: two beats that
+// overlap do not run a check twice.
+func (l Layout) AfterMergeLock() string { return filepath.Join(l.Dir, "after-merge.lock") }
+
 // Deploys is where zmina deployed marks the named deploys: name to the times it was marked, newest last.
 func (l Layout) Deploys() string { return filepath.Join(l.Dir, "deploys.json") }
 
