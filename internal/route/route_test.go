@@ -319,6 +319,7 @@ func TestTheDispatcherHasNoCopies(t *testing.T) {
 
 func TestReviews(t *testing.T) {
 	again := Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}, Rereview: true}
+	codexAgain := Input{Kind: "review", Of: &Task{ID: "T-15", Seat: "codex-dev"}, Rereview: true}
 
 	cases := []struct {
 		name   string
@@ -329,34 +330,52 @@ func TestReviews(t *testing.T) {
 		why    string
 		alts   []Alternative
 	}{
-		{name: "a first review by the first seat", in: Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}},
-			seats: crewSeats(), to: "codex-reviewer", action: ActionTask, why: "T-14 by dev (claude), first review"},
-		{name: "a re-review is never the author's", in: again,
-			seats: with(crewSeats(), codex("codex-dev", StateBusy, "T-9"), claude("dev", StateIdle), claude("dev2", StateBusy, "T-3"),
-				claude("dev3", StateIdle)),
-			to: "dev3", action: ActionTask,
-			why:  "re-review, T-14 by dev (claude); codex-dev busy on T-9; dev2 busy on T-3; dev3 idle, not the author",
-			alts: []Alternative{{To: "codex-dev", Why: "busy on T-9"}, {To: "dev", Why: "the author"}, {To: "dev2", Why: "busy on T-3"}}},
-		{name: "a re-review takes an idle seat before a down one", in: again,
-			seats: with(crewSeats(), codex("codex-dev", StateDown), claude("dev2", StateIdle)),
+		{name: "a claude author's first review by the first seat, a codex one", in: Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}},
+			seats: crewSeats(), to: "codex-reviewer", action: ActionTask, why: "T-14 by dev (claude), first review by codex-reviewer (codex)"},
+		{name: "a claude author's re-review is never a claude seat, however idle", in: again,
+			seats: with(crewSeats(), codex("codex-dev", StateIdle), claude("dev", StateIdle), claude("dev2", StateIdle), claude("dev3", StateIdle)),
+			to:    "codex-dev", action: ActionTask,
+			why: "re-review, T-14 by dev (claude); codex-dev (codex) idle, not the author's model family",
+			alts: []Alternative{{To: "dev", Why: "the author"}, {To: "dev2", Why: "the author's model family (claude)"},
+				{To: "dev3", Why: "the author's model family (claude)"}}},
+		{name: "a codex author's first review passes over the codex first seat", in: Input{Kind: "review", Of: &Task{ID: "T-15", Seat: "codex-dev"}},
+			seats: with(crewSeats(), claude("dev2", StateIdle)), to: "dev2", action: ActionTask,
+			why:  "review, T-15 by codex-dev (codex); dev2 (claude) idle, not the author's model family",
+			alts: []Alternative{{To: "codex-reviewer", Why: "the author's model family (codex)"}, {To: "codex-dev", Why: "the author"}}},
+		{name: "a codex author's re-review takes an idle claude seat before a down one", in: codexAgain,
+			seats: with(crewSeats(), claude("dev", StateDown), claude("dev2", StateIdle)),
 			to:    "dev2", action: ActionTask},
-		{name: "a re-review takes a down seat before a busy one", in: again,
-			seats: with(crewSeats(), codex("codex-dev", StateBusy, "T-9"), claude("dev2", StateBusy), claude("dev3", StateDown)),
-			to:    "dev3", action: ActionUpTask},
+		{name: "a codex author's re-review takes a down claude seat before a busy one", in: codexAgain,
+			seats: with(crewSeats(), claude("dev", StateBusy, "T-9"), claude("dev2", StateBusy, "T-3"), claude("dev3", StateDown)),
+			to:    "dev3", action: ActionUpTask, why: "dev busy on T-9; dev2 busy on T-3; dev3 (claude) down"},
+		{name: "the other family down counts: it is started", in: again,
+			seats: with(crewSeats(), codex("codex-dev", StateDown), claude("dev2", StateIdle)),
+			to:    "codex-dev", action: ActionUpTask},
 		{name: "a copy of the author is the author too", in: Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev#2"}, Rereview: true},
-			seats: with(crewSeats(), codex("codex-dev", StateBusy, "T-9"), claude("dev", StateIdle), claude("dev#2", StateBusy, "T-14"),
+			seats: with(crewSeats(), codex("codex-dev", StateIdle), claude("dev", StateIdle), claude("dev#2", StateBusy, "T-14"),
 				claude("dev2", StateIdle)),
-			to: "dev2", action: ActionTask},
-		{name: "the first review's seat is the author: the others", in: Input{Kind: "review", Of: &Task{ID: "T-5", Seat: "codex-reviewer"}},
-			seats: with(crewSeats(), codex("codex-dev", StateIdle)), to: "codex-dev", action: ActionTask,
-			why: "review, T-5 by codex-reviewer (codex); codex-dev idle, not the author"},
-		{name: "every seat of a re-review busy: its copy", in: again,
-			seats: with(crewSeats(), codex("codex-dev", StateBusy, "T-9"), claude("dev2", StateBusy), claude("dev3", StateBusy)),
+			to: "codex-dev", action: ActionTask, why: "T-14 by dev#2 (claude)",
+			alts: []Alternative{{To: "dev", Why: "the author"}, {To: "dev2", Why: "the author's model family (claude)"}}},
+		{name: "a copy of a codex author: its first seat is its family", in: Input{Kind: "review", Of: &Task{ID: "T-8", Seat: "codex-dev#2"}},
+			seats: with(crewSeats(), codex("codex-dev#2", StateBusy, "T-8"), claude("dev", StateIdle)),
+			to:    "dev", action: ActionTask, why: "T-8 by codex-dev#2 (codex)"},
+		{name: "the first review's seat is the author: a seat of the other family", in: Input{Kind: "review", Of: &Task{ID: "T-5", Seat: "codex-reviewer"}},
+			seats: with(crewSeats(), codex("codex-dev", StateIdle), claude("dev3", StateIdle)), to: "dev3", action: ActionTask,
+			why:  "review, T-5 by codex-reviewer (codex); dev3 (claude) idle, not the author's model family",
+			alts: []Alternative{{To: "codex-reviewer", Why: "the author"}, {To: "codex-dev", Why: "the author's model family (codex)"}}},
+		{name: "two seats of the other family busy: the first one's copy", in: codexAgain,
+			seats: with(crewSeats(), claude("dev", StateBusy, "T-9"), claude("dev2", StateBusy, "T-3"), claude("dev3", StateBusy, "T-4")),
+			to:    "dev#2", action: ActionCopy},
+		{name: "the one seat of the other family busy: its copy, never the idle claude seats", in: again,
+			seats: with(crewSeats(), codex("codex-dev", StateBusy, "T-9"), claude("dev2", StateIdle), claude("dev3", StateIdle)),
 			to:    "codex-dev#2", action: ActionCopy},
 		{name: "a seat asleep is not asked", in: Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}},
 			seats: with(crewSeats(), asleep(codex("codex-reviewer", StateIdle)), codex("codex-dev", StateIdle)),
 			to:    "codex-dev", action: ActionTask,
 			alts: []Alternative{{To: "codex-reviewer", Why: "codex-reviewer is asleep until Mon 09:00"}, {To: "dev", Why: "the author"}}},
+		{name: "the family is the crew file's model, not the runtime nor the name", in: again,
+			seats: with(crewSeats(), asleep(codex("codex-dev", StateIdle)), familied(claude("dev3", StateIdle), FamilyCodex)),
+			to:    "dev3", action: ActionTask, why: "dev3 (codex) idle"},
 	}
 
 	for _, c := range cases {
@@ -373,6 +392,7 @@ func TestReviews(t *testing.T) {
 			}
 
 			assert.NotEqual(t, Base(c.in.Of.Seat), Base(d.To), "the author never reviews")
+			assertOtherFamily(t, c.in, c.seats, d)
 		})
 	}
 
@@ -400,6 +420,27 @@ func TestReviews(t *testing.T) {
 			}
 		}
 	})
+}
+
+// familied is a seat whose crew file names a model of another family than its runtime's.
+func familied(s Seat, family string) Seat {
+	s.Family = family
+
+	return s
+}
+
+// assertOtherFamily checks a review went to a seat of the other model family than its author's (a copy read as its role).
+func assertOtherFamily(t *testing.T, in Input, seats []Seat, d Decision) {
+	t.Helper()
+
+	e := &engine{env: Env{Seats: seats}}
+
+	author, ok := e.familyOf(in.Of.Seat)
+	require.True(t, ok, "the author is a seat")
+
+	got, ok := e.familyOf(d.To)
+	require.True(t, ok, "the reviewer is a seat")
+	assert.NotEqual(t, author, got, "a review is the other model family's")
 }
 
 func (in Input) withOf(id, seat string) Input {

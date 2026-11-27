@@ -286,8 +286,8 @@ func (e *engine) freeCopy(base string) int {
 	return 0
 }
 
-// freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor the author of the work a
-// review is of: an idle one, else a down one, in the pool's order.
+// freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor barred from the review the
+// work is (barred): an idle one, else a down one, in the pool's order.
 func (e *engine) freeOfPlan(s Seat) *Seat {
 	for _, r := range e.table.Rules {
 		if r.Kind != Pool {
@@ -297,7 +297,7 @@ func (e *engine) freeOfPlan(s Seat) *Seat {
 		for _, want := range []State{StateIdle, StateDown} {
 			for _, name := range r.Seats {
 				if c, ok := e.env.seat(name); ok && c.State == want && c.Runtime == s.Runtime && c.Base() != s.Base() && c.Away == "" &&
-					c.Base() != e.in.reviewOf() {
+					e.barred(c.Name) == "" {
 					return &c
 				}
 			}
@@ -343,6 +343,11 @@ func Within(path, dir string) bool {
 func (e *engine) otherCrew(r Rule) outcome {
 	if e.in.Repo == "" {
 		return outcome{why: "no --repo"}
+	}
+
+	// The task under review is this crew's, wherever its repo is: its review is the review rule's.
+	if e.in.reviewOf() != "" {
+		return outcome{why: "a review is the review rule's"}
 	}
 
 	if !Within(e.in.Repo, r.Under) {
@@ -479,9 +484,9 @@ func (e *engine) workKind(r Rule) outcome {
 		return outcome{seen: true, why: fmt.Sprintf("kind %s has no seat in routes (%s)", kind, ownerNames(r.Owners))}
 	}
 
-	// The author first: a review is never handed back to it, here or on another node.
-	if Base(seat) == e.in.reviewOf() {
-		return outcome{seen: true, why: fmt.Sprintf("kind %s goes to %s, the author", kind, seat)}
+	// The author first: a review is never handed back to it, nor to its model family, here or on another node.
+	if why := e.barred(seat); why != "" {
+		return outcome{seen: true, why: fmt.Sprintf("kind %s goes to %s, %s", kind, seat, why)}
 	}
 
 	if a, ok := e.env.seat(seat); ok && a.Away != "" {
@@ -521,17 +526,54 @@ func (in Input) reviewOf() string {
 	return Base(in.Of.Seat)
 }
 
-// authorText is "T-14 by dev (claude)".
+// authorText is "T-14 by dev (claude)": the task, its seat and the seat's model family.
 func (e *engine) authorText(t *Task) string {
 	out := t.ID + " by " + t.Seat
 
-	if s, ok := e.env.seat(t.Seat); ok {
-		out += " (" + s.Runtime + ")"
-	} else if s, ok := e.env.seat(Base(t.Seat)); ok {
-		out += " (" + s.Runtime + ")"
+	if fam, ok := e.familyOf(t.Seat); ok {
+		out += " (" + fam + ")"
 	}
 
 	return out
+}
+
+// familyOf is the model family of a seat by its name, a copy that is gone read as its role; ok is false when neither is a
+// seat of this crew.
+func (e *engine) familyOf(name string) (string, bool) {
+	if s, ok := e.env.seat(name); ok {
+		return s.family(), true
+	}
+
+	if s, ok := e.env.seat(Base(name)); ok {
+		return s.family(), true
+	}
+
+	return "", false
+}
+
+// barred is why a seat may not review the work: it is the author or a copy of it, or it runs the author's model family (a
+// review is the other family's eyes), or the author's family is not known (nobody may then: the route does not guess). Empty
+// when it may, and for every seat when the work is no review of a task.
+func (e *engine) barred(name string) string {
+	author := e.in.reviewOf()
+
+	switch {
+	case author == "":
+		return ""
+	case Base(name) == author:
+		return "the author"
+	}
+
+	fam, ok := e.familyOf(e.in.Of.Seat)
+	if !ok {
+		return "the author's model family is not known: " + e.in.Of.Seat + " is not a seat of this crew"
+	}
+
+	if f, ok := e.familyOf(name); ok && f == fam {
+		return "the author's model family (" + fam + ")"
+	}
+
+	return ""
 }
 
 func (e *engine) review(r Rule) outcome {
@@ -544,15 +586,20 @@ func (e *engine) review(r Rule) outcome {
 		return outcome{seen: true, why: "a review needs --of: the author may not review"}
 	}
 
-	author := Base(of.Seat)
 	text := e.authorText(of)
+
+	fam, known := e.familyOf(of.Seat)
+	if !known {
+		return outcome{seen: true, why: "review of " + text + ": the author's model family is not known (" + of.Seat +
+			" is not a seat of this crew), and a review goes to the other one"}
+	}
 
 	var alts []Alternative
 
-	// A seat is out when it is the author or cannot take work; why says it.
+	// A seat is out when it is the author, a copy of it, of its model family, or cannot take work; why says it.
 	out := func(name string) (Seat, string) {
-		if Base(name) == author {
-			return Seat{}, "the author"
+		if why := e.barred(name); why != "" {
+			return Seat{}, why
 		}
 
 		if a, ok := e.env.seat(name); ok && a.Away != "" {
@@ -572,14 +619,14 @@ func (e *engine) review(r Rule) outcome {
 	var awayFirst *Seat
 
 	if !e.in.Rereview && first != "" {
-		if a, ok := e.env.seat(first); ok && a.Away != "" && Base(first) != author {
+		if a, ok := e.env.seat(first); ok && a.Away != "" && e.barred(first) == "" {
 			awayFirst = &a
 
 			alts = append(alts, Alternative{To: first, Why: "placed on " + a.Away + ", not on this node"})
 		} else {
 			s, why := out(first)
 			if why == "" {
-				return outcome{seat: &s, why: text + ", first review"}
+				return outcome{seat: &s, why: fmt.Sprintf("%s, first review by %s (%s)", text, s.Name, s.family())}
 			}
 
 			alts = append(alts, Alternative{To: first, Why: why})
@@ -612,7 +659,7 @@ func (e *engine) review(r Rule) outcome {
 			return o
 		}
 
-		return outcome{seen: true, why: "review of " + text + ": no seat that is not the author can take it", alts: alts}
+		return outcome{seen: true, why: "review of " + text + ": no seat of another model family than " + fam + " can take it", alts: dedupeAlts(alts)}
 	}
 
 	// Seats listed before the pick that were passed over because they are busy, and the rest as alternatives.
@@ -645,7 +692,8 @@ func (e *engine) review(r Rule) outcome {
 		kind = "re-review"
 	}
 
-	why := join(kind+", "+text, strings.Join(passed, "; "), fmt.Sprintf("%s %s, not the author", chosen.Name, chosen.State))
+	why := join(kind+", "+text, strings.Join(passed, "; "),
+		fmt.Sprintf("%s (%s) %s, not the author's model family", chosen.Name, chosen.family(), chosen.State))
 	if awayFirst != nil {
 		why = join(why, "the first review seat "+awayFirst.Name+" is placed on "+awayFirst.Away+", not on this node")
 	}

@@ -22,10 +22,12 @@ import (
 )
 
 const (
-	// reviewSeats are the roles of the crews these tests run the loop in; every one is down until zmina starts it.
-	reviewSeats = "  dev: {}\n  dev2: {}\n  reviewer: {}\n"
-	// reviewRoutes names reviewer for a first review and dev2 for a later one; the pool is the two developers.
-	reviewRoutes = "routes:\n  - review: {first: reviewer, again: [dev2]}\n  - pool: {seats: [dev, dev2]}\n"
+	// reviewSeats are the roles of the crews these tests run the loop in; every one is down until zmina starts it. A review
+	// goes to the other model family than its author's: dev runs claude, reviewer and dev2 name a model of the other family.
+	reviewSeats = "  dev: {}\n  dev2: {model: gpt-6}\n  reviewer: {model: gpt-6}\n"
+	// reviewRoutes names reviewer for a first review and dev2 for a later one (dev for work of dev2's family); the pool is
+	// the two developers.
+	reviewRoutes = "routes:\n  - review: {first: reviewer, again: [dev2, dev]}\n  - pool: {seats: [dev, dev2]}\n"
 )
 
 // reviewCrew is a crew with an api repo and the review loop on (or off, with key ""): key is the lines put with the roles.
@@ -216,17 +218,24 @@ func TestDoctorSaysWhoReviews(t *testing.T) {
 	}
 
 	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: on\n")), add)
-	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2"}, got)
+	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev"}, got)
 
 	got = nil
 
 	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {rounds: 1}\n")), add)
-	assert.Equal(t, []string{"review ok auto_review: 1 round · first reviewer, again dev2"}, got)
+	assert.Equal(t, []string{"review ok auto_review: 1 round · first reviewer, again dev2, dev"}, got)
 
 	got = nil
 
 	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "")), add)
 	assert.Empty(t, got, "off says nothing")
+
+	got = nil
+
+	// Every seat of the review rule runs claude: claude work waits for a reviewer.
+	checkReview(mustCrew(t, reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")), add)
+	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev",
+		"review warn the review rule lists no seat of the codex family: work by dev (claude) waits for a reviewer"}, got)
 }
 
 // A role's close of a worktree task makes the review task for the seat the routes' review rule picks, starts that seat on it,
@@ -389,6 +398,25 @@ func TestNoReviewForTheOwnersOrTheDispatchersNoReviewCloseOrATaskWithoutAWorktre
 
 	assert.Equal(t, 3, taskCount(t, file), "no review task was made")
 	assert.Empty(t, reviewBeatOutput(t, file))
+}
+
+// The loop's review goes to the other model family than the author's, read from the crew file's runtime and model: with no
+// seat of it the review waits and names nobody; a codex-family author's work, closed by the dispatcher, goes to a claude seat.
+func TestAutoReviewGoesToTheOtherModelFamily(t *testing.T) {
+	file := reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")
+	id := workTask(t, file, "dev")
+
+	out := closeAs(t, file, "dev", id)
+	assert.Contains(t, out, "review: review of T-1 waits for a seat: no seat takes it: "+
+		"review of T-1 by dev (claude): no seat of another model family than claude can take it")
+	assert.Equal(t, 1, taskCount(t, file), "no review was made for a seat of the author's family")
+
+	file = reviewCrew(t, "  dev: {model: gpt-6}\n  dev2: {}\n  reviewer: {model: gpt-6}\n", "auto_review: on\n")
+	id = workTask(t, file, "dev")
+
+	out = closeAs(t, file, "dispatcher", id)
+	assert.Contains(t, out, "review: review T-2 of T-1 for dev2, round 1 of 2")
+	assert.Equal(t, "dev2", readTask(t, file, "T-2").Role, "the codex first seat is the author's family: a claude seat reviews")
 }
 
 // The dispatcher closing a role's worktree task is the role's close, reviewed; and while zmina has a task's review in hand, a
@@ -959,7 +987,7 @@ func TestTurningTheKeyOffMidFlightSwallowsNothing(t *testing.T) {
 	for name, edit := range map[string]func(t *testing.T, file string){
 		"the key off": func(t *testing.T, file string) { editCrew(t, file, "auto_review: on\n", "") },
 		"no review rule": func(t *testing.T, file string) {
-			editCrew(t, file, "  - review: {first: reviewer, again: [dev2]}\n", "")
+			editCrew(t, file, "  - review: {first: reviewer, again: [dev2, dev]}\n", "")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

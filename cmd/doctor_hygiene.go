@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -162,6 +163,39 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 
 	add("review", "ok", "auto_review: %d %s · %s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "))
+
+	// A review goes to the other model family than its author's: a family the rule's seats lack leaves the other one's work
+	// unreviewed, waiting.
+	listed := map[string]bool{}
+
+	for _, name := range append([]string{rule.First}, rule.Again...) {
+		if r, err := c.Role(route.Base(name)); err == nil {
+			listed[route.Family(r.Runtime, pinnedModel(r))] = true
+		}
+	}
+
+	for _, name := range c.Names() {
+		r, err := c.Role(name)
+		if err != nil || name == c.Dispatcher {
+			continue
+		}
+
+		fam := route.Family(r.Runtime, pinnedModel(r))
+		if other := otherFamily(fam); !listed[other] {
+			add("review", "warn", "the review rule lists no seat of the %s family: work by %s (%s) waits for a reviewer", other, name, fam)
+
+			return
+		}
+	}
+}
+
+// otherFamily is the model family a review of fam's work goes to.
+func otherFamily(fam string) string {
+	if fam == route.FamilyCodex {
+		return route.FamilyClaude
+	}
+
+	return route.FamilyCodex
 }
 
 // checkReconcile is the crew file's reconcile: which parts are on and what each does. Nothing when it is off. A spare crew has no

@@ -177,12 +177,15 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 	seats := make([]route.Seat, 0, len(views))
 
 	for _, v := range views {
-		budget := 0
+		budget, family := 0, ""
 		if r, err := s.Role(v.Role); err == nil {
 			budget = r.ContextBudget()
+			// The model family is the crew file's word on the seat: its runtime and the model it names, never its name.
+			family = route.Family(r.Runtime, pinnedModel(r))
 		}
 
 		seat := seatFromView(v, budget, now)
+		seat.Family = family
 
 		// A seat the crew file places on another node is that crew's: work for it is told to its dispatcher.
 		if r, err := s.Role(v.Role); err == nil && v.Away {
@@ -326,6 +329,14 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 
 	if ask.project != "" {
 		line += " --project " + shellWord(ask.project)
+	}
+
+	// A review says it is one: task new asks the routes again, and without them rule 5 is not the rule that answers it.
+	if strings.TrimSpace(ask.kind) == route.ReviewKind && ask.of != "" {
+		line += " --kind review --of " + shellWord(ask.of)
+		if ask.rereview {
+			line += " --rereview"
+		}
 	}
 
 	line += " --title " + quoteCommandArg("…") + " " + text

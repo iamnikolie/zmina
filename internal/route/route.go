@@ -14,7 +14,8 @@
 //	2 continuation  the seat that did T-n goes on, a fresh copy when its context is over a share
 //	3 project        a project has an owner seat
 //	4 kind           a kind of work has a seat
-//	5 review         the first review of a task by one seat, a re-review by a free one that is not the author
+//	5 review         the first review of a task by one seat, a re-review by a free one; never the author, a copy of it,
+//	                 nor a seat of the author's model family
 //	6 pool           the rest: a pool of seats, by how full the plans are
 //	7 busy           applied to every seat picked: its copy, or a free seat of the same plan
 package route
@@ -170,7 +171,10 @@ type Seat struct {
 	Name string
 	// Runtime is claude or codex: the plan the seat bills.
 	Runtime string
-	State   State
+	// Family is the model family the seat runs, claude or codex (Family): a review goes to the other one. Empty is the
+	// runtime's.
+	Family string
+	State  State
 	// Note says why a busy seat is busy (busy on T-12) or an unavailable one is (asleep until Mon 09:00).
 	Note string
 	// Tasks are the active tasks it holds.
@@ -184,6 +188,50 @@ type Seat struct {
 
 // Base is the role a copy is of: dev for dev#2, the name itself for a role.
 func (s Seat) Base() string { return Base(s.Name) }
+
+// family is the model family the seat runs: its Family, else its runtime's.
+func (s Seat) family() string {
+	if s.Family != "" {
+		return s.Family
+	}
+
+	return Family(s.Runtime, "")
+}
+
+// The model families: a review of one's work goes to a seat of the other.
+const (
+	FamilyClaude = "claude"
+	FamilyCodex  = "codex"
+)
+
+// Family is the model family a seat runs, from what the crew file says of it: the model it names when that is one of a
+// known family (claude-*, opus, sonnet, haiku, fable; gpt-*, o3, codex-*), else its runtime's (claude when none). Never from
+// the seat's name.
+func Family(runtime, model string) string {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.IndexByte(m, '['); i >= 0 {
+		m = m[:i]
+	}
+
+	if i := strings.LastIndexByte(m, '/'); i >= 0 {
+		m = m[i+1:]
+	}
+
+	switch {
+	case m == "":
+	case strings.HasPrefix(m, "claude"), m == "opus", m == "sonnet", m == "haiku", m == "fable", m == "opusplan",
+		strings.HasPrefix(m, "opus-"), strings.HasPrefix(m, "sonnet-"), strings.HasPrefix(m, "haiku-"), strings.HasPrefix(m, "fable-"):
+		return FamilyClaude
+	case strings.HasPrefix(m, "gpt"), strings.Contains(m, "codex"), len(m) >= 2 && m[0] == 'o' && m[1] >= '1' && m[1] <= '9':
+		return FamilyCodex
+	}
+
+	if strings.TrimSpace(runtime) == FamilyCodex {
+		return FamilyCodex
+	}
+
+	return FamilyClaude
+}
 
 // Base is the role name without its copy number.
 func Base(name string) string {

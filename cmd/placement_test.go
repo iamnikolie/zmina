@@ -534,7 +534,7 @@ func TestRestartOfARolePlacedElsewhereIsRefusedAndDownWorks(t *testing.T) {
 // The review loop does not die when the review rule's first seat runs on another node: a seat of this node that the rule lists next
 // takes it; with none, the dispatcher gets one note that names the seat and the crew to tell, and nothing is told for it.
 func TestReviewWithTheFirstSeatOnAnotherNode(t *testing.T) {
-	file := testCrew(t, "  dev:\n  reviewer:\n    place: beta\n  second:\n"+
+	file := testCrew(t, "  dev:\n  reviewer:\n    place: beta\n    model: gpt-6\n  second:\n    model: gpt-6\n"+
 		"routes:\n  - review: {first: reviewer, again: [second, dev]}\n  - pool: {seats: [dev, second]}\n"+spreadDecl)
 	asNode(t, "alpha")
 
@@ -552,7 +552,7 @@ func TestReviewWithTheFirstSeatOnAnotherNode(t *testing.T) {
 // The loop that makes a task's review: a first seat that runs on another node is passed over for the seat of this node the rule lists
 // next.
 func TestAutoReviewTakesTheNextSeatWhenTheFirstRunsElsewhere(t *testing.T) {
-	file := reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer:\n    place: beta\n", "auto_review: on\n"+spreadDecl)
+	file := reviewCrew(t, "  dev: {}\n  dev2: {model: gpt-6}\n  reviewer:\n    place: beta\n    model: gpt-6\n", "auto_review: on\n"+spreadDecl)
 	asNode(t, "alpha")
 
 	id := workTask(t, file, "dev")
@@ -566,7 +566,7 @@ func TestAutoReviewTakesTheNextSeatWhenTheFirstRunsElsewhere(t *testing.T) {
 // With no seat of this node to take it, the dispatcher gets one clear note naming the seat and the crew to tell, and nothing is told for
 // it; the loop does not die and asks again each beat.
 func TestAutoReviewWithOnlyAnAwaySeatSaysWhichCrewToTell(t *testing.T) {
-	file := testCrew(t, "  dev: {}\n  reviewer:\n    place: beta\nroutes:\n  - review: {first: reviewer}\n  - pool: {seats: [dev]}\n"+
+	file := testCrew(t, "  dev: {}\n  reviewer:\n    place: beta\n    model: gpt-6\nroutes:\n  - review: {first: reviewer}\n  - pool: {seats: [dev]}\n"+
 		"auto_review: on\n"+spreadDecl)
 	asNode(t, "alpha")
 

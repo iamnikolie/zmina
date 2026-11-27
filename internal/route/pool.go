@@ -57,8 +57,8 @@ func (e *engine) pool(r Rule) outcome {
 			out = append(out, Alternative{To: name, Why: s.why()})
 
 			continue
-		case e.in.reviewOf() != "" && s.Base() == e.in.reviewOf():
-			out = append(out, Alternative{To: name, Why: "the author"})
+		case e.barred(name) != "":
+			out = append(out, Alternative{To: name, Why: e.barred(name)})
 
 			continue
 		}
