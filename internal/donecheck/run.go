@@ -80,8 +80,11 @@ func Run(ctx context.Context, s Spec, dir string, env []string) Result {
 	default:
 		res.Exit = cmd.ProcessState.ExitCode()
 
-		if res.Exit == exitNotExecutable || res.Exit == exitNotFound || s.EnvFaultRC != 0 && res.Exit == s.EnvFaultRC {
+		switch {
+		case res.Exit == exitNotExecutable || res.Exit == exitNotFound || s.EnvFaultRC != 0 && res.Exit == s.EnvFaultRC:
 			res.Kind = KindEnvironment
+		case s.NothingRC != 0 && res.Exit == s.NothingRC:
+			res.Kind = KindNothing
 		}
 	}
 

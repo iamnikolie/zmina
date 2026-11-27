@@ -236,6 +236,15 @@ func (l *Ledger) RunCheck(ctx context.Context, p *CheckPlan) (*Checked, error) {
 
 		return nil, fmt.Errorf("%s: %w: %s was stopped after %s, before it ended: nothing is known of it, and the task is "+
 			"not closed; run it again", p.Task.ID, ErrCheckInterrupted, line, took)
+	case res.Nothing():
+		if err := l.leftFiles(p, line); err != nil {
+			return nil, err
+		}
+
+		l.log(p.Task.Role, "check", p.Task.ID, fmt.Sprintf("unchecked: %s found nothing to check (%s, exit %d, %s, at %s)%s",
+			line, p.Source, res.Exit, took, short, lastLine(res.Output)))
+
+		return &Checked{ID: p.Task.ID, Updated: p.Task.Updated, Gen: handOutOf(p.Task), Spec: p.Spec, Result: res}, nil
 	case !res.Passed():
 		why := donecheck.Line(res.Failure(p.Spec.Limit()))
 
@@ -312,7 +321,7 @@ func (l *Ledger) closeCheck(t task.Task, c Change, preflight bool) (*donecheck.R
 		return nil, nil, nil
 	}
 
-	if c.Checked == nil || !c.Checked.Result.Passed() {
+	if c.Checked == nil || !c.Checked.Result.Passed() && !c.Checked.Result.Nothing() {
 		return nil, nil, fmt.Errorf("%s: %w: run zmina task done %s, which runs it", t.ID, ErrNotChecked, t.ID)
 	}
 
@@ -433,4 +442,15 @@ func (l *Ledger) setCheck(t *task.Task, c Change) (string, error) {
 	t.Check = spec
 
 	return "check: " + donecheck.Line(spec.Run), nil
+}
+
+// lastLine is the last line a check printed, as ": <line>" for an event, or nothing: what a check that found nothing to
+// check says of why.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if l := donecheck.Line(lines[len(lines)-1]); l != "" {
+		return ": " + l
+	}
+
+	return ""
 }

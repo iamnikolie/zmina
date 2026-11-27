@@ -88,7 +88,7 @@ timezone: Europe/Warsaw                  # the clock reminder times, role schedu
 lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
-done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3}; off or none: no check, the default; see What checked means)
+done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; see Review
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -1716,7 +1716,7 @@ current one.
 
 **What checked means.** A task with a worktree can have a check: a shell line zmina runs itself when the task is
 closed as done, in the task's worktree. It is the crew file's `done_check` (a command line, or `{run, timeout,
-commit, env_fault_rc}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
+commit, env_fault_rc, nothing_rc}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
 it: `task new … --worktree --check "make test"` or `task set <id> --check "make test"` with `--check-timeout` (10m by
 default, 30m at most) and `--check-commit` (the branch also has a commit of the task's own) and `--check-env-rc` (an exit status, 3 to 255, that the check
 uses to say it could not run its own tests: see below); `--check -` on `set` clears
@@ -1781,6 +1781,13 @@ fault again is kept, not told again (nor by a second run at once: it folds into 
 and `check_env_told` away. A timeout is still an ordinary failure, and `--force` is as it was. A check that exits 126, 127 or
 its `env_fault_rc` for a reason of its own code, not the environment, is read as the environment's: pick an `env_fault_rc`
 the tests never exit with.
+
+A check that found nothing to check is not a pass. A crew-wide check that runs a repository's own gate when it has one
+(`make verify`) exits its `nothing_rc` (an exit status from 3 to 255, not its `env_fault_rc`; 1, 2, 126 and 127 are
+refused) in a repository that has none: the task closes as it would on a pass, and the run is kept on it as one that
+checked nothing (`closed.check` with `kind: nothing`). `task show` says `unchecked: <command> found nothing to check · exit
+78 …`, and the event log has `unchecked: … found nothing to check (crew, exit 78, …): <the last line it printed>`, never
+`passed`.
 
 What it says is this and no more: zmina ran that command at that commit in that worktree and it exited 0. It does not
 say the work is right or complete: the command and the files it runs are the worker's own repository's (a worker can

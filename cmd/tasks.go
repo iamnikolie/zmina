@@ -586,7 +586,15 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 	}
 
 	// What a file says of a command or an output is shown as plain text: a file edited by hand may hold more.
-	if c := t.Closed.Check; c != nil {
+	if c := t.Closed.Check; c != nil && c.Nothing() {
+		fmt.Fprintf(a.out, "unchecked: %s found nothing to check · exit %d in %s at %s · %s · %s's check\n",
+			donecheck.Line(c.Run), c.Exit, c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit),
+			c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
+
+		if full && c.Output != "" {
+			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
+		}
+	} else if c != nil {
 		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check\n", donecheck.Line(c.Run), c.Exit,
 			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
 

@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast vet fmt fmt-check clean public-check
+.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -26,6 +26,13 @@ uninstall:
 # The gate before a push, as CI runs it: the race detector on, nothing taken from the test cache.
 test: public-check fmt-check
 	go test -race -count=1 -timeout 40m ./...
+
+# The gate a task closes on (the crew's done_check runs it in the task's worktree): what CI fails on, with cached test
+# results and no race detector, so it fits the check's time; make test stays the gate before a push.
+verify: public-check fmt-check vet lint test-fast
+
+lint:
+	golangci-lint run
 
 # A quicker loop while working: cached results, no race detector.
 test-fast:
