@@ -33,6 +33,11 @@ func (p poolSeat) avail() int {
 // their seats are out. When a plan's reading is unknown the plans are not compared: the pool answers by how soon a
 // seat can start and by fewest open tasks, and says the limits are unknown.
 func (e *engine) pool(r Rule) outcome {
+	// A review of a task is the review rule's alone: when it finds no seat, nobody is named, as zmina's review loop waits.
+	if e.in.reviewOf() != "" && e.table.hasReview() {
+		return outcome{why: "a review is the review rule's"}
+	}
+
 	var in []poolSeat
 
 	var out []Alternative
@@ -57,8 +62,8 @@ func (e *engine) pool(r Rule) outcome {
 			out = append(out, Alternative{To: name, Why: s.why()})
 
 			continue
-		case e.in.reviewOf() != "" && s.Base() == e.in.reviewOf():
-			out = append(out, Alternative{To: name, Why: "the author"})
+		case e.barred(name) != "":
+			out = append(out, Alternative{To: name, Why: e.barred(name)})
 
 			continue
 		}

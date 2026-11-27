@@ -103,7 +103,7 @@ routes:                                  # the dispatcher's routing rules in ord
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
   - project: {api: dev-api}              # a project's owner seat
   - kind: {design: designer}             # a kind of work's seat
-  - review: {first: designer, again: [dev-api]}   # --kind review --of T-n: never the author
+  - review: {first: designer, again: [dev-api]}   # --kind review --of T-n: never the author, nor its model family
   - pool: {seats: [dev-api, scribe], by: limits}  # the rest: a free seat of the emptier plan
 busy: copy-or-pool                       # a busy seat gives way to its copy, or a free seat of its plan (pool: no copies); default copy-or-pool
 route_override: optional                 # required: a seat picked by hand against the routes has to say why (default optional)
@@ -3047,7 +3047,7 @@ routes:
   - kind: {design: designer, film: director}                    # rule 4
   - review:                                                     # rule 5
       first: reviewer                                           # the first review of a task
-      again: [codex-dev, dev-api, dev-web]                      # a re-review: not the author
+      again: [codex-dev, dev-api, dev-web]                      # a re-review: not the author, nor its model family
   - pool: {seats: [dev-api, dev-web, codex-dev], by: limits}    # rule 6
 busy: copy-or-pool                                              # rule 7, applied to every seat picked
 route_override: optional
@@ -3059,7 +3059,7 @@ route_override: optional
 | `continuation: {fresh_over}` (2) | `--after T-n` | The seat that held T-n (its copy `dev#2` if that is still there, else its role). When its conversation fills more than `fresh_over` percent (1 to 100, default 80) of what it may fill — the role's `context_max`, else its `restart_at` — a fresh copy takes it, the next free number from 2 to 9 (action `copy`). A context not known is not judged. A seat that is not in the crew, or is asleep, yields nothing, and the next rule is asked. |
 | `project: {name: seat}` (3) | The project (`--project`, else the repo's directory name) is a name of the map. | Its seat. |
 | `kind: {name: seat}` (4) | `--kind` is a name of the map. | Its seat. `--kind review` is the review rule's, not this one's. |
-| `review: {first, again}` (5) | `--kind review` with `--of T-n`. | First review: `first`. Re-review (`--rereview`): the first seat of `again` that is idle, else the first that is down, else the first that is busy — never the author of T-n, and a copy of the author is the author. A `first` that is the author, or cannot take work, falls to `again`; a rule with only `first` re-reviews with it. With `auto_review: on` zmina asks this rule itself for every worktree task a role closes (Review): do not make those review tasks yourself. No other rule takes a review from it: with `--kind review --of T-n` the continuation and project rules leave the work to this one (the project's owner is most often the author), and a kind's seat, the pool and a busy seat's free seat of the same plan pass over the author and its copies. |
+| `review: {first, again}` (5) | `--kind review` with `--of T-n`. | First review: `first`. Re-review (`--rereview`): the first seat of `again` that is idle, else the first that is down (it is started), else the first that is busy — never the author of T-n, a copy of the author (the author too), nor a seat of the author's model family: a Claude author's work goes to a Codex seat, a Codex author's to a Claude seat. The family is the crew file's word on the seat, never its name: the model it names (`model:`, a `--model` in `args:`) when that is of a known family (`claude-*`, `opus`, `sonnet`, `haiku`, `fable`; `gpt-*`, `o3`, `*codex*`), else its `runtime:`. A `first` that is the author, of its family, or cannot take work, falls to `again`; a rule with only `first` re-reviews with it. With no seat of the other family that can take it the answer is none (`review of T-14 by dev (claude): no seat of another model family than claude can take it`), never a seat of the author's family; an author that is no seat of the crew has no family to read, and the answer is none too. With `auto_review: on` zmina asks this rule itself for every worktree task a role closes (Review): do not make those review tasks yourself. No other rule takes a review from it, whatever `--repo` and `--project` say: with `--kind review --of T-n` the other-crew, continuation, project and kind rules leave the work to this one (the project's owner is most often the author; a `kind: {review: …}` seat is never asked), the pool takes no review when the table has this rule (with no seat here, nobody is named, as zmina's review loop waits), and a busy seat's free seat of the same plan passes over the author, its copies and its family. `zmina route` and the review loop pick the same seat. |
 | `pool: {seats, by: limits}` (6) | Always. | See below. |
 
 **The pool** takes the rest of the work by how full the plans are (see Limits; a seat bills the plan of its `runtime:`).
@@ -3113,7 +3113,7 @@ tell box/acme · rule 0 other crew: repo under acme-lg
 ```
 
 ```
-codex-dev · rule 5 review: re-review, T-14 by dev (claude); codex-dev idle, not the author
+codex-dev · rule 5 review: re-review, T-14 by dev (claude); codex-dev (codex) idle, not the author's model family
 ```
 
 ```
@@ -3131,7 +3131,8 @@ no rule matched: kind movie has no seat in routes (design, film): pick by hand
   `routes:` (`no routes in the crew file`), 1 for a bad flag or an unknown task.
 - **Same inputs, same answer.** Ties are broken by the order of the lists in the crew file, never by chance.
 - **The printed commands** carry `--crew` or `--config` when this run was given one. A `--repo` gets `--worktree`
-  unless the work goes on from a task or reviews one; the title is yours to write.
+  unless the work goes on from a task or reviews one; a review's gets `--kind review --of T-n` (and `--rereview`), so that
+  `task new` asks rule 5 as `route` did and agrees, whatever `--project` says; the title is yours to write.
 
 **Tasks and the routes.** `zmina task new --route …` leaves the role out and lets the routes pick it; the line it prints
 says the rule (`T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`), so the dispatcher does not have to name it in
@@ -3175,7 +3176,7 @@ be removed with `zmina seat rm` while it does.
 for each step. Off when the key is absent, and then nothing here happens. `auto_review: {rounds: 3}` sets how many reviews of one
 task zmina makes (1 to 5, default 2); another key in the block is an error. It needs a `review:` rule in `routes:`, which says who
 reviews (see Routes); without one the key does nothing, and `zmina doctor` says so in a `review` line (with one, the line names the
-reviewers). Take the key or the rule away while a review is open and the loop stops with it: nothing it did is undone, and none of
+reviewers, and warns when the rule lists no seat of a model family a role of the crew runs: that role's work waits for a reviewer). Take the key or the rule away while a review is open and the loop stops with it: nothing it did is undone, and none of
 its lines is held back any more.
 
 - **Due.** A role (`$ZMINA_ROLE`) that closes as done a task with a worktree, which is no review itself, makes its closing "review
@@ -3188,7 +3189,9 @@ its lines is held back any more.
   Codex seat's live thread is that seat's, and reviewed; a thread no seat runs (a child thread, the owner's own Codex) closes as
   `codex-thread`, which is a role's close and reviewed, where the crew has a seat on the daemon, and as the owner's hand, no review, where it has none.
 - **The review task.** zmina makes it for the seat the review rule picks: `first` for the first review, `again` for the later rounds,
-  never the author or a copy of the author (a busy reviewer's free seat of the same plan is never the author either). Only the
+  never the author, a copy of the author, nor a seat of the author's model family (a busy reviewer's free seat of the same plan is
+  never either): a Claude author's work is reviewed by a Codex seat and the other way round, round 1, round 2 and the dispatcher's
+  close alike, with the family read from the crew file (Routes, rule 5). Only the
   review rule answers: when it finds no seat, or the busy rule gives the work to the author's own seat, nobody is picked (waits
   for a seat, below). A review made by hand beside it is refused: `task new … --kind review --of T-14` of a role's worktree task
   that is still open (its review comes on its close) or whose review zmina has due or under way exits with an error that says so. A copy the routes name is not made: the task goes to its base

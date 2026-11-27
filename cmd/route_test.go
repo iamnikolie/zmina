@@ -244,11 +244,33 @@ func TestRouteFollowsATaskAndNeverReviewsItsOwn(t *testing.T) {
 
 	out, _, err = zm(t, file, "route", "--kind", "review", "--of", "1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "reviewer · rule 5 review: T-1 by dev (claude), first review\n")
+	assert.Contains(t, out, "reviewer · rule 5 review: T-1 by dev (claude), first review by reviewer (codex)\n")
 
 	out, _, err = zm(t, file, "route", "--kind", "review", "--of", "T-1", "--rereview")
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(out, "codex-dev · rule 5 review: re-review, T-1 by dev (claude); codex-dev down, not the author\n"), out+": the author never reviews")
+	assert.True(t, strings.HasPrefix(out, "codex-dev · rule 5 review: re-review, T-1 by dev (claude); codex-dev (codex) down, not the author's model family\n"),
+		out+": the author never reviews, nor its family")
+
+	// The project's flags do not take a review from rule 5: the project's owner is not asked.
+	for _, flags := range [][]string{{"--project", "docs"}, {"--repo", filepath.Join(filepath.Dir(file), "docs")}} {
+		out, _, err = zm(t, file, append([]string{"route", "--kind", "review", "--of", "T-1", "--rereview"}, flags...)...)
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(out, "codex-dev · rule 5 review: "), out)
+	}
+
+	// A codex author's review goes to a claude seat: the codex first seat is passed over.
+	_, _, err = zm(t, file, "task", "new", "codex-dev", "the export")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, file, "route", "--kind", "review", "--of", "T-2")
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(out, "dev2 · rule 5 review: review, T-2 by codex-dev (codex); dev busy: holds T-1 while down; dev2 (claude) down"), out)
+	assert.Contains(t, out, "task new dev2 --kind review --of T-2 --title", "the command says it is a review, so task new asks rule 5 too")
+
+	// That command agrees with the routes, with the project's flags too: no --because is needed.
+	out, _, err = zm(t, file, "task", "new", "dev2", "--project", "docs", "--kind", "review", "--of", "T-2", "review the export")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-3 · dev2 (rule 5, as the routes say)")
 }
 
 func TestRouteChecksItsFlags(t *testing.T) {
