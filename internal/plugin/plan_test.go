@@ -702,7 +702,7 @@ func TestSaveWritesOnlyWhatChanged(t *testing.T) {
 func TestPlanAnUnansweredDecideIsToldAgain(t *testing.T) {
 	st := started(t0)
 	decision := item("A-1", t0.Add(time.Minute), false)
-	decision.Decide = true
+	decision.AskClass = "decide"
 	things := []Thing{decision, item("A-2", t0.Add(time.Minute), false)}
 	now := t0.Add(2 * time.Minute)
 
@@ -771,11 +771,87 @@ func TestEventRepeat(t *testing.T) {
 func TestEventClassAndLapse(t *testing.T) {
 	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
 
-	look := string(b.Item(Ask, Item{ID: "A-1", Lapses: t0.Add(7 * 24 * time.Hour)}).Line())
+	look := string(b.Item(Ask, Item{ID: "A-1", Class: "look", Lapses: t0.Add(7 * 24 * time.Hour)}).Line())
 	assert.Contains(t, look, `"class":"look"`)
 	assert.Contains(t, look, `"lapses":"`+t0.Add(7*24*time.Hour).UTC().Format(time.RFC3339)+`"`)
 
-	decide := string(b.Item(Ask, Item{ID: "A-2", Decide: true}).Line())
+	decide := string(b.Item(Ask, Item{ID: "A-2", Class: "decide"}).Line())
 	assert.Contains(t, decide, `"class":"decide"`)
 	assert.NotContains(t, decide, `"lapses"`)
+}
+
+// A reminder has no class, whatever event it goes as: a plugin that takes no reminders gets it as an ask, and still
+// without a class, so it is never held for a digest. An unclassed ask goes with none either.
+func TestEventAReminderHasNoClass(t *testing.T) {
+	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
+
+	for _, line := range []string{
+		string(b.Item(Ask, Item{ID: "A-1", Class: "look", Reminder: true}).Line()),
+		string(b.Item(Reminder, Item{ID: "L-1", Later: true, Reminder: true}).Line()),
+		string(b.Item(Ask, Item{ID: "A-2"}).Line()),
+	} {
+		assert.NotContains(t, line, `"class"`, line)
+	}
+}
+
+// An ask told as a look and made a decide since is told again at once, as a decide, with the repeats it had; made a
+// look again, it is told once more, as a look. Told, it is not told again for it. An unclassed thing is never told
+// again for a class, nor is one told by an older zmina, which kept none.
+func TestPlanAReclassedAskIsToldAgainAtOnce(t *testing.T) {
+	st := started(t0)
+	ask := item("A-1", t0.Add(time.Minute), false)
+	ask.AskClass = "look"
+	plain := item("A-2", t0.Add(time.Minute), false)
+	things := []Thing{ask, plain}
+	now := t0.Add(2 * time.Minute)
+
+	p := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: now})
+	require.Len(t, p.Send, 2)
+
+	for _, d := range p.Send {
+		st.Succeed(d, now)
+	}
+
+	assert.Equal(t, "look", st.Told[ItemKey("A-1")].Class)
+	assert.Empty(t, Make(Inputs{Plugin: plug(), State: st, Things: things, Now: now.Add(time.Hour)}).Send, "nothing changed")
+
+	things[0].AskClass = "decide"
+	later := now.Add(time.Hour)
+	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later})
+	require.Len(t, p.Send, 1, "the promotion goes at once, not a day on")
+	assert.Equal(t, ItemKey("A-1"), p.Send[0].Key)
+	assert.Equal(t, "decide", p.Send[0].Entry.Class)
+	assert.Zero(t, p.Send[0].Entry.Repeats)
+	st.Succeed(p.Send[0], later)
+	assert.Empty(t, Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later.Add(time.Minute)}).Send, "told once")
+
+	things[0].AskClass = "look"
+	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later.Add(time.Hour)})
+	require.Len(t, p.Send, 1, "a demotion is told too")
+	assert.Equal(t, "look", p.Send[0].Entry.Class)
+	st.Succeed(p.Send[0], later.Add(time.Hour))
+
+	// An entry an older zmina wrote has no class; the thing unclassed: nothing to tell.
+	st.Told[ItemKey("A-2")].Class = ""
+	things[1].AskClass = ""
+	assert.NotContains(t, keysOf(Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later.Add(2 * time.Hour)}).Send), ItemKey("A-2"))
+
+	// A promotion whose every try failed is given up: not tried again for the same class.
+	things[0].AskClass = "decide"
+	d := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later.Add(3 * time.Hour)}).Send[0]
+	for range MaxTries {
+		st.Fail(d, "{}", later.Add(3*time.Hour), "down")
+	}
+
+	assert.Equal(t, "decide", st.Told[ItemKey("A-1")].Class)
+	assert.Empty(t, Make(Inputs{Plugin: plug(), State: st, Things: things, Now: later.Add(4 * time.Hour)}).Send)
+}
+
+func keysOf(ds []Due) []string {
+	var out []string
+	for _, d := range ds {
+		out = append(out, d.Key)
+	}
+
+	return out
 }

@@ -68,6 +68,8 @@ type todoItem struct {
 	Pushed time.Time `json:"pushed,omitzero"`
 	// byAlarm: an ask a reminder made when it rang (its push went with the reminder).
 	byAlarm bool
+	// class is the ask's class as plugins are told it (classOf): decide, look, or none.
+	class string
 	// named is the title someone gave it (an ask's --title, a task's title), never one made from its text: the only
 	// words of it a push sends.
 	named string
@@ -120,9 +122,9 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 
 			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
-				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title}
+				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a)}
 			if lapses(a, c) {
-				it.Lapses = a.Created.Add(c.AskShelfD())
+				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}
 
 			items = append(items, it)
@@ -183,6 +185,19 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	sortTodo(items)
 
 	return items, problems
+}
+
+// classOf is an ask's class as the plugins are told it: decide, look, or none for an unclassed ask (from an older
+// zmina, or made by zmina itself), which goes to them as every item went before the classes.
+func classOf(a asks.Ask) string {
+	switch {
+	case a.Decides():
+		return string(asks.Decide)
+	case a.Looks():
+		return string(asks.Look)
+	}
+
+	return ""
 }
 
 // sortTodo puts blocking items first, then the decides (security first among them), then overdue ones, then the rest;
@@ -305,8 +320,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 				return errors.New("a decided item is recorded with zmina todo decided, which asks for its reason")
 			}
 
-			ask.Kind, ask.Text = k, strings.Join(args, " ")
-			if decide {
+			// Every ask zmina todo add makes has its class written: an ask with none is one from before the classes,
+			// which never lapses.
+			ask.Kind, ask.Text, ask.Class = k, strings.Join(args, " "), asks.Look
+			if decide || ask.Security {
 				ask.Class = asks.Decide
 			}
 
@@ -415,7 +432,7 @@ func (a *app) todoBeat(now time.Time) {
 	parked := laterStates(c)
 
 	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
-		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now)
+		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now) || staleLessonQuestion(it)
 	}) {
 		return
 	}
@@ -423,6 +440,7 @@ func (a *app) todoBeat(now time.Time) {
 	_ = a.withState(func(s *shift.Shift) error {
 		expireDecided(s)
 		closeTwins(s)
+		moveLessonQuestions(s)
 		lapseAsks(s)
 
 		return nil
@@ -490,23 +508,55 @@ func closeTwins(s *shift.Shift) {
 	}
 }
 
-// lapses reports whether an ask lapses when it is left unanswered: an open decision or check of the class look, not a
-// reminder that rang (the owner set it himself), in a crew with an ask_shelf.
+// staleLessonQuestion reports whether an ask is a lessons run's questions as an earlier build put them on the owner's
+// todo: made by the ticker, a check, with that title. The questions are the dispatcher's now.
+func staleLessonQuestion(a asks.Ask) bool {
+	return a.Open() && a.By == "ticker" && a.Kind == asks.Check && a.Title == lessonQuestionsTitle
+}
+
+// moveLessonQuestions hands each such todo to the dispatcher, its questions whole in the note, and closes it as done
+// by zmina with why in the answer; the plugins told of it hear it closed. One whose note could not be queued stays, for
+// the next beat. The caller holds the state lock.
+func moveLessonQuestions(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+
+	for _, a := range all {
+		if !staleLessonQuestion(a) {
+			continue
+		}
+
+		if _, err := s.Note("ticker", lessonQuestionsNote(a.ID+", from the owner's todo: "+a.Text), false); err != nil {
+			continue
+		}
+
+		if _, err := store.Close(a.ID, asks.Done, lessonQuestionsMoved, s.Now()); err != nil {
+			continue
+		}
+
+		s.Log("ticker", "lessons-asked", "", a.ID+": "+lessonQuestionsMoved)
+	}
+}
+
+// lapses reports whether an ask lapses when it is left unanswered: an open decision or check written as a look, not a
+// reminder that rang (the owner set it himself), in a crew with an ask_shelf. An unclassed ask (from an older zmina, or
+// one zmina made itself) never does: it may be what must not be taken by default.
 func lapses(a asks.Ask, c *crew.Crew) bool {
-	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && !a.Decides() && a.By != "alarm" &&
+	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && a.Looks() && a.By != "alarm" &&
 		c.AskShelfD() > 0
 }
 
-// lapsed reports whether an ask that lapses has waited past the crew's ask_shelf.
+// lapsed reports whether an ask that lapses has waited past the crew's ask_shelf since it became a look.
 func lapsed(a asks.Ask, c *crew.Crew, now time.Time) bool {
-	return lapses(a, c) && now.Sub(a.Created) >= c.AskShelfD()
+	return lapses(a, c) && now.Sub(a.ShelfStart()) >= c.AskShelfD()
 }
 
 // lapseAsks closes the looks the owner left unanswered past the crew's ask_shelf: a decision with a recommendation takes
 // it (yes), any other closes as set aside (ignored); the answer says it lapsed, and the dispatcher hears it as it hears
 // an answer, from zmina ("A-3 · lapsed, recommendation taken: <rec> — <text>"), to act on as on his. A waiting task
-// the ask was about is marked answered, as by his answer. The plugins told of it hear it closed. The caller holds the
-// state lock; an ask that cannot be closed stays, for the next beat.
+// the ask was about leaves the owner's todo either way, as by his answer or his ignore: its turn is the dispatcher's,
+// who heard the note; nothing says the work was done. The plugins told of it hear it closed. The caller holds the state
+// lock; an ask that cannot be closed stays, for the next beat.
 func lapseAsks(s *shift.Shift) {
 	store := askStore(s.Crew)
 	all, _, _ := store.Scan()
@@ -529,10 +579,16 @@ func lapseAsks(s *shift.Shift) {
 			continue
 		}
 
-		if st == asks.Yes && a.Task != "" {
+		if a.Task != "" {
 			tasks := taskStore(s.Crew)
 			if t, err := tasks.Get(a.Task); err == nil && t.State == task.Waiting {
-				t.Answered, t.AnsweredBy = s.Now(), "zmina (lapsed)"
+				if st == asks.Yes {
+					t.Answered = s.Now()
+				} else {
+					t.Ignored = s.Now()
+				}
+
+				t.AnsweredBy = "zmina (lapsed)"
 				_ = tasks.Put(t)
 			}
 		}
@@ -640,10 +696,16 @@ func (a *app) todoEditCommand() *cobra.Command {
 				}
 
 				// The dispatcher corrects a role's class: --decide makes it a decide, --decide=false a look.
+				// A look made so now has its shelf from now: an old unclassed ask is not taken by default the beat it
+				// is classed.
 				if cmd.Flags().Changed("decide") {
+					was := ask.Class
+
 					ask.Class = asks.Look
 					if e.decide {
 						ask.Class = asks.Decide
+					} else if was != asks.Look {
+						ask.Looked = s.Now()
 					}
 
 					changed = append(changed, "class "+string(ask.Class))

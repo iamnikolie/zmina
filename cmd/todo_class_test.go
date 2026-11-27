@@ -25,6 +25,8 @@ func TestTodoDecideIsListedFirstAndMarked(t *testing.T) {
 
 	look, _, err := zm(t, file, "todo", "add", "pick a colour", "--rec", "blue")
 	require.NoError(t, err)
+	security, _, err := zm(t, file, "todo", "add", "rotate the key", "--security")
+	require.NoError(t, err)
 	decide, _, err := zm(t, file, "todo", "add", "drop the old database", "--rec", "yes", "--decide")
 	require.NoError(t, err)
 	look, decide = strings.TrimSpace(look), strings.TrimSpace(decide)
@@ -33,6 +35,15 @@ func TestTodoDecideIsListedFirstAndMarked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, asks.Decide, a.Class)
 	assert.True(t, a.Decides())
+
+	// Every ask todo add makes has its class written, the look's too.
+	a, err = store.Get(strings.TrimSpace(look))
+	require.NoError(t, err)
+	assert.Equal(t, asks.Look, a.Class, "a look is written as one")
+	a, err = store.Get(strings.TrimSpace(security))
+	require.NoError(t, err)
+	assert.Equal(t, asks.Decide, a.Class, "a question about security is written a decide")
+	require.NoError(t, os.Remove(store.Dir+"/"+strings.TrimSpace(security)+".json"))
 
 	items, _ := todo(c, time.Now(), nil)
 	assert.Equal(t, []string{decide, look}, ids(items), "the decide first")
@@ -85,12 +96,12 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 		return got.ID
 	}
 
-	decision := add(asks.Ask{Kind: asks.Decision, Text: "which db", Rec: "pg", Role: "dev", Task: tk.ID}, old)
-	check := add(asks.Ask{Kind: asks.Check, Text: "sign in on the box", Role: "dev"}, old)
+	decision := add(asks.Ask{Kind: asks.Decision, Text: "which db", Rec: "pg", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
+	check := add(asks.Ask{Kind: asks.Check, Text: "sign in on the box", Role: "dev", Class: asks.Look}, old)
 	decide := add(asks.Ask{Kind: asks.Decision, Text: "drop the table", Rec: "no", Class: asks.Decide}, old)
 	secret := add(asks.Ask{Kind: asks.Check, Text: "rotate the key", Security: true}, old)
-	reminder := add(asks.Ask{Kind: asks.Check, Text: "renew the domain", By: "alarm"}, old)
-	young := add(asks.Ask{Kind: asks.Check, Text: "publish"}, now.Add(-time.Hour))
+	reminder := add(asks.Ask{Kind: asks.Check, Text: "renew the domain", By: "alarm", Class: asks.Look}, old)
+	young := add(asks.Ask{Kind: asks.Check, Text: "publish", Class: asks.Look}, now.Add(-time.Hour))
 
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
 	a.todoBeat(now)
@@ -134,6 +145,101 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 	for _, it := range items {
 		assert.True(t, it.Lapses.IsZero(), it.ID)
 	}
+}
+
+// An upgrade: an ask written by a zmina from before the classes has none. However old, with a recommendation to take,
+// it never lapses — it may be what must not be answered by default (money, keys, what cannot be taken back) — and the
+// todo says no lapse for it. Classed a look by the dispatcher, its shelf starts then: the beat after, it is still open.
+func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	withTop(t, file, "ask_shelf: 3d\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := time.Now()
+	old := now.Add(-30 * 24 * time.Hour)
+
+	// The file as the older zmina wrote it: no class key at all.
+	require.NoError(t, os.MkdirAll(store.Dir, 0o700))
+	legacy := `{"id":"A-1","kind":"decision","text":"Delete the production data for good?","rec":"delete it",` +
+		`"role":"dev","state":"open","by":"dev","created":"` + old.UTC().Format(time.RFC3339) + `","updated":"` +
+		old.UTC().Format(time.RFC3339) + `"}`
+	require.NoError(t, os.WriteFile(store.Dir+"/A-1.json", []byte(legacy), 0o600))
+
+	got, err := store.Get("A-1")
+	require.NoError(t, err)
+	assert.Empty(t, got.Class, "it reads as unclassed")
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a.todoBeat(now)
+	a.todoBeat(now.Add(24 * time.Hour))
+
+	got, err = store.Get("A-1")
+	require.NoError(t, err)
+	assert.True(t, got.Open(), "never taken by default")
+	assert.Empty(t, got.Answer)
+	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
+
+	items, _ := todo(c, now, nil)
+	require.Len(t, items, 1)
+	assert.True(t, items[0].Lapses.IsZero(), "no lapse is shown for it")
+
+	// The dispatcher classes it a look: its shelf starts now, so the next beat leaves it open.
+	_, _, err = zm(t, file, "todo", "edit", "A-1", "--decide=false")
+	require.NoError(t, err)
+
+	got, err = store.Get("A-1")
+	require.NoError(t, err)
+	assert.Equal(t, asks.Look, got.Class)
+	assert.False(t, got.Looked.IsZero())
+
+	a.todoBeat(time.Now())
+
+	got, err = store.Get("A-1")
+	require.NoError(t, err)
+	assert.True(t, got.Open(), "a look's shelf counts from when it became one")
+
+	items, _ = todo(c, time.Now(), nil)
+	require.Len(t, items, 1)
+	assert.WithinDuration(t, got.Looked.Add(3*24*time.Hour), items[0].Lapses, time.Second)
+
+	// Its own shelf over (the beat reads the clock: the class is moved back instead).
+	got.Looked = time.Now().Add(-3*24*time.Hour - time.Minute)
+	require.NoError(t, store.Put(got))
+	a.todoBeat(time.Now())
+
+	got, err = store.Get("A-1")
+	require.NoError(t, err)
+	assert.Equal(t, asks.Yes, got.State, "a look lapses once its own shelf is over")
+}
+
+// A lapsed check about a waiting task takes the task off the owner's todo too, as his ignore would: the task does not
+// come back as an item of its own the beat after.
+func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	withTop(t, file, "ask_shelf: 7d\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := time.Now()
+	old := now.Add(-8 * 24 * time.Hour)
+
+	tk, err := taskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
+	require.NoError(t, err)
+	_, err = store.Add(asks.Ask{Kind: asks.Check, Text: "sign in on the box", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
+	require.NoError(t, err)
+
+	items, _ := todo(c, now, nil)
+	require.Len(t, items, 1, "the ask carries the task")
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a.todoBeat(now)
+
+	items, _ = todo(c, now, nil)
+	assert.Empty(t, ids(items), "neither the check nor its task waits on the owner")
+
+	tk, err = taskStore(c).Get(tk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, task.Waiting, tk.State, "the task itself stays as it is")
+	assert.False(t, tk.Ignored.IsZero())
 }
 
 // signalsOf are the dispatcher's queued notes and signals, as their text.

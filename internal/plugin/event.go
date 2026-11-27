@@ -104,6 +104,8 @@ type Event struct {
 	// A plugin that dedupes by id shows it again when this is higher than what it showed.
 	Repeat int `json:"repeat,omitempty"`
 	// Class is how the item reaches the owner: decide (now, its own message, its answers to tap) or look (his digest);
+	// absent for a reminder (whatever event it goes as), a task, a dialog and an ask with no class, which go as before.
+	// The same id told again with another class (an ask made a decide, or a look) is that change, not a new item.
 	// Lapses when a look lapses unanswered (RFC 3339; absent when it does not).
 	Class  string `json:"class,omitempty"`
 	Lapses string `json:"lapses,omitempty"`
@@ -166,9 +168,12 @@ type Item struct {
 	Later bool
 	// Repeat is how many times an unanswered decide was told before.
 	Repeat int
-	// Decide is an item of the class decide; every other is a look. Lapses is when a look lapses unanswered (zero: never).
-	Decide bool
-	Lapses time.Time
+	// Class is the ask's class: decide, look, or "" (unclassed: an ask of an older zmina or of zmina itself, a task). A
+	// reminder (Reminder: one that rang, or a parked item back) has none, whatever event it goes as: a plugin that does
+	// not take reminders gets it as an ask. Lapses is when a look lapses unanswered (zero: never).
+	Class    string
+	Reminder bool
+	Lapses   time.Time
 }
 
 // Item is the event of a todo item as kind: Ask, Blocking or Reminder.
@@ -177,13 +182,9 @@ func (b Builder) Item(kind string, it Item) Event {
 		Text: b.clean(it.Text, TextMax), Note: b.clean(it.Note, NoteMax), Why: b.clean(it.Why, WhyMax), Reason: b.clean(it.Reason, ReasonMax),
 		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat}
 
-	// A reminder rings when it was set to: it has no class.
-	switch {
-	case kind == Reminder:
-	case it.Decide:
-		ev.Class = "decide"
-	default:
-		ev.Class = "look"
+	// A reminder rings when it was set to: it has no class, even sent as an ask.
+	if kind != Reminder && !it.Reminder {
+		ev.Class = it.Class
 	}
 
 	if !it.Lapses.IsZero() {

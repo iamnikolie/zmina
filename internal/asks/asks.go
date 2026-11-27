@@ -52,8 +52,10 @@ func ParseKind(s, rec string) (Kind, error) {
 
 // Class is how a question reaches the owner. Decide (what cannot be taken back, security, money, keys and access, what
 // leaves the crew) goes to him at once with its answers to tap, is told again, and never lapses. Look is the rest: it
-// waits for his daily digest and, unanswered, lapses (crew ask_shelf). An ask that names none is a look, unless it is
-// about security.
+// waits for his daily digest and, unanswered, lapses (crew ask_shelf). zmina todo add writes one of the two on every ask
+// it makes. An ask with none (written by a zmina from before the classes, or made by zmina itself: a reminder, a limits
+// hold, the lessons MR) never lapses: an old one may be a question that must not be answered by default, so it waits
+// until it is classed (todo edit --decide or --decide=false) or answered.
 type Class string
 
 const (
@@ -105,8 +107,10 @@ type Ask struct {
 	// Security marks a question about security (a secret in the open, a leak, access): it heads the owner's list after
 	// what holds a role up.
 	Security bool `json:"security,omitempty"`
-	// Class is decide or look (see Class); empty reads as look. A question about security decides whatever it says.
-	Class Class `json:"class,omitempty"`
+	// Class is decide or look (see Class); empty is unclassed, which never lapses. A question about security decides
+	// whatever it says. Looked is when it was made a look by an edit: its shelf counts from then, not from Created.
+	Class  Class     `json:"class,omitempty"`
+	Looked time.Time `json:"looked,omitzero"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`
@@ -120,6 +124,18 @@ type Ask struct {
 
 // Decides reports whether the ask is of the class decide: named so, or about security.
 func (a Ask) Decides() bool { return a.Class == Decide || a.Security }
+
+// Looks reports whether the ask is of the class look: named so, and not about security. An unclassed ask is neither.
+func (a Ask) Looks() bool { return a.Class == Look && !a.Security }
+
+// ShelfStart is when a look's shelf began: when it was made a look, or asked as one.
+func (a Ask) ShelfStart() time.Time {
+	if a.Looked.After(a.Created) {
+		return a.Looked
+	}
+
+	return a.Created
+}
 
 // Open reports whether the ask still waits on the owner.
 func (a Ask) Open() bool {

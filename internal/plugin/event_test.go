@@ -36,13 +36,13 @@ func TestEventsGolden(t *testing.T) {
 				`"--by","pager","--","A-3","<text>"],"yes":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","yes","--by","pager","--","A-3"],` +
 				`"options":[{"n":1,"argv":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer","--by","pager","--","A-3","acme"]},` +
 				`{"n":2,"argv":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer","--by","pager","--","A-3","acme-lab"]}]},` +
-				`"opened":"2026-11-13T09:30:00Z","blocking":false,"class":"look"}`},
+				`"opened":"2026-11-13T09:30:00Z","blocking":false}`},
 		{"blocking check", b.Item(Blocking, Item{ID: "A-4", Role: "dev", Title: "Log in", Text: "Log in on the box", Why: "holds up dev on T-5 Deploy",
 			Opened: opened, Blocking: true, Check: true}),
 			`{"v":1,"event":"blocking","id":"A-4","role":"dev","title":"Log in","text":"Log in on the box","why":"holds up dev on T-5 Deploy",` +
 				`"answer":{"text":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","answer","--by","pager","--","A-4","<text>"],` +
 				`"done":["zmina","--crew","/home/alex/.zmina/acme/crew.yaml","todo","done","--by","pager","--","A-4"]},` +
-				`"opened":"2026-11-13T09:30:00Z","blocking":true,"class":"look"}`},
+				`"opened":"2026-11-13T09:30:00Z","blocking":true}`},
 		{"reminder of a parked item", b.Item(Reminder, Item{ID: "L-2", Title: "Renew the domain", Text: "Renew the domain", Opened: opened, Later: true}),
 			`{"v":1,"event":"reminder","id":"L-2","title":"Renew the domain","text":"Renew the domain","answer":{"done":["zmina","--crew",` +
 				`"/home/alex/.zmina/acme/crew.yaml","todo","done","--by","pager","--","L-2"]},"opened":"2026-11-13T09:30:00Z","blocking":false}`},

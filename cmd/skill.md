@@ -1937,14 +1937,20 @@ owner, a check, a parked item back — then oldest first.
 owner may settle it, now: it cannot be taken back, it is about security, money, keys or access, or it leaves the crew. A
 decide reaches him at once (a plugin shows it as its own message with its answers to tap), is told again a day and three
 days on, never lapses, and `todo ls` marks it with `!` after its kind (`decision!`, `check!`; `decide` in `--json`).
-Every other ask is a **look**: a plugin keeps it for the owner's daily digest, it is not told again, and unanswered for
-the crew's `ask_shelf` (default 7d; `off`) it **lapses** on the beat: a decision with a recommendation takes it (state
-yes, answer `lapsed after 7d unanswered: the recommendation is taken`), any other is set aside (ignored, `lapsed after 7d
-unanswered`); the dispatcher hears it from zmina as an answer (`zmina: A-3 · lapsed after 7d, recommendation taken: <rec>
-— <text>`), a waiting task it was about is answered, event `lapsed`; `--json` gives a look's `lapses` time. A reminder
-that rang and a parked item back never lapse. `todo edit <id> --decide` makes an ask a decide, `--decide=false` a look:
-the dispatcher corrects a role's choice. Long conversations are no ask at all (see the crew file: they are the
-dispatcher's). A crew with `owner_lang: ru` tells every role to write the title, text, recommendation, reason and
+Every other ask `todo add` makes is a **look**, and its file says so (`"class": "look"`): a plugin keeps it for the
+owner's daily digest, it is not told again, and unanswered for the crew's `ask_shelf` (default 7d; `off`) it **lapses**
+on the beat: a decision with a recommendation takes it (state yes, answer `lapsed after 7d unanswered: the recommendation
+is taken`), any other is set aside (ignored, `lapsed after 7d unanswered`); the dispatcher hears it from zmina as an
+answer (`zmina: A-3 · lapsed after 7d, recommendation taken: <rec> — <text>`), a waiting task it was about leaves the
+owner's todo either way (answered, or set aside: the task stays as it is, its turn is the dispatcher's), event `lapsed`;
+`--json` gives a look's `lapses` time. A reminder that rang and a parked item back never lapse. An ask with **no class**
+never lapses either: one written by a zmina from before the classes (it may be a question that must not be answered by
+default: money, keys, what cannot be taken back), or one zmina makes itself (a reminder, a limits hold, the lessons MR),
+which it closes itself. Plugins are told it with no class, as every item was before. `todo edit <id> --decide` makes an
+ask a decide, `--decide=false` a look — the dispatcher corrects a role's choice, or classes an old ask — and a look made so
+by an edit has its shelf from then (`looked` in its file), so an old ask is never taken by default the beat it is classed.
+A plugin told of an ask is told again at once when its class changes (`class` says the new one). Long conversations and
+a lessons run's questions are no ask at all: they are hygiene, the dispatcher's (see the crew file and Lessons). A crew with `owner_lang: ru` tells every role to write the title, text, recommendation, reason and
 options of what it puts on his list in that language.
 
 A reminder for the owner (`zmina remind`) lands here as a `check` when it
@@ -1978,7 +1984,9 @@ open ask.
 | `zmina todo ignore <id>` | set it aside for good: an ask closes with no parked entry; a waiting task only leaves the todo (until it changes), the task stays as it is. The dispatcher hears `A-3 · ignored`. |
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
-phone without anyone remembering to: each beat it reads the todo and sends what is due as one message
+phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
+waiting on its screen reach a plugin as events too, as the Telegram hub in `contrib/telegram` shows them — sets
+`notify: off`, so nothing reaches him twice): each beat it reads the todo and sends what is due as one message
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
 and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder`): an item that holds a role up (an ask with `--blocks`,
@@ -2053,7 +2061,7 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
-| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder), `lapses` (a look: when it lapses unanswered, RFC 3339) |
+| `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder, whatever event it goes as, nor on a task or an ask with no class; the same id told again with another class is that change), `lapses` (a look: when it lapses unanswered, RFC 3339) |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
 | `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question`, `turn` or `waiting`: see A role that waits), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
@@ -2514,14 +2522,16 @@ many new lessons wait for it (`zmina ls` shows `lessons: 4 waiting · MR open <u
 close: while it is open (its todo not marked done), the day's run cuts its worktree from the MR's branch as the remote has
 it, commits the new lessons on it and pushes the branch on (no push options: the MR takes the commits), the same guard
 held to the commits over where it began; the todo gains `Added <day>:` with their lines, the open MR's lessons and tip
-grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are a new todo of their
-own, `Lessons: questions` (event `lessons-asked`): never added to one the plugins told of already, so each list the owner
-ticks is all he was shown. A question the owner was asked before — the same rule and words, only the id of the
+grow, event `lessons-folded`. A run's questions, when it commits nothing or folds into the open MR, are hygiene, not the
+owner's: they go to the dispatcher as a note of their own, `ticker: Lessons: questions (not put to the owner: …) …`
+(event `lessons-asked`), which answers what it can and asks him, with `zmina todo add`, only what only he can answer; the
+plugins are told nothing. A `Lessons: questions` todo an earlier build put on his list goes to the dispatcher the same way
+on the beat, whole, and closes as done (`lesson questions go to the dispatcher now, not to the owner; zmina moved it`). A question the owner was asked before — the same rule and words, only the id of the
 `LS-4 (<rule>): …` head zmina gives a lesson's question aside, as when the same rule is filed again — is not asked again
 (its lesson is dropped, `asked before: …`; event `lessons-asked-before`); the same words about another rule are another
-question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its todo
-is written: then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
-When that write fails the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
+question, and a question in the run's own words keeps the id it starts with. A question counts as asked once its note
+is queued (or, for a new MR, its todo is written): then its lesson rides with the MR the run pushed (settled with it) or, nothing pushed, is dropped as asked.
+When that fails (the dispatcher's notes are at their cap, the todo does not write) the question is not remembered and its lesson stays new, out of the MR's lessons, so the MR's
 merge or close leaves it alone and the next run asks it. The lessons state keeps the last 500 asked. A branch the remote no longer has fails the run; one settled while the run went is pushed
 again and its todo says to open the MR by hand.
 Hourly, and when the owner marks the todo done (then every 5 minutes while the forge cannot be reached), the ticker

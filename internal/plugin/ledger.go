@@ -70,6 +70,8 @@ type Entry struct {
 	Escalated bool `json:"escalated,omitempty"`
 	// Repeats is how many times an unanswered decision was told once more (plan.Again), or the try to was given up.
 	Repeats int `json:"repeats,omitempty"`
+	// Class is the ask's class it was last told with (decide, look; "" for none, or told by an older zmina).
+	Class string `json:"class,omitempty"`
 	// Closed is when its answered went out (or was given up, or the plugin takes none); zero while it is open.
 	Closed time.Time `json:"closed,omitzero"`
 }
@@ -359,9 +361,13 @@ func (s *State) Fail(d Due, line string, now time.Time, reason string) (dropped 
 		} else if prev, ok := s.Told[d.Key]; ok && !prev.Dropped && prev.Closed.IsZero() {
 			// A try to tell it once more (as blocking, or again unanswered) that failed: what it was told as before stands, and
 			// the next repeat waits its span from now.
-			if d.Entry.Repeats > prev.Repeats {
+			switch {
+			case d.Entry.Repeats > prev.Repeats:
 				prev.Repeats, prev.Told = d.Entry.Repeats, now
-			} else {
+			case d.Entry.Class != prev.Class:
+				// Told again for its new class, and given up: it is not tried again for it.
+				prev.Class = d.Entry.Class
+			default:
 				prev.Escalated = true
 			}
 		} else {

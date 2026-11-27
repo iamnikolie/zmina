@@ -76,7 +76,7 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 			key := plugin.ItemKey(it.ID)
 			w.items[key] = it
 			w.things = append(w.things, plugin.Thing{Key: key, ID: it.ID, Class: plugin.ItemThing, Opened: it.Created, Role: it.Role,
-				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.byAlarm, Decide: it.Decide})
+				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.byAlarm, AskClass: it.class})
 		}
 
 		for _, v := range views {
@@ -423,7 +423,8 @@ func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
 
 	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
-		Check: it.Kind == "check", Later: it.Kind == "later", Decide: it.Decide, Lapses: it.Lapses}
+		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.class, Lapses: it.Lapses,
+		Reminder: it.Kind == "later" || it.byAlarm}
 }
 
 // closureOf is how a thing a plugin was told of ended, read from where it lives: the ask, the task, the parked item, or

@@ -3,11 +3,13 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -456,8 +458,9 @@ func questionSeat(t *testing.T, asks func(rule string) string) {
 	}
 }
 
-// A question the owner was asked is not asked again when the same rule comes back; the same words about another rule are
-// another question. Each run's new questions are a todo of their own, told to the plugins as new.
+// A question asked is not asked again when the same rule comes back; the same words about another rule are another
+// question. Each run's new questions go to the dispatcher as a note of their own, never to the owner's todo or the
+// plugins: they are hygiene.
 func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 	file := pluginCrew(t, "  dev:\n  ops:\n", "  - {name: pager, quiet_when_active: off}\n")
 	pager := recorder(t, file, "pager", "")
@@ -483,27 +486,29 @@ func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	pending := func() []asks.Ask { return askStore(mustCrew(t, file)).Pending() }
-	at := time.Now()
-	tell := func() []string {
-		at = at.Add(time.Minute)
-		deliver(t, file, at)
+	questions := func() []string {
+		var out []string
 
-		return toldIDs(t, pager)
+		for _, n := range signalsOf(t, mustCrew(t, file)) {
+			if strings.Contains(n, lessonQuestionsTitle) {
+				out = append(out, n)
+			}
+		}
+
+		return out
 	}
 
-	tell()
+	at := time.Now()
+	deliver(t, file, at)
 	triage("dev", "Check the ops host after an outage")
-	require.Len(t, pending(), 1)
-	first := pending()[0]
-	assert.Contains(t, first.Text, "check the ops host after an outage")
-	assert.Equal(t, []string{"ask " + first.ID}, tell())
+	require.Len(t, questions(), 1)
+	assert.Contains(t, questions()[0], "check the ops host after an outage")
+	assert.Contains(t, questions()[0], "zmina todo add", "the note says how to put one to the owner")
+	assert.Empty(t, askStore(mustCrew(t, file)).Pending(), "nothing on the owner's todo")
 
-	// Answered, set aside: the same rule filed again by another role asks nothing new, and its lesson is settled.
-	_, _, err := zm(t, file, "todo", "done", first.ID)
-	require.NoError(t, err)
+	// The same rule filed again by another role asks nothing new, and its lesson is settled.
 	triage("ops", "Check the ops host after an outage")
-	assert.Empty(t, pending())
+	assert.Len(t, questions(), 1)
 
 	out, _, err := zm(t, file, "log", "--full")
 	require.NoError(t, err)
@@ -514,61 +519,22 @@ func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 	assert.Equal(t, lesson.Dropped, l.State, "its lesson is settled all the same")
 	assert.Contains(t, l.Reason, "asked before")
 
-	// Two rules asked in the same words are two questions, both shown.
+	// Two rules asked in the same words are two questions, both told, each in a note of its own.
 	triage("dev", "Use Python for services")
-	require.Len(t, pending(), 1)
-	python := pending()[0]
-	assert.Contains(t, python.Text, "Use Python for services")
+	require.Len(t, questions(), 2)
+	assert.Contains(t, questions()[1], "Use Python for services")
 
 	triage("dev", "Use Go for services")
-	require.Len(t, pending(), 2, "a todo of its own, not added to the one told already")
+	require.Len(t, questions(), 3)
+	assert.Contains(t, questions()[2], "Use Go for services")
+	assert.NotContains(t, questions()[2], "Python")
 
-	var golang asks.Ask
-
-	for _, p := range pending() {
-		if p.ID != python.ID {
-			golang = p
-		}
-	}
-
-	assert.Contains(t, golang.Text, "Use Go for services")
-	assert.NotContains(t, golang.Text, "Python")
-
-	python, err = askStore(mustCrew(t, file)).Get(python.ID)
-	require.NoError(t, err)
-	assert.NotContains(t, python.Text, "Use Go", "the list the plugins told of is not changed under them")
-
-	seen := len(told(t, pager))
-	now := tell()
-	assert.Equal(t, []string{"answered " + first.ID, "ask " + python.ID, "ask " + golang.ID}, now[seen:])
-
-	last := toldLine(t, pager, golang.ID)
-	assert.Contains(t, last["text"], "Use Go for services", "the plugin got the new question")
+	deliver(t, file, at.Add(time.Minute))
+	assert.Empty(t, told(t, pager), "the plugins are told of none of them")
 }
 
-// toldLine is the line a recorder got for an id, the last.
-func toldLine(t *testing.T, log, id string) map[string]any {
-	t.Helper()
-
-	var line map[string]any
-
-	for _, g := range told(t, log) {
-		if g.Line["id"] == id {
-			line = g.Line
-		}
-	}
-
-	require.NotNil(t, line, "nothing told for "+id)
-
-	return line
-}
-
-// A question whose todo could not be written is not remembered as asked, and its lesson stays new: the next run asks it.
+// A question whose note could not be queued is not remembered as asked, and its lesson stays new: the next run asks it.
 func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes into a read-only directory")
-	}
-
 	file := testCrew(t, "  dev:\n")
 	_, checkout := lessonsRepo(t)
 	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons: on\n")
@@ -576,15 +542,28 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	questionSeat(t, func(string) string { return "" })
 
 	c := mustCrew(t, file)
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+
+	// The dispatcher's notes at their cap: no note can be queued.
+	signals := func(n int) {
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			s.State.Signals = nil
+			for i := range n {
+				s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
+			}
+
+			return nil
+		}))
+	}
 
 	_, _, err := zm(t, file, "lesson", "add", "Check the ops host after an outage", "--why", "it broke", "--applies", "role")
 	require.NoError(t, err)
 
-	readOnly(t, c.Layout().Asks())
+	signals(shift.SignalsMax)
 
 	_, _, err = zm(t, file, "lesson", "triage")
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "the owner's todo with the questions")
+	assert.ErrorContains(t, err, "the dispatcher's note with the questions")
 
 	st := mustLessonState(t, file)
 	assert.Empty(t, st.Asked, "not asked: not remembered")
@@ -593,14 +572,13 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, lesson.New, l.State, "kept for the next run")
 
-	require.NoError(t, os.Chmod(c.Layout().Asks(), 0o700))
+	signals(0)
 
 	_, _, err = zm(t, file, "lesson", "triage")
 	require.NoError(t, err)
 
-	pending := askStore(c).Pending()
-	require.Len(t, pending, 1)
-	assert.Contains(t, pending[0].Text, "check the ops host after an outage")
+	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), "check the ops host after an outage")
+	assert.Empty(t, askStore(c).Pending())
 	assert.Len(t, mustLessonState(t, file).Asked, 1)
 
 	l, err = lessonStore(c).Get("LS-1")
@@ -608,9 +586,40 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	assert.Equal(t, lesson.Dropped, l.State)
 }
 
-// A question's lesson is settled only once the todo that asks it is written, whatever the run did besides: folded into
-// the open MR, opened a new one, or committed nothing. One whose todo could not be written stays new and out of the
-// MR's lessons, so that the MR's settling leaves it alone, and the next run asks it; the MR's own record is kept.
+// A lessons run's questions an earlier build put on the owner's todo go to the dispatcher on the beat, whole, and the
+// todo closes as moved; a todo of the same title from anyone but the ticker stays.
+func TestOldLessonQuestionsLeaveTheOwnersTodo(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+
+	old, err := store.Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle, Text: "The lessons run committed nothing; it has questions for you.\nQuestion: LS-4 (Use Go): every role?",
+		Role: "ticker", By: "ticker"}, time.Now().Add(-48*time.Hour))
+	require.NoError(t, err)
+	mine, err := store.Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle, Text: "my own list", Role: "dev", By: "dev", Class: asks.Look}, time.Now())
+	require.NoError(t, err)
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a.todoBeat(time.Now())
+
+	got, err := store.Get(old.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Done, got.State)
+	assert.Equal(t, lessonQuestionsMoved, got.Answer)
+	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), old.ID+", from the owner's todo: The lessons run committed nothing; it has questions for you. Question: LS-4 (Use Go): every role?")
+
+	got, err = store.Get(mine.ID)
+	require.NoError(t, err)
+	assert.True(t, got.Open())
+
+	a.todoBeat(time.Now())
+	assert.Len(t, slices.DeleteFunc(signalsOf(t, c), func(n string) bool { return !strings.Contains(n, old.ID) }), 1, "once")
+}
+
+// A question's lesson is settled only once it is asked, whatever the run did besides: folded into the open MR or
+// committed nothing (the dispatcher's note is written), or opened a new one (the MR's todo is). One that could not be
+// asked stays new and out of the MR's lessons, so that the MR's settling leaves it alone, and the next run asks it;
+// the MR's own record is kept.
 func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a read-only directory")
@@ -657,8 +666,16 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 					run.cfg.Onto = open
 				}
 
-				finish := func(run lessonRun, res lesson.Result) error {
-					return a.withState(func(s *shift.Shift) error { return lessonFinish(s, run, res, nil, false) })
+				// full: the dispatcher's notes are at their cap, so a note cannot be queued; else they are emptied.
+				finish := func(run lessonRun, res lesson.Result, full bool) error {
+					return a.withState(func(s *shift.Shift) error {
+						s.State.Signals = nil
+						for i := 0; full && i < shift.SignalsMax; i++ {
+							s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
+						}
+
+						return lessonFinish(s, run, res, nil, false)
+					})
 				}
 
 				stateOf := func(id string) lesson.State {
@@ -668,14 +685,23 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 					return l.State
 				}
 
+				// Asked: in the dispatcher's notes (fold, questions only), or on the new MR's todo; never a todo of its own.
 				asking := func() bool {
-					for _, p := range askStore(c).Pending() {
-						if strings.Contains(p.Text, question) {
-							return true
+					if mode == "new MR" {
+						for _, p := range askStore(c).Pending() {
+							if strings.Contains(p.Text, question) {
+								return true
+							}
 						}
+
+						return false
 					}
 
-					return false
+					for _, p := range askStore(c).Pending() {
+						assert.NotEqual(t, lessonQuestionsTitle, p.Title, "no todo of its own for the owner")
+					}
+
+					return strings.Contains(strings.Join(signalsOf(t, c), "\n"), question)
 				}
 
 				was := lessonFinished
@@ -691,8 +717,8 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				}
 
 				if !fail {
-					require.NoError(t, finish(run, res))
-					assert.True(t, asking(), "the question is on the owner's todo")
+					require.NoError(t, finish(run, res, false))
+					assert.True(t, asking(), "the question is asked")
 					assert.Len(t, mustLessonState(t, file).Asked, 1)
 
 					if !pushed {
@@ -712,9 +738,13 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 					return
 				}
 
-				readOnly(t, c.Layout().Asks())
-				require.Error(t, finish(run, res))
-				require.NoError(t, os.Chmod(c.Layout().Asks(), 0o700))
+				if mode == "new MR" {
+					readOnly(t, c.Layout().Asks())
+					require.Error(t, finish(run, res, false))
+					require.NoError(t, os.Chmod(c.Layout().Asks(), 0o700))
+				} else {
+					require.Error(t, finish(run, res, true))
+				}
 
 				st := mustLessonState(t, file)
 				assert.Empty(t, st.Asked, "not asked: not remembered")
@@ -731,11 +761,12 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 					assert.Equal(t, lesson.New, stateOf(q.ID), "the MR's settling leaves an unasked question alone")
 				}
 
-				// The next run, the todo writable again, asks it.
+				// The next run, the todo writable again and the notes read, asks it.
 				q, err = lessonStore(c).Get(q.ID)
 				require.NoError(t, err)
 				require.NoError(t, finish(lessonRun{dir: lessonDir(c), crew: c, cfg: lesson.Config{Branch: "main"},
-					lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}))
+					lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}, false))
+				mode = "questions only" // a run with nothing pushed: its questions go to the dispatcher
 				assert.True(t, asking(), "asked by the next run")
 				assert.Equal(t, lesson.Dropped, stateOf(q.ID))
 				assert.Len(t, mustLessonState(t, file).Asked, 1)
@@ -745,7 +776,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 }
 
 // A question in the run's own words keeps the lesson id it starts with: two about two lessons, alike but for the id,
-// are two questions, each on the owner's todo.
+// are two questions, each told to the dispatcher.
 func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
@@ -761,10 +792,11 @@ func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 		}))
 	}
 
-	pending := askStore(c).Pending()
-	require.Len(t, pending, 2)
-	assert.Contains(t, pending[0].Text+pending[1].Text, "LS-1 needs confirmation")
-	assert.Contains(t, pending[0].Text+pending[1].Text, "LS-2 needs confirmation")
+	assert.Empty(t, askStore(c).Pending(), "nothing on the owner's todo")
+
+	notes := strings.Join(signalsOf(t, c), "\n")
+	assert.Contains(t, notes, "LS-1 needs confirmation")
+	assert.Contains(t, notes, "LS-2 needs confirmation")
 }
 
 // The remote's answer is about the MR as it was read: when a run folded new lessons into it meanwhile, the answer
