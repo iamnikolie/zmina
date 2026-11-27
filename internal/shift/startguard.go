@@ -114,12 +114,18 @@ func (s *Shift) bootLostNote(name string, now time.Time) string {
 		span(s.bootWait(name, now)))
 }
 
-// memoryHeld reports whether the beat starts nothing for the host being short of memory (MemoryLow, read before the beat), with
-// the note for the dispatcher the first time in a row; a beat that finds memory enough clears it for the next time.
-func (s *Shift) memoryHeld(name string) (bool, []string) {
+// memoryRearm is what every beat that finds memory enough does, whether or not it has a role to start: it clears the shortage
+// the dispatcher was told of, so the next one is told again.
+func (s *Shift) memoryRearm() {
 	if s.MemoryLow == "" {
 		delete(s.State.RecordNotified, memoryLowKey)
+	}
+}
 
+// memoryHeld reports whether the beat starts nothing for the host being short of memory (MemoryLow, read before the beat), with
+// the note for the dispatcher the first time in a row (memoryRearm ends the row).
+func (s *Shift) memoryHeld(name string) (bool, []string) {
+	if s.MemoryLow == "" {
 		return false, nil
 	}
 

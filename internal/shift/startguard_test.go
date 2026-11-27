@@ -103,3 +103,24 @@ func TestShortOfMemoryHoldsStartsAndIsSaidOnce(t *testing.T) {
 	assert.True(t, startedIn(f.s.Tick(), "designer"))
 	assert.False(t, f.s.State.RecordNotified[memoryLowKey], "the next shortage is said again")
 }
+
+// A beat that finds memory enough ends the shortage though it has no role to start: the role was started by hand meanwhile.
+// The next shortage that holds a start is told again.
+func TestMemoryEnoughOnABeatWithNothingToStartRearmsTheNote(t *testing.T) {
+	f := crashed(t, "")
+	f.s.MemoryLow = "low"
+	f.s.Tick()
+	require.Equal(t, 1, f.ev.count("designer", "start-held"))
+
+	require.NoError(t, f.s.Up("designer"))
+
+	f.s.MemoryLow = ""
+	*f.now = f.now.Add(time.Hour)
+	f.s.Tick()
+	assert.False(t, f.s.State.RecordNotified[memoryLowKey], "a beat with memory enough ends the shortage")
+
+	f.s.MemoryLow = "low"
+	f.tm.die("designer")
+	f.s.Tick()
+	assert.Equal(t, 2, f.ev.count("designer", "start-held"), "a new shortage is told again")
+}

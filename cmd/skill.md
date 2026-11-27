@@ -3178,7 +3178,7 @@ until it can go.
    pressure level critical), read before each beat, the ticker starts no role again (this item and
    reconcile's restarts): the dispatcher hears `<role>: not started, the host is short of memory
    (MemAvailable 380 MiB of 7.8 GiB); …` once (`start-held` in the log), until a beat finds memory
-   enough. A start by hand, a schedule's or an alarm's is not held.
+   enough (any beat, one with no role to start too): the next shortage is told again. A start by hand, a schedule's or an alarm's is not held.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role still holds an active task; the dispatcher hears `<role>: scheduled run skipped,

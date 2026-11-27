@@ -94,6 +94,7 @@ func (s *Shift) Tick() []string {
 	if d := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
 		gap = d
 	}
+	s.memoryRearm()
 	s.pruneAbsent(now)
 
 	// The plans' thresholds before anything is delivered or started: a hold that begins now is on the book for every step below.
