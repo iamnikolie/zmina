@@ -278,6 +278,10 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		// a line to another crew is a decision of the dispatcher's, and this note says which.
 		return a.reviewWaits(s, root, fmt.Sprintf("review seat %s is placed on %s: tell %s with what is to be reviewed (zmina does not tell for you)",
 			tell.d.AwaySeat, tell.d.To, tell.d.To))
+	case err != nil && len(pick.d.Trace) > 0 && !pick.d.Matched():
+		// No rule took it, the pool passing over the author too: the review rule's own why, never "name the role", since a
+		// review made by hand would come on top of the one zmina makes.
+		return a.reviewWaits(s, root, "no seat takes it: "+reviewNoSeat(pick.d))
 	case err != nil:
 		return a.reviewWaits(s, root, "no seat takes it: "+refusalReason(err))
 	case pick.d.Rule != route.Review.Number():
