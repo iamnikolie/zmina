@@ -34,9 +34,10 @@ verify: public-check fmt-check vet lint test-fast
 lint:
 	golangci-lint run --allow-parallel-runners
 
-# A quicker loop while working: cached results, no race detector.
+# A quicker loop while working: cached results, no race detector. The cmd package alone nears 20m on a machine where
+# several seats run their suites at once; 25m keeps make verify inside a done_check's 30m at most.
 test-fast:
-	go test -timeout 20m ./...
+	go test -timeout 25m ./...
 
 # CI fails on unformatted files; so does make test, before a push.
 fmt-check:
