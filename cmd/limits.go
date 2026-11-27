@@ -21,7 +21,7 @@ func (a *app) limitsCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "limits",
-		Short: "How full the plans are: Claude's 5h and 7d, Codex's week, how old each reading is, the crew's policy, and what it does as a window fills",
+		Short: "How full the plans are: Claude's 5h and 7d, Codex's week, how old each reading is, the weekly pace, the crew's policy, and what it does as a window fills",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.loadCrew()
@@ -53,7 +53,7 @@ func (a *app) limitsCommand() *cobra.Command {
 		},
 	}
 
-	c.Flags().BoolVar(&asJSON, "json", false, "machine-readable: both plans, each window with its stale flag, the policy, the thresholds and the holds that are on")
+	c.Flags().BoolVar(&asJSON, "json", false, "machine-readable: both plans, each window with its stale flag, the policy, the weekly pace, the thresholds and the holds that are on")
 
 	c.AddCommand(a.limitsReleaseCommand())
 
@@ -181,6 +181,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 	}
 
 	fmt.Fprintf(w, "policy\t%s\n", r.Policy)
+	fmt.Fprintf(w, "pace\t%s\n", paceLine(r))
 
 	// The thresholds say what the crew does as any window of a plan fills, the holds what it is doing now.
 	if t := r.Thresholds; t != nil {
@@ -196,6 +197,29 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 	}
 
 	return w.Flush()
+}
+
+// paceLine is each plan's weekly pace and what it does to scheduled and loop work: `claude 41% with 37% of the week gone: ahead of
+// pace, scheduled work waits · codex off`. A plan with no reset to read the line against is unknown, and keeps nothing back.
+func paceLine(r limits.Report) string {
+	var parts []string
+
+	for _, plan := range []limits.Plan{limits.PlanClaude, limits.PlanCodex} {
+		p, ok := r.PaceOf(plan)
+
+		switch {
+		case !r.Policy.Paced(plan):
+			parts = append(parts, string(plan)+" off")
+		case !ok:
+			parts = append(parts, string(plan)+" unknown, scheduled work runs")
+		case p.Ahead():
+			parts = append(parts, p.String()+", scheduled work waits")
+		default:
+			parts = append(parts, p.String()+", scheduled work runs")
+		}
+	}
+
+	return strings.Join(parts, " · ")
 }
 
 // windowUsed is a window's share as "41%", or, when it is stale, "unknown (last 41% at 14:02)".

@@ -115,7 +115,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.AddCommand(a.roleCommands()...)
 	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.noteCommand(), a.inboxCommand(), a.watchCommand(),
 		a.stopCommand(), a.startCommand(), a.retireCommand(), a.queueCommand(), a.rotationCommand(), a.stateCommand(), a.tickerCommand(),
-		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
+		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageCommand(), a.contextCommand(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
 		a.ackCommand(), a.pendingCommand(), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(),
 		a.lockCommand(), a.courierCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand())

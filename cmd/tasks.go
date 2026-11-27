@@ -32,7 +32,7 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand())
+		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand())
 
 	return c
 }
@@ -43,6 +43,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 		ask     routeAsk
 		asJSON  bool
 		routed  bool
+		loop    bool
 		because string
 		check   checkFlags
 	)
@@ -78,6 +79,19 @@ func (a *app) taskNewCommand() *cobra.Command {
 				pick, err := a.pickRole(s, ask, routed, because, args)
 				if err != nil {
 					return err
+				}
+
+				// Loop work (a cron's, a script's) is made only while its role's plan is not ahead of the weekly pace.
+				if loop {
+					if why, waits := a.loopWaits(s, pick.role); waits {
+						if asJSON {
+							return a.printJSON(map[string]any{"made": false, "why": why})
+						}
+
+						fmt.Fprintln(a.out, "not made: "+why)
+
+						return nil
+					}
 				}
 
 				t, pane, err := a.openTask(s, pick, n)
@@ -138,6 +152,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 	c.Flags().Float64Var(&n.Budget, "budget", 0, "what the task may cost, API-equivalent dollars: past it the "+
 		"ticker tells the dispatcher")
 	c.Flags().BoolVar(&routed, "route", false, "the crew file's routes pick the role (leave <role> out): see zmina route")
+	c.Flags().BoolVar(&loop, "loop", false, "loop work, as a cron or script makes it: not made (exit 0, \"not made: …\") while the role's "+
+		"plan is spent ahead of the weekly pace (zmina limits); a role with pace: off, or limits pace: off, is not paced")
 	c.Flags().StringVar(&because, "because", "", "why this role, when it is not the one the routes name (a role picked by hand)")
 	c.Flags().StringArrayVar(&n.Criteria, "criteria", nil, "what must be true for the task to count as finished, one line; "+
 		"repeat the flag for each criterion (the handoff packet carries them)")
@@ -574,6 +590,14 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 		items, _, _ := laterStore(s.Crew).Scan()
 		fmt.Fprintf(a.out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
 			t.ID, len(later.Unswept(items, t.Sweep, t.ID)), len(t.Sweep))
+	}
+
+	if am := t.AfterMerge; am != nil {
+		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t.ID, *am, s.Crew.Location()), t.ID+": ", "", 1))
+	}
+
+	if t.AfterMergeOf != "" {
+		fmt.Fprintf(a.out, "after merge of %s: its check failed and made this task\n", t.AfterMergeOf)
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {

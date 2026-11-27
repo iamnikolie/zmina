@@ -96,6 +96,7 @@ retention: 45d                           # how long finished work stays where it
 limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
   claude: {pinned: 80, stop: 99, warn: 75, checkpoint: 90, hold: 97}   # from pinned only work that needs Claude goes to it, from stop nothing (defaults 80 and 99); warn, checkpoint: % of every window the plan reports, tell the dispatcher / ask for checkpoints; hold: deliver nothing until the reset, a number for the short window, off, or {five_hour: 97, seven_day: off} (defaults 75, 90, 97 on the 5-hour window only)
   codex: {pinned: 80, warn: 75, checkpoint: 90}                        # from pinned only work that needs Codex goes to it (default 80); the same warn and checkpoint for its weekly window; hold: {week: 97} to hold it (Codex has no short window, so by default nothing is held)
+  # pace: on (default) or off, in either plan: scheduled runs and task new --loop wait while its long window is spent ahead of the weekly pace
 routes:                                  # the dispatcher's routing rules in order, the first that matches and yields a seat wins; see Routes
   - other_crew: {repo_under: ~/work/acme-lg, tell: box/acme}   # a repo under it is another crew's: tell its dispatcher
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
@@ -143,6 +144,7 @@ roles:
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
     prompt: write today's summary        # one line typed at each run
+    pace: off                            # its runs (and its task new --loop) go ahead of the weekly pace: urgent work (default on: they wait; see Limits)
 ```
 
 **Recommended context sizes**: `context_max: 250k`, `restart_at: 180k`, `restart_done: 60k`. Every turn of a Claude role
@@ -1745,7 +1747,7 @@ which edit files in a repository checkout.
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev`. If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
+| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev`. If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
@@ -1753,6 +1755,7 @@ which edit files in a repository checkout.
 | `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria:` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
 | `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). |
 | `zmina task done <id>` / `task drop <id>` | close it, and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. |
+| `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
 | `zmina task park <id> [--note "<what remains>"]` | move an active task to the later list: a new `L-n` with what remains (default: the task's title), note `from T-48 (designer)`, and the role and its conversation (the running one, else its last) for `later take --resume`. The task closes as `parked L-n`; its worktree stays as it is. `task set <id> parked` is refused: parking goes through here. Prints `T-48 · designer · parked L-15`, then its cost line. |
 | `zmina task gc [--dry-run]` | remove worktrees and branches of closed tasks once clean and merged into their base. `--force` also removes dropped tasks' unmerged branches and uncommitted changes, the only thing zmina does that throws git work away (`task drop` and `done --force` leave the worktree and branch as they are, and `rotation abort --force` touches no git state): first the work is kept in git, the commits the base lacks on a branch `zmina-preserve/<id>-<tip8>` (for the task's branch, and for the worktree's HEAD when it is elsewhere), the uncommitted changes (tracked and untracked, not ignored: ignored files are not kept) as a commit over the worktree's HEAD under `refs/zmina-preserve-dirty/<id>-<tree8>`, named by the snapshot's tree so that keeping the same changes again is the same ref. They are found by comparing trees, not by `git status`, so a `status.showUntrackedFiles=no` in the user's config hides nothing; the snapshot is made with a temporary index and plumbing (`git add -A` into `GIT_INDEX_FILE`, `commit-tree`, `update-ref`) so the worktree's own index and files, other worktrees and the shared stash stack are not touched. What lives in the worktree's own index alone (a file staged then deleted from the disk, an ignored file added with force, a staged version since edited) is kept too, when its tree is neither HEAD's nor the files', as a second commit under `refs/zmina-preserve-dirty/<id>-index-<tree8>`; the index is read from a copy, never touched. The output says where each is and how to restore it (`git -C <repo> worktree add <dir> <branch>`; `git -C <repo> worktree add --detach <dir> <ref>`), and the event log has `work kept before removal`. A task whose work could not be kept is not removed: it is a kept line that says why, until `--no-preserve` (only with `--force`) removes it anyway. That is so for the base being gone, a name taken, git failing, an index with conflicts, a path that cannot be read, and what a snapshot of the parent does not hold: a nested git repository, a submodule at a commit HEAD does not record or with uncommitted changes; the line names the path. A repository that merely has submodules, uninitialised or clean, is preserved. Only a directory that is gone means nothing to keep: one that exists and is not the checkout git sees there is refused, and the worktree is found by file identity, not by the spelling of its path (case, Unicode form, symlinks). Nothing to keep, nothing said: as before; `--dry-run` says the work would be kept first. Nothing prunes the kept branches and refs (delete by hand: `git branch -D`, `git update-ref -d`). Tasks whose repository is no longer at the path they record (moved, deleted) are one plain line for each repository, `repository moved or gone: <path>, N closed tasks`, not a git error for each: git cannot say whether their work is merged, so a worktree directory that exists stays (point the records at the new place with `task relocate`). `--drop-gone` also drops the worktree record (worktree, branch and base) of a done or dropped task whose repository and worktree directory are both gone: nothing is left to lose, and the record stops being listed. A last line counts what was removed, dropped and kept. |
 | `zmina task relocate <old-repo-path> <new-repo-path> [--dry-run]` | a repository moved: every task record (closed and open) whose repo is `<old-repo-path>` gets `<new-repo-path>`, which must be the top level of a git repository (refused otherwise). Only the repo field is rewritten, each record through the task store; an event `relocate` carries the count. Then `git worktree repair` runs in the new repository (one minute at most) and what it said is printed, so worktrees that stayed in `~/.zmina/worktrees` find their repository again. Nothing is deleted. `--dry-run` prints each task that would change and what would run. `task gc` then judges the tasks in their repository's new place. |
@@ -1764,24 +1767,6 @@ deadline and what it did not reach waits for the next day's sweep. Each removal 
 `zmina log`; closed tasks of a repository that moved are one line each in the beat's output (`worktree sweep:
 repository moved or gone: <path>, N closed tasks`) and one `worktree-sweep` event, and the sweep never drops a worktree
 record (`task gc --drop-gone` is by hand); `zmina doctor` shows the last sweep. Default off (`off` or absent).
-
-**Retention.** Stores that only grow are kept down by a pass the ticker runs once every 24 h (`retention: 30d`, or
-`45d`, `90d`; at least 30 days; `off` turns it off; default 30d), after the beat's locked steps. It holds no state
-lock for its work (its own `retention.lock` file keeps two passes apart; it only tries the state lock, without waiting,
-to drop the old delivery cards from the files no delivery has written to lately, and leaves them to tomorrow when it is
-held), is stamped by its own small file `retention.json`, stops
-at a 60 s deadline (what it did not reach waits for the next pass) and fails nothing: a problem is a line in the
-beat's output. It moves, never deletes, into `archive/retention/<yyyy-mm>/` beside the crew file: the `handoffs/<task>/`,
-`results/<task>/` and `checkpoints/<task>/` directories of tasks closed (done or dropped) longer ago than the span (a
-directory no task names moves when its files are that old; a note `archived.txt` in an emptied `results/` or
-`checkpoints/` directory says where its files went; `task result`, `task checkpoint` and `task show` read them there,
-read-only, and a note whose files are gone from the archive is an error naming it); the files of `releases/` and
-`restarts/` older than the span that `state.json` does not name; finished report records (every revision read by its
-destination or superseded, all envelopes queued, nothing new for the span) from `messages/` to `messages/archive/`,
-where `message show <id>` still finds them. What an open, waiting, parked or recently closed task points at stays, and
-so does everything while a task file does not read. `reads.jsonl` loses the lines older than the span to
-`archive/retention/<yyyy-mm>/reads.jsonl`; `tick.log` and `courier.log` past 5 MB are cut to their last 1 MB; a role's `rotations/<role>.jsonl` (Rotations) goes whole once nothing was written to it for the span, and one past 1 MiB whose newest rotation is closed is set aside as `<role>.jsonl.old`, replacing the one set aside before it. One `retention` event in
-`zmina log` carries the counts. `zmina retention --dry-run` lists what the next pass would move.
 
 **What the work is.** `--title` is the work in one short plain sentence in the owner's language ("Landing page —
 rework"), `--project` the project or product it is for (default: the repo's directory name), `--url` the live thing
@@ -1879,6 +1864,56 @@ it as the actor.
 `zmina task set <id> --note "<what is done> · left: <what is left>"`. The latest note is the task's last milestone:
 the ui page shows it as the work's «now» line, and `task show` keeps every one in the log. Waiting on someone
 else: `task set <id> waiting --on <who>`.
+
+## Retention — what the ticker moves to the archive
+
+Stores that only grow are kept down by a pass the ticker runs once every 24 h (`retention: 30d`, or
+`45d`, `90d`; at least 30 days; `off` turns it off; default 30d), after the beat's locked steps. It holds no state
+lock for its work (its own `retention.lock` file keeps two passes apart; it only tries the state lock, without waiting,
+to drop the old delivery cards from the files no delivery has written to lately, and leaves them to tomorrow when it is
+held), is stamped by its own small file `retention.json`, stops
+at a 60 s deadline (what it did not reach waits for the next pass) and fails nothing: a problem is a line in the
+beat's output. It moves, never deletes, into `archive/retention/<yyyy-mm>/` beside the crew file: the `handoffs/<task>/`,
+`results/<task>/` and `checkpoints/<task>/` directories of tasks closed (done or dropped) longer ago than the span (a
+directory no task names moves when its files are that old; a note `archived.txt` in an emptied `results/` or
+`checkpoints/` directory says where its files went; `task result`, `task checkpoint` and `task show` read them there,
+read-only, and a note whose files are gone from the archive is an error naming it); the files of `releases/` and
+`restarts/` older than the span that `state.json` does not name; finished report records (every revision read by its
+destination or superseded, all envelopes queued, nothing new for the span) from `messages/` to `messages/archive/`,
+where `message show <id>` still finds them. What an open, waiting, parked or recently closed task points at stays, and
+so does everything while a task file does not read. `reads.jsonl` loses the lines older than the span to
+`archive/retention/<yyyy-mm>/reads.jsonl`; `tick.log` and `courier.log` past 5 MB are cut to their last 1 MB; a role's `rotations/<role>.jsonl` (Rotations) goes whole once nothing was written to it for the span, and one past 1 MiB whose newest rotation is closed is set aside as `<role>.jsonl.old`, replacing the one set aside before it. One `retention` event in
+`zmina log` carries the counts. `zmina retention --dry-run` lists what the next pass would move.
+
+## After merge — a check the ticker runs once the work is in
+
+A merged change is not a change that held. The author of a task with a branch of its own (`task new … --worktree`) can leave a
+check that measures the effect (an `oolog` count of the error it fixed, a `curl`, a metric) for the ticker to run a while after the
+merge: `zmina task after-merge T-4 "<command>" [--window 24h] [--deploy <name>] [--timeout 2m] [--env-rc <3-255>]`, usually beside the
+result. The task's role, the dispatcher or the owner sets it (not a zmina a check started); the role's session is held to the task's
+hand-out as a close is (an earlier session or another copy: exit 5, unchanged; `--handoff`); `--clear` takes it away; setting it
+again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; default 24h, at most 30d, `0s` at once).
+
+- **The merge.** Every 5 minutes (sooner when a check is due) the beat, with no lock, reads the ledger for checks still to run and
+  asks git in the task's repository whether the branch's head is in its base: a commit beyond the fork, an ancestor of the base. The
+  head is kept on the task from when the check is set (with the commit its done check ran at), so a branch deleted after the merge is
+  still known as merged; `task gc` leaves the branch of a check that has not yet seen its merge. A dropped task's check ends unrun.
+- **A named deploy.** With `--deploy web` the window starts at the first `zmina deployed web` marked once the branch is merged, not
+  at the merge: the mark looks in git itself, so a merge the beat has not yet seen is in it. `zmina deployed <name>` is a deploy script's word that the deploy is out (a name of letters, digits, `.`, `-`, `_`); the
+  marks are kept in `deploys.json` (the last 20 of each name) and logged as `deployed`.
+- **The run.** Once the window has passed, the beat runs the command with `/bin/sh -c` in the task's repository (its checkout, not
+  the worktree, which may be gone), with the environment a done check has (secrets scrubbed, `ZMINA_IN_CHECK` set), for `--timeout`
+  (default 2m, at most 5m), three checks a beat at most. It runs once: a pass holds `after-merge.lock` until it has recorded, so
+  an overlapping beat runs none of its checks. A signal to the ticker kills the check's process group, keeps the run unrecorded (the
+  next beat runs it) and then ends the ticker.
+- **What comes of it.** Exit 0: `after-merge-passed`, nothing more. A failure (an exit status, a timeout) makes a new task for the
+  same role (the copy's base: `dev`, for `dev#2`), in the same repository with a worktree of its own when the first had one, titled
+  `Check after merge of T-4 failed: …`, asking why the change did not hold, with the command, the failure and the end of its output;
+  it is handed out and started as the later sweep's task is. The old task records it (`follow_up`), the new one its origin
+  (`after_merge_of`), and `task show` says both; event `after-merge-failed`. A check that could not run (exit 126 or 127, its
+  `--env-rc`) judged nothing: a note to the dispatcher, no task (`after-merge-env`).
+- **Where it shows.** `zmina task after-merge T-4` and `task show T-4`: `after merge, 24h after the merge: <command> · waits for the
+  merge`, then `due 28 Nov 14:00`, `passed …`, or `failed: exit 1, T-9`. The task's JSON carries it as `after_merge`.
 
 ## Todo — what waits on the owner
 
@@ -2667,7 +2702,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
 Every edit keeps the file's comments, is checked by loading it before it is written (a crew that
@@ -2789,6 +2824,7 @@ spending them. The dispatcher reads it before it routes work by plan; no status 
 claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Tue 13:15   seen 2m ago
 codex    week 50%         resets Thu 09:00                        seen 3h ago (codex-dev)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
+pace     claude 41% with 18% of the week gone: ahead of pace, scheduled work waits · codex 50% with 64% of the week gone: under pace, scheduled work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week off
 hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the owner's own line passes
 ```
@@ -2819,6 +2855,18 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   <seat>`), `policy`, `thresholds` (`warn`, `checkpoint` for each plan, a number or `"off"`, and `hold`, a share for each window:
   `{"five_hour": 97, "seven_day": "off"}`) and `holds` (the holds that are on, each with `plan`, `window`, `used`, `since`, `reset`, `roles`,
   `lines`, and `ask` when it opened a todo item). Times are on the crew's `timezone:`.
+- **Pace** is a plan's long window (Claude's 7 days, Codex's week) against the share of it gone: the pace line is the share of
+  the week's time gone (from the window's reset), and a plan above it spends faster than the week lasts. Scheduled and loop work
+  goes only while its plan is not above the line; above it only work that is not loop work goes (the owner's, a role's, a
+  dispatcher's), and a role with `pace: off` (urgent work) goes all the same. Loop work is a role's `schedule:` run (postponed, as
+  for a hold, and run once when the plan is back on the line: event `schedule-paced`, once a run) and `zmina task new --loop` (a cron's
+  or a script's: nothing is made, it prints `not made: loop work for dev waits while claude 41% with 18% of the week gone: ahead of
+  pace (zmina limits)` and exits 0; `--json` `{"made": false, "why": …}`). Claude's line is read from the status-line tap's reading and its reset. A **stale** reading (Codex's, mostly: its seats
+  sleep) is counted on pace: its reset, passed, is carried a week on as often as it takes, and the plan is taken to stand on the line,
+  so it keeps nothing back (`codex unknown, 52% of the week gone: counted on pace`). A plan with no reading or no reset has no pace
+  and keeps nothing back either. `limits: {claude: {pace: off}}` (or `codex:`) paces nothing of that plan; the default is on. The
+  beat reads the plans for it when a role has a paced `schedule:`, even with every mark off. `--json` has `pace` (one entry a plan
+  that has one: `plan`, `window`, `used`, `line`, `resets`, `estimated` when counted on pace) and `policy.<plan>.pace`.
 - **Policy** is the crew file's `limits:` key, in percent of the 7-day window for Claude and of the weekly window for
   Codex. From `pinned` only work that needs that plan goes to it; from Claude's `stop` nothing does. The defaults are
   the rules the dispatcher has always followed: Claude `pinned: 80`, `stop: 99`, Codex `pinned: 80` (Codex has no
@@ -3253,10 +3301,10 @@ until it can go.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role still holds an active task; the dispatcher hears `<role>: scheduled run skipped,
-   still holds T-15` once per such stretch. A changed schedule counts from the moment it changed.
-   Across a daylight-saving change each wall-clock time fires once: a time that does not exist that
-   day does not fire, a repeated one fires the first time. Nothing is started while the shift is
-   stopped.
+   still holds T-15` once per such stretch. A changed schedule counts from its change.
+   A run waits while its plan is ahead of the weekly pace (Limits). Across a daylight-saving
+   change a time that does not exist that day does not fire, a repeated one fires once. Nothing
+   starts while the shift is stopped.
 4. Notes: busy past `stuck_minutes` → `<role>: busy for N min on T-14` (once per busy stretch);
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
    active task` (once per idle stretch; never for the dispatcher, nor for a role that is released,

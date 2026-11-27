@@ -20,6 +20,7 @@ import (
 //	  codex:  {pinned: 80, warn: 75, checkpoint: 90}
 //	  # hold: a number holds the short window (Claude's 5-hour one); off holds none; a map says it per window:
 //	  #   hold: {five_hour: 97, seven_day: 98}
+//	  # pace: on (the default) or off: scheduled and loop work waits while the long window is spent ahead of pace
 //
 // pinned and stop are percent of the 7-day (Claude) and the weekly (Codex) window and route work. warn and checkpoint are
 // percent of every window the plan reports and say what the crew does as it fills; hold is percent of the windows it names.
@@ -37,6 +38,7 @@ type ClaudeLimits struct {
 	Warn       *Share      `yaml:"warn"`
 	Checkpoint *Share      `yaml:"checkpoint"`
 	Hold       *HoldShares `yaml:"hold"`
+	Pace       *OnOff      `yaml:"pace"`
 }
 
 // CodexLimits: from Pinned percent of the weekly window only work that needs Codex goes to it.
@@ -45,6 +47,28 @@ type CodexLimits struct {
 	Warn       *Share      `yaml:"warn"`
 	Checkpoint *Share      `yaml:"checkpoint"`
 	Hold       *HoldShares `yaml:"hold"`
+	Pace       *OnOff      `yaml:"pace"`
+}
+
+// OnOff is a switch as the crew file spells it: on or off (true, false, yes and no read the same).
+type OnOff bool
+
+// UnmarshalYAML reads on or off.
+func (o *OnOff) UnmarshalYAML(n *yaml.Node) error {
+	switch strings.ToLower(strings.TrimSpace(n.Value)) {
+	case "on", "true", "yes":
+		*o = true
+	case "off", "false", "no":
+		*o = false
+	default:
+		return fmt.Errorf("line %d: want on or off, not %q", n.Line, n.Value)
+	}
+
+	if n.Kind != yaml.ScalarNode {
+		return fmt.Errorf("line %d: want on or off", n.Line)
+	}
+
+	return nil
 }
 
 // Share is a threshold of the limits: key as the crew file spells it, a percent of a window or off. Whether it is in range is
@@ -154,10 +178,20 @@ func (c *Crew) LimitsPolicy() limits.Policy {
 		if cl.Stop != nil {
 			p.Claude.Stop = *cl.Stop
 		}
+
+		if cl.Pace != nil {
+			p.Claude.Pace = bool(*cl.Pace)
+		}
 	}
 
-	if cx := c.Limits.Codex; cx != nil && cx.Pinned != nil {
-		p.Codex.Pinned = *cx.Pinned
+	if cx := c.Limits.Codex; cx != nil {
+		if cx.Pinned != nil {
+			p.Codex.Pinned = *cx.Pinned
+		}
+
+		if cx.Pace != nil {
+			p.Codex.Pace = bool(*cx.Pace)
+		}
 	}
 
 	return p

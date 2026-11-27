@@ -744,6 +744,16 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 		return "", "", false
 	}
 
+	// Its plan is spent ahead of the weekly pace: a scheduled run is loop work, and waits, as for a hold, until the plan is back on the line.
+	if p, waits := LoopWaits(r, s.Limits); waits && !stopped {
+		if s.postponedOnce(name, rs.NextRun) {
+			s.log(name, "schedule-paced", "", p.String()+": the run of "+limitClock(rs.NextRun, now, s.Crew.Location())+
+				" goes once the plan is back on pace")
+		}
+
+		return "", "", false
+	}
+
 	rs.NextRun = sched.Next(at)
 
 	if stopped {

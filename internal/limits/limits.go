@@ -174,6 +174,8 @@ type Report struct {
 	Claude *Claude `json:"claude"`
 	Codex  *Codex  `json:"codex"`
 	Policy Policy  `json:"policy"`
+	// Pace is each plan's long window against the share of it gone (Paces), Claude's first; a plan with no reset has none.
+	Pace []Pace `json:"pace,omitempty"`
 	// Thresholds and Holds are what the commands add after Collect: the shares the crew acts on as a window fills, and the
 	// holds that are on (Collect itself reads neither, so routing never waits on them).
 	Thresholds *Thresholds `json:"thresholds,omitempty"`
@@ -203,6 +205,8 @@ func Collect(dir string, homes []Home, policy Policy, now time.Time) (Report, er
 		r.Codex.Judge(now)
 	}
 
+	r.Pace = r.Paces(now)
+
 	return r, err
 }
 
@@ -220,6 +224,8 @@ func CollectCached(dir string, homes []Home, policy Policy, now time.Time) (Repo
 	if r.Codex = ReadCodexCached(dir, homes, now); r.Codex != nil {
 		r.Codex.Judge(now)
 	}
+
+	r.Pace = r.Paces(now)
 
 	return r, err
 }
@@ -252,6 +258,16 @@ func (r Report) In(loc *time.Location) Report {
 		r.Codex = &c
 	}
 
+	if len(r.Pace) > 0 {
+		paces := make([]Pace, len(r.Pace))
+		for i, p := range r.Pace {
+			p.Resets = p.Resets.In(loc)
+			paces[i] = p
+		}
+
+		r.Pace = paces
+	}
+
 	if len(r.Holds) > 0 {
 		holds := make([]HoldInfo, len(r.Holds))
 		for i, h := range r.Holds {
@@ -272,15 +288,19 @@ type Policy struct {
 	Codex  CodexPolicy  `json:"codex"`
 }
 
-// ClaudePolicy: from Pinned percent only work that needs Claude goes there, from Stop percent nothing does.
+// ClaudePolicy: from Pinned percent only work that needs Claude goes there, from Stop percent nothing does. With Pace, scheduled and
+// loop work waits while the 7-day window is spent ahead of pace (Pace).
 type ClaudePolicy struct {
-	Pinned int `json:"pinned"`
-	Stop   int `json:"stop"`
+	Pinned int  `json:"pinned"`
+	Stop   int  `json:"stop"`
+	Pace   bool `json:"pace"`
 }
 
-// CodexPolicy: from Pinned percent only work that needs Codex goes there.
+// CodexPolicy: from Pinned percent only work that needs Codex goes there. With Pace, scheduled and loop work waits while the weekly
+// window is spent ahead of pace.
 type CodexPolicy struct {
-	Pinned int `json:"pinned"`
+	Pinned int  `json:"pinned"`
+	Pace   bool `json:"pace"`
 }
 
 // The default thresholds.
@@ -293,8 +313,8 @@ const (
 // DefaultPolicy is the policy of a crew file with no limits: key.
 func DefaultPolicy() Policy {
 	return Policy{
-		Claude: ClaudePolicy{Pinned: DefaultClaudePinned, Stop: DefaultClaudeStop},
-		Codex:  CodexPolicy{Pinned: DefaultCodexPinned},
+		Claude: ClaudePolicy{Pinned: DefaultClaudePinned, Stop: DefaultClaudeStop, Pace: true},
+		Codex:  CodexPolicy{Pinned: DefaultCodexPinned, Pace: true},
 	}
 }
 

@@ -56,8 +56,8 @@ func TestEachClaudeWindowIsJudgedByItsOwnReset(t *testing.T) {
 
 func TestPolicyDefaultsAreTodaysRules(t *testing.T) {
 	p := DefaultPolicy()
-	assert.Equal(t, ClaudePolicy{Pinned: 80, Stop: 99}, p.Claude)
-	assert.Equal(t, CodexPolicy{Pinned: 80}, p.Codex)
+	assert.Equal(t, ClaudePolicy{Pinned: 80, Stop: 99, Pace: true}, p.Claude)
+	assert.Equal(t, CodexPolicy{Pinned: 80, Pace: true}, p.Codex)
 	assert.Equal(t, "claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%", p.String())
 }
 

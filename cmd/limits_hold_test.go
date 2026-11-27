@@ -45,6 +45,7 @@ func TestLimitsTextShowsTheMarksAndTheHolds(t *testing.T) {
 	assert.Equal(t, `claude   unknown (no status line has drawn the limits yet)
 codex    unknown (no Codex rollout with the limits found)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
+pace     claude unknown, scheduled work runs · codex unknown, scheduled work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week 97%
 hold     claude 5h window at 97%, until 21:40 (2 roles, 14 lines waiting); the owner's own line passes
 `, out.String())
@@ -80,7 +81,7 @@ func TestLimitsFlowShowsTheMarksAndTheHolds(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
 	assert.Equal(t, map[string]any{"warn": 75.0, "checkpoint": 90.0, "hold": map[string]any{"five_hour": 97.0, "seven_day": "off"}}, got.Thresholds["claude"])
 	assert.Equal(t, map[string]any{"warn": 75.0, "checkpoint": 90.0, "hold": map[string]any{"week": "off"}}, got.Thresholds["codex"])
-	assert.Equal(t, map[string]any{"pinned": 80.0, "stop": 99.0}, got.Policy["claude"], "routing is as it was")
+	assert.Equal(t, map[string]any{"pinned": 80.0, "stop": 99.0, "pace": true}, got.Policy["claude"], "routing is as it was")
 	assert.Empty(t, got.Holds)
 
 	// A hold on the book: the window, its share, until when, the roles of the plan and the lines that wait for them.

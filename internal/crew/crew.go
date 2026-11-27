@@ -101,6 +101,9 @@ type Role struct {
 	Schedule string `yaml:"schedule"`
 	// Prompt is the one line a scheduled run types into the role.
 	Prompt string `yaml:"prompt"`
+	// Pace off lets the role's scheduled runs and loop tasks go while its plan is spent ahead of the weekly pace (urgent work);
+	// on, the default, keeps them back then (see limits: pace).
+	Pace *OnOff `yaml:"pace"`
 	// Expires marks a temporary seat: past it, a role that is down is reported for removal.
 	Expires string `yaml:"expires"`
 	// ContextMax is how full the role's conversation may get (150k, 1m or a number of tokens) before the ticker
@@ -219,6 +222,9 @@ const ResumeAlways = "always"
 
 // Scheduled is the role's parsed schedule, nil when it has none.
 func (r *Role) Scheduled() *cron.Schedule { return r.schedule }
+
+// Unpaced reports whether the role's scheduled runs and loop tasks go ahead of the weekly pace (pace: off).
+func (r *Role) Unpaced() bool { return r.Pace != nil && !bool(*r.Pace) }
 
 // ExpiresAt is when a temporary seat expires; zero for a permanent one.
 func (r *Role) ExpiresAt() time.Time { return r.expiresAt }

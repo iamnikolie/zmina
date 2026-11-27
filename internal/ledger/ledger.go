@@ -149,6 +149,8 @@ type NewTask struct {
 	Scout *task.Scout
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
+	// AfterMergeOf is the task whose check after merge failed and made this one (task.Task.AfterMergeOf).
+	AfterMergeOf string
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
 	// task. Asked stands for it until then, and is what a task that sets none keeps.
 	AskedFor func(id string) string
@@ -172,7 +174,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
 		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
-		Review: n.Review}
+		Review: n.Review, AfterMergeOf: n.AfterMergeOf}
 
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {
@@ -663,7 +665,7 @@ func (l *Ledger) GCWith(ctx context.Context, o GCOptions) ([]Collected, error) {
 			return out, err
 		}
 
-		if t.State.Active() || t.Branch == "" || l.reviewPending(t, byID) {
+		if t.State.Active() || t.Branch == "" || l.reviewPending(t, byID) || afterMergeUnseen(t) {
 			continue
 		}
 
@@ -676,6 +678,12 @@ func (l *Ledger) GCWith(ctx context.Context, o GCOptions) ([]Collected, error) {
 	}
 
 	return out, nil
+}
+
+// afterMergeUnseen reports whether t has a check after merge that has not yet seen the merge it waits for: its branch is how the
+// ticker finds the merge, so a collection leaves it until then. A dropped task's check never runs.
+func afterMergeUnseen(t task.Task) bool {
+	return t.State != task.Dropped && t.AfterMerge.Pending() && t.AfterMerge.Merged.IsZero()
 }
 
 // collect reports what became of one closed task's worktree. A task the deadline cut short is not reported (false):
