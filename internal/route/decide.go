@@ -286,8 +286,8 @@ func (e *engine) freeCopy(base string) int {
 	return 0
 }
 
-// freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role: an idle one, else a down
-// one, in the pool's order.
+// freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor the author of the work a
+// review is of: an idle one, else a down one, in the pool's order.
 func (e *engine) freeOfPlan(s Seat) *Seat {
 	for _, r := range e.table.Rules {
 		if r.Kind != Pool {
@@ -296,7 +296,8 @@ func (e *engine) freeOfPlan(s Seat) *Seat {
 
 		for _, want := range []State{StateIdle, StateDown} {
 			for _, name := range r.Seats {
-				if c, ok := e.env.seat(name); ok && c.State == want && c.Runtime == s.Runtime && c.Base() != s.Base() && c.Away == "" {
+				if c, ok := e.env.seat(name); ok && c.State == want && c.Runtime == s.Runtime && c.Base() != s.Base() && c.Away == "" &&
+					c.Base() != e.in.reviewOf() {
 					return &c
 				}
 			}
@@ -376,6 +377,10 @@ func (e *engine) continuation(r Rule) outcome {
 		return outcome{why: "no --after"}
 	}
 
+	if e.in.reviewOf() != "" {
+		return outcome{why: "a review is the review rule's"}
+	}
+
 	// The seat that did it: the copy if it is still there, else its role.
 	target, ok := e.env.seat(t.Seat)
 	if !ok {
@@ -437,6 +442,11 @@ func (e *engine) project(r Rule) outcome {
 		return outcome{why: "no --project or --repo"}
 	}
 
+	// The project's owner is most often the author: a review of its work is never the project rule's.
+	if e.in.reviewOf() != "" {
+		return outcome{why: "a review is the review rule's"}
+	}
+
 	seat, ok := r.Owners[name]
 	if !ok {
 		return outcome{why: fmt.Sprintf("project %s has no owner", name)}
@@ -473,6 +483,10 @@ func (e *engine) workKind(r Rule) outcome {
 		return awayTell(a, fmt.Sprintf("kind %s goes to %s", kind, seat))
 	}
 
+	if Base(seat) == e.in.reviewOf() {
+		return outcome{seen: true, why: fmt.Sprintf("kind %s goes to %s, the author", kind, seat)}
+	}
+
 	s, why := e.usable(seat)
 	if why != "" {
 		return outcome{seen: true, why: fmt.Sprintf("kind %s: %s", kind, why)}
@@ -495,6 +509,15 @@ func ownerNames(m map[string]string) string {
 	}
 
 	return strings.Join(names, ", ")
+}
+
+// reviewOf is the role (a copy's base) whose work a review is of; empty when the work is no review of a task.
+func (in Input) reviewOf() string {
+	if in.Kind != ReviewKind || in.Of == nil {
+		return ""
+	}
+
+	return Base(in.Of.Seat)
 }
 
 // authorText is "T-14 by dev (claude)".
