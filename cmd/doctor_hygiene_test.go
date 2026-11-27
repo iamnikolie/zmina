@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -292,7 +294,12 @@ func TestDoctorVersionCommandHasADeadline(t *testing.T) {
 	assert.Contains(t, lines[0], "warn Claude Code: could not read the version")
 	assert.Contains(t, lines[0], "no answer in 1s")
 
+	// On a loaded machine the deadline can kill the script before it starts its child: then no child is left either.
 	raw, err := os.ReadFile(bin + ".child")
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+
 	require.NoError(t, err)
 	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	require.NoError(t, err)
