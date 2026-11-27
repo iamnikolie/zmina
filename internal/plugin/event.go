@@ -227,13 +227,21 @@ func (b Builder) answer(it Item, opts []Option) *Answer {
 // (DialogFacts.Question is its last reply from that question on), and nothing of its own is on his todo.
 const PromptTurn = "turn"
 
+// PromptWaiting is the Prompt of a role that has stood waiting on its screen a long while (StuckAfter) on something the other
+// prompts do not tell for certain — a permission prompt whose call is not known, a question its hook did not record, any other
+// dialog: the owner is told that it waits, and answers in its terminal (needs_terminal, no argv).
+const PromptWaiting = "waiting"
+
+// StuckAfter is how long a role stands waiting on its screen before it is told of as PromptWaiting.
+const StuckAfter = 15 * time.Minute
+
 // roleNameRe is a role's name as an argv may carry it: a role of the crew or one of its copies (dev#2), never a word a command
 // could read as a flag.
 var roleNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}(#[0-9]{1,6})?$`)
 
 // DialogFacts is a question on a role's screen: id is the dialog's fingerprint (the screen's, with the call's for a permission
 // prompt; the record's for a turn), the event's id is the role's with it and a nonce, the one-shot mark of this event (see Armed; what
-// a turn's mark lets through is the one answer given to the role in words). Prompt is permission, question or turn; Tool and Subject
+// a turn's mark lets through is the one answer given to the role in words). Prompt is permission, question, turn or waiting; Tool and Subject
 // are what a permission prompt is about.
 type DialogFacts struct {
 	Role, ID, Question, Nonce string
@@ -269,7 +277,8 @@ func (b Builder) Dialog(d DialogFacts) Event {
 	id := EventDialogID(d.Role, d.ID, d.Nonce)
 	ev := Event{V: Version, Event: Dialog, ID: id, Role: b.clean(d.Role, roleMax), Question: b.clean(d.Question, TextMax),
 		Prompt: b.clean(d.Prompt, roleMax), Tool: b.clean(d.Tool, roleMax), Subject: b.clean(d.Subject, SubjectMax),
-		Task: b.clean(d.Task, roleMax), TaskTitle: b.clean(d.TaskTitle, TitleMax), SubjectCut: d.SubjectCut, SubjectChecked: d.SubjectChecked, NeedsTerminal: d.Multi || d.SubjectCut || permissionUnsure(d)}
+		Task: b.clean(d.Task, roleMax), TaskTitle: b.clean(d.TaskTitle, TitleMax), SubjectCut: d.SubjectCut, SubjectChecked: d.SubjectChecked,
+		NeedsTerminal: d.Multi || d.SubjectCut || permissionUnsure(d) || d.Prompt == PromptWaiting}
 
 	// A question put in words is answered in words: the owner's line to the role, given through the plugin and to this question only
 	// (--dialog names the event), every flag before the `--` and after it the role and the words, so that nothing in them is read
@@ -294,7 +303,7 @@ func (b Builder) Dialog(d DialogFacts) Event {
 		// A question whose choices are ticked is settled in the terminal: pressing one choice would tick it, and answer nothing. So is
 		// a permission prompt whose call the phone cannot be shown whole: never a working Yes for what it does not show. And choose
 		// takes a choice from 1 to 9.
-		if !d.Multi && !d.SubjectCut && !permissionUnsure(d) && o.N >= 1 && o.N <= maxChoice {
+		if !ev.NeedsTerminal && o.N >= 1 && o.N <= maxChoice {
 			a.Options = append(a.Options, OptionAnswer{N: o.N, Argv: []string{zminaBinary, "--crew", b.Crew, "choose", d.Role,
 				strconv.Itoa(o.N), "--dialog", id, "--by", b.Plugin}})
 		}

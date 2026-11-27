@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,6 +103,11 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 				}
 			}
 
+			// Nothing told for certain, and the role has stood waiting a long while: the owner hears that it waits, whatever on.
+			if !ok && known {
+				facts, ok = standingStuck(s, c, v, now)
+			}
+
 			if !ok {
 				continue
 			}
@@ -117,6 +123,12 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 			v, _, ok := s.Look(f.Role)
 			if !ok {
 				return false
+			}
+
+			if f.Prompt == plugin.PromptWaiting {
+				still, standing := standingStuck(s, c, v, now)
+
+				return standing && still.ID == f.ID
 			}
 
 			// A turn's question is on no screen: the record is read again, and the role must be idle since that very turn.
@@ -274,6 +286,45 @@ func standingDialog(s *shift.Shift, c *crew.Crew, v shift.View) (plugin.DialogFa
 	}
 
 	return f, true, true
+}
+
+// standingStuck is a role that has stood waiting on its screen plugin.StuckAfter or more, told of whatever it waits on: a
+// permission prompt whose call is not known for certain, a question its hook did not record, a dialog zmina has no rule for. The
+// question is the screen's, when it reads as one, else the session's words, else that it waits; its fingerprint is of the wait (the
+// moment it began), so the same wait is one thing and the next is another. It offers nothing to press: the owner answers in the
+// terminal.
+func standingStuck(s *shift.Shift, c *crew.Crew, v shift.View, now time.Time) (plugin.DialogFacts, bool) {
+	if v.State != shift.PresenceUp || v.Status != "waiting" || v.Since.UnixMilli() <= 0 || now.Sub(v.Since) < plugin.StuckAfter {
+		return plugin.DialogFacts{}, false
+	}
+
+	f := plugin.DialogFacts{Role: v.Role, ID: "wait-" + strconv.FormatInt(v.Since.UnixMilli(), 10), Prompt: plugin.PromptWaiting,
+		Since: v.Since}
+
+	if v.Dialog != nil {
+		f.Question = v.Dialog.Question
+	}
+
+	if screen, err := s.Tmux.Capture(v.Role, 80); err == nil {
+		if d := s.DialogOn(v.Role, screen); d != nil {
+			f.Question, f.Tool = cmp.Or(d.Question, f.Question), d.Tool
+
+			for _, o := range d.Options {
+				f.Options = append(f.Options, plugin.Option{N: o.N, Text: o.Label, Detail: o.Detail})
+			}
+		}
+	}
+
+	f.Question = cmp.Or(f.Question, fmt.Sprintf("%s has waited on its screen since %s", v.Role, v.Since.In(c.Location()).Format("Mon 15:04")))
+
+	if len(v.Tasks) > 0 {
+		f.Task = v.Tasks[0]
+		if t, err := taskStore(c).Get(f.Task); err == nil {
+			f.TaskTitle = t.Headline()
+		}
+	}
+
+	return f, true
 }
 
 // turnAskWindow is how far before a turn's end an item of the role's own on the owner's todo still says it asked properly when it is

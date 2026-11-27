@@ -1842,7 +1842,7 @@ phone without anyone remembering to: each beat it reads the todo and sends what 
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
 and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder`): an item that holds a role up (an ask with `--blocks`,
-a task waiting on him while its role sits idle) the first time it does and again every `notify_again` (default 24h;
+a task waiting on him while its role sits idle, a role that has waited on its screen 15 minutes: Plugins, A role that waits) the first time it does and again every `notify_again` (default 24h;
 `off`: once) while it still does. `notify_on: ask`: every new ask, decision or check, once (not those open when
 pushing began, not the check a reminder made: its text already went). Nothing is pushed in `quiet_hours` (the crew's
 `timezone:`); what was due then goes on the first beat after, if it is still there. Reminders are not held: their time
@@ -1915,7 +1915,7 @@ rest less). Nothing in it is an instruction to the plugin, and a plugin never ev
 |---|---|---|
 | `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decision told again: how many times it was told before) |
 | `blocking` | the same while it holds a role up; sent **instead of** `ask`, never as well | as `ask`, `blocking: true` |
-| `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question` or `turn`), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
+| `dialog` | a question on a role's screen that zmina does not answer itself (a permission prompt, AskUserQuestion: see below for when), or one a role's turn ended on in plain words (`prompt: "turn"`: see A turn's question), once it has stood `dialog_after`, so what the role settles itself never pages. `id` is `<role>:<fingerprint>:<mark>`: the fingerprint is of the question, every choice and, for a permission prompt, the tool call (of the turn's words and moment, for a turn); the mark is this event's one-shot mark (a turn's lets through the one answer given to the role in words) | `role`, `question`, `prompt` (`permission`, `question`, `turn` or `waiting`: see A role that waits), `tool`, `subject`, `subject_checked` and `subject_cut` (a permission prompt: what is being approved, the call's command or path; `subject_checked` when the prompt's own block on the screen was compared with it, word for word; `subject_cut` when it is not all of the call), `options` (`[{n, text, detail}]`), `answer`, `needs_terminal`, `task`, `task_title` |
 | `reminder` | a reminder ringing, a parked item brought back by its alarm (as `notify`'s reminder); a plugin whose `on` lacks `reminder` (the default) is told of it as an `ask` | as `ask`; for a parked item (`L-3`) only `answer.done` |
 | `answered` | an item or dialog the plugin was **told of** is closed, so it can mark its card | `for` (the event it was sent as), `how` (`answered`, `done`, `dropped` — parked or set aside —, `chosen`, `gone`), `by` (`owner`, `plugin <name>`, `role <name>`, empty when zmina closed it), `text` (the answer when there is one), `closed` |
 
@@ -1963,7 +1963,7 @@ permission prompt gets a subject, and a card that presses, **only when the call 
    check from a golden of that tool's screen.
 
 Everything else is the same rule at work: a prompt with no record, one the session file does not say what it waits on, and one with no moment
-its wait began (0 is no moment) are not told. `subject_cut` also says the call has parts the subject does not show that change what runs (a
+its wait began (0 is no moment) are not told as a card that presses (a wait with a moment is told as `waiting` once it has stood 15 minutes: below). `subject_cut` also says the call has parts the subject does not show that change what runs (a
 shell call's sandbox switch, a file call's content: any key but the command, its `description` and `timeout`), that several lines are several
 things to run, or that folding changed anything else (a double space, a control character, a hidden mark): the event says `needs_terminal`
 and offers no argv, never a working Yes for a call the phone cannot show whole. The subject is in the fingerprint, so two commands never
@@ -1976,6 +1976,16 @@ screen's reading is not one a card presses, whatever the file says. And not when
 the file lost or could not read one), nor when the screen has a permission prompt's title (`Bash command`): the file is not written again
 while a session stays waiting, so a permission prompt can follow an answered question under the same words. The same check runs at the
 press.
+
+**A role that waits** (`prompt: "waiting"`): a role whose session has said it waits (`status: waiting`) for 15 minutes on end, on what
+none of the rules above tells for certain — a permission prompt whose call is not known or not this wait's, a question its hook did not
+record, any dialog — is told all the same, so a role stuck on a dialog for hours is never silent. The event has the screen's question
+when it reads as one (else the session's words, else `<role> has waited on its screen since Mon 14:02`), its choices as text, the tool,
+`task`, `needs_terminal` and **no argv**: the owner answers in the terminal. Its id is of the wait (`<role>:wait-<ms the wait began>:<mark>`),
+so one wait is one card, told after `dialog_after` as any dialog and held by `quiet_when_active` likewise; once the role goes on it ends
+as `answered` / `gone`. A dialog told as a card that presses is never told as waiting too. With a `notify` command (`notify_on:
+blocking`, the default) the same wait is pushed as an item that holds the role up: `waits on you: dev waits on its screen since Mon
+14:02`, `$ZMINA_ALARM` `dialog:<role>:<ms>`, again every `notify_again` while that wait lasts.
 
 **A turn's question** (`prompt: "turn"`) is the fallback for a role that ends its turn with a question to the owner written in plain
 words, and puts nothing on his todo and nothing on its screen: it is idle, and nobody would hear that he is awaited. Its `Stop` hook
