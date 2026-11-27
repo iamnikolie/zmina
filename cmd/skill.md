@@ -1945,7 +1945,7 @@ answer (`zmina: A-3 · lapsed after 7d, recommendation taken: <rec> — <text>`)
 owner's todo either way (answered, or set aside: the task stays as it is, its turn is the dispatcher's), event `lapsed`;
 `--json` gives a look's `lapses` time. The close and what it owes (the task settled, the note) are one write to the ask's
 file (`lapse`, cleared once both are done): a note the dispatcher's full queue refused, or a task file that did not write,
-is tried again on each beat until it is done (events `lapse-note-waits`, `lapse-failed`), though the ask is closed. A reminder that rang and a parked item back never lapse. An ask with **no class**
+is tried again on each beat until it is done (events `lapse-note-waits`, `lapse-failed`), though the ask is closed. The note counts as told only once it is saved in `state.json`: a state that fails to save keeps the debt, and a note the dispatcher already has (in his queue, or delivered and waiting for his ack) is marked told, not queued again. A reminder that rang and a parked item back never lapse. An ask with **no class**
 never lapses either: one written by a zmina from before the classes (it may be a question that must not be answered by
 default: money, keys, what cannot be taken back), or one zmina makes itself (a reminder, a limits hold, the lessons MR),
 which it closes itself. Plugins are told it with no class, as every item was before. `todo edit <id> --decide` makes an

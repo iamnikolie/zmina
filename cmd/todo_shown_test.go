@@ -243,3 +243,101 @@ func argvOf(t *testing.T, v any) []string {
 
 	return out
 }
+
+// A lapsed look's note is told only once it is in state.json: a final save that fails leaves the debt, and the next
+// beat tells it (review round 4, Q01).
+func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+
+	file := testCrew(t, "  dev: {}\n")
+	withTop(t, file, "ask_shelf: 7d\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+
+	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
+		time.Now().Add(-8*24*time.Hour))
+	require.NoError(t, err)
+
+	require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+
+	dir := c.StateDir()
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	// The lock is held, then the state's directory refuses writes; the asks' own directory still writes.
+	err = a.withState(func(s *shift.Shift) error {
+		require.NoError(t, os.Chmod(dir, 0o500))
+		lapseAsks(s)
+
+		return nil
+	})
+	require.Error(t, err, "the state is not saved")
+	require.NoError(t, os.Chmod(dir, 0o700))
+
+	got, err := store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Yes, got.State, "it lapsed")
+	require.NotNil(t, got.Lapse, "the note it owes is kept")
+	assert.False(t, got.Lapse.NoteDone)
+	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
+
+	a.todoBeat(time.Now())
+
+	assert.Equal(t, 1, strings.Count(strings.Join(signalsOf(t, c), "\n"), "recommendation taken"), "told on the next beat")
+
+	got, err = store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Lapse)
+}
+
+// A note committed before a crash kept the ask's file from marking it is not told twice: the next beat finds it in
+// the dispatcher's queue, or delivered and waiting for his ack, and marks it (review round 4, Q01).
+func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
+	for _, delivered := range []bool{false, true} {
+		t.Run(map[bool]string{false: "queued", true: "delivered"}[delivered], func(t *testing.T) {
+			file := testCrew(t, "  dev: {}\n")
+			withTop(t, file, "ask_shelf: 7d\n")
+			c := mustCrew(t, file)
+			store := askStore(c)
+			a := &app{out: io.Discard, err: io.Discard, crew: file}
+
+			it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
+				time.Now().Add(-8*24*time.Hour))
+			require.NoError(t, err)
+
+			a.todoBeat(time.Now())
+
+			// The crash: the note is in state.json, the ask's file still owes it.
+			got, err := store.Get(it.ID)
+			require.NoError(t, err)
+			got.Lapse = &asks.Lapse{Note: it.ID + " · lapsed after 7d, recommendation taken: blue — Choose a region", Yes: true, TaskDone: true, At: time.Now()}
+			require.NoError(t, store.Put(got))
+
+			if delivered {
+				require.NoError(t, a.withState(func(s *shift.Shift) error {
+					require.Len(t, s.State.Signals, 1)
+					body := shift.SignalBody(s.State.Signals[0])
+					s.State.Signals = nil
+					s.State.Acks = map[string]*shift.Ack{"S-90": {ID: "S-90", Role: c.Dispatcher, Text: body, First: time.Now(), Last: time.Now()}}
+
+					return nil
+				}))
+			}
+
+			a.todoBeat(time.Now())
+
+			got, err = store.Get(it.ID)
+			require.NoError(t, err)
+			assert.Nil(t, got.Lapse, "the note the dispatcher has is marked told")
+
+			n := strings.Count(strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
+			if delivered {
+				assert.Zero(t, n, "not queued again after its delivery")
+			} else {
+				assert.Equal(t, 1, n, "not queued twice")
+			}
+		})
+	}
+}

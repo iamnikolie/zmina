@@ -615,8 +615,9 @@ func lapseOwed(a asks.Ask) bool { return a.Lapse != nil }
 
 // settleLapses does what each lapsed ask still owes: its waiting task settled (answered for a recommendation taken, set
 // aside otherwise; a task gone, or no longer waiting, has nothing to settle) and the dispatcher's note queued. What is done
-// is marked in the ask's file, the rest stays for the next beat; once both are done the mark goes. A note queued but not
-// marked (the ask did not write) is queued again the next beat: told at least once. The caller holds the state lock.
+// is marked in the ask's file, the rest stays for the next beat; once both are done the mark goes. A note is marked only
+// once state.json holds it (tellLapse); one the dispatcher has but the ask did not mark is marked the next beat, not
+// queued again. The caller holds the state lock.
 func settleLapses(s *shift.Shift) {
 	store := askStore(s.Crew)
 	all, _, _ := store.Scan()
@@ -633,11 +634,7 @@ func settleLapses(s *shift.Shift) {
 		}
 
 		if !l.NoteDone {
-			if _, err := s.Note("zmina", l.Note, false); err != nil {
-				s.Log("zmina", "lapse-note-waits", l.Task, a.ID+": "+err.Error())
-			} else {
-				l.NoteDone = true
-			}
+			l.NoteDone = tellLapse(s, a.ID, l)
 		}
 
 		if l == *a.Lapse {
@@ -653,6 +650,35 @@ func settleLapses(s *shift.Shift) {
 			s.Log("zmina", "lapse-failed", l.Task, a.ID+": "+err.Error())
 		}
 	}
+}
+
+// tellLapse queues a lapsed ask's note for the dispatcher and reports whether it is told: committed in state.json, so
+// the ask's file may stop owing it. A note queued in memory only is not told: a state that then fails to save, or a
+// crash before it does, would lose it with the debt already cleared. A note the dispatcher already has (it waits in his
+// queue, or was delivered and waits for his ack) is told: one committed before a crash kept its mark from the ask's file
+// is not queued twice.
+func tellLapse(s *shift.Shift, id string, l asks.Lapse) bool {
+	if s.Noted("zmina", l.Note) {
+		return true
+	}
+
+	if _, err := s.Note("zmina", l.Note, false); err != nil {
+		s.Log("zmina", "lapse-note-waits", l.Task, id+": "+err.Error())
+
+		return false
+	}
+
+	if s.Flush == nil {
+		return false
+	}
+
+	if err := s.Flush(); err != nil {
+		s.Log("zmina", "lapse-note-waits", l.Task, id+": the note is not saved yet: "+err.Error())
+
+		return false
+	}
+
+	return true
 }
 
 // settleLapsedTask settles the waiting task a lapsed ask was about; it reports whether nothing of it is left to do.

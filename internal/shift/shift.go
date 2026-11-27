@@ -1684,6 +1684,42 @@ func (s *Shift) Note(from, text string, ifUp bool) (bool, error) {
 	return queued, err
 }
 
+// Noted reports whether a note of this source and text is already the dispatcher's: it waits in his queue, or it was
+// delivered and waits for his ack. A caller that marks a note told in a file of its own asks it before noting again,
+// so a note committed before a crash kept the mark from being written is not told twice. A note too long to type is
+// matched by the head its pointer carries.
+func (s *Shift) Noted(from, text string) bool {
+	note := clipRunes(oneLine(from), noteMax/10) + ": "
+	text = oneLine(text)
+
+	long := len([]rune(text)) > noteMax
+	if long {
+		note += string([]rune(text)[:max(noteMax-pointerRoom, 1)]) + "… (+"
+	} else {
+		note += clipRunes(text, noteMax)
+	}
+
+	match := func(v string) bool {
+		if long {
+			return strings.HasPrefix(v, note)
+		}
+
+		return v == note
+	}
+
+	if slices.ContainsFunc(s.State.Signals, func(v string) bool { return match(signalBody(v)) }) {
+		return true
+	}
+
+	for _, a := range s.State.Acks {
+		if a.Role == s.Crew.Dispatcher && match(a.Text) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // NoteSent is Note for a line from another crew, with when its writer sent it: the line typed into the dispatcher
 // says when it was sent and, past remoteLateAfter, when it is delivered and how late (Lateness).
 func (s *Shift) NoteSent(from, text string, sent time.Time) (bool, error) {
