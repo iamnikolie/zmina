@@ -70,6 +70,43 @@ func TestLessonAddRefusesSecretsAndStoresTheRest(t *testing.T) {
 	assert.Contains(t, err.Error(), "lessons: on")
 }
 
+// The same rule from the same role is the lesson it filed already: its id again, nothing new, a word on stderr. Another
+// role's same rule is its own lesson.
+func TestLessonAddDedupesTheSameRuleFromTheSameRole(t *testing.T) {
+	file := testCrew(t, "  dev:\n  qa:\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	out, _, err := zm(t, file, "lesson", "add", "Run make lint before a commit", "--why", "CI failed twice")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-1\n", out)
+
+	out, errOut, err := zm(t, file, "lesson", "add", "  run make lint  before a commit.", "--why", "again")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-1\n", out)
+	assert.Contains(t, errOut, "LS-1: you filed this rule already (new); nothing new is filed")
+
+	// In one file twice: one lesson.
+	md := filepath.Join(t.TempDir(), "l.md")
+	require.NoError(t, os.WriteFile(md, []byte("### Say the file a result is in\nWhy: a\nApplies to: every seat\nIn a file already: no\n\n"+
+		"### Say the file a result is in\nWhy: b\nApplies to: every seat\nIn a file already: no\n"), 0o600))
+	out, _, err = zm(t, file, "lesson", "add", "--file", md)
+	require.NoError(t, err)
+	assert.Equal(t, "LS-2\nLS-2\n", out)
+
+	t.Setenv("ZMINA_ROLE", "qa")
+	out, _, err = zm(t, file, "lesson", "add", "Run make lint before a commit", "--why", "CI failed")
+	require.NoError(t, err)
+	assert.Equal(t, "LS-3\n", out, "another role's lesson")
+
+	all, err := lessonStore(mustCrew(t, file)).All()
+	require.NoError(t, err)
+	assert.Len(t, all, 3)
+
+	out, _, err = zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(out, "lesson-dup"))
+}
+
 // A checkpoint's lessons section is filed as lessons and does not stay in the record.
 func TestCheckpointLessonsSection(t *testing.T) {
 	file := testCrew(t, "  dev:\n")

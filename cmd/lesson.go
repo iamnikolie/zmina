@@ -102,9 +102,13 @@ func (a *app) lessonAddCommand() *cobra.Command {
 					role = s.By
 				}
 
-				added, err := addLessons(s, items, role, taskID)
+				added, again, err := addLessons(s, items, role, taskID)
 				for _, l := range added {
 					fmt.Fprintln(a.out, l.ID)
+
+					if again[l.ID] {
+						fmt.Fprintf(a.err, "zmina: %s: you filed this rule already (%s); nothing new is filed\n", l.ID, l.State)
+					}
 				}
 
 				return err
@@ -154,16 +158,22 @@ func readAllStdin() ([]byte, error) {
 
 // addLessons scans and stores lessons. One that carries a secret or a customer's data is refused whole — the scan
 // names the rule and the line, never the text — and nothing of it is kept. The rest are stored.
-func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) ([]lesson.Lesson, error) {
+// addLessons files lessons the scan lets through; the same rule the role filed already is that lesson again (again
+// names it), not a new one.
+func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) (added []lesson.Lesson, again map[string]bool,
+	err error,
+) {
 	deny, err := lessonDeny(s.Crew)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	var (
-		added   []lesson.Lesson
-		refused []string
-	)
+	var refused []string
+
+	again = map[string]bool{}
+
+	// What the role filed already, read once: the same rule again is the lesson it is, not a new one.
+	all, _ := lessonStore(s.Crew).All()
 
 	for i, l := range items {
 		text := l.Rule + "\n" + l.Why + "\n" + l.InFile
@@ -176,20 +186,28 @@ func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) ([]l
 
 		l.Role, l.Task = role, taskID
 
+		if had, ok := lesson.Filed(all, role, l.Rule); ok {
+			s.Log(role, "lesson-dup", taskID, had.ID+": "+had.Rule)
+			added, again[had.ID] = append(added, had), true
+
+			continue
+		}
+
 		got, err := lessonStore(s.Crew).Add(l, s.Now())
 		if err != nil {
-			return added, err
+			return added, again, err
 		}
 
 		s.Log(role, "lesson-add", taskID, got.ID+": "+got.Rule)
 		added = append(added, got)
+		all = append(all, got)
 	}
 
 	if len(refused) > 0 {
-		return added, errors.New(strings.Join(refused, "; ") + "; no secret or customer data goes into a lesson")
+		return added, again, errors.New(strings.Join(refused, "; ") + "; no secret or customer data goes into a lesson")
 	}
 
-	return added, nil
+	return added, again, nil
 }
 
 // lessonDeny is the crew's own words no lesson may carry (lessons.deny). A deny file named but unreadable is an
@@ -229,7 +247,7 @@ func lessonsFromCheckpoint(s *shift.Shift, values map[string]string, role, taskI
 		return fmt.Errorf("the lessons section: %w", err)
 	}
 
-	_, err = addLessons(s, items, role, taskID)
+	_, _, err = addLessons(s, items, role, taskID)
 
 	return err
 }

@@ -123,6 +123,25 @@ func (s *Store) Add(l Lesson, now time.Time) (Lesson, error) {
 	return l, s.write(l, true)
 }
 
+// SameRule is the rule as two filings of it are compared: case, spacing and the full stop at its end aside.
+func SameRule(rule string) string {
+	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(rule), " ")), ".!;")
+}
+
+// Filed is the lesson the same role filed already with the same rule (SameRule), in any state, among all; false when
+// none was. A role that learns the same rule again files nothing new: the triage would see it twice, and the owner too.
+func Filed(all []Lesson, role, rule string) (Lesson, bool) {
+	want := SameRule(rule)
+
+	for _, l := range all {
+		if l.Role == role && SameRule(l.Rule) == want {
+			return l, true
+		}
+	}
+
+	return Lesson{}, false
+}
+
 // Put writes a lesson over its file, whole or not at all.
 func (s *Store) Put(l Lesson) error { return s.write(l, false) }
 
