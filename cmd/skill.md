@@ -3138,7 +3138,9 @@ T-4)`), where the task queues, and the dispatcher gets one line (`T-9 queues at 
 (instances: 6)`; not when the dispatcher made it). The busy policy and `fresh_over` do not apply to it. A task that queues at
 an instance is recorded for it and not handed while the instance holds another or has closed one and goes down (stderr:
 `T-9 queues behind T-4 on dev#2: it is handed in a fresh session once T-4 is done and dev#2 is down`): it never lands in a
-conversation of another task. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is going
+conversation of another task: every start, restart (by hand, `restart_done`, the context restart) and rotation of an
+instance hands its session one task, the one it works (handed to it last), else the oldest queued, and the rest keep no
+packet and no delivery until a session of their own. `zmina task new 'dev#3' …` naming an instance that holds a task, or has closed one and is going
 down, is refused (`name dev, and a free instance takes it`). An instance that closed its task (done, dropped, parked) and
 holds no task handed to its session goes down at the next beat that finds it at its empty input line, nothing queued for it
 and no terminal attached: no `release_idle_minutes` wait, no `restart_done` (`dev#2: down after T-7: its next task goes to a

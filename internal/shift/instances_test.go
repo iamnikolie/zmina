@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -175,4 +176,57 @@ func TestAnInstanceStartsFreshOnTheTaskQueuedAtIt(t *testing.T) {
 		require.NotNil(t, got.Delivery, "handed to the fresh session")
 		assert.Equal(t, "dev#2", got.Delivery.Role)
 	}
+}
+
+// busyWithOverflow is dev#2 up on T-1, handed and taken, with T-2 queued at it.
+func busyWithOverflow(t *testing.T) fix {
+	t.Helper()
+
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+	require.NoError(t, f.s.Up("dev#2"))
+
+	first := openTask("T-1", "dev#2")
+	first.Delivery = &task.Delivery{Role: "dev#2", QueuedAt: *f.now, AcceptedAt: *f.now}
+	f.holds("dev#2", first, openTask("T-2", "dev#2"))
+
+	return f
+}
+
+func TestARestartOfAnInstanceHandsOnlyTheTaskItWorks(t *testing.T) {
+	f := busyWithOverflow(t)
+	*f.now = f.now.Add(5 * time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	f.s.Tick()
+
+	_, claim, err := f.s.BeginRotationDown("dev#2", KindManual, DownOptions{Force: true})
+	require.NoError(t, err)
+	id, err := f.s.FinishRotationDown("dev#2", claim)
+	require.NoError(t, err)
+	require.NoError(t, f.s.StartRotation("dev#2", id, UpOptions{Fresh: true}, KindManual))
+
+	first, err := f.tk.Get("T-1")
+	require.NoError(t, err)
+	assert.True(t, first.Delivery.AcceptedAt.IsZero(), "T-1 handed again, to the fresh session")
+
+	got, err := f.tk.Get("T-2")
+	require.NoError(t, err)
+	assert.Nil(t, got.Delivery, "T-2 waits for a session of its own")
+}
+
+func TestAContextRestartOfAnInstanceKeepsItsQueueQueued(t *testing.T) {
+	f := busyWithOverflow(t)
+	*f.now = f.now.Add(15 * time.Minute)
+	f.rg.activity = map[string]registry.Activity{}
+	f.idle("dev#2", 300_000, 10*time.Minute)
+	f.note(t, "T-1", f.now.Add(-10*time.Minute))
+	f.note(t, "T-2", f.now.Add(-9*time.Minute))
+
+	did := f.s.Tick()
+	require.Len(t, f.s.Restarts, 1, "%v", did)
+	f.finish(t)
+
+	got, err := f.tk.Get("T-2")
+	require.NoError(t, err)
+	assert.Nil(t, got.Delivery, "T-2 waits for a session of its own")
 }

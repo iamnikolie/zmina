@@ -118,7 +118,7 @@ func moveLine(ids []string) string {
 // request for each task, then park), queued for the role. It reports whether it asked; a role that is down, or holds nothing, is
 // asked nothing.
 func (s *Shift) MoveAsk(name string) (bool, error) {
-	mine := s.heldTasks(name)
+	mine := s.allHeld(name)
 	if len(mine) == 0 {
 		return false, nil
 	}
@@ -154,7 +154,7 @@ func (s *Shift) MoveAsk(name string) (bool, error) {
 // holds is parked with its title, its checkpoint and the last status zmina saw; before that a role that is up is left to park its own.
 // waiting says what it still waits for, "" when the role holds no task any more; parked are the tasks this call parked.
 func (s *Shift) MovePark(name string, asked time.Time, grace time.Duration) (waiting string, parked []task.Task, err error) {
-	mine := s.heldTasks(name)
+	mine := s.allHeld(name)
 	if len(mine) == 0 {
 		return "", nil, nil
 	}
@@ -205,7 +205,7 @@ func (s *Shift) MoveBeginDown(name string, clear bool) (wait bool, err error) {
 }
 
 // MoveHeld are the active tasks the role holds now.
-func (s *Shift) MoveHeld(name string) []task.Task { return s.heldTasks(name) }
+func (s *Shift) MoveHeld(name string) []task.Task { return s.allHeld(name) }
 
 // MoveTasks are the tasks the move found the role holding, by their ids, as the ledger has them now.
 func (s *Shift) MoveTasks(ids []string) ([]task.Task, error) {

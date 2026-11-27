@@ -134,21 +134,28 @@ func (s *Shift) keepsInstance(name string) bool {
 	return false
 }
 
-// nextTask is the task an instance that is down starts on: of the open tasks it holds, the one handed to it and taken
-// (the one it was working when it died), else the oldest, queued at it while it was busy.
-func (s *Shift) nextTask(name string) (task.Task, bool) {
-	var open []task.Task
+// sessionTask is the one task of those an instance holds (all) that its session works: the one handed to it last (the one it
+// was working), else the oldest open one, queued at it while it was busy. The rest wait for sessions of their own: no packet,
+// no delivery.
+func sessionTask(name string, all []task.Task) (task.Task, bool) {
+	var (
+		handed task.Task
+		at     time.Time
+		open   []task.Task
+	)
 
-	for _, t := range s.heldTasks(name) {
-		if t.State != task.Open {
-			continue
+	for _, t := range all {
+		if d := t.Delivery; d != nil && d.Role == name && (handed.ID == "" || d.QueuedAt.After(at)) {
+			handed, at = t, d.QueuedAt
 		}
 
-		if d := t.Delivery; d != nil && d.Role == name && !d.AcceptedAt.IsZero() {
-			return t, true
+		if t.State == task.Open {
+			open = append(open, t)
 		}
+	}
 
-		open = append(open, t)
+	if handed.ID != "" {
+		return handed, true
 	}
 
 	if len(open) == 0 {
@@ -158,6 +165,16 @@ func (s *Shift) nextTask(name string) (task.Task, bool) {
 	sort.SliceStable(open, func(i, j int) bool { return open[i].Created.Before(open[j].Created) })
 
 	return open[0], true
+}
+
+// nextTask is the task an instance that is down starts on: the one its session holds (sessionTask), when it is open.
+func (s *Shift) nextTask(name string) (task.Task, bool) {
+	held := s.heldTasks(name)
+	if len(held) == 0 || held[0].State != task.Open {
+		return task.Task{}, false
+	}
+
+	return held[0], true
 }
 
 // startTask starts the instance name on task t with start (s.start or upFor), in the task's worktree and on its conversation
