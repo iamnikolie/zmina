@@ -475,6 +475,12 @@ func (e *engine) workKind(r Rule) outcome {
 		return outcome{why: "no --kind"}
 	}
 
+	// A review of a task is the review rule's alone, whatever seat a kind names for reviews: the route and zmina's own review
+	// loop, which takes only rule 5's answer, then pick the same seat.
+	if e.in.reviewOf() != "" {
+		return outcome{why: "a review is the review rule's"}
+	}
+
 	seat, ok := r.Owners[kind]
 	if !ok {
 		if kind == ReviewKind {
@@ -482,11 +488,6 @@ func (e *engine) workKind(r Rule) outcome {
 		}
 
 		return outcome{seen: true, why: fmt.Sprintf("kind %s has no seat in routes (%s)", kind, ownerNames(r.Owners))}
-	}
-
-	// The author first: a review is never handed back to it, nor to its model family, here or on another node.
-	if why := e.barred(seat); why != "" {
-		return outcome{seen: true, why: fmt.Sprintf("kind %s goes to %s, %s", kind, seat, why)}
 	}
 
 	if a, ok := e.env.seat(seat); ok && a.Away != "" {
@@ -515,6 +516,17 @@ func ownerNames(m map[string]string) string {
 	}
 
 	return strings.Join(names, ", ")
+}
+
+// hasReview reports whether the table has a review rule.
+func (t Table) hasReview() bool {
+	for _, r := range t.Rules {
+		if r.Kind == Review {
+			return true
+		}
+	}
+
+	return false
 }
 
 // reviewOf is the role (a copy's base) whose work a review is of; empty when the work is no review of a task.

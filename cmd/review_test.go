@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -417,6 +418,69 @@ func TestAutoReviewGoesToTheOtherModelFamily(t *testing.T) {
 	out = closeAs(t, file, "dispatcher", id)
 	assert.Contains(t, out, "review: review T-2 of T-1 for dev2, round 1 of 2")
 	assert.Equal(t, "dev2", readTask(t, file, "T-2").Role, "the codex first seat is the author's family: a claude seat reviews")
+}
+
+// zmina route and zmina's own review loop pick the same seat for a review, round 1 and round 2: a kind's seat for reviews never
+// answers before rule 5, and when rule 5 finds no seat the pool does not either, so the route names nobody while the loop waits.
+func TestRouteAndAutoReviewAgreeOnAReview(t *testing.T) {
+	routeSays := func(t *testing.T, file string, args ...string) (string, int) {
+		t.Helper()
+
+		out, _, err := zm(t, file, append([]string{"route", "--json", "--kind", "review"}, args...)...)
+
+		var d struct {
+			To   string `json:"to"`
+			Rule *int   `json:"rule"`
+		}
+
+		require.NoError(t, json.Unmarshal([]byte(out), &d), out)
+
+		if d.Rule == nil {
+			assert.Equal(t, exitNoRoute, exitCode(err))
+
+			return d.To, -1
+		}
+
+		require.NoError(t, err)
+
+		return d.To, *d.Rule
+	}
+
+	t.Run("a kind's seat for reviews", func(t *testing.T) {
+		file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+		editCrew(t, file, "routes:\n", "routes:\n  - kind: {review: dev2}\n")
+		id := workTask(t, file, "dev")
+
+		to, rule := routeSays(t, file, "--of", id, "--project", "api")
+		assert.Equal(t, "reviewer", to)
+		assert.Equal(t, 5, rule)
+
+		assert.Contains(t, closeAs(t, file, "dev", id), "review: review T-2 of T-1 for reviewer, round 1 of 2")
+
+		closeAs(t, file, "reviewer", "T-2", "--verdict", "reject", "--note", "a fix is due")
+		commit(t, readTask(t, file, id).Worktree, "fix")
+
+		to, rule = routeSays(t, file, "--of", id, "--rereview", "--project", "api")
+		assert.Equal(t, "dev2", to)
+		assert.Equal(t, 5, rule)
+
+		assert.Contains(t, closeAs(t, file, "dev", id), "review: review T-3 of T-1 for dev2, round 2 of 2")
+	})
+
+	t.Run("no seat of the review rule: the pool names nobody either", func(t *testing.T) {
+		file := reviewCrew(t, "  dev: {}\n  dev2: {model: gpt-6}\n  reviewer: {}\n", "auto_review: on\n")
+		editCrew(t, file, "again: [dev2, dev]", "again: [dev]")
+		id := workTask(t, file, "dev")
+
+		for _, flags := range [][]string{{"--of", id}, {"--of", id, "--rereview"}} {
+			to, rule := routeSays(t, file, flags...)
+			assert.Empty(t, to, "dev2 is the pool's, not the review rule's")
+			assert.Equal(t, -1, rule)
+		}
+
+		assert.Contains(t, closeAs(t, file, "dispatcher", id), "waits for a seat")
+		assert.Equal(t, 1, taskCount(t, file), "no review made, as the route named nobody")
+	})
 }
 
 // The dispatcher closing a role's worktree task is the role's close, reviewed; and while zmina has a task's review in hand, a

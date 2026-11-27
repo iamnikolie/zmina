@@ -45,7 +45,7 @@ func TestNoSeatOfTheOtherFamilyNamesNobody(t *testing.T) {
 
 	for _, s := range d.Trace {
 		if s.Rule == Pool.Number() {
-			assert.Contains(t, s.Why, "dev2: the author's model family (claude)", "the pool passes over the family too")
+			assert.Equal(t, "a review is the review rule's", s.Why, "the pool takes no review from rule 5")
 		}
 	}
 
@@ -87,8 +87,9 @@ func TestReviewIsRuleFiveWhateverTheProjectFlags(t *testing.T) {
 	}
 }
 
-// The kind rule's seat for reviews is passed over when it runs the author's family, and a free seat of a busy reviewer's
-// plan is too: the busy policy never brings the family back.
+// The kind rule never takes a review from rule 5, even a seat of the other family it names for reviews (zmina's review loop
+// takes rule 5's answer only), and a free seat of a busy reviewer's plan of the author's family is passed over: the busy
+// policy never brings the family back.
 func TestKindAndBusyPolicyKeepTheFamily(t *testing.T) {
 	kind := Table{Rules: []Rule{
 		{Kind: WorkKind, Owners: map[string]string{"review": "dev2"}},
@@ -97,7 +98,14 @@ func TestKindAndBusyPolicyKeepTheFamily(t *testing.T) {
 
 	d := Decide(kind, Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev"}}, env(crewSeats(), plans(41, 50)))
 	assert.Equal(t, "codex-reviewer", d.To, d.Why)
-	assert.Equal(t, "kind review goes to dev2, the author's model family (claude)", d.Trace[0].Why)
+	assert.Equal(t, "a review is the review rule's", d.Trace[0].Why)
+
+	d = Decide(Table{Rules: []Rule{
+		{Kind: WorkKind, Owners: map[string]string{"review": "codex-dev"}},
+		{Kind: Review, First: "codex-reviewer"},
+	}}, Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev"}}, env(crewSeats(), plans(41, 50)))
+	assert.Equal(t, 5, d.Rule, "a kind's seat of the other family does not answer either: %s", d.Headline())
+	assert.Equal(t, "codex-reviewer", d.To)
 
 	// codex-two bills the codex plan but its crew file names a claude model: not a free seat of the plan for a claude author.
 	busy := Table{Busy: PoolOnly, Rules: []Rule{
