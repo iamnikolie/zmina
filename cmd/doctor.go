@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/peer"
+	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -144,10 +145,9 @@ func (a *app) diagnose() []check {
 		}
 
 		if hasClaude {
-			if s, err := a.newShift(); err == nil {
-				s.State = st
-				checkRunningModels(s, add)
-			}
+			// Not newShift: it would say a refused screen-rules.yaml on stderr and in the log, which doctor says on its own line.
+			checkRunningModels(&shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
+				Tmux: &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)}}, add)
 		}
 
 		failed, attention := 0, 0
