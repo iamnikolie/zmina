@@ -10,6 +10,8 @@
 # macOS
 .DS_Store
 
-# go build ./tools/... in the root
+# go build ./tools/... or ./contrib/... in the root
 /publiccheck
+/telegram
+/zmina-telegram
 /*.test
