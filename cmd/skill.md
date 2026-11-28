@@ -2090,11 +2090,17 @@ crew default`, or `a session of crew default` with no `$ZMINA_ROLE`. An ask it a
 `· entered by dispatcher of crew default`, `zmina show A-3` an `entered by:` line); an answer or a close it makes says it
 after who answered (`owner, entered by a session of crew default`, the `closed by:` line of `zmina show`; a task it
 answers the same); every event it logs carries it (`zmina log`: `by hand (entered by dispatcher of crew default)`,
-`--json`: `entered`). A tool of a seat on the shared Codex daemon has neither variable, only its thread (`$CODEX_THREAD_ID`):
-when the thread is the live one of such a seat of another crew of this node (each crew's state is read, never written), it is
-marked as that seat, `dev of crew default`. The owner's own terminal (no `$ZMINA_CREW`, and a Codex thread no crew's seat
-runs) and a session of the crew itself enter as they always did, so the owner's own answer and one an agent entered for
-the owner are told apart. The mark says where a command ran, not that the
+`--json`: `entered`). A tool of a seat on the shared Codex daemon has neither variable, only its thread (`$CODEX_THREAD_ID`),
+and is told by it. The crew being worked is asked first: a thread that is the live one of its own seat is that seat
+working its own crew, unmarked, whatever another crew's record says. Then every other crew of this node is asked, all
+before any is named. Every seat counts on its own: a Codex seat on the shared daemon that is up and runs the thread as its
+live conversation (a seat on its own process, one that is down or one whose conversation cannot be read is none). Exactly
+one such seat marks it as that seat, `dev of crew default`; two or more, of one crew or of several, mark it as
+`a seat of another crew, not told apart (dev of crew default or review of crew default)`, never one of them as if sure. The
+look writes nothing of the other crews (their crew file and state are only read: no crew-file history, no event, no lock),
+and a crew whose file or state does not read claims nothing. The owner's own terminal (no `$ZMINA_CREW`, and a Codex
+thread no crew's seat on the shared daemon runs) and a session of the crew itself enter as they always did, so the
+owner's own answer and one an agent entered for the owner are told apart. The mark says where a command ran, not that the
 owner said it; who acts is unchanged.
 
 ### A crew push asked of the owner

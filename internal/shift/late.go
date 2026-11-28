@@ -60,6 +60,37 @@ func (s *Shift) SeatOfSession(session string) string {
 	return ""
 }
 
+// SharedSeatsOfSession is every seat on the shared Codex daemon whose live conversation is session, in the crew's order; none when no
+// seat's is. Each seat is asked on its own: it counts only when it is a Codex role with codex_transport: shared, is up, and the
+// conversation it runs now is session, so a seat on its own process, a seat that is down and one whose conversation cannot be read
+// count for nothing, whatever the other seats of the crew are. It is what a tool without $ZMINA_ROLE could be (the provenance of
+// what such a tool enters in another crew); who a command acts as is SeatOfSession's, and is not changed by it. The state is read,
+// never written.
+func (s *Shift) SharedSeatsOfSession(session string) []string {
+	if session == "" {
+		return nil
+	}
+
+	var out []string
+
+	for _, name := range s.Names() {
+		r, err := s.Role(name)
+		if err != nil || !r.IsCodex() || r.CodexTransport != "shared" {
+			continue
+		}
+
+		if rs := s.State.Roles[name]; rs == nil || !rs.Up {
+			continue
+		}
+
+		if s.LiveSession(name) == session {
+			out = append(out, name)
+		}
+	}
+
+	return out
+}
+
 // RebindDelivery moves the delivery of t to session, the conversation the role runs now, when the conversation changed under the
 // running role since the line was submitted (its own /clear, a /resume in its pane): it is the role's, so it holds the hand-out
 // by definition (ledger.Current, Rebind). The hand-out, its number, its acceptance and the task are as they were; the event is

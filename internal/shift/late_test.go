@@ -2,8 +2,10 @@ package shift
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -326,4 +328,45 @@ func TestSeatOfSessionIsTheCodexSeatWhoseLiveThreadItIs(t *testing.T) {
 	delete(s.State.Roles, "designer")
 	assert.Empty(t, s.SeatOfSession("thread-1"))
 	assert.NotContains(t, s.State.Roles, "designer")
+}
+
+// SharedSeatsOfSession is every seat on the shared Codex daemon whose live thread it is, each asked on its own: two seats on one thread
+// are both, a seat on its own process is none, nor is a seat that is down or whose thread cannot be read, whatever the crew's other seats
+// are. SeatOfSession, who a command acts as, is as it was.
+func TestSharedSeatsOfSessionCountsEachSeatOnItsOwn(t *testing.T) {
+	f := fixtureWith(t, crewYAML+"  dev: {}\n")
+	s := f.s
+	reg := &codex.Registry{Dir: filepath.Join(s.Crew.StateDir(), "codex")}
+
+	seat := func(name, transport, thread string) {
+		r, err := s.Role(name)
+		require.NoError(t, err)
+
+		r.Runtime, r.CodexTransport = "codex", transport
+
+		require.NoError(t, s.Up(name))
+
+		p, err := s.probe(name)
+		require.NoError(t, err)
+		require.NoError(t, reg.Save(codex.Record{Session: registry.Session{PID: p.PID, Name: r.Session, SessionID: thread}}))
+	}
+
+	seat("designer", "shared", "thread-1")
+	seat("harvester", "shared", "thread-1")
+	seat("dev", "", "thread-2")
+
+	assert.Equal(t, []string{"designer", "harvester"}, s.SharedSeatsOfSession("thread-1"), "two seats on one thread are both")
+	assert.Empty(t, s.SharedSeatsOfSession("thread-2"), "a seat on its own process is none, though the crew has shared ones")
+	assert.Equal(t, "dev", s.SeatOfSession("thread-2"), "who acts is as it was")
+	assert.Empty(t, s.SharedSeatsOfSession("thread-3"))
+	assert.Empty(t, s.SharedSeatsOfSession(""))
+
+	// A seat that is down, and one whose bridge's record is gone, count for nothing.
+	s.State.Role("designer").Up = false
+
+	p, err := s.probe("harvester")
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(reg.Dir, strconv.Itoa(p.PID)+".json")))
+
+	assert.Empty(t, s.SharedSeatsOfSession("thread-1"))
 }

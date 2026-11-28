@@ -74,8 +74,6 @@ type app struct {
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
-	// noEntered is a look into another crew's state on behalf of entered: it enters nothing itself, so the look does not look again.
-	noEntered bool
 }
 
 // NewRoot builds the whole command tree writing to out and errw.
@@ -504,10 +502,6 @@ func (a *app) actorOver(c *crew.Crew) string {
 // variable, and is told by its thread (codexSeatElsewhere). A terminal with none of them (the owner's own) names nothing, nor
 // does a session working its own crew.
 func (a *app) entered() string {
-	if a.noEntered {
-		return ""
-	}
-
 	home := os.Getenv("ZMINA_CREW")
 	if home == "" {
 		if os.Getenv("ZMINA_ROLE") != "" {
@@ -529,35 +523,76 @@ func (a *app) entered() string {
 	return "a session of crew " + key
 }
 
-// codexSeatElsewhere is "<seat> of crew <key>" when thread is the live conversation of a seat on the shared Codex daemon in another
-// crew of this node, "" otherwise. Such a seat's tool runs in the daemon's process, with no $ZMINA_CREW and no $ZMINA_ROLE, so only its
-// thread says whose it is: each other crew's state is read (never written) and asked as actAs asks its own. A thread no crew's seat runs
-// (the owner's own Codex) is nobody's, and enters as the owner's hand did before.
+// codexSeatElsewhere names the seat of another crew a tool runs for when thread is the live conversation of a seat on the shared Codex
+// daemon, "" when it is no other crew's. Such a tool runs in the daemon's process, with no $ZMINA_CREW and no $ZMINA_ROLE, so only its
+// thread says whose it is. Every seat that runs it is counted, each on its own (shift.SharedSeatsOfSession), in one crew and across
+// crews. The crew being worked is asked first: a thread that one of its own seats runs, or several, is that crew's own, and enters
+// nothing, whatever another crew's record says of it. Then every other crew of this node is asked, all of them before any is named:
+// exactly one seat in all gives "dev of crew default"; two or more, in one crew or in several, are said as such, "a seat of another
+// crew, not told apart (dev of crew default or review of crew default)", never one of them as if it were sure, and still marked, so an
+// agent's entry never passes for the owner's. A thread no crew's seat runs (the owner's own Codex) is nobody's, and enters as the
+// owner's hand did before. Each crew is read by sharedSeatsAt, which writes nothing; a crew that cannot be read is taken to claim
+// nothing.
 func (a *app) codexSeatElsewhere(thread string) string {
 	if thread == "" {
 		return ""
 	}
 
+	own := a.crewPath()
+	if len(a.sharedSeatsAt(own, thread)) > 0 {
+		return ""
+	}
+
+	var claims []string
+
 	for _, c := range uiCrews("") {
-		if samePath(c.Path, a.crewPath()) {
+		if samePath(c.Path, own) {
 			continue
 		}
 
-		other := &app{out: io.Discard, err: io.Discard, crew: c.Path, shiftSeams: a.shiftSeams, noEntered: true}
-
-		seat := ""
-		if err := other.readState(func(s *shift.Shift) error {
-			if s.HasSharedCodexSeat() {
-				seat = s.SeatOfSession(thread)
-			}
-
-			return nil
-		}); err == nil && seat != "" {
-			return seat + " of crew " + c.Key
+		for _, seat := range a.sharedSeatsAt(c.Path, thread) {
+			claims = append(claims, seat+" of crew "+c.Key)
 		}
 	}
 
-	return ""
+	switch len(claims) {
+	case 0:
+		return ""
+	case 1:
+		return claims[0]
+	default:
+		return "a seat of another crew, not told apart (" + strings.Join(claims, " or ") + ")"
+	}
+}
+
+// sharedSeatsAt is every seat on the shared Codex daemon of the crew whose file is at path that runs thread as its live conversation
+// (shift.SharedSeatsOfSession): none for a crew whose file or state cannot be read. It is a look and nothing else: the crew file and
+// the state are read as they are, never through loadCrew, readState or newShift (no crew-file history, no event, no notice of a
+// warning, no lock, no save), and what tells a live seat (its pane and the Codex registry) is only read.
+func (a *app) sharedSeatsAt(path, thread string) []string {
+	c, err := crew.Load(path)
+	if err != nil {
+		return nil
+	}
+
+	st, err := shift.Read(c.StateDir())
+	if err != nil {
+		return nil
+	}
+
+	s := &shift.Shift{
+		Crew:  c,
+		State: st,
+		Tmux:  &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
+		Reg:   &registry.Registry{Namespace: c.Namespace},
+		Now:   time.Now,
+	}
+
+	if a.shiftSeams != nil {
+		a.shiftSeams(s)
+	}
+
+	return s.SharedSeatsOfSession(thread)
 }
 
 // samePath reports whether two paths name one file, as absolute paths.
