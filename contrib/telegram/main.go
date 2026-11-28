@@ -361,6 +361,12 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 					pauseUntil = time.Now().Add(ce.After)
 				}
 
+				if errors.As(b.err, &ce) && ce.Code == 409 {
+					// Another program polls this bot (an old hub not stopped, a webhook): one poller a bot, or Telegram
+					// gives each only some of the presses. Said once; sending still goes.
+					s.fault("409", "Этого бота читает ещё одна программа (Telegram: 409 Conflict): старый хаб или webhook. Пока она работает, часть нажатий и команд может до меня не дойти: останови её.")
+				}
+
 				continue
 			}
 

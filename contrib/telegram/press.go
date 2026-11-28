@@ -144,12 +144,28 @@ func (s *state) update(ctx context.Context, u Update) {
 
 var pressRe = regexp.MustCompile(`^z:([0-9a-f]{16}):([0-9a-f]{8}):(y|d|[1-9][0-9]?)$`)
 
-// press runs the answer a button stands for, when the card is still the one it was shown with.
+// press runs the answer a button stands for, when the card is still the one it was shown with. What came of it is said on
+// the press; when Telegram no longer takes that (an answer on a far machine can outlast its wait), in the chat, as a reply
+// to the card.
 func (s *state) press(ctx context.Context, p *Press) {
-	say := func(t string) { _ = s.bot.AnswerPress(ctx, p.ID, t) }
+	say := func(t string) {
+		if err := s.bot.AnswerPress(ctx, p.ID, t); err != nil {
+			s.logf("press %s: %v", p.ID, err)
+
+			if _, err := s.bot.Send(ctx, s.OwnerID, Message{HTML: escape(t), Silent: true, ReplyTo: p.Msg.ID}); err != nil {
+				s.logf("press %s: said in the chat: %v", p.ID, err)
+			}
+		}
+	}
 
 	m := pressRe.FindStringSubmatch(p.Data)
 	if m == nil {
+		if strings.HasPrefix(p.Data, "z:") {
+			say("Это карточка прежнего хаба: ответь в терминале или найди вопрос в /todo.")
+
+			return
+		}
+
 		say("Не знаю такой кнопки.")
 
 		return

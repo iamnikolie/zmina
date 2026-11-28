@@ -31,8 +31,38 @@ func (t *text) bold(s string) { t.raw("<b>"+html.EscapeString(s)+"</b>", s) }
 func (t *text) ital(s string) { t.raw("<i>"+html.EscapeString(s)+"</i>", s) }
 func (t *text) pre(s string)  { t.raw("<pre>"+html.EscapeString(s)+"</pre>", s) }
 func (t *text) code(s string) { t.raw("<code>"+html.EscapeString(s)+"</code>", s) }
+
+// quoteFold is how long a quoted text is before it goes folded (Telegram shows its start, a tap the rest).
+const quoteFold = 500
+
+// quote quotes s, folded when it is long; a role's own **bold** in it, in pairs, is bold.
 func (t *text) quote(s string) {
-	t.raw("<blockquote>"+html.EscapeString(s)+"</blockquote>", s)
+	open := "<blockquote>"
+	if utf8.RuneCountInString(s) > quoteFold {
+		open = "<blockquote expandable>"
+	}
+
+	t.raw(open+boldPairs(s)+"</blockquote>", s) // counted with its asterisks: never less than it shows
+}
+
+// boldPairs is s escaped, each **…** pair in it bold; a ** without its pair stays as it is.
+func boldPairs(s string) string {
+	parts := strings.Split(s, "**")
+
+	var b strings.Builder
+
+	for i, p := range parts {
+		switch {
+		case i%2 == 1 && i < len(parts)-1 && p != "":
+			b.WriteString("<b>" + html.EscapeString(p) + "</b>")
+		case i%2 == 1:
+			b.WriteString(html.EscapeString("**" + p))
+		default:
+			b.WriteString(html.EscapeString(p))
+		}
+	}
+
+	return b.String()
 }
 func (t *text) nl()          { t.add("\n") }
 func (t *text) html() string { return t.b.String() }
@@ -63,7 +93,7 @@ func head(c Card, short string) string {
 	case ev.Event == plugin.Dialog && ev.Prompt == "permission":
 		what = "Запрос прав"
 	case ev.Event == plugin.Dialog && ev.Prompt == "turn":
-		what = "Роль ждёт ответа"
+		what = "Ждёт твоего ответа"
 	case ev.Event == plugin.Dialog:
 		what = "Вопрос на экране"
 	case ev.Event == plugin.Blocking:

@@ -23,6 +23,7 @@ type fakeBot struct {
 	answers []string
 	fail    []error // the next sends fail with these, in order
 	failEd  []error
+	failAns error // every answer to a press fails with this
 }
 
 func newFakeBot() *fakeBot { return &fakeBot{next: 100, edits: map[int64]Message{}} }
@@ -72,7 +73,7 @@ func (b *fakeBot) AnswerPress(_ context.Context, _ string, text string) error {
 
 	b.answers = append(b.answers, text)
 
-	return nil
+	return b.failAns
 }
 
 // fakeRun is the programs the hub runs: it keeps every argv, answers todo ls from lists, runs the remote side in
