@@ -194,13 +194,13 @@ func (s *state) apply(ctx context.Context, cc CrewConf, ev plugin.Event) step {
 	}
 
 	if ev.Event == plugin.Answered {
-		if !have || card.Closed != nil {
-			return stepDone
-		}
+		// checkEvent took only a close whose time reads.
+		at, _ := time.Parse(time.RFC3339, ev.Closed)
 
-		at, perr := time.Parse(time.RFC3339, ev.Closed)
-		if perr != nil {
-			at = s.now()
+		// Never shown, closed already, or a close of a wait before the one the card is of (told again after the item was
+		// opened anew): nothing to close.
+		if !have || card.Closed != nil || at.Before(opened(card.Event)) {
+			return stepDone
 		}
 
 		card.Closed = &Closed{At: at.UTC(), How: ev.How, By: ev.By, Text: ev.Text}
@@ -249,7 +249,7 @@ func (s *state) plan(card Card, have bool, label string, ev plugin.Event) (*Card
 	now := sendsNow(ev)
 
 	if !have {
-		return &Card{Crew: label, Event: ev, Msgs: []Msg{}}, now
+		return &Card{Crew: label, Event: ev}, now
 	}
 
 	prev := card.Event
@@ -260,7 +260,7 @@ func (s *state) plan(card Card, have bool, label string, ev plugin.Event) (*Card
 			return nil, false
 		}
 
-		return &Card{Crew: label, Event: ev, Msgs: []Msg{}}, now
+		return &Card{Crew: label, Event: ev}, now
 	}
 
 	next := card
@@ -304,7 +304,7 @@ func (s *state) send(ctx context.Context, prev Card, had bool, next Card) step {
 	switch {
 	case err == nil:
 		next.Uncertain = false
-		next.Msgs = append(next.Msgs, Msg{ID: id, At: at, Decide: next.Event.Class == "decide" && next.Event.Event == plugin.Ask})
+		next.Msgs = append(next.Msgs, Msg{ID: id, At: at, Rev: rev(next.Event), Decide: next.Event.Class == "decide" && next.Event.Event == plugin.Ask})
 	case failKind(err) == notSent:
 		// It did not go: the card is as it was, and the event is tried again.
 		s.logf("%s %s: not sent: %v", next.Crew, next.Event.ID, err)

@@ -11,16 +11,21 @@ through zmina's plugin contract (see "Plugins" in `cmd/skill.md`). One Go progra
 | `blocking`, `dialog`, `reminder`, an ask with no class | its own message, as the contract tells them |
 | crew push (`action: crew-push`) | the diff whole on the card, and a Yes only when the whole diff fits in the message; otherwise "in a terminal" |
 
-**The digest**, once a day at `digest_at`, one screen: a line "new · closed · waiting (was N)" against the last digest,
-the first three that wait (decides first, then what holds a role, then the oldest; what went as its own message in the last
-day is left out) each with its buttons, and "more N · /todo". What waits is each crew's `zmina todo ls --json`, read whole
-or not at all: a crew that does not answer, or says its list is not complete, is named as a gap, and nothing of it counts as
-closed.
+**The digest**, once a day at `digest_at`, one screen: a line "new · closed · waiting (was N)" against the last digest
+that reached the owner, the first three that wait (decides first, then what holds a role, then the oldest; what went as its
+own message in the last day is left out) each with its buttons, and "more N · /todo". A button is short (`1·Да`, `1.2`) and
+what it stands for is above it whole (the recommendation, each option numbered); an option whose words do not fit gets no
+button. What waits is each crew's `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its
+list is not complete, is named as a gap, and nothing of it counts as closed. A dialog whose card may not have arrived is on
+no list: the digest and `/todo` show it from its card until zmina's `answered` closes it. A digest that does not go is not
+recorded: one that surely did not go is tried again later, one that may have gone is not sent again that day, and the owner
+is told.
 
 **Answers.** A button runs the argv the event gave for it (`todo answer|yes|done … --by <name>`, `choose … --dialog`), and
 only when that argv is the one the hub builds itself from the event: a yes only with the `--rec-sum` of the recommendation
 shown whole on the card, a crew push's yes only with its `--action-sum` beside its whole diff. Words are a reply to the
-card (2000 characters at most). `/todo` lists everything that waits. Only the owner's user id, in a private chat with the
+card (2000 characters at most), taken only while the card still asks what that message showed. A button's label is never
+cut: a long one says only "Вариант 2" and the words are on the card. `/todo` lists everything that waits. Only the owner's user id, in a private chat with the
 bot, is listened to.
 
 ## Pieces
@@ -89,24 +94,31 @@ The hub keeps as little as does the job, in its `state` directory:
 
 | File | What |
 |---|---|
-| `cards/<key>.json` | a card: the last event of an item (typed), its message ids, `sending`, `closed` |
+| `cards/<key>.json` | a card: the last event of an item (typed), its messages (each with the content it showed), `sending`, `closed` |
 | `<crew dir>/plugins/<name>.d/spool/*.json`, `in/<crew>/*.json` | events as they came; the spool is the outbox, a file goes once it is done |
-| `digest.json` | the day and the ids that waited in the last digest (the "was" of the next) |
-| `updates.json` | Telegram's offset; claimed before an update is acted on, so it is also the command journal |
+| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next) |
+| `updates.json` | Telegram's offset; read and claimed before an update is acted on, so it is also the command journal |
 | `quarantine/` | spool lines that do not read, kept as they came |
 
-Every file is read by one function, `load[T]`: a strict decode into its type with unknown fields refused, then the bytes
-must be those the hub itself would have written, then the type's own check. A file that fails takes the corrupt path:
-nothing is changed or sent on its account, the file stays byte for byte, the owner is told, and the rest goes on. A wrong
-type (a time that is a word, a text that is an object) cannot get through the first step; there is no list of checks to
-keep complete.
+Every file of the hub's own is read by one function, `load[T]`: no `null` anywhere (the hub writes none), a strict decode
+into its type with unknown fields refused, then the bytes must be those the hub itself would have written, then the type's
+own check. A file that fails takes the corrupt path: nothing is changed or sent on its account, the file stays byte for
+byte, the owner is told, and the rest goes on. A wrong type (a time that is a word, a text that is an object) or a `null`
+(an empty list that is not `[]`) cannot get through the first steps; there is no list of fields to keep complete.
 
-- An update is acted on at most once: the offset past it is written first; when that cannot be written the command is
-  refused, not run without it.
+A spool line is zmina's, read as the plugin contract says: a field it does not know is ignored, a `null` in it too, but a
+`null` in a field it knows, at any depth (zmina writes none, and Go would read it as nothing said), or a known field of the
+wrong type quarantines it, and so does a time in it (`opened`, `lapses`,
+`closed`) that does not read, or an `answered` without `closed`: a time is never taken to be now.
+
+- An update is acted on at most once: the journal is read as it is at that moment and the offset past the update written
+  first; when it does not read or cannot be written the command is refused, not run without it, and an update below its
+  offset is passed over.
 - A card is marked `sending` before it is sent; a hub that stopped in between marks it "may not have arrived" instead of
   sending it again blindly.
 - A spool line that does not read is moved to `quarantine/` and the owner told; it is never retried.
-- An `answered` for a card already closed, or never shown, sends nothing.
+- An `answered` for a card already closed, or never shown, or closed before the card's item was opened (the close of an
+  earlier wait of the same id, told again), sends nothing.
 
 ## Tests
 

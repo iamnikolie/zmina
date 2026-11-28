@@ -154,6 +154,8 @@ func TestDigestStateCorruptStopsTheDigestAndKeepsTheFile(t *testing.T) {
 		{"day broken", `"day":"2026-03-02"`, `"day":"broken"`},
 		{"keys missing", `"keys":[],`, ``},
 		{"msg a string", `"msg":0`, `"msg":"0"`},
+		{"waiting ids null", `"laptop/acme":[]`, `"laptop/acme":null`},
+		{"keys null", `"keys":[]`, `"keys":null`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -191,6 +193,13 @@ func TestCorruptSpoolEntryIsQuarantinedAndToldAndNeverTriedAgain(t *testing.T) {
 		{"yes an object", `{"v":1,"event":"ask","id":"A-1","answer":{"yes":{"bad":"type"}}}` + "\n"},
 		{"an event it does not know", `{"v":1,"event":"later","id":"A-1"}` + "\n"},
 		{"a version it does not read", `{"v":2,"event":"ask","id":"A-1"}` + "\n"},
+		{"class null", `{"v":1,"event":"ask","id":"A-1","class":null}` + "\n"},
+		{"options null", `{"v":1,"event":"ask","id":"A-1","options":null}` + "\n"},
+		{"a yes null, deep", `{"v":1,"event":"ask","id":"A-1","answer":{"yes":null}}` + "\n"},
+		{"an option's argv null, deeper", `{"v":1,"event":"ask","id":"A-1","answer":{"options":[{"n":1,"argv":null}]}}` + "\n"},
+		{"opened a word", `{"v":1,"event":"ask","id":"A-1","opened":"broken"}` + "\n"},
+		{"lapses a word", `{"v":1,"event":"ask","id":"A-1","class":"look","lapses":"soon"}` + "\n"},
+		{"answered without closed", `{"v":1,"event":"answered","id":"A-1","how":"answered"}` + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -367,5 +376,134 @@ func TestStoreWritesOnlyWhatItReads(t *testing.T) {
 
 	if err := w.s.writeCard(Card{Crew: "laptop/acme", Event: unbound, Msgs: []Msg{}}); err == nil {
 		t.Fatal("wrote a card with an unbound yes")
+	}
+}
+
+// A null decodes as nothing, and nothing encodes back as an empty list or a field left out: a null class made a look a
+// decide, a null message list dropped the buttons the close should take off, a null list of ids miscounted yesterday. The
+// one boundary refuses a null anywhere, in the spool and in the hub's own files alike.
+func TestASpoolNullClassIsQuarantined(t *testing.T) {
+	w := newWorld(t)
+	ev := w.ask(w.acme, "A-1", "look", "blue")
+	w.tellLine(w.acme, bytes.Replace(ev.Line(), []byte(`"class":"look"`), []byte(`"class":null`), 1))
+	w.pass()
+
+	q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+	if _, have := w.card(w.acme, "A-1"); have || len(w.bot.sent) != 0 || len(q) != 1 {
+		t.Fatalf("card %v sent %d quarantined %d", have, len(w.bot.sent), len(q))
+	}
+}
+
+func TestAClosureWhoseTimeDoesNotReadIsQuarantinedNotTakenForNow(t *testing.T) {
+	w := newWorld(t)
+	path := sentCard(w)
+	before := mustRead(t, path)
+
+	ev := w.answeredEv(w.acme, "A-1", plugin.HowAnswered, "owner", "blue")
+	ev.Closed = "broken"
+	w.tell(w.acme, ev)
+	w.pass()
+
+	if c, _ := w.card(w.acme, "A-1"); c.Closed != nil || !bytes.Equal(before, mustRead(t, path)) || len(w.bot.edits) != 0 || w.s.quarantined() != 1 {
+		t.Fatalf("closed %+v edits %d quarantined %d", c.Closed, len(w.bot.edits), w.s.quarantined())
+	}
+}
+
+func TestACardWithNullMessagesTakesTheCorruptPath(t *testing.T) {
+	w := newWorld(t)
+	path := sentCard(w)
+
+	c, _ := w.card(w.acme, "A-1")
+	msgs, _ := encode(c.Msgs)
+	replaceIn(t, path, `"msgs":`+strings.TrimSpace(string(msgs)), `"msgs":null`)
+	before := mustRead(t, path)
+
+	if _, _, err := w.s.readCard(key(w.acme.Label, "A-1")); !errors.As(err, new(*Corrupt)) {
+		t.Fatalf("read: %v, want *Corrupt", err)
+	}
+
+	w.tell(w.acme, w.answeredEv(w.acme, "A-1", plugin.HowAnswered, "owner", "blue"))
+	w.pass()
+
+	if !bytes.Equal(before, mustRead(t, path)) || len(w.bot.edits) != 0 {
+		t.Fatalf("the card changed, edits %d", len(w.bot.edits))
+	}
+}
+
+func TestDigestStateWithNullIDsTakesTheCorruptPath(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Wait", false, w.clock})
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	replaceIn(t, w.s.digestPath(), `"laptop/acme":["A-1"]`, `"laptop/acme":null`)
+	before := mustRead(t, w.s.digestPath())
+
+	if _, _, err := w.s.readDigest(); !errors.As(err, new(*Corrupt)) {
+		t.Fatalf("read: %v, want *Corrupt", err)
+	}
+
+	sent := len(w.bot.sent)
+	w.clock = w.clock.Add(24 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	if !bytes.Equal(before, mustRead(t, w.s.digestPath())) || len(w.bot.sent) != sent {
+		t.Fatal("the digest went or its state moved")
+	}
+}
+
+func TestTheHubNeverWritesANull(t *testing.T) {
+	w := newWorld(t)
+
+	if err := save(w.s.digestPath(), Digest{Day: "2026-03-02", Keys: []string{}, Waiting: map[string][]string{"laptop/acme": nil}}, checkDigest); err == nil {
+		t.Fatal("wrote a null")
+	}
+
+	if _, err := os.Stat(w.s.digestPath()); !missing(err) {
+		t.Fatalf("a file is there: %v", err)
+	}
+}
+
+// An update below the journal's offset was claimed before: it is passed over, not acted on again.
+func TestAnUpdateBelowTheJournalIsPassedOver(t *testing.T) {
+	w := newWorld(t)
+	sentCard(w)
+
+	if err := save(w.s.offsetPath(), Offset{Next: 50}, checkOffset); err != nil {
+		t.Fatal(err)
+	}
+
+	c, _ := w.card(w.acme, "A-1")
+	w.update(Update{ID: 49, Press: &Press{ID: "p", From: User{ID: owner}, Msg: &TgMsg{ID: 101, Chat: Chat{ID: owner, Type: "private"}},
+		Data: pressData(key(w.acme.Label, "A-1"), rev(c.Event), "y")}})
+
+	if got := w.run.answered(); len(got) != 0 {
+		t.Fatalf("ran %v", got)
+	}
+
+	if o, err := load(w.s.offsetPath(), checkOffset); err != nil || o.Next != 50 {
+		t.Fatalf("offset %+v %v", o, err)
+	}
+}
+
+// The plugin contract adds fields without moving v: a field the hub does not know is ignored, a null in it too, at the
+// top and inside what it knows.
+func TestANullInAFieldTheHubDoesNotKnowIsIgnored(t *testing.T) {
+	w := newWorld(t)
+
+	line := string(w.ask(w.acme, "A-1", "decide", "blue").Line())
+	line = strings.Replace(line, `{"v":1,`, `{"v":1,"later":null,`, 1)
+	line = strings.Replace(line, `"answer":{`, `"answer":{"later":null,`, 1)
+
+	if !strings.Contains(line, `{"v":1,"later":null,`) || !strings.Contains(line, `"answer":{"later":null,`) {
+		t.Fatalf("the line is not as the test thinks: %s", line)
+	}
+
+	w.tellLine(w.acme, []byte(line))
+	w.pass()
+
+	if _, ok := w.card(w.acme, "A-1"); !ok || len(w.bot.sent) != 1 {
+		t.Fatalf("not taken: %d sent", len(w.bot.sent))
 	}
 }

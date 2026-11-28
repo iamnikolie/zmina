@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,16 +13,19 @@ import (
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/iamnikolie/zmina/internal/plugin"
 )
 
 // The digest: once a day, one screen. Its first line says what changed since the last one (new, closed, waiting now and
-// then); then the first three of what waits, each with its buttons, decides first, then what holds a role, then the
-// oldest, leaving out what went as its own message in the last day; then how many more and /todo. What waits is each
-// crew's own list (zmina todo ls --json), read whole or not at all: a crew that does not answer, or answers that its list
-// is not complete, is a gap, and nothing of it counts as closed.
+// then); then the first three of what waits, each with its buttons and, whole beside them, the words they stand for,
+// decides first, then what holds a role, then the oldest, leaving out what went as its own message in the last day; then
+// how many more and /todo. What waits is each crew's own list (zmina todo ls --json), read whole or not at all: a crew that
+// does not answer, or answers that its list is not complete, is a gap, and nothing of it counts as closed. A dialog whose
+// card may not have reached the owner is on no list: it is shown from its card until zmina closes it.
 
-// Digest is digest.json: the day the last digest went, its message and the cards it showed buttons of, and what waited
-// then by crew (the "was" of the next).
+// Digest is digest.json: the last digest that reached the owner: its day, its message and the cards it showed buttons of,
+// and what waited then by crew (the "was" of the next). A digest that did not go changes none of it.
 type Digest struct {
 	Day     string              `json:"day"`
 	Msg     int64               `json:"msg"`
@@ -201,7 +205,8 @@ func (s *state) readAll(ctx context.Context) []crewItems {
 	return all
 }
 
-// digestStep sends the day's digest once it is due.
+// digestStep sends the day's digest once it is due. digest.json is the last digest that reached the owner, and only that:
+// a send that failed leaves it as it is, so the next one still says what changed since what he saw.
 func (s *state) digestStep(ctx context.Context) {
 	if s.digest < 0 {
 		return
@@ -243,21 +248,15 @@ func (s *state) digestStep(ctx context.Context) {
 	if send {
 		id, err := s.bot.Send(ctx, s.OwnerID, m)
 		if err != nil {
-			s.digestN++
-			if s.digestN < 5 {
-				s.digestTry = s.now().Add(time.Duration(s.digestN) * 5 * time.Minute)
-				s.logf("digest: %v; again later", err)
+			s.digestFailed(today, err)
 
-				return
-			}
-
-			s.logf("digest: %v; given up for today", err)
+			return
 		}
 
 		d.Msg = id
 	}
 
-	// Gone (or given up): not again today, even if its record does not write.
+	// Gone: not again today, even if its record does not write.
 	s.digestN, s.digestTry, s.sentDay = 0, time.Time{}, today
 
 	if err := save(s.digestPath(), d, checkDigest); err != nil {
@@ -265,12 +264,65 @@ func (s *state) digestStep(ctx context.Context) {
 	}
 }
 
-// pick is one item the digest may show: of a crew, with its card when the hub has one.
+// digestFailed is a digest that did not reach the owner: digest.json stays the last one that did. One that surely did not go
+// is still due, and tried again later, as long as it takes; one refused, or that may have gone, is not sent again blindly
+// today, and the owner is told (its buttons press nothing: it is not the digest on record).
+func (s *state) digestFailed(today string, err error) {
+	if failKind(err) == notSent {
+		s.digestN++
+		wait := time.Duration(min(s.digestN, 6)) * 5 * time.Minute
+
+		var ce *CallError
+		if errors.As(err, &ce) && ce.After > wait {
+			wait = ce.After
+		}
+
+		s.digestTry = s.now().Add(wait)
+		s.logf("digest: %v; again in %v", err, wait)
+
+		return
+	}
+
+	s.digestN, s.digestTry, s.sentDay = 0, time.Time{}, today
+	s.logf("digest: %v; not sent again today", err)
+
+	why := "могла не дойти"
+	if failKind(err) == refused {
+		why = "не принята Telegram"
+	}
+
+	s.fault("digest "+today, fmt.Sprintf("сводка за %s %s (%v). Она не записана как полученная: следующая скажет, что изменилось с последней дошедшей. Что ждёт — /todo.", today, why, err))
+}
+
+// pick is one item the digest may show: of a crew, with its card when the hub has one; or a dialog whose card may not
+// have reached the owner (no item of the list: a question on a role's screen).
 type pick struct {
 	label string
 	item  TodoItem
 	card  *Card
 	holds bool
+}
+
+func (p pick) dialog() bool { return p.card != nil && p.card.Event.Event == plugin.Dialog }
+
+// lost are the dialogs whose card may not have reached the owner and that are not closed: they are on no list, so the
+// digest and /todo show them from the cards, until zmina's answered (or gone) closes them. A list that does not name them
+// says nothing of them.
+func lost(cards []Card) []*Card {
+	var out []*Card
+
+	for i := range cards {
+		if c := &cards[i]; c.Event.Event == plugin.Dialog && c.Closed == nil && c.Uncertain {
+			out = append(out, c)
+		}
+	}
+
+	return out
+}
+
+// dialogTitle is a dialog's line: its question, or what it is.
+func dialogTitle(ev plugin.Event) string {
+	return cmp.Or(ev.Question, ev.Subject, ev.Title, "вопрос на экране")
 }
 
 // makeDigest is the digest's message, the record it leaves, and whether there is anything to send.
@@ -342,7 +394,12 @@ func (s *state) makeDigest(prev Digest, had bool, all []crewItems, cards []Card,
 		waiting += len(ids)
 	}
 
-	changedOrWaits = waiting > 0 || added > 0 || closed > 0 || len(gaps) > 0
+	dialogs := lost(cards)
+	for _, c := range dialogs {
+		picks = append(picks, pick{label: c.Crew, item: TodoItem{ID: c.Event.Role, Title: dialogTitle(c.Event)}, card: c, holds: true})
+	}
+
+	changedOrWaits = waiting > 0 || added > 0 || closed > 0 || len(gaps) > 0 || len(dialogs) > 0
 
 	sort.SliceStable(picks, func(i, j int) bool {
 		a, b := picks[i], picks[j]
@@ -362,9 +419,9 @@ func (s *state) makeDigest(prev Digest, had bool, all []crewItems, cards []Card,
 		return Message{}, rec, false
 	}
 
-	// Fewer recommendations shown, then none, until it fits.
-	for _, withRec := range []bool{true, false} {
-		m, keys := s.digestText(picks, gaps, had, added, closed, waiting, was, quarantined, withRec, now)
+	// Fewer words shown, then fewer buttons, until it fits: a button only beside the whole words it stands for.
+	for _, room := range []offerRoom{{rec: true, opts: true}, {opts: true}, {}} {
+		m, keys := s.digestText(picks, gaps, had, added, closed, waiting, was, quarantined, room, now)
 		if m.HTML != "" {
 			if keys != nil {
 				rec.Keys = keys
@@ -385,7 +442,7 @@ func (s *state) makeDigest(prev Digest, had bool, all []crewItems, cards []Card,
 
 const digestTop = 3
 
-func (s *state) digestText(picks []pick, gaps []string, had bool, added, closed, waiting, was, quarantined int, withRec bool, now time.Time) (Message, []string) {
+func (s *state) digestText(picks []pick, gaps []string, had bool, added, closed, waiting, was, quarantined int, room offerRoom, now time.Time) (Message, []string) {
 	var (
 		t    text
 		rows [][]Button
@@ -413,7 +470,11 @@ func (s *state) digestText(picks []pick, gaps []string, had bool, added, closed,
 		}
 
 		t.nl()
-		t.add(n + ". " + shortLabel(p.label) + "·" + p.item.ID + "  " + cutRunes(title, 80) + ", " + age(p.item.Created, now))
+		t.add(n + ". " + shortLabel(p.label) + "·" + p.item.ID + "  " + cutRunes(title, 80))
+
+		if !p.item.Created.IsZero() {
+			t.add(", " + age(p.item.Created, now))
+		}
 
 		if p.item.Decide || p.item.Security {
 			t.add(" · решить")
@@ -427,16 +488,16 @@ func (s *state) digestText(picks []pick, gaps []string, had bool, added, closed,
 			t.add(" · могло не дойти")
 		}
 
-		row, showRec := s.digestButtons(p, n, withRec)
-		if showRec {
-			t.nl()
-			t.add("   Рекомендация: ")
-			t.bold(p.item.Rec)
+		o := s.digestOffer(p, n, room)
+		o.show(&t, n)
+
+		if len(o.rows) == 0 && p.dialog() {
+			t.add(" · ответ — в терминале")
 		}
 
-		if len(row) > 0 {
-			rows = append(rows, row...)
-			keys = append(keys, key(p.label, p.item.ID))
+		if len(o.rows) > 0 {
+			rows = append(rows, o.rows...)
+			keys = append(keys, o.key)
 		}
 	}
 
@@ -464,60 +525,123 @@ func (s *state) digestText(picks []pick, gaps []string, had bool, added, closed,
 	return Message{HTML: t.html(), Rows: rows}, keys
 }
 
-// digestButtons are an item's buttons in the digest, from its card, only while the card is open and shows what the list
-// says now: a yes only when the recommendation is the card's and is shown whole beside it.
-func (s *state) digestButtons(p pick, n string, withRec bool) ([][]Button, bool) {
+// offerRoom is what the digest has room to show whole: the recommendations (and so their yes), the options (and so their
+// buttons).
+type offerRoom struct{ rec, opts bool }
+
+// offer is what the digest offers of one pick: its buttons, the card they press, and the words they stand for, each shown
+// whole beside them: the recommendation a yes takes, every option a button names by number, a dialog's question and call.
+type offer struct {
+	rows     [][]Button
+	key      string
+	rec      string
+	opts     []plugin.Option
+	question string
+	subject  string
+}
+
+// show puts an offer's words under the pick's line: a button is never cut, it is short (1·Да, 1.2, 1·Готово), and what it
+// stands for is here whole.
+func (o offer) show(t *text, n string) {
+	if o.rec != "" {
+		t.nl()
+		t.add("   Рекомендация: ")
+		t.bold(o.rec)
+	}
+
+	if o.question != "" {
+		t.nl()
+		t.quote(cutRunes(o.question, 300))
+	}
+
+	if o.subject != "" {
+		t.nl()
+		t.pre(o.subject)
+	}
+
+	for _, op := range o.opts {
+		t.nl()
+		t.add("   " + n + "." + strconv.Itoa(op.N) + " " + op.Text)
+
+		if op.Detail != "" {
+			t.add(" — " + op.Detail)
+		}
+	}
+}
+
+// digestOffer is a pick's offer in the digest, from its card, only while the card is open and, for an item, shows what the
+// list says now: a yes only when the recommendation is the card's and room shows it whole, an option only when room shows
+// its words whole. A dialog's buttons are its card's, its question and call shown with them.
+func (s *state) digestOffer(p pick, n string, room offerRoom) offer {
 	c := p.card
-	if c == nil || c.Closed != nil || c.Event.Answer == nil || c.Event.NeedsTerminal || c.Event.Action != "" {
-		return nil, false
+	if c == nil || c.Closed != nil || c.Event.Answer == nil || c.Event.NeedsTerminal || c.Event.Action != "" || c.Event.Test {
+		return offer{}
 	}
 
 	ev := c.Event
-	if ev.Recommendation != p.item.Rec || len(ev.Options) != len(p.item.Options) {
-		return nil, false
-	}
-
-	for i, o := range ev.Options {
-		if o.Text != p.item.Options[i] {
-			return nil, false
-		}
+	if !p.dialog() && !sameAsList(ev, p.item) {
+		return offer{}
 	}
 
 	k, r := key(c.Crew, ev.ID), rev(ev)
+	o := offer{key: k}
 
-	var (
-		row     []Button
-		rows    [][]Button
-		showRec bool
-	)
+	var row []Button
 
 	push := func(label, tap string) {
-		row = append(row, Button{Text: cutRunes(n+"·"+label, 32), Data: pressData(k, r, tap)})
+		row = append(row, Button{Text: label, Data: pressData(k, r, tap)})
 		if len(row) == 2 {
-			rows = append(rows, row)
+			o.rows = append(o.rows, row)
 			row = nil
 		}
 	}
 
-	if ev.Answer.Yes != nil && withRec {
-		push("Да", "y")
+	if ev.Answer.Yes != nil && room.rec {
+		push(n+"·Да", "y")
 
-		showRec = true
+		o.rec = ev.Recommendation
 	}
 
-	for _, o := range ev.Answer.Options {
-		push(optionText(ev, o.N), strconv.Itoa(o.N))
+	if room.opts {
+		for _, a := range ev.Answer.Options {
+			for _, op := range ev.Options {
+				if op.N == a.N {
+					push(n+"."+strconv.Itoa(a.N), strconv.Itoa(a.N))
+
+					o.opts = append(o.opts, op)
+				}
+			}
+		}
 	}
 
 	if ev.Answer.Done != nil {
-		push("Готово", "d")
+		push(n+"·Готово", "d")
 	}
 
 	if row != nil {
-		rows = append(rows, row)
+		o.rows = append(o.rows, row)
 	}
 
-	return rows, showRec
+	if p.dialog() && len(o.rows) > 0 {
+		o.question, o.subject = ev.Question, ev.Subject
+	}
+
+	return o
+}
+
+// sameAsList says whether a card shows what the list says of its item now: the same recommendation, the same options.
+func sameAsList(ev plugin.Event, it TodoItem) bool {
+	if ev.Recommendation != it.Rec || len(ev.Options) != len(it.Options) {
+		return false
+	}
+
+	for i, o := range ev.Options {
+		if o.Text != it.Options[i] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // todoList is /todo: everything that waits, by crew, one line each, in as many messages as it takes.
@@ -551,6 +675,15 @@ func (s *state) todoList(ctx context.Context) []string {
 
 	n := 0
 
+	good, bad, err := s.cards()
+	if err != nil {
+		line("карточки не читаются: " + cutRunes(err.Error(), 200))
+	}
+
+	for _, e := range bad {
+		s.corrupt(e)
+	}
+
 	for _, c := range s.readAll(ctx) {
 		if c.err != nil {
 			line(shortLabel(c.label) + ": нет ответа (" + cutRunes(c.err.Error(), 200) + ")")
@@ -574,7 +707,16 @@ func (s *state) todoList(ctx context.Context) []string {
 		}
 	}
 
-	if n == 0 {
+	for _, c := range lost(good) {
+		line(shortLabel(c.Crew) + "·" + c.Event.Role + "  " + cutRunes(dialogTitle(c.Event), 100) + " · вопрос на экране, могло не дойти; ответ — в терминале")
+		n++
+	}
+
+	if len(bad) > 0 {
+		line(fmt.Sprintf("Карточек не читается: %d (о каждой — отдельное сообщение).", len(bad)))
+	}
+
+	if n == 0 && len(bad) == 0 {
 		line("Ничего не ждёт.")
 	}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -18,21 +19,24 @@ type Card struct {
 	Crew string `json:"crew"`
 	// Event is the last ask, blocking, dialog or reminder event of the item, its answers bound (bind).
 	Event plugin.Event `json:"event"`
-	// Msgs are the messages the hub sent of it, oldest first.
-	Msgs []Msg `json:"msgs"`
+	// Msgs are the messages the hub sent of it, oldest first (none: left out).
+	Msgs []Msg `json:"msgs,omitempty"`
 	// Sending is a send begun and not yet recorded: found on a card read later (the hub stopped in between), it says the
 	// message may have gone, and it is never sent again blindly (Uncertain).
 	Sending *time.Time `json:"sending,omitempty"`
-	// Uncertain: a send that may or may not have reached the phone. The digest lists the item as not seen.
+	// Uncertain: a send that may or may not have reached the phone. The digest lists the item as not seen; a dialog, on no
+	// list, is shown from its card in the digest and /todo until it is closed.
 	Uncertain bool `json:"uncertain,omitempty"`
 	// Closed is how it ended; a closed card takes no press and is not reopened but by an item opened later.
 	Closed *Closed `json:"closed,omitempty"`
 }
 
-// Msg is one message the hub sent of a card.
+// Msg is one message the hub sent of a card, and the content it showed (rev of the event then): an answer to it, a press
+// or words in reply, is taken only while the card is still of that content.
 type Msg struct {
-	ID int64     `json:"id"`
-	At time.Time `json:"at"`
+	ID  int64     `json:"id"`
+	At  time.Time `json:"at"`
+	Rev string    `json:"rev"`
 	// Decide: it went as a decide, and counts to the day's cap.
 	Decide bool `json:"decide,omitempty"`
 }
@@ -46,6 +50,8 @@ type Closed struct {
 	Text   string    `json:"text,omitempty"`
 	Edited bool      `json:"edited,omitempty"`
 }
+
+var revRe = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
 // cardPath is the card's file.
 func (h *hub) cardPath(k string) string { return filepath.Join(h.State, "cards", k+".json") }
@@ -79,6 +85,10 @@ func (h *hub) checkCard(k string) func(Card) error {
 		for i, m := range c.Msgs {
 			if m.ID <= 0 || m.At.IsZero() {
 				return fmt.Errorf("msgs %d: no message", i)
+			}
+
+			if !revRe.MatchString(m.Rev) {
+				return fmt.Errorf("msgs %d: rev %q", i, m.Rev)
 			}
 		}
 
@@ -138,4 +148,15 @@ func (c Card) lastSent() time.Time {
 	}
 
 	return c.Msgs[len(c.Msgs)-1].At
+}
+
+// msg is the card's message id, when it is one of its own.
+func (c Card) msg(id int64) (Msg, bool) {
+	for _, m := range c.Msgs {
+		if m.ID == id {
+			return m, true
+		}
+	}
+
+	return Msg{}, false
 }

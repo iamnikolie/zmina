@@ -5,15 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
 // Every durable file of the hub is read by load and written by save, and by nothing else. A file reads only when it is
-// exactly what save would have written for the value it decodes to: decoded strictly into its type (a wrong type is an
-// error of the decoder), no field the type does not have, encoded back byte for byte the same (so no field is missing,
-// doubled or null where the type has none), and then the value's own check. Whatever fails any of these is Corrupt: the
+// exactly what save would have written for the value it decodes to: no null anywhere in it (the hub writes none: an empty
+// list is [] or left out, never null, so a null is never a value of its own that decodes as nothing), decoded strictly into
+// its type (a wrong type is an error of the decoder), no field the type does not have, encoded back byte for byte the same
+// (so no field is missing, doubled or changed), and then the value's own check. Whatever fails any of these is Corrupt: the
 // file is left as it is, byte for byte, and nothing that depends on it moves. No list of fields has to be kept complete
 // by hand: a field added to a type is checked the moment it is there.
 
@@ -39,10 +41,36 @@ func encode(v any) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// decodeStrict reads data as one T, refusing a field T does not have and anything after the value, and refusing a
-// value that does not encode back to data byte for byte.
+// noNull refuses JSON that holds a null anywhere: decoded, a null is the zero value, so a list or a map that is null reads
+// as one that is empty and encodes back as it came, and the byte-for-byte check alone would let it through.
+func noNull(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if tok == nil {
+			return errors.New("a null (the hub writes none)")
+		}
+	}
+}
+
+// decodeStrict reads data as one T, refusing a null anywhere, a field T does not have and anything after the value, and
+// refusing a value that does not encode back to data byte for byte.
 func decodeStrict[T any](data []byte) (T, error) {
 	var v T
+
+	if err := noNull(data); err != nil {
+		return v, err
+	}
 
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -92,7 +120,8 @@ func load[T any](path string, check func(T) error) (T, error) {
 }
 
 // save writes v to path in its one form, mode 0600, through a temporary file renamed over it and synced, so a reader
-// sees the old file or the new one, never a part. check runs first: the hub never writes what it would refuse to read.
+// sees the old file or the new one, never a part. check runs first, and a form with a null is refused: the hub never writes
+// what it would refuse to read.
 func save[T any](path string, v T, check func(T) error) error {
 	if check != nil {
 		if err := check(v); err != nil {
@@ -103,6 +132,10 @@ func save[T any](path string, v T, check func(T) error) error {
 	data, err := encode(v)
 	if err != nil {
 		return err
+	}
+
+	if err := noNull(data); err != nil {
+		return fmt.Errorf("%s: refusing to write: %w", path, err)
 	}
 
 	return writeFile(path, data)

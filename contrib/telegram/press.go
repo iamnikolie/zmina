@@ -43,18 +43,39 @@ func (s *state) readOffset() (int64, error) {
 	return o.Next, err
 }
 
-// claim writes the offset past update u before it is acted on.
+// errClaimed is an update below the journal's offset: claimed before, so acted on (or refused) before.
+var errClaimed = errors.New("claimed already")
+
+// claim writes the offset past update u before it is acted on, against the journal as it is at that moment (not as it was
+// when the poll began): one that does not read is left as it is and nothing is claimed; an update below its offset is
+// errClaimed.
 func (s *state) claim(u Update) error {
+	next, err := s.readOffset()
+	if err != nil {
+		return err
+	}
+
+	if u.ID < next {
+		return errClaimed
+	}
+
 	return save(s.offsetPath(), Offset{Next: u.ID + 1}, checkOffset)
 }
 
 // updates handles a batch of updates in order, each claimed first. It returns the offset to fetch from next, and false
-// when it stopped at an update whose claim could not be written (that one and those after are fetched again).
+// when it stopped at an update whose claim could not be read or written (that one and those after are fetched again).
 func (s *state) updates(ctx context.Context, ups []Update) (int64, bool) {
 	var next int64
 
 	for _, u := range ups {
-		if err := s.claim(u); err != nil {
+		err := s.claim(u)
+		if errors.Is(err, errClaimed) {
+			s.logf("update %d: claimed before, passed over", u.ID)
+
+			continue
+		}
+
+		if err != nil {
 			s.refuseUnclaimed(ctx, u, err)
 
 			return u.ID, false
@@ -68,9 +89,17 @@ func (s *state) updates(ctx context.Context, ups []Update) (int64, bool) {
 	return next, true
 }
 
-// refuseUnclaimed tells the owner his press or command was not taken: the journal could not be written.
+// refuseUnclaimed tells the owner his press or command was not taken: the journal did not read, or could not be written.
 func (s *state) refuseUnclaimed(ctx context.Context, u Update, err error) {
-	s.fault("claim", "журнал команд не пишется ("+err.Error()+"): нажатия и команды не выполняются, пока он не пишется.")
+	say := "Не принято: журнал команд не пишется. Ответь в терминале."
+
+	if errors.As(err, new(*Corrupt)) {
+		s.corrupt(err)
+
+		say = "Не принято: журнал команд не читается. Ответь в терминале."
+	} else {
+		s.fault("claim", "журнал команд не пишется ("+err.Error()+"): нажатия и команды не выполняются, пока он не пишется.")
+	}
 
 	if s.told["claim "+strconv.FormatInt(u.ID, 10)] {
 		return
@@ -79,7 +108,7 @@ func (s *state) refuseUnclaimed(ctx context.Context, u Update, err error) {
 	s.told["claim "+strconv.FormatInt(u.ID, 10)] = true
 
 	if p := u.Press; p != nil && s.ownerPress(p) {
-		_ = s.bot.AnswerPress(ctx, p.ID, "Не принято: журнал команд не пишется. Ответь в терминале.")
+		_ = s.bot.AnswerPress(ctx, p.ID, say)
 	}
 }
 
@@ -362,12 +391,18 @@ func (s *state) words(ctx context.Context, msgID int64, words string) string {
 	}
 
 	for _, c := range good {
-		if !c.hasMsg(msgID) {
+		m, ok := c.msg(msgID)
+		if !ok {
 			continue
 		}
 
 		if c.Closed != nil {
 			return escape("Уже закрыто.")
+		}
+
+		// Words are to the question the message showed: one asked since in other words is not that one.
+		if m.Rev != rev(c.Event) {
+			return escape("Не принято: вопрос изменился с тех пор, смотри новую карточку.")
 		}
 
 		if c.Event.Answer == nil || c.Event.Answer.Text == nil || c.Event.NeedsTerminal || c.Event.Test {

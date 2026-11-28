@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -247,7 +250,8 @@ func TestAYesIsOnlyToTheRecommendationShown(t *testing.T) {
 	w.tell(w.acme, w.ask(w.acme, "A-4", "decide", "red"))
 	w.pass()
 
-	w.update(Update{ID: 50, Press: &Press{ID: "p", From: User{ID: owner}, Msg: &TgMsg{ID: first, Chat: Chat{ID: owner, Type: "private"}}, Data: stale}})
+	// An update id past the press above: one below the journal's offset is a replay, passed over.
+	w.update(Update{ID: w.clock.Unix(), Press: &Press{ID: "p", From: User{ID: owner}, Msg: &TgMsg{ID: first, Chat: Chat{ID: owner, Type: "private"}}, Data: stale}})
 
 	if len(w.run.answered()) != 0 || !contains(w.bot.answers, "изменился") {
 		t.Fatalf("a stale yes ran: %v %v", w.run.answered(), w.bot.answers)
@@ -609,4 +613,285 @@ func todoJSON(items ...item) string {
 	}
 
 	return `{"items":[` + strings.Join(parts, ",") + `],"later":[],"complete":true}`
+}
+
+// Two options that differ only past where a button is cut: the digest shows each whole, numbered, and its button is the
+// number; the card's buttons say only the number when the words are longer than a button holds.
+func TestTheDigestOffersNoOptionWhoseWordsItDoesNotShow(t *testing.T) {
+	w := newWorld(t)
+	opts := []string{"Proceed with the proposed change and retain the backup", "Proceed with the proposed change and erase the backup"}
+	ev := w.ask(w.acme, "A-1", "look", "", opts...)
+	w.tell(w.acme, ev)
+	w.pass()
+
+	data, _ := json.Marshal(map[string]any{"items": []TodoItem{{ID: "A-1", Kind: "decision", Title: ev.Title, Text: ev.Text, Options: opts, Created: w.clock}},
+		"complete": true})
+	w.run.todo[w.acme.Crew] = string(data)
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	m := w.bot.sent[0]
+	for _, want := range []string{"1.1 " + opts[0], "1.2 " + opts[1]} {
+		if !strings.Contains(m.HTML, want) {
+			t.Fatalf("no %q in\n%s", want, m.HTML)
+		}
+	}
+
+	if got := buttons(m); !slices.Equal(got, []string{"1.1", "1.2"}) {
+		t.Fatalf("buttons %v", got)
+	}
+
+	w.press(w.acme, "A-1", w.bot.next, "2")
+
+	if got := w.run.answered(); len(got) != 1 || got[0][len(got[0])-1] != opts[1] {
+		t.Fatalf("ran %v", got)
+	}
+
+	// The card: whole words above, a button that says only which.
+	c := Card{Crew: w.acme.Label, Event: w.ask(w.acme, "A-2", "decide", "", opts...)}
+	if got := buttons(cardMessage(c, "acme", false)); !slices.Equal(got, []string{"Вариант 1", "Вариант 2"}) {
+		t.Fatalf("card buttons %v", got)
+	}
+
+	for _, b := range buttons(cardMessage(c, "acme", false)) {
+		if strings.Contains(b, "…") {
+			t.Fatalf("a cut button %q", b)
+		}
+	}
+}
+
+func TestOptionsTooLongForTheDigestGetNoButton(t *testing.T) {
+	w := newWorld(t)
+	opts := []string{strings.Repeat("a", 2500) + " keep", strings.Repeat("a", 2500) + " drop"}
+	w.tell(w.acme, w.ask(w.acme, "A-1", "look", "", opts...))
+	w.pass()
+
+	data, _ := json.Marshal(map[string]any{"items": []TodoItem{{ID: "A-1", Kind: "decision", Title: "Pick", Options: opts, Created: w.clock}}, "complete": true})
+	w.run.todo[w.acme.Crew] = string(data)
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	m := w.bot.sent[0]
+	if len(m.Rows) != 0 || strings.Contains(m.HTML, "aaaa") || !strings.Contains(m.HTML, "acme·A-1") {
+		t.Fatalf("buttons %v\n%s", buttons(m), m.HTML)
+	}
+}
+
+// A dialog is on no list: one whose card may not have arrived is shown from its card, in the digest and in /todo, until
+// zmina closes it.
+func TestAnUncertainDialogStaysInSightUntilClosed(t *testing.T) {
+	w := newWorld(t)
+	ev := w.builder(w.acme).Dialog(plugin.DialogFacts{Role: "dev", ID: "abcdef", Nonce: "n1", Prompt: "question", Question: "Which region?",
+		Options: []plugin.Option{{N: 1, Text: "blue"}, {N: 2, Text: "red"}}})
+	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}}
+	w.tell(w.acme, ev)
+	w.pass()
+
+	if c, have := w.card(w.acme, ev.ID); !have || !c.Uncertain || len(w.spool(w.acme)) != 0 {
+		t.Fatalf("card %v %+v", have, c)
+	}
+
+	w.run.todo[w.acme.Crew] = todoJSON()
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	if len(w.bot.sent) != 1 {
+		t.Fatalf("sent %d", len(w.bot.sent))
+	}
+
+	d := w.bot.sent[0]
+	for _, want := range []string{"acme·dev  Which region?", "могло не дойти", "1.1 blue", "1.2 red"} {
+		if !strings.Contains(d.HTML, want) {
+			t.Fatalf("no %q in\n%s", want, d.HTML)
+		}
+	}
+
+	if got := buttons(d); !slices.Equal(got, []string{"1.1", "1.2"}) {
+		t.Fatalf("buttons %v", got)
+	}
+
+	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·dev  Which region?") || strings.Contains(l, "Ничего не ждёт") {
+		t.Fatalf("/todo %s", l)
+	}
+
+	// Its digest button chooses on the role's screen, as the card's would.
+	w.press(w.acme, ev.ID, w.bot.next, "2")
+
+	if got := w.run.answered(); len(got) != 1 || !slices.Contains(got[0], "choose") || !slices.Contains(got[0], "2") {
+		t.Fatalf("ran %v", got)
+	}
+}
+
+func TestAnUncertainDialogLeavesSightOnlyWhenZminaClosesIt(t *testing.T) {
+	w := newWorld(t)
+	ev := w.builder(w.acme).Dialog(plugin.DialogFacts{Role: "dev", ID: "abcdef", Nonce: "n1", Prompt: "turn", Question: "Ship it?"})
+	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}}
+	w.tell(w.acme, ev)
+	w.pass()
+
+	w.run.todo[w.acme.Crew] = todoJSON()
+	w.run.todo[w.site.Crew] = todoJSON()
+
+	// Not on the list says nothing of it.
+	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "Ship it?") || !strings.Contains(l, "в терминале") {
+		t.Fatalf("/todo %s", l)
+	}
+
+	w.tell(w.acme, w.builder(w.acme).Answered(plugin.Closure{ID: ev.ID, For: plugin.Dialog, How: plugin.HowGone, At: w.clock}))
+	w.pass()
+
+	if l := strings.Join(w.s.todoList(context.Background()), "\n"); l != "Ничего не ждёт." {
+		t.Fatalf("/todo %s", l)
+	}
+}
+
+// A digest that did not go is not recorded: the next still compares with the last the owner saw, and it is tried again.
+func TestAFailedDigestLeavesTheLastDeliveredAsItWas(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Old question", false, w.clock})
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	before := mustRead(t, w.s.digestPath())
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-2", "New question", false, w.clock})
+	w.clock = w.clock.Add(24 * time.Hour)
+
+	for range 5 {
+		w.bot.fail = append(w.bot.fail, &CallError{Kind: notSent, Say: "offline"})
+	}
+
+	for range 5 {
+		w.s.digestStep(context.Background())
+		w.clock = w.clock.Add(30 * time.Minute)
+	}
+
+	if !bytes.Equal(before, mustRead(t, w.s.digestPath())) {
+		t.Fatalf("digest.json moved:\n%s", mustRead(t, w.s.digestPath()))
+	}
+
+	// Telegram is back: the day's digest goes, against the one the owner saw.
+	w.s.digestStep(context.Background())
+
+	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "новое 1 · закрыто 1 · ждёт 1 (было 1)") {
+		t.Fatalf("sent %d: %s", len(w.bot.sent), w.bot.sent[len(w.bot.sent)-1].HTML)
+	}
+
+	if d, _, _ := w.s.readDigest(); d.Day != "2026-03-03" || d.Msg != w.bot.next {
+		t.Fatalf("digest.json %+v", d)
+	}
+}
+
+func TestADigestThatMayHaveGoneIsNotRecordedNorSentAgainThatDay(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "A question", false, w.clock})
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.tell(w.acme, w.ask(w.acme, "A-1", "look", "yes"))
+	w.pass()
+
+	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}}
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	if _, err := os.Stat(w.s.digestPath()); !missing(err) {
+		t.Fatalf("recorded: %v", err)
+	}
+
+	w.clock = w.clock.Add(time.Hour)
+	w.s.digestStep(context.Background())
+
+	if len(w.bot.sent) != 0 {
+		t.Fatal("sent again blindly")
+	}
+
+	w.s.tellFaults(context.Background())
+
+	if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "могла не дойти") {
+		t.Fatalf("not told: %v", w.bot.sent)
+	}
+
+	// Its buttons press nothing: it is not the digest on record.
+	w.press(w.acme, "A-1", 101, "y")
+
+	if len(w.run.answered()) != 0 || !contains(w.bot.answers, "устарела") {
+		t.Fatalf("ran %v said %v", w.run.answered(), w.bot.answers)
+	}
+
+	w.clock = w.clock.Add(24 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "Сводка") {
+		t.Fatalf("the next day's digest did not go: %d", len(w.bot.sent))
+	}
+}
+
+// Words are to the question the message showed: a reply to a message of a question since asked in other words is refused,
+// as its stale buttons are.
+func TestAReplyToASupersededQuestionIsRefused(t *testing.T) {
+	w := newWorld(t)
+	first := w.ask(w.acme, "A-1", "decide", "blue")
+	first.Title = "Choose region for staging"
+	w.tell(w.acme, first)
+	w.pass()
+
+	oldMsg := w.bot.next
+	next := first
+	next.Title, next.Text = "Choose region for production", "This now changes production"
+	w.tell(w.acme, next)
+	w.pass()
+
+	w.update(Update{ID: 10, Msg: &TgMsg{ID: 10, From: &User{ID: owner}, Chat: Chat{ID: owner, Type: "private"}, Text: "blue", ReplyTo: &TgMsg{ID: oldMsg}}})
+
+	if got := w.run.answered(); len(got) != 0 {
+		t.Fatalf("ran %v", got)
+	}
+
+	if m := w.bot.sent[len(w.bot.sent)-1].HTML; !strings.Contains(m, "изменился") {
+		t.Fatalf("reply %s", m)
+	}
+
+	// The message of the question as it is now takes words.
+	w.update(Update{ID: 11, Msg: &TgMsg{ID: 11, From: &User{ID: owner}, Chat: Chat{ID: owner, Type: "private"}, Text: "blue", ReplyTo: &TgMsg{ID: w.bot.next - 1}}})
+
+	if got := w.run.answered(); len(got) != 1 || got[0][len(got[0])-1] != "blue" {
+		t.Fatalf("ran %v", got)
+	}
+}
+
+// A close told again after the item was opened anew is of the earlier wait: the new one stays open.
+func TestAnOldClosureDoesNotCloseAReopenedWait(t *testing.T) {
+	w := newWorld(t)
+	w.tell(w.acme, w.builder(w.acme).Item(plugin.Ask, plugin.Item{ID: "T-7", Title: "First wait", Opened: w.clock}))
+	w.pass()
+
+	oldClose := w.answeredEv(w.acme, "T-7", plugin.HowAnswered, "owner", "go")
+	w.tell(w.acme, oldClose)
+	w.pass()
+
+	w.clock = w.clock.Add(time.Hour)
+	w.tell(w.acme, w.builder(w.acme).Item(plugin.Ask, plugin.Item{ID: "T-7", Title: "Second wait", Opened: w.clock}))
+	w.pass()
+
+	edits := len(w.bot.edits)
+
+	// Told again (zmina's retry of the first close, or its line found again): a different line, the same close.
+	oldClose.By = "role dev"
+	w.tell(w.acme, oldClose)
+	w.pass()
+
+	c, _ := w.card(w.acme, "T-7")
+	if c.Closed != nil || c.Event.Title != "Second wait" || len(w.bot.edits) != edits || len(w.spool(w.acme)) != 0 {
+		t.Fatalf("closed %+v edits %d", c.Closed, len(w.bot.edits))
+	}
+
+	// Its own close closes it.
+	w.tell(w.acme, w.answeredEv(w.acme, "T-7", plugin.HowAnswered, "owner", "again"))
+	w.pass()
+
+	if c, _ = w.card(w.acme, "T-7"); c.Closed == nil || c.Closed.Text != "again" {
+		t.Fatalf("closed %+v", c.Closed)
+	}
 }

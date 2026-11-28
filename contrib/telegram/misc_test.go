@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -320,4 +321,63 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 
 	t.Fatal("waited in vain")
+}
+
+// pollBot is Telegram whose first poll returns one update after the journal was overwritten while the poll was out.
+type pollBot struct {
+	*fakeBot
+	path   string
+	update Update
+	once   sync.Once
+}
+
+func (b *pollBot) Updates(ctx context.Context, _ int64, _ time.Duration) ([]Update, error) {
+	first := false
+	b.once.Do(func() { first = true })
+
+	if first {
+		if err := os.WriteFile(b.path, []byte("{\"next\":\"broken\"}\n"), 0o600); err != nil {
+			return nil, err
+		}
+
+		return []Update{b.update}, nil
+	}
+
+	<-ctx.Done()
+
+	return nil, ctx.Err()
+}
+
+// The journal is read at the claim, not only before the poll: one that stopped reading while the poll was out is left as
+// it is, and the update is not acted on.
+func TestAJournalCorruptedDuringAPollStopsTheUpdate(t *testing.T) {
+	w := newWorld(t)
+	sentCard(w)
+
+	if err := save(w.s.offsetPath(), Offset{Next: 5}, checkOffset); err != nil {
+		t.Fatal(err)
+	}
+
+	c, _ := w.card(w.acme, "A-1")
+	b := &pollBot{fakeBot: w.bot, path: w.s.offsetPath(), update: Update{ID: 5, Press: &Press{ID: "p", From: User{ID: owner},
+		Msg: &TgMsg{ID: 101, Chat: Chat{ID: owner, Type: "private"}}, Data: pressData(key(w.acme.Label, "A-1"), rev(c.Event), "y")}}}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	if err := serveWith(ctx, w.s.hub, b, w.run.run, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := w.run.answered(); len(got) != 0 {
+		t.Fatalf("ran %v", got)
+	}
+
+	if got := string(mustRead(t, b.path)); got != "{\"next\":\"broken\"}\n" {
+		t.Fatalf("journal %q", got)
+	}
+
+	if !contains(w.bot.answers, "журнал команд не читается") {
+		t.Fatalf("press answers %v", w.bot.answers)
+	}
 }

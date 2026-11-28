@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
@@ -17,7 +19,9 @@ import (
 )
 
 // What zmina tells the hub is plugin.Event, the contract on main: one line, fields added without moving "v", unknown ones
-// ignored. A line is decoded into that type (a field of the wrong type is an error of the decoder), checked, and its
+// ignored. zmina writes no null (an empty field is left out), so a line with one is not zmina's and is refused whole: a
+// null class or list would otherwise decode as an empty one and mean something else. A line is decoded into that type (a
+// field of the wrong type is an error of the decoder), checked (every time it carries one that reads), and its
 // answers bound: an argv is kept only when it is exactly the argv the hub itself builds from what the event shows, so a
 // button never runs what the card does not show (a yes without the sum of the shown recommendation, an option whose
 // words are not the option's). The card keeps the event as bound; reading a card binds it again and refuses one that
@@ -37,6 +41,10 @@ const textHolder = "<text>"
 func decodeEvent(line []byte) (plugin.Event, error) {
 	var ev plugin.Event
 
+	if err := nullIn(line, reflect.TypeFor[plugin.Event](), "event"); err != nil {
+		return ev, err
+	}
+
 	dec := json.NewDecoder(bytes.NewReader(line))
 	if err := dec.Decode(&ev); err != nil {
 		return ev, err
@@ -51,6 +59,70 @@ func decodeEvent(line []byte) (plugin.Event, error) {
 	}
 
 	return ev, nil
+}
+
+// nullIn refuses a null in any field of t, at any depth: Go would read it as the field's zero value (a look as no class,
+// options as none), which is not what zmina said. A field t does not have is left alone, null or not: the plugin
+// contract adds fields without moving v, and a plugin ignores what it does not know.
+func nullIn(raw json.RawMessage, t reflect.Type, at string) error {
+	if string(bytes.TrimSpace(raw)) == "null" {
+		return fmt.Errorf("%s: null", at)
+	}
+
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	switch t.Kind() {
+	case reflect.Struct:
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return err
+		}
+
+		for i := range t.NumField() {
+			f := t.Field(i)
+
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "-" || !f.IsExported() {
+				continue
+			}
+
+			if name == "" {
+				name = f.Name
+			}
+
+			if v, ok := obj[name]; ok {
+				if err := nullIn(v, f.Type, at+"."+name); err != nil {
+					return err
+				}
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		var arr []json.RawMessage
+		if err := json.Unmarshal(raw, &arr); err != nil {
+			return err
+		}
+
+		for i, v := range arr {
+			if err := nullIn(v, t.Elem(), fmt.Sprintf("%s[%d]", at, i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return err
+		}
+
+		for k, v := range obj {
+			if err := nullIn(v, t.Elem(), at+"."+k); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // checkEvent is what every event must be, whatever its kind.
@@ -83,7 +155,12 @@ func checkEvent(ev plugin.Event) error {
 			return fmt.Errorf("how %q", ev.How)
 		}
 
-		return nil
+		// A close says when: it is what tells a close of this wait from a close of an earlier one of the same id.
+		if ev.Closed == "" {
+			return errors.New("closed: no time")
+		}
+
+		return checkTimes(ev)
 	default:
 		return fmt.Errorf("event %q: not one this hub knows", ev.Event)
 	}
@@ -98,10 +175,8 @@ func checkEvent(ev plugin.Event) error {
 		return fmt.Errorf("repeat %d", ev.Repeat)
 	}
 
-	if ev.Opened != "" {
-		if _, err := time.Parse(time.RFC3339, ev.Opened); err != nil {
-			return fmt.Errorf("opened: %w", err)
-		}
+	if err := checkTimes(ev); err != nil {
+		return err
 	}
 
 	if ev.Action != "" && ev.Action != asks.ActionCrewPush {
@@ -111,6 +186,22 @@ func checkEvent(ev plugin.Event) error {
 	for i, o := range ev.Options {
 		if o.N < 1 || (ev.Event != plugin.Dialog && o.N != i+1) {
 			return fmt.Errorf("option %d: n %d", i, o.N)
+		}
+	}
+
+	return nil
+}
+
+// checkTimes refuses an event with a time that does not read: every time an event carries is RFC 3339 or absent, and one
+// that is a word is never taken for now.
+func checkTimes(ev plugin.Event) error {
+	for _, f := range []struct{ name, v string }{{"opened", ev.Opened}, {"lapses", ev.Lapses}, {"closed", ev.Closed}} {
+		if f.v == "" {
+			continue
+		}
+
+		if _, err := time.Parse(time.RFC3339, f.v); err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
 		}
 	}
 

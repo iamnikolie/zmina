@@ -93,7 +93,7 @@ func head(c Card, short string) string {
 
 // card is a card's message: its text and buttons. Every field is whole, or it is cut and nothing it binds is offered:
 // a yes only beside its whole recommendation, a crew push's yes only beside its whole diff, an option only with its whole
-// words. closed adds how it ended and takes the buttons away.
+// words; a button's own label is never cut. closed adds how it ended and takes the buttons away.
 func cardMessage(c Card, short string, closed bool) Message {
 	ev := c.Event
 	r := rev(ev)
@@ -200,8 +200,14 @@ func cardText(c Card, short string, room int, closed bool, k, r string) (text, [
 
 	var rows [][]Button
 
-	button := func(label, tap string) {
-		rows = append(rows, []Button{{Text: cutRunes(label, 40), Data: pressData(k, r, tap)}})
+	// A button's words are never cut: when they are longer than a button holds, it says only what it is (the number of an
+	// option, a yes), and its words are above it whole.
+	button := func(label, short, tap string) {
+		if utf8.RuneCountInString(label) > 40 {
+			label = short
+		}
+
+		rows = append(rows, []Button{{Text: label, Data: pressData(k, r, tap)}})
 	}
 
 	switch {
@@ -218,18 +224,19 @@ func cardText(c Card, short string, room int, closed bool, k, r string) (text, [
 	default:
 		if a.Yes != nil {
 			if ev.Action != "" {
-				button("Да: push", "y")
+				button("Да: push", "Да: push", "y")
 			} else {
-				button("Да: "+ev.Recommendation, "y")
+				button("Да: "+ev.Recommendation, "Да: рекомендация", "y")
 			}
 		}
 
 		for _, o := range a.Options {
-			button(strconv.Itoa(o.N)+". "+optionText(ev, o.N), strconv.Itoa(o.N))
+			n := strconv.Itoa(o.N)
+			button(n+". "+optionText(ev, o.N), "Вариант "+n, n)
 		}
 
 		if a.Done != nil {
-			button("Готово", "d")
+			button("Готово", "Готово", "d")
 		}
 
 		if a.Text != nil {
