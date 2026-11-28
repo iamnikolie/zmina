@@ -22,8 +22,9 @@ type Config struct {
 	Name string `json:"name,omitempty"`
 	// State is the directory of the hub's state. Default: state beside this file.
 	State string `json:"state,omitempty"`
-	// DigestAt was the daily digest's hour. The hub sends no digest: a config that sets it, to any value, is refused.
-	DigestAt *string `json:"digest_at,omitempty"`
+	// DigestAt was the daily digest's hour. The hub sends no digest: a config that names the key, with any value, null
+	// included, is refused. Raw, so that a null is seen as given (a pointer would read it as the key left out).
+	DigestAt json.RawMessage `json:"digest_at,omitempty"`
 	// Timezone is the IANA zone of the day the decide cap counts. Default: the machine's.
 	Timezone string `json:"timezone,omitempty"`
 	// DecidePerDay is how many decides go as their own message in a day; the rest are read with /todo. Default 3.
@@ -89,7 +90,7 @@ func readConfig(path string) (*hub, error) {
 func prepare(c Config, dir string) (*hub, error) {
 	h := &hub{Config: c, dir: dir, crews: map[string]CrewConf{}}
 
-	if c.DigestAt != nil {
+	if len(c.DigestAt) > 0 {
 		return nil, errors.New("digest_at: the hub sends no daily digest; remove the key (what waits is read with /todo)")
 	}
 

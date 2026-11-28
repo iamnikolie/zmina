@@ -18,7 +18,7 @@ that says so. A dialog whose card may not have arrived is on no list: `/todo` sh
 
 **No daily digest.** The hub sends no overview of its own: a look, and a decide over the day's cap, reach the phone only
 in `/todo`; a card that may not have arrived is not sent again, and an uncertain dialog is not brought back each day, only
-listed in `/todo`. A config that still sets `digest_at` is refused.
+listed in `/todo`. A config that still names `digest_at`, with any value, `null` included, is refused.
 
 **Answers.** A button runs the argv the event gave for it (`todo answer|yes|done … --by <name>`, `choose … --dialog`), and
 only when that argv is the one the hub builds itself from the event: a yes only with the `--rec-sum` of the recommendation

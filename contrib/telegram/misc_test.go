@@ -85,8 +85,9 @@ func TestConfigIsCheckedWhole(t *testing.T) {
 		}
 	}
 
-	// The hub sends no daily digest: a config that still names its hour, to any value, is refused in one line that says so.
-	for _, at := range []string{`"09:00"`, `"off"`, `""`} {
+	// The hub sends no daily digest: a config that still names its hour, with any value, null included, is refused in one
+	// line that says so.
+	for _, at := range []string{`"09:00"`, `"off"`, `""`, `null`, `0`, `{}`} {
 		write(`{"owner_id":1,"token_file":"/t","digest_at":` + at + `,"crews":[{"label":"laptop/acme","crew":"/c/crew.yaml"}]}`)
 
 		if _, err := readConfig(path); err == nil || !strings.Contains(err.Error(), "digest_at: the hub sends no daily digest") || strings.Contains(err.Error(), "\n") {
