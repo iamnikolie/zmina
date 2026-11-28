@@ -3156,7 +3156,10 @@ down, or a new one, never an idle one (its conversation is another task's), and 
 (`up --task` takes it on any instance). With every instance idle in another conversation (`instances: 1` and the role up, say)
 it waits at the first, recorded and not handed, and the dispatcher hears it once (`T-5 waits at dev, idle in another
 conversation: dev goes down at its prompt and resumes T-5 in its own; …`): that instance goes down at its empty prompt as one
-done with its task does (`dev: down to start T-5, queued at it, in a session of its own`), and starts on it as above. With `reconcile: restart` an instance that died holding an open task is started again
+done with its task does (`dev: down to start T-5, queued at it, in a session of its own`), and starts on it as above. A limit stands:
+a task reopened at an instance that has closed a newer task since is not told to the dispatcher; the instance may go down
+holding it with no word, and the task shows open in `task ls`. The feature is opt-in, and the limit stands until a notice is
+built that survives a refused queue, a later start and the generic down, has-not-taken note. With `reconcile: restart` an instance that died holding an open task is started again
 on it, in the task's conversation (the one it was working, else the oldest queued), one task handed; it is forgotten once it
 holds none. Without the key a role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a
 task was added; an older zmina warns of the key and runs the role as an ordinary one.
