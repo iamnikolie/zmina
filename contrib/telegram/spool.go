@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -17,7 +18,8 @@ import (
 // in a file of its own, in the crew's plugins/<name>.d/spool, and exits; the hub takes the files in order, does what each
 // says, and removes a file only once that is done (a send that did not go leaves it for the next pass). A crew on
 // another machine has its spool fetched over ssh into the hub's in/<crew>, and is then the same. A file whose line does
-// not read as an event is moved, its bytes as they are, to quarantine/, never tried again, and the owner is told.
+// not read as an event, or is not the line its name carries the sum of, is moved, its bytes as they are, to
+// quarantine/, never tried again, and the owner is told.
 
 // spoolLineMax is the most of a line the plugin keeps (zmina's events are far smaller).
 const spoolLineMax = 1 << 20
@@ -95,14 +97,29 @@ func readPlugin(r io.Reader) ([]byte, error) {
 	return data, nil
 }
 
+// nameFits says whether data is the line spool file name was made for: the name carries the sum of its line (spoolPut).
+func nameFits(name string, data []byte) bool {
+	if !spoolNameRe.MatchString(name) {
+		return false
+	}
+
+	sum := sha256.Sum256(data)
+
+	return name[21:37] == hex.EncodeToString(sum[:8])
+}
+
 // quarantine moves a spool file the hub cannot read to the hub's quarantine/, its bytes as they are, and returns where.
+// It never goes over a file there: the same name quarantined again is kept beside the first.
 func (h *hub) quarantine(label, path string) (string, error) {
 	dir := filepath.Join(h.State, "quarantine")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 
-	dst := filepath.Join(dir, key(label, "spool")+"-"+filepath.Base(path))
+	dst, err := freeName(dir, key(label, "spool")+"-"+filepath.Base(path))
+	if err != nil {
+		return "", err
+	}
 
 	if err := os.Rename(path, dst); err == nil {
 		syncDir(dir)
@@ -123,6 +140,36 @@ func (h *hub) quarantine(label, path string) (string, error) {
 	return dst, os.Remove(path)
 }
 
+// quarantineBytes keeps data, a spool file named name that never was one here, in quarantine/, and returns where.
+func (h *hub) quarantineBytes(label, name string, data []byte) (string, error) {
+	dir := filepath.Join(h.State, "quarantine")
+
+	dst, err := freeName(dir, key(label, "spool")+"-"+name)
+	if err != nil {
+		return "", err
+	}
+
+	return dst, writeFile(dst, data)
+}
+
+// freeName is base in dir, or base with a number after it when that is taken: a name no file has.
+func freeName(dir, base string) (string, error) {
+	for i := 1; i < 1000; i++ {
+		p := filepath.Join(dir, base)
+		if i > 1 {
+			p += "." + strconv.Itoa(i)
+		}
+
+		if _, err := os.Lstat(p); missing(err) {
+			return p, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+
+	return "", fmt.Errorf("%s: a thousand files of that name in %s", base, dir)
+}
+
 // quarantined counts the files in quarantine/.
 func (h *hub) quarantined() int {
 	ents, _ := os.ReadDir(filepath.Join(h.State, "quarantine"))
@@ -140,6 +187,11 @@ func (h *hub) quarantined() int {
 
 // inDir is where the spool of a crew the hub fetches over ssh is kept on this machine.
 func (h *hub) inDir(label string) string { return filepath.Join(h.State, "in", key(label, "in")) }
+
+// takenDir holds a file of in/ once it is taken (done, or quarantined as the remote spool holds it), under its name,
+// until the remote spool no longer has it: a fetch that brings it again, after an ack that did not go, is acked, not
+// taken twice.
+func (h *hub) takenDir(label string) string { return filepath.Join(h.inDir(label), "taken") }
 
 // crewSpool is the spool the hub takes a crew's events from.
 func (h *hub) crewSpool(cc CrewConf) string {

@@ -214,21 +214,34 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 		}
 	}()
 
+	// A remote crew's fetch runs the ssh in a goroutine of its own and hands what came to the loop, which keeps it and says
+	// what may be acked; the ack is the goroutine's again. Only the loop writes in/.
+	type receipt struct {
+		cc    CrewConf
+		files []FetchedFile
+		ack   chan []string
+	}
+
+	receipts := make(chan receipt)
+
 	for _, l := range h.order {
 		if cc := h.crews[l]; len(cc.SSH) > 0 {
-			go func() {
-				for {
-					if err := s.fetch(ctx, cc); err != nil && ctx.Err() == nil {
-						s.logf("%s: %v", cc.Label, err)
-					}
+			go fetchLoop(ctx, s, cc, func(files []FetchedFile) ([]string, bool) {
+				r := receipt{cc: cc, files: files, ack: make(chan []string, 1)}
 
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(20 * time.Second):
-					}
+				select {
+				case receipts <- r:
+				case <-ctx.Done():
+					return nil, false
 				}
-			}()
+
+				select {
+				case names := <-r.ack:
+					return names, true
+				case <-ctx.Done():
+					return nil, false
+				}
+			})
 		}
 	}
 
@@ -281,11 +294,39 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 			if _, ok := s.updates(ctx, b.ups); !ok {
 				pauseUntil = time.Now().Add(30 * time.Second)
 			}
+		case r := <-receipts:
+			r.ack <- s.receive(r.cc, r.files)
 		case <-tick.C:
 			s.pass(ctx)
 			s.editPass(ctx)
 			s.digestStep(ctx)
 			s.tellFaults(ctx)
+		}
+	}
+}
+
+// fetchLoop fetches a remote crew's spool every 20 seconds, hands what came to keep, and acks what keep returns. It
+// writes nothing of the state: keep is the loop's.
+func fetchLoop(ctx context.Context, s *state, cc CrewConf, keep func([]FetchedFile) ([]string, bool)) {
+	for {
+		files, err := s.fetchRemote(ctx, cc)
+		if err == nil {
+			names, ok := keep(files)
+			if !ok {
+				return
+			}
+
+			err = s.ackRemote(ctx, cc, names)
+		}
+
+		if err != nil && ctx.Err() == nil {
+			s.logf("%s: %v", cc.Label, err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(20 * time.Second):
 		}
 	}
 }

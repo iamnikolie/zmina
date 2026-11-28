@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -796,8 +798,9 @@ func TestADigestThatMayHaveGoneIsNotRecordedNorSentAgainThatDay(t *testing.T) {
 	w.clock = w.clock.Add(2 * time.Hour)
 	w.s.digestStep(context.Background())
 
-	if _, err := os.Stat(w.s.digestPath()); !missing(err) {
-		t.Fatalf("recorded: %v", err)
+	// Not recorded as delivered; only its attempt is, so it is not sent again that day.
+	if d, had, err := w.s.readDigest(); err != nil || had || d.Attempt == nil || d.Attempt.Day != "2026-03-02" || !d.Attempt.Told {
+		t.Fatalf("recorded: %+v %v %v", d, had, err)
 	}
 
 	w.clock = w.clock.Add(time.Hour)
@@ -893,5 +896,336 @@ func TestAnOldClosureDoesNotCloseAReopenedWait(t *testing.T) {
 
 	if c, _ = w.card(w.acme, "T-7"); c.Closed == nil || c.Closed.Text != "again" {
 		t.Fatalf("closed %+v", c.Closed)
+	}
+}
+
+// failAck makes the acks of the hub's fetches fail, as a connection that drops after the files came; undo puts it back.
+func failAck(w *world) (undo func()) {
+	run := w.s.run
+	w.s.run = func(ctx context.Context, argv []string, stdin []byte, env []string) ([]byte, int, error) {
+		if slices.Contains(argv, "ack") {
+			return []byte("connection closed"), 255, nil
+		}
+
+		return run(ctx, argv, stdin, env)
+	}
+
+	return func() { w.s.run = run }
+}
+
+// remoteSpool are the files a remote crew's spool holds there.
+func remoteSpool(w *world) []string {
+	w.t.Helper()
+
+	names, err := spoolList(spoolDir(w.site.Crew, "telegram"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	return names
+}
+
+// A file kept here that does not read is never written over by a fetch of the same name: its bytes stay for the pass to
+// quarantine, the owner is told, nothing goes on its account, and the remote one stays there until the name is free.
+func TestAFetchNeverGoesOverAFileKeptHere(t *testing.T) {
+	w := newWorld(t)
+	ev := w.ask(w.site, "A-1", "decide", "blue")
+	w.tell(w.site, ev)
+
+	names := remoteSpool(w)
+	if len(names) != 1 {
+		t.Fatal(names)
+	}
+
+	local := filepath.Join(w.s.inDir(w.site.Label), names[0])
+	bad := bytes.Replace(ev.Line(), []byte(`"text":"Which region for the test box?"`), []byte(`"text":{}`), 1)
+
+	if bytes.Equal(bad, ev.Line()) {
+		t.Fatal("fixture")
+	}
+
+	if err := writeFile(local, bad); err != nil {
+		t.Fatal(err)
+	}
+
+	w.pass()
+
+	q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+	if len(w.bot.sent) != 0 || len(q) != 1 || !bytes.Equal(mustRead(t, q[0]), bad) {
+		t.Fatalf("sent %d quarantine %v", len(w.bot.sent), q)
+	}
+
+	if got := remoteSpool(w); len(got) != 1 {
+		t.Fatalf("removed there: %v", got)
+	}
+
+	w.s.tellFaults(context.Background())
+
+	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[0].HTML, "под тем же именем другое") || !strings.Contains(w.bot.sent[1].HTML, "quarantine") {
+		t.Fatalf("not told: %v", w.bot.sent)
+	}
+
+	// The name is free here now: the remote file, the line zmina told, comes and goes, once.
+	w.pass()
+
+	if len(w.bot.sent) != 3 || !strings.Contains(w.bot.sent[2].HTML, "site · A-1") || len(remoteSpool(w)) != 0 {
+		t.Fatalf("sent %d, there %v", len(w.bot.sent), remoteSpool(w))
+	}
+}
+
+// An ack that did not go leaves the remote file there, and a fetch brings it again: after the pass took it, it is acked,
+// not taken a second time (a test event, which no card dedupes, would go twice).
+func TestAFetchAfterAFailedAckTakesNothingTwice(t *testing.T) {
+	w := newWorld(t)
+
+	ev, _ := w.builder(w.site).Sample(plugin.Ask, w.clock)
+	w.tell(w.site, ev)
+
+	undo := failAck(w)
+	if err := w.s.fetch(context.Background(), w.site); err == nil {
+		t.Fatal("the ack did not fail")
+	}
+
+	undo()
+	w.s.pass(context.Background())
+
+	if len(w.bot.sent) != 1 || len(remoteSpool(w)) != 1 {
+		t.Fatalf("sent %d, there %v", len(w.bot.sent), remoteSpool(w))
+	}
+
+	w.pass()
+	w.pass()
+
+	if len(w.bot.sent) != 1 {
+		t.Fatalf("taken again: sent %d", len(w.bot.sent))
+	}
+
+	if len(remoteSpool(w)) != 0 {
+		t.Fatalf("not acked: %v", remoteSpool(w))
+	}
+
+	// Once the remote spool no longer has it, nothing of it is kept here.
+	if taken, _ := spoolList(w.s.takenDir(w.site.Label)); len(taken) != 0 {
+		t.Fatalf("taken/ keeps %v", taken)
+	}
+}
+
+// The same file fetched twice before the pass (its ack did not go) is the file kept: the same bytes, one send.
+func TestAFileFetchedTwiceBeforeThePassGoesOnce(t *testing.T) {
+	w := newWorld(t)
+	w.tell(w.site, w.ask(w.site, "A-1", "decide", "blue"))
+
+	undo := failAck(w)
+	if err := w.s.fetch(context.Background(), w.site); err == nil {
+		t.Fatal("the ack did not fail")
+	}
+
+	undo()
+	w.pass()
+	w.pass()
+
+	if len(w.bot.sent) != 1 || len(remoteSpool(w)) != 0 || len(w.s.faults) != 0 {
+		t.Fatalf("sent %d, there %v, faults %v", len(w.bot.sent), remoteSpool(w), w.s.faults)
+	}
+}
+
+// A spool file's name carries the sum of its line: a file whose bytes are not that line is not the plugin's, here or
+// fetched from a remote crew. It is quarantined as it is and never taken.
+func TestASpoolFileThatIsNotItsNameIsQuarantined(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		t.Run(fmt.Sprintf("remote %v", remote), func(t *testing.T) {
+			w := newWorld(t)
+
+			cc := w.acme
+			if remote {
+				cc = w.site
+			}
+
+			good := w.ask(cc, "A-1", "decide", "blue").Line()
+			other := w.ask(cc, "A-2", "decide", "red").Line()
+			sum := sha256.Sum256(good)
+			name := fmt.Sprintf("%020d-%s.json", w.clock.UnixNano(), hex.EncodeToString(sum[:8]))
+
+			if err := writeFile(filepath.Join(spoolDir(cc.Crew, "telegram"), name), other); err != nil {
+				t.Fatal(err)
+			}
+
+			w.pass()
+
+			q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+			if len(w.bot.sent) != 0 || len(q) != 1 || !bytes.Equal(mustRead(t, q[0]), other) {
+				t.Fatalf("sent %d quarantine %v", len(w.bot.sent), q)
+			}
+
+			if _, ok := w.card(cc, "A-2"); ok {
+				t.Fatal("a card was made")
+			}
+
+			if len(w.spool(cc)) != 0 || len(remoteSpool(w)) != 0 {
+				t.Fatalf("left: %v %v", w.spool(cc), remoteSpool(w))
+			}
+
+			w.s.tellFaults(context.Background())
+
+			if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "quarantine") {
+				t.Fatalf("not told: %v", w.bot.sent)
+			}
+		})
+	}
+}
+
+// A second file of a name already in quarantine/ is kept beside the first, never over it.
+func TestQuarantineNeverGoesOverAFile(t *testing.T) {
+	w := newWorld(t)
+
+	for _, data := range []string{"one\n", "two\n"} {
+		if _, err := w.s.quarantineBytes(w.site.Label, "00000000000000000001-0000000000000000.json", []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+	if len(q) != 2 || string(mustRead(t, q[0])) != "one\n" || string(mustRead(t, q[1])) != "two\n" {
+		t.Fatalf("quarantine %v", q)
+	}
+}
+
+// A digest whose send may have gone is written down before it is sent: a hub started again over the same files does not
+// send it again that day, nor tell the owner twice.
+func TestAnUncertainDigestIsNotSentAgainAfterARestart(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout after sending"}}
+	w.s.digestStep(context.Background())
+
+	s := restart(w)
+	s.digestStep(context.Background())
+	s.tellFaults(context.Background())
+
+	if len(w.bot.sent) != 0 {
+		t.Fatalf("sent again after a restart: %d", len(w.bot.sent))
+	}
+}
+
+// restart is a hub started again over w's files and clock.
+func restart(w *world) *state {
+	s := newState(w.s.hub, w.bot, w.run.run, w.logbuf)
+	s.now = func() time.Time { return w.clock }
+	s.recover()
+
+	return s
+}
+
+// A hub that stopped after the digest went and before it was recorded leaves its attempt: started again, the hub does
+// not send it again that day, tells the owner once, and the next day's digest goes against the last one on record.
+func TestADigestCutOffBeforeItsRecordIsNotSentAgain(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
+	w.run.todo[w.site.Crew] = todoJSON()
+	w.clock = w.clock.Add(2 * time.Hour)
+	w.s.digestStep(context.Background())
+
+	if len(w.bot.sent) != 1 {
+		t.Fatal("fixture")
+	}
+
+	base, _, _ := w.s.readDigest()
+
+	// The next day's digest went, and the hub stopped before its record: what is on disk is its attempt.
+	w.clock = w.clock.Add(24 * time.Hour)
+	tried := base
+	tried.Attempt = &Attempt{Day: "2026-03-03", At: w.clock}
+
+	if err := save(w.s.digestPath(), tried, checkDigest); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		s := restart(w)
+		s.digestStep(context.Background())
+		s.tellFaults(context.Background())
+	}
+
+	told := 0
+
+	for _, m := range w.bot.sent[1:] {
+		if strings.Contains(m.HTML, "Сводка") {
+			t.Fatal("sent again")
+		}
+
+		if strings.Contains(m.HTML, "могла не дойти") {
+			told++
+		}
+	}
+
+	if told != 1 {
+		t.Fatalf("told %d times", told)
+	}
+
+	d, _, err := w.s.readDigest()
+	if err != nil || d.Day != base.Day || d.Msg != base.Msg || !d.Attempt.Told {
+		t.Fatalf("digest.json %+v %v", d, err)
+	}
+
+	// The next day goes, against the last digest on record, and leaves no attempt.
+	sent := len(w.bot.sent)
+	w.clock = w.clock.Add(24 * time.Hour)
+	s := restart(w)
+	s.digestStep(context.Background())
+
+	if len(w.bot.sent) != sent+1 || !strings.Contains(w.bot.sent[sent].HTML, "(было 1)") {
+		t.Fatalf("sent %d: %s", len(w.bot.sent)-sent, w.bot.sent[len(w.bot.sent)-1].HTML)
+	}
+
+	if d, _, _ := s.readDigest(); d.Day != "2026-03-04" || d.Msg != w.bot.next || d.Attempt != nil {
+		t.Fatalf("digest.json %+v", d)
+	}
+}
+
+// Failures leave the baseline as it was: a refused or uncertain digest keeps the last delivered one's day, message and
+// waiting set; a digest that surely did not go leaves no attempt and is tried again.
+func TestADigestFailureNeverMovesTheBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		kind  string
+		again bool
+	}{
+		{"not sent", notSent, true},
+		{"uncertain", uncertain, false},
+		{"refused", refused, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
+			w.run.todo[w.site.Crew] = todoJSON()
+			w.clock = w.clock.Add(2 * time.Hour)
+			w.s.digestStep(context.Background())
+
+			base, _, _ := w.s.readDigest()
+
+			w.clock = w.clock.Add(24 * time.Hour)
+			w.bot.fail = []error{&CallError{Kind: tc.kind, Say: "no"}}
+			w.s.digestStep(context.Background())
+
+			d, _, err := w.s.readDigest()
+			if err != nil || d.Day != base.Day || d.Msg != base.Msg || !slices.Equal(d.Waiting["laptop/acme"], base.Waiting["laptop/acme"]) {
+				t.Fatalf("baseline moved: %+v %v", d, err)
+			}
+
+			if tc.again != (d.Attempt == nil) {
+				t.Fatalf("attempt %+v", d.Attempt)
+			}
+
+			sent := len(w.bot.sent)
+			w.clock = w.clock.Add(time.Hour)
+			s := restart(w)
+			s.digestStep(context.Background())
+
+			if went := len(w.bot.sent) > sent && strings.Contains(w.bot.sent[sent].HTML, "Сводка"); went != tc.again {
+				t.Fatalf("tried again: %v", went)
+			}
+		})
 	}
 }

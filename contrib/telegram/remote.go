@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -47,53 +48,56 @@ type remoteReply struct {
 	Said string `json:"said"`
 }
 
-// fetch takes what waits in a remote crew's spool into the hub's in/ for it, then has it removed there. A file is
-// removed there only once it is kept here.
+// fetch takes what waits in a remote crew's spool into the hub's in/ for it, then has it removed there: the three steps
+// below in a row, for a caller that is the one goroutine that changes the state. serve runs fetchRemote and ackRemote
+// in a goroutine of their own and receive in its loop.
 func (s *state) fetch(ctx context.Context, cc CrewConf) error {
+	files, err := s.fetchRemote(ctx, cc)
+	if err != nil {
+		return err
+	}
+
+	return s.ackRemote(ctx, cc, s.receive(cc, files))
+}
+
+// fetchRemote reads what waits in a remote crew's spool. It only runs the ssh: it writes nothing here.
+func (s *state) fetchRemote(ctx context.Context, cc CrewConf) ([]FetchedFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	out, code, err := s.run(ctx, s.remoteArgv(cc, "fetch"), nil, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if code != 0 {
-		return fmt.Errorf("fetch: exit %d: %s", code, firstLine(out))
+		return nil, fmt.Errorf("fetch: exit %d: %s", code, firstLine(out))
 	}
 
 	var f Fetched
 	if err := json.Unmarshal(out, &f); err != nil {
-		return fmt.Errorf("fetch: %w", err)
+		return nil, fmt.Errorf("fetch: %w", err)
 	}
-
-	dir := s.inDir(cc.Label)
-
-	var kept []string
 
 	for _, file := range f.Files {
 		if !spoolNameRe.MatchString(file.Name) {
-			return fmt.Errorf("fetch: a file named %q", file.Name)
+			return nil, fmt.Errorf("fetch: a file named %q", file.Name)
 		}
-
-		data, err := base64.StdEncoding.DecodeString(file.Data)
-		if err != nil {
-			return fmt.Errorf("fetch %s: %w", file.Name, err)
-		}
-
-		// Kept as it came, whatever it holds: a line that does not read is quarantined here, where the owner is told.
-		if err := writeFile(filepath.Join(dir, file.Name), data); err != nil {
-			return err
-		}
-
-		kept = append(kept, file.Name)
 	}
 
-	if len(kept) == 0 {
+	return f.Files, nil
+}
+
+// ackRemote has the files named removed from a remote crew's spool.
+func (s *state) ackRemote(ctx context.Context, cc CrewConf, names []string) error {
+	if len(names) == 0 {
 		return nil
 	}
 
-	out, code, err = s.run(ctx, s.remoteArgv(cc, "ack", kept...), nil, nil)
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	out, code, err := s.run(ctx, s.remoteArgv(cc, "ack", names...), nil, nil)
 	if err != nil {
 		return err
 	}
@@ -103,6 +107,104 @@ func (s *state) fetch(ctx context.Context, cc CrewConf) error {
 	}
 
 	return nil
+}
+
+// receive keeps what a fetch brought in the crew's in/, and returns the names that may be removed there: each one kept
+// here, byte for byte as it came, or in quarantine, or taken already. A file is kept as it came, whatever its line: one
+// that does not read is quarantined by the pass, where the owner is told. A fetched file never goes over one that is
+// here: one taken already (an ack that did not go) is acked again, not taken twice; the same bytes again are already
+// kept; other bytes under the same name leave the file here as it is, for the pass to read or quarantine, and the
+// remote one where it is, until the name is free. A file whose bytes are not the sum its name carries is not the
+// plugin's: it is quarantined, never in in/.
+func (s *state) receive(cc CrewConf, files []FetchedFile) []string {
+	dir := s.inDir(cc.Label)
+
+	s.forget(cc, files)
+
+	var kept []string
+
+	for _, file := range files {
+		data, err := base64.StdEncoding.DecodeString(file.Data)
+		if err != nil {
+			s.fault("fetch "+cc.Label+" "+file.Name, fmt.Sprintf("с %s пришёл файл %s, который не читается (%v): не взят, остался там.", shortLabel(cc.Label), file.Name, err))
+
+			continue
+		}
+
+		if !nameFits(file.Name, data) {
+			dst, err := s.quarantineBytes(cc.Label, file.Name, data)
+			if err != nil {
+				s.fault("io "+err.Error(), "ошибка файла: "+err.Error())
+
+				continue
+			}
+
+			s.fault("quarantine "+dst, fmt.Sprintf("с %s пришло событие, не то, что названо в имени файла %s: отложено как есть в %s и выполняться не будет.", shortLabel(cc.Label), file.Name, dst))
+			kept = append(kept, file.Name)
+
+			continue
+		}
+
+		if _, err := os.Lstat(filepath.Join(s.takenDir(cc.Label), file.Name)); err == nil {
+			kept = append(kept, file.Name)
+
+			continue
+		}
+
+		path := filepath.Join(dir, file.Name)
+
+		have, err := os.ReadFile(path)
+		switch {
+		case err == nil && bytes.Equal(have, data):
+			kept = append(kept, file.Name)
+		case err == nil:
+			s.fault("conflict "+path, fmt.Sprintf("с %s снова пришёл %s, а здесь под тем же именем другое: здесь оставлено как есть (%s), там не удалено.", shortLabel(cc.Label), file.Name, path))
+		case !missing(err):
+			s.fault("spool "+path, "spool не читается: "+err.Error())
+		default:
+			if err := writeFile(path, data); err != nil {
+				s.fault("io "+err.Error(), "ошибка файла: "+err.Error())
+
+				continue
+			}
+
+			kept = append(kept, file.Name)
+		}
+	}
+
+	return kept
+}
+
+// forget removes from taken/ the names the remote spool no longer has. What fetch prints is the spool from its oldest
+// file on, in order, as much as fits: a name not in it that sorts before its last one is gone there, and so is every
+// name when it is empty. A name after its last one may be there still, and is kept.
+func (s *state) forget(cc CrewConf, files []FetchedFile) {
+	dir := s.takenDir(cc.Label)
+
+	names, err := spoolList(dir)
+	if err != nil {
+		s.fault("spool "+dir, "spool не читается: "+err.Error())
+
+		return
+	}
+
+	listed := map[string]bool{}
+	last := ""
+
+	for _, f := range files {
+		listed[f.Name] = true
+		last = max(last, f.Name)
+	}
+
+	for _, n := range names {
+		if listed[n] || (len(files) > 0 && n > last) {
+			continue
+		}
+
+		if err := os.Remove(filepath.Join(dir, n)); err != nil && !missing(err) {
+			s.fault("spool "+dir, "spool-файл не удаляется: "+err.Error())
+		}
+	}
 }
 
 // remoteAnswer runs an answer on the crew's machine.

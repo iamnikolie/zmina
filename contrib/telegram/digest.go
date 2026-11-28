@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -25,12 +26,24 @@ import (
 // card may not have reached the owner is on no list: it is shown from its card until zmina closes it.
 
 // Digest is digest.json: the last digest that reached the owner: its day, its message and the cards it showed buttons of,
-// and what waited then by crew (the "was" of the next). A digest that did not go changes none of it.
+// and what waited then by crew (the "was" of the next). A digest that did not go changes none of it. Attempt is a digest
+// that went to Telegram and did not surely fail, written before it is sent: until it is known to have reached the owner
+// (and then is the digest on record, in the same write) none is sent again that day, after a restart too. Before the
+// first digest reaches the owner the file may hold an attempt alone, its day empty.
 type Digest struct {
 	Day     string              `json:"day"`
 	Msg     int64               `json:"msg"`
 	Keys    []string            `json:"keys"`
 	Waiting map[string][]string `json:"waiting"`
+	Attempt *Attempt            `json:"attempt,omitempty"`
+}
+
+// Attempt is a digest of day sent at At whose end is not known: Told once the owner was told it may not have arrived
+// (or that Telegram refused it).
+type Attempt struct {
+	Day  string    `json:"day"`
+	At   time.Time `json:"at"`
+	Told bool      `json:"told,omitempty"`
 }
 
 var (
@@ -38,9 +51,39 @@ var (
 	keyRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 )
 
+func checkDay(day string) error {
+	if _, err := time.Parse(time.DateOnly, day); err != nil || !dayRe.MatchString(day) {
+		return fmt.Errorf("day %q", day)
+	}
+
+	return nil
+}
+
 func checkDigest(d Digest) error {
-	if _, err := time.Parse(time.DateOnly, d.Day); err != nil || !dayRe.MatchString(d.Day) {
-		return fmt.Errorf("day %q", d.Day)
+	if a := d.Attempt; a != nil {
+		if err := checkDay(a.Day); err != nil {
+			return fmt.Errorf("attempt: %w", err)
+		}
+
+		if a.At.IsZero() {
+			return errors.New("attempt: no time")
+		}
+
+		if d.Day != "" && a.Day <= d.Day {
+			return fmt.Errorf("attempt of %s: not after the digest of %s", a.Day, d.Day)
+		}
+	}
+
+	if d.Day == "" {
+		if d.Attempt == nil {
+			return errors.New("no day and no attempt")
+		}
+
+		if d.Msg != 0 || len(d.Keys) > 0 || len(d.Waiting) > 0 {
+			return errors.New("a digest with no day")
+		}
+	} else if err := checkDay(d.Day); err != nil {
+		return err
 	}
 
 	if d.Msg < 0 {
@@ -74,18 +117,32 @@ func checkDigest(d Digest) error {
 
 func (h *hub) digestPath() string { return filepath.Join(h.State, "digest.json") }
 
-// readDigest reads digest.json: (digest, true, nil), none yet, or the error.
+// readDigest reads digest.json: what it holds, whether a digest reached the owner (its day is not empty), or the error.
+// A file not there is an empty one.
 func (s *state) readDigest() (Digest, bool, error) {
 	d, err := load(s.digestPath(), checkDigest)
 	if missing(err) {
-		return Digest{}, false, nil
+		return Digest{Keys: []string{}, Waiting: map[string][]string{}}, false, nil
 	}
 
 	if err != nil {
 		return Digest{}, false, err
 	}
 
-	return d, true, nil
+	return d, d.Day != "", nil
+}
+
+// writeDigest writes d, or removes the file when d holds neither a digest nor an attempt.
+func (s *state) writeDigest(d Digest) error {
+	if d.Day == "" && d.Attempt == nil {
+		if err := os.Remove(s.digestPath()); err != nil && !missing(err) {
+			return err
+		}
+
+		return nil
+	}
+
+	return save(s.digestPath(), d, checkDigest)
 }
 
 // inDigest says whether message id is the last digest and showed the buttons of card k.
@@ -206,7 +263,9 @@ func (s *state) readAll(ctx context.Context) []crewItems {
 }
 
 // digestStep sends the day's digest once it is due. digest.json is the last digest that reached the owner, and only that:
-// a send that failed leaves it as it is, so the next one still says what changed since what he saw.
+// a send that failed leaves it as it is, so the next one still says what changed since what he saw. A send is written
+// down as an attempt first, so a digest that may have gone is never sent again that day, by this hub or one started
+// after it stopped.
 func (s *state) digestStep(ctx context.Context) {
 	if s.digest < 0 {
 		return
@@ -230,6 +289,13 @@ func (s *state) digestStep(ctx context.Context) {
 		return
 	}
 
+	if a := prev.Attempt; a != nil && a.Day >= today {
+		// One went today and may have arrived: not again today.
+		s.sentDay = today
+
+		return
+	}
+
 	good, bad, err := s.cards()
 	if err != nil {
 		s.fault("cards", "карточки не читаются: "+err.Error())
@@ -246,9 +312,20 @@ func (s *state) digestStep(ctx context.Context) {
 	d.Day = today
 
 	if send {
+		tried := prev
+		tried.Attempt = &Attempt{Day: today, At: s.now().UTC()}
+
+		if err := s.writeDigest(tried); err != nil {
+			// Not written down, not sent.
+			s.fault("write digest", "digest.json не пишется: "+err.Error())
+			s.digestLater(err)
+
+			return
+		}
+
 		id, err := s.bot.Send(ctx, s.OwnerID, m)
 		if err != nil {
-			s.digestFailed(today, err)
+			s.digestFailed(today, prev, tried, err)
 
 			return
 		}
@@ -256,29 +333,26 @@ func (s *state) digestStep(ctx context.Context) {
 		d.Msg = id
 	}
 
-	// Gone: not again today, even if its record does not write.
+	// Gone: not again today, even if its record does not write (then its attempt stays, and says so after a restart).
 	s.digestN, s.digestTry, s.sentDay = 0, time.Time{}, today
 
-	if err := save(s.digestPath(), d, checkDigest); err != nil {
+	if err := s.writeDigest(d); err != nil {
 		s.fault("write digest", "digest.json не пишется: "+err.Error())
 	}
 }
 
 // digestFailed is a digest that did not reach the owner: digest.json stays the last one that did. One that surely did not go
-// is still due, and tried again later, as long as it takes; one refused, or that may have gone, is not sent again blindly
-// today, and the owner is told (its buttons press nothing: it is not the digest on record).
-func (s *state) digestFailed(today string, err error) {
+// is still due: its attempt is taken back and it is tried again later, as long as it takes. One refused, or that may have
+// gone, keeps its attempt, is not sent again blindly today, and the owner is told (its buttons press nothing: it is not
+// the digest on record).
+func (s *state) digestFailed(today string, prev, tried Digest, err error) {
 	if failKind(err) == notSent {
-		s.digestN++
-		wait := time.Duration(min(s.digestN, 6)) * 5 * time.Minute
-
-		var ce *CallError
-		if errors.As(err, &ce) && ce.After > wait {
-			wait = ce.After
+		if werr := s.writeDigest(prev); werr != nil {
+			// The attempt stays: it is not sent again today.
+			s.fault("write digest", "digest.json не пишется: "+werr.Error())
 		}
 
-		s.digestTry = s.now().Add(wait)
-		s.logf("digest: %v; again in %v", err, wait)
+		s.digestLater(err)
 
 		return
 	}
@@ -286,12 +360,54 @@ func (s *state) digestFailed(today string, err error) {
 	s.digestN, s.digestTry, s.sentDay = 0, time.Time{}, today
 	s.logf("digest: %v; not sent again today", err)
 
+	tried.Attempt.Told = true
+	if werr := s.writeDigest(tried); werr != nil {
+		s.fault("write digest", "digest.json не пишется: "+werr.Error())
+	}
+
 	why := "могла не дойти"
 	if failKind(err) == refused {
 		why = "не принята Telegram"
 	}
 
 	s.fault("digest "+today, fmt.Sprintf("сводка за %s %s (%v). Она не записана как полученная: следующая скажет, что изменилось с последней дошедшей. Что ждёт — /todo.", today, why, err))
+}
+
+// digestLater puts the digest's next try off, longer each time, or as long as Telegram asks.
+func (s *state) digestLater(err error) {
+	s.digestN++
+	wait := time.Duration(min(s.digestN, 6)) * 5 * time.Minute
+
+	var ce *CallError
+	if errors.As(err, &ce) && ce.After > wait {
+		wait = ce.After
+	}
+
+	s.digestTry = s.now().Add(wait)
+	s.logf("digest: %v; again in %v", err, wait)
+}
+
+// recoverDigest settles a digest a hub that stopped was sending: it may have gone, so it is not sent again that day, and
+// the owner is told, once.
+func (s *state) recoverDigest() {
+	d, _, err := s.readDigest()
+	if err != nil {
+		s.corrupt(err)
+
+		return
+	}
+
+	a := d.Attempt
+	if a == nil || a.Told {
+		return
+	}
+
+	a.Told = true
+	if err := s.writeDigest(d); err != nil {
+		s.fault("write digest", "digest.json не пишется: "+err.Error())
+	}
+
+	s.fault("digest "+a.Day, fmt.Sprintf("сводка за %s могла не дойти: хаб остановился, пока она отправлялась. Она не записана как полученная и в тот день снова не отправляется. Что ждёт — /todo.", a.Day))
 }
 
 // pick is one item the digest may show: of a crew, with its card when the hub has one; or a dialog whose card may not

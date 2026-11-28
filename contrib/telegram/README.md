@@ -17,9 +17,10 @@ own message in the last day is left out) each with its buttons, and "more N · /
 what it stands for is above it whole (the recommendation, each option numbered); an option whose words do not fit gets no
 button. What waits is each crew's `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its
 list is not complete, is named as a gap, and nothing of it counts as closed. A dialog whose card may not have arrived is on
-no list: the digest and `/todo` show it from its card until zmina's `answered` closes it. A digest that does not go is not
-recorded: one that surely did not go is tried again later, one that may have gone is not sent again that day, and the owner
-is told.
+no list: the digest and `/todo` show it from its card until zmina's `answered` closes it. A digest is written down as an
+attempt before it is sent, and recorded as the last one only once it went: one that surely did not go is tried again
+later; one that may have gone, or that Telegram refused, is not sent again that day, by this hub or one started after it
+stopped mid-send, and the owner is told, once.
 
 **Answers.** A button runs the argv the event gave for it (`todo answer|yes|done … --by <name>`, `choose … --dialog`), and
 only when that argv is the one the hub builds itself from the event: a yes only with the `--rec-sum` of the recommendation
@@ -95,27 +96,37 @@ The hub keeps as little as does the job, in its `state` directory:
 | File | What |
 |---|---|
 | `cards/<key>.json` | a card: the last event of an item (typed), its messages (each with the content it showed), `sending`, `closed` |
-| `<crew dir>/plugins/<name>.d/spool/*.json`, `in/<crew>/*.json` | events as they came; the spool is the outbox, a file goes once it is done |
-| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next) |
+| `<crew dir>/plugins/<name>.d/spool/*.json`, `in/<crew>/*.json` | events as they came, each file named by when and the sum of its line; the spool is the outbox, a file goes once it is done |
+| `in/<crew>/taken/` | the names of a remote crew's files taken (done, or quarantined as they came), until its spool there no longer has them |
+| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next); and `attempt`, the day and time of a digest sent whose end is not known, written before the send (alone, its day empty, before the first digest arrives) |
 | `updates.json` | Telegram's offset; read and claimed before an update is acted on, so it is also the command journal |
-| `quarantine/` | spool lines that do not read, kept as they came |
+| `quarantine/` | spool lines that do not read, or are not the line their file's name carries the sum of, kept as they came; never one over another |
 
 Every file of the hub's own is read by one function, `load[T]`: no `null` anywhere (the hub writes none), a strict decode
 into its type with unknown fields refused, then the bytes must be those the hub itself would have written, then the type's
 own check. A file that fails takes the corrupt path: nothing is changed or sent on its account, the file stays byte for
 byte, the owner is told, and the rest goes on. A wrong type (a time that is a word, a text that is an object) or a `null`
-(an empty list that is not `[]`) cannot get through the first steps; there is no list of fields to keep complete.
+(an empty list that is not `[]`) cannot get through the first steps, and a key in another case or given twice (which the
+decoder would take as the field, or take the last of) cannot get through the byte-for-byte one; there is no list of fields
+to keep complete.
 
-A spool line is zmina's, read as the plugin contract says: a field it does not know is ignored, a `null` in it too, but a
-`null` in a field it knows, at any depth (zmina writes none, and Go would read it as nothing said), or a known field of the
-wrong type quarantines it, and so does a time in it (`opened`, `lapses`,
-`closed`) that does not read, or an `answered` without `closed`: a time is never taken to be now.
+A spool line is zmina's, read as the plugin contract says: a key it does not know in any case is ignored, a `null` in it
+too, given twice too. Its keys are read one by one against the event's type, at any depth, and these quarantine it: a
+`null` in a field it knows (zmina writes none, and Go would read it as nothing said), a known key in another case
+(`"Class"`: Go would take it as `class`), a key given twice in one object, as written or in another case (Go would take
+the last), a known field of the wrong type, bytes that are not UTF-8, a time (`opened`, `lapses`, `closed`) that does not
+read, or an `answered` without `closed`: a time is never taken to be now. So does a file whose line is not the one its
+name carries the sum of.
 
 - An update is acted on at most once: the journal is read as it is at that moment and the offset past the update written
   first; when it does not read or cannot be written the command is refused, not run without it, and an update below its
   offset is passed over.
 - A card is marked `sending` before it is sent; a hub that stopped in between marks it "may not have arrived" instead of
-  sending it again blindly.
+  sending it again blindly. The digest's `attempt` is the same for the day's digest: a hub that finds one it did not
+  settle marks it told, tells the owner, and sends none that day.
+- A remote crew's fetch runs ssh only; what came is kept by the one goroutine that changes the state, and never over a
+  file kept here: a name taken already is acked again, the same bytes are kept once, other bytes under the same name stay
+  as they are (the owner is told, the remote file is not acked) until the pass has read or quarantined the file here.
 - A spool line that does not read is moved to `quarantine/` and the owner told; it is never retried.
 - An `answered` for a card already closed, or never shown, or closed before the card's item was opened (the close of an
   earlier wait of the same id, told again), sends nothing.

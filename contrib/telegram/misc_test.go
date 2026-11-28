@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -248,6 +249,7 @@ func TestTheRemoteSideRunsOnlyAnswersOfItsCrew(t *testing.T) {
 func TestTheServeLoopTakesUpdatesAndSpools(t *testing.T) {
 	w := newWorld(t)
 	w.tell(w.acme, w.ask(w.acme, "A-1", "decide", "blue"))
+	w.tell(w.site, w.ask(w.site, "A-2", "decide", "blue"))
 
 	bot := &loopBot{fakeBot: w.bot, ups: make(chan []Update, 4)}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -276,6 +278,16 @@ func TestTheServeLoopTakesUpdatesAndSpools(t *testing.T) {
 	bot.ups <- []Update{{ID: 3, Press: &Press{ID: "p", From: User{ID: owner}, Msg: &TgMsg{ID: 101, Chat: Chat{ID: owner, Type: "private"}}, Data: data}}}
 
 	waitFor(t, func() bool { return len(w.run.answered()) == 1 })
+
+	// The remote crew's event: fetched in its own goroutine, kept by the loop, sent by the pass, acked there.
+	waitFor(t, func() bool {
+		bot.mu.Lock()
+		defer bot.mu.Unlock()
+
+		names, _ := spoolList(spoolDir(w.site.Crew, "telegram"))
+
+		return len(names) == 0 && slices.ContainsFunc(bot.sent, func(m Message) bool { return strings.Contains(m.HTML, "site · A-2") })
+	})
 
 	cancel()
 

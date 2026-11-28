@@ -140,13 +140,24 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 			continue
 		}
 
+		fits := nameFits(name, line)
+
 		ev, err := decodeEvent(line)
+		if !fits {
+			err = errors.New("не та строка, сумма которой в имени файла")
+		}
+
 		if err != nil {
 			dst, qerr := s.quarantine(cc.Label, path)
 			if qerr != nil {
 				s.fault("quarantine "+path, fmt.Sprintf("событие из %s не читается (%v) и не переносится в quarantine (%v): %s", shortLabel(cc.Label), err, qerr, path))
 
 				continue
+			}
+
+			if fits {
+				// The remote spool holds these same bytes: a fetch that brings them again is acked, not quarantined twice.
+				s.taken(cc, path, false)
 			}
 
 			s.fault("quarantine "+dst, fmt.Sprintf("событие из %s не читается (%v): отложено как есть в %s и повторяться не будет. Что там было, смотри в zmina todo.", shortLabel(cc.Label), err, dst))
@@ -162,10 +173,7 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 		switch st := s.apply(ctx, cc, ev); st {
 		case stepDone:
 			delete(s.wait, path)
-
-			if err := os.Remove(path); err != nil && !missing(err) {
-				s.fault("spool "+path, "spool-файл не удаляется: "+err.Error())
-			}
+			s.taken(cc, path, true)
 		case stepHold:
 			held[k] = true
 		case stepStop:
@@ -176,6 +184,30 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 	}
 
 	return stepDone
+}
+
+// taken is a spool file done with: removed, or, of a crew fetched over ssh, kept in taken/ under its name (moved there
+// when move, else an empty file there; it was moved to quarantine) until the remote spool no longer has it.
+func (s *state) taken(cc CrewConf, path string, move bool) {
+	var err error
+
+	switch {
+	case len(cc.SSH) == 0:
+		if move {
+			err = os.Remove(path)
+		}
+	case move:
+		dir := s.takenDir(cc.Label)
+		if err = os.MkdirAll(dir, 0o700); err == nil {
+			err = os.Rename(path, filepath.Join(dir, filepath.Base(path)))
+		}
+	default:
+		err = writeFile(filepath.Join(s.takenDir(cc.Label), filepath.Base(path)), []byte{})
+	}
+
+	if err != nil && !missing(err) {
+		s.fault("spool "+path, "spool-файл не удаляется: "+err.Error())
+	}
 }
 
 // apply does what one event says, for the crew cc.
@@ -444,8 +476,11 @@ func (s *state) decidesToday() (int, error) {
 	return n, nil
 }
 
-// recover settles what a hub that stopped left: a card marked sending may have gone, so it is uncertain, not sent again.
+// recover settles what a hub that stopped left: a card marked sending may have gone, so it is uncertain, not sent again;
+// so may a digest it was sending.
 func (s *state) recover() {
+	s.recoverDigest()
+
 	good, bad, err := s.cards()
 	if err != nil {
 		s.fault("cards", "карточки не читаются: "+err.Error())

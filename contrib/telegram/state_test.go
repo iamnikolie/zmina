@@ -53,6 +53,11 @@ func TestCorruptCardTakesTheCorruptPathBeforeAnything(t *testing.T) {
 		{name: "another crew", old: `"crew":"laptop/acme"`, new: `"crew":"laptop/other"`},
 		{name: "a recommendation edited by hand", old: `"recommendation":"blue"`, new: `"recommendation":"red"`},
 		{name: "repeat a string", old: `"v":1,`, new: `"v":1,"repeat":"2",`},
+		// A key the decoder would take in another case, or twice: the form the hub writes has each once, as named.
+		{name: "a key in another case", old: `"crew":"laptop/acme"`, new: `"Crew":"laptop/acme"`},
+		{name: "a key twice", old: `"crew":"laptop/acme"`, new: `"crew":"laptop/acme","crew":"laptop/acme"`},
+		{name: "a key twice, once in another case", old: `"crew":"laptop/acme"`, new: `"crew":"laptop/acme","CREW":"laptop/acme"`},
+		{name: "a key in another case, deep", old: `"recommendation":"blue"`, new: `"Recommendation":"blue"`},
 	}
 
 	for _, tc := range cases {
@@ -156,6 +161,9 @@ func TestDigestStateCorruptStopsTheDigestAndKeepsTheFile(t *testing.T) {
 		{"msg a string", `"msg":0`, `"msg":"0"`},
 		{"waiting ids null", `"laptop/acme":[]`, `"laptop/acme":null`},
 		{"keys null", `"keys":[]`, `"keys":null`},
+		{"day in another case", `"day":"2026-03-02"`, `"Day":"2026-03-02"`},
+		{"msg twice", `"msg":0`, `"msg":0,"msg":0`},
+		{"msg twice, once in another case", `"msg":0`, `"msg":0,"MSG":0`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -200,6 +208,19 @@ func TestCorruptSpoolEntryIsQuarantinedAndToldAndNeverTriedAgain(t *testing.T) {
 		{"opened a word", `{"v":1,"event":"ask","id":"A-1","opened":"broken"}` + "\n"},
 		{"lapses a word", `{"v":1,"event":"ask","id":"A-1","class":"look","lapses":"soon"}` + "\n"},
 		{"answered without closed", `{"v":1,"event":"answered","id":"A-1","how":"answered"}` + "\n"},
+		// encoding/json takes a key in any case as the field, and the last of two: the line says one thing to a reader of
+		// its keys and another to the decoder.
+		{"class null, upper case", `{"v":1,"event":"ask","id":"A-1","CLASS":null}` + "\n"},
+		{"class in mixed case", `{"v":1,"event":"ask","id":"A-1","cLaSs":"look"}` + "\n"},
+		{"class in a Unicode fold", `{"v":1,"event":"ask","id":"A-1","claſſ":"look"}` + "\n"},
+		{"class twice", `{"v":1,"event":"ask","id":"A-1","class":"look","class":"decide"}` + "\n"},
+		{"class twice, once in another case", `{"v":1,"event":"ask","id":"A-1","class":"look","Class":"decide"}` + "\n"},
+		{"a yes in another case, deep", `{"v":1,"event":"ask","id":"A-1","answer":{"Yes":["zmina"]}}` + "\n"},
+		{"a yes null in another case, deep", `{"v":1,"event":"ask","id":"A-1","answer":{"YES":null}}` + "\n"},
+		{"an option's argv in another case, deeper", `{"v":1,"event":"ask","id":"A-1","answer":{"options":[{"n":1,"Argv":["zmina"]}]}}` + "\n"},
+		{"an option's argv twice, deeper", `{"v":1,"event":"ask","id":"A-1","answer":{"options":[{"n":1,"argv":["a"],"argv":["b"]}]}}` + "\n"},
+		{"an option's n twice in a list", `{"v":1,"event":"ask","id":"A-1","options":[{"n":1,"text":"a","N":2}]}` + "\n"},
+		{"not UTF-8", "{\"v\":1,\"event\":\"ask\",\"id\":\"A-1\",\"title\":\"\xff\"}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -495,8 +516,10 @@ func TestANullInAFieldTheHubDoesNotKnowIsIgnored(t *testing.T) {
 	line := string(w.ask(w.acme, "A-1", "decide", "blue").Line())
 	line = strings.Replace(line, `{"v":1,`, `{"v":1,"later":null,`, 1)
 	line = strings.Replace(line, `"answer":{`, `"answer":{"later":null,`, 1)
+	// A key the hub does not know in any case is not one of its fields: given twice, or in capitals, it is ignored too.
+	line = strings.Replace(line, `{"v":1,`, `{"v":1,"Later":1,"later":2,"LATER":null,`, 1)
 
-	if !strings.Contains(line, `{"v":1,"later":null,`) || !strings.Contains(line, `"answer":{"later":null,`) {
+	if !strings.Contains(line, `{"v":1,"Later":1,"later":2,"LATER":null,"later":null,`) || !strings.Contains(line, `"answer":{"later":null,`) {
 		t.Fatalf("the line is not as the test thinks: %s", line)
 	}
 
@@ -505,5 +528,100 @@ func TestANullInAFieldTheHubDoesNotKnowIsIgnored(t *testing.T) {
 
 	if _, ok := w.card(w.acme, "A-1"); !ok || len(w.bot.sent) != 1 {
 		t.Fatalf("not taken: %d sent", len(w.bot.sent))
+	}
+}
+
+// The decoder takes "Class" as class: a null there must not read as a look with no class.
+func TestAKnownFieldNullInAnotherCaseIsQuarantined(t *testing.T) {
+	w := newWorld(t)
+	ev := w.ask(w.acme, "A-1", "look", "blue")
+	line := bytes.Replace(ev.Line(), []byte(`"class":"look"`), []byte(`"Class":null`), 1)
+	w.tellLine(w.acme, line)
+	w.pass()
+
+	q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+	if _, have := w.card(w.acme, "A-1"); have || len(w.bot.sent) != 0 || len(q) != 1 || !bytes.Equal(mustRead(t, q[0]), line) {
+		t.Fatalf("card %v sent %d quarantined %v", have, len(w.bot.sent), q)
+	}
+
+	if len(w.spool(w.acme)) != 0 {
+		t.Fatal("left in the spool")
+	}
+}
+
+func TestAJournalWithAKeyInAnotherCaseOrTwiceDoesNotRead(t *testing.T) {
+	for _, tc := range []struct{ name, new string }{
+		{"in another case", `"Next":5`},
+		{"twice", `"next":5,"next":5`},
+		{"twice, once in another case", `"next":5,"NEXT":6`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+
+			if err := save(w.s.offsetPath(), Offset{Next: 5}, checkOffset); err != nil {
+				t.Fatal(err)
+			}
+
+			replaceIn(t, w.s.offsetPath(), `"next":5`, tc.new)
+
+			if _, err := w.s.readOffset(); !errors.As(err, new(*Corrupt)) {
+				t.Fatalf("read: %v", err)
+			}
+		})
+	}
+}
+
+// An attempt in digest.json is read as strictly as the rest: one that does not read stops the digest, the file kept.
+func TestADigestAttemptThatDoesNotReadTakesTheCorruptPath(t *testing.T) {
+	for _, tc := range []struct{ name, old, new string }{
+		{"day broken", `"attempt":{"day":"2026-03-03"`, `"attempt":{"day":"broken"`},
+		{"time a word", `"at":"2026-03-03T09:00:00Z"`, `"at":"soon"`},
+		{"time in another form", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00+00:00"`},
+		{"null", `"attempt":{"day":"2026-03-03","at":"2026-03-03T09:00:00Z"}`, `"attempt":null`},
+		{"told false written out", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00Z","told":false`},
+		{"told a string", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00Z","told":"yes"`},
+		{"not after the digest", `"attempt":{"day":"2026-03-03"`, `"attempt":{"day":"2026-03-02"`},
+		{"day in another case", `"attempt":{"day":"2026-03-03"`, `"attempt":{"Day":"2026-03-03"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Wait", false, w.clock})
+			w.run.todo[w.site.Crew] = todoJSON()
+
+			d := Digest{Day: "2026-03-02", Msg: 7, Keys: []string{}, Waiting: map[string][]string{},
+				Attempt: &Attempt{Day: "2026-03-03", At: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}}
+			if err := save(w.s.digestPath(), d, checkDigest); err != nil {
+				t.Fatal(err)
+			}
+
+			replaceIn(t, w.s.digestPath(), tc.old, tc.new)
+			before := mustRead(t, w.s.digestPath())
+
+			w.clock = time.Date(2026, 3, 4, 9, 30, 0, 0, time.UTC)
+			w.s.recover()
+			w.s.digestStep(context.Background())
+
+			if !bytes.Equal(before, mustRead(t, w.s.digestPath())) || len(w.bot.sent) != 0 {
+				t.Fatal("the digest went or its state moved")
+			}
+
+			w.s.tellFaults(context.Background())
+
+			if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "digest.json") {
+				t.Fatalf("the owner was not told: %v", w.bot.sent)
+			}
+		})
+	}
+}
+
+// A file that holds no digest and no attempt is not one the hub writes.
+func TestADigestFileWithNeitherDoesNotRead(t *testing.T) {
+	if err := checkDigest(Digest{Keys: []string{}, Waiting: map[string][]string{}}); err == nil {
+		t.Fatal("took an empty digest")
+	}
+
+	if err := checkDigest(Digest{Msg: 5, Keys: []string{}, Waiting: map[string][]string{},
+		Attempt: &Attempt{Day: "2026-03-03", At: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}}); err == nil {
+		t.Fatal("took a message of no digest")
 	}
 }
