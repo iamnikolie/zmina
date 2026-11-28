@@ -55,6 +55,8 @@ type todoItem struct {
 	Role    string   `json:"role,omitempty"`
 	Task    string   `json:"task,omitempty"`
 	Blocks  string   `json:"blocks,omitempty"`
+	// Entered: an ask added from a session of another crew (asks.Ask.Entered).
+	Entered string `json:"entered,omitempty"`
 	// Security: an ask about security (todo add --security).
 	Security bool `json:"security,omitempty"`
 	// Decide: an ask of the class decide (todo add --decide, or about security), which goes to the owner at once and
@@ -117,7 +119,7 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 				}
 
 				items = append(items, todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Reason: a.Reason,
-					Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Created: a.Created, named: a.Title})
+					Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Created: a.Created, Entered: a.Entered, named: a.Title})
 			}
 
 			continue
@@ -130,7 +132,8 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 
 			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
-				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action}
+				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action,
+				Entered: a.Entered}
 			if lapses(a, c) {
 				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}
@@ -356,7 +359,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 
 			return a.withState(func(s *shift.Shift) error {
 				// Who asks is who runs the command: a shared Codex seat's tools carry no $ZMINA_ROLE, and the shift knows them by their thread.
-				ask.By = s.By
+				ask.By, ask.Entered = s.By, s.Entered
 				if ask.Role == "" {
 					ask.Role = ask.By
 				}
@@ -412,7 +415,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 			}
 
 			return a.withState(func(s *shift.Shift) error {
-				ask.By = s.By
+				ask.By, ask.Entered = s.By, s.Entered
 				if ask.Role == "" {
 					ask.Role = ask.By
 				}
@@ -932,6 +935,10 @@ func (a *app) todoLsCommand() *cobra.Command {
 						meta += " · blocks " + it.Blocks
 					}
 
+					if it.Entered != "" {
+						meta += " · entered by " + it.Entered
+					}
+
 					if !it.Pushed.IsZero() {
 						meta += " · pushed " + it.Pushed.In(s.Crew.Location()).Format("Mon 15:04")
 					}
@@ -1108,16 +1115,23 @@ func pluginVoice(c *crew.Crew, by string) (string, error) {
 }
 
 // answeredBy is who an answer is recorded as coming from: the owner (his hand or the cockpit), a plugin he answered
-// through, or the role that recorded what he said in chat.
-func answeredBy(from, via string) string {
+// through, or the role that recorded what he said in chat; and, entered from a session of another crew, which one
+// ("owner, entered by dispatcher of crew default").
+func answeredBy(s *shift.Shift, from, via string) string {
+	by := "role " + from
+
 	switch {
 	case via != "":
-		return "plugin " + via
+		by = "plugin " + via
 	case from == "hand" || from == "ui":
-		return "owner"
+		by = "owner"
 	}
 
-	return "role " + from
+	if s != nil && s.Entered != "" {
+		by += ", entered by " + s.Entered
+	}
+
+	return by
 }
 
 // yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
@@ -1194,7 +1208,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			return "", err
 		}
 
-		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(from, via), s.Now()); err != nil {
+		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(s, from, via), s.Now()); err != nil {
 			return "", err
 		}
 
@@ -1250,7 +1264,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			note = t.ID + " · later"
 		case "ignore":
 			// Off the todo only: the task itself stays as it is.
-			t.Ignored, t.AnsweredBy = s.Now(), answeredBy(from, via)
+			t.Ignored, t.AnsweredBy = s.Now(), answeredBy(s, from, via)
 			if err := taskStore(s.Crew).Put(t); err != nil {
 				return "", err
 			}
@@ -1377,7 +1391,7 @@ func markTaskAnswered(s *shift.Shift, id, from, via string) error {
 
 	store := taskStore(s.Crew)
 	if t, err := store.Get(tid); err == nil && t.State == task.Waiting {
-		t.Answered, t.AnsweredBy = s.Now(), answeredBy(from, via)
+		t.Answered, t.AnsweredBy = s.Now(), answeredBy(s, from, via)
 		if err := store.Put(t); err != nil {
 			return shift.Partial(err)
 		}

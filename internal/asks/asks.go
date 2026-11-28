@@ -118,10 +118,13 @@ type Ask struct {
 	Answer string `json:"answer,omitempty"`
 	// By is who asked. ClosedBy is who closed it: owner (in a terminal or the cockpit), plugin <name>, role <name>; empty
 	// when zmina closed it itself, or for an ask closed before this was kept.
-	By       string    `json:"by,omitempty"`
-	ClosedBy string    `json:"closed_by,omitempty"`
-	Created  time.Time `json:"created"`
-	Updated  time.Time `json:"updated"`
+	By       string `json:"by,omitempty"`
+	ClosedBy string `json:"closed_by,omitempty"`
+	// Entered is set on an ask added from a session of another crew, working this crew's files by hand: "dispatcher of crew
+	// default". A close made so says it in ClosedBy.
+	Entered string    `json:"entered,omitempty"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
 	// Lapse is what a look that lapsed still owes once it is closed: its task settled, the dispatcher told. It is written
 	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. Absent on
 	// every other ask, and on an ask closed before this was kept.

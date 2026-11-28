@@ -74,6 +74,8 @@ type app struct {
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
+	// noEntered is a look into another crew's state on behalf of entered: it enters nothing itself, so the look does not look again.
+	noEntered bool
 }
 
 // NewRoot builds the whole command tree writing to out and errw.
@@ -294,6 +296,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Now:               time.Now,
 		Path:              os.Getenv("PATH"),
 		By:                by(),
+		Entered:           a.entered(),
 		Warn:              func(err error) { fmt.Fprintln(a.err, "zmina: warning:", err) },
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
 		HasTranscript:     hasTranscript,
@@ -493,6 +496,88 @@ func (a *app) actorOver(c *crew.Crew) string {
 	defer func() { a.crewOnce = nil }()
 
 	return a.actor()
+}
+
+// entered names the session this command runs in when it is one of another crew, working this crew's files by hand (--crew,
+// --config): its role and crew, "dispatcher of crew default", or "a session of crew default" with no role. A session of a
+// crew is one zmina started, which has the crew's file in $ZMINA_CREW; a tool of a seat on the shared Codex daemon has neither
+// variable, and is told by its thread (codexSeatElsewhere). A terminal with none of them (the owner's own) names nothing, nor
+// does a session working its own crew.
+func (a *app) entered() string {
+	if a.noEntered {
+		return ""
+	}
+
+	home := os.Getenv("ZMINA_CREW")
+	if home == "" {
+		if os.Getenv("ZMINA_ROLE") != "" {
+			return ""
+		}
+
+		return a.codexSeatElsewhere(os.Getenv("CODEX_THREAD_ID"))
+	}
+
+	if samePath(crew.ExpandHome(home), a.crewPath()) {
+		return ""
+	}
+
+	key := crewKeyAt(crew.ExpandHome(home))
+	if role := os.Getenv("ZMINA_ROLE"); role != "" {
+		return role + " of crew " + key
+	}
+
+	return "a session of crew " + key
+}
+
+// codexSeatElsewhere is "<seat> of crew <key>" when thread is the live conversation of a seat on the shared Codex daemon in another
+// crew of this node, "" otherwise. Such a seat's tool runs in the daemon's process, with no $ZMINA_CREW and no $ZMINA_ROLE, so only its
+// thread says whose it is: each other crew's state is read (never written) and asked as actAs asks its own. A thread no crew's seat runs
+// (the owner's own Codex) is nobody's, and enters as the owner's hand did before.
+func (a *app) codexSeatElsewhere(thread string) string {
+	if thread == "" {
+		return ""
+	}
+
+	for _, c := range uiCrews("") {
+		if samePath(c.Path, a.crewPath()) {
+			continue
+		}
+
+		other := &app{out: io.Discard, err: io.Discard, crew: c.Path, shiftSeams: a.shiftSeams, noEntered: true}
+
+		seat := ""
+		if err := other.readState(func(s *shift.Shift) error {
+			if s.HasSharedCodexSeat() {
+				seat = s.SeatOfSession(thread)
+			}
+
+			return nil
+		}); err == nil && seat != "" {
+			return seat + " of crew " + c.Key
+		}
+	}
+
+	return ""
+}
+
+// samePath reports whether two paths name one file, as absolute paths.
+func samePath(x, y string) bool {
+	ax, err1 := filepath.Abs(x)
+	ay, err2 := filepath.Abs(y)
+
+	return err1 == nil && err2 == nil && filepath.Clean(ax) == filepath.Clean(ay)
+}
+
+// crewKeyAt is the key of the crew whose file is at path, as this node's crews are named (default, or its ~/.zmina/<name>/);
+// for a file no crew of this node has, its directory's name.
+func crewKeyAt(path string) string {
+	for _, c := range uiCrews("") {
+		if samePath(c.Path, path) {
+			return c.Key
+		}
+	}
+
+	return filepath.Base(filepath.Dir(path))
 }
 
 // by is who runs this command: the role a session runs as ($ZMINA_ROLE), else the owner's hand.

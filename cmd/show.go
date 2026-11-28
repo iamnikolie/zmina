@@ -169,6 +169,8 @@ func itemText(c itemCard, now time.Time) string {
 				ifSet("decided: ", asks),
 				ifSet("reason: ", q.Reason),
 				ifSet("instead: ", q.Instead),
+				ifSet("entered by: ", q.Entered),
+				ifSet("closed by: ", closedBy(q)),
 			}, act)
 		}
 
@@ -176,6 +178,8 @@ func itemText(c itemCard, now time.Time) string {
 			string(q.Kind) + " for the owner · " + state + " · " + age(now.Sub(c.Since)) + " · " + who,
 			ifSet("asks: ", asks),
 			ifSet("recommends: ", q.Rec),
+			ifSet("entered by: ", q.Entered),
+			ifSet("closed by: ", closedBy(q)),
 		}, act)
 	}
 
@@ -414,4 +418,14 @@ func firstOf(s ...string) string {
 	}
 
 	return ""
+}
+
+// closedBy is who closed an ask, for its card: only once it is closed, and only when that close was entered from a session of
+// another crew (who closed any other is the ledger's to tell, as it always was).
+func closedBy(q *itemAsk) string {
+	if q.Open || !strings.Contains(q.ClosedBy, ", entered by ") {
+		return ""
+	}
+
+	return q.ClosedBy
 }
