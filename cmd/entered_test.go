@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 func opsAsk(t *testing.T, ops, id string) asks.Ask {
@@ -126,9 +130,9 @@ func TestEnteredFromASharedCodexSeatOfAnotherCrew(t *testing.T) {
 	assert.Empty(t, own.Entered)
 }
 
-// sharedSeatCrew makes the crew file at path (a new crew under the node's ~/.zmina when it does not exist yet, as a copy of ops) run
-// seats on the shared Codex daemon, each on its thread (seat -> thread), and returns the seats' pane pids.
-func sharedSeatCrew(t *testing.T, ops, path string, threads map[string]string) map[string]int {
+// seatCrew makes the crew file at path (a new crew under the node's ~/.zmina when it does not exist yet, as a copy of ops) have the role
+// lines roles in place of its dev, brings up the Codex seats of threads on their threads (seat -> thread), and returns their pane pids.
+func seatCrew(t *testing.T, ops, path, roles string, threads map[string]string) map[string]int {
 	t.Helper()
 
 	raw, err := os.ReadFile(path)
@@ -142,6 +146,16 @@ func sharedSeatCrew(t *testing.T, ops, path string, threads map[string]string) m
 
 	require.NoError(t, err)
 
+	text := strings.Replace(string(raw), "  dev:\n    boot: hello\n", roles, 1)
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+
+	return newCodexSeatCrew(t, path, threads).pids
+}
+
+// sharedSeatCrew is seatCrew with every seat of threads on the shared Codex daemon.
+func sharedSeatCrew(t *testing.T, ops, path string, threads map[string]string) map[string]int {
+	t.Helper()
+
 	var seats []string
 	for seat := range threads {
 		seats = append(seats, seat)
@@ -149,20 +163,58 @@ func sharedSeatCrew(t *testing.T, ops, path string, threads map[string]string) m
 
 	sort.Strings(seats)
 
-	text := strings.Replace(string(raw), "  dev:\n    boot: hello\n", codexSeats(seats...), 1)
-	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	return seatCrew(t, ops, path, codexSeats(seats...), threads)
+}
 
-	return newCodexSeatCrew(t, path, threads).pids
+// crewPids is the pane pids of the seats of each crew, by its crew file: a seat's pane is its own crew's, so two crews may each have a
+// seat of one name.
+type crewPids map[string]map[string]int
+
+func (c crewPids) of(path string) map[string]int {
+	for file, pids := range c {
+		if samePath(file, path) {
+			return pids
+		}
+	}
+
+	return nil
 }
 
 // enteredBy is what a command run on the shared daemon's thread enters in the crew file at target: the ask it adds, the close of its
-// answer, and the line its events print in zmina log.
+// answer, and the line its events print in zmina log. pids answers for the seats of every crew.
 func enteredBy(t *testing.T, target string, pids map[string]int, thread string) (added, closed, logged string) {
 	t.Helper()
 
-	c := &codexSeatCrew{file: target, pids: pids}
+	return enteredAcross(t, target, func(string) map[string]int { return pids }, thread)
+}
 
-	_, errOut, err := c.zm(t, "", thread, "todo", "add", "Is it ready?")
+// enteredByCrews is enteredBy with each crew's seats its own.
+func enteredByCrews(t *testing.T, target string, pids crewPids, thread string) (added, closed, logged string) {
+	t.Helper()
+
+	return enteredAcross(t, target, pids.of, thread)
+}
+
+func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[string]int, thread string) (added, closed, logged string) {
+	t.Helper()
+
+	run := func(thread string, args ...string) (string, string, error) {
+		t.Setenv("ZMINA_ROLE", "")
+		t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+		t.Setenv("CODEX_THREAD_ID", thread)
+
+		var out, errb bytes.Buffer
+
+		root := newRoot(&app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) {
+			s.Tmux = seatTmux{Tmux: s.Tmux, pids: pidsOf(s.Crew.Path)}
+		}})
+		root.SetArgs(append([]string{"--crew", target}, args...))
+		err := root.Execute()
+
+		return out.String(), errb.String(), err
+	}
+
+	_, errOut, err := run(thread, "todo", "add", "Is it ready?")
 	require.NoError(t, err, errOut)
 
 	all, _, err := askStore(mustCrew(t, target)).Scan()
@@ -175,10 +227,10 @@ func enteredBy(t *testing.T, target string, pids map[string]int, thread string) 
 		}
 	}
 
-	_, errOut, err = c.zm(t, "", thread, "todo", "answer", last.ID, "yes")
+	_, errOut, err = run(thread, "todo", "answer", last.ID, "yes")
 	require.NoError(t, err, errOut)
 
-	out, _, err := c.zm(t, "", "", "log")
+	out, _, err := run("", "log")
 	require.NoError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(out), "\n")
@@ -336,10 +388,11 @@ func TestEnteredLookWritesNothingOfAnotherCrew(t *testing.T) {
 	def, ops := peerCrews(t)
 	home := filepath.Dir(def)
 
+	// default has a seat on the shared daemon and one on its own process; lab has two shared seats on one thread.
 	lab := filepath.Join(home, "lab", "crew.yaml")
-	pids := sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1"})
-	for k, v := range sharedSeatCrew(t, ops, lab, map[string]string{"review": "thread-2"}) {
-		pids[k] = v
+	pids := crewPids{
+		def: seatCrew(t, ops, def, codexSeats("dev")+"  review:\n    runtime: codex\n", map[string]string{"dev": "thread-1", "review": "thread-3"}),
+		lab: sharedSeatCrew(t, ops, lab, map[string]string{"dev": "thread-2", "review": "thread-2"}),
 	}
 
 	broken := filepath.Join(home, "broken", "crew.yaml")
@@ -358,8 +411,8 @@ func TestEnteredLookWritesNothingOfAnotherCrew(t *testing.T) {
 
 	before := treeOf(t, home, filepath.Dir(ops))
 
-	for _, thread := range []string{"thread-1", "thread-2", "thread-owner"} {
-		_, _, _ = enteredBy(t, ops, pids, thread)
+	for _, thread := range []string{"thread-1", "thread-2", "thread-3", "thread-owner"} {
+		_, _, _ = enteredByCrews(t, ops, pids, thread)
 	}
 
 	after := treeOf(t, home, filepath.Dir(ops))
@@ -381,4 +434,125 @@ func TestEnteredLookWritesNothingOfAnotherCrew(t *testing.T) {
 	sort.Strings(changed)
 	assert.Empty(t, changed, "no file of another crew changed, was added or went")
 	assert.Equal(t, "dev of crew default", opsAsk(t, ops, "A-1").Entered, "the look was made")
+}
+
+// Every seat that runs a thread is counted, each on its own: a seat is a claim only when it is a Codex seat on the shared daemon, up, whose
+// live conversation is the thread. Two seats of one crew are as ambiguous as two crews; a seat on its own process, one that is down and one
+// whose conversation cannot be read count for nothing, whatever other seats their crew has. Every case is checked on the ask it adds, the
+// close of its answer and the event zmina log prints.
+func TestEnteredCountsEverySeatThatRunsTheThread(t *testing.T) {
+	const private = "  review:\n    runtime: codex\n"
+
+	type want struct{ added, closed, logged string }
+
+	marked := func(who string) want {
+		return want{who, "owner, entered by " + who, "(entered by " + who + ")"}
+	}
+
+	unmarked := want{"", "owner", ""}
+
+	check := func(t *testing.T, ops string, pids crewPids, thread string, w want) {
+		t.Helper()
+
+		added, closed, logged := enteredByCrews(t, ops, pids, thread)
+		assert.Equal(t, w.added, added, "the ask")
+		assert.Equal(t, w.closed, closed, "the close")
+
+		if w.logged == "" {
+			assert.NotContains(t, logged, "entered by", "the event")
+		} else {
+			assert.Contains(t, logged, w.logged, "the event")
+		}
+	}
+
+	t.Run("two shared seats of one other crew on one thread", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1", "review": "thread-1"})}
+
+		check(t, ops, pids, "thread-1", marked("a seat of another crew, not told apart (dev of crew default or review of crew default)"))
+	})
+
+	t.Run("two shared seats of one other crew, each its own thread", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1", "review": "thread-2"})}
+
+		check(t, ops, pids, "thread-1", marked("dev of crew default"))
+		check(t, ops, pids, "thread-2", marked("review of crew default"))
+	})
+
+	t.Run("a shared and a private seat of one other crew on one thread", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{def: seatCrew(t, ops, def, codexSeats("dev")+private, map[string]string{"dev": "thread-1", "review": "thread-1"})}
+
+		check(t, ops, pids, "thread-1", marked("dev of crew default"))
+	})
+
+	t.Run("a private seat's thread, in a crew with an unrelated shared seat", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{def: seatCrew(t, ops, def, codexSeats("dev")+private, map[string]string{"dev": "thread-9", "review": "thread-1"})}
+
+		check(t, ops, pids, "thread-1", unmarked)
+		check(t, ops, pids, "thread-9", marked("dev of crew default"))
+	})
+
+	t.Run("the crew's own seats, several, with another crew's stale record", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{
+			def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1"}),
+			ops: sharedSeatCrew(t, ops, ops, map[string]string{"dev": "thread-1", "review": "thread-1"}),
+		}
+
+		added, closed, logged := enteredByCrews(t, ops, pids, "thread-1")
+		assert.Empty(t, added)
+		assert.NotContains(t, closed, "entered by")
+		assert.NotContains(t, logged, "entered by")
+	})
+
+	t.Run("a seat that is down, and one whose conversation cannot be read", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		lab := filepath.Join(filepath.Dir(def), "lab", "crew.yaml")
+		pids := crewPids{
+			def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1", "review": "thread-1"}),
+			lab: sharedSeatCrew(t, ops, lab, map[string]string{"dev": "thread-1"}),
+		}
+
+		// default's review is down; lab's dev is up, but its bridge's record is gone.
+		a := &app{crew: def, out: io.Discard, err: io.Discard}
+		require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("review").Up = false; return nil }))
+		require.NoError(t, os.Remove(filepath.Join(filepath.Dir(lab), "codex", strconv.Itoa(pids[lab]["dev"])+".json")))
+
+		check(t, ops, pids, "thread-1", marked("dev of crew default"))
+	})
+
+	t.Run("two other crews, one seat each, on one thread", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		lab := filepath.Join(filepath.Dir(def), "lab", "crew.yaml")
+		pids := crewPids{
+			def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1"}),
+			lab: sharedSeatCrew(t, ops, lab, map[string]string{"dev": "thread-1"}),
+		}
+
+		check(t, ops, pids, "thread-1", marked("a seat of another crew, not told apart (dev of crew default or dev of crew lab)"))
+	})
+
+	t.Run("the owner's own terminal and Codex", func(t *testing.T) {
+		def, ops := peerCrews(t)
+		pids := crewPids{def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1", "review": "thread-1"})}
+
+		check(t, ops, pids, "", unmarked)
+		check(t, ops, pids, "thread-owner", unmarked)
+	})
+}
+
+// Who a command acts as is as it was: in a crew with a seat on the shared daemon and one on its own process, each one's thread is that seat,
+// and a thread neither runs is codex-thread.
+func TestActAsIsUnchangedByThePrivateSeatOfASharedCrew(t *testing.T) {
+	file := testCrew(t, codexSeats("dev")+"  review:\n    runtime: codex\n")
+	seats := newCodexSeatCrew(t, file, map[string]string{"dev": "thread-1", "review": "thread-2"})
+
+	for thread, want := range map[string]string{"thread-1": "dev", "thread-2": "review", "thread-3": "codex-thread"} {
+		_, errOut, err := seats.zm(t, "", thread, "note", "--if-up=false", "from "+thread)
+		require.NoError(t, err, errOut)
+		assert.Contains(t, dispatcherLines(t, file), want+": from "+thread, thread)
+	}
 }

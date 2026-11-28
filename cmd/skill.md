@@ -2093,8 +2093,10 @@ answers the same); every event it logs carries it (`zmina log`: `by hand (entere
 `--json`: `entered`). A tool of a seat on the shared Codex daemon has neither variable, only its thread (`$CODEX_THREAD_ID`),
 and is told by it. The crew being worked is asked first: a thread that is the live one of its own seat is that seat
 working its own crew, unmarked, whatever another crew's record says. Then every other crew of this node is asked, all
-before any is named: one whose seat runs the thread marks it as that seat, `dev of crew default`; more than one marks it as
-`a seat of another crew, not told apart (dev of crew default or review of crew ops)`, never one of them as if sure. The
+before any is named. Every seat counts on its own: a Codex seat on the shared daemon that is up and runs the thread as its
+live conversation (a seat on its own process, one that is down or one whose conversation cannot be read is none). Exactly
+one such seat marks it as that seat, `dev of crew default`; two or more, of one crew or of several, mark it as
+`a seat of another crew, not told apart (dev of crew default or review of crew default)`, never one of them as if sure. The
 look writes nothing of the other crews (their crew file and state are only read: no crew-file history, no event, no lock),
 and a crew whose file or state does not read claims nothing. The owner's own terminal (no `$ZMINA_CREW`, and a Codex
 thread no crew's seat on the shared daemon runs) and a session of the crew itself enter as they always did, so the
