@@ -57,6 +57,10 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	if err != nil {
 		return err
 	}
+	if err := a.tellAllowed(me, to, "zmina tell"); err != nil {
+		cmd.SilenceUsage = true
+		return err
+	}
 	body := strings.Join(args[1:], " ")
 	if file != "" {
 		if body != "" {

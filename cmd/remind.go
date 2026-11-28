@@ -103,6 +103,18 @@ func (a *app) remindCommand() *cobra.Command {
 					}
 				}
 
+				// A line to another crew at the time is a tell: the dispatcher's (or the owner's) to set.
+				if to != "" {
+					addr, _ := mesh.ParseAddress(to)
+					me, _ := openNode()
+
+					if !a.ownCrew(me, addr) {
+						if err := crossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
+							return err
+						}
+					}
+				}
+
 				when, err := alarm.When(args[0], s.Now(), s.Clock())
 				if err != nil {
 					return err

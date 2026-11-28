@@ -792,8 +792,18 @@ func (a *app) tellCommand() *cobra.Command {
 				return err
 			}
 
+			if err := a.tellAllowed(me, to, "zmina tell"); err != nil {
+				cmd.SilenceUsage = true
+
+				return err
+			}
+
 			body := strings.Join(strings.Fields(strings.Join(args[1:], " ")), " ")
 			from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
+
+			if !a.ownCrew(me, to) {
+				a.sayContent(body, to)
+			}
 
 			// Told before anything is queued: a line for a crew that is not running would only look delivered.
 			reached := a.freshStanding(cmd.Context(), me, to)
