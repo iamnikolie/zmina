@@ -112,10 +112,12 @@ func (s *state) ackRemote(ctx context.Context, cc CrewConf, names []string) erro
 // receive keeps what a fetch brought in the crew's in/, and returns the names that may be removed there: each one kept
 // here, byte for byte as it came, or in quarantine, or taken already. A file is kept as it came, whatever its line: one
 // that does not read is quarantined by the pass, where the owner is told. A fetched file never goes over one that is
-// here: one taken already (an ack that did not go) is acked again, not taken twice; the same bytes again are already
-// kept; other bytes under the same name leave the file here as it is, for the pass to read or quarantine, and the
-// remote one where it is, until the name is free. A file whose bytes are not the sum its name carries is not the
-// plugin's: it is quarantined, never in in/.
+// here. Every name the hub is done with has a receipt in taken/: the very bytes it took. The same bytes fetched again
+// (an ack that did not go) are acked again and nothing else; other bytes under a name with a receipt are kept in
+// quarantine and reported, and become its receipt. A file whose bytes are not the sum its name carries is not the
+// plugin's: it is quarantined, never in in/, and its receipt written before it is acked. The same bytes in in/ again
+// are already kept; other bytes there leave the file here as it is, for the pass to read or quarantine, and the remote
+// one where it is, until the name is free.
 func (s *state) receive(cc CrewConf, files []FetchedFile) []string {
 	dir := s.inDir(cc.Label)
 
@@ -131,22 +133,30 @@ func (s *state) receive(cc CrewConf, files []FetchedFile) []string {
 			continue
 		}
 
-		if !nameFits(file.Name, data) {
-			dst, err := s.quarantineBytes(cc.Label, file.Name, data)
-			if err != nil {
-				s.fault("io "+err.Error(), "ошибка файла: "+err.Error())
+		receipt := filepath.Join(s.takenDir(cc.Label), file.Name)
 
-				continue
+		had, err := os.ReadFile(receipt)
+		switch {
+		case err == nil && bytes.Equal(had, data):
+			kept = append(kept, file.Name)
+
+			continue
+		case err == nil:
+			if s.quarantineFetched(cc, file.Name, data, "пришло снова, но не тем, что уже взято") {
+				kept = append(kept, file.Name)
 			}
 
-			s.fault("quarantine "+dst, fmt.Sprintf("с %s пришло событие, не то, что названо в имени файла %s: отложено как есть в %s и выполняться не будет.", shortLabel(cc.Label), file.Name, dst))
-			kept = append(kept, file.Name)
+			continue
+		case !missing(err):
+			s.fault("spool "+receipt, "spool не читается: "+err.Error())
 
 			continue
 		}
 
-		if _, err := os.Lstat(filepath.Join(s.takenDir(cc.Label), file.Name)); err == nil {
-			kept = append(kept, file.Name)
+		if !nameFits(file.Name, data) {
+			if s.quarantineFetched(cc, file.Name, data, "не то, что названо в имени файла") {
+				kept = append(kept, file.Name)
+			}
 
 			continue
 		}
@@ -173,6 +183,28 @@ func (s *state) receive(cc CrewConf, files []FetchedFile) []string {
 	}
 
 	return kept
+}
+
+// quarantineFetched keeps fetched bytes that are not to be taken in quarantine, tells the owner, and writes them as the
+// name's receipt, so the same bytes fetched again are only acked. It says whether the name may be acked: only once both
+// are written; without the receipt the remote file stays, and nothing is lost.
+func (s *state) quarantineFetched(cc CrewConf, name string, data []byte, why string) bool {
+	dst, err := s.quarantineBytes(cc.Label, name, data)
+	if err != nil {
+		s.fault("io "+err.Error(), "ошибка файла: "+err.Error())
+
+		return false
+	}
+
+	s.fault("quarantine "+dst, fmt.Sprintf("с %s пришло событие %s, %s: отложено как есть в %s и выполняться не будет.", shortLabel(cc.Label), name, why, dst))
+
+	if err := writeFile(filepath.Join(s.takenDir(cc.Label), name), data); err != nil {
+		s.fault("io "+err.Error(), "ошибка файла: "+err.Error())
+
+		return false
+	}
+
+	return true
 }
 
 // forget removes from taken/ the names the remote spool no longer has. What fetch prints is the spool from its oldest

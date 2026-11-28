@@ -84,6 +84,10 @@ func shapeOf(line []byte, t reflect.Type) error {
 
 // shapeValue reads one value of type t (nil: a value the hub does not know, read past) at path at.
 func shapeValue(dec *json.Decoder, t reflect.Type, at string) error {
+	if t == nil {
+		return skipValue(dec)
+	}
+
 	tok, err := dec.Token()
 	if err != nil {
 		return err
@@ -118,6 +122,30 @@ func shapeValue(dec *json.Decoder, t reflect.Type, at string) error {
 	}
 
 	return nil
+}
+
+// skipValue reads past one value the hub does not know, however deep, in one loop: nothing in it is the hub's to check,
+// so it builds no path and keeps nothing.
+func skipValue(dec *json.Decoder) error {
+	depth := 0
+
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+
+		switch tok {
+		case json.Delim('{'), json.Delim('['):
+			depth++
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
+
+		if depth == 0 {
+			return nil
+		}
+	}
 }
 
 // shapeObject reads the keys and values of an object of type t, its opening brace read.

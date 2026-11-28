@@ -38,8 +38,8 @@ type Digest struct {
 	Attempt *Attempt            `json:"attempt,omitempty"`
 }
 
-// Attempt is a digest of day sent at At whose end is not known: Told once the owner was told it may not have arrived
-// (or that Telegram refused it).
+// Attempt is a digest of day sent at At whose end is not known: Told once the message that tells the owner it may not
+// have arrived (or that Telegram refused it) went, or may have; until then that message is owed, after a restart too.
 type Attempt struct {
 	Day  string    `json:"day"`
 	At   time.Time `json:"at"`
@@ -360,17 +360,47 @@ func (s *state) digestFailed(today string, prev, tried Digest, err error) {
 	s.digestN, s.digestTry, s.sentDay = 0, time.Time{}, today
 	s.logf("digest: %v; not sent again today", err)
 
-	tried.Attempt.Told = true
-	if werr := s.writeDigest(tried); werr != nil {
-		s.fault("write digest", "digest.json не пишется: "+werr.Error())
-	}
-
 	why := "могла не дойти"
 	if failKind(err) == refused {
 		why = "не принята Telegram"
 	}
 
-	s.fault("digest "+today, fmt.Sprintf("сводка за %s %s (%v). Она не записана как полученная: следующая скажет, что изменилось с последней дошедшей. Что ждёт — /todo.", today, why, err))
+	// The attempt is on disk, not told: the message below is owed until it goes.
+	s.digestNotice(today, fmt.Sprintf("сводка за %s %s (%v). Она не записана как полученная: следующая скажет, что изменилось с последней дошедшей. Что ждёт — /todo.", today, why, err))
+}
+
+// digestNotice tells the owner a digest of day may not have reached him, and marks its attempt told only once that
+// message went (or may have): one that surely did not go is owed still, and a restart tells it again (recoverDigest).
+func (s *state) digestNotice(day, msg string) {
+	k := "digest " + day
+
+	s.settle[k] = func() { s.digestTold(day) }
+	s.fault(k, msg)
+
+	if s.told[k] {
+		// Told already while this hub runs.
+		delete(s.settle, k)
+		s.digestTold(day)
+	}
+}
+
+// digestTold records that the owner was told of day's attempt.
+func (s *state) digestTold(day string) {
+	d, _, err := s.readDigest()
+	if err != nil {
+		s.corrupt(err)
+
+		return
+	}
+
+	if a := d.Attempt; a == nil || a.Day != day || a.Told {
+		return
+	}
+
+	d.Attempt.Told = true
+	if err := s.writeDigest(d); err != nil {
+		s.fault("write digest", "digest.json не пишется: "+err.Error())
+	}
 }
 
 // digestLater puts the digest's next try off, longer each time, or as long as Telegram asks.
@@ -387,8 +417,8 @@ func (s *state) digestLater(err error) {
 	s.logf("digest: %v; again in %v", err, wait)
 }
 
-// recoverDigest settles a digest a hub that stopped was sending: it may have gone, so it is not sent again that day, and
-// the owner is told, once.
+// recoverDigest settles a digest a hub that stopped was sending, or whose notice it still owed: it may have gone, so it is
+// not sent again that day, and the owner is told, until that message goes.
 func (s *state) recoverDigest() {
 	d, _, err := s.readDigest()
 	if err != nil {
@@ -402,12 +432,7 @@ func (s *state) recoverDigest() {
 		return
 	}
 
-	a.Told = true
-	if err := s.writeDigest(d); err != nil {
-		s.fault("write digest", "digest.json не пишется: "+err.Error())
-	}
-
-	s.fault("digest "+a.Day, fmt.Sprintf("сводка за %s могла не дойти: хаб остановился, пока она отправлялась. Она не записана как полученная и в тот день снова не отправляется. Что ждёт — /todo.", a.Day))
+	s.digestNotice(a.Day, fmt.Sprintf("сводка за %s могла не дойти. Она не записана как полученная и в тот день снова не отправляется. Что ждёт — /todo.", a.Day))
 }
 
 // pick is one item the digest may show: of a crew, with its card when the hub has one; or a dialog whose card may not

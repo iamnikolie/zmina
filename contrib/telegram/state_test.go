@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -623,5 +625,35 @@ func TestADigestFileWithNeitherDoesNotRead(t *testing.T) {
 	if err := checkDigest(Digest{Msg: 5, Keys: []string{}, Waiting: map[string][]string{},
 		Attempt: &Attempt{Day: "2026-03-03", At: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}}); err == nil {
 		t.Fatal("took a message of no digest")
+	}
+}
+
+// A value the hub does not know is read past in one loop: its cost grows with its bytes, not with its depth times them.
+func TestADeepUnknownValueCostsAsItsBytes(t *testing.T) {
+	w := newWorld(t)
+	line := w.ask(w.acme, "A-1", "look", "blue").Line()
+
+	perByte := func(depth int) float64 {
+		k := strings.Repeat("x", 1800)
+		b := append([]byte("{"+strings.Repeat(fmt.Sprintf("%q:{", k), depth)+`"end":null`+strings.Repeat("}", depth)+","), line[1:]...)
+
+		runtime.GC()
+
+		var before, after runtime.MemStats
+
+		runtime.ReadMemStats(&before)
+
+		if _, err := decodeEvent(b); err != nil {
+			t.Fatal(err)
+		}
+
+		runtime.ReadMemStats(&after)
+
+		return float64(after.TotalAlloc-before.TotalAlloc) / float64(len(b))
+	}
+
+	shallow, deep := perByte(32), perByte(512)
+	if deep > 3*shallow {
+		t.Fatalf("a byte at depth 512 costs %.1f, at depth 32 %.1f", deep, shallow)
 	}
 }

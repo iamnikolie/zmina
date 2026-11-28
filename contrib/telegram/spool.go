@@ -188,9 +188,9 @@ func (h *hub) quarantined() int {
 // inDir is where the spool of a crew the hub fetches over ssh is kept on this machine.
 func (h *hub) inDir(label string) string { return filepath.Join(h.State, "in", key(label, "in")) }
 
-// takenDir holds a file of in/ once it is taken (done, or quarantined as the remote spool holds it), under its name,
-// until the remote spool no longer has it: a fetch that brings it again, after an ack that did not go, is acked, not
-// taken twice.
+// takenDir holds the receipt of a remote file once it is taken (done, or quarantined as it came): the bytes taken, under
+// its name, until the remote spool no longer has it. A fetch that brings the same bytes again, after an ack that did not
+// go, is acked, not taken twice.
 func (h *hub) takenDir(label string) string { return filepath.Join(h.inDir(label), "taken") }
 
 // crewSpool is the spool the hub takes a crew's events from.

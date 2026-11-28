@@ -31,6 +31,8 @@ type state struct {
 	faults map[string]string
 	told   map[string]bool
 	order  []string
+	// settle is what to record once a fault's message went (or may have): a debt kept on disk until then.
+	settle map[string]func()
 
 	// wait holds a spool file back until a time (a send that did not go); digestTry the digest's next try.
 	wait      map[string]time.Time
@@ -44,7 +46,7 @@ func newState(h *hub, bot Bot, run runner, logw io.Writer) *state {
 	logger := log.New(logw, "", log.LstdFlags)
 
 	return &state{hub: h, bot: bot, run: run, now: time.Now, logf: logger.Printf, faults: map[string]string{}, told: map[string]bool{},
-		wait: map[string]time.Time{}}
+		wait: map[string]time.Time{}, settle: map[string]func(){}}
 }
 
 // fault queues one message for the owner about what does not work, once per key while the hub runs.
@@ -80,6 +82,11 @@ func (s *state) tellFaults(ctx context.Context) {
 		s.told[k] = true
 		delete(s.faults, k)
 		s.order = s.order[1:]
+
+		if f := s.settle[k]; f != nil {
+			delete(s.settle, k)
+			f()
+		}
 	}
 }
 
@@ -157,7 +164,7 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 
 			if fits {
 				// The remote spool holds these same bytes: a fetch that brings them again is acked, not quarantined twice.
-				s.taken(cc, path, false)
+				s.taken(cc, path, line, false)
 			}
 
 			s.fault("quarantine "+dst, fmt.Sprintf("событие из %s не читается (%v): отложено как есть в %s и повторяться не будет. Что там было, смотри в zmina todo.", shortLabel(cc.Label), err, dst))
@@ -173,7 +180,7 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 		switch st := s.apply(ctx, cc, ev); st {
 		case stepDone:
 			delete(s.wait, path)
-			s.taken(cc, path, true)
+			s.taken(cc, path, nil, true)
 		case stepHold:
 			held[k] = true
 		case stepStop:
@@ -186,9 +193,10 @@ func (s *state) passCrew(ctx context.Context, cc CrewConf) step {
 	return stepDone
 }
 
-// taken is a spool file done with: removed, or, of a crew fetched over ssh, kept in taken/ under its name (moved there
-// when move, else an empty file there; it was moved to quarantine) until the remote spool no longer has it.
-func (s *state) taken(cc CrewConf, path string, move bool) {
+// taken is a spool file done with: removed, or, of a crew fetched over ssh, kept in taken/ under its name as its receipt,
+// the bytes taken (moved there when move, else data written there: the file itself went to quarantine), until the remote
+// spool no longer has it.
+func (s *state) taken(cc CrewConf, path string, data []byte, move bool) {
 	var err error
 
 	switch {
@@ -202,7 +210,7 @@ func (s *state) taken(cc CrewConf, path string, move bool) {
 			err = os.Rename(path, filepath.Join(dir, filepath.Base(path)))
 		}
 	default:
-		err = writeFile(filepath.Join(s.takenDir(cc.Label), filepath.Base(path)), []byte{})
+		err = writeFile(filepath.Join(s.takenDir(cc.Label), filepath.Base(path)), data)
 	}
 
 	if err != nil && !missing(err) {

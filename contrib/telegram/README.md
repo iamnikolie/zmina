@@ -20,7 +20,7 @@ list is not complete, is named as a gap, and nothing of it counts as closed. A d
 no list: the digest and `/todo` show it from its card until zmina's `answered` closes it. A digest is written down as an
 attempt before it is sent, and recorded as the last one only once it went: one that surely did not go is tried again
 later; one that may have gone, or that Telegram refused, is not sent again that day, by this hub or one started after it
-stopped mid-send, and the owner is told, once.
+stopped mid-send, and the owner is told: that message is owed, after a restart too, until it goes (or may have).
 
 **Answers.** A button runs the argv the event gave for it (`todo answer|yes|done … --by <name>`, `choose … --dialog`), and
 only when that argv is the one the hub builds itself from the event: a yes only with the `--rec-sum` of the recommendation
@@ -97,8 +97,8 @@ The hub keeps as little as does the job, in its `state` directory:
 |---|---|
 | `cards/<key>.json` | a card: the last event of an item (typed), its messages (each with the content it showed), `sending`, `closed` |
 | `<crew dir>/plugins/<name>.d/spool/*.json`, `in/<crew>/*.json` | events as they came, each file named by when and the sum of its line; the spool is the outbox, a file goes once it is done |
-| `in/<crew>/taken/` | the names of a remote crew's files taken (done, or quarantined as they came), until its spool there no longer has them |
-| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next); and `attempt`, the day and time of a digest sent whose end is not known, written before the send (alone, its day empty, before the first digest arrives) |
+| `in/<crew>/taken/` | a receipt per remote file taken (done, or quarantined as it came): the very bytes taken, under its name, until its spool there no longer has it |
+| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next); and `attempt`, the day and time of a digest sent whose end is not known, written before the send (alone, its day empty, before the first digest arrives), and `told` once the message saying so went |
 | `updates.json` | Telegram's offset; read and claimed before an update is acted on, so it is also the command journal |
 | `quarantine/` | spool lines that do not read, or are not the line their file's name carries the sum of, kept as they came; never one over another |
 
@@ -122,11 +122,15 @@ name carries the sum of.
   first; when it does not read or cannot be written the command is refused, not run without it, and an update below its
   offset is passed over.
 - A card is marked `sending` before it is sent; a hub that stopped in between marks it "may not have arrived" instead of
-  sending it again blindly. The digest's `attempt` is the same for the day's digest: a hub that finds one it did not
-  settle marks it told, tells the owner, and sends none that day.
+  sending it again blindly. The digest's `attempt` is the same for the day's digest: a hub that finds one not told
+  sends none that day and tells the owner; `told` is written only once that message went (or may have), so one that
+  surely did not go is told again after a restart.
 - A remote crew's fetch runs ssh only; what came is kept by the one goroutine that changes the state, and never over a
-  file kept here: a name taken already is acked again, the same bytes are kept once, other bytes under the same name stay
-  as they are (the owner is told, the remote file is not acked) until the pass has read or quarantined the file here.
+  file kept here. The bytes of a name taken already are compared with its receipt: the same are acked again and nothing
+  else, others are kept in quarantine, reported, and become the receipt. A file whose bytes are not the sum in its name
+  is quarantined and its receipt written before it is acked, so an ack that does not go never quarantines it twice. The
+  same bytes in `in/` are kept once; other bytes under the same name there stay as they are (the owner is told, the
+  remote file is not acked) until the pass has read or quarantined the file here.
 - A spool line that does not read is moved to `quarantine/` and the owner told; it is never retried.
 - An `answered` for a card already closed, or never shown, or closed before the card's item was opened (the close of an
   earlier wait of the same id, told again), sends nothing.
