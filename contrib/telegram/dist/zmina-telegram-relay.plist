@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The relay as a launchd agent, on a laptop whose crews a hub on another machine cannot reach.
+  Put your own home in place of /Users/alex (launchd expands no ~), then, as yourself:
+    cp zmina-telegram-relay.plist ~/Library/LaunchAgents/local.zmina-telegram.relay.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zmina-telegram.relay.plist
+  Stop it: launchctl bootout gui/$(id -u)/local.zmina-telegram.relay
+  It reads relay.json under ~/Library/Application Support/zmina-telegram/ (add "--config", "<file>" for another).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>local.zmina-telegram.relay</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/alex/.local/bin/zmina-telegram</string>
+		<string>relay</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key><string>/Users/alex/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+		<key>LANG</key><string>en_US.UTF-8</string>
+	</dict>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>ThrottleInterval</key><integer>10</integer>
+	<key>StandardOutPath</key><string>/Users/alex/Library/Logs/zmina-telegram-relay.log</string>
+	<key>StandardErrorPath</key><string>/Users/alex/Library/Logs/zmina-telegram-relay.log</string>
+</dict>
+</plist>

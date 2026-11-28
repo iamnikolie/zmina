@@ -2158,7 +2158,9 @@ repository beside it, apart from the binary: `contrib/telegram` (`zmina-telegram
 that shows a decide as its own message with its answers as buttons and a crew push with its diff whole and a Yes only to
 it; it is built and installed by hand. It sends no daily digest or other overview of its own: a look, and a decide over
 its day's cap, are read with its `/todo`, and a dialog whose card may not have arrived is listed there, not brought back
-each day.
+each day. Its `/status` gives each crew's pulse and `/d <crew> <text>` sends the owner's own line to that crew's
+dispatcher; one hub reaches crews over ssh, as other users of its machine with sudo, and a laptop's through a relay the
+laptop keeps open to it, so it can run on a server (its README has the unit, the cutover and the rollback).
 
 ```yaml
 plugins:

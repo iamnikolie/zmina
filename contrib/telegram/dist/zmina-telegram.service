@@ -1,0 +1,25 @@
+# The hub as a systemd user unit, on the machine whose ssh or sudo reaches the crews.
+# Install (as the hub's user, not root):
+#   install -m 0644 zmina-telegram.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now zmina-telegram
+# The user manager runs while that user is logged out only with lingering, which root turns on once:
+#   loginctl enable-linger <hub user>
+# Logs: journalctl --user -u zmina-telegram
+[Unit]
+Description=zmina-telegram hub: the owner's asks on Telegram
+Documentation=https://github.com/iamnikolie/zmina/tree/main/contrib/telegram
+
+[Service]
+Type=simple
+# The config is ~/.config/zmina-telegram/config.json by default; --config names another.
+ExecStart=/usr/local/bin/zmina-telegram serve
+Restart=on-failure
+RestartSec=10s
+# Every file the hub writes is the hub user's alone.
+UMask=0077
+Environment=LANG=C.UTF-8
+# No NoNewPrivileges= and no sandboxing of /home: a crew of another user is reached with sudo -n -iu <user>.
+
+[Install]
+WantedBy=default.target

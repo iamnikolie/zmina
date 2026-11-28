@@ -105,7 +105,8 @@ voice in the relayed crews, as the plugin, and nothing more than `remote` runs.
 
 ## Setting it up
 
-1. Build and put the binary where the crew's ticker and the hub find it, on every machine with a crew:
+1. Build and put the binary where the crew's ticker and the hub find it, on every machine with a crew (on a server with
+   crews of other users, one copy of root's: "Running on a server"):
 
    ```
    go build -o ~/.local/bin/zmina-telegram ./contrib/telegram
@@ -144,8 +145,92 @@ voice in the relayed crews, as the plugin, and nothing more than `remote` runs.
 
    Then `zmina plugin test telegram` puts a made-up event through; the hub shows it as a test card.
 
-5. Run `zmina-telegram serve` as a service (a launchd agent or a systemd user unit) on the machine whose ssh reaches the
-   others. One hub per bot: a second one on the same state refuses to start.
+5. Run `zmina-telegram serve` as a service (a launchd agent or a systemd user unit, `dist/zmina-telegram.service`) on the
+   machine whose ssh reaches the others. One hub per bot: a second one on the same state refuses to start, and two on
+   different states make Telegram answer one of them 409 (the hub tells the owner once and goes on).
+
+## Running on a server
+
+The hub can live on a server that is always up, with crews of their own users on it and a laptop that sleeps:
+
+```json
+{
+  "owner_id": 123456789,
+  "token_file": "/home/alex/.config/zmina-telegram/token",
+  "timezone": "Europe/Lisbon",
+  "crews": [
+    {"label": "box/site", "crew": "/srv/site/.zmina/crew.yaml",
+     "ssh": ["sudo", "-n", "-iu", "site"], "bin": "/usr/local/bin/zmina-telegram"},
+    {"label": "box/shop", "crew": "/srv/shop/.zmina/crew.yaml",
+     "ssh": ["sudo", "-n", "-iu", "shop"], "bin": "/usr/local/bin/zmina-telegram"},
+    {"label": "laptop/acme", "crew": "/Users/alex/acme/crew.yaml", "relay": "laptop"}
+  ]
+}
+```
+
+What each piece needs, and whose hand it is (the hub's code installs, opens or widens nothing):
+
+- **One binary for everyone on the server, root's.** A crew's ticker runs its plugin only when the program is owned by
+  the crew's user or root and no one else can write it (see "Plugins" in `cmd/skill.md`), so the hub user's own copy
+  cannot be another user's plugin. Root installs one copy that the hub's user and every crew user run:
+
+  ```
+  GOOS=linux GOARCH=amd64 go build -o zmina-telegram ./contrib/telegram     # arm64 for an arm server
+  sudo install -o root -g root -m 0755 zmina-telegram /usr/local/bin/zmina-telegram
+  ```
+
+  Again on every update. Nothing else is installed for a crew: `plugin` writes into the crew's own directory, and `remote`
+  reads and acks it there and runs the crew's own `zmina`.
+- **sudo** for the hub's user to each crew's user, without a password (`-n`): the hub runs
+  `sudo -n -iu <user> /usr/local/bin/zmina-telegram remote …` and nothing else as them. Where sudoers names commands,
+  root allows that one binary. Check it, as the hub's user, before the hub starts:
+  `sudo -n -iu <user> /usr/local/bin/zmina-telegram remote --crew <crew file> --name telegram status`, or
+  `zmina-telegram check --reach` for every crew at once.
+- **The token**, alone in a 0600 file of the hub's user, written by the owner; the hub refuses one others can read.
+- **The unit**, `dist/zmina-telegram.service`, as the hub's user; lingering (`loginctl enable-linger <hub user>`, root)
+  keeps it running while that user is logged out.
+- **A laptop's crews** through the relay (above): `relay.json` on the laptop, its `ssh` argv reaching the hub's user on the
+  server with a key the owner chooses, and `dist/zmina-telegram-relay.plist` loaded as a launchd agent. The key may be
+  held to the relay alone by the server's `authorized_keys`:
+  `command="/usr/local/bin/zmina-telegram relay-pipe",restrict ssh-ed25519 AAAA…`. While the laptop sleeps, the server's
+  crews go on and the laptop's wait.
+- **Each crew file** says the plugin (step 4), with `run: [/usr/local/bin/zmina-telegram, plugin]` on the server. The
+  crew file and its `actions:` are the owner's words.
+
+## Cutover from an older hub
+
+The cutover is the owner's hand; nothing here runs it. In this order:
+
+1. Stop the older hub's poller, and its relay if it has one, everywhere it runs. Telegram lets one program read a bot:
+   while two do, each gets 409 for part of the updates, and a press may reach the one that no longer knows its card.
+2. Install the binary, the token file, the config and `relay.json` as above; `zmina-telegram check --reach` says what it
+   read and which crews answer. It talks to no Telegram.
+3. Change each crew file's plugin entry to this one (keep the name the older hub's entry had: what zmina told a plugin is
+   kept by its name, so a question told to the older hub is not told again; it is on `/todo`). Then
+   `zmina plugin test telegram` in one crew.
+4. Start the unit and the relay; `/status` and `/todo` from the phone.
+
+A press on a card the older hub sent is answered "a card of the earlier hub": the question is answered in a terminal or
+found again in `/todo`. The older hub's spool files in the crew's plugin directory are not read; they stay until removed
+by hand.
+
+## Rollback
+
+The reverse: stop this unit and its relay (`systemctl --user disable --now zmina-telegram`,
+`launchctl bootout gui/$(id -u)/local.zmina-telegram.relay`), put each crew file's earlier plugin entry back (zmina keeps
+the crew file's versions in `crew.d/history`), and start the older hub again. Questions told while this hub ran are not
+told to the older one again; they are on the todo. This hub's `state` directory can stay: nothing reads it while it is
+stopped.
+
+## Not carried over
+
+What an older hub may do and this one does not, on purpose:
+
+- **A daily digest** or any other overview of its own: decided against; `/todo` is read when wanted.
+- **A pinned status widget** that rewrites one message: `/status` answers when asked, and no message is edited behind the
+  owner's back.
+- **A mode with no buttons**: a card's answers are buttons, or words in reply, as zmina's event offers them.
+- **A third-party store for the bot's state**: the hub keeps its own files (below), each read whole or refused.
 
 ## State
 
