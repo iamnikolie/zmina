@@ -32,12 +32,20 @@ func (h *hub) remoteArgv(cc CrewConf, op string, args ...string) []string {
 	return append(argv, args...)
 }
 
-// remote says whether the crew is on another machine: reached by ssh (or another argv that runs a command there).
-func (cc CrewConf) remote() bool { return len(cc.SSH) > 0 }
+// remote says whether the crew is reached from afar: by ssh (or another argv that runs a command there), or by relay.
+func (cc CrewConf) remote() bool { return len(cc.SSH) > 0 || cc.Relay != "" }
 
 // remoteCall runs op for cc on its machine, as remoteMain there: what it printed, its exit code, err when it could not be
-// run at all.
+// run at all (a relayed machine not connected, too).
 func (s *state) remoteCall(ctx context.Context, cc CrewConf, op string, args []string, stdin []byte) ([]byte, int, error) {
+	if cc.Relay != "" {
+		if s.relay == nil {
+			return nil, -1, errNotConnected{cc.Relay}
+		}
+
+		return s.relay.call(ctx, cc.Relay, relayReq{Crew: cc.Crew, Name: s.Name, Op: op, Args: args, Stdin: stdin})
+	}
+
 	return s.run(ctx, s.remoteArgv(cc, op, args...), stdin, nil)
 }
 

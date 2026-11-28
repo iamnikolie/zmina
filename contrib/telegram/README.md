@@ -45,15 +45,63 @@ bot, is listened to.
 ```
 zmina-telegram plugin                          the crew's plugin: keeps the event on stdin in the crew's spool, exits 0
 zmina-telegram serve  [--config <file>]        the hub: one per bot; reads the spools, talks to Telegram
-zmina-telegram check  [--config <file>]        reads the config and the token file, and says what it found
+zmina-telegram check  [--config <file>] [--reach]
+                                               reads the config and the token file, and says what it found;
+                                               --reach also asks every crew for its pulse (no Telegram, no hub running)
 zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo|status|d
-                                               what the hub runs over ssh on a crew's machine
+                                               what the hub runs on a crew's machine, over ssh or the relay
+zmina-telegram relay-pipe [--config <file>]    what a relayed machine's ssh runs on the hub's: joins it to the hub
+zmina-telegram relay  [--config <relay.json>]  on a machine the hub cannot reach: keeps a line open to the hub
 ```
 
 `plugin` sends nothing and needs no token: it writes the line to `<crew dir>/plugins/<name>.d/spool/` and is done, so
 zmina's run of it never waits on Telegram. `serve` does the rest from one goroutine that alone changes the state; the poll
-of Telegram and the fetch of remote spools only hand it what they got. A crew on another machine is reached with the ssh
-argv in the config; there the same binary runs `remote`, which checks an answer's argv again before it runs it.
+of Telegram and the fetch of remote spools only hand it what they got. A crew the hub's user does not run is reached one
+of two ways, and there the same binary runs `remote`, which checks an answer's argv again before it runs it:
+
+- **ssh**: the config's `ssh` argv runs a command where the crew is: `["ssh", "<host>"]`, or, for a crew of another user
+  of the hub's own machine, `["sudo", "-n", "-iu", "<user>"]`. The hub adds `<bin> remote --crew <file> --name <plugin>
+  <op>`; both ssh and `sudo -i` join those words into a line for a shell there, so the crew path and `bin` of such a crew
+  must be words a shell takes whole (letters, digits, `._/+@,:%=-`); the config refuses others. What the owner writes
+  (an answer, a `/d` text) goes on stdin, never on that line.
+- **relay**: for a machine the hub cannot reach (a laptop behind NAT, one that sleeps). That machine keeps a line open to
+  the hub instead, below.
+
+## The relay
+
+```
+laptop                                         the hub's machine
+zmina-telegram relay  ──ssh──▶  zmina-telegram relay-pipe  ──▶  <state>/relay.sock  ◀──  zmina-telegram serve
+  runs remote ops for its own crews            joins stdin/stdout to the socket          asks: fetch, ack, answer,
+                                                                                         todo, status, d
+```
+
+The relayed machine runs `zmina-telegram relay` (a launchd agent, below). It runs the `ssh` argv of its `relay.json`,
+which ends in `zmina-telegram relay-pipe` on the hub's machine; relay-pipe joins that session to the hub's socket,
+`<state>/relay.sock` (mode 0600 in the hub's 0700 state directory: only the hub's user connects). The relay says which
+node it is, and the hub takes the line only from a node its config names (a newer line of a node replaces the older).
+Then the hub asks it what it would run over ssh, one JSON line a request and one a reply, and the relay runs each as
+`remote` does: only `fetch`, `ack`, `answer`, `todo`, `status` and `d`, only for a crew file its own `relay.json` lists,
+only under its plugin's name; an answer's argv is checked there again. What comes back goes through the checks of what ssh
+brings (a file's sum, receipts, quarantine). A line that ends is opened again after 5 seconds, doubled up to a minute.
+
+```json
+{
+  "node": "laptop",
+  "ssh": ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
+          "hub.example", "/usr/local/bin/zmina-telegram", "relay-pipe"],
+  "crews": ["/Users/alex/acme/crew.yaml"]
+}
+```
+
+`relay.json` sits beside the hub's config by default (`--config` names another); `name` (default `telegram`) is the
+plugin's name. An unknown key is refused. In the hub's config the crew says `"relay": "laptop"` instead of `ssh`.
+
+A machine that sleeps is a machine not connected: its crews' fetch waits (one log line when it goes, one when it is
+back), `/status` and `/todo` say `нет связи с laptop`, a `/d` to it is not passed and says so, and a press on one of its
+cards is refused and the card stays open, to be pressed again once it is back. Every other crew goes on as before: each
+crew is fetched on its own. The relay gives the hub's user on the hub's machine what the ssh path gives it: the owner's
+voice in the relayed crews, as the plugin, and nothing more than `remote` runs.
 
 ## Setting it up
 

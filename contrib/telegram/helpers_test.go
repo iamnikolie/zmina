@@ -165,17 +165,35 @@ type world struct {
 	acme   CrewConf
 	site   CrewConf
 	clock  time.Time
-	logbuf *bytes.Buffer
+	logbuf *syncBuf
 }
 
 func newWorld(t *testing.T) *world {
+	t.Helper()
+
+	return newWorldWith(t, "", nil)
+}
+
+// newWorldWith is newWorld with more crews, made by more from the world's directory, and its state in state (empty: in
+// the world's directory).
+func newWorldWith(t *testing.T, state string, more func(dir string) []CrewConf) *world {
 	t.Helper()
 
 	dir := t.TempDir()
 	acme := filepath.Join(dir, "acme", "crew.yaml")
 	site := filepath.Join(dir, "box", "site", "crew.yaml")
 
-	for _, f := range []string{acme, site} {
+	crews := []CrewConf{{Label: "laptop/acme", Crew: acme}, {Label: "box/site", Crew: site, SSH: []string{"ssh", "box"}}}
+	if more != nil {
+		crews = append(crews, more(dir)...)
+	}
+
+	if state == "" {
+		state = filepath.Join(dir, "state")
+	}
+
+	for _, cc := range crews {
+		f := cc.Crew
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -187,14 +205,13 @@ func newWorld(t *testing.T) *world {
 
 	t.Setenv("PATH", "/nonexistent")
 
-	h, err := prepare(Config{OwnerID: owner, TokenFile: "/nonexistent/token", State: filepath.Join(dir, "state"),
-		Timezone: "UTC", Crews: []CrewConf{{Label: "laptop/acme", Crew: acme}, {Label: "box/site", Crew: site, SSH: []string{"ssh", "box"}}}}, dir)
+	h, err := prepare(Config{OwnerID: owner, TokenFile: "/nonexistent/token", State: state, Timezone: "UTC", Crews: crews}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	w := &world{t: t, bot: newFakeBot(), run: &fakeRun{todo: map[string]string{}, ls: map[string]string{}}, acme: h.crews["laptop/acme"], site: h.crews["box/site"],
-		clock: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), logbuf: &bytes.Buffer{}}
+		clock: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), logbuf: &syncBuf{}}
 	w.s = newState(h, w.bot, w.run.run, w.logbuf)
 	w.s.now = func() time.Time { return w.clock }
 
@@ -332,4 +349,24 @@ func contains(xs []string, sub string) bool {
 	}
 
 	return false
+}
+
+// syncBuf is a log the hub's goroutines write and a test reads.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *syncBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.b.Write(p)
+}
+
+func (b *syncBuf) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.b.String()
 }
