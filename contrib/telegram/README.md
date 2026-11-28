@@ -11,10 +11,23 @@ through zmina's plugin contract (see "Plugins" in `cmd/skill.md`). One Go progra
 | `blocking`, `dialog`, `reminder`, an ask with no class | its own message, as the contract tells them |
 | crew push (`action: crew-push`) | the diff whole on the card, and a Yes only when the whole diff fits in the message; otherwise "in a terminal" |
 
-**`/todo`** lists everything that waits, by crew, one line each, when the owner asks for it. What waits is each crew's
+**Commands**, the owner's alone, in his private chat with the bot; each is claimed in the journal before it runs, so it
+runs once:
+
+| Command | Does |
+|---|---|
+| `/todo [crew]` | everything that waits, by crew, one line each; then what roles decided without him, for his review (8 a crew) |
+| `/status [crew]` | each crew's pulse: the ticker's line of `zmina ls` as it says it, and its roles that are up (status, for how long, context, tasks) |
+| `/d <crew> <text>` | the owner's own line to that crew's dispatcher: `zmina send --when-idle -- <dispatcher> <text>`, run from no role |
+| `/help` | the commands |
+
+A crew is named by its label (`box/site`) or the label's last part (`site`); for `/todo` and `/status` an unambiguous start
+is enough, for `/d` it is not (a write is never guessed). No crew: every crew. What waits is each crew's
 `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
 that says so. A dialog whose card may not have arrived is on no list: `/todo` shows it from its card until zmina's
-`answered` closes it.
+`answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
+hub builds (on the crew's machine, from the text sent on stdin, never on a command line); the dispatcher is the crew file's.
+The line is the owner's own, as one he types in a terminal.
 
 **No daily digest.** The hub sends no overview of its own: a look, and a decide over the day's cap, reach the phone only
 in `/todo`; a card that may not have arrived is not sent again, and an uncertain dialog is not brought back each day, only
@@ -33,7 +46,7 @@ bot, is listened to.
 zmina-telegram plugin                          the crew's plugin: keeps the event on stdin in the crew's spool, exits 0
 zmina-telegram serve  [--config <file>]        the hub: one per bot; reads the spools, talks to Telegram
 zmina-telegram check  [--config <file>]        reads the config and the token file, and says what it found
-zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo
+zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo|status|d
                                                what the hub runs over ssh on a crew's machine
 ```
 

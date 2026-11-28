@@ -180,7 +180,7 @@ func (h *hub) takenDir(label string) string { return filepath.Join(h.inDir(label
 
 // crewSpool is the spool the hub takes a crew's events from.
 func (h *hub) crewSpool(cc CrewConf) string {
-	if len(cc.SSH) > 0 {
+	if cc.remote() {
 		return h.inDir(cc.Label)
 	}
 

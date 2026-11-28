@@ -190,7 +190,7 @@ func (s *state) taken(cc CrewConf, path string, data []byte, move bool) {
 	var err error
 
 	switch {
-	case len(cc.SSH) == 0:
+	case !cc.remote():
 		if move {
 			err = os.Remove(path)
 		}

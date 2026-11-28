@@ -262,7 +262,7 @@ func (s *state) answer(ctx context.Context, label string, argv []string, words s
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
-	if len(cc.SSH) > 0 {
+	if cc.remote() {
 		return s.remoteAnswer(ctx, cc, argv)
 	}
 
@@ -360,20 +360,14 @@ func (s *state) message(ctx context.Context, m *TgMsg) {
 		return
 	case m.ReplyTo != nil && !strings.HasPrefix(t, "/"):
 		reply(s.words(ctx, m.ReplyTo.ID, t))
-	case t == "/todo" || strings.HasPrefix(t, "/todo@"):
-		for _, part := range s.todoList(ctx) {
+	case strings.HasPrefix(t, "/"):
+		for _, part := range s.command(ctx, t) {
 			reply(part)
 		}
-	case t == "/start" || t == "/help" || strings.HasPrefix(t, "/help@") || strings.HasPrefix(t, "/start@"):
-		reply(escape(helpText))
-	case strings.HasPrefix(t, "/"):
-		reply(escape("Не знаю такой команды. " + helpText))
 	default:
-		reply(escape("Чтобы ответить словами, ответь (reply) на карточку. " + helpText))
+		reply(escape("Это не команда. Чтобы ответить словами, ответь (reply) на карточку. /help — что я умею."))
 	}
 }
-
-const helpText = "Кнопки на карточке отвечают за тебя; ответ словами — reply на карточку; /todo — всё, что ждёт тебя."
 
 // words gives the owner's words to the card the message he replied to is of.
 func (s *state) words(ctx context.Context, msgID int64, words string) string {

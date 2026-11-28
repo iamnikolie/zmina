@@ -6,7 +6,7 @@
 //	zmina-telegram plugin                          the crew's plugin: keeps the event on stdin in the crew's spool
 //	zmina-telegram serve  [--config <file>]        the hub: one per bot; reads the spools, talks to Telegram
 //	zmina-telegram check  [--config <file>]        reads the config and the token file, and says what it found
-//	zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo
+//	zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo|status|d
 //	                                               what the hub runs over ssh on a crew's machine
 //
 // See README.md beside this file.
@@ -66,7 +66,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return pluginMain(stdin)
 	case "remote":
 		if fs.NArg() < 1 {
-			return errors.New("remote: an op (fetch, ack, answer, todo)")
+			return errors.New("remote: an op (fetch, ack, answer, todo, status, d)")
 		}
 
 		return remoteMain(ctx, *crew, *name, fs.Arg(0), fs.Args()[1:], stdin, stdout, execRunner)
@@ -86,7 +86,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			cc := h.crews[l]
 			where := "this machine, spool " + spoolDir(cc.Crew, h.Name)
 
-			if len(cc.SSH) > 0 {
+			if cc.remote() {
 				where = "over " + strings.Join(cc.SSH, " ")
 			}
 
@@ -132,12 +132,14 @@ func pluginMain(stdin io.Reader) error {
 	return spoolPut(spoolDir(crew, name), line, time.Now())
 }
 
-// execRunner runs a program, its environment the hub's less ZMINA_ROLE (an answer is the owner's, never a role's), plus env.
+// execRunner runs a program, its environment the hub's less ZMINA_ROLE (an answer is the owner's, never a role's),
+// ZMINA_PLUGIN* and ZMINA_CREW (every argv names its crew), plus env. A bare program name not on PATH is looked for where
+// a user's programs are (a launchd agent's or a systemd unit's PATH is short).
 func execRunner(ctx context.Context, argv []string, stdin []byte, env []string) ([]byte, int, error) {
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, lookProgram(argv[0]), argv[1:]...)
 
 	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "ZMINA_ROLE=") && !strings.HasPrefix(e, "ZMINA_PLUGIN=") {
+		if !strings.HasPrefix(e, "ZMINA_ROLE=") && !strings.HasPrefix(e, "ZMINA_PLUGIN") && !strings.HasPrefix(e, "ZMINA_CREW=") {
 			cmd.Env = append(cmd.Env, e)
 		}
 	}
@@ -166,6 +168,32 @@ func execRunner(ctx context.Context, argv []string, stdin []byte, env []string) 
 	}
 
 	return out.Bytes(), 0, nil
+}
+
+// lookProgram is name as PATH finds it, else in ~/.local/bin, /usr/local/bin or /opt/homebrew/bin, else name as it is
+// (whose run then says it is not found). A path is itself.
+func lookProgram(name string) string {
+	if strings.ContainsRune(name, '/') {
+		return name
+	}
+
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+
+	for _, d := range append(dirs, "/usr/local/bin", "/opt/homebrew/bin") {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+			return p
+		}
+	}
+
+	return name
 }
 
 // serve is the hub: one process for its bot (a lock in its state says so). One goroutine changes the state; the poll of
@@ -226,7 +254,7 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 	receipts := make(chan receipt)
 
 	for _, l := range h.order {
-		if cc := h.crews[l]; len(cc.SSH) > 0 {
+		if cc := h.crews[l]; cc.remote() {
 			go fetchLoop(ctx, s, cc, func(files []FetchedFile) ([]string, bool) {
 				r := receipt{cc: cc, files: files, ack: make(chan []string, 1)}
 

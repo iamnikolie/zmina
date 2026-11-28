@@ -121,7 +121,7 @@ func TestDecidesPastTheDaysCapAreReadWithTodo(t *testing.T) {
 		t.Fatalf("sent %d after the cap", len(w.bot.sent))
 	}
 
-	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·A-4  d4, 1 ч · решить") {
+	if l := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); !strings.Contains(l, "acme·A-4  d4, 1 ч · решить") {
 		t.Fatalf("/todo:\n%s", l)
 	}
 
@@ -530,7 +530,7 @@ func TestTodoListsEverythingThatWaits(t *testing.T) {
 	// A crew whose list is not whole is a line that says so; nothing of it is left out silently.
 	w.run.todo[w.site.Crew] = `{"items":[],"complete":false,"problems":["asks/A-8.json does not read"]}`
 
-	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·A-1") || !strings.Contains(l, "site: нет ответа (not whole: asks/A-8.json does not read)") {
+	if l := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); !strings.Contains(l, "acme·A-1") || !strings.Contains(l, "site: нет ответа (not whole: asks/A-8.json does not read)") {
 		t.Fatalf("/todo %s", l)
 	}
 }
@@ -595,7 +595,7 @@ func TestAnUncertainDialogStaysInSightUntilClosed(t *testing.T) {
 		t.Fatalf("sent %d", len(w.bot.sent))
 	}
 
-	if l := strings.Join(s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·dev  Which region?") || !strings.Contains(l, "могло не дойти") {
+	if l := strings.Join(s.todoList(context.Background(), s.hub.order), "\n"); !strings.Contains(l, "acme·dev  Which region?") || !strings.Contains(l, "могло не дойти") {
 		t.Fatalf("/todo %s", l)
 	}
 }
@@ -611,14 +611,14 @@ func TestAnUncertainDialogLeavesSightOnlyWhenZminaClosesIt(t *testing.T) {
 	w.run.todo[w.site.Crew] = todoJSON()
 
 	// Not on the list says nothing of it.
-	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "Ship it?") || !strings.Contains(l, "в терминале") {
+	if l := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); !strings.Contains(l, "Ship it?") || !strings.Contains(l, "в терминале") {
 		t.Fatalf("/todo %s", l)
 	}
 
 	w.tell(w.acme, w.builder(w.acme).Answered(plugin.Closure{ID: ev.ID, For: plugin.Dialog, How: plugin.HowGone, At: w.clock}))
 	w.pass()
 
-	if l := strings.Join(w.s.todoList(context.Background()), "\n"); l != "Ничего не ждёт." {
+	if l := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); l != "Ничего не ждёт." {
 		t.Fatalf("/todo %s", l)
 	}
 }

@@ -81,6 +81,7 @@ type fakeRun struct {
 	mu    sync.Mutex
 	argvs [][]string
 	todo  map[string]string // crew file -> todo ls --json output
+	ls    map[string]string // crew file -> ls --json output
 	code  int
 	said  string
 }
@@ -113,6 +114,25 @@ func (f *fakeRun) run(ctx context.Context, argv []string, stdin []byte, env []st
 		}
 
 		return []byte(out), 0, nil
+	}
+
+	if len(argv) >= 4 && argv[3] == "ls" {
+		f.mu.Lock()
+		out, ok := f.ls[argv[2]]
+		f.mu.Unlock()
+
+		switch {
+		case !ok:
+			return []byte("no such crew"), 1, nil
+		case len(argv) == 5 && argv[4] == "--json":
+			return []byte(out), 0, nil
+		default:
+			return []byte("ticker: beat 5s ago · 1 up, 1 down\nlead  up  idle\n"), 0, nil
+		}
+	}
+
+	if len(argv) >= 5 && argv[3] == "send" && argv[4] == "--when-idle" {
+		return []byte("delivered to " + argv[6] + "\n"), 0, nil
 	}
 
 	return []byte(f.said), f.code, nil
@@ -160,7 +180,7 @@ func newWorld(t *testing.T) *world {
 			t.Fatal(err)
 		}
 
-		if err := os.WriteFile(f, []byte("roles: {}\n"), 0o600); err != nil {
+		if err := os.WriteFile(f, []byte("dir: "+dir+"\ndispatcher: lead\nroles:\n  lead:\n  dev:\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,7 +193,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 
-	w := &world{t: t, bot: newFakeBot(), run: &fakeRun{todo: map[string]string{}}, acme: h.crews["laptop/acme"], site: h.crews["box/site"],
+	w := &world{t: t, bot: newFakeBot(), run: &fakeRun{todo: map[string]string{}, ls: map[string]string{}}, acme: h.crews["laptop/acme"], site: h.crews["box/site"],
 		clock: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), logbuf: &bytes.Buffer{}}
 	w.s = newState(h, w.bot, w.run.run, w.logbuf)
 	w.s.now = func() time.Time { return w.clock }

@@ -30,6 +30,7 @@ func (t *text) add(s string)  { t.raw(html.EscapeString(s), s) }
 func (t *text) bold(s string) { t.raw("<b>"+html.EscapeString(s)+"</b>", s) }
 func (t *text) ital(s string) { t.raw("<i>"+html.EscapeString(s)+"</i>", s) }
 func (t *text) pre(s string)  { t.raw("<pre>"+html.EscapeString(s)+"</pre>", s) }
+func (t *text) code(s string) { t.raw("<code>"+html.EscapeString(s)+"</code>", s) }
 func (t *text) quote(s string) {
 	t.raw("<blockquote>"+html.EscapeString(s)+"</blockquote>", s)
 }

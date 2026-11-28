@@ -16,7 +16,8 @@ import (
 
 // A crew on another machine: the hub reaches it with the config's ssh argv and runs this same program there as
 // `zmina-telegram remote --crew <file> --name <plugin> <op>`. Ops: fetch prints what the crew's spool holds, ack removes
-// the files the hub has kept, answer runs one answer's argv (checked again there), todo prints zmina todo ls --json.
+// the files the hub has kept, answer runs one answer's argv (checked again there), todo prints zmina todo ls --json,
+// status the crew's pulse, d gives the owner's line (on stdin) to the crew's dispatcher.
 
 // remoteArgv is the argv that runs op for cc on its machine.
 func (h *hub) remoteArgv(cc CrewConf, op string, args ...string) []string {
@@ -29,6 +30,15 @@ func (h *hub) remoteArgv(cc CrewConf, op string, args ...string) []string {
 	argv = append(argv, bin, "remote", "--crew", cc.Crew, "--name", h.Name, op)
 
 	return append(argv, args...)
+}
+
+// remote says whether the crew is on another machine: reached by ssh (or another argv that runs a command there).
+func (cc CrewConf) remote() bool { return len(cc.SSH) > 0 }
+
+// remoteCall runs op for cc on its machine, as remoteMain there: what it printed, its exit code, err when it could not be
+// run at all.
+func (s *state) remoteCall(ctx context.Context, cc CrewConf, op string, args []string, stdin []byte) ([]byte, int, error) {
+	return s.run(ctx, s.remoteArgv(cc, op, args...), stdin, nil)
 }
 
 // Fetched is what fetch prints: the spool's files, oldest first, at most about 1 MiB of them.
@@ -65,7 +75,7 @@ func (s *state) fetchRemote(ctx context.Context, cc CrewConf) ([]FetchedFile, er
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	out, code, err := s.run(ctx, s.remoteArgv(cc, "fetch"), nil, nil)
+	out, code, err := s.remoteCall(ctx, cc, "fetch", nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +107,7 @@ func (s *state) ackRemote(ctx context.Context, cc CrewConf, names []string) erro
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	out, code, err := s.run(ctx, s.remoteArgv(cc, "ack", names...), nil, nil)
+	out, code, err := s.remoteCall(ctx, cc, "ack", names, nil)
 	if err != nil {
 		return err
 	}
@@ -243,7 +253,7 @@ func (s *state) forget(cc CrewConf, files []FetchedFile) {
 func (s *state) remoteAnswer(ctx context.Context, cc CrewConf, argv []string) (bool, string) {
 	in, _ := json.Marshal(map[string][]string{"argv": argv})
 
-	out, code, err := s.run(ctx, s.remoteArgv(cc, "answer"), in, nil)
+	out, code, err := s.remoteCall(ctx, cc, "answer", nil, in)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -337,6 +347,37 @@ func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin
 		}
 
 		return reply(code == 0, firstLine(out))
+	case "status":
+		st, err := crewStatus(ctx, run, crew)
+		if err != nil {
+			return err
+		}
+
+		return json.NewEncoder(stdout).Encode(st)
+	case "d":
+		var req struct {
+			Text string `json:"text"`
+		}
+
+		data, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
+		if err != nil {
+			return err
+		}
+
+		reply := func(ok bool, said string) error {
+			return json.NewEncoder(stdout).Encode(remoteReply{OK: ok, Said: said})
+		}
+
+		if err := json.Unmarshal(data, &req); err != nil {
+			return reply(false, "запрос не читается")
+		}
+
+		said, err := crewDispatch(ctx, run, crew, req.Text)
+		if err != nil {
+			return reply(false, err.Error())
+		}
+
+		return reply(true, said)
 	case "todo":
 		out, code, err := run(ctx, []string{"zmina", "--crew", crew, "todo", "ls", "--json"}, nil, nil)
 		if err != nil {
@@ -353,6 +394,6 @@ func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin
 
 		return nil
 	default:
-		return fmt.Errorf("remote: no op %q (fetch, ack, answer, todo)", op)
+		return fmt.Errorf("remote: no op %q (fetch, ack, answer, todo, status, d)", op)
 	}
 }

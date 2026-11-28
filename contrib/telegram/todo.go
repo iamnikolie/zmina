@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -38,88 +40,102 @@ type TodoList struct {
 	Problems []string   `json:"problems"`
 }
 
-// todo reads a crew's list, whole: a list that does not say it is complete is an error.
-func (s *state) todo(ctx context.Context, cc CrewConf) ([]TodoItem, error) {
+// todo reads a crew's list, whole: a list that does not say it is complete is an error. It returns what waits on the
+// owner and, apart, what a role decided by itself and left for his review.
+func (s *state) todo(ctx context.Context, cc CrewConf) (items, decided []TodoItem, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	var (
 		out  []byte
 		code int
-		err  error
 	)
 
-	if len(cc.SSH) > 0 {
-		out, code, err = s.run(ctx, s.remoteArgv(cc, "todo"), nil, nil)
+	if cc.remote() {
+		out, code, err = s.remoteCall(ctx, cc, "todo", nil, nil)
 	} else {
 		out, code, err = s.run(ctx, []string{"zmina", "--crew", cc.Crew, "todo", "ls", "--json"}, nil, nil)
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if code != 0 {
-		return nil, fmt.Errorf("exit %d: %s", code, firstLine(out))
+		return nil, nil, fmt.Errorf("exit %d: %s", code, firstLine(out))
 	}
 
 	var l TodoList
 
 	dec := json.NewDecoder(bytes.NewReader(out))
 	if err := dec.Decode(&l); err != nil {
-		return nil, fmt.Errorf("the list does not read: %w", err)
+		return nil, nil, fmt.Errorf("the list does not read: %w", err)
 	}
 
 	switch {
 	case l.Complete == nil:
-		return nil, errors.New("this zmina does not say whether its list is whole: update it")
+		return nil, nil, errors.New("this zmina does not say whether its list is whole: update it")
 	case !*l.Complete:
 		why := "not whole"
 		if len(l.Problems) > 0 {
 			why += ": " + l.Problems[0]
 		}
 
-		return nil, errors.New(why)
+		return nil, nil, errors.New(why)
 	}
 
-	var items []TodoItem
-
 	for _, it := range l.Items {
-		if it.Kind == "decided" {
-			continue // a role decided it; it waits on nobody
+		if !itemIDRe.MatchString(it.ID) {
+			return nil, nil, fmt.Errorf("an item with id %q", it.ID)
 		}
 
-		if !itemIDRe.MatchString(it.ID) {
-			return nil, fmt.Errorf("an item with id %q", it.ID)
+		if it.Kind == "decided" {
+			decided = append(decided, it) // a role decided it: it waits on nobody, it is there for his review
+
+			continue
 		}
 
 		items = append(items, it)
 	}
 
-	return items, nil
+	return items, decided, nil
 }
 
 // crewItems is one crew's list, or why it is not there.
 type crewItems struct {
-	label string
-	items []TodoItem
-	err   error
+	label   string
+	items   []TodoItem
+	decided []TodoItem
+	err     error
 }
 
-// readAll reads every crew's list.
-func (s *state) readAll(ctx context.Context) []crewItems {
-	all := make([]crewItems, len(s.hub.order))
+// readAll reads the lists of the crews of labels, side by side.
+func (s *state) readAll(ctx context.Context, labels []string) []crewItems {
+	all := make([]crewItems, len(labels))
 
-	for i, label := range s.hub.order {
-		items, err := s.todo(ctx, s.crews[label])
-		all[i] = crewItems{label: label, items: items, err: err}
+	each(labels, func(i int, label string) {
+		items, decided, err := s.todo(ctx, s.crews[label])
+		all[i] = crewItems{label: label, items: items, decided: decided, err: err}
+	})
 
-		if err != nil {
-			s.logf("%s: todo: %v", label, err)
+	for _, c := range all {
+		if c.err != nil {
+			s.logf("%s: todo: %v", c.label, c.err)
 		}
 	}
 
 	return all
+}
+
+// each runs f for every label at once, and returns when all have: what it reads of a crew, never the state.
+func each(labels []string, f func(i int, label string)) {
+	var wg sync.WaitGroup
+
+	for i, l := range labels {
+		wg.Go(func() { f(i, l) })
+	}
+
+	wg.Wait()
 }
 
 // lost are the dialogs whose card may not have reached the owner and that are not closed: they are on no list, so /todo
@@ -142,8 +158,12 @@ func dialogTitle(ev plugin.Event) string {
 	return cmp.Or(ev.Question, ev.Subject, ev.Title, "вопрос на экране")
 }
 
-// todoList is /todo: everything that waits, by crew, one line each, in as many messages as it takes.
-func (s *state) todoList(ctx context.Context) []string {
+// decidedShown is how many decided items of a crew /todo lists.
+const decidedShown = 8
+
+// todoList is /todo: everything that waits in the crews of labels, by crew, one line each, in as many messages as it
+// takes; then what roles decided without the owner, for his review.
+func (s *state) todoList(ctx context.Context, labels []string) []string {
 	now := s.now().In(s.loc)
 
 	var (
@@ -182,7 +202,9 @@ func (s *state) todoList(ctx context.Context) []string {
 		s.corrupt(e)
 	}
 
-	for _, c := range s.readAll(ctx) {
+	lists := s.readAll(ctx, labels)
+
+	for _, c := range lists {
 		if c.err != nil {
 			line(shortLabel(c.label) + ": нет ответа (" + cutRunes(c.err.Error(), 200) + ")")
 
@@ -206,6 +228,10 @@ func (s *state) todoList(ctx context.Context) []string {
 	}
 
 	for _, c := range lost(good) {
+		if !slices.Contains(labels, c.Crew) {
+			continue
+		}
+
 		line(shortLabel(c.Crew) + "·" + c.Event.Role + "  " + cutRunes(dialogTitle(c.Event), 100) + " · вопрос на экране, могло не дойти; ответ — в терминале")
 		n++
 	}
@@ -216,6 +242,25 @@ func (s *state) todoList(ctx context.Context) []string {
 
 	if n == 0 && len(bad) == 0 {
 		line("Ничего не ждёт.")
+	}
+
+	for _, c := range lists {
+		if len(c.decided) == 0 {
+			continue
+		}
+
+		line("")
+		line(fmt.Sprintf("%s · решено без тебя: %d", shortLabel(c.label), len(c.decided)))
+
+		for i, it := range c.decided {
+			if i == decidedShown {
+				line(fmt.Sprintf("… ещё %d: zmina todo ls", len(c.decided)-decidedShown))
+
+				break
+			}
+
+			line(it.ID + "  " + cutRunes(cmp.Or(it.Title, it.Text), 100) + ", " + age(it.Created, now))
+		}
 	}
 
 	flush()
