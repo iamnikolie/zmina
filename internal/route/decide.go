@@ -110,6 +110,10 @@ type engine struct {
 	table Table
 	in    Input
 	env   Env
+	// full is set by instance when every instance of the role is busy.
+	full bool
+	// resume has instance pass over an idle instance: its conversation is another's, and the work resumes its own.
+	resume bool
 }
 
 // Decide answers: the first rule of the table that matches and yields a seat wins, and the busy policy is applied to
@@ -144,6 +148,7 @@ func Decide(t Table, in Input, env Env) Decision {
 		to, act, why, alts := e.settle(o)
 
 		d.To, d.Action, d.Rule, d.Name, d.Why = to, act, r.Kind.Number(), r.Kind.Label(), why
+		d.Full = e.full
 		d.AwaySeat = o.awaySeat
 		d.Alternatives = append(d.Alternatives, alts...)
 		d.Trace = append(d.Trace, Step{Rule: d.Rule, Name: d.Name, Matched: true, Why: to + " (" + why + ")"})
@@ -191,6 +196,14 @@ func (e *engine) settle(o outcome) (to string, act Action, why string, alts []Al
 	}
 
 	s := *o.seat
+
+	// A role with instances: any free instance takes the work, whichever of them the rule named; a fresh copy for a
+	// continuation is one of them too.
+	if s.Instances > 0 && s.Base() != e.env.Dispatcher {
+		to, act, why := e.instance(s, o.why)
+
+		return to, act, why, alts
+	}
 
 	if o.fresh > 0 {
 		return fmt.Sprintf("%s#%d", s.Base(), o.fresh), ActionCopy, o.why, alts
@@ -286,6 +299,107 @@ func (e *engine) freeCopy(base string) int {
 	return 0
 }
 
+// Instance is the instance of a role with instances: that takes work given to the role by name (zmina task new <role>), with
+// the action and why: as when a rule of the routes picks it. full says every instance is busy.
+func Instance(name string, env Env) (to string, act Action, why string, full bool) {
+	e := &engine{env: env}
+
+	s, ok := env.seat(name)
+	if !ok {
+		return name, ActionTask, name + " is not a seat of this crew", false
+	}
+
+	to, act, why = e.instance(s, "")
+
+	return to, act, why, e.full
+}
+
+// InstanceToResume is the instance of a role with instances: that takes a task back (reopened) to go on in the task's own
+// conversation: as Instance, but never an idle one, whose conversation is another's. One that is down, or a new one, starts
+// on the task and resumes it; with all of them busy it queues as any task does.
+func InstanceToResume(name string, env Env) (to string, act Action, why string, full bool) {
+	e := &engine{env: env, resume: true}
+
+	s, ok := env.seat(name)
+	if !ok {
+		return name, ActionTask, name + " is not a seat of this crew", false
+	}
+
+	to, act, why = e.instance(s, "")
+
+	return to, act, why, e.full
+}
+
+// instance picks the instance of s's role that takes the work: an idle one that holds no task, else one that is down (the
+// role itself, or a copy whose state is still kept), else a new copy up to the role's instances:, else, all of them busy,
+// the least loaded (fewest tasks, then the lowest number), where the work queues (e.full). One that goes down after its task
+// (Done) is never free: work queued at it starts in a fresh session once it is down. An instance that cannot take work
+// (asleep, broken) is never picked, and its number is not given to a new one.
+func (e *engine) instance(s Seat, why string) (string, Action, string) {
+	base := s.Base()
+	group := e.group(base)
+
+	free := []State{StateIdle, StateDown}
+	if e.resume {
+		free = free[1:]
+	}
+
+	for _, want := range free {
+		for _, c := range group {
+			if c.State == want && c.Away == "" {
+				return c.Name, taskFor(c.State), join(why, c.Name+" is "+string(c.State)+": a free instance of "+base)
+			}
+		}
+	}
+
+	taken := map[int]bool{}
+	for _, c := range group {
+		taken[copyNumber(c.Name)] = true
+	}
+
+	// The role itself is instance 1; its copies #2 … are the others.
+	for n := 2; n <= s.Instances && n <= e.env.MaxCopy; n++ {
+		if !taken[n] {
+			name := fmt.Sprintf("%s#%d", base, n)
+
+			return name, ActionCopy, join(why, fmt.Sprintf("no instance of %s is free: a new one, %s (%d of %d)", base, name, n, s.Instances))
+		}
+	}
+
+	var least *Seat
+
+	for i := range group {
+		c := &group[i]
+		if c.State != StateBusy || c.Away != "" {
+			continue
+		}
+
+		if least == nil || len(c.Tasks) < len(least.Tasks) {
+			least = c
+		}
+	}
+
+	if least == nil {
+		// Work that resumes its own conversation and finds every instance idle in another's waits at the first: it is recorded for
+		// it, not handed, and the instance goes down and starts on it in the task's conversation (zmina's beat).
+		if e.resume {
+			for _, c := range group {
+				if c.State == StateIdle && c.Away == "" {
+					return c.Name, ActionTask, join(why, fmt.Sprintf("every instance of %s is idle in another conversation: it waits at %s, "+
+						"which goes down and resumes it", base, c.Name))
+				}
+			}
+		}
+
+		return s.Name, ActionTask, join(why, "no instance of "+base+" can take work: it queues at "+s.Name)
+	}
+
+	e.full = true
+
+	return least.Name, ActionTask, join(why, fmt.Sprintf("all %d instances of %s are taken: it queues at the least loaded, %s (%s)",
+		s.Instances, base, least.Name, least.why()))
+}
+
 // freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor barred from the review the
 // work is (barred): an idle one, else a down one, in the pool's order.
 func (e *engine) freeOfPlan(s Seat) *Seat {
@@ -362,9 +476,26 @@ func awayTell(s Seat, why string) outcome {
 	return outcome{tell: s.Away, awaySeat: s.Name, why: join(why, s.Name+" is placed on "+s.Away+", not on this node")}
 }
 
+// seat is the seat of a name as a rule sees it. An instance of a role with instances: that cannot take work (asleep,
+// broken) stands for its role: the first other instance that can is in its place, since any instance takes the role's work.
+func (e *engine) seat(name string) (Seat, bool) {
+	s, ok := e.env.seat(name)
+	if !ok || s.State != StateUnavailable || s.Away != "" || s.Instances == 0 || s.Base() == e.env.Dispatcher {
+		return s, ok
+	}
+
+	for _, c := range e.group(s.Base()) {
+		if c.State != StateUnavailable && c.Away == "" {
+			return c, true
+		}
+	}
+
+	return s, ok
+}
+
 // usable is the seat of a name when work can be given to it, else why not.
 func (e *engine) usable(name string) (Seat, string) {
-	s, ok := e.env.seat(name)
+	s, ok := e.seat(name)
 
 	switch {
 	case !ok:
@@ -387,9 +518,9 @@ func (e *engine) continuation(r Rule) outcome {
 	}
 
 	// The seat that did it: the copy if it is still there, else its role.
-	target, ok := e.env.seat(t.Seat)
+	target, ok := e.seat(t.Seat)
 	if !ok {
-		target, ok = e.env.seat(Base(t.Seat))
+		target, ok = e.seat(Base(t.Seat))
 	}
 
 	if !ok {

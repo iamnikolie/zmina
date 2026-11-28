@@ -93,6 +93,12 @@ func RunTick(locked WithLock, run func([]WatchRun) []watch.Result, rang func(Run
 
 			if err := s.FinishDown(name); err != nil {
 				out([]string{"release " + name + ": " + err.Error()})
+
+				continue
+			}
+
+			if line := s.startNext(name); line != "" {
+				out([]string{line})
 			}
 		}
 

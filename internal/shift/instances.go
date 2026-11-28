@@ -1,0 +1,260 @@
+package shift
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// instanced reports whether the crew file gives the role of name (an instance's base) the instances: key.
+func (s *Shift) instanced(name string) bool {
+	base, _, _ := SplitInstance(name)
+	r, ok := s.Crew.Roles[base]
+
+	return ok && r.Instances > 0
+}
+
+// Spent is every seat of a role with instances: that is up and holds no active task handed to this session, but has closed
+// one since it started, or holds one queued at it (a task reopened while it ran another conversation), by name, with that
+// task: the newest closed, else the one queued. Its conversation is no place for that task or the next, so the beat puts
+// it down (downSpent), and work given to it meanwhile is only queued (it holds the task, not handed): it starts in a session
+// of its own once the seat is down (startNext). Nil for a crew with no such role up.
+func (s *Shift) Spent() map[string]string {
+	if s.Tasks == nil {
+		return nil
+	}
+
+	since := map[string]time.Time{}
+	conv := map[string]string{}
+
+	for name, rs := range s.State.Roles {
+		if rs.Up && !rs.Started.IsZero() && s.instanced(name) {
+			since[name], conv[name] = rs.Started, rs.LastSession
+		}
+	}
+
+	if len(since) == 0 {
+		return nil
+	}
+
+	all, err := s.Tasks.All()
+	if err != nil {
+		return nil
+	}
+
+	handed := map[string]bool{}
+	queued := map[string]string{}
+	closed := map[string]string{}
+	at := map[string]time.Time{}
+
+	for _, t := range all {
+		started, ok := since[t.Role]
+		if !ok {
+			continue
+		}
+
+		if t.State.Active() {
+			if onThisSession(t, started, conv[t.Role]) {
+				handed[t.Role] = true
+			} else if t.State == task.Open && queued[t.Role] == "" {
+				queued[t.Role] = t.ID
+			}
+
+			continue
+		}
+
+		end := t.Updated
+		if t.Closed != nil {
+			end = t.Closed.At
+		}
+
+		if !end.Before(started) && !end.Before(at[t.Role]) {
+			closed[t.Role], at[t.Role] = t.ID, end
+		}
+	}
+
+	out := map[string]string{}
+
+	for name := range since {
+		if handed[name] {
+			continue
+		}
+
+		if id := cmp.Or(closed[name], queued[name]); id != "" {
+			out[name] = id
+		}
+	}
+
+	return out
+}
+
+// onThisSession reports whether task t, held by an instance that started at started on the conversation conv, is this
+// session's: handed to it since it started, or its conversation is the task's own (resumed on it).
+func onThisSession(t task.Task, started time.Time, conv string) bool {
+	if d := t.Delivery; d != nil && d.Role == t.Role && (!d.QueuedAt.Before(started) || conv != "" && d.Session == conv) {
+		return true
+	}
+
+	return conv != "" && slices.ContainsFunc(t.Conversations, func(c task.Conversation) bool { return c.Session == conv })
+}
+
+// downSpent puts down a spent seat (Spent: id is the task it closed) once it sits at its empty input line with nothing queued
+// for it and no terminal attached, with no idle wait: its next task goes to a fresh instance, never into this conversation.
+// The down is zmina's own, so the seat is not held: a task given to it later starts it again. It returns a line for the log.
+func (s *Shift) downSpent(name string, r *crew.Role, id string, now time.Time) string {
+	rs := s.State.Role(name)
+
+	if id == "" || r.Instances == 0 || !rs.Up || len(rs.Inbox) > 0 || !rs.RestartAsked.IsZero() || !rs.Downing.IsZero() ||
+		!rs.Releasing.IsZero() || !s.ready(name, now) || !s.landed(name, now) {
+		return ""
+	}
+
+	if draft, _, ok, err := s.Tmux.Input(name); err != nil || !ok || draft != "" {
+		return ""
+	}
+
+	if attached, err := s.Tmux.Attached(name); err != nil || attached {
+		return ""
+	}
+
+	if _, err := s.BeginDown(name, DownOptions{}); err != nil {
+		return name + ": down after " + id + ": " + err.Error()
+	}
+
+	rs.Held = false
+	s.Released = append(s.Released, name)
+	rs.Pending = &PendingDown{Kind: pendingRelease, Claim: rs.Downing}
+
+	why := "down after " + id + ": its next task goes to a fresh instance (instances: " + strconv.Itoa(r.Instances) + ")"
+	if s.holds(name, id) {
+		why = "down to start " + id + ", queued at it, in a session of its own (instances: " + strconv.Itoa(r.Instances) + ")"
+	}
+	s.log(name, "instance-down", id, why)
+
+	return name + ": " + why
+}
+
+// keepsInstance reports whether an instance that ended keeps its state: one of a role with instances: that still holds an
+// active task, so that the beat starts it again on it (wantedUp) and zmina ls shows it down holding it. Any other instance
+// is forgotten once down.
+func (s *Shift) keepsInstance(name string) bool {
+	if s.Tasks == nil || !s.instanced(name) {
+		return false
+	}
+
+	for _, t := range s.Tasks.Active() {
+		if t.Role == name {
+			return true
+		}
+	}
+
+	return false
+}
+
+// sessionTask is the one task of those an instance holds (all) that its session works: the one handed to it last (the one it
+// was working), else the oldest open one, queued at it while it was busy. The rest wait for sessions of their own: no packet,
+// no delivery.
+func sessionTask(name string, all []task.Task) (task.Task, bool) {
+	var (
+		handed task.Task
+		at     time.Time
+		open   []task.Task
+	)
+
+	for _, t := range all {
+		if d := t.Delivery; d != nil && d.Role == name && (handed.ID == "" || d.QueuedAt.After(at)) {
+			handed, at = t, d.QueuedAt
+		}
+
+		if t.State == task.Open {
+			open = append(open, t)
+		}
+	}
+
+	if handed.ID != "" {
+		return handed, true
+	}
+
+	if len(open) == 0 {
+		return task.Task{}, false
+	}
+
+	sort.SliceStable(open, func(i, j int) bool { return open[i].Created.Before(open[j].Created) })
+
+	return open[0], true
+}
+
+// nextTask is the task an instance that is down starts on: the one its session holds (sessionTask), when it is open.
+func (s *Shift) nextTask(name string) (task.Task, bool) {
+	held := s.heldTasks(name)
+	if len(held) == 0 || held[0].State != task.Open {
+		return task.Task{}, false
+	}
+
+	return held[0], true
+}
+
+// startTask starts the instance name on task t with start (s.start or upFor), in the task's worktree and on its conversation
+// (TaskStart: a fresh one for a task never worked), and hands it the task: one task to a session.
+func (s *Shift) startTask(name string, t task.Task, start func(string, UpOptions) error) (how string, err error) {
+	if t.Worktree != "" && !dirExists(t.Worktree) {
+		return "", errors.New("its worktree " + t.Worktree + " is gone")
+	}
+
+	opts, how, err := s.TaskStart(name, t, false, false)
+	if err == nil {
+		err = start(name, opts)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := s.HandTask(name, t); err != nil {
+		return how, fmt.Errorf("started, %s not handed: %w", t.ID, err)
+	}
+
+	return how, nil
+}
+
+// startNext starts an instance that went down after its task on the next task queued at it (nextTask), with reconcile: assign.
+// Without the key, or with something in the way (StartBlock), it stays down holding the task: reconcile: restart starts it on a
+// later beat, and the dispatcher is told of a task it has not taken with the command that starts it (unstarted). It returns a
+// line for the log, "" when it did nothing.
+func (s *Shift) startNext(name string) string {
+	if !s.Crew.Reconcile.Assign || !s.instanced(name) {
+		return ""
+	}
+
+	t, ok := s.nextTask(name)
+	if !ok {
+		return ""
+	}
+
+	if why := s.StartBlock(name, s.Now()); why != "" {
+		return name + ": holds " + t.ID + ", not started on it: " + why
+	}
+
+	how, err := s.startTask(name, t, s.upFor)
+	if err != nil {
+		s.log(name, "instance-next", t.ID, startReason(err))
+
+		return name + ": " + t.ID + ": " + startReason(err)
+	}
+
+	s.log(name, "instance-next", t.ID, "a fresh instance on "+t.ID+" ("+how+")")
+
+	return name + ": started on " + t.ID + ", queued at it (" + how + ")"
+}
+
+// holds reports whether the role holds the active task of id.
+func (s *Shift) holds(name, id string) bool {
+	return slices.ContainsFunc(s.allHeld(name), func(t task.Task) bool { return t.ID == id })
+}

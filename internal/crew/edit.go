@@ -17,7 +17,7 @@ import (
 // SeatKeys are the role keys 'zmina seat set' may change.
 var SeatKeys = []string{"runtime", "profile", "codex_transport", "codex_home", "reasoning_effort", "service_tier", "sandbox", "approval_policy", "session", "dir", "boot", "keep", "model", "args", "about", "remote_control", "read_guard", "delivery", "resume",
 	"handoff", "schedule", "prompt", "pace", "fresh_each_run", "expires", "context_max", "context_action", "drop_tools", "keep_tools",
-	"release_idle_minutes", "restart_at", "restart_idle", "restart_done", "budget"}
+	"release_idle_minutes", "restart_at", "restart_idle", "restart_done", "budget", "instances"}
 
 // listKeys are the seat keys whose value is a YAML list.
 var listKeys = []string{"args", "drop_tools", "keep_tools"}
@@ -423,8 +423,18 @@ func setKey(body *yaml.Node, key, value string) error {
 }
 
 // valueNode is a string for every key but the list keys (args, drop_tools, keep_tools: [--chrome] or
-// --chrome,--verbose), remote_control, read_guard and fresh_each_run, bools, and budget, a number.
+// --chrome,--verbose), remote_control, read_guard and fresh_each_run, bools, budget, a number, and instances, a whole one.
 func valueNode(key, value string) (*yaml.Node, error) {
+	if key == "instances" {
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil {
+			return nil, fmt.Errorf("instances: how many instances of the role, a whole number such as 3, not %q", value)
+		}
+
+		// Untagged and plain, as budget: a quoted "3" does not load into an int.
+		return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.Itoa(n)}, nil
+	}
+
 	if key == "budget" {
 		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {

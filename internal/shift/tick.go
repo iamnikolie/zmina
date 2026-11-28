@@ -119,6 +119,9 @@ func (s *Shift) Tick() []string {
 		s.sweepAway(now)
 	}
 
+	// The seats of roles with instances: that closed their task: each goes down for a fresh one.
+	spent := s.Spent()
+
 	for _, name := range s.Names() {
 		s.mark("roles", name)
 		r, err := s.Role(name)
@@ -182,7 +185,7 @@ func (s *Shift) Tick() []string {
 			gapEnded = append(gapEnded, name)
 			notes = append(notes, s.ended(name, r, now, held[name], p)...)
 
-			if isInstance(name) {
+			if isInstance(name) && !s.keepsInstance(name) {
 				s.forget(name)
 
 				continue
@@ -190,6 +193,11 @@ func (s *Shift) Tick() []string {
 		} else if p.State == tmux.Dead {
 			// Ended while zmina was not looking (state lost or a down that did not finish): nothing to report.
 			_ = s.Tmux.Kill(name)
+		} else if !up && !rs.Up && rs.Downing.IsZero() && isInstance(name) && s.instanced(name) && !s.keepsInstance(name) {
+			// An instance kept down for the task it held is forgotten once that task is no longer its.
+			s.forget(name)
+
+			continue
 		}
 
 		// A role with no session leaves nothing posted or typed behind: settled once, here, whether it ended, was put
@@ -241,6 +249,11 @@ func (s *Shift) Tick() []string {
 
 		if note := s.idle(name, r, now, held[name]); note != "" {
 			notes = append(notes, note)
+		}
+
+		if line := s.downSpent(name, r, spent[name], now); line != "" {
+			did = append(did, line)
+			up = up && rs.Up
 		}
 
 		if line := s.restart(name, r, now, held[name], true); line != "" {

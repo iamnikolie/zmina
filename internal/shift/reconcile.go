@@ -39,7 +39,8 @@ type sessionLister interface {
 
 // wantedUp says why the ticker should have the seat name up, "" when it should not: a keep: always seat always is; with the crew
 // file's reconcile: restart a seat that holds a task of its own to work on is too. That is an open task (not one waiting for the owner or
-// another, parked or closed) of a seat that is no copy (a copy is gone once down: its task is not reconciled), is not asleep (its
+// another, parked or closed) of a seat that is no copy (a copy is gone once down: its task is not reconciled; an instance of a role
+// with instances: is kept while it holds one, and is started again on it), is not asleep (its
 // alarm wakes it) and is not a temporary seat past its expiry. It is the first of the ticker's reasons to start a seat; the rest is
 // what stands in the way (the guards at the start in Tick, and StartBlock for the commands).
 func (s *Shift) wantedUp(name string, r *crew.Role, now time.Time) string {
@@ -52,7 +53,7 @@ func (s *Shift) wantedUp(name string, r *crew.Role, now time.Time) string {
 		return keepAlwaysWhy
 	}
 
-	if !s.Crew.Reconcile.Restart || s.Tasks == nil || isInstance(name) {
+	if !s.Crew.Reconcile.Restart || s.Tasks == nil || isInstance(name) && !s.instanced(name) {
 		return ""
 	}
 
@@ -174,16 +175,36 @@ func (s *Shift) reopen(name string, r *crew.Role, rs *RoleState, why string, now
 		*restarts++
 	}
 
-	if err := s.start(name, opts); err != nil {
+	// An instance of a role with instances: takes one task to a session, in that task's conversation: the one it was on, else
+	// the oldest queued at it.
+	next, one := task.Task{}, false
+	if s.instanced(name) {
+		next, one = s.nextTask(name)
+	}
+
+	var err error
+	if one {
+		_, err = s.startTask(name, next, s.start)
+	} else {
+		err = s.start(name, opts)
+	}
+
+	if err != nil && (!one || !s.State.Role(name).Up) {
 		// Wait the usual pause before the next try, so a role that cannot start does not fill the log.
 		rs.Started = now
 
 		return false, []string{"start " + name + ": " + err.Error()}, s.failedStart(name, rs, err)
 	}
 
-	s.rotationReopened(name, from, tasks)
+	if one {
+		if err != nil {
+			did = append(did, name+": "+err.Error())
+		}
+	} else {
+		s.rotationReopened(name, from, tasks)
+	}
 
-	did = []string{"started " + name}
+	did = append([]string{"started " + name}, did...)
 
 	if name != s.Crew.Dispatcher {
 		// What zmina did, told once: an info line.

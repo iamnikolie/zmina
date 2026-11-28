@@ -47,7 +47,7 @@ func (e *engine) pool(r Rule) outcome {
 	known := true
 
 	for i, name := range r.Seats {
-		s, ok := e.env.seat(name)
+		s, ok := e.seat(name)
 
 		switch {
 		case !ok:

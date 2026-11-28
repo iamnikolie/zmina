@@ -341,7 +341,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					if notWhy != "" {
 						fmt.Fprintf(a.out, " · its packet was not handed: %s", notWhy)
 					}
-				} else {
+				} else if !a.queuesBehind(s, t) {
 					if _, err := s.HandTask(role, t); err != nil {
 						return err
 					}
