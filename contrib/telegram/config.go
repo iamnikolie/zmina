@@ -22,11 +22,11 @@ type Config struct {
 	Name string `json:"name,omitempty"`
 	// State is the directory of the hub's state. Default: state beside this file.
 	State string `json:"state,omitempty"`
-	// DigestAt is when the daily digest goes, HH:MM in Timezone; "off" sends none. Default 09:00.
-	DigestAt string `json:"digest_at,omitempty"`
-	// Timezone is the IANA zone of the digest's hour and of the day the decide cap counts. Default: the machine's.
+	// DigestAt was the daily digest's hour. The hub sends no digest: a config that sets it, to any value, is refused.
+	DigestAt *string `json:"digest_at,omitempty"`
+	// Timezone is the IANA zone of the day the decide cap counts. Default: the machine's.
 	Timezone string `json:"timezone,omitempty"`
-	// DecidePerDay is how many decides go as their own message in a day; the rest wait first in the digest. Default 3.
+	// DecidePerDay is how many decides go as their own message in a day; the rest are read with /todo. Default 3.
 	DecidePerDay *int `json:"decide_per_day,omitempty"`
 	// Crews are the crews the hub serves: on this machine (Crew alone) or on another, reached by SSH (the argv that
 	// reaches it, to which the hub adds the remote command).
@@ -48,19 +48,17 @@ type CrewConf struct {
 var (
 	labelRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,19}(/[A-Za-z0-9][A-Za-z0-9._-]{0,19})?$`)
 	nameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	clockRe  = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	apiURLRe = regexp.MustCompile(`^https?://[^\s/]+(/[^\s]*)?$`)
 )
 
 // hub is the config made ready: the defaults filled, the zone loaded, the crews by label.
 type hub struct {
 	Config
-	dir    string
-	loc    *time.Location
-	cap    int
-	digest int // minutes after midnight; -1: off
-	crews  map[string]CrewConf
-	order  []string
+	dir   string
+	loc   *time.Location
+	cap   int
+	crews map[string]CrewConf
+	order []string
 }
 
 // readConfig reads and checks the config file.
@@ -90,6 +88,10 @@ func readConfig(path string) (*hub, error) {
 // prepare checks c and fills its defaults; dir is where the config file is.
 func prepare(c Config, dir string) (*hub, error) {
 	h := &hub{Config: c, dir: dir, crews: map[string]CrewConf{}}
+
+	if c.DigestAt != nil {
+		return nil, errors.New("digest_at: the hub sends no daily digest; remove the key (what waits is read with /todo)")
+	}
 
 	if c.OwnerID <= 0 {
 		return nil, errors.New("owner_id: the owner's Telegram user id is needed")
@@ -124,17 +126,6 @@ func prepare(c Config, dir string) (*hub, error) {
 		}
 
 		h.loc = loc
-	}
-
-	switch at := c.DigestAt; {
-	case at == "off":
-		h.digest = -1
-	case at == "":
-		h.digest = 9 * 60
-	case clockRe.MatchString(at):
-		h.digest = int(at[0]-'0')*600 + int(at[1]-'0')*60 + int(at[3]-'0')*10 + int(at[4]-'0')
-	default:
-		return nil, fmt.Errorf("digest_at %q: HH:MM or off", at)
 	}
 
 	h.cap = 3

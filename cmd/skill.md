@@ -2134,8 +2134,10 @@ plugin is told of anything there, so every zmina that runs the crew's ticker mus
 zmina itself has no chat bridge. The two classes reach a plugin as the event's `class` and its options, and how they
 look on a phone is the plugin's: zmina sends no digest, draws no buttons and keeps no Telegram code. One plugin is in the
 repository beside it, apart from the binary: `contrib/telegram` (`zmina-telegram`, its README says how to set it up), a hub
-that shows a decide as its own message with its answers as buttons, a look in a one-screen daily digest with the
-difference from the last one, and a crew push with its diff whole and a Yes only to it; it is built and installed by hand.
+that shows a decide as its own message with its answers as buttons and a crew push with its diff whole and a Yes only to
+it; it is built and installed by hand. It sends no daily digest or other overview of its own: a look, and a decide over
+its day's cap, are read with its `/todo`, and a dialog whose card may not have arrived is listed there, not brought back
+each day.
 
 ```yaml
 plugins:

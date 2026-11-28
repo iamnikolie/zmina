@@ -66,7 +66,7 @@ func TestConfigIsCheckedWhole(t *testing.T) {
 	write(good)
 
 	h, err := readConfig(path)
-	if err != nil || h.Name != "telegram" || h.cap != 3 || h.digest != 9*60 || h.State != filepath.Join(dir, "state") {
+	if err != nil || h.Name != "telegram" || h.cap != 3 || h.State != filepath.Join(dir, "state") {
 		t.Fatalf("%+v %v", h, err)
 	}
 
@@ -76,13 +76,21 @@ func TestConfigIsCheckedWhole(t *testing.T) {
 		`{"owner_id":1,"token_file":"t","crews":[{"label":"laptop/acme","crew":"/c/crew.yaml"}]}`,
 		`{"owner_id":1,"token_file":"/t","crews":[{"label":"laptop/acme","crew":"c/crew.yaml"}]}`,
 		`{"owner_id":1,"token_file":"/t","crews":[{"label":"a/acme","crew":"/c/crew.yaml"},{"label":"b/acme","crew":"/d/crew.yaml"}]}`,
-		`{"owner_id":1,"token_file":"/t","digest_at":"9:00","crews":[{"label":"laptop/acme","crew":"/c/crew.yaml"}]}`,
 		`{"owner_id":1,"token_file":"/t","crews":[]}`,
 	} {
 		write(bad)
 
 		if _, err := readConfig(path); err == nil {
 			t.Fatalf("took %s", bad)
+		}
+	}
+
+	// The hub sends no daily digest: a config that still names its hour, to any value, is refused in one line that says so.
+	for _, at := range []string{`"09:00"`, `"off"`, `""`} {
+		write(`{"owner_id":1,"token_file":"/t","digest_at":` + at + `,"crews":[{"label":"laptop/acme","crew":"/c/crew.yaml"}]}`)
+
+		if _, err := readConfig(path); err == nil || !strings.Contains(err.Error(), "digest_at: the hub sends no daily digest") || strings.Contains(err.Error(), "\n") {
+			t.Fatalf("digest_at %s: %v", at, err)
 		}
 	}
 }
@@ -257,7 +265,7 @@ func TestTheServeLoopTakesUpdatesAndSpools(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serveWith(ctx, w.s.hub, bot, w.run.run, io.Discard) }()
 
-	// The real clock is past the digest hour, so the digest goes out too: wait for the card by its button.
+	// Wait for the card by its button.
 	var data string
 
 	waitFor(t, func() bool {
@@ -297,6 +305,11 @@ func TestTheServeLoopTakesUpdatesAndSpools(t *testing.T) {
 
 	if o, err := load(w.s.offsetPath(), checkOffset); err != nil || o.Next != 4 {
 		t.Fatalf("offset %+v %v", o, err)
+	}
+
+	// The loop sends no overview of its own, whatever the hour: only the two cards went.
+	if len(bot.sent) != 2 {
+		t.Fatalf("sent %d", len(bot.sent))
 	}
 
 	// One hub per state.

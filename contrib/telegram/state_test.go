@@ -155,46 +155,6 @@ func TestCorruptCardTakesTheCorruptPathBeforeAnything(t *testing.T) {
 	}
 }
 
-func TestDigestStateCorruptStopsTheDigestAndKeepsTheFile(t *testing.T) {
-	for _, tc := range []struct{ name, old, new string }{
-		{"waiting ids an object", `"laptop/acme":[]`, `"laptop/acme":{"bad":"type"}`},
-		{"day broken", `"day":"2026-03-02"`, `"day":"broken"`},
-		{"keys missing", `"keys":[],`, ``},
-		{"msg a string", `"msg":0`, `"msg":"0"`},
-		{"waiting ids null", `"laptop/acme":[]`, `"laptop/acme":null`},
-		{"keys null", `"keys":[]`, `"keys":null`},
-		{"day in another case", `"day":"2026-03-02"`, `"Day":"2026-03-02"`},
-		{"msg twice", `"msg":0`, `"msg":0,"msg":0`},
-		{"msg twice, once in another case", `"msg":0`, `"msg":0,"MSG":0`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t)
-			w.run.todo[w.acme.Crew] = `{"items":[],"complete":true}`
-			w.run.todo[w.site.Crew] = `{"items":[],"complete":true}`
-			w.clock = time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
-			w.s.digestStep(context.Background())
-
-			path := w.s.digestPath()
-			replaceIn(t, path, tc.old, tc.new)
-			before := mustRead(t, path)
-
-			w.clock = w.clock.Add(24 * time.Hour)
-			sent := len(w.bot.sent)
-			w.s.digestStep(context.Background())
-
-			if !bytes.Equal(mustRead(t, path), before) || len(w.bot.sent) != sent {
-				t.Fatal("the digest went or its state moved")
-			}
-
-			w.s.tellFaults(context.Background())
-
-			if len(w.bot.sent) != sent+1 || !strings.Contains(w.bot.sent[sent].HTML, "digest.json") {
-				t.Fatal("the owner was not told")
-			}
-		})
-	}
-}
-
 func TestCorruptSpoolEntryIsQuarantinedAndToldAndNeverTriedAgain(t *testing.T) {
 	for _, tc := range []struct{ name, line string }{
 		{"not JSON", "{\n"},
@@ -257,16 +217,6 @@ func TestCorruptSpoolEntryIsQuarantinedAndToldAndNeverTriedAgain(t *testing.T) {
 
 			if len(w.bot.sent) != 1 {
 				t.Fatal("tried or told again")
-			}
-
-			// The digest keeps it in sight.
-			w.run.todo[w.acme.Crew] = `{"items":[],"complete":true}`
-			w.run.todo[w.site.Crew] = `{"items":[],"complete":true}`
-			w.clock = time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
-			w.s.digestStep(context.Background())
-
-			if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "В карантине событий: 1") {
-				t.Fatalf("digest: %v", w.bot.sent[len(w.bot.sent)-1].HTML)
 			}
 		})
 	}
@@ -382,7 +332,7 @@ func TestAHubThatStoppedMidSendNeverSendsAgainBlindly(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 
-	// The same event again sends nothing; the digest shows it, marked.
+	// The same event again sends nothing; its item stays on the crew's list, read with /todo.
 	w.tell(w.acme, w.ask(w.acme, "A-1", "decide", "blue", "blue", "red"))
 	w.pass()
 
@@ -427,8 +377,9 @@ func TestAClosureWhoseTimeDoesNotReadIsQuarantinedNotTakenForNow(t *testing.T) {
 	w.tell(w.acme, ev)
 	w.pass()
 
-	if c, _ := w.card(w.acme, "A-1"); c.Closed != nil || !bytes.Equal(before, mustRead(t, path)) || len(w.bot.edits) != 0 || w.s.quarantined() != 1 {
-		t.Fatalf("closed %+v edits %d quarantined %d", c.Closed, len(w.bot.edits), w.s.quarantined())
+	q, _ := filepath.Glob(filepath.Join(w.s.State, "quarantine", "*"))
+	if c, _ := w.card(w.acme, "A-1"); c.Closed != nil || !bytes.Equal(before, mustRead(t, path)) || len(w.bot.edits) != 0 || len(q) != 1 {
+		t.Fatalf("closed %+v edits %d quarantined %d", c.Closed, len(w.bot.edits), len(q))
 	}
 }
 
@@ -453,37 +404,18 @@ func TestACardWithNullMessagesTakesTheCorruptPath(t *testing.T) {
 	}
 }
 
-func TestDigestStateWithNullIDsTakesTheCorruptPath(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Wait", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	replaceIn(t, w.s.digestPath(), `"laptop/acme":["A-1"]`, `"laptop/acme":null`)
-	before := mustRead(t, w.s.digestPath())
-
-	if _, _, err := w.s.readDigest(); !errors.As(err, new(*Corrupt)) {
-		t.Fatalf("read: %v, want *Corrupt", err)
-	}
-
-	sent := len(w.bot.sent)
-	w.clock = w.clock.Add(24 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	if !bytes.Equal(before, mustRead(t, w.s.digestPath())) || len(w.bot.sent) != sent {
-		t.Fatal("the digest went or its state moved")
-	}
-}
-
 func TestTheHubNeverWritesANull(t *testing.T) {
-	w := newWorld(t)
+	type form struct {
+		Waiting map[string][]string `json:"waiting"`
+	}
 
-	if err := save(w.s.digestPath(), Digest{Day: "2026-03-02", Keys: []string{}, Waiting: map[string][]string{"laptop/acme": nil}}, checkDigest); err == nil {
+	path := filepath.Join(t.TempDir(), "form.json")
+
+	if err := save(path, form{Waiting: map[string][]string{"laptop/acme": nil}}, nil); err == nil {
 		t.Fatal("wrote a null")
 	}
 
-	if _, err := os.Stat(w.s.digestPath()); !missing(err) {
+	if _, err := os.Stat(path); !missing(err) {
 		t.Fatalf("a file is there: %v", err)
 	}
 }
@@ -570,61 +502,6 @@ func TestAJournalWithAKeyInAnotherCaseOrTwiceDoesNotRead(t *testing.T) {
 				t.Fatalf("read: %v", err)
 			}
 		})
-	}
-}
-
-// An attempt in digest.json is read as strictly as the rest: one that does not read stops the digest, the file kept.
-func TestADigestAttemptThatDoesNotReadTakesTheCorruptPath(t *testing.T) {
-	for _, tc := range []struct{ name, old, new string }{
-		{"day broken", `"attempt":{"day":"2026-03-03"`, `"attempt":{"day":"broken"`},
-		{"time a word", `"at":"2026-03-03T09:00:00Z"`, `"at":"soon"`},
-		{"time in another form", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00+00:00"`},
-		{"null", `"attempt":{"day":"2026-03-03","at":"2026-03-03T09:00:00Z"}`, `"attempt":null`},
-		{"told false written out", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00Z","told":false`},
-		{"told a string", `"at":"2026-03-03T09:00:00Z"`, `"at":"2026-03-03T09:00:00Z","told":"yes"`},
-		{"not after the digest", `"attempt":{"day":"2026-03-03"`, `"attempt":{"day":"2026-03-02"`},
-		{"day in another case", `"attempt":{"day":"2026-03-03"`, `"attempt":{"Day":"2026-03-03"`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t)
-			w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Wait", false, w.clock})
-			w.run.todo[w.site.Crew] = todoJSON()
-
-			d := Digest{Day: "2026-03-02", Msg: 7, Keys: []string{}, Waiting: map[string][]string{},
-				Attempt: &Attempt{Day: "2026-03-03", At: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}}
-			if err := save(w.s.digestPath(), d, checkDigest); err != nil {
-				t.Fatal(err)
-			}
-
-			replaceIn(t, w.s.digestPath(), tc.old, tc.new)
-			before := mustRead(t, w.s.digestPath())
-
-			w.clock = time.Date(2026, 3, 4, 9, 30, 0, 0, time.UTC)
-			w.s.recover()
-			w.s.digestStep(context.Background())
-
-			if !bytes.Equal(before, mustRead(t, w.s.digestPath())) || len(w.bot.sent) != 0 {
-				t.Fatal("the digest went or its state moved")
-			}
-
-			w.s.tellFaults(context.Background())
-
-			if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "digest.json") {
-				t.Fatalf("the owner was not told: %v", w.bot.sent)
-			}
-		})
-	}
-}
-
-// A file that holds no digest and no attempt is not one the hub writes.
-func TestADigestFileWithNeitherDoesNotRead(t *testing.T) {
-	if err := checkDigest(Digest{Keys: []string{}, Waiting: map[string][]string{}}); err == nil {
-		t.Fatal("took an empty digest")
-	}
-
-	if err := checkDigest(Digest{Msg: 5, Keys: []string{}, Waiting: map[string][]string{},
-		Attempt: &Attempt{Day: "2026-03-03", At: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}}); err == nil {
-		t.Fatal("took a message of no digest")
 	}
 }
 

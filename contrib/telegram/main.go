@@ -1,6 +1,7 @@
 // Command zmina-telegram is a Telegram hub for zmina: the owner's asks reach his phone as the documents of the two
-// classes say (a decide as its own message with its answers to tap, a look in the daily digest, a crew push with its diff
-// whole and a yes only to it), and his presses and words go back as zmina's own answers through its plugin.
+// classes say (a decide as its own message with its answers to tap, a crew push with its diff whole and a yes only to
+// it; a look, and a decide over the day's cap, are read with /todo), and his presses and words go back as zmina's own
+// answers through its plugin.
 //
 //	zmina-telegram plugin                          the crew's plugin: keeps the event on stdin in the crew's spool
 //	zmina-telegram serve  [--config <file>]        the hub: one per bot; reads the spools, talks to Telegram
@@ -299,7 +300,6 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 		case <-tick.C:
 			s.pass(ctx)
 			s.editPass(ctx)
-			s.digestStep(ctx)
 			s.tellFaults(ctx)
 		}
 	}

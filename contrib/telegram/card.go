@@ -24,8 +24,8 @@ type Card struct {
 	// Sending is a send begun and not yet recorded: found on a card read later (the hub stopped in between), it says the
 	// message may have gone, and it is never sent again blindly (Uncertain).
 	Sending *time.Time `json:"sending,omitempty"`
-	// Uncertain: a send that may or may not have reached the phone. The digest lists the item as not seen; a dialog, on no
-	// list, is shown from its card in the digest and /todo until it is closed.
+	// Uncertain: a send that may or may not have reached the phone. Its item stays on its crew's list; a dialog, on no
+	// list, is shown from its card in /todo until it is closed.
 	Uncertain bool `json:"uncertain,omitempty"`
 	// Closed is how it ended; a closed card takes no press and is not reopened but by an item opened later.
 	Closed *Closed `json:"closed,omitempty"`
@@ -139,15 +139,6 @@ func (h *hub) writeCard(c Card) error {
 	k := key(c.Crew, c.Event.ID)
 
 	return save(h.cardPath(k), c, h.checkCard(k))
-}
-
-// lastSent is when the card last went as its own message (zero: never).
-func (c Card) lastSent() time.Time {
-	if len(c.Msgs) == 0 {
-		return time.Time{}
-	}
-
-	return c.Msgs[len(c.Msgs)-1].At
 }
 
 // msg is the card's message id, when it is one of its own.

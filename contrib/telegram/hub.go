@@ -31,22 +31,17 @@ type state struct {
 	faults map[string]string
 	told   map[string]bool
 	order  []string
-	// settle is what to record once a fault's message went (or may have): a debt kept on disk until then.
-	settle map[string]func()
 
-	// wait holds a spool file back until a time (a send that did not go); digestTry the digest's next try.
-	wait      map[string]time.Time
-	digestTry time.Time
-	digestN   int
-	sentDay   string
-	editTry   time.Time
+	// wait holds a spool file back until a time (a send that did not go).
+	wait    map[string]time.Time
+	editTry time.Time
 }
 
 func newState(h *hub, bot Bot, run runner, logw io.Writer) *state {
 	logger := log.New(logw, "", log.LstdFlags)
 
 	return &state{hub: h, bot: bot, run: run, now: time.Now, logf: logger.Printf, faults: map[string]string{}, told: map[string]bool{},
-		wait: map[string]time.Time{}, settle: map[string]func(){}}
+		wait: map[string]time.Time{}}
 }
 
 // fault queues one message for the owner about what does not work, once per key while the hub runs.
@@ -82,11 +77,6 @@ func (s *state) tellFaults(ctx context.Context) {
 		s.told[k] = true
 		delete(s.faults, k)
 		s.order = s.order[1:]
-
-		if f := s.settle[k]; f != nil {
-			delete(s.settle, k)
-			f()
-		}
 	}
 }
 
@@ -265,7 +255,7 @@ func (s *state) apply(ctx context.Context, cc CrewConf, ev plugin.Event) step {
 
 			send = false
 		} else if n >= s.cap {
-			s.logf("%s %s: the day's %d decides went; it waits first in the digest", cc.Label, ev.ID, s.cap)
+			s.logf("%s %s: the day's %d decides went; it waits in /todo", cc.Label, ev.ID, s.cap)
 
 			send = false
 		}
@@ -322,7 +312,7 @@ func (s *state) plan(card Card, have bool, label string, ev plugin.Event) (*Card
 	}
 }
 
-// sendsNow says whether an event goes as its own message: everything but a look (which waits for the digest).
+// sendsNow says whether an event goes as its own message: everything but a look (read with /todo).
 func sendsNow(ev plugin.Event) bool {
 	return ev.Event != plugin.Ask || ev.Class != "look"
 }
@@ -361,7 +351,7 @@ func (s *state) send(ctx context.Context, prev Card, had bool, next Card) step {
 
 		return stepStop
 	default:
-		// Refused, or it may have gone: never sent again blindly; the digest lists it as possibly not seen.
+		// Refused, or it may have gone: never sent again blindly; the item stays on its crew's list, read with /todo.
 		s.logf("%s %s: %v", next.Crew, next.Event.ID, err)
 		next.Uncertain = true
 	}
@@ -484,11 +474,8 @@ func (s *state) decidesToday() (int, error) {
 	return n, nil
 }
 
-// recover settles what a hub that stopped left: a card marked sending may have gone, so it is uncertain, not sent again;
-// so may a digest it was sending.
+// recover settles what a hub that stopped left: a card marked sending may have gone, so it is uncertain, not sent again.
 func (s *state) recover() {
-	s.recoverDigest()
-
 	good, bad, err := s.cards()
 	if err != nil {
 		s.fault("cards", "карточки не читаются: "+err.Error())

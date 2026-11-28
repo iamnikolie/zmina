@@ -298,7 +298,7 @@ func closeLine(cl *Closed) string {
 	return s
 }
 
-// age says how long ago, in the digest's words.
+// age says how long ago, in /todo's words.
 func age(since, now time.Time) string {
 	d := now.Sub(since)
 

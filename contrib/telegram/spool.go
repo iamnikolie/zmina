@@ -170,21 +170,6 @@ func freeName(dir, base string) (string, error) {
 	return "", fmt.Errorf("%s: a thousand files of that name in %s", base, dir)
 }
 
-// quarantined counts the files in quarantine/.
-func (h *hub) quarantined() int {
-	ents, _ := os.ReadDir(filepath.Join(h.State, "quarantine"))
-
-	n := 0
-
-	for _, e := range ents {
-		if e.Type().IsRegular() {
-			n++
-		}
-	}
-
-	return n
-}
-
 // inDir is where the spool of a crew the hub fetches over ssh is kept on this machine.
 func (h *hub) inDir(label string) string { return filepath.Join(h.State, "in", key(label, "in")) }
 

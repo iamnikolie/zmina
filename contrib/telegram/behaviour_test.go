@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,7 +42,7 @@ func TestADecideGoesAsItsOwnMessageWithItsAnswers(t *testing.T) {
 	}
 }
 
-func TestALookGoesOnlyToTheDigest(t *testing.T) {
+func TestALookIsNotSentButReadWithTodo(t *testing.T) {
 	w := newWorld(t)
 	w.tell(w.acme, w.ask(w.acme, "A-2", "look", "yes"))
 	w.pass()
@@ -98,7 +97,7 @@ func TestEverythingButALookGoesAtOnce(t *testing.T) {
 	}
 }
 
-func TestDecidesPastTheDaysCapWaitFirstInTheDigest(t *testing.T) {
+func TestDecidesPastTheDaysCapAreReadWithTodo(t *testing.T) {
 	w := newWorld(t)
 
 	for i := 1; i <= 4; i++ {
@@ -111,17 +110,19 @@ func TestDecidesPastTheDaysCapWaitFirstInTheDigest(t *testing.T) {
 		t.Fatalf("sent %d, want the cap 3", len(w.bot.sent))
 	}
 
-	// A look older than all of them is behind the held decide in the digest.
+	// The held decide is not sent later on its own: /todo shows it, marked to decide, and nothing else goes.
 	w.run.todo[w.acme.Crew] = todoJSON(
-		item{"A-9", "look item", false, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)},
 		item{"A-1", "d1", true, w.clock}, item{"A-2", "d2", true, w.clock}, item{"A-3", "d3", true, w.clock}, item{"A-4", "d4", true, w.clock})
 	w.run.todo[w.site.Crew] = todoJSON()
 	w.clock = time.Date(2026, 3, 2, 9, 1, 0, 0, time.UTC)
-	w.s.digestStep(context.Background())
+	w.pass()
 
-	d := w.bot.sent[len(w.bot.sent)-1].HTML
-	if !strings.Contains(d, "1. acme·A-4") || !strings.Contains(d, "2. acme·A-9") || strings.Contains(d, "A-1 ") {
-		t.Fatalf("digest:\n%s", d)
+	if len(w.bot.sent) != 3 {
+		t.Fatalf("sent %d after the cap", len(w.bot.sent))
+	}
+
+	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·A-4  d4, 1 ч · решить") {
+		t.Fatalf("/todo:\n%s", l)
 	}
 
 	// The next day the cap starts again.
@@ -455,16 +456,6 @@ func TestASendThatMayHaveGoneIsNotSentAgain(t *testing.T) {
 	if !c.Uncertain || len(w.bot.sent) != 0 || len(w.spool(w.acme)) != 0 {
 		t.Fatalf("uncertain %v sent %d", c.Uncertain, len(w.bot.sent))
 	}
-
-	// The digest shows it, marked, though it is fresh.
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Pick a region", true, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = time.Date(2026, 3, 2, 9, 1, 0, 0, time.UTC)
-	w.s.digestStep(context.Background())
-
-	if d := w.bot.sent[0].HTML; !strings.Contains(d, "acme·A-1") || !strings.Contains(d, "могло не дойти") {
-		t.Fatalf("digest\n%s", d)
-	}
 }
 
 func TestASendThatDidNotGoIsTriedAgain(t *testing.T) {
@@ -526,70 +517,6 @@ func TestACrewOnAnotherMachineIsServedOverSSH(t *testing.T) {
 	}
 }
 
-func TestTheDigestSaysWhatChangedSinceYesterday(t *testing.T) {
-	w := newWorld(t)
-	day1 := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
-	old := day1.Add(-96 * time.Hour)
-
-	w.tell(w.acme, w.ask(w.acme, "A-1", "look", "yes"))
-	w.pass()
-
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Rotate the key", false, old}, item{"A-2", "Read the report", false, old})
-	w.run.todo[w.site.Crew] = todoJSON(item{"A-7", "Box open to the world?", false, old})
-	w.clock = day1
-	w.s.digestStep(context.Background())
-
-	d := w.bot.sent[0]
-	if !strings.Contains(d.HTML, "Сводка · 2 мар</b> · ждёт 3") || !strings.Contains(d.HTML, "acme·A-1  Rotate the key, 4 дн") {
-		t.Fatalf("first digest\n%s", d.HTML)
-	}
-
-	if got := buttons(d); !slices.Equal(got, []string{"1·Да"}) || !strings.Contains(d.HTML, "Рекомендация: <b>yes</b>") {
-		t.Fatalf("buttons %v\n%s", got, d.HTML)
-	}
-
-	// Once a day.
-	w.clock = day1.Add(time.Hour)
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != 1 {
-		t.Fatal("twice a day")
-	}
-
-	// Next day: A-2 closed, A-3 new, site does not answer (its A-7 is not counted closed).
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Rotate the key", false, old}, item{"A-3", "New one", false, day1})
-	w.run.todo[w.site.Crew] = `{"items":[],"complete":false,"problems":["asks/A-8.json does not read"]}`
-	w.clock = day1.Add(24 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	d = w.bot.sent[1]
-	if !strings.Contains(d.HTML, "новое 1 · закрыто 1 · ждёт 3 (было 3)") || !strings.Contains(d.HTML, "Нет ответа: site") {
-		t.Fatalf("second digest\n%s", d.HTML)
-	}
-
-	// A press of the digest's button runs the card's yes.
-	c, _ := w.card(w.acme, "A-1")
-	w.update(Update{ID: 70, Press: &Press{ID: "p", From: User{ID: owner}, Msg: &TgMsg{ID: w.bot.next, Chat: Chat{ID: owner, Type: "private"}},
-		Data: pressData(key(w.acme.Label, "A-1"), rev(c.Event), "y")}})
-
-	if got := w.run.answered(); len(got) != 1 || got[0][4] != "yes" {
-		t.Fatalf("ran %v", got)
-	}
-
-	// Nothing waits and nothing changed: no digest.
-	w.run.todo[w.acme.Crew] = todoJSON()
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = day1.Add(48 * time.Hour)
-	w.s.digestStep(context.Background())
-	n := len(w.bot.sent)
-	w.clock = day1.Add(72 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != n {
-		t.Fatalf("an empty digest went:\n%s", w.bot.sent[n].HTML)
-	}
-}
-
 func TestTodoListsEverythingThatWaits(t *testing.T) {
 	w := newWorld(t)
 	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Rotate the key", true, w.clock})
@@ -598,6 +525,13 @@ func TestTodoListsEverythingThatWaits(t *testing.T) {
 
 	if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "acme·A-1  Rotate the key") || !strings.Contains(w.bot.sent[0].HTML, "site·A-7") {
 		t.Fatalf("sent %v", w.bot.sent)
+	}
+
+	// A crew whose list is not whole is a line that says so; nothing of it is left out silently.
+	w.run.todo[w.site.Crew] = `{"items":[],"complete":false,"problems":["asks/A-8.json does not read"]}`
+
+	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·A-1") || !strings.Contains(l, "site: нет ответа (not whole: asks/A-8.json does not read)") {
+		t.Fatalf("/todo %s", l)
 	}
 }
 
@@ -618,40 +552,11 @@ func todoJSON(items ...item) string {
 	return `{"items":[` + strings.Join(parts, ",") + `],"later":[],"complete":true}`
 }
 
-// Two options that differ only past where a button is cut: the digest shows each whole, numbered, and its button is the
-// number; the card's buttons say only the number when the words are longer than a button holds.
-func TestTheDigestOffersNoOptionWhoseWordsItDoesNotShow(t *testing.T) {
+// Two options that differ only past where a button is cut: the card shows the words whole above, and its buttons say only
+// which.
+func TestACardsButtonsSayOnlyWhichWhenTheWordsAreLong(t *testing.T) {
 	w := newWorld(t)
 	opts := []string{"Proceed with the proposed change and retain the backup", "Proceed with the proposed change and erase the backup"}
-	ev := w.ask(w.acme, "A-1", "look", "", opts...)
-	w.tell(w.acme, ev)
-	w.pass()
-
-	data, _ := json.Marshal(map[string]any{"items": []TodoItem{{ID: "A-1", Kind: "decision", Title: ev.Title, Text: ev.Text, Options: opts, Created: w.clock}},
-		"complete": true})
-	w.run.todo[w.acme.Crew] = string(data)
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	m := w.bot.sent[0]
-	for _, want := range []string{"1.1 " + opts[0], "1.2 " + opts[1]} {
-		if !strings.Contains(m.HTML, want) {
-			t.Fatalf("no %q in\n%s", want, m.HTML)
-		}
-	}
-
-	if got := buttons(m); !slices.Equal(got, []string{"1.1", "1.2"}) {
-		t.Fatalf("buttons %v", got)
-	}
-
-	w.press(w.acme, "A-1", w.bot.next, "2")
-
-	if got := w.run.answered(); len(got) != 1 || got[0][len(got[0])-1] != opts[1] {
-		t.Fatalf("ran %v", got)
-	}
-
-	// The card: whole words above, a button that says only which.
 	c := Card{Crew: w.acme.Label, Event: w.ask(w.acme, "A-2", "decide", "", opts...)}
 	if got := buttons(cardMessage(c, "acme", false)); !slices.Equal(got, []string{"Вариант 1", "Вариант 2"}) {
 		t.Fatalf("card buttons %v", got)
@@ -664,26 +569,8 @@ func TestTheDigestOffersNoOptionWhoseWordsItDoesNotShow(t *testing.T) {
 	}
 }
 
-func TestOptionsTooLongForTheDigestGetNoButton(t *testing.T) {
-	w := newWorld(t)
-	opts := []string{strings.Repeat("a", 2500) + " keep", strings.Repeat("a", 2500) + " drop"}
-	w.tell(w.acme, w.ask(w.acme, "A-1", "look", "", opts...))
-	w.pass()
-
-	data, _ := json.Marshal(map[string]any{"items": []TodoItem{{ID: "A-1", Kind: "decision", Title: "Pick", Options: opts, Created: w.clock}}, "complete": true})
-	w.run.todo[w.acme.Crew] = string(data)
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	m := w.bot.sent[0]
-	if len(m.Rows) != 0 || strings.Contains(m.HTML, "aaaa") || !strings.Contains(m.HTML, "acme·A-1") {
-		t.Fatalf("buttons %v\n%s", buttons(m), m.HTML)
-	}
-}
-
-// A dialog is on no list: one whose card may not have arrived is shown from its card, in the digest and in /todo, until
-// zmina closes it.
+// A dialog is on no list: one whose card may not have arrived is shown from its card in /todo, until zmina closes it.
+// Nothing sends it again on its own: not the next day, not a hub started again.
 func TestAnUncertainDialogStaysInSightUntilClosed(t *testing.T) {
 	w := newWorld(t)
 	ev := w.builder(w.acme).Dialog(plugin.DialogFacts{Role: "dev", ID: "abcdef", Nonce: "n1", Prompt: "question", Question: "Which region?",
@@ -698,33 +585,18 @@ func TestAnUncertainDialogStaysInSightUntilClosed(t *testing.T) {
 
 	w.run.todo[w.acme.Crew] = todoJSON()
 	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
+	w.clock = w.clock.Add(26 * time.Hour)
+	s := restart(w)
+	s.pass(context.Background())
+	s.editPass(context.Background())
+	s.tellFaults(context.Background())
 
-	if len(w.bot.sent) != 1 {
+	if len(w.bot.sent) != 0 {
 		t.Fatalf("sent %d", len(w.bot.sent))
 	}
 
-	d := w.bot.sent[0]
-	for _, want := range []string{"acme·dev  Which region?", "могло не дойти", "1.1 blue", "1.2 red"} {
-		if !strings.Contains(d.HTML, want) {
-			t.Fatalf("no %q in\n%s", want, d.HTML)
-		}
-	}
-
-	if got := buttons(d); !slices.Equal(got, []string{"1.1", "1.2"}) {
-		t.Fatalf("buttons %v", got)
-	}
-
-	if l := strings.Join(w.s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·dev  Which region?") || strings.Contains(l, "Ничего не ждёт") {
+	if l := strings.Join(s.todoList(context.Background()), "\n"); !strings.Contains(l, "acme·dev  Which region?") || !strings.Contains(l, "могло не дойти") {
 		t.Fatalf("/todo %s", l)
-	}
-
-	// Its digest button chooses on the role's screen, as the card's would.
-	w.press(w.acme, ev.ID, w.bot.next, "2")
-
-	if got := w.run.answered(); len(got) != 1 || !slices.Contains(got[0], "choose") || !slices.Contains(got[0], "2") {
-		t.Fatalf("ran %v", got)
 	}
 }
 
@@ -748,88 +620,6 @@ func TestAnUncertainDialogLeavesSightOnlyWhenZminaClosesIt(t *testing.T) {
 
 	if l := strings.Join(w.s.todoList(context.Background()), "\n"); l != "Ничего не ждёт." {
 		t.Fatalf("/todo %s", l)
-	}
-}
-
-// A digest that did not go is not recorded: the next still compares with the last the owner saw, and it is tried again.
-func TestAFailedDigestLeavesTheLastDeliveredAsItWas(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Old question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	before := mustRead(t, w.s.digestPath())
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-2", "New question", false, w.clock})
-	w.clock = w.clock.Add(24 * time.Hour)
-
-	for range 5 {
-		w.bot.fail = append(w.bot.fail, &CallError{Kind: notSent, Say: "offline"})
-	}
-
-	for range 5 {
-		w.s.digestStep(context.Background())
-		w.clock = w.clock.Add(30 * time.Minute)
-	}
-
-	if !bytes.Equal(before, mustRead(t, w.s.digestPath())) {
-		t.Fatalf("digest.json moved:\n%s", mustRead(t, w.s.digestPath()))
-	}
-
-	// Telegram is back: the day's digest goes, against the one the owner saw.
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "новое 1 · закрыто 1 · ждёт 1 (было 1)") {
-		t.Fatalf("sent %d: %s", len(w.bot.sent), w.bot.sent[len(w.bot.sent)-1].HTML)
-	}
-
-	if d, _, _ := w.s.readDigest(); d.Day != "2026-03-03" || d.Msg != w.bot.next {
-		t.Fatalf("digest.json %+v", d)
-	}
-}
-
-func TestADigestThatMayHaveGoneIsNotRecordedNorSentAgainThatDay(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "A question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.tell(w.acme, w.ask(w.acme, "A-1", "look", "yes"))
-	w.pass()
-
-	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}}
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	// Not recorded as delivered; only its attempt is, so it is not sent again that day. The owner is not told yet: the
-	// attempt says so until the message that tells him goes.
-	if d, had, err := w.s.readDigest(); err != nil || had || d.Attempt == nil || d.Attempt.Day != "2026-03-02" || d.Attempt.Told {
-		t.Fatalf("recorded: %+v %v %v", d, had, err)
-	}
-
-	w.clock = w.clock.Add(time.Hour)
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != 0 {
-		t.Fatal("sent again blindly")
-	}
-
-	w.s.tellFaults(context.Background())
-
-	if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "могла не дойти") {
-		t.Fatalf("not told: %v", w.bot.sent)
-	}
-
-	// Its buttons press nothing: it is not the digest on record.
-	w.press(w.acme, "A-1", 101, "y")
-
-	if len(w.run.answered()) != 0 || !contains(w.bot.answers, "устарела") {
-		t.Fatalf("ran %v said %v", w.run.answered(), w.bot.answers)
-	}
-
-	w.clock = w.clock.Add(24 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "Сводка") {
-		t.Fatalf("the next day's digest did not go: %d", len(w.bot.sent))
 	}
 }
 
@@ -1092,38 +882,6 @@ func TestQuarantineNeverGoesOverAFile(t *testing.T) {
 	}
 }
 
-// A digest whose send may have gone is written down before it is sent: a hub started again over the same files does not
-// send it again that day, nor tell the owner twice.
-func TestAnUncertainDigestIsNotSentAgainAfterARestart(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout after sending"}}
-	w.s.digestStep(context.Background())
-
-	s := restart(w)
-	s.digestStep(context.Background())
-	s.tellFaults(context.Background())
-
-	// The notice the first hub owed goes; the digest does not.
-	if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "могла не дойти") {
-		t.Fatalf("after a restart: %+v", w.bot.sent)
-	}
-
-	if d, _, _ := s.readDigest(); d.Attempt == nil || !d.Attempt.Told {
-		t.Fatalf("not marked told: %+v", d.Attempt)
-	}
-
-	s = restart(w)
-	s.digestStep(context.Background())
-	s.tellFaults(context.Background())
-
-	if len(w.bot.sent) != 1 {
-		t.Fatalf("told twice or sent again: %d", len(w.bot.sent))
-	}
-}
-
 // restart is a hub started again over w's files and clock.
 func restart(w *world) *state {
 	s := newState(w.s.hub, w.bot, w.run.run, w.logbuf)
@@ -1131,118 +889,6 @@ func restart(w *world) *state {
 	s.recover()
 
 	return s
-}
-
-// A hub that stopped after the digest went and before it was recorded leaves its attempt: started again, the hub does
-// not send it again that day, tells the owner once, and the next day's digest goes against the last one on record.
-func TestADigestCutOffBeforeItsRecordIsNotSentAgain(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.s.digestStep(context.Background())
-
-	if len(w.bot.sent) != 1 {
-		t.Fatal("fixture")
-	}
-
-	base, _, _ := w.s.readDigest()
-
-	// The next day's digest went, and the hub stopped before its record: what is on disk is its attempt.
-	w.clock = w.clock.Add(24 * time.Hour)
-	tried := base
-	tried.Attempt = &Attempt{Day: "2026-03-03", At: w.clock}
-
-	if err := save(w.s.digestPath(), tried, checkDigest); err != nil {
-		t.Fatal(err)
-	}
-
-	for range 2 {
-		s := restart(w)
-		s.digestStep(context.Background())
-		s.tellFaults(context.Background())
-	}
-
-	told := 0
-
-	for _, m := range w.bot.sent[1:] {
-		if strings.Contains(m.HTML, "Сводка") {
-			t.Fatal("sent again")
-		}
-
-		if strings.Contains(m.HTML, "могла не дойти") {
-			told++
-		}
-	}
-
-	if told != 1 {
-		t.Fatalf("told %d times", told)
-	}
-
-	d, _, err := w.s.readDigest()
-	if err != nil || d.Day != base.Day || d.Msg != base.Msg || !d.Attempt.Told {
-		t.Fatalf("digest.json %+v %v", d, err)
-	}
-
-	// The next day goes, against the last digest on record, and leaves no attempt.
-	sent := len(w.bot.sent)
-	w.clock = w.clock.Add(24 * time.Hour)
-	s := restart(w)
-	s.digestStep(context.Background())
-
-	if len(w.bot.sent) != sent+1 || !strings.Contains(w.bot.sent[sent].HTML, "(было 1)") {
-		t.Fatalf("sent %d: %s", len(w.bot.sent)-sent, w.bot.sent[len(w.bot.sent)-1].HTML)
-	}
-
-	if d, _, _ := s.readDigest(); d.Day != "2026-03-04" || d.Msg != w.bot.next || d.Attempt != nil {
-		t.Fatalf("digest.json %+v", d)
-	}
-}
-
-// Failures leave the baseline as it was: a refused or uncertain digest keeps the last delivered one's day, message and
-// waiting set; a digest that surely did not go leaves no attempt and is tried again.
-func TestADigestFailureNeverMovesTheBaseline(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		kind  string
-		again bool
-	}{
-		{"not sent", notSent, true},
-		{"uncertain", uncertain, false},
-		{"refused", refused, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t)
-			w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
-			w.run.todo[w.site.Crew] = todoJSON()
-			w.clock = w.clock.Add(2 * time.Hour)
-			w.s.digestStep(context.Background())
-
-			base, _, _ := w.s.readDigest()
-
-			w.clock = w.clock.Add(24 * time.Hour)
-			w.bot.fail = []error{&CallError{Kind: tc.kind, Say: "no"}}
-			w.s.digestStep(context.Background())
-
-			d, _, err := w.s.readDigest()
-			if err != nil || d.Day != base.Day || d.Msg != base.Msg || !slices.Equal(d.Waiting["laptop/acme"], base.Waiting["laptop/acme"]) {
-				t.Fatalf("baseline moved: %+v %v", d, err)
-			}
-
-			if tc.again != (d.Attempt == nil) {
-				t.Fatalf("attempt %+v", d.Attempt)
-			}
-
-			sent := len(w.bot.sent)
-			w.clock = w.clock.Add(time.Hour)
-			s := restart(w)
-			s.digestStep(context.Background())
-
-			if went := len(w.bot.sent) > sent && strings.Contains(w.bot.sent[sent].HTML, "Сводка"); went != tc.again {
-				t.Fatalf("tried again: %v", went)
-			}
-		})
-	}
 }
 
 // A remote file whose bytes are not its name is quarantined once: its receipt is written before it is acked, so a fetch
@@ -1326,63 +972,5 @@ func TestOtherBytesUnderANameTakenAlreadyAreKeptAndReported(t *testing.T) {
 
 	if len(w.bot.sent) != 2 || !strings.Contains(w.bot.sent[1].HTML, "не тем, что уже взято") {
 		t.Fatalf("messages %d", len(w.bot.sent))
-	}
-}
-
-// The message that says a digest may not have arrived is owed until it goes: Telegram that surely did not take it, and a
-// restart, do not lose it; once it went, a restart does not say it again.
-func TestADigestNoticeThatDidNotGoIsOwedAcrossARestart(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}, &CallError{Kind: notSent, Say: "offline"}}
-
-	w.s.digestStep(context.Background())
-	w.s.tellFaults(context.Background())
-
-	if d, _, _ := w.s.readDigest(); len(w.bot.sent) != 0 || d.Attempt == nil || d.Attempt.Told {
-		t.Fatalf("sent %d, attempt %+v", len(w.bot.sent), d.Attempt)
-	}
-
-	// Started again while Telegram is still away, and again once it is back.
-	s := restart(w)
-	w.bot.fail = []error{&CallError{Kind: notSent, Say: "offline"}}
-	s.tellFaults(context.Background())
-
-	s = restart(w)
-	s.digestStep(context.Background())
-	s.tellFaults(context.Background())
-
-	if len(w.bot.sent) != 1 || !strings.Contains(w.bot.sent[0].HTML, "могла не дойти") {
-		t.Fatalf("messages %+v", w.bot.sent)
-	}
-
-	s = restart(w)
-	s.digestStep(context.Background())
-	s.tellFaults(context.Background())
-
-	if d, _, _ := s.readDigest(); len(w.bot.sent) != 1 || !d.Attempt.Told {
-		t.Fatalf("said again: %d, attempt %+v", len(w.bot.sent), d.Attempt)
-	}
-}
-
-// A notice that may have gone counts as told: it is not said again after a restart.
-func TestADigestNoticeThatMayHaveGoneIsNotSaidAgain(t *testing.T) {
-	w := newWorld(t)
-	w.run.todo[w.acme.Crew] = todoJSON(item{"A-1", "Question", false, w.clock})
-	w.run.todo[w.site.Crew] = todoJSON()
-	w.clock = w.clock.Add(2 * time.Hour)
-	w.bot.fail = []error{&CallError{Kind: uncertain, Say: "timeout"}, &CallError{Kind: uncertain, Say: "timeout"}}
-
-	w.s.digestStep(context.Background())
-	w.s.tellFaults(context.Background())
-
-	s := restart(w)
-	s.digestStep(context.Background())
-	s.tellFaults(context.Background())
-
-	if d, _, _ := s.readDigest(); len(w.bot.sent) != 0 || d.Attempt == nil || !d.Attempt.Told {
-		t.Fatalf("sent %d, attempt %+v", len(w.bot.sent), d.Attempt)
 	}
 }

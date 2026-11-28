@@ -174,7 +174,7 @@ func (s *state) press(ctx context.Context, p *Press) {
 		say("Уже закрыто.")
 
 		return
-	case !card.hasMsg(p.Msg.ID) && !s.inDigest(p.Msg.ID, k):
+	case !card.hasMsg(p.Msg.ID):
 		say("Карточка устарела.")
 
 		return

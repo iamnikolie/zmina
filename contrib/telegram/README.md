@@ -5,28 +5,26 @@ through zmina's plugin contract (see "Plugins" in `cmd/skill.md`). One Go progra
 
 | Class | On the phone |
 |---|---|
-| `decide` | its own message, with its answers as buttons; at most `decide_per_day` (3) a day, the rest first in the digest; zmina's repeats (`repeat` 1, 2) go as a new message |
-| `look` | the digest only; zmina lapses it, and its `answered` closes the card |
+| `decide` | its own message, with its answers as buttons; at most `decide_per_day` (3) a day, the rest are not sent and are read with `/todo`; zmina's repeats (`repeat` 1, 2) go as a new message |
+| `look` | not sent: read with `/todo`; zmina lapses it, and its `answered` closes the card |
 | hygiene | never told to a plugin, so never sent |
 | `blocking`, `dialog`, `reminder`, an ask with no class | its own message, as the contract tells them |
 | crew push (`action: crew-push`) | the diff whole on the card, and a Yes only when the whole diff fits in the message; otherwise "in a terminal" |
 
-**The digest**, once a day at `digest_at`, one screen: a line "new · closed · waiting (was N)" against the last digest
-that reached the owner, the first three that wait (decides first, then what holds a role, then the oldest; what went as its
-own message in the last day is left out) each with its buttons, and "more N · /todo". A button is short (`1·Да`, `1.2`) and
-what it stands for is above it whole (the recommendation, each option numbered); an option whose words do not fit gets no
-button. What waits is each crew's `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its
-list is not complete, is named as a gap, and nothing of it counts as closed. A dialog whose card may not have arrived is on
-no list: the digest and `/todo` show it from its card until zmina's `answered` closes it. A digest is written down as an
-attempt before it is sent, and recorded as the last one only once it went: one that surely did not go is tried again
-later; one that may have gone, or that Telegram refused, is not sent again that day, by this hub or one started after it
-stopped mid-send, and the owner is told: that message is owed, after a restart too, until it goes (or may have).
+**`/todo`** lists everything that waits, by crew, one line each, when the owner asks for it. What waits is each crew's
+`zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
+that says so. A dialog whose card may not have arrived is on no list: `/todo` shows it from its card until zmina's
+`answered` closes it.
+
+**No daily digest.** The hub sends no overview of its own: a look, and a decide over the day's cap, reach the phone only
+in `/todo`; a card that may not have arrived is not sent again, and an uncertain dialog is not brought back each day, only
+listed in `/todo`. A config that still sets `digest_at` is refused.
 
 **Answers.** A button runs the argv the event gave for it (`todo answer|yes|done … --by <name>`, `choose … --dialog`), and
 only when that argv is the one the hub builds itself from the event: a yes only with the `--rec-sum` of the recommendation
 shown whole on the card, a crew push's yes only with its `--action-sum` beside its whole diff. Words are a reply to the
 card (2000 characters at most), taken only while the card still asks what that message showed. A button's label is never
-cut: a long one says only "Вариант 2" and the words are on the card. `/todo` lists everything that waits. Only the owner's user id, in a private chat with the
+cut: a long one says only "Вариант 2" and the words are on the card. Only the owner's user id, in a private chat with the
 bot, is listened to.
 
 ## Pieces
@@ -61,7 +59,6 @@ argv in the config; there the same binary runs `remote`, which checks an answer'
    {
      "owner_id": 123456789,
      "token_file": "/home/alex/.config/zmina-telegram/token",
-     "digest_at": "09:00",
      "timezone": "Europe/Lisbon",
      "crews": [
        {"label": "laptop/acme", "crew": "/home/alex/acme/crew.yaml"},
@@ -71,7 +68,7 @@ argv in the config; there the same binary runs `remote`, which checks an answer'
    ```
 
    `owner_id` is your Telegram user id. Optional: `name` (the plugin's name, default `telegram`), `state` (default `state`
-   beside the config), `decide_per_day` (default 3), `digest_at` (`off` sends none), `bin` per crew (the binary on that
+   beside the config), `decide_per_day` (default 3), `timezone` (the day the cap counts; default the machine's), `bin` per crew (the binary on that
    machine). An unknown key is refused. `zmina-telegram check` says what it read.
 
 4. The crew file of each crew (the owner's word: `actions:` is never written by a role):
@@ -98,7 +95,6 @@ The hub keeps as little as does the job, in its `state` directory:
 | `cards/<key>.json` | a card: the last event of an item (typed), its messages (each with the content it showed), `sending`, `closed` |
 | `<crew dir>/plugins/<name>.d/spool/*.json`, `in/<crew>/*.json` | events as they came, each file named by when and the sum of its line; the spool is the outbox, a file goes once it is done |
 | `in/<crew>/taken/` | a receipt per remote file taken (done, or quarantined as it came): the very bytes taken, under its name, until its spool there no longer has it |
-| `digest.json` | the last digest that reached the owner: its day, message, and the ids that waited (the "was" of the next); and `attempt`, the day and time of a digest sent whose end is not known, written before the send (alone, its day empty, before the first digest arrives), and `told` once the message saying so went |
 | `updates.json` | Telegram's offset; read and claimed before an update is acted on, so it is also the command journal |
 | `quarantine/` | spool lines that do not read, or are not the line their file's name carries the sum of, kept as they came; never one over another |
 
@@ -122,9 +118,7 @@ name carries the sum of.
   first; when it does not read or cannot be written the command is refused, not run without it, and an update below its
   offset is passed over.
 - A card is marked `sending` before it is sent; a hub that stopped in between marks it "may not have arrived" instead of
-  sending it again blindly. The digest's `attempt` is the same for the day's digest: a hub that finds one not told
-  sends none that day and tells the owner; `told` is written only once that message went (or may have), so one that
-  surely did not go is told again after a restart.
+  sending it again blindly.
 - A remote crew's fetch runs ssh only; what came is kept by the one goroutine that changes the state, and never over a
   file kept here. The bytes of a name taken already are compared with its receipt: the same are acked again and nothing
   else, others are kept in quarantine, reported, and become the receipt. A file whose bytes are not the sum in its name
