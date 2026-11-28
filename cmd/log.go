@@ -71,6 +71,10 @@ func (a *app) logCommand() *cobra.Command {
 						line += "  by " + e.By
 					}
 
+					if e.Entered != "" {
+						line += " (entered by " + e.Entered + ")"
+					}
+
 					if e.Detail != "" && full {
 						line += "  " + e.Detail
 					} else if e.Detail != "" {

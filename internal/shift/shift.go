@@ -231,6 +231,10 @@ type Shift struct {
 	resumed map[string]string
 	// HasTranscript reports whether a Claude session's conversation is under a namespace; nil: never checked.
 	HasTranscript func(namespace, sessionID string) bool
+	// Entered is set when this command runs in a session of another crew (its $ZMINA_CREW is not this crew's file): that
+	// session's role and crew, "dispatcher of crew default". What it changes carries it: its events, the asks it adds or
+	// closes, the tasks it answers. Who acts (By) is not changed by it.
+	Entered string
 	// OtherCrews names the crews of this crew's name elsewhere, each with how it stands; nil when none are known.
 	OtherCrews func() []string
 	// ScoutTask makes the task of a scout's news (a watch with task:), as task new makes one: the command layer sets it. Nil notes
@@ -2308,6 +2312,9 @@ func (s *Shift) LogEvent(e events.Event) {
 	}
 
 	e.TS, e.By = s.Now(), s.By
+	if e.Entered == "" {
+		e.Entered = s.Entered
+	}
 
 	err := s.Events.Add(e)
 	if err != nil && !s.warned && s.Warn != nil {

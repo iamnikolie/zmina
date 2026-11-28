@@ -19,6 +19,7 @@ func peerCrews(t *testing.T) (def, ops string) {
 	t.Setenv("HOME", home)
 	t.Setenv("ZMINA_ROLE", "")
 	t.Setenv("ZMINA_CREW", "")
+	t.Setenv("CODEX_THREAD_ID", "")
 
 	crewText := "namespace: " + filepath.Join(home, "ns") + "\ndir: " + home +
 		"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n  dev:\n    boot: hello\n"

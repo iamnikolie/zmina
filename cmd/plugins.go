@@ -416,7 +416,7 @@ func (a *app) chooseCommand() *cobra.Command {
 					key = plugin.EventDialogID(role, d.ID, nonce)
 				}
 
-				noteChosen(s, role, key, answeredBy(s.By, via), n, label)
+				noteChosen(s, role, key, answeredBy(nil, s.By, via), n, label)
 
 				fmt.Fprintf(a.out, "%s · chose %d: %s\n", role, n, label)
 

@@ -187,6 +187,8 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 
 		store := askStore(s.Crew)
 
+		ask.Entered = s.Entered
+
 		added, err := store.Add(ask, s.Now())
 		if err != nil {
 			return err

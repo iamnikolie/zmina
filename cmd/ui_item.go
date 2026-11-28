@@ -69,6 +69,8 @@ type itemAsk struct {
 	// did.
 	State    string `json:"state"`
 	ClosedBy string `json:"closed_by,omitempty"`
+	// Entered: added from a session of another crew (asks.Ask.Entered).
+	Entered string `json:"entered,omitempty"`
 }
 
 func (q itemAsk) decided() bool { return q.Kind == string(asks.Decided) }
@@ -255,7 +257,7 @@ func (x *itemIndex) card(id string) itemCard {
 		c.Found, c.Kind, c.Talk, c.Since = true, "ask", a.Role, a.Created
 		c.Ask = &itemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
 			Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
-			State: string(a.State), ClosedBy: a.ClosedBy}
+			State: string(a.State), ClosedBy: a.ClosedBy, Entered: a.Entered}
 		if c.Ask.Project == "" && a.Task != "" {
 			c.Ask.Project = x.tasks[a.Task].Where()
 		}

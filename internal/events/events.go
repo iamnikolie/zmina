@@ -26,8 +26,11 @@ type Event struct {
 	// Task is the task id the event concerns, when there is one.
 	Task string `json:"task,omitempty"`
 	// By is who did it: hand (the owner's terminal), ticker, schedule, or the role that ran the command.
-	By     string `json:"by,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	By string `json:"by,omitempty"`
+	// Entered is set when the command ran in a session of another crew, working this crew's files by hand: that session's
+	// role and crew (dispatcher of crew default), so a change made so is told from one this crew made.
+	Entered string `json:"entered,omitempty"`
+	Detail  string `json:"detail,omitempty"`
 	// Picked, Rule, RouteSaid and Because are the fields of a route event, one for every task made while the crew file
 	// has routes: the seat the task went to (also Role), the rule of the routes' answer (its number, 0 or 2 to 6; unset
 	// when no rule matched), the seat the routes named ("" when none, or another crew's <node>/<crew>), and why it was
