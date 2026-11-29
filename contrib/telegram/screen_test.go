@@ -11,9 +11,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 )
 
-// /todo and a question on a screen: a card here hides it only when the card asks that very question, in this wait. A
-// card of another question of the role, of an earlier wait of the same one, or of a turn hides nothing, nor does one when
-// the screen does not say which question it is; and the question's own card is not listed twice.
+// /todo and a question on a screen: a card here hides it only when the card provably is of that very wait, which only a
+// long wait's card is (its id names the moment the wait began). An ordinary dialog card hides nothing, its own question's
+// included (its id says the question, not the wait): a card of another question, of an earlier wait of the same one, of
+// a turn, or one whose close never came, never hides what the role stands on now.
 func TestAScreenQuestionIsHiddenOnlyByItsOwnCard(t *testing.T) {
 	question := func(fp, nonce, prompt string) plugin.DialogFacts {
 		return plugin.DialogFacts{Role: "dev", ID: fp, Nonce: nonce, Prompt: prompt, Question: "Card question " + fp,
@@ -96,11 +97,12 @@ func TestAScreenQuestionIsHiddenOnlyByItsOwnCard(t *testing.T) {
 			listed: true,
 		},
 		{
-			name: "the question's own card",
+			name: "a card of the same question, told since the wait began: nothing says it is of this wait",
 			card: func(w *world, base time.Time) plugin.Event {
 				return w.builder(w.acme).Dialog(question("aaaa", "n1", "question"))
 			},
 			screen: func(base time.Time) string { return screen("aaaa", base.Add(-time.Hour).Format(time.RFC3339Nano)) },
+			listed: true,
 		},
 		{
 			name: "the card of this long wait",
@@ -145,25 +147,30 @@ func waiting(since time.Time) plugin.DialogFacts {
 		Question: "Waits on its screen", Since: since}
 }
 
-// The card's time and the screen's are of two machines: a relayed one's clock is taken as its hello said it. A card told
-// on the hub a little before the far clock says the wait began is of this wait when the far clock runs ahead.
-func TestTheScreenWaitIsComparedInTheFarMachinesTime(t *testing.T) {
-	rw := newRelayWorld(t)
-	shift := time.Hour
-	r := rw.rawConnect(fmt.Sprintf(`{"hello":"notebook","v":%d,"now":%d}`, relayV, time.Now().Add(shift).UnixMilli()))
-	rw.waitFor(func() bool { return rw.s.relay.connected("notebook") })
+// A dialog event of an earlier wait, held in the spool while the owner answered that wait in a terminal, is delivered
+// after the role asked the same question again: its card is of the earlier wait (its one-shot mark cannot press this
+// one), and the question the role stands on now stays listed.
+func TestADelayedCardOfAnEarlierWaitHidesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = todoJSON()
+	w.run.todo[w.site.Crew] = todoJSON()
 
-	defer func() { _ = r.c.Close() }()
+	w.tell(w.acme, w.builder(w.acme).Dialog(plugin.DialogFacts{Role: "dev", ID: "aaaa", Nonce: "1111111111111111", Prompt: "question",
+		Question: "Repeat question", Since: w.clock.Add(-time.Minute), Options: []plugin.Option{{N: 1, Text: "yes"}}}))
 
-	card := Card{Crew: rw.home.Label, Event: rw.builder(rw.home).Dialog(plugin.DialogFacts{Role: "dev", ID: "aaaa", Nonce: "n1", Prompt: "question",
-		Question: "q", Options: []plugin.Option{{N: 1, Text: "yes"}}}), Msgs: []Msg{{ID: 1, At: rw.clock, Rev: "00000000"}}}
-	st := RoleStatus{Role: "dev", State: "up", Prompt: true, Dialog: &RoleDialog{ID: "aaaa"}, Since: rw.clock.Add(shift - time.Minute)}
+	current := w.clock.Add(time.Minute)
+	w.clock = current.Add(time.Minute)
+	w.run.ls[w.acme.Crew] = fmt.Sprintf(`[{"role":"dev","state":"up","status":"waiting","prompt":true,"waiting_for":"question","since":%q,`+
+		`"dialog":{"id":"aaaa","question":"Repeat question"}}]`, current.Format(time.RFC3339Nano))
 
-	if !sameDialog(card, rw.home.Label, st, rw.s.farSkew(rw.home.Label)) {
-		t.Fatal("the card of this wait, in the far machine's time, is not its own")
+	w.pass()
+
+	if len(w.bot.sent) != 1 {
+		t.Fatalf("the delayed card was not sent: %v", w.bot.sent)
 	}
 
-	if sameDialog(card, rw.home.Label, st, 0) {
-		t.Fatal("test setup: without the skew the card is of an earlier wait")
+	if got := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); !strings.Contains(got, "acme·dev  Repeat question") ||
+		!strings.Contains(got, "zmina peek dev") {
+		t.Fatalf("the current wait is hidden behind a delayed card of an earlier one: %s", got)
 	}
 }

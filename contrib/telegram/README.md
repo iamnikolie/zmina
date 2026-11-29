@@ -27,10 +27,11 @@ crew and the text (a space, a tab, a line break, a no-break space, as a phone wr
 `@botname` and any case. No crew: every crew. What waits is each crew's
 `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
 that says so. A dialog is on no todo: `/todo` lists every role that stands on a question on its screen as zmina reads it
-(`zmina ls --json`), whoever was told of it, unless an open card here asks that very question in that very wait (the
-screen's fingerprint is the card's, and the card was told since the wait began, or a long wait's card names the moment
-it began; a card of another question, of an earlier wait or of a turn hides nothing, nor does any card when the screen
-does not say which question it is); and a dialog whose card may not have arrived (a
+(`zmina ls --json`), whoever was told of it, unless an open card here is provably of that very wait: only a long wait's card is, whose id
+names the moment the wait began. An ordinary dialog card hides nothing, its own question's included: its id names the
+question and a one-shot mark, not the wait, and a card of an earlier wait of the same question (its event held in a
+spool, its close never come) cannot answer this one; so such a role is listed beside its card, twice rather than
+hidden. And a dialog whose card may not have arrived (a
 turn's question too, which is on no screen) from its card, until zmina's `answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
 hub builds (on the crew's machine, from the text sent on stdin, never on a command line); the dispatcher is the crew file's.
 The line is the owner's own, as one he types in a terminal.

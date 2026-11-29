@@ -62,13 +62,14 @@ func TestACutoverKeepsAnUndeliveredDialogInSight(t *testing.T) {
 		t.Fatalf("the older hub's spool was touched: %v", err)
 	}
 
-	// Once a card of this hub asks it, the card is where it is answered: /todo does not list the role twice.
+	// A card of this hub that asks the same question does not take it out of /todo: nothing in the card says it is of this
+	// wait and not of an earlier one, so the role stays listed (twice, rather than hidden).
 	w.tell(w.acme, w.builder(w.acme).Dialog(plugin.DialogFacts{Role: "dev", ID: "abcdef", Nonce: "n2", Prompt: "question", Question: "Which region?",
 		Options: []plugin.Option{{N: 1, Text: "blue"}, {N: 2, Text: "red"}}}))
 	w.pass()
 
-	if got := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); strings.Contains(got, "zmina peek dev") {
-		t.Fatalf("/todo lists a role with an open card: %s", got)
+	if got := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n"); !strings.Contains(got, "zmina peek dev") {
+		t.Fatalf("/todo hides a screen question behind a card: %s", got)
 	}
 
 	// A crew whose screens do not read says so; its list still stands.

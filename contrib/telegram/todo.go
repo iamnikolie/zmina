@@ -171,14 +171,14 @@ func lost(cards []Card) []*Card {
 	return out
 }
 
-// sameDialog says whether card c, open here, asks the very question role r of the crew of label stands on now: so that
-// /todo does not list it twice. A dialog card of that crew and role, of no turn (a turn's question is on no screen), whose
-// event names this wait: by the screen's fingerprint and told since this wait began (an earlier wait of the same
-// question is another, whose card cannot answer it), or, a card that the role stood waiting a long while, by the moment
-// this wait began. skew is the far machine's clock less the hub's. Whatever cannot be established is no: the screen's
-// question is listed then, at worst beside its own card, never hidden by another's.
-func sameDialog(c Card, label string, r RoleStatus, skew time.Duration) bool {
-	if c.Crew != label || c.Closed != nil || c.Event.Event != plugin.Dialog || c.Event.Prompt == plugin.PromptTurn || c.Event.Role != r.Role ||
+// sameDialog says whether card c, open here, provably asks of the very wait role r of the crew of label stands in now:
+// so that /todo does not list it twice. Only a card that the role stood waiting a long while proves it: its id names the
+// moment the wait began, which zmina ls says too. An ordinary dialog card does not: its id is the question's fingerprint
+// and a one-shot mark drawn at random, nothing a screen says, and a card of an earlier wait of the same question (its
+// event delayed in a spool, its close never come) cannot answer this one; nor does a turn's (on no screen). Such a
+// question is listed, beside its card when the card is its own: listed twice rather than hidden.
+func sameDialog(c Card, label string, r RoleStatus) bool {
+	if c.Crew != label || c.Closed != nil || c.Event.Event != plugin.Dialog || c.Event.Prompt != plugin.PromptWaiting || c.Event.Role != r.Role ||
 		r.Since.UnixMilli() <= 0 {
 		return false
 	}
@@ -190,50 +190,7 @@ func sameDialog(c Card, label string, r RoleStatus, skew time.Duration) bool {
 
 	fingerprint, _, _ := strings.Cut(rest, ":")
 
-	if c.Event.Prompt == plugin.PromptWaiting {
-		return fingerprint == "wait-"+strconv.FormatInt(r.Since.UnixMilli(), 10)
-	}
-
-	if r.Dialog == nil || r.Dialog.ID == "" || fingerprint != r.Dialog.ID {
-		return false
-	}
-
-	told, ok := c.told()
-
-	return ok && !told.Add(skew).Before(r.Since)
-}
-
-// told is when the card was first sent, or begun to be: false when nothing says.
-func (c Card) told() (time.Time, bool) {
-	if len(c.Msgs) > 0 {
-		first := c.Msgs[0].At
-		for _, m := range c.Msgs[1:] {
-			if m.At.Before(first) {
-				first = m.At
-			}
-		}
-
-		return first, true
-	}
-
-	if c.Sending != nil {
-		return *c.Sending, true
-	}
-
-	return time.Time{}, false
-}
-
-// farSkew is the clock of the machine of the crew of label less the hub's: a relayed machine's as its hello said; 0 for
-// one reached over ssh or this machine (taken to keep the same time).
-func (s *state) farSkew(label string) time.Duration {
-	cc := s.crews[label]
-	if cc.Relay == "" || s.relay == nil {
-		return 0
-	}
-
-	skew, _ := s.relay.skew(cc.Relay)
-
-	return skew
+	return fingerprint == "wait-"+strconv.FormatInt(r.Since.UnixMilli(), 10)
 }
 
 // dialogTitle is a dialog's line: its question, or what it is.
@@ -319,8 +276,8 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 		n++
 	}
 
-	// What waits on a screen, as zmina reads it, whoever was told of it: a role whose very question has an open card here
-	// is answered on that card and is not listed again (sameDialog); a card of another question of it hides nothing.
+	// What waits on a screen, as zmina reads it, whoever was told of it: listed unless an open card here provably is of
+	// that very wait (sameDialog); a card that may be of another question, or of another wait, hides nothing.
 	for _, c := range lists {
 		if c.screens != nil {
 			line(shortLabel(c.label) + ": экраны не прочитаны (" + cutRunes(c.screens.Error(), 200) + ")")
@@ -329,8 +286,7 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 		}
 
 		for _, r := range c.waiting {
-			skew := s.farSkew(c.label)
-			if slices.ContainsFunc(good, func(card Card) bool { return sameDialog(card, c.label, r, skew) }) {
+			if slices.ContainsFunc(good, func(card Card) bool { return sameDialog(card, c.label, r) }) {
 				continue
 			}
 
