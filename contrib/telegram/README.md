@@ -16,7 +16,7 @@ runs once:
 
 | Command | Does |
 |---|---|
-| `/todo [crew]` | everything that waits, by crew, one line each; then what roles decided without him, for his review (8 a crew) |
+| `/todo [crew]` | everything that waits, by crew, one line each: the todo, and every role that stands on a question on its screen; then what roles decided without him, for his review (8 a crew) |
 | `/status [crew]` | each crew's pulse: the ticker's line of `zmina ls` as it says it, and its roles that are up (status, for how long, context, tasks) |
 | `/d <crew> <text>` | the owner's own line to that crew's dispatcher: `zmina send --when-idle -- <dispatcher> <text>`, run from no role |
 | `/help` | the commands |
@@ -26,8 +26,9 @@ unambiguous start is enough, for `/d` it is not (a write is never guessed). Whit
 crew and the text (a space, a tab, a line break, a no-break space, as a phone writes them), and a command takes its
 `@botname` and any case. No crew: every crew. What waits is each crew's
 `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
-that says so. A dialog whose card may not have arrived is on no list: `/todo` shows it from its card until zmina's
-`answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
+that says so. A dialog is on no todo: `/todo` lists every role that stands on a question on its screen as zmina reads it
+(`zmina ls --json`), whoever was told of it, unless a card here asks it; and a dialog whose card may not have arrived (a
+turn's question too, which is on no screen) from its card, until zmina's `answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
 hub builds (on the crew's machine, from the text sent on stdin, never on a command line); the dispatcher is the crew file's.
 The line is the owner's own, as one he types in a terminal.
 
@@ -215,28 +216,57 @@ What each piece needs, and whose hand it is (the hub's code installs, opens or w
 
 ## Cutover from an older hub
 
-The cutover is the owner's hand; nothing here runs it. In this order:
+The cutover and the rollback are the owner's hand; nothing in this repository runs them. Below, *you* is the owner on his
+own machine and keys, *hub user* the user the hub runs as, *root* a step only root can do. `<crew dir>` is the directory of
+a crew file.
 
-1. Stop the older hub's poller, and its relay if it has one, everywhere it runs. Telegram lets one program read a bot:
-   while two do, each gets 409 for part of the updates, and a press may reach the one that no longer knows its card.
-2. Install the binary, the token file, the config and `relay.json` as above; `zmina-telegram check --reach` says what it
-   read and which crews answer. It talks to no Telegram.
-3. Change each crew file's plugin entry to this one (keep the name the older hub's entry had: what zmina told a plugin is
-   kept by its name, so a question told to the older hub is not told again; it is on `/todo`). Then
-   `zmina plugin test telegram` in one crew.
-4. Start the unit and the relay; `/status` and `/todo` from the phone.
+### What an older hub holds, and what becomes of it
 
-A press on a card the older hub sent is answered "a card of the earlier hub": the question is answered in a terminal or
-found again in `/todo`. The older hub's spool files in the crew's plugin directory are not read; they stay until removed
-by hand.
+| What the older hub holds | Becomes |
+|---|---|
+| zmina's record of what it told the plugin (`<crew dir>/plugins/<name>.told.json`) | **carried**: zmina's own file, kept by the plugin's name; keep the name and nothing told before is told again |
+| questions on the owner's todo it was told of (decide, look, crew push) | **carried** by zmina: listed by `/todo`; their cards are not sent again, so one whose card was sent by the older hub is answered before the stop (step 3) or, after it, in a terminal as `zmina todo show A-n` says |
+| a press on a crew push card, not yet made | **drained**: made before the stop (step 3), or `zmina todo show A-n` in a terminal after it; a press on the older hub's card is answered "a card of the earlier hub" |
+| events its spool kept and it has not read yet | **drained**: the crew file points at this hub first and the older hub polls on until its spool is read (steps 4 and 5); anything told after the switch waits in this hub's spool until it starts |
+| a question on a role's screen it was told of, still open | **in sight**: `/todo` lists every role that stands on a question on its screen, from zmina's own reading (`zmina ls --json`), whoever was told; answered in a terminal (`zmina peek <role>`), or on a card if zmina tells it again |
+| a question a role's turn ended on in plain words, still open | **inventoried** (step 3): it is on no screen and no list; answered before the stop, or in a terminal after it |
+| its cards and their message ids, its pinned status message | **not carried**: the messages stay in the chat; their buttons answer "a card of the earlier hub"; unpin by hand |
+| its own state (cards, offsets, command journal, any store) | **left as it is**, for a rollback; this hub never reads another hub's files |
+| Telegram's updates it took and did not confirm | **taken again** by this hub's first poll: stop the older hub at a quiet moment, not right after a command |
+
+### The order
+
+| Step | Who | Needs running | Command |
+|---|---|---|---|
+| 1. Install the binary on every machine with a crew; on a server, root's copy | root (server), you (laptop) | nothing | `sudo install -o root -g root -m 0755 zmina-telegram /usr/local/bin/zmina-telegram`; on the laptop `go build -o ~/.local/bin/zmina-telegram ./contrib/telegram` |
+| 2. Token, config, `relay.json`; read them | hub user; you on the laptop | nothing | `zmina-telegram check` as the hub user: reads the config and the token file, asks no crew and no Telegram |
+| 3. Quiesce: answer what waits through the older hub while it runs | you | the older hub | in each crew: `zmina todo ls` (todo questions), `zmina ls` (roles on a question), and every question told to the plugin as a dialog and still open, a turn's question among them: `jq -r '.told // {} \| to_entries[] \| select(.value.kind == "dialog" and .value.closed == null and (.value.dropped \| not)) \| "\(.value.role)  \(.value.id)"' <crew dir>/plugins/<name>.told.json`; answer each with the older hub or in a terminal |
+| 4. Point each crew file's plugin entry at this hub, under the same name (the crew file's words are yours) | you, as each crew's user | the older hub, still polling | the entry of "Setting it up", step 4; `zmina plugin ls` says the program is found; zmina keeps the file's earlier version in `crew.d/history` |
+| 5. Stop the older hub's poller and its relay, once its spool is read (its own record of how far it read says so; with no such record, wait one of its polls) | hub user (server), you (laptop) | the older hub | its own unit and agent: `systemctl --user stop <its unit>`, `launchctl bootout gui/$(id -u)/<its label>` |
+| 6. Start the relay on the laptop | you | nothing; it tries the hub every 5 s, doubling to a minute, until the hub listens | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zmina-telegram.relay.plist` |
+| 7. Start the hub | hub user; root once for lingering | the relay (or it connects later) | `systemctl --user enable --now zmina-telegram`; `loginctl enable-linger <hub user>` (root) |
+| 8. Look | you | both | from the phone `/status` and `/todo`: every crew answers, the laptop's once its relay is in (up to a minute after step 7); `zmina plugin test telegram` in one crew shows a test card |
+
+`zmina-telegram check --reach` asks every crew for its pulse, ssh and sudo crews included, without the hub; it opens the
+relay's socket itself, so it runs only while the hub is stopped, and a relayed crew answers it only if its relay connects
+within its 20 seconds: right after step 6, with the relay's first tries failing, it may not. `/status` after step 8 is the
+check for those. The ssh key a relay uses and the sudo the hub user has are yours and root's, never this repository's.
 
 ## Rollback
 
-The reverse: stop this unit and its relay (`systemctl --user disable --now zmina-telegram`,
-`launchctl bootout gui/$(id -u)/local.zmina-telegram.relay`), put each crew file's earlier plugin entry back (zmina keeps
-the crew file's versions in `crew.d/history`), and start the older hub again. Questions told while this hub ran are not
-told to the older one again; they are on the todo. This hub's `state` directory can stay: nothing reads it while it is
-stopped.
+The reverse, in the same care:
+
+| Step | Who | Command |
+|---|---|---|
+| 1. Answer, or note, what waits on this hub's cards | you | `/todo` |
+| 2. Stop this hub and its relay | hub user; you | `systemctl --user disable --now zmina-telegram`; `launchctl bootout gui/$(id -u)/local.zmina-telegram.relay` |
+| 3. Put each crew file's earlier plugin entry back, the same name | you, as each crew's user | its version in `crew.d/history`, or the entry as it was |
+| 4. Start the older hub and its relay | hub user; you | its own unit and agent |
+
+What was told while this hub ran is not told to the older one again (the same record by the same name): it is on the
+todo, and a question on a screen is seen with `zmina ls`. Events this hub's spool still holds are not read by the older
+hub; with this hub stopped they stay in `<crew dir>/plugins/<name>.d/spool/` (the older hub's own files were never
+touched). This hub's `state` directory can stay: nothing reads it while it is stopped.
 
 ## Not carried over
 
@@ -247,6 +277,8 @@ What an older hub may do and this one does not, on purpose:
   owner's back.
 - **A mode with no buttons**: a card's answers are buttons, or words in reply, as zmina's event offers them.
 - **A third-party store for the bot's state**: the hub keeps its own files (below), each read whole or refused.
+- **Reading another hub's spool or cards**: a question an older hub was told of is seen in `/todo` when it is on a todo
+  or on a screen; a turn's question is not, and step 3 above is where it is found.
 
 ## State
 
