@@ -380,6 +380,23 @@ func (s *state) remoteWrite(ctx context.Context, cc CrewConf, op string, req wri
 	return notDone, r.Said
 }
 
+// ranWrite says what came of an answer's run: unknown when it outlived its time or was killed (it may have done its work
+// first); not done when it did not start, or zmina said no (an exit other than 0); done when zmina said yes.
+func ranWrite(ctx context.Context, out []byte, code int, err error) (outcome, string) {
+	switch {
+	case ctx.Err() != nil:
+		return unknown, "ответ не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())
+	case err != nil:
+		return notDone, err.Error()
+	case code < 0:
+		return unknown, "ответ оборван, не кончившись: " + cmp.Or(firstLine(out), "убит сигналом")
+	case code != 0:
+		return notDone, firstLine(out)
+	}
+
+	return done, firstLine(out)
+}
+
 // reply prints a write's reply.
 func reply(w io.Writer, r remoteReply) error { return json.NewEncoder(w).Encode(r) }
 
@@ -449,15 +466,9 @@ func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin
 		}
 
 		out, code, err := run(ctx, req.Argv, nil, []string{"ZMINA_PLUGIN=" + name})
+		o, said := ranWrite(ctx, out, code, err)
 
-		switch {
-		case ctx.Err() != nil:
-			return reply(stdout, remoteReply{Unknown: true, Said: "ответ не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())})
-		case err != nil:
-			return reply(stdout, remoteReply{Said: err.Error()})
-		}
-
-		return reply(stdout, remoteReply{OK: code == 0, Said: firstLine(out)})
+		return reply(stdout, remoteReply{OK: o == done, Unknown: o == unknown, Said: said})
 	case "status":
 		st, err := crewStatus(ctx, run, crew)
 		if err != nil {

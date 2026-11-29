@@ -236,9 +236,15 @@ func TestTheRelayedSideRunsOnlyWhatItsConfigAllows(t *testing.T) {
 
 	in, _ := json.Marshal(map[string][]string{"argv": {"zmina", "--crew", rw.home.Crew, "task", "drop", "--by", "telegram", "--", "T-1"}})
 
-	out, code, err := rw.s.relay.call(context.Background(), "notebook", relayReq{Crew: rw.home.Crew, Name: "telegram", Op: "answer", Stdin: in})
+	out, code, err := rw.s.relay.call(context.Background(), "notebook", relayReq{Crew: rw.home.Crew, Name: "telegram", Op: "answer", Stdin: in, Key: "answer:k"})
 	if err != nil || code != 0 || !strings.Contains(string(out), `"ok":false`) {
 		t.Fatalf("%s %d %v", out, code, err)
+	}
+
+	// A write with no key is not run at all: it could not be told from the same write again.
+	if _, _, err := rw.s.relay.call(context.Background(), "notebook", relayReq{Crew: rw.home.Crew, Name: "telegram", Op: "d", Stdin: in}); err == nil ||
+		!strings.Contains(err.Error(), "with no key") {
+		t.Fatalf("a write with no key: %v", err)
 	}
 
 	if out, code, _ := rw.s.relay.call(context.Background(), "notebook", relayReq{Crew: rw.home.Crew, Name: "telegram", Op: "ack", Args: []string{"../../crew.yaml"}}); code == 0 {

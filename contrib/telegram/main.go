@@ -199,6 +199,12 @@ func execRunner(ctx context.Context, argv []string, stdin []byte, env []string) 
 		return out.Bytes(), ee.ExitCode(), nil
 	}
 
+	// It ran (and ended), and something after its end failed, the wait for its output most of all (WaitDelay): what it
+	// did stands, and its exit says what came of it. err with no run is a program that did not start.
+	if err != nil && cmd.ProcessState != nil {
+		return out.Bytes(), cmd.ProcessState.ExitCode(), nil
+	}
+
 	if err != nil {
 		return out.Bytes(), -1, err
 	}

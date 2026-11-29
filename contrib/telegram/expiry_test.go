@@ -208,51 +208,6 @@ func TestALostReplyAndTheSameWriteAgainDeliverOnce(t *testing.T) {
 	}
 }
 
-// What the relay remembers: only a write that was done, for relayMemoKeep, at most relayMemoMax keys, in memory.
-func TestTheRelayRemembersOnlyWritesDoneForAWhile(t *testing.T) {
-	m := newRelayMemo()
-	now := time.Now()
-	m.now = func() time.Time { return now }
-
-	e, first := m.claim("k")
-	if !first {
-		t.Fatal("a new key is not the caller's to run")
-	}
-
-	// One asked again while it runs waits for it.
-	if e2, first := m.claim("k"); first || e2 != e {
-		t.Fatal("a key that runs was run again")
-	}
-
-	m.settle("k", e, relayReply{Out: []byte(`{"ok":false,"said":"busy"}`)}, false)
-
-	if _, first := m.claim("k"); !first {
-		t.Fatal("a write that was not done is remembered: asking again would never run it")
-	}
-
-	e, _ = m.claim("k")
-	m.settle("k", e, relayReply{Out: []byte(`{"ok":true}`)}, true)
-
-	if _, first := m.claim("k"); first {
-		t.Fatal("a write done is run again")
-	}
-
-	now = now.Add(relayMemoKeep)
-
-	if _, first := m.claim("k"); !first {
-		t.Fatal("a write is remembered past relayMemoKeep")
-	}
-
-	for i := range relayMemoMax + 50 {
-		e, _ := m.claim(fmt.Sprint(i))
-		m.settle(fmt.Sprint(i), e, relayReply{}, true)
-	}
-
-	if len(m.m) > relayMemoMax {
-		t.Fatalf("%d keys remembered", len(m.m))
-	}
-}
-
 // A read (todo, status, fetch) has no key: it runs each time it is asked, and its expiry is all that is added.
 func TestARelayedReadRunsEachTime(t *testing.T) {
 	rw := newRelayWorld(t)

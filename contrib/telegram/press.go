@@ -291,16 +291,7 @@ func (s *state) answer(ctx context.Context, label string, argv []string, words s
 
 	out, code, err := s.run(ctx, argv, nil, []string{"ZMINA_PLUGIN=" + s.Name})
 
-	switch {
-	case ctx.Err() != nil:
-		return unknown, "ответ не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())
-	case err != nil:
-		return notDone, err.Error()
-	case code != 0:
-		return notDone, firstLine(out)
-	}
-
-	return done, firstLine(out)
+	return ranWrite(ctx, out, code, err)
 }
 
 // unknownAnswer is what the owner is told of an answer whose outcome is not known.

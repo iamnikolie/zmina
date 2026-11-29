@@ -51,8 +51,8 @@ type relayHello struct {
 // relayReq is one op the hub asks of a relayed machine. Until is when the hub stops waiting for it, in Unix milliseconds
 // of the relayed machine's clock: a request read after it is not run (a laptop that slept with it in its socket). Key
 // names a write by what it does (the same answer to the same question, the same line to the same crew): the relay keeps
-// what came of a write it ran under a key for relayMemoKeep, and a request with that key again is given the same reply,
-// not run twice.
+// what came of a write it ran under a key, done or of unknown outcome, while a request with that key could still come
+// (relayMemo), and such a request is given the same reply, not run twice. A write comes with a key or is not run.
 type relayReq struct {
 	ID    uint64   `json:"id"`
 	Crew  string   `json:"crew"`
@@ -551,10 +551,12 @@ func relaySession(ctx context.Context, c RelayConfig, in io.Reader, out io.Write
 }
 
 // relayServe runs one request: only an op of remoteMain, only for a crew file c lists, only under c's plugin name, and
-// only before it expires (a request the hub gave up on is refused here unrun, whenever it is read). A write under a key
-// memo knows is not run again: the reply of its run is given, or, while it runs, waited for.
+// only before it expires (a request the hub gave up on is refused here unrun, whenever it is read). A write (answer, d)
+// runs only under a key memo takes: one memo knows is not run again (the reply of its run is given, or, while it runs,
+// waited for until the request expires, and then said unknown), and one memo has no room for is refused unrun.
 func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner, memo *relayMemo) relayReply {
 	refuse := func(why string) relayReply { return relayReply{ID: req.ID, Code: -1, Err: why} }
+	write := slices.Contains(relayWrites, req.Op)
 
 	switch {
 	case !slices.Contains(c.Crews, req.Crew):
@@ -565,6 +567,8 @@ func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner, me
 		return refuse("this plugin's name is not the one relayed here")
 	case req.Until <= 0:
 		return refuse("a request with no expiry is not run")
+	case write && (req.Key == "" || memo == nil):
+		return refuse("a write with no key, or with no memory of writes here, is not run: it could run twice")
 	}
 
 	until := time.UnixMilli(req.Until)
@@ -572,23 +576,24 @@ func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner, me
 		return refuse(fmt.Sprintf("просрочено на %s: хаб уже не ждал ответа, не выполнено", time.Since(until).Round(time.Second)))
 	}
 
+	// The hub asks for 90 seconds at most, in this machine's time: an expiry much further off is a clock that moved since
+	// the line opened, and a write kept that long would hold the memory. Not run; the next line's hello mends it.
+	if time.Until(until) > relayUntilMax {
+		return refuse("срок запроса дальше, чем хаб даёт: часы разошлись с тех пор, как связь открылась; не выполнено")
+	}
+
 	var e *memoEntry
 
-	if req.Key != "" && memo != nil {
+	if write {
 		var first bool
 
-		e, first = memo.claim(req.Key)
-		if !first {
-			select {
-			case <-e.done:
-			case <-ctx.Done():
-				return refuse("the relay is stopping")
-			}
+		e, first = memo.claim(req.Key, until)
 
-			rep := e.rep
-			rep.ID = req.ID
-
-			return rep
+		switch {
+		case e == nil:
+			return refuse("занято: память ретранслятора полна записей, которые ещё могут прийти снова; не выполнено, повтори позже")
+		case !first:
+			return e.again(ctx, req.ID, until)
 		}
 	}
 
@@ -606,107 +611,157 @@ func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner, me
 	rep.Out = buf.Bytes()
 
 	if e != nil {
-		var r remoteReply
-
-		memo.settle(req.Key, e, rep, json.Unmarshal(rep.Out, &r) == nil && r.OK)
+		memo.settle(req.Key, e, rep, mayHaveRun(rep))
 	}
 
 	return rep
 }
 
-// relayMemoKeep is how long a relay remembers a write it ran under a key; relayMemoMax how many it remembers at most.
+// relayWrites are the ops that change something there and are not to be run twice: answer and d. (ack only removes
+// spool files the hub took, by their names, which are not used again: run twice it removes nothing more.)
+var relayWrites = []string{"answer", "d"}
+
+// mayHaveRun says whether a write's reply leaves it possible that it took effect: done, unknown, or a reply that does not
+// read as a write's. Only a write refused before it ran, or run and failed by zmina's own word, surely did not.
+func mayHaveRun(rep relayReply) bool {
+	var r remoteReply
+	if json.Unmarshal(rep.Out, &r) != nil {
+		return rep.Code == 0 // remoteMain's own error (exit 1) is a check before anything ran
+	}
+
+	return r.OK || r.Unknown
+}
+
+// Of what a relay remembers: relayMemoKeep is how long after a write ran its key is kept at least; relayMemoSkew how long
+// past the expiry of the last request under that key (the relay's clock may be set back); relayUntilMax the furthest
+// expiry a request may carry; relayMemoMax how many keys are kept at most.
 const (
 	relayMemoKeep = 10 * time.Minute
-	relayMemoMax  = 256
+	relayMemoSkew = time.Minute
+	relayUntilMax = 5 * time.Minute
+	relayMemoMax  = 1024
 )
 
 // relayMemo is what a relay remembers of the writes it ran, by their keys, in memory alone: a request asked again
-// (pressed again, sent again, or sent again after the line broke before its reply) gets the reply of the first run.
-// Only a write that was done is kept; one refused, expired or failed there may be asked again and run.
+// (pressed again, sent again, or sent again after the line broke before its reply, or the very same request read
+// again) gets the reply of the first run. Every write that may have taken effect is kept, its outcome known or not,
+// until relayMemoKeep after it ran and relayMemoSkew after the last request under its key expired, whichever is later:
+// no request that could still be run is forgotten. Only a write that surely did not run is forgotten at once, so it may
+// be asked again and run. When every one of relayMemoMax keys is still kept, a new write is refused unrun: none is
+// forgotten early to make room.
 type relayMemo struct {
 	mu  sync.Mutex
 	now func() time.Time
 	m   map[string]*memoEntry
 }
 
-// memoEntry is one key's run: done is closed when rep is known.
+// memoEntry is one key's run: done is closed when rep is known. until is the latest expiry of a request under the key.
 type memoEntry struct {
-	at   time.Time
-	done chan struct{}
-	rep  relayReply
+	at    time.Time
+	until time.Time
+	done  chan struct{}
+	rep   relayReply
 }
 
 func newRelayMemo() *relayMemo {
 	return &relayMemo{now: time.Now, m: map[string]*memoEntry{}}
 }
 
-// claim is key's entry, and whether the caller is the one to run it (no run of it is kept, or the kept one is old).
-func (m *relayMemo) claim(key string) (*memoEntry, bool) {
+// kept says whether e is still to be kept at now: while it runs, and then until the later of its two ends.
+func (e *memoEntry) kept(now time.Time) bool {
+	select {
+	case <-e.done:
+	default:
+		return true
+	}
+
+	end := e.at.Add(relayMemoKeep)
+	if u := e.until.Add(relayMemoSkew); u.After(end) {
+		end = u
+	}
+
+	return now.Before(end)
+}
+
+// claim takes key for a request that expires at until: its entry and true when the caller is to run it; the entry of the
+// run kept under key and false when it is not; nil when the memory is full of entries still kept, and nothing is to run.
+func (m *relayMemo) claim(key string, until time.Time) (*memoEntry, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	now := m.now()
 
-	if e := m.m[key]; e != nil && now.Sub(e.at) < relayMemoKeep {
+	if e := m.m[key]; e != nil && e.kept(now) {
+		if until.After(e.until) {
+			e.until = until // this request too may be read again until it expires
+		}
+
 		return e, false
 	}
 
 	for k, e := range m.m {
-		select {
-		case <-e.done:
-			if now.Sub(e.at) >= relayMemoKeep {
-				delete(m.m, k)
-			}
-		default:
+		if !e.kept(now) {
+			delete(m.m, k)
 		}
 	}
 
-	for len(m.m) >= relayMemoMax && m.dropOldest() {
+	if len(m.m) >= relayMemoMax {
+		return nil, false
 	}
 
-	e := &memoEntry{at: now, done: make(chan struct{})}
+	e := &memoEntry{at: now, until: until, done: make(chan struct{})}
 	m.m[key] = e
 
 	return e, true
 }
 
-// dropOldest forgets the oldest finished run; false when every one still runs.
-func (m *relayMemo) dropOldest() bool {
-	var (
-		key string
-		old *memoEntry
-	)
-
-	for k, e := range m.m {
-		select {
-		case <-e.done:
-			if old == nil || e.at.Before(old.at) {
-				key, old = k, e
-			}
-		default:
-		}
-	}
-
-	if old == nil {
-		return false
-	}
-
-	delete(m.m, key)
-
-	return true
-}
-
-// settle gives e its reply, for whoever waits on it, and keeps it only when the write was done.
-func (m *relayMemo) settle(key string, e *memoEntry, rep relayReply, done bool) {
+// settle gives e its reply, for whoever waits on it, and forgets it at once when the write surely did not run.
+func (m *relayMemo) settle(key string, e *memoEntry, rep relayReply, mayHaveRun bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	e.rep = rep
 	close(e.done)
 
-	if !done && m.m[key] == e {
+	if !mayHaveRun && m.m[key] == e {
 		delete(m.m, key)
 	}
+}
+
+// again is the reply to a request under a key that ran, or runs, already: the first run's, as the request id; while it
+// still runs, waited for until this request expires (or the relay stops), and then said unknown, never not done.
+func (e *memoEntry) again(ctx context.Context, id uint64, until time.Time) relayReply {
+	t := time.NewTimer(time.Until(until))
+	defer t.Stop()
+
+	select {
+	case <-e.done:
+	case <-t.C:
+		return writeReply(id, remoteReply{Unknown: true, Said: "та же запись ещё выполняется там: второй раз не запущена, чем кончится — неизвестно"})
+	case <-ctx.Done():
+		return writeReply(id, remoteReply{Unknown: true, Said: "ретранслятор останавливается, а та же запись ещё выполняется: второй раз не запущена"})
+	}
+
+	rep := e.rep
+	rep.ID = id
+
+	var r remoteReply
+	if json.Unmarshal(rep.Out, &r) == nil && r.Unknown {
+		r.Said = "уже была запрошена, чем кончилась — неизвестно; второй раз не выполнена: " + r.Said
+
+		return writeReply(id, r)
+	}
+
+	return rep
+}
+
+// writeReply is a write's reply r as the relay gives it for request id.
+func writeReply(id uint64, r remoteReply) relayReply {
+	var b bytes.Buffer
+
+	_ = reply(&b, r)
+
+	return relayReply{ID: id, Out: b.Bytes()}
 }
 
 // relayMain is `zmina-telegram relay`: it keeps the line to the hub open, again and again, waiting longer while it

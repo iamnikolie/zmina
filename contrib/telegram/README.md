@@ -27,7 +27,10 @@ crew and the text (a space, a tab, a line break, a no-break space, as a phone wr
 `@botname` and any case. No crew: every crew. What waits is each crew's
 `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
 that says so. A dialog is on no todo: `/todo` lists every role that stands on a question on its screen as zmina reads it
-(`zmina ls --json`), whoever was told of it, unless a card here asks it; and a dialog whose card may not have arrived (a
+(`zmina ls --json`), whoever was told of it, unless an open card here asks that very question in that very wait (the
+screen's fingerprint is the card's, and the card was told since the wait began, or a long wait's card names the moment
+it began; a card of another question, of an earlier wait or of a turn hides nothing, nor does any card when the screen
+does not say which question it is); and a dialog whose card may not have arrived (a
 turn's question too, which is on no screen) from its card, until zmina's `answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
 hub builds (on the crew's machine, from the text sent on stdin, never on a command line); the dispatcher is the crew file's.
 The line is the owner's own, as one he types in a terminal.
@@ -102,12 +105,19 @@ brings (a file's sum, receipts, quarantine). A line that ends is opened again af
 own time (a relay says its clock in its hello; over ssh or sudo the hub's clock is taken, one machine's or NTP's), and
 the far side does not run it after that: a request that sat in a sleeping laptop's socket is refused when it wakes. The
 owner is told "не передано" only when it surely was not done: never sent (no line to that machine), refused there unrun
-(expired, not that crew's), or failed by zmina's own word. A request that went and whose reply did not come (the hub
+(expired, not that crew's, no room), or failed by zmina's own word. A run killed before it ended, or that outlived its
+time, is unknown as well. A request that went and whose reply did not come (the hub
 stopped waiting, the line broke after it was written) is said as unknown: "не знаю, дошло ли … прежде чем слать её
-снова, посмотри", and a card stays open. The hub never sends a write again by itself. A relay remembers, in memory, for
-10 minutes and at most 256 of them, each write it did by what it does (the same answer to the same question, the same line
-to the same crew): asked again, after a lost reply or a second press, it gives the first run's reply and does not run it
-twice; one refused, expired or failed there is not remembered, so asking again runs it. Over ssh there is no such memory
+снова, посмотри", and a card stays open. The hub never sends a write again by itself. A relay takes a write
+(`answer`, `d`) only with a key that names it by what it does (the same answer to the same question, the same line to the
+same crew), and remembers, in memory, every write it ran that may have taken effect: done, or of unknown outcome (its run
+outlived its time or was killed). Asked again under that key, after a lost reply, a second press or the very same request
+read again, it gives the first run's reply (an unknown one says it was not run a second time) and does not run it twice;
+asked while the first still runs, it waits for it until the new request expires, then says unknown. A key is kept 10
+minutes after its run and a minute past the expiry of the last request under it, whichever is later, so no request that
+could still be run is forgotten; a request may expire at most 5 minutes ahead. One refused, expired or failed there is
+forgotten at once, so asking again runs it. At most 1024 keys are kept: with all of them still kept, a new write is
+refused unrun ("занято", said not sent) rather than any kept one forgotten. A relay that restarts forgets them all. Over ssh there is no such memory
 (nothing is written in a crew's home for it): there an unknown is looked at before it is asked again. A read (`fetch`,
 `todo`, `status`) and an `ack` (it removes a file the hub has kept) run each time they are asked.
 

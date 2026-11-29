@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -169,11 +171,69 @@ func lost(cards []Card) []*Card {
 	return out
 }
 
-// openDialog says whether a card of a dialog of role in the crew of label is open here.
-func openDialog(cards []Card, label, role string) bool {
-	return slices.ContainsFunc(cards, func(c Card) bool {
-		return c.Crew == label && c.Closed == nil && c.Event.Event == plugin.Dialog && c.Event.Role == role
-	})
+// sameDialog says whether card c, open here, asks the very question role r of the crew of label stands on now: so that
+// /todo does not list it twice. A dialog card of that crew and role, of no turn (a turn's question is on no screen), whose
+// event names this wait: by the screen's fingerprint and told since this wait began (an earlier wait of the same
+// question is another, whose card cannot answer it), or, a card that the role stood waiting a long while, by the moment
+// this wait began. skew is the far machine's clock less the hub's. Whatever cannot be established is no: the screen's
+// question is listed then, at worst beside its own card, never hidden by another's.
+func sameDialog(c Card, label string, r RoleStatus, skew time.Duration) bool {
+	if c.Crew != label || c.Closed != nil || c.Event.Event != plugin.Dialog || c.Event.Prompt == plugin.PromptTurn || c.Event.Role != r.Role ||
+		r.Since.UnixMilli() <= 0 {
+		return false
+	}
+
+	rest, ok := strings.CutPrefix(c.Event.ID, r.Role+":")
+	if !ok {
+		return false
+	}
+
+	fingerprint, _, _ := strings.Cut(rest, ":")
+
+	if c.Event.Prompt == plugin.PromptWaiting {
+		return fingerprint == "wait-"+strconv.FormatInt(r.Since.UnixMilli(), 10)
+	}
+
+	if r.Dialog == nil || r.Dialog.ID == "" || fingerprint != r.Dialog.ID {
+		return false
+	}
+
+	told, ok := c.told()
+
+	return ok && !told.Add(skew).Before(r.Since)
+}
+
+// told is when the card was first sent, or begun to be: false when nothing says.
+func (c Card) told() (time.Time, bool) {
+	if len(c.Msgs) > 0 {
+		first := c.Msgs[0].At
+		for _, m := range c.Msgs[1:] {
+			if m.At.Before(first) {
+				first = m.At
+			}
+		}
+
+		return first, true
+	}
+
+	if c.Sending != nil {
+		return *c.Sending, true
+	}
+
+	return time.Time{}, false
+}
+
+// farSkew is the clock of the machine of the crew of label less the hub's: a relayed machine's as its hello said; 0 for
+// one reached over ssh or this machine (taken to keep the same time).
+func (s *state) farSkew(label string) time.Duration {
+	cc := s.crews[label]
+	if cc.Relay == "" || s.relay == nil {
+		return 0
+	}
+
+	skew, _ := s.relay.skew(cc.Relay)
+
+	return skew
 }
 
 // dialogTitle is a dialog's line: its question, or what it is.
@@ -259,8 +319,8 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 		n++
 	}
 
-	// What waits on a screen, as zmina reads it, whoever was told of it: a role whose question has an open card here is
-	// answered on that card and is not listed again.
+	// What waits on a screen, as zmina reads it, whoever was told of it: a role whose very question has an open card here
+	// is answered on that card and is not listed again (sameDialog); a card of another question of it hides nothing.
 	for _, c := range lists {
 		if c.screens != nil {
 			line(shortLabel(c.label) + ": экраны не прочитаны (" + cutRunes(c.screens.Error(), 200) + ")")
@@ -269,7 +329,8 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 		}
 
 		for _, r := range c.waiting {
-			if openDialog(good, c.label, r.Role) {
+			skew := s.farSkew(c.label)
+			if slices.ContainsFunc(good, func(card Card) bool { return sameDialog(card, c.label, r, skew) }) {
 				continue
 			}
 

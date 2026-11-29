@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -41,10 +42,14 @@ type RoleStatus struct {
 	WaitingFor string      `json:"waiting_for,omitempty"`
 }
 
-// RoleDialog is the question on a role's screen, as zmina ls --json says it (what else it says is not read).
+// RoleDialog is the question on a role's screen, as zmina ls --json says it (what else it says is not read): ID is its
+// fingerprint, which a dialog event's id carries (role:fingerprint:nonce); empty when it does not read as one.
 type RoleDialog struct {
+	ID       string `json:"id"`
 	Question string `json:"question"`
 }
+
+var fingerprintRe = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
 
 // waits says whether a role stands on a question on its screen.
 func (r RoleStatus) waits() bool { return r.State == "up" && (r.Prompt || r.WaitingFor != "") }
@@ -78,6 +83,9 @@ func crewStatus(ctx context.Context, run runner, crewFile string) (Status, error
 	for i := range st.Roles {
 		if d := st.Roles[i].Dialog; d != nil {
 			d.Question = cutRunes(oneLine(d.Question), 300)
+			if !fingerprintRe.MatchString(d.ID) {
+				d.ID = ""
+			}
 		}
 	}
 
@@ -153,6 +161,10 @@ func crewDispatch(ctx context.Context, run runner, crewFile, text string) (strin
 
 	if err != nil {
 		return "", err
+	}
+
+	if code < 0 {
+		return "", errUncertain{"zmina send оборван, не кончившись: " + cmp.Or(firstLine(out), "убит сигналом")}
 	}
 
 	if code != 0 {
