@@ -37,19 +37,24 @@ type Config struct {
 }
 
 // CrewConf is one crew: Label names it on the phone (node/crew, its last part shown), Crew is its crew file (absolute,
-// on the machine that runs it), SSH the argv that reaches that machine (empty: this one), Bin the hub's binary there
-// (default zmina-telegram on its PATH).
+// on the machine that runs it). A crew of another machine, or of another user of this one, is reached by SSH, the argv
+// that runs a command there (ssh <host>, or sudo -n -iu <user>), with Bin the hub's binary there (default zmina-telegram
+// on its PATH); or by Relay, the node whose machine keeps a line open to the hub (see relay.go). Neither: this machine,
+// the hub's own user.
 type CrewConf struct {
 	Label string   `json:"label"`
 	Crew  string   `json:"crew"`
 	SSH   []string `json:"ssh,omitempty"`
 	Bin   string   `json:"bin,omitempty"`
+	Relay string   `json:"relay,omitempty"`
 }
 
 var (
 	labelRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,19}(/[A-Za-z0-9][A-Za-z0-9._-]{0,19})?$`)
 	nameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	apiURLRe = regexp.MustCompile(`^https?://[^\s/]+(/[^\s]*)?$`)
+	// shellSafeRe is a word a POSIX shell reads as itself: no quoting, no expansion, no space.
+	shellSafeRe = regexp.MustCompile(`^[A-Za-z0-9._/+@,:%=-]+$`)
 )
 
 // hub is the config made ready: the defaults filled, the zone loaded, the crews by label.
@@ -171,6 +176,24 @@ func prepare(c Config, dir string) (*hub, error) {
 
 		if cc.Bin != "" && len(cc.SSH) == 0 {
 			return nil, fmt.Errorf("crews %s: bin is for a crew reached by ssh", cc.Label)
+		}
+
+		if cc.Relay != "" && (len(cc.SSH) > 0 || cc.Bin != "") {
+			return nil, fmt.Errorf("crews %s: relay or ssh, not both", cc.Label)
+		}
+
+		if cc.Relay != "" && !nodeRe.MatchString(cc.Relay) {
+			return nil, fmt.Errorf("crews %s: relay %q: a node's name (lower case, digits, dash)", cc.Label, cc.Relay)
+		}
+
+		// ssh, and sudo -i, join the words of the command into one line for a shell there: every word the hub adds to
+		// it is one a shell takes as it is.
+		if len(cc.SSH) > 0 {
+			for _, w := range []string{cc.Crew, cc.Bin} {
+				if w != "" && !shellSafeRe.MatchString(w) {
+					return nil, fmt.Errorf("crews %s: %q: a path of letters, digits and ._/+@,:%%=- only, as a shell there takes it whole", cc.Label, w)
+				}
+			}
 		}
 
 		if _, dup := h.crews[cc.Label]; dup {

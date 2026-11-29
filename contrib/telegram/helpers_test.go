@@ -23,6 +23,7 @@ type fakeBot struct {
 	answers []string
 	fail    []error // the next sends fail with these, in order
 	failEd  []error
+	failAns error // every answer to a press fails with this
 }
 
 func newFakeBot() *fakeBot { return &fakeBot{next: 100, edits: map[int64]Message{}} }
@@ -72,7 +73,7 @@ func (b *fakeBot) AnswerPress(_ context.Context, _ string, text string) error {
 
 	b.answers = append(b.answers, text)
 
-	return nil
+	return b.failAns
 }
 
 // fakeRun is the programs the hub runs: it keeps every argv, answers todo ls from lists, runs the remote side in
@@ -81,6 +82,7 @@ type fakeRun struct {
 	mu    sync.Mutex
 	argvs [][]string
 	todo  map[string]string // crew file -> todo ls --json output
+	ls    map[string]string // crew file -> ls --json output
 	code  int
 	said  string
 }
@@ -115,6 +117,31 @@ func (f *fakeRun) run(ctx context.Context, argv []string, stdin []byte, env []st
 		return []byte(out), 0, nil
 	}
 
+	if len(argv) >= 4 && argv[3] == "ls" {
+		f.mu.Lock()
+		out, ok := f.ls[argv[2]]
+		_, listed := f.todo[argv[2]]
+		f.mu.Unlock()
+
+		// A crew whose list is set and whose roles are not has none up.
+		if !ok && listed {
+			out, ok = "[]", true
+		}
+
+		switch {
+		case !ok:
+			return []byte("no such crew"), 1, nil
+		case len(argv) == 5 && argv[4] == "--json":
+			return []byte(out), 0, nil
+		default:
+			return []byte("ticker: beat 5s ago · 1 up, 1 down\nlead  up  idle\n"), 0, nil
+		}
+	}
+
+	if len(argv) >= 5 && argv[3] == "send" && argv[4] == "--when-idle" {
+		return []byte("delivered to " + argv[6] + "\n"), 0, nil
+	}
+
 	return []byte(f.said), f.code, nil
 }
 
@@ -145,36 +172,53 @@ type world struct {
 	acme   CrewConf
 	site   CrewConf
 	clock  time.Time
-	logbuf *bytes.Buffer
+	logbuf *syncBuf
 }
 
 func newWorld(t *testing.T) *world {
+	t.Helper()
+
+	return newWorldWith(t, "", nil)
+}
+
+// newWorldWith is newWorld with more crews, made by more from the world's directory, and its state in state (empty: in
+// the world's directory).
+func newWorldWith(t *testing.T, state string, more func(dir string) []CrewConf) *world {
 	t.Helper()
 
 	dir := t.TempDir()
 	acme := filepath.Join(dir, "acme", "crew.yaml")
 	site := filepath.Join(dir, "box", "site", "crew.yaml")
 
-	for _, f := range []string{acme, site} {
+	crews := []CrewConf{{Label: "laptop/acme", Crew: acme}, {Label: "box/site", Crew: site, SSH: []string{"ssh", "box"}}}
+	if more != nil {
+		crews = append(crews, more(dir)...)
+	}
+
+	if state == "" {
+		state = filepath.Join(dir, "state")
+	}
+
+	for _, cc := range crews {
+		f := cc.Crew
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := os.WriteFile(f, []byte("roles: {}\n"), 0o600); err != nil {
+		if err := os.WriteFile(f, []byte("dir: "+dir+"\ndispatcher: lead\nroles:\n  lead:\n  dev:\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	t.Setenv("PATH", "/nonexistent")
 
-	h, err := prepare(Config{OwnerID: owner, TokenFile: "/nonexistent/token", State: filepath.Join(dir, "state"),
-		Timezone: "UTC", Crews: []CrewConf{{Label: "laptop/acme", Crew: acme}, {Label: "box/site", Crew: site, SSH: []string{"ssh", "box"}}}}, dir)
+	h, err := prepare(Config{OwnerID: owner, TokenFile: "/nonexistent/token", State: state, Timezone: "UTC", Crews: crews}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	w := &world{t: t, bot: newFakeBot(), run: &fakeRun{todo: map[string]string{}}, acme: h.crews["laptop/acme"], site: h.crews["box/site"],
-		clock: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), logbuf: &bytes.Buffer{}}
+	w := &world{t: t, bot: newFakeBot(), run: &fakeRun{todo: map[string]string{}, ls: map[string]string{}}, acme: h.crews["laptop/acme"], site: h.crews["box/site"],
+		clock: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), logbuf: &syncBuf{}}
 	w.s = newState(h, w.bot, w.run.run, w.logbuf)
 	w.s.now = func() time.Time { return w.clock }
 
@@ -312,4 +356,24 @@ func contains(xs []string, sub string) bool {
 	}
 
 	return false
+}
+
+// syncBuf is a log the hub's goroutines write and a test reads.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *syncBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.b.Write(p)
+}
+
+func (b *syncBuf) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.b.String()
 }

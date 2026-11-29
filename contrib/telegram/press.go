@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -144,12 +145,28 @@ func (s *state) update(ctx context.Context, u Update) {
 
 var pressRe = regexp.MustCompile(`^z:([0-9a-f]{16}):([0-9a-f]{8}):(y|d|[1-9][0-9]?)$`)
 
-// press runs the answer a button stands for, when the card is still the one it was shown with.
+// press runs the answer a button stands for, when the card is still the one it was shown with. What came of it is said on
+// the press; when Telegram no longer takes that (an answer on a far machine can outlast its wait), in the chat, as a reply
+// to the card.
 func (s *state) press(ctx context.Context, p *Press) {
-	say := func(t string) { _ = s.bot.AnswerPress(ctx, p.ID, t) }
+	say := func(t string) {
+		if err := s.bot.AnswerPress(ctx, p.ID, t); err != nil {
+			s.logf("press %s: %v", p.ID, err)
+
+			if _, err := s.bot.Send(ctx, s.OwnerID, Message{HTML: escape(t), Silent: true, ReplyTo: p.Msg.ID}); err != nil {
+				s.logf("press %s: said in the chat: %v", p.ID, err)
+			}
+		}
+	}
 
 	m := pressRe.FindStringSubmatch(p.Data)
 	if m == nil {
+		if strings.HasPrefix(p.Data, "z:") {
+			say("Это карточка прежнего хаба: ответь в терминале или найди вопрос в /todo.")
+
+			return
+		}
+
 		say("Не знаю такой кнопки.")
 
 		return
@@ -191,8 +208,14 @@ func (s *state) press(ctx context.Context, p *Press) {
 		return
 	}
 
-	ok, said := s.answer(ctx, card.Crew, argv, "")
-	if !ok {
+	o, said := s.answer(ctx, card.Crew, argv, "")
+
+	switch o {
+	case unknown:
+		say(unknownAnswer(said))
+
+		return
+	case notDone:
 		say("Не принято: " + said)
 
 		return
@@ -238,17 +261,17 @@ func tapArgv(ev plugin.Event, tap string) ([]string, string, string) {
 }
 
 // answer runs an answer's argv for the crew of label (the owner's words in place of textHolder, when there are), on its
-// machine, and says whether it was taken and what it said.
-func (s *state) answer(ctx context.Context, label string, argv []string, words string) (bool, string) {
+// machine, and says what came of it and what it said.
+func (s *state) answer(ctx context.Context, label string, argv []string, words string) (outcome, string) {
 	cc, ok := s.crews[label]
 	if !ok {
-		return false, "экипажа нет в конфиге"
+		return notDone, "экипажа нет в конфиге"
 	}
 
 	if words != "" {
 		i := slices.Index(argv, textHolder)
 		if i < 0 {
-			return false, "у этого вопроса нет ответа словами"
+			return notDone, "у этого вопроса нет ответа словами"
 		}
 
 		argv = slices.Clone(argv)
@@ -256,22 +279,24 @@ func (s *state) answer(ctx context.Context, label string, argv []string, words s
 	}
 
 	if err := checkArgv(argv, cc.Crew, s.Name); err != nil {
-		return false, err.Error()
+		return notDone, err.Error()
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
-	if len(cc.SSH) > 0 {
+	if cc.remote() {
 		return s.remoteAnswer(ctx, cc, argv)
 	}
 
 	out, code, err := s.run(ctx, argv, nil, []string{"ZMINA_PLUGIN=" + s.Name})
-	if err != nil {
-		return false, err.Error()
-	}
 
-	return code == 0, firstLine(out)
+	return ranWrite(ctx, out, code, err)
+}
+
+// unknownAnswer is what the owner is told of an answer whose outcome is not known.
+func unknownAnswer(said string) string {
+	return "Не знаю, принято ли (" + cmp.Or(said, "?") + "). Ответ мог дойти: прежде чем ответить снова, посмотри /todo или в терминале."
 }
 
 // firstLine is the first line of what a program said, cut for a phone.
@@ -360,20 +385,14 @@ func (s *state) message(ctx context.Context, m *TgMsg) {
 		return
 	case m.ReplyTo != nil && !strings.HasPrefix(t, "/"):
 		reply(s.words(ctx, m.ReplyTo.ID, t))
-	case t == "/todo" || strings.HasPrefix(t, "/todo@"):
-		for _, part := range s.todoList(ctx) {
+	case strings.HasPrefix(t, "/"):
+		for _, part := range s.command(ctx, t) {
 			reply(part)
 		}
-	case t == "/start" || t == "/help" || strings.HasPrefix(t, "/help@") || strings.HasPrefix(t, "/start@"):
-		reply(escape(helpText))
-	case strings.HasPrefix(t, "/"):
-		reply(escape("Не знаю такой команды. " + helpText))
 	default:
-		reply(escape("Чтобы ответить словами, ответь (reply) на карточку. " + helpText))
+		reply(escape("Это не команда. Чтобы ответить словами, ответь (reply) на карточку. /help — что я умею."))
 	}
 }
-
-const helpText = "Кнопки на карточке отвечают за тебя; ответ словами — reply на карточку; /todo — всё, что ждёт тебя."
 
 // words gives the owner's words to the card the message he replied to is of.
 func (s *state) words(ctx context.Context, msgID int64, words string) string {
@@ -409,8 +428,12 @@ func (s *state) words(ctx context.Context, msgID int64, words string) string {
 			return escape("На этот вопрос словами отсюда не ответить: ответь в терминале.")
 		}
 
-		ok, said := s.answer(ctx, c.Crew, c.Event.Answer.Text, words)
-		if !ok {
+		o, said := s.answer(ctx, c.Crew, c.Event.Answer.Text, words)
+
+		switch o {
+		case unknown:
+			return escape(unknownAnswer(said))
+		case notDone:
 			return escape("Не принято: " + said)
 		}
 

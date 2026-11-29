@@ -35,6 +35,9 @@ type state struct {
 	// wait holds a spool file back until a time (a send that did not go).
 	wait    map[string]time.Time
 	editTry time.Time
+
+	// relay is the lines relayed machines keep open to the hub (nil: no crew is relayed).
+	relay *relayHub
 }
 
 func newState(h *hub, bot Bot, run runner, logw io.Writer) *state {
@@ -190,7 +193,7 @@ func (s *state) taken(cc CrewConf, path string, data []byte, move bool) {
 	var err error
 
 	switch {
-	case len(cc.SSH) == 0:
+	case !cc.remote():
 		if move {
 			err = os.Remove(path)
 		}

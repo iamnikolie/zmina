@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -22,11 +24,13 @@ type Bot interface {
 	AnswerPress(ctx context.Context, id, text string) error
 }
 
-// Message is a text the hub sends: HTML as Telegram's parse mode takes it, buttons in rows, Silent without a sound.
+// Message is a text the hub sends: HTML as Telegram's parse mode takes it, buttons in rows, Silent without a sound,
+// ReplyTo the message it answers (0: none).
 type Message struct {
-	HTML   string
-	Rows   [][]Button
-	Silent bool
+	HTML    string
+	Rows    [][]Button
+	Silent  bool
+	ReplyTo int64
 }
 
 // Button is one inline button: its words and the data a press sends back.
@@ -80,11 +84,12 @@ const (
 	uncertain = "uncertain"
 )
 
-// CallError is a failed call. It never holds the URL or the token.
+// CallError is a failed call. It never holds the URL or the token. Code is the Bot API's error_code, when it gave one.
 type CallError struct {
 	Kind  string
 	After time.Duration
 	Say   string
+	Code  int
 }
 
 func (e *CallError) Error() string { return e.Kind + ": " + e.Say }
@@ -165,11 +170,11 @@ func (b *apiBot) call(ctx context.Context, method string, params, out any) error
 				after = time.Duration(r.Parameters.RetryAfter) * time.Second
 			}
 
-			return &CallError{Kind: notSent, After: after, Say: say}
+			return &CallError{Kind: notSent, After: after, Say: say, Code: 429}
 		case r.ErrorCode >= 500 || r.ErrorCode == 0:
-			return &CallError{Kind: uncertain, Say: say}
+			return &CallError{Kind: uncertain, Say: say, Code: r.ErrorCode}
 		default:
-			return &CallError{Kind: refused, Say: say}
+			return &CallError{Kind: refused, Say: say, Code: r.ErrorCode}
 		}
 	}
 
@@ -241,6 +246,20 @@ func (m Message) markup() markup {
 	return markup{Rows: rows}
 }
 
+// parseRefused is Telegram refusing a text for its markup: it did nothing, so the same text bare may go.
+func parseRefused(err error) bool {
+	var ce *CallError
+
+	return errors.As(err, &ce) && ce.Kind == refused && ce.Code == 400 && strings.Contains(ce.Say, "can't parse entities")
+}
+
+// bare is a message's HTML as plain text: its tags gone, its entities read. The hub's HTML has its own tags only, and
+// every text in it escaped, so nothing of a text is taken for a tag.
+func bare(h string) string { return html.UnescapeString(tagRe.ReplaceAllString(h, "")) }
+
+var tagRe = regexp.MustCompile(`<[^>]*>`)
+
+// Send sends m; when Telegram refuses its markup, the same text bare (it did nothing the first time, so it is not twice).
 func (b *apiBot) Send(ctx context.Context, chat int64, m Message) (int64, error) {
 	var got struct {
 		ID int64 `json:"message_id"`
@@ -252,7 +271,18 @@ func (b *apiBot) Send(ctx context.Context, chat int64, m Message) (int64, error)
 		p["reply_markup"] = m.markup()
 	}
 
-	if err := b.call(ctx, "sendMessage", p, &got); err != nil {
+	if m.ReplyTo > 0 {
+		p["reply_parameters"] = map[string]any{"message_id": m.ReplyTo, "allow_sending_without_reply": true}
+	}
+
+	err := b.call(ctx, "sendMessage", p, &got)
+	if parseRefused(err) {
+		p["text"] = bare(m.HTML)
+		delete(p, "parse_mode")
+		err = b.call(ctx, "sendMessage", p, &got)
+	}
+
+	if err != nil {
 		return 0, err
 	}
 
@@ -268,6 +298,11 @@ func (b *apiBot) Edit(ctx context.Context, chat, msg int64, m Message) error {
 		"link_preview_options": map[string]bool{"is_disabled": true}, "reply_markup": m.markup()}
 
 	err := b.call(ctx, "editMessageText", p, nil)
+	if parseRefused(err) {
+		p["text"] = bare(m.HTML)
+		delete(p, "parse_mode")
+		err = b.call(ctx, "editMessageText", p, nil)
+	}
 
 	var ce *CallError
 	if errors.As(err, &ce) && strings.Contains(ce.Say, "message is not modified") {

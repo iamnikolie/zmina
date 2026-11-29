@@ -5,9 +5,13 @@
 //
 //	zmina-telegram plugin                          the crew's plugin: keeps the event on stdin in the crew's spool
 //	zmina-telegram serve  [--config <file>]        the hub: one per bot; reads the spools, talks to Telegram
-//	zmina-telegram check  [--config <file>]        reads the config and the token file, and says what it found
-//	zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo
+//	zmina-telegram check  [--config <file>] [--reach]
+//	                                               reads the config and the token file, and says what it found;
+//	                                               --reach: asks every crew for its pulse (no Telegram)
+//	zmina-telegram remote --crew <file> --name <plugin> fetch|ack|answer|todo|status|d
 //	                                               what the hub runs over ssh on a crew's machine
+//	zmina-telegram relay-pipe [--config <file>]    what a relayed machine's ssh runs on the hub's: joins it to the hub
+//	zmina-telegram relay  [--config <relay.json>]  on a machine the hub cannot reach: keeps a line open to the hub
 //
 // See README.md beside this file.
 package main
@@ -19,10 +23,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -48,14 +54,21 @@ func defaultConfig() string {
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("plugin, serve, check or remote (see README.md)")
+		return errors.New("plugin, serve, check, remote, relay-pipe or relay (see README.md)")
 	}
 
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	config := fs.String("config", defaultConfig(), "the hub's config file")
+
+	conf := defaultConfig()
+	if args[0] == "relay" {
+		conf = defaultRelayConfig()
+	}
+
+	config := fs.String("config", conf, "the hub's config file (relay: the relay's)")
 	crew := fs.String("crew", "", "remote: the crew file")
 	name := fs.String("name", "telegram", "remote: the plugin's name")
+	reach := fs.Bool("reach", false, "check: ask every crew for its pulse")
 
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -66,7 +79,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return pluginMain(stdin)
 	case "remote":
 		if fs.NArg() < 1 {
-			return errors.New("remote: an op (fetch, ack, answer, todo)")
+			return errors.New("remote: an op (fetch, ack, answer, todo, status, d)")
 		}
 
 		return remoteMain(ctx, *crew, *name, fs.Arg(0), fs.Args()[1:], stdin, stdout, execRunner)
@@ -86,14 +99,37 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			cc := h.crews[l]
 			where := "this machine, spool " + spoolDir(cc.Crew, h.Name)
 
-			if len(cc.SSH) > 0 {
+			switch {
+			case cc.Relay != "":
+				where = "relayed from node " + cc.Relay
+			case cc.remote():
 				where = "over " + strings.Join(cc.SSH, " ")
 			}
 
 			fmt.Fprintf(stdout, "  %s: %s (%s)\n", l, cc.Crew, where)
 		}
 
+		if *reach {
+			return checkReach(ctx, h, execRunner, stdout, 20*time.Second)
+		}
+
 		return nil
+	case "relay-pipe":
+		h, err := readConfig(*config)
+		if err != nil {
+			return err
+		}
+
+		return relayPipe(h.relaySock(), stdin, stdout)
+	case "relay":
+		c, err := readRelayConfig(*config)
+		if err != nil {
+			return err
+		}
+
+		logger := log.New(stderr, "", log.LstdFlags)
+
+		return relayMain(ctx, c, logger.Printf)
 	case "serve":
 		h, err := readConfig(*config)
 		if err != nil {
@@ -107,7 +143,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 		return serve(ctx, h, newAPIBot(h.API, tok), stderr)
 	default:
-		return fmt.Errorf("no command %q: plugin, serve, check or remote", args[0])
+		return fmt.Errorf("no command %q: plugin, serve, check, remote, relay-pipe or relay", args[0])
 	}
 }
 
@@ -132,12 +168,14 @@ func pluginMain(stdin io.Reader) error {
 	return spoolPut(spoolDir(crew, name), line, time.Now())
 }
 
-// execRunner runs a program, its environment the hub's less ZMINA_ROLE (an answer is the owner's, never a role's), plus env.
+// execRunner runs a program, its environment the hub's less ZMINA_ROLE (an answer is the owner's, never a role's),
+// ZMINA_PLUGIN* and ZMINA_CREW (every argv names its crew), plus env. A bare program name not on PATH is looked for where
+// a user's programs are (a launchd agent's or a systemd unit's PATH is short).
 func execRunner(ctx context.Context, argv []string, stdin []byte, env []string) ([]byte, int, error) {
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, lookProgram(argv[0]), argv[1:]...)
 
 	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "ZMINA_ROLE=") && !strings.HasPrefix(e, "ZMINA_PLUGIN=") {
+		if !strings.HasPrefix(e, "ZMINA_ROLE=") && !strings.HasPrefix(e, "ZMINA_PLUGIN") && !strings.HasPrefix(e, "ZMINA_CREW=") {
 			cmd.Env = append(cmd.Env, e)
 		}
 	}
@@ -161,11 +199,43 @@ func execRunner(ctx context.Context, argv []string, stdin []byte, env []string) 
 		return out.Bytes(), ee.ExitCode(), nil
 	}
 
+	// It ran (and ended), and something after its end failed, the wait for its output most of all (WaitDelay): what it
+	// did stands, and its exit says what came of it. err with no run is a program that did not start.
+	if err != nil && cmd.ProcessState != nil {
+		return out.Bytes(), cmd.ProcessState.ExitCode(), nil
+	}
+
 	if err != nil {
 		return out.Bytes(), -1, err
 	}
 
 	return out.Bytes(), 0, nil
+}
+
+// lookProgram is name as PATH finds it, else in ~/.local/bin, /usr/local/bin or /opt/homebrew/bin, else name as it is
+// (whose run then says it is not found). A path is itself.
+func lookProgram(name string) string {
+	if strings.ContainsRune(name, '/') {
+		return name
+	}
+
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+
+	for _, d := range append(dirs, "/usr/local/bin", "/opt/homebrew/bin") {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+			return p
+		}
+	}
+
+	return name
 }
 
 // serve is the hub: one process for its bot (a lock in its state says so). One goroutine changes the state; the poll of
@@ -186,6 +256,14 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 	defer unlock()
 
 	s := newState(h, bot, run, logw)
+
+	if nodes := h.relayNodes(); len(nodes) > 0 {
+		s.relay = newRelayHub(nodes, s.logf)
+		if err := s.relay.listen(ctx, h.relaySock()); err != nil {
+			return err
+		}
+	}
+
 	s.recover()
 
 	type batch struct {
@@ -226,7 +304,7 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 	receipts := make(chan receipt)
 
 	for _, l := range h.order {
-		if cc := h.crews[l]; len(cc.SSH) > 0 {
+		if cc := h.crews[l]; cc.remote() {
 			go fetchLoop(ctx, s, cc, func(files []FetchedFile) ([]string, bool) {
 				r := receipt{cc: cc, files: files, ack: make(chan []string, 1)}
 
@@ -289,6 +367,12 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 					pauseUntil = time.Now().Add(ce.After)
 				}
 
+				if errors.As(b.err, &ce) && ce.Code == 409 {
+					// Another program polls this bot (an old hub not stopped, a webhook): one poller a bot, or Telegram
+					// gives each only some of the presses. Said once; sending still goes.
+					s.fault("409", "Этого бота читает ещё одна программа (Telegram: 409 Conflict): старый хаб или webhook. Пока она работает, часть нажатий и команд может до меня не дойти: останови её.")
+				}
+
 				continue
 			}
 
@@ -306,8 +390,11 @@ func serveWith(ctx context.Context, h *hub, bot Bot, run runner, logw io.Writer)
 }
 
 // fetchLoop fetches a remote crew's spool every 20 seconds, hands what came to keep, and acks what keep returns. It
-// writes nothing of the state: keep is the loop's.
+// writes nothing of the state: keep is the loop's. A failure is logged when it is not the last one again (a relayed
+// machine asleep for a night is one line, and one more when it is back).
 func fetchLoop(ctx context.Context, s *state, cc CrewConf, keep func([]FetchedFile) ([]string, bool)) {
+	last := ""
+
 	for {
 		files, err := s.fetchRemote(ctx, cc)
 		if err == nil {
@@ -319,8 +406,14 @@ func fetchLoop(ctx context.Context, s *state, cc CrewConf, keep func([]FetchedFi
 			err = s.ackRemote(ctx, cc, names)
 		}
 
-		if err != nil && ctx.Err() == nil {
+		switch {
+		case ctx.Err() != nil:
+		case err != nil && err.Error() != last:
 			s.logf("%s: %v", cc.Label, err)
+			last = err.Error()
+		case err == nil && last != "":
+			s.logf("%s: fetched again", cc.Label)
+			last = ""
 		}
 
 		select {
@@ -329,6 +422,67 @@ func fetchLoop(ctx context.Context, s *state, cc CrewConf, keep func([]FetchedFi
 		case <-time.After(20 * time.Second):
 		}
 	}
+}
+
+// checkReach is check --reach: the hub's reach with no Telegram in it. Every crew is asked for its pulse once, as /status
+// asks it; a relayed machine is waited for up to wait. It takes the hub's lock, so it runs only while no hub does (the
+// relay's socket has one owner).
+func checkReach(ctx context.Context, h *hub, run runner, out io.Writer, wait time.Duration) error {
+	if err := os.MkdirAll(h.State, 0o700); err != nil {
+		return err
+	}
+
+	unlock, err := lockFile(filepath.Join(h.State, "hub.lock"))
+	if err != nil {
+		return fmt.Errorf("%w: a hub runs; ask /status in the chat instead", err)
+	}
+	defer unlock()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	s := newState(h, nil, run, io.Discard)
+
+	if nodes := h.relayNodes(); len(nodes) > 0 {
+		s.relay = newRelayHub(nodes, s.logf)
+		if err := s.relay.listen(ctx, h.relaySock()); err != nil {
+			return err
+		}
+
+		end := time.Now().Add(wait)
+		for time.Now().Before(end) && slices.ContainsFunc(nodes, func(n string) bool { return !s.relay.connected(n) }) {
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+
+	bad := 0
+
+	for _, l := range h.order {
+		st, err := s.status(ctx, h.crews[l])
+		if err != nil {
+			fmt.Fprintf(out, "  %-20s FAIL  %s\n", l, cutRunes(err.Error(), 200))
+
+			bad++
+
+			continue
+		}
+
+		up := 0
+
+		for _, r := range st.Roles {
+			if r.State == "up" {
+				up++
+			}
+		}
+
+		fmt.Fprintf(out, "  %-20s ok    %d of %d up; %s\n", l, up, len(st.Roles), st.Ticker)
+	}
+
+	if bad > 0 {
+		return fmt.Errorf("%d crews not reached", bad)
+	}
+
+	return nil
 }
 
 // lockFile takes an exclusive lock on path, or says another hub holds it.
