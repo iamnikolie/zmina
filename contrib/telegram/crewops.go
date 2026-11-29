@@ -34,7 +34,20 @@ type RoleStatus struct {
 	Context    int       `json:"context,omitempty"`
 	ContextMax int       `json:"context_max,omitempty"`
 	Tasks      []string  `json:"tasks,omitempty"`
+	// Prompt, Dialog and WaitingFor say a role waits on a question on its screen (zmina's own reading of it): /todo lists
+	// it, whoever was told of it, so a question told to another hub, or whose card did not come, is not out of sight.
+	Prompt     bool        `json:"prompt,omitempty"`
+	Dialog     *RoleDialog `json:"dialog,omitempty"`
+	WaitingFor string      `json:"waiting_for,omitempty"`
 }
+
+// RoleDialog is the question on a role's screen, as zmina ls --json says it (what else it says is not read).
+type RoleDialog struct {
+	Question string `json:"question"`
+}
+
+// waits says whether a role stands on a question on its screen.
+func (r RoleStatus) waits() bool { return r.State == "up" && (r.Prompt || r.WaitingFor != "") }
 
 // rolesMax is the most roles a crew's pulse carries.
 const rolesMax = 200
@@ -60,6 +73,12 @@ func crewStatus(ctx context.Context, run runner, crewFile string) (Status, error
 
 	if len(st.Roles) > rolesMax {
 		st.Roles = st.Roles[:rolesMax]
+	}
+
+	for i := range st.Roles {
+		if d := st.Roles[i].Dialog; d != nil {
+			d.Question = cutRunes(oneLine(d.Question), 300)
+		}
 	}
 
 	// The ticker's line is the first of zmina ls, said as it is; a zmina that has none says nothing of it.

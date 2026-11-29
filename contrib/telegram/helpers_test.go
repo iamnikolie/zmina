@@ -120,7 +120,13 @@ func (f *fakeRun) run(ctx context.Context, argv []string, stdin []byte, env []st
 	if len(argv) >= 4 && argv[3] == "ls" {
 		f.mu.Lock()
 		out, ok := f.ls[argv[2]]
+		_, listed := f.todo[argv[2]]
 		f.mu.Unlock()
+
+		// A crew whose list is set and whose roles are not has none up.
+		if !ok && listed {
+			out, ok = "[]", true
+		}
 
 		switch {
 		case !ok:

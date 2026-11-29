@@ -107,6 +107,9 @@ type crewItems struct {
 	items   []TodoItem
 	decided []TodoItem
 	err     error
+	// waiting are its roles that stand on a question on their screen; screens why they were not read.
+	waiting []RoleStatus
+	screens error
 }
 
 // readAll reads the lists of the crews of labels, side by side.
@@ -116,6 +119,19 @@ func (s *state) readAll(ctx context.Context, labels []string) []crewItems {
 	each(labels, func(i int, label string) {
 		items, decided, err := s.todo(ctx, s.crews[label])
 		all[i] = crewItems{label: label, items: items, decided: decided, err: err}
+
+		if err != nil {
+			return
+		}
+
+		st, serr := s.status(ctx, s.crews[label])
+		all[i].screens = serr
+
+		for _, r := range st.Roles {
+			if r.waits() {
+				all[i].waiting = append(all[i].waiting, r)
+			}
+		}
 	})
 
 	for _, c := range all {
@@ -151,6 +167,13 @@ func lost(cards []Card) []*Card {
 	}
 
 	return out
+}
+
+// openDialog says whether a card of a dialog of role in the crew of label is open here.
+func openDialog(cards []Card, label, role string) bool {
+	return slices.ContainsFunc(cards, func(c Card) bool {
+		return c.Crew == label && c.Closed == nil && c.Event.Event == plugin.Dialog && c.Event.Role == role
+	})
 }
 
 // dialogTitle is a dialog's line: its question, or what it is.
@@ -234,6 +257,30 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 
 		line(shortLabel(c.Crew) + "·" + c.Event.Role + "  " + cutRunes(dialogTitle(c.Event), 100) + " · вопрос на экране, могло не дойти; ответ — в терминале")
 		n++
+	}
+
+	// What waits on a screen, as zmina reads it, whoever was told of it: a role whose question has an open card here is
+	// answered on that card and is not listed again.
+	for _, c := range lists {
+		if c.screens != nil {
+			line(shortLabel(c.label) + ": экраны не прочитаны (" + cutRunes(c.screens.Error(), 200) + ")")
+
+			continue
+		}
+
+		for _, r := range c.waiting {
+			if openDialog(good, c.label, r.Role) {
+				continue
+			}
+
+			q := "вопрос"
+			if r.Dialog != nil && r.Dialog.Question != "" {
+				q = r.Dialog.Question
+			}
+
+			line(shortLabel(c.label) + "·" + r.Role + "  " + cutRunes(q, 100) + " · ждёт ответа на экране; ответ — в терминале (zmina peek " + r.Role + ")")
+			n++
+		}
 	}
 
 	if len(bad) > 0 {
