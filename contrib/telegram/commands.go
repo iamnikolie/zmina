@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // The owner's commands, in his private chat only (update checks who): /status, /todo, /d, /help. Each is claimed in the
@@ -24,10 +25,9 @@ crew — ярлык (box/site) или его последняя часть (site
 
 // command runs one command and returns the messages it answers with (HTML).
 func (s *state) command(ctx context.Context, t string) []string {
-	word, rest, _ := strings.Cut(t, " ")
+	word, rest := firstWord(t)
 	word, _, _ = strings.Cut(strings.ToLower(word), "@")
-	rest = strings.TrimSpace(rest)
-	arg, _, _ := strings.Cut(rest, " ")
+	arg, _ := firstWord(rest)
 
 	switch word {
 	case "/start", "/help":
@@ -51,6 +51,20 @@ func (s *state) command(ctx context.Context, t string) []string {
 	default:
 		return []string{escape("Не знаю такой команды: " + cutRunes(word, 30) + ". /help — что я умею.")}
 	}
+}
+
+// firstWord splits t at its first run of white space of any kind (a space, a tab, a line break, a no-break space): the
+// word before it, and the rest as it was written after it, its inner line breaks kept. White space before the word is
+// passed over.
+func firstWord(t string) (string, string) {
+	t = strings.TrimLeftFunc(t, unicode.IsSpace)
+
+	i := strings.IndexFunc(t, unicode.IsSpace)
+	if i < 0 {
+		return t, ""
+	}
+
+	return t[:i], strings.TrimLeftFunc(t[i:], unicode.IsSpace)
 }
 
 // pick is the crews an argument names, in the config's order: none, every crew; else the label itself, else the last part
@@ -96,7 +110,7 @@ func (s *state) pick(arg string, prefix bool) ([]string, string) {
 // d is /d <crew> <text>: the owner's line to that crew's dispatcher. The crew must be named exactly (a write is never
 // guessed from a prefix).
 func (s *state) d(ctx context.Context, rest string) string {
-	arg, text, _ := strings.Cut(rest, " ")
+	arg, text := firstWord(rest)
 	if arg == "" || oneLine(text) == "" {
 		return "Формат: /d <crew> <текст>"
 	}

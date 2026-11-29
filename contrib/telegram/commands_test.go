@@ -279,3 +279,86 @@ func TestAProgramNotOnPathIsLookedForInTheUsersBin(t *testing.T) {
 		t.Fatalf("a path: %s", got)
 	}
 }
+
+// Every command is split at white space of any kind, as a phone writes it: a line break, a tab, CRLF, a no-break space.
+// The command takes @botname and any case; the text of a /d is handed to checkDispatch as it was written after the crew.
+func TestCommandsSplitAtAnyWhiteSpace(t *testing.T) {
+	cases := []struct {
+		line, crew, text string
+	}{
+		{"/d acme\ndo the operation", "acme", "do the operation"},
+		{"/d\tacme\tsecond line", "acme", "second line"},
+		{"/d acme\r\nfirst\r\nsecond", "acme", "first second"},
+		{"/d acme no-break", "acme", "no-break"},
+		{"/D@zmina_bot  acme \n\n  spaced   out\n", "acme", "spaced out"},
+		{"/d ACME upper", "acme", "upper"},
+		{"/d laptop/acme full label", "acme", "full label"},
+	}
+
+	for _, c := range cases {
+		w := newWorld(t)
+		w.say(c.line)
+
+		sends := w.sends()
+		if len(sends) != 1 || sends[0][len(sends[0])-1] != c.text || sends[0][2] != w.acme.Crew {
+			t.Fatalf("%q: sends %q, said %s", c.line, sends, w.sentSince(0))
+		}
+	}
+
+	// The body reaches the one gate whole: what it folds, it folds there, and a body of white space alone is no text.
+	if got, _ := firstWord("acme\nline one\n\tline two"); got != "acme" {
+		t.Fatalf("firstWord: %q", got)
+	}
+
+	if _, rest := firstWord("acme\nline one\n\tline two"); rest != "line one\n\tline two" {
+		t.Fatalf("the body is not kept as written: %q", rest)
+	}
+
+	for _, line := range []string{"/d", "/d acme", "/d acme \n\t ", "/d\n"} {
+		w := newWorld(t)
+		w.say(line)
+
+		if len(w.sends()) != 0 || !strings.Contains(w.sentSince(0), "Формат: /d &lt;crew&gt; &lt;текст&gt;") {
+			t.Fatalf("%q: %s", line, w.sentSince(0))
+		}
+	}
+
+	// A write names its crew whole: no start of a name, though a read takes one.
+	w := newWorld(t)
+	w.say("/d acm do it")
+
+	if len(w.sends()) != 0 || !strings.Contains(w.sentSince(0), "Нет такой crew: «acm»") {
+		t.Fatalf("/d acm: %s", w.sentSince(0))
+	}
+
+	w.run.ls[w.acme.Crew] = lsJSON(w)
+	w.run.ls[w.site.Crew] = lsJSON(w)
+
+	for _, line := range []string{"/status\nacm", "/STATUS@zmina_bot\tacm", "/status acm  extra words"} {
+		n := len(w.bot.sent)
+		w.say(line)
+
+		if got := w.sentSince(n); !strings.Contains(got, "<b>acme</b>") || strings.Contains(got, "site") {
+			t.Fatalf("%q: %s", line, got)
+		}
+	}
+
+	for _, line := range []string{"/todo\nsite", "/todo@zmina_bot\r\nsite"} {
+		w.run.todo[w.site.Crew] = todoJSON()
+		n := len(w.bot.sent)
+		w.say(line)
+
+		if got := w.sentSince(n); strings.Contains(got, "acme") || strings.Contains(got, "Нет такой crew") {
+			t.Fatalf("%q: %s", line, got)
+		}
+	}
+
+	for _, line := range []string{"/help", "/HELP@zmina_bot", "/start\n"} {
+		n := len(w.bot.sent)
+		w.say(line)
+
+		if got := w.sentSince(n); !strings.Contains(got, "/d &lt;crew&gt; &lt;текст&gt;") {
+			t.Fatalf("%q: %s", line, got)
+		}
+	}
+}

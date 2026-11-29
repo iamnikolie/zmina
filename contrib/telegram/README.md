@@ -21,8 +21,10 @@ runs once:
 | `/d <crew> <text>` | the owner's own line to that crew's dispatcher: `zmina send --when-idle -- <dispatcher> <text>`, run from no role |
 | `/help` | the commands |
 
-A crew is named by its label (`box/site`) or the label's last part (`site`); for `/todo` and `/status` an unambiguous start
-is enough, for `/d` it is not (a write is never guessed). No crew: every crew. What waits is each crew's
+A crew is named by its label (`box/site`) or the label's last part (`site`), in any case; for `/todo` and `/status` an
+unambiguous start is enough, for `/d` it is not (a write is never guessed). White space of any kind parts the command, the
+crew and the text (a space, a tab, a line break, a no-break space, as a phone writes them), and a command takes its
+`@botname` and any case. No crew: every crew. What waits is each crew's
 `zmina todo ls --json`, read whole or not at all: a crew that does not answer, or says its list is not complete, is a line
 that says so. A dialog whose card may not have arrived is on no list: `/todo` shows it from its card until zmina's
 `answered` closes it. A `/d` text is folded to one line, 1 to 2000 characters, and is one argument after `--` in an argv the
