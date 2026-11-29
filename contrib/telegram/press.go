@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -207,8 +208,14 @@ func (s *state) press(ctx context.Context, p *Press) {
 		return
 	}
 
-	ok, said := s.answer(ctx, card.Crew, argv, "")
-	if !ok {
+	o, said := s.answer(ctx, card.Crew, argv, "")
+
+	switch o {
+	case unknown:
+		say(unknownAnswer(said))
+
+		return
+	case notDone:
 		say("Не принято: " + said)
 
 		return
@@ -254,17 +261,17 @@ func tapArgv(ev plugin.Event, tap string) ([]string, string, string) {
 }
 
 // answer runs an answer's argv for the crew of label (the owner's words in place of textHolder, when there are), on its
-// machine, and says whether it was taken and what it said.
-func (s *state) answer(ctx context.Context, label string, argv []string, words string) (bool, string) {
+// machine, and says what came of it and what it said.
+func (s *state) answer(ctx context.Context, label string, argv []string, words string) (outcome, string) {
 	cc, ok := s.crews[label]
 	if !ok {
-		return false, "экипажа нет в конфиге"
+		return notDone, "экипажа нет в конфиге"
 	}
 
 	if words != "" {
 		i := slices.Index(argv, textHolder)
 		if i < 0 {
-			return false, "у этого вопроса нет ответа словами"
+			return notDone, "у этого вопроса нет ответа словами"
 		}
 
 		argv = slices.Clone(argv)
@@ -272,7 +279,7 @@ func (s *state) answer(ctx context.Context, label string, argv []string, words s
 	}
 
 	if err := checkArgv(argv, cc.Crew, s.Name); err != nil {
-		return false, err.Error()
+		return notDone, err.Error()
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -283,11 +290,22 @@ func (s *state) answer(ctx context.Context, label string, argv []string, words s
 	}
 
 	out, code, err := s.run(ctx, argv, nil, []string{"ZMINA_PLUGIN=" + s.Name})
-	if err != nil {
-		return false, err.Error()
+
+	switch {
+	case ctx.Err() != nil:
+		return unknown, "ответ не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())
+	case err != nil:
+		return notDone, err.Error()
+	case code != 0:
+		return notDone, firstLine(out)
 	}
 
-	return code == 0, firstLine(out)
+	return done, firstLine(out)
+}
+
+// unknownAnswer is what the owner is told of an answer whose outcome is not known.
+func unknownAnswer(said string) string {
+	return "Не знаю, принято ли (" + cmp.Or(said, "?") + "). Ответ мог дойти: прежде чем ответить снова, посмотри /todo или в терминале."
 }
 
 // firstLine is the first line of what a program said, cut for a phone.
@@ -419,8 +437,12 @@ func (s *state) words(ctx context.Context, msgID int64, words string) string {
 			return escape("На этот вопрос словами отсюда не ответить: ответь в терминале.")
 		}
 
-		ok, said := s.answer(ctx, c.Crew, c.Event.Answer.Text, words)
-		if !ok {
+		o, said := s.answer(ctx, c.Crew, c.Event.Answer.Text, words)
+
+		switch o {
+		case unknown:
+			return escape(unknownAnswer(said))
+		case notDone:
 			return escape("Не принято: " + said)
 		}
 

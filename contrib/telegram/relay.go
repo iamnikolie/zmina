@@ -36,13 +36,23 @@ var relayOps = []string{"fetch", "ack", "answer", "todo", "status", "d"}
 
 var nodeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
-// relayHello is the first line a relayed machine sends: which node it is.
+// relayV is the relay's line as this build speaks it; the hub takes no other. 2: the hello carries the relay's clock and
+// a request its expiry and key.
+const relayV = 2
+
+// relayHello is the first line a relayed machine sends: which node it is, and its clock (Unix milliseconds), by which the
+// hub gives each request an expiry in that machine's own time.
 type relayHello struct {
 	Hello string `json:"hello"`
 	V     int    `json:"v"`
+	Now   int64  `json:"now"`
 }
 
-// relayReq is one op the hub asks of a relayed machine.
+// relayReq is one op the hub asks of a relayed machine. Until is when the hub stops waiting for it, in Unix milliseconds
+// of the relayed machine's clock: a request read after it is not run (a laptop that slept with it in its socket). Key
+// names a write by what it does (the same answer to the same question, the same line to the same crew): the relay keeps
+// what came of a write it ran under a key for relayMemoKeep, and a request with that key again is given the same reply,
+// not run twice.
 type relayReq struct {
 	ID    uint64   `json:"id"`
 	Crew  string   `json:"crew"`
@@ -50,6 +60,8 @@ type relayReq struct {
 	Op    string   `json:"op"`
 	Args  []string `json:"args"`
 	Stdin []byte   `json:"stdin"`
+	Until int64    `json:"until"`
+	Key   string   `json:"key,omitempty"`
 }
 
 // relayReply is what came of it: what remoteMain printed and its exit code, or Err when it could not be run there.
@@ -60,11 +72,24 @@ type relayReply struct {
 	Err  string `json:"err,omitempty"`
 }
 
-// errNotConnected is a node whose machine has no line open to the hub now.
+// errNotConnected is a node whose machine has no line open to the hub now: nothing was sent.
 type errNotConnected struct{ node string }
 
 func (e errNotConnected) Error() string {
 	return "нет связи с " + e.node + " (relay не подключён)"
+}
+
+// errUncertain is a request that may have reached the far side, of which no word came back: the hub stopped waiting, or
+// the line broke after it was written. What it asked may have been done there, or may not; it is never said not sent.
+type errUncertain struct{ why string }
+
+func (e errUncertain) Error() string { return e.why }
+
+// isUncertain says whether err is a request whose outcome is not known.
+func isUncertain(err error) bool {
+	var u errUncertain
+
+	return errors.As(err, &u)
 }
 
 // relayHub is the hub's side: the nodes its config names, and the line each has open now.
@@ -84,6 +109,8 @@ type relayConn struct {
 	mu      sync.Mutex
 	waiting map[uint64]chan relayReply
 	done    chan struct{}
+	// skew is the relayed machine's clock less the hub's, as its hello said it.
+	skew time.Duration
 }
 
 func newRelayHub(nodes []string, logf func(string, ...any)) *relayHub {
@@ -175,7 +202,10 @@ func (r *relayHub) serveConn(ctx context.Context, c net.Conn) {
 	// reads as a hello is it, within half a minute.
 	_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
 
-	var node string
+	var (
+		node string
+		skew time.Duration
+	)
 
 	for node == "" {
 		if !sc.Scan() {
@@ -193,12 +223,19 @@ func (r *relayHub) serveConn(ctx context.Context, c net.Conn) {
 			return
 		}
 
-		node = h.Hello
+		if h.V != relayV || h.Now <= 0 {
+			r.logf("relay: %s speaks v%d, not v%d: closed; update zmina-telegram there", h.Hello, h.V, relayV)
+
+			return
+		}
+
+		// The hello took some time to come: the skew is the smaller for it, so an expiry is, if anything, early.
+		node, skew = h.Hello, time.Until(time.UnixMilli(h.Now))
 	}
 
 	_ = c.SetReadDeadline(time.Time{})
 
-	rc := &relayConn{node: node, c: c, waiting: map[uint64]chan relayReply{}, done: make(chan struct{})}
+	rc := &relayConn{node: node, c: c, waiting: map[uint64]chan relayReply{}, done: make(chan struct{}), skew: skew}
 
 	r.mu.Lock()
 	old := r.conns[node]
@@ -251,7 +288,12 @@ func (r *relayHub) connected(node string) bool {
 	return r.conns[node] != nil
 }
 
-// call asks node one op and waits for its reply: what remoteMain printed there and its exit code.
+// relayWait is how long the hub waits for a reply to a request whose caller set no deadline.
+const relayWait = 90 * time.Second
+
+// call asks node one op and waits for its reply: what remoteMain printed there and its exit code. The request expires
+// there when ctx's deadline passes here (relayWait when ctx has none). err is errNotConnected or another error when the
+// request was not sent, or was refused there unrun; errUncertain when it may have been run and no reply came.
 func (r *relayHub) call(ctx context.Context, node string, req relayReq) ([]byte, int, error) {
 	r.mu.Lock()
 	rc := r.conns[node]
@@ -261,6 +303,20 @@ func (r *relayHub) call(ctx context.Context, node string, req relayReq) ([]byte,
 
 	if rc == nil {
 		return nil, -1, errNotConnected{node}
+	}
+
+	dl, ok := ctx.Deadline()
+	if !ok {
+		var cancel context.CancelFunc
+
+		dl = time.Now().Add(relayWait)
+		ctx, cancel = context.WithDeadline(ctx, dl)
+
+		defer cancel()
+	}
+
+	if req.Until == 0 {
+		req.Until = dl.Add(rc.skew).UnixMilli()
 	}
 
 	line, err := json.Marshal(req)
@@ -281,28 +337,54 @@ func (r *relayHub) call(ctx context.Context, node string, req relayReq) ([]byte,
 	}()
 
 	rc.wmu.Lock()
-	_ = rc.c.SetWriteDeadline(time.Now().Add(20 * time.Second))
-	_, err = rc.c.Write(append(line, '\n'))
+	_ = rc.c.SetWriteDeadline(earliest(dl, time.Now().Add(20*time.Second)))
+	n, err := rc.c.Write(append(line, '\n'))
 	rc.wmu.Unlock()
 
 	if err != nil {
-		_ = rc.c.Close()
+		_ = rc.c.Close() // a line cut in the middle must not be the start of the next one
 
-		return nil, -1, fmt.Errorf("relay %s: %w", node, err)
+		if n == 0 {
+			return nil, -1, fmt.Errorf("relay %s: не отправлено: %w", node, err)
+		}
+
+		return nil, -1, errUncertain{fmt.Sprintf("связь с %s оборвалась, пока запрос уходил", node)}
 	}
 
 	select {
 	case rep := <-ch:
 		if rep.Err != "" {
-			return rep.Out, -1, errors.New(rep.Err)
+			return rep.Out, -1, errors.New(rep.Err) // refused there, unrun
 		}
 
 		return rep.Out, rep.Code, nil
 	case <-rc.done:
-		return nil, -1, fmt.Errorf("связь с %s оборвалась до ответа", node)
+		return nil, -1, errUncertain{fmt.Sprintf("связь с %s оборвалась до ответа", node)}
 	case <-ctx.Done():
-		return nil, -1, fmt.Errorf("%s не ответил вовремя: %w", node, ctx.Err())
+		return nil, -1, errUncertain{fmt.Sprintf("%s не ответил вовремя", node)}
 	}
+}
+
+// earliest is the earlier of two times.
+func earliest(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+
+	return a
+}
+
+// skew is node's clock less the hub's, while it is connected.
+func (r *relayHub) skew(node string) (time.Duration, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rc := r.conns[node]
+	if rc == nil {
+		return 0, false
+	}
+
+	return rc.skew, true
 }
 
 // relayPipe is `zmina-telegram relay-pipe`: what a relayed machine's ssh session runs on the hub's machine. It joins its
@@ -417,7 +499,7 @@ const relayCallMax = 8
 
 // relaySession serves the hub over one open line, until it ends: hello, then each request run as remoteMain for a crew of
 // c, its reply written back. run is what remoteMain runs.
-func relaySession(ctx context.Context, c RelayConfig, in io.Reader, out io.Writer, run runner) error {
+func relaySession(ctx context.Context, c RelayConfig, in io.Reader, out io.Writer, run runner, memo *relayMemo) error {
 	var wmu sync.Mutex
 
 	write := func(v any) error {
@@ -434,7 +516,7 @@ func relaySession(ctx context.Context, c RelayConfig, in io.Reader, out io.Write
 		return err
 	}
 
-	if err := write(relayHello{Hello: c.Node, V: 1}); err != nil {
+	if err := write(relayHello{Hello: c.Node, V: relayV, Now: time.Now().UnixMilli()}); err != nil {
 		return err
 	}
 
@@ -461,46 +543,181 @@ func relaySession(ctx context.Context, c RelayConfig, in io.Reader, out io.Write
 		wg.Go(func() {
 			defer func() { <-slots }()
 
-			_ = write(relayServe(ctx, c, req, run))
+			_ = write(relayServe(ctx, c, req, run, memo))
 		})
 	}
 
 	return sc.Err()
 }
 
-// relayServe runs one request: only an op of remoteMain, only for a crew file c lists, only under c's plugin name.
-func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner) relayReply {
+// relayServe runs one request: only an op of remoteMain, only for a crew file c lists, only under c's plugin name, and
+// only before it expires (a request the hub gave up on is refused here unrun, whenever it is read). A write under a key
+// memo knows is not run again: the reply of its run is given, or, while it runs, waited for.
+func relayServe(ctx context.Context, c RelayConfig, req relayReq, run runner, memo *relayMemo) relayReply {
+	refuse := func(why string) relayReply { return relayReply{ID: req.ID, Code: -1, Err: why} }
+
 	switch {
 	case !slices.Contains(c.Crews, req.Crew):
-		return relayReply{ID: req.ID, Code: -1, Err: "this crew is not relayed here"}
+		return refuse("this crew is not relayed here")
 	case !slices.Contains(relayOps, req.Op):
-		return relayReply{ID: req.ID, Code: -1, Err: "this op is not relayed"}
+		return refuse("this op is not relayed")
 	case req.Name != c.Name:
-		return relayReply{ID: req.ID, Code: -1, Err: "this plugin's name is not the one relayed here"}
+		return refuse("this plugin's name is not the one relayed here")
+	case req.Until <= 0:
+		return refuse("a request with no expiry is not run")
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	until := time.UnixMilli(req.Until)
+	if !time.Now().Before(until) {
+		return refuse(fmt.Sprintf("просрочено на %s: хаб уже не ждал ответа, не выполнено", time.Since(until).Round(time.Second)))
+	}
+
+	var e *memoEntry
+
+	if req.Key != "" && memo != nil {
+		var first bool
+
+		e, first = memo.claim(req.Key)
+		if !first {
+			select {
+			case <-e.done:
+			case <-ctx.Done():
+				return refuse("the relay is stopping")
+			}
+
+			rep := e.rep
+			rep.ID = req.ID
+
+			return rep
+		}
+	}
+
+	ctx, cancel := context.WithDeadline(ctx, earliest(until, time.Now().Add(90*time.Second)))
 	defer cancel()
 
 	var buf bytes.Buffer
 
+	rep := relayReply{ID: req.ID, Code: 0}
 	if err := remoteMain(ctx, req.Crew, c.Name, req.Op, req.Args, bytes.NewReader(req.Stdin), &buf, run); err != nil {
 		buf.WriteString(err.Error())
-
-		return relayReply{ID: req.ID, Code: 1, Out: buf.Bytes()}
+		rep.Code = 1
 	}
 
-	return relayReply{ID: req.ID, Code: 0, Out: buf.Bytes()}
+	rep.Out = buf.Bytes()
+
+	if e != nil {
+		var r remoteReply
+
+		memo.settle(req.Key, e, rep, json.Unmarshal(rep.Out, &r) == nil && r.OK)
+	}
+
+	return rep
+}
+
+// relayMemoKeep is how long a relay remembers a write it ran under a key; relayMemoMax how many it remembers at most.
+const (
+	relayMemoKeep = 10 * time.Minute
+	relayMemoMax  = 256
+)
+
+// relayMemo is what a relay remembers of the writes it ran, by their keys, in memory alone: a request asked again
+// (pressed again, sent again, or sent again after the line broke before its reply) gets the reply of the first run.
+// Only a write that was done is kept; one refused, expired or failed there may be asked again and run.
+type relayMemo struct {
+	mu  sync.Mutex
+	now func() time.Time
+	m   map[string]*memoEntry
+}
+
+// memoEntry is one key's run: done is closed when rep is known.
+type memoEntry struct {
+	at   time.Time
+	done chan struct{}
+	rep  relayReply
+}
+
+func newRelayMemo() *relayMemo {
+	return &relayMemo{now: time.Now, m: map[string]*memoEntry{}}
+}
+
+// claim is key's entry, and whether the caller is the one to run it (no run of it is kept, or the kept one is old).
+func (m *relayMemo) claim(key string) (*memoEntry, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := m.now()
+
+	if e := m.m[key]; e != nil && now.Sub(e.at) < relayMemoKeep {
+		return e, false
+	}
+
+	for k, e := range m.m {
+		select {
+		case <-e.done:
+			if now.Sub(e.at) >= relayMemoKeep {
+				delete(m.m, k)
+			}
+		default:
+		}
+	}
+
+	for len(m.m) >= relayMemoMax && m.dropOldest() {
+	}
+
+	e := &memoEntry{at: now, done: make(chan struct{})}
+	m.m[key] = e
+
+	return e, true
+}
+
+// dropOldest forgets the oldest finished run; false when every one still runs.
+func (m *relayMemo) dropOldest() bool {
+	var (
+		key string
+		old *memoEntry
+	)
+
+	for k, e := range m.m {
+		select {
+		case <-e.done:
+			if old == nil || e.at.Before(old.at) {
+				key, old = k, e
+			}
+		default:
+		}
+	}
+
+	if old == nil {
+		return false
+	}
+
+	delete(m.m, key)
+
+	return true
+}
+
+// settle gives e its reply, for whoever waits on it, and keeps it only when the write was done.
+func (m *relayMemo) settle(key string, e *memoEntry, rep relayReply, done bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	e.rep = rep
+	close(e.done)
+
+	if !done && m.m[key] == e {
+		delete(m.m, key)
+	}
 }
 
 // relayMain is `zmina-telegram relay`: it keeps the line to the hub open, again and again, waiting longer while it
 // does not hold (5 seconds, doubled up to a minute; 5 again after one that lasted a minute).
 func relayMain(ctx context.Context, c RelayConfig, logf func(string, ...any)) error {
 	wait := 5 * time.Second
+	memo := newRelayMemo() // kept across the lines this process opens: a reply lost with a line is not a second run
 
 	for ctx.Err() == nil {
 		began := time.Now()
-		err := relayOnce(ctx, c)
+		err := relayOnce(ctx, c, memo)
 
 		lasted := time.Since(began)
 		logf("relay: the line to the hub ended after %s: %v", lasted.Round(time.Second), err)
@@ -521,7 +738,7 @@ func relayMain(ctx context.Context, c RelayConfig, logf func(string, ...any)) er
 }
 
 // relayOnce runs the ssh of c once and serves the hub over it.
-func relayOnce(ctx context.Context, c RelayConfig) error {
+func relayOnce(ctx context.Context, c RelayConfig, memo *relayMemo) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -546,7 +763,7 @@ func relayOnce(ctx context.Context, c RelayConfig) error {
 		return err
 	}
 
-	serr := relaySession(ctx, c, out, in, execRunner)
+	serr := relaySession(ctx, c, out, in, execRunner, memo)
 
 	cancel()
 

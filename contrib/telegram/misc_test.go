@@ -223,7 +223,7 @@ func TestTheRemoteSideRunsOnlyAnswersOfItsCrew(t *testing.T) {
 		{"sh", "-c", "true"},
 		{"zmina", "--crew", crew, "todo", "done", "--by", "other", "--", "A-1"},
 	} {
-		in, _ := json.Marshal(map[string][]string{"argv": argv})
+		in, _ := json.Marshal(writeReq{Argv: argv, Until: time.Now().Add(time.Minute).UnixMilli()})
 
 		var out bytes.Buffer
 		if err := remoteMain(context.Background(), crew, "telegram", "answer", nil, bytes.NewReader(in), &out, fake); err != nil {
@@ -239,7 +239,7 @@ func TestTheRemoteSideRunsOnlyAnswersOfItsCrew(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 
-	in, _ := json.Marshal(map[string][]string{"argv": {"zmina", "--crew", crew, "todo", "done", "--by", "telegram", "--", "A-1"}})
+	in, _ := json.Marshal(writeReq{Argv: []string{"zmina", "--crew", crew, "todo", "done", "--by", "telegram", "--", "A-1"}, Until: time.Now().Add(time.Minute).UnixMilli()})
 
 	var out bytes.Buffer
 	if err := remoteMain(context.Background(), crew, "telegram", "answer", nil, bytes.NewReader(in), &out, fake); err != nil {

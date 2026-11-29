@@ -29,6 +29,9 @@ func (w *world) sentSince(n int) string {
 
 // sends are the argvs of zmina send the hub ran, here or on the far side.
 func (w *world) sends() [][]string {
+	w.run.mu.Lock()
+	defer w.run.mu.Unlock()
+
 	var out [][]string
 
 	for _, a := range w.run.argvs {

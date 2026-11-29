@@ -128,6 +128,10 @@ func crewDispatch(ctx context.Context, run runner, crewFile, text string) (strin
 	defer cancel()
 
 	out, code, err := run(ctx, []string{"zmina", "--crew", crewFile, "send", "--when-idle", "--", c.Dispatcher, t}, nil, nil)
+	if ctx.Err() != nil {
+		return "", errUncertain{"zmina send не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())}
+	}
+
 	if err != nil {
 		return "", err
 	}
@@ -167,30 +171,45 @@ func (s *state) status(ctx context.Context, cc CrewConf) (Status, error) {
 
 // dispatch gives the owner's line to crew cc's dispatcher: here, or on its machine. It says whether it went, and what
 // zmina said.
-func (s *state) dispatch(ctx context.Context, cc CrewConf, text string) (bool, string) {
+func (s *state) dispatch(ctx context.Context, cc CrewConf, text string) (outcome, string) {
 	if !cc.remote() {
 		said, err := crewDispatch(ctx, s.run, cc.Crew, text)
-		if err != nil {
-			return false, err.Error()
+
+		switch {
+		case isUncertain(err):
+			return unknown, err.Error()
+		case err != nil:
+			return notDone, err.Error()
 		}
 
-		return true, said
+		return done, said
 	}
-
-	in, _ := json.Marshal(map[string]string{"text": text})
 
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
-	out, code, err := s.remoteCall(ctx, cc, "d", nil, in)
-	if err != nil {
-		return false, err.Error()
+	return s.remoteWrite(ctx, cc, "d", writeReq{Text: text}, writeKey("d", cc.Crew, text))
+}
+
+// outcome is what came of a write the owner asked for.
+type outcome int
+
+const (
+	// notDone: surely not done (not sent, refused unrun, or failed by zmina's own word); asking again is safe.
+	notDone outcome = iota
+	// done: done, by the far side's word.
+	done
+	// unknown: it went, and no word of what came of it came back; it may have been done.
+	unknown
+)
+
+func (o outcome) String() string {
+	switch o {
+	case done:
+		return "done"
+	case unknown:
+		return "unknown"
 	}
 
-	var r remoteReply
-	if jerr := json.Unmarshal(out, &r); jerr != nil {
-		return false, fmt.Sprintf("с той машины пришло не то (exit %d): %s", code, firstLine(out))
-	}
-
-	return r.OK, r.Said
+	return "not done"
 }

@@ -81,7 +81,8 @@ zmina-telegram relay  ──ssh──▶  zmina-telegram relay-pipe  ──▶  
 The relayed machine runs `zmina-telegram relay` (a launchd agent, below). It runs the `ssh` argv of its `relay.json`,
 which ends in `zmina-telegram relay-pipe` on the hub's machine; relay-pipe joins that session to the hub's socket,
 `<state>/relay.sock` (mode 0600 in the hub's 0700 state directory: only the hub's user connects). The relay says which
-node it is, and the hub takes the line only from a node its config names (a newer line of a node replaces the older).
+node it is and what its clock says, and the hub takes the line only from a node its config names, of this build's line
+(an older relay is refused and logged: update it), a newer line of a node replacing the older.
 Then the hub asks it what it would run over ssh, one JSON line a request and one a reply, and the relay runs each as
 `remote` does: only `fetch`, `ack`, `answer`, `todo`, `status` and `d`, only for a crew file its own `relay.json` lists,
 only under its plugin's name; an answer's argv is checked there again. What comes back goes through the checks of what ssh
@@ -95,6 +96,19 @@ brings (a file's sum, receipts, quarantine). A line that ends is opened again af
   "crews": ["/Users/alex/acme/crew.yaml"]
 }
 ```
+
+**A write that may have gone.** A write (an answer, a `/d`) carries when the hub stops waiting for it, in the far machine's
+own time (a relay says its clock in its hello; over ssh or sudo the hub's clock is taken, one machine's or NTP's), and
+the far side does not run it after that: a request that sat in a sleeping laptop's socket is refused when it wakes. The
+owner is told "не передано" only when it surely was not done: never sent (no line to that machine), refused there unrun
+(expired, not that crew's), or failed by zmina's own word. A request that went and whose reply did not come (the hub
+stopped waiting, the line broke after it was written) is said as unknown: "не знаю, дошло ли … прежде чем слать её
+снова, посмотри", and a card stays open. The hub never sends a write again by itself. A relay remembers, in memory, for
+10 minutes and at most 256 of them, each write it did by what it does (the same answer to the same question, the same line
+to the same crew): asked again, after a lost reply or a second press, it gives the first run's reply and does not run it
+twice; one refused, expired or failed there is not remembered, so asking again runs it. Over ssh there is no such memory
+(nothing is written in a crew's home for it): there an unknown is looked at before it is asked again. A read (`fetch`,
+`todo`, `status`) and an `ack` (it removes a file the hub has kept) run each time they are asked.
 
 `relay.json` sits beside the hub's config by default (`--config` names another); `name` (default `telegram`) is the
 plugin's name. An unknown key is refused. In the hub's config the crew says `"relay": "laptop"` instead of `ssh`.

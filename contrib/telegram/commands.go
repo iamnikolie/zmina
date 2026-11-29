@@ -127,14 +127,18 @@ func (s *state) d(ctx context.Context, rest string) string {
 
 	label := labels[0]
 
-	ok, said := s.dispatch(ctx, s.crews[label], text)
-	s.logf("%s: /d, %d chars: ok %v: %s", label, len([]rune(text)), ok, said)
+	o, said := s.dispatch(ctx, s.crews[label], text)
+	s.logf("%s: /d, %d chars: %s: %s", label, len([]rune(text)), o, said)
 
-	if !ok {
-		return shortLabel(label) + ": не передано: " + cmp.Or(said, "?")
+	switch o {
+	case done:
+		return shortLabel(label) + ": передано диспетчеру · " + cmp.Or(said, "?")
+	case unknown:
+		return shortLabel(label) + ": не знаю, дошло ли (" + cmp.Or(said, "?") + "). Строка могла дойти: прежде чем слать её снова, " +
+			"посмотри у диспетчера или в /status."
 	}
 
-	return shortLabel(label) + ": передано диспетчеру · " + cmp.Or(said, "?")
+	return shortLabel(label) + ": не передано: " + cmp.Or(said, "?")
 }
 
 // rolesShown is how many up roles of a crew /status lists.

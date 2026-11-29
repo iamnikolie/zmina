@@ -69,7 +69,7 @@ func (rw *relayWorld) connect(node string, crews ...string) {
 
 	conf := RelayConfig{Node: node, SSH: []string{"ssh"}, Name: "telegram", Crews: crews}
 
-	go func() { done <- relaySession(ctx, conf, c, c, rw.run.run) }()
+	go func() { done <- relaySession(ctx, conf, c, c, rw.run.run, newRelayMemo()) }()
 
 	rw.waitFor(func() bool { return rw.s.relay.connected(node) })
 }
@@ -301,7 +301,7 @@ func TestRelayPipeJoinsTheSessionToTheHub(t *testing.T) {
 
 	done := make(chan error, 1)
 
-	go func() { done <- relaySession(context.Background(), conf, outR, inW, rw.run.run) }()
+	go func() { done <- relaySession(context.Background(), conf, outR, inW, rw.run.run, newRelayMemo()) }()
 
 	rw.waitFor(func() bool { return rw.s.relay.connected("notebook") })
 

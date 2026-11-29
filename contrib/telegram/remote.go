@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,10 +63,43 @@ type FetchedFile struct {
 	Data string `json:"data"` // base64
 }
 
-// remoteReply is what answer prints.
+// remoteReply is what a write (answer, d) prints: OK when it was done; Unknown when it was started and what came of it is
+// not known there either (its run outlived the request's time); neither, when it was not done.
 type remoteReply struct {
-	OK   bool   `json:"ok"`
-	Said string `json:"said"`
+	OK      bool   `json:"ok"`
+	Unknown bool   `json:"unknown,omitempty"`
+	Said    string `json:"said"`
+}
+
+// writeReq is the stdin of a write: Until is when the hub stops waiting for it, in Unix milliseconds of the clock of the
+// machine it runs on; a write read after it, or without it, is not done.
+type writeReq struct {
+	Argv  []string `json:"argv,omitempty"`
+	Text  string   `json:"text,omitempty"`
+	Until int64    `json:"until"`
+}
+
+// readWrite reads a write's stdin and says why it is not to be run, if it is not; ctx is held to its expiry.
+func readWrite(ctx context.Context, stdin io.Reader) (context.Context, context.CancelFunc, writeReq, string) {
+	var req writeReq
+
+	data, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
+	if err != nil || json.Unmarshal(data, &req) != nil {
+		return ctx, func() {}, req, "запрос не читается"
+	}
+
+	if req.Until <= 0 {
+		return ctx, func() {}, req, "запрос без срока: не выполнено"
+	}
+
+	until := time.UnixMilli(req.Until)
+	if !time.Now().Before(until) {
+		return ctx, func() {}, req, fmt.Sprintf("просрочено на %s: хаб уже не ждал ответа, не выполнено", time.Since(until).Round(time.Second))
+	}
+
+	ctx, cancel := context.WithDeadline(ctx, until)
+
+	return ctx, cancel, req, ""
 }
 
 // fetch takes what waits in a remote crew's spool into the hub's in/ for it, then has it removed there: the three steps
@@ -258,21 +294,94 @@ func (s *state) forget(cc CrewConf, files []FetchedFile) {
 }
 
 // remoteAnswer runs an answer on the crew's machine.
-func (s *state) remoteAnswer(ctx context.Context, cc CrewConf, argv []string) (bool, string) {
-	in, _ := json.Marshal(map[string][]string{"argv": argv})
+func (s *state) remoteAnswer(ctx context.Context, cc CrewConf, argv []string) (outcome, string) {
+	return s.remoteWrite(ctx, cc, "answer", writeReq{Argv: argv}, writeKey("answer", cc.Crew, argv...))
+}
 
-	out, code, err := s.remoteCall(ctx, cc, "answer", nil, in)
+// writeKey names a write by what it does: the op, the crew, and its words (an answer's argv, a /d's text). The same key
+// again is the same write: a relay that did it once does not do it again (relayMemo).
+func writeKey(op, crew string, words ...string) string {
+	h := sha256.New()
+
+	for _, w := range append([]string{op, crew}, words...) {
+		h.Write([]byte(w))
+		h.Write([]byte{0})
+	}
+
+	return op + ":" + hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// remoteWrite runs a write (answer, d) for cc on its machine and says what came of it. The write carries when the hub
+// stops waiting, in that machine's own time, and is not done there after it. It is said not done only when it surely was
+// not: never sent (a relay not connected), refused there unrun, or done there and failed by zmina's word; a request that
+// went and of which no word came back, or whose word does not read, is unknown.
+func (s *state) remoteWrite(ctx context.Context, cc CrewConf, op string, req writeReq, key string) (outcome, string) {
+	dl, ok := ctx.Deadline()
+	if !ok {
+		var cancel context.CancelFunc
+
+		dl = s.now().Add(relayWait)
+		ctx, cancel = context.WithDeadline(ctx, dl)
+
+		defer cancel()
+	}
+
+	var (
+		out  []byte
+		code int
+		err  error
+	)
+
+	if cc.Relay != "" {
+		skew, up := time.Duration(0), false
+		if s.relay != nil {
+			skew, up = s.relay.skew(cc.Relay)
+		}
+
+		if !up {
+			return notDone, errNotConnected{cc.Relay}.Error()
+		}
+
+		req.Until = dl.Add(skew).UnixMilli()
+		in, _ := json.Marshal(req)
+
+		out, code, err = s.relay.call(ctx, cc.Relay, relayReq{Crew: cc.Crew, Name: s.Name, Op: op, Stdin: in, Until: req.Until, Key: key})
+	} else {
+		// ssh, or sudo on this machine: the far clock is taken to be this one (one machine's, or NTP's).
+		req.Until = dl.UnixMilli()
+		in, _ := json.Marshal(req)
+
+		out, code, err = s.run(ctx, s.remoteArgv(cc, op), in, nil)
+		if err == nil && ctx.Err() != nil {
+			err = errUncertain{"не ответил вовремя"}
+		}
+	}
+
 	if err != nil {
-		return false, err.Error()
+		if isUncertain(err) {
+			return unknown, err.Error()
+		}
+
+		return notDone, err.Error()
 	}
 
 	var r remoteReply
 	if jerr := json.Unmarshal(out, &r); jerr != nil {
-		return false, fmt.Sprintf("с той машины пришло не то (exit %d): %s", code, firstLine(out))
+		return unknown, fmt.Sprintf("с той машины пришло не то (exit %d): %s", code, firstLine(out))
 	}
 
-	return r.OK, r.Said
+	switch {
+	case r.OK:
+		return done, r.Said
+	case r.Unknown:
+		return unknown, r.Said
+	}
+
+	return notDone, r.Said
 }
+
+// reply prints a write's reply.
+func reply(w io.Writer, r remoteReply) error { return json.NewEncoder(w).Encode(r) }
 
 // remoteMain is the remote side: one op for one crew, on its machine.
 func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin io.Reader, stdout io.Writer, run runner) error {
@@ -328,33 +437,27 @@ func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin
 
 		return nil
 	case "answer":
-		var req struct {
-			Argv []string `json:"argv"`
-		}
+		ctx, cancel, req, why := readWrite(ctx, stdin)
+		defer cancel()
 
-		data, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
-		if err != nil {
-			return err
-		}
-
-		reply := func(ok bool, said string) error {
-			return json.NewEncoder(stdout).Encode(remoteReply{OK: ok, Said: said})
-		}
-
-		if err := json.Unmarshal(data, &req); err != nil {
-			return reply(false, "запрос не читается")
+		if why != "" {
+			return reply(stdout, remoteReply{Said: why})
 		}
 
 		if err := checkArgv(req.Argv, crew, name); err != nil {
-			return reply(false, err.Error())
+			return reply(stdout, remoteReply{Said: err.Error()})
 		}
 
 		out, code, err := run(ctx, req.Argv, nil, []string{"ZMINA_PLUGIN=" + name})
-		if err != nil {
-			return reply(false, err.Error())
+
+		switch {
+		case ctx.Err() != nil:
+			return reply(stdout, remoteReply{Unknown: true, Said: "ответ не кончился вовремя: " + cmp.Or(firstLine(out), ctx.Err().Error())})
+		case err != nil:
+			return reply(stdout, remoteReply{Said: err.Error()})
 		}
 
-		return reply(code == 0, firstLine(out))
+		return reply(stdout, remoteReply{OK: code == 0, Said: firstLine(out)})
 	case "status":
 		st, err := crewStatus(ctx, run, crew)
 		if err != nil {
@@ -363,29 +466,19 @@ func remoteMain(ctx context.Context, crew, name, op string, args []string, stdin
 
 		return json.NewEncoder(stdout).Encode(st)
 	case "d":
-		var req struct {
-			Text string `json:"text"`
-		}
+		ctx, cancel, req, why := readWrite(ctx, stdin)
+		defer cancel()
 
-		data, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
-		if err != nil {
-			return err
-		}
-
-		reply := func(ok bool, said string) error {
-			return json.NewEncoder(stdout).Encode(remoteReply{OK: ok, Said: said})
-		}
-
-		if err := json.Unmarshal(data, &req); err != nil {
-			return reply(false, "запрос не читается")
+		if why != "" {
+			return reply(stdout, remoteReply{Said: why})
 		}
 
 		said, err := crewDispatch(ctx, run, crew, req.Text)
 		if err != nil {
-			return reply(false, err.Error())
+			return reply(stdout, remoteReply{Unknown: isUncertain(err), Said: err.Error()})
 		}
 
-		return reply(true, said)
+		return reply(stdout, remoteReply{OK: true, Said: said})
 	case "todo":
 		out, code, err := run(ctx, []string{"zmina", "--crew", crew, "todo", "ls", "--json"}, nil, nil)
 		if err != nil {
