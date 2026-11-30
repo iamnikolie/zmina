@@ -636,8 +636,10 @@ func (s *Shift) lastOwnerChat(name string) time.Time {
 
 // heldTasks are the active tasks the role's session holds: every one, but for an instance of a role with instances:, whose session
 // holds one task (sessionTask) and leaves the rest queued at it for sessions of their own.
-func (s *Shift) heldTasks(name string) []task.Task {
-	all := s.allHeld(name)
+func (s *Shift) heldTasks(name string) []task.Task { return s.sessionHeld(name, s.allHeld(name)) }
+
+// sessionHeld narrows the active tasks a role holds (all) to those its session holds (heldTasks).
+func (s *Shift) sessionHeld(name string, all []task.Task) []task.Task {
 	if !s.instanced(name) {
 		return all
 	}

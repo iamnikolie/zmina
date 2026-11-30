@@ -3870,13 +3870,18 @@ line queued or posted to it, a draft, the owner's talk) is owed the line, kept a
 and told at a later beat once it can; the debt is dropped (event `go-on-void`) once a turn ends after the act (the seat
 went on: a line that waited, the background work's end), its tasks are no longer open there, its conversation changed or
 it goes down. The line is bound to that conversation and to the tasks it names: every beat and delivery pass checks it
-before it goes, and one whose conversation changed or whose tasks are all done, waiting or handed on is dropped with its
+before it goes, and one whose conversation changed, whose tasks are all done, waiting or handed on, or whose seat went on
+by other work before it went (a turn ended since it was queued: a line sent at once, the owner's) is dropped with its
 card, from the queue or the failed list (event `go-on-retired`); one whose tasks are partly closed is written anew for
-those still open (event `go-on-renewed`). Kept as the role's `go_on` in `state.json`: a seat that
+those still open (event `go-on-renewed`). Only what is established drops the line, the debt or the tracking: zmina put
+the seat down or tmux answered that its process is not running, another conversation registered, the ledger read whole.
+A look that tells nothing (tmux does not answer, the registry, the transcript or the ledger does not read, the process
+has not written its entry yet) keeps them as they are for the next look; an act whose end finds the conversation not to
+be read still owes the line, bound to the conversation the next look reads. Kept as the role's `go_on` in `state.json`: a seat that
 took it, ended that turn with the task still open and sat plainly idle 10 min, no turn after it, is told to the
 dispatcher once: `<role>: holds T-5 open and sat idle 10m after zmina told it to go on (<why>); look at it: zmina
---crew <crew> peek <role>` (event `stalled`). A later turn, the task waiting or closed, another conversation, a draft
-in its input line or a held plan say nothing.
+--crew <crew> peek <role>` (event `stalled`), counting turns only from the line's delivery. A later turn, the task
+waiting or closed, another conversation, a draft in its input line or a held plan say nothing.
 
 What the ticker does once a restart's down is over (item 7, and restart_done after a task):
 

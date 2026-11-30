@@ -226,11 +226,18 @@ type fakeReg struct {
 	activity map[string]registry.Activity
 	// errorAt is when a session's last API error line was written (it carries none when unset).
 	errorAt map[string]time.Time
+	// pidErr makes ByPID fail, lastErr Last for a session: a registry or a transcript that does not read.
+	pidErr  error
+	lastErr map[string]error
 }
 
 func (f *fakeReg) Activity(id string) (registry.Activity, error) { return f.activity[id], nil }
 
 func (f *fakeReg) Last(id string) (registry.Turn, error) {
+	if err := f.lastErr[id]; err != nil {
+		return registry.Turn{}, err
+	}
+
 	t := registry.Turn{Context: f.context[id], Ended: f.ended[id], Compacted: f.compacted[id]}
 	if at, ok := f.endedAt[id]; ok {
 		t.Ended, t.At = true, at
@@ -242,13 +249,29 @@ func (f *fakeReg) Last(id string) (registry.Turn, error) {
 	return t, nil
 }
 
-func (f *fakeReg) ByPID(pid int) (*registry.Session, error) { return f.byPID[pid], nil }
-func (f *fakeReg) LiveByName(n string) *registry.Session    { return f.outside[n] }
+func (f *fakeReg) ByPID(pid int) (*registry.Session, error) {
+	if f.pidErr != nil {
+		return nil, f.pidErr
+	}
 
-type fakeTasks struct{ list []task.Task }
+	return f.byPID[pid], nil
+}
+
+func (f *fakeReg) LiveByName(n string) *registry.Session { return f.outside[n] }
+
+// fakeTasks is the ledger; allErr makes it not list, as a tasks directory that does not read: All fails and Active, as the
+// store's, is empty.
+type fakeTasks struct {
+	list   []task.Task
+	allErr error
+}
 
 func (f *fakeTasks) Active() []task.Task {
 	var out []task.Task
+
+	if f.allErr != nil {
+		return nil
+	}
 
 	for _, t := range f.list {
 		if t.State.Active() {
@@ -259,7 +282,13 @@ func (f *fakeTasks) Active() []task.Task {
 	return out
 }
 
-func (f *fakeTasks) All() ([]task.Task, error) { return slices.Clone(f.list), nil }
+func (f *fakeTasks) All() ([]task.Task, error) {
+	if f.allErr != nil {
+		return nil, f.allErr
+	}
+
+	return slices.Clone(f.list), nil
+}
 
 func (f *fakeTasks) Add(t task.Task, now time.Time) (task.Task, error) {
 	t.ID = "T-" + string(rune('1'+len(f.list)))

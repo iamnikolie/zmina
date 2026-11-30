@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -559,4 +560,195 @@ func TestRestartHeldAtTheTurnEndIsSaidOnce(t *testing.T) {
 	f.status("designer", "idle", f.now.Add(-5*time.Second))
 	f.s.TurnEnd("designer", "sid-designer")
 	assert.True(t, f.ev.has("designer", "restart-asked"), "the owner quiet 16 min: asked at the next turn's end")
+}
+
+// blind are the looks that tell nothing of a role (observe, a transcript, the ledger): each fails, then reads again.
+var blind = map[string]struct{ fail, heal func(f fix, role string) }{
+	"tmux does not answer": {
+		func(f fix, role string) { f.tm.probeErr[role] = errors.New("tmux list-panes: no answer in 10s") },
+		func(f fix, role string) { delete(f.tm.probeErr, role) },
+	},
+	"the registry does not read": {
+		func(f fix, _ string) { f.rg.pidErr = errors.New("registry: permission denied") },
+		func(f fix, _ string) { f.rg.pidErr = nil },
+	},
+	"the transcript does not read": {
+		func(f fix, role string) {
+			f.rg.lastErr = map[string]error{"sid-" + role: errors.New("transcript: busy")}
+		},
+		func(f fix, _ string) { f.rg.lastErr = nil },
+	},
+	"the ledger does not list": {
+		func(f fix, _ string) { f.tk.allErr = errors.New("tasks: permission denied") },
+		func(f fix, _ string) { f.tk.allErr = nil },
+	},
+}
+
+// A look that told nothing is no proof the role is down, in another conversation or done with its task: the queued go-on
+// line is kept, at the beat and at a delivery pass alike, and goes once, when the look reads again.
+func TestQueuedGoOnSurvivesALookThatToldNothing(t *testing.T) {
+	for name, look := range blind {
+		for _, pass := range []string{"beat", "delivery pass"} {
+			t.Run(name+" "+pass, func(t *testing.T) {
+				f := compactedT4(t, false, nil)
+				rs := f.s.State.Role("dev")
+				require.Equal(t, []string{goOnT4}, rs.Inbox)
+
+				look.fail(f, "dev")
+				*f.now = f.now.Add(time.Minute)
+
+				if pass == "beat" {
+					f.s.Tick()
+				} else {
+					f.s.FlushInbox("dev")
+				}
+
+				assert.False(t, f.ev.has("dev", "go-on-retired"))
+				require.NotNil(t, rs.GoOn, "still tracked")
+
+				if c := cardOn(t, f, "dev", goOnT4); c.Closed != nil {
+					assert.NotEqual(t, ClosedDropped, c.Closed.How)
+				}
+
+				look.heal(f, "dev")
+
+				for range 3 {
+					*f.now = f.now.Add(time.Minute)
+					f.s.Tick()
+				}
+
+				assert.Equal(t, 1, sameLines(f.tm.typed["dev"], goOnT4), "told once")
+			})
+		}
+	}
+}
+
+// The line owed is kept through a look that told nothing, and told once the look reads again.
+func TestGoOnOwedSurvivesALookThatToldNothing(t *testing.T) {
+	for name, look := range blind {
+		t.Run(name, func(t *testing.T) {
+			f := compactedT4(t, true, nil)
+			rs := f.s.State.Role("dev")
+			require.NotNil(t, rs.GoOnDue)
+
+			*f.now = f.now.Add(time.Minute)
+			f.status("dev", "idle", *f.now)
+			look.fail(f, "dev")
+			f.s.Tick()
+
+			assert.False(t, f.ev.has("dev", "go-on-void"))
+			require.NotNil(t, rs.GoOnDue, "kept")
+
+			look.heal(f, "dev")
+
+			for range 3 {
+				*f.now = f.now.Add(time.Minute)
+				f.s.Tick()
+			}
+
+			assert.Equal(t, 1, sameLines(f.tm.typed["dev"], goOnT4), "told once")
+			assert.Nil(t, rs.GoOnDue)
+		})
+	}
+}
+
+// An act whose end finds the role's conversation not to be read still owes the line: the debt is bound to the conversation
+// the next look reads, and told there.
+func TestGoOnOwedWhenTheConversationCouldNotBeRead(t *testing.T) {
+	f := compactedT4(t, true, nil)
+	rs := f.s.State.Role("dev")
+	rs.GoOnDue = nil
+
+	f.tm.probeErr["dev"] = errors.New("tmux list-panes: no answer in 10s")
+	assert.Empty(t, f.s.goOn("dev", "restart called off, a draft in its input line", *f.now))
+	require.NotNil(t, rs.GoOnDue)
+	assert.Empty(t, rs.GoOnDue.Session, "not yet bound")
+
+	delete(f.tm.probeErr, "dev")
+	f.status("dev", "idle", *f.now)
+
+	for range 3 {
+		*f.now = f.now.Add(time.Minute)
+		f.s.Tick()
+	}
+
+	line := goOnLine("restart called off, a draft in its input line", []string{"T-4"})
+	assert.Equal(t, 1, sameLines(f.tm.typed["dev"], line))
+	require.NotNil(t, rs.GoOn)
+	assert.Equal(t, "sid-dev", rs.GoOn.Session)
+}
+
+// A role told to go on is still followed through a look that told nothing: the dispatcher hears it sat once it reads again.
+func TestStalledSurvivesALookThatToldNothing(t *testing.T) {
+	for name, look := range blind {
+		t.Run(name, func(t *testing.T) {
+			f, _ := toldToGoOn(t)
+
+			*f.now = f.now.Add(time.Minute)
+			f.status("designer", "idle", *f.now)
+			f.rg.endedAt["sid-designer"] = *f.now
+			f.s.Tick()
+
+			look.fail(f, "designer")
+			*f.now = f.now.Add(5 * time.Minute)
+			f.s.Tick()
+			require.NotNil(t, f.s.State.Role("designer").GoOn, "kept")
+
+			look.heal(f, "designer")
+			*f.now = f.now.Add(goOnStall)
+			f.s.Tick()
+			assert.Equal(t, 1, f.ev.count("designer", "stalled"))
+		})
+	}
+}
+
+// A go-on line still waiting when the role went on some other way (a line sent at once, the owner's) is retired once that
+// turn ends with the task still open, at the beat and at a delivery pass alike, as the line owed is (goOnVoid): told, it
+// would start a turn the role does not need.
+func TestQueuedGoOnRetiredAfterOtherWork(t *testing.T) {
+	for _, pass := range []string{"beat", "delivery pass"} {
+		t.Run(pass, func(t *testing.T) {
+			f := compactedT4(t, false, nil)
+			rs := f.s.State.Role("dev")
+			require.Equal(t, []string{goOnT4}, rs.Inbox)
+
+			require.NoError(t, f.s.Send("dev", "Carry on with T-4, the tests first"))
+			*f.now = f.now.Add(time.Minute)
+			f.rg.endedAt["sid-dev"] = *f.now
+			f.status("dev", "idle", *f.now)
+			*f.now = f.now.Add(time.Minute)
+
+			if pass == "beat" {
+				f.s.Tick()
+			} else {
+				f.s.FlushInbox("dev")
+			}
+
+			assert.Zero(t, sameLines(f.tm.typed["dev"], goOnT4))
+			assert.Empty(t, rs.Inbox)
+			assert.Nil(t, rs.GoOn)
+			assert.True(t, f.ev.has("dev", "go-on-retired"))
+			assert.Equal(t, ClosedDropped, cardOn(t, f, "dev", goOnT4).Closed.How)
+		})
+	}
+}
+
+// The same holds for a go-on line on the failed list: a turn that ended since it was queued retires it.
+func TestFailedGoOnRetiredAfterOtherWork(t *testing.T) {
+	f := compactedT4(t, false, nil)
+	f.tm.typeErr = errNotTyped("tmux: no server")
+
+	for range typeTries {
+		f.s.deliverInbox("dev", *f.now)
+		*f.now = f.now.Add(countedGap)
+	}
+
+	rs := f.s.State.Role("dev")
+	require.Len(t, rs.Failed, 1)
+
+	f.tm.typeErr = nil
+	f.rg.endedAt["sid-dev"] = *f.now
+	f.s.pruneTaskInbox("dev")
+	assert.Empty(t, rs.Failed)
+	assert.Nil(t, rs.GoOn)
 }
