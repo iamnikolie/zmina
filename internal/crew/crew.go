@@ -399,6 +399,9 @@ type Crew struct {
 	// Lessons is the daily triage of the roles' lessons into one draft MR on the crew's agentic-os; off unless
 	// the crew file says lessons: on (or gives a block).
 	Lessons Lessons `yaml:"lessons"`
+	// Learn is zmina's count of its own shifts (every crew of this user on this node, a day at a time, no model) and
+	// its optional weekly pass over what rose; off unless the crew file says learn: on (or gives a block).
+	Learn Learn `yaml:"learn"`
 	// WorktreeGC is daily or off (the default): daily has the ticker run `zmina task gc` (never --force) once a
 	// day, so the worktrees of closed tasks whose branch is merged do not pile up.
 	WorktreeGC string `yaml:"worktree_gc"`
@@ -856,6 +859,10 @@ func (c *Crew) complete() {
 	if c.Lessons.Deny != "" {
 		c.Lessons.Deny = anchor(home, ExpandHome(c.Lessons.Deny))
 	}
+
+	if c.Learn.Repo != "" {
+		c.Learn.Repo = anchor(home, ExpandHome(c.Learn.Repo))
+	}
 	c.Claude = ExpandHome(or(c.Claude, "claude"))
 	c.Codex = ExpandHome(or(c.Codex, "codex"))
 	c.Dispatcher = or(c.Dispatcher, defaultDispatcher)
@@ -1254,6 +1261,10 @@ func (c *Crew) resolve(strict bool) error {
 	}
 
 	if err := c.Lessons.check(); err != nil {
+		return err
+	}
+
+	if err := c.Learn.check(); err != nil {
 		return err
 	}
 
