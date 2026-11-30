@@ -582,6 +582,39 @@ var blind = map[string]struct{ fail, heal func(f fix, role string) }{
 		func(f fix, _ string) { f.tk.allErr = errors.New("tasks: permission denied") },
 		func(f fix, _ string) { f.tk.allErr = nil },
 	},
+	// The process is up and has not written its session file yet, or has written it without its conversation's id.
+	"no session file yet": {
+		func(f fix, role string) { hideSession(f, role, nil) },
+		func(f fix, role string) { showSession(f, role) },
+	},
+	"a session file without its id": {
+		func(f fix, role string) {
+			hideSession(f, role, func(s registry.Session) *registry.Session { s.SessionID = ""; return &s })
+		},
+		func(f fix, role string) { showSession(f, role) },
+	},
+}
+
+// hideSession takes the role's session file out of the registry (put in its place: nil, none), kept aside under the negative
+// pid for showSession to put back.
+func hideSession(f fix, role string, put func(registry.Session) *registry.Session) {
+	pid := f.tm.up[role]
+	saved := f.rg.byPID[pid]
+	f.rg.byPID[-pid] = saved
+
+	if put == nil {
+		delete(f.rg.byPID, pid)
+
+		return
+	}
+
+	f.rg.byPID[pid] = put(*saved)
+}
+
+func showSession(f fix, role string) {
+	pid := f.tm.up[role]
+	f.rg.byPID[pid] = f.rg.byPID[-pid]
+	delete(f.rg.byPID, -pid)
 }
 
 // A look that told nothing is no proof the role is down, in another conversation or done with its task: the queued go-on

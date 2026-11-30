@@ -3,6 +3,7 @@ package shift
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -193,13 +194,14 @@ func (s *Shift) observe(name string) (sess *registry.Session, down bool) {
 }
 
 // openHeld are the ids of the open tasks the role's session holds (heldTasks), from a ledger read whole: one that could not
-// be listed is an error, not a role that holds nothing.
+// be listed, or a task file in it that did not read (it may be this role's open task), is an error, not a role that holds
+// nothing.
 func (s *Shift) openHeld(name string) ([]string, error) {
 	if s.Tasks == nil {
 		return nil, nil
 	}
 
-	all, err := s.Tasks.All()
+	all, err := s.wholeLedger()
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +215,34 @@ func (s *Shift) openHeld(name string) ([]string, error) {
 	}
 
 	return openIDs(s.sessionHeld(name, mine)), nil
+}
+
+// scanningStore is a ledger that names the task files it could not read beside the ones it read (task.Store).
+type scanningStore interface {
+	ScanFiles() ([]task.Task, map[string]string, error)
+}
+
+// errPartialLedger is a ledger read in part: a task file in it did not read, so what it does not list may still be open.
+var errPartialLedger = errors.New("a task file does not read")
+
+// wholeLedger is every task, from a read that left none out: a store that names the files it could not read (All skips
+// them) gives an error while one does not read. A store that cannot tell is taken at its All.
+func (s *Shift) wholeLedger() ([]task.Task, error) {
+	sc, ok := s.Tasks.(scanningStore)
+	if !ok {
+		return s.Tasks.All()
+	}
+
+	all, bad, err := sc.ScanFiles()
+	if err != nil {
+		return nil, err
+	}
+
+	if len(bad) > 0 {
+		return nil, fmt.Errorf("%w: %s", errPartialLedger, strings.Join(slices.Sorted(maps.Keys(bad)), ", "))
+	}
+
+	return all, nil
 }
 
 // isGoOnLine reports whether a line is the go-on line (goOnLine).
