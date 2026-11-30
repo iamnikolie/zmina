@@ -181,7 +181,8 @@ func (m Machine) Take(ctx context.Context, who Who, wait time.Duration, progress
 	for {
 		st := m.look(name)
 
-		if st.Ahead-len(st.Held) < m.Slots {
+		// The waiters before this one take the free slots first: it goes only when fewer of them wait than slots are free.
+		if st.Ahead-len(st.Held) < m.Slots-len(st.Held) {
 			t, err := m.takeSlot(who)
 			if err != nil || t != nil {
 				return t, err
@@ -229,7 +230,7 @@ func (m Machine) look(mine string) Status {
 	for _, p := range names {
 		name := filepath.Base(p)
 
-		f, err := os.Open(p)
+		f, err := openRead(p)
 		if err != nil {
 			continue
 		}
@@ -263,16 +264,24 @@ func (m Machine) look(mine string) Status {
 // enqueue writes the caller's ticket and holds it: it is locked before it is in the queue, so no one sees it free.
 func (m Machine) enqueue(who Who) (*os.File, string, error) {
 	dir := m.queue()
-	if err := os.MkdirAll(dir, 0o777); err != nil {
+
+	switch err := os.Mkdir(dir, 0o777); {
+	case err == nil:
+		// Every user's, and sticky: only a ticket's owner removes it. Made here, so its mode is ours to set.
+		_ = os.Chmod(dir, 0o777|os.ModeSticky)
+	case !errors.Is(err, os.ErrExist):
 		return nil, "", fmt.Errorf("the turn's queue: %w", err)
 	}
 
-	_ = os.Chmod(dir, 0o777) // the umask took bits away; the queue is every user's
+	// A name in a shared directory may be anyone's: a link or a file in its place is refused, never followed.
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return nil, "", fmt.Errorf("the turn's queue %s is not a directory: refused", dir)
+	}
 
 	name := fmt.Sprintf("%020d-%d.json", who.Since.UnixNano(), who.PID)
 	tmp := filepath.Join(dir, "."+name)
 
-	f, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0o644)
 	if err != nil {
 		return nil, "", fmt.Errorf("the turn's queue: %w", err)
 	}
@@ -330,27 +339,63 @@ func (m Machine) takeSlot(who Who) (*Turn, error) {
 	return nil, nil //nolint:nilnil // no free slot is not an error
 }
 
-// openSlot opens a slot file, creating it writable by every user of the machine: the turn is the machine's.
+// openSlot opens a slot file, creating it writable by every user of the machine: the turn is the machine's. The name is
+// in a shared directory, so it may be anyone's: a link is never followed, and only a plain file with one name is taken.
+// Only a file made here has its mode set.
 func openSlot(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE, 0o666)
+	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0o666)
 	if err == nil {
-		_ = f.Chmod(0o666) // the umask took bits away; only the owner can give them back, so an error is no matter
+		_ = f.Chmod(0o666) // the umask took bits away
 
 		return f, nil
 	}
 
-	// Another user's file this user may not write: a lock needs only a descriptor.
-	if f, rerr := os.Open(p); rerr == nil {
-		return f, nil
+	if !errors.Is(err, os.ErrExist) {
+		return nil, fmt.Errorf("open %s: %w", p, err)
 	}
 
-	return nil, fmt.Errorf("open %s: %w", p, err)
+	f, err = os.OpenFile(p, os.O_RDWR|unix.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrPermission) {
+		f, err = os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW, 0) // another user's: a lock needs only a descriptor
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w (a link or a file this user cannot open is refused)", p, err)
+	}
+
+	if err := plain(f); err != nil {
+		_ = f.Close()
+
+		return nil, fmt.Errorf("%s: %w", p, err)
+	}
+
+	return f, nil
+}
+
+// plain refuses what is not a plain file with one name: a device, a pipe, or a hard link to a file elsewhere, which
+// writing who holds the turn would overwrite.
+func plain(f *os.File) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &st); err != nil {
+		return err
+	}
+
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
+		return errors.New("not a plain file with one name: refused")
+	}
+
+	return nil
+}
+
+// openRead opens a slot file or a ticket to read and lock, never through a link.
+func openRead(p string) (*os.File, error) {
+	return os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW, 0)
 }
 
 // heldBy says whether a slot is held and, when its holder says, by whom. A record whose pid is gone was left by an
 // earlier holder: the one now does not say who it is.
 func heldBy(p string) (*Who, bool) {
-	f, err := os.Open(p)
+	f, err := openRead(p)
 	if err != nil {
 		return nil, false
 	}
@@ -372,7 +417,7 @@ func heldBy(p string) (*Who, bool) {
 // Held says whether a passed-down turn is held: false only for a slot file nobody holds a lock on, a stale value. One
 // that is not a file it can open is taken on trust: the caller holds its turn some other way.
 func Held(path string) bool {
-	f, err := os.Open(path)
+	f, err := openRead(path)
 	if err != nil {
 		return true
 	}

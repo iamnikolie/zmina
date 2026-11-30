@@ -3,7 +3,11 @@ package cmd
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -135,4 +139,59 @@ func TestCrewCheckWaitNeedsTheTurn(t *testing.T) {
 
 	_, _, err := zm(t, c.file, "task", "show", "1")
 	require.ErrorContains(t, err, "a wait for the machine's turn needs turn: true")
+}
+
+// helperTaskDone is set for this test binary run again as a separate zmina task done, which a test then kills.
+const helperTaskDone = "ZMINA_TEST_HELPER_TASK_DONE"
+
+func TestHelperTaskDoneProcess(t *testing.T) {
+	crewFile := os.Getenv(helperTaskDone)
+	if crewFile == "" {
+		t.Skip("run by TestKillingTaskDoneLeavesItsCheckTheTurn")
+	}
+
+	root := NewRoot(os.Stdout, os.Stderr)
+	root.SetArgs([]string{"--crew", crewFile, "task", "done", "1"})
+	_ = root.Execute()
+
+	os.Exit(0)
+}
+
+// The turn is the check's, not only the zmina's that took it: a task done killed outright leaves its check running, and
+// the check keeps the turn until it ends.
+func TestKillingTaskDoneLeavesItsCheckTheTurn(t *testing.T) {
+	prefix := machineTurn(t)
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "check.pid")
+
+	c := newCheckCrew(t, "done_check: {run: \"echo $$ > "+marker+"; sleep 30\", timeout: 1m, turn: true}\n")
+	commit(t, c.task(t), "b")
+
+	td := exec.Command(os.Args[0], "-test.run=^TestHelperTaskDoneProcess$")
+	td.Env = append(os.Environ(), helperTaskDone+"="+c.file)
+	require.NoError(t, td.Start())
+
+	var check int
+
+	require.Eventually(t, func() bool {
+		b, _ := os.ReadFile(marker)
+		check, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+
+		return check > 0
+	}, 20*time.Second, 20*time.Millisecond)
+
+	t.Cleanup(func() { _ = syscall.Kill(-check, syscall.SIGKILL) }) // the check runs in a process group of its own
+
+	require.NoError(t, td.Process.Signal(syscall.SIGKILL))
+	_ = td.Wait()
+
+	require.NoError(t, syscall.Kill(check, 0), "the check outlives the zmina that ran it")
+	assert.True(t, turn.Held(prefix+".1"), "and it still holds the turn")
+
+	_, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)
+	require.ErrorIs(t, err, turn.ErrNoTurn, "a second run does not start beside it")
+
+	require.NoError(t, syscall.Kill(-check, syscall.SIGKILL))
+	require.Eventually(t, func() bool { return !turn.Held(prefix + ".1") }, 5*time.Second, 20*time.Millisecond,
+		"the turn is free once the check has ended")
 }

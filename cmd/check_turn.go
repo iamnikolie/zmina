@@ -75,6 +75,8 @@ func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.Chec
 	}
 
 	l.Env = turn.Env(env, t.Path)
+	// The check inherits the locked descriptor: killing this zmina does not give the turn back while the check runs.
+	l.Keep = append(l.Keep, t.File())
 
 	return func() { _ = t.Release() }, nil
 }

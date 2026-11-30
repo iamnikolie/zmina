@@ -230,3 +230,110 @@ func TestFromEnvAndParseWait(t *testing.T) {
 		t.Fatal("soon accepted")
 	}
 }
+
+// A slot or a queue name in shared /tmp may be anyone's: a link put there is refused, and what it points at is left
+// as it was, its bytes and its mode.
+func TestLinksInTheSharedNamesAreNotFollowed(t *testing.T) {
+	m := machine(t, 1)
+	dir := t.TempDir()
+
+	sentinel := filepath.Join(dir, "private")
+	if err := os.WriteFile(sentinel, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(sentinel, m.slot(1)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Take(context.Background(), Who{}, 0, nil); err == nil {
+		t.Fatal("a slot that is a link was taken")
+	}
+
+	b, _ := os.ReadFile(sentinel)
+	fi, _ := os.Stat(sentinel)
+
+	if string(b) != "secret" || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the link's target changed: %q %v", b, fi.Mode())
+	}
+
+	// A hard link to a file elsewhere is no slot either.
+	_ = os.Remove(m.slot(1))
+	if err := os.Link(sentinel, m.slot(1)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Take(context.Background(), Who{}, 0, nil); err == nil {
+		t.Fatal("a slot that is a hard link was taken")
+	}
+
+	if b, _ := os.ReadFile(sentinel); string(b) != "secret" {
+		t.Fatalf("the hard link's file changed: %q", b)
+	}
+
+	// The queue as a link to a private directory.
+	m = machine(t, 1)
+	private := filepath.Join(dir, "queue")
+
+	if err := os.Mkdir(private, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(private, m.queue()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Take(context.Background(), Who{}, 0, nil); err == nil {
+		t.Fatal("a queue that is a link was used")
+	}
+
+	if fi, _ := os.Stat(private); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("the private directory's mode changed: %v", fi.Mode())
+	}
+
+	if names, _ := os.ReadDir(private); len(names) != 0 {
+		t.Fatalf("a ticket was written through the link: %v", names)
+	}
+}
+
+// With two slots and one still held, a waiter that came later does not take the free slot before one that came first.
+func TestAFreeSlotGoesToTheWaiterThatCameFirst(t *testing.T) {
+	m := machine(t, 2)
+	ctx := context.Background()
+
+	one, _ := m.Take(ctx, Who{Cmd: "one"}, time.Second, nil)
+	two, _ := m.Take(ctx, Who{Cmd: "two"}, time.Second, nil)
+
+	defer func() { _ = one.Release() }()
+
+	got := make(chan string, 2)
+	take := func(name string) {
+		if tr, err := m.Take(ctx, Who{Cmd: name}, 10*time.Second, nil); err == nil {
+			got <- name
+
+			time.Sleep(100 * time.Millisecond)
+
+			_ = tr.Release()
+		}
+	}
+
+	old := PollEvery
+	PollEvery = 300 * time.Millisecond // the older waiter sleeps between looks: the newer must not slip in
+
+	defer func() { PollEvery = old }()
+
+	go take("older")
+	waitFor(t, func() bool { return len(m.Look().Waiting) == 1 })
+
+	_ = two.Release()
+
+	go take("newer")
+
+	if first := <-got; first != "older" {
+		t.Fatalf("%s took the free slot before the waiter that came first", first)
+	}
+
+	if second := <-got; second != "newer" {
+		t.Fatalf("second %s", second)
+	}
+}

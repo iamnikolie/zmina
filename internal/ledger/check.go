@@ -227,7 +227,7 @@ func (l *Ledger) ownCommits(t task.Task, tr worktree.Tree) (bool, error) {
 // when the check could not run, or ErrCheckInterrupted when the run was stopped before it ended. A check that passes and
 // leaves files in a clean worktree has failed: the task could not close over them. Either way the run is an event.
 func (l *Ledger) RunCheck(ctx context.Context, p *CheckPlan) (*Checked, error) {
-	res := donecheck.Run(ctx, p.Spec, p.Task.Worktree, l.Env)
+	res := donecheck.Run(ctx, p.Spec, p.Task.Worktree, l.Env, l.Keep...)
 	res.Source, res.Commit = p.Source, p.Head
 
 	short := p.Head[:min(len(p.Head), 10)]
