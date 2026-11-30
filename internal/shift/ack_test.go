@@ -13,13 +13,34 @@ import (
 	"github.com/iamnikolie/zmina/internal/peer"
 )
 
-// upNative starts a role with socket delivery, idle and past its boot grace.
+// upNative starts a role with socket delivery, idle and past its boot grace, its sessions told its tag by its
+// session-start hook.
 func upNative(t *testing.T, f fix, name string) {
 	t.Helper()
 
+	hooked(f, name)
 	require.NoError(t, f.s.Up(name))
 	f.status(name, "idle", *f.now)
 	*f.now = f.now.Add(3 * time.Minute)
+}
+
+// hooked makes the roles' sessions run zmina's session-start hook, which tells each session the tag of its start.
+func hooked(f fix, names ...string) {
+	for _, name := range names {
+		f.rg.hooked[name] = true
+	}
+}
+
+// allHooked makes every role's sessions, its copies' too, run zmina's session-start hook (hooked).
+func allHooked(f fix) { f.rg.hooked["*"] = true }
+
+// tellTag is a role's session-start hook telling its session the tag of its start (zmina pending --brief), once.
+func tellTag(t *testing.T, f fix, name string) {
+	t.Helper()
+
+	sess := f.s.session(name)
+	require.NotNil(t, sess, "%s has a session to tell", name)
+	require.NoError(t, f.s.RecordTagTold(name, sess.SessionID))
 }
 
 func TestAckSignalsCarryIDs(t *testing.T) {
@@ -372,11 +393,11 @@ func TestHooksOfAnEarlierStartAreAsked(t *testing.T) {
 
 	r, err := f.s.Role("dispatcher")
 	require.NoError(t, err)
-	note := f.s.hooksNote("dispatcher", r)
+	note := f.s.hooksNote("dispatcher", r, *f.now)
 	assert.Contains(t, note, "dispatcher: runs without zmina's turn-end hook")
 	assert.Contains(t, note, "zmina restart dispatcher --continue (from its own session too",
 		"the safe restart, on its conversation, also when the role runs it itself")
-	assert.Empty(t, f.s.hooksNote("dispatcher", r), "once per session")
+	assert.Empty(t, f.s.hooksNote("dispatcher", r, *f.now), "once per session")
 	assert.Equal(t, 1, asked)
 	assert.Equal(t, hooksNone, f.s.State.Role("dispatcher").Hooks, "kept for the session")
 }

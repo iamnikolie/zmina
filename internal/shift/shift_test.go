@@ -233,6 +233,11 @@ type fakeReg struct {
 	activity map[string]registry.Activity
 	// errorAt is when a session's last API error line was written (it carries none when unset).
 	errorAt map[string]time.Time
+	// hooked are the roles whose sessions run zmina's session-start hook as they start: each session of theirs the
+	// registry gives is told its start's tag (sessionStart). A role not named has a hook that never ran.
+	hooked map[string]bool
+	// sessionStart is that hook, run for a session the registry gives.
+	sessionStart func(pid int, sess *registry.Session)
 }
 
 func (f *fakeReg) Activity(id string) (registry.Activity, error) { return f.activity[id], nil }
@@ -249,8 +254,14 @@ func (f *fakeReg) Last(id string) (registry.Turn, error) {
 	return t, nil
 }
 
-func (f *fakeReg) ByPID(pid int) (*registry.Session, error) { return f.byPID[pid], nil }
-func (f *fakeReg) LiveByName(n string) *registry.Session    { return f.outside[n] }
+func (f *fakeReg) ByPID(pid int) (*registry.Session, error) {
+	if sess := f.byPID[pid]; sess != nil && f.sessionStart != nil {
+		f.sessionStart(pid, sess)
+	}
+
+	return f.byPID[pid], nil
+}
+func (f *fakeReg) LiveByName(n string) *registry.Session { return f.outside[n] }
 
 type fakeTasks struct{ list []task.Task }
 
@@ -400,7 +411,7 @@ func fixtureWith(t *testing.T, body string) fix {
 	f := fix{
 		s:   s,
 		tm:  &fakeTmux{attached: map[string]bool{}, drafts: map[string]string{}, suggestions: map[string]string{}, up: map[string]int{}, dead: map[string]bool{}, typed: map[string][]string{}, keys: map[string][]string{}, argv: map[string][]string{}, probeErr: map[string]error{}},
-		rg:  &fakeReg{byPID: map[int]*registry.Session{}, outside: map[string]*registry.Session{}, context: map[string]int{}, errors: map[string]string{}, endedAt: map[string]time.Time{}, compacted: map[string]time.Time{}, errorAt: map[string]time.Time{}},
+		rg:  &fakeReg{byPID: map[int]*registry.Session{}, outside: map[string]*registry.Session{}, context: map[string]int{}, errors: map[string]string{}, endedAt: map[string]time.Time{}, compacted: map[string]time.Time{}, errorAt: map[string]time.Time{}, hooked: map[string]bool{}},
 		tk:  &fakeTasks{},
 		lt:  &fakeLater{},
 		ev:  &fakeEvents{},
@@ -425,6 +436,21 @@ func fixtureWith(t *testing.T, body string) fix {
 	f.tm.onType = func(n string) {
 		if sess := f.rg.byPID[f.tm.up[n]]; sess != nil {
 			sess.StatusUpdatedAt = f.now.UnixMilli() + 1
+		}
+	}
+
+	// What a hooked role's session-start hook (zmina pending --brief) records: told once a session and tag.
+	told := map[string]string{}
+	f.rg.sessionStart = func(pid int, sess *registry.Session) {
+		for name, p := range f.tm.up {
+			if p != pid || !f.rg.hooked[name] && !f.rg.hooked["*"] {
+				continue
+			}
+
+			if key := sess.SessionID + "\x00" + s.State.Role(name).Tag; told[name] != key {
+				told[name] = key
+				_ = s.RecordTagTold(name, sess.SessionID)
+			}
 		}
 	}
 

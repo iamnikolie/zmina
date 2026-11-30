@@ -229,6 +229,8 @@ type Shift struct {
 	warned bool
 	// resumed is the conversation each role of this run was last started on ("" fresh): what up checks it lives.
 	resumed map[string]string
+	// tagAsked is the session and tag whose process each role's tag was last looked for in (tagKnown): asked once a run.
+	tagAsked map[string]string
 	// HasTranscript reports whether a Claude session's conversation is under a namespace; nil: never checked.
 	HasTranscript func(namespace, sessionID string) bool
 	// Entered is set when this command runs in a session of another crew (its $ZMINA_CREW is not this crew's file): that
@@ -1543,6 +1545,10 @@ func (s *Shift) Send(name, text string) error {
 // into a dialog, over a draft or a line that has not landed. from is who the line's card says wrote it. why is not empty when nothing was
 // given because it could not be typed, and err is what a post or the typing failed with.
 func (s *Shift) sendNow(name, text, from string) (why string, err error) {
+	if s.tagHeld(name) && postable(text) {
+		return untoldWhy, nil
+	}
+
 	if sess := s.native(name, s.Now()); sess != nil && postable(text) {
 		err := s.post(name, sess, text, s.Now())
 		if err == nil {

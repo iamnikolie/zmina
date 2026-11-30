@@ -280,7 +280,7 @@ func (s *Shift) Tick() []string {
 		if up {
 			notes = append(notes, s.watchScreen(name, now)...)
 
-			if note := s.hooksNote(name, r); note != "" {
+			if note := s.hooksNote(name, r, now); note != "" {
 				notes = append(notes, note)
 			}
 		}
@@ -1103,6 +1103,11 @@ func (s *Shift) deliverOnce(now time.Time) string {
 		return s.postDispatcher(d, sess, local, remote, notes, now)
 	}
 
+	// Typed, the signals would pass for the owner's own lines: they wait until its session is told its tag.
+	if s.tagHeld(d) {
+		return ""
+	}
+
 	return s.typeDispatcher(d, local, remote, notes, now)
 }
 
@@ -1648,6 +1653,12 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 	}
 
 	if len(rs.Inbox) == 0 || !s.landed(name, now) || !s.atPrompt(name, now) {
+		return ""
+	}
+
+	// A line that would be posted waits for the session to be told its tag: typed, it would pass for the owner's own.
+	// A slash command and the owner's own line are typed as ever.
+	if next := rs.Inbox[max(ownerAt, 0)]; s.postableFor(name, next) && s.tagHeld(name) {
 		return ""
 	}
 

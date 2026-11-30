@@ -121,6 +121,7 @@ func TestPostedLineTheEndedConversationShowedIsNotGivenBack(t *testing.T) {
 // session, which is not released: it is dropped with an event, never given back. The role's other lines are.
 func TestReleaseLinePostedToARoleThatWentDownIsDropped(t *testing.T) {
 	f := fixtureWith(t, "release_idle_minutes: 30\n"+crewYAML)
+	allHooked(f)
 	p := newFakePeer()
 	f.s.Peer = p
 	f.s.Tick() // the dispatcher and harvester start

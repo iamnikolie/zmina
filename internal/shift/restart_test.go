@@ -588,6 +588,7 @@ func turnEnding(t *testing.T, extra string, context int) (fix, *fakePeer) {
 
 	f := restarting(t, extra, context, 5*time.Second)
 	p := newFakePeer()
+	allHooked(f)
 	f.s.Peer = p
 	rs := f.s.State.Role("designer")
 	rs.Inbound, rs.Tag = true, "abcdefghijkl"

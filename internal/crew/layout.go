@@ -143,6 +143,13 @@ func (l Layout) HookTurn(role string) string {
 	return filepath.Join(l.Hooks(), role+".turn.json")
 }
 
+// HookTag is the record a Claude role's session-start hook leaves once it has told the session the tag of its start
+// (zmina pending --brief): the session and a digest of the tag, never the tag. Until it names the session the role's
+// lines would go to, and the tag of its start, none of them goes (shift: tagKnown).
+func (l Layout) HookTag(role string) string {
+	return filepath.Join(l.Hooks(), role+".tag.json")
+}
+
 // HookContext is what a role's PostToolUse hook last told it of its conversation's size inside a turn: the session and the
 // size (zmina _context-check), so it says it once and again only once the conversation grew a quarter of the limit.
 func (l Layout) HookContext(role string) string {

@@ -49,7 +49,8 @@ func (s *Shift) inbound(r *crew.Role) bool {
 }
 
 // native is the session a role's lines are posted to: a role started on its own channel, its boot over (booted), whose
-// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox). Nil: its lines are typed.
+// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox) and was told the tag of its start
+// (tagKnown). Nil: its lines are typed, or for a session not told its tag held (tagHeld).
 func (s *Shift) native(name string, now time.Time) *registry.Session {
 	p, _ := s.peerFor(name)
 	if p == nil {
@@ -63,6 +64,10 @@ func (s *Shift) native(name string, now time.Time) *registry.Session {
 
 	sess := s.session(name)
 	if sess == nil || !p.Usable(sess) {
+		return nil
+	}
+
+	if r, err := s.Role(name); err != nil || !s.tagKnown(name, r, sess) {
 		return nil
 	}
 

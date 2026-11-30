@@ -88,7 +88,11 @@ func (a *app) pendingCommand() *cobra.Command {
 					rule := tagTold(hook.Source) && self
 
 					if text := s.PendingBrief(role, rule); text != "" {
-						fmt.Fprintln(a.out, text)
+						// Only a rule printed whole is recorded as told: until then no line of zmina's goes to the
+						// session (tagKnown). A record that cannot be written holds them too, and the dispatcher is told.
+						if _, err := fmt.Fprintln(a.out, text); err == nil && rule && hook.SessionID != "" {
+							_ = s.RecordTagTold(role, hook.SessionID)
+						}
 					}
 
 					// The session's start is the evidence a rotation of the role waits for first: noted in its record with no

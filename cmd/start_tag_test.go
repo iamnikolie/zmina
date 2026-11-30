@@ -29,22 +29,46 @@ func TestPendingBriefTellsTheTagAtEveryStart(t *testing.T) {
 		return nil
 	}))
 
+	var record string
+
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		record = s.Crew.Layout().HookTag("dev")
+
+		return nil
+	}))
+
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	for _, source := range []string{"startup", "resume", "clear", "compact"} {
-		out, err := zmIn(t, file, `{"session_id":"sid-1","source":"`+source+`"}`, "pending", "--role", "dev", "--brief")
-		require.NoError(t, err)
-		assert.Contains(t, out, "starts with `[zmina:abcdefghijkl]`", source)
-	}
-
+	// Run by hand or for another role it tells no tag, and records none: no line of zmina's goes to the session yet.
 	out, err := zmIn(t, file, "", "pending", "--role", "dev", "--brief")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "abcdefghijkl", "by hand: no tag")
+	assert.NoFileExists(t, record, "by hand: nothing recorded")
 
 	t.Setenv("ZMINA_ROLE", "dispatcher")
 	out, err = zmIn(t, file, `{"session_id":"sid-1","source":"startup"}`, "pending", "--role", "dev", "--brief")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "abcdefghijkl", "another role: no tag")
+	assert.NoFileExists(t, record, "another role: nothing recorded")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	for _, source := range []string{"startup", "resume", "clear", "compact"} {
+		sid := "sid-" + source
+		out, err := zmIn(t, file, `{"session_id":"`+sid+`","source":"`+source+`"}`, "pending", "--role", "dev", "--brief")
+		require.NoError(t, err)
+		assert.Contains(t, out, "starts with `[zmina:abcdefghijkl]`", source)
+
+		// The hook that told it records the session it told: the evidence delivery waits for, which names no tag.
+		raw, err := os.ReadFile(record)
+		require.NoError(t, err, source)
+		assert.Contains(t, string(raw), `"session_id":"`+sid+`"`, source)
+		assert.NotContains(t, string(raw), "abcdefghijkl", "the record names a digest, never the tag")
+
+		info, err := os.Stat(record)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
 }
 
 // A seat started for real: its process's command line (the fake claude prints it) names no tag, while the tag its

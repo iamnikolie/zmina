@@ -313,7 +313,14 @@ sessions on other machines — can message it, and its message reads like zmina'
 session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`, twelve random
 characters made at each start, in no command line (`ps` shows them to all) or line the log shows: the
 `SessionStart` hook (`zmina pending --brief`) gives it at start, resume, compaction and clear, saved before the
-session runs (never the last start's), before the boot and any line. The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
+session runs (never the last start's), before the boot and any line. No line of zmina's goes to a Claude role until
+that hook has told its session the tag: having printed the rule, the hook records the session and a digest of the tag
+(never the tag) in `hooks/<role>.tag.json` (0600; a start removes it), and while no record names the session the
+role's lines would go to and this start's tag, they wait in its queue — posted and typed alike: typed, they would pass
+for the owner's own. A slash command and the owner's own line are typed as ever; `zmina send` now answers that the
+session was not told its tag yet. A role an earlier zmina started, whose boot line in its command named the tag, has
+its process asked once (`ps`), and what it says is recorded the same way. A hook that tells it late lets the lines go
+then; one that never does — missing, failed — is told to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never
 zmina's line or the owner's approval. zmina's lines are still not the owner's approval either: his decisions are in the ledger
 (`zmina todo ls`, `zmina task show`, `zmina log`), and the line of zmina's that gives a role the owner's answer to its last question
@@ -427,10 +434,13 @@ a turn, so it adds no tokens: Claude Code records only a `stop_hook_summary` lin
 compaction ends no turn and runs no `Stop` hook, so the same command is also a `SessionStart` hook for the source
 `compact`: what waits goes once a compaction is over, without the 15 s wait after a slash command (see The ticker). A role started by an earlier zmina has no such hooks until its
 next start. The beat tells the dispatcher once per session of a role on its own channel that runs without zmina's
-turn-end hook, or with the hooks of a zmina whose executable is gone (`dispatcher: runs the hooks of a zmina that is
-gone (…): its lines wait for the next beat after each turn …; restart it … zmina restart dispatcher --continue`, which
-also works from the dispatcher's own session): zmina records the hooks each start
-gets, and asks the process (`ps`) of a role an earlier zmina started.
+hooks, with the hooks of a zmina whose executable is gone, or whose session was not told its start's tag by the end of
+its boot (the hook did not run or failed): `designer: was not told its start's tag by its session-start hook (…): its
+lines are held, posted and typed alike, … (N waiting); restart it … zmina restart designer --continue`, which also
+works from the role's own session. Without the tag its lines are held (see Delivery: the agent's own channel); with it,
+a role without the turn-end hook has them wait for the next beat after each turn (`… its lines wait for the next beat
+after each turn …`). zmina records the hooks each start gets, and asks the process (`ps`) of a role an earlier zmina
+started.
 
 The settings also carry a `PermissionRequest` hook, `zmina _permission-request --role <role>` (timeout 5 s, output to
 `/dev/null`, `|| true`). For an `AskUserQuestion` it writes the questions and options as the tool had them, with the

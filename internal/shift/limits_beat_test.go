@@ -72,6 +72,7 @@ func heldDesignerIn(t *testing.T, body string) (fix, *fakePeer) {
 	t.Helper()
 
 	f, p := nativeFixture(t, body)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 
 	start := *f.now
