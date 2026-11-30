@@ -13,8 +13,10 @@ import (
 )
 
 // A task file that does not read is in no list, and All leaves it out without an error: the role's open task may be that
-// one. On the real ledger such a read decides nothing, as a ledger that does not list at all (blind): the queued go-on
-// line, the line owed and the stalled watch are kept while the file does not read, and the line goes once it reads again.
+// one. On the real ledger such a read decides nothing, by the same rule as a ledger that does not list at all (blind):
+// nothing is dropped for good. The queued go-on line is not retired: a delivery pass delivers it (typed once) or it stays
+// queued, once either way, and GoOn is kept. The line owed and the stalled watch are kept while the file does not read.
+// Once it reads again the role has been told to go on exactly once, and the stalled watch speaks once.
 func TestGoOnSurvivesATaskFileThatDoesNotRead(t *testing.T) {
 	breaks := map[string]func(t *testing.T, path string){
 		"malformed": func(t *testing.T, path string) {
@@ -74,10 +76,10 @@ func TestGoOnSurvivesATaskFileThatDoesNotRead(t *testing.T) {
 				switch phase {
 				case "queued":
 					f.s.FlushInbox(role)
-					assert.False(t, f.ev.has(role, "go-on-retired"))
-					assert.NotNil(t, rs.GoOn, "still tracked")
+					assert.False(t, f.ev.has(role, "go-on-retired"), "nothing dropped for good: the line is not retired")
+					assert.NotNil(t, rs.GoOn, "GoOn kept")
 					assert.Equal(t, 1, sameLines(rs.Inbox, goOnT4)+sameLines(f.tm.typed[role], goOnT4),
-						"still queued, or told as a look that told nothing leaves it")
+						"delivered (typed once) or still queued once, as when the ledger does not list at all")
 				case "owed":
 					*f.now = f.now.Add(time.Minute)
 					f.status(role, "idle", *f.now)
