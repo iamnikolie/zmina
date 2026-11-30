@@ -2723,9 +2723,14 @@ draft MR. An edit of a skill's body is not tested. Cost: two short headless sess
 lesson on sonnet, a few times that on opus; it counts in the run's cost and the week's budget. zmina writes no edit the pipeline does not write anyway: the same files, the same checks, one commit per
 lesson.
 
-How it lands: a plain fast-forward `git push origin <sha>:refs/heads/<branch>`, no force, no MR, through the
-repository's own pre-push hook, and only when the commits over the target as the run fetched it are exactly the
-landed lessons', each naming its lesson and changing only its file (no unpushed commit of the checkout goes). With no
+How it lands: a plain fast-forward `git push origin <sha>:refs/heads/<branch>`, no MR. Four rules hold it: (1)
+fast-forward only, never forced; (2) a protected branch or a refusing hook is obeyed, never worked around: the fallback
+is the draft MR, and its todo says why the lessons were not merged; (3) the push carries exactly the run's lesson
+commits over the origin tip it fetched, each naming its lesson and changing only its file (the draft push's guard; no
+unpushed commit of the checkout goes); (4) a lesson that widens what a role may do, a conflict or a question never
+rides it. A fast-forward keeps the sha the revert command and the probation name, and the result is known in the run
+that writes the owner's look. A crew whose rules repository gates merges on CI keeps the default (`merge: mr`): zmina
+does not merge through the forge. With no
 MR open the run's branch carries the landed lessons first and the rest on top: once the target has the first, the
 draft MR (pushed after) offers only the rest. With one open, the landed lessons are committed in a worktree of their
 own cut from the target, the rest fold into the MR; an edit that does not apply on the target (the seats read the MR's
