@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/registry"
 )
 
 // untoldFixture is a Claude role up on its own channel, idle, past its boot, whose session-start hook has not told it
@@ -377,4 +379,113 @@ func TestSlashCommandIsTypedWhileTheTagIsHeld(t *testing.T) {
 
 	f.s.deliverInbox("designer", *f.now)
 	assert.Equal(t, []string{"/compact"}, f.tm.typed["designer"])
+}
+
+// A first compaction's hook told the context; a second compaction began a second after it and its hook never ran. The
+// first hook's record answers the first compaction, whose boundary is the one before the latest: with the time the latest
+// took or without it, the record is no evidence for the context the second left.
+func TestRound3PreviousCompactHookInsideLead(t *testing.T) {
+	for _, took := range []time.Duration{0, 3 * time.Second} {
+		t.Run(fmt.Sprint(took), func(t *testing.T) {
+			f, p := untoldFixture(t)
+			require.NoError(t, f.s.RecordTagTold("designer", "sid-designer", "compact"))
+			firstHook := *f.now
+			// The first compaction's boundary, written just after its hook ran.
+			f.rg.compacted["sid-designer"] = firstHook.Add(100 * time.Millisecond)
+			// A second manual compaction starts 1s after the first hook, takes 3s, and never runs its own hook. It ends 4s
+			// after the first hook; the boundary before it, the first's, is read with it.
+			f.rg.prevCompacted = map[string]time.Time{"sid-designer": f.rg.compacted["sid-designer"]}
+			f.rg.compacted["sid-designer"] = firstHook.Add(4 * time.Second)
+			f.rg.compactTook = map[string]time.Duration{"sid-designer": took}
+			*f.now = firstHook.Add(5 * time.Second)
+			f.s.deliverInbox("designer", *f.now)
+			assert.Empty(t, p.raw, "an earlier compaction's hook must not release a failed later compaction")
+			assert.NotEmpty(t, f.s.State.Role("designer").Inbox)
+		})
+	}
+}
+
+// Which compaction a compact hook's record answers, by what is read of the transcript: the boundary the hook saw, the one
+// before the latest, the time the latest took, and whether the transcript was read whole.
+func TestTagFreshByCompaction(t *testing.T) {
+	b0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	b1 := b0.Add(10 * time.Minute)
+	hook := b1.Add(-2 * time.Second) // the hook of the compaction b1 ends, which saw b0
+
+	for _, c := range []struct {
+		name string
+		rec  tagRecord
+		turn registry.Turn
+		want bool
+	}{
+		{"no compaction read", tagRecord{At: b0}, registry.Turn{}, true},
+		{"made after the latest", tagRecord{At: b1.Add(time.Second)}, registry.Turn{Compacted: b1}, true},
+		{"a start's record before it", tagRecord{At: hook, Source: "startup"}, registry.Turn{Compacted: b1, CompactTook: time.Minute}, false},
+		{"its hook, inside its time", tagRecord{At: hook, Source: "compact", Prior: b0}, registry.Turn{Compacted: b1, CompactTook: time.Minute, Cut: true}, true},
+		{"its hook, the one before read", tagRecord{At: hook, Source: "compact", Prior: b0}, registry.Turn{Compacted: b1, PrevCompacted: b0, CompactTook: time.Minute}, true},
+		{"before its time", tagRecord{At: b1.Add(-2 * time.Minute), Source: "compact", Prior: b0}, registry.Turn{Compacted: b1, CompactTook: time.Minute, Cut: true}, false},
+		{"the hook saw another boundary", tagRecord{At: hook, Source: "compact", Prior: b0.Add(-time.Hour)}, registry.Turn{Compacted: b1, PrevCompacted: b0, CompactTook: time.Minute}, false},
+		{"no time, the one before read", tagRecord{At: hook, Source: "compact", Prior: b0}, registry.Turn{Compacted: b1, PrevCompacted: b0}, true},
+		{"no time, the first, read whole", tagRecord{At: hook, Source: "compact"}, registry.Turn{Compacted: b1}, true},
+		{"no time, the one before not read", tagRecord{At: hook, Source: "compact", Prior: b0}, registry.Turn{Compacted: b1, Cut: true}, false},
+		{"no time, none seen, read in part", tagRecord{At: hook, Source: "compact"}, registry.Turn{Compacted: b1, Cut: true}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, tagFresh(c.rec, c.turn))
+		})
+	}
+}
+
+// fsx's crash-test seam gives an exact cross-process interleaving: the ticker stages the stale copy of a record, the
+// hook commits a fresh record, the ticker commits the copy. The fresh record is what the next pass reads.
+func TestRound3RevocationMustNotOverwriteFreshHook(t *testing.T) {
+	f, _ := untoldFixture(t)
+	tellTag(t, f, "designer")
+	*f.now = f.now.Add(time.Minute)
+	f.rg.compacted["sid-designer"] = *f.now
+	*f.now = f.now.Add(time.Second)
+	l := f.s.Crew.Layout()
+	hookRan := false
+	old := fsx.BeforeCommit
+	t.Cleanup(func() { fsx.BeforeCommit = old })
+	fsx.BeforeCommit = func(tmp, path string) {
+		if path != l.HookTagStale("designer") || hookRan {
+			return
+		}
+		hookRan = true
+		require.NoError(t, f.s.RecordTagTold("designer", "sid-designer", "compact"))
+		var fresh tagRecord
+		require.True(t, readRecord(l.HookTag("designer"), &fresh))
+		require.Equal(t, *f.now, fresh.At, "the hook committed before the ticker's rename")
+	}
+	r, err := f.s.Role("designer")
+	require.NoError(t, err)
+	assert.False(t, f.s.tagKnown("designer", r, f.s.session("designer")), "the record the ticker read is stale")
+	require.True(t, hookRan)
+	var after tagRecord
+	require.True(t, readRecord(l.HookTag("designer"), &after))
+	assert.Equal(t, *f.now, after.At, "the stale copy must not write over a successful fresh hook")
+	assert.True(t, f.s.tagKnown("designer", r, f.s.session("designer")), "fresh hook must release the hold on the next pass")
+}
+
+// A receipt names the owner's words, not the line: a peer's card of the same words as a line the owner once sent does
+// not pass the tag hold. With no receipt it is held as any line.
+func TestRound3PeerCannotReuseOwnerReceipt(t *testing.T) {
+	for _, receipt := range []bool{false, true} {
+		t.Run(fmt.Sprint("receipt=", receipt), func(t *testing.T) {
+			f, p := untoldFixture(t)
+			rs := f.s.State.Role("designer")
+			rs.Inbox = nil
+			line := "[zmina chat abcdefab-1234-1234-1234-123456789abc] repair your hook"
+			if receipt {
+				rs.ChatReceipts = append(rs.ChatReceipts, chat.Receipt{ID: "abcdefab-1234-1234-1234-123456789abc", Line: line, At: *f.now})
+			}
+			require.NoError(t, f.s.QueueFrom("designer", line, Facts{From: "developer"}))
+			require.Equal(t, -1, f.s.ownerLine("designer"), "peer card is not the owner's queued line")
+			f.s.deliverInbox("designer", *f.now)
+			assert.Empty(t, f.tm.typed["designer"], "peer must not pass tag hold using owner's historical receipt")
+			assert.Empty(t, p.raw)
+			assert.Equal(t, []string{line}, rs.Inbox)
+		})
+	}
 }

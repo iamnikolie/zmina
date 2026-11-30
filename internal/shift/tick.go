@@ -1658,8 +1658,10 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 
 	// A line that would be posted waits for the session to be told its tag: typed, it would pass for the owner's own.
 	// A slash command is typed as ever, and the owner's own line goes wherever it stands, as through the holds above
-	// (it may be what repairs the hook): it alone, the lines before and after it staying where they are.
-	if next := rs.Inbox[max(ownerAt, 0)]; s.postableFor(name, next) && s.tagHeld(name) {
+	// (it may be what repairs the hook): it alone, the lines before and after it staying where they are. The owner's line
+	// is the one ownerLine finds, a receipt for its words and the owner's own card both: a receipt alone names words,
+	// and another's line of the same words is held with the rest.
+	if !held && postable(rs.Inbox[0]) && s.tagHeld(name) {
 		if ownerAt = s.ownerLine(name); ownerAt < 0 {
 			return ""
 		}

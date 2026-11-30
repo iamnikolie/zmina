@@ -150,6 +150,14 @@ func (l Layout) HookTag(role string) string {
 	return filepath.Join(l.Hooks(), role+".tag.json")
 }
 
+// HookTagStale is the tag record zmina found to speak for a context the session no longer has (compacted since, and
+// no hook told the new one): a copy of it, so it stays no evidence once that compaction is out of what is read. zmina
+// writes only this file and the hook only HookTag, so a record a hook made meanwhile is never written over; a record
+// other than the copy is read on its own.
+func (l Layout) HookTagStale(role string) string {
+	return filepath.Join(l.Hooks(), role+".tag-stale.json")
+}
+
 // HookContext is what a role's PostToolUse hook last told it of its conversation's size inside a turn: the session and the
 // size (zmina _context-check), so it says it once and again only once the conversation grew a quarter of the limit.
 func (l Layout) HookContext(role string) string {

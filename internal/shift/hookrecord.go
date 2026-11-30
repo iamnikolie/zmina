@@ -320,6 +320,7 @@ func (s *Shift) dropHookRecords(name string) {
 	_ = os.Remove(l.HookFailure(name))
 	_ = os.Remove(l.HookTurn(name))
 	_ = os.Remove(l.HookTag(name))
+	_ = os.Remove(l.HookTagStale(name))
 }
 
 // readRecord reads a record into v; false when there is none or it does not read.

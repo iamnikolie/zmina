@@ -23,22 +23,29 @@ const untoldWhy = "its session was not told its start's tag yet (zmina's session
 // digest of the tag (which start's tag, never the tag), when, and what the hook ran for (Claude Code's source:
 // startup, resume, clear, compact; argv for a start whose command named the tag). A compaction keeps the session and
 // the tag but replaces the context that was told: what was recorded before it is no evidence for the context after
-// it (tagFresh), and once seen so it is revoked, kept only to say that, until a hook tells the new context.
+// it, save the record of that compaction's own hook (tagFresh), and once seen so a copy of it is kept apart
+// (crew.Layout.HookTagStale) until a hook tells the new context.
 type tagRecord struct {
 	SessionID string    `json:"session_id"`
 	Tag       string    `json:"tag"`
 	At        time.Time `json:"at"`
 	Source    string    `json:"source,omitempty"`
-	Revoked   bool      `json:"revoked,omitempty"`
+	// Prior is, for a compact hook, the newest compaction boundary the session's transcript showed when it ran: Claude
+	// Code runs the hook before it writes its own compaction's boundary, so this is the one before, and the record
+	// answers the compaction after it. Zero when none was read.
+	Prior time.Time `json:"prior,omitzero"`
+}
+
+// same reports whether two tag records are one record.
+func (r tagRecord) same(o tagRecord) bool {
+	return r.SessionID == o.SessionID && r.Tag == o.Tag && r.At.Equal(o.At) && r.Source == o.Source && r.Prior.Equal(o.Prior)
 }
 
 // sourceArgv is the source of a record made from a start's command line, which named its tag (tagKnown).
 const sourceArgv = "argv"
 
-// compactHookLead is how much earlier than its compaction's start, as its boundary tells it, a compact hook's record
-// may be and still be that compaction's: Claude Code runs the hook before it writes the boundary, and a boundary
-// that does not say how long the compaction took has only this.
-const compactHookLead = 5 * time.Second
+// sourceCompact is the source of a session-start hook Claude Code runs for a compaction.
+const sourceCompact = "compact"
 
 // tagDigest is the digest a tag record names a tag by.
 func tagDigest(tag string) string {
@@ -59,6 +66,10 @@ func (s *Shift) RecordTagTold(role, sessionID, source string) error {
 	l := s.Crew.Layout()
 
 	rec := tagRecord{SessionID: sessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: source}
+	if source == sourceCompact {
+		turn, _ := s.registryFor(role).Last(sessionID)
+		rec.Prior = turn.Compacted
+	}
 
 	return writeRecord(l, l.HookTag(role), rec)
 }
@@ -83,7 +94,8 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 
 	var rec tagRecord
 	if readRecord(l.HookTag(name), &rec) && rec.SessionID == sess.SessionID && rec.Tag == tagDigest(rs.Tag) {
-		if rec.Revoked {
+		var stale tagRecord
+		if readRecord(l.HookTagStale(name), &stale) && stale.same(rec) {
 			return false
 		}
 
@@ -91,10 +103,10 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 			return true
 		}
 
-		// Told before a compaction its hook did not follow: revoked for good, so a compaction that later falls out of
-		// the part of the transcript read does not make it evidence again, nor is the command line asked.
-		rec.Revoked = true
-		_ = writeRecord(l, l.HookTag(name), rec)
+		// Told before a compaction its hook did not follow: kept stale for good, so a compaction that later falls out of
+		// the part of the transcript read does not make it evidence again, nor is the command line asked. The copy goes
+		// to a file of its own: a hook that records meanwhile is not written over, and its record is read on its own.
+		_ = writeRecord(l, l.HookTagStale(name), rec)
 		s.log(name, "tag-untold", "", "compacted after its session was told its start's tag, and no session-start "+
 			"hook told the new context")
 
@@ -130,15 +142,36 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 }
 
 // tagFresh reports whether a tag record speaks for the context a session has now: no compaction is read in it, or the
-// record was made after the latest one, or by that compaction's own hook, which Claude Code runs before it writes the
-// compaction's boundary — after its start, which the boundary tells by how long it took. A record of the start, of a
-// resume, of an earlier compaction or from the command line is older than that start.
+// record was made after the latest one, or it is that compaction's own hook's — a compact hook's record that answers
+// it, not an earlier one. Claude Code runs the hook before it writes the boundary, so its record is older than the
+// boundary; what tells it from an earlier compaction's record is the compaction it answers, not how near it is:
+//   - the boundary before the latest, when it is read, is the one the hook saw (Prior): else another compaction came
+//     between them, and the record answers that one;
+//   - when the boundary says how long the compaction took, the record was made within that time: compactions do not
+//     overlap, so an earlier compaction's hook ran before this one began;
+//   - when it does not say, the boundary before it must have been read and be the hook's, or the transcript must have
+//     been read whole with no compaction before the latest and the hook have seen none: else nothing tells which
+//     compaction the record answers, and it is no evidence.
+//
+// A record of the start, of a resume, of a clear or from the command line made before the latest compaction is none.
 func tagFresh(rec tagRecord, turn registry.Turn) bool {
 	if turn.Compacted.IsZero() || !rec.At.Before(turn.Compacted) {
 		return true
 	}
 
-	return rec.Source == "compact" && !rec.At.Before(turn.Compacted.Add(-turn.CompactTook-compactHookLead))
+	if rec.Source != sourceCompact {
+		return false
+	}
+
+	if !turn.PrevCompacted.IsZero() && !turn.PrevCompacted.Equal(rec.Prior) {
+		return false
+	}
+
+	if turn.CompactTook > 0 {
+		return !rec.At.Before(turn.Compacted.Add(-turn.CompactTook))
+	}
+
+	return !turn.PrevCompacted.IsZero() || (!turn.Cut && rec.Prior.IsZero())
 }
 
 // tagHeld reports whether a role's lines wait for its session to be told its tag: a role on its own channel, up in a

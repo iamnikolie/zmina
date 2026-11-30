@@ -318,10 +318,17 @@ that hook has told its session the tag: having printed the rule, the hook record
 (never the tag) in `hooks/<role>.tag.json` (0600; a start removes it), and while no record names the session the
 role's lines would go to and this start's tag, they wait in its queue — posted and typed alike: typed, they would pass
 for the owner's own. A compaction keeps the session and the tag but replaces the context that was told: a record made
-before the session's latest compaction is no evidence, save the one its own `compact` hook made (Claude Code runs it
-before it writes the compaction's boundary, within the time the boundary says it took), and once seen so the record is
-kept revoked (`tag-untold` in the log) until a hook tells the new context. A slash command is typed as ever, and the
-owner's own line goes wherever it stands in the queue, alone, the held lines staying where they are; `zmina send` now
+before the session's latest compaction is no evidence, save the one its own `compact` hook made. Claude Code runs that
+hook before it writes the compaction's boundary, so the record is told from an earlier compaction's by the compaction
+it answers: the hook records the newest boundary its transcript showed (the one before its own), which must be the
+boundary before the latest when that is read, and the record must fall within the time the latest boundary says the
+compaction took (compactions do not overlap). A boundary that does not say how long it took counts the record only
+when the boundary before it is read and is the hook's, or the transcript was read whole with no earlier one. Once seen
+stale, a copy of the record is kept apart in `hooks/<role>.tag-stale.json` (`tag-untold` in the log), so it stays no
+evidence once that compaction is out of what is read; zmina never writes the hook's record, so a hook that tells the
+new context meanwhile is never written over. A slash command is typed as ever, and the owner's own line — a receipt
+for its words and the owner's own card both, never a receipt alone — goes wherever it stands in the queue, alone, the
+held lines staying where they are; `zmina send` now
 answers that the session was not told its tag yet. A role an earlier zmina started, whose boot line in its command
 named the tag, has its process asked once (`ps`) while no compaction is read in its conversation, and what it says is
 recorded the same way. A hook that tells it late lets the lines go then; one that never does — missing, failed, or
