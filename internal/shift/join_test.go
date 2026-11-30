@@ -631,6 +631,7 @@ func TestJoinedLinesToACodexRole(t *testing.T) {
 // post once the hold is over. An owner's message that is exempt goes alone, typed, and nothing is joined with it.
 func TestJoinKeepsTheHeadsHolds(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)

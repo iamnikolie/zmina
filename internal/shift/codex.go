@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -23,10 +24,37 @@ func (s *Shift) codexCommand(r *crew.Role, resume string) []string {
 		bin = "zmina"
 	}
 	argv := []string{bin, "_codex", "--bin", s.Crew.Codex, "--session", r.Session, "--role", r.Name, "--state-dir", filepath.Join(s.Crew.StateDir(), "codex")}
-	for _, p := range [][2]string{{"--transport", r.CodexTransport}, {"--profile", r.Profile}, {"--resume", resume}, {"--boot", s.BootText(r)}, {"--model", r.Model}, {"--effort", r.ReasoningEffort}, {"--service-tier", r.ServiceTier}, {"--sandbox", r.Sandbox}, {"--approval", r.ApprovalPolicy}} {
+	// The boot names the start's tag: it goes in a file (codexBoot), never in the command line, which ps shows to any
+	// local user for the bridge's whole life.
+	boot := ""
+	if s.BootText(r) != "" {
+		boot = codex.BootFile(filepath.Join(s.Crew.StateDir(), "codex"), r.Session)
+	}
+	for _, p := range [][2]string{{"--transport", r.CodexTransport}, {"--profile", r.Profile}, {"--resume", resume}, {"--boot-file", boot}, {"--model", r.Model}, {"--effort", r.ReasoningEffort}, {"--service-tier", r.ServiceTier}, {"--sandbox", r.Sandbox}, {"--approval", r.ApprovalPolicy}} {
 		if p[1] != "" {
 			argv = append(argv, p[0], p[1])
 		}
 	}
 	return append(append(argv, "--"), r.Args...)
+}
+
+// codexBoot writes the boot of a Codex role's start where its bridge's command line points it (--boot-file): 0600 in
+// the crew's state dir, read and removed by the bridge as it starts. It returns the file's path, empty for a Claude
+// role or a Codex role with no boot.
+func (s *Shift) codexBoot(r *crew.Role) (string, error) {
+	if !r.IsCodex() {
+		return "", nil
+	}
+
+	boot := s.BootText(r)
+	if boot == "" {
+		return "", nil
+	}
+
+	path := codex.BootFile(filepath.Join(s.Crew.StateDir(), "codex"), r.Session)
+	if err := codex.WriteBoot(path, boot); err != nil {
+		return "", fmt.Errorf("its boot not written for its bridge: %w", err)
+	}
+
+	return path, nil
 }

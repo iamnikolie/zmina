@@ -13,13 +13,34 @@ import (
 	"github.com/iamnikolie/zmina/internal/peer"
 )
 
-// upNative starts a role with socket delivery, idle and past its boot grace.
+// upNative starts a role with socket delivery, idle and past its boot grace, its sessions told its tag by its
+// session-start hook.
 func upNative(t *testing.T, f fix, name string) {
 	t.Helper()
 
+	hooked(f, name)
 	require.NoError(t, f.s.Up(name))
 	f.status(name, "idle", *f.now)
 	*f.now = f.now.Add(3 * time.Minute)
+}
+
+// hooked makes the roles' sessions run zmina's session-start hook, which tells each session the tag of its start.
+func hooked(f fix, names ...string) {
+	for _, name := range names {
+		f.rg.hooked[name] = true
+	}
+}
+
+// allHooked makes every role's sessions, its copies' too, run zmina's session-start hook (hooked).
+func allHooked(f fix) { f.rg.hooked["*"] = true }
+
+// tellTag is a role's session-start hook telling its session the tag of its start (zmina pending --brief), once.
+func tellTag(t *testing.T, f fix, name string) {
+	t.Helper()
+
+	sess := f.s.session(name)
+	require.NotNil(t, sess, "%s has a session to tell", name)
+	require.NoError(t, f.s.RecordTagTold(name, sess.SessionID, "startup"))
 }
 
 func TestAckSignalsCarryIDs(t *testing.T) {
@@ -125,29 +146,51 @@ func TestAckLinesSkipsWhatItCannotAck(t *testing.T) {
 	assert.Equal(t, []string{"S-3", "S-4"}, acked)
 }
 
+// TestAckBriefNamesOnlyTheCurrentTag: a Claude start's tag is in no command line, and its session-start hook — which
+// reads the saved state as the session starts, while the start has not returned — names the tag of that start, never
+// the one before, or none.
 func TestAckBriefNamesOnlyTheCurrentTag(t *testing.T) {
 	f, _ := nativeFixture(t, crewYAML)
+	l, err := Lock(f.s.Crew.StateDir())
+	require.NoError(t, err)
+	t.Cleanup(l.Release)
+	f.s.State, f.s.Flush = l.State, l.Flush
+
+	var hook []string // what the hook prints, from the state on disk, at each start
+
+	f.tm.onStart = func(name string, _ []string) {
+		st, err := Read(f.s.Crew.StateDir())
+		require.NoError(t, err)
+
+		live := f.s.State
+		f.s.State = st
+		hook = append(hook, f.s.PendingBrief(name, true))
+		f.s.State = live
+	}
+
 	upNative(t, f, "designer")
 	first := f.s.State.Role("designer").Tag
+	require.NotEmpty(t, first)
+	require.Len(t, hook, 1)
+	assert.Contains(t, hook[0], tagMark(first), "the first start: its own tag")
 
-	// The next start: a new tag in its argv, while the saved state may still hold the old one when its startup
-	// hook runs.
-	f.s.State.Role("designer").Tag = ""
-	r, err := f.s.Role("designer")
-	require.NoError(t, err)
-	argv := strings.Join(f.s.Command(r, ""), " ")
+	require.NoError(t, f.tm.Kill("designer"))
+	require.NoError(t, f.s.Up("designer"))
 	now := f.s.State.Role("designer").Tag
-	require.NotEqual(t, first, now)
-	assert.Contains(t, argv, tagMark(now))
+	require.NotEqual(t, first, now, "each start has a tag of its own")
+	require.Len(t, hook, 2)
+	assert.Contains(t, hook[1], tagMark(now), "the next start: the tag of this start")
+	assert.NotContains(t, hook[1], first, "never the one before")
+
+	argv := strings.Join(f.tm.argv["designer"], " ")
+	assert.NotContains(t, argv, now)
 	assert.NotContains(t, argv, first)
 
-	f.s.State.Role("designer").Tag = first // the state the startup hook reads
-	assert.NotContains(t, f.s.PendingBrief("designer", false), "[zmina:", "at a start: the boot line names the tag")
-
-	f.s.State.Role("designer").Tag = now
+	// After a trim, the same.
 	brief := f.s.PendingBrief("designer", true)
 	assert.Contains(t, brief, tagMark(now), "after a trim: the tag of this start")
 	assert.NotContains(t, brief, first)
+	assert.NotContains(t, f.s.PendingBrief("designer", false), "[zmina:", "not the role's own hook: no tag")
 }
 
 func TestAckBriefIsCappedAndTellsTheTag(t *testing.T) {
@@ -350,11 +393,11 @@ func TestHooksOfAnEarlierStartAreAsked(t *testing.T) {
 
 	r, err := f.s.Role("dispatcher")
 	require.NoError(t, err)
-	note := f.s.hooksNote("dispatcher", r)
+	note := f.s.hooksNote("dispatcher", r, *f.now)
 	assert.Contains(t, note, "dispatcher: runs without zmina's turn-end hook")
 	assert.Contains(t, note, "zmina restart dispatcher --continue (from its own session too",
 		"the safe restart, on its conversation, also when the role runs it itself")
-	assert.Empty(t, f.s.hooksNote("dispatcher", r), "once per session")
+	assert.Empty(t, f.s.hooksNote("dispatcher", r, *f.now), "once per session")
 	assert.Equal(t, 1, asked)
 	assert.Equal(t, hooksNone, f.s.State.Role("dispatcher").Hooks, "kept for the session")
 }

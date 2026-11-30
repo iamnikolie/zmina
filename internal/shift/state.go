@@ -253,8 +253,9 @@ type RoleState struct {
 	// with zmina's settings, which let such lines in (crossSessionInbound: accept).
 	Posted  []Posted `json:"posted,omitempty"`
 	Inbound bool     `json:"inbound,omitempty"`
-	// Tag is the random tag of this start: its boot line names it, every line posted to it carries it, so a message
-	// another session sends cannot pass for zmina's.
+	// Tag is the random tag of this start: a Claude role's session-start hook names it (never a command line), a Codex
+	// role's boot file does, every line posted to it carries it, so a message another session sends cannot pass for
+	// zmina's.
 	Tag string `json:"tag,omitempty"`
 	// Hooks is the zmina whose hooks this start runs (the turn-end hook, the start hook), "-" for a start without
 	// them, empty when an earlier zmina started it without saying (its process is asked); HooksFlagged is the

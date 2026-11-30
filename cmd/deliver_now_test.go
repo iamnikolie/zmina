@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,6 +26,17 @@ type nowRoles struct {
 	shown bool
 	// sid is the conversation the role runs ("sid-1" when empty): a test changes it as a /clear in the pane does.
 	sid string
+	// unhooked is a crew whose roles' session-start hook never ran: up tells no session its start's tag.
+	unhooked bool
+}
+
+// session is the conversation the roles run.
+func (n *nowRoles) session() string {
+	if n.sid == "" {
+		return "sid-1"
+	}
+
+	return n.sid
 }
 
 type nowTmux struct{ shift.Tmux }
@@ -37,12 +49,7 @@ func (nowTmux) Prompt(string) (string, bool, error) { return "", true, nil }
 type nowReg struct{ n *nowRoles }
 
 func (r nowReg) ByPID(pid int) (*registry.Session, error) {
-	sid := r.n.sid
-	if sid == "" {
-		sid = "sid-1"
-	}
-
-	return &registry.Session{PID: pid, SessionID: sid, Status: r.n.status, StatusUpdatedAt: time.Now().UnixMilli()}, nil
+	return &registry.Session{PID: pid, SessionID: r.n.session(), Status: r.n.status, StatusUpdatedAt: time.Now().UnixMilli()}, nil
 }
 func (nowReg) LiveByName(string) *registry.Session { return nil }
 func (r nowReg) Last(string) (registry.Turn, error) {
@@ -79,8 +86,34 @@ func (n *nowRoles) zm(t *testing.T, file string, args ...string) (string, error)
 	return out.String(), err
 }
 
+// hook runs a role's session-start hook as Claude Code does in its session (zmina pending --brief, the session's start
+// on its stdin, ZMINA_ROLE the role's own), which tells the session its start's tag and records so. ZMINA_ROLE is as it
+// was after.
+func (n *nowRoles) hook(t *testing.T, file, role, source string) {
+	t.Helper()
+
+	was, set := os.LookupEnv("ZMINA_ROLE")
+	t.Setenv("ZMINA_ROLE", role)
+
+	defer func() {
+		if set {
+			require.NoError(t, os.Setenv("ZMINA_ROLE", was))
+		} else {
+			require.NoError(t, os.Unsetenv("ZMINA_ROLE"))
+		}
+	}()
+
+	var out, errb bytes.Buffer
+
+	root := newRoot(n.app(&out, &errb))
+	root.SetIn(strings.NewReader(`{"session_id":"` + n.session() + `","source":"` + source + `"}`))
+	root.SetArgs([]string{"--crew", file, "pending", "--role", role, "--brief"})
+	require.NoError(t, root.Execute())
+	require.Contains(t, out.String(), "starts with `[zmina:", "the hook told %s its start's tag", role)
+}
+
 // up writes the state of a crew whose dev and dispatcher are up on their own channel, booted long ago, the last beat
-// a marked time.
+// a marked time; each one's session-start hook has told its session its start's tag, unless the crew is unhooked.
 func (n *nowRoles) up(t *testing.T, file string, beat time.Time) {
 	t.Helper()
 
@@ -99,6 +132,12 @@ func (n *nowRoles) up(t *testing.T, file string, beat time.Time) {
 
 		return nil
 	}))
+
+	if !n.unhooked {
+		for _, name := range []string{"dev", "dispatcher"} {
+			n.hook(t, file, name, "startup")
+		}
+	}
 }
 
 func stateOf(t *testing.T, file string) *shift.State {
@@ -134,6 +173,29 @@ func TestSendWhenIdleDeliversWithinTheCommand(t *testing.T) {
 	assert.Equal(t, "queued for dev as S-2: delivered once it is up and between turns; said again until it acks\n", out)
 	assert.Len(t, n.posts, 1)
 	assert.Len(t, stateOf(t, file).Role("dev").Inbox, 1)
+}
+
+// An idle Claude role whose session-start hook has not told its session its start's tag gets nothing from the command: the
+// line waits, and goes with the next command once the hook has told it.
+func TestSendWhenIdleHoldsALineUntilTheHookToldTheTag(t *testing.T) {
+	file := testCrew(t, "  dev:\n")
+	n := &nowRoles{status: "idle", unhooked: true}
+	n.up(t, file, time.Time{})
+
+	out, err := n.zm(t, file, "send", "--when-idle", "dev", "[dispatcher] look at T-1")
+	require.NoError(t, err)
+	assert.Equal(t, "queued for dev as S-1: delivered once it is up and between turns; said again until it acks\n", out)
+	assert.Empty(t, n.posts, "nothing goes to a session not told its tag")
+	assert.Len(t, stateOf(t, file).Role("dev").Inbox, 1)
+
+	n.hook(t, file, "dev", "startup")
+
+	out, err = n.zm(t, file, "send", "--when-idle", "dev", "[dispatcher] and T-2")
+	require.NoError(t, err)
+	assert.Regexp(t, `^delivered to dev as S-2`, out)
+	require.Len(t, n.posts, 1)
+	assert.Contains(t, n.posts[0], "look at T-1")
+	assert.Contains(t, n.posts[0], "and T-2")
 }
 
 func TestSendWhenIdleLeavesABusyRoleToTheBeat(t *testing.T) {
@@ -192,6 +254,7 @@ func TestTaskSetRoleHandoffGoesOutWithTheCommand(t *testing.T) {
 
 		return nil
 	}))
+	n.hook(t, file, "qa", "startup")
 
 	_, err := n.zm(t, file, "task", "new", "dev", "Review the change")
 	require.NoError(t, err)
