@@ -3670,7 +3670,7 @@ until it can go.
    within 10m0s …`), and `context_max` trims it as before; a role that wrote its note and then was not plainly
    idle for those 10 min (a line came as the note's turn ended) is called off, not given up. One left idle with an
    open task by an ask called off is told to go on (Restart, Go on). The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
-   the notes' revisions), `restart-off`, `restart-held`, `go-on` and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
+   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
    meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
    is lost with it: the fresh session never sees it (zmina's own lines wait in its queue).
    **After a task** (`restart_done`, default 150k, the role's own, else the crew's; `off`): a role that holds no
@@ -3743,7 +3743,7 @@ one step that no other zmina can come between:
   type the same line twice;
 - `Attached` for a seat that ended (whether a terminal held it).
 
-State: `~/.zmina/state.json` (version 6; an older number reads as it is, the first format is read and
+State: `~/.zmina/state.json` (version 7; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
 refused by every command, the beat and the courier, which write nothing and say to upgrade zmina,
 and `zmina state recover` leaves it alone). Part of it is what zmina saw and could see again; most is what it was told or
@@ -3865,8 +3865,14 @@ the compaction took and no turn followed it). A seat that then holds an open tas
 and sits idle at its prompt, its input line empty, nothing queued, posted or typed for it and no line of the owner's in
 the last 15 min, is told once: `[zmina] go on: restart called off, no note within 10m0s; go on with T-5 (zmina task
 show T-5; your last checkpoint: zmina task checkpoint T-5).` or `[zmina] go on: your conversation was compacted; go on
-with T-5 (…)` (event `go-on`). It is a queued line about T-5 for that conversation only (a restart before it goes drops
-it); a busy seat, or one a line waits for anyway, gets none. Kept as the role's `go_on` in `state.json`: a seat that
+with T-5 (…)` (event `go-on`). A seat that cannot be told at once (its status still busy with a background shell, a
+line queued or posted to it, a draft, the owner's talk) is owed the line, kept as the role's `go_on_due` in `state.json`,
+and told at a later beat once it can; the debt is dropped (event `go-on-void`) once a turn ends after the act (the seat
+went on: a line that waited, the background work's end), its tasks are no longer open there, its conversation changed or
+it goes down. The line is bound to that conversation and to the tasks it names: every beat and delivery pass checks it
+before it goes, and one whose conversation changed or whose tasks are all done, waiting or handed on is dropped with its
+card, from the queue or the failed list (event `go-on-retired`); one whose tasks are partly closed is written anew for
+those still open (event `go-on-renewed`). Kept as the role's `go_on` in `state.json`: a seat that
 took it, ended that turn with the task still open and sat plainly idle 10 min, no turn after it, is told to the
 dispatcher once: `<role>: holds T-5 open and sat idle 10m after zmina told it to go on (<why>); look at it: zmina
 --crew <crew> peek <role>` (event `stalled`). A later turn, the task waiting or closed, another conversation, a draft

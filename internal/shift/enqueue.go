@@ -175,3 +175,20 @@ func (s *Shift) addFailed(name string, f Failed) {
 	rs.Failed = append(rs.Failed, f)
 	s.cardFailed(name, f, f.At)
 }
+
+// replaceQueued puts line in place of the queued line at place i, where it keeps its place: the old line's card is closed
+// how, with why, and the new one has its own. The first line written anew starts with no failed tries.
+func (s *Shift) replaceQueued(name string, i int, line string, f Facts, how, why string) {
+	rs := s.State.Role(name)
+	if i < 0 || i >= len(rs.Inbox) {
+		return
+	}
+
+	s.cardClose(name, rs.Inbox[i], how, why, s.cardNow())
+	rs.Inbox[i] = line
+	s.cardNew(name, line, f)
+
+	if i == 0 {
+		rs.clearTries()
+	}
+}

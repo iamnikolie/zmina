@@ -316,11 +316,230 @@ func TestStalledNotSaidOnceItWentOn(t *testing.T) {
 	}
 }
 
-// A state written before GoOn reads as it is.
+// A state written before GoOn, or before GoOnDue, reads as it is.
 func TestGoOnIsOptionalInTheState(t *testing.T) {
 	st, _, err := decode([]byte(`{"version":5,"roles":{"dev":{"up":true}}}`))
 	require.NoError(t, err)
 	assert.Nil(t, st.Roles["dev"].GoOn)
+
+	st, _, err = decode([]byte(`{"version":6,"roles":{"dev":{"up":true,"go_on":{"at":"2026-11-30T10:00:00Z",` +
+		`"session":"sid-dev","tasks":["T-4"],"why":"your conversation was compacted"}}}}`))
+	require.NoError(t, err)
+	require.NotNil(t, st.Roles["dev"].GoOn)
+	assert.Nil(t, st.Roles["dev"].GoOnDue)
+}
+
+// compactedT4 is dev compacted by the ticker with T-4 (and the tasks given) open and no turn since: the beat that saw the
+// compaction take has just run. Before it, set runs (a draft in the way); busy keeps dev's status busy all along, as a
+// background shell it started does, though its last turn is over.
+func compactedT4(t *testing.T, busy bool, set func(f fix), tasks ...task.Task) fix {
+	t.Helper()
+
+	f := fixtureWith(t, trimCrew)
+	require.NoError(t, f.s.Up("dev"))
+
+	*f.now = f.now.Add(3 * time.Minute)
+	f.rg.context["sid-dev"] = 120_000
+	f.tk.list = append([]task.Task{{ID: "T-4", Role: "dev", State: task.Open}}, tasks...)
+	f.status("dev", "idle", f.now.Add(-10*time.Minute))
+	f.rg.endedAt["sid-dev"] = f.now.Add(-10 * time.Minute)
+
+	if busy {
+		f.status("dev", "busy", f.now.Add(-10*time.Minute))
+	}
+
+	f.s.Tick()
+	require.Equal(t, []string{"/compact"}, f.tm.typed["dev"])
+
+	*f.now = f.now.Add(time.Minute)
+	f.rg.compacted["sid-dev"] = *f.now
+	f.rg.context["sid-dev"] = 0
+
+	if set != nil {
+		set(f)
+	}
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	require.False(t, f.s.State.Role("dev").TrimPending)
+
+	return f
+}
+
+const goOnT4 = "[zmina] go on: your conversation was compacted; go on with T-4 (zmina task show T-4; your last checkpoint: " +
+	"zmina task checkpoint T-4)."
+
+// A go-on line queued for a task that is no longer open there by the time it would go (done, waiting, handed to another
+// role) is retired with its card, at the beat and at a delivery pass alike: it would wake a seat whose work is over, or
+// tell it to go on with work that waits.
+func TestGoOnRetiredBeforeDelivery(t *testing.T) {
+	for name, set := range map[string]func(tk *task.Task){
+		"done":    func(tk *task.Task) { tk.State = task.Done },
+		"waiting": func(tk *task.Task) { tk.State = task.Waiting },
+		"handed":  func(tk *task.Task) { tk.Role = "designer" },
+	} {
+		for _, pass := range []string{"beat", "delivery pass"} {
+			t.Run(name+" "+pass, func(t *testing.T) {
+				f := compactedT4(t, false, nil)
+				require.Equal(t, []string{goOnT4}, f.s.State.Role("dev").Inbox)
+
+				set(&f.tk.list[0])
+				*f.now = f.now.Add(time.Minute)
+
+				if pass == "beat" {
+					f.s.Tick()
+				} else {
+					assert.Empty(t, f.s.FlushInbox("dev"))
+				}
+
+				rs := f.s.State.Role("dev")
+				assert.Equal(t, []string{"/compact"}, f.tm.typed["dev"], "never typed")
+				assert.Empty(t, rs.Inbox)
+				assert.Nil(t, rs.GoOn)
+				assert.True(t, f.ev.has("dev", "go-on-retired"))
+
+				c := cardOn(t, f, "dev", goOnT4)
+				require.NotNil(t, c.Closed)
+				assert.Equal(t, ClosedDropped, c.Closed.How)
+			})
+		}
+	}
+}
+
+// A go-on line is for the conversation it was queued in: one that changed before it went retires it.
+func TestGoOnRetiredWhenSessionChanges(t *testing.T) {
+	f := compactedT4(t, false, nil)
+	require.Len(t, f.s.State.Role("dev").Inbox, 1)
+
+	f.newSession("dev", "sid-fresh")
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+
+	assert.Equal(t, []string{"/compact"}, f.tm.typed["dev"], "the go-on line belongs to the old conversation")
+	assert.Nil(t, f.s.State.Role("dev").GoOn)
+	assert.True(t, f.ev.has("dev", "go-on-retired"))
+}
+
+// A go-on line for two tasks, one of which closed before it went, goes for the one still open, with a card of its own.
+func TestGoOnRenewedForTheTasksStillOpen(t *testing.T) {
+	f := compactedT4(t, false, nil, task.Task{ID: "T-5", Role: "dev", State: task.Open})
+	both := goOnLine("your conversation was compacted", []string{"T-4", "T-5"})
+	require.Equal(t, []string{both}, f.s.State.Role("dev").Inbox)
+
+	f.tk.list[0].State = task.Done
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+
+	want := goOnLine("your conversation was compacted", []string{"T-5"})
+	assert.Equal(t, []string{"/compact", want}, f.tm.typed["dev"])
+	assert.Equal(t, []string{"T-5"}, f.s.State.Role("dev").GoOn.Tasks)
+	assert.True(t, f.ev.has("dev", "go-on-renewed"))
+	assert.Equal(t, ClosedDropped, cardOn(t, f, "dev", both).Closed.How)
+}
+
+// A go-on line that could not be typed and sits on the failed list is dropped from it once its task is done: zmina queue
+// never offers it again.
+func TestGoOnRetiredFromTheFailedList(t *testing.T) {
+	f := compactedT4(t, false, nil)
+	f.tm.typeErr = errNotTyped("tmux: no server")
+
+	for range typeTries {
+		f.s.deliverInbox("dev", *f.now)
+		*f.now = f.now.Add(countedGap)
+	}
+
+	rs := f.s.State.Role("dev")
+	require.Len(t, rs.Failed, 1)
+	require.Equal(t, goOnT4, rs.Failed[0].Line)
+
+	f.tm.typeErr = nil
+	f.s.pruneTaskInbox("dev")
+	assert.Len(t, rs.Failed, 1, "its task is still open")
+
+	f.tk.list[0].State = task.Done
+	f.s.pruneTaskInbox("dev")
+	assert.Empty(t, rs.Failed)
+}
+
+// A compaction that ends while a background shell keeps the role's status busy owes it the line to go on: it is told once
+// its status is idle, with no turn of its own in between.
+func TestGoOnAfterBackgroundCompaction(t *testing.T) {
+	f := compactedT4(t, true, nil)
+
+	rs := f.s.State.Role("dev")
+	assert.Empty(t, rs.Inbox, "busy: not yet")
+	require.NotNil(t, rs.GoOnDue)
+	assert.Equal(t, "sid-dev", rs.GoOnDue.Session)
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	assert.Empty(t, rs.Inbox, "still busy")
+
+	f.status("dev", "idle", *f.now)
+
+	for range 12 {
+		*f.now = f.now.Add(time.Minute)
+		f.s.Tick()
+	}
+
+	assert.True(t, f.ev.has("dev", "go-on"))
+	assert.Equal(t, 1, sameLines(f.tm.typed["dev"], goOnT4), "once")
+	assert.Nil(t, rs.GoOnDue)
+}
+
+// The line owed is dropped once it no longer holds: a turn ended after the compaction (the background work's end woke the
+// role, and it went on), its task closed or waits, another conversation.
+func TestGoOnOwedIsDroppedOnceItNoLongerHolds(t *testing.T) {
+	for name, set := range map[string]func(f fix){
+		"a turn ended":         func(f fix) { f.rg.endedAt["sid-dev"] = *f.now },
+		"done":                 func(f fix) { f.tk.list[0].State = task.Done },
+		"waiting":              func(f fix) { f.tk.list[0].State = task.Waiting },
+		"another conversation": func(f fix) { f.newSession("dev", "sid-fresh") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := compactedT4(t, true, nil)
+			require.NotNil(t, f.s.State.Role("dev").GoOnDue)
+
+			*f.now = f.now.Add(time.Minute)
+			f.status("dev", "idle", *f.now)
+			set(f)
+
+			for range 12 {
+				*f.now = f.now.Add(time.Minute)
+				f.s.Tick()
+			}
+
+			assert.False(t, f.ev.has("dev", "go-on"))
+			assert.True(t, f.ev.has("dev", "go-on-void"))
+			assert.Nil(t, f.s.State.Role("dev").GoOnDue)
+			assert.Zero(t, sameLines(f.tm.typed["dev"], goOnT4))
+		})
+	}
+}
+
+// What holds the line back a moment (a draft in the role's input line, the owner's talk) does not lose it: it goes once
+// that is gone.
+func TestGoOnOwedWaitsOutATransientGuard(t *testing.T) {
+	f := compactedT4(t, false, func(f fix) { f.tm.drafts["dev"] = "half a line" })
+
+	rs := f.s.State.Role("dev")
+	assert.Empty(t, rs.Inbox, "a draft in the way")
+	require.NotNil(t, rs.GoOnDue)
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	assert.Empty(t, rs.Inbox)
+	require.NotNil(t, rs.GoOnDue, "kept")
+
+	delete(f.tm.drafts, "dev")
+
+	for range 3 {
+		*f.now = f.now.Add(time.Minute)
+		f.s.Tick()
+	}
+
+	assert.Equal(t, 1, sameLines(f.tm.typed["dev"], goOnT4))
+	assert.Nil(t, rs.GoOnDue)
 }
 
 // What keeps back the ask a turn's end over restart_at would make is said once in the log: the owner's line in the last

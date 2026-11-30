@@ -974,10 +974,14 @@ func TestRestartWithItsNoteButBusyIsCalledOff(t *testing.T) {
 	assert.NotContains(t, strings.Join(f.s.State.Notes, "|"), "wrote no note")
 	assert.Empty(t, f.s.Restarts)
 
+	// The turn it was busy with ended: it went on by itself, and is owed no line to go on.
 	*f.now = f.now.Add(trimPause)
 	f.idle("designer", 280_000, 6*time.Minute)
+	f.rg.endedAt["sid-designer"] = f.now.Add(-6 * time.Minute)
 	f.s.Tick()
 	assert.Equal(t, 2, f.ev.count("designer", "restart-asked"), "asked again in this conversation")
+	assert.True(t, f.ev.has("designer", "go-on-void"))
+	assert.False(t, f.ev.has("designer", "go-on"))
 }
 
 // startsFailing is the fake tmux whose first fail starts fail, as a tmux that cannot make a session does; the starts

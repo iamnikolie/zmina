@@ -536,7 +536,7 @@ func (s *Shift) restartOff(name, why string) string {
 	s.log(name, "restart-off", tasks, why)
 
 	line := name + ": restart called off, " + why
-	if s.goOn(name, "restart called off, "+why) != "" {
+	if s.goOn(name, "restart called off, "+why, rs.RestartOff) != "" {
 		line += "; told to go on"
 	}
 
