@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -46,6 +47,44 @@ func (l *Ledger) closeReview(t task.Task, c Change) (*task.Unchecked, error) {
 
 	return nil, fmt.Errorf("%s: %w: close it with --verdict accept or --verdict reject (--force closes it without one, for the "+
 		"owner and the dispatcher)", t.ID, ErrNoVerdict)
+}
+
+// ErrNoFindings is returned when a verify task would close as done with no verdict on its findings.
+var ErrNoFindings = errors.New("is a verify and has no verdicts on its findings")
+
+// closeVerify is what closing t as done asks of a verify task: a verdict on each of its findings (findings.Verdicts), which
+// come back to be kept on it. One closed with none is refused, unless the owner or the dispatcher forces it, which comes back as
+// the Unchecked the closing keeps (its findings then go to the author unverified). A task that is no verify takes none.
+func (l *Ledger) closeVerify(t task.Task, c Change) ([]task.FindingVerdict, *task.Unchecked, error) {
+	if t.Verify == nil {
+		if c.Findings != nil {
+			return nil, nil, fmt.Errorf("%s: %w: --findings is for a verify task, and this is none", t.ID, ErrVerdict)
+		}
+
+		return nil, nil, nil
+	}
+
+	if c.Findings != nil {
+		verdicts, err := findings.Verdicts(c.Findings, t.Verify.Findings)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w: %w", t.ID, ErrVerdict, err)
+		}
+
+		return verdicts, nil, nil
+	}
+
+	run := "zmina task done " + t.ID + " --findings <json>"
+
+	if c.Force {
+		if err := l.refuseSetter(c.By, ErrCheckForce); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", t.ID, err)
+		}
+
+		return nil, &task.Unchecked{By: c.By, Run: run}, nil
+	}
+
+	return nil, nil, fmt.Errorf("%s: %w: close it with %s (--force closes it without, for the owner and the dispatcher: "+
+		"the findings then go to the author unverified)", t.ID, ErrNoFindings, run)
 }
 
 // checkVerdict is the error that says a verdict is no good for t, nil for none and for one that fits.
@@ -105,7 +144,8 @@ func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 	return &task.ReviewDue{Round: round, Head: head}, nil
 }
 
-// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known).
+// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known). A
+// reject whose every finding was held back by its verify (auto_review's verify) passed the head as an accept does.
 func (l *Ledger) acceptedAt(id, head string) (string, error) {
 	if head == "" {
 		return "", nil
@@ -117,7 +157,8 @@ func (l *Ledger) acceptedAt(id, head string) (string, error) {
 	}
 
 	for _, t := range all {
-		if r := t.Review; r != nil && r.Of == id && r.Verdict == task.VerdictAccept && r.Head == head {
+		if r := t.Review; r != nil && r.Of == id && r.Head == head && (r.Verdict == task.VerdictAccept ||
+			r.Verify != nil && r.Verify.Outcome == task.VerifyPass) {
 			return t.ID, nil
 		}
 	}

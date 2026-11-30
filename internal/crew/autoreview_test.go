@@ -69,3 +69,28 @@ func TestAutoReviewIsInertWithoutAReviewRule(t *testing.T) {
 	assert.Equal(t, "reviewer", rule.First)
 	assert.Equal(t, []string{"dev"}, rule.Again)
 }
+
+// verify is off unless the block says so; the scalar on leaves it off, and it needs the loop on to do anything.
+func TestAutoReviewVerifyKey(t *testing.T) {
+	for body, want := range map[string]bool{
+		"auto_review: on\n":                          false,
+		"auto_review: {rounds: 2}\n":                 false,
+		"auto_review: {verify: off}\n":               false,
+		"auto_review: {verify: on}\n":                true,
+		"auto_review:\n  rounds: 3\n  verify: yes\n": true,
+	} {
+		c, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		require.NoError(t, err, body)
+		assert.Equal(t, want, c.AutoReviewVerify(), body)
+		assert.Equal(t, want, c.AutoReview.Verify, body)
+	}
+
+	c, err := Load(write(t, "auto_review: {verify: on}\n"+autoReviewRoles))
+	require.NoError(t, err)
+	assert.False(t, c.AutoReviewVerify(), "no review rule: the loop is off, and verify with it")
+
+	for _, body := range []string{"auto_review: {verify: maybe}\n", "auto_review: {verfy: on}\n"} {
+		_, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		assert.ErrorContains(t, err, "auto_review", body)
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -48,6 +49,8 @@ type usageReport struct {
 	Restarts []usageRestart `json:"restarts,omitempty"`
 	// Lessons are the lessons triage runs in the window and their cost.
 	Lessons []usageLesson `json:"lessons,omitempty"`
+	// ReviewFindings are the rejects of the window whose findings auto_review's verify checked, or could not.
+	ReviewFindings []usageReview `json:"review_findings,omitempty"`
 	// Fills are what the tools put into the roles' context, by tool kind, with --by tool.
 	Fills []registry.Fill `json:"fills,omitempty"`
 	// WallHours is the time any of the counted roles was at work; SessionHours their sessions' time together.
@@ -62,6 +65,8 @@ type peerCells struct {
 	Restarts []usageRestart `json:"restarts,omitempty"`
 	Lessons  []usageLesson  `json:"lessons,omitempty"`
 	Fills    []usageFill    `json:"fills,omitempty"`
+	// ReviewFindings are absent from a peer older than them.
+	ReviewFindings []usageReview `json:"review_findings,omitempty"`
 	// Stretches are absent from a peer older than them: its hours are not in the wall-clock time.
 	Stretches []usageStretch `json:"stretches,omitempty"`
 }
@@ -116,10 +121,11 @@ func (a *app) usageCommand() *cobra.Command {
 			got, fills, stretches, problems := usageRead(crews, node, from, prices, upTo, nil)
 			restarts := usageRestarts(crews, node, from)
 			lessons := usageLessons(crews, node, from)
+			reviews := usageFindings(crews, node, from)
 
 			if cells {
 				return json.NewEncoder(a.out).Encode(peerCells{Cells: got, Problems: problems, Restarts: restarts,
-					Lessons: lessons, Fills: fills, Stretches: stretches})
+					Lessons: lessons, Fills: fills, Stretches: stretches, ReviewFindings: reviews})
 			}
 
 			if all && !local {
@@ -129,6 +135,7 @@ func (a *app) usageCommand() *cobra.Command {
 				problems = append(problems, peers.Problems...)
 				restarts = append(restarts, peers.Restarts...)
 				lessons = append(lessons, peers.Lessons...)
+				reviews = append(reviews, peers.ReviewFindings...)
 				fills = append(fills, peers.Fills...)
 				stretches = append(stretches, peers.Stretches...)
 			}
@@ -138,6 +145,7 @@ func (a *app) usageCommand() *cobra.Command {
 				restarts = slices.DeleteFunc(restarts, func(r usageRestart) bool { return r.Role != role })
 				fills = slices.DeleteFunc(fills, func(f usageFill) bool { return f.Role != role })
 				stretches = slices.DeleteFunc(stretches, func(s usageStretch) bool { return s.Role != role })
+				reviews = slices.DeleteFunc(reviews, func(r usageReview) bool { return r.Reviewer != route.Base(role) })
 			}
 
 			if by == toolView {
@@ -160,7 +168,8 @@ func (a *app) usageCommand() *cobra.Command {
 
 				return a.printJSON(usageReport{By: by, Since: from, Rows: rows, Total: total,
 					WallHours: wallHours(stretches), SessionHours: stretchHours(total.Active),
-					Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Restarts: restarts, Lessons: lessons})
+					Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Restarts: restarts, Lessons: lessons,
+					ReviewFindings: reviews})
 			}
 
 			if err := printUsage(a.out, by, rows, total, len(crewsOf(got)) > 1); err != nil {
@@ -170,6 +179,7 @@ func (a *app) usageCommand() *cobra.Command {
 			printRestarts(a.out, restarts, len(crewsOf(got)) > 1)
 			printHours(a.out, got, total, wallHours(stretches), len(crewsOf(got)) > 1)
 			printLessons(a.out, lessons)
+			printFindings(a.out, reviews, len(crewsOf(got)) > 1)
 
 			printUsageNotes(a.out, prices, total, problems)
 
@@ -479,6 +489,7 @@ func peersUsage(ctx context.Context, since string, fills bool) peerCells {
 		missing  []string
 		restarts []usageRestart
 		lessons  []usageLesson
+		reviews  []usageReview
 		filled   []usageFill
 		spans    []usageStretch
 	)
@@ -511,6 +522,7 @@ func peersUsage(ctx context.Context, since string, fills bool) peerCells {
 			out = append(out, cells.Cells...)
 			restarts = append(restarts, cells.Restarts...)
 			lessons = append(lessons, cells.Lessons...)
+			reviews = append(reviews, cells.ReviewFindings...)
 			filled = append(filled, cells.Fills...)
 			spans = append(spans, cells.Stretches...)
 			for _, pr := range cells.Problems {
@@ -523,7 +535,7 @@ func peersUsage(ctx context.Context, since string, fills bool) peerCells {
 	slices.Sort(missing)
 
 	return peerCells{Cells: out, Problems: missing, Restarts: restarts, Lessons: lessons, Fills: filled,
-		Stretches: spans}
+		Stretches: spans, ReviewFindings: reviews}
 }
 
 func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (peerCells, error) {

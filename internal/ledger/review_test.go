@@ -333,3 +333,72 @@ func TestGCLeavesTheWorktreeOfATaskWhoseReviewIsPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 }
+
+// A verify task closes on a verdict for every finding, kept on it; the owner and the dispatcher close it without, by force.
+func TestAVerifyTaskClosesOnAVerdictForEachFinding(t *testing.T) {
+	l, _, tk := reviewFixture(t)
+	rv := madeReview(t, l, tk.ID, 1)
+
+	v, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1", Text: "F1 — a.go:1. x"}, {ID: "F2", Text: "F2 — b.go:2. y"}}}})
+	require.NoError(t, err)
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker"})
+	require.ErrorIs(t, err, ErrNoFindings)
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Findings: []byte(`[{"id":"F1","verdict":"confirmed"}]`)})
+	require.ErrorIs(t, err, ErrVerdict)
+	assert.ErrorContains(t, err, "no verdict on F2")
+
+	_, err = l.Set(v.ID, Change{State: task.Open, By: "checker", Findings: []byte(`[]`)})
+	require.ErrorContains(t, err, "--findings goes with closing")
+
+	_, err = l.Set(tk.ID, Change{State: task.Done, By: "dev", Findings: []byte(`[]`)})
+	require.ErrorIs(t, err, ErrVerdict, "a task that is no verify takes no findings")
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Force: true})
+	require.ErrorIs(t, err, ErrCheckForce, "a role does not force it")
+
+	got, err := l.Set(v.ID, Change{State: task.Done, By: "checker",
+		Findings: []byte(`[{"id":"F1","verdict":"confirmed"},{"id":"F2","verdict":"cosmetic","why":"wording"}]`)})
+	require.NoError(t, err)
+	assert.Equal(t, []task.FindingVerdict{{ID: "F1", Verdict: "confirmed"}, {ID: "F2", Verdict: "cosmetic", Why: "wording"}}, got.Verify.Verdicts)
+
+	read, _ := l.Store.Get(v.ID)
+	assert.Len(t, read.Verify.Verdicts, 2, "they are in the file")
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Findings: []byte(`[]`)})
+	require.ErrorIs(t, err, ErrVerdict, "closed already")
+
+	v2, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1"}}}})
+	require.NoError(t, err)
+
+	got, err = l.Set(v2.ID, Change{State: task.Done, By: "boss", Force: true})
+	require.NoError(t, err)
+	assert.Empty(t, got.Verify.Verdicts)
+	assert.Equal(t, "zmina task done "+v2.ID+" --findings <json>", got.Closed.Unchecked.Run)
+}
+
+// A head whose reject had every finding held back is passed, as an accepted one: not reviewed again.
+func TestAHeadPassedByVerifyIsNotReviewedAgain(t *testing.T) {
+	l, _, tk := reviewFixture(t)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv.Review.Head, rv.Review.Verdict = "abc123", task.VerdictReject
+	require.NoError(t, l.Store.Put(rv))
+
+	by, err := l.acceptedAt(tk.ID, "abc123")
+	require.NoError(t, err)
+	assert.Empty(t, by, "a reject passes nothing")
+
+	rv.Review.Verify = &task.ReviewVerify{Outcome: task.VerifyReopen}
+	require.NoError(t, l.Store.Put(rv))
+	by, _ = l.acceptedAt(tk.ID, "abc123")
+	assert.Empty(t, by, "nor one that reopened it")
+
+	rv.Review.Verify = &task.ReviewVerify{Outcome: task.VerifyPass}
+	require.NoError(t, l.Store.Put(rv))
+	by, _ = l.acceptedAt(tk.ID, "abc123")
+	assert.Equal(t, rv.ID, by)
+}

@@ -149,6 +149,8 @@ type NewTask struct {
 	Scout *task.Scout
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
+	// Verify makes the task a verify of a review's findings (task.Task.Verify).
+	Verify *task.Verify
 	// AfterMergeOf is the task whose check after merge failed and made this one (task.Task.AfterMergeOf).
 	AfterMergeOf string
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
@@ -174,7 +176,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
 		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
-		Review: n.Review, AfterMergeOf: n.AfterMergeOf}
+		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {
@@ -306,6 +308,9 @@ type Change struct {
 	By string
 	// Verdict is accept or reject: what a review task is closed as done with (see closeReview); a task that is no review takes none.
 	Verdict string
+	// Findings is the verifier's JSON verdicts on the findings of a verify task, what it is closed as done with (see
+	// closeVerify); nil for any other close.
+	Findings []byte
 	// NoReview is --no-review: the dispatcher closes a role's worktree task as done with no review made of it (it was
 	// reviewed already, or it is no code); without it the dispatcher's close of a role's task is reviewed as the role's.
 	NoReview bool
@@ -375,6 +380,12 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		return t, nil, errors.New("a verdict goes with closing a review task as done")
 	}
 
+	if c.Findings != nil && c.State != task.Done {
+		return t, nil, errors.New("--findings goes with closing a verify task as done")
+	}
+
+	var verdicts []task.FindingVerdict
+
 	if c.State != "" {
 		if !c.State.Active() && t.Worktree != "" && !c.Force {
 			if err := l.refuseDirty(t); err != nil {
@@ -395,6 +406,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 			if err := sameVerdict(t, c); err != nil {
 				return t, nil, err
+			}
+
+			if c.Findings != nil {
+				return t, nil, fmt.Errorf("%s: %w: it was closed already", t.ID, ErrVerdict)
 			}
 		case c.State == task.Done && !alreadyDone:
 			if checked, unchecked, err = l.closeCheck(t, c, preflight); err != nil {
@@ -420,12 +435,27 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 			if unchecked == nil {
 				unchecked = early
 			}
+
+			// A verify task closes on a verdict for each finding.
+			if verdicts, early, err = l.closeVerify(t, c); err != nil {
+				return t, nil, err
+			}
+
+			if unchecked == nil {
+				unchecked = early
+			}
 		}
 
 		if c.Verdict != "" && !alreadyDone {
 			review := *t.Review
 			review.Verdict = c.Verdict
 			t.Review = &review
+		}
+
+		if verdicts != nil && !alreadyDone {
+			v := *t.Verify
+			v.Verdicts = verdicts
+			t.Verify = &v
 		}
 
 		t.State = c.State
