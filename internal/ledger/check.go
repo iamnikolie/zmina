@@ -52,12 +52,21 @@ type EnvFault struct {
 	Result donecheck.Result
 	// Spec is the check that ran.
 	Spec donecheck.Spec
+	// NoTurn says the check never ran: its wait for the machine's test turn ran out (NoTurn).
+	NoTurn bool
 }
 
 func (e *EnvFault) Unwrap() error { return ErrCheckEnvironment }
 
 func (e *EnvFault) Error() string {
 	res := e.Result
+
+	if e.NoTurn {
+		return fmt.Sprintf("%s: %s: %s, so it did not run and the work was not judged: other checks and test runs held the "+
+			"machine (%s); the task stays open and no failed check is recorded; close it again when the machine is freer\n"+
+			"--force closes it anyway, for the owner and the dispatcher", e.ID, ErrCheckEnvironment, donecheck.Line(res.Fault()),
+			donecheck.Line(res.Output))
+	}
 
 	return fmt.Sprintf("%s: %s: the check could not run, so the work was not judged: %s (%s, at %s); either the environment is "+
 		"broken (a tool the check needs is missing, or the seat it runs on) or a file it runs is missing or not executable in "+
@@ -262,6 +271,27 @@ func (l *Ledger) RunCheck(ctx context.Context, p *CheckPlan) (*Checked, error) {
 	l.log(p.Task.Role, "check", p.Task.ID, fmt.Sprintf("passed: %s (%s, exit 0, %s, at %s)", line, p.Source, took, short))
 
 	return &Checked{ID: p.Task.ID, Updated: p.Task.Updated, Gen: handOutOf(p.Task), Spec: p.Spec, Result: res}, nil
+}
+
+// NoTurnCause begins the cause of a check that got no turn on the machine (NoTurn).
+const NoTurnCause = "no turn on the machine"
+
+// NoTurn is the refusal of a check whose wait for the machine's test turn ran out before it ran (donecheck.Spec.Turn): an
+// environment fault, as a check that could not run is, kept on the task and told to the dispatcher once; the task stays
+// open. why says who held the turn. The fault's cause names only the wait, so a second wait that runs out is the same
+// cause and is not told again.
+func (l *Ledger) NoTurn(p *CheckPlan, waited time.Duration, why string) *EnvFault {
+	res := donecheck.Result{
+		Run: p.Spec.Run, At: time.Now(), Exit: -1, Kind: donecheck.KindEnvironment, Source: p.Source, Commit: p.Head,
+		Err:    NoTurnCause + " in " + donecheck.Span(p.Spec.WaitLimit()) + " of waiting for it",
+		Output: donecheck.Clean(why),
+	}
+
+	l.log(p.Task.Role, "check", p.Task.ID, fmt.Sprintf("environment fault, the work was not judged: %s did not run, no turn on "+
+		"the machine in %s (%s, at %s)", donecheck.Line(p.Spec.Run), waited.Round(time.Second), p.Source,
+		p.Head[:min(len(p.Head), 10)]))
+
+	return &EnvFault{ID: p.Task.ID, Role: p.Task.Role, Result: res, Spec: p.Spec, NoTurn: true}
 }
 
 // leftFiles refuses a check that passed and left the worktree dirty: it was clean when the check began (PlanCheck refuses

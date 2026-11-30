@@ -103,6 +103,7 @@ func (a *app) diagnose() []check {
 
 	checkDisk(c, add)
 	checkScreenRules(c, add)
+	checkTurnDoctor(c, add)
 
 	hasClaude, hasCodex := false, false
 	for _, r := range c.Roles {

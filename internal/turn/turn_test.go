@@ -1,0 +1,232 @@
+package turn
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func TestMain(m *testing.M) {
+	PollEvery = 10 * time.Millisecond
+
+	os.Exit(m.Run())
+}
+
+func machine(t *testing.T, slots int) Machine {
+	t.Helper()
+
+	return Machine{Prefix: filepath.Join(t.TempDir(), "turn"), Slots: slots}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+
+	t.Fatal("timed out")
+}
+
+func TestTurnsAreTakenInOrderOfArrival(t *testing.T) {
+	m := machine(t, 1)
+	ctx := context.Background()
+
+	first, err := m.Take(ctx, Who{Cmd: "first"}, time.Second, nil)
+	if err != nil || first == nil {
+		t.Fatalf("%v, %v", first, err)
+	}
+
+	got := make(chan string, 3)
+
+	var released sync.WaitGroup
+
+	for i, name := range []string{"a", "b", "c"} {
+		released.Add(1)
+
+		go func() {
+			defer released.Done()
+
+			tr, err := m.Take(ctx, Who{Cmd: name}, 10*time.Second, nil)
+			if err != nil {
+				got <- "error " + err.Error()
+				return
+			}
+
+			got <- name
+
+			time.Sleep(30 * time.Millisecond)
+
+			_ = tr.Release()
+		}()
+
+		waitFor(t, func() bool { return len(m.Look().Waiting) == i+1 })
+	}
+
+	st := m.Look()
+	if len(st.Held) != 1 || st.Held[0].Who == nil || st.Held[0].Who.Cmd != "first" || len(st.Waiting) != 3 {
+		t.Fatalf("look: %+v", st)
+	}
+
+	_ = first.Release()
+
+	var order []string
+	for range 3 {
+		order = append(order, <-got)
+	}
+
+	if strings.Join(order, " ") != "a b c" {
+		t.Fatalf("order %v, want a b c", order)
+	}
+
+	released.Wait()
+
+	if st := m.Look(); len(st.Held) != 0 || len(st.Waiting) != 0 {
+		t.Fatalf("after all: %+v", st)
+	}
+}
+
+func TestAWaitThatRunsOutSaysWhoHeldTheTurn(t *testing.T) {
+	m := machine(t, 1)
+
+	held, err := m.Take(context.Background(), Who{Task: "T-1", Crew: "acme"}, time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = held.Release() }()
+
+	var looked Status
+
+	_, err = m.Take(context.Background(), Who{Cmd: "go test"}, 50*time.Millisecond, func(st Status) { looked = st })
+	if !errors.Is(err, ErrNoTurn) || !strings.Contains(err.Error(), "the check of T-1 in acme") {
+		t.Fatalf("err %v", err)
+	}
+
+	if looked.Ahead != 1 {
+		t.Fatalf("ahead %d, want 1", looked.Ahead)
+	}
+
+	if names, _ := filepath.Glob(filepath.Join(m.queue(), "*")); len(names) != 0 {
+		t.Fatalf("a waiter that gave up left its ticket: %v", names)
+	}
+}
+
+func TestAWaiterThatDiedIsNotWaitedFor(t *testing.T) {
+	m := machine(t, 1)
+
+	// A ticket nobody holds, older than any waiter: one that died while it waited.
+	if err := os.MkdirAll(m.queue(), 0o777); err != nil {
+		t.Fatal(err)
+	}
+
+	dead := filepath.Join(m.queue(), "00000000000000000001-1.json")
+	if err := os.WriteFile(dead, []byte(`{"pid":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if st := m.Look(); len(st.Waiting) != 0 {
+		t.Fatalf("a dead waiter is listed: %+v", st)
+	}
+
+	tr, err := m.Take(context.Background(), Who{}, time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = tr.Release()
+
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Fatalf("the dead ticket is still there: %v", err)
+	}
+}
+
+func TestASlotHeldByAScriptIsWaitedFor(t *testing.T) {
+	m := machine(t, 2)
+
+	// flock(1) or lockf(1) on slot 1: a lock with no record.
+	f, err := os.OpenFile(m.slot(1), os.O_RDWR|os.O_CREATE, 0o666)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = f.Close() }()
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	tr, err := m.Take(context.Background(), Who{}, time.Second, nil)
+	if err != nil || tr.Path != m.slot(2) {
+		t.Fatalf("%v, %v", tr, err)
+	}
+
+	defer func() { _ = tr.Release() }()
+
+	if !Held(tr.Path) || Held(m.slot(3)+".none") == false {
+		t.Fatal("Held")
+	}
+
+	st := m.Look()
+	if len(st.Held) != 2 || st.Held[0].Who != nil || !strings.Contains(st.String(), "slot 1 held by a run that does not say which") {
+		t.Fatalf("look: %+v %s", st, st)
+	}
+}
+
+func TestAStaleTurnIsNotHeld(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "turn.1")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if Held(p) {
+		t.Fatal("a slot file nobody locks is held")
+	}
+}
+
+func TestATakeIsStoppedByItsContext(t *testing.T) {
+	m := machine(t, 1)
+
+	held, _ := m.Take(context.Background(), Who{}, time.Second, nil)
+	defer func() { _ = held.Release() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+
+	if _, err := m.Take(ctx, Who{}, time.Hour, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestFromEnvAndParseWait(t *testing.T) {
+	env := map[string]string{EnvSlots: "3"}
+
+	m, err := FromEnv(func(k string) string { return env[k] })
+	if err != nil || m.Slots != 3 || m.Prefix != DefaultPrefix {
+		t.Fatalf("%+v %v", m, err)
+	}
+
+	env[EnvSlots] = "0"
+	if _, err := FromEnv(func(k string) string { return env[k] }); err == nil {
+		t.Fatal("0 slots accepted")
+	}
+
+	for in, want := range map[string]time.Duration{"90": 90 * time.Second, "2m": 2 * time.Minute, "0": 0} {
+		if got, err := ParseWait(in); err != nil || got != want {
+			t.Errorf("ParseWait(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+
+	if _, err := ParseWait("soon"); err == nil {
+		t.Fatal("soon accepted")
+	}
+}

@@ -23,7 +23,8 @@ golangci-lint run  # config in .golangci.yml
 ```
 
 `make test`, `make test-fast` and `make verify` run their `go test` step one at a
-time on the machine, whatever worktree they start in, so several suites started
+time on the machine, in order of arrival, whatever worktree they start in (and
+with a crew's done check that sets `turn: true`), so several suites started
 together do not slow each other's timing tests into the red (`tools/testturn`, a
 flock on `/tmp/zmina-test-turn.<n>` the kernel drops when the run ends or dies).
 A run that waits says who holds the turn and for how long, and after

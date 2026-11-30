@@ -91,7 +91,7 @@ timezone: Europe/Warsaw                  # the clock reminder times, role schedu
 lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
-done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78}; off or none: no check, the default; see What checked means)
+done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
@@ -1808,7 +1808,7 @@ current one.
 
 **What checked means.** A task with a worktree can have a check: a shell line zmina runs itself when the task is
 closed as done, in the task's worktree. It is the crew file's `done_check` (a command line, or `{run, timeout,
-commit, env_fault_rc, nothing_rc}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
+commit, env_fault_rc, nothing_rc, turn, wait}`, turn and wait below; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
 it: `task new … --worktree --check "make test"` or `task set <id> --check "make test"` with `--check-timeout` (10m by
 default, 30m at most) and `--check-commit` (the branch also has a commit of the task's own) and `--check-env-rc` (an exit status, 3 to 255, that the check
 uses to say it could not run its own tests: see below); `--check -` on `set` clears
@@ -1879,14 +1879,18 @@ What it says is this and no more: zmina ran that command at that commit in that 
 work is right: the files it runs are the worker's repository's (a worker can change a Makefile), and a weak check passes.
 A task closed with no check says nothing of it.
 
-A heavy gate on a shared machine: zmina's own Makefile runs the go test step of `make test`, `make test-fast` and `make
-verify` one at a time on the machine, whatever worktree it starts in (`tools/testturn`: a flock on
-`/tmp/zmina-test-turn.<n>`, the lock `flock` takes on Linux and `lockf` on macOS, dropped by the kernel when the run
-ends or dies). A run that waits says who holds the turn and for how long; `ZMINA_TEST_WAIT` (30m) later it exits 75, could
-not run, not a failure; `ZMINA_TEST_SLOTS` (1) lets more run at once; where `CI` is set there is no turn. Make reports that
-75 to its caller as its own 2, a failure, so a check that runs `make verify` takes the turn itself and passes it down: the
-same lock on `/tmp/zmina-test-turn.1` (`flock -w <s> -E 75` or `lockf -k -t <s>`), `ZMINA_TEST_TURN=<that file>` in make's
-environment, its `env_fault_rc` 75 when it gets none; the tests inside then do not wait for their own check.
+A heavy gate on a shared machine: `turn: true` in the crew's `done_check` has closing a task take the machine's test turn
+first, the one zmina's own `make test`, `make test-fast` and `make verify` take before go test (`tools/testturn`): one run
+at a time on the machine, whatever worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as
+`flock` on Linux and `lockf` on macOS take it, dropped by the kernel when its holder dies) and a queue in
+`/tmp/zmina-test-turn.queue`; `ZMINA_TEST_SLOTS` (1) lets more run at once. `wait` (60m by default, 24h at most; only with
+`turn`) is how long it waits: `task done` says `waiting for the machine's test turn, N ahead` and who holds it every 5
+minutes, `task show` `check: waiting for the machine's test turn since …, N ahead` (or `running since …`), `doctor` who
+holds it and how many of the crew's checks wait. The check's `timeout` starts when the turn is got. The turn is passed
+down in `ZMINA_TEST_TURN`, so a `make verify` inside the check does not wait for itself. A wait that runs out is no failed
+check: nothing ran, exit code 6, the task stays open, kept as `check_env` (`no turn on the machine in 60m …`) and told to
+the dispatcher once. No `turn`: the check runs at once, as before; an older zmina refuses the key, so install first. Outside a check, a `make test` that waits exits 75 after
+`ZMINA_TEST_WAIT` (30m), which make reports as its own 2; where `CI` is set there is no turn.
 
 A role reads its own name from `$ZMINA_ROLE`; when it runs `zmina task …` the event log records
 it as the actor.
