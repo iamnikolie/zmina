@@ -3513,7 +3513,7 @@ ticker tells it to. A seeded schedule makes faults:
 | `line-crossing` | the dispatcher and a seat write each other on one task at once |
 | `plan-limit` | the five-hour window jumps to 88–100%, resetting in 20 minutes to 4 hours: the ticker warns, asks for checkpoints and holds the plan's roles |
 
-After every step it checks five invariants against the world's own truth (the task files as they are without the
+After every step it checks six invariants against the world's own truth (the task files as they are without the
 faults, the processes up, the conversations and their turns), never against what zmina read:
 
 1. **No queued line is lost**: a line that left a role's queue (inbox or failed list) was delivered to it, taken out
@@ -3527,6 +3527,8 @@ faults, the processes up, the conversations and their turns), never against what
    the role); the tracking of a go-on delivered ends with the dispatcher told (`stalled`) or on the same facts.
 5. **The state never goes back**: `ack_seq` and `last_tick` never decrease, an ack let go never waits again, a closed
    task does not open by itself (a review's reject reopens it with `review-reopened`).
+6. **One conversation runs in one place**: no two processes run one conversation (two claudes on one transcript write
+   it in turn, and a line for it reaches either).
 
 | Command | Does |
 |---|---|

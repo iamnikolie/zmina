@@ -25,6 +25,7 @@ const (
 	InvHolder       = "no open task is left with no holder"
 	InvContinuation = "a continuation owed is paid or still owed"
 	InvBack         = "the state never goes back"
+	InvOnePlace     = "one conversation runs in one place"
 )
 
 // dropEvents are the events with which the shift takes a line out of a role's queue on purpose, saying why. A line gone
@@ -192,6 +193,10 @@ func (c *checker) after(n int, st Step) *Violation {
 		return &Violation{Step: n, Invariant: InvHolder, What: v}
 	}
 
+	if v := c.onePlace(); v != "" {
+		return &Violation{Step: n, Invariant: InvOnePlace, What: v}
+	}
+
 	cur, err := shift.Read(c.e.cfg.Dir)
 	if err != nil {
 		// A state that does not read (a fault cut it): nothing to compare until it reads again.
@@ -261,6 +266,27 @@ func (c *checker) holders(truth map[string]task.Task) string {
 		if t.Role == "" || c.e.seats[base] == nil && base != c.e.cfg.Dispatcher {
 			return fmt.Sprintf("%s is %s and held by %q, no role of the crew", t.ID, t.State, t.Role)
 		}
+	}
+
+	return ""
+}
+
+// onePlace: no two processes run one conversation (two claudes on one transcript write it in turn, and a line for it
+// reaches either).
+func (c *checker) onePlace() string {
+	runs := map[string]string{}
+
+	for _, name := range sortedKeys(c.e.world.panes) {
+		p := c.e.world.panes[name]
+		if !p.up {
+			continue
+		}
+
+		if other, ok := runs[p.sid]; ok {
+			return fmt.Sprintf("%s and %s both run conversation %s", other, name, p.sid)
+		}
+
+		runs[p.sid] = name
 	}
 
 	return ""

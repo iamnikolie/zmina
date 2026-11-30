@@ -270,8 +270,8 @@ func untag(text string) string {
 	return text
 }
 
-// Peer is the roles' own channel, Claude Code's inbox socket: a post reaches the conversation it names when that one is
-// up, and shows there once the seat's turn has read it.
+// Peer is the roles' own channel, Claude Code's inbox socket: a post reaches the process the session record names (its pid)
+// when that one runs the conversation, and shows there once the seat's turn has read it.
 type Peer struct {
 	w   *World
 	ids int
@@ -280,8 +280,8 @@ type Peer struct {
 func (p *Peer) Usable(s *registry.Session) bool { return s != nil && s.SessionID != "" }
 
 func (p *Peer) Post(_ string, s *registry.Session, text string) (string, error) {
-	for name, pn := range p.w.panes {
-		if pn.up && pn.sid == s.SessionID {
+	for _, name := range sortedKeys(p.w.panes) {
+		if pn := p.w.panes[name]; pn.up && pn.pid == s.PID && pn.sid == s.SessionID {
 			p.ids++
 			p.w.typed = append(p.w.typed, Delivery{Role: name, Sid: pn.sid, Text: text})
 

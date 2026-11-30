@@ -154,6 +154,18 @@ func TestBackReopenedByAReview(t *testing.T) {
 	assert.Contains(t, e.check.back(st, st, open), "T-1 was closed and is open again", "a reopen is said once for each reject")
 }
 
+// Two processes up on one conversation break the one place it runs in; one of them down does not.
+func TestOnePlace(t *testing.T) {
+	e := engine(t)
+	assert.Empty(t, e.check.onePlace())
+
+	e.world.panes["dev#2"] = &pane{pid: 1002, up: true, sid: "sid-1"}
+	assert.Equal(t, "dev and dev#2 both run conversation sid-1", e.check.onePlace())
+
+	e.world.die("dev")
+	assert.Empty(t, e.check.onePlace())
+}
+
 // One line with an ack id twice into one conversation is typed twice; again after its conversation ended, or said again
 // as still pending, is not.
 func TestTwice(t *testing.T) {

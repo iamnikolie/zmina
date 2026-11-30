@@ -103,7 +103,7 @@ lines and work tasks, by hand, by the routes and through the review loop, the ti
 seeded schedule breaks things — the ticker killed mid-beat, a plan limit hit, a task file unreadable or half written,
 state.json half written, a seat that dies mid-turn, a look that tells nothing, the clock jumping after a sleep, two lines on
 one task crossing. After every step it checks: no queued line is lost, none is typed twice, no open task has no holder, a
-continuation owed is paid or still owed, the state never goes back. The crew is a copy in a temp dir (--crew-file: the
+continuation owed is paid or still owed, the state never goes back, one conversation runs in one place. The crew is a copy in a temp dir (--crew-file: the
 roles, routes, review loop and thresholds of one; its programs, plugins, watches, schedules, notify commands and nodes
 left out), HOME is that dir: no real crew is read or written.`,
 		Args: cobra.NoArgs,
