@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check
+.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check sim
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -38,6 +38,13 @@ lint:
 # several seats run their suites at once; 25m keeps make verify inside a done_check's 30m at most.
 test-fast:
 	go test -timeout 25m ./...
+
+# The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
+# move it.
+SEED ?= 1
+SEEDS ?= 50
+sim:
+	go run . sim run --seed $(SEED) --seeds $(SEEDS) --steps 400 --last 20
 
 # CI fails on unformatted files; so does make test, before a push.
 fmt-check:

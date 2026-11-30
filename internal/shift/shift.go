@@ -256,6 +256,9 @@ type Shift struct {
 	// Codex rollout is a directory walk). The beat judges the crew's thresholds by it (limitsStep); nil: it judges none, and
 	// the holds already on the book still hold until their reset time.
 	Limits *limits.Report
+	// Random gives n random characters of lower-case base32, for what the shift names at random (a start's tag, a rotation's
+	// id); nil reads crypto/rand. zmina sim sets a seeded one, so a run replays exactly.
+	Random func(n int) string
 	// limitBook is the holds file as this shift read it, once (holdBook); the beat replaces it when it writes the file.
 	limitBook *limits.Book
 }

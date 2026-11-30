@@ -35,7 +35,7 @@ func (s *Shift) rotationPrepareFrom(name, kind, why string, from RotationFrom, t
 		return ""
 	}
 
-	id := newRotationID()
+	id := s.random(8)
 
 	line := rotationLine{ID: id, At: s.Now().UTC(), Phase: PhasePrepared, Role: name, Kind: kind, Why: why, From: &from,
 		Artifacts: s.rotationArtifacts(tasks, done)}

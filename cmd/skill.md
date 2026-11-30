@@ -3476,6 +3476,63 @@ time in all, then every phase longest first). The beat's phases are `reconcile`,
 `save`; what a command does before its first mark is `run`. Verbs are the command (`tick`, `task set`), never its
 arguments. `zmina doctor` counts them for the last 24 h.
 
+## Sim — the shift under faults
+
+`zmina sim run` runs zmina's own commands in its process against a made-up machine and breaks it on purpose, to find
+what a reviewer finds only with a test written for one path: a look that told less than it seemed taken as a fact, and
+a line, a debt or a task lost on it. No model, no tmux, no claude, no network, and no real crew: the crew is a copy
+under `$TMPDIR/zmina-sim/seed-<n>` (a dispatcher and two seats; `--crew-file` takes the roles of a crew file and only
+what a made-up machine can run of them: boot, `context_max`, `keep`), and `HOME` is that directory for the run. A crew
+that never calls it changes nothing.
+
+The machine: tmux panes and Claude sessions whose made-up seats take lines a turn at a time, accept the tasks handed to
+them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`) and ack
+what asks for an ack. A conversation zmina compacted ends that turn idle; only a line starts the next. The ticker
+beats every simulated minute (`RunTick`, as `zmina tick`), tasks arrive by the owner's hand (`task new`), and a seeded
+schedule makes faults:
+
+| Fault | What happens |
+|---|---|
+| `ticker-dies` | the beat dies at one of its marks: what it wrote before (a flush) stays, nothing after (the files are put back as a killed process leaves them), the lock is let go |
+| `task-unreadable`, `task-half-written` | a task file (an active task's, three times in four) mode 000 or cut short, for 1 to 15 minutes, then put back unless zmina wrote it anew meanwhile |
+| `state-half-written` | `state.json` cut short, the same way |
+| `seat-dies` | a seat's process ends mid-turn |
+| `look-tells-nothing` | for one role, tmux, the registry or the transcript does not answer for a few minutes |
+| `clock-jump` | the machine sleeps 1 to 12 hours: nothing runs, then everything goes on with the clock moved |
+| `line-crossing` | the dispatcher and a seat write each other on one task at once |
+
+After every step it checks five invariants against the world's own truth (the task files as they are without the
+faults, the processes up, the conversations and their turns), never against what zmina read:
+
+1. **No queued line is lost**: a line that left a role's queue (inbox or failed list) was delivered to it, taken out
+   with an event that says why, or is a task packet replaced by a newer one of its task.
+2. **None is typed twice**: a line with an ack id reaches one conversation once (said again as `still pending since`,
+   or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
+3. **No open task is left with no holder**: an active task names a role of the crew.
+4. **A continuation owed is paid or still owed**: a go-on debt or queued go-on line ends delivered, or on what the
+   world establishes (the role down or going down, another conversation, a turn ended since, none of its tasks open on
+   the role); the tracking of a go-on delivered ends with the dispatcher told (`stalled`) or on the same facts.
+5. **The state never goes back**: `ack_seq` and `last_tick` never decrease, an ack let go never waits again, a closed
+   task does not open by itself.
+
+| Command | Does |
+|---|---|
+| `zmina sim run [--seed n] [--seeds k] [--steps 300] [--faults all\|none\|<kind>,…] [--crew-file <file>]` | `k` seeds from `n` (default: a random seed, printed). Each prints `seed 5: 300 steps, every invariant held`, or the invariant broken, at which step, the faults in force then, the steps before it (`--last 30`) with every line delivered in them, the command that replays it (`zmina sim run --seed 107 --steps 116`) and the crew's files, kept for a look. Exit 1 when any seed broke one. |
+| `… --replay-check` | runs each seed twice and says at which step the second run left a file different. |
+| `… --trace <file>` | every step as a JSON line: kind, role, detail, output, error, the lines delivered, the hash of the crew's files. |
+| `… --keep` | keeps the crew's directory of a seed that held too. |
+
+**Replays exactly.** Every choice comes from one seeded generator and the made-up clock, the commands run one at a time,
+and the run's directory is the same for a seed (what zmina writes names its paths; a task packet's id is the hash of its
+text): a seed is the whole input, and each step's files hash the same on a replay. What the shift draws at random
+(a start's tag, a rotation's id) comes from the seed (`Shift.Random`); syncs are skipped (`fsx.NoSync`: the files are
+thrown away, and a killed process is no power loss). The crew file's history is named by the wall clock and left out of
+the hash.
+
+**Tests and the long search.** `go test ./cmd -run TestSim` runs a few fixed seeds under every fault, and one replay;
+`make sim` (`SEED`, `SEEDS`) runs the long search, 50 seeds of 400 steps, outside `make test`. A seed of about 300
+steps takes some seconds: a beat writes the crew's files as the ticker does.
+
 ## The ticker
 
 `zmina ticker install | uninstall | status` — every minute, PATH captured at install; its output

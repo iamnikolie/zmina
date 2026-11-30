@@ -1,0 +1,128 @@
+package sim
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+var t0 = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+
+// engine is a run over a crew dir with dev up in conversation sid-1, idle, its last turn over before t0.
+func engine(t *testing.T, tasks ...task.Task) *Engine {
+	t.Helper()
+
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "tasks"), 0o700))
+
+	for _, tk := range tasks {
+		data, err := json.Marshal(tk)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "tasks", tk.ID+".json"), data, 0o600))
+	}
+
+	e := New(Config{Seed: 1, Steps: 1, Dir: dir, Dispatcher: "dispatcher", Seats: []string{"dev"}, Start: t0})
+	e.world.panes["dev"] = &pane{pid: 1001, up: true, sid: "sid-1"}
+	e.world.sessions["sid-1"] = &session{id: "sid-1", role: "dev", ended: true, at: t0.Add(-time.Hour),
+		turns: []time.Time{t0.Add(-time.Hour)}}
+	e.world.now = t0.Add(10 * time.Minute)
+
+	return e
+}
+
+func owedState() *shift.State {
+	st := shift.NewState()
+	st.Role("dev").GoOnDue = &shift.GoOnDue{Since: t0, Session: "sid-1", Why: "compacted"}
+
+	return st
+}
+
+// paidState is dev with nothing owed.
+func paidState() *shift.State {
+	st := shift.NewState()
+	st.Role("dev")
+
+	return st
+}
+
+// A debt gone undelivered while the world says it still holds (up, same conversation, no turn since, the task open on
+// the role) is the continuation lost.
+func TestContinuationLostWhileItHolds(t *testing.T) {
+	e := engine(t, task.Task{ID: "T-1", Role: "dev", State: task.Open})
+
+	v := e.check.continuation(owedState(), paidState(), Step{}, nil, e.check.truth())
+	assert.Contains(t, v, "dev: the go-on it was owed (compacted) is gone, undelivered")
+	assert.Contains(t, v, "T-1 is open on it")
+}
+
+// A task file a fault broke is still the task the world has: the debt holds.
+func TestContinuationTruthSeesThroughABrokenFile(t *testing.T) {
+	e := engine(t, task.Task{ID: "T-1", Role: "dev", State: task.Open})
+	e.fault.breakFile(filepath.Join(e.cfg.Dir, "tasks", "T-1.json"), false)
+
+	v := e.check.continuation(owedState(), paidState(), Step{}, nil, e.check.truth())
+	assert.Contains(t, v, "T-1 is open on it")
+}
+
+// Gone on what the world establishes, or delivered: no violation.
+func TestContinuationEndsOnAnEstablishedFact(t *testing.T) {
+	for name, set := range map[string]func(e *Engine, st *Step){
+		"the task closed": func(e *Engine, _ *Step) {},
+		"a turn ended since": func(e *Engine, _ *Step) {
+			s := e.world.sessions["sid-1"]
+			s.turns = append(s.turns, t0.Add(time.Minute))
+		},
+		"another conversation": func(e *Engine, _ *Step) { e.world.panes["dev"].sid = "sid-2" },
+		"the role down":        func(e *Engine, _ *Step) { e.world.die("dev") },
+		"delivered": func(_ *Engine, st *Step) {
+			st.Typed = []Delivery{{Role: "dev", Sid: "sid-1", Text: "[zmina:abc] [zmina] go on: compacted; go on with T-1"}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := task.Open
+			if name == "the task closed" {
+				state = task.Done
+			}
+
+			e := engine(t, task.Task{ID: "T-1", Role: "dev", State: state})
+
+			var st Step
+			set(e, &st)
+
+			assert.Empty(t, e.check.continuation(owedState(), paidState(), st, nil, e.check.truth()))
+		})
+	}
+}
+
+// A queued line gone with no delivery and no event is lost; a task packet replaced by a newer one of its task is not.
+func TestLost(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prev.Role("dev").Inbox = []string{"hello there", `[zmina T-1] Read handoff packet "a"; before work run: …`}
+	cur.Role("dev").Inbox = []string{`[zmina T-1] Read handoff packet "b"; before work run: …`}
+
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil), `dev: "hello there" left the queue undelivered`)
+
+	st := Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] hello there (zmina S-1)"}}}
+	assert.Empty(t, e.check.lost(prev, cur, st, nil))
+}
+
+// One line with an ack id twice into one conversation is typed twice; again after its conversation ended, or said again
+// as still pending, is not.
+func TestTwice(t *testing.T) {
+	e := engine(t)
+	line := Delivery{Role: "dev", Sid: "sid-1", Text: "[zmina:x] look (zmina S-3)"}
+
+	assert.Empty(t, e.check.twice(Step{Typed: []Delivery{line}}))
+	assert.Empty(t, e.check.twice(Step{Typed: []Delivery{{Role: "dev", Sid: "sid-2", Text: line.Text}}}))
+	assert.Empty(t, e.check.twice(Step{Typed: []Delivery{{Role: "dev", Sid: "sid-1", Text: "S-3 (still pending since Mon) look"}}}))
+	assert.Contains(t, e.check.twice(Step{Typed: []Delivery{line}}), "reached conversation sid-1 2 times")
+}
