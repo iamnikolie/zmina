@@ -53,7 +53,7 @@ func (a *app) lessonCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.lessonAddCommand(), a.lessonLsCommand(), a.lessonShowCommand(), a.lessonDropCommand(),
-		a.lessonTriageCommand())
+		a.lessonTriageCommand(), a.lessonPruneCommand())
 
 	return c
 }
@@ -389,6 +389,8 @@ func lessonsLine(c *crew.Crew) string {
 		parts = append(parts, "branch "+st.Open.Branch+" open")
 	}
 
+	parts = append(parts, pruneLine(c)...)
+
 	if !c.Lessons.On {
 		parts = append(parts, "triage off (lessons: on in the crew file)")
 	} else if st.Held != "" {
@@ -507,6 +509,11 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 		return lessonRun{}, quiet(scheduled, "a lessons run is already going since "+st.Running.Local().Format(time.TimeOnly))
 	}
 
+	// The weekly prune pass works in the same repository: one at a time.
+	if pst, _ := lesson.LoadPruneState(dir); !pst.Running.IsZero() && s.Now().Sub(pst.Running) < lessonsRunStale {
+		return lessonRun{}, quiet(scheduled, "a prune pass is going since "+pst.Running.Local().Format(time.TimeOnly))
+	}
+
 	// The open MR takes the new lessons, unless the owner marked its todo done: then it is closing, and they wait for the next.
 	var onto *lesson.Open
 
@@ -539,16 +546,9 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 		return lessonRun{}, quiet(scheduled, "no lessons wait")
 	}
 
-	repo := c.Lessons.Repo
-	if repo == "" {
-		if repo, err = lesson.FindRepo(c.Agents); err != nil {
-			return lessonRun{}, err
-		}
-	}
-
-	branch := c.Lessons.Branch
-	if branch == "" {
-		branch = lesson.DefaultBranch(repo, "origin")
+	repo, branch, err := lessonsRepoOf(c)
+	if err != nil {
+		return lessonRun{}, err
 	}
 
 	// The week's runs stay within week_budget: this run may spend what is left of it, up to its own budget.
@@ -582,6 +582,24 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto},
 		lessons: fresh, model: c.Lessons.RunModel(), budget: budget, dir: dir, crew: c,
 	}, nil
+}
+
+// lessonsRepoOf is the crew's instruction repository and the branch its MRs go into: the lessons block's, else the git
+// toplevel of the agents dir and its origin's default branch.
+func lessonsRepoOf(c *crew.Crew) (repo, branch string, err error) {
+	repo = c.Lessons.Repo
+	if repo == "" {
+		if repo, err = lesson.FindRepo(c.Agents); err != nil {
+			return "", "", err
+		}
+	}
+
+	branch = c.Lessons.Branch
+	if branch == "" {
+		branch = lesson.DefaultBranch(repo, "origin")
+	}
+
+	return repo, branch, nil
 }
 
 // lessonTargets is the instruction file, relative to the repository, of each role that has no AGENT.md (or AGENTS.md) in
@@ -1040,8 +1058,10 @@ func (a *app) lessonsBeat(now time.Time) {
 			}
 		}
 
-		// The day's run is a model call: none while the Claude plan is held.
-		due = lessonsDue(c, st, waiting, now) && !s.PlanHeldFor(limits.PlanClaude, now)
+		// The day's run is a model call: none while the Claude plan is held, nor while the prune pass works the repository.
+		pst, _ := lesson.LoadPruneState(lessonDir(c))
+		pruning := !pst.Running.IsZero() && now.Sub(pst.Running) < lessonsRunStale
+		due = lessonsDue(c, st, waiting, now) && !pruning && !s.PlanHeldFor(limits.PlanClaude, now)
 
 		return nil
 	})
@@ -1263,7 +1283,11 @@ func withWaiting(text string, n int) string {
 
 // spawnLessonRun starts `zmina lesson triage --scheduled` for the crew in a process of its own, its output in the
 // lessons dir.
-func (a *app) spawnLessonRun(c *crew.Crew) {
+func (a *app) spawnLessonRun(c *crew.Crew) { a.spawnLessons(c, "triage") }
+
+// spawnLessons starts `zmina lesson <sub> --scheduled` for the crew in a process of its own, its output in the lessons
+// dir's run.log.
+func (a *app) spawnLessons(c *crew.Crew, sub string) {
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -1282,7 +1306,7 @@ func (a *app) spawnLessonRun(c *crew.Crew) {
 
 	defer func() { _ = logf.Close() }()
 
-	cmd := exec.Command(exe, "--crew", c.Path, "lesson", "triage", "--scheduled")
+	cmd := exec.Command(exe, "--crew", c.Path, "lesson", sub, "--scheduled")
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
@@ -1338,5 +1362,5 @@ func lessonsDoctor(c *crew.Crew) [][2]string {
 		out = append(out, [2]string{"warn", "the last run failed: " + st.LastError})
 	}
 
-	return out
+	return append(out, pruneDoctor(c)...)
 }

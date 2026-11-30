@@ -1,0 +1,249 @@
+package lesson
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// pruneFixture is repoFixture with four lessons merged on origin, one commit each, and a fifth whose line was edited
+// away since; plus a script the stale rule's evidence points at.
+func pruneFixture(t *testing.T) (origin, checkout string) {
+	t.Helper()
+
+	origin, checkout = repoFixture(t)
+	gitT(t, checkout, "reset", "-q", "--hard", "origin/main")
+
+	lesson := func(id, file, add, why string) {
+		full := filepath.Join(checkout, file)
+		raw, err := os.ReadFile(full)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(full, append(raw, []byte(add+"\n")...), 0o644))
+		gitT(t, checkout, "commit", "-q", "-am", "A rule\n\nWhy: "+why+"\nFrom: dev\nLesson: "+id)
+	}
+
+	lesson("LS-1", "CLAUDE.md", "- Run tools/old.sh before a release.", "the release broke")
+	lesson("LS-2", "CLAUDE.md", "- Keep replies short.", "the owner reads on a phone")
+	lesson("LS-3", "agents/dev/AGENT.md", "- Name the worktree in a result.", "the owner looked twice")
+	lesson("LS-4", "agents/dev/AGENT.md", "- Push straight to main.", "faster")
+	lesson("LS-5", "CLAUDE.md", "- A rule edited away.", "once")
+
+	raw, err := os.ReadFile(filepath.Join(checkout, "CLAUDE.md"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "CLAUDE.md"),
+		[]byte(strings.Replace(string(raw), "- A rule edited away.\n", "", 1)), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(checkout, "tools"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "tools", "README.md"), []byte("old.sh is gone; make release does it.\n"), 0o644))
+	gitT(t, checkout, "add", ".")
+	gitT(t, checkout, "commit", "-q", "-m", "tidy by hand")
+	gitT(t, checkout, "push", "-q", "origin", "main")
+
+	return origin, checkout
+}
+
+func pruneSeat(t *testing.T, plan PrunePlan, checks []Check, prompts *[]string) Seat {
+	t.Helper()
+
+	return func(_ context.Context, _, prompt, schema string, budget float64) ([]byte, error) {
+		*prompts = append(*prompts, prompt)
+
+		var structured any = plan
+		if schema == PruneCheckSchema {
+			structured = map[string]any{"checks": checks}
+		}
+
+		raw, err := json.Marshal(structured)
+		require.NoError(t, err)
+
+		return json.Marshal(map[string]any{"subtype": "success", "total_cost_usd": budget / 4,
+			"structured_output": json.RawMessage(raw)})
+	}
+}
+
+func pruneConfig(t *testing.T, checkout string) Config {
+	t.Helper()
+
+	return Config{Repo: checkout, Branch: "main", Agents: filepath.Join(checkout, "agents"), Roles: []string{"dev"},
+		Work: filepath.Join(t.TempDir(), "work"), Budget: 8, Now: time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)}
+}
+
+func TestLessonRulesAreTheLinesTheFilesStillHave(t *testing.T) {
+	_, checkout := pruneFixture(t)
+
+	rules, err := LessonRules(checkout, "origin/main", allowlist(pruneConfig(t, checkout)))
+	require.NoError(t, err)
+
+	var ids []string
+	for _, r := range rules {
+		ids = append(ids, r.ID+" "+r.File+" "+r.Text)
+	}
+
+	assert.ElementsMatch(t, []string{
+		"LS-1 CLAUDE.md - Run tools/old.sh before a release.",
+		"LS-2 CLAUDE.md - Keep replies short.",
+		"LS-3 agents/dev/AGENT.md - Name the worktree in a result.",
+		"LS-4 agents/dev/AGENT.md - Push straight to main.",
+	}, ids, "LS-5's line is gone: it is no rule any more")
+	assert.Equal(t, "the release broke", rules[len(rules)-1].Why)
+
+	picked := pick(rules, PruneOptions{Max: 2, Reviewed: map[string]time.Time{"LS-1": time.Now()}})
+	assert.Equal(t, []string{"LS-2", "LS-3"}, []string{picked[0].ID, picked[1].ID}, "never read first, then the oldest")
+}
+
+func TestPruneCommitsCheckedRemovalsOneARule(t *testing.T) {
+	origin, checkout := pruneFixture(t)
+
+	plan := PrunePlan{Rules: []RuleVerdict{
+		{ID: "LS-1", Verdict: PruneStale, EvidencePath: "tools/README.md", Evidence: "old.sh is gone",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "- Run tools/old.sh before a release.\n", New: ""}}, Reason: "the script is gone"},
+		{ID: "ls-2", Verdict: PruneMerge, With: "- Reply short.", Evidence: "CLAUDE.md says it",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "- Keep replies short.\n", New: ""}}, Reason: "said already"},
+		{ID: "LS-3", Verdict: PruneKeep, Reason: "holds"},
+		{ID: "LS-4", Verdict: PruneContradicts, With: "- Use the worktree of the task.", Evidence: "newer",
+			Edits: []Edit{{File: "agents/dev/AGENT.md", Old: "- Push straight to main.\n", New: ""}}, Reason: "against"},
+		{ID: "LS-9", Verdict: PruneStale, Evidence: "not given", Reason: "a rule it was not given"},
+	}}
+	checks := []Check{{ID: "LS-1", OK: true, Reason: "fine"}, {ID: "LS-2", OK: true, Reason: "fine"},
+		{ID: "LS-4", OK: false, Problem: "not-contradictory", Reason: "they speak of different things"}}
+
+	var prompts []string
+
+	res, err := PruneRules(context.Background(), pruneConfig(t, checkout), PruneOptions{Max: 60}, pruneSeat(t, plan, checks, &prompts))
+	require.NoError(t, err)
+	require.Len(t, prompts, 2, "the seat, then the checker")
+	assert.Contains(t, prompts[0], `"id": "LS-1"`)
+	assert.NotContains(t, prompts[0], "H-<n>", "hand-written rules only when asked for")
+
+	assert.Equal(t, "lessons/prune-2026-11-30", res.Branch)
+	assert.Equal(t, 4, res.Rules)
+	assert.ElementsMatch(t, []string{"LS-1", "LS-2", "LS-3", "LS-4"}, res.Reviewed)
+	assert.Equal(t, []string{"LS-3"}, res.Kept)
+	require.Len(t, res.Pruned, 2)
+	assert.Equal(t, "LS-1", res.Pruned[0].ID)
+	assert.Equal(t, "old.sh is gone (tools/README.md)", res.Pruned[0].Evidence)
+	require.Len(t, res.Held, 1)
+	assert.Contains(t, res.Held[0], "LS-4 (contradicts")
+	assert.Contains(t, res.Held[0], "held back, the checker: not-contradictory")
+
+	require.Len(t, res.Sizes, 1)
+	assert.Equal(t, "CLAUDE.md", res.Sizes[0].File)
+	assert.Equal(t, int64(len("- Run tools/old.sh before a release.\n- Keep replies short.\n")), res.Saved())
+
+	msg := gitT(t, checkout, "show", "-s", "--format=%B", res.Pruned[0].Commit)
+	assert.Contains(t, msg, "Prune LS-1 (stale)")
+	assert.Contains(t, msg, "Evidence: old.sh is gone (tools/README.md)")
+	assert.Contains(t, msg, "\nPrune: LS-1")
+	assert.Contains(t, gitT(t, checkout, "show", "-s", "--format=%B", res.Pruned[1].Commit), "With: - Reply short.")
+
+	assert.Equal(t, "# Rules\n\n- Reply short.", gitT(t, checkout, "show", res.Branch+":CLAUDE.md"))
+	assert.Equal(t, gitT(t, checkout, "rev-parse", "origin/main"), gitT(t, checkout, "rev-parse", "main"), "the checkout is untouched")
+
+	require.NoError(t, PushPrune(pruneConfig(t, checkout), &res, "Prune", "two rules"))
+	assert.True(t, res.Pushed)
+	assert.Equal(t, res.Tip, gitT(t, origin, "rev-parse", res.Branch))
+
+	// Merged by squash on the forge: the lines it took out are gone from main, and the pass knows it.
+	other := filepath.Join(t.TempDir(), "other")
+	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
+	gitT(t, other, "merge", "-q", "--squash", "origin/"+res.Branch)
+	gitT(t, other, "commit", "-q", "-m", "Pruned rules")
+	gitT(t, other, "push", "-q", "origin", "main")
+
+	done, merged, err := FinishedPrune(checkout, "origin", res.Branch, "main", res.Base, res.Tip, []string{"LS-1", "LS-2"})
+	require.NoError(t, err)
+	assert.True(t, done)
+	assert.True(t, merged)
+}
+
+func TestPruneNeverRunsTheSeatWithNothingToRead(t *testing.T) {
+	_, checkout := repoFixture(t)
+
+	var prompts []string
+
+	res, err := PruneRules(context.Background(), pruneConfig(t, checkout), PruneOptions{}, pruneSeat(t, PrunePlan{}, nil, &prompts))
+	require.NoError(t, err)
+	assert.Empty(t, prompts, "no lesson rule and no hand-written ones asked for")
+	assert.Empty(t, res.Pruned)
+}
+
+func TestPruneHandWrittenRules(t *testing.T) {
+	_, checkout := pruneFixture(t)
+
+	plan := PrunePlan{Rules: []RuleVerdict{
+		{ID: "H-1", Verdict: PruneMerge, File: "agents/dev/AGENT.md", Rule: "- Run make test before a commit.",
+			With: "- Reply short.", Evidence: "x", Edits: []Edit{{File: "agents/dev/AGENT.md", Old: "- Run make test before a commit.\n"}},
+			Reason: "a test merge"},
+	}}
+	checks := []Check{{ID: HandID("agents/dev/AGENT.md", "- Run make test before a commit."), OK: true, Reason: "fine"}}
+
+	var prompts []string
+
+	res, err := PruneRules(context.Background(), pruneConfig(t, checkout), PruneOptions{Hand: true, Max: 1},
+		pruneSeat(t, plan, checks, &prompts))
+	require.NoError(t, err)
+	assert.Contains(t, prompts[0], "H-<n>")
+	require.Len(t, res.Pruned, 1, res.Held)
+	assert.Equal(t, HandID("agents/dev/AGENT.md", "- Run make test before a commit."), res.Pruned[0].ID)
+	assert.Contains(t, res.Reviewed, res.Pruned[0].ID)
+}
+
+func TestApplyPruneChecks(t *testing.T) {
+	_, checkout := pruneFixture(t)
+	cfg := pruneConfig(t, checkout)
+	patterns := allowlist(cfg)
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitT(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
+
+	rule := Rule{ID: "LS-2", File: "CLAUDE.md", Text: "- Keep replies short.", Commit: "x"}
+	gone := Edit{File: "CLAUDE.md", Old: "- Keep replies short.\n"}
+
+	for name, c := range map[string]struct {
+		v   RuleVerdict
+		why string
+	}{
+		"keep removes nothing":  {RuleVerdict{Verdict: PruneKeep}, "not a verdict that removes"},
+		"no evidence":           {RuleVerdict{Verdict: PruneMerge, With: "- Reply short.", Edits: []Edit{gone}}, "no evidence"},
+		"stale without a path":  {RuleVerdict{Verdict: PruneStale, Evidence: "x", EvidencePath: "../etc/passwd", Edits: []Edit{gone}}, "not a path in the repository"},
+		"stale, path not there": {RuleVerdict{Verdict: PruneStale, Evidence: "x", EvidencePath: "nowhere.md", Edits: []Edit{gone}}, "not a path in the repository"},
+		"merge with no such rule": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Something nobody wrote.", Edits: []Edit{gone}},
+			"is not in the instruction files"},
+		"a file it may not change": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Reply short.",
+			Edits: []Edit{{File: "Makefile", Old: "all:"}}}, "not an instruction file"},
+		"grows the file": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Reply short.",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "- Keep replies short.", New: "- Keep replies short, very short, always."}}}, "do not make the files shorter"},
+		"leaves the rule": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Reply short.",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "- Reply short.\n"}}}, "do not take the rule out"},
+		"takes out the other rule too": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "Keep replies",
+			Edits: []Edit{gone}}, "take out the rule it names too"},
+		"three edits": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Reply short.", Edits: []Edit{gone, gone, gone}}, "makes 3 edits"},
+		"a secret in the new text": {RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: "- Reply short.",
+			Edits: []Edit{gone, {File: "CLAUDE.md", Old: "- Reply short.", New: "- glpat-abcdefghijklmnopqrst"}}}, "carries"},
+	} {
+		sha, _, why := applyPrune(wt, c.v, rule, patterns, nil)
+		assert.Empty(t, sha, name)
+		assert.Contains(t, why, c.why, name)
+	}
+
+	assert.Equal(t, gitT(t, checkout, "rev-parse", "origin/main"), gitT(t, wt, "rev-parse", "HEAD"), "nothing committed")
+	assert.Empty(t, gitT(t, wt, "status", "--porcelain"), "nothing left changed")
+}
+
+func TestPushPruneRefusesAnythingButThePassesCommits(t *testing.T) {
+	_, checkout := pruneFixture(t)
+
+	res := PruneResult{Branch: "lessons/2026-11-30", Pruned: []Pruned{{ID: "LS-1"}}}
+	require.ErrorContains(t, PushPrune(pruneConfig(t, checkout), &res, "t", "d"), "not a prune branch")
+
+	gitT(t, checkout, "branch", "lessons/prune-x", "main")
+	res = PruneResult{Branch: "lessons/prune-x", Base: gitT(t, checkout, "rev-parse", "main~1"),
+		Pruned: []Pruned{{ID: "LS-1", Commit: gitT(t, checkout, "rev-parse", "main"), Files: []string{"CLAUDE.md"}}}}
+	require.ErrorContains(t, PushPrune(pruneConfig(t, checkout), &res, "t", "d"), "not exactly the rules")
+}

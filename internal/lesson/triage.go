@@ -439,10 +439,7 @@ func branchTaken(repo, remote, branch string) bool {
 // allowlist is the files an edit may touch, as path patterns relative to the repository: its CLAUDE.md and AGENTS.md,
 // each role's AGENT.md / AGENTS.md in the agents dir, and skills' SKILL.md.
 func allowlist(cfg Config) []string {
-	rel, err := filepath.Rel(cfg.Repo, cfg.Agents)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		rel = ""
-	}
+	rel := AgentsRel(cfg)
 
 	out := []string{"CLAUDE.md", "AGENTS.md"}
 
@@ -453,10 +450,30 @@ func allowlist(cfg Config) []string {
 	}
 
 	if rel != "" && rel != "." {
-		out = append(out, path.Join(filepath.ToSlash(rel), "*", "AGENT.md"), path.Join(filepath.ToSlash(rel), "*", "AGENTS.md"))
+		out = append(out, path.Join(rel, "*", "AGENT.md"), path.Join(rel, "*", "AGENTS.md"))
 	}
 
 	return append(out, "skills/*/SKILL.md", "*/skills/*/SKILL.md", "*/*/skills/*/SKILL.md")
+}
+
+// AgentsRel is the agents dir relative to the repository ("" when it is not inside it), symlinks on either path
+// resolved: a repository found by git names its real path, a crew file may name it through a link.
+func AgentsRel(cfg Config) string {
+	repo, agents := cfg.Repo, cfg.Agents
+	if r, err := filepath.EvalSymlinks(repo); err == nil {
+		repo = r
+	}
+
+	if a, err := filepath.EvalSymlinks(agents); err == nil {
+		agents = a
+	}
+
+	rel, err := filepath.Rel(repo, agents)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+
+	return filepath.ToSlash(rel)
 }
 
 func allowed(file string, patterns []string) bool {
@@ -645,11 +662,28 @@ func Push(cfg Config, res *Result, title, description string) error {
 		return nil
 	}
 
+	url, note, err := draftPush(cfg, res.Branch, title, description)
+	if err != nil {
+		res.PushRefused = true
+
+		return err
+	}
+
+	res.Pushed, res.MRURL, res.PushNote = true, url, note
+
+	return nil
+}
+
+// draftPush pushes a new branch with GitLab push options that open a draft merge request into cfg.Branch and remove
+// the source branch on merge; never one that merges it. A remote without push options gets the branch, and note says
+// to open the MR by hand. The repository's own pre-push hook runs: model-written text leaving the machine passes the
+// owner's guards. An error is a refused push.
+func draftPush(cfg Config, branch, title, description string) (url, note string, err error) {
+	ref := "refs/heads/" + branch + ":refs/heads/" + branch
 	opts := []string{"merge_request.create", "merge_request.draft", "merge_request.target=" + cfg.Branch,
 		"merge_request.title=" + oneLine(DraftTitle(title)), "merge_request.description=" + oneLine(description),
 		"merge_request.remove_source_branch"}
 
-	// The repository's own pre-push hook runs: model-written text leaving the machine passes the owner's guards.
 	args := []string{"push"}
 	for _, o := range opts {
 		args = append(args, "-o", o)
@@ -657,20 +691,15 @@ func Push(cfg Config, res *Result, title, description string) error {
 
 	out, err := gitCombined(context.Background(), cfg.Repo, append(args, cfg.Remote, ref)...)
 	if err != nil && strings.Contains(out, "push options") {
-		res.PushNote = "the remote takes no push options: the branch is pushed, open the merge request by hand"
+		note = "the remote takes no push options: the branch is pushed, open the merge request by hand"
 		out, err = gitCombined(context.Background(), cfg.Repo, "push", cfg.Remote, ref)
 	}
 
 	if err != nil {
-		res.PushRefused = true
-
-		return fmt.Errorf("push %s: %w: %s", res.Branch, err, lastLine(out))
+		return "", note, fmt.Errorf("push %s: %w: %s", branch, err, lastLine(out))
 	}
 
-	res.Pushed = true
-	res.MRURL = mrURL.FindString(out)
-
-	return nil
+	return mrURL.FindString(out), note, nil
 }
 
 // lessonCommits reports whether each commit is a lesson's own: its message names that lesson and it changes that
