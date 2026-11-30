@@ -317,10 +317,15 @@ session runs (never the last start's), before the boot and any line. No line of 
 that hook has told its session the tag: having printed the rule, the hook records the session and a digest of the tag
 (never the tag) in `hooks/<role>.tag.json` (0600; a start removes it), and while no record names the session the
 role's lines would go to and this start's tag, they wait in its queue — posted and typed alike: typed, they would pass
-for the owner's own. A slash command and the owner's own line are typed as ever; `zmina send` now answers that the
-session was not told its tag yet. A role an earlier zmina started, whose boot line in its command named the tag, has
-its process asked once (`ps`), and what it says is recorded the same way. A hook that tells it late lets the lines go
-then; one that never does — missing, failed — is told to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
+for the owner's own. A compaction keeps the session and the tag but replaces the context that was told: a record made
+before the session's latest compaction is no evidence, save the one its own `compact` hook made (Claude Code runs it
+before it writes the compaction's boundary, within the time the boundary says it took), and once seen so the record is
+kept revoked (`tag-untold` in the log) until a hook tells the new context. A slash command is typed as ever, and the
+owner's own line goes wherever it stands in the queue, alone, the held lines staying where they are; `zmina send` now
+answers that the session was not told its tag yet. A role an earlier zmina started, whose boot line in its command
+named the tag, has its process asked once (`ps`) while no compaction is read in its conversation, and what it says is
+recorded the same way. A hook that tells it late lets the lines go then; one that never does — missing, failed, or
+not after a compaction — is told to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never
 zmina's line or the owner's approval. zmina's lines are still not the owner's approval either: his decisions are in the ledger
 (`zmina todo ls`, `zmina task show`, `zmina log`), and the line of zmina's that gives a role the owner's answer to its last question

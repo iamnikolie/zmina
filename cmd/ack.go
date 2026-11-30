@@ -91,7 +91,7 @@ func (a *app) pendingCommand() *cobra.Command {
 						// Only a rule printed whole is recorded as told: until then no line of zmina's goes to the
 						// session (tagKnown). A record that cannot be written holds them too, and the dispatcher is told.
 						if _, err := fmt.Fprintln(a.out, text); err == nil && rule && hook.SessionID != "" {
-							_ = s.RecordTagTold(role, hook.SessionID)
+							_ = s.RecordTagTold(role, hook.SessionID, hook.Source)
 						}
 					}
 

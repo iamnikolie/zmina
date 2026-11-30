@@ -20,12 +20,25 @@ import (
 const untoldWhy = "its session was not told its start's tag yet (zmina's session-start hook)"
 
 // tagRecord is what the session-start hook records once it has printed the tag rule: the session it was told in, a
-// digest of the tag (which start's tag, never the tag) and when.
+// digest of the tag (which start's tag, never the tag), when, and what the hook ran for (Claude Code's source:
+// startup, resume, clear, compact; argv for a start whose command named the tag). A compaction keeps the session and
+// the tag but replaces the context that was told: what was recorded before it is no evidence for the context after
+// it (tagFresh), and once seen so it is revoked, kept only to say that, until a hook tells the new context.
 type tagRecord struct {
 	SessionID string    `json:"session_id"`
 	Tag       string    `json:"tag"`
 	At        time.Time `json:"at"`
+	Source    string    `json:"source,omitempty"`
+	Revoked   bool      `json:"revoked,omitempty"`
 }
+
+// sourceArgv is the source of a record made from a start's command line, which named its tag (tagKnown).
+const sourceArgv = "argv"
+
+// compactHookLead is how much earlier than its compaction's start, as its boundary tells it, a compact hook's record
+// may be and still be that compaction's: Claude Code runs the hook before it writes the boundary, and a boundary
+// that does not say how long the compaction took has only this.
+const compactHookLead = 5 * time.Second
 
 // tagDigest is the digest a tag record names a tag by.
 func tagDigest(tag string) string {
@@ -34,10 +47,10 @@ func tagDigest(tag string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RecordTagTold records that a role's session-start hook told its session, sessionID, the tag of its start: run by
-// the hook (zmina pending --brief) only after it printed the rule with the tag. Nothing is recorded for a role whose
-// lines are not on its own channel, or that has no tag.
-func (s *Shift) RecordTagTold(role, sessionID string) error {
+// RecordTagTold records that a role's session-start hook, run for source, told its session, sessionID, the tag of its
+// start: run by the hook (zmina pending --brief) only after it printed the rule with the tag. Nothing is recorded for a
+// role whose lines are not on its own channel, or that has no tag.
+func (s *Shift) RecordTagTold(role, sessionID, source string) error {
 	rs := s.State.Roles[role]
 	if rs == nil || !rs.Inbound || rs.Tag == "" || sessionID == "" || !hookRole(role) {
 		return nil
@@ -45,13 +58,16 @@ func (s *Shift) RecordTagTold(role, sessionID string) error {
 
 	l := s.Crew.Layout()
 
-	return writeRecord(l, l.HookTag(role), tagRecord{SessionID: sessionID, Tag: tagDigest(rs.Tag), At: s.Now()})
+	rec := tagRecord{SessionID: sessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: source}
+
+	return writeRecord(l, l.HookTag(role), rec)
 }
 
-// tagKnown reports whether the session a Claude role's lines would go to was told the tag of the role's start: its
-// session-start hook recorded so for that session and that tag, or — a start by an earlier zmina, whose boot line in
-// the command named the tag — the process's command line names it, which is then recorded as if the hook had. A Codex
-// role's boot names its tag (codexBoot), and is always known.
+// tagKnown reports whether the session a Claude role's lines would go to was told the tag of the role's start in the
+// context it has now: its session-start hook recorded so for that session and that tag after the session's latest
+// compaction (tagFresh), or — a start by an earlier zmina, whose boot line in the command named the tag — the
+// process's command line names it and the session was not compacted since, which is then recorded as if the hook had.
+// A Codex role's boot names its tag (codexBoot), and is always known.
 func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool {
 	rs := s.State.Role(name)
 	if r.IsCodex() {
@@ -63,13 +79,30 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 	}
 
 	l := s.Crew.Layout()
+	turn, _ := s.registryFor(name).Last(sess.SessionID)
 
 	var rec tagRecord
 	if readRecord(l.HookTag(name), &rec) && rec.SessionID == sess.SessionID && rec.Tag == tagDigest(rs.Tag) {
-		return true
+		if rec.Revoked {
+			return false
+		}
+
+		if tagFresh(rec, turn) {
+			return true
+		}
+
+		// Told before a compaction its hook did not follow: revoked for good, so a compaction that later falls out of
+		// the part of the transcript read does not make it evidence again, nor is the command line asked.
+		rec.Revoked = true
+		_ = writeRecord(l, l.HookTag(name), rec)
+		s.log(name, "tag-untold", "", "compacted after its session was told its start's tag, and no session-start "+
+			"hook told the new context")
+
+		return false
 	}
 
-	if s.ProcArgs == nil || sess.PID <= 0 {
+	if s.ProcArgs == nil || sess.PID <= 0 || !turn.Compacted.IsZero() {
+		// Compacted, the boot line that named the tag may be gone from the context.
 		return false
 	}
 
@@ -90,9 +123,22 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 		return false
 	}
 
-	_ = writeRecord(l, l.HookTag(name), tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now()})
+	rec = tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: sourceArgv}
+	_ = writeRecord(l, l.HookTag(name), rec)
 
 	return true
+}
+
+// tagFresh reports whether a tag record speaks for the context a session has now: no compaction is read in it, or the
+// record was made after the latest one, or by that compaction's own hook, which Claude Code runs before it writes the
+// compaction's boundary — after its start, which the boundary tells by how long it took. A record of the start, of a
+// resume, of an earlier compaction or from the command line is older than that start.
+func tagFresh(rec tagRecord, turn registry.Turn) bool {
+	if turn.Compacted.IsZero() || !rec.At.Before(turn.Compacted) {
+		return true
+	}
+
+	return rec.Source == "compact" && !rec.At.Before(turn.Compacted.Add(-turn.CompactTook-compactHookLead))
 }
 
 // tagHeld reports whether a role's lines wait for its session to be told its tag: a role on its own channel, up in a

@@ -40,7 +40,7 @@ func tellTag(t *testing.T, f fix, name string) {
 
 	sess := f.s.session(name)
 	require.NotNil(t, sess, "%s has a session to tell", name)
-	require.NoError(t, f.s.RecordTagTold(name, sess.SessionID))
+	require.NoError(t, f.s.RecordTagTold(name, sess.SessionID, "startup"))
 }
 
 func TestAckSignalsCarryIDs(t *testing.T) {

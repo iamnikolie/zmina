@@ -229,6 +229,8 @@ type fakeReg struct {
 	endedAt map[string]time.Time
 	// compacted is when a session's newest compaction was written.
 	compacted map[string]time.Time
+	// compactTook is how long that compaction took, as its boundary says.
+	compactTook map[string]time.Duration
 	// activity is what a session's conversation says of background work and the owner's last line.
 	activity map[string]registry.Activity
 	// errorAt is when a session's last API error line was written (it carries none when unset).
@@ -243,7 +245,7 @@ type fakeReg struct {
 func (f *fakeReg) Activity(id string) (registry.Activity, error) { return f.activity[id], nil }
 
 func (f *fakeReg) Last(id string) (registry.Turn, error) {
-	t := registry.Turn{Context: f.context[id], Ended: f.ended[id], Compacted: f.compacted[id]}
+	t := registry.Turn{Context: f.context[id], Ended: f.ended[id], Compacted: f.compacted[id], CompactTook: f.compactTook[id]}
 	if at, ok := f.endedAt[id]; ok {
 		t.Ended, t.At = true, at
 	}
@@ -449,7 +451,7 @@ func fixtureWith(t *testing.T, body string) fix {
 
 			if key := sess.SessionID + "\x00" + s.State.Role(name).Tag; told[name] != key {
 				told[name] = key
-				_ = s.RecordTagTold(name, sess.SessionID)
+				_ = s.RecordTagTold(name, sess.SessionID, "startup")
 			}
 		}
 	}
