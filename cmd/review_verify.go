@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/findings"
@@ -25,7 +24,7 @@ import (
 // so a crash between the two acts on it again, once.
 
 // verifyWait is how long a reject waits for its verify task to be closed with verdicts; then its findings go unverified.
-const verifyWait = time.Hour
+const verifyWait = task.VerifyWait
 
 // verifyMade is the verify task of review rev: the one its record names, else the newest made of it (a crash between making it
 // and naming it).

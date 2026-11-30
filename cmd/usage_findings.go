@@ -50,6 +50,11 @@ func usageFindings(crews []uiCrew, node string, since time.Time) []usageReview {
 			u := usageReview{Node: node, Crew: uc.Key, Review: t.ID, Reviewer: route.Base(t.Role), At: t.Closed.At,
 				Outcome: r.Verify.Outcome, Findings: r.Verify.Findings, Sent: len(r.Verify.Sent)}
 
+			// Unverified findings all went to the author as written.
+			if r.Verify.Outcome == task.VerifyUnverified {
+				u.Sent = r.Verify.Findings
+			}
+
 			for _, h := range r.Verify.Held {
 				if u.Held == nil {
 					u.Held = map[string]int{}

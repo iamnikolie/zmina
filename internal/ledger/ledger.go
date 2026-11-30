@@ -122,6 +122,9 @@ type Ledger struct {
 	// AutoReview is the crew file's auto_review in rounds: a task a role closes as done is stamped as due a review, up to
 	// this many times; 0: none, as before.
 	AutoReview int
+	// AutoReviewVerify is auto_review's verify: a reject's findings are verified before the author's task is reopened, and
+	// the worktree is kept for that (reviewPending).
+	AutoReviewVerify bool
 }
 
 // NewTask is what a new task is made of.

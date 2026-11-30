@@ -407,6 +407,8 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 		InCheck:    os.Getenv(donecheck.InCheckEnv) != "",
 		Later:      laterStore(s.Crew),
 		AutoReview: s.Crew.AutoReviewRounds(),
+
+		AutoReviewVerify: s.Crew.AutoReviewVerify(),
 	}
 }
 

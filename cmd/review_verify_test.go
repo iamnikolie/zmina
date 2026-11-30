@@ -531,3 +531,19 @@ func TestAVerifierOfTheReviewersFamilyIsRecorded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, show, "; verified by the reviewer's model family\n")
 }
+
+// A reject whose findings went unverified sent every one of them to the author as written: usage counts them as sent.
+func TestUsageCountsUnverifiedFindingsAsSent(t *testing.T) {
+	file := verifyCrew(t, "auto_review: {verify: on}\n")
+	id := workTask(t, file, "dev")
+	closeAs(t, file, "dev", id)
+	rejectWithFindings(t, file, "reviewer", "T-2")
+	closeAs(t, file, "dispatcher", "T-3", "--force")
+	require.Equal(t, task.Open, readTask(t, file, id).State)
+
+	got := usageFindings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	require.Len(t, got, 1)
+	assert.Equal(t, task.VerifyUnverified, got[0].Outcome)
+	assert.Equal(t, 3, got[0].Findings)
+	assert.Equal(t, 3, got[0].Sent)
+}

@@ -157,8 +157,7 @@ func (l *Ledger) acceptedAt(id, head string) (string, error) {
 	}
 
 	for _, t := range all {
-		if r := t.Review; r != nil && r.Of == id && r.Head == head && (r.Verdict == task.VerdictAccept ||
-			r.Verify != nil && r.Verify.Outcome == task.VerifyPass) {
+		if r := t.Review; r != nil && r.Of == id && r.Head == head && r.Passes() {
 			return t.ID, nil
 		}
 	}
@@ -202,7 +201,8 @@ func (l *Ledger) ReviewPending(t task.Task) (bool, error) {
 }
 
 // reviewPending reports whether t is a done task whose review is yet to be made or still under way: its worktree is what the
-// reviewer reads, so a collection leaves it. A review that is closed, with a verdict or without, is no longer waited for.
+// reviewer reads, so a collection leaves it. A review that is closed, with a verdict or without, is no longer waited for, but
+// for a reject whose findings are still being verified (verifyPending).
 func (l *Ledger) reviewPending(t task.Task, all map[string]task.Task) bool {
 	if l.AutoReview == 0 || t.State != task.Done || t.Closed == nil || t.Closed.Review == nil {
 		return false
@@ -214,5 +214,28 @@ func (l *Ledger) reviewPending(t task.Task, all map[string]task.Task) bool {
 
 	r, ok := all[t.Closed.Review.Task]
 
-	return ok && r.State.Active()
+	return ok && (r.State.Active() || l.verifyPending(r))
+}
+
+// verifyPending reports whether rev, a closed review of a done task, is a reject whose findings the loop has yet to verify or
+// act on (auto_review's verify): the verifier reads the worktree at the reviewed head, and the author's task is reopened in it.
+// That is while no verify task is made yet (for up to task.VerifyWait after the close: a reject from before the key was on is
+// not waited for), while it is under way, and once decided to reopen the task until it is (in a round before the last). A pass,
+// or a reject in the last round, reopens nothing and keeps nothing.
+func (l *Ledger) verifyPending(rev task.Task) bool {
+	r := rev.Review
+	if !l.AutoReviewVerify || rev.State != task.Done || r == nil || r.Verdict != task.VerdictReject {
+		return false
+	}
+
+	switch v := r.Verify; {
+	case v == nil:
+		return rev.Closed != nil && l.Now().Sub(rev.Closed.At) < task.VerifyWait
+	case v.Outcome == "":
+		return true
+	case v.Outcome == task.VerifyPass:
+		return false
+	default:
+		return r.Round < l.AutoReview
+	}
 }

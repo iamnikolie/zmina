@@ -344,6 +344,15 @@ type Review struct {
 	Verify *ReviewVerify `json:"verify,omitempty"`
 }
 
+// Passes reports whether the review lets the work's head through: it accepted, or it rejected and its verify held back every
+// finding (VerifyPass), which counts as an accept everywhere a head is judged: the merge loop and a close at the same head.
+func (r *Review) Passes() bool {
+	return r != nil && (r.Verdict == VerdictAccept || r.Verdict == VerdictReject && r.Verify != nil && r.Verify.Outcome == VerifyPass)
+}
+
+// VerifyWait is how long a reject waits for its verify task to be closed with verdicts; then its findings go unverified.
+const VerifyWait = time.Hour
+
 // The verdicts a verifier gives a finding. Only a confirmed one reaches the author.
 const (
 	FindingConfirmed   = "confirmed"

@@ -3457,8 +3457,10 @@ its lines is held back any more.
     the last round the did-not-converge note says the counts.
   - **All held back.** The review does not reject: the task stays done, and the dispatcher gets one quiet line, as for an accept:
     `reviewer: T-1 passes review T-2 (round 1): its 3 findings held back by verify T-3 (unconfirmed 1, cosmetic 1, fixed 1) (zmina
-    task show T-2)`. The head counts as accepted (closed again with no new commit, it is not reviewed again). It spends the round it
-    is in and ends the loop, in the last round too.
+    task show T-2)`. The head counts as accepted: closed again with no new commit it is not reviewed again, and the merge loop merges it as
+    an accepted one. It spends the round it is in and ends the loop, in the last round too.
+  - **The worktree is kept.** `task gc` leaves the worktree from the reject's close until its verify is decided (up to 1 h before a
+    verify task is made), and after a decision to reopen until the task is reopened.
   - **Unverified.** The findings do not split (no `F1` line, an id twice, more than 20), no seat can verify, the verify task is closed,
     dropped or parked without verdicts, or none come in 1 h (the beat then drops it): the reject goes to the author exactly as without
     the key, and that is recorded.

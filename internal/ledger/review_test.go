@@ -1,6 +1,8 @@
 package ledger
 
 import (
+	"time"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -401,4 +403,64 @@ func TestAHeadPassedByVerifyIsNotReviewedAgain(t *testing.T) {
 	require.NoError(t, l.Store.Put(rv))
 	by, _ = l.acceptedAt(tk.ID, "abc123")
 	assert.Equal(t, rv.ID, by)
+}
+
+// While a reject's findings are verified, the worktree they are read in stays out of a collection: before the verify task is
+// made (up to task.VerifyWait), while it is under way, and once decided to reopen the task until it is. A pass, a reject in the
+// last round, one from long before, or the key off keep nothing.
+func TestAWorktreeIsKeptWhileItsRejectIsVerified(t *testing.T) {
+	l, trees, tk := reviewFixture(t)
+	l.AutoReviewVerify = true
+	trees.merged[tk.Branch] = true
+
+	root, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.NoError(t, err)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv, err = l.Set(rv.ID, Change{State: task.Done, By: "reviewer", Verdict: task.VerdictReject, Note: "F1 — major — a.go:1. wrong"})
+	require.NoError(t, err)
+
+	root.Closed.Review.Task = rv.ID
+	require.NoError(t, l.Store.Put(root))
+
+	pendingAs := func(v *task.ReviewVerify, round int, closed time.Time) bool {
+		t.Helper()
+
+		r := rv
+		rr := *r.Review
+		rr.Verify, rr.Round = v, round
+		r.Review = &rr
+		c := *r.Closed
+		c.At = closed
+		r.Closed = &c
+		require.NoError(t, l.Store.Put(r))
+
+		pending, err := l.ReviewPending(root)
+		require.NoError(t, err)
+
+		return pending
+	}
+
+	at := l.Now()
+
+	assert.True(t, pendingAs(nil, 1, at), "no verify task made yet")
+	assert.False(t, pendingAs(nil, 1, at.Add(-2*task.VerifyWait)), "a reject from long before is not waited for")
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at), "the verify is under way")
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyReopen, Findings: 1}, 1, at), "decided, not yet reopened")
+	assert.True(t, pendingAs(&task.ReviewVerify{Outcome: task.VerifyUnverified, Findings: 1}, 1, at), "unverified, not yet reopened")
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyReopen, Findings: 1}, 2, at), "the last round reopens nothing")
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyPass, Findings: 1}, 1, at), "a pass reopens nothing")
+
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at))
+
+	got, err := l.GC(true, false)
+	require.NoError(t, err)
+	assert.Empty(t, got, "a collection leaves the worktree a verify reads")
+
+	l.AutoReviewVerify = false
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at), "without the key nothing waits for a verify")
+
+	got, err = l.GC(true, false)
+	require.NoError(t, err)
+	assert.Len(t, got, 1)
 }
