@@ -37,7 +37,7 @@ var (
 	acceptRe = regexp.MustCompile(`task accept (T-\d+) --handoff ([0-9a-f]+)`)
 	ackRe    = regexp.MustCompile(`\bS-\d+\b`)
 	bellRe   = regexp.MustCompile(`zmina inbox show (\S+)`)
-	upRe     = regexp.MustCompile(`\bup (\S+) --task (T-\d+)`)
+	upRe     = regexp.MustCompile(`\bup (\S+ (?:--as \d+ )?--task T-\d+)`)
 	goOnRe   = regexp.MustCompile(`\[zmina\] go on: .*go on with (T-\d+)`)
 )
 
@@ -108,7 +108,7 @@ func (e *Engine) turn(s *seat, lines []string, length time.Duration, works bool)
 		}
 
 		if m := upRe.FindStringSubmatch(l); m != nil && s.dispatcher {
-			e.at(within(), "act", s.role, s.gen, "up "+m[1]+" --task "+m[2])
+			e.at(within(), "act", s.role, s.gen, "up "+m[1])
 		}
 
 		if m := goOnRe.FindStringSubmatch(l); m != nil && !s.holds(m[1]) {
@@ -160,7 +160,10 @@ func (e *Engine) turnEnd(ev event, st *Step) {
 		e.world.end(s.role, 15_000+e.rng.IntN(10_000), true)
 		st.Detail = "compacted"
 	} else {
-		e.world.end(s.role, 8_000+e.rng.IntN(30_000), false)
+		grow := 8_000 + e.rng.IntN(30_000)
+		e.world.end(s.role, grow, false)
+		// A turn's cost follows what it read: some 0.2 to 1 percent of the five-hour window.
+		e.world.burn(float64(grow) / 40_000)
 
 		if s.working {
 			s.work[0].turns--
@@ -212,13 +215,18 @@ func (e *Engine) act(d Driver, ev event, st *Step) {
 	case "accept":
 		cmd = []string{"task", "accept", args[0], "--handoff", args[1]}
 	case "done":
-		cmd = []string{"task", "done", args[0]}
+		cmd = append([]string{"task", "done"}, args...)
 	case "ack":
 		cmd = append([]string{"ack"}, args...)
 	case "bell":
 		cmd = []string{"inbox", "show", args[0]}
 	case "up":
-		cmd = append([]string{"up"}, args...)
+		// As a shell would read the line: a copy's name is quoted ('dev#2').
+		for _, a := range args {
+			cmd = append(cmd, strings.Trim(a, "'"))
+		}
+
+		cmd = append([]string{"up"}, cmd...)
 	case "send":
 		cmd = []string{"send", args[0], "--when-idle", "--task", args[1], strings.Join(args[2:], " ")}
 	}
@@ -237,6 +245,14 @@ func (e *Engine) act(d Driver, ev event, st *Step) {
 		if ids := ackRe.FindAllString(out, -1); len(ids) > 0 {
 			e.at(e.world.now.Add(10*time.Second), "act", s.role, s.gen, "ack "+strings.Join(ids, " "))
 		}
+	case verb == "done" && err != nil && strings.Contains(err.Error(), "has no verdict"):
+		// A review: closed with a verdict, a reject one time in three, as a reviewer's reading would.
+		verdict := "--verdict accept"
+		if e.rng.IntN(3) == 0 {
+			verdict = "--verdict reject --note sim-finding"
+		}
+
+		e.at(e.world.now.Add(e.gap(10*time.Second, time.Minute)), "act", s.role, s.gen, "done "+args[0]+" "+verdict)
 	case verb == "done" && err != nil && ev.arg != "" && !strings.Contains(err.Error(), "already"):
 		// Refused (a file that does not read, a lock not had): tried again a while later, as a seat would.
 		e.at(e.world.now.Add(e.gap(time.Minute, 5*time.Minute)), "act", s.role, s.gen, ev.arg)

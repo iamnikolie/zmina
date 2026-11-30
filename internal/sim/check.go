@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -36,8 +37,9 @@ var dropEvents = []string{"go-on-retired", "task-packet-pruned", "dropped", "exp
 // the conversations and their turns.
 type checker struct {
 	e *Engine
-	// prev is the last state that read.
-	prev *shift.State
+	// prev is the last state that read, prevAt the world's time then.
+	prev   *shift.State
+	prevAt time.Time
 	// evOff is how far events.jsonl was read.
 	evOff int64
 	// delivered counts the lines that carry an ack id, by role, conversation and text: one is delivered once.
@@ -48,13 +50,15 @@ type checker struct {
 	acked map[string]bool
 	// closed are the tasks the truth saw closed: none opens again by itself.
 	closed map[string]bool
+	// reopened are the tasks a review's reject reopened (review-reopened), not yet seen open again.
+	reopened map[string]bool
 	// sids is the conversation each delivery went to, recorded by the world.
 	lastTruth map[string]task.Task
 }
 
 func newChecker(e *Engine) *checker {
 	return &checker{e: e, delivered: map[string]int{}, goOnQueued: map[string]int{}, goOnTyped: map[string]int{},
-		acked: map[string]bool{}, closed: map[string]bool{}, lastTruth: map[string]task.Task{}}
+		acked: map[string]bool{}, closed: map[string]bool{}, reopened: map[string]bool{}, lastTruth: map[string]task.Task{}}
 }
 
 func (c *checker) start() {
@@ -174,6 +178,10 @@ func (c *checker) after(n int, st Step) *Violation {
 		if ev.Event == "go-on" || ev.Event == "go-on-renewed" {
 			c.goOnQueued[ev.Role]++
 		}
+
+		if ev.Event == "review-reopened" {
+			c.reopened[ev.Task] = true
+		}
 	}
 
 	if v := c.twice(st); v != "" {
@@ -190,14 +198,14 @@ func (c *checker) after(n int, st Step) *Violation {
 		return nil
 	}
 
-	prev := c.prev
-	c.prev = cur
+	prev, since := c.prev, c.prevAt
+	c.prev, c.prevAt = cur, st.At
 
 	if prev == nil {
 		return nil
 	}
 
-	if v := c.lost(prev, cur, st, evs); v != "" {
+	if v := c.lost(prev, cur, st, evs, since); v != "" {
 		return &Violation{Step: n, Invariant: InvLost, What: v}
 	}
 
@@ -280,7 +288,7 @@ func queued(rs *shift.RoleState) []string {
 }
 
 // lost: a line that left a role's queue was delivered to it, or taken out with an event that says why.
-func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event) string {
+func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, since time.Time) string {
 	for _, name := range sortedKeys(prev.Roles) {
 		now, ok := cur.Roles[name]
 		if !ok {
@@ -297,15 +305,35 @@ func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event) stri
 				continue
 			}
 
-			if delivered(st, name, line) || dropped(evs, name) || superseded(line, queued(now), st, name) {
+			if delivered(st, name, line) || dropped(evs, name) || superseded(line, queued(now), st, name) ||
+				c.closedOnCard(name, line, since) {
 				continue
 			}
 
-			return fmt.Sprintf("%s: %q left the queue undelivered, with no event that says why", name, clip(line))
+			return fmt.Sprintf("%s: %q left the queue undelivered, with no event or card that says why", name, clip(line))
 		}
 	}
 
 	return ""
+}
+
+// closedOnCard: the line's delivery card, its newest of the same words, was closed as dropped or failed since, saying why (a
+// line taken out of a queue by trimInbox says so only there).
+func (c *checker) closedOnCard(role, line string, since time.Time) bool {
+	id := shift.CardID(role, line)
+	cards := shift.ReadCards(crew.Layout{Dir: c.e.cfg.Dir}, role)
+
+	for i := len(cards) - 1; i >= 0; i-- {
+		if cards[i].ID != id {
+			continue
+		}
+
+		cl := cards[i].Closed
+
+		return cl != nil && (cl.How == shift.ClosedDropped || cl.How == shift.ClosedFailed) && cl.Why != "" && !cl.At.Before(since)
+	}
+
+	return false
 }
 
 // packetOf is the task a handoff packet's locator line is for ("" for any other line).
@@ -447,7 +475,7 @@ func (c *checker) continuation(prev, cur *shift.State, st Step, evs []events.Eve
 }
 
 // back: the ack numbers and the beat's time never go back, an ack let go never comes back, a closed task does not open
-// by itself.
+// by itself (a review's reject reopens it, with a review-reopened event).
 func (c *checker) back(prev, cur *shift.State, truth map[string]task.Task) string {
 	switch {
 	case cur.AckSeq < prev.AckSeq:
@@ -472,6 +500,10 @@ func (c *checker) back(prev, cur *shift.State, truth map[string]task.Task) strin
 		switch {
 		case !t.State.Active():
 			c.closed[t.ID] = true
+		case c.closed[t.ID] && c.reopened[t.ID]:
+			// A review rejected it: zmina reopened it, on purpose, and said so.
+			delete(c.closed, t.ID)
+			delete(c.reopened, t.ID)
 		case c.closed[t.ID]:
 			return fmt.Sprintf("%s was closed and is %s again", t.ID, t.State)
 		}

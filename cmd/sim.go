@@ -8,20 +8,27 @@ import (
 	"io"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/sim"
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
-// simCrew is the crew zmina sim runs when none is given: a dispatcher and two seats whose conversations fill fast, so the
-// ticker compacts them often.
+// simCrew is the crew zmina sim runs when none is given: a dispatcher, a dev of three instances whose conversations fill
+// fast, so the ticker compacts them often, a designer the ticker restarts fresh from its note, by its thresholds, and a
+// reviewer the crew file calls of the other model family (the machine plays it as any seat: no Codex runs). The routes give
+// design work to the designer, a continuation to the seat that held the task, a review to the reviewer and the rest to the
+// pool; auto_review has the close of a worktree task reviewed.
 const simCrew = `roles:
   dispatcher:
     boot: sim boot
@@ -30,17 +37,39 @@ const simCrew = `roles:
   dev:
     boot: sim boot
     context_max: 60k
-    keep: always
+    keep: manual
+    instances: 3
   designer:
     boot: sim boot
-    context_max: 60k
+    restart_at: 120k
+    restart_idle: 20m
+    restart_done: 80k
     keep: always
+  reviewer:
+    boot: sim boot
+    model: gpt-5
+    context_max: 120k
+    keep: manual
+routes:
+  - continuation: {fresh_over: 80}
+  - kind: {design: designer}
+  - review: {first: reviewer}
+  - pool: {seats: [dev, designer], by: limits}
+busy: copy-or-pool
+auto_review: on
 `
 
 // simEnv is the environment a run takes over: nothing of the session it is called from (its role, crew, Claude or Codex
 // session) reaches the commands it runs, and HOME is the run's own, so no file of a real crew is read or written.
 var simEnv = []string{"HOME", "ZMINA_ROLE", "ZMINA_CREW", "ZMINA_PLUGIN", "ZMINA_UI_TOKEN", "CODEX_THREAD_ID", "CODEX_HOME",
-	"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "TMUX", "TMUX_PANE", "TMUX_TMPDIR"}
+	"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "TMUX", "TMUX_PANE", "TMUX_TMPDIR",
+	"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE",
+	"GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE"}
+
+// simGit is the git identity and clock of a run: a commit's id is of its date, so a replay makes the same ones.
+var simGit = map[string]string{"GIT_AUTHOR_NAME": "sim", "GIT_AUTHOR_EMAIL": "sim@example.invalid", "GIT_COMMITTER_NAME": "sim",
+	"GIT_COMMITTER_EMAIL": "sim@example.invalid", "GIT_AUTHOR_DATE": "2026-11-02T09:00:00Z", "GIT_COMMITTER_DATE": "2026-11-02T09:00:00Z",
+	"GIT_CONFIG_NOSYSTEM": "1"}
 
 func (a *app) simCommand() *cobra.Command {
 	c := &cobra.Command{
@@ -70,12 +99,13 @@ func (a *app) simRunCommand() *cobra.Command {
 		Use:   "run",
 		Short: "Run seeded shifts with faults; a broken invariant prints its seed, the steps before it and how to replay it",
 		Long: `Runs zmina's own commands in this process against a made-up machine (no tmux, no claude, no network): seats take
-lines and work tasks, the ticker beats every simulated minute, and a seeded schedule breaks things — the ticker killed
-mid-beat, a task file unreadable or half written, state.json half written, a seat that dies mid-turn, a look that tells
-nothing, the clock jumping after a sleep, two lines on one task crossing. After every step it checks: no queued line is
-lost, none is typed twice, no open task has no holder, a continuation owed is paid or still owed, the state never goes
-back. The crew is a copy in a temp dir (--crew-file: the roles of one, its plugins, watches, notify commands, nodes and
-checks left out), HOME is that dir: no real crew is read or written.`,
+lines and work tasks, by hand, by the routes and through the review loop, the ticker beats every simulated minute, and a
+seeded schedule breaks things — the ticker killed mid-beat, a plan limit hit, a task file unreadable or half written,
+state.json half written, a seat that dies mid-turn, a look that tells nothing, the clock jumping after a sleep, two lines on
+one task crossing. After every step it checks: no queued line is lost, none is typed twice, no open task has no holder, a
+continuation owed is paid or still owed, the state never goes back. The crew is a copy in a temp dir (--crew-file: the
+roles, routes, review loop and thresholds of one; its programs, plugins, watches, schedules, notify commands and nodes
+left out), HOME is that dir: no real crew is read or written.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !cmd.Flags().Changed("seed") {
@@ -218,6 +248,10 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 		}
 	}
 
+	if err := simRepo(filepath.Join(base, "work", "app")); err != nil {
+		return sim.Result{}, "", err
+	}
+
 	file := filepath.Join(dir, "crew.yaml")
 	body := fmt.Sprintf("name: sim\nnamespace: %s\ndir: %s\nclaude: claude\nremote_control: false\n%s",
 		filepath.Join(base, "ns"), filepath.Join(base, "work"), roles)
@@ -231,16 +265,24 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 		return sim.Result{}, "", fmt.Errorf("the sim's crew: %w", err)
 	}
 
-	var seats []string
+	// The seats tasks are made for by hand; a seat only the review rule names takes reviews alone.
+	var seats, aside []string
+
+	review, _ := c.ReviewRule()
 
 	for _, name := range c.Names() {
-		if name != c.Dispatcher {
+		switch {
+		case name == c.Dispatcher:
+		case name == review.First || slices.Contains(review.Again, name):
+			aside = append(aside, name)
+		default:
 			seats = append(seats, name)
 		}
 	}
 
 	e := sim.New(sim.Config{Seed: seed, Steps: steps, Dir: dir, Crew: file, Dispatcher: c.Dispatcher, Seats: seats,
-		Start: time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), Faults: faults})
+		Start: time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), Faults: faults, Routes: len(c.Routes) > 0,
+		Aside: aside, Repo: "app"})
 	d := &simDriver{file: file, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
 
 	res := e.Run(d)
@@ -252,6 +294,28 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 	}
 
 	return res, base, nil
+}
+
+// simRepo makes the git repository the crew's worktree tasks are of: one commit on main.
+func simRepo(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("sim\n"), 0o600); err != nil {
+		return err
+	}
+
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "README"}, {"commit", "-q", "-m", "sim"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("the sim's repository: git %s: %w: %s", args[0], err, out)
+		}
+	}
+
+	return nil
 }
 
 // simIsolate points the environment at the run's own dir and gives back what it was.
@@ -272,6 +336,10 @@ func simIsolate(base string) func() {
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(base, ".config"))
 	_ = os.Setenv("CODEX_HOME", filepath.Join(base, ".codex"))
 
+	for k, v := range simGit {
+		_ = os.Setenv(k, v)
+	}
+
 	return func() {
 		for k, v := range was {
 			if v == nil {
@@ -283,36 +351,89 @@ func simIsolate(base string) func() {
 	}
 }
 
-// simRoles is the roles block of a crew file, with only what a made-up machine can run: each role's model of work (boot,
-// context limits, keep, restart and release thresholds, instances), never a program, a node, a plugin or a watch.
+// simKeys are what a made-up machine runs of a crew file: of the file, the routing and the thresholds; of each role, its model
+// of work. Never a program, a node, a plugin, a watch, a schedule or a directory.
+var (
+	simKeys     = []string{"dispatcher", "routes", "busy", "auto_review", "context_max", "context_action", "restart_at", "restart_idle", "restart_done"}
+	simRoleKeys = []string{"context_max", "context_action", "restart_at", "restart_idle", "restart_done", "keep", "instances"}
+)
+
+// simRoles is the part of a crew file a made-up machine can run (simKeys), as YAML to follow the sim's own head. A Codex
+// role is played as any seat and keeps its model family: its model, else gpt-5, so that a review rule still finds it of the
+// other family.
 func simRoles(path string) (string, error) {
-	c, err := (&app{crew: path}).loadCrew()
+	if _, err := (&app{crew: path}).loadCrew(); err != nil {
+		return "", err
+	}
+
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 
-	var b strings.Builder
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%s: no crew file", path)
+	}
 
-	b.WriteString("roles:\n")
+	top := doc.Content[0]
+	out := &yaml.Node{Kind: yaml.MappingNode}
 
-	for _, name := range c.Names() {
-		r := c.Roles[name]
-		if strings.Contains(name, "#") || r.Runtime == "codex" {
-			continue
-		}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		k, v := top.Content[i], top.Content[i+1]
 
-		fmt.Fprintf(&b, "  %s:\n    boot: sim boot\n", name)
-
-		if r.ContextMax != "" {
-			fmt.Fprintf(&b, "    context_max: %s\n", r.ContextMax)
-		}
-
-		if r.Keep != "" {
-			fmt.Fprintf(&b, "    keep: %s\n", r.Keep)
+		switch {
+		case k.Value == "roles" && v.Kind == yaml.MappingNode:
+			out.Content = append(out.Content, k, simRoleNodes(v))
+		case slices.Contains(simKeys, k.Value):
+			out.Content = append(out.Content, k, v)
 		}
 	}
 
-	return b.String(), nil
+	b, err := yaml.Marshal(out)
+
+	return string(b), err
+}
+
+// simRoleNodes is each role of a roles block with only simRoleKeys, booted by a line the sim's seats know.
+func simRoleNodes(roles *yaml.Node) *yaml.Node {
+	str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: s} }
+	out := &yaml.Node{Kind: yaml.MappingNode}
+
+	for i := 0; i+1 < len(roles.Content); i += 2 {
+		name, role := roles.Content[i], roles.Content[i+1]
+		if role.Kind != yaml.MappingNode {
+			continue
+		}
+
+		r := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{str("boot"), str("sim boot")}}
+		codex, model := false, ""
+
+		for j := 0; j+1 < len(role.Content); j += 2 {
+			k, v := role.Content[j], role.Content[j+1]
+
+			switch {
+			case k.Value == "runtime":
+				codex = v.Value == "codex"
+			case k.Value == "model":
+				model = v.Value
+			case slices.Contains(simRoleKeys, k.Value):
+				r.Content = append(r.Content, k, v)
+			}
+		}
+
+		if codex && model == "" {
+			model = "gpt-5"
+		}
+
+		if model != "" {
+			r.Content = append(r.Content, str("model"), str(model))
+		}
+
+		out.Content = append(out.Content, name, r)
+	}
+
+	return out
 }
 
 // simDriver runs zmina in this process against the made-up machine.
@@ -384,8 +505,19 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 	a := d.app(io.Discard, io.Discard)
 	a.verb = "tick"
 
+	// How full the plan is, as the ticker reads it: a seat's status line taps it into the crew's limits file, the beat reads that.
+	now := d.w.Now()
+	if line := d.w.Statusline(); line != nil {
+		if c, err := a.loadCrew(); err == nil {
+			_, _ = limits.Tap(c.Layout().Limits(), line, now)
+		}
+	}
+
+	snap := a.limitsSnapshot(now)
+
 	locked := func(fn func(s *shift.Shift) error) error {
 		return a.withState(func(s *shift.Shift) error {
+			s.Limits = snap
 			inner := s.Mark
 			s.Mark = func(phase, detail string) {
 				mark(phase, detail)

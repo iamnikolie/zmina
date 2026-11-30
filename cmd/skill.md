@@ -3481,15 +3481,26 @@ arguments. `zmina doctor` counts them for the last 24 h.
 `zmina sim run` runs zmina's own commands in its process against a made-up machine and breaks it on purpose, to find
 what a reviewer finds only with a test written for one path: a look that told less than it seemed taken as a fact, and
 a line, a debt or a task lost on it. No model, no tmux, no claude, no network, and no real crew: the crew is a copy
-under `$TMPDIR/zmina-sim/seed-<n>` (a dispatcher and two seats; `--crew-file` takes the roles of a crew file and only
-what a made-up machine can run of them: boot, `context_max`, `keep`), and `HOME` is that directory for the run. A crew
-that never calls it changes nothing.
+under `$TMPDIR/zmina-sim/seed-<n>`, and `HOME` is that directory for the run. A crew that never calls it changes nothing.
+
+The built-in crew is a dispatcher; a `dev` of three instances whose conversations fill fast (`context_max: 60k`), so the
+ticker compacts them often; a `designer` with low `restart_at`, `restart_idle` and `restart_done`, so the ticker restarts
+it fresh from its note; and a `reviewer` the crew file calls of the other model family (`model: gpt-5`; the machine plays
+it as any seat). Its routes give a continuation to the seat that held the task, design work to the designer, a review to
+the reviewer and the rest to a pool by limits, with `busy: copy-or-pool`, and `auto_review: on`. `--crew-file` takes of a
+crew file what a made-up machine can run: `dispatcher`, `routes`, `busy`, `auto_review` and the context and restart keys,
+and of each role `context_max`, `context_action`, the restart keys, `keep` and `instances`, with its model family (a Codex
+role is played as any seat, of the Codex family). Never a program, a node, a plugin, a watch or a schedule.
 
 The machine: tmux panes and Claude sessions whose made-up seats take lines a turn at a time, accept the tasks handed to
-them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`) and ack
-what asks for an ack. A conversation zmina compacted ends that turn idle; only a line starts the next. The ticker
-beats every simulated minute (`RunTick`, as `zmina tick`), tasks arrive by the owner's hand (`task new`), and a seeded
-schedule makes faults:
+them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`; a review
+with `--verdict`, a reject one time in three) and ack what asks for an ack. Each turn spends some of the plan's five-hour
+window, which a status line shows the limits tap. A conversation zmina compacted ends that turn idle; only a line starts
+the next. The ticker beats every simulated minute (`RunTick`, as `zmina tick`, with the limits as the tick reads them).
+Tasks arrive by the owner's hand (`task new`, a third with `--worktree` of a git repository whose commits have a fixed
+date) and, when the crew has routes, half by them (`task new --route`: `--kind design`, `--after` an earlier task, or plain
+work); a seat or copy they pick that is down is started with the `up` zmina names, and the dispatcher starts the seats the
+ticker tells it to. A seeded schedule makes faults:
 
 | Fault | What happens |
 |---|---|
@@ -3500,12 +3511,14 @@ schedule makes faults:
 | `look-tells-nothing` | for one role, tmux, the registry or the transcript does not answer for a few minutes |
 | `clock-jump` | the machine sleeps 1 to 12 hours: nothing runs, then everything goes on with the clock moved |
 | `line-crossing` | the dispatcher and a seat write each other on one task at once |
+| `plan-limit` | the five-hour window jumps to 88–100%, resetting in 20 minutes to 4 hours: the ticker warns, asks for checkpoints and holds the plan's roles |
 
 After every step it checks five invariants against the world's own truth (the task files as they are without the
 faults, the processes up, the conversations and their turns), never against what zmina read:
 
 1. **No queued line is lost**: a line that left a role's queue (inbox or failed list) was delivered to it, taken out
-   with an event that says why, or is a task packet replaced by a newer one of its task.
+   with an event that says why or with its delivery card closed as dropped or failed with why (a checkpoint request
+   dropped when the plan is held), or is a task packet replaced by a newer one of its task.
 2. **None is typed twice**: a line with an ack id reaches one conversation once (said again as `still pending since`,
    or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
 3. **No open task is left with no holder**: an active task names a role of the crew.
@@ -3513,7 +3526,7 @@ faults, the processes up, the conversations and their turns), never against what
    world establishes (the role down or going down, another conversation, a turn ended since, none of its tasks open on
    the role); the tracking of a go-on delivered ends with the dispatcher told (`stalled`) or on the same facts.
 5. **The state never goes back**: `ack_seq` and `last_tick` never decrease, an ack let go never waits again, a closed
-   task does not open by itself.
+   task does not open by itself (a review's reject reopens it with `review-reopened`).
 
 | Command | Does |
 |---|---|
@@ -3526,8 +3539,8 @@ faults, the processes up, the conversations and their turns), never against what
 and the run's directory is the same for a seed (what zmina writes names its paths; a task packet's id is the hash of its
 text): a seed is the whole input, and each step's files hash the same on a replay. What the shift draws at random
 (a start's tag, a rotation's id) comes from the seed (`Shift.Random`); syncs are skipped (`fsx.NoSync`: the files are
-thrown away, and a killed process is no power loss). The crew file's history is named by the wall clock and left out of
-the hash.
+thrown away, and a killed process is no power loss); git runs with a fixed identity and date, so a commit's id is the
+same. The crew file's history is named by the wall clock and left out of the hash.
 
 **Tests and the long search.** `go test ./cmd -run TestSim` runs a few fixed seeds under every fault, and one replay;
 `make sim` (`SEED`, `SEEDS`) runs the long search, 50 seeds of 400 steps, outside `make test`. A seed of about 300

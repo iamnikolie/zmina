@@ -42,6 +42,14 @@ type Config struct {
 	Start time.Time
 	// Faults are the kinds of fault the schedule draws from (Faults: all of them when nil).
 	Faults []string
+	// Routes is set when the crew file has routes: half the tasks then arrive by them (task new --route), a design task,
+	// a continuation of an earlier one or plain work, and go to the seat, or the copy of one, they pick.
+	Routes bool
+	// Repo is a git repository the crew's work is in (a name under the crew's dir): a third of the tasks made by hand
+	// then have a worktree of it, whose close the crew file's auto_review may have reviewed.
+	Repo string
+	// Aside are seats the engine plays that get no task by hand (a reviewer the routes alone give work).
+	Aside []string
 }
 
 // The kinds of fault.
@@ -54,11 +62,12 @@ const (
 	FaultClockJump    = "clock-jump"
 	FaultStateHalf    = "state-half-written"
 	FaultLineCrossing = "line-crossing"
+	FaultPlanLimit    = "plan-limit"
 )
 
 // Faults is every kind of fault, in the order they are drawn.
 var Faults = []string{FaultTickerDies, FaultTaskUnread, FaultTaskHalf, FaultSeatDies, FaultBlind, FaultClockJump,
-	FaultStateHalf, FaultLineCrossing}
+	FaultStateHalf, FaultLineCrossing, FaultPlanLimit}
 
 // Step is one step of a run, as the trace keeps it.
 type Step struct {
@@ -115,6 +124,8 @@ type Engine struct {
 	queue []event
 	seq   int
 	tasks int
+	// made are the tasks recorded, in order.
+	made  []string
 	steps []Step
 	check *checker
 	fault *faults
@@ -136,7 +147,7 @@ func New(cfg Config) *Engine {
 		seats: map[string]*seat{},
 	}
 
-	for _, r := range append([]string{cfg.Dispatcher}, cfg.Seats...) {
+	for _, r := range slices.Concat([]string{cfg.Dispatcher}, cfg.Seats, cfg.Aside) {
 		e.seats[r] = &seat{role: r, dispatcher: r == cfg.Dispatcher}
 	}
 
@@ -242,25 +253,57 @@ func (e *Engine) mark(string, string) {
 	panic(ErrDied)
 }
 
-// arrive records a new task for a seat, as the owner's hand would.
+// arrive records a new task for a seat, as the owner's hand would, or by the crew file's routes.
 func (e *Engine) arrive(d Driver, st *Step) {
 	e.tasks++
-	role := e.cfg.Seats[e.rng.IntN(len(e.cfg.Seats))]
-	st.Role = role
+	what := fmt.Sprintf("sim work %d", e.tasks)
+	args := []string{"task", "new", e.cfg.Seats[e.rng.IntN(len(e.cfg.Seats))], what}
 
-	out, err := d.Run("", "task", "new", role, fmt.Sprintf("sim work %d", e.tasks))
+	if e.cfg.Repo != "" && e.rng.IntN(3) == 0 {
+		args = []string{"task", "new", e.cfg.Seats[e.rng.IntN(len(e.cfg.Seats))], "--worktree", "--repo", e.cfg.Repo, what}
+	}
+
+	if e.cfg.Routes && e.rng.IntN(2) == 0 {
+		args = []string{"task", "new", "--route"}
+
+		switch k := e.rng.IntN(3); {
+		case k == 0:
+			args = append(args, "--kind", "design")
+		case k == 1 && len(e.made) > 0:
+			args = append(args, "--after", e.made[e.rng.IntN(len(e.made))])
+		}
+
+		args = append(args, what)
+	}
+
+	out, err := d.Run("", args...)
 	st.Out = out
+	st.Detail = strings.Join(args[2:len(args)-1], " ")
 
 	if err != nil {
 		st.Err = err.Error()
+
+		return
 	}
+
+	// "T-15 · dev#2 (rule 6: …)": the task and the seat that has it.
+	f := strings.Fields(out)
+	if len(f) < 3 || !strings.HasPrefix(f[0], "T-") || f[1] != "·" {
+		return
+	}
+
+	id, role := f[0], f[2]
+	e.made = append(e.made, id)
+	st.Role = role
 
 	// A seat that is down is started on the task, as the dispatcher does with the command task new names.
 	if _, up := e.world.up(role); !up {
-		id, _, _ := strings.Cut(strings.TrimSpace(out), " ")
-		if strings.HasPrefix(id, "T-") {
-			e.at(e.world.now.Add(30*time.Second), "act", e.cfg.Dispatcher, 0, "up "+role+" --task "+id)
+		base, n, isCopy := strings.Cut(role, "#")
+		if isCopy {
+			base += " --as " + n
 		}
+
+		e.at(e.world.now.Add(30*time.Second), "act", e.cfg.Dispatcher, 0, "up "+base+" --task "+id)
 	}
 }
 

@@ -106,6 +106,11 @@ func (f *faults) begin(_ Driver, st *Step) {
 		st.Detail = "slept " + d.String()
 	case FaultLineCrossing:
 		st.Detail = f.crossing()
+	case FaultPlanLimit:
+		pct := float64(88 + e.rng.IntN(13))
+		resets := e.world.now.Add(e.gap(20*time.Minute, 4*time.Hour)).Truncate(time.Minute)
+		e.world.fill(pct, resets)
+		st.Detail = fmt.Sprintf("five-hour window at %g%%, resets %s", pct, resets.Format("15:04"))
 	}
 }
 
@@ -229,6 +234,10 @@ func (f *faults) inForce() []string {
 		}
 
 		out = append(out, filepath.Base(path)+" "+what)
+	}
+
+	if p := f.e.world.plan; p.five >= 75 {
+		out = append(out, fmt.Sprintf("five-hour window at %g%%", p.five))
 	}
 
 	for _, role := range sortedKeys(f.e.world.blind) {

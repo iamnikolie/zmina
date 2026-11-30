@@ -109,10 +109,49 @@ func TestLost(t *testing.T) {
 	prev.Role("dev").Inbox = []string{"hello there", `[zmina T-1] Read handoff packet "a"; before work run: …`}
 	cur.Role("dev").Inbox = []string{`[zmina T-1] Read handoff packet "b"; before work run: …`}
 
-	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil), `dev: "hello there" left the queue undelivered`)
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil, time.Time{}), `dev: "hello there" left the queue undelivered`)
 
 	st := Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] hello there (zmina S-1)"}}}
-	assert.Empty(t, e.check.lost(prev, cur, st, nil))
+	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
+}
+
+// A line taken out of a queue with only its delivery card to say so (closed as dropped, with why, since the last state)
+// is not lost; a card closed before that is no account of it.
+func TestLostSaidOnTheCard(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	line := "[zmina] limit checkpoint: the 5h window of your plan is at 97%."
+	prev.Role("dev").Inbox = []string{line}
+	cur.Role("dev")
+
+	card := func(at time.Time) {
+		data, err := json.Marshal(map[string]any{"version": 1, "cards": []shift.Card{{ID: shift.CardID("dev", line),
+			Closed: &shift.CardClosed{At: at, How: shift.ClosedDropped, Why: "the plan is held"}}}})
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(filepath.Join(e.cfg.Dir, "delivery"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(e.cfg.Dir, "delivery", "dev.json"), data, 0o600))
+	}
+
+	card(t0)
+	assert.Empty(t, e.check.lost(prev, cur, Step{}, nil, t0))
+
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil, t0.Add(time.Minute)), "left the queue undelivered")
+}
+
+// A closed task open again is the state gone back, unless a review's reject reopened it and said so.
+func TestBackReopenedByAReview(t *testing.T) {
+	e := engine(t)
+	st := shift.NewState()
+	done := map[string]task.Task{"T-1": {ID: "T-1", Role: "dev", State: task.Done}}
+	open := map[string]task.Task{"T-1": {ID: "T-1", Role: "dev", State: task.Open}}
+
+	assert.Empty(t, e.check.back(st, st, done))
+	assert.Contains(t, e.check.back(st, st, open), "T-1 was closed and is open again")
+
+	e.check.closed["T-1"], e.check.reopened["T-1"] = true, true
+	assert.Empty(t, e.check.back(st, st, open))
+	assert.Empty(t, e.check.back(st, st, done))
+	assert.Contains(t, e.check.back(st, st, open), "T-1 was closed and is open again", "a reopen is said once for each reject")
 }
 
 // One line with an ack id twice into one conversation is typed twice; again after its conversation ended, or said again

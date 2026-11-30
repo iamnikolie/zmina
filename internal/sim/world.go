@@ -35,6 +35,16 @@ type World struct {
 	onLine func(role, text string)
 	// onStart is called when a pane starts, with the session it runs.
 	onStart func(role, sid string)
+
+	// plan is the Claude plan the seats share, as a status line shows it.
+	plan plan
+}
+
+// plan is a subscription's two windows: the percent of each spent, and when each starts over. A window starts at the first use
+// after the last one ended.
+type plan struct {
+	five, week             float64
+	fiveResets, weekResets time.Time
 }
 
 // Delivery is one line that reached a role's input.
@@ -318,6 +328,74 @@ func (w *World) up(role string) (string, bool) {
 	}
 
 	return p.sid, true
+}
+
+// burn spends a percent of the five-hour window (and a tenth of it of the week's), each window started anew when it has ended.
+func (w *World) burn(pct float64) {
+	w.roll()
+
+	if w.plan.fiveResets.IsZero() {
+		w.plan.fiveResets = w.now.Add(5 * time.Hour)
+	}
+
+	if w.plan.weekResets.IsZero() {
+		w.plan.weekResets = w.now.Add(7 * 24 * time.Hour)
+	}
+
+	w.plan.five = min(100, w.plan.five+pct)
+	w.plan.week = min(100, w.plan.week+pct/10)
+}
+
+// roll ends the windows whose reset has come.
+func (w *World) roll() {
+	if !w.plan.fiveResets.IsZero() && !w.now.Before(w.plan.fiveResets) {
+		w.plan.five, w.plan.fiveResets = 0, time.Time{}
+	}
+
+	if !w.plan.weekResets.IsZero() && !w.now.Before(w.plan.weekResets) {
+		w.plan.week, w.plan.weekResets = 0, time.Time{}
+	}
+}
+
+// fill spends the five-hour window up to pct, ending at resets: a plan limit hit.
+func (w *World) fill(pct float64, resets time.Time) {
+	w.roll()
+	w.plan.five, w.plan.fiveResets = max(w.plan.five, pct), resets
+
+	if w.plan.weekResets.IsZero() {
+		w.plan.weekResets = w.now.Add(7 * 24 * time.Hour)
+	}
+}
+
+// Statusline is the status-line JSON a Claude session draws now (what zmina's limits tap reads); nil when no session runs to
+// draw one, or the plan has not been used since its windows ended.
+func (w *World) Statusline() []byte {
+	w.roll()
+
+	if w.plan.fiveResets.IsZero() && w.plan.weekResets.IsZero() {
+		return nil
+	}
+
+	up := false
+
+	for _, p := range w.panes {
+		up = up || p.up
+	}
+
+	if !up {
+		return nil
+	}
+
+	window := func(used float64, resets time.Time) string {
+		if resets.IsZero() {
+			return fmt.Sprintf(`{"used_percentage":%g}`, used)
+		}
+
+		return fmt.Sprintf(`{"used_percentage":%g,"resets_at":%d}`, used, resets.Unix())
+	}
+
+	return fmt.Appendf(nil, `{"rate_limits":{"five_hour":%s,"seven_day":%s}}`, window(w.plan.five, w.plan.fiveResets),
+		window(w.plan.week, w.plan.weekResets))
 }
 
 // Woke is when the machine last woke from a sleep (a clock jump); zero before the first.
