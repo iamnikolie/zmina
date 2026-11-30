@@ -333,3 +333,29 @@ func TestGCLeavesTheWorktreeOfATaskWhoseReviewIsPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 }
+
+// A closed task made active again is logged apart, with the state it had (ReopenedEvent); a task that stays active, or
+// goes from one active state to another, is not.
+func TestReopenIsLoggedWithTheStateItHad(t *testing.T) {
+	l, _, tk := reviewFixture(t)
+
+	var logged []string
+
+	l.Log = func(_, event, id, detail string) {
+		if event == ReopenedEvent {
+			logged = append(logged, id+" "+detail)
+		}
+	}
+
+	_, err := l.Set(tk.ID, Change{State: task.Waiting, By: "dev", Note: "on the owner"})
+	require.NoError(t, err)
+	_, err = l.Set(tk.ID, Change{State: task.Open, By: "dev"})
+	require.NoError(t, err)
+	assert.Empty(t, logged, "active to active")
+
+	_, err = l.Set(tk.ID, Change{State: task.Done, By: "dev", Note: "shipped"})
+	require.NoError(t, err)
+	_, err = l.Set(tk.ID, Change{State: task.Open, By: "zmina", Note: "review rejected this"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{tk.ID + " done -> open"}, logged)
+}

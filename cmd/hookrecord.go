@@ -73,7 +73,7 @@ func (a *app) permissionRequestCommand() *cobra.Command {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer func() { _ = recover() }()
+			defer a.swallowPanic()
 
 			input := readHookInput(cmd.InOrStdin())
 
@@ -109,7 +109,7 @@ func (a *app) stopFailureCommand() *cobra.Command {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer func() { _ = recover() }()
+			defer a.swallowPanic()
 
 			input := readHookInput(cmd.InOrStdin())
 

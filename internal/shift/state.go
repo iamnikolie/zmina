@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/watch"
 )
@@ -544,8 +545,23 @@ func (l *Locked) Save() error {
 // Flush writes the state and keeps the lock: a beat saves what it did after each effect it cannot take back.
 func (l *Locked) Flush() error { return l.write() }
 
-// write puts the state on disk whole (fsx.WriteFile); the one it replaces stays as state.json.prev.
+// StateUnsavedEvent is the event a save or flush of the state that failed leaves in the crew's log (the lock's Log), with
+// the command and why: a count of the shifts reads it, as the failure is otherwise only a line on the command's
+// error stream, which the ticker's tick.log keeps cut and folded.
+const StateUnsavedEvent = "state-unsaved"
+
+// write puts the state on disk whole (writeState); a failure is logged (StateUnsavedEvent) and returned.
 func (l *Locked) write() error {
+	err := l.writeState()
+	if err != nil && l.lock != nil && l.lock.opts.Log != nil {
+		l.lock.opts.Log(events.Event{Event: StateUnsavedEvent, Detail: l.lock.opts.Verb + ": " + err.Error()})
+	}
+
+	return err
+}
+
+// writeState puts the state on disk whole (fsx.WriteFile); the one it replaces stays as state.json.prev.
+func (l *Locked) writeState() error {
 	if l.legacy != nil {
 		bak := l.path + ".v1.bak"
 		if _, err := os.Stat(bak); errors.Is(err, os.ErrNotExist) {

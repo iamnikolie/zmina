@@ -38,7 +38,7 @@ func (a *app) contextCheckCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer func() { _ = recover() }()
+			defer a.swallowPanic()
 
 			raw := readHookInput(cmd.InOrStdin())
 

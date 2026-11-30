@@ -153,7 +153,7 @@ func (a *app) readGuardCommand() *cobra.Command {
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// A Go panic exits 2, which a PreToolUse hook reads as "block this call": the guard fails open instead.
-			defer func() { _ = recover() }()
+			defer a.swallowPanic()
 
 			raw, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 4<<20))
 			if err != nil {

@@ -191,7 +191,17 @@ func (e *exitError) Error() string { return e.msg }
 
 // Execute runs the command line.
 func Execute() {
-	if err := NewRoot(os.Stdout, os.Stderr).Execute(); err != nil {
+	a := &app{out: os.Stdout, err: os.Stderr}
+
+	// A panic is recorded in the crew's log (panicked), then goes on as it would: its stack on stderr, exit 2.
+	defer func() {
+		if v := recover(); v != nil {
+			a.panicked(v)
+			panic(v)
+		}
+	}()
+
+	if err := newRoot(a).Execute(); err != nil {
 		var ee *exitError
 		if errors.As(err, &ee) {
 			os.Exit(ee.code)

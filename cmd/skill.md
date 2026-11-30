@@ -3499,6 +3499,20 @@ time in all, then every phase longest first). The beat's phases are `reconcile`,
 `save`; what a command does before its first mark is `run`. Verbs are the command (`tick`, `task set`), never its
 arguments. `zmina doctor` counts them for the last 24 h.
 
+Four events record what otherwise left no line a count of the shifts could read:
+
+- `panic`: a zmina command panicked — `<command>: <value> · at <file>:<line> <function>` (the value on one line, at most
+  300 characters; the file's base name; never the stack, which stays on stderr). The command then panics as before (its
+  stack on stderr, exit 2); a hook that must end quietly (`_turn-end`, `_permission-request` and the other hooks, the
+  status-line tap, the read guard) recovers it as before and still records it. By `ticker` for `zmina tick`, else the
+  role or `hand`; the role is `$ZMINA_ROLE`. Nothing is recorded when the crew's directory is not there.
+- `state-unsaved`: a save or flush of `state.json` failed — `<command>: <why>`, crew-wide. Logged only when the log
+  itself can be written (a full disk loses both).
+- `task-reopened`: a closed task made active again, whoever did it (`task set open`, a review's reject, the merge loop) —
+  `done -> open` (the state it had, the state now). `review-reopened` and `loop-reopened` still say why.
+- `crossed`: a line delivered with a crossing mark (The crossing mark) — `<kind> with <card id>`, with the line's task;
+  once per line (its card keeps the mark only a week).
+
 ## The ticker
 
 `zmina ticker install | uninstall | status` — every minute, PATH captured at install; its output

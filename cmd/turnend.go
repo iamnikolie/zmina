@@ -79,7 +79,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 // recordTurn keeps the question the turn's last reply holds, for the plugins to be told that the owner is awaited (shift.RecordTurn):
 // no state lock, one small file, and nothing it does can be seen or can fail the hook, a panic included.
 func (a *app) recordTurn(role, session, reply string) {
-	defer func() { _ = recover() }()
+	defer a.swallowPanic()
 
 	// Only the role's own hook records for it: a command run in another role's environment, or by hand, names a role and a session
 	// it has no say in.
