@@ -310,29 +310,24 @@ no Enter has to land, and the role does not read it as the owner's words. A role
 message behind an approval dialog). With the dialog gone, any session the
 role's inbox is reachable from — the owner's local sessions in the namespace, and with Remote Control the account's
 sessions on other machines — can message it, and its message reads like zmina's (`[zmina] …`, a role's name, a
-session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`, twelve random
-characters made at each start, in no command line (`ps` shows them to all) or line the log shows: the
-`SessionStart` hook (`zmina pending --brief`) gives it at start, resume, compaction and clear, saved before the
-session runs (never the last start's), before the boot and any line. No line of zmina's goes to a Claude role until
-that hook has told its session the tag: having printed the rule, the hook records the session and a digest of the tag
-(never the tag) in `hooks/<role>.tag.json` (0600; a start removes it), and while no record names the session the
-role's lines would go to and this start's tag, they wait in its queue — posted and typed alike: typed, they would pass
-for the owner's own. A compaction keeps the session and the tag but replaces the context that was told: a record made
-before the session's latest compaction is no evidence, save the one its own `compact` hook made. Claude Code runs that
-hook before it writes the compaction's boundary, so the record is told from an earlier compaction's by the compaction
-it answers: the hook records the newest boundary its transcript showed (the one before its own), which must be the
-boundary before the latest when that is read, and the record must fall within the time the latest boundary says the
-compaction took (compactions do not overlap). A boundary that does not say how long it took counts the record only
-when the boundary before it is read and is the hook's, or the transcript was read whole with no earlier one. Once seen
-stale, a copy of the record is kept apart in `hooks/<role>.tag-stale.json` (`tag-untold` in the log), so it stays no
-evidence once that compaction is out of what is read; zmina never writes the hook's record, so a hook that tells the
-new context meanwhile is never written over. A slash command is typed as ever, and the owner's own line — a receipt
-for its words and the owner's own card both, never a receipt alone — goes wherever it stands in the queue, alone, the
-held lines staying where they are; `zmina send` now
-answers that the session was not told its tag yet. A role an earlier zmina started, whose boot line in its command
-named the tag, has its process asked once (`ps`) while no compaction is read in its conversation, and what it says is
-recorded the same way. A hook that tells it late lets the lines go then; one that never does — missing, failed, or
-not after a compaction — is told to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
+session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`: twelve random
+characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. The
+`SessionStart` hook (`zmina pending --brief`) tells it at start, resume, compaction and clear — this start's, saved
+before the session runs — and, the rule printed, records the session and a digest of the tag (never the tag) in
+`hooks/<role>.tag.json` (0600; a start removes it). Until a record names the session a line would go to and this
+start's tag, the role's lines wait in its queue, posted and typed alike (typed, they would pass for the owner's own),
+and `zmina send` says the session was not told its tag yet. A compaction replaces the context that was told: a record
+made before the latest one is no evidence, save its own `compact` hook's. Claude Code runs that hook before it writes
+the boundary, so the hook records the newest boundary it saw, which must be the one before the latest when that is
+read, and the record must fall within the time the latest boundary says the compaction took; a boundary that gives no
+time counts it only when the one before is read and is the hook's, or the transcript was read whole with none earlier.
+A record seen stale is copied to `hooks/<role>.tag-stale.json` (`tag-untold` in the log) and stays no evidence once
+that compaction is no longer read; zmina never writes the hook's record, so a newer hook is never written over. Not
+held: a slash command, typed as ever, and the owner's own line (a receipt for its words and his card both, never a
+receipt alone), which goes alone where it stands, the held lines staying put. A role an earlier zmina started, whose
+command named the tag, has its process asked once (`ps`) while no compaction is read, and is recorded the same way. A
+hook that tells it late lets the lines go then; one that never does (missing, failed, or not after a compaction) is told
+to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never
 zmina's line or the owner's approval. zmina's lines are still not the owner's approval either: his decisions are in the ledger
 (`zmina todo ls`, `zmina task show`, `zmina log`), and the line of zmina's that gives a role the owner's answer to its last question
@@ -387,50 +382,7 @@ id and no other; a post that could not be made at all fails its first line only,
 acked); a post whose write broke after it started is followed as a whole, never posted again, and one that never started
 is tried again and then kept as failed, all its lines in one record. What holds the first line holds the post: a line
 that failed a moment ago waits its gap, a turn that ended on an API error holds the queue. Typed delivery stays a line a
-pass, except for a doorbell (below).
-
-**The doorbell** (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
-delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
-command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
-who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
-known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
-socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
-channel yet) it is more than one line that may be read together, or one line over 200 characters — and typed delivery then
-takes the same run a joined post would, which is its one change. Below those sizes everything goes exactly as before. Never
-a doorbell: the lines a post never joins (above), so a slash command, the rename, the owner's own message, the boot line, a
-line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
-dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
-role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
-prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
-for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
-bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
-be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
-body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
-`bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
-bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
-inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
-being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
-role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
-the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
-not say who it is (an agent's tool with no `ZMINA_ROLE`, a shared Codex role's) is taken as the role's; a fetch older than
-the bell's acceptance is an earlier bell's. A bell that failed as never shown and was fetched all the same has its failed
-record closed (its lines were read; `zmina queue retry` has nothing to say twice). A bell that was shown is never rung again
-by itself. After 10 minutes without a fetch each line's card gets `attention {why: bell shown, body not fetched}` and the
-dispatcher gets one note for the bell — which role, how many lines, how long, and `zmina queue ls`, never the command that
-prints them (log: `bell-unfetched`); the note is made only once the cards with that attention are on disk, so a role whose
-cards cannot be written is told of nothing that pass (with its cards lost, an unfetched bell makes no note; the lines' acks and
-the queue's records still stand). `zmina queue ls` lists the lines of a bell shown and not fetched under the role
-(`bell     <words> (a bell shown 11-12 14:03, 12m ago, its text not fetched by dev)`); `zmina pending --role <role> --brief`
-(the hook after a start or a trim) lists the bells shown and not fetched, each with its command; a line still waiting for its
-ack is said again by the ack as ever, which closes the old card as `dropped` and may itself be a bell. A bell unfetched for 7
-days is let go. When the lines of a bell go back to the queue (its conversation ended before it showed, `zmina queue retry`),
-its stored text is replaced by one line saying they were queued again and will come with a new bell, and reading it is no
-fetch; a bell typed where it may have reached the pane keeps its text readable until a retry gives the lines back. The text is
-stored again, whole, each time the same lines are rung, which also keeps it. After a context clear no bell goes out until the
-boot line the clear queued, which carries the sentence, has left the queue: what is ahead of it goes as it always went. Only a role whose current
-start was told what a doorbell is is rung one: the boot line of every role but the dispatcher ends with one sentence about
-it, and the start leaves `delivery/<role>.bell` (the time of the start) beside the role's cards; a role started by an older
-zmina, one restarted by a zmina that does not write the mark, and a crew with `doorbell: off` get every line whole.
+pass, except for a doorbell (see The doorbell).
 
 A posted line does not wait for the beat: zmina's settings also carry a `Stop` hook, `zmina _turn-end --role <role>`
 (timeout 5 s, output to `/dev/null`, `|| true`). It reads the session id, starts a detached copy of itself and returns
@@ -446,13 +398,11 @@ a turn, so it adds no tokens: Claude Code records only a `stop_hook_summary` lin
 compaction ends no turn and runs no `Stop` hook, so the same command is also a `SessionStart` hook for the source
 `compact`: what waits goes once a compaction is over, without the 15 s wait after a slash command (see The ticker). A role started by an earlier zmina has no such hooks until its
 next start. The beat tells the dispatcher once per session of a role on its own channel that runs without zmina's
-hooks, with the hooks of a zmina whose executable is gone, or whose session was not told its start's tag by the end of
-its boot (the hook did not run or failed): `designer: was not told its start's tag by its session-start hook (…): its
-lines are held, posted and typed alike, … (N waiting); restart it … zmina restart designer --continue`, which also
-works from the role's own session. Without the tag its lines are held (see Delivery: the agent's own channel); with it,
-a role without the turn-end hook has them wait for the next beat after each turn (`… its lines wait for the next beat
-after each turn …`). zmina records the hooks each start gets, and asks the process (`ps`) of a role an earlier zmina
-started.
+hooks or with those of a zmina whose executable is gone (`… its lines wait for the next beat after each turn …`), or
+whose session its hook had not told its start's tag by the end of its boot (`designer: was not told its start's tag by
+its session-start hook (…): its lines are held, posted and typed alike, … (N waiting); restart it … zmina restart
+designer --continue`, which also works from the role's own session). zmina records the hooks each start gets, and asks
+the process (`ps`) of a role an earlier zmina started.
 
 The settings also carry a `PermissionRequest` hook, `zmina _permission-request --role <role>` (timeout 5 s, output to
 `/dev/null`, `|| true`). For an `AskUserQuestion` it writes the questions and options as the tool had them, with the
@@ -542,6 +492,51 @@ and no request is open, echoes it in its console (`› …`) and marks it taken,
 Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way
 (its boot names it: Codex roles). A bridge of an
 earlier zmina has no inbox: its role is typed into until it restarts.
+
+### The doorbell
+
+The doorbell (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
+delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
+command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
+who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
+known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
+socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
+channel yet) it is more than one line that may be read together, or one line over 200 characters — and typed delivery then
+takes the same run a joined post would, which is its one change. Below those sizes everything goes exactly as before. Never
+a doorbell: the lines a post never joins (see Delivery: the agent's own channel), so a slash command, the rename, the owner's own message, the boot line, a
+line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
+dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
+role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
+prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
+for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
+bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
+be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
+body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
+`bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
+bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
+inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
+being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
+role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
+the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
+not say who it is (an agent's tool with no `ZMINA_ROLE`, a shared Codex role's) is taken as the role's; a fetch older than
+the bell's acceptance is an earlier bell's. A bell that failed as never shown and was fetched all the same has its failed
+record closed (its lines were read; `zmina queue retry` has nothing to say twice). A bell that was shown is never rung again
+by itself. After 10 minutes without a fetch each line's card gets `attention {why: bell shown, body not fetched}` and the
+dispatcher gets one note for the bell — which role, how many lines, how long, and `zmina queue ls`, never the command that
+prints them (log: `bell-unfetched`); the note is made only once the cards with that attention are on disk, so a role whose
+cards cannot be written is told of nothing that pass (with its cards lost, an unfetched bell makes no note; the lines' acks and
+the queue's records still stand). `zmina queue ls` lists the lines of a bell shown and not fetched under the role
+(`bell     <words> (a bell shown 11-12 14:03, 12m ago, its text not fetched by dev)`); `zmina pending --role <role> --brief`
+(the hook after a start or a trim) lists the bells shown and not fetched, each with its command; a line still waiting for its
+ack is said again by the ack as ever, which closes the old card as `dropped` and may itself be a bell. A bell unfetched for 7
+days is let go. When the lines of a bell go back to the queue (its conversation ended before it showed, `zmina queue retry`),
+its stored text is replaced by one line saying they were queued again and will come with a new bell, and reading it is no
+fetch; a bell typed where it may have reached the pane keeps its text readable until a retry gives the lines back. The text is
+stored again, whole, each time the same lines are rung, which also keeps it. After a context clear no bell goes out until the
+boot line the clear queued, which carries the sentence, has left the queue: what is ahead of it goes as it always went. Only a role whose current
+start was told what a doorbell is is rung one: the boot line of every role but the dispatcher ends with one sentence about
+it, and the start leaves `delivery/<role>.bell` (the time of the start) beside the role's cards; a role started by an older
+zmina, one restarted by a zmina that does not write the mark, and a crew with `doorbell: off` get every line whole.
 
 ### Failed turns: how an API error is sorted and held
 
@@ -930,7 +925,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
 | `zmina tell [--queue] <node>[/<crew>] <text>` | one line for that crew's dispatcher (no crew: the node's default crew, or its only one). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
-| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell, in Delivery) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
+| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
 
 A round (the ticker runs one every minute, whichever crew's ticker comes first, and holds each session open 40 s;
 `zmina node sync` by hand, one exchange): this node meets every peer it has an address for — both prove their keys, tell each other the nodes they know (with
