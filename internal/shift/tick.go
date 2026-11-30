@@ -288,7 +288,7 @@ func (s *Shift) Tick() []string {
 		if up {
 			notes = append(notes, s.watchScreen(name, now)...)
 
-			if note := s.hooksNote(name, r); note != "" {
+			if note := s.hooksNote(name, r, now); note != "" {
 				notes = append(notes, note)
 			}
 		}
@@ -1117,6 +1117,11 @@ func (s *Shift) deliverOnce(now time.Time) string {
 		return s.postDispatcher(d, sess, local, remote, notes, now)
 	}
 
+	// Typed, the signals would pass for the owner's own lines: they wait until its session is told its tag.
+	if s.tagHeld(d) {
+		return ""
+	}
+
 	return s.typeDispatcher(d, local, remote, notes, now)
 }
 
@@ -1663,6 +1668,19 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 
 	if len(rs.Inbox) == 0 || !s.landed(name, now) || !s.atPrompt(name, now) {
 		return ""
+	}
+
+	// A line that would be posted waits for the session to be told its tag: typed, it would pass for the owner's own.
+	// A slash command is typed as ever, and the owner's own line goes wherever it stands, as through the holds above
+	// (it may be what repairs the hook): it alone, the lines before and after it staying where they are. The owner's line
+	// is the one ownerLine finds, a receipt for its words and the owner's own card both: a receipt alone names words,
+	// and another's line of the same words is held with the rest.
+	if !held && postable(rs.Inbox[0]) && s.tagHeld(name) {
+		if ownerAt = s.ownerLine(name); ownerAt < 0 {
+			return ""
+		}
+
+		held = true
 	}
 
 	// Retiring an obsolete Sent record must not append a replacement packet to a preserved owner draft.

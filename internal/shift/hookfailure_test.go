@@ -320,6 +320,7 @@ func TestAPIErrorWordsAreTheTranscriptsWhenItHasThem(t *testing.T) {
 // it. After the hold one line goes; its turn failing too is a record of its own, and holds the role again.
 func TestAFailedTurnHoldsTheQueueForAWhile(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)
@@ -413,6 +414,7 @@ func TestARecordThatIsNotTheRolesFailureHoldsNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, p := nativeFixture(t, crewYAML)
+			allHooked(f)
 			require.NoError(t, f.s.Up("designer"))
 			start := *f.now
 			f.status("designer", "idle", start)
@@ -443,6 +445,7 @@ func TestARecordThatIsNotTheRolesFailureHoldsNothing(t *testing.T) {
 // second.
 func TestAFailedDispatcherTurnHoldsItsSignalsToo(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("dispatcher"))
 	f.status("dispatcher", "idle", *f.now)
 	f.live("dispatcher")

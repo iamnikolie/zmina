@@ -49,6 +49,7 @@ func TestQueuedLineWaitsBootGraceAtMost(t *testing.T) {
 // A line for a role on its own channel is posted as soon as its boot turn is over.
 func TestNativePostGoesOnceTheBootTurnEnds(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)

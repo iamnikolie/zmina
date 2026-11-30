@@ -70,6 +70,7 @@ func TestTypedTryIsForgottenOnceTheLineGoes(t *testing.T) {
 // A post that never started is held to the same gap.
 func TestPostTriesCountedAtLeastCountedGapApart(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	f.status("designer", "idle", *f.now)
 	*f.now = f.now.Add(3 * time.Minute)
@@ -234,6 +235,7 @@ func TestSettleStampsAreOptionalInState(t *testing.T) {
 // compaction was quicker than slashSettle.
 func TestTurnEndAfterACompactionDoesNotWaitOutTheSettleTime(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)

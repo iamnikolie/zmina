@@ -49,7 +49,8 @@ func (s *Shift) inbound(r *crew.Role) bool {
 }
 
 // native is the session a role's lines are posted to: a role started on its own channel, its boot over (booted), whose
-// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox). Nil: its lines are typed.
+// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox) and was told the tag of its start
+// (tagKnown). Nil: its lines are typed, or for a session not told its tag held (tagHeld).
 func (s *Shift) native(name string, now time.Time) *registry.Session {
 	p, _ := s.peerFor(name)
 	if p == nil {
@@ -63,6 +64,10 @@ func (s *Shift) native(name string, now time.Time) *registry.Session {
 
 	sess := s.session(name)
 	if sess == nil || !p.Usable(sess) {
+		return nil
+	}
+
+	if r, err := s.Role(name); err != nil || !s.tagKnown(name, r, sess) {
 		return nil
 	}
 
@@ -126,8 +131,8 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 // tagMark is what opens every line posted to a role: zmina and the tag of the role's start.
 func tagMark(tag string) string { return "[zmina:" + tag + "]" }
 
-// tag is the tag of a role's start, made the first time its boot line asks for it (start clears it, so each start
-// has its own).
+// tag is the tag of a role's start, made the first time it is asked for: by the start itself, which clears the one
+// before, so each start has its own.
 func (s *Shift) tag(name string) string {
 	rs := s.State.Role(name)
 	if rs.Tag == "" {

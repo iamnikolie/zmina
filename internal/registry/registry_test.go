@@ -104,6 +104,35 @@ func TestContext(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n, "compacted since the last turn")
 
+	last, err := r.Last("s1")
+	require.NoError(t, err)
+	assert.Zero(t, last.CompactTook, "a boundary that does not say how long it took")
+
+	write(turn("150000", "false"), `{"type":"system","subtype":"compact_boundary","content":"Conversation compacted",`+
+		`"timestamp":"2026-11-04T22:56:27.224Z","compactMetadata":{"trigger":"manual","durationMs":12145}}`)
+
+	last, err = r.Last("s1")
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 11, 4, 22, 56, 27, 224_000_000, time.UTC), last.Compacted.UTC())
+	assert.Equal(t, 12145*time.Millisecond, last.CompactTook, "how long the compaction took, as its boundary says")
+	assert.Zero(t, last.PrevCompacted, "one compaction")
+	assert.False(t, last.Cut, "the transcript is read whole")
+
+	write(`{"type":"system","subtype":"compact_boundary","timestamp":"2026-11-04T21:00:00Z"}`, turn("150000", "false"),
+		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-11-04T22:56:27.224Z"}`)
+
+	last, err = r.Last("s1")
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 11, 4, 22, 56, 27, 224_000_000, time.UTC), last.Compacted.UTC())
+	assert.Equal(t, time.Date(2026, 11, 4, 21, 0, 0, 0, time.UTC), last.PrevCompacted.UTC(), "the compaction before it")
+
+	write(`{"type":"user","message":{"content":"`+strings.Repeat("x", tailSize)+`"}}`,
+		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-11-04T22:56:27.224Z"}`)
+
+	last, err = r.Last("s1")
+	require.NoError(t, err)
+	assert.True(t, last.Cut, "only the transcript's end is read: a compaction before it is not known")
+
 	n, err = r.Context("../s1")
 	require.NoError(t, err)
 	assert.Zero(t, n, "a session id is never a path")
