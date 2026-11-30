@@ -23,9 +23,15 @@ install: build
 uninstall:
 	rm -f $(PREFIX)/bin/$(BIN)
 
+# Heavy test runs take the machine's turn first, one at a time whatever worktree they start in (tools/testturn: a
+# flock on /tmp/zmina-test-turn.<n>, dropped by the kernel when the run ends or dies). A waiting run says who holds
+# the turn; after ZMINA_TEST_WAIT (30m) it exits 75, could not run, not a test failure. ZMINA_TEST_SLOTS (1) runs
+# more at once; a caller that holds the turn passes it down in ZMINA_TEST_TURN; CI set: no turn.
+TURN := go tool testturn
+
 # The gate before a push, as CI runs it: the race detector on, nothing taken from the test cache.
 test: public-check fmt-check
-	go test -race -count=1 -timeout 40m ./...
+	$(TURN) go test -race -count=1 -timeout 40m ./...
 
 # The gate a task closes on (the crew's done_check runs it in the task's worktree): what CI fails on, with cached test
 # results and no race detector, so it fits the check's time; make test stays the gate before a push.
@@ -34,10 +40,10 @@ verify: public-check fmt-check vet lint test-fast
 lint:
 	golangci-lint run --allow-parallel-runners
 
-# A quicker loop while working: cached results, no race detector. The cmd package alone nears 20m on a machine where
-# several seats run their suites at once; 25m keeps make verify inside a done_check's 30m at most.
+# A quicker loop while working: cached results, no race detector. 25m keeps make verify inside a done_check's 30m at
+# most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN).
 test-fast:
-	go test -timeout 25m ./...
+	$(TURN) go test -timeout 25m ./...
 
 # CI fails on unformatted files; so does make test, before a push.
 fmt-check:

@@ -1879,6 +1879,15 @@ What it says is this and no more: zmina ran that command at that commit in that 
 work is right: the files it runs are the worker's repository's (a worker can change a Makefile), and a weak check passes.
 A task closed with no check says nothing of it.
 
+A heavy gate on a shared machine: zmina's own Makefile runs the go test step of `make test`, `make test-fast` and `make
+verify` one at a time on the machine, whatever worktree it starts in (`tools/testturn`: a flock on
+`/tmp/zmina-test-turn.<n>`, the lock `flock` takes on Linux and `lockf` on macOS, dropped by the kernel when the run
+ends or dies). A run that waits says who holds the turn and for how long; `ZMINA_TEST_WAIT` (30m) later it exits 75, could
+not run, not a failure; `ZMINA_TEST_SLOTS` (1) lets more run at once; where `CI` is set there is no turn. Make reports that
+75 to its caller as its own 2, a failure, so a check that runs `make verify` takes the turn itself and passes it down: the
+same lock on `/tmp/zmina-test-turn.1` (`flock -w <s> -E 75` or `lockf -k -t <s>`), `ZMINA_TEST_TURN=<that file>` in make's
+environment, its `env_fault_rc` 75 when it gets none; the tests inside then do not wait for their own check.
+
 A role reads its own name from `$ZMINA_ROLE`; when it runs `zmina task …` the event log records
 it as the actor.
 

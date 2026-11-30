@@ -1,0 +1,279 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// bin is testturn built once for the tests, which run it as a process: it execs its command.
+var bin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "testturn-")
+	if err != nil {
+		panic(err)
+	}
+
+	bin = filepath.Join(dir, "testturn")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
+
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// turn runs testturn with only the environment it is given, the slot files under lock.
+func turn(t *testing.T, lock string, env []string, args ...string) *exec.Cmd {
+	t.Helper()
+
+	c := exec.Command(bin, args...)
+	c.Env = append([]string{"PATH=" + os.Getenv("PATH"), envLock + "=" + lock, envWait + "=10s"}, env...)
+
+	return c
+}
+
+func status(err error) int {
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+		return ee.ExitCode()
+	}
+
+	if err != nil {
+		return -1
+	}
+
+	return 0
+}
+
+// hold locks a slot file in this process, as another run (or the done check) would.
+func hold(t *testing.T, path string) *os.File {
+	t.Helper()
+
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o666)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = f.Close() })
+
+	return f
+}
+
+func TestRunsStartedTogetherRunOneAfterTheOther(t *testing.T) {
+	dir := t.TempDir()
+	lock, log := filepath.Join(dir, "turn"), filepath.Join(dir, "log")
+	script := `echo "start $1" >>"$2"; sleep 0.5; echo "end $1" >>"$2"`
+
+	var runs []*exec.Cmd
+
+	for _, name := range []string{"a", "b", "c"} {
+		c := turn(t, lock, nil, "sh", "-c", script, "sh", name, log)
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+
+		runs = append(runs, c)
+	}
+
+	for _, c := range runs {
+		if err := c.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines := strings.Fields(strings.ReplaceAll(string(b), "\n", " "))
+	if len(lines) != 12 {
+		t.Fatalf("log: %q", b)
+	}
+
+	// Each start is followed by its own end: no two ran at once.
+	for i := 0; i < len(lines); i += 4 {
+		if lines[i] != "start" || lines[i+2] != "end" || lines[i+1] != lines[i+3] {
+			t.Fatalf("runs overlapped:\n%s", b)
+		}
+	}
+}
+
+func TestARunInsideTheTurnDoesNotWaitForItself(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+
+	// The outer run holds the turn; the inner one is told so by ZMINA_TEST_TURN and would otherwise wait 1s and give up.
+	c := turn(t, lock, []string{envWait + "=1s"}, "sh", "-c", `"$0" sh -c 'echo inner $ZMINA_TEST_TURN'`, bin)
+
+	out, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	if want := "inner " + lock + ".1\n"; string(out) != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}
+
+func TestATurnNotGotInTimeIsNotATestFailure(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+	hold(t, lock+".1")
+
+	var stderr bytes.Buffer
+
+	c := turn(t, lock, []string{envWait + "=1s"}, "true")
+	c.Stderr = &stderr
+	err := c.Run()
+
+	if got := status(err); got != exitNoTurn {
+		t.Fatalf("status %d, want %d; %s", got, exitNoTurn, stderr.String())
+	}
+
+	if !strings.Contains(stderr.String(), "no test turn in 1s") || !strings.Contains(stderr.String(), "slot 1 held") {
+		t.Fatalf("stderr: %s", stderr.String())
+	}
+}
+
+func TestAWaitingRunSaysWhoHoldsTheTurn(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "turn")
+
+	holder := turn(t, lock, nil, "sleep", "30")
+	holder.Dir = dir
+
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = holder.Process.Kill(); _ = holder.Wait() })
+	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
+
+	var stderr bytes.Buffer
+
+	c := turn(t, lock, []string{envWait + "=1s"}, "true")
+	c.Stderr = &stderr
+	_ = c.Run()
+
+	for _, want := range []string{"waiting for the machine's test turn", "slot 1 held for", "sleep 30 in "} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("stderr lacks %q: %s", want, stderr.String())
+		}
+	}
+}
+
+func TestATurnIsFreedWhenItsHolderDies(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+
+	holder := turn(t, lock, nil, "sleep", "30")
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
+
+	_ = holder.Process.Signal(os.Kill)
+	_ = holder.Wait()
+
+	c := turn(t, lock, []string{envWait + "=0"}, "true")
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestTheCommandsStatusIsReturned(t *testing.T) {
+	c := turn(t, filepath.Join(t.TempDir(), "turn"), nil, "sh", "-c", "exit 3")
+	if got := status(c.Run()); got != 3 {
+		t.Fatalf("status %d, want 3", got)
+	}
+}
+
+func TestCIRunsWithoutATurn(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+	hold(t, lock+".1")
+
+	c := turn(t, lock, []string{"CI=true", envWait + "=0"}, "sh", "-c", `echo "[$ZMINA_TEST_TURN]"`)
+
+	out, err := c.CombinedOutput()
+	if err != nil || string(out) != "[]\n" {
+		t.Fatalf("%v: %q", err, out)
+	}
+}
+
+func TestMoreSlotsRunMoreAtOnce(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+	hold(t, lock+".1")
+
+	c := turn(t, lock, []string{envSlots + "=2", envWait + "=0"}, "sh", "-c", `echo "$ZMINA_TEST_TURN"`)
+
+	out, err := c.CombinedOutput()
+	if err != nil || string(out) != lock+".2\n" {
+		t.Fatalf("%v: %q", err, out)
+	}
+}
+
+func TestAStalePassedDownTurnIsNotTrusted(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+	stalePath := lock + ".old"
+
+	if err := os.WriteFile(stalePath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	hold(t, lock+".1")
+
+	var stderr bytes.Buffer
+
+	c := turn(t, lock, []string{envTurn + "=" + stalePath, envWait + "=0"}, "true")
+	c.Stderr = &stderr
+
+	if got := status(c.Run()); got != exitNoTurn {
+		t.Fatalf("status %d, want %d (a stale turn must not skip the queue): %s", got, exitNoTurn, stderr.String())
+	}
+
+	if !strings.Contains(stderr.String(), "names a turn nobody holds") {
+		t.Fatalf("stderr: %s", stderr.String())
+	}
+}
+
+func TestBadSettingsAreUsageErrors(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+
+	for _, env := range []string{envWait + "=soon", envSlots + "=0"} {
+		if got := status(turn(t, lock, []string{env}, "true").Run()); got != exitUsage {
+			t.Errorf("%s: status %d, want %d", env, got, exitUsage)
+		}
+	}
+}
+
+func TestWaitLimit(t *testing.T) {
+	for in, want := range map[string]time.Duration{"": defaultWait, "90": 90 * time.Second, "2m": 2 * time.Minute, "0": 0} {
+		if got, err := waitLimit(in); err != nil || got != want {
+			t.Errorf("waitLimit(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+
+	t.Fatal("timed out")
+}
