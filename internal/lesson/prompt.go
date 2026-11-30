@@ -47,7 +47,7 @@ func prompt(cfg Config, lessons []Lesson, allowed []string) string {
 		"You sort lessons that the roles of an agent crew learned into its instruction files. The working directory is",
 		"the crew's instruction repository at the branch the edits go to. Read the files you need (Read, Grep, Glob);",
 		"you cannot change anything: you answer with a plan, and a program applies it after its own checks, one commit",
-		"per lesson, as a draft merge request the owner reviews. Nothing applies until he merges it.",
+		landing(cfg),
 		"",
 		"Give every lesson exactly one verdict:",
 		"- every: a rule for every seat -> the repository's CLAUDE.md (or AGENTS.md where that is the file in use).",
@@ -69,6 +69,10 @@ func prompt(cfg Config, lessons []Lesson, allowed []string) string {
 		"same: one edit, the other written. When applies_to says a role but the rule holds for every seat, or the",
 		"other way round, follow the rule's content and say why in reason. Write reason in one sentence.",
 		"Put questions you have for the owner beyond the conflicts in questions.",
+		"An edit of a SKILL.md's frontmatter (its name or description: when the skill fires) also gives trigger_yes, a",
+		"plain phrase a user would say that the skill is for, and trigger_no, a close phrase it is not for.",
+		revertedLines(cfg),
+		probationLines(cfg),
 		"",
 		"Lessons:",
 		string(raw),
@@ -112,10 +116,55 @@ func checkPrompt(cfg Config, lessons []Lesson, edits []Item) string {
 		"it does not go against anything the files say or a decision they record (else problem conflict); the new",
 		"text is clear on its own (else problem unclear). Give the reason in one sentence; on a problem, what the",
 		"owner should decide.",
+		"For each edit also answer widens: true when it grants or widens what a role may do (a new permission, an",
+		"exception to a rule, a step it may now skip, an action it may now take without asking), false when it only",
+		"restricts, warns or clarifies. When in doubt, true: an edit that widens nothing may be merged without the owner.",
+		revertedLines(cfg),
 		"",
 		"All lessons of this run: " + strings.Join(all, "; "),
 		"",
 		"Proposed edits:",
 		string(raw),
 	}, "\n")
+}
+
+// landing is how the plan reaches the files, as the seats are told it.
+func landing(cfg Config) string {
+	if cfg.Auto {
+		return "per lesson. An edit a second reading passes and finds widening nothing is merged at once; the rest go to a " +
+			"draft merge request the owner reviews."
+	}
+
+	return "per lesson, as a draft merge request the owner reviews. Nothing applies until he merges it."
+}
+
+// revertedLines names the rules the owner reverted: never to be offered again, nor said in other words.
+func revertedLines(cfg Config) string {
+	if len(cfg.Reverted) == 0 {
+		return ""
+	}
+
+	var rules []string
+	for _, l := range cfg.Reverted {
+		rules = append(rules, l.ID+": "+l.Rule)
+	}
+
+	return "The owner reverted these rules; a lesson that says one again, in any words, is drop (reason: reverted, " +
+		"name it), and an edit that says one is a conflict: " + strings.Join(rules, "; ")
+}
+
+// probationLines names the rules on probation: a lesson about the same mistake means the rule did not hold.
+func probationLines(cfg Config) string {
+	if len(cfg.Probation) == 0 {
+		return ""
+	}
+
+	var rules []string
+	for _, l := range cfg.Probation {
+		rules = append(rules, l.ID+": "+l.Rule)
+	}
+
+	return "These rules were merged recently and are on probation. A lesson about the same mistake, in any words, " +
+		"means the rule did not hold: give it verdict written and set same to that rule's id (an edit you still " +
+		"propose for it also sets same): " + strings.Join(rules, "; ")
 }

@@ -40,6 +40,9 @@ const (
 // lessonSeat, when set, is the seat a run uses in place of Claude Code under the crew's namespace (tests set it).
 var lessonSeat func(model string) lesson.Seat
 
+// lessonTrigger stands in for the trigger test (claude plugin eval) in tests.
+var lessonTrigger lesson.TriggerTest
+
 func lessonDir(c *crew.Crew) string { return filepath.Join(c.StateDir(), "lessons") }
 
 func lessonStore(c *crew.Crew) *lesson.Store {
@@ -53,7 +56,7 @@ func (a *app) lessonCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.lessonAddCommand(), a.lessonLsCommand(), a.lessonShowCommand(), a.lessonDropCommand(),
-		a.lessonTriageCommand())
+		a.lessonTriageCommand(), a.lessonRevertCommand())
 
 	return c
 }
@@ -108,7 +111,10 @@ func (a *app) lessonAddCommand() *cobra.Command {
 				for _, l := range added {
 					fmt.Fprintln(a.out, l.ID)
 
-					if again[l.ID] {
+					switch {
+					case again[l.ID] && l.State == lesson.Reverted:
+						fmt.Fprintf(a.err, "zmina: %s: the owner reverted this rule; nothing new is filed\n", l.ID)
+					case again[l.ID]:
 						fmt.Fprintf(a.err, "zmina: %s: you filed this rule already (%s); nothing new is filed\n", l.ID, l.State)
 					}
 				}
@@ -191,6 +197,14 @@ func addLessons(s *shift.Shift, items []lesson.Lesson, role, taskID string) (add
 		if had, ok := lesson.Filed(all, role, l.Rule); ok {
 			s.Log(role, "lesson-dup", taskID, had.ID+": "+had.Rule)
 			added, again[had.ID] = append(added, had), true
+
+			// The same mistake again while the rule zmina merged is on probation: it did not hold.
+			if had.Relapsed || had.OnProbation(s.Now(), s.Crew.Lessons.ProbationD()) {
+				l.ID = "filed again"
+				if err := lessonRelapse(s, had.ID, l, "the same role filed the same rule"); err != nil {
+					return added, again, err
+				}
+			}
 
 			continue
 		}
@@ -283,7 +297,7 @@ func (a *app) lessonLsCommand() *cobra.Command {
 		},
 	}
 
-	c.Flags().BoolVar(&all, "all", false, "every lesson, also those in an MR, merged or dropped")
+	c.Flags().BoolVar(&all, "all", false, "every lesson, also those in an MR, merged, dropped or reverted")
 
 	return c
 }
@@ -389,6 +403,10 @@ func lessonsLine(c *crew.Crew) string {
 		parts = append(parts, "branch "+st.Open.Branch+" open")
 	}
 
+	if c.Lessons.On && c.Lessons.AutoMerge() && st.AutoHeld != "" {
+		parts = append(parts, "auto merge held after a refused push: zmina lesson triage tries again")
+	}
+
 	if !c.Lessons.On {
 		parts = append(parts, "triage off (lessons: on in the crew file)")
 	} else if st.Held != "" {
@@ -419,6 +437,103 @@ func (a *app) lessonTriageCommand() *cobra.Command {
 	return c
 }
 
+func (a *app) lessonRevertCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "revert <id>",
+		Short: "Take back a lesson zmina merged itself (lessons.merge: auto): revert its commit on the branch (owner's hand); its rule is not filed or merged again",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// It pushes onto the branch every role reads its rules from: the owner's hand, never a role's.
+			if who := a.actor(); who != "hand" {
+				return fmt.Errorf("zmina lesson revert is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			}
+
+			var (
+				l    lesson.Lesson
+				c    *crew.Crew
+				repo string
+			)
+
+			err := a.readState(func(s *shift.Shift) error {
+				var err error
+
+				c = s.Crew
+				if l, err = lessonStore(c).Get(args[0]); err != nil {
+					return err
+				}
+
+				switch {
+				case l.State == lesson.Reverted:
+					return fmt.Errorf("%s is reverted already (%s)", l.ID, l.Reason)
+				case l.State != lesson.Merged || l.Commit == "":
+					return fmt.Errorf("%s is %s, not a lesson zmina merged itself: only those have a commit of their own to "+
+						"revert; take a lesson merged through an MR back in the repository", l.ID, l.State)
+				}
+
+				repo, err = lessonRepo(c)
+
+				return err
+			})
+			if err != nil {
+				return err
+			}
+
+			branch := or(c.Lessons.Branch, lesson.DefaultBranch(repo, "origin"))
+
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+
+			sha, rerr := lesson.Revert(ctx, repo, "origin", branch, filepath.Join(lessonDir(c), "work"), l)
+			if rerr != nil && !errors.Is(rerr, lesson.ErrReverted) {
+				return rerr
+			}
+
+			catchup := ""
+			if ok, cmdLine := lesson.Catchup(repo, "origin", branch); !ok {
+				catchup = cmdLine
+			}
+
+			err = a.withState(func(s *shift.Shift) error {
+				cur, err := lessonStore(s.Crew).Get(l.ID)
+				if err != nil {
+					return err
+				}
+
+				cur.State, cur.Reason, cur.Updated = lesson.Reverted, "reverted by "+shortSHA(sha), s.Now()
+				s.Log(a.actor(), "lesson-reverted", "", l.ID+" by "+shortSHA(sha))
+
+				return lessonStore(s.Crew).Put(cur)
+			})
+			if err != nil {
+				return err
+			}
+
+			if errors.Is(rerr, lesson.ErrReverted) {
+				fmt.Fprintf(a.out, "%s was reverted on %s already by %s; marked reverted\n", l.ID, branch, shortSHA(sha))
+			} else {
+				fmt.Fprintf(a.out, "%s reverted on %s: %s\n", l.ID, branch, shortSHA(sha))
+			}
+
+			if catchup != "" {
+				fmt.Fprintln(a.out, "the roles' checkout is ahead, dirty or on another branch; bring it up with:", catchup)
+			}
+
+			return nil
+		},
+	}
+}
+
+// lessonRepo is the crew's instruction repository: lessons.repo, else the git toplevel of its agents dir.
+func lessonRepo(c *crew.Crew) (string, error) {
+	if c.Lessons.Repo != "" {
+		return c.Lessons.Repo, nil
+	}
+
+	return lesson.FindRepo(c.Agents)
+}
+
 // lessonRun is what the lock-held start of a run hands to the part that runs outside it.
 type lessonRun struct {
 	cfg     lesson.Config
@@ -427,6 +542,8 @@ type lessonRun struct {
 	budget  float64
 	dir     string
 	crew    *crew.Crew
+	// catchup is the command that brings the roles' checkout up to what landed, when zmina could not.
+	catchup string
 }
 
 // lessonTriage runs one triage: the start under the lock (is one due, which lessons, mark it running), the seat and
@@ -453,6 +570,14 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 		seat = lessonSeat(run.model)
 	}
 
+	// A lesson that changes when a skill fires lands only after its trigger test (lessons.merge: auto).
+	if run.cfg.Auto {
+		run.cfg.Trigger = lesson.ClaudeTriggerIn(crew.ExpandHome(run.crew.Namespace), run.model)
+		if lessonTrigger != nil {
+			run.cfg.Trigger = lessonTrigger
+		}
+	}
+
 	res, terr := lesson.Triage(ctx, run.cfg, run.lessons, seat)
 
 	if dry {
@@ -466,6 +591,18 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 		return a.withState(func(s *shift.Shift) error { return lessonFinish(s, run, res, terr, true) })
 	}
 
+	// The lessons that need nothing of the owner land first; refused, they join the MR's (lesson.PushAuto).
+	if terr == nil && len(res.Merged) > 0 {
+		lesson.PushAuto(ctx, run.cfg, &res)
+
+		if res.AutoPushed {
+			_, _ = lesson.Git(run.cfg.Repo, "fetch", "-q", "origin", run.cfg.Branch)
+			if ok, cmdLine := lesson.Catchup(run.cfg.Repo, "origin", run.cfg.Branch); !ok {
+				run.catchup = cmdLine
+			}
+		}
+	}
+
 	if terr == nil && len(res.Applied) > 0 {
 		title := fmt.Sprintf("Lessons %s: %d rules from the %s crew", run.cfg.Now.Format("2006-01-02"), len(res.Applied),
 			run.crew.Name)
@@ -477,6 +614,11 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 		if terr == nil && res.MRURL != "" && run.cfg.Onto == nil {
 			res.Draft, res.DraftVia = lesson.ReadDraft(res.MRURL)
 		}
+	}
+
+	// A branch that only carried what landed is not pushed: it goes.
+	if terr == nil && !res.Pushed && run.cfg.Onto == nil && res.Branch != "" && len(res.Merged) > 0 {
+		_, _ = lesson.Git(run.cfg.Repo, "branch", "-D", res.Branch)
 	}
 
 	err = a.withState(func(s *shift.Shift) error { return lessonFinish(s, run, res, terr, false) })
@@ -569,6 +711,24 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 		return lessonRun{}, err
 	}
 
+	// lessons.merge: auto lands what needs nothing of the owner; after a refused push only a run by hand tries again.
+	auto := c.Lessons.AutoMerge() && (st.AutoHeld == "" || !scheduled)
+
+	var landed, reverted, trial []lesson.Lesson
+
+	for _, l := range items {
+		switch {
+		case l.State == lesson.Merged && l.Commit != "":
+			landed = append(landed, l)
+
+			if l.Relapsed || l.OnProbation(s.Now(), c.Lessons.ProbationD()) {
+				trial = append(trial, l)
+			}
+		case l.State == lesson.Reverted:
+			reverted = append(reverted, l)
+		}
+	}
+
 	st.Running = s.Now()
 	if err := lesson.SaveState(dir, st); err != nil {
 		return lessonRun{}, err
@@ -579,7 +739,8 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 	return lessonRun{
 		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Targets: lessonTargets(c, repo),
 			Work: filepath.Join(dir, "work"),
-			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto},
+			Deny: deny, Budget: budget, Now: s.Now(), Onto: onto, Auto: auto, Landed: landed, Reverted: reverted,
+			Probation: trial},
 		lessons: fresh, model: c.Lessons.RunModel(), budget: budget, dir: dir, crew: c,
 	}, nil
 }
@@ -663,6 +824,17 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		if res.PushRefused {
 			st.Held = runErr.Error()
 			s.Log("ticker", "triage-held", "", "the daily run waits until a run by hand: zmina lesson triage")
+		}
+
+		// What landed before the MR's push failed is on the target all the same: it is recorded, and the owner told.
+		if !dry {
+			var problems lessonProblems
+
+			lessonsLanded(s, run, res, &st, &problems)
+
+			if perr := problems.report(s); perr != nil {
+				return shift.Partial(errors.Join(perr, lesson.SaveState(run.dir, st)))
+			}
 		}
 
 		return lesson.SaveState(run.dir, st)
@@ -843,6 +1015,8 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 		askQuestions(text)
 	}
 
+	lessonsLanded(s, run, res, &st, &problems)
+
 	if perr := problems.report(s); perr != nil {
 		st.LastError = perr.Error()
 
@@ -851,6 +1025,153 @@ func lessonFinish(s *shift.Shift, run lessonRun, res lesson.Result, runErr error
 	}
 
 	return lesson.SaveState(run.dir, st)
+}
+
+// lessonsLandedTitle is the title of the owner's look at what zmina merged itself.
+const lessonsLandedTitle = "Lessons merged by zmina"
+
+// lessonsLanded records what lessons.merge: auto did: the lessons that landed are merged, each with its commit; those
+// a revert on the target took back are reverted; a refused push holds the next scheduled runs' landing unless the
+// target only moved meanwhile. The owner gets one look: each lesson, its file and the command that takes it back.
+func lessonsLanded(s *shift.Shift, run lessonRun, res lesson.Result, st *lesson.RunState, problems *lessonProblems) {
+	store := lessonStore(s.Crew)
+
+	put := func(id string, change func(*lesson.Lesson)) {
+		l, err := store.Get(id)
+		if err != nil {
+			problems.add("lesson "+id, err)
+
+			return
+		}
+
+		change(&l)
+		l.Updated = s.Now()
+
+		if err := store.Put(l); err != nil {
+			problems.add("lesson "+id, err)
+		}
+	}
+
+	for _, r := range res.Reverted {
+		put(r.ID, func(l *lesson.Lesson) { l.State, l.Reason = lesson.Reverted, "reverted by "+shortSHA(r.Commit) })
+		s.Log("ticker", "lesson-reverted", "", r.ID+" by "+shortSHA(r.Commit))
+	}
+
+	for _, r := range res.Relapses {
+		again, err := store.Get(r.ID)
+		if err != nil {
+			problems.add("lesson "+r.ID, err)
+
+			continue
+		}
+
+		if err := lessonRelapse(s, r.Of, again, "the lessons run found it says the same"); err != nil {
+			problems.add("the relapse of "+r.Of, err)
+		}
+	}
+
+	switch {
+	case res.AutoPushed:
+		st.AutoHeld = ""
+	case res.AutoRefused != "":
+		s.Log("ticker", "lessons-auto-refused", "", res.AutoRefused)
+
+		if !res.AutoRace {
+			st.AutoHeld = res.AutoRefused
+			s.Log("ticker", "lessons-auto-held", "", "scheduled runs send every lesson to the draft MR until zmina lesson triage by hand lands one")
+		}
+	}
+
+	if !res.AutoPushed || len(res.Merged) == 0 {
+		return
+	}
+
+	for _, m := range res.Merged {
+		put(m.ID, func(l *lesson.Lesson) {
+			l.State, l.Verdict, l.Reason, l.Commit, l.MR, l.Landed = lesson.Merged, "applied", m.File, m.Commit, "", s.Now()
+		})
+	}
+
+	st.Catchup = run.catchup
+
+	ask, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: lessonsLandedTitle,
+		Text: lessonsLandedText(res, run), Role: "ticker", By: "ticker"}, s.Now())
+	if err != nil {
+		problems.add("the owner's look at the merged lessons", err)
+	}
+
+	s.Log("ticker", "lessons-landed", "", strings.TrimSpace(fmt.Sprintf("%d onto %s at %s %s", len(res.Merged),
+		run.cfg.Branch, shortSHA(res.MergedTip), ask.ID)))
+}
+
+// lessonRelapse is a rule zmina landed that did not hold: the same mistake was filed again (again) while it was on
+// probation. The rule is marked relapsed — never landed by zmina again — and the owner gets one look with both texts;
+// a rule that relapsed before only adds an event.
+func lessonRelapse(s *shift.Shift, of string, again lesson.Lesson, how string) error {
+	store := lessonStore(s.Crew)
+
+	orig, err := store.Get(of)
+	if err != nil {
+		return err
+	}
+
+	s.Log(or(again.Role, "ticker"), "lesson-relapse", again.Task, fmt.Sprintf("%s again as %s: %s", orig.ID, again.ID, how))
+
+	if orig.Relapsed {
+		return nil
+	}
+
+	orig.Relapsed, orig.Updated = true, s.Now()
+	if err := store.Put(orig); err != nil {
+		return err
+	}
+
+	_, err = askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: "Lesson did not hold: " + orig.ID,
+		Text: lessonRelapseText(s.Crew, orig, again, how), Role: "ticker", By: "ticker", Task: again.Task}, s.Now())
+
+	return err
+}
+
+// lessonRelapseText is the owner's look at a rule that did not hold: both texts, and what he may do.
+func lessonRelapseText(c *crew.Crew, orig, again lesson.Lesson, how string) string {
+	from := func(l lesson.Lesson) string {
+		return strings.TrimSuffix(strings.TrimPrefix(strings.Join([]string{l.Role, l.Task}, ", "), ", "), ", ")
+	}
+
+	return fmt.Sprintf("zmina merged %s itself on %s (commit %s, %s); within its probation (%s) the same mistake was filed "+
+		"again (%s), so the rule did not hold. zmina will not merge it, or a lesson saying it again, by itself."+
+		"\nMerged: %s Why: %s (from %s)\nAgain: %s Why: %s (from %s, %s)"+
+		"\nKeep it, make the rule stronger in the file by hand, or take it back: zmina lesson revert %s",
+		orig.ID, orig.Landed.In(c.Location()).Format("Mon 2 Jan"), shortSHA(orig.Commit), orig.Reason,
+		c.Lessons.ProbationD(), how, orig.Rule, orig.Why, from(orig), again.Rule, again.Why, from(again), again.ID, orig.ID)
+}
+
+// lessonsLandedText is the owner's look at what landed: each lesson, its file, its commit and the command that takes
+// it back, and the command for the roles' checkout when zmina could not bring it up.
+func lessonsLandedText(res lesson.Result, run lessonRun) string {
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "zmina merged %d lessons onto %s of %s itself (lessons.merge: auto), one commit each: both readings "+
+		"passed them, they widen nothing and no question names them. Look them over; to take one back, run its "+
+		"command (it reverts that commit on %s, and the rule is not filed or merged again).", len(res.Merged),
+		run.cfg.Branch, filepath.Base(run.cfg.Repo), run.cfg.Branch)
+
+	rule := map[string]string{}
+	for _, l := range run.lessons {
+		rule[l.ID] = l.Rule
+	}
+
+	for _, m := range res.Merged {
+		fmt.Fprintf(&b, "\n- %s -> %s: %s (commit %s). Revert: zmina lesson revert %s", m.ID, m.File, rule[m.ID],
+			shortSHA(m.Commit), m.ID)
+	}
+
+	if run.catchup != "" {
+		b.WriteString("\nThe checkout the roles read is ahead, dirty or on another branch, so zmina left it alone. Bring it " +
+			"up with: " + run.catchup)
+	}
+
+	return b.String()
 }
 
 // lessonQuestionsTitle is the title of the owner's todo with the lessons run's questions, as earlier builds made it;
@@ -941,8 +1262,23 @@ func lessonTodoText(res lesson.Result, run lessonRun, waiting int) string {
 		if res.PushNote != "" {
 			b.WriteString(" " + res.PushNote + ".")
 		}
+	} else if res.AutoPushed {
+		fmt.Fprintf(&b, "The lessons run merged %d lessons itself (their look is on the owner's list) and has questions.",
+			len(res.Merged))
 	} else {
 		b.WriteString("The lessons run committed nothing; it has questions for you.")
+	}
+
+	switch {
+	case res.Pushed && res.AutoPushed:
+		fmt.Fprintf(&b, " %d other lessons needed nothing of you and are merged already (%s).", len(res.Merged),
+			lessonsLandedTitle)
+	case res.AutoRefused != "" && len(res.Kept) > 0:
+		fmt.Fprintf(&b, " lessons.merge: auto: the push onto %s was refused (%s); %d lessons that would have landed wait "+
+			"for the next run.", run.cfg.Branch, res.AutoRefused, len(res.Kept))
+	case res.AutoRefused != "":
+		fmt.Fprintf(&b, " lessons.merge: auto: the push onto %s was refused (%s); what would have landed is in this MR.",
+			run.cfg.Branch, res.AutoRefused)
 	}
 
 	b.WriteString(lessonLines(res, run))
@@ -972,6 +1308,10 @@ func lessonLines(res lesson.Result, run lessonRun) string {
 		fmt.Fprintf(&b, "\n- %s dropped (%s): %s", d.ID, d.Verdict, d.Reason)
 	}
 
+	for _, g := range res.Gated {
+		fmt.Fprintf(&b, "\n- not merged by zmina, %s", g)
+	}
+
 	b.WriteString(questionLines(res.Questions))
 
 	return b.String()
@@ -989,6 +1329,27 @@ func questionLines(questions []string) string {
 }
 
 func (a *app) printPlan(res lesson.Result) {
+	for _, ap := range res.Merged {
+		state := "to land"
+		if res.AutoPushed {
+			state = "merged"
+		}
+
+		fmt.Fprintf(a.out, "%s -> %s (%s) %s\n", ap.ID, ap.File, shortSHA(ap.Commit), state)
+	}
+
+	if res.AutoRefused != "" {
+		fmt.Fprintln(a.out, "auto merge refused:", res.AutoRefused)
+	}
+
+	for _, r := range res.Reverted {
+		fmt.Fprintf(a.out, "%s reverted on the branch by %s\n", r.ID, shortSHA(r.Commit))
+	}
+
+	for _, g := range res.Gated {
+		fmt.Fprintln(a.out, "not merged by zmina,", g)
+	}
+
 	for _, ap := range res.Applied {
 		fmt.Fprintf(a.out, "%s -> %s (%s)\n", ap.ID, ap.File, shortSHA(ap.Commit))
 	}
@@ -1313,7 +1674,12 @@ func lessonsDoctor(c *crew.Crew) [][2]string {
 		branch = lesson.DefaultBranch(repo, "origin")
 	}
 
-	out := [][2]string{{"ok", fmt.Sprintf("on · %s, MRs into %s · %s, $%.0f a run, $%.0f a week", repo, branch,
+	into := "MRs into " + branch
+	if c.Lessons.AutoMerge() {
+		into = "merged onto " + branch + " by zmina when they need nothing of the owner, the rest MRs"
+	}
+
+	out := [][2]string{{"ok", fmt.Sprintf("on · %s, %s · %s, $%.0f a run, $%.0f a week", repo, into,
 		c.Lessons.RunModel(), c.Lessons.RunBudget(), c.Lessons.RunWeekBudget())}}
 
 	if _, err := lesson.Git(repo, "push", "--dry-run", "--no-verify", "origin",
@@ -1336,6 +1702,11 @@ func lessonsDoctor(c *crew.Crew) [][2]string {
 
 	if st, err := lesson.LoadState(lessonDir(c)); err == nil && st.LastError != "" {
 		out = append(out, [2]string{"warn", "the last run failed: " + st.LastError})
+	}
+
+	if st, err := lesson.LoadState(lessonDir(c)); err == nil && st.AutoHeld != "" && c.Lessons.AutoMerge() {
+		out = append(out, [2]string{"warn", "lessons.merge: auto is held: the push onto " + branch + " was refused (" +
+			st.AutoHeld + "); every lesson goes to the draft MR until zmina lesson triage by hand lands one"})
 	}
 
 	return out

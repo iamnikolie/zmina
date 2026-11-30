@@ -41,7 +41,34 @@ type Lessons struct {
 	// Targets name, for a role with no AGENT.md in the agents dir, the instruction file its lessons go to: a path in
 	// the repository (default: the repository's AGENTS.md, else its CLAUDE.md, under a heading for the role).
 	Targets map[string]string `yaml:"targets"`
+	// Merge is how a lesson lands: mr (the default, empty) — one draft MR the owner merges; auto — zmina pushes the
+	// lessons that passed both passes with no question and widen nothing straight onto Branch, the rest go to the MR.
+	Merge string `yaml:"merge"`
+	// Probation is how long a lesson zmina merged itself stays on trial (a span: 14d, 72h; default 14d): the same
+	// mistake filed again meanwhile means the rule did not hold, and it goes to the owner.
+	Probation string `yaml:"probation"`
 }
+
+// DefaultLessonsProbation is how long a lesson zmina merged itself is on probation unless the crew says otherwise.
+const DefaultLessonsProbation = 14 * 24 * time.Hour
+
+// ProbationD is how long a lesson zmina merged itself stays on probation.
+func (l Lessons) ProbationD() time.Duration {
+	if d, err := ParseSpan(l.Probation); err == nil && strings.TrimSpace(l.Probation) != "" {
+		return d
+	}
+
+	return DefaultLessonsProbation
+}
+
+// The values of lessons.merge.
+const (
+	LessonsMergeMR   = "mr"
+	LessonsMergeAuto = "auto"
+)
+
+// AutoMerge reports whether the crew lets zmina land the lessons that need nothing of the owner.
+func (l Lessons) AutoMerge() bool { return strings.TrimSpace(l.Merge) == LessonsMergeAuto }
 
 // UnmarshalYAML reads on/off (true/false) or a block.
 func (l *Lessons) UnmarshalYAML(n *yaml.Node) error {
@@ -77,7 +104,8 @@ func (l *Lessons) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML writes on/off for a plain switch, else the block.
 func (l Lessons) MarshalYAML() (any, error) {
 	if l.Repo == "" && l.Branch == "" && l.At == "" && l.Model == "" && l.Budget == 0 && l.WeekBudget == 0 &&
-		l.Deny == "" && l.Enabled == nil && len(l.Targets) == 0 {
+		l.Deny == "" && l.Enabled == nil && len(l.Targets) == 0 && l.Merge == "" &&
+		l.Probation == "" {
 		if l.On {
 			return "on", nil
 		}
@@ -131,6 +159,18 @@ func (l Lessons) check() error {
 
 	if l.Budget < 0 || l.WeekBudget < 0 {
 		return fmt.Errorf("lessons.budget %v, week_budget %v: dollars above 0", l.Budget, l.WeekBudget)
+	}
+
+	if strings.TrimSpace(l.Probation) != "" {
+		if _, err := ParseSpan(l.Probation); err != nil {
+			return fmt.Errorf("lessons.probation: %w", err)
+		}
+	}
+
+	switch strings.TrimSpace(l.Merge) {
+	case "", LessonsMergeMR, LessonsMergeAuto:
+	default:
+		return fmt.Errorf("lessons.merge %q: mr or auto", l.Merge)
 	}
 
 	for role, file := range l.Targets {

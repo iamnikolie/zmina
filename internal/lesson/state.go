@@ -47,6 +47,10 @@ type RunState struct {
 	// Held is why scheduled runs wait: a push the remote or its pre-push hook refused would be refused again, the
 	// seats paid each day for nothing. A run by hand tries again; one that pushes clears it.
 	Held string `json:"held,omitempty"`
+	// AutoHeld is why scheduled runs push no lesson straight onto the branch (lessons.merge: auto): the remote, a
+	// protected branch or a hook refused it, and would again. They go to the draft MR as without auto until a run by
+	// hand lands one.
+	AutoHeld string `json:"auto_held,omitempty"`
 	// Asked are the questions the runs put to the owner, as QuestionKey has them: the same question is not asked again.
 	Asked []string `json:"asked,omitempty"`
 }

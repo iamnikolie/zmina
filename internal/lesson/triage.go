@@ -19,7 +19,9 @@ import (
 // The triage turns new lessons into edits of the crew's instruction files and offers them as ONE draft merge
 // request on the crew's agentic-os. The sorting seat only reads and returns a plan (a JSON object); zmina applies the
 // plan itself, one commit per lesson, after its own checks, on a branch cut from origin/<branch>, and pushes that
-// one branch. Nothing here merges, approves or closes: the owner's merge is the only way a lesson applies.
+// one branch. Nothing here merges, approves or closes an MR. A crew with lessons.merge: auto (Config.Auto) has zmina
+// land the lessons that need nothing of the owner — checked, widening nothing, named by no question — itself: their
+// commits go first, and PushAuto pushes them onto <branch> as a fast-forward; the rest go to the draft MR as without.
 
 const (
 	// maxChanged is the most lines one lesson's edit may change; a bigger one goes to the owner as a question.
@@ -48,6 +50,13 @@ type Item struct {
 	New      string `json:"new,omitempty"`
 	Reason   string `json:"reason"`
 	Question string `json:"question,omitempty"`
+	// Same names the rule on probation (Config.Probation) this lesson says again: the mistake came back after zmina
+	// merged the rule, so it did not hold.
+	Same string `json:"same,omitempty"`
+	// TriggerYes and TriggerNo are, for an edit of a SKILL.md's frontmatter, a plain phrase the skill is for and a close
+	// one it is not for: its trigger test.
+	TriggerYes string `json:"trigger_yes,omitempty"`
+	TriggerNo  string `json:"trigger_no,omitempty"`
 }
 
 // Plan is the seat's answer.
@@ -60,20 +69,24 @@ type Plan struct {
 const PlanSchema = `{"type":"object","properties":{"lessons":{"type":"array","items":{"type":"object","properties":{` +
 	`"id":{"type":"string"},"verdict":{"type":"string","enum":["every","role","skill","written","stale","drop","conflict"]},` +
 	`"file":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"},"reason":{"type":"string"},` +
-	`"question":{"type":"string"}},"required":["id","verdict","reason"]}},"questions":{"type":"array","items":{"type":"string"}}},` +
+	`"question":{"type":"string"},"same":{"type":"string"},"trigger_yes":{"type":"string"},"trigger_no":{"type":"string"}},"required":["id","verdict","reason"]}},"questions":{"type":"array","items":{"type":"string"}}},` +
 	`"required":["lessons"]}`
 
 // CheckSchema is the JSON schema of the checker's answer.
 const CheckSchema = `{"type":"object","properties":{"checks":{"type":"array","items":{"type":"object","properties":{` +
 	`"id":{"type":"string"},"ok":{"type":"boolean"},"problem":{"type":"string","enum":["","duplicate","conflict",` +
-	`"wrong-file","unclear"]},"reason":{"type":"string"}},"required":["id","ok","reason"]}}},"required":["checks"]}`
+	`"wrong-file","unclear"]},"widens":{"type":"boolean"},"reason":{"type":"string"}},"required":["id","ok","widens","reason"]}}},` +
+	`"required":["checks"]}`
 
 // Check is the checker's word on one proposed edit.
 type Check struct {
 	ID      string `json:"id"`
 	OK      bool   `json:"ok"`
 	Problem string `json:"problem,omitempty"`
-	Reason  string `json:"reason"`
+	// Widens: the edit grants or widens what a role may do, rather than restricting or clarifying it. Never landed
+	// by zmina itself; an answer without it counts as widening.
+	Widens *bool  `json:"widens,omitempty"`
+	Reason string `json:"reason"`
 }
 
 // Seat runs a read-only seat in dir with the prompt, its answer held to the schema, stopped at the budget, and
@@ -171,6 +184,23 @@ type Config struct {
 	// Onto is the lessons MR still open: the run adds its commits to that MR's branch instead of opening another, so new
 	// lessons do not wait for it to close. Nil: a new branch from the target.
 	Onto *Open
+	// Auto has the run land the lessons that need nothing of the owner onto Branch itself (lessons.merge: auto).
+	Auto bool
+	// Landed are the lessons zmina landed itself before (Lesson.Commit set): a commit on the branch that reverts one is
+	// noticed. Reverted are the rules the owner took back: the seats are told them, and the same rule filed again is
+	// dropped before they run.
+	Landed, Reverted []Lesson
+	// Probation are the lessons zmina landed that are still on trial, or failed it (Lesson.Relapsed): a lesson that
+	// says one again is a relapse, and is never landed by zmina.
+	Probation []Lesson
+	// Trigger is the trigger test an edit that changes when a skill fires must pass before it lands; nil: none on this
+	// node, and such an edit goes to the MR.
+	Trigger TriggerTest
+}
+
+// Relapse is a lesson that says again a rule on probation: ID the new lesson, Of the rule zmina landed.
+type Relapse struct {
+	ID, Of string
 }
 
 // Applied is a lesson committed on the branch.
@@ -197,6 +227,23 @@ type Result struct {
 	// Draft is whether GitLab holds the MR as a draft, read back after the push: "yes", "no", "" (not read: no
 	// glab or gl profile for its host on this node). DraftVia names the client that read it.
 	Draft, DraftVia string
+	// Merged are the lessons that land on the target itself (Config.Auto), MergedTip their last commit; PushAuto pushes
+	// them and sets AutoPushed. Without a new MR they are the first commits of Branch; with Onto, of a worktree of
+	// their own from Base.
+	Merged     []Applied
+	MergedTip  string
+	AutoPushed bool
+	// AutoRefused is why the push onto the target did not go, AutoRace when only because the target moved during the
+	// run. The lessons went to the MR's commits instead, or, on a run added to an open MR, stay new (Kept).
+	AutoRefused string
+	AutoRace    bool
+	Kept        []string
+	// Reverted are lessons landed before that a commit on the target now reverts: the lesson and the revert's commit.
+	Reverted []Applied
+	// Relapses are the lessons the seat found saying again a rule on probation.
+	Relapses []Relapse
+	// Gated are the lessons that met the landing's terms but a gate held for the MR, a line each: the trigger test.
+	Gated []string
 }
 
 // FindRepo is the git toplevel of the crew's agents dir: the crew's own agentic-os.
@@ -243,6 +290,35 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 	res.Base, res.From = base, base
 	newBranch := "-b"
 
+	// A revert on the target of a lesson landed before takes its rule out of the files for good: noticed here, and
+	// the same rule waiting again is dropped before any seat reads it.
+	res.Reverted = Reverts(ctx, cfg.Repo, cfg.Remote+"/"+cfg.Branch, cfg.Landed)
+	cfg.Reverted = slices.Clone(cfg.Reverted)
+
+	for _, r := range res.Reverted {
+		for _, l := range cfg.Landed {
+			if l.ID == r.ID {
+				cfg.Reverted = append(cfg.Reverted, l)
+			}
+		}
+	}
+
+	var keep []Lesson
+
+	for _, l := range lessons {
+		if r, ok := RevertedRule(markReverted(cfg.Reverted), l.Rule); ok {
+			res.Dropped = append(res.Dropped, Item{ID: l.ID, Verdict: VerdictDrop, Reason: "the owner reverted this rule (" + r.ID + ")"})
+
+			continue
+		}
+
+		keep = append(keep, l)
+	}
+
+	if lessons = keep; len(lessons) == 0 {
+		return res, nil
+	}
+
 	if cfg.Onto != nil {
 		// Added to the open MR: its branch as the remote has it now (the owner may have pushed to it), its base kept.
 		if _, err := GitContext(ctx, cfg.Repo, "fetch", "-q", cfg.Remote, cfg.Onto.Branch); err != nil {
@@ -273,7 +349,10 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 
 	allowed := allowlist(cfg)
 
-	var plan Plan
+	var (
+		plan Plan
+		safe map[string]bool
+	)
 
 	cost, err := ask(ctx, seat, wt, prompt(cfg, lessons, allowed), PlanSchema, cfg.Budget*0.6, &plan)
 	res.Cost += cost
@@ -296,7 +375,7 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 			return res, fmt.Errorf("the checker: %w", err)
 		}
 
-		plan = vetted(plan, checked.Checks)
+		plan, safe = vetted(plan, checked.Checks)
 	}
 
 	res.Questions = append(res.Questions, plan.Questions...)
@@ -308,6 +387,13 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 
 	seen := map[string]bool{}
 
+	type edit struct {
+		it Item
+		l  Lesson
+	}
+
+	var land, held []edit
+
 	for _, it := range plan.Items {
 		it.ID = Normalize(it.ID)
 
@@ -318,18 +404,24 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 
 		seen[it.ID] = true
 
+		// A lesson that says again a rule on probation: the rule did not hold. Never landed by zmina; written, it is
+		// the relapse the owner is told of.
+		trial, onTrial := probationOf(cfg.Probation, it.Same, l.Rule)
+		if onTrial && it.Verdict == VerdictWritten {
+			res.Relapses = append(res.Relapses, Relapse{ID: it.ID, Of: trial.ID})
+		}
+
 		switch it.Verdict {
 		case VerdictWritten, VerdictStale, VerdictDrop:
 			res.Dropped = append(res.Dropped, it)
 		case VerdictEvery, VerdictRole, VerdictSkill:
-			sha, file, why := apply(wt, it, l, allowed, cfg.Deny)
-			if why != "" {
-				res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): not applied, %s", it.ID, l.Rule, why))
-
-				continue
+			// Landed by zmina only when the checker passed it and found it widens nothing, no question names it, and it
+			// repeats no rule on probation.
+			if cfg.Auto && safe[it.ID] && !named(plan.Questions, it.ID) && !onTrial {
+				land = append(land, edit{it, l})
+			} else {
+				held = append(held, edit{it, l})
 			}
-
-			res.Applied = append(res.Applied, Applied{ID: it.ID, File: file, Commit: sha})
 		default: // conflict, or a verdict the schema does not know: never applied
 			q := it.Question
 			if q == "" {
@@ -340,17 +432,150 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 		}
 	}
 
+	// What lands goes first: without an open MR on the run's branch itself, under what the MR offers, so the MR shows
+	// only the rest once the target has them; with one, in a worktree of its own from the target, as the MR's branch
+	// is cut from an older one. An edit that does not apply there (the seat read the MR's files) goes to the MR.
+	landWT := wt
+
+	if cfg.Onto != nil && len(land) > 0 {
+		landWT = filepath.Join(cfg.Work, "land-"+strings.ReplaceAll(res.Branch, "/", "-"))
+		_, _ = Git(cfg.Repo, "worktree", "remove", "--force", landWT)
+
+		if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "--detach", landWT, res.Base); err != nil {
+			return res, err
+		}
+
+		defer func() { _, _ = Git(cfg.Repo, "worktree", "remove", "--force", landWT) }()
+	}
+
+	for _, e := range land {
+		// A skill's trigger changes only with a passing trigger test; without one the edit is the owner's.
+		if gate := triggerGate(ctx, cfg, landWT, e.it, &res); gate != "" {
+			res.Gated = append(res.Gated, e.it.ID+": "+gate)
+			held = append(held, e)
+
+			continue
+		}
+
+		sha, file, why := apply(landWT, e.it, e.l, allowed, cfg.Deny)
+		switch {
+		case why == "":
+			res.Merged = append(res.Merged, Applied{ID: e.it.ID, File: file, Commit: sha})
+		case landWT != wt:
+			held = append(held, e)
+		default:
+			res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): not applied, %s", e.it.ID, e.l.Rule, why))
+		}
+	}
+
+	if len(res.Merged) > 0 {
+		res.MergedTip, _ = Git(landWT, "rev-parse", "HEAD")
+	}
+
+	for _, e := range held {
+		sha, file, why := apply(wt, e.it, e.l, allowed, cfg.Deny)
+		if why != "" {
+			res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): not applied, %s", e.it.ID, e.l.Rule, why))
+
+			continue
+		}
+
+		res.Applied = append(res.Applied, Applied{ID: e.it.ID, File: file, Commit: sha})
+	}
+
 	for _, l := range lessons {
 		if !seen[l.ID] {
 			res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): the seat gave it no verdict", l.ID, l.Rule))
 		}
 	}
 
-	if len(res.Applied) > 0 {
+	if len(res.Applied) > 0 || (landWT == wt && len(res.Merged) > 0) {
 		res.Tip, _ = Git(wt, "rev-parse", "HEAD")
 	}
 
 	return res, nil
+}
+
+// triggerBudget is the most one trigger test may cost: a tenth of the run's budget, at most a dollar.
+func triggerBudget(run float64) float64 { return min(run*0.1, 1) }
+
+// triggerGate runs the trigger test of an edit that changes when a skill fires, and says why it may not land; empty
+// when it may (not such an edit, or its test passed). The test's cost is the run's.
+func triggerGate(ctx context.Context, cfg Config, wt string, it Item, res *Result) string {
+	file := path.Clean(filepath.ToSlash(it.File))
+	if !skillFile.MatchString(file) {
+		return ""
+	}
+
+	raw, err := os.ReadFile(filepath.Join(wt, filepath.FromSlash(file)))
+	if err != nil {
+		return "" // apply says what is wrong with the file
+	}
+
+	text, next := string(raw), ""
+
+	switch {
+	case it.Old == "":
+		next = strings.TrimRight(text, "\n") + "\n\n" + strings.TrimRight(it.New, "\n") + "\n"
+	case strings.Count(text, it.Old) == 1:
+		next = strings.Replace(text, it.Old, it.New, 1)
+	default:
+		return ""
+	}
+
+	switch {
+	case !triggerEdit(file, text, next):
+		return ""
+	case cfg.Trigger == nil:
+		return "it changes when a skill fires, and this node has no trigger test"
+	case strings.TrimSpace(it.TriggerYes) == "" || strings.TrimSpace(it.TriggerNo) == "":
+		return "it changes when a skill fires, and the seat gave no phrases for its trigger test"
+	}
+
+	ok, cost, why := cfg.Trigger(ctx, filepath.Join(cfg.Work, "trigger"), skillName(file, next), next, it.TriggerYes,
+		it.TriggerNo, triggerBudget(cfg.Budget))
+	res.Cost += cost
+
+	if !ok {
+		return "its trigger test did not pass (" + why + ")"
+	}
+
+	return ""
+}
+
+// probationOf is the rule on probation a lesson repeats: the one the seat named (same), else one with the same rule.
+func probationOf(trial []Lesson, same, rule string) (Lesson, bool) {
+	for _, l := range trial {
+		if same != "" && l.ID == Normalize(same) || SameRule(l.Rule) == SameRule(rule) {
+			return l, true
+		}
+	}
+
+	return Lesson{}, false
+}
+
+// named reports whether a question names the lesson: its own head, or its id as a word anywhere in it.
+func named(questions []string, id string) bool {
+	word := regexp.MustCompile(`(^|[^A-Za-z0-9-])` + regexp.QuoteMeta(id) + `($|[^0-9])`)
+
+	for _, q := range questions {
+		if word.MatchString(q) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// markReverted is the lessons as reverted ones, for RevertedRule.
+func markReverted(ls []Lesson) []Lesson {
+	out := make([]Lesson, len(ls))
+	for i, l := range ls {
+		l.State = Reverted
+		out[i] = l
+	}
+
+	return out
 }
 
 // ask runs a seat and reads its structured answer into out; it returns the run's cost even when it fails.
@@ -396,8 +621,11 @@ func proposed(plan Plan) []Item {
 }
 
 // vetted turns every edit the checker did not pass into a conflict with its reason as the question. An edit the
-// checker said nothing of is not passed either: the second reading is a gate, not advice.
-func vetted(plan Plan, checks []Check) Plan {
+// checker said nothing of is not passed either: the second reading is a gate, not advice. safe is the passed edits
+// the checker said widen nothing: only those may land without the owner.
+func vetted(plan Plan, checks []Check) (Plan, map[string]bool) {
+	safe := map[string]bool{}
+
 	byID := map[string]Check{}
 	for _, c := range checks {
 		byID[Normalize(c.ID)] = c
@@ -412,6 +640,10 @@ func vetted(plan Plan, checks []Check) Plan {
 
 		c, ok := byID[Normalize(it.ID)]
 		if ok && c.OK {
+			if c.Widens != nil && !*c.Widens {
+				safe[Normalize(it.ID)] = true
+			}
+
 			continue
 		}
 
@@ -423,7 +655,7 @@ func vetted(plan Plan, checks []Check) Plan {
 		plan.Items[i].Verdict, plan.Items[i].Question = VerdictConflict, fmt.Sprintf("edit to %s held back, %s", it.File, why)
 	}
 
-	return plan
+	return plan, safe
 }
 
 func branchTaken(repo, remote, branch string) bool {
@@ -671,6 +903,60 @@ func Push(cfg Config, res *Result, title, description string) error {
 	res.MRURL = mrURL.FindString(out)
 
 	return nil
+}
+
+// PushAuto lands the run's Merged lessons: their commits pushed onto <remote>/<branch> as a fast-forward, nothing
+// forced, through the repository's own pre-push hook, and only when the commits over the target as the run fetched it
+// are exactly theirs, each changing only its lesson's file. A refusal is not an error: it is recorded (AutoRefused,
+// AutoRace) and the lessons go to the MR's commits (they are already the first of its branch) or, on a run added to an
+// open MR, stay new for the next run (Kept).
+func PushAuto(ctx context.Context, cfg Config, res *Result) {
+	if cfg.Remote == "" {
+		cfg.Remote = "origin"
+	}
+
+	if len(res.Merged) == 0 {
+		return
+	}
+
+	var ours []string
+	for _, a := range res.Merged {
+		ours = append(ours, a.Commit)
+	}
+
+	commits, err := Git(cfg.Repo, "rev-list", "--reverse", res.Base+".."+res.MergedTip)
+
+	switch {
+	case err != nil:
+		res.AutoRefused = err.Error()
+	case !slices.Equal(strings.Fields(commits), ours) || !lessonCommits(cfg.Repo, res.Merged):
+		res.AutoRefused = "its commits are not exactly the lessons this run landed"
+	default:
+		out, err := gitCombined(ctx, cfg.Repo, "push", cfg.Remote, res.MergedTip+":refs/heads/"+cfg.Branch)
+		if err == nil {
+			res.AutoPushed = true
+
+			if cfg.Onto == nil {
+				// The MR now starts where the target is: it offers only what is left.
+				res.Base, res.From = res.MergedTip, res.MergedTip
+			}
+
+			return
+		}
+
+		res.AutoRefused = strings.TrimSpace(lastLine(out) + " (" + err.Error() + ")")
+		res.AutoRace = strings.Contains(out, "(fetch first)") || strings.Contains(out, "(non-fast-forward)")
+	}
+
+	if cfg.Onto == nil {
+		res.Applied = append(slices.Clone(res.Merged), res.Applied...)
+	} else {
+		for _, a := range res.Merged {
+			res.Kept = append(res.Kept, a.ID)
+		}
+	}
+
+	res.Merged, res.MergedTip = nil, ""
 }
 
 // lessonCommits reports whether each commit is a lesson's own: its message names that lesson and it changes that

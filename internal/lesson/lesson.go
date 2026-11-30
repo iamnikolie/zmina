@@ -63,6 +63,9 @@ const (
 	Merged State = "merged"
 	// Dropped: the triage turned it down (Lesson.Reason says why).
 	Dropped State = "dropped"
+	// Reverted: the owner took a merged lesson back (Lesson.Reason names the revert). Its rule is not filed again, by
+	// any role, and the triage never offers it again.
+	Reverted State = "reverted"
 )
 
 // Lesson is one lasting rule a role learned.
@@ -81,10 +84,23 @@ type Lesson struct {
 	// State is New until the triage moves it; an unknown value is kept as it is.
 	State State `json:"state"`
 	// Verdict and Reason are the triage's call and its words; MR is the merge request that carries the edit.
-	Verdict string    `json:"verdict,omitempty"`
-	Reason  string    `json:"reason,omitempty"`
-	MR      string    `json:"mr,omitempty"`
-	Updated time.Time `json:"updated"`
+	Verdict string `json:"verdict,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	MR      string `json:"mr,omitempty"`
+	// Commit is the lesson's commit on the target branch when zmina merged it itself (lessons.merge: auto): the commit
+	// zmina lesson revert takes back, and a revert made by hand names.
+	Commit string `json:"commit,omitempty"`
+	// Landed is when zmina landed it: its probation runs from then. Relapsed says the same mistake was filed again
+	// while it was on probation: the rule did not hold, the owner was told, and it is never landed again by zmina.
+	Landed   time.Time `json:"landed,omitzero"`
+	Relapsed bool      `json:"relapsed,omitempty"`
+	Updated  time.Time `json:"updated"`
+}
+
+// OnProbation reports whether a lesson zmina landed is still on trial at now: merged by zmina, within span of its
+// landing, not taken back.
+func (l Lesson) OnProbation(now time.Time, span time.Duration) bool {
+	return l.State == Merged && l.Commit != "" && !l.Landed.IsZero() && now.Sub(l.Landed) < span
 }
 
 var (
@@ -130,11 +146,29 @@ func SameRule(rule string) string {
 
 // Filed is the lesson the same role filed already with the same rule (SameRule), in any state, among all; false when
 // none was. A role that learns the same rule again files nothing new: the triage would see it twice, and the owner too.
+// A rule the owner reverted is that lesson whoever files it again.
 func Filed(all []Lesson, role, rule string) (Lesson, bool) {
 	want := SameRule(rule)
 
+	if l, ok := RevertedRule(all, rule); ok {
+		return l, true
+	}
+
 	for _, l := range all {
 		if l.Role == role && SameRule(l.Rule) == want {
+			return l, true
+		}
+	}
+
+	return Lesson{}, false
+}
+
+// RevertedRule is the reverted lesson with the same rule (SameRule), filed by any role; false when there is none.
+func RevertedRule(all []Lesson, rule string) (Lesson, bool) {
+	want := SameRule(rule)
+
+	for _, l := range all {
+		if l.State == Reverted && SameRule(l.Rule) == want {
 			return l, true
 		}
 	}

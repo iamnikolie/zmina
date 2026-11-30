@@ -48,7 +48,20 @@ func TestLessonsKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"ops": "docs/ops.md"}, c.Lessons.Targets)
 
-	for _, body := range []string{"lessons: maybe\n", "lessons:\n  at: soon\n", "lessons:\n  budget: -1\n", "lessons:\n  week_budget: -5\n",
+	c, err = Load(write(t, "dir: "+dir+"\nlessons: on\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.False(t, c.Lessons.AutoMerge(), "the draft MR unless the crew says auto")
+
+	c, err = Load(write(t, "dir: "+dir+"\nlessons:\n  merge: auto\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Lessons.On)
+	assert.True(t, c.Lessons.AutoMerge())
+
+	out, err := c.Lessons.MarshalYAML()
+	require.NoError(t, err)
+	assert.NotEqual(t, "on", out, "a block with merge is written as a block")
+
+	for _, body := range []string{"lessons:\n  merge: yolo\n", "lessons: maybe\n", "lessons:\n  at: soon\n", "lessons:\n  budget: -1\n", "lessons:\n  week_budget: -5\n",
 		"lessons:\n  targets: {dispatcher: ../x.md}\n", "lessons:\n  targets: {dispatcher: /etc/x.md}\n",
 		"lessons:\n  targets: {dispatcher: docs/*.md}\n", "lessons:\n  targets: {dispatcher: run.sh}\n", "lessons:\n  targets: {ghost: x.md}\n"} {
 		_, err := Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))

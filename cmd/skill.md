@@ -2607,15 +2607,17 @@ on its stdin, e.g. ntfy: `--code-command 'curl -fsS -d @- ntfy.sh/<private topic
 A role that learns a lasting rule (a trap, the owner's correction, a check that failed twice) files it as a lesson;
 it never edits CLAUDE.md, AGENTS.md, an AGENT.md or its own memory for it. A crew with `lessons: on` sorts the waiting
 lessons once a day into ONE draft merge request on its own agentic-os, one commit per lesson; the owner's merge is the
-only way a lesson applies. zmina never merges, approves or closes it. Off by default: zmina is public, and the run
+only way a lesson applies, unless the crew sets `lessons.merge: auto` (below): then zmina lands the lessons that need
+nothing of him itself. zmina never merges, approves or closes an MR. Off by default: zmina is public, and the run
 costs money and pushes a branch.
 
 | Command | Does |
 |---|---|
 | `zmina lesson add "<rule>" --why "<why>" --applies every\|role\|task\|unsure [--in-file p] [--task T-n]` | file a lesson (role from `$ZMINA_ROLE`, `--from` to name another); prints `LS-<n>`. The same rule the same role filed already (case, spacing and a closing full stop aside; in any state) is that lesson: its id again, `you filed this rule already` on stderr, nothing new, event `lesson-dup` (a checkpoint's lessons section the same). `--file <md>` (or `-`) takes several in the format `### rule` / `Why:` / `Applies to: every seat \| this role \| one task \| not sure` / `In a file already: <path> \| no`. A lesson that carries a secret or a customer's data is refused whole, naming its place in the input (`item n`, never an id: ids are `LS-n`), the rule and line, never the text: provider tokens, private keys, JWTs, URLs with a password, Stripe keys, Telegram bot tokens, long random strings (not a git hash, not names made of words), hex runs of 48 or more, IPv4 outside the documentation ranges, mail other than example.* and no-reply, and the crew's own words (`lessons.deny`). |
 | a checkpoint or result with a `lessons` section | the section (same markdown) is filed as lessons and leaves the record; a refused one is said on stderr, the record is saved. Add `lessons` to the crew's handoff shape to ask for it: the record is held to the shape without that section, so a role that learned nothing leaves it out or writes `none`. |
-| `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
+| `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped, reverted) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
 | `zmina lesson triage [--dry-run]` | run now (the ticker runs it daily); `--dry-run` runs both passes and prints the plan, pushes nothing, works with lessons off. |
+| `zmina lesson revert <id>` | the owner's hand (a role is refused): take back a lesson zmina merged itself — its commit reverted on the branch, the roles' checkout brought up, the lesson `reverted`; its rule is not filed or merged again. Below. |
 
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
@@ -2623,7 +2625,9 @@ agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 0
 file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
 in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AGENT.md` go; without one, the repository's
 `AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
-does not have, is refused), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
+does not have, is refused), `merge` (`mr`, the default: the draft MR the owner merges; `auto`: zmina lands what needs
+nothing of him, below; another value is refused), `probation` (how long a lesson zmina landed stays on trial: `14d`,
+`72h`; default 14d), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
@@ -2637,7 +2641,9 @@ the sorting seat (60% of the run's budget) gives every lesson a verdict — ever
 -> its AGENT.md (or its target, above: the brief names every role's file, and never has the seat ask the owner where a
 role's boot document lives), skill -> its SKILL.md, written already, stale, drop (models, budgets, permissions, hooks, credentials
 are the owner's), conflict -> a question, never an edit — and the smallest edit; the checker (40%) reads each
-proposed edit again on its own and holds back a duplicate, a conflict, a wrong file or an unclear text as a question.
+proposed edit again on its own and holds back a duplicate, a conflict, a wrong file or an unclear text as a question,
+and says of each whether it `widens` what a role may do (a permission, an exception, a step it may skip, an action
+without asking) rather than restricting or clarifying it; an answer without that word counts as widening.
 zmina applies what passed: only CLAUDE.md, AGENTS.md, `<agents>/<role>/AGENT*.md`, the `targets` and `skills/*/SKILL.md`, existing
 regular files with no symlink on their path, the old text found exactly once, at most 40 lines, the edit and the
 commit message scanned again; one commit per lesson (the rule,
@@ -2683,7 +2689,69 @@ lessons added) or its branch gone (closed) — then the lessons are merged or dr
 when it is on that branch, clean and not ahead; otherwise zmina leaves it alone and adds a check with the one command,
 `git -C <checkout> pull --no-rebase origin <branch>` (a merge: the owner's unpushed commits stay as they are). doctor,
 for a crew with lessons on: the repo found, a dry-run push that would go, claude on PATH, a checkout ahead of origin,
-the last run's failure. Lessons, runs and MRs are per crew and per node: a crew on another node runs its own.
+the last run's failure, an auto merge held. Lessons, runs and MRs are per crew and per node: a crew on another node runs its own.
+
+### Auto merge: `lessons.merge: auto`
+
+The owner opts a crew in; the default stays the draft MR. A lesson lands without him only when both passes passed its
+edit, the checker said it `widens` nothing, no question of the run names it (its `LS-n` head, or its id anywhere
+in a question of the seat's own words), it repeats no rule on probation (below), and, when it changes when a skill
+fires, its trigger test passed (below). Everything else goes as without auto: a widening lesson, one the checker gave
+no `widens`, one a question names, one that repeats a rule on probation, a skill trigger without a passing test, to the
+draft MR (or folded into the open one; the todo says `not merged by zmina, LS-n: <why>` for a gate); a conflict or a
+question to the dispatcher.
+
+Probation — a gate for the owner's eye after the merge. A lesson zmina landed is on probation for `probation` (default
+14d) from its landing. The same mistake filed again meanwhile means the rule did not hold: the same role filing the same
+rule (the `lesson-dup` path), or a run's sorting seat — told every rule on probation with its id — giving a new lesson
+`written` with `same: LS-n`. Then the rule is marked relapsed (`lesson-relapse`), and the owner gets one look,
+`Lesson did not hold: LS-n`, with both texts (the merged rule and why, the new filing and why, who and which task), and
+the revert command. A relapsed rule, and any lesson the seat says repeats one (`same`, or the same rule), is never landed
+by zmina again: it goes to the draft MR. A rule that relapsed before adds only an event. Costs: the dup path nothing; the
+seat's brief grows by a line per rule on probation (cents at most); no extra model call.
+
+Skill trigger test — before a lesson that changes a `skills/*/SKILL.md` frontmatter (its name or description: when the
+skill fires) lands, the edit is tested on Claude Code's own `claude plugin eval`: zmina writes a plugin of its own
+(`zmina-lesson-trigger`, under `<state>/lessons/work/trigger`, removed after) holding that one skill as the edit leaves
+it, and two cases of the sorting seat's phrases (`trigger_yes`, a plain phrase the skill is for; `trigger_no`, a close
+one it is not for), each graded by `tool_used` alone — the Skill tool called with `zmina-lesson-trigger:<skill>`, and
+never called with `<skill>` under any plugin (`arm: both`). It runs `--trust-plugin --ablation none --runs 1
+--threshold 1 --no-publish --json` on the run's model under the crew's namespace (its login and skills: one of theirs
+that fires instead fails the test), with `--max-cost-usd` a tenth of the run's budget, at most $1, and ten minutes.
+Passed (both cases scored 1, the run whole) the edit lands; failed, no phrases, or no test on the node, it goes to the
+draft MR. An edit of a skill's body is not tested. Cost: two short headless sessions, no judge — about $0.05 per tested
+lesson on sonnet, a few times that on opus; it counts in the run's cost and the week's budget. zmina writes no edit the pipeline does not write anyway: the same files, the same checks, one commit per
+lesson.
+
+How it lands: a plain fast-forward `git push origin <sha>:refs/heads/<branch>`, no force, no MR, through the
+repository's own pre-push hook, and only when the commits over the target as the run fetched it are exactly the
+landed lessons', each naming its lesson and changing only its file (no unpushed commit of the checkout goes). With no
+MR open the run's branch carries the landed lessons first and the rest on top: once the target has the first, the
+draft MR (pushed after) offers only the rest. With one open, the landed lessons are committed in a worktree of their
+own cut from the target, the rest fold into the MR; an edit that does not apply on the target (the seats read the MR's
+files) folds in too. The local branch of a run that only landed goes. Then the checkout the roles read is
+fast-forwarded when it is on the branch, clean and not ahead; else the owner's look gives the one command, as after a
+merged MR. Event `lessons-landed`; each lesson is `merged` with its commit.
+
+A refused push is no failure. The target moved during the run (`fetch first`, `non-fast-forward`): the lessons go to
+the draft MR this time (with an MR open: they stay new for the next run), nothing is held. Any other refusal (a
+protected branch, a pre-receive or pre-push hook): the same, event `lessons-auto-refused`, and the scheduled runs land
+nothing — every lesson to the draft MR as without auto, `auto merge held after a refused push` in ls, a doctor warning
+— until `zmina lesson triage` by hand lands one (event `lessons-auto-held`). A failed MR push after a landing still
+records the landing.
+
+The owner gets one look-class todo per run that landed, `Lessons merged by zmina`: each lesson, its file, its commit and
+its revert command, `zmina lesson revert LS-n`. That command is the owner's hand (a role is refused): it fetches, cuts a
+worktree of zmina's own from `origin/<branch>`, runs `git revert` of the lesson's commit there and pushes that one
+commit as a fast-forward (refused unless it is one commit undoing exactly that commit's files; one that does not apply
+cleanly, a later edit having touched its lines, is refused with a word to revert by hand), brings the checkout up, and
+marks the lesson `reverted`. A revert made by hand (git revert, the forge's Revert button) is noticed by the next run:
+any commit on the target whose message says `This reverts commit <sha>` of a landed lesson marks it `reverted` (event
+`lesson-reverted`). A reverted rule stays out: `zmina lesson add` of the same rule (case, spacing and a closing full
+stop aside), by any role, is that lesson (`the owner reverted this rule` on stderr, nothing new); a run drops the same
+rule waiting (`the owner reverted this rule (LS-n)`) before the seats read it, and tells both seats every reverted
+rule, so a rewording is dropped or held as a conflict. Only a lesson zmina landed itself has a commit of its own to
+revert; one merged through an MR is taken back in the repository.
 
 ## Documents — versioned reports for the owner
 
