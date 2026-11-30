@@ -83,23 +83,27 @@ func TestTrimClearsAndBootsAgainUnlessATaskIsHeld(t *testing.T) {
 	*f.now = f.now.Add(time.Minute)
 	f.s.Tick()
 	assert.Equal(t, 60_000, f.s.State.Role("dev").TrimBase, "the first size after the trim")
+	goOn := goOnLine("your conversation was compacted", []string{"T-4"})
+	assert.Equal(t, []string{goOn}, f.s.State.Role("dev").Inbox, "left at an empty prompt with T-4 open: told to go on")
+	f.s.Tick()
+	assert.Equal(t, []string{"/compact", goOn}, f.tm.typed["dev"])
 
 	f.tk.list[0].State = task.Done
 	f.rg.context["sid-dev"] = 120_000
 	*f.now = f.now.Add(time.Hour)
 	f.status("dev", "idle", f.now.Add(-10*time.Minute))
 	f.s.Tick()
-	assert.Len(t, f.tm.typed["dev"], 1, "a clear waits idle_minutes, not five")
+	assert.Len(t, f.tm.typed["dev"], 2, "a clear waits idle_minutes, not five")
 
 	f.status("dev", "idle", f.now.Add(-40*time.Minute))
 	did := f.s.Tick()
-	assert.Equal(t, []string{"/compact", "/clear"}, f.tm.typed["dev"])
+	assert.Equal(t, []string{"/compact", goOn, "/clear"}, f.tm.typed["dev"])
 	assert.Contains(t, did, "dev: /clear, context 120k over 100k")
 	assert.Equal(t, []string{"read dev and boot\n\n" + RoleRules + "\n\n" + BellRule}, f.s.State.Role("dev").Inbox, "booted again on the next beat")
 
 	*f.now = f.now.Add(time.Minute)
 	f.s.Tick()
-	assert.Equal(t, []string{"/compact", "/clear", "read dev and boot\n\n" + RoleRules + "\n\n" + BellRule}, f.tm.typed["dev"])
+	assert.Equal(t, []string{"/compact", goOn, "/clear", "read dev and boot\n\n" + RoleRules + "\n\n" + BellRule}, f.tm.typed["dev"])
 }
 
 func TestTrimNeverFeedsItself(t *testing.T) {

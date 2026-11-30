@@ -1775,7 +1775,7 @@ which edit files in a repository checkout.
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
 | `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria:` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
-| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). |
+| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
 | `zmina task park <id> [--note "<what remains>"]` | move an active task to the later list: a new `L-n` with what remains (default: the task's title), note `from T-48 (designer)`, and the role and its conversation (the running one, else its last) for `later take --resume`. The task closes as `parked L-n`; its worktree stays as it is. `task set <id> parked` is refused: parking goes through here. Prints `T-48 · designer · parked L-15`, then its cost line. |
@@ -3579,7 +3579,8 @@ until it can go.
 4. Notes: busy past `stuck_minutes` → `<role>: busy for N min on T-14` (once per busy stretch);
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
    active task` (once per idle stretch; never for the dispatcher, nor for a role that is released,
-   below); a temporary seat past `expires` and down → `<role>: seat expired …` (once).
+   below); a temporary seat past `expires` and down → `<role>: seat expired …` (once); a seat told to go on that
+   did not (Restart, Go on) → `<role>: holds T-5 open and sat idle 10m after zmina told it to go on …` (once).
    **Release**: a `keep: manual` role (not the dispatcher, a scheduled one too) with
    `release_idle_minutes` (its own, else the crew's; `off` or unset: never) that has sat idle that
    long — booted, nothing queued for it, its input line on screen and empty (Claude Code's dim
@@ -3634,7 +3635,7 @@ until it can go.
    When, for `restart_at`: a Claude role on its own channel is looked at as each of its turns ends (its Stop hook,
    the one that posts its queued lines), so a role that is busy all day is caught between two turns. A turn that
    ends at or over `restart_at` flags the conversation (`restart-due` in the log, once) and, with no current note,
-   the role is asked for it then; the first beat once the role has sat 90 s since its last turn's end, with no new
+   the role is asked for it then (what holds that ask back is logged once: `restart-held`, Restart); the first beat once the role has sat 90 s since its last turn's end, with no new
    turn begun, puts it down: no idle wait of 5 min, but a role that ended its turn waiting for a peer's direct reply
    (a developer and a reviewer over `SendMessage`) is not taken at the very next beat, so a reply sent in that
    window still lands, and each turn the reply begins starts the 90 s again. The same 90 s follows the turn in
@@ -3657,7 +3658,8 @@ until it can go.
    15 min. The note is each task's
    checkpoint: one saved since the role's last turn began is the note already, and the role is restarted at once.
    Else it gets `[zmina] restart: …`, a short locator to a file of role-shaped checkpoint requests: save each with
-   `zmina task checkpoint <id> --file <json-file>`, do not park, then stop. Once every note is saved and the role is
+   `zmina task checkpoint <id> --file <json-file>` as the last write of the turn, do not park, then end the turn
+   (its own `task set <id> … --note` after it keeps the note: Checkpointed release). Once every note is saved and the role is
    plainly idle again, it goes down (`/exit`) and starts fresh in its first task's worktree, and its first lines say
    why, then hand it each task's packet with the note in it: `[zmina] restarted fresh: context 262k over restart_at
    250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows.` (what Talk shows as the conversation
@@ -3666,8 +3668,9 @@ until it can go.
    closed or parked its last task instead is not paused: after a task, below, applies to that close); no note within
    10 min gives it up for that conversation (`restart-off`, and the dispatcher hears `<role>: wrote no note
    within 10m0s …`), and `context_max` trims it as before; a role that wrote its note and then was not plainly
-   idle for those 10 min (a line came as the note's turn ended) is called off, not given up. The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
-   the notes' revisions), `restart-off` and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
+   idle for those 10 min (a line came as the note's turn ended) is called off, not given up. One left idle with an
+   open task by an ask called off is told to go on (Restart, Go on). The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
+   the notes' revisions), `restart-off`, `restart-held`, `go-on` and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
    meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
    is lost with it: the fresh session never sees it (zmina's own lines wait in its queue).
    **After a task** (`restart_done`, default 150k, the role's own, else the crew's; `off`): a role that holds no
@@ -3697,7 +3700,8 @@ until it can go.
    `idle_minutes` and with no terminal attached, and then its boot line on the
    next beat, before any signal: a fresh conversation (`resume: always` then resumes that one). A
    role holding an active task is compacted, never cleared. At most once per 30 min per role;
-   `zmina log` shows `compacted` / `cleared` with the size. A conversation already over the limit
+   `zmina log` shows `compacted` / `cleared` with the size; then a seat with an open task and no turn since is told
+   to go on (Restart, Go on). A conversation already over the limit
    on its first turn after a trim (a boot that alone fills it) is trimmed again once it grew limit/4
    past that; each time the dispatcher hears `<role>: fills 60k right after a trim, over its context_max 50k …`.
    That first turn counts only once the trim took — a compaction written after the `/compact`, or the new
@@ -3739,7 +3743,7 @@ one step that no other zmina can come between:
   type the same line twice;
 - `Attached` for a seat that ended (whether a terminal held it).
 
-State: `~/.zmina/state.json` (version 4; an older number reads as it is, the first format is read and
+State: `~/.zmina/state.json` (version 6; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
 refused by every command, the beat and the courier, which write nothing and say to upgrade zmina,
 and `zmina state recover` leaves it alone). Part of it is what zmina saw and could see again; most is what it was told or
@@ -3844,7 +3848,29 @@ _context-check`): after each tool call it reads the size the turn reached in the
 for the model `[zmina] context: your conversation holds 329k, over its context_max 250k, and this turn is still going.
 … finish the step at hand, save your checkpoint if you hold a task …, and end the turn.` Once a conversation, again
 each time it grew a quarter of the bound (`hooks/<role>.context.json`); a subagent's calls are not counted. A role
-started before this zmina gets it at its next start.
+started before this zmina gets it at its next start. A role holding an active task (not the dispatcher) whose
+`restart_at` comes before its `context_max` (180k, 250k) is told at `restart_at` (`… over its restart_at 180k …`):
+the ticker restarts it there, between turns, and a long turn would carry it on to `context_max` first. The ledger is
+read only past `restart_at`.
+
+**At a turn's end over `restart_at`.** What holds back the ask a turn's end would make is logged once a conversation and
+hold: `restart-held … at a turn's end over restart_at: the owner wrote to it in the last 15m` (also `a line queued for it`,
+`its last ask was called off in the last 30m`, `a terminal attached`, …). The next turn's end, or the beat once the role
+has settled, asks once it is gone. The note's request says to save each checkpoint as the last write of the turn and
+then end it: the restart comes between turns and the role resumes from that note.
+
+**Go on.** The ticker's act on a conversation can leave a seat on an empty prompt with its work open: an ask for the note
+called off (any reason: no note within 10 min, a draft, the owner's line, another task) or a `/compact` it typed (once
+the compaction took and no turn followed it). A seat that then holds an open task (not `waiting`; never the dispatcher)
+and sits idle at its prompt, its input line empty, nothing queued, posted or typed for it and no line of the owner's in
+the last 15 min, is told once: `[zmina] go on: restart called off, no note within 10m0s; go on with T-5 (zmina task
+show T-5; your last checkpoint: zmina task checkpoint T-5).` or `[zmina] go on: your conversation was compacted; go on
+with T-5 (…)` (event `go-on`). It is a queued line about T-5 for that conversation only (a restart before it goes drops
+it); a busy seat, or one a line waits for anyway, gets none. Kept as the role's `go_on` in `state.json`: a seat that
+took it, ended that turn with the task still open and sat plainly idle 10 min, no turn after it, is told to the
+dispatcher once: `<role>: holds T-5 open and sat idle 10m after zmina told it to go on (<why>); look at it: zmina
+--crew <crew> peek <role>` (event `stalled`). A later turn, the task waiting or closed, another conversation, a draft
+in its input line or a held plan say nothing.
 
 What the ticker does once a restart's down is over (item 7, and restart_done after a task):
 
@@ -4238,7 +4264,10 @@ Shared Codex App Server tools may not inherit the bridge's role environment. Gen
 
 `zmina task checkpoint T-1 --file checkpoint.json` uses exactly the role's named-section JSON shape, immutable revisions, size limit and provenance rules of `task result`. Read it with `task checkpoint T-1 [--json] [--revision hash]`; `task show` includes the latest checkpoint. Saving a checkpoint binds its validation to the current task snapshot and clears an incomplete-handoff marker.
 Explicitly saving identical content after a task edit revalidates that snapshot without rewriting the immutable revision/time;
-an unchanged retry is idempotent. A later task edit makes it stale again; no result notification is emitted for a checkpoint.
+an unchanged retry is idempotent. A later task edit makes it stale again, but for one by the task's own role of only its
+note and its state (`open`, `waiting`, its `--on`) made while the checkpoint was current: that keeps it current (the role
+says where it stands after saving its note). Another role's, the dispatcher's or the owner's edit, or one of the title,
+role, criteria, check or a result, voids it. No result notification is emitted for a checkpoint.
 
 Idle release now queues one short locator to a file of role-shaped checkpoint requests, never multiline guidance through the terminal. Each task asks the worker to save its checkpoint and then park what remains. The existing three-minute grace and plain-idle/no-draft/no-attachment conditions stay. Missing, stale (not validated for the current task snapshot) or unreadable checkpoints mark fallback handoffs `incomplete`; release does not wait forever for a missing checkpoint once the role is safely idle. Latest references and conversation history remain on the original task and parked item. `later take` carries this provenance into the new task/packet; a checkpoint reference can name its original task, so it remains readable after task IDs change. Existing manual parking and legacy records remain readable. No checkpoint is invented from the last status sentence.
 
