@@ -79,12 +79,13 @@ func (a *app) pendingCommand() *cobra.Command {
 				}
 
 				if brief {
-					// The hook a socket role runs at a session's start and after a trim: what it prints goes into the
-					// context. The tag rule only after a trim (a start's boot line names its own tag), and only to
-					// the role itself — another seat could be asked to run this and pass the tag on.
+					// The hook a socket role runs at a session's start and resume and after a trim: what it prints goes
+					// into the context. The tag rule at each of them (the boot line in the command names no tag), only
+					// from the hook (run by hand it has no source) and only to the role itself — another seat could be
+					// asked to run this and pass the tag on.
 					hook := readHook(cmd.InOrStdin())
 					self := role != "" && role == os.Getenv("ZMINA_ROLE")
-					rule := trimmed(hook.Source) && self
+					rule := tagTold(hook.Source) && self
 
 					if text := s.PendingBrief(role, rule); text != "" {
 						fmt.Fprintln(a.out, text)
@@ -194,3 +195,7 @@ func piped(in io.Reader) bool {
 
 // trimmed reports a session-start source after which the boot line may be gone.
 func trimmed(source string) bool { return source == "compact" || source == "clear" }
+
+// tagTold reports a session-start source the role is told its start's tag at: every one (startup, resume, clear,
+// compact), since no boot line names it. Empty is a run by hand.
+func tagTold(source string) bool { return source != "" }

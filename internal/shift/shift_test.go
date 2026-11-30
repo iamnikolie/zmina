@@ -50,6 +50,9 @@ type fakeTmux struct {
 	dirs        map[string]string
 	// onType runs for every typed line: a claude that takes a line changes its status.
 	onType func(name string)
+	// onStart runs as a session starts, before Start returns: what a process the session runs at once (its
+	// session-start hook) finds then.
+	onStart func(name string, argv []string)
 	// draftStays keeps a draft on C-c; dialogStays keeps a dialog on Escape.
 	draftStays, dialogStays bool
 	// enterLost is how many Enters a role swallows: a typed line stays in its input line, as a claude that takes
@@ -164,6 +167,10 @@ func (f *fakeTmux) Start(n, dir string, _ []string, argv []string) error {
 
 	if f.dirs == nil {
 		f.dirs = map[string]string{}
+	}
+
+	if f.onStart != nil {
+		f.onStart(n, argv)
 	}
 
 	f.dirs[n] = dir

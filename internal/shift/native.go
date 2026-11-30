@@ -126,8 +126,8 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 // tagMark is what opens every line posted to a role: zmina and the tag of the role's start.
 func tagMark(tag string) string { return "[zmina:" + tag + "]" }
 
-// tag is the tag of a role's start, made the first time its boot line asks for it (start clears it, so each start
-// has its own).
+// tag is the tag of a role's start, made the first time it is asked for: by the start itself, which clears the one
+// before, so each start has its own.
 func (s *Shift) tag(name string) string {
 	rs := s.State.Role(name)
 	if rs.Tag == "" {

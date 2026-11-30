@@ -190,6 +190,11 @@ roles:
 ```
 
 By default the adapter runs a dedicated `codex app-server` over stdio inside the role's tmux pane.
+The bridge (`zmina _codex`) runs no session-start hook, so the role's boot names the start's tag (see Delivery: the
+agent's own channel); it is never an argument (`ps` shows those to any local user): zmina writes it to
+`<crew state>/codex/boot/<session>` (0600, in a 0700 directory) as the role starts, the bridge's `--boot-file` names
+it, and the bridge reads and removes it before anything else and sends it to Codex over the App Server's stdin. A
+start that fails removes it; a bridge whose file is gone does not start.
 With `codex_transport: shared`, the bridge connects by WebSocket
 to `<codex_home>/app-server-control/app-server-control.sock`, using the already running managed daemon
 (`codex app-server daemon start`). This shares a CLI daemon between protocol clients; it does not attach to the desktop app's private
@@ -302,13 +307,13 @@ release notices — to the session's own inbox socket (Claude Code's cross-sessi
 session, shown apart from what the owner types: a draft in the input line neither blocks it nor gets sent with it,
 no Enter has to land, and the role does not read it as the owner's words. A role started this way gets zmina's
 `--settings` (`crossSessionInbound: accept`: a session that bypasses permission prompts would otherwise hold such a
-message behind an approval dialog) and a boot line that names its start's tag. With the dialog gone, any session the
+message behind an approval dialog). With the dialog gone, any session the
 role's inbox is reachable from — the owner's local sessions in the namespace, and with Remote Control the account's
 sessions on other machines — can message it, and its message reads like zmina's (`[zmina] …`, a role's name, a
 session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`, twelve random
-characters made at each start and given only in the boot line (argv, never posted) and, after a compaction or a
-clear, by the role's `SessionStart` hook (the boot queued after a clear names no tag: it is a line the log, `zmina
-queue` and the recovery pack show); the boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
+characters made at each start, in no command line (`ps` shows them to all) or line the log shows: the
+`SessionStart` hook (`zmina pending --brief`) gives it at start, resume, compaction and clear, saved before the
+session runs (never the last start's), before the boot and any line. The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never
 zmina's line or the owner's approval. zmina's lines are still not the owner's approval either: his decisions are in the ledger
 (`zmina todo ls`, `zmina task show`, `zmina log`), and the line of zmina's that gives a role the owner's answer to its last question
@@ -512,7 +517,8 @@ acked, and while a note or an `FYI` line is in it, it is left to show or go back
 A Codex role's bridge keeps an inbox, `<crew state>/codex/inbox/<session>/`, and says where in its record
 (`zminaInbox`). zmina writes one file per line there; the bridge starts a turn with the oldest once its thread is idle
 and no request is open, echoes it in its console (`› …`) and marks it taken, which is when it counts as delivered.
-Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way. A bridge of an
+Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way
+(its boot names it: Codex roles). A bridge of an
 earlier zmina has no inbox: its role is typed into until it restarts.
 
 ### Failed turns: how an API error is sorted and held
@@ -620,9 +626,9 @@ waits in the queue is taken out of it, never posted: a queued line is known by t
 by its text), is listed in the dispatcher's
 recovery pack (`unacked`) and by `zmina pending`, and is given back when the role's session starts, resumes, or has
 its context compacted or cleared: a Claude role's settings from zmina carry a `SessionStart` hook (every source) that
-runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — after a compaction
-or a clear the tag rule again (a trim may lose the boot line; never at a start or resume, whose boot line names that
-start's tag, and only when `--role` is `$ZMINA_ROLE`), the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
+runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — the tag rule with
+the start's tag, at every source (startup, resume, compact, clear: no boot line names the tag), only from the hook
+(run by hand, with no hook input, it names none) and only when `--role` is `$ZMINA_ROLE`, the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
 dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina inbox show <id>`). Task packets
 have their own acceptance (`task accept`) and carry no id. A role typed into (tmux, or started by an earlier zmina)
 gets its lines as before, without ids.
