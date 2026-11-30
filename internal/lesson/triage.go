@@ -353,6 +353,12 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 	return res, nil
 }
 
+// Ask runs a seat and reads its structured answer into out, as the triage does: another read-only pass (zmina learn's
+// weekly one) asks its seat the same way. It returns the run's cost even when it fails.
+func Ask(ctx context.Context, seat Seat, dir, prompt, schema string, budget float64, out any) (float64, error) {
+	return ask(ctx, seat, dir, prompt, schema, budget, out)
+}
+
 // ask runs a seat and reads its structured answer into out; it returns the run's cost even when it fails.
 func ask(ctx context.Context, seat Seat, dir, prompt, schema string, budget float64, out any) (float64, error) {
 	// A seat that ran and gave no readable cost is counted at its whole budget: the week's cap must not miss it.

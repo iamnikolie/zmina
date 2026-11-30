@@ -2759,6 +2759,42 @@ day is skipped, as its rotation likely cut it). A day is counted once; yesterday
 it, an older one none. Event `learn-counted` (`<n> crew-days up to <day>`), `learn-failed` on an error; `learn/state.json`
 keeps the day counted and the counts each rise was reported at.
 
+**The weekly pass** (`weekly: on`, needs `repo`). On Monday after `at` (or the first beat of a week that had none),
+only when something rose and the week's budget is not spent, the beat starts `zmina learn pass` in a process of its own
+(none while the Claude plan is held). One model run, as the lessons triage's seat: `claude -p` under the crew's
+namespace, `--restricted --tools Read,Grep,Glob --permission-mode dontAsk`, no MCP, no session, `--max-budget-usd` the
+week's budget left, its answer held to a schema; its working directory a worktree of `repo` on `main`, detached, removed
+when it ends. It is given the risen signals with 8 weeks of counts, the rest for context, up to 20 events of each risen
+signal from this node's crews (day, crew, role, task, the detail cut to 300 characters; an event whose detail, role or
+task the lessons' scanner refuses, `lessons.deny` of its crew included, is dropped whole; other nodes give numbers
+only), what the tasks they fell on cost (this node's transcripts), and the candidates offered before and how they were
+answered. It answers at most three candidates (none is an answer): signal, title, evidence, cause, the smallest change
+(file, function), a forecast the counter can check, the risk. One that names a signal that did not rise or leaves a
+part out is dropped. zmina writes one revision of the document `zmina-learn` in the carrier's docs (`## What rose`,
+`## C-1 · …`, `## Note`, `## Checked`) and, with candidates, one question on the owner's list: a look, options
+`C-1: <title>` … and `nothing`, recommendation `nothing`, so a question left to lapse starts nothing. The rises
+reported sleep (above). The pass makes no task, pushes nothing, edits no file. Its cost is event `learn-cost`
+(`$0.84`), a line `zmina learn $…` in `zmina usage`; event `learn-pass` says what it did (`nothing rose …: no model
+run`, `2 rose, 1 candidates: zmina-learn revision 5, asked A-4`), `learn-failed` why it failed.
+
+**A pick.** The beat reads the question once it is closed: an answer naming a candidate (`C-2`, `c2`, `C-2: …`) makes
+it a task for the seat the routes give project `zmina` (`--route --project zmina`, by `zmina`), titled `zmina learn:
+<title>`, its text the candidate whole; with no routes, or none that answers, the dispatcher is told the candidate
+instead. Any other answer, or a lapse, makes none. Event `learn-picked` (`A-4: C-2, task T-1`, `A-4: nothing`).
+Every candidate offered is kept with how it was answered, for the next passes.
+
+**The verdict**, by the counter, no model. A pick is frozen with its signal's base on this node (the mean week of the
+four before the rise, not the week of the rise) and counted from the day after its task is closed as done. The window
+is 2 weeks, or as many as the old rate needs for 8 events, 8 at most. `helped`: the count in it the old rate would give
+at most 5% of the time (Poisson); `did not help`: the count at the old rate or above; `unclear`: between; `returned`: it
+helped and has risen again since. Event `learn-verdict`; the next revision lists them under `## Checked`.
+
+| Command | Does |
+|---|---|
+| `zmina learn pass [--dry-run]` | run the week's pass now (the ticker does it on Mondays); only on the carrier with `weekly: on`. `--dry-run` prints what the model would be given and runs nothing, learn on or off. |
+
+`zmina doctor` for a crew with `weekly: on`: `repo` a git checkout, `claude` on PATH, the last pass or why it failed.
+
 ## Documents — versioned reports for the owner
 
 A report, a memo, a plan or a decision the owner reads is a **document**: Markdown kept in revisions, never

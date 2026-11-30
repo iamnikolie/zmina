@@ -95,6 +95,10 @@ func (a *app) diagnose() []check {
 		add("lessons", ck[0], "%s", ck[1])
 	}
 
+	for _, ck := range learnDoctor(c) {
+		add("learn", ck[0], "%s", ck[1])
+	}
+
 	if t, err := tmux.New(c.Socket()); err != nil {
 		add("tmux", "fail", "%v", err)
 	} else {

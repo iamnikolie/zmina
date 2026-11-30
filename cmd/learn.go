@@ -38,6 +38,17 @@ func learnStore(c *crew.Crew) learn.Store {
 type learnState struct {
 	Counted string         `json:"counted,omitempty"`
 	Snoozed map[string]int `json:"snoozed,omitempty"`
+	// Passed is the Monday of the last week's pass; Running when one began; LastError why the last one failed.
+	Passed string `json:"passed,omitempty"`
+	// Checked is the last day the picks were looked at: once a day is enough for a verdict.
+	Checked   string    `json:"checked,omitempty"`
+	Running   time.Time `json:"running,omitzero"`
+	LastError string    `json:"last_error,omitempty"`
+	// Open is the week's question while it waits; Picks the candidates the owner picked; Past every candidate
+	// offered and how it was answered, for the next passes.
+	Open  *learnOpen   `json:"open,omitempty"`
+	Picks []learnPick  `json:"picks,omitempty"`
+	Past  []learn.Past `json:"past,omitempty"`
 }
 
 func loadLearnState(c *crew.Crew) learnState {
@@ -139,7 +150,8 @@ func (a *app) learnBeat(now time.Time) {
 	yesterday := learnYesterday(now, c.Location())
 
 	st := loadLearnState(c)
-	if st.Counted == yesterday {
+	if st.Counted == yesterday && st.Open == nil && !learnPassDue(c, st, now) &&
+		(st.Checked == yesterday || !learnVerdictsDue(st)) {
 		return
 	}
 
@@ -147,29 +159,46 @@ func (a *app) learnBeat(now time.Time) {
 	if !ok {
 		return
 	}
-	defer unlock()
 
-	if st = loadLearnState(c); st.Counted == yesterday {
-		return
+	st = loadLearnState(c)
+
+	if st.Counted != yesterday {
+		added, err := a.learnCount(c, yesterday)
+		if err != nil {
+			a.logCrew(c, "learn-failed", err.Error())
+		} else {
+			st.Counted = yesterday
+
+			if added > 0 {
+				a.logCrew(c, "learn-counted", fmt.Sprintf("%d crew-days up to %s", added, yesterday))
+			}
+		}
 	}
 
-	added, err := a.learnCount(c, yesterday)
-	if err != nil {
-		a.logCrew(c, "learn-failed", err.Error())
+	a.learnFollow(c, &st, now)
+	st.Checked = yesterday
 
-		return
-	}
-
-	st.Counted = yesterday
 	if err := saveLearnState(c, st); err != nil {
 		a.logCrew(c, "learn-failed", err.Error())
-
-		return
 	}
 
-	if added > 0 {
-		a.logCrew(c, "learn-counted", fmt.Sprintf("%d crew-days up to %s", added, yesterday))
+	unlock()
+
+	// The week's pass is a model call in a process of its own: none while the Claude plan is held.
+	if st.Counted == yesterday && learnPassDue(c, st, now) && !learnPlanHeld(a, now) {
+		spawnLearnPass(c)
 	}
+}
+
+// learnVerdictsDue says whether a pick still waits for its task or its verdict: the beat looks once a day for it.
+func learnVerdictsDue(st learnState) bool {
+	for _, p := range st.Picks {
+		if p.Verdict == "" || p.Verdict == learn.Helped {
+			return true
+		}
+	}
+
+	return false
 }
 
 // learnCount adds to the history every day up to last it does not hold, for every crew of the node; it says how many
@@ -387,7 +416,7 @@ func (a *app) learnCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 
-	c.AddCommand(a.learnCountsCommand())
+	c.AddCommand(a.learnCountsCommand(), a.learnPassCommand())
 
 	return c
 }
