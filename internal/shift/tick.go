@@ -251,6 +251,14 @@ func (s *Shift) Tick() []string {
 			notes = append(notes, note)
 		}
 
+		if line := s.goOnDue(name, now); line != "" {
+			did = append(did, line)
+		}
+
+		if note := s.stalled(name, now); note != "" {
+			notes = append(notes, note)
+		}
+
 		if line := s.downSpent(name, r, spent[name], now); line != "" {
 			did = append(did, line)
 			up = up && rs.Up
@@ -467,6 +475,12 @@ func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) s
 		// It took: no longer pending, whether or not a turn has shown the new size yet. Its base (TrimBase) is the first size
 		// one shows; 0 until then.
 		rs.TrimPending, rs.TrimTook, rs.TrimSession, rs.TrimBase = false, false, sess.SessionID, 0
+
+		// A compaction leaves the role at an empty prompt: one that holds an open task and has had no turn since is owed the
+		// line to go on with it, recorded here with the trim it ends, and told once it can take it (goOnDue).
+		if compacted && !turn.At.After(turn.Compacted) {
+			s.goOn(name, "your conversation was compacted", turn.Compacted)
+		}
 	}
 
 	if rs.TrimSession == sess.SessionID && rs.TrimBase == 0 {
