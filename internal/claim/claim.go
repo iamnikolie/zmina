@@ -63,6 +63,9 @@ type Mark struct {
 	N     int    `json:"n,omitempty"`
 	State string `json:"state"`
 	How   string `json:"how"`
+	// Exact says a sentence's Fact is its exact text, trimmed at the ends only. A sentence marked before had its runs of
+	// whitespace read as one, which can make it another command than the one it named: no check backs such a mark.
+	Exact bool `json:"exact,omitempty"`
 }
 
 // Word is the mark as it is printed: "not addressed" for not-addressed.
@@ -355,21 +358,22 @@ var (
 )
 
 // tests marks each sentence that says tests, a lint or a build pass: the worker's word until a check that ran backs it
-// (Overlay).
+// (Overlay). The sentence is its exact text, trimmed at the ends only: whitespace inside it may be part of a command it names
+// (test "a  b" = "a b" is not test "a b" = "a b").
 func tests(text string) []Mark {
 	var marks []Mark
 
 	seen := map[string]bool{}
 
 	for _, s := range sentenceRe.FindAllString(stopRe.ReplaceAllString(text, "$1\n"), -1) {
-		s = strings.Join(strings.Fields(s), " ")
+		s = strings.TrimSpace(s)
 		if s == "" || seen[s] || !testsRe.MatchString(s) || !passRe.MatchString(s) || negRe.MatchString(s) || len(marks) >= maxTests {
 			continue
 		}
 
 		seen[s] = true
 
-		marks = append(marks, Mark{Kind: KindTests, Fact: s, State: Claimed, How: noCheck})
+		marks = append(marks, Mark{Kind: KindTests, Fact: s, State: Claimed, How: noCheck, Exact: true})
 	}
 
 	return marks
@@ -460,6 +464,8 @@ func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
 	for _, m := range all {
 		switch {
 		case c == nil:
+		case m.Kind == KindTests && m.State == Claimed && c.Passed && !m.Exact:
+			m.How = "the worker's word: marked before zmina kept a sentence's exact text, so no check backs it"
 		case m.Kind == KindTests && m.State == Claimed && c.Passed && certifies(m.Fact, c.Run):
 			m.State, m.How = Checked, fmt.Sprintf("it names the done check's command, which exited 0 at %s", short(c.Commit))
 		case m.Kind == KindTests && m.State == Claimed && c.Passed:

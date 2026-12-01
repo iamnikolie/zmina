@@ -1,6 +1,7 @@
 package claim
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -387,4 +388,65 @@ func TestReview568QuotedWhitespaceIsCommandIdentity(t *testing.T) {
 
 	list = []string{run + " passes"}
 	assert.Equal(t, MetByCheck, Overlay(criteria("1. holds", list), list, check, true)[0].State, "the very command, spaced as it ran")
+}
+
+// A sentence is its exact text too: one whose whitespace differs from the check's command names another command, which the
+// check that passed says nothing of (test "a  b" = "a b" fails where test "a b" = "a b" passes). It stays claimed when saved and
+// read back; the sentence spaced as the command ran is backed.
+func TestReview579ASentenceIsItsExactText(t *testing.T) {
+	pairs := [][2]string{
+		{`test "a b" = "a b"`, `test "a  b" = "a b"`},
+		{`test "a b" = "a b"`, "test \"a\tb\" = \"a b\""},
+		{`test "a b" = "a b"`, "test \"a\u00a0b\" = \"a b\""},
+		{`test "a b" = "a b"`, "test \"a\u2003b\" = \"a b\""},
+		{`test " a" = " a"`, `test "  a" = " a"`},
+		{`test "a " = "a "`, `test "a  " = "a "`},
+		{`test "go test x" = "go test x"`, `test "go  test x" = "go test x"`},
+	}
+
+	for _, p := range pairs {
+		run, other := p[0], p[1]
+
+		require.NoError(t, exec.Command("/bin/sh", "-c", run).Run(), run)
+		require.Error(t, exec.Command("/bin/sh", "-c", other).Run(), other)
+
+		check := &Check{Run: run, Commit: "abc1234", Passed: true}
+
+		marks := tests(other + " passed")
+		require.Len(t, marks, 1, other)
+		assert.Equal(t, other+" passed", marks[0].Fact, "kept as its exact text")
+
+		encoded, err := json.Marshal(marks)
+		require.NoError(t, err)
+
+		var stored []Mark
+		require.NoError(t, json.Unmarshal(encoded, &stored))
+		assert.Equal(t, Claimed, Overlay(stored, nil, check, false)[0].State, "a different command that fails: %q", other)
+
+		backed := &Check{Run: other, Commit: "abc1234", Passed: true}
+		assert.Equal(t, Checked, Overlay(stored, nil, backed, false)[0].State, "the sentence spaced as its command ran: %q", other)
+	}
+
+	for _, space := range []string{"\n", "\r\n"} {
+		run, other := `test "a b" = "a b"`, `test "a`+space+`b" = "a b"`
+		for _, m := range Overlay(tests(other+" passed"), nil, &Check{Run: run, Passed: true}, false) {
+			if m.Kind == KindTests {
+				assert.NotEqual(t, Checked, m.State, m.Fact)
+			}
+		}
+	}
+
+	assert.Len(t, tests("make test passed.\nmake  test passed."), 2, "two sentences that differ in spacing are two")
+	assert.Equal(t, "make test passed", tests("  make test passed \t")[0].Fact, "trimmed at the ends")
+}
+
+// A tests mark saved before a sentence was kept as its exact text had its whitespace folded: what it named is not known, so no
+// check backs it, even one whose command its words now spell.
+func TestReview579AFoldedMarkIsNotBacked(t *testing.T) {
+	stored := []Mark{{Kind: KindTests, Fact: `test "a b" = "a b" passed`, State: Claimed, How: noCheck}}
+
+	got := Overlay(stored, nil, &Check{Run: `test "a b" = "a b"`, Commit: "abc1234", Passed: true}, false)
+	require.Len(t, got, 2)
+	assert.Equal(t, Claimed, got[0].State)
+	assert.Contains(t, got[0].How, "marked before zmina kept a sentence's exact text")
 }

@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -272,4 +273,40 @@ func TestALongCriterionChangedAfterTheResultIsStale(t *testing.T) {
 	assert.Contains(t, shown, "    stale: criterion (acceptance requirement")
 	assert.Contains(t, shown, "    not addressed: criterion 1 (acceptance requirement")
 	assert.NotContains(t, shown, "met by check")
+}
+
+// A result's sentence is saved as its exact text: one that names a command the check did not run (spaced otherwise, so the shell
+// runs it otherwise and it fails) is not backed by the check that passed, saved, closed and shown.
+func TestASavedSentenceSpacedOtherwiseIsNotBackedOnShow(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "")
+	id := workTask(t, file, "dev")
+	run, other := `test "a b" = "a b"`, `test "a  b" = "a b"`
+
+	require.Error(t, exec.Command("/bin/sh", "-c", other).Run())
+
+	_, _, err := zm(t, file, "task", "set", id, "--check", run)
+	require.NoError(t, err)
+
+	body, err := json.Marshal(map[string]string{"summary": other + " passed", "done": "none", "remaining": "none",
+		"open_questions": "none", "artifacts": "none", "next_step": "none"})
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(path, body, 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", path)
+	require.NoError(t, err, errOut)
+
+	closeAs(t, file, "dev", id)
+
+	shown, _, err := zm(t, file, "task", "show", id, "--full")
+	require.NoError(t, err)
+	assert.NotContains(t, shown, "checked: tests", "only the check's own command passed")
+	assert.Contains(t, shown, "claimed: tests")
+
+	saved := readTask(t, file, id).Result
+	require.NotNil(t, saved)
+	require.Len(t, saved.Marks, 1)
+	assert.Equal(t, other+" passed", saved.Marks[0].Fact, "the sentence is saved as its exact text")
 }
