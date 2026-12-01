@@ -115,6 +115,9 @@ type Ledger struct {
 	Dispatcher string
 	// Env is the environment a check runs with (secret-looking names are dropped from it); nil: this process's.
 	Env []string
+	// Keep are open files a check inherits: the machine's test turn it runs in, so the turn is the check's as long as it
+	// runs, even when the zmina that took it is killed.
+	Keep []*os.File
 	// InCheck says this process was started by a check: it acts for no one, so it sets no task's check and forces past
 	// none (donecheck.InCheckEnv).
 	InCheck bool

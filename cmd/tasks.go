@@ -718,6 +718,12 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
 		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
 			spec, source, checkSetter(s, t, source, logged))
+
+		if spec.Turn {
+			if words := checkTurnWords(s.Crew.Path, t.ID); words != "" {
+				fmt.Fprintln(a.out, words)
+			}
+		}
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
@@ -739,8 +745,13 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {
-		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · the environment is broken, the work was not judged\n",
-			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime))
+		why := "the environment is broken"
+		if strings.HasPrefix(c.Err, ledger.NoTurnCause) {
+			why = "the machine was busy with other checks and test runs"
+		}
+
+		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · %s, the work was not judged\n",
+			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), why)
 
 		if full && c.Output != "" {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
@@ -996,8 +1007,9 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 	quiet.err = io.Discard
 
 	var (
-		l    *ledger.Ledger
-		plan *ledger.CheckPlan
+		l        *ledger.Ledger
+		plan     *ledger.CheckPlan
+		crewPath string
 	)
 
 	err := quiet.readState(func(s *shift.Shift) error {
@@ -1007,7 +1019,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 			}
 		}
 
-		l = a.ledger(s)
+		l, crewPath = a.ledger(s), s.Crew.Path
 
 		var err error
 
@@ -1020,10 +1032,18 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 		return nil, checkExit(err)
 	}
 
-	fmt.Fprintf(a.err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
-
 	ctx, stop := signal.NotifyContext(context.Background(), checkSignals...)
 	defer stop()
+
+	// The wait for the machine's turn comes first, so the check's timeout is all its own.
+	release, err := a.checkTurn(ctx, l, plan, crewPath)
+	if err != nil {
+		return nil, checkExit(err)
+	}
+
+	defer release()
+
+	fmt.Fprintf(a.err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
 
 	checked, err := l.RunCheck(ctx, plan)
 
