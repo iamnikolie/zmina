@@ -1831,7 +1831,7 @@ current one.
 
 **What checked means.** A task with a worktree can have a check: a shell line zmina runs itself when the task is
 closed as done, in the task's worktree. It is the crew file's `done_check` (a command line, or `{run, timeout,
-commit, env_fault_rc, nothing_rc, turn, wait}`, turn and wait below; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
+commit, env_fault_rc, nothing_rc, turn, wait}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
 it: `task new … --worktree --check "make test"` or `task set <id> --check "make test"` with `--check-timeout` (10m by
 default, 30m at most) and `--check-commit` (the branch also has a commit of the task's own) and `--check-env-rc` (an exit status, 3 to 255, that the check
 uses to say it could not run its own tests: see below); `--check -` on `set` clears
@@ -1902,18 +1902,18 @@ What it says is this and no more: zmina ran that command at that commit in that 
 work is right: the files it runs are the worker's repository's (a worker can change a Makefile), and a weak check passes.
 A task closed with no check says nothing of it.
 
-A heavy gate on a shared machine: `turn: true` in the crew's `done_check` has closing a task take the machine's test turn
-first, the one zmina's own `make test`, `make test-fast` and `make verify` take before go test (`tools/testturn`): one run
-at a time on the machine, whatever worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as
-`flock` on Linux and `lockf` on macOS take it, dropped by the kernel when its holder dies) and a queue in
-`/tmp/zmina-test-turn.queue`; `ZMINA_TEST_SLOTS` (1) lets more run at once. `wait` (60m by default, 24h at most; only with
-`turn`) is how long it waits: `task done` says `waiting for the machine's test turn, N ahead` and who holds it every 5
-minutes, `task show` `check: waiting for the machine's test turn since …, N ahead` (or `running since …`), `doctor` who
-holds it and how many of the crew's checks wait. The check's `timeout` starts when the turn is got. The turn is passed
-down in `ZMINA_TEST_TURN`, so a `make verify` inside the check does not wait for itself. A wait that runs out is no failed
-check: nothing ran, exit code 6, the task stays open, kept as `check_env` (`no turn on the machine in 60m …`) and told to
-the dispatcher once. No `turn`: the check runs at once, as before; an older zmina refuses the key, so install first. Outside a check, a `make test` that waits exits 75 after
-`ZMINA_TEST_WAIT` (30m), which make reports as its own 2; where `CI` is set there is no turn.
+On a shared machine, `turn: true` in the crew's `done_check` has closing a task take the machine's test turn first, the
+one zmina's own `make test`, `test-fast` and `verify` take before go test (`tools/testturn`): one run at a time per
+machine, whatever worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as Linux `flock`
+and macOS `lockf` take it; the kernel drops it when its holder dies) and a queue in `/tmp/zmina-test-turn.queue`;
+`ZMINA_TEST_SLOTS` (1) lets more run at once. `wait` (only with `turn`; 60m by default, 24h at most) bounds the wait:
+`task done` says `waiting for the machine's test turn, N ahead` and the holder every 5 minutes, `task show` `check:
+waiting for the machine's test turn since …, N ahead` (or `running since …`), `doctor` the holder and the crew's waiting
+checks. The check's `timeout` starts when the turn is got. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
+inside does not wait for itself. A wait that runs out is no failed check: nothing ran, exit code 6, the task stays open,
+kept as `check_env` (`no turn on the machine in 60m …`) and told to the dispatcher once. Without `turn` the check runs
+at once; an older zmina refuses the key, so install first. Outside a check, a waiting `make test` exits 75 after
+`ZMINA_TEST_WAIT` (30m), and make itself exits 2; with `CI` set there is no turn.
 
 A role reads its own name from `$ZMINA_ROLE`; when it runs `zmina task …` the event log records
 it as the actor.

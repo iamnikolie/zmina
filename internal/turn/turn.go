@@ -230,6 +230,11 @@ func (m Machine) look(mine string) Status {
 	for _, p := range names {
 		name := filepath.Base(p)
 
+		// The glob matches a dot name too: a ticket still being written, not yet locked, is no dead waiter's.
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+
 		f, err := openRead(p)
 		if err != nil {
 			continue
@@ -261,7 +266,8 @@ func (m Machine) look(mine string) Status {
 	return st
 }
 
-// enqueue writes the caller's ticket and holds it: it is locked before it is in the queue, so no one sees it free.
+// enqueue writes the caller's ticket and holds it: it is locked before it is in the queue, so no one sees it free. Until
+// then it is a dot name, which look passes over.
 func (m Machine) enqueue(who Who) (*os.File, string, error) {
 	dir := m.queue()
 

@@ -37,6 +37,21 @@ func waitFor(t *testing.T, ok func() bool) {
 	t.Fatal("timed out")
 }
 
+// receive is the next value on ch, or a failure when none comes in a while: a waiter that never answers fails the test
+// instead of hanging it.
+func receive(t *testing.T, ch <-chan string) string {
+	t.Helper()
+
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(30 * time.Second):
+		t.Fatal("no answer from a waiter")
+
+		return ""
+	}
+}
+
 func TestTurnsAreTakenInOrderOfArrival(t *testing.T) {
 	m := machine(t, 1)
 	ctx := context.Background()
@@ -81,7 +96,7 @@ func TestTurnsAreTakenInOrderOfArrival(t *testing.T) {
 
 	var order []string
 	for range 3 {
-		order = append(order, <-got)
+		order = append(order, receive(t, got))
 	}
 
 	if strings.Join(order, " ") != "a b c" {
@@ -306,35 +321,76 @@ func TestAFreeSlotGoesToTheWaiterThatCameFirst(t *testing.T) {
 
 	defer func() { _ = one.Release() }()
 
-	got := make(chan string, 2)
-	take := func(name string) {
-		if tr, err := m.Take(ctx, Who{Cmd: name}, 10*time.Second, nil); err == nil {
-			got <- name
-
-			time.Sleep(100 * time.Millisecond)
-
-			_ = tr.Release()
-		}
-	}
-
 	old := PollEvery
 	PollEvery = 300 * time.Millisecond // the older waiter sleeps between looks: the newer must not slip in
 
-	defer func() { PollEvery = old }()
+	t.Cleanup(func() { PollEvery = old })
+
+	// The waiters end before PollEvery is put back and before the next test starts.
+	var waiters sync.WaitGroup
+	t.Cleanup(waiters.Wait)
+
+	got := make(chan string, 2)
+	take := func(name string) {
+		defer waiters.Done()
+
+		tr, err := m.Take(ctx, Who{Cmd: name}, 10*time.Second, nil)
+		if err != nil {
+			got <- name + ": " + err.Error()
+			return
+		}
+
+		got <- name
+
+		time.Sleep(100 * time.Millisecond)
+
+		_ = tr.Release()
+	}
+
+	waiters.Add(1)
 
 	go take("older")
 	waitFor(t, func() bool { return len(m.Look().Waiting) == 1 })
 
 	_ = two.Release()
 
+	waiters.Add(1)
+
 	go take("newer")
 
-	if first := <-got; first != "older" {
+	if first := receive(t, got); first != "older" {
 		t.Fatalf("%s took the free slot before the waiter that came first", first)
 	}
 
-	if second := <-got; second != "newer" {
+	if second := receive(t, got); second != "newer" {
 		t.Fatalf("second %s", second)
+	}
+}
+
+// A ticket is a dot name until it is locked and in the queue. A waiter that looks in that moment finds it unlocked: it
+// must pass it over, not clear it as a dead waiter's, or the newcomer's rename fails and its Take errs.
+func TestATicketBeingWrittenIsNotCleared(t *testing.T) {
+	m := machine(t, 1)
+
+	if err := os.Mkdir(m.queue(), 0o777); err != nil {
+		t.Fatal(err)
+	}
+
+	// Made, not yet locked: enqueue between its open and its flock.
+	writing := filepath.Join(m.queue(), ".00000000000000000002-1.json")
+	if err := os.WriteFile(writing, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tr, err := m.Take(context.Background(), Who{}, time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = tr.Release()
+
+	if _, err := os.Stat(writing); err != nil {
+		t.Fatalf("a ticket still being written was cleared: %v", err)
 	}
 }
 
