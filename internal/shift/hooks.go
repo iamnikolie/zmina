@@ -3,7 +3,9 @@ package shift
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 )
@@ -26,10 +28,13 @@ func (s *Shift) startHooks(r *crew.Role) string {
 }
 
 // hooksNote is the one note for the dispatcher about a role whose session runs without working hooks of zmina's: none
-// at all (started by a zmina without them), or of a zmina whose executable is gone. Such a role's lines wait for the
-// beat after each turn instead of going a second after it, and nothing is said again after a compaction. A role
-// started by an earlier zmina that did not record its hooks has its process asked (ProcArgs). Once per session.
-func (s *Shift) hooksNote(name string, r *crew.Role) string {
+// at all (started by a zmina without them), of a zmina whose executable is gone, or whose session-start hook did not
+// tell the session its start's tag by the end of its boot (missing, failed or not run yet: tagKnown). Without the tag
+// its lines are held, posted and typed alike, until the hook tells it (a hook late by a while lets them go then);
+// with it, a role without the turn-end hook has its lines wait for the beat after each turn instead of going a second
+// after it, and nothing is said again after a compaction. A role started by an earlier zmina that did not record its
+// hooks has its process asked (ProcArgs). Once per session.
+func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
 	rs := s.State.Role(name)
 	if !rs.Inbound || r.IsCodex() || s.Self == "" {
 		return ""
@@ -40,37 +45,47 @@ func (s *Shift) hooksNote(name string, r *crew.Role) string {
 		return ""
 	}
 
-	if rs.Hooks == "" {
-		if s.ProcArgs == nil {
-			return ""
+	if rs.Hooks == "" && s.ProcArgs != nil {
+		if args, err := s.ProcArgs(sess.PID); err == nil && args != "" {
+			rs.Hooks = hooksIn(args)
 		}
-
-		args, err := s.ProcArgs(sess.PID)
-		if err != nil || args == "" {
-			return ""
-		}
-
-		rs.Hooks = hooksIn(args)
 	}
 
 	problem := ""
 
-	if rs.Hooks == hooksNone {
-		problem = "runs without zmina's turn-end hook"
-	} else if _, err := os.Stat(rs.Hooks); err != nil {
-		problem = "runs the hooks of a zmina that is gone (" + rs.Hooks + ")"
+	switch rs.Hooks {
+	case hooksNone:
+		problem = "runs without zmina's turn-end hook and session-start hook"
+	case "": // an earlier start the process could not be asked about
+	default:
+		if _, err := os.Stat(rs.Hooks); err != nil {
+			problem = "runs the hooks of a zmina that is gone (" + rs.Hooks + ")"
+		}
 	}
 
-	if problem == "" {
+	held := rs.Tag != "" && !s.tagKnown(name, r, sess)
+
+	switch {
+	case held && problem == "" && !s.booted(name, now):
+		return "" // its boot is not over: the hook may still tell it
+	case held && problem == "":
+		problem = "was not told its start's tag by its session-start hook (zmina pending --brief did not run or failed)"
+	case problem == "":
 		return ""
 	}
 
 	rs.HooksFlagged = sess.SessionID
 	s.log(name, "hooks-missing", "", problem)
 
-	return name + ": " + problem + ": its lines wait for the next beat after each turn and are not said again after " +
-		"a compaction; restart it on its conversation to start it with this zmina's hooks: zmina restart " + name +
-		" --continue (from its own session too: the restart then waits for that turn to end)"
+	what := "its lines wait for the next beat after each turn and are not said again after a compaction"
+	if held {
+		what = "its lines are held, posted and typed alike, as its session cannot tell zmina's from a peer's " +
+			"without the tag (" + strconv.Itoa(len(rs.Inbox)) + " waiting)"
+	}
+
+	return name + ": " + problem + ": " + what + "; restart it on its conversation to start it with this zmina's " +
+		"hooks: zmina restart " + name + " --continue (from its own session too: the restart then waits for that " +
+		"turn to end)"
 }
 
 // hooksIn reads the zmina a claude command line's --settings run as its turn-end hook, hooksNone when there is none.

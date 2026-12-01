@@ -82,6 +82,7 @@ func newIncident(t *testing.T) *incident {
 
 	f, p := nativeFixture(t, incidentYAML)
 	f.rg.ended = map[string]bool{}
+	allHooked(f)
 	*f.now = incidentAt("11:00:00")
 	require.NoError(t, f.s.Up("dispatcher"))
 	f.status("dispatcher", "idle", *f.now)

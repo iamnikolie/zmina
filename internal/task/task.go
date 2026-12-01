@@ -139,12 +139,21 @@ type Task struct {
 	// Review is set on a task zmina made to review another (the crew file's auto_review): which, which round, and the verdict
 	// its reviewer closed it with. A task that has it is closed as done only with a verdict.
 	Review *Review `json:"review,omitempty"`
+	// Verify is set on a task zmina made to verify the findings of a review that rejected (auto_review's verify): which
+	// review, the findings, and the verdict on each its verifier closed it with. A task that has it is closed as done only
+	// with a verdict on every finding.
+	Verify *Verify `json:"verify,omitempty"`
 	// Criteria is what must be true for the task to count as finished, one statement each; the handoff packet
 	// carries them and the worker's result says for each whether it holds. Empty: the worker decides.
 	Criteria []string `json:"criteria,omitempty"`
+	// CriteriaBy is who set the criteria as they stand (a role, "hand" for the owner, "scout <watch>" for a scout's from the
+	// crew file); empty on criteria set before it was kept. task show and zmina doctor tell the task's own role from a judge.
+	CriteriaBy string `json:"criteria_by,omitempty"`
 	// Check is the command closing the task as done runs, set by the owner or the dispatcher; nil: the crew file's
 	// done_check, when it has one and the task has a worktree. See donecheck.
 	Check *donecheck.Spec `json:"check,omitempty"`
+	// CheckBy is who set the task's own check (Check), as CriteriaBy; empty on a check set before it was kept.
+	CheckBy string `json:"check_by,omitempty"`
 	// CheckEnv is the last run of the check that could not run for the environment it met (exit 126 or 127, a shell that
 	// did not start, the check's env_fault_rc): the work was not judged and the task stays open. It is kept so that the
 	// dispatcher is told once for each cause; closing the task or changing its check takes it away.
@@ -315,6 +324,13 @@ type Closure struct {
 	// Check is the check that ran, and passed, before the task was closed as done: what it ran, at which commit, and
 	// the tail of its output. It says that command exited 0 there, not that the work is right.
 	Check *donecheck.Result `json:"check,omitempty"`
+	// CheckBy is who had set the task's own check that ran (Check, from the task), as the task kept it when it was closed: the
+	// task's CheckBy may change after the close, and what ran was set by whoever set it then. Empty for the crew file's check, and
+	// on a closure written before it was kept.
+	CheckBy string `json:"check_by,omitempty"`
+	// CheckRole is the task's role when it was closed with its own check (CheckBy's task, whose author it judged): a role set
+	// on the task after the close did not do the work that check ran on.
+	CheckRole string `json:"check_role,omitempty"`
 	// Unchecked is set when the task had a check and was closed without it, by force.
 	Unchecked *Unchecked `json:"unchecked,omitempty"`
 	// Review is set when a role closed the task as done under the crew file's auto_review: its review is due, and zmina makes
@@ -336,6 +352,104 @@ type Review struct {
 	Verdict string `json:"verdict,omitempty"`
 	// Head is the commit of the work's worktree this review is of, when it was known: an accepted head is not reviewed again.
 	Head string `json:"head,omitempty"`
+	// Verify is what became of the findings of a reject under auto_review's verify; nil without it.
+	Verify *ReviewVerify `json:"verify,omitempty"`
+}
+
+// Passes reports whether the review lets the work's head through: it accepted, or it rejected and its verify held back every
+// finding (VerifyPass), which counts as an accept everywhere a head is judged: the merge loop and a close at the same head.
+func (r *Review) Passes() bool {
+	return r != nil && (r.Verdict == VerdictAccept || r.Verdict == VerdictReject && r.Verify != nil && r.Verify.Outcome == VerifyPass)
+}
+
+// VerifyWait is how long a reject waits for its verify task to be closed with verdicts; then its findings go unverified.
+const VerifyWait = time.Hour
+
+// The verdicts a verifier gives a finding. Only a confirmed one reaches the author.
+const (
+	FindingConfirmed   = "confirmed"
+	FindingUnconfirmed = "unconfirmed"
+	FindingCosmetic    = "cosmetic"
+	FindingFixed       = "fixed"
+)
+
+// FindingVerdicts are the verdicts a finding takes, in the order they are told.
+var FindingVerdicts = []string{FindingConfirmed, FindingUnconfirmed, FindingCosmetic, FindingFixed}
+
+// The outcomes of a verified reject.
+const (
+	// VerifyPass: every finding was held back; the review does not reject.
+	VerifyPass = "pass"
+	// VerifyReopen: some were confirmed; the task is reopened with those alone.
+	VerifyReopen = "reopen"
+	// VerifyUnverified: the findings could not be verified; they went to the author as the reviewer wrote them.
+	VerifyUnverified = "unverified"
+)
+
+// The classes a reviewer marks a finding with ([security] after its severity): a finding so marked reaches the author whatever its
+// verdict.
+const (
+	ClassSecurity = "security"
+	ClassDataLoss = "data-loss"
+	ClassBuild    = "build"
+)
+
+// KeptNoEvidence is why a finding the verifier did not confirm was sent all the same: its verdict named nothing at the head that
+// shows it, and it counts as confirmed.
+const KeptNoEvidence = "no-evidence"
+
+// Finding is one finding of a review, as the reviewer wrote it: its id (F1), its class when the reviewer marked one (security,
+// data-loss, build), and its text.
+type Finding struct {
+	ID    string `json:"id"`
+	Class string `json:"class,omitempty"`
+	Text  string `json:"text"`
+}
+
+// KeptFinding is a finding the verifier did not confirm that went to the author all the same, and why: its class
+// (ClassSecurity, …), or KeptNoEvidence.
+type KeptFinding struct {
+	ID      string `json:"id"`
+	Verdict string `json:"verdict"`
+	Why     string `json:"why,omitempty"`
+	Because string `json:"because"`
+}
+
+// FindingVerdict is a verifier's verdict on one finding, and why.
+type FindingVerdict struct {
+	ID      string `json:"id"`
+	Verdict string `json:"verdict"`
+	Why     string `json:"why,omitempty"`
+}
+
+// Verify says a task verifies the findings of review Of, of task Task in round Round, against the worktree at Head.
+// Verdicts is empty until its verifier closes it.
+type Verify struct {
+	Of       string           `json:"of"`
+	Task     string           `json:"task"`
+	Round    int              `json:"round"`
+	Head     string           `json:"head,omitempty"`
+	Findings []Finding        `json:"findings"`
+	Verdicts []FindingVerdict `json:"verdicts,omitempty"`
+	// Family is how the verifier's model family stands to the reviewer's: other, or same when the crew had no seat of another
+	// free to verify.
+	Family string `json:"family,omitempty"`
+}
+
+// ReviewVerify is what the loop did with the findings of a reject: the verify task (empty when none was made), the outcome
+// once there is one (empty while the verify is under way), why they were not verified, the ids that went to the author and
+// the verdicts of those held back. Findings is how many the review had (0 when they could not be split). Kept are the ones
+// sent although the verifier did not confirm them (a class the reviewer marked, or a verdict that named no evidence); Family is
+// the verifier's family against the reviewer's (task.Verify.Family).
+type ReviewVerify struct {
+	Task     string           `json:"task,omitempty"`
+	Outcome  string           `json:"outcome,omitempty"`
+	Why      string           `json:"why,omitempty"`
+	Findings int              `json:"findings,omitempty"`
+	Sent     []string         `json:"sent,omitempty"`
+	Held     []FindingVerdict `json:"held,omitempty"`
+	Kept     []KeptFinding    `json:"kept,omitempty"`
+	Family   string           `json:"family,omitempty"`
 }
 
 // ReviewDue says the review of a closed task is due: which round, and the review task once zmina made it.

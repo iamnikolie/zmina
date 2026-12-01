@@ -161,8 +161,25 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		who = append(who, "again "+strings.Join(rule.Again, ", "))
 	}
 
-	add("review", "ok", "auto_review: %d %s · %s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
-		strings.Join(who, ", "))
+	verify := ""
+	if c.AutoReview.Verify {
+		verify = " · verify on (a reject's findings are checked by another seat of the rule before the author gets them)"
+	}
+
+	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
+		strings.Join(who, ", "), verify)
+
+	// The verifier is a seat of the rule that is neither the reviewer nor the author: a rule of one seat has none.
+	seats := map[string]bool{}
+	for _, name := range append([]string{rule.First}, rule.Again...) {
+		if name != "" {
+			seats[route.Base(name)] = true
+		}
+	}
+
+	if c.AutoReview.Verify && len(seats) < 2 {
+		add("review", "warn", "auto_review verify is on and the review rule names one seat: no seat verifies, every reject's findings go unverified")
+	}
 
 	// A review goes to the other model family than its author's: a family the rule's seats lack leaves the other one's work
 	// unreviewed, waiting.

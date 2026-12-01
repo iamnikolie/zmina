@@ -129,7 +129,7 @@ func TestAfterMergeCheckThatFailsMakesALinkedTask(t *testing.T) {
 
 	out, _, err = zm(t, file, "task", "show", "T-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "after merge, 1h after the merge: echo errors: 3; exit 1 · failed: exit 1, T-2\n")
+	assert.Contains(t, out, "after merge, 1h after the merge: echo errors: 3; exit 1 · failed: exit 1, T-2 · set by the owner\n")
 
 	out, _, err = zm(t, file, "task", "show", "T-2")
 	require.NoError(t, err)

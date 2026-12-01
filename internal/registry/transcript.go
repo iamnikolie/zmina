@@ -40,6 +40,15 @@ type Turn struct {
 	// Compacted is when the newest compaction read in the conversation was written (its compact boundary); zero when
 	// none is in the part read. A /compact typed at the prompt took once a compaction after it shows here.
 	Compacted time.Time `json:",omitzero"`
+	// CompactTook is how long that compaction took, as its boundary says; zero when it does not. The session-start
+	// hooks Claude Code runs for it run inside that time, before the boundary is written.
+	CompactTook time.Duration `json:",omitzero"`
+	// PrevCompacted is when the compaction before that one was written: the boundary before the newest, zero when none
+	// is in the part read.
+	PrevCompacted time.Time `json:",omitzero"`
+	// Cut is true when the part read does not begin at the transcript's start (Last reads its last tailSize bytes): a
+	// compaction before the lines read is not known.
+	Cut bool `json:",omitempty"`
 	// Model is the model id of the last turn's reply (claude-sonnet-5-5); empty when it is not known, as Context.
 	Model string `json:",omitempty"`
 }
@@ -56,6 +65,10 @@ type line struct {
 	Cwd       string    `json:"cwd"`
 	Meta      bool      `json:"isMeta"`
 	Compact   bool      `json:"isCompactSummary"`
+	// CompactMeta is what a compact boundary says of its compaction: how long it took.
+	CompactMeta *struct {
+		DurationMs int64 `json:"durationMs"`
+	} `json:"compactMetadata"`
 	// ToolResult is what Claude Code recorded of a tool's run on the line that carries its result.
 	ToolResult json.RawMessage `json:"toolUseResult"`
 	Origin     *struct {
@@ -203,11 +216,22 @@ func lastTurn(path string) (Turn, error) {
 	}
 
 	t := readTurn(lines[:end])
+	t.Cut = off > 0
+
 	for i := len(lines) - 1; i >= 0; i-- {
-		if lines[i].Type == "system" && lines[i].Subtype == "compact_boundary" {
-			t.Compacted = lines[i].Timestamp
+		if lines[i].Type != "system" || lines[i].Subtype != "compact_boundary" {
+			continue
+		}
+
+		if !t.Compacted.IsZero() {
+			t.PrevCompacted = lines[i].Timestamp
 
 			break
+		}
+
+		t.Compacted = lines[i].Timestamp
+		if m := lines[i].CompactMeta; m != nil && m.DurationMs > 0 {
+			t.CompactTook = time.Duration(m.DurationMs) * time.Millisecond
 		}
 	}
 

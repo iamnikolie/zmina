@@ -1,6 +1,8 @@
 package ledger
 
 import (
+	"time"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -332,4 +334,185 @@ func TestGCLeavesTheWorktreeOfATaskWhoseReviewIsPending(t *testing.T) {
 	got, err = l.GC(true, false)
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
+}
+
+// A verify task closes on a verdict for every finding, kept on it; the owner and the dispatcher close it without, by force.
+func TestAVerifyTaskClosesOnAVerdictForEachFinding(t *testing.T) {
+	l, _, tk := reviewFixture(t)
+	rv := madeReview(t, l, tk.ID, 1)
+
+	v, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1", Text: "F1 — a.go:1. x"}, {ID: "F2", Text: "F2 — b.go:2. y"}}}})
+	require.NoError(t, err)
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker"})
+	require.ErrorIs(t, err, ErrNoFindings)
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Findings: []byte(`[{"id":"F1","verdict":"confirmed"}]`)})
+	require.ErrorIs(t, err, ErrVerdict)
+	assert.ErrorContains(t, err, "no verdict on F2")
+
+	_, err = l.Set(v.ID, Change{State: task.Open, By: "checker", Findings: []byte(`[]`)})
+	require.ErrorContains(t, err, "--findings goes with closing")
+
+	_, err = l.Set(tk.ID, Change{State: task.Done, By: "dev", Findings: []byte(`[]`)})
+	require.ErrorIs(t, err, ErrVerdict, "a task that is no verify takes no findings")
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Force: true})
+	require.ErrorIs(t, err, ErrCheckForce, "a role does not force it")
+
+	got, err := l.Set(v.ID, Change{State: task.Done, By: "checker",
+		Findings: []byte(`[{"id":"F1","verdict":"confirmed"},{"id":"F2","verdict":"cosmetic","why":"wording"}]`)})
+	require.NoError(t, err)
+	assert.Equal(t, []task.FindingVerdict{{ID: "F1", Verdict: "confirmed"}, {ID: "F2", Verdict: "cosmetic", Why: "wording"}}, got.Verify.Verdicts)
+
+	read, _ := l.Store.Get(v.ID)
+	assert.Len(t, read.Verify.Verdicts, 2, "they are in the file")
+
+	_, err = l.Set(v.ID, Change{State: task.Done, By: "checker", Findings: []byte(`[]`)})
+	require.ErrorIs(t, err, ErrVerdict, "closed already")
+
+	v2, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1"}}}})
+	require.NoError(t, err)
+
+	got, err = l.Set(v2.ID, Change{State: task.Done, By: "boss", Force: true})
+	require.NoError(t, err)
+	assert.Empty(t, got.Verify.Verdicts)
+	assert.Equal(t, "zmina task done "+v2.ID+" --findings <json>", got.Closed.Unchecked.Run)
+}
+
+// A head whose reject had every finding held back is passed, as an accepted one: not reviewed again.
+func TestAHeadPassedByVerifyIsNotReviewedAgain(t *testing.T) {
+	l, _, tk := reviewFixture(t)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv.Review.Head, rv.Review.Verdict = "abc123", task.VerdictReject
+	require.NoError(t, l.Store.Put(rv))
+
+	by, err := l.acceptedAt(tk.ID, "abc123")
+	require.NoError(t, err)
+	assert.Empty(t, by, "a reject passes nothing")
+
+	rv.Review.Verify = &task.ReviewVerify{Outcome: task.VerifyReopen}
+	require.NoError(t, l.Store.Put(rv))
+	by, _ = l.acceptedAt(tk.ID, "abc123")
+	assert.Empty(t, by, "nor one that reopened it")
+
+	rv.Review.Verify = &task.ReviewVerify{Outcome: task.VerifyPass}
+	require.NoError(t, l.Store.Put(rv))
+	by, _ = l.acceptedAt(tk.ID, "abc123")
+	assert.Equal(t, rv.ID, by)
+}
+
+// While a reject's findings are verified, the worktree they are read in stays out of a collection: before the verify task is
+// made (up to task.VerifyWait), while it is under way, and once decided to reopen the task until it is. A pass, a reject in the
+// last round, one from long before, or the key off keep nothing.
+func TestAWorktreeIsKeptWhileItsRejectIsVerified(t *testing.T) {
+	l, trees, tk := reviewFixture(t)
+	l.AutoReviewVerify = true
+	trees.merged[tk.Branch] = true
+
+	root, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.NoError(t, err)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv, err = l.Set(rv.ID, Change{State: task.Done, By: "reviewer", Verdict: task.VerdictReject, Note: "F1 — major — a.go:1. wrong"})
+	require.NoError(t, err)
+
+	root.Closed.Review.Task = rv.ID
+	require.NoError(t, l.Store.Put(root))
+
+	pendingAs := func(v *task.ReviewVerify, round int, closed time.Time) bool {
+		t.Helper()
+
+		r := rv
+		rr := *r.Review
+		rr.Verify, rr.Round = v, round
+		r.Review = &rr
+		c := *r.Closed
+		c.At = closed
+		r.Closed = &c
+		require.NoError(t, l.Store.Put(r))
+
+		pending, err := l.ReviewPending(root)
+		require.NoError(t, err)
+
+		return pending
+	}
+
+	at := l.Now()
+
+	assert.True(t, pendingAs(nil, 1, at), "no verify task made yet")
+	assert.False(t, pendingAs(nil, 1, at.Add(-2*task.VerifyWait)), "a reject from long before is not waited for")
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at), "the verify is under way")
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyReopen, Findings: 1}, 1, at), "decided, not yet reopened")
+	assert.True(t, pendingAs(&task.ReviewVerify{Outcome: task.VerifyUnverified, Findings: 1}, 1, at), "unverified, not yet reopened")
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyReopen, Findings: 1}, 2, at), "the last round reopens nothing")
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Outcome: task.VerifyPass, Findings: 1}, 1, at), "a pass reopens nothing")
+
+	assert.True(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at))
+
+	got, err := l.GC(true, false)
+	require.NoError(t, err)
+	assert.Empty(t, got, "a collection leaves the worktree a verify reads")
+
+	l.AutoReviewVerify = false
+	assert.False(t, pendingAs(&task.ReviewVerify{Task: "T-9", Findings: 1}, 1, at), "without the key nothing waits for a verify")
+
+	got, err = l.GC(true, false)
+	require.NoError(t, err)
+	assert.Len(t, got, 1)
+}
+
+// A crash between making the verify task and writing its link on the review leaves a verify task the review does not name.
+// It is found by its verify.of, as the loop finds it, and keeps the worktree after the reject's own wait is over, as a linked
+// one does.
+func TestAWorktreeIsKeptForAVerifyWhoseLinkWasLost(t *testing.T) {
+	l, trees, tk := reviewFixture(t)
+	l.AutoReviewVerify = true
+	trees.merged[tk.Branch] = true
+
+	root, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.NoError(t, err)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv, err = l.Set(rv.ID, Change{State: task.Done, By: "reviewer", Verdict: task.VerdictReject, Note: "F1 — major — a.go:1. wrong"})
+	require.NoError(t, err)
+
+	at := l.Now()
+	l.Now = func() time.Time { return at.Add(59 * time.Minute) }
+
+	v, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1", Text: "a.go:1 wrong"}}}})
+	require.NoError(t, err)
+
+	l.Now = func() time.Time { return at.Add(65 * time.Minute) }
+	require.Greater(t, l.Now().Sub(rv.Closed.At), task.VerifyWait, "the reject's own wait is over")
+
+	root.Closed.Review.Task = rv.ID
+	require.NoError(t, l.Store.Put(root))
+
+	for _, linked := range []bool{false, true} {
+		if linked {
+			rv.Review.Verify = &task.ReviewVerify{Task: v.ID, Findings: 1}
+			require.NoError(t, l.Store.Put(rv))
+		}
+
+		pending, err := l.ReviewPending(root)
+		require.NoError(t, err)
+		assert.True(t, pending, "linked %v", linked)
+
+		got, err := l.GC(true, false)
+		require.NoError(t, err)
+		assert.Empty(t, got, "linked %v: a collection leaves the worktree a verify reads", linked)
+	}
+
+	rv.Review.Verify = nil
+	require.NoError(t, l.Store.Put(rv))
+	require.NoError(t, l.Store.Remove(v.ID))
+
+	pending, err := l.ReviewPending(root)
+	require.NoError(t, err)
+	assert.False(t, pending, "no verify task and the reject's wait over: nothing to keep")
 }

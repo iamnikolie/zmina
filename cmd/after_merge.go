@@ -71,7 +71,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 						return nil
 					}
 
-					fmt.Fprintln(a.out, afterMergeWords(t.ID, *t.AfterMerge, s.Crew.Location()))
+					fmt.Fprintln(a.out, afterMergeWords(t, *t.AfterMerge, s.Crew))
 
 					return nil
 				})
@@ -170,7 +170,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+afterMergeWhen(am))
 				_ = os.Remove(s.Crew.Layout().AfterMerge()) // the next beat looks
 
-				fmt.Fprintln(a.out, afterMergeWords(t.ID, am, s.Crew.Location()))
+				fmt.Fprintln(a.out, afterMergeWords(t, am, s.Crew))
 
 				return nil
 			})
@@ -199,9 +199,19 @@ func afterMergeWhen(am task.AfterMerge) string {
 	return spanText(am.Span()) + " after " + after
 }
 
-// afterMergeWords is a check after merge in one line: `T-4: after merge, 24h after the merge: make probe · waits for the merge`.
-func afterMergeWords(id string, am task.AfterMerge, loc *time.Location) string {
-	return fmt.Sprintf("%s: after merge, %s: %s · %s", id, afterMergeWhen(am), donecheck.Line(am.Check.Run), am.State(loc))
+// afterMergeWords is a check after merge in one line: `T-4: after merge, 24h after the merge: make probe · waits for the merge ·
+// set by dispatcher (lead)`. A check the task's own role set is its author's exam of its own work: it is marked self-set, and
+// its pass is shown as the author's own word, not as verified.
+func afterMergeWords(t task.Task, am task.AfterMerge, c *crew.Crew) string {
+	state := am.State(c.Location())
+	self := ledger.SelfSet(am.By, t.Role, c.Dispatcher)
+
+	if self && am.Ran != nil && am.Ran.Passed() {
+		state += " (self-set: the author's own check, not verified)"
+	}
+
+	return fmt.Sprintf("%s: after merge, %s: %s · %s · set by %s", t.ID, afterMergeWhen(am), donecheck.Line(am.Check.Run), state,
+		ledger.SetterWords(am.By, t.Role, c.Dispatcher))
 }
 
 // deployMarks are the named deploys zmina deployed marked: name to the times, newest last.
@@ -647,8 +657,14 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 	case am.Ended != "":
 		s.Log(t.Role, "after-merge-ended", t.ID, am.Ended)
 	case am.Ran != nil && am.Ran.Passed():
-		s.Log(t.Role, "after-merge-passed", t.ID, donecheck.Line(am.Check.Run))
-		line = fmt.Sprintf("after merge %s: passed (%s)", t.ID, donecheck.Line(am.Check.Run))
+		// The author's own check passing is its word, not a verification: the log says so.
+		self := ""
+		if ledger.SelfSet(am.By, t.Role, s.Crew.Dispatcher) {
+			self = " (self-set by " + am.By + ")"
+		}
+
+		s.Log(t.Role, "after-merge-passed", t.ID, donecheck.Line(am.Check.Run)+self)
+		line = fmt.Sprintf("after merge %s: passed (%s)%s", t.ID, donecheck.Line(am.Check.Run), self)
 	case am.Ran != nil && am.Ran.Environment():
 		s.Log(t.Role, "after-merge-env", t.ID, am.Ran.Fault())
 		s.AddNotes([]string{fmt.Sprintf("%s: the check after merge could not run, so nothing was judged: %s (%s): zmina task after-merge %s",

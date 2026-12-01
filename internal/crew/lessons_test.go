@@ -3,9 +3,11 @@ package crew
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestLessonsKey(t *testing.T) {
@@ -64,6 +66,47 @@ func TestLessonsKey(t *testing.T) {
 	for _, body := range []string{"lessons:\n  merge: yolo\n", "lessons: maybe\n", "lessons:\n  at: soon\n", "lessons:\n  budget: -1\n", "lessons:\n  week_budget: -5\n",
 		"lessons:\n  targets: {dispatcher: ../x.md}\n", "lessons:\n  targets: {dispatcher: /etc/x.md}\n",
 		"lessons:\n  targets: {dispatcher: docs/*.md}\n", "lessons:\n  targets: {dispatcher: run.sh}\n", "lessons:\n  targets: {ghost: x.md}\n"} {
+		_, err := Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))
+		assert.ErrorContains(t, err, "lessons", body)
+	}
+}
+
+func TestLessonsPruneKey(t *testing.T) {
+	dir := t.TempDir()
+
+	c, err := Load(write(t, "dir: "+dir+"\nlessons: on\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.False(t, c.Lessons.Prune.On, "off unless the lessons block turns it on")
+
+	c, err = Load(write(t, "dir: "+dir+"\nlessons:\n  prune: on\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Lessons.Prune.On)
+	assert.Equal(t, time.Monday, c.Lessons.Prune.RunDay())
+	assert.InDelta(t, 8.0, c.Lessons.Prune.RunBudget(), 0.001)
+	assert.Equal(t, 60, c.Lessons.Prune.RunMax())
+	assert.False(t, c.Lessons.Prune.Hand, "the hand-written rules are a second step, asked for")
+
+	c, err = Load(write(t, "dir: "+dir+"\nlessons:\n  prune: {day: sunday, budget: 3, hand: true, max: 20}\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Lessons.Prune.On, "a block is on")
+	assert.Equal(t, time.Sunday, c.Lessons.Prune.RunDay())
+	assert.True(t, c.Lessons.Prune.Hand)
+	assert.Equal(t, 20, c.Lessons.Prune.RunMax())
+
+	c, err = Load(write(t, "dir: "+dir+"\nlessons:\n  prune: {enabled: false, day: tue}\nroles:\n  dispatcher:\n"))
+	require.NoError(t, err)
+	assert.False(t, c.Lessons.Prune.On)
+
+	out, err := yaml.Marshal(Lessons{On: true, Prune: Prune{On: true}})
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "prune: \"on\"\n", "a lessons block that only turns pruning on")
+
+	out, err = yaml.Marshal(Lessons{On: true})
+	require.NoError(t, err)
+	assert.Equal(t, "\"on\"\n", string(out))
+
+	for _, body := range []string{"lessons:\n  prune: maybe\n", "lessons:\n  prune: {day: someday}\n",
+		"lessons:\n  prune: {budget: -1}\n", "lessons:\n  prune: {max: -2}\n"} {
 		_, err := Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))
 		assert.ErrorContains(t, err, "lessons", body)
 	}

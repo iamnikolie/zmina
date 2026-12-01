@@ -103,6 +103,7 @@ func (a *app) diagnose() []check {
 
 	checkDisk(c, add)
 	checkScreenRules(c, add)
+	checkTurnDoctor(c, add)
 
 	hasClaude, hasCodex := false, false
 	for _, r := range c.Roles {
@@ -188,6 +189,8 @@ func (a *app) diagnose() []check {
 	} else {
 		add("tasks", "ok", "readable")
 	}
+
+	checkSelfJudged(c, add)
 
 	if bad, err := askStore(c).Unreadable(); err != nil {
 		add("asks", "fail", "%v", err)

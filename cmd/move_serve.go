@@ -758,7 +758,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 // uncommitted work on the private ref of the move there. The journal is saved as soon as that commit is made, before anything is pushed:
 // an abort that finds the journal finds the ref.
 func (a *app) moveHandTask(ctx context.Context, cr *crew.Crew, j move.Journal, jt *move.Task, t task.Task) (move.BTask, error) {
-	bt := move.BTask{ID: t.ID, Asked: t.Asked, Title: t.Title, Criteria: t.Criteria, Project: t.Project, URL: t.URL, Budget: t.Budget,
+	bt := move.BTask{ID: t.ID, Asked: t.Asked, Title: t.Title, Criteria: t.Criteria, CriteriaBy: t.CriteriaBy, Project: t.Project, URL: t.URL, Budget: t.Budget,
 		Note: t.Note, Incomplete: t.HandoffIncomplete}
 
 	if t.Repo != "" {

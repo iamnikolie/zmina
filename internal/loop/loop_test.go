@@ -299,6 +299,42 @@ func TestAcceptedTaskIsMerged(t *testing.T) {
 }
 
 // One merge at a time, in the order the tasks were closed: the second goes on the next pass.
+// A reject whose verify held back every finding passes the head as an accept does: the loop merges it. A reject still being
+// verified, or one whose findings went to the author, is no pass.
+func TestAVerifyPassIsMergedAsAnAccept(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		verify *task.ReviewVerify
+		merged bool
+	}{
+		{"passed", &task.ReviewVerify{Task: "T-3", Outcome: task.VerifyPass, Findings: 1,
+			Held: []task.FindingVerdict{{ID: "F1", Verdict: task.FindingCosmetic, Why: "wording"}}}, true},
+		{"under way", &task.ReviewVerify{Task: "T-3", Findings: 1}, false},
+		{"reopened", &task.ReviewVerify{Task: "T-3", Outcome: task.VerifyReopen, Findings: 1, Sent: []string{"F1"}}, false},
+		{"unverified", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fixture(t)
+			r := f.crew.tasks["T-2"]
+			rr := *r.Review
+			rr.Verdict, rr.Verify = task.VerdictReject, tc.verify
+			r.Review = &rr
+			f.crew.tasks["T-2"] = r
+
+			lines := f.pass(t)
+			if !tc.merged {
+				assert.Empty(t, lines)
+				assert.Empty(t, f.git.ffs)
+
+				return
+			}
+
+			assert.Equal(t, []string{"loop T-1: merged into main at merge1"}, lines)
+			assert.Equal(t, []string{"merge1"}, f.git.ffs)
+		})
+	}
+}
+
 func TestOneMergeAtATimeInCloseOrder(t *testing.T) {
 	f := fixture(t)
 	f.git.heads["/wt/T-3"] = "h3"

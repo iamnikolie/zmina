@@ -428,3 +428,35 @@ func TestSpecOff(t *testing.T) {
 	assert.False(t, Spec{Run: "", Timeout: "5m"}.Off())
 	assert.False(t, Spec{Run: "off-site-backup"}.Off())
 }
+
+func TestSpecTurnAndWait(t *testing.T) {
+	for _, tc := range []struct {
+		spec Spec
+		err  string
+		wait time.Duration
+	}{
+		{spec: Spec{Run: "make verify", Turn: true}, wait: DefaultWait},
+		{spec: Spec{Run: "make verify", Turn: true, Wait: "45m"}, wait: 45 * time.Minute},
+		{spec: Spec{Run: "make verify", Wait: "45m"}, err: "needs turn: true"},
+		{spec: Spec{Run: "make verify", Turn: true, Wait: "soon"}, err: "a span such as"},
+		{spec: Spec{Run: "make verify", Turn: true, Wait: "48h"}, err: "at most 24h"},
+	} {
+		err := tc.spec.Validate()
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%+v: err %v, want %q", tc.spec, err, tc.err)
+			}
+
+			continue
+		}
+
+		if err != nil || tc.spec.WaitLimit() != tc.wait || tc.spec.Off() {
+			t.Errorf("%+v: err %v, wait %v", tc.spec, err, tc.spec.WaitLimit())
+		}
+	}
+
+	var s Spec
+	if err := yaml.Unmarshal([]byte("{run: make verify, turn: true, wait: 2h}"), &s); err != nil || !s.Turn || s.Wait != "2h" {
+		t.Fatalf("%+v %v", s, err)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -46,6 +47,44 @@ func (l *Ledger) closeReview(t task.Task, c Change) (*task.Unchecked, error) {
 
 	return nil, fmt.Errorf("%s: %w: close it with --verdict accept or --verdict reject (--force closes it without one, for the "+
 		"owner and the dispatcher)", t.ID, ErrNoVerdict)
+}
+
+// ErrNoFindings is returned when a verify task would close as done with no verdict on its findings.
+var ErrNoFindings = errors.New("is a verify and has no verdicts on its findings")
+
+// closeVerify is what closing t as done asks of a verify task: a verdict on each of its findings (findings.Verdicts), which
+// come back to be kept on it. One closed with none is refused, unless the owner or the dispatcher forces it, which comes back as
+// the Unchecked the closing keeps (its findings then go to the author unverified). A task that is no verify takes none.
+func (l *Ledger) closeVerify(t task.Task, c Change) ([]task.FindingVerdict, *task.Unchecked, error) {
+	if t.Verify == nil {
+		if c.Findings != nil {
+			return nil, nil, fmt.Errorf("%s: %w: --findings is for a verify task, and this is none", t.ID, ErrVerdict)
+		}
+
+		return nil, nil, nil
+	}
+
+	if c.Findings != nil {
+		verdicts, err := findings.Verdicts(c.Findings, t.Verify.Findings)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w: %w", t.ID, ErrVerdict, err)
+		}
+
+		return verdicts, nil, nil
+	}
+
+	run := "zmina task done " + t.ID + " --findings <json>"
+
+	if c.Force {
+		if err := l.refuseSetter(c.By, ErrCheckForce); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", t.ID, err)
+		}
+
+		return nil, &task.Unchecked{By: c.By, Run: run}, nil
+	}
+
+	return nil, nil, fmt.Errorf("%s: %w: close it with %s (--force closes it without, for the owner and the dispatcher: "+
+		"the findings then go to the author unverified)", t.ID, ErrNoFindings, run)
 }
 
 // checkVerdict is the error that says a verdict is no good for t, nil for none and for one that fits.
@@ -105,7 +144,8 @@ func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 	return &task.ReviewDue{Round: round, Head: head}, nil
 }
 
-// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known).
+// acceptedAt is the review of task id that accepted the worktree at head, empty when none did (or head is not known). A
+// reject whose every finding was held back by its verify (auto_review's verify) passed the head as an accept does.
 func (l *Ledger) acceptedAt(id, head string) (string, error) {
 	if head == "" {
 		return "", nil
@@ -117,7 +157,7 @@ func (l *Ledger) acceptedAt(id, head string) (string, error) {
 	}
 
 	for _, t := range all {
-		if r := t.Review; r != nil && r.Of == id && r.Verdict == task.VerdictAccept && r.Head == head {
+		if r := t.Review; r != nil && r.Of == id && r.Head == head && r.Passes() {
 			return t.ID, nil
 		}
 	}
@@ -161,7 +201,8 @@ func (l *Ledger) ReviewPending(t task.Task) (bool, error) {
 }
 
 // reviewPending reports whether t is a done task whose review is yet to be made or still under way: its worktree is what the
-// reviewer reads, so a collection leaves it. A review that is closed, with a verdict or without, is no longer waited for.
+// reviewer reads, so a collection leaves it. A review that is closed, with a verdict or without, is no longer waited for, but
+// for a reject whose findings are still being verified (verifyPending).
 func (l *Ledger) reviewPending(t task.Task, all map[string]task.Task) bool {
 	if l.AutoReview == 0 || t.State != task.Done || t.Closed == nil || t.Closed.Review == nil {
 		return false
@@ -173,5 +214,43 @@ func (l *Ledger) reviewPending(t task.Task, all map[string]task.Task) bool {
 
 	r, ok := all[t.Closed.Review.Task]
 
-	return ok && r.State.Active()
+	return ok && (r.State.Active() || l.verifyPending(r, all))
+}
+
+// verifyPending reports whether rev, a closed review of a done task, is a reject whose findings the loop has yet to verify or
+// act on (auto_review's verify): the verifier reads the worktree at the reviewed head, and the author's task is reopened in it.
+// That is while no verify task is made yet (for up to task.VerifyWait after the close: a reject from before the key was on is
+// not waited for), while it is under way, and once decided to reopen the task until it is (in a round before the last). A pass,
+// or a reject in the last round, reopens nothing and keeps nothing. A verify task made of rev whose link a crash kept off the
+// review is found by its verify.of, as the loop finds it, and keeps the worktree as a linked one does until its outcome is
+// written on the review.
+func (l *Ledger) verifyPending(rev task.Task, all map[string]task.Task) bool {
+	r := rev.Review
+	if !l.AutoReviewVerify || rev.State != task.Done || r == nil || r.Verdict != task.VerdictReject {
+		return false
+	}
+
+	switch v := r.Verify; {
+	case v == nil && verifyOrphan(rev.ID, all):
+		return true
+	case v == nil:
+		return rev.Closed != nil && l.Now().Sub(rev.Closed.At) < task.VerifyWait
+	case v.Outcome == "":
+		return true
+	case v.Outcome == task.VerifyPass:
+		return false
+	default:
+		return r.Round < l.AutoReview
+	}
+}
+
+// verifyOrphan reports whether a verify task of review id is among all: made, with its link not yet written on the review.
+func verifyOrphan(id string, all map[string]task.Task) bool {
+	for _, t := range all {
+		if t.Verify != nil && t.Verify.Of == id {
+			return true
+		}
+	}
+
+	return false
 }

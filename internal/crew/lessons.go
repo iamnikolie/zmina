@@ -47,6 +47,126 @@ type Lessons struct {
 	// Probation is how long a lesson zmina merged itself stays on trial (a span: 14d, 72h; default 14d): the same
 	// mistake filed again meanwhile means the rule did not hold, and it goes to the owner.
 	Probation string `yaml:"probation"`
+	// Prune is the weekly pass that offers to take rules out of the instruction files (stale, merged with another,
+	// against a newer one); off unless the block turns it on.
+	Prune Prune `yaml:"prune,omitempty"`
+}
+
+// The defaults of a prune block: Monday (the week's budget is fresh), eight dollars a run, sixty rules a pass.
+const (
+	DefaultPruneDay    = time.Monday
+	DefaultPruneBudget = 8.0
+	DefaultPruneMax    = 60
+)
+
+// Prune is the weekly pruning pass of the lessons block: for each rule a lesson added (and, with Hand, each rule
+// written by hand) a verdict, and the removals and merges as one draft MR the owner merges or not. `prune: on`, or a
+// block (on unless enabled: false). It runs only when the lessons block itself is on.
+type Prune struct {
+	On bool `yaml:"-"`
+	// Day is the weekday the pass may start (mon..sun, default mon), at the lessons block's at.
+	Day string `yaml:"day,omitempty"`
+	// Budget is the most one pass may cost; it counts against the lessons week_budget with the daily runs.
+	Budget float64 `yaml:"budget,omitempty"`
+	// Hand also asks about the rules nobody filed as a lesson: the hand-written ones.
+	Hand bool `yaml:"hand,omitempty"`
+	// Max is the most rules a pass reads, those looked at longest ago first.
+	Max int `yaml:"max,omitempty"`
+	// Enabled false turns a block off without removing it.
+	Enabled *bool `yaml:"enabled,omitempty"`
+}
+
+// UnmarshalYAML reads on/off or a block.
+func (p *Prune) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		switch strings.ToLower(strings.TrimSpace(n.Value)) {
+		case "on", "true", "yes":
+			*p = Prune{On: true}
+		case "off", "false", "no", "":
+			*p = Prune{}
+		default:
+			return fmt.Errorf("lessons.prune: %q: want on, off or a block", n.Value)
+		}
+
+		return nil
+	case yaml.MappingNode:
+		type plain Prune
+
+		var v plain
+		if err := n.Decode(&v); err != nil {
+			return fmt.Errorf("lessons.prune: %w", err)
+		}
+
+		*p = Prune(v)
+		p.On = p.Enabled == nil || *p.Enabled
+
+		return nil
+	}
+
+	return fmt.Errorf("lessons.prune: want on, off or a block")
+}
+
+// MarshalYAML writes on for a plain switch, nothing when off and empty, else the block.
+func (p Prune) MarshalYAML() (any, error) {
+	if p.Day == "" && p.Budget == 0 && !p.Hand && p.Max == 0 && p.Enabled == nil {
+		if p.On {
+			return "on", nil
+		}
+
+		return nil, nil
+	}
+
+	type plain Prune
+
+	return plain(p), nil
+}
+
+// IsZero lets omitempty leave out a prune that is off and says nothing.
+func (p Prune) IsZero() bool {
+	return !p.On && p.Day == "" && p.Budget == 0 && !p.Hand && p.Max == 0 && p.Enabled == nil
+}
+
+// RunDay is the weekday the pass may start.
+func (p Prune) RunDay() time.Weekday {
+	if d, ok := weekday(p.Day); ok {
+		return d
+	}
+
+	return DefaultPruneDay
+}
+
+// RunBudget is the most one pass may cost.
+func (p Prune) RunBudget() float64 {
+	if p.Budget > 0 {
+		return p.Budget
+	}
+
+	return DefaultPruneBudget
+}
+
+// RunMax is the most rules one pass reads.
+func (p Prune) RunMax() int {
+	if p.Max > 0 {
+		return p.Max
+	}
+
+	return DefaultPruneMax
+}
+
+func weekday(s string) (time.Weekday, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if len(s) < 3 {
+		return 0, false
+	}
+
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		if strings.HasPrefix(strings.ToLower(d.String()), s) {
+			return d, true
+		}
+	}
+
+	return 0, false
 }
 
 // DefaultLessonsProbation is how long a lesson zmina merged itself is on probation unless the crew says otherwise.
@@ -105,7 +225,7 @@ func (l *Lessons) UnmarshalYAML(n *yaml.Node) error {
 func (l Lessons) MarshalYAML() (any, error) {
 	if l.Repo == "" && l.Branch == "" && l.At == "" && l.Model == "" && l.Budget == 0 && l.WeekBudget == 0 &&
 		l.Deny == "" && l.Enabled == nil && len(l.Targets) == 0 && l.Merge == "" &&
-		l.Probation == "" {
+		l.Probation == "" && l.Prune.IsZero() {
 		if l.On {
 			return "on", nil
 		}
@@ -171,6 +291,16 @@ func (l Lessons) check() error {
 	case "", LessonsMergeMR, LessonsMergeAuto:
 	default:
 		return fmt.Errorf("lessons.merge %q: mr or auto", l.Merge)
+	}
+
+	if l.Prune.Day != "" {
+		if _, ok := weekday(l.Prune.Day); !ok {
+			return fmt.Errorf("lessons.prune.day %q: want a weekday (mon..sun)", l.Prune.Day)
+		}
+	}
+
+	if l.Prune.Budget < 0 || l.Prune.Max < 0 {
+		return fmt.Errorf("lessons.prune.budget %v, max %d: above 0", l.Prune.Budget, l.Prune.Max)
 	}
 
 	for role, file := range l.Targets {

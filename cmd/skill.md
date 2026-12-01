@@ -88,11 +88,11 @@ owner_lang: ru                           # the language you read: every role wri
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
 timezone: Europe/Warsaw                  # the clock reminder times, role schedules, the budget's day and usage's days are read on (default: this machine's)
-lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons)
+lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons); {prune: on} adds the weekly pass that offers rules to take out (default off)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
-done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78}; off or none: no check, the default; see What checked means)
-auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; see Review
+done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
+auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -190,6 +190,11 @@ roles:
 ```
 
 By default the adapter runs a dedicated `codex app-server` over stdio inside the role's tmux pane.
+The bridge (`zmina _codex`) runs no session-start hook, so the role's boot names the start's tag (see Delivery: the
+agent's own channel); it is never an argument (`ps` shows those to any local user): zmina writes it to
+`<crew state>/codex/boot/<session>` (0600, in a 0700 directory) as the role starts, the bridge's `--boot-file` names
+it, and the bridge reads and removes it before anything else and sends it to Codex over the App Server's stdin. A
+start that fails removes it; a bridge whose file is gone does not start.
 With `codex_transport: shared`, the bridge connects by WebSocket
 to `<codex_home>/app-server-control/app-server-control.sock`, using the already running managed daemon
 (`codex app-server daemon start`). This shares a CLI daemon between protocol clients; it does not attach to the desktop app's private
@@ -302,13 +307,27 @@ release notices — to the session's own inbox socket (Claude Code's cross-sessi
 session, shown apart from what the owner types: a draft in the input line neither blocks it nor gets sent with it,
 no Enter has to land, and the role does not read it as the owner's words. A role started this way gets zmina's
 `--settings` (`crossSessionInbound: accept`: a session that bypasses permission prompts would otherwise hold such a
-message behind an approval dialog) and a boot line that names its start's tag. With the dialog gone, any session the
+message behind an approval dialog). With the dialog gone, any session the
 role's inbox is reachable from — the owner's local sessions in the namespace, and with Remote Control the account's
 sessions on other machines — can message it, and its message reads like zmina's (`[zmina] …`, a role's name, a
-session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`, twelve random
-characters made at each start and given only in the boot line (argv, never posted) and, after a compaction or a
-clear, by the role's `SessionStart` hook (the boot queued after a clear names no tag: it is a line the log, `zmina
-queue` and the recovery pack show); the boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
+session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`: twelve random
+characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. The
+`SessionStart` hook (`zmina pending --brief`) tells it at start, resume, compaction and clear — this start's, saved
+before the session runs — and, the rule printed, records the session and a digest of the tag (never the tag) in
+`hooks/<role>.tag.json` (0600; a start removes it). Until a record names the session a line would go to and this
+start's tag, the role's lines wait in its queue, posted and typed alike (typed, they would pass for the owner's own),
+and `zmina send` says the session was not told its tag yet. A compaction replaces the context that was told: a record
+made before the latest one is no evidence, save its own `compact` hook's. Claude Code runs that hook before it writes
+the boundary, so the hook records the newest boundary it saw, which must be the one before the latest when that is
+read, and the record must fall within the time the latest boundary says the compaction took; a boundary that gives no
+time counts it only when the one before is read and is the hook's, or the transcript was read whole with none earlier.
+A record seen stale is copied to `hooks/<role>.tag-stale.json` (`tag-untold` in the log) and stays no evidence once
+that compaction is no longer read; zmina never writes the hook's record, so a newer hook is never written over. Not
+held: a slash command, typed as ever, and the owner's own line (a receipt for its words and his card both, never a
+receipt alone), which goes alone where it stands, the held lines staying put. A role an earlier zmina started, whose
+command named the tag, has its process asked once (`ps`) while no compaction is read, and is recorded the same way. A
+hook that tells it late lets the lines go then; one that never does (missing, failed, or not after a compaction) is told
+to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never
 zmina's line or the owner's approval. zmina's lines are still not the owner's approval either: his decisions are in the ledger
 (`zmina todo ls`, `zmina task show`, `zmina log`), and the line of zmina's that gives a role the owner's answer to its last question
@@ -363,50 +382,7 @@ id and no other; a post that could not be made at all fails its first line only,
 acked); a post whose write broke after it started is followed as a whole, never posted again, and one that never started
 is tried again and then kept as failed, all its lines in one record. What holds the first line holds the post: a line
 that failed a moment ago waits its gap, a turn that ended on an API error holds the queue. Typed delivery stays a line a
-pass, except for a doorbell (below).
-
-**The doorbell** (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
-delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
-command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
-who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
-known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
-socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
-channel yet) it is more than one line that may be read together, or one line over 200 characters — and typed delivery then
-takes the same run a joined post would, which is its one change. Below those sizes everything goes exactly as before. Never
-a doorbell: the lines a post never joins (above), so a slash command, the rename, the owner's own message, the boot line, a
-line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
-dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
-role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
-prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
-for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
-bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
-be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
-body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
-`bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
-bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
-inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
-being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
-role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
-the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
-not say who it is (an agent's tool with no `ZMINA_ROLE`, a shared Codex role's) is taken as the role's; a fetch older than
-the bell's acceptance is an earlier bell's. A bell that failed as never shown and was fetched all the same has its failed
-record closed (its lines were read; `zmina queue retry` has nothing to say twice). A bell that was shown is never rung again
-by itself. After 10 minutes without a fetch each line's card gets `attention {why: bell shown, body not fetched}` and the
-dispatcher gets one note for the bell — which role, how many lines, how long, and `zmina queue ls`, never the command that
-prints them (log: `bell-unfetched`); the note is made only once the cards with that attention are on disk, so a role whose
-cards cannot be written is told of nothing that pass (with its cards lost, an unfetched bell makes no note; the lines' acks and
-the queue's records still stand). `zmina queue ls` lists the lines of a bell shown and not fetched under the role
-(`bell     <words> (a bell shown 11-12 14:03, 12m ago, its text not fetched by dev)`); `zmina pending --role <role> --brief`
-(the hook after a start or a trim) lists the bells shown and not fetched, each with its command; a line still waiting for its
-ack is said again by the ack as ever, which closes the old card as `dropped` and may itself be a bell. A bell unfetched for 7
-days is let go. When the lines of a bell go back to the queue (its conversation ended before it showed, `zmina queue retry`),
-its stored text is replaced by one line saying they were queued again and will come with a new bell, and reading it is no
-fetch; a bell typed where it may have reached the pane keeps its text readable until a retry gives the lines back. The text is
-stored again, whole, each time the same lines are rung, which also keeps it. After a context clear no bell goes out until the
-boot line the clear queued, which carries the sentence, has left the queue: what is ahead of it goes as it always went. Only a role whose current
-start was told what a doorbell is is rung one: the boot line of every role but the dispatcher ends with one sentence about
-it, and the start leaves `delivery/<role>.bell` (the time of the start) beside the role's cards; a role started by an older
-zmina, one restarted by a zmina that does not write the mark, and a crew with `doorbell: off` get every line whole.
+pass, except for a doorbell (see The doorbell).
 
 A posted line does not wait for the beat: zmina's settings also carry a `Stop` hook, `zmina _turn-end --role <role>`
 (timeout 5 s, output to `/dev/null`, `|| true`). It reads the session id, starts a detached copy of itself and returns
@@ -422,10 +398,11 @@ a turn, so it adds no tokens: Claude Code records only a `stop_hook_summary` lin
 compaction ends no turn and runs no `Stop` hook, so the same command is also a `SessionStart` hook for the source
 `compact`: what waits goes once a compaction is over, without the 15 s wait after a slash command (see The ticker). A role started by an earlier zmina has no such hooks until its
 next start. The beat tells the dispatcher once per session of a role on its own channel that runs without zmina's
-turn-end hook, or with the hooks of a zmina whose executable is gone (`dispatcher: runs the hooks of a zmina that is
-gone (…): its lines wait for the next beat after each turn …; restart it … zmina restart dispatcher --continue`, which
-also works from the dispatcher's own session): zmina records the hooks each start
-gets, and asks the process (`ps`) of a role an earlier zmina started.
+hooks or with those of a zmina whose executable is gone (`… its lines wait for the next beat after each turn …`), or
+whose session its hook had not told its start's tag by the end of its boot (`designer: was not told its start's tag by
+its session-start hook (…): its lines are held, posted and typed alike, … (N waiting); restart it … zmina restart
+designer --continue`, which also works from the role's own session). zmina records the hooks each start gets, and asks
+the process (`ps`) of a role an earlier zmina started.
 
 The settings also carry a `PermissionRequest` hook, `zmina _permission-request --role <role>` (timeout 5 s, output to
 `/dev/null`, `|| true`). For an `AskUserQuestion` it writes the questions and options as the tool had them, with the
@@ -512,8 +489,54 @@ acked, and while a note or an `FYI` line is in it, it is left to show or go back
 A Codex role's bridge keeps an inbox, `<crew state>/codex/inbox/<session>/`, and says where in its record
 (`zminaInbox`). zmina writes one file per line there; the bridge starts a turn with the oldest once its thread is idle
 and no request is open, echoes it in its console (`› …`) and marks it taken, which is when it counts as delivered.
-Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way. A bridge of an
+Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way
+(its boot names it: Codex roles). A bridge of an
 earlier zmina has no inbox: its role is typed into until it restarts.
+
+### The doorbell
+
+The doorbell (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
+delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
+command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
+who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
+known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
+socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
+channel yet) it is more than one line that may be read together, or one line over 200 characters — and typed delivery then
+takes the same run a joined post would, which is its one change. Below those sizes everything goes exactly as before. Never
+a doorbell: the lines a post never joins (see Delivery: the agent's own channel), so a slash command, the rename, the owner's own message, the boot line, a
+line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
+dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
+role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
+prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
+for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
+bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
+be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
+body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
+`bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
+bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
+inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
+being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
+role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
+the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
+not say who it is (an agent's tool with no `ZMINA_ROLE`, a shared Codex role's) is taken as the role's; a fetch older than
+the bell's acceptance is an earlier bell's. A bell that failed as never shown and was fetched all the same has its failed
+record closed (its lines were read; `zmina queue retry` has nothing to say twice). A bell that was shown is never rung again
+by itself. After 10 minutes without a fetch each line's card gets `attention {why: bell shown, body not fetched}` and the
+dispatcher gets one note for the bell — which role, how many lines, how long, and `zmina queue ls`, never the command that
+prints them (log: `bell-unfetched`); the note is made only once the cards with that attention are on disk, so a role whose
+cards cannot be written is told of nothing that pass (with its cards lost, an unfetched bell makes no note; the lines' acks and
+the queue's records still stand). `zmina queue ls` lists the lines of a bell shown and not fetched under the role
+(`bell     <words> (a bell shown 11-12 14:03, 12m ago, its text not fetched by dev)`); `zmina pending --role <role> --brief`
+(the hook after a start or a trim) lists the bells shown and not fetched, each with its command; a line still waiting for its
+ack is said again by the ack as ever, which closes the old card as `dropped` and may itself be a bell. A bell unfetched for 7
+days is let go. When the lines of a bell go back to the queue (its conversation ended before it showed, `zmina queue retry`),
+its stored text is replaced by one line saying they were queued again and will come with a new bell, and reading it is no
+fetch; a bell typed where it may have reached the pane keeps its text readable until a retry gives the lines back. The text is
+stored again, whole, each time the same lines are rung, which also keeps it. After a context clear no bell goes out until the
+boot line the clear queued, which carries the sentence, has left the queue: what is ahead of it goes as it always went. Only a role whose current
+start was told what a doorbell is is rung one: the boot line of every role but the dispatcher ends with one sentence about
+it, and the start leaves `delivery/<role>.bell` (the time of the start) beside the role's cards; a role started by an older
+zmina, one restarted by a zmina that does not write the mark, and a crew with `doorbell: off` get every line whole.
 
 ### Failed turns: how an API error is sorted and held
 
@@ -620,9 +643,9 @@ waits in the queue is taken out of it, never posted: a queued line is known by t
 by its text), is listed in the dispatcher's
 recovery pack (`unacked`) and by `zmina pending`, and is given back when the role's session starts, resumes, or has
 its context compacted or cleared: a Claude role's settings from zmina carry a `SessionStart` hook (every source) that
-runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — after a compaction
-or a clear the tag rule again (a trim may lose the boot line; never at a start or resume, whose boot line names that
-start's tag, and only when `--role` is `$ZMINA_ROLE`), the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
+runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — the tag rule with
+the start's tag, at every source (startup, resume, compact, clear: no boot line names the tag), only from the hook
+(run by hand, with no hook input, it names none) and only when `--role` is `$ZMINA_ROLE`, the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
 dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina inbox show <id>`). Task packets
 have their own acceptance (`task accept`) and carry no id. A role typed into (tmux, or started by an earlier zmina)
 gets its lines as before, without ids.
@@ -775,7 +798,7 @@ line behind a fact read from the screen.
 | `zmina stop` | the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. |
 | `zmina start` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. |
 | `zmina retire [--moved-to <node>/<crew>] [--clear]` / `retire --off` | the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
-| `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen), and a Claude role that is up and answered its last turn with another model than its file names (`models`, a warning: `dispatcher runs claude-opus-5-5, the file says sonnet`; an alias such as `sonnet` is any id of its family; a model change takes at the role's next start); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days (naming `notify:` / `plugins:` when the crew has neither and no `notify: off`), parked items over 14 days (naming `later_sweep:` when it is not set), copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days). Exit 1 on a fail. |
+| `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen), and a Claude role that is up and answered its last turn with another model than its file names (`models`, a warning: `dispatcher runs claude-opus-5-5, the file says sonnet`; an alias such as `sonnet` is any id of its family; a model change takes at the role's next start); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days (naming `notify:` / `plugins:` when the crew has neither and no `notify: off`), parked items over 14 days (naming `later_sweep:` when it is not set), copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days); each place a role judges its own case (`self-judged`, a line each with what stands in it now, a warning at most: see Self-judged). Exit 1 on a fail. |
 | `zmina retention [--dry-run]` | the ticker's daily retention pass, run now (see Retention): finished work older than the crew's retention span moves to `archive/retention/<yyyy-mm>/`, old lines leave `reads.jsonl`, `tick.log` and `courier.log` are cut to their tails, delivery cards finished over 7 days ago leave `delivery/<role>.json`, a fetches file nothing was written to for 7 days goes, and so does a `rotations/<role>.jsonl` nothing was written to for the span (see Rotations). `--dry-run` lists each thing that would move and moves nothing. Runs whatever `retention:` says (`off` only stops the ticker); prints what it moved, and logs one `retention` event. |
 | `zmina queue ls [--full] [--json]` | what waits to be typed: the dispatcher's signals and health notes, each role's inbox, lines posted to its inbox socket not yet seen in its conversation (a post that joined several lines as one row for each, `2 of 3 in one post`, each with its own facts; the same for a joined post kept as failed, and for a doorbell, `2 of 3 in one bell`, typed or posted; under a line that went in a bell the facts say `bell shown 11-12 14:03, not fetched`, `bell, fetched 11-12 14:07` or `bell, not shown yet`), the line typed into it last while it has not landed (`typed`), and its failed lines in two groups, the posted and the failed ones with their age: `attention required` (the line may have reached the role: look at it before retrying) and `failed` (nothing reached it: a retry is safe); each line its words first (clipped to 160 characters, `--full` whole) and the ids it carries after them (`fix the login · T-12 · S-610`: a head id like `S-12` or `T-12`, and the `(zmina S-610)` ack tail). `--json` has the stored lines as they are, each failed one with `unclear: true` when it needs attention, and `sent` for the line in flight. Under a line that has a delivery card of its own, one indented line says what was seen (`from dev 11-12 14:02 · on T-12 · given back 11-12 14:09 · accepted 11-12 14:03 socket · crossed (newer) · seen 11-12 14:04 transcript · attention 11-12 14:05`, and `closed failed 11-12 14:05` under a failed line; times are local, nothing is printed for a line with none), and `--json` carries those cards as `facts` (Delivery cards). |
 | `zmina queue retry <role> [--unclear]` / `queue drop <role> [--all]` | put failed lines back at the head of the inbox, except the ones that may have reached the role (`attention required`), which stay failed unless `--unclear`; it says how many it left and why / drop them (`--all`: the inbox too; for the dispatcher its signals and notes). Without `--all`, any retained inbox count and the command needed to drop it are printed. The hint includes the resolved `--crew` path and shell-quotes both path and role, so it still targets this crew when pasted into another shell. |
@@ -902,7 +925,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
 | `zmina tell [--queue] <node>[/<crew>] <text>` | one line for that crew's dispatcher (no crew: the node's default crew, or its only one). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
-| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell, in Delivery) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
+| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
 
 A round (the ticker runs one every minute, whichever crew's ticker comes first, and holds each session open 40 s;
 `zmina node sync` by hand, one exchange): this node meets every peer it has an address for — both prove their keys, tell each other the nodes they know (with
@@ -1222,7 +1245,7 @@ role leaves, the one it goes to, or neither: it asks both over the mesh (`role/m
    the worktree on the tip and restores the files onto it as uncommitted changes (`git status` says there what it said at the source, but for
    what was staged). The private ref goes from `origin` and from both repositories when the take has its receipt, and on `--abort`
    (one that could not be removed is clutter, not work: `git push origin --delete refs/zmina-move/<id>/<n>`). A push `origin` refuses stops the move, with git's words, and is tried again.
-4. **The bundle** is what travels, at most 1 MiB: for each task its asked text, title, criteria, project, url, budget, note, repo (home-relative),
+4. **The bundle** is what travels, at most 1 MiB: for each task its asked text, title, criteria (with who set them), project, url, budget, note, repo (home-relative),
    branch, base, fork and tip, the uncommitted work's commit id, and its latest checkpoint and result. Not a path of this node's, not `Delivery`, `Late`, `Conversations` or
    `CheckEnv`, not the queue, and **no Claude transcript**: the role starts on a fresh conversation from its handoff packet and checkpoint. Every text
    of it loses its control characters before it is stored or printed (a line break stays in a text of lines). **A move trusts the source node for the content
@@ -1775,7 +1798,7 @@ which edit files in a repository checkout.
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
 | `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria:` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
-| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). |
+| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
 | `zmina task park <id> [--note "<what remains>"]` | move an active task to the later list: a new `L-n` with what remains (default: the task's title), note `from T-48 (designer)`, and the role and its conversation (the running one, else its last) for `later take --resume`. The task closes as `parked L-n`; its worktree stays as it is. `task set <id> parked` is refused: parking goes through here. Prints `T-48 · designer · parked L-15`, then its cost line. |
@@ -1808,7 +1831,7 @@ current one.
 
 **What checked means.** A task with a worktree can have a check: a shell line zmina runs itself when the task is
 closed as done, in the task's worktree. It is the crew file's `done_check` (a command line, or `{run, timeout,
-commit, env_fault_rc, nothing_rc}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
+commit, env_fault_rc, nothing_rc, turn, wait}`; `off`, `none` or nothing is no check; a key it does not know is an error), or the task's own, which replaces
 it: `task new … --worktree --check "make test"` or `task set <id> --check "make test"` with `--check-timeout` (10m by
 default, 30m at most) and `--check-commit` (the branch also has a commit of the task's own) and `--check-env-rc` (an exit status, 3 to 255, that the check
 uses to say it could not run its own tests: see below); `--check -` on `set` clears
@@ -1879,6 +1902,19 @@ What it says is this and no more: zmina ran that command at that commit in that 
 work is right: the files it runs are the worker's repository's (a worker can change a Makefile), and a weak check passes.
 A task closed with no check says nothing of it.
 
+On a shared machine, `turn: true` in the crew's `done_check` has closing a task take the machine's test turn first, the
+one zmina's own `make test`, `test-fast` and `verify` take before go test (`tools/testturn`): one run at a time per
+machine, whatever worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as Linux `flock`
+and macOS `lockf` take it; the kernel drops it when its holder dies) and a queue in `/tmp/zmina-test-turn.queue`;
+`ZMINA_TEST_SLOTS` (1) lets more run at once. `wait` (only with `turn`; 60m by default, 24h at most) bounds the wait:
+`task done` says `waiting for the machine's test turn, N ahead` and the holder every 5 minutes, `task show` `check:
+waiting for the machine's test turn since …, N ahead` (or `running since …`), `doctor` the holder and the crew's waiting
+checks. The check's `timeout` starts when the turn is got. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
+inside does not wait for itself. A wait that runs out is no failed check: nothing ran, exit code 6, the task stays open,
+kept as `check_env` (`no turn on the machine in 60m …`) and told to the dispatcher once. Without `turn` the check runs
+at once; an older zmina refuses the key, so install first. Outside a check, a waiting `make test` exits 75 after
+`ZMINA_TEST_WAIT` (30m), and make itself exits 2; with `CI` set there is no turn.
+
 A role reads its own name from `$ZMINA_ROLE`; when it runs `zmina task …` the event log records
 it as the actor.
 
@@ -1886,6 +1922,49 @@ it as the actor.
 `zmina task set <id> --note "<what is done> · left: <what is left>"`. The latest note is the task's last milestone:
 the ui page shows it as the work's «now» line, and `task show` keeps every one in the log. Waiting on someone
 else: `task set <id> waiting --on <who>`.
+
+## Self-judged — where a role judges its own case
+
+zmina keeps the author, the reviewer and the verifier apart, and a role cannot set its own restart keys or its own done check.
+Some places still let a role judge, authorize or measure its own work. zmina shows them and refuses none of them. A role is
+its own judge when it, or another copy of its seat (`dev#2` for `dev`), sets what its work is measured by or records the word on it.
+`zmina doctor` has a `self-judged` line for each place, with what stands in it now (`none now` when nothing does). It warns when
+something stands in a place, except a guarded one, and it never fails:
+
+- **check after merge the task's own role set**: `task after-merge` by the task's role. It still runs and its pass shows
+  self-set (After merge). Counted: tasks, closed ones too, whose check waits to run.
+- **criteria the task's own role wrote**: `task new <own role> --criteria` or `task set --criteria` by the task's role
+  (`criteria_by`). zmina does not read the result against them.
+- **tasks a role handed itself**: `task new <its own role>`. The role does the work, writes the result and closes it.
+- **tasks done on the worker's word**: no check in force (none of its own, and no crew `done_check` that reaches it) and no review
+  on the close (`auto_review` off or naming no reviewer, or no worktree). A review task (it closes on a verdict) and a sweep
+  are not counted.
+- **decided items a role recorded on its own task**: an open `todo decided --task` whose role is the task's.
+- **asks a role answered or closed on its own**: `todo answer`, `yes` or `done` by the role that asked, on an open task. The
+  owner's word is then only in the role's account.
+- **the dispatcher's own tasks**: it sets their check, may close past it, and its close makes no review.
+- **criteria set before zmina kept who set them**: shown only while some are left.
+- **lessons that reach their filer's own seat** (`applies: role` or `every`, not yet merged): guarded, since the owner's merge of
+  the lessons draft applies each one, so the line stays ok.
+
+A task keeps who set its criteria as `criteria_by` (the caller of the `task new` or `task set` that wrote them, `hand` for the
+owner, `scout <watch>` for a scout's; cleared with them; a move takes it along) and who set its own check as `check_by`. `task
+show` names who set each check: the criteria (`criteria (set by the owner):`), a task's own check (`check:` and `checked:` end in
+`· set by the dispatcher (lead)`; a crew's check is the crew file's and says nothing more) and the check after merge (`· set by
+the author (dev): self-set`). The words are `the owner`, `the dispatcher
+(<name>)`, `the author (<name>): self-set`, `another role (<name>)`, `zmina` (the ticker, a review it made), `the crew file (scout
+<watch>)` or `nobody known (not kept)`. A task its own role made reads `by dev (handed itself)`. A closed task's `checked:` line
+names who had set the check that ran, as the close kept it with the run (the closure's `check_by` and `check_role`): a check set
+or cleared, or a role changed, after the close says nothing of it, nor does closing it again to say more, which runs nothing and
+keeps them. For a task written before zmina kept who set them, `task show`
+and the doctor read the setter from the log: the last `task set` that changed them, else whoever made the task; for the check a
+closed task ran, only the log up to the start of that run (kept on the closure; a close again to say more keeps the first run's), and unknown when no start was kept, no close to `done` after the run is in the log, or a line that may have changed the check came between the two. That is shown as `…, from the log)` and is never written back. The log is read
+only where it is sure: a change line is its parts joined by `, `, and a note, a title, a project, a url, an `on` or a check's
+command is free text that may itself say `, criteria: 1`, so a `criteria:` or `check:` part counts only when every part before it
+is zmina's own words (the state, `role <name>`, a budget, a field cleared, the criteria before a check; not an `on`, not even
+`on the owner`, which an `on` of free text may start with). A line
+where it could be free text makes the setter unknown from there on (`nobody known (not kept)`), until a sure change after it. The
+role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the owner.
 
 ## Retention — what the ticker moves to the archive
 
@@ -1935,7 +2014,10 @@ again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; def
   (`after_merge_of`), and `task show` says both; event `after-merge-failed`. A check that could not run (exit 126 or 127, its
   `--env-rc`) judged nothing: a note to the dispatcher, no task (`after-merge-env`).
 - **Where it shows.** `zmina task after-merge T-4` and `task show T-4`: `after merge, 24h after the merge: <command> · waits for the
-  merge`, then `due 28 Nov 14:00`, `passed …`, or `failed: exit 1, T-9`. The task's JSON carries it as `after_merge`.
+  merge · set by <who>`, then `due 28 Nov 14:00`, `passed …`, or `failed: exit 1, T-9`. The task's JSON carries it as `after_merge`
+  (who set it in `by`). One the task's own role set is the author's exam of its own work: it runs all the same, `set by the author
+  (dev): self-set`, and its pass reads `passed 28 Nov 14:00 (self-set: the author's own check, not verified)`; its
+  `after-merge-passed` event and the beat's line end in `(self-set by dev)`.
 
 ## Loop — merge
 
@@ -2618,6 +2700,7 @@ costs money and pushes a branch.
 | `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped, reverted) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
 | `zmina lesson triage [--dry-run]` | run now (the ticker runs it daily); `--dry-run` runs both passes and prints the plan, pushes nothing, works with lessons off. |
 | `zmina lesson revert <id>` | the owner's hand (a role is refused): take back a lesson zmina merged itself — its commit reverted on the branch, the roles' checkout brought up, the lesson `reverted`; its rule is not filed or merged again. Below. |
+| `zmina lesson prune [--dry-run] [--hand]` | the weekly prune pass now (below); `--dry-run` runs both seats and prints the verdicts, pushes nothing, records nothing but the cost, works with pruning off; `--hand` reads the hand-written rules too, this pass. |
 
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
@@ -2627,7 +2710,8 @@ in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AG
 `AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
 does not have, is refused), `merge` (`mr`, the default: the draft MR the owner merges; `auto`: zmina lands what needs
 nothing of him, below; another value is refused), `probation` (how long a lesson zmina landed stays on trial: `14d`,
-`72h`; default 14d), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
+`72h`; default 14d), `prune` (the weekly pass that offers rules to take out, below; off by default), `enabled: false`
+(keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
@@ -2758,6 +2842,58 @@ stop aside), by any role, is that lesson (`the owner reverted this rule` on stde
 rule waiting (`the owner reverted this rule (LS-n)`) before the seats read it, and tells both seats every reverted
 rule, so a rewording is dropped or held as a conflict. Only a lesson zmina landed itself has a commit of its own to
 revert; one merged through an MR is taken back in the repository.
+
+### Prune — taking rules out, by the owner's merge
+
+Lessons only add lines, and every role pays for every line of CLAUDE.md, AGENTS.md and its AGENT.md on every turn.
+`lessons: {prune: on}` (off by default; a block: `day` mon..sun, default mon; `budget` dollars a pass, default 8;
+`hand: true`; `max` rules a pass, default 60; `enabled: false`) adds a weekly pass beside the triage, on the same
+machinery: the lessons block's repository, branch, model, `at`, `deny` and `week_budget` (the pass's cost is logged as
+`lessons-cost` `$x prune` and counts with the daily runs; `zmina usage` sums both), a worktree of zmina's own cut
+from `origin/<branch>`, two read-only `claude -p` seats as the triage's (60% / 40% of the pass's budget, answers
+held to a JSON schema, twenty minutes a call), the same file allowlist, and the edits and commit messages scanned.
+It runs once a week, on the first beat at or after `day` at `at` (a machine asleep then runs it later that week; a
+pass never run goes at the first beat after it is turned on), never while the triage runs (nor the triage while it
+does), and not while its MR is open or the Claude plan is held.
+
+The rules: every commit on the target branch that names a lesson (`Lesson: LS-n`), per allowed file, the lines it
+added that the file still has (a rule whose lines are all gone is no rule any more), those read longest ago first,
+`max` of them; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
+of the file and the words, the same every week, listed only when they go). The seat gives each a verdict with the
+smallest edit: `keep` (when unsure), `merge` (another rule says the same or more: `with` that rule, copied exactly;
+a second edit may add the point this one has to it), `stale` (`evidence_path` a file of the repository that shows it
+no longer holds, `evidence` what in it), `contradicts` (`with` the rule that stands, `evidence` why: the newer, or
+the owner's recorded decision). Models, budgets, permissions, hooks, credentials and security settings are kept.
+There is no "never needed" verdict: a rule earns its place by a mistake that did not happen, which nothing zmina
+records shows (no event names the rule a turn followed), and the pass does not read transcripts' text; such a rule
+stays until it turns stale or repeats another. The checker reads each removal again on its own (is the evidence true,
+does the other rule cover it, do the two really contradict, does the edit take out more, does the text left read
+right) and a removal it does not pass is held back. zmina then applies only what it can also check itself: a
+removing verdict with its evidence (stale: a path the repository has; merge, contradicts: the other rule found in
+the instruction files, and still there after the edits, a merge's as its second edit widened it, so an edit taking
+out both is refused), one or two edits on allowed regular files, each old text found once, at most 40 lines, the
+files shorter afterwards, the rule no longer whole in its file, the new text and the message scanned; one commit per
+rule (`Prune LS-n (<verdict>): <rule>`, then `Rule:`, `Verdict:`, `Evidence:`, `With:`, `Reason:`, `Prune: LS-n`).
+
+It pushes that one branch, `lessons/prune-<date>` (`-2`, `-3` when the name is taken, cut with its worktree in one
+step; a pass that pushes nothing deletes only a branch it cut itself, never one of that name it found or
+another cut meanwhile, only when its history over the base is exactly the pass's own commits and only while it is where
+the pass left it; any other is kept and said), refused unless its commits over the base are exactly the pass's,
+each naming its rule and changing only its files, through the repository's pre-push hooks, with the push options of
+a draft MR (never one that merges it). zmina never merges, approves or closes it, whatever the lessons block says of
+merging: taking a rule away is the owner's. Its record is its own (`<state>/lessons/prune.json`), apart from the
+lessons' open MR. The owner gets one todo, `Rules to prune: MR to review`: the MR, each rule with its verdict, the
+rule it merges into and its evidence, each changed file's size before and after in bytes with who saves it (`about
+<n> tokens on every seat's turn` for CLAUDE.md and AGENTS.md, `each turn of <role>` for a role's file, `a turn that
+loads the skill <s>` for a SKILL.md; a token taken as four bytes), the total, what was held back and why, and how
+many rules were read and kept. A pass that takes nothing out logs `prune-none`, and what was held back goes to the
+dispatcher as a note. Hourly, and every 5 minutes once the owner marks the todo done, the ticker looks at the MR:
+merged (its tip in the target, the target's messages naming every `Prune: <id>`, or every line it took out gone from
+the target's files) or its branch gone (closed): the todo is done, events `prune-merged` / `prune-closed`, and the
+roles' checkout is brought up as for the lessons (or a `Pull the pruned rules` check with the one command). A refused
+push holds the weekly pass until `zmina lesson prune` by hand pushes. `zmina ls` adds `prune MR open <url>`, a hold or
+the last failure; doctor adds when the pass runs and what it reads, and its last failure. Events: `prune`,
+`prune-mr`, `prune-draft`, `prune-none`, `prune-failed`, `prune-skipped`, `prune-merged`, `prune-closed`.
 
 ## Documents — versioned reports for the owner
 
@@ -3094,6 +3230,10 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   tool)`. The four costliest roles' context; `jumped` names a role whose context per turn grew by a quarter and
   30k or more, or whose price per turn grew by a quarter and a cent or more, from the day before (30 turns on
   both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices, including doorbells whose stored inbox body contains only notices, are excluded from cost, turns, hours and tool fills; mixed doorbells and missing or unreadable bodies remain work; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
+- **Review findings**, under the table, when `auto_review`'s verify decided on rejects whose review closed in the window (Review,
+  Verify): `Review findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; unverified 1 reject (0
+  findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.` Read from the review tasks' `review.verify`; `--role r`
+  is that reviewer's; `--json` has them as `review_findings`; `--all` asks the peers too (one older than this has none).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
@@ -3487,17 +3627,68 @@ its lines is held back any more.
   recorded as `unchecked` (it is then a review with no verdict, below).
 - **Accept.** One quiet line for the dispatcher, an `FYI` that waits up to 6 hours for another line to go with: `reviewer: T-14
   accepted in review T-15 (round 1): <note> (zmina task show T-14)`. The task stays done; merging is the dispatcher's.
-- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-15 by reviewer rejected this (round 1 of 2): …`),
+- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2): …`),
   hands it out again and starts the author's seat when it is down. The author fixes it in the same worktree and closes it again: the
   close is reviewed again, the next round. When the seat cannot be started (the reasons above) the task stays open and the
-  dispatcher gets one note, once: `T-14 reopened after a reject in review T-15, dev not started: <why>; zmina up dev --task T-14`.
-  Otherwise the dispatcher hears nothing. Rejected in the last round: one note to act on, `review of T-14 did not converge after 2
+  dispatcher gets one note, once: `T-1 reopened after a reject in review T-2, dev not started: <why>; zmina up dev --task T-1`.
+  Otherwise the dispatcher hears nothing. Rejected in the last round: one note to act on, `review of T-1 did not converge after 2
   rounds: …`, and the task stays done, as the author left it. A reject of a task whose worktree is gone, or that is no longer waiting
   on the review (the owner reopened it meanwhile), reopens nothing and is told once.
-- **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-14 waits for a seat: <why>; zmina makes it
+- **Verify** (`auto_review: {verify: on}`, off by default; absent or `off`, nothing in this item happens and the loop is as the
+  rest of this section says). A reject's findings are checked against the code before the author gets them. The review's text asks
+  the reviewer to number each finding once, at the start of its own line of the result: `F1 — major — path/file.go:42. What is
+  wrong and what to change.` A finding of security, data loss or a broken build is marked after its severity, `F2 — major
+  [security] — path/file.go:7. …` (classes `security`, `data-loss`, `build`). zmina splits them from the review's result (its sections in order; with no result, its note): a finding
+  runs from its `F<n>` line to the next one or the end of its section, cut at 1000 characters. On the reject zmina makes a verify task
+  (`verify: {of, task, round, head, findings}`, no worktree) for a seat of the review rule (`first`, then `again`) that is neither the
+  reviewer, the author nor a copy of either, is not placed on another node and can take work: one of another model family than the
+  reviewer's first, else another seat of the reviewer's own family, a fresh conversation (`family: same` in the event and the
+  record, `other` otherwise); idle, else down (started), else busy. Accepts are not verified. Its text has the work's
+  title and criteria, the worktree and the reviewed head to read (`git show <head>:<path>`, `git diff <base>...<head>`) and the
+  findings quoted: not the reviewer's summary or note. The verifier gives each finding one verdict, `confirmed` (the problem is there
+  and fixing it changes what the code does or guarantees), `unconfirmed` (the code does not show it), `cosmetic` (naming, wording,
+  comments, style only) or `fixed` (handled at the head), and closes the task with them: `zmina task done T-3 --findings <json file>`,
+  `[{"id":"F1","verdict":"confirmed","why":"<one line>"}, …]`, one for every finding and a `why` for each one not confirmed. A missing,
+  unknown or doubled id, or another verdict, is refused; `--findings` on a task that is no verify is an error; the owner and the
+  dispatcher `--force` one closed without (unverified, below). Meanwhile the author's task stays done. Two guards, applied with the
+  outcome (the close keeps the verdicts as given): a finding marked `[security]`, `[data-loss]` or `[build]` reaches the author
+  whatever its verdict, quoted as `(unconfirmed by the verifier; sent for its security mark) F1 — …` when not confirmed; and an
+  `unconfirmed` or `fixed` whose `why` names nothing at the head that shows it (a `path:line`, or a command in backticks) counts
+  as confirmed. Both are recorded (`review.verify.kept`: id, verdict, why, `because`: the class or `no-evidence`).
+  - **Some confirmed.** The task is reopened as for a reject, with a note that quotes the confirmed findings whole and only counts the
+    rest: `The review by reviewer rejected this (round 1 of 2); a second seat checked its findings against the code: 1 of 3 findings
+    confirmed and sent, 2 held back (cosmetic 1, fixed 1). Those held back are recorded for the owner and not sent. Fix these: F1 — …`.
+    It names neither the review, the verify task nor the reviewer's note, and the author's own `task show` does not either (its
+    `review-reopened` event: `rejected in round 1 of 2: 1 of 3 findings confirmed and sent, …`): nothing the author is handed leads to
+    a held-back finding. The review's `task result` still reads it: what is held back is what is not sent, not a wall. The next round's
+    review is told which were sent (`verify T-3 confirmed F1 and held back the rest`) and, for every earlier round, which were
+    checked and held back, by id, verdict and the verifier's why, not their text (`Checked against the code by a verifier and held
+    back, not sent to the author: T-2 F2 cosmetic: "…". Do not raise them again unless the head changed what they point at.`); in
+    the last round the did-not-converge note says the counts.
+  - **All held back.** The review does not reject: the task stays done, and the dispatcher gets one quiet line, as for an accept:
+    `reviewer: T-1 passes review T-2 (round 1): its 3 findings held back by verify T-3 (unconfirmed 1, cosmetic 1, fixed 1) (zmina
+    task show T-2)`. The head counts as accepted: closed again with no new commit it is not reviewed again, and the merge loop merges it as
+    an accepted one. It spends the round it is in and ends the loop, in the last round too.
+  - **The worktree is kept.** `task gc` leaves the worktree from the reject's close until its verify is decided (up to 1 h before a
+    verify task is made), and after a decision to reopen until the task is reopened.
+  - **Unverified.** The findings do not split (no `F1` line, an id twice, more than 20), no seat can verify, the verify task is closed,
+    dropped or parked without verdicts, or none come in 1 h (the beat then drops it): the reject goes to the author exactly as without
+    the key, and that is recorded.
+  - **Where it shows.** On the review task, `review.verify: {task, outcome: pass|reopen|unverified, why, findings, sent, held: [{id,
+    verdict, why}], kept, family}`, written before it is acted on (a crash acts on it again, and it is decided once). `task show T-2`: `verify: T-3
+    · 1 of 3 findings sent (F1), 2 held back (F2 cosmetic, F3 fixed)` (then `; sent although not confirmed: F4 fixed but security`
+    and `; verified by the reviewer's model family` when so), `verify: all 3 findings held back by T-3 (…): the review
+    passes`, `verify: not verified: <why>; the findings went as written` or `verify: T-3 under way: 3 findings`; `task show T-3` each
+    verdict and its why. Events: `review-verify` (made: how many, of which review, at which head, the seat and why), `review-held`
+    (the outcome), `review-unverified` (why). The share held back over a window: `zmina usage` (Usage). A verify task gives no result
+    or done line of its own.
+  - **Cost.** Only a reject whose findings split pays: one more task, which reads the cited lines at the head rather than the whole
+    change (roughly a third to a half of the review's tokens), and up to an hour before the author has it. An accept costs nothing
+    more. `zmina doctor`'s `review` line says `verify on`, and warns when the review rule names one seat (nobody can verify).
+- **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,
-  `review of T-14 given up: no seat took it in 24h`, and the due review is dropped from the closing, so that nothing waits on it and
+  `review of T-1 given up: no seat took it in 24h`, and the due review is dropped from the closing, so that nothing waits on it and
   the worktree is collected as any. The owner or the dispatcher ends it sooner by closing the task again with something to say,
   `zmina task done T-14 --note "<why>"` (a bare `task done` on a done task changes nothing, and a role's does not end the review).
 - **No verdict.** A review that was closed without one, dropped or parked: one note to act on, once, `review of T-14 has no verdict:
@@ -3520,7 +3711,8 @@ its lines is held back any more.
 
 Every zmina that works the crew's directory (ticker, courier, roles' sessions, the owner's shell) must be this build or newer before
 `auto_review` is set: an older one only warns of the unknown key, and drops `review` from a task file it rewrites, so a review task
-loses its gate and the author's closing its due review.
+loses its gate and the author's closing its due review. The same holds for `verify`: an older one drops `verify` from a task file, so a verify task
+loses its gate and a review the record of its findings.
 
 ## Log
 
@@ -3531,7 +3723,8 @@ before: the machine slept or the ticker stood still, for how long, and `ended me
 the dispatcher hears `the ticker was silent 85h (since 11-22 07:04); ended meanwhile: dispatcher, dev` unless the machine
 slept through it (macOS: it woke after the last beat, and this beat came within 5 min of the wake; a longer silence after
 the wake is told however briefly it slept) and no seat ended), `start-held` (the host short of memory: the
-ticker starts no role again; The ticker, item 2),
+ticker starts no role again; The ticker, item 2), the review loop's `review`, `review-verdict`, `review-reopened`, `review-stalled`,
+and with its verify `review-verify`, `review-held`, `review-unverified` (Review),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
 `--full` whole. File `~/.zmina/events.jsonl`,
@@ -3549,6 +3742,88 @@ time in all, then every phase longest first). The beat's phases are `reconcile`,
 `notices`, `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `notes`, `deliver`, `trim`, `reconcile-end`, `finish` and the final
 `save`; what a command does before its first mark is `run`. Verbs are the command (`tick`, `task set`), never its
 arguments. `zmina doctor` counts them for the last 24 h.
+
+## Sim — the shift under faults
+
+`zmina sim run` runs zmina's own commands in its process against a made-up machine and breaks it on purpose, to find
+what a reviewer finds only with a test written for one path: a look that told less than it seemed taken as a fact, and
+a line, a debt or a task lost on it. No model, no tmux, no claude, no network, and no real crew: the crew is a copy
+under `$TMPDIR/zmina-sim/seed-<n>`, and `HOME` is that directory for the run. A crew that never calls it changes nothing.
+
+The built-in crew is a dispatcher; a `dev` of three instances whose conversations fill fast (`context_max: 60k`), so the
+ticker compacts them often; a `designer` with low `restart_at`, `restart_idle` and `restart_done`, so the ticker restarts
+it fresh from its note; and a `reviewer` the crew file calls of the other model family (`model: gpt-5`; the machine plays
+it as any seat). Its routes give a continuation to the seat that held the task, design work to the designer, a review to
+the reviewer and the rest to a pool by limits, with `busy: copy-or-pool`, and `auto_review: on`. `--crew-file` takes of a
+crew file what a made-up machine can run: `dispatcher`, `routes`, `busy`, `auto_review` and the context and restart keys,
+and of each role `context_max`, `context_action`, the restart keys, `keep` and `instances`, with its model family (a Codex
+role is played as any seat, of the Codex family). Never a program, a node, a plugin, a watch or a schedule. The keys are
+what the YAML means (anchors, aliases and `<<` merge keys resolved; a role declared with nothing is an empty role), the
+file is only read (no history or notice beside it), and its warnings are printed.
+
+The machine: tmux panes and Claude sessions whose made-up seats take lines a turn at a time, accept the tasks handed to
+them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`; a review
+with `--verdict`, a reject one time in three) and ack what asks for an ack. A few seconds after a start, a `/clear` and
+a compaction each session runs its session-start hook (`zmina pending --brief`), which tells it its start's tag. Each turn spends some of the plan's five-hour
+window, which a status line shows the limits tap. A conversation zmina compacted ends that turn idle; only a line starts
+the next. The ticker beats every simulated minute (`RunTick`, as `zmina tick`, with the limits as the tick reads them).
+Tasks arrive by the owner's hand (`task new`, a third with `--worktree` of a git repository whose commits have a fixed
+date) and, when the crew has routes, half by them (`task new --route`: `--kind design`, `--after` an earlier task, or plain
+work); a seat or copy they pick that is down is started with the `up` zmina names, and the dispatcher starts the seats the
+ticker tells it to. A seeded schedule makes faults:
+
+| Fault | What happens |
+|---|---|
+| `ticker-dies` | the beat dies at one of its marks: what it wrote before (a flush) stays, nothing after (the files are put back as a killed process leaves them), the lock is let go |
+| `task-unreadable`, `task-half-written` | a task file (an active task's, three times in four) mode 000 or cut short, for 1 to 15 minutes, then put back unless zmina wrote it anew meanwhile |
+| `state-half-written` | `state.json` cut short, the same way |
+| `seat-dies` | a seat's process ends mid-turn |
+| `look-tells-nothing` | for one role, tmux, the registry or the transcript does not answer for a few minutes |
+| `clock-jump` | the machine sleeps 1 to 12 hours: nothing runs, then everything goes on with the clock moved |
+| `line-crossing` | the dispatcher and a seat write each other on one task at once |
+| `plan-limit` | the five-hour window jumps to 88–100%, resetting in 20 minutes to 4 hours: the ticker warns, asks for checkpoints and holds the plan's roles |
+
+After every step it checks six invariants against the world's own truth (the task files as they are without the
+faults, a file a writer replaced or removed meanwhile as it is now, the processes up, the conversations and their
+turns), never against what zmina read:
+
+1. **No queued line is lost**: every line that left a role's queue (inbox or failed list) is accounted for, one by
+   one: delivered to it (one of a post's lines whole, behind only its number and crossing mark, or the pointer to its
+   whole text when it was too long), taken out with an event that names it (`dropped`, `acked-queued`) or counts it among lines of
+   its kind (`go-on-retired`, `task-packet-pruned`), its delivery card closed as dropped or failed with why (a
+   checkpoint request dropped when the plan is held), or a task packet replaced by a newer one of its task. A role whose
+   state is gone took its queue with it only when the shift archived it (`pruned`).
+2. **None is typed twice**: an ack id reaches one conversation once, whichever post carries it (said again as
+   `still pending since`, or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
+3. **No open task is left with no holder**: an active task names a role of the crew.
+4. **A continuation owed is paid or still owed**: a go-on debt or queued go-on line ends delivered, or on what the
+   world establishes (the role down or going down, another conversation, a turn ended since, none of its tasks open on
+   the role); the tracking of a go-on delivered ends with the dispatcher told (`stalled`) or on the same facts.
+5. **The state never goes back**: `ack_seq` and `last_tick` never decrease, an ack let go never waits again, a closed
+   task does not open by itself (a review's reject reopens it with `review-reopened`).
+6. **One conversation runs in one place**: no two processes run one conversation (two claudes on one transcript write
+   it in turn, and a line for it reaches either).
+
+| Command | Does |
+|---|---|
+| `zmina sim run [--seed n] [--seeds k] [--steps 300] [--faults all\|none\|<kind>,…] [--crew-file <file>]` | `k` seeds from `n` (default: a random seed, printed). Each prints `seed 5: 300 steps, every invariant held`, or the invariant broken, at which step, the faults in force then, the steps before it (`--last 30`) with every line delivered in them, the command that replays it (`zmina sim run --seed 4 --steps 43`) and the crew's files, kept for a look. Exit 1 when any seed broke one. |
+| `… --replay-check` | runs each seed twice and says at which step the second run left a file different. |
+| `… --trace <file>` | every step as a JSON line: kind, role, detail, output, error, the lines delivered, the hash of the crew's files. |
+| `… --keep` | keeps the crew's directory of a seed that held too (with `--replay-check`, the replay's, in the same place). |
+
+**Replays exactly.** Every choice comes from one seeded generator and the made-up clock, the commands run one at a time,
+and the run's directory is the same for a seed (what zmina writes names its paths; a task packet's id is the hash of its
+text): a seed is the whole input, and each step's files hash the same on a replay. What the shift draws at random
+(a start's tag, a rotation's id) comes from the seed (`Shift.Random`); syncs are skipped (`fsx.NoSync`: the files are
+thrown away, and a killed process is no power loss); git runs with a fixed identity and date, so a commit's id is the
+same. The crew file's history is named by the wall clock and left out of the hash.
+
+**Tests and the long search.** `go test ./cmd -run TestSim` runs a few fixed seeds under every fault, and one replay;
+`make sim` (`SEED`, `SEEDS`) runs the long search, 30 seeds of 400 steps from seed 213, outside `make test`. A seed of
+about 300 steps takes some seconds: a beat writes the crew's files as the ticker does. That range holds every invariant;
+seeds outside it break on defects of the shift the sim found and that are not fixed yet, among them a copy that ends
+forgotten with lines still in its queue (no queued line is lost) and a reopened task's conversation resumed in a second
+copy while the first runs it (one conversation runs in one place).
 
 ## The ticker
 
@@ -3653,7 +3928,8 @@ until it can go.
 4. Notes: busy past `stuck_minutes` → `<role>: busy for N min on T-14` (once per busy stretch);
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
    active task` (once per idle stretch; never for the dispatcher, nor for a role that is released,
-   below); a temporary seat past `expires` and down → `<role>: seat expired …` (once).
+   below); a temporary seat past `expires` and down → `<role>: seat expired …` (once); a seat told to go on that
+   did not (Restart, Go on) → `<role>: holds T-5 open and sat idle 10m after zmina told it to go on …` (once).
    **Release**: a `keep: manual` role (not the dispatcher, a scheduled one too) with
    `release_idle_minutes` (its own, else the crew's; `off` or unset: never) that has sat idle that
    long — booted, nothing queued for it, its input line on screen and empty (Claude Code's dim
@@ -3708,7 +3984,7 @@ until it can go.
    When, for `restart_at`: a Claude role on its own channel is looked at as each of its turns ends (its Stop hook,
    the one that posts its queued lines), so a role that is busy all day is caught between two turns. A turn that
    ends at or over `restart_at` flags the conversation (`restart-due` in the log, once) and, with no current note,
-   the role is asked for it then; the first beat once the role has sat 90 s since its last turn's end, with no new
+   the role is asked for it then (what holds that ask back is logged once: `restart-held`, Restart); the first beat once the role has sat 90 s since its last turn's end, with no new
    turn begun, puts it down: no idle wait of 5 min, but a role that ended its turn waiting for a peer's direct reply
    (a developer and a reviewer over `SendMessage`) is not taken at the very next beat, so a reply sent in that
    window still lands, and each turn the reply begins starts the 90 s again. The same 90 s follows the turn in
@@ -3731,7 +4007,8 @@ until it can go.
    15 min. The note is each task's
    checkpoint: one saved since the role's last turn began is the note already, and the role is restarted at once.
    Else it gets `[zmina] restart: …`, a short locator to a file of role-shaped checkpoint requests: save each with
-   `zmina task checkpoint <id> --file <json-file>`, do not park, then stop. Once every note is saved and the role is
+   `zmina task checkpoint <id> --file <json-file>` as the last write of the turn, do not park, then end the turn
+   (its own `task set <id> … --note` after it keeps the note: Checkpointed release). Once every note is saved and the role is
    plainly idle again, it goes down (`/exit`) and starts fresh in its first task's worktree, and its first lines say
    why, then hand it each task's packet with the note in it: `[zmina] restarted fresh: context 262k over restart_at
    250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows.` (what Talk shows as the conversation
@@ -3740,8 +4017,9 @@ until it can go.
    closed or parked its last task instead is not paused: after a task, below, applies to that close); no note within
    10 min gives it up for that conversation (`restart-off`, and the dispatcher hears `<role>: wrote no note
    within 10m0s …`), and `context_max` trims it as before; a role that wrote its note and then was not plainly
-   idle for those 10 min (a line came as the note's turn ended) is called off, not given up. The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
-   the notes' revisions), `restart-off` and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
+   idle for those 10 min (a line came as the note's turn ended) is called off, not given up. One left idle with an
+   open task by an ask called off is told to go on (Restart, Go on). The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
+   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
    meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
    is lost with it: the fresh session never sees it (zmina's own lines wait in its queue).
    **After a task** (`restart_done`, default 150k, the role's own, else the crew's; `off`): a role that holds no
@@ -3771,7 +4049,8 @@ until it can go.
    `idle_minutes` and with no terminal attached, and then its boot line on the
    next beat, before any signal: a fresh conversation (`resume: always` then resumes that one). A
    role holding an active task is compacted, never cleared. At most once per 30 min per role;
-   `zmina log` shows `compacted` / `cleared` with the size. A conversation already over the limit
+   `zmina log` shows `compacted` / `cleared` with the size; then a seat with an open task and no turn since is told
+   to go on (Restart, Go on). A conversation already over the limit
    on its first turn after a trim (a boot that alone fills it) is trimmed again once it grew limit/4
    past that; each time the dispatcher hears `<role>: fills 60k right after a trim, over its context_max 50k …`.
    That first turn counts only once the trim took — a compaction written after the `/compact`, or the new
@@ -3813,7 +4092,7 @@ one step that no other zmina can come between:
   type the same line twice;
 - `Attached` for a seat that ended (whether a terminal held it).
 
-State: `~/.zmina/state.json` (version 4; an older number reads as it is, the first format is read and
+State: `~/.zmina/state.json` (version 7; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
 refused by every command, the beat and the courier, which write nothing and say to upgrade zmina,
 and `zmina state recover` leaves it alone). Part of it is what zmina saw and could see again; most is what it was told or
@@ -3918,7 +4197,40 @@ _context-check`): after each tool call it reads the size the turn reached in the
 for the model `[zmina] context: your conversation holds 329k, over its context_max 250k, and this turn is still going.
 … finish the step at hand, save your checkpoint if you hold a task …, and end the turn.` Once a conversation, again
 each time it grew a quarter of the bound (`hooks/<role>.context.json`); a subagent's calls are not counted. A role
-started before this zmina gets it at its next start.
+started before this zmina gets it at its next start. A role holding an active task (not the dispatcher) whose
+`restart_at` comes before its `context_max` (180k, 250k) is told at `restart_at` (`… over its restart_at 180k …`):
+the ticker restarts it there, between turns, and a long turn would carry it on to `context_max` first. The ledger is
+read only past `restart_at`.
+
+**At a turn's end over `restart_at`.** What holds back the ask a turn's end would make is logged once a conversation and
+hold: `restart-held … at a turn's end over restart_at: the owner wrote to it in the last 15m` (also `a line queued for it`,
+`its last ask was called off in the last 30m`, `a terminal attached`, …). The next turn's end, or the beat once the role
+has settled, asks once it is gone. The note's request says to save each checkpoint as the last write of the turn and
+then end it: the restart comes between turns and the role resumes from that note.
+
+**Go on.** The ticker's act on a conversation can leave a seat on an empty prompt with its work open: an ask for the note
+called off (any reason: no note within 10 min, a draft, the owner's line, another task) or a `/compact` it typed (once
+the compaction took and no turn followed it). A seat that then holds an open task (not `waiting`; never the dispatcher)
+and sits idle at its prompt, its input line empty, nothing queued, posted or typed for it and no line of the owner's in
+the last 15 min, is told once: `[zmina] go on: restart called off, no note within 10m0s; go on with T-5 (zmina task
+show T-5; your last checkpoint: zmina task checkpoint T-5).` or `[zmina] go on: your conversation was compacted; go on
+with T-5 (…)` (event `go-on`). A seat that cannot be told at once (its status still busy with a background shell, a
+line queued or posted to it, a draft, the owner's talk) is owed the line, kept as the role's `go_on_due` in `state.json`,
+and told at a later beat once it can; the debt is dropped (event `go-on-void`) once a turn ends after the act (the seat
+went on: a line that waited, the background work's end), its tasks are no longer open there, its conversation changed or
+it goes down. The line is bound to that conversation and to the tasks it names: every beat and delivery pass checks it
+before it goes, and one whose conversation changed, whose tasks are all done, waiting or handed on, or whose seat went on
+by other work before it went (a turn ended since it was queued: a line sent at once, the owner's) is dropped with its
+card, from the queue or the failed list (event `go-on-retired`); one whose tasks are partly closed is written anew for
+those still open (event `go-on-renewed`). Only what is established drops the line, the debt or the tracking: zmina put
+the seat down or tmux answered that its process is not running, another conversation registered, the ledger read whole.
+A look that tells nothing (tmux does not answer, the registry, the transcript or the ledger does not read, the process
+has not written its entry yet) keeps them as they are for the next look; an act whose end finds the conversation not to
+be read still owes the line, bound to the conversation the next look reads. Kept as the role's `go_on` in `state.json`: a seat that
+took it, ended that turn with the task still open and sat plainly idle 10 min, no turn after it, is told to the
+dispatcher once: `<role>: holds T-5 open and sat idle 10m after zmina told it to go on (<why>); look at it: zmina
+--crew <crew> peek <role>` (event `stalled`), counting turns only from the line's delivery. A later turn, the task
+waiting or closed, another conversation, a draft in its input line or a held plan say nothing.
 
 What the ticker does once a restart's down is over (item 7, and restart_done after a task):
 
@@ -4312,7 +4624,10 @@ Shared Codex App Server tools may not inherit the bridge's role environment. Gen
 
 `zmina task checkpoint T-1 --file checkpoint.json` uses exactly the role's named-section JSON shape, immutable revisions, size limit and provenance rules of `task result`. Read it with `task checkpoint T-1 [--json] [--revision hash]`; `task show` includes the latest checkpoint. Saving a checkpoint binds its validation to the current task snapshot and clears an incomplete-handoff marker.
 Explicitly saving identical content after a task edit revalidates that snapshot without rewriting the immutable revision/time;
-an unchanged retry is idempotent. A later task edit makes it stale again; no result notification is emitted for a checkpoint.
+an unchanged retry is idempotent. A later task edit makes it stale again, but for one by the task's own role of only its
+note and its state (`open`, `waiting`, its `--on`) made while the checkpoint was current: that keeps it current (the role
+says where it stands after saving its note). Another role's, the dispatcher's or the owner's edit, or one of the title,
+role, criteria, check or a result, voids it. No result notification is emitted for a checkpoint.
 
 Idle release now queues one short locator to a file of role-shaped checkpoint requests, never multiline guidance through the terminal. Each task asks the worker to save its checkpoint and then park what remains. The existing three-minute grace and plain-idle/no-draft/no-attachment conditions stay. Missing, stale (not validated for the current task snapshot) or unreadable checkpoints mark fallback handoffs `incomplete`; release does not wait forever for a missing checkpoint once the role is safely idle. Latest references and conversation history remain on the original task and parked item. `later take` carries this provenance into the new task/packet; a checkpoint reference can name its original task, so it remains readable after task IDs change. Existing manual parking and legacy records remain readable. No checkpoint is invented from the last status sentence.
 

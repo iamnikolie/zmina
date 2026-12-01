@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -114,6 +115,9 @@ type Ledger struct {
 	Dispatcher string
 	// Env is the environment a check runs with (secret-looking names are dropped from it); nil: this process's.
 	Env []string
+	// Keep are open files a check inherits: the machine's test turn it runs in, so the turn is the check's as long as it
+	// runs, even when the zmina that took it is killed.
+	Keep []*os.File
 	// InCheck says this process was started by a check: it acts for no one, so it sets no task's check and forces past
 	// none (donecheck.InCheckEnv).
 	InCheck bool
@@ -122,6 +126,9 @@ type Ledger struct {
 	// AutoReview is the crew file's auto_review in rounds: a task a role closes as done is stamped as due a review, up to
 	// this many times; 0: none, as before.
 	AutoReview int
+	// AutoReviewVerify is auto_review's verify: a reject's findings are verified before the author's task is reopened, and
+	// the worktree is kept for that (reviewPending).
+	AutoReviewVerify bool
 }
 
 // NewTask is what a new task is made of.
@@ -149,6 +156,8 @@ type NewTask struct {
 	Scout *task.Scout
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
+	// Verify makes the task a verify of a review's findings (task.Task.Verify).
+	Verify *task.Verify
 	// AfterMergeOf is the task whose check after merge failed and made this one (task.Task.AfterMergeOf).
 	AfterMergeOf string
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
@@ -174,12 +183,21 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
 		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
-		Review: n.Review, AfterMergeOf: n.AfterMergeOf}
+		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
+
+	if len(criteria) > 0 {
+		t.CriteriaBy = n.By
+		if n.Scout != nil {
+			t.CriteriaBy = "scout " + n.Scout.Watch
+		}
+	}
 
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {
 			return task.Task{}, err
 		}
+
+		t.CheckBy = n.By
 	}
 
 	if n.Repo != "" {
@@ -306,6 +324,9 @@ type Change struct {
 	By string
 	// Verdict is accept or reject: what a review task is closed as done with (see closeReview); a task that is no review takes none.
 	Verdict string
+	// Findings is the verifier's JSON verdicts on the findings of a verify task, what it is closed as done with (see
+	// closeVerify); nil for any other close.
+	Findings []byte
 	// NoReview is --no-review: the dispatcher closes a role's worktree task as done with no review made of it (it was
 	// reviewed already, or it is no code); without it the dispatcher's close of a role's task is reviewed as the role's.
 	NoReview bool
@@ -369,11 +390,18 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		unchecked *task.Unchecked
 	)
 
+	was := t
 	alreadyDone := t.State == task.Done && c.State == task.Done
 
 	if c.Verdict != "" && c.State != task.Done {
 		return t, nil, errors.New("a verdict goes with closing a review task as done")
 	}
+
+	if c.Findings != nil && c.State != task.Done {
+		return t, nil, errors.New("--findings goes with closing a verify task as done")
+	}
+
+	var verdicts []task.FindingVerdict
 
 	if c.State != "" {
 		if !c.State.Active() && t.Worktree != "" && !c.Force {
@@ -395,6 +423,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 			if err := sameVerdict(t, c); err != nil {
 				return t, nil, err
+			}
+
+			if c.Findings != nil {
+				return t, nil, fmt.Errorf("%s: %w: it was closed already", t.ID, ErrVerdict)
 			}
 		case c.State == task.Done && !alreadyDone:
 			if checked, unchecked, err = l.closeCheck(t, c, preflight); err != nil {
@@ -420,12 +452,27 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 			if unchecked == nil {
 				unchecked = early
 			}
+
+			// A verify task closes on a verdict for each finding.
+			if verdicts, early, err = l.closeVerify(t, c); err != nil {
+				return t, nil, err
+			}
+
+			if unchecked == nil {
+				unchecked = early
+			}
 		}
 
 		if c.Verdict != "" && !alreadyDone {
 			review := *t.Review
 			review.Verdict = c.Verdict
 			t.Review = &review
+		}
+
+		if verdicts != nil && !alreadyDone {
+			v := *t.Verify
+			v.Verdicts = verdicts
+			t.Verify = &v
 		}
 
 		t.State = c.State
@@ -501,9 +548,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 			return t, nil, err
 		}
 
-		t.Criteria = criteria
+		t.Criteria, t.CriteriaBy = criteria, c.By
 
 		if len(criteria) == 0 {
+			t.CriteriaBy = ""
 			changes = append(changes, "criteria cleared")
 		} else {
 			changes = append(changes, fmt.Sprintf("criteria: %d", len(criteria)))
@@ -530,6 +578,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 	t.Updated = l.Now()
 
+	if keepsCheckpoint(was, t, c) {
+		t.CheckpointTaskUpdated = t.Updated
+	}
+
 	switch {
 	case c.State == "":
 	case c.State.Active():
@@ -544,6 +596,15 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 				Unbound: c.unbound}
 			if t.Delivery != nil {
 				t.Closed.Gen = t.Delivery.Gen
+			}
+
+			// Who set the check that ran is kept with its run: the task's own setter may be changed after the close. Closing it again
+			// runs nothing, and keeps who set the check the first close ran and the role it judged, as that close kept them.
+			switch {
+			case alreadyDone && was != nil:
+				t.Closed.CheckBy, t.Closed.CheckRole = was.CheckBy, was.CheckRole
+			case checked != nil && checked.Source == donecheck.FromTask:
+				t.Closed.CheckBy, t.Closed.CheckRole = t.CheckBy, t.Role
 			}
 
 			switch {
@@ -565,6 +626,52 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	}
 
 	return t, changes, nil
+}
+
+// keepsCheckpoint reports whether a change leaves the task's checkpoint current (task.Task.CheckpointTaskUpdated moves on
+// with Updated): one that was current right before it, and a change of only the task's note and its state between open
+// and waiting (who it waits on with it), made by the role that holds the task. That role writes its checkpoint and then
+// says where it stands; the note it just wrote is still the one a restart starts it from. Any other change voids it as
+// before: another role's, the dispatcher's, the owner's hand, a new role, title, criteria or check.
+func keepsCheckpoint(was, now task.Task, c Change) bool {
+	if was.Checkpoint == nil || was.HandoffIncomplete || !ownRole(was, c.By) {
+		return false
+	}
+
+	// Only the state, its --on and the note may change; who writes is not a change. Anything else, a field added to
+	// Change later included, voids the checkpoint.
+	rest := c
+	rest.State, rest.On, rest.Note, rest.By, rest.Caller, rest.unbound = "", "", "", "", nil, false
+
+	if !reflect.DeepEqual(rest, Change{}) {
+		return false
+	}
+
+	if c.State != "" && c.State != task.Open && c.State != task.Waiting || now.State != task.Open && now.State != task.Waiting {
+		return false
+	}
+
+	if !was.CheckpointTaskUpdated.IsZero() {
+		return was.CheckpointTaskUpdated.Equal(was.Updated)
+	}
+
+	// A checkpoint saved before its time was kept with it: current when no change came after it.
+	return !was.Checkpoint.At.Before(was.Updated)
+}
+
+// ownRole reports whether by is the role that holds the task: its role, or the copy of it (dev#2) its packet went to.
+func ownRole(t task.Task, by string) bool {
+	if by == "" || by == Hand {
+		return false
+	}
+
+	if by == t.Role {
+		return true
+	}
+
+	base, _, copied := strings.Cut(by, "#")
+
+	return copied && base == t.Role && t.Delivery != nil && t.Delivery.Role == by
 }
 
 // refuseNoResult is the error that says t has criteria and no saved result, nil when it is fine to close as done.

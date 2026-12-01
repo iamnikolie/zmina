@@ -539,7 +539,7 @@ func importTask(s *shift.Shift, b move.Bundle, bt move.BTask, repo, by string) (
 	note := strings.TrimSpace(bt.Note + " · moved from " + origin + " with " + b.Role + " (move " + b.Move + ")")
 
 	t := task.Task{Role: b.Role, Asked: bt.Asked, State: task.Open, Title: bt.Title, Project: bt.Project, URL: bt.URL, Budget: bt.Budget,
-		Criteria: bt.Criteria, Note: note, By: by, Origin: origin, HandoffIncomplete: bt.Incomplete}
+		Criteria: bt.Criteria, CriteriaBy: bt.CriteriaBy, Note: note, By: by, Origin: origin, HandoffIncomplete: bt.Incomplete}
 
 	if repo != "" {
 		t.Repo = repo

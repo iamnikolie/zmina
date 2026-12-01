@@ -697,10 +697,10 @@ func (s *Shift) Pending(role string) []Ack {
 const briefMax = 20
 
 // PendingBrief is what a role is told when its session starts, resumes, or has its context compacted or cleared: with
-// tagRule the rule of its start's tag (after a trim, which may have lost the boot line — never at a start, whose own
-// boot line names the tag of that start, while the state may still hold the one before), the lines it has not acked
-// — the newest briefMax — for the dispatcher the watch keys that wait, and the doorbells it was rung whose lines it has
-// not fetched. Empty when nothing is to be told.
+// tagRule the rule of its start's tag (the only way a Claude role learns it: its boot line, in a command line any local
+// user can read, names none; the start saves the tag before the session runs, so this is the tag of that start), the
+// lines it has not acked — the newest briefMax — for the dispatcher the watch keys that wait, and the doorbells it was
+// rung whose lines it has not fetched. Empty when nothing is to be told.
 func (s *Shift) PendingBrief(role string, tagRule bool) string {
 	var parts []string
 

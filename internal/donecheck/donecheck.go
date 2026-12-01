@@ -24,6 +24,12 @@ const (
 	MaxTimeout     = 30 * time.Minute
 )
 
+// The wait for the machine's turn a check that takes it has when it names none, and the longest one it may name.
+const (
+	DefaultWait = time.Hour
+	MaxWait     = 24 * time.Hour
+)
+
 // runMax is the longest command line a check may be.
 const runMax = 2000
 
@@ -50,19 +56,25 @@ type Spec struct {
 	// check in this worktree: a repository with no gate of its own. The task closes, and the run is kept as one that
 	// checked nothing (Result.Kind), never as passed.
 	NothingRC int `yaml:"nothing_rc,omitempty" json:"nothing_rc,omitempty"`
+	// Turn asks closing the task to take the machine's test turn first (internal/turn, the one make test and make verify
+	// take), in order of arrival, and to pass it down to the check in ZMINA_TEST_TURN. Timeout starts when the turn is got.
+	Turn bool `yaml:"turn,omitempty" json:"turn,omitempty"`
+	// Wait is how long to wait for the turn (DefaultWait when empty, MaxWait at most); a wait that runs out is an
+	// environment fault, not a failed check. Only with Turn.
+	Wait string `yaml:"wait,omitempty" json:"wait,omitempty"`
 }
 
 // Off reports a spec that says there is no check: the crew file's done_check given as off or none, or as nothing.
 func (s Spec) Off() bool {
 	switch strings.ToLower(strings.TrimSpace(s.Run)) {
 	case "", "off", "none":
-		return s.Timeout == "" && !s.Commit && s.EnvFaultRC == 0 && s.NothingRC == 0
+		return s.Timeout == "" && !s.Commit && s.EnvFaultRC == 0 && s.NothingRC == 0 && !s.Turn && s.Wait == ""
 	}
 
 	return false
 }
 
-// UnmarshalYAML reads a string (the command) or a mapping of the five keys. A key it does not know is an error, not
+// UnmarshalYAML reads a string (the command) or a mapping of the seven keys. A key it does not know is an error, not
 // a warning: a mistyped commit or timeout would otherwise be a gate that silently asks for less.
 func (s *Spec) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
@@ -71,14 +83,14 @@ func (s *Spec) UnmarshalYAML(n *yaml.Node) error {
 
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch key := n.Content[i]; key.Value {
-		case "run", "timeout", "commit":
+		case "run", "timeout", "commit", "turn", "wait":
 		case "env_fault_rc", "nothing_rc":
 			// 0 is how an unset one reads, so a 0 written out is a mistake, not a choice.
 			if v, err := strconv.ParseInt(n.Content[i+1].Value, 0, 64); err == nil && v == 0 {
 				return fmt.Errorf("line %d: %s is an exit status from 3 to 255, not 0", key.Line, key.Value)
 			}
 		default:
-			return fmt.Errorf("line %d: a check has no key %q (run, timeout, commit, env_fault_rc, nothing_rc)", key.Line,
+			return fmt.Errorf("line %d: a check has no key %q (run, timeout, commit, env_fault_rc, nothing_rc, turn, wait)", key.Line,
 				key.Value)
 		}
 	}
@@ -119,6 +131,19 @@ func (s Spec) Validate() error {
 	if s.NothingRC != 0 {
 		if err := CheckNothingRC(s.NothingRC, s.EnvFaultRC); err != nil {
 			return fmt.Errorf("check %w", err)
+		}
+	}
+
+	if s.Wait != "" {
+		d, err := time.ParseDuration(s.Wait)
+
+		switch {
+		case !s.Turn:
+			return fmt.Errorf("check wait %s: a wait for the machine's turn needs turn: true", s.Wait)
+		case err != nil || d <= 0:
+			return fmt.Errorf("check wait %q: a span such as 45m or 2h", s.Wait)
+		case d > MaxWait:
+			return fmt.Errorf("check wait %s: at most %s", s.Wait, Span(MaxWait))
 		}
 	}
 
@@ -187,6 +212,15 @@ func (s Spec) Limit() time.Duration {
 	return DefaultTimeout
 }
 
+// WaitLimit is how long a check that takes the machine's turn waits for it.
+func (s Spec) WaitLimit() time.Duration {
+	if d, err := time.ParseDuration(s.Wait); err == nil && d > 0 {
+		return min(d, MaxWait)
+	}
+
+	return DefaultWait
+}
+
 // String is the spec in one line: the command, its limit, and the commit it asks for.
 func (s Spec) String() string {
 	out := Line(s.Run) + " (" + Span(s.Limit())
@@ -197,6 +231,10 @@ func (s Spec) String() string {
 
 	if s.EnvFaultRC != 0 {
 		out += fmt.Sprintf(", exit %d is an environment fault", s.EnvFaultRC)
+	}
+
+	if s.Turn {
+		out += ", after the machine's test turn (" + Span(s.WaitLimit()) + " at most)"
 	}
 
 	return out + ")"

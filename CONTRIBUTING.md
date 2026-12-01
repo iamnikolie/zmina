@@ -18,8 +18,22 @@ make fmt           # gofmt -w .
 make vet           # go vet ./...
 make test          # publiccheck, gofmt check, go test -race -count=1 ./... (needs tmux 3.2+ on PATH), as CI
 make test-fast     # go test ./..., cached and without the race detector, while working
+make verify        # publiccheck, gofmt check, vet, lint, test-fast: the gate a task closes on
 golangci-lint run  # config in .golangci.yml
 ```
+
+`make test`, `make test-fast` and `make verify` run their `go test` step one at a
+time on the machine, in order of arrival, whatever worktree they start in (and
+with a crew's done check that sets `turn: true`), so several suites started
+together do not slow each other's timing tests into the red (`tools/testturn`, a
+flock on `/tmp/zmina-test-turn.<n>` the kernel drops when the run ends or dies).
+A run that waits says who holds the turn and for how long, and after
+`ZMINA_TEST_WAIT` (default `30m`) gives up with exit 75: it could not run, no
+test failed (make itself then exits 2 with `Error 75`). `ZMINA_TEST_SLOTS`
+(default 1) lets a bigger machine run more at once; a caller that already holds
+the turn passes it down in `ZMINA_TEST_TURN`, so the tests inside it do not wait
+for it; where `CI` is set there is no turn. A bare `go test ./...` takes no
+turn.
 
 CI runs the tests on Linux and macOS, and once on Linux golangci-lint, a `go mod tidy`
 diff and `tools/publiccheck` (its always-on rules: no addresses outside loopback and

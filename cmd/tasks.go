@@ -526,7 +526,29 @@ func (a *app) taskShowCommand() *cobra.Command {
 					return a.printJSON(t)
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), dash(t.By),
+				// Who set the criteria and the check of a task written before zmina kept it is read from the log, and said so.
+				criteriaWas, checkWas, ranWas := t.CriteriaBy, t.CheckBy, ""
+				if t.Closed != nil {
+					ranWas = t.Closed.CheckBy
+				}
+
+				one := []task.Task{t}
+				withSetByFromLog(s.Crew, one)
+				t = one[0]
+				logged := func(was, now string) string {
+					if was == "" && now != "" {
+						return ", from the log"
+					}
+
+					return ""
+				}
+
+				by := dash(t.By)
+				if ledger.SelfSet(t.By, t.Role, s.Crew.Dispatcher) {
+					by += " (handed itself)"
+				}
+
+				fmt.Fprintf(a.out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), by,
 					t.Created.Local().Format(time.DateTime))
 				if t.Title != "" {
 					fmt.Fprintln(a.out, "title:", t.Title)
@@ -543,7 +565,8 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if len(t.Criteria) > 0 {
-					fmt.Fprintln(a.out, "criteria:")
+					fmt.Fprintf(a.out, "criteria (set by %s%s):\n", ledger.SetterWords(t.CriteriaBy, t.Role, s.Crew.Dispatcher),
+						logged(criteriaWas, t.CriteriaBy))
 
 					for i, c := range t.Criteria {
 						fmt.Fprintf(a.out, "  %d. %s\n", i+1, c)
@@ -580,7 +603,12 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
 				}
 
-				a.printCheck(s, t, full)
+				ranLogged := ""
+				if t.Closed != nil {
+					ranLogged = logged(ranWas, t.Closed.CheckBy)
+				}
+
+				a.printCheck(s, t, full, logged(checkWas, t.CheckBy), ranLogged)
 
 				if t.Note != "" {
 					note := t.Note
@@ -658,13 +686,44 @@ func (a *app) taskShowCommand() *cobra.Command {
 	return c
 }
 
+// checkSetter is who set a task's own check, for the check line: ` · set by dispatcher (lead)`; ` · set by the author (dev):
+// self-set` for the dispatcher's check on a task it does itself. A crew's check is the crew file's, and says nothing more.
+func checkSetter(s *shift.Shift, t task.Task, source, logged string) string {
+	if source != donecheck.FromTask {
+		return ""
+	}
+
+	return " · set by " + ledger.SetterWords(t.CheckBy, t.Role, s.Crew.Dispatcher) + logged
+}
+
+// ranSetter is who had set the task's own check a closed task ran, for its checked line: as the closure kept it with the run, not
+// whoever set the task's check since, and judged against the role the task was on then.
+func ranSetter(s *shift.Shift, t task.Task, source, logged string) string {
+	if source != donecheck.FromTask || t.Closed == nil {
+		return ""
+	}
+
+	role := t.Closed.CheckRole
+	if role == "" {
+		role = t.Role
+	}
+
+	return " · set by " + ledger.SetterWords(t.Closed.CheckBy, role, s.Crew.Dispatcher) + logged
+}
+
 // printCheck says what closing the task as done runs, for a task still active, and how a closed one was checked: what ran
 // and at which commit, or that it was closed past its check. The tail of the output goes with --full. A check says that
 // its command exited 0 at that commit, which is all it says.
-func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
+func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
 	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
-		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right\n",
-			spec, source)
+		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
+			spec, source, checkSetter(s, t, source, logged))
+
+		if spec.Turn {
+			if words := checkTurnWords(s.Crew.Path, t.ID); words != "" {
+				fmt.Fprintln(a.out, words)
+			}
+		}
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
@@ -674,7 +733,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 	}
 
 	if am := t.AfterMerge; am != nil {
-		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t.ID, *am, s.Crew.Location()), t.ID+": ", "", 1))
+		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
 	}
 
 	if t.AfterMergeOf != "" {
@@ -686,8 +745,13 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {
-		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · the environment is broken, the work was not judged\n",
-			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime))
+		why := "the environment is broken"
+		if strings.HasPrefix(c.Err, ledger.NoTurnCause) {
+			why = "the machine was busy with other checks and test runs"
+		}
+
+		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · %s, the work was not judged\n",
+			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), why)
 
 		if full && c.Output != "" {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
@@ -708,8 +772,9 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
 		}
 	} else if c != nil {
-		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check\n", donecheck.Line(c.Run), c.Exit,
-			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
+		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check%s\n", donecheck.Line(c.Run), c.Exit,
+			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source),
+			ranSetter(s, t, c.Source, ranLogged))
 
 		if full && c.Output != "" {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
@@ -733,6 +798,8 @@ type taskChange struct {
 	verdict string
 	// noReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
 	noReview bool
+	// findings is --findings read: the verifier's verdicts a verify task is closed with (done only).
+	findings []byte
 	// criteria is the values of --criteria; setCriteria the list they make when the flag was given (set only).
 	criteria    []string
 	setCriteria *[]string
@@ -807,13 +874,21 @@ func (a *app) taskSetCommand() *cobra.Command {
 
 func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 	var o taskChange
-	var resultFile string
+	var resultFile, findingsFile string
 
 	c := &cobra.Command{
 		Use:   use + " <id>",
 		Short: "Close a task as " + string(st) + " (refuses " + closeRefuses(st) + " without --force)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if findingsFile != "" {
+				raw, err := readSmallFile(findingsFile, cmd)
+				if err != nil {
+					return fmt.Errorf("--findings: %w", err)
+				}
+
+				o.findings = raw
+			}
 			if resultFile != "" {
 				if err := a.saveRecordFile(args[0], "result", resultFile, o.handoff, cmd); err != nil {
 					return err
@@ -829,6 +904,8 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 			"closing one without it is refused")
 		c.Flags().BoolVar(&o.noReview, "no-review", false, "the dispatcher closes a role's worktree task with no review made of "+
 			"it (auto_review): it was reviewed already, or it is no code")
+		c.Flags().StringVar(&findingsFile, "findings", "", "a verify task zmina made (auto_review verify) is closed with a JSON verdict on each "+
+			`finding, [{"id":"F1","verdict":"confirmed|unconfirmed|cosmetic|fixed","why":"…"}] (file or -)`)
 	}
 
 	o.flags(c, false)
@@ -942,8 +1019,9 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 	quiet.err = io.Discard
 
 	var (
-		l    *ledger.Ledger
-		plan *ledger.CheckPlan
+		l        *ledger.Ledger
+		plan     *ledger.CheckPlan
+		crewPath string
 	)
 
 	err := quiet.readState(func(s *shift.Shift) error {
@@ -953,7 +1031,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 			}
 		}
 
-		l = a.ledger(s)
+		l, crewPath = a.ledger(s), s.Crew.Path
 
 		var err error
 
@@ -966,10 +1044,18 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 		return nil, checkExit(err)
 	}
 
-	fmt.Fprintf(a.err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
-
 	ctx, stop := signal.NotifyContext(context.Background(), checkSignals...)
 	defer stop()
+
+	// The wait for the machine's turn comes first, so the check's timeout is all its own.
+	release, err := a.checkTurn(ctx, l, plan, crewPath)
+	if err != nil {
+		return nil, checkExit(err)
+	}
+
+	defer release()
+
+	fmt.Fprintf(a.err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
 
 	checked, err := l.RunCheck(ctx, plan)
 
@@ -1030,7 +1116,7 @@ func checkExit(err error) error {
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Budget: o.budget, Criteria: o.setCriteria, By: s.By, Check: o.check,
-		ClearCheck: o.clearCheck, Verdict: o.verdict, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
+		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
 }
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the
