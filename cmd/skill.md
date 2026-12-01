@@ -1903,20 +1903,18 @@ work is right: the files it runs are the worker's repository's (a worker can cha
 A task closed with no check says nothing of it.
 
 On a shared machine, `turn: true` in the crew's `done_check` has closing a task take the machine's test turn first, the
-one zmina's own `make test`, `test-fast` and `verify` take before go test (`tools/testturn`): one run at a time per
-machine, whatever worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as Linux `flock`
-and macOS `lockf` take it; the kernel drops it when its holder dies) and a queue in `/tmp/zmina-test-turn.queue`;
+one zmina's own `make test`, `test-fast` and `verify` take (`tools/testturn`): one run at a time per
+machine, any worktree, crew or user, in order of arrival. A flock on `/tmp/zmina-test-turn.<n>` (as `flock` or
+`lockf` take it; the kernel drops it when its holder dies) and a queue in `/tmp/zmina-test-turn.queue`;
 `ZMINA_TEST_SLOTS` (1) lets more run at once. `wait` (only with `turn`; 60m by default, 24h at most) bounds the wait:
 `task done` says `waiting for the machine's test turn, N ahead` and the holder every 5 minutes, `task show` `check:
-waiting for the machine's test turn since …, N ahead` (or `running since …`), `doctor` the holder and the crew's waiting
-checks. The check's `timeout` starts when the turn is got. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
-inside does not wait for itself. The `task done` that took the turn holds it for the whole check and gives it back
-when the check ends; the check gets no descriptor of the lock, so nothing the check leaves running (a test's tmux server
-that outlived its test) keeps the turn. A `task done` killed while its check runs frees the turn, and the check runs on
-without it. A wait that runs out is no failed check: nothing ran, exit code 6, the task stays open,
-kept as `check_env` (`no turn on the machine in 60m …`) and told to the dispatcher once. Without `turn` the check runs
-at once; an older zmina refuses the key, so install first. Outside a check, a waiting `make test` exits 75 after
-`ZMINA_TEST_WAIT` (30m), and make itself exits 2; with `CI` set there is no turn.
+waiting … since …` (or `running since …`), `doctor` the holder and the crew's waiting
+checks. The check's `timeout` starts with the turn. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
+inside does not wait for itself; the lock stays with `task done` until the check ends (a killed one frees it):
+nothing the check left running keeps it. A wait that runs out is no failed check: nothing ran, exit code 6, the task
+stays open, kept as `check_env` (`no turn on the machine in 60m …`) and told to the dispatcher once. Without `turn` the
+check runs at once; an older zmina refuses the key. Outside a check, a waiting `make test` exits 75 after
+`ZMINA_TEST_WAIT` (30m; make exits 2); with `CI` set there is no turn.
 
 A role reads its own name from `$ZMINA_ROLE`; when it runs `zmina task …` the event log records
 it as the actor.
