@@ -44,6 +44,9 @@ type learnState struct {
 	Checked   string    `json:"checked,omitempty"`
 	Running   time.Time `json:"running,omitzero"`
 	LastError string    `json:"last_error,omitempty"`
+	// Reserved is the budget the running pass was given, held before its seat starts: a pass that never comes back
+	// is counted at it when the next one finds it gone.
+	Reserved float64 `json:"reserved,omitempty"`
 	// Open is the week's question while it waits; Picks the candidates the owner picked; Past every candidate
 	// offered and how it was answered, for the next passes.
 	Open  *learnOpen   `json:"open,omitempty"`
@@ -163,7 +166,7 @@ func (a *app) learnBeat(now time.Time) {
 	st = loadLearnState(c)
 
 	if st.Counted != yesterday {
-		added, err := a.learnCount(c, yesterday)
+		added, err := a.learnCount(c, yesterday, now)
 		if err != nil {
 			a.logCrew(c, "learn-failed", err.Error())
 		} else {
@@ -202,8 +205,10 @@ func learnVerdictsDue(st learnState) bool {
 }
 
 // learnCount adds to the history every day up to last it does not hold, for every crew of the node; it says how many
-// rows it added. A crew's newest day, counted the morning after, carries the zmina that counted it.
-func (a *app) learnCount(c *crew.Crew, last string) (int, error) {
+// rows it added. A crew's newest day, counted the morning after, carries the zmina that counted it. A crew whose clock
+// is behind the carrier's is counted up to its own yesterday at now: a day still running there is never written, as a
+// written day is not counted again; the next beat adds it.
+func (a *app) learnCount(c *crew.Crew, last string, now time.Time) (int, error) {
 	store := learnStore(c)
 
 	have, err := store.Load()
@@ -217,6 +222,8 @@ func (a *app) learnCount(c *crew.Crew, last string) (int, error) {
 	)
 
 	for _, lc := range a.learnCrews() {
+		last := min(last, learnYesterday(now, lc.loc))
+
 		first := learn.AddDays(last, -learn.Keep+1)
 		if prev := learn.Last(have, lc.key, ""); prev != "" {
 			first = max(first, learn.AddDays(prev, 1))

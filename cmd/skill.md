@@ -2756,12 +2756,15 @@ The count: the carrier's beat, once a day after midnight on its clock, adds to `
 file) one row per crew and day up to yesterday — `{day, crew, version, counts: {signal: {role: n}}, den: {…}}` —
 from the day after the last one it holds, the first time as far back as a log goes (16 weeks at most; a log's first
 day is skipped, as its rotation likely cut it). A day is counted once; yesterday's row carries the zmina that counted
-it, an older one none. Event `learn-counted` (`<n> crew-days up to <day>`), `learn-failed` on an error; `learn/state.json`
+it, an older one none. A crew whose clock is behind the carrier's is counted up to its own yesterday: its day still
+running is left to the next beat. Event `learn-counted` (`<n> crew-days up to <day>`), `learn-failed` on an error; `learn/state.json`
 keeps the day counted and the counts each rise was reported at.
 
 **The weekly pass** (`weekly: on`, needs `repo`). On Monday after `at` (or the first beat of a week that had none),
 only when something rose and the week's budget is not spent, the beat starts `zmina learn pass` in a process of its own
-(none while the Claude plan is held). One model run, as the lessons triage's seat: `claude -p` under the crew's
+(none while the Claude plan is held). One pass at a time: a pass, scheduled or by hand, refuses while another runs
+(`a pass is going since 07:02`), and the budget it is given is held in `learn/state.json` until it comes back; one that
+never does (an hour later) is counted at that budget. One model run, as the lessons triage's seat: `claude -p` under the crew's
 namespace, `--restricted --tools Read,Grep,Glob --permission-mode dontAsk`, no MCP, no session, `--max-budget-usd` the
 week's budget left, its answer held to a schema; its working directory a worktree of `repo` on `main`, detached, removed
 when it ends. It is given the risen signals with 8 weeks of counts, the rest for context, up to 20 events of each risen
@@ -2780,14 +2783,19 @@ run`, `2 rose, 1 candidates: zmina-learn revision 5, asked A-4`), `learn-failed`
 **A pick.** The beat reads the question once it is closed: an answer naming a candidate (`C-2`, `c2`, `C-2: …`) makes
 it a task for the seat the routes give project `zmina` (`--route --project zmina`, by `zmina`), titled `zmina learn:
 <title>`, its text the candidate whole; with no routes, or none that answers, the dispatcher is told the candidate
-instead. Any other answer, or a lapse, makes none. Event `learn-picked` (`A-4: C-2, task T-1`, `A-4: nothing`).
-Every candidate offered is kept with how it was answered, for the next passes.
+instead. Any other answer, or a lapse, makes none. Event `learn-picked` (`A-4: C-2, task T-1`, `A-4: nothing`). A pick
+whose task cannot be made, nor the dispatcher told, keeps the question open and is tried again on the next beat
+(`learn-failed` once); a task an earlier try made is found by its text, not made twice. Every candidate offered is kept
+with how it was answered and, once measured, its verdict, for the next passes.
 
 **The verdict**, by the counter, no model. A pick is frozen with its signal's base on this node (the mean week of the
-four before the rise, not the week of the rise) and counted from the day after its task is closed as done. The window
-is 2 weeks, or as many as the old rate needs for 8 events, 8 at most. `helped`: the count in it the old rate would give
-at most 5% of the time (Poisson); `did not help`: the count at the old rate or above; `unclear`: between; `returned`: it
-helped and has risen again since. Event `learn-verdict`; the next revision lists them under `## Checked`.
+four before the rise, not the week of the rise) and the crews it was counted over. Once its task is done and its head
+is in its base, that commit is frozen too, and the window starts the day after the first count whose zmina (the
+version on the row, `v0.1.0-4-g1a2b3c4`) holds it; a task opened again starts over. The window is 2 weeks, or as
+many as the old rate needs for 8 events, 8 at most. `helped`: the count in it the old rate would give at most 5% of the
+time (Poisson); `did not help`: the count at the old rate or above; `unclear`: between, or a day of the window missing
+for a crew of the base, or counted by a zmina without the commit (rolled back) — a day not counted is never a day with
+none; `returned`: it helped and has risen again since. Event `learn-verdict`; the next revision lists them under `## Checked`.
 
 | Command | Does |
 |---|---|

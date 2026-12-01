@@ -1,6 +1,7 @@
 package learn
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -95,4 +96,42 @@ func TestVerdict(t *testing.T) {
 	assert.Equal(t, Unclear, v, "six where eight were expected says nothing")
 
 	assert.Contains(t, VerdictLine("C-1", "stuck", Helped, 0, 2, 4), "C-1 (stuck): helped — 0 in 2 weeks after it shipped, the old rate would give 8.0")
+}
+
+func TestVerdictWantsEveryDayCounted(t *testing.T) {
+	v, k, _ := Verdict(nil, "stuck", 4, "2026-11-01", "2026-11-30")
+	assert.Equal(t, Unclear, v, "no day counted is no fall: count=%d", k)
+
+	var rows []Row
+	for d := range 14 {
+		rows = append(rows, Row{Day: AddDays("2026-11-02", d), Crew: "acme"})
+	}
+
+	v, _, _ = Verdict(rows, "stuck", 4, "2026-11-02", "2026-11-30", "acme")
+	assert.Equal(t, Helped, v)
+
+	v, _, _ = Verdict(rows, "stuck", 4, "2026-11-02", "2026-11-30", "acme", "default")
+	assert.Equal(t, Unclear, v, "a crew of the base with no row in the window")
+	assert.Equal(t, 14, Missing(rows, "2026-11-02", "2026-11-15", "acme", "default"))
+
+	v, _, _ = Verdict(rows[1:], "stuck", 4, "2026-11-02", "2026-11-30")
+	assert.Equal(t, Unclear, v, "a day of the window not counted")
+}
+
+func TestVerdictOnALargeRate(t *testing.T) {
+	rows := []Row{{Day: "2026-11-01", Crew: "acme", Counts: map[string]map[string]int{"stuck": {"dev": 1000}}}}
+	for i := 1; i < 14; i++ {
+		rows = append(rows, Row{Day: AddDays("2026-11-01", i), Crew: "acme"})
+	}
+
+	v, k, _ := Verdict(rows, "stuck", 500, "2026-11-01", "2026-11-30")
+	assert.Equal(t, NotHelped, v, "count=%d is what the old rate gives", k)
+
+	rows[0].Counts["stuck"]["dev"] = 900
+	v, _, _ = Verdict(rows, "stuck", 500, "2026-11-01", "2026-11-30")
+	assert.Equal(t, Helped, v, "900 where 1000 were the rate is a fall at this size")
+
+	assert.InDelta(t, 0.5, poissonCDF(1000, 1000), 0.02)
+	assert.Less(t, poissonCDF(900, 1000), 0.001)
+	assert.InDelta(t, math.Exp(-8), poissonCDF(0, 8), 1e-12)
 }

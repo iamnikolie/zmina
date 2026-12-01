@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // learnHome makes two crews under a fresh ~/.zmina, default and acme, with their event logs; body is added to the
@@ -261,7 +263,7 @@ func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 		return e.Event == "noted" && e.Role == "dispatcher" && strings.Contains(e.Detail, "learn: the owner picked C-1")
 	}), "the dispatcher is told the pick")
 	assert.True(t, slices.ContainsFunc(logged, func(e events.Event) bool {
-		return e.Event == "learn-picked" && strings.HasSuffix(e.Detail, ": C-1, task not made")
+		return e.Event == "learn-picked" && strings.HasSuffix(e.Detail, ": C-1, task not made, the dispatcher told")
 	}))
 }
 
@@ -320,4 +322,259 @@ func TestLearnFollowGivesAPickItsVerdict(t *testing.T) {
 	assert.Contains(t, st.Picks[0].Line, "2026-11-01 C-1 (stuck): helped")
 	assert.Empty(t, st.Picks[1].Verdict, "a rare signal's window is eight weeks: not over")
 	assert.Equal(t, []string{st.Picks[0].Line, "2026-11-01 C-2 (renoted): shipped " + from + ", its window is not over"}, learnChecked(st))
+}
+
+// learnRepo makes a git repository with a first commit on main; git runs in it and says its output.
+func learnRepo(t *testing.T) (string, func(args ...string) string) {
+	t.Helper()
+
+	repo := t.TempDir()
+	git := func(args ...string) string {
+		c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com"}, args...)...)
+		b, err := c.CombinedOutput()
+		require.NoError(t, err, string(b))
+
+		return strings.TrimSpace(string(b))
+	}
+
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "start")
+
+	return repo, git
+}
+
+func TestLearnPassesDoNotOverlapAndHoldTheBudget(t *testing.T) {
+	repo, _ := learnRepo(t)
+	now := time.Now()
+	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
+		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
+	}})
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	calls := 0
+	learnSeat = func(string) lesson.Seat {
+		return func(_ context.Context, _, _, _ string, budget float64) ([]byte, error) {
+			calls++
+			assert.InDelta(t, 4.0, budget, 0.001)
+
+			if calls == 1 {
+				require.NoError(t, a.learnPass(context.Background(), false, true), "a scheduled pass while one runs is quiet")
+				require.ErrorContains(t, a.learnPass(context.Background(), false, false), "a pass is going")
+			}
+
+			return []byte(`{"total_cost_usd":4,"structured_output":{"candidates":[]}}`), nil
+		}
+	}
+	t.Cleanup(func() { learnSeat = nil })
+
+	require.NoError(t, a.learnPass(context.Background(), false, true))
+	assert.Equal(t, 1, calls, "no second model run while one is going")
+	assert.InDelta(t, 4.0, learnWeekSpend(c, now), 0.001)
+
+	st := loadLearnState(c)
+	assert.True(t, st.Running.IsZero())
+	assert.Zero(t, st.Reserved)
+}
+
+func TestLearnPassCountsOneThatNeverCameBackAtItsBudget(t *testing.T) {
+	repo, _ := learnRepo(t)
+	now := time.Now()
+	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
+		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
+	}})
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	require.NoError(t, saveLearnState(c, learnState{Running: now.Add(-2 * learnRunStale), Reserved: 4}))
+
+	learnSeat = func(string) lesson.Seat {
+		return func(context.Context, string, string, string, float64) ([]byte, error) {
+			t.Fatal("the week's budget went with the pass that never came back")
+
+			return nil, nil
+		}
+	}
+	t.Cleanup(func() { learnSeat = nil })
+
+	require.NoError(t, a.learnPass(context.Background(), false, false))
+	assert.InDelta(t, 4.0, learnWeekSpend(c, now), 0.001)
+	assert.Zero(t, loadLearnState(c).Reserved)
+}
+
+func TestLearnPickCountsFromTheFirstZminaWithItsCommit(t *testing.T) {
+	repo, git := learnRepo(t)
+	fork := git("rev-parse", "HEAD")
+	git("checkout", "-q", "-b", "zmina/t-1")
+	git("commit", "-q", "--allow-empty", "-m", "the fix")
+	fix := git("rev-parse", "HEAD")
+	git("checkout", "-q", "main")
+
+	path := learnHome(t, "learn: on\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	now := time.Now()
+	last := learnYesterday(now, c.Location())
+	ship := learn.AddDays(last, -20)
+
+	var rows []learn.Row
+	for _, d := range learn.Days(learn.AddDays(last, -30), last) {
+		r := learn.Row{Day: d, Crew: "default", Version: "v0.1.0-1-g" + fork[:7]}
+		if d >= ship {
+			r.Version = "v0.1.0-2-g" + fix[:9]
+		}
+
+		rows = append(rows, r)
+	}
+
+	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	require.NoError(t, err)
+
+	tk, err := taskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main",
+		Fork: fork}, now.AddDate(0, 0, -25))
+	require.NoError(t, err)
+
+	st := learnState{Picks: []learnPick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+
+	a.learnFollow(c, &st, now)
+	assert.Empty(t, st.Picks[0].Commit, "done, but not in main")
+	assert.Empty(t, st.Picks[0].From)
+	assert.Contains(t, learnChecked(st)[0], "not done and merged yet")
+
+	git("merge", "-q", "--ff-only", "zmina/t-1")
+
+	st.Checked = ""
+	a.learnFollow(c, &st, now)
+	assert.Equal(t, fix, st.Picks[0].Commit)
+	assert.Equal(t, learn.AddDays(ship, 1), st.Picks[0].From, "the day after the first count by a zmina with the fix")
+	assert.Equal(t, learn.Helped, st.Picks[0].Verdict)
+
+	tk.State = task.Open
+	require.NoError(t, taskStore(c).Put(tk))
+
+	st.Picks[0].Verdict, st.Picks[0].Line = "", ""
+	a.learnFollow(c, &st, now)
+	assert.Empty(t, st.Picks[0].Commit, "a task opened again waits for its new head")
+	assert.Empty(t, st.Picks[0].From)
+
+	// A day counted by a zmina without the fix (rolled back) is a day not counted.
+	has := learnVersions{}
+	p := learnPick{Repo: repo, Commit: fix, From: learn.AddDays(ship, 1)}
+	rows[len(rows)-1].Version = "v0.1.0-1-g" + fork[:7]
+	assert.Len(t, learnSince(rows, &p, has), len(rows)-1)
+	assert.Equal(t, learnUnknown, has.holds(repo, fix, "dev"))
+}
+
+func TestLearnCountsACrewBehindTheCarrierUpToItsOwnYesterday(t *testing.T) {
+	path := learnHome(t, "learn: on\n", nil)
+	other := filepath.Join(filepath.Dir(path), "acme", "crew.yaml")
+	raw, err := os.ReadFile(other)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(other, bytes.ReplaceAll(raw, []byte("Europe/Warsaw"), []byte("America/Los_Angeles")), 0o600))
+
+	now := time.Date(2026, 12, 1, 0, 30, 0, 0, time.FixedZone("Warsaw", 3600))
+	log := events.Log{Path: filepath.Join(filepath.Dir(other), "events.jsonl")}
+	require.NoError(t, log.Add(events.Event{TS: now.AddDate(0, 0, -10), Event: "up"}))
+
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnBeat(now)
+	require.NoError(t, log.Add(events.Event{TS: now.Add(2 * time.Hour), Event: "panic"})) // still Nov 30 in Los Angeles
+	a.learnBeat(now.Add(24 * time.Hour))
+
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	rows, err := learnStore(c).Load()
+	require.NoError(t, err)
+
+	total := 0
+	for _, r := range rows {
+		if r.Crew == "acme" {
+			total += r.Total("panic")
+		}
+	}
+
+	assert.Equal(t, 1, total, "a late Nov 30 event in Los Angeles is counted")
+}
+
+func TestLearnPickIsTriedAgainAndMadeOnce(t *testing.T) {
+	path := learnHome(t, "learn: on\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	now := time.Now()
+	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	require.NoError(t, err)
+	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	require.NoError(t, err)
+
+	st := learnState{Open: &learnOpen{Ask: q.ID, Day: "2026-11-30", Crews: []string{"default"},
+		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
+
+	state := filepath.Join(filepath.Dir(path), "state.json")
+	require.NoError(t, os.Mkdir(state, 0o700))
+
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnAnswered(c, &st, now)
+	require.NotNil(t, st.Open, "a pick whose task was not made stays to be tried again")
+	assert.Empty(t, st.Picks)
+	assert.Empty(t, st.Past)
+	assert.NotEmpty(t, st.Open.Failed)
+	require.NotNil(t, st.Open.After)
+
+	// The last try made the task but did not come back with it: the next one finds it.
+	require.NoError(t, os.Remove(state))
+
+	made, err := taskStore(c).Add(task.Task{Role: "dispatcher", State: task.Open,
+		Asked: "zmina learn C-1 (the owner picked it on " + q.ID + "): Fix."}, now)
+	require.NoError(t, err)
+
+	a.learnAnswered(c, &st, now)
+	assert.Nil(t, st.Open)
+	require.Len(t, st.Picks, 1)
+	assert.Equal(t, made.ID, st.Picks[0].Task)
+	assert.Equal(t, []string{"default"}, st.Picks[0].Crews)
+
+	highest, err := taskStore(c).Highest()
+	require.NoError(t, err)
+	assert.Equal(t, made.ID, "T-"+strconv.Itoa(highest), "no second task")
+}
+
+func TestLearnPastCarriesTheMeasuredVerdict(t *testing.T) {
+	path := learnHome(t, "learn: on\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	now := time.Now()
+	last := learnYesterday(now, c.Location())
+	from := learn.AddDays(last, -13)
+
+	var rows []learn.Row
+	for i, d := range learn.Days(from, last) {
+		r := learn.Row{Day: d, Crew: "default"}
+		if i%7 < 4 {
+			r.Counts = map[string]map[string]int{"stuck": {"dev": 1}}
+		}
+
+		rows = append(rows, r)
+	}
+
+	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	require.NoError(t, err)
+
+	st := learnState{
+		Picks: []learnPick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, From: from}},
+		Past:  []learn.Past{{ID: "2026-11-01 C-1", Signal: "stuck", Answered: "picked"}},
+	}
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnFollow(c, &st, now)
+	require.Equal(t, learn.NotHelped, st.Picks[0].Verdict)
+
+	prompt, err := learn.Prompt(learn.Input{Past: learnPast(st)})
+	require.NoError(t, err)
+	assert.Contains(t, prompt, `"verdict":"did not help"`, "the next pass is told how it came out")
+	assert.Equal(t, learn.NotHelped, st.Past[0].Verdict)
 }

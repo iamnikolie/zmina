@@ -3,6 +3,8 @@ package learn
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 )
 
 // The verdicts on a shipped candidate, counted by the counter with no model.
@@ -32,8 +34,10 @@ func Window(m float64) int {
 
 // Verdict judges a change shipped on the day from (the first day it ran) against base m, the signal's mean week before
 // it rose (not the week of the rise: a fall back to the mean is no help), over the rows up to last. It says the verdict,
-// the count k in the window and the window in weeks; Waiting until the window has passed.
-func Verdict(rows []Row, signal string, m float64, from, last string) (verdict string, k, weeks int) {
+// the count k in the window and the window in weeks; Waiting until the window has passed. crews are the crews the base
+// was counted over: every one of them must have a row for every day of the window, as a day not counted is not a day
+// with none; with crews not given, those the window's rows name. A window with a day missing is Unclear, never Helped.
+func Verdict(rows []Row, signal string, m float64, from, last string, crews ...string) (verdict string, k, weeks int) {
 	weeks = Window(m)
 	end := AddDays(from, 7*weeks-1)
 
@@ -50,13 +54,56 @@ func Verdict(rows []Row, signal string, m float64, from, last string) (verdict s
 	lambda := math.Max(m, BaseFloor) * float64(weeks)
 
 	switch {
-	case poissonCDF(k, lambda) <= HelpedP:
-		return Helped, k, weeks
 	case float64(k) >= lambda:
 		return NotHelped, k, weeks
+	case Missing(rows, from, end, crews...) > 0:
+		return Unclear, k, weeks
+	case poissonCDF(k, lambda) <= HelpedP:
+		return Helped, k, weeks
 	}
 
 	return Unclear, k, weeks
+}
+
+// Missing is how many crew-days from first to last have no row: of crews, or with none given, of the crews the rows of
+// those days name (none at all is every day missing).
+func Missing(rows []Row, first, last string, crews ...string) int {
+	have := map[string]bool{}
+	named := crews == nil
+
+	for _, r := range rows {
+		if r.Day < first || r.Day > last {
+			continue
+		}
+
+		key := r.Node + "/" + r.Crew
+		have[key+" "+r.Day] = true
+
+		if named && !slices.Contains(crews, key) {
+			crews = append(crews, key)
+		}
+	}
+
+	days := Days(first, last)
+	if len(crews) == 0 {
+		return len(days)
+	}
+
+	n := 0
+
+	for _, c := range crews {
+		if !strings.Contains(c, "/") {
+			c = "/" + c
+		}
+
+		for _, d := range days {
+			if !have[c+" "+d] {
+				n++
+			}
+		}
+	}
+
+	return n
 }
 
 // VerdictLine says a verdict for the report.
@@ -67,17 +114,30 @@ func VerdictLine(id, signal, verdict string, k, weeks int, m float64) string {
 		weeks, expect)
 }
 
-// poissonCDF is P(X ≤ k) for X Poisson with mean lambda.
+// poissonCDF is P(X ≤ k) for X Poisson with mean lambda, summed in logs: exp(-lambda) alone is zero for a large mean.
 func poissonCDF(k int, lambda float64) float64 {
-	sum, term := 0.0, math.Exp(-lambda)
-
-	for i := 0; i <= k; i++ {
-		if i > 0 {
-			term *= lambda / float64(i)
-		}
-
-		sum += term
+	if k < 0 {
+		return 0
 	}
 
-	return sum
+	if lambda <= 0 {
+		return 1
+	}
+
+	logLambda := math.Log(lambda)
+	terms := make([]float64, k+1)
+	top := math.Inf(-1)
+
+	for i := range terms {
+		logFact, _ := math.Lgamma(float64(i) + 1)
+		terms[i] = -lambda + float64(i)*logLambda - logFact
+		top = math.Max(top, terms[i])
+	}
+
+	sum := 0.0
+	for _, t := range terms {
+		sum += math.Exp(t - top)
+	}
+
+	return math.Min(1, math.Exp(top+math.Log(sum)))
 }
