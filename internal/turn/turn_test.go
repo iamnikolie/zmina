@@ -337,3 +337,87 @@ func TestAFreeSlotGoesToTheWaiterThatCameFirst(t *testing.T) {
 		t.Fatalf("second %s", second)
 	}
 }
+
+// A pipe planted as a slot or as a ticket in the shared queue is refused or passed over at once: opening one to read
+// would wait for a writer for ever, before any deadline.
+func TestAPipeInTheSharedNamesDoesNotBlock(t *testing.T) {
+	// returns runs f and fails when it has not returned in a while; a writer on the pipes then frees an old build's open.
+	returns := func(t *testing.T, what string, pipes []string, f func()) {
+		t.Helper()
+
+		done := make(chan struct{})
+
+		go func() {
+			defer close(done)
+			f()
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			for _, p := range pipes {
+				if w, err := os.OpenFile(p, os.O_WRONLY|unix.O_NONBLOCK, 0); err == nil {
+					_ = w.Close()
+				}
+			}
+
+			t.Fatalf("%s: blocked on a pipe", what)
+		}
+	}
+
+	t.Run("slot", func(t *testing.T) {
+		m := machine(t, 1)
+		if err := unix.Mkfifo(m.slot(1), 0o666); err != nil {
+			t.Fatal(err)
+		}
+
+		returns(t, "Look", []string{m.slot(1)}, func() { m.Look() })
+
+		var err error
+
+		returns(t, "Take", []string{m.slot(1), m.slot(1)}, func() {
+			var tn *Turn
+			if tn, err = m.Take(context.Background(), Who{}, 0, nil); tn != nil {
+				_ = tn.Release()
+			}
+		})
+
+		if err == nil || !strings.Contains(err.Error(), "refused") {
+			t.Fatalf("a pipe as the slot: %v, want it refused", err)
+		}
+
+		returns(t, "Held", []string{m.slot(1)}, func() {
+			if Held(m.slot(1)) {
+				t.Error("a pipe passed down as the turn is taken as held")
+			}
+		})
+	})
+
+	t.Run("ticket", func(t *testing.T) {
+		m := machine(t, 1)
+		if err := os.Mkdir(m.queue(), 0o777); err != nil {
+			t.Fatal(err)
+		}
+
+		ticket := filepath.Join(m.queue(), "00000000000000000001-1.json")
+		if err := unix.Mkfifo(ticket, 0o666); err != nil {
+			t.Fatal(err)
+		}
+
+		returns(t, "Look", []string{ticket}, func() {
+			if st := m.Look(); len(st.Waiting) != 0 {
+				t.Errorf("a pipe is counted as a waiter: %v", st)
+			}
+		})
+
+		returns(t, "Take", []string{ticket, ticket}, func() {
+			tn, err := m.Take(context.Background(), Who{}, 0, nil)
+			if err != nil {
+				t.Errorf("a pipe in the queue kept the free turn: %v", err)
+				return
+			}
+
+			_ = tn.Release()
+		})
+	})
+}

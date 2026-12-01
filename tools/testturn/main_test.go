@@ -271,3 +271,52 @@ func waitFor(t *testing.T, ok func() bool) {
 
 	t.Fatal("timed out")
 }
+
+// The reviewer's runs: a pipe planted as the slot or as a ticket in the queue, with no wait. The run ends at once,
+// refused or run, never blocked.
+func TestAPipeInTheSharedNamesDoesNotHangTheRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pipe func(lock string) string
+		want int
+		out  string
+	}{
+		{"slot", func(lock string) string { return lock + ".1" }, exitNoTurn, ""},
+		{"ticket", func(lock string) string {
+			if err := os.Mkdir(lock+".queue", 0o777); err != nil {
+				t.Fatal(err)
+			}
+
+			return filepath.Join(lock+".queue", "00000000000000000001-1.json")
+		}, 0, "ran\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lock := filepath.Join(t.TempDir(), "turn")
+
+			pipe := tc.pipe(lock)
+			if err := unix.Mkfifo(pipe, 0o666); err != nil {
+				t.Fatal(err)
+			}
+
+			var stdout, stderr bytes.Buffer
+
+			c := turnRun(t, lock, []string{envWait + "=0"}, "sh", "-c", "echo ran")
+			c.Stdout, c.Stderr = &stdout, &stderr
+
+			if err := c.Start(); err != nil {
+				t.Fatal(err)
+			}
+
+			hung := time.AfterFunc(5*time.Second, func() { _ = c.Process.Kill() })
+			err := c.Wait()
+
+			if !hung.Stop() {
+				t.Fatalf("the run blocked on a pipe as the %s and was killed: %s", tc.name, stderr.String())
+			}
+
+			if got := status(err); got != tc.want || stdout.String() != tc.out {
+				t.Fatalf("status %d, out %q; want %d, %q; stderr: %s", got, stdout.String(), tc.want, tc.out, stderr.String())
+			}
+		})
+	}
+}

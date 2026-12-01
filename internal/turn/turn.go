@@ -354,9 +354,10 @@ func openSlot(p string) (*os.File, error) {
 		return nil, fmt.Errorf("open %s: %w", p, err)
 	}
 
-	f, err = os.OpenFile(p, os.O_RDWR|unix.O_NOFOLLOW, 0)
+	// Without blocking: a pipe in the slot's place opens at once, and plain refuses it, instead of waiting for a writer.
+	f, err = os.OpenFile(p, os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrPermission) {
-		f, err = os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW, 0) // another user's: a lock needs only a descriptor
+		f, err = os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0) // another user's: a lock needs only a descriptor
 	}
 
 	if err != nil {
@@ -387,10 +388,26 @@ func plain(f *os.File) error {
 	return nil
 }
 
-// openRead opens a slot file or a ticket to read and lock, never through a link.
+// openRead opens a slot file or a ticket to read and lock, never through a link and without blocking: a pipe in its
+// place would wait for a writer for ever. Only a plain file is kept; anything else is refused before it is locked or read.
 func openRead(p string) (*os.File, error) {
-	return os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	var st unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = f.Close()
+
+		return nil, fmt.Errorf("%s: %w", p, errNotPlain)
+	}
+
+	return f, nil
 }
+
+// errNotPlain is a shared name that is there but is not a plain file: a pipe, a device, a directory.
+var errNotPlain = errors.New("not a plain file: refused")
 
 // heldBy says whether a slot is held and, when its holder says, by whom. A record whose pid is gone was left by an
 // earlier holder: the one now does not say who it is.
@@ -414,12 +431,13 @@ func heldBy(p string) (*Who, bool) {
 	return &w, true
 }
 
-// Held says whether a passed-down turn is held: false only for a slot file nobody holds a lock on, a stale value. One
-// that is not a file it can open is taken on trust: the caller holds its turn some other way.
+// Held says whether a passed-down turn is held: false for a slot file nobody holds a lock on, a stale value, and for a
+// name that is there but is not a plain file (a pipe, a device). One that is not a file it can open is taken on trust:
+// the caller holds its turn some other way.
 func Held(path string) bool {
 	f, err := openRead(path)
 	if err != nil {
-		return true
+		return !errors.Is(err, errNotPlain)
 	}
 
 	defer func() { _ = f.Close() }()
