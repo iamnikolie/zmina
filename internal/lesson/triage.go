@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -233,6 +234,9 @@ type Result struct {
 	Merged     []Applied
 	MergedTip  string
 	AutoPushed bool
+	// LandBase is the target's tip as this run fetched it: what Merged follow and PushAuto fast-forwards from. Base is
+	// the MR's, older while an MR from an earlier run is open.
+	LandBase string
 	// AutoRefused is why the push onto the target did not go, AutoRace when only because the target moved during the
 	// run. The lessons went to the MR's commits instead, or, on a run added to an open MR, stay new (Kept).
 	AutoRefused string
@@ -287,7 +291,7 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 		return res, err
 	}
 
-	res.Base, res.From = base, base
+	res.Base, res.From, res.LandBase = base, base, base
 	newBranch := "-b"
 
 	// A revert on the target of a lesson landed before takes its rule out of the files for good: noticed here, and
@@ -380,6 +384,16 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 
 	res.Questions = append(res.Questions, plan.Questions...)
 
+	// Every question of the run, before any edit is placed: the plan's own, and each item's — an edit's, a conflict's,
+	// the checker's hold. An edit with a question of its own, or one any question names, is the owner's.
+	asked := slices.Clone(plan.Questions)
+
+	for _, it := range plan.Items {
+		if q := strings.TrimSpace(it.Question); q != "" {
+			asked = append(asked, Normalize(it.ID)+": "+q)
+		}
+	}
+
 	byID := map[string]Lesson{}
 	for _, l := range lessons {
 		byID[l.ID] = l
@@ -415,9 +429,15 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 		case VerdictWritten, VerdictStale, VerdictDrop:
 			res.Dropped = append(res.Dropped, it)
 		case VerdictEvery, VerdictRole, VerdictSkill:
-			// Landed by zmina only when the checker passed it and found it widens nothing, no question names it, and it
-			// repeats no rule on probation.
-			if cfg.Auto && safe[it.ID] && !named(plan.Questions, it.ID) && !onTrial {
+			// An edit's own question is the owner's to answer, and the edit goes to the MR with it.
+			own := strings.TrimSpace(it.Question)
+			if own != "" {
+				res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): %s", it.ID, l.Rule, own))
+			}
+
+			// Landed by zmina only when the checker passed it and found it widens nothing, no question is its own or
+			// names it, and it repeats no rule on probation.
+			if cfg.Auto && safe[it.ID] && own == "" && !named(asked, it.ID) && !onTrial {
 				land = append(land, edit{it, l})
 			} else {
 				held = append(held, edit{it, l})
@@ -433,15 +453,16 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 	}
 
 	// What lands goes first: without an open MR on the run's branch itself, under what the MR offers, so the MR shows
-	// only the rest once the target has them; with one, in a worktree of its own from the target, as the MR's branch
-	// is cut from an older one. An edit that does not apply there (the seat read the MR's files) goes to the MR.
+	// only the rest once the target has them; with one, in a worktree of its own from the target's tip as this run
+	// fetched it (LandBase), not the MR's older base. An edit that does not apply there (the seat read the MR's
+	// files) goes to the MR.
 	landWT := wt
 
 	if cfg.Onto != nil && len(land) > 0 {
 		landWT = filepath.Join(cfg.Work, "land-"+strings.ReplaceAll(res.Branch, "/", "-"))
 		_, _ = Git(cfg.Repo, "worktree", "remove", "--force", landWT)
 
-		if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "--detach", landWT, res.Base); err != nil {
+		if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "--detach", landWT, res.LandBase); err != nil {
 			return res, err
 		}
 
@@ -496,8 +517,11 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 	return res, nil
 }
 
-// triggerBudget is the most one trigger test may cost: a tenth of the run's budget, at most a dollar.
-func triggerBudget(run float64) float64 { return min(run*0.1, 1) }
+// triggerBudget is the most one trigger test may cost: a tenth of the run's budget, at most a dollar, and never more
+// than what the run has left of it (spent so far); whole cents down, as the eval's ceiling is written.
+func triggerBudget(run, spent float64) float64 {
+	return math.Floor(max(min(run*0.1, 1, run-spent), 0)*100) / 100
+}
 
 // triggerGate runs the trigger test of an edit that changes when a skill fires, and says why it may not land; empty
 // when it may (not such an edit, or its test passed). The test's cost is the run's.
@@ -532,8 +556,13 @@ func triggerGate(ctx context.Context, cfg Config, wt string, it Item, res *Resul
 		return "it changes when a skill fires, and the seat gave no phrases for its trigger test"
 	}
 
+	budget := triggerBudget(cfg.Budget, res.Cost)
+	if budget <= 0 {
+		return "it changes when a skill fires, and the run has no budget left for its trigger test"
+	}
+
 	ok, cost, why := cfg.Trigger(ctx, filepath.Join(cfg.Work, "trigger"), skillName(file, next), next, it.TriggerYes,
-		it.TriggerNo, triggerBudget(cfg.Budget))
+		it.TriggerNo, budget)
 	res.Cost += cost
 
 	if !ok {
@@ -924,7 +953,7 @@ func PushAuto(ctx context.Context, cfg Config, res *Result) {
 		ours = append(ours, a.Commit)
 	}
 
-	commits, err := Git(cfg.Repo, "rev-list", "--reverse", res.Base+".."+res.MergedTip)
+	commits, err := Git(cfg.Repo, "rev-list", "--reverse", res.LandBase+".."+res.MergedTip)
 
 	switch {
 	case err != nil:

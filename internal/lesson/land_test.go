@@ -2,6 +2,7 @@ package lesson
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -357,4 +358,149 @@ func TestASkillTriggerLandsOnlyAfterItsTest(t *testing.T) {
 	})
 	assert.Equal(t, []string{"LS-1", "LS-2"}, ids(res.Merged))
 	assert.Empty(t, res.Applied)
+}
+
+// A question keeps an edit off the target whatever its place: the edit's own (dispatched to the owner, not lost), or
+// a conflict's that names it, before or after it in the plan.
+func TestAQuestionKeepsAnEditOffTheTarget(t *testing.T) {
+	land := Item{ID: "LS-1", Verdict: VerdictEvery, File: "CLAUDE.md", New: "- Say which file a result is in.", Reason: "all"}
+	asking := Item{ID: "LS-4", Verdict: VerdictConflict, Reason: "conflict", Question: "Should LS-1 wait for this one?"}
+	own := land
+	own.Question = "Does the owner still want this rule?"
+
+	for name, items := range map[string][]Item{
+		"own":            {own},
+		"conflict after": {land, asking},
+		"conflict first": {asking, land},
+	} {
+		t.Run(name, func(t *testing.T) {
+			origin, checkout := repoFixture(t)
+			_, _, lessons := landPlan()
+
+			var calls []string
+
+			cfg := landConfig(t, checkout)
+			res, err := Triage(context.Background(), cfg, lessons,
+				fakeSeat(t, Plan{Items: items}, []Check{{ID: "LS-1", OK: true, Widens: no(), Reason: "fine"}}, &calls))
+			require.NoError(t, err)
+			assert.Empty(t, res.Merged)
+			require.Len(t, res.Applied, 1, "the MR's")
+			assert.Equal(t, "LS-1", res.Applied[0].ID)
+
+			PushAuto(context.Background(), cfg, &res)
+			assert.False(t, res.AutoPushed)
+			assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+
+			if name == "own" {
+				assert.Contains(t, res.Questions, "LS-1 (Say which file a result is in): Does the owner still want this rule?")
+			}
+		})
+	}
+}
+
+// With an MR open from an earlier run and the target moved on since, a landing follows the target's tip, not the MR's
+// base: it pushes, and so does the next run's.
+func TestAutoOntoAnOpenMRAfterTheTargetMoved(t *testing.T) {
+	origin, checkout := repoFixture(t)
+	plan, checks, lessons := landPlan()
+
+	var calls []string
+
+	first := landConfig(t, checkout)
+	first.Auto = false
+	open, err := Triage(context.Background(), first, lessons[:1], fakeSeat(t, Plan{Items: plan.Items[:1]}, checks[:1], &calls))
+	require.NoError(t, err)
+	require.NoError(t, Push(first, &open, "Lessons", "one line"))
+
+	other := filepath.Join(t.TempDir(), "other")
+	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
+	require.NoError(t, os.WriteFile(filepath.Join(other, "NOTES.md"), []byte("owner update\n"), 0o644))
+	gitT(t, other, "add", ".")
+	gitT(t, other, "commit", "-qm", "owner update")
+	gitT(t, other, "push", "-q", "origin", "main")
+
+	cfg := landConfig(t, checkout)
+	cfg.Onto = &Open{Branch: open.Branch, Base: open.Base, Tip: open.Tip}
+	safe := []Check{{ID: "LS-5", OK: true, Widens: no(), Reason: "fine"}, {ID: "LS-6", OK: true, Widens: no(), Reason: "fine"}}
+
+	for _, it := range []Item{plan.Items[4], plan.Items[3]} {
+		tip := gitT(t, origin, "rev-parse", "main")
+
+		res, err := Triage(context.Background(), cfg, lessons[1:], fakeSeat(t, Plan{Items: []Item{it}}, safe, &calls))
+		require.NoError(t, err)
+		require.Len(t, res.Merged, 1, it.ID)
+		assert.Equal(t, tip, gitT(t, checkout, "rev-parse", res.MergedTip+"^"), "%s follows the target's tip", it.ID)
+
+		PushAuto(context.Background(), cfg, &res)
+		require.True(t, res.AutoPushed, "%s: %s", it.ID, res.AutoRefused)
+		assert.Equal(t, open.Base, res.Base, "the open MR keeps its base")
+		assert.Equal(t, res.MergedTip, gitT(t, origin, "rev-parse", "main"))
+	}
+
+	assert.Contains(t, gitT(t, origin, "show", "main:NOTES.md"), "owner update")
+}
+
+// Trigger tests spend only what the run has left: with the seats near the budget, a skill edit gets what remains and
+// the next none — it goes to the MR, and the run never costs more than its budget.
+func TestTriggerTestsStayInTheRunBudget(t *testing.T) {
+	assert.InDelta(t, 0.8, triggerBudget(8, 0), 0.001, "a tenth")
+	assert.InDelta(t, 1, triggerBudget(20, 0), 0.001, "at most a dollar")
+	assert.InDelta(t, 0.32, triggerBudget(8, 7.6789), 0.001, "what is left, whole cents down")
+	assert.Zero(t, triggerBudget(8, 8.5))
+
+	_, checkout := repoFixture(t)
+
+	for _, s := range []string{"greet", "thank"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(checkout, "skills", s), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(checkout, "skills", s, "SKILL.md"),
+			[]byte("---\nname: "+s+"\ndescription: Use for "+s+"s.\n---\nWrite one.\n"), 0o644))
+	}
+
+	gitT(t, checkout, "add", "skills")
+	gitT(t, checkout, "commit", "-q", "-m", "skills")
+	gitT(t, checkout, "push", "-q", "origin", "HEAD:main")
+
+	lessons := []Lesson{
+		{ID: "LS-1", Rule: "greet fires on cards", Why: "missed", Applies: Every, Role: "dev"},
+		{ID: "LS-2", Rule: "thank fires on notes", Why: "missed", Applies: Every, Role: "dev"},
+	}
+	plan := Plan{Items: []Item{
+		{ID: "LS-1", Verdict: VerdictSkill, File: "skills/greet/SKILL.md", Old: "Use for greets.", New: "Use for greets and cards.",
+			Reason: "trigger", TriggerYes: "write a card", TriggerNo: "weather"},
+		{ID: "LS-2", Verdict: VerdictSkill, File: "skills/thank/SKILL.md", Old: "Use for thanks.", New: "Use for thanks and notes.",
+			Reason: "trigger", TriggerYes: "write a thank-you note", TriggerNo: "weather"},
+	}}
+	checks := []Check{{ID: "LS-1", OK: true, Widens: no(), Reason: "fine"}, {ID: "LS-2", OK: true, Widens: no(), Reason: "fine"}}
+
+	var calls []string
+
+	base := fakeSeat(t, plan, checks, &calls)
+	seat := func(ctx context.Context, dir, prompt, schema string, budget float64) ([]byte, error) {
+		raw, err := base(ctx, dir, prompt, schema, budget)
+		require.NoError(t, err)
+
+		var a map[string]any
+		require.NoError(t, json.Unmarshal(raw, &a))
+		a["total_cost_usd"] = budget * 0.95
+
+		return json.Marshal(a)
+	}
+
+	var given []float64
+
+	cfg := landConfig(t, checkout)
+	cfg.Trigger = func(_ context.Context, _, _, _, _, _ string, budget float64) (bool, float64, string) {
+		given = append(given, budget)
+
+		return true, budget, ""
+	}
+
+	res, err := Triage(context.Background(), cfg, lessons, seat)
+	require.NoError(t, err)
+	assert.Equal(t, []float64{0.4}, given, "the first gets what is left, the second nothing")
+	assert.LessOrEqual(t, res.Cost, cfg.Budget)
+	require.Len(t, res.Merged, 1)
+	assert.Equal(t, "LS-1", res.Merged[0].ID)
+	require.Len(t, res.Gated, 1)
+	assert.Contains(t, res.Gated[0], "LS-2: it changes when a skill fires, and the run has no budget left for its trigger test")
 }

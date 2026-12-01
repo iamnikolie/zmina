@@ -2694,12 +2694,12 @@ the last run's failure, an auto merge held. Lessons, runs and MRs are per crew a
 ### Auto merge: `lessons.merge: auto`
 
 The owner opts a crew in; the default stays the draft MR. A lesson lands without him only when both passes passed its
-edit, the checker said it `widens` nothing, no question of the run names it (its `LS-n` head, or its id anywhere
-in a question of the seat's own words), it repeats no rule on probation (below), and, when it changes when a skill
+edit, the checker said it `widens` nothing, it carries no question of its own and no question of the run names it
+(the plan's, a conflict's, the checker's hold: its `LS-n` head, or its id anywhere in the words), it repeats no rule on probation (below), and, when it changes when a skill
 fires, its trigger test passed (below). Everything else goes as without auto: a widening lesson, one the checker gave
-no `widens`, one a question names, one that repeats a rule on probation, a skill trigger without a passing test, to the
-draft MR (or folded into the open one; the todo says `not merged by zmina, LS-n: <why>` for a gate); a conflict or a
-question to the dispatcher.
+no `widens`, one with or named by a question, one that repeats a rule on probation, a skill trigger without a passing
+test, to the draft MR (or folded into the open one; the todo says `not merged by zmina, LS-n: <why>` for a gate); a
+conflict or a question to the dispatcher, an edit's own question too.
 
 Probation — a gate for the owner's eye after the merge. A lesson zmina landed is on probation for `probation` (default
 14d) from its landing. The same mistake filed again meanwhile means the rule did not hold: the same role filing the same
@@ -2717,23 +2717,24 @@ it, and two cases of the sorting seat's phrases (`trigger_yes`, a plain phrase t
 one it is not for), each graded by `tool_used` alone — the Skill tool called with `zmina-lesson-trigger:<skill>`, and
 never called with `<skill>` under any plugin (`arm: both`). It runs `--trust-plugin --ablation none --runs 1
 --threshold 1 --no-publish --json` on the run's model under the crew's namespace (its login and skills: one of theirs
-that fires instead fails the test), with `--max-cost-usd` a tenth of the run's budget, at most $1, and ten minutes.
-Passed (both cases scored 1, the run whole) the edit lands; failed, no phrases, or no test on the node, it goes to the
-draft MR. An edit of a skill's body is not tested. Cost: two short headless sessions, no judge — about $0.05 per tested
+that fires instead fails the test), with `--max-cost-usd` a tenth of the run's budget, at most $1 and at most what the
+run has left of its budget after the seats and the tests before (whole cents down), and ten minutes. Passed (both cases
+scored 1, the run whole) the edit lands; failed, no phrases, no test on the node, or no budget left for it (`the run
+has no budget left for its trigger test`), it goes to the draft MR: the tests never take a run over its budget. An edit of a skill's body is not tested. Cost: two short headless sessions, no judge — about $0.05 per tested
 lesson on sonnet, a few times that on opus; it counts in the run's cost and the week's budget. zmina writes no edit the pipeline does not write anyway: the same files, the same checks, one commit per
 lesson.
 
 How it lands: a plain fast-forward `git push origin <sha>:refs/heads/<branch>`, no MR. Four rules hold it: (1)
 fast-forward only, never forced; (2) a protected branch or a refusing hook is obeyed, never worked around: the fallback
 is the draft MR, and its todo says why the lessons were not merged; (3) the push carries exactly the run's lesson
-commits over the origin tip it fetched, each naming its lesson and changing only its file (the draft push's guard; no
+commits over the origin tip this run fetched (with an MR open too: never the MR's older base), each naming its lesson and changing only its file (the draft push's guard; no
 unpushed commit of the checkout goes); (4) a lesson that widens what a role may do, a conflict or a question never
 rides it. A fast-forward keeps the sha the revert command and the probation name, and the result is known in the run
 that writes the owner's look. A crew whose rules repository gates merges on CI keeps the default (`merge: mr`): zmina
 does not merge through the forge. With no
 MR open the run's branch carries the landed lessons first and the rest on top: once the target has the first, the
 draft MR (pushed after) offers only the rest. With one open, the landed lessons are committed in a worktree of their
-own cut from the target, the rest fold into the MR; an edit that does not apply on the target (the seats read the MR's
+own cut from the target's tip as this run fetched it, the rest fold into the MR; an edit that does not apply on the target (the seats read the MR's
 files) folds in too. The local branch of a run that only landed goes. Then the checkout the roles read is
 fast-forwarded when it is on the branch, clean and not ahead; else the owner's look gives the one command, as after a
 merged MR. Event `lessons-landed`; each lesson is `merged` with its commit.
