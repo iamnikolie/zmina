@@ -2714,11 +2714,13 @@ stays until it turns stale or repeats another. The checker reads each removal ag
 does the other rule cover it, do the two really contradict, does the edit take out more, does the text left read
 right) and a removal it does not pass is held back. zmina then applies only what it can also check itself: a
 removing verdict with its evidence (stale: a path the repository has; merge, contradicts: the other rule found in
-the instruction files), one or two edits on allowed regular files, each old text found once, at most 40 lines, the
+the instruction files, and still there after the edits, a merge's as its second edit widened it, so an edit taking
+out both is refused), one or two edits on allowed regular files, each old text found once, at most 40 lines, the
 files shorter afterwards, the rule no longer whole in its file, the new text and the message scanned; one commit per
 rule (`Prune LS-n (<verdict>): <rule>`, then `Rule:`, `Verdict:`, `Evidence:`, `With:`, `Reason:`, `Prune: LS-n`).
 
-It pushes that one branch, `lessons/prune-<date>`, refused unless its commits over the base are exactly the pass's,
+It pushes that one branch, `lessons/prune-<date>` (`-2`, `-3` when the name is taken; a pass that pushes nothing
+deletes only a branch it cut itself, never one of that name it found), refused unless its commits over the base are exactly the pass's,
 each naming its rule and changing only its files, through the repository's pre-push hooks, with the push options of
 a draft MR (never one that merges it). zmina never merges, approves or closes it, whatever the lessons block says of
 merging: taking a rule away is the owner's. Its record is its own (`<state>/lessons/prune.json`), apart from the

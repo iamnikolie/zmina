@@ -197,3 +197,23 @@ func TestPruneReaders(t *testing.T) {
 	assert.Equal(t, "each turn of ops", readers(cfg, "docs/ops.md"))
 	assert.Equal(t, "a turn that loads the skill review", readers(cfg, "skills/review/SKILL.md"))
 }
+
+// A pass that fails before it cuts its branch leaves a branch of that name alone, the dry run's as the real one's:
+// it is someone else's, maybe with work nobody pushed.
+func TestLessonPruneNeverDeletesABranchItDidNotCut(t *testing.T) {
+	file, _, checkout := pruneCrew(t, "lessons:\n  prune: on\n")
+	calls := withPruneSeat(t)
+
+	theirs := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
+	gitOut(t, checkout, "branch", theirs, "main")
+	tip := gitOut(t, checkout, "rev-parse", theirs)
+	gitOut(t, checkout, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
+
+	for _, args := range [][]string{{"lesson", "prune", "--dry-run"}, {"lesson", "prune"}} {
+		_, _, err := zm(t, file, args...)
+		require.Error(t, err, args)
+		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
+	}
+
+	assert.Zero(t, *calls, "no seat ran")
+}

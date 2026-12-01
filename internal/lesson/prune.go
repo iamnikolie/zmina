@@ -139,6 +139,9 @@ type PruneResult struct {
 	PushRefused bool
 	Draft       string
 	DraftVia    string
+	// Made says this pass cut Branch itself: only then is it the pass's to delete when nothing was pushed. A pass that
+	// failed before (a fetch, a name taken) leaves Branch a name only, and a branch of that name someone else's.
+	Made bool
 }
 
 // Saved is what the pass takes out of the files, in bytes.
@@ -314,8 +317,15 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 	_, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt)
 
 	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "-b", res.Branch, wt, base); err != nil {
+		// branchTaken found no branch of this name just now: one there after a failed add is the add's own.
+		if _, e := Git(cfg.Repo, "rev-parse", "--verify", "-q", "refs/heads/"+res.Branch); e == nil {
+			_, _ = Git(cfg.Repo, "branch", "-D", res.Branch)
+		}
+
 		return res, err
 	}
+
+	res.Made = true
 
 	defer func() { _, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt) }()
 
@@ -571,6 +581,10 @@ func applyPrune(wt string, v RuleVerdict, r Rule, patterns, deny []string) (sha 
 	before := map[string]string{}
 	changed := 0
 
+	// survivor is the rule this one merges into, or the one that stands against it, as the edits leave it: a merge's
+	// second edit may widen it with the point this one has, and then it is that new text that has to be there.
+	survivor := strings.TrimSpace(v.With)
+
 	for _, e := range v.Edits {
 		file, text := load(e.File)
 		if strings.HasPrefix(text, "\x00") {
@@ -587,6 +601,15 @@ func applyPrune(wt string, v RuleVerdict, r Rule, patterns, deny []string) (sha 
 
 		texts[file] = strings.Replace(text, e.Old, e.New, 1)
 		changed += changedLines(e.Old, e.New)
+
+		if v.Verdict == PruneMerge && survivor != "" {
+			switch {
+			case strings.Contains(e.Old, survivor):
+				survivor = strings.TrimSpace(e.New)
+			case strings.Contains(survivor, e.Old):
+				survivor = strings.TrimSpace(strings.Replace(survivor, e.Old, e.New, 1))
+			}
+		}
 
 		if f := Scan(e.New, deny); len(f) > 0 {
 			return "", nil, "the edit carries " + f[0].Rule
@@ -625,7 +648,7 @@ func applyPrune(wt string, v RuleVerdict, r Rule, patterns, deny []string) (sha 
 		stands := false
 
 		for _, t := range texts {
-			if !strings.HasPrefix(t, "\x00") && strings.Contains(t, strings.TrimSpace(v.With)) {
+			if survivor != "" && !strings.HasPrefix(t, "\x00") && strings.Contains(t, survivor) {
 				stands = true
 			}
 		}

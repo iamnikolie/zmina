@@ -87,8 +87,10 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 	if dry {
 		a.printPrune(res, run)
 
-		if _, err := lesson.Git(run.cfg.Repo, "branch", "-D", res.Branch); err != nil && res.Branch != "" {
-			fmt.Fprintf(a.err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
+		if res.Made {
+			if _, err := lesson.Git(run.cfg.Repo, "branch", "-D", res.Branch); err != nil {
+				fmt.Fprintf(a.err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
+			}
 		}
 
 		return errors.Join(perr, a.withState(func(s *shift.Shift) error { return pruneFinish(s, run, res, perr, true) }))
@@ -107,8 +109,8 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 		}
 	}
 
-	if !res.Pushed {
-		// Nothing pushed: the branch was only the pass's scaffolding.
+	if res.Made && !res.Pushed {
+		// Nothing pushed: the branch was only the pass's scaffolding. One the pass did not cut is never touched.
 		_, _ = lesson.Git(run.cfg.Repo, "branch", "-D", res.Branch)
 	}
 

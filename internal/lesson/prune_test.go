@@ -247,3 +247,43 @@ func TestPushPruneRefusesAnythingButThePassesCommits(t *testing.T) {
 		Pruned: []Pruned{{ID: "LS-1", Commit: gitT(t, checkout, "rev-parse", "main"), Files: []string{"CLAUDE.md"}}}}
 	require.ErrorContains(t, PushPrune(pruneConfig(t, checkout), &res, "t", "d"), "not exactly the rules")
 }
+
+// A merge may widen the rule that stays with the point the one going has: the widened rule is the one that has to be
+// there. Taking out both is still refused.
+func TestApplyPruneMergeMayWidenTheRuleThatStays(t *testing.T) {
+	_, checkout := pruneFixture(t)
+	cfg := pruneConfig(t, checkout)
+	patterns := allowlist(cfg)
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitT(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
+
+	rule := Rule{ID: "LS-3", File: "agents/dev/AGENT.md", Text: "- Name the worktree in a result.", Commit: "x"}
+	gone := Edit{File: "agents/dev/AGENT.md", Old: "- Name the worktree in a result.\n"}
+	with := "- Use the worktree of the task."
+
+	both := RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: with,
+		Edits: []Edit{gone, {File: "agents/dev/AGENT.md", Old: with + "\n"}}}
+	sha, _, why := applyPrune(wt, both, rule, patterns, nil)
+	assert.Empty(t, sha)
+	assert.Contains(t, why, "take out the rule it names too")
+
+	emptied := RuleVerdict{Verdict: PruneMerge, Evidence: "x", With: with,
+		Edits: []Edit{{File: "agents/dev/AGENT.md", Old: with + "\n- Name the worktree in a result.\n"}}}
+	sha, _, why = applyPrune(wt, emptied, rule, patterns, nil)
+	assert.Empty(t, sha)
+	assert.Contains(t, why, "take out the rule it names too", "one edit taking out both")
+
+	widened := RuleVerdict{Verdict: PruneMerge, Evidence: "the other says it", With: with,
+		Edits: []Edit{gone, {File: "agents/dev/AGENT.md", Old: with, New: "- Use and name the task's worktree in results."}}}
+	sha, files, why := applyPrune(wt, widened, rule, patterns, nil)
+	require.Empty(t, why)
+	require.NotEmpty(t, sha)
+	assert.Equal(t, []string{"agents/dev/AGENT.md"}, files)
+
+	text := gitT(t, wt, "show", "HEAD:agents/dev/AGENT.md")
+	assert.NotContains(t, text, "- Name the worktree in a result.")
+	assert.NotContains(t, text, with)
+	assert.Contains(t, text, "- Use and name the task's worktree in results.")
+	assert.Empty(t, gitT(t, wt, "status", "--porcelain"))
+}
