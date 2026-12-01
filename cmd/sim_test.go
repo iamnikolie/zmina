@@ -40,6 +40,21 @@ func TestSimSeedsHold(t *testing.T) {
 	}
 }
 
+// Seed 303 is a copy that dies on its boot with its task's packet still queued: the beat forgot the copy, its queue with
+// it, and nothing said what became of the packet (step 209, before forget closed the card of every line it drops).
+func TestSimForgottenCopyAccountsForItsQueue(t *testing.T) {
+	simTestEnv(t)
+
+	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 303, 209, nil, simCrew, false)
+	require.NoError(t, err)
+
+	if res.Violation != nil {
+		var out bytes.Buffer
+		simReport(&out, res, "", "", 20)
+		t.Errorf("seed 303:\n%s", out.String())
+	}
+}
+
 // A seed is the whole input: run twice in the same place, every step leaves the crew's files byte for byte the same.
 func TestSimReplaysExactly(t *testing.T) {
 	simTestEnv(t)
