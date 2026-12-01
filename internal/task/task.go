@@ -320,6 +320,13 @@ type Closure struct {
 	// Check is the check that ran, and passed, before the task was closed as done: what it ran, at which commit, and
 	// the tail of its output. It says that command exited 0 there, not that the work is right.
 	Check *donecheck.Result `json:"check,omitempty"`
+	// CheckBy is who had set the task's own check that ran (Check, from the task), as the task kept it when it was closed: the
+	// task's CheckBy may change after the close, and what ran was set by whoever set it then. Empty for the crew file's check, and
+	// on a closure written before it was kept.
+	CheckBy string `json:"check_by,omitempty"`
+	// CheckRole is the task's role when it was closed with its own check (CheckBy's task, whose author it judged): a role set
+	// on the task after the close did not do the work that check ran on.
+	CheckRole string `json:"check_role,omitempty"`
 	// Unchecked is set when the task had a check and was closed without it, by force.
 	Unchecked *Unchecked `json:"unchecked,omitempty"`
 	// Review is set when a role closed the task as done under the crew file's auto_review: its review is due, and zmina makes

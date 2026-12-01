@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,17 +130,44 @@ func TestSetByFromLog(t *testing.T) {
 	ev := func(by, detail string) events.Event {
 		return events.Event{Event: "task", Task: "T-4", By: by, Detail: detail}
 	}
+	none := time.Time{}
 
 	made := []events.Event{ev("lead", "new: fix it")}
-	assert.Equal(t, "lead", setByFromLog(made, tk, "criteria"), "made with them")
-	assert.Equal(t, "lead", setByFromLog(made, tk, "check"))
+	assert.Equal(t, "lead", setByFromLog(made, tk, "criteria", none), "made with them")
+	assert.Equal(t, "lead", setByFromLog(made, tk, "check", none))
 
-	later := append(made, ev("dev", "note: half way, criteria: 2"), ev("hand", "check: make test"),
-		ev("dev", "note: on the check: it is slow"), events.Event{Event: "task", Task: "T-5", By: "qa", Detail: "criteria: 1"})
-	assert.Equal(t, "dev", setByFromLog(later, tk, "criteria"))
-	assert.Equal(t, "hand", setByFromLog(later, tk, "check"), "a note that names a check is no change of it")
+	set := append(made, ev("dev", "open, role dev, budget $2.5, criteria: 2"), ev("hand", "check: make test, then lint"),
+		ev("dev", "done"), events.Event{Event: "task", Task: "T-5", By: "qa", Detail: "criteria: 1"})
+	assert.Equal(t, "dev", setByFromLog(set, tk, "criteria", none), "zmina's own words before it")
+	assert.Equal(t, "hand", setByFromLog(set, tk, "check", none), "a command with a comma in it is still the check")
+	assert.Equal(t, "lead", setByFromLog(append(set[:2:2], ev("lead", "criteria cleared, check: x")), tk, "check", none),
+		"criteria then a check")
 
-	assert.Empty(t, setByFromLog(nil, tk, "criteria"))
+	// Free text before the words could be the words: the setter is not known from there on, whoever it was before.
+	for _, detail := range []string{
+		"note: reviewed scope, criteria: 1",
+		"title: a, criteria: 1",
+		"on alex, criteria: 1",
+		"check: echo done, criteria: 1",
+	} {
+		assert.Empty(t, setByFromLog(append(set[:2:2], ev("hand", detail)), tk, "criteria", none), detail)
+	}
+
+	assert.Empty(t, setByFromLog(append(set[:3:3], ev("hand", "note: on the check, check: x")), tk, "check", none))
+	assert.Equal(t, "hand", setByFromLog(append(set[:3:3], ev("lead", "note: the check is slow")), tk, "check", none),
+		"a note that names a check without its words is no change of it")
+
+	// A later sure change makes it known again.
+	assert.Equal(t, "lead", setByFromLog(append(set[:2:2], ev("hand", "note: x, criteria: 1"), ev("lead", "criteria: 3")), tk,
+		"criteria", none))
+
+	// Until: the check a closed task ran was set before its close.
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	before, after := ev("lead", "check: make test"), ev("hand", "check: false")
+	before.TS, after.TS = at.Add(-time.Hour), at.Add(time.Hour)
+	assert.Equal(t, "lead", setByFromLog([]events.Event{before, after}, tk, "check", at))
+
+	assert.Empty(t, setByFromLog(nil, tk, "criteria", none))
 }
 
 // zmina doctor's self-judged section: each place a role judges its own case, with what stands in it now.
@@ -248,4 +276,107 @@ func TestDoctorSaysTheSelfJudgedPlaces(t *testing.T) {
 	}
 
 	assert.Equal(t, 2, warned, "handed itself, and done on its word")
+}
+
+// The check a closed task ran is shown with whoever had set it then: a check set, cleared or a role changed after the close says
+// nothing of the check that ran. A closure written before zmina kept it reads it from the log, up to the close.
+func TestTaskShowKeepsWhoSetTheCheckThatRan(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+
+	_, _, err := zm(t, file, "task", "set", "T-1", "--role", "dispatcher")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--check", "true")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	checked := func() string {
+		t.Helper()
+
+		shown, _, err := zm(t, file, "task", "show", "T-1")
+		require.NoError(t, err)
+
+		for _, line := range strings.Split(shown, "\n") {
+			if strings.HasPrefix(line, "checked: ") {
+				return line
+			}
+		}
+
+		t.Fatalf("no checked line in:\n%s", shown)
+
+		return ""
+	}
+
+	const self = " · set by the author (dispatcher): self-set"
+
+	assert.True(t, strings.HasSuffix(checked(), self), checked())
+
+	for _, change := range [][]string{{"--check", "false"}, {"--check", "-"}, {"--role", "dev"}} {
+		_, _, err = zm(t, file, append([]string{"task", "set", "T-1"}, change...)...)
+		require.NoError(t, err, change)
+		assert.True(t, strings.HasSuffix(checked(), self), "after %v: %s", change, checked())
+	}
+
+	// As an older zmina wrote it: nothing kept on the closure or the task. The owner's checks after the close do not count.
+	s := taskStore(mustCrew(t, file))
+	tk, err := s.Get("T-1")
+	require.NoError(t, err)
+
+	tk.Role, tk.CheckBy, tk.Closed.CheckBy, tk.Closed.CheckRole = "dispatcher", "", "", ""
+	require.NoError(t, s.Put(tk))
+
+	assert.True(t, strings.HasSuffix(checked(), self+", from the log"), checked())
+
+	kept, err := s.Get("T-1")
+	require.NoError(t, err)
+	assert.Empty(t, kept.Closed.CheckBy, "what the log says is not written back")
+}
+
+// A legacy task whose log line could be a note's words says nothing sure of who set its criteria: they are shown as not kept, and
+// doctor counts them so, rather than putting them on whoever wrote the note.
+func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "--criteria", "mine", "old work")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	s := taskStore(mustCrew(t, file))
+	tk, err := s.Get("T-1")
+	require.NoError(t, err)
+
+	tk.CriteriaBy = ""
+	require.NoError(t, s.Put(tk))
+
+	shown, _, err := zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, shown, "criteria (set by the author (dev): self-set, from the log):\n", "made with them")
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--note", "reviewed scope, criteria: 1")
+	require.NoError(t, err)
+
+	shown, _, err = zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, shown, "criteria (set by nobody known (not kept)):\n")
+
+	c := mustCrew(t, file)
+	tasks, _, err := taskStore(c).ScanFiles()
+	require.NoError(t, err)
+	withSetByFromLog(c, tasks)
+
+	places := map[string][]string{}
+	for _, p := range selfJudged(c, tasks, nil, nil) {
+		places[p.what] = p.tasks
+	}
+
+	assert.Equal(t, []string{"T-1"}, places["criteria set before zmina kept who set them"])
+	assert.Empty(t, places["criteria the task's own role wrote"])
 }

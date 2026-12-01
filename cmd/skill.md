@@ -1940,10 +1940,16 @@ something stands in a place, except a guarded one, and it never fails:
 `task show` names who set each check: the criteria (`criteria (set by the owner):`), a task's own check (`· set by the
 dispatcher (lead)`) and the check after merge (`· set by the author (dev): self-set`). The words are `the owner`, `the dispatcher
 (<name>)`, `the author (<name>): self-set`, `another role (<name>)`, `zmina` (the ticker, a review it made), `the crew file (scout
-<watch>)` or `nobody known (not kept)`. A task its own role made reads `by dev (handed itself)`. For a task written before zmina
-kept who set them, `task show` and the doctor read the setter from the log: the last `task set` that changed them, else whoever
-made the task. That is shown as `…, from the log)` and is never written back. The role is `$ZMINA_ROLE`, as everywhere: a process
-that names none passes as the owner.
+<watch>)` or `nobody known (not kept)`. A task its own role made reads `by dev (handed itself)`. A closed task's `checked:` line
+names who had set the check that ran, as the close kept it with the run (the closure's `check_by` and `check_role`): a check set
+or cleared, or a role changed, after the close says nothing of it. For a task written before zmina kept who set them, `task show`
+and the doctor read the setter from the log: the last `task set` that changed them, else whoever made the task; for the check a
+closed task ran, only the log up to its close. That is shown as `…, from the log)` and is never written back. The log is read
+only where it is sure: a change line is its parts joined by `, `, and a note, a title, a project, a url, an `on` or a check's
+command is free text that may itself say `, criteria: 1`, so a `criteria:` or `check:` part counts only when every part before it
+is zmina's own words (the state, `on the owner`, `role <name>`, a budget, a field cleared, the criteria before a check). A line
+where it could be free text makes the setter unknown from there on (`nobody known (not kept)`), until a sure change after it. The
+role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the owner.
 
 ## Retention — what the ticker moves to the archive
 

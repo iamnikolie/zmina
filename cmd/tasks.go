@@ -527,7 +527,11 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				// Who set the criteria and the check of a task written before zmina kept it is read from the log, and said so.
-				criteriaWas, checkWas := t.CriteriaBy, t.CheckBy
+				criteriaWas, checkWas, ranWas := t.CriteriaBy, t.CheckBy, ""
+				if t.Closed != nil {
+					ranWas = t.Closed.CheckBy
+				}
+
 				one := []task.Task{t}
 				withSetByFromLog(s.Crew, one)
 				t = one[0]
@@ -599,7 +603,12 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
 				}
 
-				a.printCheck(s, t, full, logged(checkWas, t.CheckBy))
+				ranLogged := ""
+				if t.Closed != nil {
+					ranLogged = logged(ranWas, t.Closed.CheckBy)
+				}
+
+				a.printCheck(s, t, full, logged(checkWas, t.CheckBy), ranLogged)
 
 				if t.Note != "" {
 					note := t.Note
@@ -687,10 +696,25 @@ func checkSetter(s *shift.Shift, t task.Task, source, logged string) string {
 	return " · set by " + ledger.SetterWords(t.CheckBy, t.Role, s.Crew.Dispatcher) + logged
 }
 
+// ranSetter is who had set the task's own check a closed task ran, for its checked line: as the closure kept it with the run, not
+// whoever set the task's check since, and judged against the role the task was on then.
+func ranSetter(s *shift.Shift, t task.Task, source, logged string) string {
+	if source != donecheck.FromTask || t.Closed == nil {
+		return ""
+	}
+
+	role := t.Closed.CheckRole
+	if role == "" {
+		role = t.Role
+	}
+
+	return " · set by " + ledger.SetterWords(t.Closed.CheckBy, role, s.Crew.Dispatcher) + logged
+}
+
 // printCheck says what closing the task as done runs, for a task still active, and how a closed one was checked: what ran
 // and at which commit, or that it was closed past its check. The tail of the output goes with --full. A check says that
 // its command exited 0 at that commit, which is all it says.
-func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged string) {
+func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
 	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
 		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
 			spec, source, checkSetter(s, t, source, logged))
@@ -739,7 +763,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged string) 
 	} else if c != nil {
 		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check%s\n", donecheck.Line(c.Run), c.Exit,
 			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source),
-			checkSetter(s, t, c.Source, logged))
+			ranSetter(s, t, c.Source, ranLogged))
 
 		if full && c.Output != "" {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))

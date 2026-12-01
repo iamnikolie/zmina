@@ -6,45 +6,98 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// What a task's change says in the log (ledger.Set) of its criteria and its check: `criteria: 2`, `criteria cleared`, `check:
-// make test`, `check cleared`, among the other changes, joined by ", ".
+// A task's change in the log (ledger.Set) is its parts joined by ", ", in a fixed order: the state, on, role, note, title, project,
+// url, budget, criteria, check. A note, a title, a project, a url, an "on" and a check's command are free text and may say ", criteria:
+// 1" or ", check: x" themselves, so a part is read as a change of the criteria or the check only when every part before it is one
+// zmina writes in words of its own. A line where the words could be free text's is ambiguous: it says nothing sure of who set
+// them, and the setter is not known from the log after it.
 var (
-	criteriaSetRe = regexp.MustCompile(`(?:^|, )criteria(?:: [0-9]+| cleared)(?:,|$)`)
-	checkSetRe    = regexp.MustCompile(`(?:^|, )check(?:: | cleared(?:,|$))`)
+	criteriaPartRe = regexp.MustCompile(`^criteria(: [0-9]+| cleared)$`)
+	checkPartRe    = regexp.MustCompile(`^check(: .*| cleared)$`)
+	fixedPartRe    = regexp.MustCompile(`^(open|waiting|done|dropped|parked|on the owner|role [^ ,]+|(title|project|url|budget) cleared|budget \$[0-9.e+]+)$`)
+	mentionRe      = map[string]*regexp.Regexp{
+		"criteria": regexp.MustCompile(`(^|, )criteria(: [0-9]+| cleared)(,|$)`),
+		"check":    regexp.MustCompile(`(^|, )check(: | cleared(,|$))`),
+	}
 )
+
+// changeOf says what a task's change in the log says of its criteria (what "criteria") or its check (what "check"): set (a part
+// that says so, with nothing but zmina's own words before it), ambiguous (the words are there and could be a note's, a title's or
+// a command's), or neither.
+func changeOf(detail, what string) (set, ambiguous bool) {
+	if !mentionRe[what].MatchString(detail) {
+		return false, false
+	}
+
+	re := criteriaPartRe
+	if what == "check" {
+		re = checkPartRe
+	}
+
+	parts := strings.Split(detail, ", ")
+
+	for i, part := range parts {
+		if re.MatchString(part) {
+			// A check's command is the last part and may hold ", " itself: what follows it is the command's. Criteria are
+			// followed by nothing, or by a check.
+			rest := parts[i+1:]
+			if what == "criteria" && len(rest) > 0 && !checkPartRe.MatchString(strings.Join(rest, ", ")) {
+				return false, true
+			}
+
+			return true, false
+		}
+
+		// The criteria come before the check, in words of zmina's own.
+		if !fixedPartRe.MatchString(part) && (what != "check" || !criteriaPartRe.MatchString(part)) {
+			return false, true
+		}
+	}
+
+	return false, true
+}
 
 // setByFromLog is who set t's criteria (what "criteria") or its own check (what "check") by the log, for a task written before zmina
 // kept it on the task: the last change of it, else whoever made the task, when it was made with it. evs are the task's events,
-// oldest first; "" when they say nothing of it. It is an inference from the log, and is shown as one.
-func setByFromLog(evs []events.Event, t task.Task, what string) string {
-	re := criteriaSetRe
-	if what == "check" {
-		re = checkSetRe
-	}
-
+// oldest first; only those before until count, when it is set (the check a closed task ran was set before the close). "" when
+// they say nothing sure of it: a change after it that may have been one makes it unknown again. It is an inference from the
+// log, and is shown as one.
+func setByFromLog(evs []events.Event, t task.Task, what string, until time.Time) string {
 	by := ""
 
 	for _, e := range evs {
-		if e.Task != t.ID || e.Event != "task" {
+		if e.Task != t.ID || e.Event != "task" || (!until.IsZero() && e.TS.After(until)) {
 			continue
 		}
 
-		switch {
-		case strings.HasPrefix(e.Detail, "new: "):
+		if strings.HasPrefix(e.Detail, "new: ") {
 			by = e.By
-		case re.MatchString(e.Detail):
+
+			continue
+		}
+
+		switch set, ambiguous := changeOf(e.Detail, what); {
+		case set:
 			by = e.By
+		case ambiguous:
+			by = ""
 		}
 	}
 
 	return by
 }
 
-// withSetByFromLog fills, on the tasks given, the setter zmina did not keep (CriteriaBy, CheckBy) from the log, for doctor and task
+// closedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
+func closedCheckUnkept(t task.Task) bool {
+	return t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Source == donecheck.FromTask && t.Closed.CheckBy == ""
+}
+
+// withSetByFromLog fills, on the tasks given, the setter zmina did not keep (CriteriaBy, CheckBy, Closed.CheckBy) from the log, for doctor and task
 // show to tell a role's own exam from a judge's on a task written before it kept them. It reads the log from the oldest of their
 // creations; what it fills is not written back. It reports which tasks it filled.
 func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
@@ -53,7 +106,7 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 	want := map[string]bool{}
 
 	for _, t := range tasks {
-		if (len(t.Criteria) > 0 && t.CriteriaBy == "") || (t.Check != nil && t.CheckBy == "") {
+		if (len(t.Criteria) > 0 && t.CriteriaBy == "") || (t.Check != nil && t.CheckBy == "") || closedCheckUnkept(t) {
 			want[t.ID] = true
 
 			if since.IsZero() || t.Created.Before(since) {
@@ -88,13 +141,22 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 		}
 
 		if len(t.Criteria) > 0 && t.CriteriaBy == "" {
-			if t.CriteriaBy = setByFromLog(byTask[t.ID], *t, "criteria"); t.CriteriaBy != "" {
+			if t.CriteriaBy = setByFromLog(byTask[t.ID], *t, "criteria", time.Time{}); t.CriteriaBy != "" {
 				filled[t.ID] = true
 			}
 		}
 
 		if t.Check != nil && t.CheckBy == "" {
-			if t.CheckBy = setByFromLog(byTask[t.ID], *t, "check"); t.CheckBy != "" {
+			if t.CheckBy = setByFromLog(byTask[t.ID], *t, "check", time.Time{}); t.CheckBy != "" {
+				filled[t.ID] = true
+			}
+		}
+
+		// The check a closed task ran was set before its close; the closure is a copy, so the task's own is not changed.
+		if closedCheckUnkept(*t) {
+			if by := setByFromLog(byTask[t.ID], *t, "check", t.Closed.At); by != "" {
+				closed := *t.Closed
+				closed.CheckBy, t.Closed = by, &closed
 				filled[t.ID] = true
 			}
 		}

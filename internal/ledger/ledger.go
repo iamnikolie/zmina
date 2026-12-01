@@ -562,6 +562,11 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 				t.Closed.Gen = t.Delivery.Gen
 			}
 
+			// Who set the check that ran is kept with its run: the task's own setter may be changed after the close.
+			if checked != nil && checked.Source == donecheck.FromTask {
+				t.Closed.CheckBy, t.Closed.CheckRole = t.CheckBy, t.Role
+			}
+
 			switch {
 			case alreadyDone && was != nil && (c.By == Hand || c.By == l.Dispatcher):
 				// The owner or the dispatcher closing it again, to say more, takes the loop into their hands: the review it is
