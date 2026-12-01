@@ -3821,9 +3821,8 @@ same. The crew file's history is named by the wall clock and left out of the has
 **Tests and the long search.** `go test ./cmd -run TestSim` runs a few fixed seeds under every fault, and one replay;
 `make sim` (`SEED`, `SEEDS`) runs the long search, 30 seeds of 400 steps from seed 213, outside `make test`. A seed of
 about 300 steps takes some seconds: a beat writes the crew's files as the ticker does. That range holds every invariant;
-seeds outside it break on defects of the shift the sim found and that are not fixed yet, among them a copy that ends
-forgotten with lines still in its queue (no queued line is lost) and a reopened task's conversation resumed in a second
-copy while the first runs it (one conversation runs in one place).
+seeds outside it break on defects of the shift the sim found and that are not fixed yet, among them a reopened task's
+conversation resumed in a second copy while the first runs it (one conversation runs in one place).
 
 ## The ticker
 
@@ -4150,7 +4149,7 @@ newer before it is set: an older one only warns of the unknown key.
 - **Restart.** The beat starts a seat that is down and holds at least one open task (not one waiting on the owner or another, parked
   or closed), the way it starts a `keep: always` one, with the same guards: not stopped, held, asleep or broken, no session of its
   name outside zmina, its plan not held, and 5 minutes since its last start. Not for a copy (a copy is gone once down: its tasks wait
-  for `zmina up`), a temporary seat past its `expires`, or a seat going down or being released. It starts in the directory it ran in
+  for `zmina up`, and each line still in its queue or failed list is dropped with a `dropped` event and its card closed), a temporary seat past its `expires`, or a seat going down or being released. It starts in the directory it ran in
   when that is still there, hands the tasks it holds as after a crash (Rotations, `crash`) and tells the dispatcher once, an
   `FYI`: `dev: started again (holds T-5)`. At most 2 seats other than the dispatcher are started in a beat (a reboot does not start
   every seat at once); the rest wait for the next. A plan hold only delays: the beat after it ends tries again. Events as ever: `up`

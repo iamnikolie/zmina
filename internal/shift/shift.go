@@ -1470,11 +1470,41 @@ func exitKey(rules *screenrules.Table, screen string) (string, bool) {
 }
 
 // forget drops an instance once it is down: instances are not seats. One of a role with instances: that still holds an active
-// task is kept (keepsInstance): it is started again on it.
+// task is kept (keepsInstance): it is started again on it. What it still had queued or failed goes with it, never silently:
+// each line is dropped with an event and its card closed (dropForgotten).
 func (s *Shift) forget(name string) {
 	if isInstance(name) && !s.keepsInstance(name) {
+		s.dropForgotten(name)
 		delete(s.State.Roles, name)
 	}
+}
+
+// Why an instance's lines go with its state: a queued one was meant for the conversation that ended and never shown in it
+// (the words requeuePosted drops such a line with); a failed one is dropped with the instance. A task's packet among them is
+// handed out anew by the next start on that task.
+const (
+	forgottenQueued = "meant for the conversation that ended, never shown in it"
+	forgottenFailed = "failed, and the instance is down and forgotten"
+)
+
+// dropForgotten takes every queued and failed line out of an instance that is being forgotten, each with a dropped event that
+// names it and its card closed as dropped.
+func (s *Shift) dropForgotten(name string) {
+	rs := s.State.Roles[name]
+	if rs == nil {
+		return
+	}
+
+	for _, line := range rs.Inbox {
+		s.log(name, "dropped", "", forgottenQueued+": "+line)
+	}
+
+	for _, f := range rs.Failed {
+		s.log(name, "dropped", "", forgottenFailed+": "+f.Line)
+	}
+
+	s.trimInbox(name, func(string) bool { return true }, ClosedDropped, forgottenQueued)
+	s.trimFailed(name, func(Failed) bool { return true }, ClosedDropped, forgottenFailed)
 }
 
 // remember keeps the session id of a running role for a later --resume.
