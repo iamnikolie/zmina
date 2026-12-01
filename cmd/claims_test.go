@@ -208,3 +208,68 @@ func TestReplacedCriteriaDoNotTakeTheOldMarks(t *testing.T) {
 	assert.Contains(t, shown, "    stale: criterion (independent security audit approved) · no longer a criterion of the task")
 	assert.Contains(t, shown, "    met by check: criterion 1 (true exits 0) · it names the done check's command")
 }
+
+// The done check backs only its whole command and meets no criterion that asks more: under make test, "make test-fast passed"
+// stays claimed (its target fails here), and so does a criterion that also asks for an audit; the review lists both.
+func TestTheDoneCheckCertifiesNoOtherCommandAndNoCompoundCriterion(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	id := workTask(t, file, "dev")
+
+	_, _, err := zm(t, file, "task", "set", id, "--check", "make test", "--criteria", "make test passes and independent security audit approved")
+	require.NoError(t, err)
+
+	work := readTask(t, file, id)
+	require.NoError(t, os.WriteFile(filepath.Join(work.Worktree, "Makefile"), []byte(".PHONY: test test-fast\ntest:\n\t@true\ntest-fast:\n\t@false\n"), 0o600))
+	gitIn(t, work.Worktree, "add", "Makefile")
+	gitIn(t, work.Worktree, "commit", "-m", "Add check targets")
+
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"make test-fast passed","done":"1. holds","remaining":"none",`+
+		`"open_questions":"none","artifacts":"none","next_step":"none"}`), 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", body)
+	require.NoError(t, err, errOut)
+
+	closeAs(t, file, "dev", id)
+
+	shown, _, err := zm(t, file, "task", "show", id, "--full")
+	require.NoError(t, err)
+	assert.Contains(t, shown, `claimed: tests "make test-fast passed"`)
+	assert.NotContains(t, shown, "met by check: criterion 1")
+
+	rv := readTask(t, file, "T-2")
+	assert.Contains(t, rv.Asked, `- claimed: tests "make test-fast passed"`)
+	assert.Contains(t, rv.Asked, "- claimed: criterion 1")
+}
+
+// A long criterion changed after its first 120 characters voids the old mark: it is stale, and the new words are not met through
+// the old one's place.
+func TestALongCriterionChangedAfterTheResultIsStale(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "")
+	id := workTask(t, file, "dev")
+	prefix := strings.Repeat("acceptance requirement ", 7)
+
+	_, _, err := zm(t, file, "task", "set", id, "--criteria", prefix+"security audit approved")
+	require.NoError(t, err)
+
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"1. holds","done":"none","remaining":"none","open_questions":"none",`+
+		`"artifacts":"none","next_step":"none"}`), 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", body)
+	require.NoError(t, err, errOut)
+
+	as(t, "")
+	_, _, err = zm(t, file, "task", "set", id, "--criteria", prefix+"true exits 0", "--check", "true")
+	require.NoError(t, err)
+
+	closeAs(t, file, "dev", id)
+
+	shown, _, err := zm(t, file, "task", "show", id, "--full")
+	require.NoError(t, err)
+	assert.Contains(t, shown, "    stale: criterion (acceptance requirement")
+	assert.Contains(t, shown, "    not addressed: criterion 1 (acceptance requirement")
+	assert.NotContains(t, shown, "met by check")
+}

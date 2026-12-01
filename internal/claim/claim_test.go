@@ -280,3 +280,86 @@ func TestSortedAndTally(t *testing.T) {
 	assert.True(t, sorted[0].Open())
 	assert.False(t, sorted[3].Open())
 }
+
+// A check backs a sentence only by its whole command: a longer command that starts with its words, or a package under its
+// path, was never run.
+func TestACheckBacksOnlyItsWholeCommand(t *testing.T) {
+	for run, sentences := range map[string]map[string]string{
+		"make test": {
+			"make test-fast passed": Claimed,
+			"make test passed":      Checked,
+			"`make test` passes":    Checked,
+		},
+		"go test ./internal": {
+			"go test ./internal/claim passed": Claimed,
+			"go test ./internal passed":       Checked,
+		},
+	} {
+		for sentence, want := range sentences {
+			marks := tests(sentence)
+			require.Len(t, marks, 1, sentence)
+
+			got := Overlay(marks, nil, &Check{Run: run, Commit: "abc1234", Passed: true}, false)
+			assert.Equal(t, want, got[0].State, "%q under %q", sentence, run)
+		}
+	}
+}
+
+// A long sentence is kept and judged whole: what comes after its first 120 characters is no less a claim.
+func TestALongClaimIsJudgedWhole(t *testing.T) {
+	text := "make test passed " + strings.Repeat("very ", 24) + "and golangci-lint run is clean"
+
+	marks := tests(text)
+	require.Len(t, marks, 1)
+	assert.Equal(t, text, marks[0].Fact)
+
+	got := Overlay(marks, nil, &Check{Run: "make test", Commit: "abc1234", Passed: true}, false)
+	assert.Equal(t, Claimed, got[0].State, "lint did not run")
+	assert.Equal(t, `claimed: tests "`+clip(text, factMax)+`" · `+got[0].How, got[0].Line(), "clipped only when shown")
+}
+
+// A criterion is known by all its words: one changed after a long shared start does not keep the old mark, and two that share
+// a long start each keep their own mark when they swap places.
+func TestALongCriterionIsKnownByItsWholeWords(t *testing.T) {
+	prefix := strings.Repeat("acceptance requirement ", 7)
+	old := prefix + "security audit approved"
+
+	marks := criteria("1. holds", []string{old})
+	require.Len(t, marks, 1)
+	assert.Equal(t, old, marks[0].Fact)
+
+	got := Overlay(marks, []string{prefix + "true exits 0"}, &Check{Run: "true", Commit: "abc1234", Passed: true}, true)
+	require.Len(t, got, 3)
+	assert.Equal(t, Stale, got[0].State, "a changed criterion voids its old mark")
+	assert.Equal(t, NotAddressed, got[1].State, "the new words were never marked, nor met by the check")
+
+	a, b := prefix+"security audit approved", prefix+"the docs say it"
+	marks = criteria("1. holds", []string{a, b})
+	assert.Equal(t, Claimed, marks[0].State)
+	assert.Equal(t, NotAddressed, marks[1].State)
+
+	got = Overlay(marks, []string{b, a}, nil, true)
+	require.Len(t, got, 2)
+	assert.Equal(t, a, got[0].Fact)
+	assert.Equal(t, 2, got[0].N, "the claimed mark follows its own words")
+	assert.Equal(t, Claimed, got[0].State)
+	assert.Equal(t, b, got[1].Fact)
+	assert.Equal(t, 1, got[1].N)
+	assert.Equal(t, NotAddressed, got[1].State)
+}
+
+// A criterion that asks more than the check's command passing is not met by it: the check proves no audit and no other command.
+func TestACompoundCriterionIsNotMetByOneCommand(t *testing.T) {
+	list := []string{
+		"make test passes and independent security audit approved",
+		"make test and golangci-lint run pass",
+		"make test passes",
+	}
+
+	got := Overlay(criteria("1. holds\n2. holds\n3. holds", list), list, &Check{Run: "make test", Commit: "abc1234", Passed: true}, true)
+	require.Len(t, got, 4)
+	assert.Equal(t, Claimed, got[0].State, list[0])
+	assert.Equal(t, Claimed, got[1].State, list[1])
+	assert.Equal(t, MetByCheck, got[2].State, list[2])
+	assert.Equal(t, Checked, got[3].State, "the check that ran is its own checked fact")
+}

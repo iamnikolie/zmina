@@ -4238,16 +4238,21 @@ why zmina could not back it), `not-addressed`, `met-by-check` and `stale` (crite
   gone leaves it claimed.
 - a sentence that says tests, a lint or a build pass (and says no failure): claimed, the worker's word. A sentence ends at `!`,
   `?`, `;`, a line's end, or a period that ends a word before a space, so `go test ./...`, `claim_test.go` and `v1.2` stay whole. The
-  done check the task was closed on backs it (checked) only when the sentence names the check's whole command and every test, lint
-  or build it names is part of that command (`make test passes` under `make test`; not `make test and lint are clean`, not
-  `integration tests pass`): a check that passed says its command exited 0, not what it covers, and zmina does not read what it
-  runs. Any other sentence stays claimed, its line naming the check that did not back it. A check that found nothing backs nothing.
+  done check the task was closed on backs it (checked) only when all the sentence says is that the check's whole command passed:
+  the command (alone or in backticks), then `pass`, `passes`, `passed`, `succeeds`, `succeeded`, `is clean`, `is green`, `exits 0`,
+  `exited 0`, `exits with 0`, `exited with 0` or `returns 0`, and a full stop at most (`make test passes` under `make test`; not
+  `make test-fast passed`, not `make test and lint are clean`, not `integration tests pass`): a check that passed says its command
+  exited 0, not what it covers, and zmina does not read what it runs. Any other sentence stays claimed, its line naming the check
+  that did not back it. A check that found nothing backs nothing. The sentence is kept whole and judged whole; it is clipped only
+  when shown.
 - each criterion of the task, for a result only: claimed when the result names it (its number at a line's start, "criterion N", or
-  the start of its words), not-addressed when it does not. A criterion is met-by-check only when its words name the done check's own
-  command and that check passed; any other criterion stays claimed however the result says it holds. A criterion's mark is of the
-  words it was saved against: shown, it is laid on the criterion with those words now (its number is where they moved to); one whose
-  words are no longer a criterion is `stale` (`no longer a criterion of the task`), and a criterion set after the result was saved
-  is not-addressed (`set after the result was saved`), so the check never meets an old criterion's words through a new one's place.
+  the start of its words), not-addressed when it does not. A criterion is met-by-check only when its words say that and only that
+  of the done check's own command, as a sentence above (`make test passes`; not `make test passes and the audit is approved`), and
+  that check passed; any other criterion stays claimed however the result says it holds. A criterion's mark is of all the words it
+  was saved against, kept whole (clipped only when shown): shown, it is laid on the criterion with those words now (its number is
+  where they moved to); one whose words are no longer a criterion is `stale` (`no longer a criterion of the task`), and a criterion
+  set after the result was saved is not-addressed (`set after the result was saved`), so the check never meets an old criterion's
+  words through a new one's place.
 - the done check itself is not read off the text: a check that passed is a fact of its own, `checked: done check <command> · zmina
   ran it on the close: exit 0 at <commit>`. `task show` says what ran and how it ended (`checked:` / `unchecked:` / `check could
   not run:`), from the task.

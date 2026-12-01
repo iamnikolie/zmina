@@ -36,7 +36,7 @@ const (
 	Claimed = "claimed"
 	// NotAddressed: a criterion of the task the result does not speak of.
 	NotAddressed = "not-addressed"
-	// MetByCheck: a criterion that names the done check's command, which passed.
+	// MetByCheck: a criterion whose words say only that the done check's command passes, and it passed.
 	MetByCheck = "met-by-check"
 	// Stale: a criterion's mark whose words were changed or taken off the task after the record was marked.
 	Stale = "stale"
@@ -56,7 +56,8 @@ const (
 // Mark is one fact of a record and what zmina made of it.
 type Mark struct {
 	Kind string `json:"kind"`
-	// Fact is the fact as the record names it: a commit id, a path, the sentence, or a criterion's words.
+	// Fact is the fact as the record names it: a commit id, a path, the sentence, or a criterion's words. A sentence and a
+	// criterion are kept whole, since a check backs or meets them by all their words; Line clips them.
 	Fact string `json:"fact"`
 	// N is a criterion's number, from 1.
 	N     int    `json:"n,omitempty"`
@@ -71,7 +72,7 @@ func (m Mark) Word() string { return strings.ReplaceAll(m.State, "-", " ") }
 func (m Mark) Line() string {
 	fact := m.Fact
 	if m.Kind == KindTests {
-		fact = strconv.Quote(fact)
+		fact = strconv.Quote(clip(fact, factMax))
 	}
 
 	what := m.Kind + " " + fact
@@ -368,7 +369,7 @@ func tests(text string) []Mark {
 
 		seen[s] = true
 
-		marks = append(marks, Mark{Kind: KindTests, Fact: clip(s, factMax), State: Claimed, How: noCheck})
+		marks = append(marks, Mark{Kind: KindTests, Fact: s, State: Claimed, How: noCheck})
 	}
 
 	return marks
@@ -386,7 +387,7 @@ func criteria(text string, list []string) []Mark {
 
 	for i, c := range list {
 		n := i + 1
-		m := Mark{Kind: KindCriterion, Fact: clip(c, factMax), N: n}
+		m := Mark{Kind: KindCriterion, Fact: c, N: n}
 
 		if namesCriterion(text, norm, c, n) {
 			m.State, m.How = Claimed, "the result speaks of it; whether it holds is the worker's word"
@@ -430,8 +431,9 @@ type Check struct {
 // A criterion's mark is of the words it was saved against: it is laid on the criterion with those words now (wherever it
 // moved to), and one whose words are no longer a criterion says so; a criterion of the task the record was not marked against
 // (result: the marks are a result's) is not addressed by it. The done check that ran is a fact of its own, checked: zmina ran
-// it. It backs a sentence that says tests pass only when that sentence names its command (zmina does not read what the check
-// runs, so a check that passed says nothing of tests it does not name), and meets a criterion whose words name its command.
+// it. It backs a sentence that says tests pass, and meets a criterion, only when all its words say that the check's whole command
+// passed (certifies): zmina does not read what the check runs, so a check that passed says nothing of another command, of a
+// longer one that starts with its words, or of anything else a sentence or a criterion asks.
 func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
 	all := make([]Mark, 0, len(marks)+len(criteria))
 	taken := make([]bool, len(criteria))
@@ -447,7 +449,7 @@ func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
 	if result {
 		for i, cr := range criteria {
 			if !taken[i] {
-				all = append(all, Mark{Kind: KindCriterion, Fact: clip(cr, factMax), N: i + 1, State: NotAddressed,
+				all = append(all, Mark{Kind: KindCriterion, Fact: cr, N: i + 1, State: NotAddressed,
 					How: "set after the result was saved: the result was not marked against it"})
 			}
 		}
@@ -458,15 +460,15 @@ func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
 	for _, m := range all {
 		switch {
 		case c == nil:
-		case m.Kind == KindTests && m.State == Claimed && c.Passed && backs(m.Fact, c.Run):
+		case m.Kind == KindTests && m.State == Claimed && c.Passed && certifies(m.Fact, c.Run):
 			m.State, m.How = Checked, fmt.Sprintf("it names the done check's command, which exited 0 at %s", short(c.Commit))
 		case m.Kind == KindTests && m.State == Claimed && c.Passed:
-			m.How = fmt.Sprintf("the worker's word: the done check (%s) passed, but this does not name its command, and zmina "+
-				"does not read what it runs", clip(c.Run, 60))
+			m.How = fmt.Sprintf("the worker's word: the done check (%s) passed, but this does not name its command alone, and "+
+				"zmina does not read what it runs", clip(c.Run, 60))
 		case m.Kind == KindTests && m.State == Claimed && c.Nothing:
 			m.How = "the done check found nothing to check: the worker's word"
 		case m.Kind == KindCriterion && m.State != Claimed && m.State != NotAddressed:
-		case m.Kind == KindCriterion && c.Passed && m.N >= 1 && namesRun(criteria[m.N-1], c.Run):
+		case m.Kind == KindCriterion && c.Passed && m.N >= 1 && certifies(criteria[m.N-1], c.Run):
 			m.State, m.How = MetByCheck, fmt.Sprintf("it names the done check's command, which exited 0 at %s", short(c.Commit))
 		}
 
@@ -485,7 +487,7 @@ func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
 // where it is now. One whose words are no longer the task's is stale, and is no use as a criterion's mark.
 func rebind(m Mark, criteria []string, taken []bool) Mark {
 	for i, c := range criteria {
-		if !taken[i] && clip(c, factMax) == m.Fact {
+		if !taken[i] && c == m.Fact {
 			taken[i], m.N = true, i+1
 
 			return m
@@ -497,29 +499,31 @@ func rebind(m Mark, criteria []string, taken []bool) Mark {
 	return m
 }
 
-// backs says a sentence that says tests pass is all of it about the check's command: it names the command, and each test, lint
-// or build it names is part of it ("make test passes" for make test; not "make test and golangci-lint are clean", not "the
-// integration tests pass").
-func backs(sentence, run string) bool {
-	if !namesRun(sentence, run) {
+// certifies says text says that the check's command passed and nothing more: the command whole (alone or in backticks), then a
+// word of passing, then at most a full stop ("make test passes", "`go test ./...` passed", "true exits 0"). Not a longer
+// command that starts with its words ("make test-fast passed" under make test), not a sentence or criterion that asks more
+// ("make test and golangci-lint run are clean", "make test passes and the audit approved").
+func certifies(text, run string) bool {
+	run = strings.Join(strings.Fields(run), " ")
+	if len(run) < 4 {
 		return false
 	}
 
-	lower := strings.ToLower(run)
+	text = strings.TrimSuffix(strings.Join(strings.Fields(text), " "), ".")
 
-	for _, w := range testsRe.FindAllString(sentence, -1) {
-		if !strings.Contains(lower, strings.ToLower(w)) {
-			return false
+	for _, q := range []string{"", "`"} {
+		if rest, ok := strings.CutPrefix(text, q+run+q+" "); ok && passWords[strings.ToLower(rest)] {
+			return true
 		}
 	}
 
-	return true
+	return false
 }
 
-func namesRun(text, run string) bool {
-	run = strings.TrimSpace(run)
-
-	return len(run) >= 4 && strings.Contains(text, run)
+// passWords are the words after a command that say it passed, and nothing else.
+var passWords = map[string]bool{
+	"pass": true, "passes": true, "passed": true, "succeeds": true, "succeeded": true, "is clean": true, "is green": true,
+	"exits 0": true, "exited 0": true, "exits with 0": true, "exited with 0": true, "returns 0": true,
 }
 
 // Sorted is marks worst first (refuted, not addressed, claimed, then what holds), each kind in the record's order.
