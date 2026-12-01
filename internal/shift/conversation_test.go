@@ -113,3 +113,55 @@ func TestRestartContinuationRetainsDirectoryAndChecksHomeAfterCopyCleanup(t *tes
 	require.NoError(t, s.UpWith(name, opts))
 	assert.Equal(t, dir, s.State.Role(name).Dir)
 }
+
+// A role started fresh keeps its old conversation as its last one until the new one works, but it runs the new one: a task's
+// old conversation of that role is free, and a second instance continues it.
+func TestTaskStartContinuesAConversationItsRoleLeftForAFreshOne(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	require.NoError(t, f.s.Up("designer"))
+	f.status("designer", "idle", *f.now)
+	f.rg.context["sid-designer"] = 100
+	f.tk.list = []task.Task{{ID: "T-1", Role: "designer", State: task.Open}}
+	require.NoError(t, f.s.Down("designer", DownOptions{}))
+	got, err := f.tk.Get("T-1")
+	require.NoError(t, err)
+	require.Len(t, got.Conversations, 1)
+
+	require.NoError(t, f.s.UpWith("designer", UpOptions{Fresh: true}))
+	f.status("designer", "idle", *f.now)
+	f.rg.byPID[f.tm.up["designer"]].SessionID = "fresh-conversation"
+	require.Equal(t, "sid-designer", f.s.State.Role("designer").LastSession, "kept until the fresh one works")
+
+	opts, mode, err := f.s.TaskStart("designer#2", got, false, false)
+	require.NoError(t, err)
+	assert.Equal(t, "sid-designer", opts.Resume, mode)
+	opts, _, err = f.s.TaskStart("designer#2", got, false, true)
+	require.NoError(t, err)
+	assert.Equal(t, "sid-designer", opts.Resume)
+}
+
+// The conversation an instance registered is the one it runs, before its first turn too: that one is passed over, the role's
+// last one is not.
+func TestTaskStartReadsTheRegisteredConversationBeforeItsFirstTurn(t *testing.T) {
+	for _, sid := range []string{"previous-conversation", "sid-designer"} {
+		t.Run(sid, func(t *testing.T) {
+			f := fixtureWith(t, crewYAML)
+			runtime, home := f.s.runtimeScope(f.s.Crew.Roles["designer"])
+			require.NoError(t, f.s.Up("designer"))
+			f.status("designer", "idle", *f.now)
+			f.s.State.Role("designer").LastSession = "previous-conversation"
+			got := task.Task{ID: "T-1", Conversations: []task.Conversation{{Node: f.s.Node, Crew: f.s.Crew.Name,
+				CrewPath: f.s.Crew.Path, Role: "designer", Runtime: runtime, Home: home, Session: sid,
+				Cwd: f.s.Crew.Roles["designer"].Dir}}}
+
+			opts, mode, err := f.s.TaskStart("designer#2", got, false, false)
+			require.NoError(t, err)
+			if sid == "sid-designer" {
+				assert.Equal(t, "fresh (its conversation runs at designer)", mode)
+				assert.True(t, opts.Fresh)
+			} else {
+				assert.Equal(t, sid, opts.Resume, mode)
+			}
+		})
+	}
+}
