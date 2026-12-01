@@ -155,7 +155,8 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 }
 
 // mayRun are the conversations the up instance name may run now: the one its process registered, never the last one zmina
-// kept for a resume (a fresh start keeps it until it works). Not registered yet, it may run its last one.
+// kept for a resume (a fresh start keeps it until it works). Started and not registered yet, its process may run the one this
+// command resumed it on, its last one or one of the tasks it holds (a start of another command): all are taken as its.
 func (s *Shift) mayRun(name string) []string {
 	p, err := s.probe(name)
 	if err == nil && p.State != tmux.Up {
@@ -166,7 +167,13 @@ func (s *Shift) mayRun(name string) []string {
 			return []string{sess.SessionID}
 		}
 	}
-	return []string{s.State.Role(name).LastSession}
+	out := []string{s.resumed[name], s.State.Role(name).LastSession}
+	for _, t := range s.allHeld(name) {
+		for _, c := range t.Conversations {
+			out = append(out, c.Session)
+		}
+	}
+	return out
 }
 
 func scopePath(path string) string {

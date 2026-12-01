@@ -165,3 +165,39 @@ func TestTaskStartReadsTheRegisteredConversationBeforeItsFirstTurn(t *testing.T)
 		})
 	}
 }
+
+// Two reopened tasks that recorded one conversation, started one after the other before the first instance registered: the
+// second starts fresh, whether the first was started by this command or by another (nothing of it but the saved state).
+func TestTaskStartPassesOverAConversationStartedBeforeItRegisters(t *testing.T) {
+	for _, reload := range []bool{false, true} {
+		t.Run(map[bool]string{false: "same command", true: "another command"}[reload], func(t *testing.T) {
+			f := fixtureWith(t, crewYAML)
+			runtime, home := f.s.runtimeScope(f.s.Crew.Roles["designer"])
+			c := task.Conversation{Node: f.s.Node, Crew: f.s.Crew.Name, CrewPath: f.s.Crew.Path, Role: "designer",
+				Runtime: runtime, Home: home, Session: "shared-old", Cwd: f.s.Crew.Roles["designer"].Dir}
+			f.tk.list = []task.Task{{ID: "T-1", Role: "designer#2", State: task.Open, Conversations: []task.Conversation{c}},
+				{ID: "T-2", Role: "designer#3", State: task.Open, Conversations: []task.Conversation{c}}}
+
+			t1, err := f.tk.Get("T-1")
+			require.NoError(t, err)
+			started, why := f.s.StartOnTask(t1)
+			require.True(t, started, why)
+			require.Equal(t, "shared-old", f.s.Resumed("designer#2"))
+			require.Nil(t, f.s.session("designer#2"), "not registered yet")
+			if reload {
+				f.s.resumed = nil
+				reloadAcceptanceState(t, f)
+			}
+
+			t2, err := f.tk.Get("T-2")
+			require.NoError(t, err)
+			started, why = f.s.StartOnTask(t2)
+			require.True(t, started, why)
+			assert.Empty(t, f.s.Resumed("designer#3"))
+			assert.NotContains(t, f.tm.argv["designer#3"], "shared-old")
+
+			_, _, err = f.s.TaskStart("designer#3", t2, false, true)
+			require.ErrorContains(t, err, "runs at designer#2")
+		})
+	}
+}
