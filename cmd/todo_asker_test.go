@@ -1,0 +1,236 @@
+package cmd
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/shift"
+)
+
+// askerLine is the line queued for a role that asked, found by its words, with its card; it fails the test when there is none.
+func askerLine(t *testing.T, file, role, words string) (string, *shift.Card) {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	st, err := shift.Read(c.StateDir())
+	require.NoError(t, err)
+
+	for _, line := range st.Role(role).Inbox {
+		if strings.Contains(line, words) {
+			card := cardWith(shift.ReadCards(c.Layout(), role), words)
+			require.NotNil(t, card, "the line has its card")
+
+			return line, card
+		}
+	}
+
+	t.Fatalf("no line for %s with %q in %q", role, words, st.Role(role).Inbox)
+
+	return "", nil
+}
+
+// askerSignals is the dispatcher's waiting signals, one per line.
+func askerSignals(t *testing.T, file string) string {
+	t.Helper()
+
+	st, err := shift.Read(filepath.Dir(file))
+	require.NoError(t, err)
+
+	return strings.Join(bodies(st.Signals), "\n")
+}
+
+// When the owner answers in a terminal an ask a role other than the dispatcher made, the role is given the answer, about the ask's task,
+// as a line that waits for its ack; the dispatcher's note says it was told. So for an answer, a yes and a park.
+func TestOwnersAnswerInATerminalGoesToTheRoleThatAsked(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "ship", "it")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	var ids []string
+
+	for _, q := range []string{"Which region?", "Keep the old name?", "Move the board?"} {
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--rec", "the usual", "--reason", "it works", q)
+		require.NoError(t, err)
+
+		ids = append(ids, strings.TrimSpace(out))
+	}
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	out, _, err := zm(t, file, "todo", "answer", ids[0], "us-east")
+	require.NoError(t, err)
+	assert.Equal(t, ids[0]+" · answer · queued for the dispatcher; told dev\n", out)
+
+	line, card := askerLine(t, file, "dev", "Which region?")
+	assert.True(t, strings.HasPrefix(line, "[zmina] The owner answered your "+ids[0]+" («Which region?»): «us-east», in a terminal. "+
+		"It is recorded in the ledger (zmina log)."), line)
+	assert.Equal(t, "T-1", card.Task, "about the ask's task")
+	assert.Equal(t, "zmina", card.From)
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+	st, err := shift.Read(c.StateDir())
+	require.NoError(t, err)
+
+	acked := false
+
+	for _, a := range st.Acks {
+		acked = acked || (a.Role == "dev" && strings.Contains(a.Text, "Which region?"))
+	}
+
+	assert.True(t, acked, "it waits for dev's ack, as a send --when-idle line does")
+	assert.Contains(t, askerSignals(t, file), ids[0]+" · us-east — Which region?; dev, who asked, is told")
+
+	out, _, err = zm(t, file, "todo", "yes", ids[1])
+	require.NoError(t, err)
+	assert.Equal(t, ids[1]+" · yes · queued for the dispatcher; told dev\n", out)
+
+	line, _ = askerLine(t, file, "dev", "Keep the old name?")
+	assert.Contains(t, line, "): yes, your recommendation «the usual», in a terminal.")
+
+	_, _, err = zm(t, file, "todo", "park", ids[2])
+	require.NoError(t, err)
+
+	line, _ = askerLine(t, file, "dev", "Move the board?")
+	assert.Contains(t, line, "): parked for later as L-1, in a terminal.")
+	assert.Contains(t, askerSignals(t, file), ids[2]+" · later (L-1) — Move the board?; dev, who asked, is told")
+}
+
+// The page's answer reaches the role that asked as the terminal's does.
+func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
+	uiHome(t)
+
+	file := crewPathOf(t, "ops")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	_, _, err := zm(t, file, "todo", "add", "--rec", "B", "pick A or B")
+	require.NoError(t, err)
+	t.Setenv("ZMINA_ROLE", "")
+
+	srv, _ := uiServer(t, true, "")
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/todo", strings.NewReader(`{"crew":"ops","id":"A-1","action":"yes"}`))
+	req.Header.Set("X-Zmina", "1")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	line, _ := askerLine(t, file, "dev", "pick A or B")
+	assert.Contains(t, line, "The owner answered your A-1 («pick A or B»): yes, your recommendation «B», on the page.")
+	assert.Contains(t, askerSignals(t, file), "A-1 · yes: B — pick A or B; dev, who asked, is told")
+}
+
+// An answer through a plugin reaches the role that asked as well, and says which plugin it came through.
+func TestOwnersAnswerThroughAPluginGoesToTheRoleThatAsked(t *testing.T) {
+	file := pluginCrew(t, "  dev: {}\n", "  - name: pager\n")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "name", "it")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "acme", "Which name?")
+	require.NoError(t, err)
+	id := askID(t, out)
+	t.Setenv("ZMINA_ROLE", "")
+
+	t.Setenv("ZMINA_PLUGIN", "pager")
+	out, _, err = zm(t, file, "todo", "answer", id, "--by", "pager", "--", "acme")
+	require.NoError(t, err)
+	assert.Equal(t, id+" · answer · queued for the dispatcher; told dev\n", out)
+
+	line, card := askerLine(t, file, "dev", "Which name?")
+	assert.Contains(t, line, "The owner answered your "+id+" («Which name?»): «acme», through plugin pager.")
+	assert.Equal(t, "T-1", card.Task)
+	assert.Contains(t, askerSignals(t, file), id+" · acme — Which name? (answered through plugin pager); dev, who asked, is told")
+}
+
+// An ask the dispatcher made, one whose role the crew file no longer has, one the owner made by hand, a decided item, and an ask
+// file written before any of this: answered, each behaves as before — the dispatcher's note alone, no line to any role, no error.
+// The role that records the owner's answer to its own ask is not told it again; the dispatcher recording it does tell the asker.
+func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	add := func(role string, args ...string) string {
+		t.Setenv("ZMINA_ROLE", role)
+		defer t.Setenv("ZMINA_ROLE", "")
+
+		out, _, err := zm(t, file, append([]string{"todo", "add"}, args...)...)
+		require.NoError(t, err)
+
+		return strings.TrimSpace(out)
+	}
+
+	byDispatcher := add("dispatcher", "From the dispatcher?")
+	gone := add("", "--from", "ghost", "From a role that is gone?")
+	byHand := add("", "From the owner himself?")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	out, _, err := zm(t, file, "todo", "decided", "Kept the flag", "--reason", "links point at it")
+	require.NoError(t, err)
+	decided := strings.TrimSpace(out)
+	t.Setenv("ZMINA_ROLE", "")
+
+	// An ask file of an older zmina: no role, no by, no class.
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	old := map[string]any{"id": "A-90", "kind": "check", "text": "An old question?", "state": "open",
+		"created": time.Now().Add(-time.Hour), "updated": time.Now().Add(-time.Hour)}
+	raw, err := json.Marshal(old)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(c.Layout().Asks(), "A-90.json"), raw, 0o600))
+
+	for _, id := range []string{byDispatcher, gone, byHand, "A-90"} {
+		out, _, err := zm(t, file, "todo", "answer", id, "fine")
+		require.NoError(t, err, id)
+		assert.Equal(t, id+" · answer · queued for the dispatcher\n", out, id)
+	}
+
+	out, _, err = zm(t, file, "todo", "answer", decided, "undo it")
+	require.NoError(t, err)
+	assert.Equal(t, decided+" · answer · queued for the dispatcher\n", out, "a redo of a decided item is the dispatcher's to act on")
+
+	sig := askerSignals(t, file)
+	assert.NotContains(t, sig, "who asked")
+	assert.Contains(t, sig, "A-90 · fine — An old question?")
+
+	st, err := shift.Read(c.StateDir())
+	require.NoError(t, err)
+	assert.Empty(t, st.Role("dev").Inbox, "no line to any role")
+	assert.Empty(t, st.Role("ghost").Inbox)
+
+	// The asker recording the owner's answer in chat has it: no line to itself.
+	own := add("dev", "Its own question?")
+	t.Setenv("ZMINA_ROLE", "dev")
+	_, _, err = zm(t, file, "todo", "answer", own, "yes")
+	require.NoError(t, err)
+
+	st, err = shift.Read(c.StateDir())
+	require.NoError(t, err)
+	assert.Empty(t, st.Role("dev").Inbox)
+
+	// The dispatcher recording it tells the asker: nobody retypes it.
+	other := add("dev", "Another question?")
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+	out, _, err = zm(t, file, "todo", "answer", other, "no")
+	require.NoError(t, err)
+	assert.Equal(t, other+" · answer · recorded; told dev\n", out)
+
+	line, _ := askerLine(t, file, "dev", "Another question?")
+	assert.Contains(t, line, "«no», said in chat and recorded by dispatcher.")
+}
