@@ -2,9 +2,11 @@ package tmux
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -417,4 +419,28 @@ func TestKeepScreensThatFailedHalfWayIsTriedAgain(t *testing.T) {
 	p, err = c.Probe("old")
 	require.NoError(t, err)
 	assert.True(t, p.Kept)
+}
+
+// A server stopped by SIGSTOP answers nothing: KillServer gives up on it within its bounds instead of blocking.
+func TestKillServerDoesNotBlockOnAStoppedServer(t *testing.T) {
+	c := server(t)
+	require.NoError(t, c.Start("r", t.TempDir(), nil, []string{"sleep", "60"}))
+
+	out, err := exec.Command(c.Bin, "-L", c.Socket, "display-message", "-p", "#{pid}").Output()
+	require.NoError(t, err)
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	require.NoError(t, err)
+	require.NoError(t, syscall.Kill(pid, syscall.SIGSTOP))
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGCONT); _ = syscall.Kill(pid, syscall.SIGKILL) })
+
+	done := make(chan struct{})
+
+	go func() { KillServer(c.Socket); close(done) }()
+
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("KillServer still blocked 15s on a stopped server")
+	}
 }

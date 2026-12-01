@@ -5,9 +5,10 @@
 //	go tool testturn go test ./...
 //
 // The turn is internal/turn's: an exclusive flock(2) on a slot file, /tmp/zmina-test-turn.<n> (the lock flock(1) takes
-// on Linux and lockf(1) on macOS), taken in order of arrival with zmina task done's checks. The command runs in this
-// process (exec), so the turn is held exactly as long as it runs and the kernel drops it when the command ends or dies,
-// however it dies.
+// on Linux and lockf(1) on macOS), taken in order of arrival with zmina task done's checks. This process holds the turn
+// and runs the command as its child, until it ends; the kernel drops the turn when this process ends or dies, however it
+// dies. The turn's descriptor is close-on-exec, so neither the command nor anything it starts holds it: a process the
+// command leaves running (a test's tmux server, a daemon) cannot keep the machine's turn once the command has ended.
 //
 // The environment:
 //
@@ -30,8 +31,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -125,9 +128,10 @@ func run(args []string) int {
 	return execute(args, t)
 }
 
-// execute replaces this process with the command. The turn's descriptor stays open across the exec, so the command
-// holds the turn until it ends; its children do not inherit it (Go's exec passes only the standard descriptors, and
-// so does any command that opens its own files with close-on-exec).
+// execute runs the command. Without a turn it replaces this process (exec). With one, the command runs as a child of
+// this process, which keeps the turn until the command ends: the turn's descriptor stays close-on-exec, as internal/turn
+// opened it, so it is never inherited. The command leads a process group of its own, which supervise looks after. The
+// command's exit status is returned, 128+n when signal n ended it.
 func execute(args []string, t *turn.Turn) int {
 	bin, err := exec.LookPath(args[0])
 	if err != nil {
@@ -135,22 +139,106 @@ func execute(args []string, t *turn.Turn) int {
 		return 127
 	}
 
-	env := os.Environ()
+	if t == nil {
+		err = unix.Exec(bin, args, os.Environ())
+		say("exec %s: %v", bin, err)
 
-	if t != nil {
-		env = turn.Env(env, t.Path)
-
-		if _, err := unix.FcntlInt(t.File().Fd(), unix.F_SETFD, 0); err != nil {
-			say("keep %s open across exec: %v", t.Path, err)
-			return exitNoTurn
-		}
+		return 126
 	}
 
-	err = unix.Exec(bin, args, env)
-	runtime.KeepAlive(t)
-	say("exec %s: %v", bin, err)
+	cmd := &exec.Cmd{Path: bin, Args: args, Env: turn.Env(os.Environ(), t.Path), Stdin: os.Stdin, Stdout: os.Stdout,
+		Stderr: os.Stderr, SysProcAttr: &syscall.SysProcAttr{Setpgid: true}}
 
-	return 126
+	sigs := make(chan os.Signal, 8)
+	signal.Notify(sigs, unix.SIGTERM, unix.SIGHUP, unix.SIGINT, unix.SIGQUIT, unix.SIGTSTP, unix.SIGCONT)
+
+	defer signal.Stop(sigs)
+
+	if err := cmd.Start(); err != nil {
+		say("start %s: %v", bin, err)
+		return 126
+	}
+
+	supervise(cmd, sigs)
+	runtime.KeepAlive(t)
+
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+
+	return cmd.ProcessState.ExitCode()
+}
+
+// grace is how long the command's group has, once a signal that ends it was passed on, before it is killed; and then
+// how long its end is waited for after SIGKILL.
+var grace = 5 * time.Second
+
+// supervise waits for the command and passes on the signals this process gets to the command's process group, the one
+// it leads, never to another. The command is in no terminal's foreground group: a terminal's Ctrl-C, Ctrl-\ and Ctrl-Z
+// reach this process (in its caller's group), and through it the command, as a signal sent to this process alone does.
+// SIGTSTP stops the group and then this process, so the shell sees its job stopped with the turn held; SIGCONT (bg, fg)
+// continues the group. SIGINT, SIGQUIT, SIGTERM and SIGHUP end the run: each is passed on once (a terminal's Ctrl-C
+// under go tool arrives twice, from the terminal and from go tool, and the command is to get it once), then SIGCONT,
+// so a stopped group gets it; the turn is kept until no process of the group is left, and a group still there after
+// grace is killed. A command that ends on its own is not waited past: a process it left running in its group (a
+// daemon) does not keep the turn. A command that reads the terminal is stopped by it (SIGTTIN): go test gives its test
+// binaries no terminal input.
+func supervise(cmd *exec.Cmd, sigs <-chan os.Signal) {
+	group := -cmd.Process.Pid
+	exited := make(chan struct{})
+
+	go func() { _ = cmd.Wait(); close(exited) }()
+
+	sent := map[os.Signal]bool{}
+
+	var deadline, poll <-chan time.Time
+
+	for killed := false; ; {
+		select {
+		case s := <-sigs:
+			switch s {
+			case unix.SIGTSTP:
+				_ = unix.Kill(group, unix.SIGSTOP)
+				_ = unix.Kill(os.Getpid(), unix.SIGSTOP)
+			case unix.SIGCONT:
+				_ = unix.Kill(group, unix.SIGCONT)
+			default:
+				if !sent[s] {
+					sent[s] = true
+					_ = unix.Kill(group, s.(syscall.Signal))
+					_ = unix.Kill(group, unix.SIGCONT)
+				}
+
+				if deadline == nil {
+					deadline, poll = time.After(grace), time.Tick(20*time.Millisecond)
+				}
+			}
+		case <-exited:
+			if deadline == nil {
+				return
+			}
+
+			exited = nil
+		case <-poll:
+			if exited == nil && errors.Is(unix.Kill(group, 0), unix.ESRCH) {
+				return
+			}
+		case <-deadline:
+			if killed {
+				say("process group %d still there %s after SIGKILL: giving the turn back", -group, grace)
+
+				if exited != nil {
+					<-exited
+				}
+
+				return
+			}
+
+			killed = true
+			_ = unix.Kill(group, unix.SIGKILL)
+			deadline = time.After(grace)
+		}
+	}
 }
 
 func say(format string, a ...any) {
