@@ -475,3 +475,128 @@ func TestAnOnTextLeavesTheSetterUnknown(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "criteria (set by nobody known (not kept)):\n")
 }
+
+// checkedLine is task show's "checked:" line of T-1.
+func checkedLine(t *testing.T, file string) string {
+	t.Helper()
+
+	shown, _, err := zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+
+	for _, line := range strings.Split(shown, "\n") {
+		if strings.HasPrefix(line, "checked: ") {
+			return line
+		}
+	}
+
+	t.Fatalf("no checked line in:\n%s", shown)
+
+	return ""
+}
+
+// asLegacy makes T-1 as an older zmina wrote it: no setter kept on the task or its closure.
+func asLegacy(t *testing.T, file string, edit func(*task.Task)) {
+	t.Helper()
+
+	s := taskStore(mustCrew(t, file))
+	tk, err := s.Get("T-1")
+	require.NoError(t, err)
+
+	tk.CheckBy, tk.Closed.CheckBy, tk.Closed.CheckRole = "", "", ""
+	if edit != nil {
+		edit(&tk)
+	}
+
+	require.NoError(t, s.Put(tk))
+}
+
+// A task an older zmina closed, that was opened again and closed again on a check its own role set: the setter read from the log is
+// the one of the check the last close ran, not the first close's, though the last close's change is logged after its closure.
+func TestClosingLegacyReopenUsesLatestRealClose(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+	t.Setenv("ZMINA_ROLE", "")
+
+	for _, args := range [][]string{{"--role", "dispatcher"}, {"--check", "true"}} {
+		_, _, err := zm(t, file, append([]string{"task", "set", "T-1"}, args...)...)
+		require.NoError(t, err)
+	}
+
+	_, _, err := zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "set", "T-1", "open")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--check", "echo second")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	asLegacy(t, file, nil)
+
+	line := checkedLine(t, file)
+	assert.Contains(t, line, "echo second")
+	assert.Contains(t, line, "set by the author (dispatcher): self-set, from the log")
+}
+
+// A task an older zmina closed once reads the setter of the check it ran from the log.
+func TestALegacyTaskClosedOnceReadsItsSetterFromTheLog(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+	t.Setenv("ZMINA_ROLE", "")
+
+	for _, args := range [][]string{{"--role", "dispatcher"}, {"--check", "true"}} {
+		_, _, err := zm(t, file, append([]string{"task", "set", "T-1"}, args...)...)
+		require.NoError(t, err)
+	}
+
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+
+	_, _, err := zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	asLegacy(t, file, nil)
+	assert.True(t, strings.HasSuffix(checkedLine(t, file), " · set by the owner, from the log"), checkedLine(t, file))
+}
+
+// Where the log says nothing sure of who set the check a legacy close ran, the setter reads unknown, never a guess: a change after
+// the setting that may have been one, or a run whose start was not kept.
+func TestALegacyCloseWithAnAmbiguousLogReadsUnknown(t *testing.T) {
+	const unknown = " · set by nobody known (not kept)"
+
+	t.Run("a note that reads like a check", func(t *testing.T) {
+		file, _ := afterMergeCrew(t)
+		t.Setenv("ZMINA_ROLE", "")
+
+		for _, args := range [][]string{{"--role", "dispatcher"}, {"--check", "true"}, {"--note", "x, check: y"}} {
+			_, _, err := zm(t, file, append([]string{"task", "set", "T-1"}, args...)...)
+			require.NoError(t, err)
+		}
+
+		t.Setenv("ZMINA_ROLE", "dispatcher")
+
+		_, _, err := zm(t, file, "task", "done", "T-1")
+		require.NoError(t, err)
+
+		asLegacy(t, file, nil)
+		assert.True(t, strings.HasSuffix(checkedLine(t, file), unknown), checkedLine(t, file))
+	})
+
+	t.Run("a run with no start kept", func(t *testing.T) {
+		file, _ := afterMergeCrew(t)
+		t.Setenv("ZMINA_ROLE", "")
+
+		for _, args := range [][]string{{"--role", "dispatcher"}, {"--check", "true"}} {
+			_, _, err := zm(t, file, append([]string{"task", "set", "T-1"}, args...)...)
+			require.NoError(t, err)
+		}
+
+		t.Setenv("ZMINA_ROLE", "dispatcher")
+
+		_, _, err := zm(t, file, "task", "done", "T-1")
+		require.NoError(t, err)
+
+		asLegacy(t, file, func(tk *task.Task) { tk.Closed.Check.At = time.Time{} })
+		assert.True(t, strings.HasSuffix(checkedLine(t, file), unknown), checkedLine(t, file))
+	})
+}

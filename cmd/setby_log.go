@@ -92,25 +92,6 @@ func setByFromLog(evs []events.Event, t task.Task, what string, until time.Time)
 	return by
 }
 
-// closeRan is when the close a closure keeps ran its check: the last change that closed the task as done, at or before the closure's
-// time. Closing a done task again, to say more, runs nothing and writes no state (ledger.Set): its closure's time is a later one.
-// The closure's own time when the log has none.
-func closeRan(evs []events.Event, at time.Time) time.Time {
-	ran := at
-
-	for _, e := range evs {
-		if e.Event != "task" || e.TS.After(at) {
-			continue
-		}
-
-		if state, _, _ := strings.Cut(e.Detail, ", "); state == string(task.Done) {
-			ran = e.TS
-		}
-	}
-
-	return ran
-}
-
 // closedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
 func closedCheckUnkept(t task.Task) bool {
 	return t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Source == donecheck.FromTask && t.Closed.CheckBy == ""
@@ -171,9 +152,12 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 			}
 		}
 
-		// The check a closed task ran was set before the close that ran it; the closure is a copy, so the task's own is not changed.
-		if closedCheckUnkept(*t) {
-			if by := setByFromLog(byTask[t.ID], *t, "check", closeRan(byTask[t.ID], t.Closed.At)); by != "" {
+		// The check a closed task ran was set before that run began (Check.At, kept on the closure and copied by a close of a done
+		// task again, which runs nothing). The close's own change is logged after the closure is written, so the closure's time
+		// is no boundary. A run with no start kept says nothing sure: the setter stays unknown. The closure is a copy, so the
+		// task's own is not changed.
+		if closedCheckUnkept(*t) && !t.Closed.Check.At.IsZero() {
+			if by := setByFromLog(byTask[t.ID], *t, "check", t.Closed.Check.At); by != "" {
 				closed := *t.Closed
 				closed.CheckBy, t.Closed = by, &closed
 				filled[t.ID] = true
