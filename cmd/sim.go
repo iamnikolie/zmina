@@ -241,8 +241,10 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 	restore := simIsolate(base)
 	defer restore()
 
+	noSync := fsx.NoSync
 	fsx.NoSync = true
-	defer func() { fsx.NoSync = false }()
+
+	defer func() { fsx.NoSync = noSync }()
 
 	dir := filepath.Join(base, "crew")
 	for _, d := range []string{dir, filepath.Join(base, "work"), filepath.Join(base, "ns")} {

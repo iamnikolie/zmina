@@ -3,12 +3,14 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -25,6 +27,10 @@ func TestMain(m *testing.M) {
 const sandboxMark = "ZMINA_TEST_SANDBOX"
 
 func sandboxed(m *testing.M) int {
+	// The tests' files are thrown away and no test loses power: nothing is synced to the disk, in this process and in a
+	// child that runs this binary again. On macOS each sync is a full flush of the drive's cache, the most of a write.
+	fsx.NoSync = true
+
 	if os.Getenv(sandboxMark) != "" {
 		return m.Run()
 	}
@@ -53,6 +59,11 @@ func sandboxed(m *testing.M) int {
 		}
 	}
 
+	// Nor does git, in the repositories the tests make: core.fsync=none, given as command-line config so a test's own
+	// GIT_CONFIG_GLOBAL does not drop it.
+	_ = os.Setenv("GIT_CONFIG_COUNT", "1")
+	_ = os.Setenv("GIT_CONFIG_KEY_0", "core.fsync")
+	_ = os.Setenv("GIT_CONFIG_VALUE_0", "none")
 	_ = os.Setenv("HOME", home)
 	_ = os.Setenv("TMUX_TMPDIR", sockets)
 	_ = os.Setenv(sandboxMark, home)
@@ -103,5 +114,15 @@ func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	_, err := codex.LoadProfile("", "review")
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(home, ".codex")) {
 		t.Errorf("the Codex profile is read outside the sandbox: %v", err)
+	}
+
+	// Nothing the tests write is synced to the disk: not zmina's files, not git's.
+	if !fsx.NoSync {
+		t.Error("fsx.NoSync is off in the sandbox")
+	}
+
+	out, err := exec.Command("git", "config", "core.fsync").Output()
+	if got := strings.TrimSpace(string(out)); err != nil || got != "none" {
+		t.Errorf("git's core.fsync in the sandbox is %q (%v), not none", got, err)
 	}
 }
