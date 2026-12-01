@@ -8,10 +8,22 @@ import (
 
 // codexCommand is the console process owned by a Codex role's tmux pane.
 func (a *app) codexCommand() *cobra.Command {
-	var o codex.Options
+	var (
+		o        codex.Options
+		bootFile string
+	)
 	c := &cobra.Command{Use: "_codex", Hidden: true, Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.Args = args
+			// The boot names the start's tag: zmina hands it over in a file, read once and removed here, never in
+			// this command line. --boot is what older zminas wrote; a line they started keeps it.
+			if bootFile != "" {
+				boot, err := codex.TakeBoot(bootFile)
+				if err != nil {
+					return err
+				}
+				o.Boot = boot
+			}
 			dir, err := os.Getwd()
 			if err != nil {
 				return err
@@ -28,7 +40,8 @@ func (a *app) codexCommand() *cobra.Command {
 	c.Flags().StringVar(&o.Name, "session", "", "Role session name")
 	c.Flags().StringVar(&o.Registry.Dir, "state-dir", "", "Adapter registry directory")
 	c.Flags().StringVar(&o.Resume, "resume", "", "Thread to resume")
-	c.Flags().StringVar(&o.Boot, "boot", "", "Boot instruction")
+	c.Flags().StringVar(&o.Boot, "boot", "", "Boot instruction (as an argument: ps shows it; zmina passes --boot-file)")
+	c.Flags().StringVar(&bootFile, "boot-file", "", "File the boot instruction is read from, then removed")
 	c.Flags().StringVar(&o.Role, "role", "", "Crew role key")
 	c.Flags().StringVar(&o.Transport, "transport", "stdio", "Codex transport: stdio or shared")
 	c.Flags().StringVar(&o.Profile, "profile", "", "Codex profile name")

@@ -121,6 +121,7 @@ func TestPostedLineTheEndedConversationShowedIsNotGivenBack(t *testing.T) {
 // session, which is not released: it is dropped with an event, never given back. The role's other lines are.
 func TestReleaseLinePostedToARoleThatWentDownIsDropped(t *testing.T) {
 	f := fixtureWith(t, "release_idle_minutes: 30\n"+crewYAML)
+	allHooked(f)
 	p := newFakePeer()
 	f.s.Peer = p
 	f.s.Tick() // the dispatcher and harvester start
@@ -168,6 +169,7 @@ func TestSessionBoundLinesAreThoseZminaWrites(t *testing.T) {
 		fmt.Sprintf(restartLine, "/tmp/request.json"),
 		fmt.Sprintf(fmt.Sprintf(earlyLine, "300k", "400k"), "/tmp/request.json"),
 		recoveryLine("/tmp/pack.md"),
+		goOnLine("your conversation was compacted", []string{"T-1"}),
 		limitCheckpointOpening + `the 5h window of your plan is at 91%. Read "/tmp/request.json", save each checkpoint it asks for now`,
 		"/compact",
 		"/rename dev",

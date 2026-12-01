@@ -24,6 +24,8 @@ func (s *Shift) staleTaskPacket(name, line string) bool {
 }
 
 func (s *Shift) pruneTaskInbox(name string) {
+	s.pruneGoOn(name)
+
 	rs := s.State.Role(name)
 	before := len(rs.Inbox) + len(rs.Failed)
 	head := ""

@@ -251,6 +251,14 @@ func (s *Shift) Tick() []string {
 			notes = append(notes, note)
 		}
 
+		if line := s.goOnDue(name, now); line != "" {
+			did = append(did, line)
+		}
+
+		if note := s.stalled(name, now); note != "" {
+			notes = append(notes, note)
+		}
+
 		if line := s.downSpent(name, r, spent[name], now); line != "" {
 			did = append(did, line)
 			up = up && rs.Up
@@ -280,7 +288,7 @@ func (s *Shift) Tick() []string {
 		if up {
 			notes = append(notes, s.watchScreen(name, now)...)
 
-			if note := s.hooksNote(name, r); note != "" {
+			if note := s.hooksNote(name, r, now); note != "" {
 				notes = append(notes, note)
 			}
 		}
@@ -467,6 +475,12 @@ func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) s
 		// It took: no longer pending, whether or not a turn has shown the new size yet. Its base (TrimBase) is the first size
 		// one shows; 0 until then.
 		rs.TrimPending, rs.TrimTook, rs.TrimSession, rs.TrimBase = false, false, sess.SessionID, 0
+
+		// A compaction leaves the role at an empty prompt: one that holds an open task and has had no turn since is owed the
+		// line to go on with it, recorded here with the trim it ends, and told once it can take it (goOnDue).
+		if compacted && !turn.At.After(turn.Compacted) {
+			s.goOn(name, "your conversation was compacted", turn.Compacted)
+		}
 	}
 
 	if rs.TrimSession == sess.SessionID && rs.TrimBase == 0 {
@@ -1103,6 +1117,11 @@ func (s *Shift) deliverOnce(now time.Time) string {
 		return s.postDispatcher(d, sess, local, remote, notes, now)
 	}
 
+	// Typed, the signals would pass for the owner's own lines: they wait until its session is told its tag.
+	if s.tagHeld(d) {
+		return ""
+	}
+
 	return s.typeDispatcher(d, local, remote, notes, now)
 }
 
@@ -1649,6 +1668,19 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 
 	if len(rs.Inbox) == 0 || !s.landed(name, now) || !s.atPrompt(name, now) {
 		return ""
+	}
+
+	// A line that would be posted waits for the session to be told its tag: typed, it would pass for the owner's own.
+	// A slash command is typed as ever, and the owner's own line goes wherever it stands, as through the holds above
+	// (it may be what repairs the hook): it alone, the lines before and after it staying where they are. The owner's line
+	// is the one ownerLine finds, a receipt for its words and the owner's own card both: a receipt alone names words,
+	// and another's line of the same words is held with the rest.
+	if !held && postable(rs.Inbox[0]) && s.tagHeld(name) {
+		if ownerAt = s.ownerLine(name); ownerAt < 0 {
+			return ""
+		}
+
+		held = true
 	}
 
 	// Retiring an obsolete Sent record must not append a replacement packet to a preserved owner draft.

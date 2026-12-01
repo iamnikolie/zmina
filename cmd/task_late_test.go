@@ -561,8 +561,9 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	accepted := delivery()
 	require.False(t, accepted.AcceptedAt.IsZero())
 
-	// The conversation changes under the running role.
+	// The conversation changes under the running role: the /clear runs its session-start hook in the new one.
 	n.sid = "sid-2"
+	n.hook(t, file, "dev", "clear")
 	asSession(t, "dev", "sid-2")
 
 	_, err = n.zm(t, file, "task", "checkpoint", "1", "--file", body)

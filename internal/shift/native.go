@@ -49,7 +49,8 @@ func (s *Shift) inbound(r *crew.Role) bool {
 }
 
 // native is the session a role's lines are posted to: a role started on its own channel, its boot over (booted), whose
-// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox). Nil: its lines are typed.
+// session takes posts (a Claude inbox socket zmina can write, a bridge with an inbox) and was told the tag of its start
+// (tagKnown). Nil: its lines are typed, or for a session not told its tag held (tagHeld).
 func (s *Shift) native(name string, now time.Time) *registry.Session {
 	p, _ := s.peerFor(name)
 	if p == nil {
@@ -63,6 +64,10 @@ func (s *Shift) native(name string, now time.Time) *registry.Session {
 
 	sess := s.session(name)
 	if sess == nil || !p.Usable(sess) {
+		return nil
+	}
+
+	if r, err := s.Role(name); err != nil || !s.tagKnown(name, r, sess) {
 		return nil
 	}
 
@@ -126,19 +131,25 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 // tagMark is what opens every line posted to a role: zmina and the tag of the role's start.
 func tagMark(tag string) string { return "[zmina:" + tag + "]" }
 
-// tag is the tag of a role's start, made the first time its boot line asks for it (start clears it, so each start
-// has its own).
+// tag is the tag of a role's start, made the first time it is asked for: by the start itself, which clears the one
+// before, so each start has its own.
 func (s *Shift) tag(name string) string {
 	rs := s.State.Role(name)
 	if rs.Tag == "" {
-		rs.Tag = newTag()
+		rs.Tag = s.random(12)
 	}
 
 	return rs.Tag
 }
 
-// newTag is twelve random characters of base32.
-func newTag() string { return strings.ToLower(rand.Text()[:12]) }
+// random is n random characters of lower-case base32 (n at most 26): from Random when set, else crypto/rand.
+func (s *Shift) random(n int) string {
+	if s.Random != nil {
+		return s.Random(n)
+	}
+
+	return strings.ToLower(rand.Text()[:n])
+}
 
 // followPosted settles the role's posted lines: one its conversation shows is done; one that went to a conversation
 // that is over (the role restarted) goes back to the head of its queue; one an idle session never showed within

@@ -138,7 +138,7 @@ func TestLongConversationChecksLeaveTheOwnersTodo(t *testing.T) {
 
 // A state of version 4, which has no long_talk, reads as it is; the field is written when it is set, under version 5.
 func TestLongTalkIsOptionalInTheState(t *testing.T) {
-	assert.Equal(t, 5, stateVersion)
+	assert.GreaterOrEqual(t, stateVersion, 5)
 
 	st, _, err := decode([]byte(`{"version":4,"roles":{"dev":{"up":true}}}`))
 	require.NoError(t, err)

@@ -15,6 +15,7 @@ import (
 // its boot, idle, each line once the one before it showed; nothing typed.
 func TestTurnEndPostsWhatABeatWould(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)
@@ -54,6 +55,7 @@ func TestTurnEndPostsWhatABeatWould(t *testing.T) {
 // An obsolete task packet pruned from the head never leaves a slash command for the turn's end to type.
 func TestTurnEndTypesNoSlashCommandBehindAPrunedPacket(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)
@@ -87,6 +89,7 @@ func TestTurnEndTypesNothing(t *testing.T) {
 // The dispatcher's signals go at the end of its turn, before its own queue.
 func TestTurnEndTellsTheDispatcher(t *testing.T) {
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("dispatcher"))
 	f.status("dispatcher", "idle", *f.now)
 	*f.now = f.now.Add(3 * time.Minute)

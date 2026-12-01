@@ -3,7 +3,6 @@ package shift
 import (
 	"bufio"
 	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -297,9 +296,6 @@ func (r Rotation) Aborted() *RotationEvidence {
 
 	return nil
 }
-
-// newRotationID is the eight random characters that name a rotation.
-func newRotationID() string { return strings.ToLower(rand.Text()[:8]) }
 
 // rotationKind is the key a restart's why says it was made for.
 func rotationKind(why, done string) string {
