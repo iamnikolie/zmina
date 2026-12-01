@@ -194,15 +194,53 @@ func TestKillingTaskDoneFreesTheTurnItsCheckRunsIn(t *testing.T) {
 	require.NoError(t, tk.Release())
 }
 
+// helperDetached is set for this test binary run again by a check as a child that leaves the check's process group.
+const helperDetached = "ZMINA_TEST_HELPER_DETACHED"
+
+// TestHelperDetachedProcess moves into a session of its own (out of the reach of the kill of the check's group, as a
+// test's tmux server does), writes its pid to the marker file named in helperDetached and waits to be killed.
+func TestHelperDetachedProcess(t *testing.T) {
+	marker := os.Getenv(helperDetached)
+	if marker == "" {
+		t.Skip("run by TestADoneCheckLeavesNoTurnWithWhatItLeftRunning")
+	}
+
+	said := strconv.Itoa(os.Getpid())
+	if _, err := syscall.Setsid(); err != nil {
+		said = "setsid: " + err.Error()
+	}
+
+	tmp := marker + ".tmp"
+	if os.WriteFile(tmp, []byte(said), 0o600) == nil {
+		_ = os.Rename(tmp, marker)
+	}
+
+	time.Sleep(time.Minute)
+	os.Exit(0)
+}
+
 // zmina holds the check's turn itself and passes the check no descriptor of it: a process the check leaves running in a
-// group of its own (a test's tmux server that outlived its test) does not keep the turn once the check has ended.
+// session of its own (a test's tmux server that outlived its test) does not keep the turn once the check has ended.
 func TestADoneCheckLeavesNoTurnWithWhatItLeftRunning(t *testing.T) {
 	prefix := machineTurn(t)
 	marker := filepath.Join(t.TempDir(), "child.pid")
 
-	// set -m puts the background sleep in a process group of its own, out of the reach of the kill of the check's group.
-	c := newCheckCrew(t, "done_check: {run: \"set -m; sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "+marker+
-		"\", timeout: 1m, turn: true}\n")
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(marker); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+
+	self, err := os.Executable()
+	require.NoError(t, err)
+
+	// The check starts the helper in the background and ends once the helper has left its group and said its pid, or
+	// has died.
+	run := helperDetached + "='" + marker + "' '" + self + "' -test.run='^TestHelperDetachedProcess$' " +
+		"</dev/null >/dev/null 2>&1 & h=$!; while [ ! -s '" + marker + "' ] && kill -0 $h; do sleep 0.05; done"
+	c := newCheckCrew(t, "done_check: {run: \""+run+"\", timeout: 1m, turn: true}\n")
 	commit(t, c.task(t), "b")
 
 	_, errOut, err := zm(t, c.file, "task", "done", "1")
@@ -212,10 +250,8 @@ func TestADoneCheckLeavesNoTurnWithWhatItLeftRunning(t *testing.T) {
 	require.NoError(t, err)
 
 	child, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	require.NoError(t, err)
+	require.NoError(t, err, "the helper says: %s", b)
 	require.Positive(t, child)
-
-	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
 	require.NoError(t, syscall.Kill(child, 0), "the check left its child running")
 
 	tk, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)

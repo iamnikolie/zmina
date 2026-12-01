@@ -32,7 +32,8 @@ const InCheckEnv = "ZMINA_IN_CHECK"
 
 // Run runs s.Run with /bin/sh -c in dir, with env, until it ends or s.Limit passes or ctx is done, and says what came
 // of it. Its stdin is closed. It runs in a session and process group of its own (no controlling terminal), which is
-// killed when the run ends, so nothing it started outlives it. The environment passed is scrubbed of names that look
+// killed when the run ends: what it started in that group ends with it, but a child that moved to a group or session of
+// its own (a tmux server) is not reached and may outlive it. The environment passed is scrubbed of names that look
 // like secrets (see Scrub), InCheckEnv is set in it, and the output never holds those secrets' values, nor the password
 // of a scheme://user:password@host address.
 //
