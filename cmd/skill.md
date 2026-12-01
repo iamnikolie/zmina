@@ -2764,7 +2764,9 @@ keeps the day counted and the counts each rise was reported at.
 only when something rose and the week's budget is not spent, the beat starts `zmina learn pass` in a process of its own
 (none while the Claude plan is held). One pass at a time: a pass, scheduled or by hand, refuses while another runs
 (`a pass is going since 07:02`), and the budget it is given is held in `learn/state.json` until it comes back; one that
-never does (an hour later) is counted at that budget. One model run, as the lessons triage's seat: `claude -p` under the crew's
+never does (an hour later) is counted at that budget. A cost the log does not take stays held there and is written
+before the next pass starts; one that cannot be written, or a week's spend that does not read, starts no pass. One
+question at a time: while the last pass's question waits on the owner (or its pick on its task), no pass starts. One model run, as the lessons triage's seat: `claude -p` under the crew's
 namespace, `--restricted --tools Read,Grep,Glob --permission-mode dontAsk`, no MCP, no session, `--max-budget-usd` the
 week's budget left, its answer held to a schema; its working directory a worktree of `repo` on `main`, detached, removed
 when it ends. It is given the risen signals with 8 weeks of counts, the rest for context, up to 20 events of each risen
@@ -2782,10 +2784,11 @@ run`, `2 rose, 1 candidates: zmina-learn revision 5, asked A-4`), `learn-failed`
 
 **A pick.** The beat reads the question once it is closed: an answer naming a candidate (`C-2`, `c2`, `C-2: …`) makes
 it a task for the seat the routes give project `zmina` (`--route --project zmina`, by `zmina`), titled `zmina learn:
-<title>`, its text the candidate whole; with no routes, or none that answers, the dispatcher is told the candidate
+<title>`, its text the candidate whole, in a worktree of `repo` from `main` (its branch is what the verdict follows); with no routes, or none that answers, the dispatcher is told the candidate
 instead. Any other answer, or a lapse, makes none. Event `learn-picked` (`A-4: C-2, task T-1`, `A-4: nothing`). A pick
 whose task cannot be made, nor the dispatcher told, keeps the question open and is tried again on the next beat
-(`learn-failed` once); a task an earlier try made is found by its text, not made twice. Every candidate offered is kept
+(`learn-failed` once); a task an earlier try made is found by its text, not made twice, after a crash too (where to look
+is saved before the first try). Every candidate offered is kept
 with how it was answered and, once measured, its verdict, for the next passes.
 
 **The verdict**, by the counter, no model. A pick is frozen with its signal's base on this node (the mean week of the
@@ -2794,8 +2797,8 @@ is in its base, that commit is frozen too, and the window starts the day after t
 version on the row, `v0.1.0-4-g1a2b3c4`) holds it; a task opened again starts over. The window is 2 weeks, or as
 many as the old rate needs for 8 events, 8 at most. `helped`: the count in it the old rate would give at most 5% of the
 time (Poisson); `did not help`: the count at the old rate or above; `unclear`: between, or a day of the window missing
-for a crew of the base, or counted by a zmina without the commit (rolled back) — a day not counted is never a day with
-none; `returned`: it helped and has risen again since. Event `learn-verdict`; the next revision lists them under `## Checked`.
+for a crew of the base, or counted by a zmina without the commit (rolled back) or not known to have it (a day counted
+later carries no version) — a day not counted is never a day with none; `returned`: it helped and has risen again since. Event `learn-verdict`; the next revision lists them under `## Checked`.
 
 | Command | Does |
 |---|---|

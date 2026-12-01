@@ -104,7 +104,7 @@ func (a *app) learnFollow(c *crew.Crew, st *learnState, now time.Time) {
 
 			p.Verdict, p.Line = v, learn.VerdictLine(p.ID, p.Signal, v, k, weeks, p.Base)
 			if n := learn.Missing(seen, p.From, learn.AddDays(p.From, 7*weeks-1), p.Crews...); n > 0 {
-				p.Line += fmt.Sprintf("; %d crew-days of the window not counted, or counted on a zmina without it", n)
+				p.Line += fmt.Sprintf("; %d crew-days of the window not counted, or not by a zmina known to have it", n)
 			}
 
 			a.logCrew(c, "learn-verdict", p.Line)
@@ -166,8 +166,9 @@ func (a *app) learnShipped(tasks *task.Store, p *learnPick, rows []learn.Row, ha
 	}
 }
 
-// learnSince are the rows a pick's verdict counts: every row but this node's counted on a zmina known not to hold its
-// commit (rolled back, or not deployed yet); such a day is a day not counted.
+// learnSince are the rows a pick's verdict counts: from the day it shipped, only a row counted on a zmina known to hold
+// its commit. One known not to (rolled back, or not deployed yet), and one whose zmina is not known (a day counted
+// later, from what the log kept, carries none; a build git cannot place) are days not counted.
 func learnSince(rows []learn.Row, p *learnPick, has learnVersions) []learn.Row {
 	if p.Commit == "" {
 		return rows
@@ -176,7 +177,7 @@ func learnSince(rows []learn.Row, p *learnPick, has learnVersions) []learn.Row {
 	out := make([]learn.Row, 0, len(rows))
 
 	for _, r := range rows {
-		if r.Day >= p.From && r.Node == "" && r.Version != "" && has.holds(p.Repo, p.Commit, r.Version) == learnLacks {
+		if r.Day >= p.From && has.holds(p.Repo, p.Commit, r.Version) != learnHolds {
 			continue
 		}
 
@@ -257,7 +258,7 @@ func (a *app) learnAnswered(c *crew.Crew, st *learnState, now time.Time) {
 		i := slices.IndexFunc(st.Open.Candidates, func(cd learn.Candidate) bool { return cd.ID == picked })
 		cd := st.Open.Candidates[i]
 
-		id, err = a.learnTask(c, st.Open, cd)
+		id, err = a.learnTask(c, st, cd)
 		if err != nil {
 			if msg := err.Error(); msg != st.Open.Failed {
 				st.Open.Failed = msg
@@ -295,9 +296,13 @@ func (a *app) learnAnswered(c *crew.Crew, st *learnState, now time.Time) {
 	st.Open = nil
 }
 
-// learnTask makes the picked candidate a task, for the seat the routes give project zmina; with no routes, or none
-// that answers, the dispatcher is told the candidate instead. A task an earlier try made is found, not made again.
-func (a *app) learnTask(c *crew.Crew, open *learnOpen, cd learn.Candidate) (string, error) {
+// learnTask makes the picked candidate a task, for the seat the routes give project zmina, in a worktree of learn.repo
+// from main (its branch is what the verdict follows once it ships); with no routes, or none that answers, the
+// dispatcher is told the candidate instead. A task an earlier try made is found, not made again: the mark it is found
+// by is saved before the first try, so a try after a crash or a lost save finds it too.
+func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate) (string, error) {
+	open := st.Open
+
 	mark := fmt.Sprintf("zmina learn %s (the owner picked it on %s)", cd.ID, open.Ask)
 	text := fmt.Sprintf("%s: %s. Signal %s. Evidence: %s Cause: %s Change: %s Risk: %s The counter checks it after it "+
 		"ships: %s", mark, cd.Title, cd.Signal, cd.Evidence, cd.Cause, cd.Change, cd.Risk, cd.Forecast)
@@ -311,6 +316,12 @@ func (a *app) learnTask(c *crew.Crew, open *learnOpen, cd learn.Candidate) (stri
 		}
 
 		open.After = &n
+
+		if err := saveLearnState(c, *st); err != nil {
+			open.After = nil
+
+			return "", fmt.Errorf("the pick's mark does not save: %w", err)
+		}
 	} else {
 		made, _, err := tasks.After(*open.After)
 		if err != nil {
@@ -338,6 +349,7 @@ func (a *app) learnTask(c *crew.Crew, open *learnOpen, cd learn.Candidate) (stri
 		}
 
 		t, _, err := a.openTask(s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
+			Repo: c.Learn.Repo, Worktree: c.Learn.Repo != "", Base: "main",
 			Criteria: []string{"the change named in the candidate, or a smaller one that moves the same number",
 				"cmd/skill.md updated if a command or the crew file changes"}})
 		id = t.ID

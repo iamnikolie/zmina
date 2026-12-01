@@ -1,0 +1,207 @@
+package cmd
+
+import (
+	"context"
+	"io"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/learn"
+	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// The round-2 review of zmina learn: each test is one of its reproductions.
+
+func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
+	repo, _ := learnRepo(t)
+	now := time.Now()
+	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
+		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
+	}})
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	_, err = a.learnCount(c, learnYesterday(now, c.Location()), now)
+	require.NoError(t, err)
+	eventPath := c.Layout().Events()
+	calls := 0
+	learnSeat = func(string) lesson.Seat {
+		return func(_ context.Context, _, _, _ string, budget float64) ([]byte, error) {
+			calls++
+			t.Logf("model invocation %d budget %.2f", calls, budget)
+			if calls == 1 {
+				require.NoError(t, os.Remove(eventPath))
+				require.NoError(t, os.Mkdir(eventPath, 0700))
+			}
+			return []byte(`{"total_cost_usd":4,"is_error":true,"result":"failed after spending its budget"}`), nil
+		}
+	}
+	t.Cleanup(func() { learnSeat = nil })
+	require.Error(t, a.learnPass(context.Background(), false, false))
+	assert.InDelta(t, 4.0, loadLearnState(c).Reserved, 0.001, "the cost the log did not take is held")
+	_ = a.learnPass(context.Background(), false, false)
+	assert.Equal(t, 1, calls, "failure to persist cost must not allow a second full-budget model call")
+
+	// The log is writable again: the next pass writes the held cost first, and the week has nothing left to give.
+	require.NoError(t, os.Remove(eventPath))
+	_ = a.learnPass(context.Background(), false, false)
+	assert.Equal(t, 1, calls)
+	assert.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
+	assert.Zero(t, loadLearnState(c).Reserved)
+}
+
+// learnSpent is the week's spend, read without an error.
+func learnSpent(t *testing.T, c *crew.Crew, now time.Time) float64 {
+	t.Helper()
+
+	spent, err := learnWeekSpend(c, now)
+	require.NoError(t, err)
+
+	return spent
+}
+
+func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
+	path := learnHome(t, "learn: on\nroutes:\n  - project: {zmina: dispatcher}\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	now := time.Now()
+	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	require.NoError(t, err)
+	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	require.NoError(t, err)
+	st := learnState{Open: &learnOpen{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
+	require.NoError(t, saveLearnState(c, st))
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnAnswered(c, &st, now)
+	require.Nil(t, st.Open, "first try creates task")
+	first, err := taskStore(c).Highest()
+	require.NoError(t, err)
+	require.Equal(t, 1, first)
+	// A process dies or its learn state save fails after task creation, before Open.After/Open completion is saved.
+	restarted := loadLearnState(c)
+	require.NotNil(t, restarted.Open)
+	a.learnAnswered(c, &restarted, now.Add(time.Minute))
+	highest, err := taskStore(c).Highest()
+	require.NoError(t, err)
+	assert.Equal(t, first, highest, "the same answered owner pick must not create another task after restart")
+}
+
+func TestReview564UnknownVersionsAreNotVerifiedCoverage(t *testing.T) {
+	repo, git := learnRepo(t)
+	fork := git("rev-parse", "HEAD")
+	git("checkout", "-q", "-b", "zmina/t-1")
+	git("commit", "-q", "--allow-empty", "-m", "the fix")
+	fix := git("rev-parse", "HEAD")
+	git("checkout", "-q", "main")
+	git("merge", "-q", "--ff-only", "zmina/t-1")
+	path := learnHome(t, "learn: on\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	now := time.Now()
+	last := learnYesterday(now, c.Location())
+	ship := learn.AddDays(last, -20)
+	rows := []learn.Row{{Day: ship, Crew: "default", Version: "v0.1.0-1-g" + fix[:9]}}
+	for _, d := range learn.Days(learn.AddDays(ship, 1), last) {
+		// A catch-up row keeps no version: the program that ran its events is explicitly unknown.
+		rows = append(rows, learn.Row{Day: d, Crew: "default"})
+	}
+	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	require.NoError(t, err)
+	tk, err := taskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main", Fork: fork}, now)
+	require.NoError(t, err)
+	st := learnState{Picks: []learnPick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnFollow(c, &st, now)
+	require.Equal(t, fix, st.Picks[0].Commit)
+	require.Equal(t, learn.AddDays(ship, 1), st.Picks[0].From)
+	assert.NotEqual(t, learn.Helped, st.Picks[0].Verdict, "a window with no known deployed version on any day cannot establish helped")
+}
+
+func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
+	repo, _ := learnRepo(t)
+	now := time.Now()
+	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
+		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
+	}})
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick the earlier candidate", Rec: "nothing"}, now.Add(-3*24*time.Hour))
+	require.NoError(t, err)
+	st := learnState{Passed: learnMonday(now.AddDate(0, 0, -7), c.Location()), Open: &learnOpen{Ask: q.ID, Day: learn.AddDays(learnYesterday(now, c.Location()), -3),
+		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Earlier fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
+	require.NoError(t, saveLearnState(c, st))
+	learnSeat = func(string) lesson.Seat {
+		return func(context.Context, string, string, string, float64) ([]byte, error) {
+			return []byte(`{"total_cost_usd":1,"structured_output":{"candidates":[{"signal":"panic","title":"New fix","evidence":"e","cause":"c","change":"x","forecast":"f","risk":"r"}]}}`), nil
+		}
+	}
+	t.Cleanup(func() { learnSeat = nil })
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	_ = a.learnPass(context.Background(), false, true)
+	st = loadLearnState(c)
+	old, err := askStore(c).Get(q.ID)
+	require.NoError(t, err)
+	tracked := st.Open != nil && st.Open.Ask == q.ID
+	assert.True(t, tracked || !old.Open(), "a still-open question must remain tracked or be explicitly superseded")
+	if old.Open() {
+		_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+		require.NoError(t, err)
+		a.learnAnswered(c, &st, now)
+		assert.Len(t, st.Picks, 1, "the owner's answer to the earlier still-open question must not be silently ignored")
+	}
+}
+
+func TestReview564OwnTaskCanReachObservation(t *testing.T) {
+	repo, git := learnRepo(t)
+	path := learnHome(t, "learn:\n  repo: "+repo+"\nroutes:\n  - project: {zmina: dispatcher}\n", nil)
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+	now := time.Now()
+	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	require.NoError(t, err)
+	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	require.NoError(t, err)
+	st := learnState{Open: &learnOpen{Ask: q.ID, Day: learn.AddDays(learnYesterday(now, c.Location()), -30),
+		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
+	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a.learnAnswered(c, &st, now.AddDate(0, 0, -25))
+	require.Len(t, st.Picks, 1)
+	tk, err := taskStore(c).Get(st.Picks[0].Task)
+	require.NoError(t, err)
+	t.Logf("generated task: id=%s repo=%q branch=%q worktree=%q", tk.ID, tk.Repo, tk.Branch, tk.Worktree)
+	branch := tk.Branch
+	if branch == "" {
+		branch = "zmina/t-1"
+		git("checkout", "-q", "-b", branch)
+	}
+	workdir := repo
+	if tk.Worktree != "" {
+		workdir = tk.Worktree
+	}
+	git("-C", workdir, "commit", "-q", "--allow-empty", "-m", "the candidate fix")
+	fix := git("-C", workdir, "rev-parse", "HEAD")
+	git("checkout", "-q", "main")
+	git("merge", "-q", "--ff-only", branch)
+	tk.State = task.Done
+	tk.Updated = now.AddDate(0, 0, -25)
+	require.NoError(t, taskStore(c).Put(tk))
+	last := learnYesterday(now, c.Location())
+	ship := learn.AddDays(last, -20)
+	var rows []learn.Row
+	for _, day := range learn.Days(ship, last) {
+		rows = append(rows, learn.Row{Day: day, Crew: "default", Version: "v0.1.0-1-g" + fix[:9]})
+	}
+	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	require.NoError(t, err)
+	a.learnFollow(c, &st, now)
+	assert.NotEmpty(t, st.Picks[0].From, "the loop's own task is done, its fix is merged and counted, but observation must start")
+	assert.NotEmpty(t, st.Picks[0].Commit, "the loop must bind the deployed candidate it created")
+}

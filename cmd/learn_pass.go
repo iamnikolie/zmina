@@ -65,9 +65,9 @@ func learnMonday(now time.Time, loc *time.Location) string {
 }
 
 // learnPassDue says whether the week's pass should start: weekly on, Monday past its time (or later in a week that had
-// none), not passed this week, none going.
+// none), not passed this week, none going, no question of an earlier one unsettled.
 func learnPassDue(c *crew.Crew, st learnState, now time.Time) bool {
-	if !c.Learn.WeeklyOn() || st.Passed == learnMonday(now, c.Location()) {
+	if !c.Learn.WeeklyOn() || st.Passed == learnMonday(now, c.Location()) || st.Open != nil {
 		return false
 	}
 
@@ -82,10 +82,15 @@ func learnPassDue(c *crew.Crew, st learnState, now time.Time) bool {
 	return !local.Before(time.Date(monday.Year(), monday.Month(), monday.Day(), h, m, 0, 0, c.Location()))
 }
 
-// learnWeekSpend is what the passes cost since Monday, from the carrier's log.
-func learnWeekSpend(c *crew.Crew, now time.Time) float64 {
+// learnWeekSpend is what the passes cost since Monday, from the carrier's log; a log that does not read is an error,
+// never a week that spent nothing.
+func learnWeekSpend(c *crew.Crew, now time.Time) (float64, error) {
 	monday, _ := time.ParseInLocation(time.DateOnly, learnMonday(now, c.Location()), c.Location())
-	evs, _ := eventLog(c).Read(events.Filter{Since: monday})
+
+	evs, err := eventLog(c).Read(events.Filter{Since: monday})
+	if err != nil {
+		return 0, fmt.Errorf("the week's spend does not read: %w", err)
+	}
 
 	var sum float64
 
@@ -97,7 +102,7 @@ func learnWeekSpend(c *crew.Crew, now time.Time) float64 {
 		}
 	}
 
-	return sum
+	return sum, nil
 }
 
 // spawnLearnPass starts `zmina learn pass --scheduled` in a process of its own, its output in learn/run.log.
@@ -160,7 +165,12 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 
 	// A dry run reads and prints, with learn on or off: no lock, no state, no model.
 	if dry {
-		_, err := a.learnRunPass(ctx, c, loadLearnState(c), now, c.Learn.RunWeekBudget()-learnWeekSpend(c, now), true)
+		spent, err := learnWeekSpend(c, now)
+		if err != nil {
+			return err
+		}
+
+		_, err = a.learnRunPass(ctx, c, loadLearnState(c), now, c.Learn.RunWeekBudget()-spent, true)
 
 		return err
 	}
@@ -195,13 +205,38 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		return nil
 	}
 
-	// A pass that never came back may have spent all it was given: it is counted at that.
-	if !st.Running.IsZero() && st.Reserved > 0 {
-		a.logCrew(c, "learn-cost", fmt.Sprintf("$%.2f held by a pass that began %s and never came back", st.Reserved,
-			st.Running.In(c.Location()).Format(time.DateTime)))
+	// One question at a time: the week's question still waiting on the owner (or its pick on its task) is not
+	// replaced, so an answer to it is never left unread.
+	if st.Open != nil {
+		unlock()
+
+		return quiet(scheduled, "the question "+st.Open.Ask+" of "+st.Open.Day+" is not settled yet: no new pass until it is")
 	}
 
-	budget := c.Learn.RunWeekBudget() - learnWeekSpend(c, now)
+	// A pass that never came back may have spent all it was given: it is counted at that. A cost the log did not take
+	// is written now. Neither written, no pass: the week's budget is read from the log.
+	if st.Reserved > 0 {
+		said := fmt.Sprintf("$%.2f held by a pass that began %s and never came back", st.Reserved,
+			st.Running.In(c.Location()).Format(time.DateTime))
+		if st.Running.IsZero() {
+			said = fmt.Sprintf("$%.2f spent by the last pass, its cost not written then", st.Reserved)
+		}
+
+		if err := logCrewErr(c, "learn-cost", said); err != nil {
+			unlock()
+
+			return fmt.Errorf("learn: the pass is not started, the last one's cost is not in the log: %w", err)
+		}
+	}
+
+	spent, err := learnWeekSpend(c, now)
+	if err != nil {
+		unlock()
+
+		return fmt.Errorf("learn: the pass is not started: %w", err)
+	}
+
+	budget := c.Learn.RunWeekBudget() - spent
 
 	st.Running, st.Reserved = now, max(budget, 0)
 	if err := saveLearnState(c, st); err != nil {
@@ -214,9 +249,11 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 
 	res, perr := a.learnRunPass(ctx, c, st, now, budget, false)
 
-	// The cost is in the log at once, lock or none: the log is what the week's budget is read from.
+	// The cost is in the log at once, lock or none: the log is what the week's budget is read from. One the log does
+	// not take stays held in the state, and the next pass writes it before it starts.
+	var unwritten error
 	if res.spent > 0 {
-		a.logCrew(c, "learn-cost", fmt.Sprintf("$%.2f", res.spent))
+		unwritten = logCrewErr(c, "learn-cost", fmt.Sprintf("$%.2f", res.spent))
 	}
 
 	unlock, ok = learnLockWait(ctx, c, learnLockWaitFor)
@@ -229,7 +266,14 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	st = loadLearnState(c)
 	st.Running, st.Reserved, st.Passed, st.LastError = time.Time{}, 0, monday, ""
 
+	if unwritten != nil {
+		st.Reserved = res.spent
+		unwritten = fmt.Errorf("learn: the pass's cost $%.2f is not in the log, held for the next pass to write: %w",
+			res.spent, unwritten)
+	}
+
 	if perr != nil {
+		perr = errors.Join(perr, unwritten)
 		st.LastError = perr.Error()
 		a.logCrew(c, "learn-failed", perr.Error())
 
@@ -263,14 +307,18 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		st.Open = res.open
 	}
 
+	if unwritten != nil {
+		st.LastError = unwritten.Error()
+	}
+
 	if err := saveLearnState(c, st); err != nil {
-		return err
+		return errors.Join(unwritten, err)
 	}
 
 	a.logCrew(c, "learn-pass", res.said)
 	fmt.Fprintln(a.out, res.said)
 
-	return nil
+	return unwritten
 }
 
 // learnPast is the candidates offered before, each with the verdict its pick has by now.

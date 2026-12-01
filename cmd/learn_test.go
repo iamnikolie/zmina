@@ -237,7 +237,7 @@ func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 	assert.Equal(t, "nothing", ask.Rec, "a question left to lapse starts nothing")
 	assert.Equal(t, asks.Look, ask.Class)
 
-	assert.InDelta(t, 0.75, learnWeekSpend(c, now), 0.001)
+	assert.InDelta(t, 0.75, learnSpent(t, c, now), 0.001)
 
 	// The week's pass ran: the ticker starts no other this week.
 	assert.False(t, learnPassDue(c, st, now))
@@ -371,7 +371,7 @@ func TestLearnPassesDoNotOverlapAndHoldTheBudget(t *testing.T) {
 
 	require.NoError(t, a.learnPass(context.Background(), false, true))
 	assert.Equal(t, 1, calls, "no second model run while one is going")
-	assert.InDelta(t, 4.0, learnWeekSpend(c, now), 0.001)
+	assert.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
 
 	st := loadLearnState(c)
 	assert.True(t, st.Running.IsZero())
@@ -400,7 +400,7 @@ func TestLearnPassCountsOneThatNeverCameBackAtItsBudget(t *testing.T) {
 	t.Cleanup(func() { learnSeat = nil })
 
 	require.NoError(t, a.learnPass(context.Background(), false, false))
-	assert.InDelta(t, 4.0, learnWeekSpend(c, now), 0.001)
+	assert.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
 	assert.Zero(t, loadLearnState(c).Reserved)
 }
 

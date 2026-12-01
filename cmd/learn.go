@@ -45,7 +45,8 @@ type learnState struct {
 	Running   time.Time `json:"running,omitzero"`
 	LastError string    `json:"last_error,omitempty"`
 	// Reserved is the budget the running pass was given, held before its seat starts: a pass that never comes back
-	// is counted at it when the next one finds it gone.
+	// is counted at it when the next one finds it gone. With no pass running it is a cost the log did not take: the
+	// next pass writes it before it starts, or does not start.
 	Reserved float64 `json:"reserved,omitempty"`
 	// Open is the week's question while it waits; Picks the candidates the owner picked; Past every candidate
 	// offered and how it was answered, for the next passes.
@@ -279,8 +280,14 @@ func learnLock(c *crew.Crew) (func(), bool) {
 
 // logCrew writes an event to a crew's log, by the ticker.
 func (a *app) logCrew(c *crew.Crew, event, detail string) {
+	_ = logCrewErr(c, event, detail)
+}
+
+// logCrewErr is logCrew for a line that must be written: a pass's cost, which the week's budget is read from.
+func logCrewErr(c *crew.Crew, event, detail string) error {
 	l := events.Log{Path: c.Layout().Events()}
-	_ = l.Add(events.Event{Role: "zmina", Event: event, By: "ticker", Detail: detail})
+
+	return l.Add(events.Event{Role: "zmina", Event: event, By: "ticker", Detail: detail})
 }
 
 // learnRows are the rows of every crew of this node from first to last: the history's where it has them, a count of
