@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,11 +195,16 @@ func TestKillingTaskDoneFreesTheTurnItsCheckRunsIn(t *testing.T) {
 	require.NoError(t, tk.Release())
 }
 
-// helperDetached is set for this test binary run again by a check as a child that leaves the check's process group.
-const helperDetached = "ZMINA_TEST_HELPER_DETACHED"
+// helperDetached is set for this test binary run again by a check as a child that leaves the check's process group;
+// helperStall makes that child stall before it says its pid.
+const (
+	helperDetached = "ZMINA_TEST_HELPER_DETACHED"
+	helperStall    = "ZMINA_TEST_HELPER_STALL"
+)
 
 // TestHelperDetachedProcess moves into a session of its own (out of the reach of the kill of the check's group, as a
-// test's tmux server does), writes its pid to the marker file named in helperDetached and waits to be killed.
+// test's tmux server does), writes its pid to the marker file named in helperDetached and waits to be killed. A pid it
+// cannot write ends it: nothing would stop it otherwise.
 func TestHelperDetachedProcess(t *testing.T) {
 	marker := os.Getenv(helperDetached)
 	if marker == "" {
@@ -210,13 +216,55 @@ func TestHelperDetachedProcess(t *testing.T) {
 		said = "setsid: " + err.Error()
 	}
 
+	if os.Getenv(helperStall) != "" {
+		time.Sleep(time.Minute)
+	}
+
 	tmp := marker + ".tmp"
-	if os.WriteFile(tmp, []byte(said), 0o600) == nil {
-		_ = os.Rename(tmp, marker)
+	if os.WriteFile(tmp, []byte(said), 0o600) != nil || os.Rename(tmp, marker) != nil {
+		os.Exit(1)
 	}
 
 	time.Sleep(time.Minute)
 	os.Exit(0)
+}
+
+// detachedChildCheck returns a check's run that starts TestHelperDetachedProcess in the background and ends once the
+// helper has left its group and said its pid in marker, or has died. The check's shell records the helper's pid ($!)
+// in marker.launched before it waits, and a record it cannot write kills the helper; the test's cleanup kills the
+// recorded pid, so a helper that never says it is ready (stalled, or its marker unwritable) is gone after the test too.
+func detachedChildCheck(t *testing.T, marker string) string {
+	t.Helper()
+
+	self, err := os.Executable()
+	require.NoError(t, err)
+
+	launched := marker + ".launched"
+
+	t.Cleanup(func() {
+		if pid, err := pidIn(launched); err == nil {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
+	return helperDetached + "='" + marker + "' '" + self + "' -test.run='^TestHelperDetachedProcess$' " +
+		"</dev/null >/dev/null 2>&1 & h=$!; echo $h > '" + launched + "' || { kill -9 $h; exit 1; }; " +
+		"while [ ! -s '" + marker + "' ] && kill -0 $h; do sleep 0.05; done"
+}
+
+// pidIn reads the positive pid written in path.
+func pidIn(path string) (int, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err == nil && pid <= 0 {
+		err = fmt.Errorf("%s: pid %d", path, pid)
+	}
+
+	return pid, err
 }
 
 // zmina holds the check's turn itself and passes the check no descriptor of it: a process the check leaves running in a
@@ -224,23 +272,7 @@ func TestHelperDetachedProcess(t *testing.T) {
 func TestADoneCheckLeavesNoTurnWithWhatItLeftRunning(t *testing.T) {
 	prefix := machineTurn(t)
 	marker := filepath.Join(t.TempDir(), "child.pid")
-
-	t.Cleanup(func() {
-		if b, err := os.ReadFile(marker); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-	})
-
-	self, err := os.Executable()
-	require.NoError(t, err)
-
-	// The check starts the helper in the background and ends once the helper has left its group and said its pid, or
-	// has died.
-	run := helperDetached + "='" + marker + "' '" + self + "' -test.run='^TestHelperDetachedProcess$' " +
-		"</dev/null >/dev/null 2>&1 & h=$!; while [ ! -s '" + marker + "' ] && kill -0 $h; do sleep 0.05; done"
-	c := newCheckCrew(t, "done_check: {run: \""+run+"\", timeout: 1m, turn: true}\n")
+	c := newCheckCrew(t, "done_check: {run: \""+detachedChildCheck(t, marker)+"\", timeout: 1m, turn: true}\n")
 	commit(t, c.task(t), "b")
 
 	_, errOut, err := zm(t, c.file, "task", "done", "1")
@@ -257,4 +289,48 @@ func TestADoneCheckLeavesNoTurnWithWhatItLeftRunning(t *testing.T) {
 	tk, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)
 	require.NoError(t, err, "the turn is free once the check has ended, whatever it left running")
 	require.NoError(t, tk.Release())
+}
+
+// A helper that never says it is ready is gone once the test that started it has ended: the test's cleanup kills it by
+// the pid the check's shell recorded, not by the pid the helper never wrote. The check gives up on it after 2s.
+func TestADetachedChildThatNeverSaysItIsReadyIsGoneAfterItsTest(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, marker string)
+	}{
+		{"its marker cannot be written", func(t *testing.T, marker string) {
+			require.NoError(t, os.Mkdir(marker+".tmp", 0o700))
+		}},
+		{"it stalls before its marker", func(t *testing.T, _ string) {
+			t.Setenv(helperStall, "1")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "child.pid")
+
+			var child int
+
+			t.Run("check", func(t *testing.T) {
+				tc.setup(t, marker)
+
+				c := newCheckCrew(t, "done_check: {run: \""+detachedChildCheck(t, marker)+"\", timeout: 2s}\n")
+				commit(t, c.task(t), "b")
+
+				_, _, _ = zm(t, c.file, "task", "done", "1")
+
+				var err error
+				child, err = pidIn(marker + ".launched")
+				require.NoError(t, err, "the check's shell recorded the helper's pid")
+			})
+
+			if child <= 0 {
+				return
+			}
+
+			t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) }) // whatever the assertion below finds
+
+			assert.Eventually(t, func() bool { return syscall.Kill(child, 0) == syscall.ESRCH }, 10*time.Second,
+				20*time.Millisecond, "the helper is gone after the test that started it")
+		})
+	}
 }
