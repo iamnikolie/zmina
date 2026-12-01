@@ -41,9 +41,12 @@ lint:
 	golangci-lint run --allow-parallel-runners
 
 # A quicker loop while working: cached results, no race detector. 25m keeps make verify inside a done_check's 30m at
-# most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN).
+# most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN). Package cmd,
+# most of the time, runs as SHARDS processes beside the other packages, all under the one turn (tools/testshard: each
+# cmd process has its own sandbox HOME and tmux socket dir; every listed test must run in exactly one shard).
+SHARDS ?= 3
 test-fast:
-	$(TURN) go test -timeout 25m ./...
+	$(TURN) go tool testshard -split ./cmd=$(SHARDS) -weights tools/testshard/cmd.weights -- -timeout=25m ./...
 
 # The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
 # move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill.md, Sim).
