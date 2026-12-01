@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check
+.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check sim
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -44,6 +44,13 @@ lint:
 # most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN).
 test-fast:
 	$(TURN) go test -timeout 25m ./...
+
+# The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
+# move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill.md, Sim).
+SEED ?= 213
+SEEDS ?= 30
+sim:
+	go run . sim run --seed $(SEED) --seeds $(SEEDS) --steps 400 --last 20
 
 # CI fails on unformatted files; so does make test, before a push.
 fmt-check:

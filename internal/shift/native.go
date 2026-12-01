@@ -136,14 +136,20 @@ func tagMark(tag string) string { return "[zmina:" + tag + "]" }
 func (s *Shift) tag(name string) string {
 	rs := s.State.Role(name)
 	if rs.Tag == "" {
-		rs.Tag = newTag()
+		rs.Tag = s.random(12)
 	}
 
 	return rs.Tag
 }
 
-// newTag is twelve random characters of base32.
-func newTag() string { return strings.ToLower(rand.Text()[:12]) }
+// random is n random characters of lower-case base32 (n at most 26): from Random when set, else crypto/rand.
+func (s *Shift) random(n int) string {
+	if s.Random != nil {
+		return s.Random(n)
+	}
+
+	return strings.ToLower(rand.Text()[:n])
+}
 
 // followPosted settles the role's posted lines: one its conversation shows is done; one that went to a conversation
 // that is over (the role restarted) goes back to the head of its queue; one an idle session never showed within

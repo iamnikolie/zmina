@@ -123,7 +123,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageCommand(), a.contextCommand(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
 		a.ackCommand(), a.pendingCommand(), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.lockCommand(), a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand())
+		a.lockCommand(), a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.simCommand())
 	root.AddCommand(a.crewCommand())
 	groupCommands(root)
 
@@ -350,6 +350,15 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	if err != nil {
 		return err
 	}
+
+	// A command that panics lets the lock go as a process that dies does, and saves nothing: the process ends anyway,
+	// and zmina sim, which runs commands in one process and kills its ticker so, takes the lock again after it.
+	defer func() {
+		if r := recover(); r != nil {
+			l.Release()
+			panic(r)
+		}
+	}()
 
 	s.State = l.State
 	a.actAs(s)

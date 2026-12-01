@@ -25,6 +25,10 @@ var Synced func(dir string)
 // set it to stop a process at that moment; it is nil in zmina.
 var BeforeCommit func(tmp, path string)
 
+// NoSync skips every sync: zmina sim sets it, whose files are thrown away and whose crashes are a process killed, never a
+// power loss (a file renamed into place is there for the next reader either way).
+var NoSync bool
+
 // WriteFile puts data at path, replacing what is there. A path that is a symbolic link is written through: the
 // file it points to is replaced, the link stays. A link that leads nowhere (dangling, a loop, a directory it may not
 // read) is an error, and nothing is written.
@@ -113,7 +117,7 @@ func stage(path string, data []byte, perm os.FileMode) (string, error) {
 		err = f.Chmod(perm)
 	}
 
-	if err == nil {
+	if err == nil && !NoSync {
 		err = f.Sync()
 	}
 
@@ -137,6 +141,10 @@ func stage(path string, data []byte, perm os.FileMode) (string, error) {
 // SyncDir makes a directory's entries durable: a file renamed or created in it keeps its name after a power loss.
 // A file system that cannot sync a directory is not an error.
 func SyncDir(dir string) error {
+	if NoSync {
+		return nil
+	}
+
 	d, err := os.Open(dir)
 	if err != nil {
 		return err
