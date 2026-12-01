@@ -613,11 +613,25 @@ func signalContext(sigs ...os.Signal) (context.Context, func() os.Signal) {
 	}
 }
 
-// raise sends sig to this process again, its handling given back to what it was: a signal that ends a process ends it.
+// raiseWait is how long raise waits for the signal it sent to end the process before it ends the process itself.
+const raiseWait = time.Second
+
+// raise sends sig to this process again, its handling given back to the default, and does not return: the signal reaches a
+// Go process on another thread a while after the kill, and the caller going on meanwhile would run what the signal stops
+// (the rest of the tick) and could end with 0. Should the signal not have ended the process within raiseWait, it ends with
+// 128+sig, as a shell reports a process a signal ended.
 func raise(sig os.Signal) {
-	if n, ok := sig.(syscall.Signal); ok {
-		_ = syscall.Kill(os.Getpid(), n)
+	n, ok := sig.(syscall.Signal)
+	if !ok {
+		return
 	}
+
+	signal.Reset(n)
+
+	_ = syscall.Kill(os.Getpid(), n)
+
+	time.Sleep(raiseWait)
+	os.Exit(128 + int(n))
 }
 
 // afterMergeSpec is the check as the beat runs it: its own timeout within afterMergeMaxTimeout, afterMergeTimeout when it names none.
