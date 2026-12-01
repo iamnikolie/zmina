@@ -77,6 +77,8 @@ type Role struct {
 	Dir string `yaml:"dir"`
 	// Boot is the first message (default: read the role's AGENT.md and boot, when there is one).
 	Boot string `yaml:"boot"`
+	// Builtin names a role text zmina ships (Builtins: planner) that the role runs; empty: none.
+	Builtin string `yaml:"builtin"`
 	// Keep is manual or always; the dispatcher is always.
 	Keep Keep `yaml:"keep"`
 	// Model is passed to claude as --model when set.
@@ -399,6 +401,8 @@ type Crew struct {
 	// Lessons is the daily triage of the roles' lessons into one draft MR on the crew's agentic-os; off unless
 	// the crew file says lessons: on (or gives a block).
 	Lessons Lessons `yaml:"lessons"`
+	// Planner holds the values the built-in planner (a role with builtin: planner) works by; nil: the defaults.
+	Planner *Planner `yaml:"planner"`
 	// WorktreeGC is daily or off (the default): daily has the ticker run `zmina task gc` (never --force) once a
 	// day, so the worktrees of closed tasks whose branch is merged do not pile up.
 	WorktreeGC string `yaml:"worktree_gc"`
@@ -1082,6 +1086,11 @@ func (c *Crew) check() error {
 	if err := checkCourier(c.Courier); err != nil {
 		return err
 	}
+
+	if err := c.Planner.check(); err != nil {
+		return err
+	}
+
 	sessions := map[string]string{}
 
 	for _, name := range c.Names() {
@@ -1095,6 +1104,10 @@ func (c *Crew) check() error {
 		}
 
 		if err := checkDelivery(r.Delivery); err != nil {
+			return fmt.Errorf("role %s: %w", name, err)
+		}
+
+		if err := checkBuiltin(r.Builtin); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
 		}
 
