@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -164,4 +165,75 @@ func TestSkillEveryHeadingOfTheReferenceIsATopic(t *testing.T) {
 	}
 
 	assert.Len(t, parseSkill(skillDoc).Topics, want)
+}
+
+// zmina skill planner prints the planner's role text that ships in the binary, whole. The text is crew-neutral: no home
+// or user path, and no seat named but the dispatcher and the planner (the seats of the reference's example crew, a copy's
+// number and the usual seat words). It reads the embedded text, so a later edit of planner.md is held to it too.
+func TestSkillPlannerPrintsTheShippedNeutralText(t *testing.T) {
+	out, errOut, err := skill(t, "planner")
+	require.NoError(t, err)
+	assert.Empty(t, errOut)
+	assert.Equal(t, plannerDoc, out)
+	assert.True(t, strings.HasPrefix(out, "# Planner\n"), "the planner's text, not the reference")
+
+	upper, _, err := skill(t, "PLANNER")
+	require.NoError(t, err)
+	assert.Equal(t, plannerDoc, upper)
+
+	for _, path := range []string{"~/", "/Users/", "/home/"} {
+		assert.NotContains(t, plannerDoc, path)
+	}
+
+	assert.NotRegexp(t, `\w#\d`, plannerDoc, "a seat's copy")
+
+	seats := []string{"dev", "devops", "reviewer", "designer", "director", "harvester", "scribe", "codex", "fable",
+		"zmina-dev", "codex-dev", "codex-reviewer", "lead"}
+
+	inRoles := false
+
+	for _, line := range strings.Split(skillDoc, "\n") {
+		switch {
+		case line == "roles:":
+			inRoles = true
+		case inRoles && strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") && strings.HasSuffix(strings.TrimSpace(line), ":"):
+			seats = append(seats, strings.TrimSuffix(strings.TrimSpace(line), ":"))
+		case inRoles && line != "" && !strings.HasPrefix(line, " "):
+			inRoles = false
+		}
+	}
+
+	require.Contains(t, seats, "designer", "the example crew's seats are read")
+
+	for _, seat := range seats {
+		assert.NotRegexp(t, `(?i)(^|[^\w-])`+regexp.QuoteMeta(seat)+`([^\w-]|$)`, plannerDoc, "seat %s named", seat)
+	}
+}
+
+// Every form zmina skill took before prints what it printed: no argument is the reference's front, all is the whole
+// reference, a topic is its section, and planner beside another word is looked up as a topic, as before.
+func TestSkillOtherFormsAreAsBefore(t *testing.T) {
+	ref := parseSkill(skillDoc)
+
+	out, _, err := skill(t)
+	require.NoError(t, err)
+	assert.Equal(t, ref.front(), out)
+	assert.NotContains(t, out, plannerDoc)
+
+	out, _, err = skill(t, "all")
+	require.NoError(t, err)
+	assert.Equal(t, skillDoc, out)
+
+	tasks, err := ref.find("tasks")
+	require.NoError(t, err)
+
+	out, _, err = skill(t, "tasks")
+	require.NoError(t, err)
+	assert.Equal(t, ref.print(tasks), out)
+
+	_, _, err = skill(t, "planner", "tasks")
+	require.ErrorContains(t, err, `no topic "planner"`)
+
+	_, _, err = skill(t, "plan")
+	require.ErrorContains(t, err, `no topic "plan"`)
 }

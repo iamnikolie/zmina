@@ -14,6 +14,11 @@ import (
 //go:embed skill.md
 var skillDoc string
 
+// plannerDoc is the planner's role text: crew-neutral, printed whole by zmina skill planner.
+//
+//go:embed planner.md
+var plannerDoc string
+
 // skillCap is the most characters one print of the reference may have: a tool result is cut near 30k characters
 // (Claude Code's default), and a role that reads a cut reference does not know what it missed.
 const skillCap = 25000
@@ -24,11 +29,11 @@ const skillFront = "for-the-dispatcher"
 func (a *app) skillCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "skill [topic...]",
-		Short: "Print the agent reference: its topics, one topic, or all of it",
+		Short: "Print the agent reference: its topics, one topic, or all of it; planner prints the planner's role text",
 		Long: `Print the agent reference for this CLI. With no topic: the introduction, the list of topics and the
 dispatcher's section. With topics: those sections (a topic is matched by its name or a word of it, "task" finds
 "tasks"). "all" prints the whole reference, over 200k characters: pipe it (zmina skill all | grep -n word),
-a tool result is cut near 30k.`,
+a tool result is cut near 30k. "planner" alone prints the planner's role text that ships with zmina, whole.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			doc := parseSkill(skillDoc)
 			if len(args) == 0 {
@@ -39,6 +44,12 @@ a tool result is cut near 30k.`,
 
 			if len(args) == 1 && strings.EqualFold(args[0], "all") {
 				fmt.Fprint(a.out, skillDoc)
+
+				return nil
+			}
+
+			if len(args) == 1 && strings.EqualFold(args[0], "planner") {
+				fmt.Fprint(a.out, plannerDoc)
 
 				return nil
 			}
