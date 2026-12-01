@@ -173,6 +173,9 @@ type effectInfo struct {
 	// keys is that the effect decides keys zmina presses, or gates the dialog they are pressed into: a crew's override may not add,
 	// replace or disable a row of it. Overrides change the words zmina reads, never what it presses.
 	keys bool
+	// strip is that the reader removes what a row's regexp matches (Table.Strip): a row of it is a regexp and nothing else, no
+	// literal and no option a test would apply and a removal would not.
+	strip bool
 	// lastLines and inputBox are the regions the reader honours: how much of the bottom it captures, and the input box. A
 	// row names no region its reader ignores.
 	lastLines, inputBox bool
@@ -215,7 +218,8 @@ var effects = map[string]effectInfo{
 	SayCont:  {doc: "a row wrapped under a say line (NowLine joins it), tested as it stands on the screen", note: true},
 	SayStop:  {doc: "a row that ends the rows wrapped under a say line (NowLine)", note: true},
 	ToolBody: {doc: "a row that shows a tool at work (a shell command running): the row right above it is that tool's head, not words (NowLine skips it as a say line)"},
-	SayTail:  {doc: "what Claude Code draws at the end of a say line that is not its words, a mark (NowLine removes what it matches)"},
+	SayTail: {doc: "what Claude Code draws at the end of a say line that is not its words, a mark (NowLine removes what its regexp matches)",
+		strip: true},
 	TrustQuestion: {keys: true, doc: "the screen asks whether to trust the folder (the answer to it is pressed for a worktree zmina made)",
 		text: true, lastLines: true},
 	TrustOption:   {keys: true, doc: "an answer of the trust question"},
@@ -233,7 +237,7 @@ var effects = map[string]effectInfo{
 	FooterPath:   {doc: "the start of a status line's path"},
 	ChatRow: {keys: true, doc: "a numbered row of the question dialog, for answering it from the browser chat; groups: 1 cursor, 2 number, 3 tick, 4 words",
 		groups: 4},
-	ChatFrame: {keys: true, doc: "the frame a dialog's question is drawn in; removed before its words are read"},
+	ChatFrame: {keys: true, doc: "the frame a dialog's question is drawn in; removed before its words are read", strip: true},
 }
 
 // The ids of the rows of kind builtin: the logic that stays in Go, each named where it runs.
@@ -439,6 +443,11 @@ func compile(r Rule) (*compiled, error) {
 		if len(lit.text) > maxRegexpSource {
 			return fail("match.%s is longer than %d bytes", lit.name, maxRegexpSource)
 		}
+	}
+
+	if info.strip && (m.Regexp == "" || m.Trim || m.Lower || m.SkipPrefix != "") {
+		return fail("a row that sets %s is removed where its regexp matches: match is a regexp alone, without trim, lower or skip_prefix",
+			r.Sets)
 	}
 
 	if len(m.SkipPrefix) > maxSkipPrefix {
