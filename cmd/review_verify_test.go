@@ -547,3 +547,52 @@ func TestUsageCountsUnverifiedFindingsAsSent(t *testing.T) {
 	assert.Equal(t, 3, got[0].Findings)
 	assert.Equal(t, 3, got[0].Sent)
 }
+
+// A verify task whose link a crash kept off the review keeps the real worktree from task gc after the reject's own wait is
+// over, as a linked one does, and once its verifier closes it, its confirmed finding reopens the author's task in it.
+func TestAVerifyWhoseLinkWasLostKeepsItsWorktree(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		t.Run(fmt.Sprintf("linked %v", linked), func(t *testing.T) {
+			as(t, "")
+
+			file := verifyCrew(t, "auto_review: {rounds: 2, verify: on}\n")
+
+			out, _, err := zm(t, file, "task", "new", "dev", "--repo", "api", "--worktree", "check the login")
+			require.NoError(t, err)
+
+			id := strings.Fields(out)[0]
+			closeAs(t, file, "dev", id)
+			rejectWithFindings(t, file, "reviewer", "T-2")
+
+			root, rev, v := readTask(t, file, id), readTask(t, file, "T-2"), readTask(t, file, "T-3")
+			require.NotNil(t, v.Verify)
+			require.Equal(t, task.Open, v.State)
+
+			// The reject is older than its own wait; the verify task was made only minutes ago.
+			now := time.Now()
+			root.Created, root.Closed.At = now.Add(-80*time.Minute), now.Add(-70*time.Minute)
+			rev.Created, rev.Closed.At = now.Add(-69*time.Minute), now.Add(-65*time.Minute)
+			v.Created = now.Add(-6 * time.Minute)
+
+			if !linked {
+				rev.Review.Verify = nil
+			}
+
+			store := taskStore(mustCrew(t, file))
+			for _, x := range []task.Task{root, rev, v} {
+				require.NoError(t, store.Put(x))
+			}
+
+			dry, _, err := zm(t, file, "task", "gc", "--dry-run")
+			require.NoError(t, err)
+			assert.NotContains(t, dry, id, "the verify reads this worktree")
+
+			gc, _, err := zm(t, file, "task", "gc")
+			require.NoError(t, err)
+			assert.DirExists(t, root.Worktree, gc)
+
+			closeAs(t, file, "alex", v.ID, "--findings", verdictsFile(t, heldTwo))
+			assert.Equal(t, task.Open, readTask(t, file, id).State, "the confirmed finding reopens the author's task")
+		})
+	}
+}

@@ -214,21 +214,25 @@ func (l *Ledger) reviewPending(t task.Task, all map[string]task.Task) bool {
 
 	r, ok := all[t.Closed.Review.Task]
 
-	return ok && (r.State.Active() || l.verifyPending(r))
+	return ok && (r.State.Active() || l.verifyPending(r, all))
 }
 
 // verifyPending reports whether rev, a closed review of a done task, is a reject whose findings the loop has yet to verify or
 // act on (auto_review's verify): the verifier reads the worktree at the reviewed head, and the author's task is reopened in it.
 // That is while no verify task is made yet (for up to task.VerifyWait after the close: a reject from before the key was on is
 // not waited for), while it is under way, and once decided to reopen the task until it is (in a round before the last). A pass,
-// or a reject in the last round, reopens nothing and keeps nothing.
-func (l *Ledger) verifyPending(rev task.Task) bool {
+// or a reject in the last round, reopens nothing and keeps nothing. A verify task made of rev whose link a crash kept off the
+// review is found by its verify.of, as the loop finds it, and keeps the worktree as a linked one does until its outcome is
+// written on the review.
+func (l *Ledger) verifyPending(rev task.Task, all map[string]task.Task) bool {
 	r := rev.Review
 	if !l.AutoReviewVerify || rev.State != task.Done || r == nil || r.Verdict != task.VerdictReject {
 		return false
 	}
 
 	switch v := r.Verify; {
+	case v == nil && verifyOrphan(rev.ID, all):
+		return true
 	case v == nil:
 		return rev.Closed != nil && l.Now().Sub(rev.Closed.At) < task.VerifyWait
 	case v.Outcome == "":
@@ -238,4 +242,15 @@ func (l *Ledger) verifyPending(rev task.Task) bool {
 	default:
 		return r.Round < l.AutoReview
 	}
+}
+
+// verifyOrphan reports whether a verify task of review id is among all: made, with its link not yet written on the review.
+func verifyOrphan(id string, all map[string]task.Task) bool {
+	for _, t := range all {
+		if t.Verify != nil && t.Verify.Of == id {
+			return true
+		}
+	}
+
+	return false
 }

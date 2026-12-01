@@ -464,3 +464,55 @@ func TestAWorktreeIsKeptWhileItsRejectIsVerified(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 }
+
+// A crash between making the verify task and writing its link on the review leaves a verify task the review does not name.
+// It is found by its verify.of, as the loop finds it, and keeps the worktree after the reject's own wait is over, as a linked
+// one does.
+func TestAWorktreeIsKeptForAVerifyWhoseLinkWasLost(t *testing.T) {
+	l, trees, tk := reviewFixture(t)
+	l.AutoReviewVerify = true
+	trees.merged[tk.Branch] = true
+
+	root, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.NoError(t, err)
+
+	rv := madeReview(t, l, tk.ID, 1)
+	rv, err = l.Set(rv.ID, Change{State: task.Done, By: "reviewer", Verdict: task.VerdictReject, Note: "F1 — major — a.go:1. wrong"})
+	require.NoError(t, err)
+
+	at := l.Now()
+	l.Now = func() time.Time { return at.Add(59 * time.Minute) }
+
+	v, err := l.New(NewTask{Role: "checker", Asked: "verify", Verify: &task.Verify{Of: rv.ID, Task: tk.ID, Round: 1,
+		Findings: []task.Finding{{ID: "F1", Text: "a.go:1 wrong"}}}})
+	require.NoError(t, err)
+
+	l.Now = func() time.Time { return at.Add(65 * time.Minute) }
+	require.Greater(t, l.Now().Sub(rv.Closed.At), task.VerifyWait, "the reject's own wait is over")
+
+	root.Closed.Review.Task = rv.ID
+	require.NoError(t, l.Store.Put(root))
+
+	for _, linked := range []bool{false, true} {
+		if linked {
+			rv.Review.Verify = &task.ReviewVerify{Task: v.ID, Findings: 1}
+			require.NoError(t, l.Store.Put(rv))
+		}
+
+		pending, err := l.ReviewPending(root)
+		require.NoError(t, err)
+		assert.True(t, pending, "linked %v", linked)
+
+		got, err := l.GC(true, false)
+		require.NoError(t, err)
+		assert.Empty(t, got, "linked %v: a collection leaves the worktree a verify reads", linked)
+	}
+
+	rv.Review.Verify = nil
+	require.NoError(t, l.Store.Put(rv))
+	require.NoError(t, l.Store.Remove(v.ID))
+
+	pending, err := l.ReviewPending(root)
+	require.NoError(t, err)
+	assert.False(t, pending, "no verify task and the reject's wait over: nothing to keep")
+}
