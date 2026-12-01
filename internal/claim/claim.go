@@ -502,14 +502,16 @@ func rebind(m Mark, criteria []string, taken []bool) Mark {
 // certifies says text says that the check's command passed and nothing more: the command whole (alone or in backticks), then a
 // word of passing, then at most a full stop ("make test passes", "`go test ./...` passed", "true exits 0"). Not a longer
 // command that starts with its words ("make test-fast passed" under make test), not a sentence or criterion that asks more
-// ("make test and golangci-lint run are clean", "make test passes and the audit approved").
+// ("make test and golangci-lint run are clean", "make test passes and the audit approved"). The command is its exact text,
+// trimmed at the ends only: whitespace between its arguments or inside its quotes is part of it (test "a  b" = "a  b" is not
+// test "a b" = "a  b"), so a text that spaces it otherwise is not certified, even where the shell would run the same.
 func certifies(text, run string) bool {
-	run = strings.Join(strings.Fields(run), " ")
+	run = strings.TrimSpace(run)
 	if len(run) < 4 {
 		return false
 	}
 
-	text = strings.TrimSuffix(strings.Join(strings.Fields(text), " "), ".")
+	text = strings.TrimSuffix(strings.TrimSpace(text), ".")
 
 	for _, q := range []string{"", "`"} {
 		if rest, ok := strings.CutPrefix(text, q+run+q+" "); ok && passWords[strings.ToLower(rest)] {

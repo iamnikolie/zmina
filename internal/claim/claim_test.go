@@ -3,6 +3,7 @@ package claim
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -362,4 +363,28 @@ func TestACompoundCriterionIsNotMetByOneCommand(t *testing.T) {
 	assert.Equal(t, Claimed, got[1].State, list[1])
 	assert.Equal(t, MetByCheck, got[2].State, list[2])
 	assert.Equal(t, Checked, got[3].State, "the check that ran is its own checked fact")
+}
+
+// A command is its exact text: whitespace inside its quotes is part of it. A check of test "a  b" = "a  b" that passed backs no
+// sentence and meets no criterion that names test "a b" = "a  b", a command the shell runs otherwise (it fails); the criterion
+// with the very command still is met.
+func TestReview568QuotedWhitespaceIsCommandIdentity(t *testing.T) {
+	run := `test "a  b" = "a  b"`
+	other := `test "a b" = "a  b"`
+
+	require.NoError(t, exec.Command("/bin/sh", "-c", run).Run())
+	require.Error(t, exec.Command("/bin/sh", "-c", other).Run())
+
+	check := &Check{Run: run, Commit: "abc1234", Passed: true}
+	sentence := other + " passed"
+
+	marks := tests(sentence)
+	require.Len(t, marks, 1)
+	assert.Equal(t, Claimed, Overlay(marks, nil, check, false)[0].State, "a different shell command that actually fails must not be certified")
+
+	list := []string{sentence}
+	assert.Equal(t, Claimed, Overlay(criteria("1. holds", list), list, check, true)[0].State, "quoted argument identity applies to criteria too")
+
+	list = []string{run + " passes"}
+	assert.Equal(t, MetByCheck, Overlay(criteria("1. holds", list), list, check, true)[0].State, "the very command, spaced as it ran")
 }
