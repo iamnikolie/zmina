@@ -429,7 +429,7 @@ func (l *Ledger) setCheck(t *task.Task, c Change) (string, error) {
 	t.CheckEnv, t.CheckEnvTold = nil, nil
 
 	if c.ClearCheck {
-		t.Check = nil
+		t.Check, t.CheckBy = nil, ""
 
 		return "check cleared", nil
 	}
@@ -439,7 +439,7 @@ func (l *Ledger) setCheck(t *task.Task, c Change) (string, error) {
 		return "", fmt.Errorf("%s: %w", t.ID, err)
 	}
 
-	t.Check = spec
+	t.Check, t.CheckBy = spec, c.By
 
 	return "check: " + donecheck.Line(spec.Run), nil
 }

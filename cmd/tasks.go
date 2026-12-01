@@ -526,7 +526,25 @@ func (a *app) taskShowCommand() *cobra.Command {
 					return a.printJSON(t)
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), dash(t.By),
+				// Who set the criteria and the check of a task written before zmina kept it is read from the log, and said so.
+				criteriaWas, checkWas := t.CriteriaBy, t.CheckBy
+				one := []task.Task{t}
+				withSetByFromLog(s.Crew, one)
+				t = one[0]
+				logged := func(was, now string) string {
+					if was == "" && now != "" {
+						return ", from the log"
+					}
+
+					return ""
+				}
+
+				by := dash(t.By)
+				if ledger.SelfSet(t.By, t.Role, s.Crew.Dispatcher) {
+					by += " (handed itself)"
+				}
+
+				fmt.Fprintf(a.out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), by,
 					t.Created.Local().Format(time.DateTime))
 				if t.Title != "" {
 					fmt.Fprintln(a.out, "title:", t.Title)
@@ -543,7 +561,8 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if len(t.Criteria) > 0 {
-					fmt.Fprintln(a.out, "criteria:")
+					fmt.Fprintf(a.out, "criteria (set by %s%s):\n", ledger.SetterWords(t.CriteriaBy, t.Role, s.Crew.Dispatcher),
+						logged(criteriaWas, t.CriteriaBy))
 
 					for i, c := range t.Criteria {
 						fmt.Fprintf(a.out, "  %d. %s\n", i+1, c)
@@ -580,7 +599,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
 				}
 
-				a.printCheck(s, t, full)
+				a.printCheck(s, t, full, logged(checkWas, t.CheckBy))
 
 				if t.Note != "" {
 					note := t.Note
@@ -658,13 +677,23 @@ func (a *app) taskShowCommand() *cobra.Command {
 	return c
 }
 
+// checkSetter is who set a task's own check, for the check line: ` · set by dispatcher (lead)`; ` · set by the author (dev):
+// self-set` for the dispatcher's check on a task it does itself. A crew's check is the crew file's, and says nothing more.
+func checkSetter(s *shift.Shift, t task.Task, source, logged string) string {
+	if source != donecheck.FromTask {
+		return ""
+	}
+
+	return " · set by " + ledger.SetterWords(t.CheckBy, t.Role, s.Crew.Dispatcher) + logged
+}
+
 // printCheck says what closing the task as done runs, for a task still active, and how a closed one was checked: what ran
 // and at which commit, or that it was closed past its check. The tail of the output goes with --full. A check says that
 // its command exited 0 at that commit, which is all it says.
-func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
+func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged string) {
 	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
-		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right\n",
-			spec, source)
+		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
+			spec, source, checkSetter(s, t, source, logged))
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
@@ -674,7 +703,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 	}
 
 	if am := t.AfterMerge; am != nil {
-		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t.ID, *am, s.Crew.Location()), t.ID+": ", "", 1))
+		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
 	}
 
 	if t.AfterMergeOf != "" {
@@ -708,8 +737,9 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool) {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
 		}
 	} else if c != nil {
-		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check\n", donecheck.Line(c.Run), c.Exit,
-			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
+		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check%s\n", donecheck.Line(c.Run), c.Exit,
+			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source),
+			checkSetter(s, t, c.Source, logged))
 
 		if full && c.Output != "" {
 			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))

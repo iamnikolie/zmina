@@ -177,10 +177,19 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
 		Review: n.Review, AfterMergeOf: n.AfterMergeOf}
 
+	if len(criteria) > 0 {
+		t.CriteriaBy = n.By
+		if n.Scout != nil {
+			t.CriteriaBy = "scout " + n.Scout.Watch
+		}
+	}
+
 	if n.Check != nil {
 		if t.Check, err = l.cleanCheck(*n.Check, n.By, n.Worktree); err != nil {
 			return task.Task{}, err
 		}
+
+		t.CheckBy = n.By
 	}
 
 	if n.Repo != "" {
@@ -503,9 +512,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 			return t, nil, err
 		}
 
-		t.Criteria = criteria
+		t.Criteria, t.CriteriaBy = criteria, c.By
 
 		if len(criteria) == 0 {
+			t.CriteriaBy = ""
 			changes = append(changes, "criteria cleared")
 		} else {
 			changes = append(changes, fmt.Sprintf("criteria: %d", len(criteria)))

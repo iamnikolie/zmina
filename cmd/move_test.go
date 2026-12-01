@@ -462,6 +462,7 @@ func (w *moveWorld) assertMoved(branch string) task.Task {
 	assert.Equal(t, "Form", moved.Title)
 	assert.Equal(t, "acme", moved.Project)
 	assert.Equal(t, []string{"it saves"}, moved.Criteria)
+	assert.Equal(t, "hand", moved.CriteriaBy, "who set the criteria goes with them")
 	assert.Equal(t, branch, moved.Branch, "a carried branch keeps its name")
 	assert.Equal(t, filepath.Join(w.homes["beta"], ".zmina", "ops", "worktrees", "acme-"+moved.ID), moved.Worktree, "the worktree is beta's own, by the new id")
 	assert.Equal(t, w.repo("beta"), moved.Repo, "the repository is beta's own, found by the same place under its home")

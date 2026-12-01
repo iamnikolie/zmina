@@ -189,6 +189,8 @@ func (a *app) diagnose() []check {
 		add("tasks", "ok", "readable")
 	}
 
+	checkSelfJudged(c, add)
+
 	if bad, err := askStore(c).Unreadable(); err != nil {
 		add("asks", "fail", "%v", err)
 	} else if len(bad) > 0 {

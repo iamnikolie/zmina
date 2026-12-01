@@ -27,7 +27,7 @@ func TestTaskNewSetShowCriteria(t *testing.T) {
 	shown, _, err := zm(t, file, "task", "show", "1")
 	require.NoError(t, err)
 	assert.Contains(t, shown, "asked: fix the login form\n"+
-		"criteria:\n"+
+		"criteria (set by the owner):\n"+
 		"  1. the form shows an error, not a blank page\n"+
 		"  2. tests pass, race detector on\n", "a comma stays inside its criterion")
 
@@ -50,7 +50,7 @@ func TestTaskNewSetShowCriteria(t *testing.T) {
 
 	shown, _, err = zm(t, file, "task", "show", "1")
 	require.NoError(t, err)
-	assert.NotContains(t, shown, "\ncriteria:\n", "no block for a task without criteria")
+	assert.NotContains(t, shown, "\ncriteria (", "no block for a task without criteria")
 
 	// Nothing else about the task moved.
 	assert.Equal(t, "fix the login form", readTaskFile(t, file, "T-1")["asked"])

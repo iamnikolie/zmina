@@ -444,10 +444,13 @@ type BTask struct {
 	Asked    string   `json:"asked"`
 	Title    string   `json:"title,omitempty"`
 	Criteria []string `json:"criteria,omitempty"`
-	Project  string   `json:"project,omitempty"`
-	URL      string   `json:"url,omitempty"`
-	Budget   float64  `json:"budget,omitempty"`
-	Note     string   `json:"note,omitempty"`
+	// CriteriaBy is who set the criteria there (task.Task.CriteriaBy): a role keeps its name across a move, so the task's own role
+	// is still told from a judge here. An older node sends none: not kept.
+	CriteriaBy string  `json:"criteria_by,omitempty"`
+	Project    string  `json:"project,omitempty"`
+	URL        string  `json:"url,omitempty"`
+	Budget     float64 `json:"budget,omitempty"`
+	Note       string  `json:"note,omitempty"`
 	// Repo is the task's repository, home-relative (Portable); Origin its origin URL there. The node that takes the task looks
 	// the repository up by the same top level and checks the origin; it takes no path.
 	Repo   string `json:"repo,omitempty"`
@@ -529,6 +532,7 @@ func (b *Bundle) Sanitize() {
 
 		t.Asked, t.Note = mesh.PlainText(t.Asked), mesh.PlainText(t.Note)
 		t.Title, t.Project, t.URL = mesh.Plain(t.Title), mesh.Plain(t.Project), mesh.Plain(t.URL)
+		t.CriteriaBy = mesh.Plain(t.CriteriaBy)
 
 		for j, c := range t.Criteria {
 			t.Criteria[j] = mesh.Plain(c)
@@ -616,7 +620,7 @@ func (t BTask) validate() error {
 		}
 	}
 
-	for name, v := range map[string]string{"title": t.Title, "project": t.Project, "url": t.URL} {
+	for name, v := range map[string]string{"title": t.Title, "project": t.Project, "url": t.URL, "criteria_by": t.CriteriaBy} {
 		if len(v) > lineMax {
 			return fmt.Errorf("%s is %d bytes", name, len(v))
 		}

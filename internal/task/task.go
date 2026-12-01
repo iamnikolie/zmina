@@ -142,9 +142,14 @@ type Task struct {
 	// Criteria is what must be true for the task to count as finished, one statement each; the handoff packet
 	// carries them and the worker's result says for each whether it holds. Empty: the worker decides.
 	Criteria []string `json:"criteria,omitempty"`
+	// CriteriaBy is who set the criteria as they stand (a role, "hand" for the owner, "scout <watch>" for a scout's from the
+	// crew file); empty on criteria set before it was kept. task show and zmina doctor tell the task's own role from a judge.
+	CriteriaBy string `json:"criteria_by,omitempty"`
 	// Check is the command closing the task as done runs, set by the owner or the dispatcher; nil: the crew file's
 	// done_check, when it has one and the task has a worktree. See donecheck.
 	Check *donecheck.Spec `json:"check,omitempty"`
+	// CheckBy is who set the task's own check (Check), as CriteriaBy; empty on a check set before it was kept.
+	CheckBy string `json:"check_by,omitempty"`
 	// CheckEnv is the last run of the check that could not run for the environment it met (exit 126 or 127, a shell that
 	// did not start, the check's env_fault_rc): the work was not judged and the task stays open. It is kept so that the
 	// dispatcher is told once for each cause; closing the task or changing its check takes it away.
