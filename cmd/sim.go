@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -307,12 +308,25 @@ func simRepo(dir string) error {
 	}
 
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "README"}, {"commit", "-q", "-m", "sim"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("the sim's repository: git %s: %w: %s", args[0], err, out)
+		if err := simGitRun(dir, args...); err != nil {
+			return err
 		}
+	}
+
+	return nil
+}
+
+// simGitRun runs git in dir under serviceTimeout, as any program zmina waits for.
+func simGitRun(dir string, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), serviceTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.WaitDelay = toolWaitDelay
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("the sim's repository: git %s: %w: %s", args[0], err, out)
 	}
 
 	return nil
