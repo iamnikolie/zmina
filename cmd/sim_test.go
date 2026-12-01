@@ -18,13 +18,13 @@ func simTestEnv(t *testing.T) {
 	}
 }
 
-// A few seeded shifts under every fault hold every invariant. Seed 107 is the partial ledger read: a task file that does
-// not read for a while, taken by the go-on tracking as the task closed, lost the tracking of a seat told to go on with
-// it while the task was open (step 116).
+// A few seeded shifts under every fault hold every invariant. Seed 4 is the partial ledger read: a task file that does
+// not read for a while, taken by the go-on tracking as the task closed, lost the go-on owed to a seat that compacted
+// while the task was open (step 43, before the tracking kept it through a file that does not read).
 func TestSimSeedsHold(t *testing.T) {
 	simTestEnv(t)
 
-	for _, seed := range []uint64{107, 3, 204} {
+	for _, seed := range []uint64{4, 3, 204} {
 		res, _, err := runSim(filepath.Join(t.TempDir(), "run"), seed, 150, nil, simCrew, false)
 		require.NoError(t, err)
 
