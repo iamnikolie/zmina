@@ -249,7 +249,7 @@ func (c *checker) twice(st Step) string {
 			}
 
 			for _, id := range strings.Fields(m[1]) {
-				if m[2] != "" || strings.Contains(part, id+" (still pending since ") {
+				if m[2] != "" || pendingSignal(part, id) {
 					continue
 				}
 
@@ -262,6 +262,26 @@ func (c *checker) twice(st Step) string {
 	}
 
 	return ""
+}
+
+// pendingSignal says the signal of id on a line of signals says it again: its own part ("[zmina] S-1 (still pending since …)
+// …", or after " · ") starts with id and the marker. Another signal that quotes id with the marker exempts nothing.
+func pendingSignal(line, id string) bool {
+	marker := id + " (still pending since "
+
+	for i, sig := range strings.Split(line, " · ") {
+		if i == 0 {
+			if _, rest, ok := strings.Cut(sig, "[zmina] "); ok {
+				sig = rest
+			}
+		}
+
+		if strings.HasPrefix(sig, marker) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // holders: an active task names a role of the crew.
@@ -366,7 +386,8 @@ func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, sinc
 // a kind (go-on-retired: go-on lines; task-packet-pruned: packet locators).
 type accounts struct {
 	role           string
-	typed, named   []string
+	typed          []string
+	named          []events.Event
 	goOns, packets int
 }
 
@@ -386,7 +407,7 @@ func accountsOf(st Step, evs []events.Event, role string) *accounts {
 
 		switch ev.Event {
 		case "dropped", "acked-queued":
-			a.named = append(a.named, ev.Detail)
+			a.named = append(a.named, ev)
 		case "go-on-retired":
 			a.goOns += leadingCount(ev.Detail)
 		case "task-packet-pruned":
@@ -408,8 +429,8 @@ func (a *accounts) take(line string) bool {
 		}
 	}
 
-	// An event names the line it took out at the end of its detail, whole.
-	if i := slices.IndexFunc(a.named, func(d string) bool { return d == line || strings.HasSuffix(d, ": "+line) }); i >= 0 {
+	// An event names the line it took out, whole: acked-queued as its detail, dropped after one of its fixed reasons.
+	if i := slices.IndexFunc(a.named, func(ev events.Event) bool { return line != "" && namedLine(ev) == line }); i >= 0 {
 		a.named = slices.Delete(a.named, i, i+1)
 
 		return true
@@ -513,6 +534,30 @@ var (
 	// ackTailRe is the ids at the end of a line of a post, and whether it says them again (still pending).
 	ackTailRe = regexp.MustCompile(`\(zmina (S-[0-9]+(?: S-[0-9]+)*)(, still pending since [^()]*)?\)$`)
 )
+
+// droppedReasons are what shift writes in front of the line a dropped event took out of a queue.
+var droppedReasons = []string{
+	"typed into a session that ended, meant for that conversation only: ",
+	"typed into a session that ended, never seen to land; its ack says it again: ",
+	"meant for the conversation that ended, never shown in it: ",
+	"withdrawn from its bridge's inbox, meant for the conversation that ended: ",
+}
+
+// namedLine is the whole line an event took out of a queue, "" when it names none: an acked-queued detail is the line itself,
+// a dropped one is the line after its reason. No other colon in a detail starts a line.
+func namedLine(ev events.Event) string {
+	if ev.Event == "acked-queued" {
+		return ev.Detail
+	}
+
+	for _, reason := range droppedReasons {
+		if line, ok := strings.CutPrefix(ev.Detail, reason); ok {
+			return line
+		}
+	}
+
+	return ""
+}
 
 // leadingCount is the number a detail starts with ("3 lines: …"), 0 when none.
 func leadingCount(detail string) int {

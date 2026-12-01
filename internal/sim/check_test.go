@@ -312,3 +312,77 @@ func TestTruthHonoursAWriteDuringAFault(t *testing.T) {
 		assert.NotContains(t, e.check.truth(), "T-1", "a file removed during the fault is gone")
 	}
 }
+
+// An event accounts for a line only by naming it whole: an acked-queued detail is the line itself, a dropped one is the line
+// after shift's own reason. A detail that ends with ": "+line names another line, and the queued one is lost.
+func TestClosingUnrelatedEventSuffix(t *testing.T) {
+	for _, kind := range []string{"acked-queued", "dropped"} {
+		t.Run(kind, func(t *testing.T) {
+			e := engine(t)
+			prev, cur := shift.NewState(), shift.NewState()
+			prev.Role("dev").Inbox = []string{"lost message"}
+			cur.Role("dev")
+
+			detail := "other message: lost message"
+			if kind == "dropped" {
+				detail = "meant for the conversation that ended, never shown in it: /cmd: lost message"
+			}
+
+			evs := []events.Event{{Role: "dev", Event: kind, Detail: detail}}
+			assert.NotEmpty(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}), "the event names another whole message, not lost message")
+		})
+	}
+}
+
+// The control: an event that names the very line queued accounts for it, a line with a colon of its own too, under each of
+// the reasons shift writes for a drop.
+func TestClosingEventNamingTheWholeLineAccountsForIt(t *testing.T) {
+	for _, ev := range []events.Event{
+		{Role: "dev", Event: "acked-queued", Detail: "/cmd: lost message"},
+		{Role: "dev", Event: "dropped", Detail: "typed into a session that ended, meant for that conversation only: /cmd: lost message"},
+		{Role: "dev", Event: "dropped", Detail: "typed into a session that ended, never seen to land; its ack says it again: /cmd: lost message"},
+		{Role: "dev", Event: "dropped", Detail: "meant for the conversation that ended, never shown in it: /cmd: lost message"},
+		{Role: "dev", Event: "dropped", Detail: "withdrawn from its bridge's inbox, meant for the conversation that ended: /cmd: lost message"},
+	} {
+		e := engine(t)
+		prev, cur := shift.NewState(), shift.NewState()
+		prev.Role("dev").Inbox = []string{"/cmd: lost message"}
+		cur.Role("dev")
+
+		assert.Empty(t, e.check.lost(prev, cur, Step{}, []events.Event{ev}, time.Time{}), ev.Detail)
+	}
+}
+
+// A signal said again says so at its own part's start; another signal on the same line that quotes its id with the marker
+// does not exempt a duplicate of it.
+func TestClosingPendingTextInOtherSignal(t *testing.T) {
+	e := engine(t)
+	step := func(text string) Step {
+		return Step{Typed: []Delivery{{Role: "dispatcher", Sid: "sid-1", Text: "[zmina:x] " + text}}}
+	}
+
+	require.Empty(t, e.check.twice(step("[zmina] S-1 dev: result (zmina S-1)")))
+	assert.NotEmpty(t, e.check.twice(step("[zmina] S-1 dev: result · S-2 reviewer: investigating S-1 (still pending since Mon 2 Nov "+
+		"09:00) in the log (zmina S-1 S-2)")), "S-1 is not marked pending in its own part")
+}
+
+// The control: signals re-said with the marker at their own part's start, first on the line or after " · ", and a role's line
+// re-said in its tail, pass however often they come.
+func TestClosingResaidSignalsPass(t *testing.T) {
+	e := engine(t)
+	step := func(text string) Step {
+		return Step{Typed: []Delivery{{Role: "dispatcher", Sid: "sid-1", Text: "[zmina:x] " + text}}}
+	}
+
+	require.Empty(t, e.check.twice(step("[zmina] S-1 dev: result · S-2 dev: another (zmina S-1 S-2)")))
+	require.Empty(t, e.check.twice(step("role message (zmina S-3)")))
+
+	for range 3 {
+		assert.Empty(t, e.check.twice(step("[zmina] S-1 (still pending since Mon 2 Nov 09:00) dev: result · S-2 (still pending since "+
+			"Mon 2 Nov 09:00) dev: another (zmina S-1 S-2)")))
+		assert.Empty(t, e.check.twice(step("role message (zmina S-3, still pending since Mon 2 Nov 09:00)")))
+	}
+
+	assert.NotEmpty(t, e.check.twice(step("[zmina] S-1 dev: result · S-4 (still pending since Mon 2 Nov 09:00) dev: another "+
+		"(zmina S-1 S-4)")), "another id's marker exempts only that id")
+}
