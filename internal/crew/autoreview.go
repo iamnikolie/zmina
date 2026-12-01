@@ -19,13 +19,15 @@ const (
 // AutoReview is the crew's review without the dispatcher: when a role closes a task that has a worktree as done, zmina
 // makes the review task for the seat the routes' review rule picks, and hands a reject back to the author, up to Rounds
 // reviews of one task. Absent or off: Rounds is 0 and nothing changes. Written `auto_review: on` (the default rounds),
-// `off`, or `auto_review: {rounds: 3}`.
+// `off`, or `auto_review: {rounds: 3}`. Verify (`auto_review: {verify: on}`, off by default) has the findings of a reject
+// checked against the code by a second seat before the author is handed them.
 type AutoReview struct {
-	Rounds int `yaml:"-"`
+	Rounds int  `yaml:"-"`
+	Verify bool `yaml:"-"`
 }
 
-// UnmarshalYAML reads on or off, or a block with rounds, the only key it has: another is an error, since a mistyped key
-// would otherwise be a review loop that silently runs another number of times.
+// UnmarshalYAML reads on or off, or a block with rounds and verify, the only keys it has: another is an error, since a
+// mistyped key would otherwise be a review loop that silently runs another number of times, or unverified.
 func (a *AutoReview) UnmarshalYAML(n *yaml.Node) error {
 	switch n.Kind {
 	case yaml.ScalarNode:
@@ -40,12 +42,24 @@ func (a *AutoReview) UnmarshalYAML(n *yaml.Node) error {
 
 		return nil
 	case yaml.MappingNode:
-		rounds := DefaultAutoReviewRounds
+		rounds, verify := DefaultAutoReviewRounds, false
 
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, value := n.Content[i], n.Content[i+1]
-			if key.Value != "rounds" {
-				return fmt.Errorf("line %d: auto_review has no key %q (rounds)", key.Line, key.Value)
+
+			switch key.Value {
+			case "rounds":
+			case "verify":
+				on, ok := onOff(value.Value)
+				if !ok {
+					return fmt.Errorf("line %d: auto_review verify is on or off, not %q", value.Line, value.Value)
+				}
+
+				verify = on
+
+				continue
+			default:
+				return fmt.Errorf("line %d: auto_review has no key %q (rounds, verify)", key.Line, key.Value)
 			}
 
 			v, err := strconv.Atoi(strings.TrimSpace(value.Value))
@@ -56,12 +70,30 @@ func (a *AutoReview) UnmarshalYAML(n *yaml.Node) error {
 			rounds = v
 		}
 
-		*a = AutoReview{Rounds: rounds}
+		*a = AutoReview{Rounds: rounds, Verify: verify}
 
 		return nil
 	}
 
 	return fmt.Errorf("auto_review: want on, off or {rounds: N}")
+}
+
+// onOff reads a yes/no word of the crew file; ok is false for anything else.
+func onOff(v string) (on, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "yes":
+		return true, true
+	case "off", "false", "no":
+		return false, true
+	}
+
+	return false, false
+}
+
+// AutoReviewVerify reports whether the findings of a reject are verified before they reach the author: the loop is on (a
+// review rule and rounds) and the block says verify: on.
+func (c *Crew) AutoReviewVerify() bool {
+	return c.AutoReviewRounds() > 0 && c.AutoReview.Verify
 }
 
 // AutoReviewRounds is how many reviews of one task zmina makes by itself: 0 when auto_review is off, and when the routes

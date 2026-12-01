@@ -798,6 +798,8 @@ type taskChange struct {
 	verdict string
 	// noReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
 	noReview bool
+	// findings is --findings read: the verifier's verdicts a verify task is closed with (done only).
+	findings []byte
 	// criteria is the values of --criteria; setCriteria the list they make when the flag was given (set only).
 	criteria    []string
 	setCriteria *[]string
@@ -872,13 +874,21 @@ func (a *app) taskSetCommand() *cobra.Command {
 
 func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 	var o taskChange
-	var resultFile string
+	var resultFile, findingsFile string
 
 	c := &cobra.Command{
 		Use:   use + " <id>",
 		Short: "Close a task as " + string(st) + " (refuses " + closeRefuses(st) + " without --force)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if findingsFile != "" {
+				raw, err := readSmallFile(findingsFile, cmd)
+				if err != nil {
+					return fmt.Errorf("--findings: %w", err)
+				}
+
+				o.findings = raw
+			}
 			if resultFile != "" {
 				if err := a.saveRecordFile(args[0], "result", resultFile, o.handoff, cmd); err != nil {
 					return err
@@ -894,6 +904,8 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 			"closing one without it is refused")
 		c.Flags().BoolVar(&o.noReview, "no-review", false, "the dispatcher closes a role's worktree task with no review made of "+
 			"it (auto_review): it was reviewed already, or it is no code")
+		c.Flags().StringVar(&findingsFile, "findings", "", "a verify task zmina made (auto_review verify) is closed with a JSON verdict on each "+
+			`finding, [{"id":"F1","verdict":"confirmed|unconfirmed|cosmetic|fixed","why":"…"}] (file or -)`)
 	}
 
 	o.flags(c, false)
@@ -1104,7 +1116,7 @@ func checkExit(err error) error {
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Budget: o.budget, Criteria: o.setCriteria, By: s.By, Check: o.check,
-		ClearCheck: o.clearCheck, Verdict: o.verdict, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
+		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
 }
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the

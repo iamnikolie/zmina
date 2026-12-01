@@ -92,7 +92,7 @@ lessons: on                              # daily triage of the roles' lessons in
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
-auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; see Review
+auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -3102,6 +3102,10 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   tool)`. The four costliest roles' context; `jumped` names a role whose context per turn grew by a quarter and
   30k or more, or whose price per turn grew by a quarter and a cent or more, from the day before (30 turns on
   both days at least). It runs on the crew's home node only (on an unplaced crew, as before). Replies to notices, including doorbells whose stored inbox body contains only notices, are excluded from cost, turns, hours and tool fills; mixed doorbells and missing or unreadable bodies remain work; ordinary `usage` still counts them. Nobody at work yesterday, or only notice replies: no line. The state keeps the day told (`morning_day`).
+- **Review findings**, under the table, when `auto_review`'s verify decided on rejects whose review closed in the window (Review,
+  Verify): `Review findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; unverified 1 reject (0
+  findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.` Read from the review tasks' `review.verify`; `--role r`
+  is that reviewer's; `--json` has them as `review_findings`; `--all` asks the peers too (one older than this has none).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
@@ -3495,17 +3499,68 @@ its lines is held back any more.
   recorded as `unchecked` (it is then a review with no verdict, below).
 - **Accept.** One quiet line for the dispatcher, an `FYI` that waits up to 6 hours for another line to go with: `reviewer: T-14
   accepted in review T-15 (round 1): <note> (zmina task show T-14)`. The task stays done; merging is the dispatcher's.
-- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-15 by reviewer rejected this (round 1 of 2): …`),
+- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2): …`),
   hands it out again and starts the author's seat when it is down. The author fixes it in the same worktree and closes it again: the
   close is reviewed again, the next round. When the seat cannot be started (the reasons above) the task stays open and the
-  dispatcher gets one note, once: `T-14 reopened after a reject in review T-15, dev not started: <why>; zmina up dev --task T-14`.
-  Otherwise the dispatcher hears nothing. Rejected in the last round: one note to act on, `review of T-14 did not converge after 2
+  dispatcher gets one note, once: `T-1 reopened after a reject in review T-2, dev not started: <why>; zmina up dev --task T-1`.
+  Otherwise the dispatcher hears nothing. Rejected in the last round: one note to act on, `review of T-1 did not converge after 2
   rounds: …`, and the task stays done, as the author left it. A reject of a task whose worktree is gone, or that is no longer waiting
   on the review (the owner reopened it meanwhile), reopens nothing and is told once.
-- **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-14 waits for a seat: <why>; zmina makes it
+- **Verify** (`auto_review: {verify: on}`, off by default; absent or `off`, nothing in this item happens and the loop is as the
+  rest of this section says). A reject's findings are checked against the code before the author gets them. The review's text asks
+  the reviewer to number each finding once, at the start of its own line of the result: `F1 — major — path/file.go:42. What is
+  wrong and what to change.` A finding of security, data loss or a broken build is marked after its severity, `F2 — major
+  [security] — path/file.go:7. …` (classes `security`, `data-loss`, `build`). zmina splits them from the review's result (its sections in order; with no result, its note): a finding
+  runs from its `F<n>` line to the next one or the end of its section, cut at 1000 characters. On the reject zmina makes a verify task
+  (`verify: {of, task, round, head, findings}`, no worktree) for a seat of the review rule (`first`, then `again`) that is neither the
+  reviewer, the author nor a copy of either, is not placed on another node and can take work: one of another model family than the
+  reviewer's first, else another seat of the reviewer's own family, a fresh conversation (`family: same` in the event and the
+  record, `other` otherwise); idle, else down (started), else busy. Accepts are not verified. Its text has the work's
+  title and criteria, the worktree and the reviewed head to read (`git show <head>:<path>`, `git diff <base>...<head>`) and the
+  findings quoted: not the reviewer's summary or note. The verifier gives each finding one verdict, `confirmed` (the problem is there
+  and fixing it changes what the code does or guarantees), `unconfirmed` (the code does not show it), `cosmetic` (naming, wording,
+  comments, style only) or `fixed` (handled at the head), and closes the task with them: `zmina task done T-3 --findings <json file>`,
+  `[{"id":"F1","verdict":"confirmed","why":"<one line>"}, …]`, one for every finding and a `why` for each one not confirmed. A missing,
+  unknown or doubled id, or another verdict, is refused; `--findings` on a task that is no verify is an error; the owner and the
+  dispatcher `--force` one closed without (unverified, below). Meanwhile the author's task stays done. Two guards, applied with the
+  outcome (the close keeps the verdicts as given): a finding marked `[security]`, `[data-loss]` or `[build]` reaches the author
+  whatever its verdict, quoted as `(unconfirmed by the verifier; sent for its security mark) F1 — …` when not confirmed; and an
+  `unconfirmed` or `fixed` whose `why` names nothing at the head that shows it (a `path:line`, or a command in backticks) counts
+  as confirmed. Both are recorded (`review.verify.kept`: id, verdict, why, `because`: the class or `no-evidence`).
+  - **Some confirmed.** The task is reopened as for a reject, with a note that quotes the confirmed findings whole and only counts the
+    rest: `The review by reviewer rejected this (round 1 of 2); a second seat checked its findings against the code: 1 of 3 findings
+    confirmed and sent, 2 held back (cosmetic 1, fixed 1). Those held back are recorded for the owner and not sent. Fix these: F1 — …`.
+    It names neither the review, the verify task nor the reviewer's note, and the author's own `task show` does not either (its
+    `review-reopened` event: `rejected in round 1 of 2: 1 of 3 findings confirmed and sent, …`): nothing the author is handed leads to
+    a held-back finding. The review's `task result` still reads it: what is held back is what is not sent, not a wall. The next round's
+    review is told which were sent (`verify T-3 confirmed F1 and held back the rest`) and, for every earlier round, which were
+    checked and held back, by id, verdict and the verifier's why, not their text (`Checked against the code by a verifier and held
+    back, not sent to the author: T-2 F2 cosmetic: "…". Do not raise them again unless the head changed what they point at.`); in
+    the last round the did-not-converge note says the counts.
+  - **All held back.** The review does not reject: the task stays done, and the dispatcher gets one quiet line, as for an accept:
+    `reviewer: T-1 passes review T-2 (round 1): its 3 findings held back by verify T-3 (unconfirmed 1, cosmetic 1, fixed 1) (zmina
+    task show T-2)`. The head counts as accepted: closed again with no new commit it is not reviewed again, and the merge loop merges it as
+    an accepted one. It spends the round it is in and ends the loop, in the last round too.
+  - **The worktree is kept.** `task gc` leaves the worktree from the reject's close until its verify is decided (up to 1 h before a
+    verify task is made), and after a decision to reopen until the task is reopened.
+  - **Unverified.** The findings do not split (no `F1` line, an id twice, more than 20), no seat can verify, the verify task is closed,
+    dropped or parked without verdicts, or none come in 1 h (the beat then drops it): the reject goes to the author exactly as without
+    the key, and that is recorded.
+  - **Where it shows.** On the review task, `review.verify: {task, outcome: pass|reopen|unverified, why, findings, sent, held: [{id,
+    verdict, why}], kept, family}`, written before it is acted on (a crash acts on it again, and it is decided once). `task show T-2`: `verify: T-3
+    · 1 of 3 findings sent (F1), 2 held back (F2 cosmetic, F3 fixed)` (then `; sent although not confirmed: F4 fixed but security`
+    and `; verified by the reviewer's model family` when so), `verify: all 3 findings held back by T-3 (…): the review
+    passes`, `verify: not verified: <why>; the findings went as written` or `verify: T-3 under way: 3 findings`; `task show T-3` each
+    verdict and its why. Events: `review-verify` (made: how many, of which review, at which head, the seat and why), `review-held`
+    (the outcome), `review-unverified` (why). The share held back over a window: `zmina usage` (Usage). A verify task gives no result
+    or done line of its own.
+  - **Cost.** Only a reject whose findings split pays: one more task, which reads the cited lines at the head rather than the whole
+    change (roughly a third to a half of the review's tokens), and up to an hour before the author has it. An accept costs nothing
+    more. `zmina doctor`'s `review` line says `verify on`, and warns when the review rule names one seat (nobody can verify).
+- **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,
-  `review of T-14 given up: no seat took it in 24h`, and the due review is dropped from the closing, so that nothing waits on it and
+  `review of T-1 given up: no seat took it in 24h`, and the due review is dropped from the closing, so that nothing waits on it and
   the worktree is collected as any. The owner or the dispatcher ends it sooner by closing the task again with something to say,
   `zmina task done T-14 --note "<why>"` (a bare `task done` on a done task changes nothing, and a role's does not end the review).
 - **No verdict.** A review that was closed without one, dropped or parked: one note to act on, once, `review of T-14 has no verdict:
@@ -3528,7 +3583,8 @@ its lines is held back any more.
 
 Every zmina that works the crew's directory (ticker, courier, roles' sessions, the owner's shell) must be this build or newer before
 `auto_review` is set: an older one only warns of the unknown key, and drops `review` from a task file it rewrites, so a review task
-loses its gate and the author's closing its due review.
+loses its gate and the author's closing its due review. The same holds for `verify`: an older one drops `verify` from a task file, so a verify task
+loses its gate and a review the record of its findings.
 
 ## Log
 
@@ -3539,7 +3595,8 @@ before: the machine slept or the ticker stood still, for how long, and `ended me
 the dispatcher hears `the ticker was silent 85h (since 11-22 07:04); ended meanwhile: dispatcher, dev` unless the machine
 slept through it (macOS: it woke after the last beat, and this beat came within 5 min of the wake; a longer silence after
 the wake is told however briefly it slept) and no seat ended), `start-held` (the host short of memory: the
-ticker starts no role again; The ticker, item 2),
+ticker starts no role again; The ticker, item 2), the review loop's `review`, `review-verdict`, `review-reopened`, `review-stalled`,
+and with its verify `review-verify`, `review-held`, `review-unverified` (Review),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
 `--full` whole. File `~/.zmina/events.jsonl`,

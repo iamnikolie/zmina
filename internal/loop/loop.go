@@ -244,11 +244,12 @@ func lastReview(id string, tasks []task.Task) (task.Task, bool) {
 	return last, found
 }
 
-// accepted reports whether the review is closed as done with accept, at a known head, after since.
+// accepted reports whether the review is closed as done with accept (or a reject its verify passed, task.Review.Passes), at a
+// known head, after since.
 func accepted(rev task.Task, since time.Time) bool {
 	r := rev.Review
 
-	return rev.State == task.Done && r.Verdict == task.VerdictAccept && r.Head != "" && closedAt(rev).After(since)
+	return rev.State == task.Done && r.Passes() && r.Head != "" && closedAt(rev).After(since)
 }
 
 func closedAt(t task.Task) time.Time {

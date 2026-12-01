@@ -92,7 +92,7 @@ func (s *Shift) reviewApplies(t task.Task) bool {
 
 // resultLine is how the dispatcher hears of the results of t. With the crew file's auto_review on, a task with a worktree
 // that is being worked on (open: one waiting on the owner's answer is told) is held: the review of it comes next, and the line
-// waits for the close. A review task, and a task closed with its review due, are never told (the loop tells how the review
+// waits for the close. A review task, a verify task, and a task closed with its review due, are never told (the loop tells how the review
 // went, see NoteOnce); any other is told as always, a task closed by hand included. With the key off none of it applies, a
 // review task still on the ledger included.
 func (s *Shift) resultLine(t task.Task) resultKind {
@@ -101,7 +101,7 @@ func (s *Shift) resultLine(t task.Task) resultKind {
 	}
 
 	switch {
-	case t.Review != nil, t.Closed != nil && t.Closed.Review != nil:
+	case t.Review != nil, t.Verify != nil, t.Closed != nil && t.Closed.Review != nil:
 		return resultSilent
 	case t.State == task.Open && s.reviewApplies(t):
 		return resultHeld
@@ -212,7 +212,7 @@ func (s *Shift) NotifyClosed() {
 
 		// A review the crew's auto_review runs, and the task it is of, have lines of the loop's own (NoteOnce): not this one. With
 		// the key off a review still on the ledger closes as any task does, and its line says the verdict.
-		if (t.Review != nil || c.Review != nil) && s.Crew.AutoReviewRounds() > 0 {
+		if (t.Review != nil || t.Verify != nil || c.Review != nil) && s.Crew.AutoReviewRounds() > 0 {
 			s.State.RecordNotified[key] = true
 
 			continue
