@@ -2,6 +2,8 @@ package claim
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -131,19 +133,132 @@ func TestTestsClaimsAndCriteria(t *testing.T) {
 		assert.NotEqual(t, KindCriterion, m.Kind)
 	}
 
-	// The done check's pass backs the tests claim and meets the criterion that names its command.
-	over := byFact(Overlay(marks, in.Criteria, &Check{Run: "make test", Commit: "0123456789ab", Passed: true}))
-	assert.Equal(t, Checked, over["tests make test and golangci-lint run are clean"].State)
-	assert.Contains(t, over["tests make test and golangci-lint run are clean"].How, "make test exited 0 at 01234567")
+	// The done check's pass backs no tests claim it does not name all of, and meets the criterion that names its command; it
+	// is a checked fact of its own.
+	check := &Check{Run: "make test", Commit: "0123456789ab", Passed: true}
+	over := byFact(Overlay(marks, in.Criteria, check, true))
+	assert.Equal(t, Claimed, over["tests make test and golangci-lint run are clean"].State, "lint is no part of make test")
+	assert.Contains(t, over["tests make test and golangci-lint run are clean"].How, "does not name its command")
 	assert.Equal(t, MetByCheck, over["criterion make test passes"].State)
 	assert.Equal(t, Claimed, over["criterion task show marks each fact"].State, "it does not name the check")
+	assert.Equal(t, Checked, over["check make test"].State)
+	assert.Contains(t, over["check make test"].How, "exit 0 at 01234567")
 
-	// A check that found nothing backs nothing.
-	nothing := byFact(Overlay(marks, in.Criteria, &Check{Run: "make test", Nothing: true}))
+	// A check that found nothing backs nothing, and is no checked fact.
+	nothing := byFact(Overlay(marks, in.Criteria, &Check{Run: "make test", Nothing: true}, true))
 	assert.Equal(t, Claimed, nothing["tests make test and golangci-lint run are clean"].State)
 	assert.Equal(t, Claimed, nothing["criterion make test passes"].State)
+	assert.NotContains(t, nothing, "check make test")
 
-	assert.Equal(t, marks, Overlay(marks, in.Criteria, nil))
+	assert.Equal(t, marks, Overlay(marks, in.Criteria, nil, true))
+}
+
+// A sentence is backed by the check only when all it names is the check's command; any other check that passed backs none.
+func TestACheckBacksOnlyTheTestsItNames(t *testing.T) {
+	claimed := func(text string) Mark {
+		t.Helper()
+
+		ms := tests(text)
+		require.Len(t, ms, 1, text)
+
+		return ms[0]
+	}
+
+	for run, sentences := range map[string]map[string]string{
+		"true": {
+			"Integration tests passed":   Claimed,
+			"golangci-lint run is clean": Claimed,
+		},
+		"make test": {
+			"make test passes":             Checked,
+			"make test and lint are clean": Claimed,
+			"the integration tests pass":   Claimed,
+			"integration test passes":      Claimed,
+		},
+		"go test ./...": {
+			"go test ./... passed": Checked,
+		},
+	} {
+		for sentence, want := range sentences {
+			got := Overlay([]Mark{claimed(sentence)}, nil, &Check{Run: run, Commit: "abc", Passed: true}, false)
+			assert.Equal(t, want, got[0].State, "%q under %q", sentence, run)
+		}
+	}
+}
+
+// Criterion marks are of the words they were saved against: a criterion changed, moved or taken off after the record does not
+// take the old mark, nor the check's meeting of it.
+func TestCriteriaMarksFollowTheirWords(t *testing.T) {
+	marks := criteria("1. holds\n2. holds", []string{"independent security audit approved", "the docs say it"})
+	check := &Check{Run: "true", Commit: "abc", Passed: true}
+
+	// Replaced: the old mark is stale, the new criterion was never marked, and the check meets the new words only.
+	got := Overlay(marks, []string{"true exits 0", "the docs say it"}, check, true)
+	byState := map[string][]string{}
+
+	for _, m := range got {
+		if m.Kind == KindCriterion {
+			byState[m.State] = append(byState[m.State], fmt.Sprintf("%d %s", m.N, m.Fact))
+		}
+	}
+
+	assert.Equal(t, []string{"0 independent security audit approved"}, byState[Stale])
+	assert.Equal(t, []string{"2 the docs say it"}, byState[Claimed])
+	assert.Equal(t, []string{"1 true exits 0"}, byState[MetByCheck], "met by the check, as a criterion set after: not the audit")
+
+	// Reordered: each mark goes where its words are now.
+	got = Overlay(marks, []string{"the docs say it", "independent security audit approved"}, nil, true)
+	assert.Equal(t, "independent security audit approved", got[0].Fact)
+	assert.Equal(t, 2, got[0].N)
+	assert.Equal(t, 1, got[1].N)
+	assert.Len(t, got, 2)
+
+	// Removed: stale, and nothing new.
+	got = Overlay(marks, []string{"the docs say it"}, nil, true)
+	assert.Equal(t, Stale, got[0].State)
+	assert.Equal(t, "stale: criterion (independent security audit approved) · no longer a criterion of the task: its criteria were "+
+		"changed after the record was saved", got[0].Line())
+	assert.Len(t, got, 2)
+
+	// A checkpoint's marks have no criteria, and none are added to them.
+	assert.Empty(t, Overlay(nil, []string{"x"}, nil, false))
+}
+
+// A miss costs a probe as a hit does: many hex words that name no commit, or many words with a slash, ask the World a bounded
+// number of times.
+func TestProbesAreBounded(t *testing.T) {
+	var text strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&text, "abc%04x x/y%d\n", i, i)
+	}
+
+	w := &countingWorld{}
+	assert.Empty(t, Judge(Input{Values: map[string]string{"done": text.String()}}, w))
+	assert.Equal(t, maxCommitProbes, w.commits)
+	assert.Equal(t, maxPathProbes, w.exists)
+}
+
+type countingWorld struct{ commits, exists int }
+
+func (w *countingWorld) Commit(string) (string, error) { w.commits++; return "", nil }
+
+func (w *countingWorld) Where(string) (string, bool, bool, error) { return "", false, false, nil }
+
+func (w *countingWorld) Exists(string) (bool, error) { w.exists++; return false, nil }
+
+// A command's dots are no full stop: go test ./... is one sentence, and ./... is no path.
+func TestCommandsKeepTheirDots(t *testing.T) {
+	ms := tests("Ran it. go test ./... passed. Then the v1.2 build is clean.")
+	require.Len(t, ms, 2)
+	assert.Equal(t, "go test ./... passed", ms[0].Fact)
+	assert.Equal(t, "Then the v1.2 build is clean", ms[1].Fact)
+
+	for _, word := range []string{"./...", "./", "../", "`./...`"} {
+		assert.Empty(t, pathOf(word), word)
+	}
+
+	assert.Equal(t, "internal/claim/claim_test.go", pathOf("internal/claim/claim_test.go."))
+	assert.Equal(t, "./bin/done-check", pathOf("./bin/done-check"))
 }
 
 func TestSortedAndTally(t *testing.T) {

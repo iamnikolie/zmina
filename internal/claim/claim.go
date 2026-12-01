@@ -22,6 +22,8 @@ const (
 	KindPath      = "path"
 	KindTests     = "tests"
 	KindCriterion = "criterion"
+	// KindCheck is the done check the task was closed on: zmina ran it itself (Overlay).
+	KindCheck = "check"
 )
 
 // The marks a fact gets.
@@ -36,14 +38,19 @@ const (
 	NotAddressed = "not-addressed"
 	// MetByCheck: a criterion that names the done check's command, which passed.
 	MetByCheck = "met-by-check"
+	// Stale: a criterion's mark whose words were changed or taken off the task after the record was marked.
+	Stale = "stale"
 )
 
-// Bounds on what one record is marked for: the first so many facts of each kind, in the order the record names them.
+// Bounds on what one record is marked for: the first so many facts of each kind, in the order the record names them, and the
+// most zmina asks its World for each kind, a miss included (a hex word that names no commit costs git as much as one that does).
 const (
-	maxCommits = 16
-	maxPaths   = 24
-	maxTests   = 8
-	factMax    = 120
+	maxCommits      = 16
+	maxCommitProbes = 32
+	maxPaths        = 24
+	maxPathProbes   = 64
+	maxTests        = 8
+	factMax         = 120
 )
 
 // Mark is one fact of a record and what zmina made of it.
@@ -68,8 +75,14 @@ func (m Mark) Line() string {
 	}
 
 	what := m.Kind + " " + fact
-	if m.Kind == KindCriterion {
+
+	switch {
+	case m.Kind == KindCriterion && m.N == 0:
+		what = fmt.Sprintf("criterion (%s)", clip(m.Fact, 60))
+	case m.Kind == KindCriterion:
 		what = fmt.Sprintf("criterion %d (%s)", m.N, clip(m.Fact, 60))
+	case m.Kind == KindCheck:
+		what = "done check " + fact
 	}
 
 	return m.Word() + ": " + what + " · " + m.How
@@ -85,7 +98,7 @@ func (m Mark) rank() int {
 		return 0
 	case NotAddressed:
 		return 1
-	case Claimed:
+	case Claimed, Stale:
 		return 2
 	default:
 		return 3
@@ -174,14 +187,19 @@ func commits(text string, w World) []Mark {
 	var marks []Mark
 
 	seen := map[string]bool{}
+	probes := 0
 
 	for line := range strings.SplitSeq(text, "\n") {
 		for _, tok := range hexRe.FindAllString(line, -1) {
-			if seen[tok] || !digitRe.MatchString(tok) || !letterRe.MatchString(tok) || len(marks) >= maxCommits {
+			if seen[tok] || !digitRe.MatchString(tok) || !letterRe.MatchString(tok) {
 				continue
 			}
 
-			seen[tok] = true
+			if len(marks) >= maxCommits || probes >= maxCommitProbes {
+				return marks
+			}
+
+			seen[tok], probes = true, probes+1
 
 			m, ok := commit(tok, commitRe.MatchString(line), w)
 			if ok {
@@ -247,14 +265,19 @@ func paths(text string, w World) []Mark {
 	var marks []Mark
 
 	seen := map[string]bool{}
+	probes := 0
 
 	for word := range strings.FieldsSeq(text) {
 		p := pathOf(word)
-		if p == "" || seen[p] || len(marks) >= maxPaths {
+		if p == "" || seen[p] {
 			continue
 		}
 
-		seen[p] = true
+		if len(marks) >= maxPaths || probes >= maxPathProbes {
+			return marks
+		}
+
+		seen[p], probes = true, probes+1
 
 		m := Mark{Kind: KindPath, Fact: clip(p, factMax)}
 
@@ -290,6 +313,10 @@ func pathOf(word string) string {
 	}
 
 	p := strings.Trim(word, "`'\"()[]{},;")
+	if strings.Contains(p, "...") {
+		return "" // a package pattern (./...) or an ellipsis, no file
+	}
+
 	p = strings.TrimRight(p, ".:!?")
 
 	if i := strings.IndexByte(p, '#'); i >= 0 {
@@ -299,7 +326,7 @@ func pathOf(word string) string {
 	p = lineRefRe.ReplaceAllString(p, "")
 
 	if !strings.Contains(p, "/") || strings.Contains(p, "://") || strings.HasPrefix(p, "-") || strings.ContainsAny(p, "<>*$|=@`'\"") ||
-		strings.Contains(p, "...") || p == "/" || !utf8.ValidString(p) {
+		strings.Trim(p, "./") == "" || !utf8.ValidString(p) {
 		return ""
 	}
 
@@ -317,10 +344,13 @@ func looksLikeFile(p string) bool {
 }
 
 var (
-	sentenceRe = regexp.MustCompile(`[^.!?;\n]+`)
-	testsRe    = regexp.MustCompile(`(?i)\b(make test|go test|tests?|lint|linter|golangci-lint|go vet|ci|build)\b`)
-	passRe     = regexp.MustCompile(`(?i)\b(pass|passes|passed|passing|green|clean|ok|succeeds?|succeeded)\b`)
-	negRe      = regexp.MustCompile(`(?i)\b(not|never|fail|fails|failed|failing|don't|doesn't|didn't|isn't|aren't|unknown)\b`)
+	sentenceRe = regexp.MustCompile(`[^!?;\n]+`)
+	// stopRe is a full stop: a period that ends a word and is followed by a space or the end, not one of a command's (go test
+	// ./...), a file's (claim_test.go) or a version's (v1.2).
+	stopRe  = regexp.MustCompile(`([^.])\.(\s|$)`)
+	testsRe = regexp.MustCompile(`(?i)\b(make test|go test|tests?|lint|linter|golangci-lint|go vet|ci|build)\b`)
+	passRe  = regexp.MustCompile(`(?i)\b(pass|passes|passed|passing|green|clean|ok|succeeds?|succeeded)\b`)
+	negRe   = regexp.MustCompile(`(?i)\b(not|never|fail|fails|failed|failing|don't|doesn't|didn't|isn't|aren't|unknown)\b`)
 )
 
 // tests marks each sentence that says tests, a lint or a build pass: the worker's word until a check that ran backs it
@@ -330,7 +360,7 @@ func tests(text string) []Mark {
 
 	seen := map[string]bool{}
 
-	for _, s := range sentenceRe.FindAllString(text, -1) {
+	for _, s := range sentenceRe.FindAllString(stopRe.ReplaceAllString(text, "$1\n"), -1) {
 		s = strings.Join(strings.Fields(s), " ")
 		if s == "" || seen[s] || !testsRe.MatchString(s) || !passRe.MatchString(s) || negRe.MatchString(s) || len(marks) >= maxTests {
 			continue
@@ -395,34 +425,101 @@ type Check struct {
 	Nothing bool
 }
 
-// Overlay is marks with what the done check's run backs: a sentence that says tests pass is checked when the check passed
-// (zmina does not read what the check runs, and says so), and a criterion is met by the check when it names the check's own
-// command and that passed. Marks without a check run come back as they are.
-func Overlay(marks []Mark, criteria []string, c *Check) []Mark {
-	out := make([]Mark, 0, len(marks))
+// Overlay is marks with what is so now: the task's criteria as they stand, and what the done check's run backs.
+//
+// A criterion's mark is of the words it was saved against: it is laid on the criterion with those words now (wherever it
+// moved to), and one whose words are no longer a criterion says so; a criterion of the task the record was not marked against
+// (result: the marks are a result's) is not addressed by it. The done check that ran is a fact of its own, checked: zmina ran
+// it. It backs a sentence that says tests pass only when that sentence names its command (zmina does not read what the check
+// runs, so a check that passed says nothing of tests it does not name), and meets a criterion whose words name its command.
+func Overlay(marks []Mark, criteria []string, c *Check, result bool) []Mark {
+	all := make([]Mark, 0, len(marks)+len(criteria))
+	taken := make([]bool, len(criteria))
 
 	for _, m := range marks {
+		if m.Kind == KindCriterion {
+			m = rebind(m, criteria, taken)
+		}
+
+		all = append(all, m)
+	}
+
+	if result {
+		for i, cr := range criteria {
+			if !taken[i] {
+				all = append(all, Mark{Kind: KindCriterion, Fact: clip(cr, factMax), N: i + 1, State: NotAddressed,
+					How: "set after the result was saved: the result was not marked against it"})
+			}
+		}
+	}
+
+	out := make([]Mark, 0, len(all)+1)
+
+	for _, m := range all {
 		switch {
 		case c == nil:
+		case m.Kind == KindTests && m.State == Claimed && c.Passed && backs(m.Fact, c.Run):
+			m.State, m.How = Checked, fmt.Sprintf("it names the done check's command, which exited 0 at %s", short(c.Commit))
 		case m.Kind == KindTests && m.State == Claimed && c.Passed:
-			m.State, m.How = Checked, fmt.Sprintf("backed by the done check: %s exited 0 at %s; what it runs is the crew's, zmina does not read it",
-				clip(c.Run, 80), short(c.Commit))
+			m.How = fmt.Sprintf("the worker's word: the done check (%s) passed, but this does not name its command, and zmina "+
+				"does not read what it runs", clip(c.Run, 60))
 		case m.Kind == KindTests && m.State == Claimed && c.Nothing:
 			m.How = "the done check found nothing to check: the worker's word"
-		case m.Kind == KindCriterion && c.Passed && m.N >= 1 && m.N <= len(criteria) && namesRun(criteria[m.N-1], c.Run):
+		case m.Kind == KindCriterion && m.State != Claimed && m.State != NotAddressed:
+		case m.Kind == KindCriterion && c.Passed && m.N >= 1 && namesRun(criteria[m.N-1], c.Run):
 			m.State, m.How = MetByCheck, fmt.Sprintf("it names the done check's command, which exited 0 at %s", short(c.Commit))
 		}
 
 		out = append(out, m)
 	}
 
+	if c != nil && c.Passed {
+		out = append(out, Mark{Kind: KindCheck, Fact: clip(c.Run, factMax), State: Checked,
+			How: fmt.Sprintf("zmina ran it on the close: exit 0 at %s; it says that command exited 0, not what it covers", short(c.Commit))})
+	}
+
 	return out
 }
 
-func namesRun(criterion, run string) bool {
+// rebind lays a criterion's mark on the criterion with the words it was marked against, the first not taken yet: its number is
+// where it is now. One whose words are no longer the task's is stale, and is no use as a criterion's mark.
+func rebind(m Mark, criteria []string, taken []bool) Mark {
+	for i, c := range criteria {
+		if !taken[i] && clip(c, factMax) == m.Fact {
+			taken[i], m.N = true, i+1
+
+			return m
+		}
+	}
+
+	m.N, m.State, m.How = 0, Stale, "no longer a criterion of the task: its criteria were changed after the record was saved"
+
+	return m
+}
+
+// backs says a sentence that says tests pass is all of it about the check's command: it names the command, and each test, lint
+// or build it names is part of it ("make test passes" for make test; not "make test and golangci-lint are clean", not "the
+// integration tests pass").
+func backs(sentence, run string) bool {
+	if !namesRun(sentence, run) {
+		return false
+	}
+
+	lower := strings.ToLower(run)
+
+	for _, w := range testsRe.FindAllString(sentence, -1) {
+		if !strings.Contains(lower, strings.ToLower(w)) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func namesRun(text, run string) bool {
 	run = strings.TrimSpace(run)
 
-	return len(run) >= 4 && strings.Contains(criterion, run)
+	return len(run) >= 4 && strings.Contains(text, run)
 }
 
 // Sorted is marks worst first (refuted, not addressed, claimed, then what holds), each kind in the record's order.
@@ -442,7 +539,7 @@ func Tally(marks []Mark) string {
 
 	parts := make([]string, 0, len(counts))
 
-	for _, state := range []string{Refuted, NotAddressed, Claimed, MetByCheck, Checked} {
+	for _, state := range []string{Refuted, NotAddressed, Claimed, Stale, MetByCheck, Checked} {
 		if counts[state] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", counts[state], strings.ReplaceAll(state, "-", " ")))
 		}

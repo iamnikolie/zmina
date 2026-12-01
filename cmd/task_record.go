@@ -102,6 +102,9 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return err
 	}
+	// What zmina checks of the text asks git and the file system: it is asked before the lock, of the task as it stands now, so
+	// that no other crew command waits on git; under the lock it is taken while the task names the same place, criteria and shape.
+	pre := a.premark(id, kind, values)
 	return a.withState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
@@ -136,7 +139,11 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		ref.Gen = standing.Gen
 		// What zmina can check of the text it checks now, and keeps with the reference: the same text saved again after a
 		// commit it names is marked anew.
-		ref.Marks = judgeRecord(t, d)
+		if pre != nil && pre.basis == marksBasis(t, d.Shape) {
+			ref.Marks = pre.marks
+		} else {
+			ref.Marks = judgeRecord(t, d)
+		}
 		previous := t.Result
 		if kind == "checkpoint" {
 			previous = t.Checkpoint

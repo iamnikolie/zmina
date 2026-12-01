@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
@@ -129,6 +131,45 @@ func judgeRecord(t task.Task, d record.Document) []claim.Mark {
 		newTaskWorld(t))
 }
 
+// premarked is a record's marks asked before the state lock, and what they were asked of (marksBasis).
+type premarked struct {
+	basis string
+	marks []claim.Mark
+}
+
+// premark marks a record of kind with values for task id as the task stands now, without the lock; nil when the task or its role
+// cannot be read (the save under the lock says why).
+func (a *app) premark(id, kind string, values map[string]string) *premarked {
+	c, err := a.loadCrew()
+	if err != nil {
+		return nil
+	}
+
+	t, err := taskStore(c).Get(id)
+	if err != nil {
+		return nil
+	}
+
+	r, err := (&shift.Shift{Crew: c}).Role(t.Role)
+	if err != nil {
+		return nil
+	}
+
+	vals := maps.Clone(values)
+	delete(vals, "lessons") // filed as lessons, never part of the record
+
+	shape := recordShape(c.HandoffFor(r))
+
+	return &premarked{basis: marksBasis(t, shape), marks: judgeRecord(t, record.Document{Kind: kind, Shape: shape, Values: vals})}
+}
+
+// marksBasis is what a record's marks depend on besides its text: where git and the file system are asked, the criteria and
+// the order of the sections.
+func marksBasis(t task.Task, shape crew.HandoffShape) string {
+	return strings.Join([]string{t.Repo, t.Worktree, t.Branch, t.Fork, strings.Join(t.Criteria, "\x00"),
+		strings.Join(sectionNames(shape), "\x00")}, "\x01")
+}
+
 func sectionNames(shape crew.HandoffShape) []string {
 	names := make([]string, 0, len(shape.Sections))
 	for _, s := range shape.Sections {
@@ -146,7 +187,8 @@ func checkOf(t task.Task) *claim.Check {
 
 	c := t.Closed.Check
 
-	return &claim.Check{Run: c.Run, Commit: c.Commit, Passed: c.Passed(), Nothing: c.Nothing()}
+	// A check that found nothing to check exited 0 too, and backs nothing.
+	return &claim.Check{Run: c.Run, Commit: c.Commit, Passed: c.Passed() && !c.Nothing(), Nothing: c.Nothing()}
 }
 
 // taskMarks are the marks of the task's current record of kind, with what its done check backs, worst first; nil when the
@@ -161,7 +203,7 @@ func taskMarks(t task.Task, kind, revision string) []claim.Mark {
 		return nil
 	}
 
-	return claim.Sorted(claim.Overlay(ref.Marks, t.Criteria, checkOf(t)))
+	return claim.Sorted(claim.Overlay(ref.Marks, t.Criteria, checkOf(t), kind == "result"))
 }
 
 // printMarks prints the marks of the task's record of kind at revision under its view: their tally and each in a line,
@@ -207,7 +249,7 @@ func reviewMarks(stateDir string, of task.Task, crewCmd string) string {
 		return ""
 	}
 
-	marks := claim.Sorted(claim.Overlay(judgeRecord(of, d), of.Criteria, checkOf(of)))
+	marks := claim.Sorted(claim.Overlay(judgeRecord(of, d), of.Criteria, checkOf(of), true))
 	if len(marks) == 0 {
 		return "zmina found no fact in it to check (a commit, a path, a test run, a criterion): all of it is the author's word.\n"
 	}
