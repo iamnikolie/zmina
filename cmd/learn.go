@@ -48,6 +48,10 @@ type learnState struct {
 	// is counted at it when the next one finds it gone. With no pass running it is a cost the log did not take: the
 	// next pass writes it before it starts, or does not start.
 	Reserved float64 `json:"reserved,omitempty"`
+	// Spent is what the passes of the week of Monday Week cost, kept here as well as in the log: the log's lines go
+	// with its rotation, and the week's budget is read from the larger of the two. A new week starts from nothing.
+	Week  string  `json:"week,omitempty"`
+	Spent float64 `json:"spent,omitempty"`
 	// Open is the week's question while it waits; Picks the candidates the owner picked; Past every candidate
 	// offered and how it was answered, for the next passes.
 	Open  *learnOpen   `json:"open,omitempty"`
@@ -56,14 +60,48 @@ type learnState struct {
 }
 
 func loadLearnState(c *crew.Crew) learnState {
+	st, _ := readLearnState(c)
+
+	return st
+}
+
+// readLearnState is loadLearnState for a writer: a state that does not read is an error, never an empty state written
+// over it (it holds the week's spend). None yet is the empty state.
+func readLearnState(c *crew.Crew) (learnState, error) {
 	var st learnState
 
 	raw, err := os.ReadFile(filepath.Join(learnDir(c), "state.json"))
-	if err == nil {
-		_ = json.Unmarshal(raw, &st)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
 	}
 
-	return st
+	if err != nil {
+		return learnState{}, fmt.Errorf("learn/state.json: %w", err)
+	}
+
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return learnState{}, fmt.Errorf("learn/state.json: %w", err)
+	}
+
+	return st, nil
+}
+
+// weekSpent is what the state holds the week of monday cost.
+func (st learnState) weekSpent(monday string) float64 {
+	if st.Week != monday {
+		return 0
+	}
+
+	return st.Spent
+}
+
+// charge adds a cost to the week of monday.
+func (st *learnState) charge(monday string, usd float64) {
+	if st.Week != monday {
+		st.Week, st.Spent = monday, 0
+	}
+
+	st.Spent += usd
 }
 
 func saveLearnState(c *crew.Crew, st learnState) error {
@@ -164,7 +202,13 @@ func (a *app) learnBeat(now time.Time) {
 		return
 	}
 
-	st = loadLearnState(c)
+	// A state that does not read is left as it is, not written over: doctor says so.
+	st, err = readLearnState(c)
+	if err != nil {
+		unlock()
+
+		return
+	}
 
 	if st.Counted != yesterday {
 		added, err := a.learnCount(c, yesterday, now)

@@ -2764,8 +2764,11 @@ keeps the day counted and the counts each rise was reported at.
 only when something rose and the week's budget is not spent, the beat starts `zmina learn pass` in a process of its own
 (none while the Claude plan is held). One pass at a time: a pass, scheduled or by hand, refuses while another runs
 (`a pass is going since 07:02`), and the budget it is given is held in `learn/state.json` until it comes back; one that
-never does (an hour later) is counted at that budget. A cost the log does not take stays held there and is written
-before the next pass starts; one that cannot be written, or a week's spend that does not read, starts no pass. One
+never does (an hour later) is counted at that budget. The week's spend is kept in `learn/state.json` too, keyed by its
+Monday (a new week starts from nothing), and a pass is given the budget less the larger of that and the log's
+`learn-cost` lines: a log rotated, cut or lost gives nothing back. A cost the log does not take stays held there and is
+written before the next pass starts; one that cannot be written, a week's spend that does not read, or a state that
+does not read (the beat leaves it as it is, `zmina doctor` names it) starts no pass. One
 question at a time: while the last pass's question waits on the owner (or its pick on its task), no pass starts. One model run, as the lessons triage's seat: `claude -p` under the crew's
 namespace, `--restricted --tools Read,Grep,Glob --permission-mode dontAsk`, no MCP, no session, `--max-budget-usd` the
 week's budget left, its answer held to a schema; its working directory a worktree of `repo` on `main`, detached, removed
@@ -2788,7 +2791,8 @@ it a task for the seat the routes give project `zmina` (`--route --project zmina
 instead. Any other answer, or a lapse, makes none. Event `learn-picked` (`A-4: C-2, task T-1`, `A-4: nothing`). A pick
 whose task cannot be made, nor the dispatcher told, keeps the question open and is tried again on the next beat
 (`learn-failed` once); a task an earlier try made is found by its text, not made twice, after a crash too (where to look
-is saved before the first try). Every candidate offered is kept
+is saved before the first try). A task found dropped (its worktree was not made) is not the pick's: the question stays
+open and another is made, at once after the first such, a day after the last one after that. Every candidate offered is kept
 with how it was answered and, once measured, its verdict, for the next passes.
 
 **The verdict**, by the counter, no model. A pick is frozen with its signal's base on this node (the mean week of the

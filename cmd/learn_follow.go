@@ -258,7 +258,7 @@ func (a *app) learnAnswered(c *crew.Crew, st *learnState, now time.Time) {
 		i := slices.IndexFunc(st.Open.Candidates, func(cd learn.Candidate) bool { return cd.ID == picked })
 		cd := st.Open.Candidates[i]
 
-		id, err = a.learnTask(c, st, cd)
+		id, err = a.learnTask(c, st, cd, now)
 		if err != nil {
 			if msg := err.Error(); msg != st.Open.Failed {
 				st.Open.Failed = msg
@@ -299,8 +299,10 @@ func (a *app) learnAnswered(c *crew.Crew, st *learnState, now time.Time) {
 // learnTask makes the picked candidate a task, for the seat the routes give project zmina, in a worktree of learn.repo
 // from main (its branch is what the verdict follows once it ships); with no routes, or none that answers, the
 // dispatcher is told the candidate instead. A task an earlier try made is found, not made again: the mark it is found
-// by is saved before the first try, so a try after a crash or a lost save finds it too.
-func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate) (string, error) {
+// by is saved before the first try, so a try after a crash or a lost save finds it too. A task found dropped (its
+// worktree was not made) is no task of the pick's: another is made, at once after the first such, a day after the last
+// one after that, so a git that keeps failing does not leave a dropped task each beat.
+func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate, now time.Time) (string, error) {
 	open := st.Open
 
 	mark := fmt.Sprintf("zmina learn %s (the owner picked it on %s)", cd.ID, open.Ask)
@@ -328,9 +330,23 @@ func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate) (strin
 			return "", err
 		}
 
+		var dropped []task.Task
+
 		for _, t := range made {
-			if strings.Contains(t.Asked, mark) {
+			switch {
+			case !strings.Contains(t.Asked, mark):
+			case t.State == task.Dropped:
+				dropped = append(dropped, t)
+			default:
 				return t.ID, nil
+			}
+		}
+
+		if n := len(dropped); n > 1 {
+			last := slices.MaxFunc(dropped, func(x, y task.Task) int { return x.Updated.Compare(y.Updated) })
+			if next := last.Updated.Add(learnTaskRetry); now.Before(next) {
+				return "", fmt.Errorf("%s was dropped (%s): another is tried at %s", last.ID, last.Note,
+					next.In(c.Location()).Format(time.DateTime))
 			}
 		}
 	}
@@ -359,6 +375,9 @@ func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate) (strin
 
 	return id, err
 }
+
+// learnTaskRetry is how long a pick waits to try its task again once two tries were dropped.
+const learnTaskRetry = 24 * time.Hour
 
 // learnChecked are the verdicts the next revision shows under Checked.
 func learnChecked(st learnState) []string {
