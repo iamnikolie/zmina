@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -112,7 +114,7 @@ func TestLost(t *testing.T) {
 
 	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil, time.Time{}), `dev: "hello there" left the queue undelivered`)
 
-	st := Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] hello there (zmina S-1)"}}}
+	st := Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] hello there"}}}
 	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
 }
 
@@ -235,4 +237,78 @@ func TestLostComposedPost(t *testing.T) {
 
 	st := Step{Typed: []Delivery{{Role: "dispatcher", Text: "[zmina:x] line on T-2 (zmina S-4)\nline on T-4 (zmina S-8)"}}}
 	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
+}
+
+// A delivery accounts for a queued line only when it carries that whole line: another line with the same first words and a
+// different end (another ack id) leaves it lost.
+func TestLostSamePrefixIsNotTheLine(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prefix := strings.Repeat("same prefix ", 8)
+	prev.Role("dev").Inbox = []string{prefix + "LOST tail (zmina S-1)"}
+	cur.Role("dev")
+
+	st := Step{Typed: []Delivery{{Role: "dev", Sid: "sid-1", Text: "[zmina:x] " + prefix + "DIFFERENT tail (zmina S-2)"}}}
+	assert.Contains(t, e.check.lost(prev, cur, st, nil, time.Time{}), "LOST tail (zmina S-1)")
+
+	// Nor does a line that holds it inside its own words: a post's lines are its parts.
+	prev.Role("dev").Inbox = []string{"look"}
+	st = Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] do not look"}}}
+	assert.Contains(t, e.check.lost(prev, cur, st, nil, time.Time{}), `"look" left the queue undelivered`)
+}
+
+// A line too long for a post goes as its head and where its whole text is (shift.Pointer), its tracked tail kept: that
+// is the line delivered; a pointer to another entry is not.
+func TestLostBoundedLine(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	body := strings.TrimSpace(strings.Repeat("a long line ", 40))
+	prev.Role("dispatcher").Inbox = []string{body + " (zmina S-5)"}
+	cur.Role("dispatcher")
+
+	id := inbox.IDOf("queue dispatcher\x00" + body)
+	st := Step{Typed: []Delivery{{Role: "dispatcher", Text: "[zmina:x] 1. " + shift.Pointer(body, id, 100) + " (zmina S-5)\n2. other"}}}
+	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
+
+	st = Step{Typed: []Delivery{{Role: "dispatcher", Text: "[zmina:x] " + shift.Pointer(body, inbox.IDOf("other"), 100) + " (zmina S-5)"}}}
+	assert.Contains(t, e.check.lost(prev, cur, st, nil, time.Time{}), "left the queue undelivered")
+}
+
+// An ack id is delivered once to a conversation, whichever post carries it: S-1 in a composed post and then alone is S-1
+// twice.
+func TestTwiceAcrossBatches(t *testing.T) {
+	e := engine(t)
+	first := Step{Typed: []Delivery{{Role: "dispatcher", Sid: "sid-1", Text: "[zmina:x] first message (zmina S-1)\nsecond message (zmina S-2)"}}}
+	assert.Empty(t, e.check.twice(first))
+
+	second := Step{Typed: []Delivery{{Role: "dispatcher", Sid: "sid-1", Text: "[zmina:x] first message (zmina S-1)"}}}
+	assert.Contains(t, e.check.twice(second), "S-1 reached conversation sid-1 2 times")
+
+	// Said again as still pending is a line of its own, and exempt only itself.
+	again := Step{Typed: []Delivery{{Role: "dispatcher", Sid: "sid-1", Text: "[zmina:x] second message (zmina S-2, still pending since Mon 2 Nov 09:00)\nthird (zmina S-2)"}}}
+	assert.Contains(t, e.check.twice(again), "S-2 reached conversation sid-1 2 times")
+}
+
+// The world's task file is what is on disk once a writer replaced what a fault left: a valid new write during the fault is
+// the truth, and a task closed so owes no continuation.
+func TestTruthHonoursAWriteDuringAFault(t *testing.T) {
+	for _, half := range []bool{true, false} {
+		e := engine(t, task.Task{ID: "T-1", Role: "dev", State: task.Open})
+		path := filepath.Join(e.cfg.Dir, "tasks", "T-1.json")
+		e.fault.breakFile(path, half)
+
+		require.Equal(t, task.Open, e.check.truth()["T-1"].State, "while the fault's file stands, the truth is what it was")
+
+		data, err := json.Marshal(task.Task{ID: "T-1", Role: "dev", State: task.Done})
+		require.NoError(t, err)
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+
+		truth := e.check.truth()
+		assert.Equal(t, task.Done, truth["T-1"].State)
+		assert.Empty(t, e.check.continuation(owedState(), paidState(), Step{}, nil, truth))
+
+		require.NoError(t, os.Remove(path))
+		assert.NotContains(t, e.check.truth(), "T-1", "a file removed during the fault is gone")
+	}
 }

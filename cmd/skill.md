@@ -3540,15 +3540,17 @@ ticker tells it to. A seeded schedule makes faults:
 | `plan-limit` | the five-hour window jumps to 88–100%, resetting in 20 minutes to 4 hours: the ticker warns, asks for checkpoints and holds the plan's roles |
 
 After every step it checks six invariants against the world's own truth (the task files as they are without the
-faults, the processes up, the conversations and their turns), never against what zmina read:
+faults, a file a writer replaced or removed meanwhile as it is now, the processes up, the conversations and their
+turns), never against what zmina read:
 
 1. **No queued line is lost**: every line that left a role's queue (inbox or failed list) is accounted for, one by
-   one: delivered to it, taken out with an event that names it (`dropped`, `acked-queued`) or counts it among lines of
+   one: delivered to it (one of a post's lines whole, behind only its number and crossing mark, or the pointer to its
+   whole text when it was too long), taken out with an event that names it (`dropped`, `acked-queued`) or counts it among lines of
    its kind (`go-on-retired`, `task-packet-pruned`), its delivery card closed as dropped or failed with why (a
    checkpoint request dropped when the plan is held), or a task packet replaced by a newer one of its task. A role whose
    state is gone took its queue with it only when the shift archived it (`pruned`).
-2. **None is typed twice**: a line with an ack id reaches one conversation once (said again as `still pending since`,
-   or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
+2. **None is typed twice**: an ack id reaches one conversation once, whichever post carries it (said again as
+   `still pending since`, or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
 3. **No open task is left with no holder**: an active task names a role of the crew.
 4. **A continuation owed is paid or still owed**: a go-on debt or queued go-on line ends delivered, or on what the
    world establishes (the role down or going down, another conversation, a turn ended since, none of its tasks open on

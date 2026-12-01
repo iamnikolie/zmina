@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -237,13 +239,25 @@ func (c *checker) twice(st Step) string {
 			continue
 		}
 
-		if !strings.Contains(line, "(zmina S-") || strings.Contains(line, "still pending since") {
-			continue
-		}
+		// Each id a post carries counts on its own, whichever post carries it: a line's tail names the ids of that line
+		// (a line of signals names several). An id said again says so, in its tail (a role's line) or in front of its
+		// part (a signal), and is exempt alone.
+		for _, part := range strings.Split(line, "\n") {
+			m := ackTailRe.FindStringSubmatch(part)
+			if m == nil {
+				continue
+			}
 
-		key := d.Role + "\x00" + d.Sid + "\x00" + line
-		if c.delivered[key]++; c.delivered[key] > 1 {
-			return fmt.Sprintf("%s: %q reached conversation %s %d times", d.Role, clip(line), d.Sid, c.delivered[key])
+			for _, id := range strings.Fields(m[1]) {
+				if m[2] != "" || strings.Contains(part, id+" (still pending since ") {
+					continue
+				}
+
+				key := d.Role + "\x00" + d.Sid + "\x00" + id
+				if c.delivered[key]++; c.delivered[key] > 1 {
+					return fmt.Sprintf("%s: %s reached conversation %s %d times: %q", d.Role, id, d.Sid, c.delivered[key], clip(line))
+				}
+			}
 		}
 	}
 
@@ -351,16 +365,17 @@ func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, sinc
 // the events that name the line they took out (dropped, acked-queued), and the counts of those that say only how many of
 // a kind (go-on-retired: go-on lines; task-packet-pruned: packet locators).
 type accounts struct {
+	role           string
 	typed, named   []string
 	goOns, packets int
 }
 
 func accountsOf(st Step, evs []events.Event, role string) *accounts {
-	a := &accounts{}
+	a := &accounts{role: role}
 
 	for _, d := range st.Typed {
 		if d.Role == role {
-			a.typed = append(a.typed, flat(untag(d.Text)))
+			a.typed = append(a.typed, untag(d.Text))
 		}
 	}
 
@@ -384,19 +399,17 @@ func accountsOf(st Step, evs []events.Event, role string) *accounts {
 
 // take spends the account of one line, reporting whether there was one.
 func (a *accounts) take(line string) bool {
-	head := []rune(flat(line))
-	if len(head) > 80 {
-		head = head[:80]
+	// A post may carry several lines (the dispatcher's, composed; a joined run): each takes only itself out of it.
+	for i, t := range a.typed {
+		if lo, hi, ok := a.carried(t, line); ok {
+			a.typed[i] = t[:lo] + "\x00" + t[hi:]
+
+			return true
+		}
 	}
 
-	// A post may carry several lines (the dispatcher's, composed): each takes its own words out of it.
-	if i := slices.IndexFunc(a.typed, func(t string) bool { return strings.Contains(t, string(head)) }); i >= 0 {
-		a.typed[i] = strings.Replace(a.typed[i], string(head), "", 1)
-
-		return true
-	}
-
-	if i := slices.IndexFunc(a.named, func(d string) bool { return strings.Contains(d, line) }); i >= 0 {
+	// An event names the line it took out at the end of its detail, whole.
+	if i := slices.IndexFunc(a.named, func(d string) bool { return d == line || strings.HasSuffix(d, ": "+line) }); i >= 0 {
 		a.named = slices.Delete(a.named, i, i+1)
 
 		return true
@@ -415,6 +428,91 @@ func (a *accounts) take(line string) bool {
 
 	return false
 }
+
+// carried finds a queued line among a post's lines, where it starts and ends: the line whole, or the pointer the shift sends
+// for one too long for a post (shift.Pointer: its head and the inbox entry of its role and text, its tracked tail kept), each
+// with only its number in a joined post and its crossing mark before it on its line and nothing after it.
+func (a *accounts) carried(post, line string) (int, int, bool) {
+	if lo, hi, ok := placed(post, line, func(int) (int, bool) { return 0, true }); ok {
+		return lo, hi, true
+	}
+
+	body, tail := line, ""
+	if loc := trackedTailRe.FindStringIndex(line); loc != nil {
+		body, tail = strings.TrimRight(line[:loc[0]], " "), " "+line[loc[0]:]
+	}
+
+	for _, bt := range [][2]string{{line, ""}, {body, tail}} {
+		runes := []rune(bt[0])
+		marker := " chars, full: zmina inbox show " + inbox.IDOf("queue "+a.role+"\x00"+bt[0]) + ")" + bt[1]
+
+		// The head before the marker is the text's first runes, as many as the count says are not there.
+		lo, hi, ok := placed(post, marker, func(at int) (int, bool) {
+			m := pointerCountRe.FindStringSubmatch(post[:at])
+			if m == nil {
+				return 0, false
+			}
+
+			n, err := strconv.Atoi(m[1])
+			if err != nil || n >= len(runes) {
+				return 0, false
+			}
+
+			head := string(runes[:len(runes)-n])
+			if !strings.HasSuffix(post[:at-len(m[0])], head) {
+				return 0, false
+			}
+
+			return len(m[0]) + len(head), true
+		})
+		if ok {
+			return lo, hi, true
+		}
+	}
+
+	return 0, 0, false
+}
+
+// placed finds text in a post where it ends a line of the post and what stands before it, back (the bytes before reports,
+// from where text was found) and then to the line's start, is only a number and a crossing mark.
+func placed(post, text string, before func(at int) (int, bool)) (int, int, bool) {
+	for off := 0; off <= len(post); {
+		j := strings.Index(post[off:], text)
+		if j < 0 {
+			break
+		}
+
+		at, hi := off+j, off+j+len(text)
+		off = at + 1
+
+		if hi < len(post) && post[hi] != '\n' {
+			continue
+		}
+
+		back, ok := before(at)
+		if !ok {
+			continue
+		}
+
+		lo := at - back
+		if start := strings.LastIndexByte(post[:lo], '\n') + 1; decorationRe.MatchString(post[start:lo]) {
+			return lo, hi, true
+		}
+	}
+
+	return 0, 0, false
+}
+
+var (
+	// decorationRe is what may stand before a line on its line of a post: its number in a joined post, its crossing mark.
+	decorationRe = regexp.MustCompile(`^(?:[0-9]+\. )?(?:\[written [^\n]*\] )?$`)
+	// trackedTailRe is a tracked line's tail, as the shift keeps it at the end of a bounded line.
+	trackedTailRe = regexp.MustCompile(`\(zmina (S-[0-9]+)(?:, still pending since [^()]*)?\)$`)
+	// pointerCountRe is the count a pointer's text stands behind, at the end of what is before its marker.
+	pointerCountRe = regexp.MustCompile(`… \(\+([0-9]+)$`)
+	// ackTailRe is the ids at the end of a line of a post, and whether it says them again (still pending).
+	ackTailRe = regexp.MustCompile(`\(zmina (S-[0-9]+(?: S-[0-9]+)*)(, still pending since [^()]*)?\)$`)
+)
 
 // leadingCount is the number a detail starts with ("3 lines: …"), 0 when none.
 func leadingCount(detail string) int {

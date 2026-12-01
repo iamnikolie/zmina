@@ -221,6 +221,19 @@ func (b *broken) mend() string {
 	return "whole again"
 }
 
+// stands reports whether the file is still as the fault left it, as mend reads it.
+func (b *broken) stands() bool {
+	if b.left == nil {
+		info, err := os.Stat(b.path)
+
+		return err == nil && info.Mode().Perm() == 0
+	}
+
+	now, err := os.ReadFile(b.path)
+
+	return err == nil && bytes.Equal(now, b.left)
+}
+
 // inForce says what is broken now, in a fixed order.
 func (f *faults) inForce() []string {
 	var out []string
@@ -249,9 +262,10 @@ func (f *faults) inForce() []string {
 	return out
 }
 
-// unbroken is a file's content as the world has it: what it was before a fault broke it, else what is on disk.
+// unbroken is a file's content as the world has it: what it was before a fault broke it while the file is still as the
+// fault left it (cut to its bytes, unreadable), else what is on disk: a writer that replaced it, or removed it, is the truth.
 func (f *faults) unbroken(path string) ([]byte, bool) {
-	if b := f.broken[path]; b != nil {
+	if b := f.broken[path]; b != nil && b.stands() {
 		return b.was, true
 	}
 
