@@ -3517,7 +3517,8 @@ role is played as any seat, of the Codex family). Never a program, a node, a plu
 
 The machine: tmux panes and Claude sessions whose made-up seats take lines a turn at a time, accept the tasks handed to
 them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`; a review
-with `--verdict`, a reject one time in three) and ack what asks for an ack. Each turn spends some of the plan's five-hour
+with `--verdict`, a reject one time in three) and ack what asks for an ack. A few seconds after a start, a `/clear` and
+a compaction each session runs its session-start hook (`zmina pending --brief`), which tells it its start's tag. Each turn spends some of the plan's five-hour
 window, which a status line shows the limits tap. A conversation zmina compacted ends that turn idle; only a line starts
 the next. The ticker beats every simulated minute (`RunTick`, as `zmina tick`, with the limits as the tick reads them).
 Tasks arrive by the owner's hand (`task new`, a third with `--worktree` of a git repository whose commits have a fixed

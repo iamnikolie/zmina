@@ -23,6 +23,9 @@ type Driver interface {
 	Beat(mark func(phase, detail string)) (died bool, out []string, err error)
 	// Run runs `zmina <args>` as role ("" the owner's hand).
 	Run(role string, args ...string) (string, error)
+	// Hook runs role's session-start hook as Claude Code does in session sid, for source (startup, clear, compact): it
+	// tells the session its start's tag, and until it has, no line of zmina's goes to the role.
+	Hook(role, sid, source string) (string, error)
 }
 
 // ErrDied is the ticker killed at a mark.
@@ -216,6 +219,8 @@ func (e *Engine) do(d Driver, ev event, st *Step) {
 		e.wake(ev, st)
 	case "act":
 		e.act(d, ev, st)
+	case "hook":
+		e.hook(d, ev, st)
 	}
 }
 

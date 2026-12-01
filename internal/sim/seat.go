@@ -51,12 +51,37 @@ func (e *Engine) seat(role string) *seat {
 	return s
 }
 
-// started is a pane zmina started: its boot turn begins.
-func (e *Engine) started(role, _ string) {
+// started is a pane zmina started: its session-start hook runs within seconds, and its boot turn begins.
+func (e *Engine) started(role, sid string) {
 	s := e.seat(role)
 	s.gen++
 	s.busy, s.compacting, s.pending = false, false, nil
+	e.hookSoon(role, sid, "startup")
 	e.turn(s, nil, e.gap(30*time.Second, 3*time.Minute), false)
+}
+
+// hookSoon runs the session-start hook of a role's session a few seconds from now, as Claude Code does at a start, a
+// /clear and a compaction.
+func (e *Engine) hookSoon(role, sid, source string) {
+	e.at(e.world.now.Add(e.gap(time.Second, 5*time.Second)), "hook", role, 0, sid+" "+source)
+}
+
+// hook is a session-start hook running: only in the session it was run for, while the pane still runs it.
+func (e *Engine) hook(d Driver, ev event, st *Step) {
+	sid, source, _ := strings.Cut(ev.arg, " ")
+	if now, up := e.world.up(ev.role); !up || now != sid {
+		st.Detail = "stale: " + ev.arg
+
+		return
+	}
+
+	st.Detail = source
+	out, err := d.Hook(ev.role, sid, source)
+	st.Out = out
+
+	if err != nil {
+		st.Err = err.Error()
+	}
 }
 
 // took is a line that reached a role's input (typed, or posted to its own channel).
@@ -72,6 +97,10 @@ func (e *Engine) took(role, text string) {
 		// A new conversation: whatever it was waiting for is gone with the old one.
 		s.gen++
 		s.busy, s.compacting = false, false
+
+		if sid, up := e.world.up(role); up {
+			e.hookSoon(role, sid, "clear")
+		}
 	case line == "/compact":
 		s.gen++
 		s.compacting = true
@@ -159,6 +188,10 @@ func (e *Engine) turnEnd(ev event, st *Step) {
 		s.compacting = false
 		e.world.end(s.role, 15_000+e.rng.IntN(10_000), true)
 		st.Detail = "compacted"
+
+		if sid, up := e.world.up(s.role); up {
+			e.hookSoon(s.role, sid, "compact")
+		}
 	} else {
 		grow := 8_000 + e.rng.IntN(30_000)
 		e.world.end(s.role, grow, false)

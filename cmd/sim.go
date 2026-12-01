@@ -479,8 +479,18 @@ func (d *simDriver) app(out, errb io.Writer) *app {
 	}}
 }
 
+// Hook runs a role's session-start hook (zmina pending --brief) with what Claude Code gives it on its stdin.
+func (d *simDriver) Hook(role, sid, source string) (string, error) {
+	return d.run(role, `{"session_id":"`+sid+`","source":"`+source+`"}`, "pending", "--brief")
+}
+
 // Run runs a command as a role ("" the owner's hand). A command that panics is an error that says so.
-func (d *simDriver) Run(role string, args ...string) (out string, err error) {
+func (d *simDriver) Run(role string, args ...string) (string, error) {
+	return d.run(role, "", args...)
+}
+
+// run runs a command as a role with stdin as its standard input.
+func (d *simDriver) run(role, stdin string, args ...string) (out string, err error) {
 	if role == "" {
 		_ = os.Unsetenv("ZMINA_ROLE")
 	} else {
@@ -499,6 +509,7 @@ func (d *simDriver) Run(role string, args ...string) (out string, err error) {
 
 	root := newRoot(d.app(&o, &e))
 	root.SetArgs(append([]string{"--crew", d.file}, args...))
+	root.SetIn(strings.NewReader(stdin))
 	root.SetOut(&o)
 	root.SetErr(&e)
 	root.SilenceUsage = true
