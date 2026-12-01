@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -213,6 +214,30 @@ func TestLessonPruneNeverDeletesABranchItDidNotCut(t *testing.T) {
 		_, _, err := zm(t, file, args...)
 		require.Error(t, err, args)
 		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
+	}
+
+	assert.Zero(t, *calls, "no seat ran")
+}
+
+// Today's name taken, the pass cuts the next one; its worktree cannot be added: the pass deletes the branch it cut,
+// and the one of today's name it found is left as it was.
+func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
+	file, _, checkout := pruneCrew(t, "lessons:\n  prune: on\n")
+	calls := withPruneSeat(t)
+
+	theirs := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
+	gitOut(t, checkout, "branch", theirs, "main")
+	tip := gitOut(t, checkout, "rev-parse", theirs)
+
+	work := filepath.Join(lessonDir(mustCrew(t, file)), "work")
+	require.NoError(t, os.MkdirAll(work, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(work, strings.ReplaceAll(theirs, "/", "-")+"-2"), []byte("x"), 0o644))
+
+	for _, args := range [][]string{{"lesson", "prune", "--dry-run"}, {"lesson", "prune"}} {
+		_, _, err := zm(t, file, args...)
+		require.ErrorContains(t, err, "worktree add", args)
+		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
+		assert.Empty(t, gitOut(t, checkout, "branch", "--list", theirs+"-2"), args, "its own branch goes")
 	}
 
 	assert.Zero(t, *calls, "no seat ran")

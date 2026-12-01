@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -286,4 +287,74 @@ func TestApplyPruneMergeMayWidenTheRuleThatStays(t *testing.T) {
 	assert.NotContains(t, text, with)
 	assert.Contains(t, text, "- Use and name the task's worktree in results.")
 	assert.Empty(t, gitT(t, wt, "status", "--porcelain"))
+}
+
+// raceGit puts a git on PATH that, at the pass's first command creating its branch (worktree add -b, or git branch),
+// has another crew cut a branch of that name at tip first, once.
+func raceGit(t *testing.T, tip string) {
+	t.Helper()
+
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	bin := t.TempDir()
+	script := `#!/bin/sh
+name=""
+if [ "$3" = worktree ] && [ "$4" = add ] && [ "$6" = -b ]; then name=$7; fi
+if [ "$3" = branch ] && [ $# -eq 5 ]; then name=$4; fi
+if [ -n "$name" ] && [ ! -e "$RACE_DONE" ]; then
+  : > "$RACE_DONE"
+  "$RACE_GIT" -C "$2" branch "$name" "$RACE_TIP" || exit 91
+fi
+exec "$RACE_GIT" "$@"
+`
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("RACE_GIT", real)
+	t.Setenv("RACE_TIP", tip)
+	t.Setenv("RACE_DONE", filepath.Join(bin, "done"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// Another crew cuts the same date-named branch after the name check and before the pass cuts it: the pass fails, and
+// that branch, with its unpushed commit, is left where it was.
+func TestPruneNeverTakesABranchCutMeanwhileForItsOwn(t *testing.T) {
+	_, checkout := pruneFixture(t)
+	cfg := pruneConfig(t, checkout)
+	branch := PruneBranchPrefix + cfg.Now.Format("2006-01-02")
+
+	tree := gitT(t, checkout, "rev-parse", "HEAD^{tree}")
+	theirs := gitT(t, checkout, "commit-tree", tree, "-p", "HEAD", "-m", "Other crew unpushed work")
+	raceGit(t, theirs)
+
+	calls := 0
+	seat := func(context.Context, string, string, string, float64) ([]byte, error) { calls++; return nil, nil }
+
+	res, err := PruneRules(context.Background(), cfg, PruneOptions{}, seat)
+	require.ErrorContains(t, err, "already exists")
+	assert.False(t, res.Made)
+	assert.Zero(t, calls)
+	require.NoError(t, DropPruneBranch(checkout, res))
+	assert.Equal(t, theirs, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+branch),
+		"another crew's branch and its unpushed tip stay")
+}
+
+// A pass's branch goes only when the pass cut it and only from where the pass left it.
+func TestDropPruneBranch(t *testing.T) {
+	_, checkout := pruneFixture(t)
+	base := gitT(t, checkout, "rev-parse", "origin/main")
+	tree := gitT(t, checkout, "rev-parse", "HEAD^{tree}")
+	moved := gitT(t, checkout, "commit-tree", tree, "-p", base, "-m", "work on it since")
+
+	gitT(t, checkout, "branch", "lessons/prune-a", base)
+	gitT(t, checkout, "branch", "lessons/prune-b", moved)
+	gitT(t, checkout, "branch", "lessons/prune-c", base)
+
+	require.NoError(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-a", Base: base}), "not cut by the pass")
+	require.Error(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-b", Base: base, Made: true}), "moved")
+	require.NoError(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-c", Base: base, Made: true}))
+
+	assert.Equal(t, base, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-a"))
+	assert.Equal(t, moved, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-b"))
+	_, err := Git(checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-c")
+	assert.Error(t, err, "the pass's own branch, where it left it, goes")
 }

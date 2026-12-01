@@ -139,8 +139,9 @@ type PruneResult struct {
 	PushRefused bool
 	Draft       string
 	DraftVia    string
-	// Made says this pass cut Branch itself: only then is it the pass's to delete when nothing was pushed. A pass that
-	// failed before (a fetch, a name taken) leaves Branch a name only, and a branch of that name someone else's.
+	// Made says this pass cut Branch itself (its git branch succeeded): only then is it the pass's to delete when
+	// nothing was pushed. A pass that failed before (a fetch, a name taken) leaves Branch a name only, and a branch of
+	// that name someone else's.
 	Made bool
 }
 
@@ -316,16 +317,20 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 	wt := filepath.Join(cfg.Work, strings.ReplaceAll(res.Branch, "/", "-"))
 	_, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt)
 
-	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "-b", res.Branch, wt, base); err != nil {
-		// branchTaken found no branch of this name just now: one there after a failed add is the add's own.
-		if _, e := Git(cfg.Repo, "rev-parse", "--verify", "-q", "refs/heads/"+res.Branch); e == nil {
-			_, _ = Git(cfg.Repo, "branch", "-D", res.Branch)
-		}
-
+	// The branch is cut on its own first: git branch refuses a name that is there, so a branch it made is this
+	// pass's, and one another crew cut since branchTaken looked is never taken for it.
+	if _, err := GitContext(ctx, cfg.Repo, "branch", res.Branch, base); err != nil {
 		return res, err
 	}
 
 	res.Made = true
+
+	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", wt, res.Branch); err != nil {
+		_ = DropPruneBranch(cfg.Repo, res)
+		res.Made = false
+
+		return res, err
+	}
 
 	defer func() { _, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt) }()
 
@@ -474,6 +479,23 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 	}
 
 	return res, nil
+}
+
+// DropPruneBranch deletes a pass's branch that was not pushed: only one the pass cut itself, and only while it is
+// still where the pass left it (its tip, or its base when it committed nothing), so a branch moved since is kept.
+func DropPruneBranch(repo string, res PruneResult) error {
+	if !res.Made || res.Branch == "" || res.Base == "" {
+		return nil
+	}
+
+	want := res.Tip
+	if want == "" {
+		want = res.Base
+	}
+
+	_, err := Git(repo, "update-ref", "-d", "refs/heads/"+res.Branch, want)
+
+	return err
 }
 
 func evidenceLine(v RuleVerdict) string {
