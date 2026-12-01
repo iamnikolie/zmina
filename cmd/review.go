@@ -346,7 +346,8 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 	crewCmd := reviewZmina(s)
 
 	return func(id string) string {
-		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd})
+		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd,
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)})
 	}
 }
 
@@ -609,6 +610,8 @@ type reviewText struct {
 	// Round is this review's, of Rounds the crew file allows; Crew is the command that aims zmina at this crew.
 	Round, Rounds int
 	Crew          string
+	// Marks is what zmina's marks on the author's result say (reviewMarks), "" when it has none.
+	Marks string
 }
 
 // reviewAsked is the text of a review task: what is reviewed and where to read it, then how to give the verdict. What the
@@ -650,6 +653,7 @@ func reviewAsked(x reviewText) string {
 		}
 
 		b.WriteString("\n")
+		b.WriteString(x.Marks)
 	}
 
 	if x.Prev.ID != "" {

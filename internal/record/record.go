@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/claim"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
@@ -25,6 +26,9 @@ type Ref struct {
 	// Gen is the hand-out of the task (task.Delivery.Gen) the record was saved under, when it had one: set by the
 	// task's own reference to it, not by Save.
 	Gen int `json:"gen,omitempty"`
+	// Marks is what zmina checked of the record's text when the task took it as its result or checkpoint (package claim):
+	// set by the task's own reference, not by Save, and kept with the task so that its handoff packet carries them.
+	Marks []claim.Mark `json:"marks,omitempty"`
 }
 
 // Document deliberately has no development-specific fields.

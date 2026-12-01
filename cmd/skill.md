@@ -3426,7 +3426,8 @@ its lines is held back any more.
   for a seat, below). A review made by hand beside it is refused: `task new … --kind review --of T-14` of a role's worktree task
   that is still open (its review comes on its close) or whose review zmina has due or under way exits with an error that says so. A copy the routes name is not made: the task goes to its base
   seat and queues. The task has the repo and project of the work and no worktree of its own, a text that says what was asked, the
-  criteria, the worktree and the `git diff` to read, the author's result and check, and (round 2 on) the review before it; and it is
+  criteria, the worktree and the `git diff` to read, the author's result and check, zmina's marks on that result made anew when the
+  review is (what it did not see itself listed first, so the reviewer starts from it: Task results, Marks), and (round 2 on) the review before it; and it is
   handed out, a down seat being started on it as `up --task` does. A seat is not started while the shift is stopped, when it is asleep or
   broken, when its plan is held, or when it holds other work (with `reconcile: assign` also when it was put down by hand, is going down or
   past its `expires`, or the crew is retired: Reconcile): the usual note about a task a down role never took follows. Events: `route` and `review`.
@@ -4217,10 +4218,45 @@ carried from — a start two of them share is refused, never answered from the o
 whole (the first section when the shape has none), the others clipped to a line; `--full` every section whole. A
 clipped view ends with the command for the same revision whole, crew included:
 `full: zmina --crew '<crew file>' task result T-1 --revision <12 hex> --full` (`checkpoint` the same; longer
-than 12 when another record starts the same). `task show` and the cockpit task sheet show the latest result as worker-reported, not as independently verified or deployed. Missing/invalid records are explicit. Each revision queues one dispatcher notification, the gist and the pointer to that revision:
+than 12 when another record starts the same). `task show` and the cockpit task sheet show the latest result as worker-reported, not as independently verified or deployed, with zmina's marks of what it checked of it (Marks, below). Missing/invalid records are explicit. Each revision queues one dispatcher notification, the gist and the pointer to that revision:
 `dev: T-1 result ready (worker-reported): <the summary's first sentence> (zmina task result T-1 --revision <12 hex>)`
 (longer when another revision of the task starts the same); two revisions whose summaries start alike are two
 notices, and each command opens its own revision, not the latest; the notice is an FYI line, with no ack, and is left out when the role's own line about the task says it (FYI lines, above); the ticker reconciles record files after a crash independently of task state or event-log retention. Legacy tasks and tasks without criteria can still close without a result; with criteria `task done` needs one (Tasks, What done means). This does not send Telegram or authorize push/publish/deploy/merge.
+
+**Marks: checked and claimed.** A role's words in a result cost it nothing; a commit, a file and an exit status do. When a result
+or checkpoint becomes the task's, zmina reads its text, with no model, for the facts it can check, checks them, and keeps the marks
+on the task's reference to the record (`result.marks`, `checkpoint.marks`; a task file without them reads as before). Each mark is
+one of `checked` (zmina saw it so, and says how), `refuted` (it looked and found otherwise), `claimed` (the worker's word only, and
+why zmina could not back it), `not-addressed` and `met-by-check` (criteria). What is read and how:
+- a commit: 7 to 40 lowercase hex digits with a digit and a letter in them. git in the task's repo says whether it is on the task's
+  branch (checked; from before the task's fork it says so: not this task's work), in the repo but not on the branch (refuted), or no
+  commit at all (refuted, only on a line that calls it a commit: other hex, a record's revision or a packet id, is no claim). A task
+  with no branch: in the repo is all it says. git that cannot tell (an ambiguous id, no repo) leaves it claimed.
+- a path: a word with a slash that is no URL or placeholder, a line reference (`:12-30`) or anchor (`#Heading`) cut off. A relative
+  one is looked for in the task's worktree. There: checked. Not there: refuted when it looks like a file (an extension, or a start of
+  `/`, `./`, `../`, `~/`), and left out otherwise, since a slash also joins words (accept/reject, a branch name). A worktree that is
+  gone leaves it claimed.
+- a sentence that says tests, a lint or a build pass (and says no failure): claimed, the worker's word, until the done check the
+  task was closed on passed: then checked, "backed by the done check", which names its command and commit and says that what the
+  command runs is the crew's and zmina does not read it. A check that found nothing to check backs nothing.
+- each criterion of the task, for a result only: claimed when the result names it (its number at a line's start, "criterion N", or
+  the start of its words), not-addressed when it does not. A criterion is met-by-check only when its words name the done check's own
+  command and that check passed; any other criterion stays claimed however the result says it holds.
+- the done check itself is not read off the text: `task show` says what ran, at which commit, and how it ended (`checked:` /
+  `unchecked:` / `check could not run:`), from the task.
+
+Left as claimed because zmina cannot check it without a model: whether the work is right or does what was asked; what the done
+check's command covers; prose claims (fixed, works, deployed, merged, the owner agreed); whether a criterion's substance holds;
+numbers, timings and URLs. Nothing is refused for a claim, and saving never fails on a mark: a claim stays a claim, shown as one.
+At most 16 commits, 24 paths and 8 test sentences of a record are marked. The same text saved again is marked anew (a commit it
+names may exist now) and the task takes the new marks.
+
+Where they show: `task show` prints them under the result and checkpoint line (`marks: <tally> · …`, then one line each, worst
+first: refuted, not addressed, claimed, then what holds; ten, then `--full` for all), and `task result|checkpoint T-1` under the
+record when it is the task's current one; the done check's pass is laid over them when they are shown. The handoff packet carries
+them in its task (`task.result.marks`, `task.checkpoint.marks`) with a line of its instructions that says so; a packet of a task
+whose records have none is as it was. The review task zmina makes on a close marks the author's result anew (git and the file system
+then, the done check of the close) and its text lists what zmina did not see itself, worst first, up to 12, and none of what holds.
 
 A role that closes a task (`task done` / `task drop`, `$ZMINA_ROLE` set, not the dispatcher) tells the dispatcher too,
 with its note: `dev: T-1 done: <note> (zmina task show T-1)` (`, no note` without one) — unless a result of the same

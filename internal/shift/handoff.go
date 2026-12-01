@@ -18,7 +18,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	shape := s.Crew.HandoffFor(r)
 	t.Delivery = nil // Receipt metadata must not recursively change the packet identity.
 	t.Late = nil     // Nor do the reports sessions made late: they are no part of what the next session is handed.
-	instructions := fmt.Sprintf("Read repository instructions. Run zmina --crew %s task show %s and confirm this task is still assigned to %s; use the latest note before working.\n", shellWord(s.Crew.Path), t.ID, name) + shape.Request("checkpoint or result") + criteriaRule(t) + fmt.Sprintf(ReportRule, shellWord(s.Crew.Path), t.ID)
+	instructions := fmt.Sprintf("Read repository instructions. Run zmina --crew %s task show %s and confirm this task is still assigned to %s; use the latest note before working.\n", shellWord(s.Crew.Path), t.ID, name) + shape.Request("checkpoint or result") + criteriaRule(t) + marksRule(t) + fmt.Sprintf(ReportRule, shellWord(s.Crew.Path), t.ID)
 	if s.reviewApplies(t) {
 		instructions += fmt.Sprintf(ReviewCloseRule, shellWord(s.Crew.Path), t.ID)
 	}
@@ -42,6 +42,29 @@ func criteriaRule(t task.Task) string {
 	}
 
 	return b.String()
+}
+
+// marksRule is the part of a packet's instructions that points at zmina's marks on the task's latest checkpoint and result,
+// when they have some: what zmina checked of the worker's words when they were saved. A task whose records have none gets
+// nothing, so its packet is the one it always had.
+func marksRule(t task.Task) string {
+	var where []string
+
+	if t.Checkpoint != nil && len(t.Checkpoint.Marks) > 0 {
+		where = append(where, "task.checkpoint.marks")
+	}
+
+	if t.Result != nil && len(t.Result.Marks) > 0 {
+		where = append(where, "task.result.marks")
+	}
+
+	if len(where) == 0 {
+		return ""
+	}
+
+	return "zmina's marks on what was reported before (" + strings.Join(where, ", ") + "): checked is what zmina saw itself " +
+		"(git, the file system), refuted what it found otherwise; claimed and not-addressed are only the words of who wrote it, " +
+		"so start from those.\n"
 }
 
 // ReviewCloseRule is what a worker is told on top of ReportRule when the crew has its finished work reviewed (auto_review): the

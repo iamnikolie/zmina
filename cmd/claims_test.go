@@ -1,0 +1,148 @@
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/claim"
+)
+
+// A result's checkable facts are marked when it is saved: task show prints each as checked (and how) or claimed, the handoff
+// packet carries them, and the review task lists what zmina did not see itself. Nothing is refused for a claim.
+func TestAResultIsMarkedCheckedOrClaimedAndTheReviewStartsFromTheClaims(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	id := workTask(t, file, "dev")
+
+	_, _, err := zm(t, file, "task", "set", id, "--criteria", "the form logs in", "--criteria", "the error says why")
+	require.NoError(t, err)
+
+	work := readTask(t, file, id)
+	require.NoError(t, os.MkdirAll(filepath.Join(work.Worktree, "src"), 0o700))
+	sha := commit(t, work.Worktree, "src/login.go")
+	base := gitIn(t, work.Repo, "rev-parse", "main")
+
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"Fixed in `+sha[:8]+`, on top of `+base[:8]+`. make test passes.",`+
+		`"done":"1. holds: src/login.go:12 logs in\nsrc/gone.go was removed too",`+
+		`"remaining":"none","open_questions":"none","artifacts":"commit 0bad0bad","next_step":"none"}`), 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", body)
+	require.NoError(t, err, errOut)
+	as(t, "")
+
+	got := readTask(t, file, id)
+	require.NotNil(t, got.Result)
+	require.NotEmpty(t, got.Result.Marks, "kept with the task's reference")
+
+	shown, _, err := zm(t, file, "task", "show", id)
+	require.NoError(t, err)
+
+	for _, want := range []string{
+		"  marks: 2 refuted · 1 not addressed · 2 claimed · 3 checked · what zmina saw itself of the text when it was saved (",
+		"    refuted: path src/gone.go · not found\n",
+		"    refuted: commit 0bad0bad · git knows no such commit in the task's repo\n",
+		"    not addressed: criterion 2 (the error says why) · the result does not name it",
+		`    claimed: tests "make test passes" · the worker's word: no check run backs it` + "\n",
+		"    claimed: criterion 1 (the form logs in) · the result speaks of it; whether it holds is the worker's word\n",
+		"    checked: commit " + sha[:8] + " · on " + work.Branch + " (git)\n",
+		"    checked: commit " + base[:8] + " · on " + work.Branch + ", from before the task's fork (git): not this task's work\n",
+		"    checked: path src/login.go · it is there\n",
+	} {
+		assert.Contains(t, shown, want)
+	}
+
+	// Its full view says the same, under the record.
+	full, _, err := zm(t, file, "task", "result", id, "--full")
+	require.NoError(t, err)
+	assert.Contains(t, full, "    refuted: path src/gone.go · not found\n")
+
+	// The packet to the next seat carries them, and says where.
+	raw, _, err := zm(t, file, "task", "handoff", id, "--json")
+	require.NoError(t, err)
+
+	var p struct {
+		Task struct {
+			Result struct {
+				Marks []claim.Mark `json:"marks"`
+			} `json:"result"`
+		} `json:"task"`
+		Instructions string `json:"instructions"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(raw), &p))
+	assert.Equal(t, got.Result.Marks, p.Task.Result.Marks)
+	assert.Contains(t, p.Instructions, "zmina's marks on what was reported before (task.result.marks): checked is what zmina saw itself")
+
+	// The review task's text lists what is only claimed, worst first, and none of what zmina checked.
+	closeAs(t, file, "dev", id, "--note", "shipped")
+
+	rv := readTask(t, file, "T-2")
+	assert.Contains(t, rv.Asked, "zmina's marks on that result (git, the file system and the task's done check, no model): "+
+		"2 refuted · 1 not addressed · 2 claimed · 3 checked. Start from what zmina did not see itself:\n"+
+		"- refuted: commit 0bad0bad · git knows no such commit in the task's repo\n- refuted: path src/gone.go · not found\n")
+	assert.Contains(t, rv.Asked, `- claimed: tests "make test passes" · the worker's word: no check run backs it`)
+	assert.NotContains(t, rv.Asked, "checked: commit")
+}
+
+// A record with nothing checkable in it gets no marks: task show and the packet are as they were.
+func TestARecordWithNothingToCheckHasNoMarks(t *testing.T) {
+	file := testCrew(t, "  support:\n    handoff:\n      sections:\n        - name: draft\n          guidance: Proposed response\n")
+	_, _, err := zm(t, file, "task", "new", "support", "Answer the question")
+	require.NoError(t, err)
+
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"draft":"Reply in Russian: ответ."}`), 0o600))
+	_, _, err = zm(t, file, "task", "result", "1", "--file", body)
+	require.NoError(t, err)
+
+	shown, _, err := zm(t, file, "task", "show", "1")
+	require.NoError(t, err)
+	assert.NotContains(t, shown, "marks:")
+
+	raw, _, err := zm(t, file, "task", "handoff", "1", "--json")
+	require.NoError(t, err)
+	assert.False(t, strings.Contains(raw, "marks"), raw)
+}
+
+// The done check the task was closed on backs what it can: a sentence that says tests pass, and a criterion that names the
+// check's own command. What the check runs is the crew's; zmina says it does not read it.
+func TestTheDoneCheckBacksATestsClaimAndTheCriterionThatNamesIt(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "")
+	id := workTask(t, file, "dev")
+
+	_, _, err := zm(t, file, "task", "set", id, "--check", "test -d src", "--criteria", "test -d src exits 0", "--criteria", "it reads well")
+	require.NoError(t, err)
+
+	work := readTask(t, file, id)
+	require.NoError(t, os.MkdirAll(filepath.Join(work.Worktree, "src"), 0o700))
+	commit(t, work.Worktree, "src/x.go")
+
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"The tests pass.","done":"1. holds\n2. holds",`+
+		`"remaining":"none","open_questions":"none","artifacts":"none","next_step":"none"}`), 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", body)
+	require.NoError(t, err, errOut)
+
+	before, _, err := zm(t, file, "task", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, before, `    claimed: tests "The tests pass" · the worker's word: no check run backs it`)
+
+	closeAs(t, file, "dev", id)
+
+	after, _, err := zm(t, file, "task", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, after, "  marks: 1 claimed · 1 met by check · 1 checked · ")
+	assert.Contains(t, after, `    checked: tests "The tests pass" · backed by the done check: test -d src exited 0 at `)
+	assert.Contains(t, after, "what it runs is the crew's, zmina does not read it")
+	assert.Contains(t, after, "    met by check: criterion 1 (test -d src exits 0) · it names the done check's command, which exited 0 at ")
+	assert.Contains(t, after, "    claimed: criterion 2 (it reads well) · ")
+}
