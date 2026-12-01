@@ -130,9 +130,8 @@ func run(args []string) int {
 
 // execute runs the command. Without a turn it replaces this process (exec). With one, the command runs as a child of
 // this process, which keeps the turn until the command ends: the turn's descriptor stays close-on-exec, as internal/turn
-// opened it, so it is never inherited. SIGTERM and SIGHUP sent to this process are passed on to the command; SIGINT and
-// SIGQUIT, which a terminal sends its whole foreground group, the command gets from the terminal itself. The command's
-// exit status is returned, 128+n when signal n ended it.
+// opened it, so it is never inherited. The command leads a process group of its own, which supervise looks after. The
+// command's exit status is returned, 128+n when signal n ended it.
 func execute(args []string, t *turn.Turn) int {
 	bin, err := exec.LookPath(args[0])
 	if err != nil {
@@ -148,10 +147,10 @@ func execute(args []string, t *turn.Turn) int {
 	}
 
 	cmd := &exec.Cmd{Path: bin, Args: args, Env: turn.Env(os.Environ(), t.Path), Stdin: os.Stdin, Stdout: os.Stdout,
-		Stderr: os.Stderr}
+		Stderr: os.Stderr, SysProcAttr: &syscall.SysProcAttr{Setpgid: true}}
 
-	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, unix.SIGTERM, unix.SIGHUP, unix.SIGINT, unix.SIGQUIT)
+	sigs := make(chan os.Signal, 8)
+	signal.Notify(sigs, unix.SIGTERM, unix.SIGHUP, unix.SIGINT, unix.SIGQUIT, unix.SIGTSTP, unix.SIGCONT)
 
 	defer signal.Stop(sigs)
 
@@ -160,16 +159,7 @@ func execute(args []string, t *turn.Turn) int {
 		return 126
 	}
 
-	go func() {
-		for s := range sigs {
-			if s == unix.SIGTERM || s == unix.SIGHUP {
-				_ = cmd.Process.Signal(s)
-			}
-		}
-	}()
-
-	_ = cmd.Wait()
-
+	supervise(cmd, sigs)
 	runtime.KeepAlive(t)
 
 	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
@@ -177,6 +167,78 @@ func execute(args []string, t *turn.Turn) int {
 	}
 
 	return cmd.ProcessState.ExitCode()
+}
+
+// grace is how long the command's group has, once a signal that ends it was passed on, before it is killed; and then
+// how long its end is waited for after SIGKILL.
+var grace = 5 * time.Second
+
+// supervise waits for the command and passes on the signals this process gets to the command's process group, the one
+// it leads, never to another. The command is in no terminal's foreground group: a terminal's Ctrl-C, Ctrl-\ and Ctrl-Z
+// reach this process (in its caller's group), and through it the command, as a signal sent to this process alone does.
+// SIGTSTP stops the group and then this process, so the shell sees its job stopped with the turn held; SIGCONT (bg, fg)
+// continues the group. SIGINT, SIGQUIT, SIGTERM and SIGHUP end the run: each is passed on once (a terminal's Ctrl-C
+// under go tool arrives twice, from the terminal and from go tool, and the command is to get it once), then SIGCONT,
+// so a stopped group gets it; the turn is kept until no process of the group is left, and a group still there after
+// grace is killed. A command that ends on its own is not waited past: a process it left running in its group (a
+// daemon) does not keep the turn. A command that reads the terminal is stopped by it (SIGTTIN): go test gives its test
+// binaries no terminal input.
+func supervise(cmd *exec.Cmd, sigs <-chan os.Signal) {
+	group := -cmd.Process.Pid
+	exited := make(chan struct{})
+
+	go func() { _ = cmd.Wait(); close(exited) }()
+
+	sent := map[os.Signal]bool{}
+
+	var deadline, poll <-chan time.Time
+
+	for killed := false; ; {
+		select {
+		case s := <-sigs:
+			switch s {
+			case unix.SIGTSTP:
+				_ = unix.Kill(group, unix.SIGSTOP)
+				_ = unix.Kill(os.Getpid(), unix.SIGSTOP)
+			case unix.SIGCONT:
+				_ = unix.Kill(group, unix.SIGCONT)
+			default:
+				if !sent[s] {
+					sent[s] = true
+					_ = unix.Kill(group, s.(syscall.Signal))
+					_ = unix.Kill(group, unix.SIGCONT)
+				}
+
+				if deadline == nil {
+					deadline, poll = time.After(grace), time.Tick(20*time.Millisecond)
+				}
+			}
+		case <-exited:
+			if deadline == nil {
+				return
+			}
+
+			exited = nil
+		case <-poll:
+			if exited == nil && errors.Is(unix.Kill(group, 0), unix.ESRCH) {
+				return
+			}
+		case <-deadline:
+			if killed {
+				say("process group %d still there %s after SIGKILL: giving the turn back", -group, grace)
+
+				if exited != nil {
+					<-exited
+				}
+
+				return
+			}
+
+			killed = true
+			_ = unix.Kill(group, unix.SIGKILL)
+			deadline = time.After(grace)
+		}
+	}
 }
 
 func say(format string, a ...any) {

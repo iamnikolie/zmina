@@ -791,14 +791,15 @@ func SocketPath(socket string) string {
 
 // KillServer ends the server named socket, waits until its process is gone, and removes its socket file, which tmux
 // leaves behind. A server that does not end on kill-server within a few seconds is killed by its pid, the one it
-// answered on that socket: the file is never removed from under a server still running, which nothing could reach
-// again.
+// answered on that socket, and waited for a few seconds more. Each tmux command it sends is bounded too (a stopped server
+// answers nothing). The file is removed in every case: also when no pid was learned (no server, or one that did not
+// answer in time) and when the process outlived SIGKILL and its wait.
 func KillServer(socket string) {
 	bin, err := exec.LookPath("tmux")
 	if err == nil {
-		out, _ := exec.Command(bin, "-L", socket, "display-message", "-p", "#{pid}").Output()
+		out, _ := askTmux(bin, socket, "display-message", "-p", "#{pid}")
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
-		_ = exec.Command(bin, "-L", socket, "kill-server").Run()
+		_, _ = askTmux(bin, socket, "kill-server")
 
 		if pid > 0 && !processGone(pid, 5*time.Second) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
@@ -807,6 +808,22 @@ func KillServer(socket string) {
 	}
 
 	_ = os.Remove(SocketPath(socket))
+}
+
+// killServerAsk bounds each tmux command KillServer sends.
+const killServerAsk = 3 * time.Second
+
+// askTmux runs tmux -L socket args and returns what it printed; it is killed when it has not ended in killServerAsk.
+// The client hands its output descriptors to the server, so a stopped server keeps the pipe open after the client is
+// killed: WaitDelay stops waiting for it.
+func askTmux(bin, socket string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), killServerAsk)
+	defer cancel()
+
+	c := exec.CommandContext(ctx, bin, append([]string{"-L", socket}, args...)...)
+	c.WaitDelay = time.Second
+
+	return c.Output()
 }
 
 // processGone says whether process pid has ended, waiting up to wait for it.
