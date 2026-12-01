@@ -365,6 +365,19 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 		return res, fmt.Errorf("the sorting seat: %w", err)
 	}
 
+	// Every question of the run, before any edit is placed and before the checker rewrites one: the plan's own and each
+	// item's as the sorting seat gave them (an edit's, a conflict's), then the checker's holds below. An edit with a
+	// question of its own, or one any of them names, is the owner's.
+	asked := slices.Clone(plan.Questions)
+	given := map[string]string{} // each item's own question as the sorting seat gave it
+
+	for _, it := range plan.Items {
+		if q := strings.TrimSpace(it.Question); q != "" {
+			asked = append(asked, Normalize(it.ID)+": "+q)
+			given[Normalize(it.ID)] = q
+		}
+	}
+
 	// The checker is a second, independent reading of every proposed edit: one it finds a duplicate, a conflict or
 	// aimed at the wrong file goes to the owner as a question instead of into a commit.
 	if edits := proposed(plan); len(edits) > 0 {
@@ -384,12 +397,8 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 
 	res.Questions = append(res.Questions, plan.Questions...)
 
-	// Every question of the run, before any edit is placed: the plan's own, and each item's — an edit's, a conflict's,
-	// the checker's hold. An edit with a question of its own, or one any question names, is the owner's.
-	asked := slices.Clone(plan.Questions)
-
 	for _, it := range plan.Items {
-		if q := strings.TrimSpace(it.Question); q != "" {
+		if q := strings.TrimSpace(it.Question); q != "" && q != given[Normalize(it.ID)] {
 			asked = append(asked, Normalize(it.ID)+": "+q)
 		}
 	}
@@ -446,6 +455,11 @@ func Triage(ctx context.Context, cfg Config, lessons []Lesson, seat Seat) (Resul
 			q := it.Question
 			if q == "" {
 				q = it.Reason
+			}
+
+			// An edit the checker held keeps the sorting seat's question too: both reach the owner.
+			if g := given[it.ID]; g != "" && g != strings.TrimSpace(q) {
+				res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): %s", it.ID, l.Rule, g))
 			}
 
 			res.Questions = append(res.Questions, fmt.Sprintf("%s (%s): %s", it.ID, l.Rule, q))
@@ -583,9 +597,10 @@ func probationOf(trial []Lesson, same, rule string) (Lesson, bool) {
 	return Lesson{}, false
 }
 
-// named reports whether a question names the lesson: its own head, or its id as a word anywhere in it.
+// named reports whether a question names the lesson: its own head, or its id as a word anywhere in it, in any case
+// (ls-1 and Ls-1 name LS-1, as the lesson commands read them; LS-10 does not).
 func named(questions []string, id string) bool {
-	word := regexp.MustCompile(`(^|[^A-Za-z0-9-])` + regexp.QuoteMeta(id) + `($|[^0-9])`)
+	word := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9-])` + regexp.QuoteMeta(Normalize(id)) + `($|[^0-9])`)
 
 	for _, q := range questions {
 		if word.MatchString(q) {

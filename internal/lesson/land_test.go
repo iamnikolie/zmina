@@ -223,6 +223,9 @@ func TestNamedAndTheReverseRule(t *testing.T) {
 	assert.True(t, named([]string{"Is LS-4 still true?"}, "LS-4"))
 	assert.False(t, named([]string{"Is LS-40 still true?"}, "LS-4"))
 	assert.False(t, named([]string{"XLS-4 is a file"}, "LS-4"))
+	assert.True(t, named([]string{"Should ls-4 wait?"}, "LS-4"), "any case")
+	assert.True(t, named([]string{"Should Ls-4 wait?"}, "ls-4"), "any case")
+	assert.False(t, named([]string{"Should ls-40 wait?"}, "LS-4"))
 
 	all := []Lesson{{ID: "LS-1", Rule: "Reply short.", Role: "dev", State: Reverted}}
 	l, ok := Filed(all, "ops", "reply  SHORT")
@@ -503,4 +506,60 @@ func TestTriggerTestsStayInTheRunBudget(t *testing.T) {
 	assert.Equal(t, "LS-1", res.Merged[0].ID)
 	require.Len(t, res.Gated, 1)
 	assert.Contains(t, res.Gated[0], "LS-2: it changes when a skill fires, and the run has no budget left for its trigger test")
+}
+
+// Every question source keeps a safe edit off the target, read before the checker rewrites any, in any case of the id:
+// an edit the checker holds keeps the question its seat gave (it names LS-1) and both reach the owner; a conflict's,
+// the plan's or the checker's own words name ls-1 or Ls-1.
+func TestEveryQuestionSourceKeepsAnEditOffTheTarget(t *testing.T) {
+	safe := Item{ID: "LS-1", Verdict: VerdictEvery, File: "CLAUDE.md", New: "- Say which file a result is in.", Reason: "all"}
+	asking := Item{ID: "LS-6", Verdict: VerdictEvery, File: "CLAUDE.md", Old: "- Reply short.",
+		New: "- Reply short, in the user's language.", Reason: "clarify", Question: "Should LS-1 be applied before this is resolved?"}
+	plain := asking
+	plain.Question = ""
+	conflict := Item{ID: "LS-4", Verdict: VerdictConflict, Reason: "conflict", Question: "Should ls-1 be applied before this is resolved?"}
+	ok := Check{ID: "LS-1", OK: true, Widens: no(), Reason: "fine"}
+	hold := Check{ID: "LS-6", OK: false, Widens: no(), Problem: "unclear", Reason: "owner needs to clarify wording"}
+	holdNaming := Check{ID: "LS-6", OK: false, Widens: no(), Problem: "overlap", Reason: "says what Ls-1 says"}
+
+	cases := []struct {
+		name      string
+		items     []Item
+		questions []string
+		checks    []Check
+		want      string // a question that must reach the owner
+	}{
+		{"checker holds the asking edit, it after", []Item{safe, asking}, nil, []Check{ok, hold},
+			"LS-6 (Reply in the user's language): Should LS-1 be applied before this is resolved?"},
+		{"checker holds the asking edit, it first", []Item{asking, safe}, nil, []Check{hold, ok},
+			"LS-6 (Reply in the user's language): Should LS-1 be applied before this is resolved?"},
+		{"lowercase in a conflict, after", []Item{safe, conflict}, nil, []Check{ok}, ""},
+		{"lowercase in a conflict, first", []Item{conflict, safe}, nil, []Check{ok}, ""},
+		{"lowercase in the plan", []Item{safe}, []string{"Is ls-1 what the owner wants?"}, []Check{ok}, ""},
+		{"mixed case in the checker's hold", []Item{safe, plain}, nil, []Check{ok, holdNaming}, ""},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			origin, checkout := repoFixture(t)
+			_, _, lessons := landPlan()
+
+			var calls []string
+
+			cfg := landConfig(t, checkout)
+			res, err := Triage(context.Background(), cfg, lessons,
+				fakeSeat(t, Plan{Items: c.items, Questions: c.questions}, c.checks, &calls))
+			require.NoError(t, err)
+			assert.Empty(t, res.Merged, "questions=%v", res.Questions)
+
+			PushAuto(context.Background(), cfg, &res)
+			assert.False(t, res.AutoPushed)
+			assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+
+			if c.want != "" {
+				assert.Contains(t, res.Questions, c.want, "the seat's question is not lost")
+				assert.Contains(t, strings.Join(res.Questions, "\n"), "held back, the checker: unclear", "nor the hold")
+			}
+		})
+	}
 }
