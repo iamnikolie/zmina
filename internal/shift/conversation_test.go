@@ -40,6 +40,40 @@ func TestTaskConversationSurvivesCopyEndAndSelectsCompatibleHistory(t *testing.T
 	require.NoError(t, err)
 	assert.True(t, opts.Fresh)
 }
+
+// A task's conversation that another instance of the role runs again (up on it, on its next task) is never resumed by a
+// second instance: it starts fresh, and --continue says where the conversation runs.
+func TestTaskStartPassesOverAConversationAnotherInstanceRuns(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	f.s.Node = "local"
+	require.NoError(t, f.s.Up("designer#2"))
+	f.status("designer#2", "idle", *f.now)
+	f.rg.context["sid-designer#2"] = 100
+	f.tk.list = []task.Task{{ID: "T-1", Role: "designer#2", State: task.Open}}
+	require.NoError(t, f.s.Down("designer#2", DownOptions{}))
+	got, err := f.tk.Get("T-1")
+	require.NoError(t, err)
+	require.Len(t, got.Conversations, 1)
+
+	require.NoError(t, f.s.Up("designer#2"))
+	f.status("designer#2", "busy", *f.now)
+	require.Equal(t, got.Conversations[0].Session, f.s.sessionOf("designer#2"), "designer#2 runs the task's conversation again")
+
+	opts, mode, err := f.s.TaskStart("designer#3", got, false, false)
+	require.NoError(t, err)
+	assert.True(t, opts.Fresh)
+	assert.Empty(t, opts.Resume)
+	assert.Equal(t, "fresh (its conversation runs at designer#2)", mode)
+
+	_, _, err = f.s.TaskStart("designer#3", got, false, true)
+	require.ErrorContains(t, err, "runs at designer#2")
+
+	require.NoError(t, f.s.Down("designer#2", DownOptions{}))
+	opts, _, err = f.s.TaskStart("designer#3", got, false, true)
+	require.NoError(t, err)
+	assert.Equal(t, "sid-designer#2", opts.Resume, "once no one runs it, it is resumed")
+}
+
 func TestParkKeepsConversationObservedDuringParking(t *testing.T) {
 	f := fixtureWith(t, crewYAML)
 	require.NoError(t, f.s.Up("designer"))

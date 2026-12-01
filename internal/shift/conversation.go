@@ -107,10 +107,25 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 		return opts, "fresh (requested)", nil
 	}
 	base := func(v string) string { v, _, _ = strings.Cut(v, "#"); return v }
+	// A conversation another instance of the role runs now (its next task, after this one closed) is that instance's: a
+	// second process resumed on it would write the one transcript in turn and take its lines.
+	runs := map[string]string{}
+	for other, rs := range s.State.Roles {
+		if other != name && rs.Up && base(other) == base(name) {
+			if sid := s.sessionOf(other); sid != "" {
+				runs[sid] = other
+			}
+		}
+	}
 	var best *task.Conversation
+	busy := ""
 	for i := range t.Conversations {
 		c := &t.Conversations[i]
 		if c.Session == "" || c.Node != s.Node || c.CrewPath != s.Crew.Path || c.Crew != s.Crew.Name || base(c.Role) != base(name) || c.Runtime != runtime || c.Home != home || scopePath(c.Cwd) != scopePath(cwd) {
+			continue
+		}
+		if at, ok := runs[c.Session]; ok {
+			busy = at
 			continue
 		}
 		if best == nil || c.LastObservedWork.After(best.LastObservedWork) {
@@ -123,6 +138,12 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 		// Chosen by zmina unless asked for (--continue): a conversation gone from the namespace then starts fresh.
 		opts.Auto = !requireContinue
 		return opts, "continue " + best.Session, nil
+	}
+	if busy != "" {
+		if requireContinue {
+			return UpOptions{}, "", fmt.Errorf("%s: its conversation runs at %s; use --fresh to read its saved handoff", t.ID, busy)
+		}
+		return opts, "fresh (its conversation runs at " + busy + ")", nil
 	}
 	if requireContinue {
 		return UpOptions{}, "", fmt.Errorf("%s: no compatible task conversation for %s; use --fresh to read its saved handoff", t.ID, name)
