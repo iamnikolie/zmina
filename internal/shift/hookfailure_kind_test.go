@@ -203,6 +203,7 @@ func ownerHeld(t *testing.T, input string, lines []string, owner ...string) (fix
 	t.Helper()
 
 	f, p := nativeFixture(t, crewYAML)
+	allHooked(f)
 	require.NoError(t, f.s.Up("designer"))
 	start := *f.now
 	f.status("designer", "idle", start)

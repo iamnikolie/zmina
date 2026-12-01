@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // contextAgain is the share of the limit (1/4) a conversation grows past the size last told before it is told again.
@@ -70,7 +71,8 @@ func (a *app) contextCheckCommand() *cobra.Command {
 }
 
 // contextBound is the size inside a turn past which a role is told to end it: its context_max, else (a role the ticker
-// restarts: not the dispatcher) its restart_at; 0 for none.
+// restarts: not the dispatcher) its restart_at; 0 for none. A role holding a task is told at a restart_at that comes
+// first (restartFirst).
 func contextBound(r *crew.Role, dispatcher bool) (int, string) {
 	if n := r.ContextLimit(); n > 0 {
 		return n, "context_max"
@@ -81,6 +83,28 @@ func contextBound(r *crew.Role, dispatcher bool) (int, string) {
 	}
 
 	return 0, ""
+}
+
+// restartFirst is the role's restart_at when the ticker restarts it (not the dispatcher) and it comes before its context_max,
+// 0 otherwise: a role holding a task is told to end a long turn there (contextCheck).
+func restartFirst(r *crew.Role, dispatcher bool) int {
+	at, limit := r.RestartContext(), r.ContextLimit()
+	if dispatcher || at == 0 || limit == 0 || at >= limit {
+		return 0
+	}
+
+	return at
+}
+
+// holdsTask reports whether the role (or the copy of it, dev#2, its packet went to) holds an active task.
+func holdsTask(l crew.Layout, role, base string) bool {
+	for _, t := range (&task.Store{Dir: l.Tasks()}).Active() {
+		if t.Role == role || t.Role == base && (role == base || t.Delivery != nil && t.Delivery.Role == role) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // contextCheck is the line the in-turn check gives the role, "" when it says nothing.
@@ -107,16 +131,35 @@ func (a *app) contextCheck(role, session, transcript string) string {
 		return ""
 	}
 
+	// The nearer bound: a restart_at that comes before context_max, for a role holding a task (below).
+	first := bound
+	if at := restartFirst(r, base == cr.Dispatcher); at > 0 {
+		first = at
+	}
+
 	turn, err := registry.LastIn(transcript)
-	if err != nil || turn.Ended || turn.Context < bound {
+	if err != nil || turn.Ended || turn.Context < first {
 		return ""
 	}
 
 	path := l.HookContext(role)
 
 	var told contextTold
-	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &told) == nil &&
-		told.Session == session && turn.Context < told.Context+bound/contextAgain {
+	if raw, err := os.ReadFile(path); err != nil || json.Unmarshal(raw, &told) != nil || told.Session != session {
+		told = contextTold{}
+	}
+
+	// Under context_max, past a restart_at that comes before it, only a role holding a task is told: the ticker restarts it
+	// there, between turns. Once told, the ledger is not read again until the conversation has grown a quarter of it.
+	if turn.Context < bound {
+		if told.Session == session && turn.Context < told.Context+first/contextAgain || !holdsTask(l, role, base) {
+			return ""
+		}
+
+		bound, key = first, "restart_at"
+	}
+
+	if told.Session == session && turn.Context < told.Context+bound/contextAgain {
 		return ""
 	}
 

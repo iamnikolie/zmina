@@ -112,7 +112,15 @@ func (s *Shift) restart(name string, r *crew.Role, now time.Time, tasks []string
 		return s.restartDone(name, r, now, sess)
 	}
 
-	if rs.RestartGaveUp == sess.SessionID || now.Sub(rs.RestartOff) < trimPause {
+	if rs.RestartGaveUp == sess.SessionID {
+		return ""
+	}
+
+	if now.Sub(rs.RestartOff) < trimPause {
+		if !begin {
+			s.restartWaits(name, sess.SessionID, tasks, "its last ask was called off in the last "+idleFor(trimPause))
+		}
+
 		return ""
 	}
 
@@ -137,8 +145,13 @@ func (s *Shift) restart(name string, r *crew.Role, now time.Time, tasks []string
 		return ""
 	}
 
-	act, ok := s.plainIdle(name, now, sess)
-	if !ok {
+	act, held := s.plainIdleWhy(name, now, sess)
+	if held != "" {
+		if !begin && len(act.Background) == 0 {
+			// At a turn's end over restart_at, what keeps the ask back is said once: the beat asks once it is gone.
+			s.restartWaits(name, sess.SessionID, tasks, held)
+		}
+
 		return s.restartHeld(name, act.Background, tasks)
 	}
 
@@ -497,7 +510,24 @@ func (s *Shift) restartHeld(name string, background, tasks []string) string {
 	return name + ": restart held: background " + ids + " running"
 }
 
-// restartOff ends an ask for the note; another may come after the usual pause.
+// restartWaits says once in the log (restart-held, as restartHeld) what holds back the ask a turn's end over restart_at
+// would make: a pause after an ask called off, a line waiting for the role, the owner's line. The beat or a later turn's end
+// asks once it is gone; without it the log would show the conversation pass restart_at with nothing said.
+// Once for each hold and conversation (RestartHeld keeps which).
+func (s *Shift) restartWaits(name, session string, tasks []string, why string) {
+	rs := s.State.Role(name)
+
+	key := session + ": " + why
+	if key == rs.RestartHeld {
+		return
+	}
+
+	rs.RestartHeld = key
+	s.log(name, "restart-held", strings.Join(tasks, ","), "at a turn's end over restart_at: "+why)
+}
+
+// restartOff ends an ask for the note; another may come after the usual pause. The role, asked for its note, ended its
+// turn and waits: one left idle with an open task is told to go on with it (goOn).
 func (s *Shift) restartOff(name, why string) string {
 	rs := s.State.Role(name)
 	tasks := strings.Join(rs.RestartTasks, ",")
@@ -505,7 +535,12 @@ func (s *Shift) restartOff(name, why string) string {
 	rs.RestartOff = s.Now()
 	s.log(name, "restart-off", tasks, why)
 
-	return name + ": restart called off, " + why
+	line := name + ": restart called off, " + why
+	if s.goOn(name, "restart called off, "+why, rs.RestartOff) != "" {
+		line += "; told to go on"
+	}
+
+	return line
 }
 
 // plainIdle reports whether a role may be put down between turns without losing anything: up, booted and idle (no
@@ -513,23 +548,37 @@ func (s *Shift) restartOff(name, why string) string {
 // background work it started still running (a background shell, a Monitor, a background agent: a restart would
 // end them), and no line of the owner's in the last restartOwnerQuiet (he may be mid-talk with it).
 func (s *Shift) plainIdle(name string, now time.Time, sess *registry.Session) (registry.Activity, bool) {
+	act, why := s.plainIdleWhy(name, now, sess)
+
+	return act, why == ""
+}
+
+// plainIdleWhy is plainIdle with what holds the role ("" when nothing does), in words for the log.
+func (s *Shift) plainIdleWhy(name string, now time.Time, sess *registry.Session) (registry.Activity, string) {
 	rs := s.State.Role(name)
 
-	if len(rs.Inbox) > 0 || len(rs.Posted) > 0 || !s.ready(name, now) || !s.landed(name, now) {
-		return registry.Activity{}, false
+	switch {
+	case len(rs.Inbox) > 0:
+		return registry.Activity{}, "a line queued for it"
+	case len(rs.Posted) > 0:
+		return registry.Activity{}, "a line posted to it not yet seen"
+	case !s.ready(name, now):
+		return registry.Activity{}, "not idle"
+	case !s.landed(name, now):
+		return registry.Activity{}, "a line typed into it not yet taken"
 	}
 
 	if draft, _, ok, err := s.Tmux.Input(name); err != nil || !ok || draft != "" {
-		return registry.Activity{}, false
+		return registry.Activity{}, "its input line is not empty"
 	}
 
 	if attached, err := s.Tmux.Attached(name); err != nil || attached {
-		return registry.Activity{}, false
+		return registry.Activity{}, "a terminal attached"
 	}
 
 	act := s.activity(name, sess)
 	if len(act.Background) > 0 {
-		return act, false
+		return act, "background " + strings.Join(act.Background, ",") + " running"
 	}
 
 	owner := act.Owner
@@ -537,7 +586,11 @@ func (s *Shift) plainIdle(name string, now time.Time, sess *registry.Session) (r
 		owner = chat
 	}
 
-	return act, now.Sub(owner) >= restartOwnerQuiet
+	if now.Sub(owner) < restartOwnerQuiet {
+		return act, "the owner wrote to it in the last " + idleFor(restartOwnerQuiet)
+	}
+
+	return act, ""
 }
 
 // activity reads what the role's conversation says of background work and the owner's last line; nothing for a
@@ -583,8 +636,10 @@ func (s *Shift) lastOwnerChat(name string) time.Time {
 
 // heldTasks are the active tasks the role's session holds: every one, but for an instance of a role with instances:, whose session
 // holds one task (sessionTask) and leaves the rest queued at it for sessions of their own.
-func (s *Shift) heldTasks(name string) []task.Task {
-	all := s.allHeld(name)
+func (s *Shift) heldTasks(name string) []task.Task { return s.sessionHeld(name, s.allHeld(name)) }
+
+// sessionHeld narrows the active tasks a role holds (all) to those its session holds (heldTasks).
+func (s *Shift) sessionHeld(name string, all []task.Task) []task.Task {
 	if !s.instanced(name) {
 		return all
 	}
@@ -656,12 +711,15 @@ func (s *Shift) notesLanded(tasks []task.Task, after time.Time) bool {
 const (
 	// restartLine asks for the note the restart waits for; earlyLine asks for it ahead, at restartEarly of restart_at
 	// (the context, then restart_at). Each ends with the request file's path.
-	restartLine = "[zmina] restart: your conversation has grown; zmina restarts you fresh from your own note. " +
-		"Read %q, write each checkpoint it asks for, then stop."
+	// Each says the checkpoint is the turn's last write and the turn then ends: a change of the task after it (a result, a
+	// change by another) voids it, and the restart comes between turns, where the role resumes from that note.
+	restartLine = "[zmina] restart: your conversation has grown; zmina restarts you fresh from your own note, " +
+		"between turns. Read %q; write each checkpoint it asks for as the last write of this turn, then end the " +
+		"turn: you resume from that note."
 	earlyLine = "[zmina] restart ahead: your conversation is at %s; past restart_at %s zmina restarts you fresh " +
 		"from your own note, between turns. Read %%q and write each checkpoint it asks for now, then stop; no " +
-		"restart follows yet, your next line is work as usual. Save the checkpoint again at the end of any later " +
-		"turn that moved the work: a note saved in your last turn restarts you with no extra turn."
+		"restart follows yet, your next line is work as usual. Save the checkpoint again as the last write of any " +
+		"later turn that moved the work: a note saved last in your last turn restarts you with no extra turn."
 )
 
 // restartRequest is the line (restartLine, earlyLine) that asks the role for its note: a short locator to one file
@@ -670,7 +728,7 @@ const (
 func (s *Shift) restartRequest(name string, tasks []task.Task, line string) (string, error) {
 	path, err := s.checkpointFile(name, tasks, handoff.Restart, func(t task.Task) string {
 		return fmt.Sprintf("Before the restart, write zmina --crew %s task checkpoint %s --file <json-file>: "+
-			"the note your fresh self starts from. Do not park the task.\n", shellWord(s.Crew.Path), t.ID)
+			"the note your fresh self starts from. Do not park the task; write the checkpoint last, then end the turn.\n", shellWord(s.Crew.Path), t.ID)
 	})
 	if err != nil {
 		return "", err

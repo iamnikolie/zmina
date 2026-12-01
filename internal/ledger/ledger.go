@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -372,6 +373,7 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		unchecked *task.Unchecked
 	)
 
+	was := t
 	alreadyDone := t.State == task.Done && c.State == task.Done
 
 	if c.Verdict != "" && c.State != task.Done {
@@ -533,6 +535,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 	t.Updated = l.Now()
 
+	if keepsCheckpoint(was, t, c) {
+		t.CheckpointTaskUpdated = t.Updated
+	}
+
 	switch {
 	case c.State == "":
 	case c.State.Active():
@@ -568,6 +574,52 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	}
 
 	return t, changes, nil
+}
+
+// keepsCheckpoint reports whether a change leaves the task's checkpoint current (task.Task.CheckpointTaskUpdated moves on
+// with Updated): one that was current right before it, and a change of only the task's note and its state between open
+// and waiting (who it waits on with it), made by the role that holds the task. That role writes its checkpoint and then
+// says where it stands; the note it just wrote is still the one a restart starts it from. Any other change voids it as
+// before: another role's, the dispatcher's, the owner's hand, a new role, title, criteria or check.
+func keepsCheckpoint(was, now task.Task, c Change) bool {
+	if was.Checkpoint == nil || was.HandoffIncomplete || !ownRole(was, c.By) {
+		return false
+	}
+
+	// Only the state, its --on and the note may change; who writes is not a change. Anything else, a field added to
+	// Change later included, voids the checkpoint.
+	rest := c
+	rest.State, rest.On, rest.Note, rest.By, rest.Caller, rest.unbound = "", "", "", "", nil, false
+
+	if !reflect.DeepEqual(rest, Change{}) {
+		return false
+	}
+
+	if c.State != "" && c.State != task.Open && c.State != task.Waiting || now.State != task.Open && now.State != task.Waiting {
+		return false
+	}
+
+	if !was.CheckpointTaskUpdated.IsZero() {
+		return was.CheckpointTaskUpdated.Equal(was.Updated)
+	}
+
+	// A checkpoint saved before its time was kept with it: current when no change came after it.
+	return !was.Checkpoint.At.Before(was.Updated)
+}
+
+// ownRole reports whether by is the role that holds the task: its role, or the copy of it (dev#2) its packet went to.
+func ownRole(t task.Task, by string) bool {
+	if by == "" || by == Hand {
+		return false
+	}
+
+	if by == t.Role {
+		return true
+	}
+
+	base, _, copied := strings.Cut(by, "#")
+
+	return copied && base == t.Role && t.Delivery != nil && t.Delivery.Role == by
 }
 
 // refuseNoResult is the error that says t has criteria and no saved result, nil when it is fine to close as done.

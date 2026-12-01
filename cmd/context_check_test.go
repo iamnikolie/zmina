@@ -74,3 +74,32 @@ func TestContextCheckTellsALongTurnToEnd(t *testing.T) {
 	out, _ = runHook(t, crewFile, "not json", "_context-check", "--role", "dev")
 	assert.Empty(t, out)
 }
+
+// A restart_at that comes before context_max is the bound of a role holding a task: the ticker restarts it there, between
+// turns, and a long turn would carry it on to context_max. A role holding none is told at context_max only.
+func TestContextCheckTellsATaskHolderAtRestartAt(t *testing.T) {
+	crewFile := testCrew(t, "  dev:\n    boot: hi\n    context_max: 250k\n    restart_at: 180k\n")
+	transcript := filepath.Join(t.TempDir(), "s-1.jsonl")
+
+	midTurn(t, transcript, 190_000)
+	out, _ := runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Empty(t, out, "no task: context_max is its bound")
+
+	_, _, err := zm(t, crewFile, "task", "new", "dev", "Draw the logo")
+	require.NoError(t, err)
+
+	midTurn(t, transcript, 170_000)
+	out, _ = runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Empty(t, out, "under restart_at")
+
+	midTurn(t, transcript, 190_000)
+	out, _ = runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Contains(t, out, "[zmina] context: your conversation holds 190k, over its restart_at 180k")
+
+	out, _ = runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Empty(t, out, "said once")
+
+	midTurn(t, transcript, 260_000)
+	out, _ = runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Contains(t, out, "holds 260k, over its context_max 250k", "grown past context_max: said again")
+}

@@ -27,8 +27,11 @@ import (
 // the text a queued line was typed as when that is not the line (behind a crossing mark): a 3 reads as it is, and a zmina
 // that does not know the field must not save the state back without it, or an input line it holds would no longer be
 // recognised as the line's. 5 adds RoleState.LongTalk, the conversation the dispatcher was told is long: a 4 reads as
-// it is, and a zmina that does not know the field would tell the dispatcher again.
-const stateVersion = 5
+// it is, and a zmina that does not know the field would tell the dispatcher again. 6 adds RoleState.GoOn, the line that
+// told a role to go on with its open task: a 5 reads as it is, and a zmina that does not know the field would never tell
+// the dispatcher the role sat idle after it. 7 adds RoleState.GoOnDue, such a line owed and not yet told: a 6 reads as it
+// is, and a zmina that does not know the field would never tell the role to go on.
+const stateVersion = 7
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -229,7 +232,8 @@ type RoleState struct {
 	// LongTalk is the conversation the dispatcher was told is long and nothing shortens (see longTalk): told once; a
 	// conversation that shrank clears it.
 	LongTalk string `json:"long_talk,omitempty"`
-	// RestartHeld is the background work (its ids) the log last said holds a restart off, so it is said once.
+	// RestartHeld is the background work (its ids) the log last said holds a restart off, so it is said once; or, at a
+	// turn's end over restart_at, the conversation and the other hold it said (restartWaits).
 	RestartHeld string `json:"restart_held,omitempty"`
 	// RestartDue is the conversation whose turn ended at or over restart_at with a task held (seen by its Stop hook):
 	// the beat restarts it once it is plainly idle and has settled restartDueSettle, not restartSettle. RestartNoted
@@ -237,14 +241,21 @@ type RoleState struct {
 	// when a turn ends with the context under restartReset of restart_at (a compaction, a trim).
 	RestartDue   string `json:"restart_due,omitempty"`
 	RestartNoted string `json:"restart_noted,omitempty"`
+	// GoOn is the line that told the role to go on with its open task after a restart was called off or the ticker
+	// compacted its conversation (goOn), kept until it went on or the dispatcher heard it sat idle (stalled).
+	GoOn *GoOn `json:"go_on,omitempty"`
+	// GoOnDue is the go-on line the role is owed and could not be told yet (goOnDue): kept across beats until it is told or
+	// no longer holds.
+	GoOnDue *GoOnDue `json:"go_on_due,omitempty"`
 	// Sent is the last line typed into the role, until the role shows it took it.
 	Sent *Sent `json:"sent,omitempty"`
 	// Posted are lines posted to its inbox socket not yet seen in its conversation; Inbound that it was started
 	// with zmina's settings, which let such lines in (crossSessionInbound: accept).
 	Posted  []Posted `json:"posted,omitempty"`
 	Inbound bool     `json:"inbound,omitempty"`
-	// Tag is the random tag of this start: its boot line names it, every line posted to it carries it, so a message
-	// another session sends cannot pass for zmina's.
+	// Tag is the random tag of this start: a Claude role's session-start hook names it (never a command line), a Codex
+	// role's boot file does, every line posted to it carries it, so a message another session sends cannot pass for
+	// zmina's.
 	Tag string `json:"tag,omitempty"`
 	// Hooks is the zmina whose hooks this start runs (the turn-end hook, the start hook), "-" for a start without
 	// them, empty when an earlier zmina started it without saying (its process is asked); HooksFlagged is the
