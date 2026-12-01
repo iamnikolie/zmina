@@ -3513,7 +3513,9 @@ it as any seat). Its routes give a continuation to the seat that held the task, 
 the reviewer and the rest to a pool by limits, with `busy: copy-or-pool`, and `auto_review: on`. `--crew-file` takes of a
 crew file what a made-up machine can run: `dispatcher`, `routes`, `busy`, `auto_review` and the context and restart keys,
 and of each role `context_max`, `context_action`, the restart keys, `keep` and `instances`, with its model family (a Codex
-role is played as any seat, of the Codex family). Never a program, a node, a plugin, a watch or a schedule.
+role is played as any seat, of the Codex family). Never a program, a node, a plugin, a watch or a schedule. The keys are
+what the YAML means (anchors, aliases and `<<` merge keys resolved; a role declared with nothing is an empty role), the
+file is only read (no history or notice beside it), and its warnings are printed.
 
 The machine: tmux panes and Claude sessions whose made-up seats take lines a turn at a time, accept the tasks handed to
 them (`task accept`), work each for a few turns, waiting between them as for a build, close it (`task done`; a review
@@ -3540,9 +3542,11 @@ ticker tells it to. A seeded schedule makes faults:
 After every step it checks six invariants against the world's own truth (the task files as they are without the
 faults, the processes up, the conversations and their turns), never against what zmina read:
 
-1. **No queued line is lost**: a line that left a role's queue (inbox or failed list) was delivered to it, taken out
-   with an event that says why or with its delivery card closed as dropped or failed with why (a checkpoint request
-   dropped when the plan is held), or is a task packet replaced by a newer one of its task.
+1. **No queued line is lost**: every line that left a role's queue (inbox or failed list) is accounted for, one by
+   one: delivered to it, taken out with an event that names it (`dropped`, `acked-queued`) or counts it among lines of
+   its kind (`go-on-retired`, `task-packet-pruned`), its delivery card closed as dropped or failed with why (a
+   checkpoint request dropped when the plan is held), or a task packet replaced by a newer one of its task. A role whose
+   state is gone took its queue with it only when the shift archived it (`pruned`).
 2. **None is typed twice**: a line with an ack id reaches one conversation once (said again as `still pending since`,
    or to a new conversation, is allowed); the go-on line is delivered once for each time it was queued.
 3. **No open task is left with no holder**: an active task names a role of the crew.
@@ -3559,7 +3563,7 @@ faults, the processes up, the conversations and their turns), never against what
 | `zmina sim run [--seed n] [--seeds k] [--steps 300] [--faults all\|none\|<kind>,…] [--crew-file <file>]` | `k` seeds from `n` (default: a random seed, printed). Each prints `seed 5: 300 steps, every invariant held`, or the invariant broken, at which step, the faults in force then, the steps before it (`--last 30`) with every line delivered in them, the command that replays it (`zmina sim run --seed 4 --steps 43`) and the crew's files, kept for a look. Exit 1 when any seed broke one. |
 | `… --replay-check` | runs each seed twice and says at which step the second run left a file different. |
 | `… --trace <file>` | every step as a JSON line: kind, role, detail, output, error, the lines delivered, the hash of the crew's files. |
-| `… --keep` | keeps the crew's directory of a seed that held too. |
+| `… --keep` | keeps the crew's directory of a seed that held too (with `--replay-check`, the replay's, in the same place). |
 
 **Replays exactly.** Every choice comes from one seeded generator and the made-up clock, the commands run one at a time,
 and the run's directory is the same for a seed (what zmina writes names its paths; a task packet's id is the hash of its

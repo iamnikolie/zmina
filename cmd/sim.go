@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -120,7 +121,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 
 			roles := simCrew
 			if crewFile != "" {
-				if roles, err = simRoles(crewFile); err != nil {
+				if roles, err = simRoles(crewFile, a.err); err != nil {
 					return err
 				}
 			}
@@ -136,7 +137,8 @@ left out), HOME is that dir: no real crew is read or written.`,
 				}
 
 				if replay {
-					again, _, err := runSim(simBase(s), s, steps, kinds, roles, false)
+					// Into the same dir: the files kept, when asked, are the replay's, the same byte for byte.
+					again, _, err := runSim(simBase(s), s, steps, kinds, roles, keep)
 					if err != nil {
 						return err
 					}
@@ -372,12 +374,19 @@ var (
 	simRoleKeys = []string{"context_max", "context_action", "restart_at", "restart_idle", "restart_done", "keep", "instances"}
 )
 
-// simRoles is the part of a crew file a made-up machine can run (simKeys), as YAML to follow the sim's own head. A Codex
-// role is played as any seat and keeps its model family: its model, else gpt-5, so that a review rule still finds it of the
-// other family.
-func simRoles(path string) (string, error) {
-	if _, err := (&app{crew: path}).loadCrew(); err != nil {
+// simRoles is the part of a crew file a made-up machine can run (simKeys), as YAML to follow the sim's own head. The file
+// is read as crew.Load reads it, with no write beside it (no history, no notice), its warnings to warn; the keys are taken
+// from what the YAML means, its anchors, aliases and merge keys resolved, a role declared with nothing an empty role. A
+// Codex role is played as any seat and keeps its model family: its model, else gpt-5, so that a review rule still finds it
+// of the other family.
+func simRoles(path string, warn io.Writer) (string, error) {
+	c, err := crew.Load(path)
+	if err != nil {
 		return "", err
+	}
+
+	for _, w := range c.Warnings {
+		fmt.Fprintln(warn, "zmina: warning:", w)
 	}
 
 	raw, err := os.ReadFile(path)
@@ -385,23 +394,27 @@ func simRoles(path string) (string, error) {
 		return "", err
 	}
 
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return "", fmt.Errorf("%s: no crew file", path)
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 
-	top := doc.Content[0]
-	out := &yaml.Node{Kind: yaml.MappingNode}
+	out := map[string]any{}
 
-	for i := 0; i+1 < len(top.Content); i += 2 {
-		k, v := top.Content[i], top.Content[i+1]
-
-		switch {
-		case k.Value == "roles" && v.Kind == yaml.MappingNode:
-			out.Content = append(out.Content, k, simRoleNodes(v))
-		case slices.Contains(simKeys, k.Value):
-			out.Content = append(out.Content, k, v)
+	for _, k := range simKeys {
+		if v, ok := doc[k]; ok {
+			out[k] = v
 		}
+	}
+
+	if roles, ok := doc["roles"].(map[string]any); ok {
+		made := map[string]any{}
+		for name, v := range roles {
+			role, _ := v.(map[string]any)
+			made[name] = simRole(role)
+		}
+
+		out["roles"] = made
 	}
 
 	b, err := yaml.Marshal(out)
@@ -409,45 +422,26 @@ func simRoles(path string) (string, error) {
 	return string(b), err
 }
 
-// simRoleNodes is each role of a roles block with only simRoleKeys, booted by a line the sim's seats know.
-func simRoleNodes(roles *yaml.Node) *yaml.Node {
-	str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: s} }
-	out := &yaml.Node{Kind: yaml.MappingNode}
+// simRole is a role with only simRoleKeys, booted by a line the sim's seats know.
+func simRole(role map[string]any) map[string]any {
+	r := map[string]any{"boot": "sim boot"}
 
-	for i := 0; i+1 < len(roles.Content); i += 2 {
-		name, role := roles.Content[i], roles.Content[i+1]
-		if role.Kind != yaml.MappingNode {
-			continue
+	for _, k := range simRoleKeys {
+		if v, ok := role[k]; ok {
+			r[k] = v
 		}
-
-		r := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{str("boot"), str("sim boot")}}
-		codex, model := false, ""
-
-		for j := 0; j+1 < len(role.Content); j += 2 {
-			k, v := role.Content[j], role.Content[j+1]
-
-			switch {
-			case k.Value == "runtime":
-				codex = v.Value == "codex"
-			case k.Value == "model":
-				model = v.Value
-			case slices.Contains(simRoleKeys, k.Value):
-				r.Content = append(r.Content, k, v)
-			}
-		}
-
-		if codex && model == "" {
-			model = "gpt-5"
-		}
-
-		if model != "" {
-			r.Content = append(r.Content, str("model"), str(model))
-		}
-
-		out.Content = append(out.Content, name, r)
 	}
 
-	return out
+	model, _ := role["model"].(string)
+	if rt, _ := role["runtime"].(string); rt == "codex" && model == "" {
+		model = "gpt-5"
+	}
+
+	if model != "" {
+		r["model"] = model
+	}
+
+	return r
 }
 
 // simDriver runs zmina in this process against the made-up machine.
