@@ -147,7 +147,7 @@ const helperTaskDone = "ZMINA_TEST_HELPER_TASK_DONE"
 func TestHelperTaskDoneProcess(t *testing.T) {
 	crewFile := os.Getenv(helperTaskDone)
 	if crewFile == "" {
-		t.Skip("run by TestKillingTaskDoneLeavesItsCheckTheTurn")
+		t.Skip("run by TestKillingTaskDoneFreesTheTurnItsCheckRunsIn")
 	}
 
 	root := NewRoot(os.Stdout, os.Stderr)
@@ -157,9 +157,10 @@ func TestHelperTaskDoneProcess(t *testing.T) {
 	os.Exit(0)
 }
 
-// The turn is the check's, not only the zmina's that took it: a task done killed outright leaves its check running, and
-// the check keeps the turn until it ends.
-func TestKillingTaskDoneLeavesItsCheckTheTurn(t *testing.T) {
+// The turn is the zmina's that took it, not the check's: a task done killed outright leaves its check running, and the
+// turn is free at once. A rare overlap with the next run is the price; a turn kept by whatever the check left running
+// would stall every run after it (TestADoneCheckLeavesNoTurnWithWhatItLeftRunning).
+func TestKillingTaskDoneFreesTheTurnItsCheckRunsIn(t *testing.T) {
 	prefix := machineTurn(t)
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "check.pid")
@@ -186,12 +187,38 @@ func TestKillingTaskDoneLeavesItsCheckTheTurn(t *testing.T) {
 	_ = td.Wait()
 
 	require.NoError(t, syscall.Kill(check, 0), "the check outlives the zmina that ran it")
-	assert.True(t, turn.Held(prefix+".1"), "and it still holds the turn")
+	assert.False(t, turn.Held(prefix+".1"), "and it does not hold the turn")
 
-	_, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)
-	require.ErrorIs(t, err, turn.ErrNoTurn, "a second run does not start beside it")
+	tk, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)
+	require.NoError(t, err, "a second run gets the turn at once")
+	require.NoError(t, tk.Release())
+}
 
-	require.NoError(t, syscall.Kill(-check, syscall.SIGKILL))
-	require.Eventually(t, func() bool { return !turn.Held(prefix + ".1") }, 5*time.Second, 20*time.Millisecond,
-		"the turn is free once the check has ended")
+// zmina holds the check's turn itself and passes the check no descriptor of it: a process the check leaves running in a
+// group of its own (a test's tmux server that outlived its test) does not keep the turn once the check has ended.
+func TestADoneCheckLeavesNoTurnWithWhatItLeftRunning(t *testing.T) {
+	prefix := machineTurn(t)
+	marker := filepath.Join(t.TempDir(), "child.pid")
+
+	// set -m puts the background sleep in a process group of its own, out of the reach of the kill of the check's group.
+	c := newCheckCrew(t, "done_check: {run: \"set -m; sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "+marker+
+		"\", timeout: 1m, turn: true}\n")
+	commit(t, c.task(t), "b")
+
+	_, errOut, err := zm(t, c.file, "task", "done", "1")
+	require.NoError(t, err, errOut)
+
+	b, err := os.ReadFile(marker)
+	require.NoError(t, err)
+
+	child, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	require.NoError(t, err)
+	require.Positive(t, child)
+
+	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+	require.NoError(t, syscall.Kill(child, 0), "the check left its child running")
+
+	tk, err := turn.Machine{Prefix: prefix, Slots: 1}.Take(context.Background(), turn.Who{}, 0, nil)
+	require.NoError(t, err, "the turn is free once the check has ended, whatever it left running")
+	require.NoError(t, tk.Release())
 }
