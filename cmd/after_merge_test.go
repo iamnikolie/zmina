@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -427,14 +429,19 @@ func TestAfterMergeChild(t *testing.T) {
 }
 
 // A signal to the ticker ends the check it runs, its whole process group, and then the ticker: nothing of the check goes on, and
-// it is not recorded as run, so the next beat runs it.
+// it is not recorded as run, so the next beat runs it. The check cannot end by itself while the test runs: a process of its group
+// waits for a release file only the test could make (or for its directory to go at cleanup), so a loaded machine changes how long
+// the test takes, not what it shows.
 func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	file, git := afterMergeCrew(t)
 	repo := filepath.Join(filepath.Dir(file), "api")
 	dir := t.TempDir()
-	started, escaped := filepath.Join(dir, "started"), filepath.Join(dir, "escaped")
+	pidFile, started := filepath.Join(dir, "pid"), filepath.Join(dir, "started")
+	release, escaped := filepath.Join(dir, "release"), filepath.Join(dir, "escaped")
 
-	_, _, err := zm(t, file, "task", "after-merge", "T-1", "touch '"+started+"'; sleep 2; touch '"+escaped+"'", "--window", "0s")
+	waiter := `echo $$ > "` + pidFile + `"; touch "` + started + `"; ` +
+		`while [ -d "` + dir + `" ] && [ ! -e "` + release + `" ]; do sleep 0.05; done; touch "` + escaped + `"`
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "sh -c '"+waiter+"' & wait", "--window", "0s")
 	require.NoError(t, err)
 
 	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
@@ -443,7 +450,7 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	child.Env = append(os.Environ(), afterMergeChildEnv+"="+file)
 	require.NoError(t, child.Start())
 
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for {
 		if _, err := os.Stat(started); err == nil {
 			break
@@ -452,6 +459,12 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 		require.True(t, time.Now().Before(deadline), "the check did not start")
 		time.Sleep(20 * time.Millisecond)
 	}
+
+	raw, err := os.ReadFile(pidFile)
+	require.NoError(t, err)
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	require.NoError(t, err)
 
 	require.NoError(t, child.Process.Signal(syscall.SIGTERM))
 
@@ -463,7 +476,13 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	assert.True(t, ws.Signaled(), "the ticker ends by the signal: %v", err)
 	assert.Equal(t, syscall.SIGTERM, ws.Signal())
 
-	time.Sleep(3 * time.Second)
+	deadline = time.Now().Add(60 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		require.True(t, time.Now().Before(deadline), "the check's waiter %d outlived the ticker", pid)
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	require.NoError(t, os.WriteFile(release, nil, 0o600))
 
 	_, err = os.Stat(escaped)
 	assert.True(t, os.IsNotExist(err), "nothing of the check went on")
