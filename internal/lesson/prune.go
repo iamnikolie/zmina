@@ -317,20 +317,19 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 	wt := filepath.Join(cfg.Work, strings.ReplaceAll(res.Branch, "/", "-"))
 	_, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt)
 
-	// The branch is cut on its own first: git branch refuses a name that is there, so a branch it made is this
-	// pass's, and one another crew cut since branchTaken looked is never taken for it.
-	if _, err := GitContext(ctx, cfg.Repo, "branch", res.Branch, base); err != nil {
+	// A path git would refuse is refused before it, so no branch is cut for a worktree that cannot be added.
+	if _, err := os.Lstat(wt); err == nil {
+		return res, fmt.Errorf("worktree add %s: the path is there already", wt)
+	}
+
+	// The branch and its worktree in one call: worktree add -b refuses a name that is there, so a branch it made is
+	// this pass's, and one another crew cut since branchTaken looked is never taken for it. A failed add leaves any
+	// branch of the name alone.
+	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", "-b", res.Branch, wt, base); err != nil {
 		return res, err
 	}
 
 	res.Made = true
-
-	if _, err := GitContext(ctx, cfg.Repo, "worktree", "add", "-q", wt, res.Branch); err != nil {
-		_ = DropPruneBranch(cfg.Repo, res)
-		res.Made = false
-
-		return res, err
-	}
 
 	defer func() { _, _ = Git(cfg.Repo, "worktree", "remove", "--force", wt) }()
 
@@ -481,8 +480,9 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 	return res, nil
 }
 
-// DropPruneBranch deletes a pass's branch that was not pushed: only one the pass cut itself, and only while it is
-// still where the pass left it (its tip, or its base when it committed nothing), so a branch moved since is kept.
+// DropPruneBranch deletes a pass's branch that was not pushed: only one the pass cut itself, only when its history
+// from the base to the tip the pass left is exactly the commits the pass made (none: the tip is the base), and only
+// while it is still at that tip. Any other branch is kept, and said in the error.
 func DropPruneBranch(repo string, res PruneResult) error {
 	if !res.Made || res.Branch == "" || res.Base == "" {
 		return nil
@@ -493,9 +493,26 @@ func DropPruneBranch(repo string, res PruneResult) error {
 		want = res.Base
 	}
 
-	_, err := Git(repo, "update-ref", "-d", "refs/heads/"+res.Branch, want)
+	var mine []string
+	for _, p := range res.Pruned {
+		mine = append(mine, p.Commit)
+	}
 
-	return err
+	out, err := Git(repo, "rev-list", "--reverse", res.Base+".."+want)
+	if err != nil {
+		return fmt.Errorf("kept branch %s: its history from %s cannot be read: %w", res.Branch, clipText(res.Base, 12), err)
+	}
+
+	if have := strings.Fields(out); !slices.Equal(have, mine) {
+		return fmt.Errorf("kept branch %s: its history from %s is not only this pass's commits (%d there, %d made)",
+			res.Branch, clipText(res.Base, 12), len(have), len(mine))
+	}
+
+	if _, err := Git(repo, "update-ref", "-d", "refs/heads/"+res.Branch, want); err != nil {
+		return fmt.Errorf("kept branch %s: it moved from where the pass left it: %w", res.Branch, err)
+	}
+
+	return nil
 }
 
 func evidenceLine(v RuleVerdict) string {

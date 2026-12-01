@@ -2719,9 +2719,10 @@ out both is refused), one or two edits on allowed regular files, each old text f
 files shorter afterwards, the rule no longer whole in its file, the new text and the message scanned; one commit per
 rule (`Prune LS-n (<verdict>): <rule>`, then `Rule:`, `Verdict:`, `Evidence:`, `With:`, `Reason:`, `Prune: LS-n`).
 
-It pushes that one branch, `lessons/prune-<date>` (`-2`, `-3` when the name is taken; a pass that pushes nothing
-deletes only a branch it cut itself, never one of that name it found or another cut meanwhile, and only while it is
-where the pass left it), refused unless its commits over the base are exactly the pass's,
+It pushes that one branch, `lessons/prune-<date>` (`-2`, `-3` when the name is taken, cut with its worktree in one
+step; a pass that pushes nothing deletes only a branch it cut itself, never one of that name it found or
+another cut meanwhile, only when its history over the base is exactly the pass's own commits and only while it is where
+the pass left it; any other is kept and said), refused unless its commits over the base are exactly the pass's,
 each naming its rule and changing only its files, through the repository's pre-push hooks, with the push options of
 a draft MR (never one that merges it). zmina never merges, approves or closes it, whatever the lessons block says of
 merging: taking a rule away is the owner's. Its record is its own (`<state>/lessons/prune.json`), apart from the

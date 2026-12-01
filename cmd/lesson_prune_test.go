@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -219,8 +220,8 @@ func TestLessonPruneNeverDeletesABranchItDidNotCut(t *testing.T) {
 	assert.Zero(t, *calls, "no seat ran")
 }
 
-// Today's name taken, the pass cuts the next one; its worktree cannot be added: the pass deletes the branch it cut,
-// and the one of today's name it found is left as it was.
+// Today's name taken, the pass takes the next one; its worktree cannot be added: the pass cuts no branch, and the one
+// of today's name it found is left as it was.
 func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
 	file, _, checkout := pruneCrew(t, "lessons:\n  prune: on\n")
 	calls := withPruneSeat(t)
@@ -237,8 +238,53 @@ func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
 		_, _, err := zm(t, file, args...)
 		require.ErrorContains(t, err, "worktree add", args)
 		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
-		assert.Empty(t, gitOut(t, checkout, "branch", "--list", theirs+"-2"), args, "its own branch goes")
+		assert.Empty(t, gitOut(t, checkout, "branch", "--list", theirs+"-2"), "no branch of its own left: %v", args)
 	}
 
 	assert.Zero(t, *calls, "no seat ran")
+}
+
+// Another creator puts an unpushed commit on the pass's branch name before the worktree is added (cutting the name
+// first, or replacing the pass's branch): after the whole command, that commit still has a branch, and nothing went
+// to origin.
+func TestLessonPruneKeepsForeignWorkOnItsBranchName(t *testing.T) {
+	file, origin, repo := pruneCrew(t, "lessons:\n  prune: on\n")
+	withPruneSeat(t)
+
+	branch := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
+	base := gitOut(t, repo, "rev-parse", "main")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "foreign.txt"), []byte("Unpushed work from another creator\n"), 0o644))
+	gitOut(t, repo, "add", "foreign.txt")
+	gitOut(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
+	foreign := gitOut(t, repo, "rev-parse", "HEAD")
+	gitOut(t, repo, "reset", "-q", "--hard", base)
+
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	bin := t.TempDir()
+	script := `#!/bin/sh
+if [ "$3" = worktree ] && [ "$4" = add ]; then
+  if [ "$6" = -b ]; then
+    "$MOVE_GIT" -C "$2" branch "$7" "$MOVE_TIP" || exit 91
+  else
+    old=$("$MOVE_GIT" -C "$2" rev-parse "$7") || exit 92
+    "$MOVE_GIT" -C "$2" update-ref -d "refs/heads/$7" "$old" || exit 93
+    "$MOVE_GIT" -C "$2" branch "$7" "$MOVE_TIP" || exit 94
+  fi
+fi
+exec "$MOVE_GIT" "$@"
+`
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("MOVE_GIT", real)
+	t.Setenv("MOVE_TIP", foreign)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	_, _, err = zm(t, file, "lesson", "prune")
+	require.Error(t, err)
+
+	assert.Empty(t, gitOut(t, origin, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch))
+	assert.NotEmpty(t, gitOut(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
+		"the other creator's unpushed commit keeps a branch")
 }

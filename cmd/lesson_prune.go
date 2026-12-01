@@ -88,7 +88,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 		a.printPrune(res, run)
 
 		if err := lesson.DropPruneBranch(run.cfg.Repo, res); err != nil {
-			fmt.Fprintf(a.err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
+			fmt.Fprintf(a.err, "zmina: warning: the dry run's %v\n", err)
 		}
 
 		return errors.Join(perr, a.withState(func(s *shift.Shift) error { return pruneFinish(s, run, res, perr, true) }))
@@ -109,7 +109,9 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 
 	if !res.Pushed {
 		// Nothing pushed: the branch was only the pass's scaffolding. One the pass did not cut is never touched.
-		_ = lesson.DropPruneBranch(run.cfg.Repo, res)
+		if err := lesson.DropPruneBranch(run.cfg.Repo, res); err != nil {
+			fmt.Fprintf(a.err, "zmina: warning: %v\n", err)
+		}
 	}
 
 	err = a.withState(func(s *shift.Shift) error { return pruneFinish(s, run, res, perr, false) })

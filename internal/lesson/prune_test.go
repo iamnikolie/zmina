@@ -358,3 +358,72 @@ func TestDropPruneBranch(t *testing.T) {
 	_, err := Git(checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-c")
 	assert.Error(t, err, "the pass's own branch, where it left it, goes")
 }
+
+// Another creator moves the pass's branch name to an unpushed commit of its own right before the worktree is added:
+// whatever the pass then does, that commit keeps a branch.
+func TestPruneKeepsForeignWorkMovedOntoItsBranchName(t *testing.T) {
+	_, repo := pruneFixture(t)
+	cfg := pruneConfig(t, repo)
+	branch := PruneBranchPrefix + cfg.Now.Format("2006-01-02")
+	base := gitT(t, repo, "rev-parse", "origin/main")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "foreign.txt"), []byte("Unpushed work from another creator\n"), 0o644))
+	gitT(t, repo, "add", "foreign.txt")
+	gitT(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
+	foreign := gitT(t, repo, "rev-parse", "HEAD")
+	gitT(t, repo, "reset", "-q", "--hard", base)
+
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	bin := t.TempDir()
+	script := `#!/bin/sh
+if [ "$3" = worktree ] && [ "$4" = add ]; then
+  "$MOVE_GIT" -C "$2" update-ref "refs/heads/$7" "$MOVE_TIP" || exit 92
+fi
+exec "$MOVE_GIT" "$@"
+`
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("MOVE_GIT", real)
+	t.Setenv("MOVE_TIP", foreign)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	plan := PrunePlan{Rules: []RuleVerdict{{ID: "LS-1", Verdict: PruneStale, EvidencePath: "tools/README.md",
+		Evidence: "old.sh is gone", Reason: "gone", Edits: []Edit{{File: "CLAUDE.md", Old: "- Run tools/old.sh before a release.\n"}}}}}
+
+	var prompts []string
+
+	res, err := PruneRules(context.Background(), cfg, PruneOptions{}, pruneSeat(t, plan, []Check{{ID: "LS-1", OK: true}}, &prompts))
+	if err == nil && len(res.Pruned) > 0 {
+		require.ErrorContains(t, PushPrune(cfg, &res, "Prune", "draft"), "not exactly the rules")
+	}
+
+	_ = DropPruneBranch(repo, res)
+
+	assert.NotEmpty(t, gitT(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
+		"the other creator's unpushed commit keeps a branch")
+	assert.Equal(t, foreign, gitT(t, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch))
+}
+
+// A branch the pass cut whose history holds a commit it did not make is kept, though it sits where the pass left it.
+func TestDropPruneBranchKeepsHistoryItDidNotMake(t *testing.T) {
+	_, repo := pruneFixture(t)
+	base := gitT(t, repo, "rev-parse", "origin/main")
+	tree := gitT(t, repo, "rev-parse", base+"^{tree}")
+	foreign := gitT(t, repo, "commit-tree", tree, "-p", base, "-m", "foreign work")
+	own := gitT(t, repo, "commit-tree", tree, "-p", foreign, "-m", "Prune LS-1")
+	clean := gitT(t, repo, "commit-tree", tree, "-p", base, "-m", "Prune LS-1")
+
+	gitT(t, repo, "branch", "lessons/prune-mixed", own)
+	gitT(t, repo, "branch", "lessons/prune-clean", clean)
+
+	err := DropPruneBranch(repo, PruneResult{Branch: "lessons/prune-mixed", Base: base, Tip: own, Made: true,
+		Pruned: []Pruned{{ID: "LS-1", Commit: own}}})
+	require.ErrorContains(t, err, "not only this pass's commits")
+	assert.Equal(t, own, gitT(t, repo, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-mixed"))
+
+	require.NoError(t, DropPruneBranch(repo, PruneResult{Branch: "lessons/prune-clean", Base: base, Tip: clean, Made: true,
+		Pruned: []Pruned{{ID: "LS-1", Commit: clean}}}))
+	_, err = Git(repo, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-clean")
+	assert.Error(t, err, "a branch of only its own commits goes")
+}
