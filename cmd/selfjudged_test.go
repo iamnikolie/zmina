@@ -380,3 +380,98 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 	assert.Equal(t, []string{"T-1"}, places["criteria set before zmina kept who set them"])
 	assert.Empty(t, places["criteria the task's own role wrote"])
 }
+
+// Closing a done task again, to say more, runs nothing: the check that ran is still the one the first close ran, set by whoever
+// set it then and judged against the role it was on then, whatever the task's check and role became since. A closure an older
+// zmina wrote, with no setter kept, is read from the log up to the close that ran the check, not the later one.
+func TestReclosingKeepsWhoSetTheCheckThatRan(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+
+	_, _, err := zm(t, file, "task", "set", "T-1", "--role", "dispatcher")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "dispatcher")
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--check", "true")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	checked := func() string {
+		t.Helper()
+
+		shown, _, err := zm(t, file, "task", "show", "T-1")
+		require.NoError(t, err)
+
+		for _, line := range strings.Split(shown, "\n") {
+			if strings.HasPrefix(line, "checked: ") {
+				return line
+			}
+		}
+
+		t.Fatalf("no checked line in:\n%s", shown)
+
+		return ""
+	}
+
+	const self = " · set by the author (dispatcher): self-set"
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--check", "false")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "set", "T-1", "--role", "dev")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "done", "T-1", "--note", "review received")
+	require.NoError(t, err)
+	assert.True(t, strings.HasSuffix(checked(), self), checked())
+
+	// As an older zmina wrote it, then closed again after the owner set the task's check.
+	s := taskStore(mustCrew(t, file))
+	tk, err := s.Get("T-1")
+	require.NoError(t, err)
+
+	tk.Role, tk.CheckBy, tk.Closed.CheckBy, tk.Closed.CheckRole = "dispatcher", "", "", ""
+	require.NoError(t, s.Put(tk))
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "--check", "true")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "done", "T-1", "--note", "said again")
+	require.NoError(t, err)
+	assert.True(t, strings.HasSuffix(checked(), self+", from the log"), checked())
+}
+
+// An "on" is free text, the owner's own words too: one that reads "the owner, criteria: 1" or "the owner, check: x" says nothing
+// sure of the criteria or the check, and leaves their setter unknown.
+func TestAnOnTextLeavesTheSetterUnknown(t *testing.T) {
+	tk := task.Task{ID: "T-4", Role: "dev"}
+	made := []events.Event{{Event: "task", Task: "T-4", By: "dev", Detail: "new: fix it"}}
+
+	for what, detail := range map[string]string{"criteria": "waiting, on the owner, criteria: 1", "check": "waiting, on the owner, check: x"} {
+		assert.Empty(t, setByFromLog(append(made, events.Event{Event: "task", Task: "T-4", By: "hand", Detail: detail}), tk, what,
+			time.Time{}), detail)
+	}
+
+	file := testCrew(t, "  dev: {}\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "--criteria", "mine", "old work")
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	s := taskStore(mustCrew(t, file))
+	tk, err = s.Get("T-1")
+	require.NoError(t, err)
+
+	tk.CriteriaBy = ""
+	require.NoError(t, s.Put(tk))
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "waiting", "--on", "the owner, criteria: 1")
+	require.NoError(t, err)
+
+	shown, _, err := zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, shown, "criteria (set by nobody known (not kept)):\n")
+}

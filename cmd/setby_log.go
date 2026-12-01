@@ -14,12 +14,12 @@ import (
 // A task's change in the log (ledger.Set) is its parts joined by ", ", in a fixed order: the state, on, role, note, title, project,
 // url, budget, criteria, check. A note, a title, a project, a url, an "on" and a check's command are free text and may say ", criteria:
 // 1" or ", check: x" themselves, so a part is read as a change of the criteria or the check only when every part before it is one
-// zmina writes in words of its own. A line where the words could be free text's is ambiguous: it says nothing sure of who set
+// zmina writes in words of its own. "on the owner" is not: an "on" of free text may start with those words. A line where the words could be free text's is ambiguous: it says nothing sure of who set
 // them, and the setter is not known from the log after it.
 var (
 	criteriaPartRe = regexp.MustCompile(`^criteria(: [0-9]+| cleared)$`)
 	checkPartRe    = regexp.MustCompile(`^check(: .*| cleared)$`)
-	fixedPartRe    = regexp.MustCompile(`^(open|waiting|done|dropped|parked|on the owner|role [^ ,]+|(title|project|url|budget) cleared|budget \$[0-9.e+]+)$`)
+	fixedPartRe    = regexp.MustCompile(`^(open|waiting|done|dropped|parked|role [^ ,]+|(title|project|url|budget) cleared|budget \$[0-9.e+]+)$`)
 	mentionRe      = map[string]*regexp.Regexp{
 		"criteria": regexp.MustCompile(`(^|, )criteria(: [0-9]+| cleared)(,|$)`),
 		"check":    regexp.MustCompile(`(^|, )check(: | cleared(,|$))`),
@@ -92,6 +92,25 @@ func setByFromLog(evs []events.Event, t task.Task, what string, until time.Time)
 	return by
 }
 
+// closeRan is when the close a closure keeps ran its check: the last change that closed the task as done, at or before the closure's
+// time. Closing a done task again, to say more, runs nothing and writes no state (ledger.Set): its closure's time is a later one.
+// The closure's own time when the log has none.
+func closeRan(evs []events.Event, at time.Time) time.Time {
+	ran := at
+
+	for _, e := range evs {
+		if e.Event != "task" || e.TS.After(at) {
+			continue
+		}
+
+		if state, _, _ := strings.Cut(e.Detail, ", "); state == string(task.Done) {
+			ran = e.TS
+		}
+	}
+
+	return ran
+}
+
 // closedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
 func closedCheckUnkept(t task.Task) bool {
 	return t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Source == donecheck.FromTask && t.Closed.CheckBy == ""
@@ -152,9 +171,9 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 			}
 		}
 
-		// The check a closed task ran was set before its close; the closure is a copy, so the task's own is not changed.
+		// The check a closed task ran was set before the close that ran it; the closure is a copy, so the task's own is not changed.
 		if closedCheckUnkept(*t) {
-			if by := setByFromLog(byTask[t.ID], *t, "check", t.Closed.At); by != "" {
+			if by := setByFromLog(byTask[t.ID], *t, "check", closeRan(byTask[t.ID], t.Closed.At)); by != "" {
 				closed := *t.Closed
 				closed.CheckBy, t.Closed = by, &closed
 				filled[t.ID] = true

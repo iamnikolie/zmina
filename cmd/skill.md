@@ -1942,12 +1942,14 @@ dispatcher (lead)`) and the check after merge (`· set by the author (dev): self
 (<name>)`, `the author (<name>): self-set`, `another role (<name>)`, `zmina` (the ticker, a review it made), `the crew file (scout
 <watch>)` or `nobody known (not kept)`. A task its own role made reads `by dev (handed itself)`. A closed task's `checked:` line
 names who had set the check that ran, as the close kept it with the run (the closure's `check_by` and `check_role`): a check set
-or cleared, or a role changed, after the close says nothing of it. For a task written before zmina kept who set them, `task show`
+or cleared, or a role changed, after the close says nothing of it, nor does closing it again to say more, which runs nothing and
+keeps them. For a task written before zmina kept who set them, `task show`
 and the doctor read the setter from the log: the last `task set` that changed them, else whoever made the task; for the check a
-closed task ran, only the log up to its close. That is shown as `…, from the log)` and is never written back. The log is read
+closed task ran, only the log up to the close that ran it (its last change to `done`, not a later close again). That is shown as `…, from the log)` and is never written back. The log is read
 only where it is sure: a change line is its parts joined by `, `, and a note, a title, a project, a url, an `on` or a check's
 command is free text that may itself say `, criteria: 1`, so a `criteria:` or `check:` part counts only when every part before it
-is zmina's own words (the state, `on the owner`, `role <name>`, a budget, a field cleared, the criteria before a check). A line
+is zmina's own words (the state, `role <name>`, a budget, a field cleared, the criteria before a check; not an `on`, not even
+`on the owner`, which an `on` of free text may start with). A line
 where it could be free text makes the setter unknown from there on (`nobody known (not kept)`), until a sure change after it. The
 role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the owner.
 
