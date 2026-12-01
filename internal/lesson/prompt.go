@@ -27,8 +27,8 @@ func prompt(cfg Config, lessons []Lesson, allowed []string) string {
 
 	raw, _ := json.MarshalIndent(items, "", "  ")
 
-	rel, err := filepath.Rel(cfg.Repo, cfg.Agents)
-	if err != nil {
+	rel := AgentsRel(cfg)
+	if rel == "" {
 		rel = cfg.Agents
 	}
 

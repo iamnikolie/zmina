@@ -147,3 +147,59 @@ func SaveState(dir string, st RunState) error {
 
 	return nil
 }
+
+// PruneState is the prune pass's own record, apart from the lessons' (prune.json): its open merge request is never
+// the lessons MR, so nothing that settles or merges lessons ever touches it.
+type PruneState struct {
+	Open      *Open     `json:"open,omitempty"`
+	LastRun   time.Time `json:"last_run,omitzero"`
+	LastError string    `json:"last_error,omitempty"`
+	LastCost  float64   `json:"last_cost,omitempty"`
+	Running   time.Time `json:"running,omitzero"`
+	Checked   time.Time `json:"checked,omitzero"`
+	Catchup   string    `json:"catchup,omitempty"`
+	// Held is why the weekly pass waits: a refused push. A pass by hand tries again; one that pushes clears it.
+	Held string `json:"held,omitempty"`
+	// Reviewed is when each rule was last given a verdict: the pass reads those read longest ago first.
+	Reviewed map[string]time.Time `json:"reviewed,omitempty"`
+}
+
+func prunePath(dir string) string { return filepath.Join(dir, "prune.json") }
+
+// LoadPruneState reads the prune record; none yet is an empty one.
+func LoadPruneState(dir string) (PruneState, error) {
+	var st PruneState
+
+	raw, err := os.ReadFile(prunePath(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	}
+
+	if err != nil {
+		return st, fmt.Errorf("prune state: %w", err)
+	}
+
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return st, fmt.Errorf("prune state %s: %w", prunePath(dir), err)
+	}
+
+	return st, nil
+}
+
+// SavePruneState writes the prune record whole.
+func SavePruneState(dir string, st PruneState) error {
+	if err := fsx.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("prune state: %w", err)
+	}
+
+	raw, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return fmt.Errorf("prune state: %w", err)
+	}
+
+	if err := fsx.WriteFile(prunePath(dir), append(raw, '\n'), 0o600); err != nil {
+		return fmt.Errorf("prune state: %w", err)
+	}
+
+	return nil
+}

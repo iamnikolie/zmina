@@ -88,7 +88,7 @@ owner_lang: ru                           # the language you read: every role wri
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
 timezone: Europe/Warsaw                  # the clock reminder times, role schedules, the budget's day and usage's days are read on (default: this machine's)
-lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons)
+lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons); {prune: on} adds the weekly pass that offers rules to take out (default off)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
@@ -2698,6 +2698,7 @@ costs money and pushes a branch.
 | a checkpoint or result with a `lessons` section | the section (same markdown) is filed as lessons and leaves the record; a refused one is said on stderr, the record is saved. Add `lessons` to the crew's handoff shape to ask for it: the record is held to the shape without that section, so a role that learned nothing leaves it out or writes `none`. |
 | `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
 | `zmina lesson triage [--dry-run]` | run now (the ticker runs it daily); `--dry-run` runs both passes and prints the plan, pushes nothing, works with lessons off. |
+| `zmina lesson prune [--dry-run] [--hand]` | the weekly prune pass now (below); `--dry-run` runs both seats and prints the verdicts, pushes nothing, records nothing but the cost, works with pruning off; `--hand` reads the hand-written rules too, this pass. |
 
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
@@ -2705,7 +2706,8 @@ agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 0
 file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
 in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AGENT.md` go; without one, the repository's
 `AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
-does not have, is refused), `enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
+does not have, is refused), `prune` (the weekly pass that offers rules to take out, below; off by default),
+`enabled: false` (keep the block, off). Its roles hear a boot line: lessons go to
 `zmina lesson add` or the checkpoint's lessons section.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
@@ -2766,6 +2768,58 @@ when it is on that branch, clean and not ahead; otherwise zmina leaves it alone 
 `git -C <checkout> pull --no-rebase origin <branch>` (a merge: the owner's unpushed commits stay as they are). doctor,
 for a crew with lessons on: the repo found, a dry-run push that would go, claude on PATH, a checkout ahead of origin,
 the last run's failure. Lessons, runs and MRs are per crew and per node: a crew on another node runs its own.
+
+### Prune — taking rules out, by the owner's merge
+
+Lessons only add lines, and every role pays for every line of CLAUDE.md, AGENTS.md and its AGENT.md on every turn.
+`lessons: {prune: on}` (off by default; a block: `day` mon..sun, default mon; `budget` dollars a pass, default 8;
+`hand: true`; `max` rules a pass, default 60; `enabled: false`) adds a weekly pass beside the triage, on the same
+machinery: the lessons block's repository, branch, model, `at`, `deny` and `week_budget` (the pass's cost is logged as
+`lessons-cost` `$x prune` and counts with the daily runs; `zmina usage` sums both), a worktree of zmina's own cut
+from `origin/<branch>`, two read-only `claude -p` seats as the triage's (60% / 40% of the pass's budget, answers
+held to a JSON schema, twenty minutes a call), the same file allowlist, and the edits and commit messages scanned.
+It runs once a week, on the first beat at or after `day` at `at` (a machine asleep then runs it later that week; a
+pass never run goes at the first beat after it is turned on), never while the triage runs (nor the triage while it
+does), and not while its MR is open or the Claude plan is held.
+
+The rules: every commit on the target branch that names a lesson (`Lesson: LS-n`), per allowed file, the lines it
+added that the file still has (a rule whose lines are all gone is no rule any more), those read longest ago first,
+`max` of them; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
+of the file and the words, the same every week, listed only when they go). The seat gives each a verdict with the
+smallest edit: `keep` (when unsure), `merge` (another rule says the same or more: `with` that rule, copied exactly;
+a second edit may add the point this one has to it), `stale` (`evidence_path` a file of the repository that shows it
+no longer holds, `evidence` what in it), `contradicts` (`with` the rule that stands, `evidence` why: the newer, or
+the owner's recorded decision). Models, budgets, permissions, hooks, credentials and security settings are kept.
+There is no "never needed" verdict: a rule earns its place by a mistake that did not happen, which nothing zmina
+records shows (no event names the rule a turn followed), and the pass does not read transcripts' text; such a rule
+stays until it turns stale or repeats another. The checker reads each removal again on its own (is the evidence true,
+does the other rule cover it, do the two really contradict, does the edit take out more, does the text left read
+right) and a removal it does not pass is held back. zmina then applies only what it can also check itself: a
+removing verdict with its evidence (stale: a path the repository has; merge, contradicts: the other rule found in
+the instruction files, and still there after the edits, a merge's as its second edit widened it, so an edit taking
+out both is refused), one or two edits on allowed regular files, each old text found once, at most 40 lines, the
+files shorter afterwards, the rule no longer whole in its file, the new text and the message scanned; one commit per
+rule (`Prune LS-n (<verdict>): <rule>`, then `Rule:`, `Verdict:`, `Evidence:`, `With:`, `Reason:`, `Prune: LS-n`).
+
+It pushes that one branch, `lessons/prune-<date>` (`-2`, `-3` when the name is taken, cut with its worktree in one
+step; a pass that pushes nothing deletes only a branch it cut itself, never one of that name it found or
+another cut meanwhile, only when its history over the base is exactly the pass's own commits and only while it is where
+the pass left it; any other is kept and said), refused unless its commits over the base are exactly the pass's,
+each naming its rule and changing only its files, through the repository's pre-push hooks, with the push options of
+a draft MR (never one that merges it). zmina never merges, approves or closes it, whatever the lessons block says of
+merging: taking a rule away is the owner's. Its record is its own (`<state>/lessons/prune.json`), apart from the
+lessons' open MR. The owner gets one todo, `Rules to prune: MR to review`: the MR, each rule with its verdict, the
+rule it merges into and its evidence, each changed file's size before and after in bytes with who saves it (`about
+<n> tokens on every seat's turn` for CLAUDE.md and AGENTS.md, `each turn of <role>` for a role's file, `a turn that
+loads the skill <s>` for a SKILL.md; a token taken as four bytes), the total, what was held back and why, and how
+many rules were read and kept. A pass that takes nothing out logs `prune-none`, and what was held back goes to the
+dispatcher as a note. Hourly, and every 5 minutes once the owner marks the todo done, the ticker looks at the MR:
+merged (its tip in the target, the target's messages naming every `Prune: <id>`, or every line it took out gone from
+the target's files) or its branch gone (closed): the todo is done, events `prune-merged` / `prune-closed`, and the
+roles' checkout is brought up as for the lessons (or a `Pull the pruned rules` check with the one command). A refused
+push holds the weekly pass until `zmina lesson prune` by hand pushes. `zmina ls` adds `prune MR open <url>`, a hold or
+the last failure; doctor adds when the pass runs and what it reads, and its last failure. Events: `prune`,
+`prune-mr`, `prune-draft`, `prune-none`, `prune-failed`, `prune-skipped`, `prune-merged`, `prune-closed`.
 
 ## Documents — versioned reports for the owner
 
