@@ -28,11 +28,6 @@ const (
 	InvOnePlace     = "one conversation runs in one place"
 )
 
-// dropEvents are the events with which the shift takes a line out of a role's queue on purpose, saying why. A line gone
-// with none of them, and not delivered, is lost.
-var dropEvents = []string{"go-on-retired", "task-packet-pruned", "dropped", "expired", "withdrawn", "retired",
-	"queue-dropped", "pruned", "acked-queued"}
-
 // checker reads what persists after each step (state.json, tasks/, events.jsonl) and what the world saw delivered, and
 // checks the invariants against the world's own truth: the task files as they are without the faults, the processes up,
 // the conversations and their turns.
@@ -303,8 +298,15 @@ func (c *checker) sortedTruthOf(m map[string]task.Task) []task.Task {
 	return out
 }
 
-// queued is a role's queue: the lines waiting and the failed ones.
+// goOnPrefix starts a go-on line.
+const goOnPrefix = "[zmina] go on: "
+
+// queued is what waits for a role: its queue and the lines that failed to go (none for a role with no state).
 func queued(rs *shift.RoleState) []string {
+	if rs == nil {
+		return nil
+	}
+
 	out := slices.Clone(rs.Inbox)
 	for _, f := range rs.Failed {
 		out = append(out, f.Line)
@@ -313,16 +315,19 @@ func queued(rs *shift.RoleState) []string {
 	return out
 }
 
-// lost: a line that left a role's queue was delivered to it, or taken out with an event that says why.
+// lost: every line that left a role's queue is accounted for, one by one: delivered to it in the step, taken out with
+// an event that names it (or counts it, of its kind), replaced by a newer packet of its task, or closed on its card. A
+// role whose state is gone took its queue with it only when the shift says it archived it (pruned); any other role gone
+// is a role with an empty queue.
 func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, since time.Time) string {
 	for _, name := range sortedKeys(prev.Roles) {
-		now, ok := cur.Roles[name]
-		if !ok {
-			// The role's state was archived (gone from the crew file): its queue with it, on purpose.
+		now := cur.Roles[name]
+		if now == nil && pruned(evs, name) {
 			continue
 		}
 
-		left := slices.Clone(queued(now))
+		left := queued(now)
+		acc := accountsOf(st, evs, name)
 
 		for _, line := range queued(prev.Roles[name]) {
 			if i := slices.Index(left, line); i >= 0 {
@@ -331,8 +336,7 @@ func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, sinc
 				continue
 			}
 
-			if delivered(st, name, line) || dropped(evs, name) || superseded(line, queued(now), st, name) ||
-				c.closedOnCard(name, line, since) {
+			if acc.take(line) || superseded(line, queued(now), st, name) || c.closedOnCard(name, line, since) {
 				continue
 			}
 
@@ -341,6 +345,91 @@ func (c *checker) lost(prev, cur *shift.State, st Step, evs []events.Event, sinc
 	}
 
 	return ""
+}
+
+// accounts are what a step says of the lines that left one role's queue, each good for one line: the lines delivered to it,
+// the events that name the line they took out (dropped, acked-queued), and the counts of those that say only how many of
+// a kind (go-on-retired: go-on lines; task-packet-pruned: packet locators).
+type accounts struct {
+	typed, named   []string
+	goOns, packets int
+}
+
+func accountsOf(st Step, evs []events.Event, role string) *accounts {
+	a := &accounts{}
+
+	for _, d := range st.Typed {
+		if d.Role == role {
+			a.typed = append(a.typed, flat(untag(d.Text)))
+		}
+	}
+
+	for _, ev := range evs {
+		if ev.Role != role {
+			continue
+		}
+
+		switch ev.Event {
+		case "dropped", "acked-queued":
+			a.named = append(a.named, ev.Detail)
+		case "go-on-retired":
+			a.goOns += leadingCount(ev.Detail)
+		case "task-packet-pruned":
+			a.packets += leadingCount(ev.Detail)
+		}
+	}
+
+	return a
+}
+
+// take spends the account of one line, reporting whether there was one.
+func (a *accounts) take(line string) bool {
+	head := []rune(flat(line))
+	if len(head) > 80 {
+		head = head[:80]
+	}
+
+	// A post may carry several lines (the dispatcher's, composed): each takes its own words out of it.
+	if i := slices.IndexFunc(a.typed, func(t string) bool { return strings.Contains(t, string(head)) }); i >= 0 {
+		a.typed[i] = strings.Replace(a.typed[i], string(head), "", 1)
+
+		return true
+	}
+
+	if i := slices.IndexFunc(a.named, func(d string) bool { return strings.Contains(d, line) }); i >= 0 {
+		a.named = slices.Delete(a.named, i, i+1)
+
+		return true
+	}
+
+	switch {
+	case a.goOns > 0 && strings.HasPrefix(line, goOnPrefix):
+		a.goOns--
+
+		return true
+	case a.packets > 0 && packetOf(line) != "":
+		a.packets--
+
+		return true
+	}
+
+	return false
+}
+
+// leadingCount is the number a detail starts with ("3 lines: …"), 0 when none.
+func leadingCount(detail string) int {
+	n, _, _ := strings.Cut(detail, " ")
+	v, err := strconv.Atoi(n)
+	if err != nil {
+		return 0
+	}
+
+	return v
+}
+
+// pruned: the shift archived the role's state, its queue with it, and said where it kept it.
+func pruned(evs []events.Event, role string) bool {
+	return slices.ContainsFunc(evs, func(ev events.Event) bool { return ev.Role == role && ev.Event == "pruned" })
 }
 
 // closedOnCard: the line's delivery card, its newest of the same words, was closed as dropped or failed since, saying why (a
@@ -392,34 +481,13 @@ func superseded(line string, now []string, st Step, role string) bool {
 	return slices.ContainsFunc(st.Typed, func(d Delivery) bool { return d.Role == role && packetOf(untag(d.Text)) == id })
 }
 
-func delivered(st Step, role, line string) bool {
-	head := []rune(flat(line))
-	if len(head) > 80 {
-		head = head[:80]
-	}
-
-	for _, d := range st.Typed {
-		if d.Role == role && strings.Contains(flat(untag(d.Text)), string(head)) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func dropped(evs []events.Event, role string) bool {
-	return slices.ContainsFunc(evs, func(ev events.Event) bool {
-		return ev.Role == role && slices.Contains(dropEvents, ev.Event)
-	})
-}
-
 // owed is the go-on a role is owed as the state keeps it: the debt not yet queued, or the line in its queue.
 func owed(rs *shift.RoleState) bool {
 	if rs.GoOnDue != nil {
 		return true
 	}
 
-	return slices.ContainsFunc(queued(rs), func(l string) bool { return strings.HasPrefix(l, "[zmina] go on: ") })
+	return slices.ContainsFunc(queued(rs), func(l string) bool { return strings.HasPrefix(l, goOnPrefix) })
 }
 
 // continuation: a go-on owed (the debt, or the line queued) ends delivered, or on what the world establishes: the role

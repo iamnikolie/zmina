@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -115,6 +116,53 @@ func TestLost(t *testing.T) {
 	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
 }
 
+// An event that takes one line out accounts for that line only: another line gone in the same step is lost.
+func TestLostUnrelatedDropHidesNothing(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prev.Role("dev").Inbox = []string{"acked message (zmina S-1)", "second message"}
+	cur.Role("dev")
+
+	evs := []events.Event{{Role: "dev", Event: "acked-queued", Detail: "acked message (zmina S-1)"}}
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}), `"second message" left the queue undelivered`)
+
+	evs = append(evs, events.Event{Role: "dev", Event: "dropped", Detail: "meant for the conversation that ended, never shown in it: second message"})
+	assert.Empty(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}))
+}
+
+// Each account is good for one line: one delivery does not account for two lines of the same words, and a count of
+// go-on lines retired accounts for that many go-on lines, not for a line of another kind.
+func TestLostCountsEachLine(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prev.Role("dev").Inbox = []string{"hello", "hello"}
+	cur.Role("dev")
+
+	st := Step{Typed: []Delivery{{Role: "dev", Text: "[zmina:x] hello"}}}
+	assert.Contains(t, e.check.lost(prev, cur, st, nil, time.Time{}), `"hello" left the queue undelivered`)
+
+	goOn := "[zmina] go on: your conversation was compacted; go on with T-1"
+	prev.Role("dev").Inbox = []string{goOn, "another line"}
+	evs := []events.Event{{Role: "dev", Event: "go-on-retired", Detail: "1 lines: its tasks are no longer open there"}}
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}), `"another line" left the queue undelivered`)
+
+	prev.Role("dev").Inbox = []string{goOn}
+	assert.Empty(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}))
+}
+
+// A role whose state is gone took its queue with it only when the shift archived it and said so (pruned): a copy
+// forgotten with lines in its queue lost them.
+func TestLostWithARoleGone(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prev.Role("dev#2").Inbox = []string{"queued message"}
+
+	assert.Contains(t, e.check.lost(prev, cur, Step{}, nil, time.Time{}), `dev#2: "queued message" left the queue undelivered`)
+
+	evs := []events.Event{{Role: "dev#2", Event: "pruned", Detail: "missing from the crew file for 3 beats; state kept in x"}}
+	assert.Empty(t, e.check.lost(prev, cur, Step{}, evs, time.Time{}))
+}
+
 // A line taken out of a queue with only its delivery card to say so (closed as dropped, with why, since the last state)
 // is not lost; a card closed before that is no account of it.
 func TestLostSaidOnTheCard(t *testing.T) {
@@ -176,4 +224,15 @@ func TestTwice(t *testing.T) {
 	assert.Empty(t, e.check.twice(Step{Typed: []Delivery{{Role: "dev", Sid: "sid-2", Text: line.Text}}}))
 	assert.Empty(t, e.check.twice(Step{Typed: []Delivery{{Role: "dev", Sid: "sid-1", Text: "S-3 (still pending since Mon) look"}}}))
 	assert.Contains(t, e.check.twice(Step{Typed: []Delivery{line}}), "reached conversation sid-1 2 times")
+}
+
+// A post that carries several queued lines (the dispatcher's, composed) accounts for each of them.
+func TestLostComposedPost(t *testing.T) {
+	e := engine(t)
+	prev, cur := shift.NewState(), shift.NewState()
+	prev.Role("dispatcher").Inbox = []string{"line on T-2 (zmina S-4)", "line on T-4 (zmina S-8)"}
+	cur.Role("dispatcher")
+
+	st := Step{Typed: []Delivery{{Role: "dispatcher", Text: "[zmina:x] line on T-2 (zmina S-4)\nline on T-4 (zmina S-8)"}}}
+	assert.Empty(t, e.check.lost(prev, cur, st, nil, time.Time{}))
 }
