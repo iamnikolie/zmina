@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -155,12 +156,13 @@ func TestAWaitingRunSaysWhoHoldsTheTurn(t *testing.T) {
 
 	holder := turnRun(t, lock, nil, "sleep", "30")
 	holder.Dir = dir
+	holder.SysProcAttr = &unix.SysProcAttr{Setpgid: true} // its sleep, too, is stopped at the end
 
 	if err := holder.Start(); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = holder.Process.Kill(); _ = holder.Wait() })
+	t.Cleanup(func() { _ = unix.Kill(-holder.Process.Pid, unix.SIGKILL); _ = holder.Wait() })
 	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
 
 	var stderr bytes.Buffer
@@ -180,9 +182,13 @@ func TestATurnIsFreedWhenItsHolderDies(t *testing.T) {
 	lock := filepath.Join(t.TempDir(), "turn")
 
 	holder := turnRun(t, lock, nil, "sleep", "30")
+	holder.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+
 	if err := holder.Start(); err != nil {
 		t.Fatal(err)
 	}
+
+	t.Cleanup(func() { _ = unix.Kill(-holder.Process.Pid, unix.SIGKILL) }) // the sleep it ran
 
 	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
 
@@ -195,10 +201,72 @@ func TestATurnIsFreedWhenItsHolderDies(t *testing.T) {
 	}
 }
 
+// A command that leaves a process behind (a test's tmux server, a daemon) gives the turn back when it ends: what it
+// left running never got the turn's descriptor.
+func TestAProcessTheCommandLeavesBehindDoesNotKeepTheTurn(t *testing.T) {
+	dir := t.TempDir()
+	lock, pidFile := filepath.Join(dir, "turn"), filepath.Join(dir, "pid")
+
+	c := turnRun(t, lock, nil, "sh", "-c", `sleep 30 >/dev/null 2>&1 & echo $! >"$0"`, pidFile)
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = unix.Kill(pid, unix.SIGKILL) })
+
+	if unix.Kill(pid, 0) != nil {
+		t.Fatalf("the child it left, pid %d, is not running: the test proves nothing", pid)
+	}
+
+	next := turnRun(t, lock, []string{envWait + "=0"}, "true")
+	if out, err := next.CombinedOutput(); err != nil {
+		t.Fatalf("the next run got no turn while pid %d, left by the last one, runs: %v: %s", pid, err, out)
+	}
+}
+
 func TestTheCommandsStatusIsReturned(t *testing.T) {
 	c := turnRun(t, filepath.Join(t.TempDir(), "turn"), nil, "sh", "-c", "exit 3")
 	if got := status(c.Run()); got != 3 {
 		t.Fatalf("status %d, want 3", got)
+	}
+}
+
+// A command a signal ended says so in the status, as a shell would; SIGTERM sent to testturn alone reaches it.
+func TestASignalReachesTheCommandAndItsStatusSaysSo(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "turn")
+
+	if got := status(turnRun(t, lock, nil, "sh", "-c", "kill -TERM $$").Run()); got != 128+int(unix.SIGTERM) {
+		t.Fatalf("status %d, want %d", got, 128+int(unix.SIGTERM))
+	}
+
+	started := filepath.Join(t.TempDir(), "started")
+	c := turnRun(t, lock, nil, "sh", "-c", `: >"$0"; exec sleep 30`, started)
+	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = unix.Kill(-c.Process.Pid, unix.SIGKILL) })
+	waitFor(t, func() bool { _, err := os.Stat(started); return err == nil }) // the command runs: testturn listens
+
+	_ = c.Process.Signal(unix.SIGTERM)
+
+	ended := time.AfterFunc(10*time.Second, func() { _ = unix.Kill(-c.Process.Pid, unix.SIGKILL) })
+	err := c.Wait()
+
+	if !ended.Stop() || status(err) != 128+int(unix.SIGTERM) {
+		t.Fatalf("SIGTERM did not end the command: %v", err)
 	}
 }
 

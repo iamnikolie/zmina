@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
 // TestMain runs the package's tests in a sandbox: HOME is a temp dir, so a test that forgets its own never reads or
@@ -42,6 +44,7 @@ func sandboxed(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(sockets) }()
+	defer stopTestServers(sockets)
 
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
@@ -55,6 +58,16 @@ func sandboxed(m *testing.M) int {
 	_ = os.Setenv(sandboxMark, home)
 
 	return m.Run()
+}
+
+// stopTestServers ends every tmux server with its socket in sockets, the sandbox's own dir, before the dir goes: one a
+// test started after its cleanup had run (a goroutine a failed test left behind) would otherwise outlive the run with
+// no socket to reach it by. Only this run's servers have a socket there.
+func stopTestServers(sockets string) {
+	entries, _ := os.ReadDir(filepath.Join(sockets, "tmux-"+strconv.Itoa(os.Getuid())))
+	for _, e := range entries {
+		tmux.KillServer(e.Name())
+	}
 }
 
 // inheritedFromARole is an environment variable a role session, the cockpit or a tmux pane sets, which would point a

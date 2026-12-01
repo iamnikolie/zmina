@@ -5,9 +5,10 @@
 //	go tool testturn go test ./...
 //
 // The turn is internal/turn's: an exclusive flock(2) on a slot file, /tmp/zmina-test-turn.<n> (the lock flock(1) takes
-// on Linux and lockf(1) on macOS), taken in order of arrival with zmina task done's checks. The command runs in this
-// process (exec), so the turn is held exactly as long as it runs and the kernel drops it when the command ends or dies,
-// however it dies.
+// on Linux and lockf(1) on macOS), taken in order of arrival with zmina task done's checks. This process holds the turn
+// and runs the command as its child, until it ends; the kernel drops the turn when this process ends or dies, however it
+// dies. The turn's descriptor is close-on-exec, so neither the command nor anything it starts holds it: a process the
+// command leaves running (a test's tmux server, a daemon) cannot keep the machine's turn once the command has ended.
 //
 // The environment:
 //
@@ -30,8 +31,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -125,9 +128,11 @@ func run(args []string) int {
 	return execute(args, t)
 }
 
-// execute replaces this process with the command. The turn's descriptor stays open across the exec, so the command
-// holds the turn until it ends; its children do not inherit it (Go's exec passes only the standard descriptors, and
-// so does any command that opens its own files with close-on-exec).
+// execute runs the command. Without a turn it replaces this process (exec). With one, the command runs as a child of
+// this process, which keeps the turn until the command ends: the turn's descriptor stays close-on-exec, as internal/turn
+// opened it, so it is never inherited. SIGTERM and SIGHUP sent to this process are passed on to the command; SIGINT and
+// SIGQUIT, which a terminal sends its whole foreground group, the command gets from the terminal itself. The command's
+// exit status is returned, 128+n when signal n ended it.
 func execute(args []string, t *turn.Turn) int {
 	bin, err := exec.LookPath(args[0])
 	if err != nil {
@@ -135,22 +140,43 @@ func execute(args []string, t *turn.Turn) int {
 		return 127
 	}
 
-	env := os.Environ()
+	if t == nil {
+		err = unix.Exec(bin, args, os.Environ())
+		say("exec %s: %v", bin, err)
 
-	if t != nil {
-		env = turn.Env(env, t.Path)
-
-		if _, err := unix.FcntlInt(t.File().Fd(), unix.F_SETFD, 0); err != nil {
-			say("keep %s open across exec: %v", t.Path, err)
-			return exitNoTurn
-		}
+		return 126
 	}
 
-	err = unix.Exec(bin, args, env)
-	runtime.KeepAlive(t)
-	say("exec %s: %v", bin, err)
+	cmd := &exec.Cmd{Path: bin, Args: args, Env: turn.Env(os.Environ(), t.Path), Stdin: os.Stdin, Stdout: os.Stdout,
+		Stderr: os.Stderr}
 
-	return 126
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, unix.SIGTERM, unix.SIGHUP, unix.SIGINT, unix.SIGQUIT)
+
+	defer signal.Stop(sigs)
+
+	if err := cmd.Start(); err != nil {
+		say("start %s: %v", bin, err)
+		return 126
+	}
+
+	go func() {
+		for s := range sigs {
+			if s == unix.SIGTERM || s == unix.SIGHUP {
+				_ = cmd.Process.Signal(s)
+			}
+		}
+	}()
+
+	_ = cmd.Wait()
+
+	runtime.KeepAlive(t)
+
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+
+	return cmd.ProcessState.ExitCode()
 }
 
 func say(format string, a ...any) {

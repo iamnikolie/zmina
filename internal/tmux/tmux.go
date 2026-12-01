@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 )
@@ -788,12 +789,35 @@ func SocketPath(socket string) string {
 	return filepath.Join(dir, "tmux-"+strconv.Itoa(os.Getuid()), socket)
 }
 
-// KillServer ends the server named socket and removes its socket file, which tmux leaves behind.
+// KillServer ends the server named socket, waits until its process is gone, and removes its socket file, which tmux
+// leaves behind. A server that does not end on kill-server within a few seconds is killed by its pid, the one it
+// answered on that socket: the file is never removed from under a server still running, which nothing could reach
+// again.
 func KillServer(socket string) {
 	bin, err := exec.LookPath("tmux")
 	if err == nil {
+		out, _ := exec.Command(bin, "-L", socket, "display-message", "-p", "#{pid}").Output()
+		pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
 		_ = exec.Command(bin, "-L", socket, "kill-server").Run()
+
+		if pid > 0 && !processGone(pid, 5*time.Second) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			processGone(pid, 5*time.Second)
+		}
 	}
 
 	_ = os.Remove(SocketPath(socket))
+}
+
+// processGone says whether process pid has ended, waiting up to wait for it.
+func processGone(pid int, wait time.Duration) bool {
+	for deadline := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return true
+		}
+
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
 }
