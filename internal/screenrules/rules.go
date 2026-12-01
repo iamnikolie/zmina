@@ -188,6 +188,8 @@ const (
 	ToolCall      = "tool_call"
 	SayCont       = "say_cont"
 	SayStop       = "say_stop"
+	ToolBody      = "tool_body"
+	SayTail       = "say_tail"
 	TrustQuestion = "trust_question"
 	TrustOption   = "trust_option"
 	TrustSelected = "trust_selected"
@@ -212,6 +214,8 @@ var effects = map[string]effectInfo{
 	ToolCall: {doc: "the words after a say mark that are a tool call, not words (NowLine skips such a line)"},
 	SayCont:  {doc: "a row wrapped under a say line (NowLine joins it), tested as it stands on the screen", note: true},
 	SayStop:  {doc: "a row that ends the rows wrapped under a say line (NowLine)", note: true},
+	ToolBody: {doc: "a row that shows a tool at work (a shell command running): the row right above it is that tool's head, not words (NowLine skips it as a say line)"},
+	SayTail:  {doc: "what Claude Code draws at the end of a say line that is not its words, a mark (NowLine removes what it matches)"},
 	TrustQuestion: {keys: true, doc: "the screen asks whether to trust the folder (the answer to it is pressed for a worktree zmina made)",
 		text: true, lastLines: true},
 	TrustOption:   {keys: true, doc: "an answer of the trust question"},

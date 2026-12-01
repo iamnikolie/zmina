@@ -74,6 +74,18 @@ var screens = map[string]golden{
 		now:     "Two agents are on it, then I read what they found.",
 		excerpt: "⏺ Stop Task / · Pondering… (3m 26s · ↓ 15.6k tokens · esc to interrupt) / ~/work/example (main) [Opus 5.5] ctx:41% / esc to interrupt / ctrl+t to hide todos",
 	},
+	"claude/busy-shell-command": {
+		now:     "The parser now skips blank records. Next I run the whole suite once more.",
+		excerpt: "⎿ $ go test ./internal/parse/... (9s) / (ctrl+b ctrl+b (twice) to run in background) / · Pondering… (12s · ↓ 83 tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
+	"claude/busy-shell-command-blink": {
+		now:     "The parser now skips blank records. Next I run the whole suite once more.",
+		excerpt: "⎿ $ go test ./internal/parse/... (12s) / (ctrl+b ctrl+b (twice) to run in background) / · Pondering… (15s · ↓ 83 tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
+	"claude/busy-summary": {
+		now:     "Still on the suite: two packages left, both slow because they start a real tmux.",
+		excerpt: "· summary / Ran 2 shell commands / · Pondering… (4m 2s · ↓ 6.4k tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
 	"claude/compacted": {
 		now:     "",
 		excerpt: "⎿ Read internal/parse/records.go (212 lines) / ⎿ Read internal/parse/records_test.go (96 lines) / ⎿ Todo list read (3 items) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle)",

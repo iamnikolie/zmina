@@ -1,0 +1,14 @@
+⏺ The parser fix is in; the whole suite runs now, then the review notes. · summary
+
+⏺ Still on the suite: two packages left, both slow because they start a real tmux.
+  · summary
+
+  Ran 2 shell commands
+
+· Pondering… (4m 2s · ↓ 6.4k tokens)
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ~/work/example (main) [Opus 5.5] ctx:41%
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

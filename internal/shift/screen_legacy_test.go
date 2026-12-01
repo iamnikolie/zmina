@@ -36,6 +36,14 @@ var (
 	legacySpaceRe = regexp.MustCompile(`\s+`)
 )
 
+// Two deliberate differences from the old reader, added with their rows (claude.now.tool-body, claude.now.summary-tail)
+// and written here as Go literals the way the old code kept every marker: the head of a running shell command (the row
+// right above a "⎿  $ …" row) is no words, and the " · summary" mark after a line's words is dropped.
+var (
+	legacyToolBodyRe    = regexp.MustCompile(`^\s*⎿\s+\$ `)
+	legacySummaryTailRe = regexp.MustCompile(`[\s\x{a0}]*·[\s\x{a0}]*summary$`)
+)
+
 // legacyNowLine is the last thing the role said in words on its screen: the last "⏺ …" line that is not a tool call,
 // with the lines it wraps onto, on one line and clipped. Empty when the screen has none.
 func legacyNowLine(screen string) string {
@@ -44,7 +52,7 @@ func legacyNowLine(screen string) string {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "⏺")
 		rest = strings.TrimSpace(rest)
 
-		if !ok || rest == "" || legacyToolRe.MatchString(rest) {
+		if !ok || rest == "" || legacyToolRe.MatchString(rest) || i+1 < len(lines) && legacyToolBodyRe.MatchString(lines[i+1]) {
 			continue
 		}
 
@@ -55,6 +63,10 @@ func legacyNowLine(screen string) string {
 			}
 
 			rest += " " + strings.TrimSpace(l)
+		}
+
+		if rest = strings.TrimSpace(legacySummaryTailRe.ReplaceAllString(rest, "")); rest == "" {
+			continue
 		}
 
 		return clip(legacySpaceRe.ReplaceAllString(rest, " "))
