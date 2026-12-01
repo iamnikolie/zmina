@@ -1945,7 +1945,7 @@ names who had set the check that ran, as the close kept it with the run (the clo
 or cleared, or a role changed, after the close says nothing of it, nor does closing it again to say more, which runs nothing and
 keeps them. For a task written before zmina kept who set them, `task show`
 and the doctor read the setter from the log: the last `task set` that changed them, else whoever made the task; for the check a
-closed task ran, only the log up to the start of that run (kept on the closure; a close again to say more keeps the first run's), and unknown when no start was kept. That is shown as `…, from the log)` and is never written back. The log is read
+closed task ran, only the log up to the start of that run (kept on the closure; a close again to say more keeps the first run's), and unknown when no start was kept, no close to `done` after the run is in the log, or a line that may have changed the check came between the two. That is shown as `…, from the log)` and is never written back. The log is read
 only where it is sure: a change line is its parts joined by `, `, and a note, a title, a project, a url, an `on` or a check's
 command is free text that may itself say `, criteria: 1`, so a `criteria:` or `check:` part counts only when every part before it
 is zmina's own words (the state, `role <name>`, a budget, a field cleared, the criteria before a check; not an `on`, not even

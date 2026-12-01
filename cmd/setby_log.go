@@ -92,6 +92,34 @@ func setByFromLog(evs []events.Event, t task.Task, what string, until time.Time)
 	return by
 }
 
+// closedCheckSetBy is who set the check t's closure ran, by the log, for a closure that did not keep it. The check was set before
+// that run began (Check.At, kept on the closure and copied by a close of a done task again, which runs nothing); the close's own
+// change is logged after the closure is written, so the closure's time is no boundary. "" when the log says nothing sure: a run
+// with no start kept, no close to done after the run, or a change that may have been of the check logged between the run's start
+// and that close (a change written just before the run, whose line came after it).
+func closedCheckSetBy(evs []events.Event, t task.Task) string {
+	ran := t.Closed.Check.At
+	if ran.IsZero() {
+		return ""
+	}
+
+	for _, e := range evs {
+		if e.Task != t.ID || e.Event != "task" || !e.TS.After(ran) {
+			continue
+		}
+
+		if state, _, _ := strings.Cut(e.Detail, ", "); state == string(task.Done) {
+			return setByFromLog(evs, t, "check", ran)
+		}
+
+		if set, ambiguous := changeOf(e.Detail, "check"); set || ambiguous {
+			return ""
+		}
+	}
+
+	return ""
+}
+
 // closedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
 func closedCheckUnkept(t task.Task) bool {
 	return t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Source == donecheck.FromTask && t.Closed.CheckBy == ""
@@ -152,12 +180,9 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 			}
 		}
 
-		// The check a closed task ran was set before that run began (Check.At, kept on the closure and copied by a close of a done
-		// task again, which runs nothing). The close's own change is logged after the closure is written, so the closure's time
-		// is no boundary. A run with no start kept says nothing sure: the setter stays unknown. The closure is a copy, so the
-		// task's own is not changed.
-		if closedCheckUnkept(*t) && !t.Closed.Check.At.IsZero() {
-			if by := setByFromLog(byTask[t.ID], *t, "check", t.Closed.Check.At); by != "" {
+		// The closure is a copy, so the task's own is not changed.
+		if closedCheckUnkept(*t) {
+			if by := closedCheckSetBy(byTask[t.ID], *t); by != "" {
 				closed := *t.Closed
 				closed.CheckBy, t.Closed = by, &closed
 				filled[t.ID] = true

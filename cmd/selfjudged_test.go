@@ -170,6 +170,34 @@ func TestSetByFromLog(t *testing.T) {
 	assert.Empty(t, setByFromLog(nil, tk, "criteria", none))
 }
 
+// The setter of the check a legacy closure ran is read up to the start of that run, and only when the close after it is in the
+// log with no change that may have been of the check between them.
+func TestClosedCheckSetBy(t *testing.T) {
+	ran := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	tk := task.Task{ID: "T-4", Role: "dev", Closed: &task.Closure{Check: &donecheck.Result{Run: "make test", At: ran}}}
+	ev := func(by, detail string, at time.Duration) events.Event {
+		return events.Event{Event: "task", Task: "T-4", By: by, Detail: detail, TS: ran.Add(at)}
+	}
+	set, closed := ev("dev", "check: make test", -time.Minute), ev("dev", "done", time.Second)
+
+	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{set, closed}, tk))
+	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{
+		ev("hand", "check: true", -time.Hour), ev("hand", "done", -59*time.Minute), ev("hand", "open", -58*time.Minute), set,
+		closed, ev("hand", "check: false", time.Minute), ev("hand", "note: more", 2*time.Minute),
+	}, tk), "an earlier lifecycle and changes after the close say nothing of it")
+
+	// A change of the check logged after the run began and before its close: the line came late, and who set what ran is not sure.
+	assert.Empty(t, closedCheckSetBy([]events.Event{set, ev("hand", "check: make test", 500*time.Millisecond), closed}, tk))
+	assert.Empty(t, closedCheckSetBy([]events.Event{set, ev("hand", "note: x, check: y", 500*time.Millisecond), closed}, tk))
+	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{set, ev("hand", "note: slow", 500*time.Millisecond), closed}, tk))
+
+	assert.Empty(t, closedCheckSetBy([]events.Event{set}, tk), "no close after the run")
+
+	unstarted := tk
+	unstarted.Closed = &task.Closure{Check: &donecheck.Result{Run: "make test"}}
+	assert.Empty(t, closedCheckSetBy([]events.Event{set, closed}, unstarted), "no start kept")
+}
+
 // zmina doctor's self-judged section: each place a role judges its own case, with what stands in it now.
 func TestSelfJudgedPlaces(t *testing.T) {
 	c := mustCrew(t, testCrew(t, "  dev: {}\n  qa: {}\n"))
