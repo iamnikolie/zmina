@@ -5,6 +5,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,10 +108,27 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 		return opts, "fresh (requested)", nil
 	}
 	base := func(v string) string { v, _, _ = strings.Cut(v, "#"); return v }
+	// A conversation another instance of the role runs now (its next task, after this one closed) is that instance's: a
+	// second process resumed on it would write the one transcript in turn and take its lines.
+	runs := map[string]string{}
+	for other, rs := range s.State.Roles {
+		if other != name && rs.Up && base(other) == base(name) {
+			for _, sid := range s.mayRun(other) {
+				if sid != "" {
+					runs[sid] = other
+				}
+			}
+		}
+	}
 	var best *task.Conversation
+	busy := ""
 	for i := range t.Conversations {
 		c := &t.Conversations[i]
 		if c.Session == "" || c.Node != s.Node || c.CrewPath != s.Crew.Path || c.Crew != s.Crew.Name || base(c.Role) != base(name) || c.Runtime != runtime || c.Home != home || scopePath(c.Cwd) != scopePath(cwd) {
+			continue
+		}
+		if at, ok := runs[c.Session]; ok {
+			busy = at
 			continue
 		}
 		if best == nil || c.LastObservedWork.After(best.LastObservedWork) {
@@ -124,10 +142,38 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 		opts.Auto = !requireContinue
 		return opts, "continue " + best.Session, nil
 	}
+	if busy != "" {
+		if requireContinue {
+			return UpOptions{}, "", fmt.Errorf("%s: its conversation runs at %s; use --fresh to read its saved handoff", t.ID, busy)
+		}
+		return opts, "fresh (its conversation runs at " + busy + ")", nil
+	}
 	if requireContinue {
 		return UpOptions{}, "", fmt.Errorf("%s: no compatible task conversation for %s; use --fresh to read its saved handoff", t.ID, name)
 	}
 	return opts, "fresh (no compatible task conversation)", nil
+}
+
+// mayRun are the conversations the up instance name may run now: the one its process registered, never the last one zmina
+// kept for a resume (a fresh start keeps it until it works). Started and not registered yet, its process may run the one this
+// command resumed it on, its last one or one of the tasks it holds (a start of another command): all are taken as its.
+func (s *Shift) mayRun(name string) []string {
+	p, err := s.probe(name)
+	if err == nil && p.State != tmux.Up {
+		return nil
+	}
+	if err == nil {
+		if sess, _ := s.registryFor(name).ByPID(p.PID); sess != nil && sess.SessionID != "" {
+			return []string{sess.SessionID}
+		}
+	}
+	out := []string{s.resumed[name], s.State.Role(name).LastSession}
+	for _, t := range s.allHeld(name) {
+		for _, c := range t.Conversations {
+			out = append(out, c.Session)
+		}
+	}
+	return out
 }
 
 func scopePath(path string) string {

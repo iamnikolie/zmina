@@ -55,6 +55,22 @@ func TestSimForgottenCopyAccountsForItsQueue(t *testing.T) {
 	}
 }
 
+// Seed 14 (no faults) is a review reject that hands the task to another instance of its role while the instance that worked
+// it still runs the task's conversation on its next task: the new one must not resume that conversation too (step 402,
+// before TaskStart passed over a conversation another instance runs).
+func TestSimReopenedTaskNeverResumesAConversationAnotherInstanceRuns(t *testing.T) {
+	simTestEnv(t)
+
+	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 14, 402, []string{}, simCrew, false)
+	require.NoError(t, err)
+
+	if res.Violation != nil {
+		var out bytes.Buffer
+		simReport(&out, res, "", "", 20)
+		t.Errorf("seed 14:\n%s", out.String())
+	}
+}
+
 // A seed is the whole input: run twice in the same place, every step leaves the crew's files byte for byte the same.
 func TestSimReplaysExactly(t *testing.T) {
 	simTestEnv(t)
