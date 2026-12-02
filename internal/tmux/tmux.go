@@ -414,6 +414,13 @@ func (c *Client) Input(name string) (draft, suggestion string, ok bool, err erro
 		rest := lines[i][strings.Index(lines[i], "❯")+len("❯"):]
 		suggestion = strings.TrimSpace(sgr.ReplaceAllString(rest, ""))
 
+		// A question's last choice sits under a rule of the dialog's own ("Chat about this"); with the cursor on it the
+		// row looks like an input line. The input box is closed by a rule under it; a numbered row that none closes is
+		// the dialog's.
+		if numberedRow.MatchString(suggestion) && !ruleBelow(lines[i+1:]) {
+			continue
+		}
+
 		if draft := ownText(rest); draft != "" {
 			return draft, "", true, nil
 		}
@@ -474,6 +481,20 @@ func ownText(line string) string {
 	keep(line[last:])
 
 	return strings.TrimSpace(b.String())
+}
+
+// numberedRow is a dialog's choice as its row reads after the cursor: a number, a dot or bracket, a space.
+var numberedRow = regexp.MustCompile(`^\d+[.)]\s`)
+
+// ruleBelow reports whether a rule is among the lines below.
+func ruleBelow(below []string) bool {
+	for _, l := range below {
+		if strings.HasPrefix(strings.TrimSpace(sgr.ReplaceAllString(l, "")), "───") {
+			return true
+		}
+	}
+
+	return false
 }
 
 // underRule reports whether the nearest non-empty line at the end of above is a rule.

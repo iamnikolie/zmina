@@ -258,6 +258,20 @@ var compactScreens = map[string]compacted{
 		"  4. Chat about this",
 		"Enter to select · ↑/↓ to navigate · Esc to cancel",
 	}, "\n")},
+	"claude/question-ruled-last": {footer: -1, compact: strings.Join([]string{
+		"❯ ask me which colour the chart should use",
+		" ☐ Colour",
+		"Which colour should the chart use?",
+		"  1. Red",
+		"     warm, stands out",
+		"  2. Green",
+		"     calm, reads as good",
+		"  3. Blue",
+		"     cool, the house colour",
+		"  4. Type something.",
+		"❯ 5. Chat about this",
+		"Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel",
+	}, "\n")},
 	"claude/question-multi": {footer: -1, compact: strings.Join([]string{
 		"⏺ Two things to settle before I start.",
 		"←  ☒ Tabs  ☐ Order  ✔ Submit  →",
@@ -391,6 +405,11 @@ var shownQuestions = map[string]shownQuestion{
 		question: "It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?",
 		rows: []dialogOption{{1, "Wait for Tuesday (Recommended)", false, true}, {2, "Buy credits", false, false},
 			{3, "Type something.", false, false}, {4, "Chat about this", false, false}},
+	},
+	"claude/question-ruled-last": {
+		question: "Which colour should the chart use?",
+		rows: []dialogOption{{1, "Red", false, false}, {2, "Green", false, false}, {3, "Blue", false, false},
+			{4, "Type something.", false, false}, {5, "Chat about this", false, true}},
 	},
 	"claude/permission-bash": {
 		question: "Do you want to proceed?",

@@ -150,7 +150,9 @@ func legacyParseDialog(screen string) *Dialog {
 	for i := len(lines) - 1; i >= 0; i-- {
 		m := legacyOptionLine.FindStringSubmatch(lines[i])
 		if m == nil {
-			if first >= 0 && strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(lines[i], "     ") {
+			// A deliberate difference from the old reader, made with the reader's own: a rule between two choices (Claude
+			// Code draws one above "Chat about this") is the dialog's, and the list goes on above it.
+			if first >= 0 && strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(lines[i], "     ") && !ruleRow(lines[i]) {
 				break // the words above the list
 			}
 

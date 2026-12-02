@@ -212,11 +212,26 @@ var screens = map[string]golden{
 		now:     "",
 		excerpt: "3. No, wait / touch nothing / 4. Type something. / 5. Chat about this / Enter to select · ↑/↓ to navigate · Esc to cancel",
 	},
-	// Known gap: Claude Code 2.1.319 draws the last row of a long question past a rule of its own; ParseDialog stops
-	// at the rule and reads one row, so it reads no dialog. (cmd's activeDialog reads this screen, see cmd.)
+	// Claude Code draws a rule above a question's "Chat about this" (2.1.319 to 2.1.334); a rule between two choices is
+	// the dialog's own and the list goes on above it. The title row with no blank under it is read with the question.
 	"claude/question-barred": {
+		dialog: &goldenDialog{question: "Release It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?", cursor: 1, options: []DialogOption{
+			{1, "Wait for Tuesday (Recommended)", "The second seat reviews until Tuesday, no extra spend"},
+			{2, "Buy credits", "You buy them on the provider's usage page, then the reviewer comes back"},
+		}},
 		now:     "",
 		excerpt: "2. Buy credits / You buy them on the provider's usage page, then the reviewer comes back / 3. Type something. / 4. Chat about this / Enter to select · ↑/↓ to navigate · Esc to cancel",
+	},
+	// The cursor on that last choice, below the rule (captured from 2.1.334): the dialog is read whole, the cursor on
+	// the choice it does not offer to answer.
+	"claude/question-ruled-last": {
+		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 5, options: []DialogOption{
+			{1, "Red", "warm, stands out"},
+			{2, "Green", "calm, reads as good"},
+			{3, "Blue", "cool, the house colour"},
+		}},
+		now:     "",
+		excerpt: "3. Blue / cool, the house colour / 4. Type something. / ❯ 5. Chat about this / Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel",
 	},
 	"claude/question-multi": {
 		dialog: &goldenDialog{question: "Which tabs?", cursor: 1, options: []DialogOption{

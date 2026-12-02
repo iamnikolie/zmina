@@ -74,7 +74,8 @@ func parseDialog(rules *screenrules.Table, screen string) *Dialog {
 	for i := len(lines) - 1; i >= 0; i-- {
 		m := optionOf(rules, lines[i])
 		if m == nil {
-			if first >= 0 && strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(lines[i], "     ") {
+			// A rule between two choices is the dialog's own: Claude Code draws one above its "Chat about this".
+			if first >= 0 && strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(lines[i], "     ") && !ruleRow(lines[i]) {
 				break // the words above the list
 			}
 
@@ -281,3 +282,10 @@ func (d *Dialog) ChooseKeys(n int) []string {
 
 // isDetail reports a line drawn as a choice's description: indented past the choices' own numbers.
 func isDetail(l string) bool { return strings.HasPrefix(l, "     ") }
+
+// ruleRow is a row drawn of ─ alone, three or more.
+func ruleRow(l string) bool {
+	t := strings.TrimSpace(l)
+
+	return strings.Count(t, "─") >= 3 && strings.Trim(t, "─") == ""
+}

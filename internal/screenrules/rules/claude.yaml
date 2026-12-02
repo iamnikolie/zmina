@@ -350,7 +350,7 @@ rules:
   - id: claude.input.line
     engine: claude
     kind: builtin
-    means: the input line, read by internal/tmux — a ❯ row right under a rule, its draft and the dim suggestion told by the colours of a capture; a ❯ with no rule above it is a dialog's cursor, and a screen with no input line is a dialog or a screen being drawn
+    means: the input line, read by internal/tmux — a ❯ row right under a rule, its draft and the dim suggestion told by the colours of a capture; a ❯ with no rule above it, or a numbered row no rule closes below, is a dialog's cursor, and a screen with no input line is a dialog or a screen being drawn
     since: Claude Code 2.1
     note: procedural (colour attributes of a coloured capture, walks up and down the screen); a ❯ row, a rule of three ─, SGR dim and reverse
 
@@ -368,8 +368,8 @@ rules:
     since: Claude Code 2.1
     note: >-
       procedural (list numbered from 1, the cursor on a choice, a footer where it stands, indented descriptions, a
-      question read up to twelve rows). Known gap, pinned by a golden screen: a long question whose last row is drawn
-      past a rule of its own reads as no dialog. Its markers are the claude.dialog.* rows.
+      question read up to twelve rows; a rule between two choices, as Claude Code draws above "Chat about this", is the
+      dialog's own). Its markers are the claude.dialog.* rows.
 
   - id: claude.trust.answer
     engine: claude
