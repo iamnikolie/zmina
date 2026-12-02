@@ -113,6 +113,9 @@ type Ask struct {
 	// whatever it says. Looked is when it was made a look by an edit: its shelf counts from then, not from Created.
 	Class  Class     `json:"class,omitempty"`
 	Looked time.Time `json:"looked,omitzero"`
+	// Until is when the asker wants it answered by (todo add --until), an absolute time; absent on an older ask and on
+	// one given no time, which read as before.
+	Until time.Time `json:"until,omitzero"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`

@@ -23,7 +23,7 @@ import (
 // checks every field again against the files, and runs the push once, based on the file there that the owner saw replaced.
 
 // actionFlags are the flags of todo add that put a role's words in an ask: an action ask is zmina's own words only.
-var actionFlags = []string{"kind", "rec", "option", "reason", "title", "blocks", "security", "decide"}
+var actionFlags = []string{"kind", "rec", "option", "reason", "title", "blocks", "security", "decide", "until"}
 
 // actionDiff is the difference an action ask shows: the file on the node against this node's, made plain as crew push prints it.
 // Its names are the ask's own, so the same files always give the same diff. whole says it is the whole difference as the files
