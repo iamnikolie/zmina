@@ -66,7 +66,7 @@ func run(stdout, stderr io.Writer) int {
 	fmt.Fprintln(w, "LABEL\tPID\tAGE\tSOCKET DIR")
 
 	for _, s := range left {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\n", s.label, s.pid, age(s.pid), s.dir)
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\n", s.label, s.pid, age(ctx, s.pid), s.dir)
 	}
 
 	_ = w.Flush()
@@ -113,8 +113,8 @@ func parse(out []byte) []server {
 }
 
 // age is how long the process has run, as ps says it ([[dd-]hh:]mm:ss), or ? when ps cannot tell.
-func age(pid int) string {
-	out, err := exec.Command("ps", "-o", "etime=", "-p", strconv.Itoa(pid)).Output()
+func age(ctx context.Context, pid int) string {
+	out, err := exec.CommandContext(ctx, "ps", "-o", "etime=", "-p", strconv.Itoa(pid)).Output()
 	if s := strings.TrimSpace(string(out)); err == nil && s != "" {
 		return s
 	}
