@@ -619,15 +619,27 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 	return []string{said}, err
 }
 
-// reviewFollowUp is the note the author's task is reopened with: who rejected it and why, where the notes are, and what to do.
+// reviewFollowUp is the note the author's task is reopened with: who rejected it, at which head, and why, where the notes are, and
+// what to do.
 func (a *app) reviewFollowUp(s *shift.Shift, root, rev task.Task, rounds int) string {
-	note := fmt.Sprintf("review %s by %s rejected this (round %d of %d): %s.", rev.ID, rev.Role, rev.Review.Round, rounds, closeNote(rev))
+	note := fmt.Sprintf("review %s by %s rejected this (round %d of %d%s): %s.", rev.ID, rev.Role, rev.Review.Round, rounds,
+		reviewedAt(rev), closeNote(rev))
 
 	if rev.Result != nil {
 		note += fmt.Sprintf(" Its notes: %s task result %s.", reviewZmina(s), rev.ID)
 	}
 
 	return note + " Fix them in this worktree, commit, and close the task again: it is reviewed once more."
+}
+
+// reviewedAt names the head a review was of, for the note its reject reopens the author's task with: the base the author's fix
+// is measured from. A review with no head recorded names none.
+func reviewedAt(rev task.Task) string {
+	if rev.Review == nil || rev.Review.Head == "" {
+		return ""
+	}
+
+	return ", reviewed at " + short12(rev.Review.Head)
 }
 
 func isDir(path string) bool {

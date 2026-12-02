@@ -383,8 +383,8 @@ func (v *verifiedFindings) counted() string {
 func (v *verifiedFindings) followUp(rev task.Task, rounds int) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "The review by %s rejected this (round %d of %d); a second seat checked its findings against the code: %s.",
-		rev.Role, rev.Review.Round, rounds, v.sentLine())
+	fmt.Fprintf(&b, "The review by %s rejected this (round %d of %d%s); a second seat checked its findings against the code: %s.",
+		rev.Role, rev.Review.Round, rounds, reviewedAt(rev), v.sentLine())
 
 	if len(v.record.Held) > 0 {
 		b.WriteString(" Those held back are recorded for the owner and not sent.")

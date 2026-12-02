@@ -541,6 +541,47 @@ func TestAnAcceptIsOneQuietLineAndNoDoneNote(t *testing.T) {
 	assert.Contains(t, gc, "T-1: would remove")
 }
 
+// The note a reject reopens the author's task with names the head the review was of, the base the author's fix is measured from;
+// a review with no head recorded (one written before reviews kept it) reopens it with the note as it always was.
+func TestReviewRejectReopenNoteNamesTheReviewedHead(t *testing.T) {
+	const want = "review T-2 by reviewer rejected this (round 1 of 2%s): the token is logged in clear. Fix them in this worktree, " +
+		"commit, and close the task again: it is reviewed once more."
+
+	for _, c := range []struct {
+		name   string
+		noHead bool
+	}{{"head recorded", false}, {"no head recorded", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+			id := workTask(t, file, "dev")
+			closeAs(t, file, "dev", id, "--note", "shipped")
+
+			rev := readTask(t, file, "T-2")
+			require.NotNil(t, rev.Review)
+
+			head := rev.Review.Head
+			require.Len(t, head, 40, "the review records the commit it is of")
+			assert.Equal(t, strings.TrimSpace(gitIn(t, readTask(t, file, id).Worktree, "rev-parse", "HEAD")), head)
+
+			at := ", reviewed at " + head[:12]
+
+			if c.noHead {
+				rev.Review.Head = ""
+				require.NoError(t, taskStore(mustCrew(t, file)).Put(rev))
+
+				at = ""
+			}
+
+			out := closeAs(t, file, "reviewer", "T-2", "--verdict", "reject", "--note", "the token is logged in clear")
+			assert.Equal(t, "T-2 · reviewer · done\nreview: review T-2 rejected T-1: reopened for dev\n", out)
+
+			got := readTask(t, file, id)
+			assert.Equal(t, task.Open, got.State)
+			assert.Equal(t, fmt.Sprintf(want, at), got.Note)
+		})
+	}
+}
+
 // A reject reopens the author's task with the reviewer's note and hands it out again, starting the author's seat when it is
 // down; closing it again is reviewed again, by the seat for a later round.
 func TestARejectReopensTheAuthorsTaskAndTheNextCloseIsReviewedAgain(t *testing.T) {
@@ -557,8 +598,9 @@ func TestARejectReopensTheAuthorsTaskAndTheNextCloseIsReviewedAgain(t *testing.T
 	got := readTask(t, file, id)
 	assert.Equal(t, task.Open, got.State)
 	assert.Nil(t, got.Closed)
-	assert.Equal(t, "review T-2 by reviewer rejected this (round 1 of 2): the token is logged in clear. Fix them in this worktree, "+
-		"commit, and close the task again: it is reviewed once more.", got.Note, "no result was saved, so no pointer to one")
+	assert.Equal(t, "review T-2 by reviewer rejected this (round 1 of 2, reviewed at "+readTask(t, file, "T-2").Review.Head[:12]+
+		"): the token is logged in clear. Fix them in this worktree, commit, and close the task again: it is reviewed once more.",
+		got.Note, "no result was saved, so no pointer to one")
 	require.NotNil(t, got.Delivery)
 	assert.Positive(t, got.Delivery.Gen)
 	assert.True(t, before.Delivery == nil || got.Delivery.Gen > before.Delivery.Gen, "a new hand-out")
