@@ -214,7 +214,7 @@ func (s *Shift) openHeld(name string) ([]string, error) {
 		}
 	}
 
-	return openIDs(s.sessionHeld(name, mine)), nil
+	return openIDs(s.sessionHeld(name, mine, all)), nil
 }
 
 // scanningStore is a ledger that names the task files it could not read beside the ones it read (task.Store).

@@ -196,17 +196,23 @@ func sessionTask(name string, all []task.Task) (task.Task, bool) {
 	return open[0], true
 }
 
-// handedEarlier reports, for an instance that is up, whether a task's delivery went to an earlier conversation of it: sent
-// before the instance started, to a session that is not the one it runs. A delivery not yet sent, or sent since the start,
-// is this session's.
-func (s *Shift) handedEarlier(name string) func(task.Task) bool {
-	rs := s.State.Role(name)
+// handedBefore reports, for an instance that is up, whether a task's delivery to it is older than a hand-out to it of a
+// task it has closed since (ledger): its session moved on from that delivery, and the task, reopened for it, waits for a
+// session of its own. Neither the conversation it runs nor when it started is asked: a resumed one, cleared since, still
+// holds the task it was handed last.
+func (s *Shift) handedBefore(name string, ledger []task.Task) func(task.Task) bool {
+	var last time.Time
+
+	for _, t := range ledger {
+		if d := t.Delivery; d != nil && t.Role == name && d.Role == name && !t.State.Active() && d.QueuedAt.After(last) {
+			last = d.QueuedAt
+		}
+	}
+
+	up := s.State.Role(name).Up
 
 	return func(t task.Task) bool {
-		d := t.Delivery
-
-		return rs.Up && !rs.Started.IsZero() && d != nil && d.Role == name && d.Session != "" && d.Session != rs.LastSession &&
-			!d.SentAt.IsZero() && d.SentAt.Before(rs.Started)
+		return up && t.Delivery != nil && t.Delivery.Role == name && t.Delivery.QueuedAt.Before(last)
 	}
 }
 
