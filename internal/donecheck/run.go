@@ -32,14 +32,15 @@ const InCheckEnv = "ZMINA_IN_CHECK"
 
 // Run runs s.Run with /bin/sh -c in dir, with env, until it ends or s.Limit passes or ctx is done, and says what came
 // of it. Its stdin is closed. It runs in a session and process group of its own (no controlling terminal), which is
-// killed when the run ends, so nothing it started outlives it. The environment passed is scrubbed of names that look
+// killed when the run ends: what it started in that group ends with it, but a child that moved to a group or session of
+// its own (a tmux server) is not reached and may outlive it. The environment passed is scrubbed of names that look
 // like secrets (see Scrub), InCheckEnv is set in it, and the output never holds those secrets' values, nor the password
 // of a scheme://user:password@host address.
 //
-// Run takes no lock and reads no state: the caller holds none while it runs. keep are open files the command inherits
-// (as descriptors 3 and on): a lock on one of them is held for as long as the command or anything it started holds it,
-// whatever becomes of the caller.
-func Run(ctx context.Context, s Spec, dir string, env []string, keep ...*os.File) Result {
+// Run takes no lock and reads no state: the caller holds none while it runs. The command inherits no descriptor but its
+// stdin, stdout and stderr: a lock its caller holds (the machine's test turn) stays the caller's, and nothing the command
+// leaves running keeps it.
+func Run(ctx context.Context, s Spec, dir string, env []string) Result {
 	res := Result{Run: s.Run, At: time.Now()}
 
 	ctx, cancel := context.WithTimeout(ctx, s.Limit())
@@ -59,7 +60,6 @@ func Run(ctx context.Context, s Spec, dir string, env []string, keep ...*os.File
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // its own session, so also its own group, led by the shell
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
-	cmd.ExtraFiles = keep
 
 	err := cmd.Run()
 	if cmd.Process != nil {

@@ -20,6 +20,10 @@ var checkTurnSayEvery = 5 * time.Minute
 // order of arrival, for up to its wait; the check's own timeout starts after it. The turn is passed down to the check in
 // ZMINA_TEST_TURN (l.Env), so a make test or make verify inside it does not wait for itself. A wait that runs out is an
 // *ledger.EnvFault: the check did not run, and the task stays open. release gives the turn back; it is never nil.
+//
+// This zmina holds the turn for the whole check and the check gets no descriptor of it: a lock a check's child inherited
+// would stay held by anything the check left running (a test's tmux server that outlived its test), and every later
+// run would wait for it. A zmina killed while its check runs frees the turn, and the check runs on without it.
 func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.CheckPlan, crewPath string) (release func(), err error) {
 	release = func() {}
 
@@ -75,8 +79,6 @@ func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.Chec
 	}
 
 	l.Env = turn.Env(env, t.Path)
-	// The check inherits the locked descriptor: killing this zmina does not give the turn back while the check runs.
-	l.Keep = append(l.Keep, t.File())
 
 	return func() { _ = t.Release() }, nil
 }
