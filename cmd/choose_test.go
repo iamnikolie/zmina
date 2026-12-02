@@ -34,7 +34,6 @@ func TestChooseAnswersTheQuestionOnScreen(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte(dialogClaude), 0o700))
 	_, _, err := zm(t, file, "up", "dev")
 	require.NoError(t, err)
-	time.Sleep(500 * time.Millisecond)
 
 	a := &app{crew: file, out: io.Discard, err: io.Discard}
 	var id string
@@ -51,12 +50,16 @@ func TestChooseAnswersTheQuestionOnScreen(t *testing.T) {
 
 		return nil
 	}))
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		v := viewOf(s, "dev")
-		require.NotNil(t, v.Dialog)
-		id = v.Dialog.ID
-		return nil
-	}))
+	// The question is read off the screen once the session has drawn it, which a loaded machine may take a while for.
+	require.Eventually(t, func() bool {
+		require.NoError(t, a.readState(func(s *shift.Shift) error {
+			if v := viewOf(s, "dev"); v != nil && v.Dialog != nil {
+				id = v.Dialog.ID
+			}
+			return nil
+		}))
+		return id != ""
+	}, 5*time.Second, 20*time.Millisecond, "the session's question is never on its screen")
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		other := id[:15] + map[bool]string{true: "1", false: "0"}[id[15] == '0']
 		require.ErrorContains(t, chooseDialog(s, "dev", "2:"+other), "changed")
