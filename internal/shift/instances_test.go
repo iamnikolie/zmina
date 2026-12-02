@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -261,4 +262,117 @@ func TestAnInstanceIdleInAnotherConversationGoesDownForATaskReopenedForIt(t *tes
 	// Resumed on the task's own conversation, it is the task's session: not spent.
 	f.s.State.Role("dev#2").LastSession = "the-task-one"
 	assert.Empty(t, f.s.Spent())
+}
+
+// An instance was handed T-4 in its conversation, closed it, and holds T-7, queued at it, told to go on with it. T-1, made
+// before T-7, is reopened for the same instance with its delivery from before T-4's: T-1 waits for a session of its own and
+// is not this session's work. The go-on line is still followed on T-7, and the dispatcher hears the instance sat on it (the
+// shift simulator's loss L-155: the older delivery took T-7's place, and the go-on line was dropped as if its task were no
+// longer open there).
+func TestADeliveryBeforeAClosedHandOutDoesNotTakeTheSessionsTask(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	require.NoError(t, f.s.Up("dev#2"))
+	f.tm.attached["dev#2"] = true
+
+	earlier := f.now.Add(-2 * time.Hour)
+	reopened := openTask("T-1", "dev#2")
+	reopened.Created = earlier
+	reopened.Delivery = &task.Delivery{Role: "dev#2", Session: "sid-dev-old", Gen: 1, QueuedAt: earlier, SentAt: earlier,
+		AcceptedAt: earlier}
+	done := handed("T-4", "dev#2", *f.now)
+	done.Delivery.Session, done.Delivery.SentAt = "sid-dev#2", *f.now
+	queued := openTask("T-7", "dev#2")
+	queued.Created = *f.now
+	f.holds("dev#2", done, queued)
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.closeTask("T-4")
+	f.status("dev#2", "idle", *f.now)
+	f.s.Tick()
+
+	rs := f.s.State.Role("dev#2")
+	assert.Equal(t, []task.Task{queued}, f.s.heldTasks("dev#2"))
+
+	rs.GoOn = &GoOn{At: *f.now, Session: "sid-dev#2", Tasks: []string{"T-7"}, Why: "your conversation was compacted"}
+	f.holds("dev#2", reopened)
+	assert.Equal(t, []task.Task{queued}, f.s.heldTasks("dev#2"), "T-1 was handed before T-4")
+
+	*f.now = f.now.Add(time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	f.rg.endedAt["sid-dev#2"] = *f.now
+	f.s.Tick()
+	require.NotNil(t, rs.GoOn, "still followed on T-7")
+
+	*f.now = f.now.Add(goOnStall)
+	did := f.s.Tick()
+	assert.Contains(t, strings.Join(did, "\n"), "dev#2: holds T-7 open and sat idle")
+	assert.Equal(t, 1, f.ev.count("dev#2", "stalled"))
+
+	// Handed after T-4, T-1 is the session's task again.
+	f.tk.list[2].Delivery = &task.Delivery{Role: "dev#2", Session: "sid-dev#2", QueuedAt: *f.now, SentAt: *f.now}
+	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID)
+}
+
+// An instance resumed on the conversation T-1 was handed to, with T-2 queued at it, is cleared by the owner (/clear) and
+// goes on in a new conversation: T-1, handed before that conversation and before the instance started, is still its
+// session's task, not T-2.
+func TestAResumedTaskStaysTheSessionsAcrossAClear(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	old := f.now.Add(-time.Hour)
+	current := handed("T-1", "dev#2", old)
+	current.Delivery.Session, current.Delivery.SentAt, current.Delivery.AcceptedAt = "sid-resumed", old, old
+	f.holds("dev#2", current, openTask("T-2", "dev#2"))
+
+	require.NoError(t, f.s.UpHanding("dev#2", UpOptions{Resume: "sid-resumed"}))
+	f.tm.attached["dev#2"] = true
+	pid := f.tm.up["dev#2"]
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-resumed", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-resumed"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID)
+
+	*f.now = f.now.Add(time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-after-clear", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-after-clear"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "sid-after-clear", f.s.State.Role("dev#2").LastSession)
+	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, "a clear does not hand the session the queued task")
+}
+
+// As TestAResumedTaskStaysTheSessionsAcrossAClear, with T-3 handed to the instance in another conversation after T-1, before
+// the resume, and closed: a hand-out the resumed session never had does not push T-1 out of it, before the clear or after.
+func TestAResumedOlderTaskKeepsItsSessionWithClosedHistory(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	old := f.now.Add(-time.Hour)
+	current := handed("T-1", "dev#2", old)
+	current.Delivery.Session, current.Delivery.SentAt, current.Delivery.AcceptedAt = "sid-resumed", old, old
+	history := handed("T-3", "dev#2", old.Add(30*time.Minute))
+	history.Delivery.Session = "sid-other"
+	f.holds("dev#2", current, openTask("T-2", "dev#2"), history)
+	f.closeTask("T-3")
+
+	require.NoError(t, f.s.UpHanding("dev#2", UpOptions{Resume: "sid-resumed"}))
+	f.tm.attached["dev#2"] = true
+	pid := f.tm.up["dev#2"]
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-resumed", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-resumed"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID)
+
+	*f.now = f.now.Add(time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-after-clear", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-after-clear"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "sid-after-clear", f.s.State.Role("dev#2").LastSession)
+	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, "a clear does not hand the session the queued task")
 }
