@@ -2114,8 +2114,26 @@ crew's clock (its `timezone`) at least 2 h ahead: `--until 18:00` given at 15:59
 A span is now plus it, read as an alarm's `+6h` is (`6h`, `90m`, `2d`, `1h30m`; `+6h` too). The ask's file keeps it as an
 absolute time (`until`); `todo ls` says it in one clause (`until 18:00`, or `until Thu 18:00` on another day), `--json`
 and a plugin's `ask` event as `until` (RFC 3339). A value it cannot read is refused with a message and makes no ask; an
-ask given none, and one written before it was kept, has no `until` and reads, shows and is written back as before. It
-only says the time: nothing yet happens when it passes (`ask_shelf` and the classes above still decide what lapses).
+ask given none, and one written before it was kept, has no `until` and reads, shows and is written back as before.
+
+When the beat finds an open decision at or past its `until` (a decide too; never before it, on the ticker's clock), it
+acts once. With a recommendation the ask **lapses**: closed as if the owner said yes (state yes, answer `unanswered until
+18:00: the recommendation is taken`, no closer: zmina, not the owner), a waiting task it was about answered (`zmina
+(lapsed)`), and the recommendation recorded as a decided item of the role that asked, by `zmina` (`Took A-3's
+recommendation «blue», unanswered until 18:00: <text>`, reason `… taken by lapse, not by the owner`), event `lapsed`. The
+dispatcher hears `zmina: A-3 · unanswered until 18:00, recommendation taken: blue; the owner can still change it — <text>`,
+and the role that asked, when it is another and up, one tracked line about the ask's task (`[zmina] Your A-3 («<text>»)
+was not answered until 18:00: its recommendation «blue» is taken, as a decision the owner can still change …`); the note
+ends `; dev, who asked, is told`, or `; dev, who asked, is down: send it this`. **The owner redoes it** by answering the
+decided item (`todo answer A-9 "<words>"`: the dispatcher hears `redo`); an answer to the lapsed ask itself is refused,
+and the refusal names the decided item. Without a recommendation the ask stays open for the owner, answered for nobody,
+and the same two are told once that it is `unanswered until 18:00, and it has no recommendation to take: it stays open
+for the owner`, event `until-passed`. Either way the ask's file keeps when (`passed`), so a later beat, a restart or a
+`todo` command never acts or tells again, and what is still owed (a note the dispatcher's full queue refused, the line
+for the asker) waits in its `lapse` and is tried each beat as at the shelf. A decision with an `until`, a look too,
+never lapses at `ask_shelf`: its own time decides, and one with no recommendation stays open for good. A check, a crew
+push and an ask with no `until` never lapse so; `ask_shelf` and the classes above still decide those. A plugin hears a lapsed ask closed as
+it hears any close.
 
 A reminder for the owner (`zmina remind`) lands here as a `check` when it
 rings, from whoever set it; a parked item set to come back (`later add --until`) as kind `later` (Bring back,
@@ -2163,7 +2181,7 @@ prints `…; dev is down: not told`, and the dispatcher's `zmina send` starts th
 changes no task. Nothing goes to the asker, and the note is as before, when the asker is the owner, the
 dispatcher, the role recording the answer, a role the crew file no longer has, one placed on another node or moving
 there, or a decided item (`todo decided`: the dispatcher acts on a redo). A queue too full to take the line leaves the
-answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse tell no asker.
+answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse at `ask_shelf` tell no asker; one at its `until` does (see Until).
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role

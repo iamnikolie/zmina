@@ -558,7 +558,7 @@ func (a *app) todoBeat(now time.Time) {
 
 	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
 		return decidedExpired(it, now) || twinClosed(it, parked) != "" || lapsed(it, c, now) || lapseOwed(it) ||
-			staleLessonQuestion(it)
+			staleLessonQuestion(it) || untilPassed(it, now)
 	}) {
 		return
 	}
@@ -567,6 +567,7 @@ func (a *app) todoBeat(now time.Time) {
 		expireDecided(s)
 		closeTwins(s)
 		moveLessonQuestions(s)
+		passUntil(s)
 		lapseAsks(s)
 
 		return nil
@@ -666,10 +667,11 @@ func moveLessonQuestions(s *shift.Shift) {
 
 // lapses reports whether an ask lapses when it is left unanswered: an open decision or check written as a look, not a
 // reminder that rang (the owner set it himself), in a crew with an ask_shelf. An unclassed ask (from an older zmina, or
-// one zmina made itself) never does: it may be what must not be taken by default.
+// one zmina made itself) never does: it may be what must not be taken by default. Nor does a decision with an Until: its
+// own time decides (passUntil), never the shelf.
 func lapses(a asks.Ask, c *crew.Crew) bool {
 	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && a.Looks() && a.By != "alarm" &&
-		c.AskShelfD() > 0
+		!untilGoverned(a) && c.AskShelfD() > 0
 }
 
 // lapsed reports whether an ask that lapses has waited past the crew's ask_shelf since it became a look.
@@ -745,12 +747,16 @@ func settleLapses(s *shift.Shift) {
 			l.NoteDone = tellLapse(s, a.ID, l)
 		}
 
+		if l.Asker != "" && !l.AskerDone {
+			l.AskerDone = tellLapsedAsker(s, a, l)
+		}
+
 		if l == *a.Lapse {
 			continue
 		}
 
 		a.Lapse = &l
-		if l.TaskDone && l.NoteDone {
+		if l.TaskDone && l.NoteDone && (l.Asker == "" || l.AskerDone) {
 			a.Lapse = nil
 		}
 
@@ -767,7 +773,7 @@ func settleLapses(s *shift.Shift) {
 // is not queued twice.
 func tellLapse(s *shift.Shift, id string, l asks.Lapse) bool {
 	if s.Noted("zmina", l.Note) {
-		return true
+		return lapseSaved(s, l.Task, id)
 	}
 
 	if _, err := s.Note("zmina", l.Note, false); err != nil {
@@ -776,17 +782,159 @@ func tellLapse(s *shift.Shift, id string, l asks.Lapse) bool {
 		return false
 	}
 
+	return lapseSaved(s, l.Task, id)
+}
+
+// lapseSaved saves the state a lapse's line was queued in and reports whether it is saved: a line queued in memory only is
+// not told yet.
+func lapseSaved(s *shift.Shift, taskID, id string) bool {
 	if s.Flush == nil {
 		return false
 	}
 
 	if err := s.Flush(); err != nil {
-		s.Log("zmina", "lapse-note-waits", l.Task, id+": the note is not saved yet: "+err.Error())
+		s.Log("zmina", "lapse-note-waits", taskID, id+": the line is not saved yet: "+err.Error())
 
 		return false
 	}
 
 	return true
+}
+
+// tellLapsedAsker queues a lapse's line for the role that asked (tellLapse for the dispatcher's note) and reports whether
+// it is told: saved in state.json, queued now or there already (queued, or delivered and waiting for its ack), or the role
+// is gone from the crew file.
+func tellLapsedAsker(s *shift.Shift, a asks.Ask, l asks.Lapse) bool {
+	if _, err := s.Role(l.Asker); err != nil {
+		return true
+	}
+
+	if slices.ContainsFunc(s.State.Role(l.Asker).Inbox, func(v string) bool { return strings.HasPrefix(v, l.Line) }) {
+		return lapseSaved(s, l.Task, a.ID)
+	}
+
+	for _, k := range s.State.Acks {
+		if k.Role == l.Asker && k.Text == l.Line {
+			return lapseSaved(s, l.Task, a.ID)
+		}
+	}
+
+	if !queueAsker(s, l.Asker, a, l.Line) {
+		return false
+	}
+
+	return lapseSaved(s, l.Task, a.ID)
+}
+
+// untilGoverned reports whether an ask's own time (todo add --until) decides what becomes of it unanswered, not the
+// shelf: a decision, not a crew push, with an Until. A check and an ask with no Until are not.
+func untilGoverned(a asks.Ask) bool {
+	return a.Kind == asks.Decision && a.Action == nil && !a.Until.IsZero()
+}
+
+// untilPassed reports whether an open decision is past the time its asker gave and the beat has not acted on it yet: at
+// Until or after, never before.
+func untilPassed(a asks.Ask, now time.Time) bool {
+	return a.Open() && untilGoverned(a) && a.Passed.IsZero() && !now.Before(a.Until)
+}
+
+// passUntil acts once on each open decision past its Until, a decide too; what it owes is done by settleLapses, which the
+// beat runs once after it (lapseAsks). One with a recommendation takes it, as the
+// owner's yes would (state yes, its waiting task answered), recorded as a decided item of the role that asked, taken by
+// lapse, which the owner answers to redo it; one without stays open for him. Either way the dispatcher and the role
+// that asked (when it is another, and up; one that is down the dispatcher's note names) are told once, through what a
+// lapse owes (Lapse, settleLapses), and Passed in the ask's file keeps a later beat from acting again. The caller holds
+// the state lock.
+func passUntil(s *shift.Shift) {
+	store := askStore(s.Crew)
+	all, _, _ := store.Scan()
+	now := s.Now()
+
+	for _, a := range all {
+		if !untilPassed(a, now) {
+			continue
+		}
+
+		when := untilClause(a.Until, now, s.Crew.Location())
+		head := "Your " + a.ID + " («" + quoted(a.Text, turnHeadMax) + "») was not answered " + when
+		note := a.ID + " · unanswered " + when + ", recommendation taken: " + a.Rec + "; the owner can still change it"
+		line := "[zmina] " + head + ": its recommendation «" + quoted(a.Rec, turnAnswerMax) + "» is taken, as a decision " +
+			"the owner can still change (on his decided list). It is recorded in the ledger (zmina log)."
+
+		if a.Rec == "" {
+			note = a.ID + " · unanswered " + when + ", and it has no recommendation to take: it stays open for the owner"
+			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for the owner."
+		}
+
+		note += " — " + clip(a.Text, 120)
+
+		asker := askerOf(s, a, "zmina")
+		if asker != "" && !askerUp(s, asker) {
+			note += "; " + asker + ", who asked, is down: send it this"
+			asker = ""
+		} else if asker != "" {
+			note += "; " + asker + ", who asked, is told"
+		}
+
+		l := asks.Lapse{Note: note, At: now, TaskDone: true, Asker: asker, Line: line}
+
+		if a.Rec == "" {
+			a.Passed, a.Lapse = now, &l
+			if err := store.Put(a); err != nil {
+				s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
+
+				continue
+			}
+
+			s.Log("zmina", "until-passed", a.Task, note)
+
+			continue
+		}
+
+		if err := recordPassed(s, store, all, a, when); err != nil {
+			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
+
+			continue
+		}
+
+		l.Task, l.Yes, l.TaskDone = a.Task, true, false
+		if _, err := store.ClosePassed(a.ID, "unanswered "+when+": the recommendation is taken", l, now); err != nil {
+			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
+
+			continue
+		}
+
+		s.Log("zmina", "lapsed", a.Task, note)
+	}
+}
+
+// recordPassed records the recommendation a passed ask takes as a decided item of the role that asked, taken by lapse:
+// the owner reads it on his list and answers it to redo it. One made already for this ask (a close that did not write
+// after it), known by the ask's id in its text whatever day it is now, is not made again.
+func recordPassed(s *shift.Shift, store *asks.Store, all []asks.Ask, a asks.Ask, when string) error {
+	head := "Took " + a.ID + "'s recommendation «"
+	if slices.ContainsFunc(all, func(d asks.Ask) bool {
+		return d.Kind == asks.Decided && d.By == "zmina" && strings.HasPrefix(d.Text, head)
+	}) {
+		return nil
+	}
+
+	text := head + a.Rec + "», unanswered " + when + ": " + a.Text
+
+	role := a.Role
+	if role == "" {
+		role = a.By
+	}
+
+	d, err := store.Add(asks.Ask{Kind: asks.Decided, Text: text, Title: a.Title, Project: a.Project, Task: a.Task, Role: role,
+		By: "zmina", Reason: "the owner did not answer by its time (todo add --until): taken by lapse, not by the owner"}, s.Now())
+	if err != nil {
+		return err
+	}
+
+	s.Log(d.Role, "decided", d.Task, d.ID+": "+d.Text)
+
+	return nil
 }
 
 // settleLapsedTask settles the waiting task a lapsed ask was about; it reports whether nothing of it is left to do.
@@ -1513,17 +1661,8 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 // starts the seat; the answer alone starts no seat. The ask is closed before this, and stays so whatever happens here. words is the
 // owner's text for an answer, the parked item's id for a park.
 func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string) {
-	asker := ask.Role
+	asker := askerOf(s, ask, from)
 	if asker == "" {
-		asker = ask.By
-	}
-
-	base, _, _ := strings.Cut(asker, "#")
-	if asker == "" || asker == "hand" || asker == "ui" || base == s.Crew.Dispatcher || asker == from {
-		return "", ""
-	}
-
-	if _, err := s.Role(asker); err != nil || s.PlacedAway(asker) != "" || s.MovingLine(asker) != "" {
 		return "", ""
 	}
 
@@ -1544,8 +1683,7 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 		return "", ""
 	}
 
-	// Not up, as send sees it: the line would wait for a start nobody makes. The dispatcher sends it instead.
-	if pane, err := s.Tmux.Probe(asker); err != nil || pane.State != tmux.Up {
+	if !askerUp(s, asker) {
 		return "", asker
 	}
 
@@ -1563,13 +1701,52 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 	line := "[zmina] The owner answered your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) + "»): " + chose +
 		". It is recorded in the ledger (zmina log)."
 
-	if _, err := s.QueueTrackedFrom(asker, line, shift.Facts{From: "zmina", Task: ask.Task}); err != nil {
-		s.Log(asker, "not-told", ask.Task, ask.ID+": the owner's answer was not queued for the role that asked: "+err.Error())
-
+	if !queueAsker(s, asker, ask, line) {
 		return "", ""
 	}
 
 	return asker, ""
+}
+
+// askerOf is the role that asked an ask, to be told what became of it, "" when none is: the asker is the owner, the
+// dispatcher (its note says it), from (the one recording the answer), a role the crew file no longer has, one placed on
+// another node or moving there.
+func askerOf(s *shift.Shift, ask asks.Ask, from string) string {
+	asker := ask.Role
+	if asker == "" {
+		asker = ask.By
+	}
+
+	base, _, _ := strings.Cut(asker, "#")
+	if asker == "" || asker == "hand" || asker == "ui" || base == s.Crew.Dispatcher || asker == from {
+		return ""
+	}
+
+	if _, err := s.Role(asker); err != nil || s.PlacedAway(asker) != "" || s.MovingLine(asker) != "" {
+		return ""
+	}
+
+	return asker
+}
+
+// askerUp reports whether the role that asked is up, as send sees it: a line for one that is not would wait for a start
+// nobody makes, so the dispatcher sends it instead.
+func askerUp(s *shift.Shift, asker string) bool {
+	pane, err := s.Tmux.Probe(asker)
+
+	return err == nil && pane.State == tmux.Up
+}
+
+// queueAsker queues line for the role that asked ask, about the ask's task, waiting for its ack; it reports whether it is
+// queued (a full queue is logged).
+func queueAsker(s *shift.Shift, asker string, ask asks.Ask, line string) bool {
+	if _, err := s.QueueTrackedFrom(asker, line, shift.Facts{From: "zmina", Task: ask.Task}); err != nil {
+		s.Log(asker, "not-told", ask.Task, ask.ID+": not queued for the role that asked: "+err.Error())
+
+		return false
+	}
+
+	return true
 }
 
 // markTaskAnswered marks the waiting task an answered ask or task is about as answered: its turn is the dispatcher's now, and it

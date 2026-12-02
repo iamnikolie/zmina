@@ -116,6 +116,10 @@ type Ask struct {
 	// Until is when the asker wants it answered by (todo add --until), an absolute time; absent on an older ask and on
 	// one given no time, which read as before.
 	Until time.Time `json:"until,omitzero"`
+	// Passed is when a beat found the ask open past its Until and acted on it, once: a decision with a recommendation was
+	// closed with it (yes, recorded as a decided item for the owner to redo), one without stays open and its asker and the
+	// dispatcher were told. Absent on every other ask, and on an older one, which read as before.
+	Passed time.Time `json:"passed,omitzero"`
 	// State is open until answered; an unknown state is taken as open, so nothing is lost.
 	State  State  `json:"state"`
 	Answer string `json:"answer,omitempty"`
@@ -138,14 +142,17 @@ type Ask struct {
 }
 
 // Lapse is a lapsed ask's effects that are not done yet: Note for the dispatcher, Task to settle (Yes: as answered, else
-// as set aside), and which of the two are done.
+// as set aside), Line for Asker, the role that asked (a lapse at Until; absent on one at the shelf), and which are done.
 type Lapse struct {
-	Note     string    `json:"note"`
-	Task     string    `json:"task,omitempty"`
-	Yes      bool      `json:"yes,omitempty"`
-	At       time.Time `json:"at"`
-	TaskDone bool      `json:"task_done,omitempty"`
-	NoteDone bool      `json:"note_done,omitempty"`
+	Note      string    `json:"note"`
+	Task      string    `json:"task,omitempty"`
+	Yes       bool      `json:"yes,omitempty"`
+	At        time.Time `json:"at"`
+	TaskDone  bool      `json:"task_done,omitempty"`
+	NoteDone  bool      `json:"note_done,omitempty"`
+	Asker     string    `json:"asker,omitempty"`
+	Line      string    `json:"line,omitempty"`
+	AskerDone bool      `json:"asker_done,omitempty"`
 }
 
 // RecSum is the sum of a recommendation as it was shown: a yes given from what was shown carries it, and is refused when
@@ -397,6 +404,11 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 		return it, err
 	}
 
+	if !it.Open() && !it.Passed.IsZero() {
+		return it, fmt.Errorf("%s is already %s, its recommendation taken unanswered at its time: answer the decided item "+
+			"that records it to change it", it.ID, it.State)
+	}
+
 	if !it.Open() {
 		return it, fmt.Errorf("%s is already %s (an ask takes its first answer)", it.ID, it.State)
 	}
@@ -412,6 +424,15 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 // CloseLapsed closes an open ask that lapsed, with what it still owes (Lapse) in the same write: a close is never kept
 // without its effects, nor its effects without the close.
 func (s *Store) CloseLapsed(id string, st State, answer string, l Lapse, now time.Time) (Ask, error) {
+	return s.closeLapsed(id, st, answer, l, now, false)
+}
+
+// ClosePassed is CloseLapsed for an ask whose Until passed: it takes its recommendation (yes) and keeps when (Passed).
+func (s *Store) ClosePassed(id, answer string, l Lapse, now time.Time) (Ask, error) {
+	return s.closeLapsed(id, Yes, answer, l, now, true)
+}
+
+func (s *Store) closeLapsed(id string, st State, answer string, l Lapse, now time.Time, passed bool) (Ask, error) {
 	it, err := s.Get(id)
 	if err != nil {
 		return it, err
@@ -422,6 +443,9 @@ func (s *Store) CloseLapsed(id string, st State, answer string, l Lapse, now tim
 	}
 
 	it.State, it.Updated, it.ClosedBy, it.Answer, it.Lapse = st, now, "", answer, &l
+	if passed {
+		it.Passed = now
+	}
 
 	return it, s.Put(it)
 }
