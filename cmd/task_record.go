@@ -75,7 +75,7 @@ func noteFetched(s *shift.Shift, t task.Task) {
 		return
 	}
 
-	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, callerSession(), s.Now())
+	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, callerSession(s, t.Role), s.Now())
 }
 
 // saveRecordFile saves a record from a file, and makes it the task's result or checkpoint: unless the session that saves it

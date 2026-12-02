@@ -140,7 +140,7 @@ func (a *app) rotationAbort(name string, clear, force bool) error {
 	)
 
 	err := a.withState(func(s *shift.Shift) error {
-		if _, inside := s.Inside(name, os.Getpid(), callerSession()); inside {
+		if _, inside := s.Inside(name, os.Getpid(), callerSession(s, name)); inside {
 			return fmt.Errorf("%s: this command runs in its own session, which putting it down would end; run it from another session "+
 				"or a shell", name)
 		}

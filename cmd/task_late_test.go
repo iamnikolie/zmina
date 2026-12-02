@@ -632,6 +632,9 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 type codexSeatCrew struct {
 	file string
 	pids map[string]int
+	// starter is the Claude session the daemon was started from, when a Claude role's tool started it: the daemon, and every
+	// seat's tool on it, keeps it in its environment (CLAUDE_CODE_SESSION_ID). "" for a daemon started from a plain shell.
+	starter string
 }
 
 // codexSeats is the crew-file lines of seats that run on the shared daemon, and what to put after them.
@@ -692,7 +695,7 @@ func (c *codexSeatCrew) zm(t *testing.T, role, thread string, args ...string) (s
 	t.Helper()
 
 	t.Setenv("ZMINA_ROLE", role)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", c.starter)
 	t.Setenv("CODEX_THREAD_ID", thread)
 
 	var out, errb bytes.Buffer
@@ -813,6 +816,29 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 	_, _, err = seats.zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, "the live session of the task's role holds the hand-out by definition")
 	assert.Equal(t, "dev", l.task(t).Closed.By)
+}
+
+// A daemon started from a Claude role's tool (the dispatcher's, after a reboot) keeps that tool's session in its environment, and
+// so does every tool of a seat on it: CLAUDE_CODE_SESSION_ID is the starter's, CODEX_THREAD_ID the seat's own. A Codex seat's
+// conversation is its thread, so its report is the seat's under the hand-out, not a late one under the starter's session.
+func TestASharedSeatsSessionIsItsThreadUnderADaemonAClaudeSessionStarted(t *testing.T) {
+	l := codexLateCrew(t)
+	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
+	seats.starter = "sess-dispatcher"
+
+	_, errOut, err := seats.zm(t, "dev", "thread-dev", "task", "result", "1", "--file", l.body(t, "the answer"))
+	require.NoError(t, err, errOut)
+	assert.Zero(t, l.lateEvents(t), "the seat's own thread holds the hand-out")
+
+	_, errOut, err = seats.zm(t, "dev", "thread-dev", "task", "done", "1", "--note", "shipped")
+	require.NoError(t, err, errOut)
+
+	closed := l.task(t).Closed
+	require.NotNil(t, closed)
+	assert.Equal(t, "dev", closed.By)
+	assert.Equal(t, 3, closed.Gen)
+	assert.False(t, closed.Unbound)
+	assert.Zero(t, l.lateEvents(t))
 }
 
 // $ZMINA_ROLE wins over the thread: a role's tool that also carries a thread is the role the environment names.
