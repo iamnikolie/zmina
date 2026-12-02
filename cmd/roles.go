@@ -717,7 +717,7 @@ func (a *app) restartCommand() *cobra.Command {
 
 			err := a.withState(func(s *shift.Shift) error {
 				var err error
-				if asked, inside = s.Inside(name, os.Getpid(), callerSession()); inside {
+				if asked, inside = s.Inside(name, os.Getpid(), callerSession(s, name)); inside {
 					// Checked now, so a restart that cannot go on fails here, to the role that asked.
 					if _, err = s.OwnRestartOptions(name, fresh, continueLast); err != nil {
 						return err
@@ -757,14 +757,22 @@ func (a *app) restartCommand() *cobra.Command {
 	return c
 }
 
-// callerSession is the conversation this command runs in when a runtime's tool runs it: Claude Code and Codex name
-// theirs in their tools' environment (a shared Codex daemon's tools carry no ZMINA_ROLE, but their thread).
-func callerSession() string {
-	if id := os.Getenv("CLAUDE_CODE_SESSION_ID"); id != "" {
-		return id
+// callerSession is the conversation this command runs in when a runtime's tool runs it, as role's: Claude Code and Codex name
+// theirs in their tools' environment (a shared Codex daemon's tools carry no ZMINA_ROLE, but their thread). Both can be there: a
+// daemon started from a Claude session's tool keeps that session (CLAUDE_CODE_SESSION_ID) in its environment, and so does every
+// seat's tool on it. So the runtime of role says which one is its conversation: a Codex role's is its thread, any other's (a
+// Claude role, the owner's hand, a name the crew does not know) its Claude session first.
+func callerSession(s *shift.Shift, role string) string {
+	claude, thread := os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CODEX_THREAD_ID")
+	if r, err := s.Role(role); err == nil && r.IsCodex() && thread != "" {
+		return thread
 	}
 
-	return os.Getenv("CODEX_THREAD_ID")
+	if claude != "" {
+		return claude
+	}
+
+	return thread
 }
 
 // restart ends a role and starts it again with opts, in three steps like downRoles so that the wait for /exit happens

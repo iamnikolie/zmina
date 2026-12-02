@@ -205,7 +205,9 @@ it, and the bridge reads and removes it before anything else and sends it to Cod
 start that fails removes it; a bridge whose file is gone does not start.
 With `codex_transport: shared`, the bridge connects by WebSocket
 to `<codex_home>/app-server-control/app-server-control.sock`, using the already running managed daemon
-(`codex app-server daemon start`). This shares a CLI daemon between protocol clients; it does not attach to the desktop app's private
+(`codex app-server daemon start`). Start the daemon from a plain shell, not from a role's tool: it and every seat's tool
+on it keep the starter's environment (`ZMINA_ROLE`, `CLAUDE_CODE_SESSION_ID`, `TMUX`), so a seat's command would act as
+the starter (the thread still names its session, see Task results). This shares a CLI daemon between protocol clients; it does not attach to the desktop app's private
 App Server. Desktop/mobile access only works when their connection reaches this exact daemon. A running
 desktop app and CLI daemon can share one Remote Control registration and conflict with HTTP 409
 ("Remote app server already online"). Do not enable/restart Remote Control as an automatic repair:
@@ -4627,7 +4629,9 @@ report was told under. A task file from before it has none, and nothing is check
 session that holds a hand-out is the one its line was submitted to (`delivery.session`), before that the role's live one.
 A role (`$ZMINA_ROLE`, the dispatcher aside) that saves a result or checkpoint of a task, or closes or parks it, is held
 to that: it must be the task's own role (a copy is not its base) and, where its conversation (`CLAUDE_CODE_SESSION_ID`,
-`CODEX_THREAD_ID`) and the hand-out's are both known, the same one. The task's own role is held to it for any change of
+`CODEX_THREAD_ID`) and the hand-out's are both known, the same one. A Codex role's conversation is its thread even when
+its tool also carries a Claude session (a shared daemon started from a Claude session's tool keeps that session in its
+environment); any other's is its Claude session first. The task's own role is held to it for any change of
 the task; another role only for what reports or ends the work as the worker does, so a note or another field set on
 someone else's task is as it always was. The owner's hand and the dispatcher are not held (a tool with no `$ZMINA_ROLE` whose
 `$CODEX_THREAD_ID` is a Codex seat's live thread is that seat, not the hand, and one whose thread no seat runs is `codex-thread`, held like a role,

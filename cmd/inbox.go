@@ -59,7 +59,7 @@ func fetchBy(s *shift.Shift) string {
 		return by
 	}
 
-	if callerSession() != "" {
+	if callerSession(s, s.By) != "" {
 		return ""
 	}
 
