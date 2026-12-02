@@ -196,23 +196,25 @@ func sessionTask(name string, all []task.Task) (task.Task, bool) {
 	return open[0], true
 }
 
-// handedBefore reports, for an instance that is up, whether a task's delivery to it is older than a hand-out to it of a
-// task it has closed since (ledger): its session moved on from that delivery, and the task, reopened for it, waits for a
-// session of its own. Neither the conversation it runs nor when it started is asked: a resumed one, cleared since, still
-// holds the task it was handed last.
+// handedBefore reports, for an instance that is up, whether a task's delivery to it is older than a hand-out of a task its
+// session was handed and has closed since (ledger, onThisSession): its session moved on from that delivery, and the task,
+// reopened for it, waits for a session of its own. A closed hand-out of another conversation, before this start, is history
+// the session never had: it pushes out no task, so a session resumed on an older task's conversation keeps that task, and
+// the active task is asked neither its conversation nor when it was handed, so it keeps it after a clear too.
 func (s *Shift) handedBefore(name string, ledger []task.Task) func(task.Task) bool {
 	var last time.Time
 
+	rs := s.State.Role(name)
+
 	for _, t := range ledger {
-		if d := t.Delivery; d != nil && t.Role == name && d.Role == name && !t.State.Active() && d.QueuedAt.After(last) {
+		if d := t.Delivery; d != nil && t.Role == name && d.Role == name && !t.State.Active() && d.QueuedAt.After(last) &&
+			onThisSession(t, rs.Started, rs.LastSession) {
 			last = d.QueuedAt
 		}
 	}
 
-	up := s.State.Role(name).Up
-
 	return func(t task.Task) bool {
-		return up && t.Delivery != nil && t.Delivery.Role == name && t.Delivery.QueuedAt.Before(last)
+		return rs.Up && t.Delivery != nil && t.Delivery.Role == name && t.Delivery.QueuedAt.Before(last)
 	}
 }
 

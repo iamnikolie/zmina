@@ -344,3 +344,35 @@ func TestAResumedTaskStaysTheSessionsAcrossAClear(t *testing.T) {
 	require.Equal(t, "sid-after-clear", f.s.State.Role("dev#2").LastSession)
 	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, "a clear does not hand the session the queued task")
 }
+
+// As TestAResumedTaskStaysTheSessionsAcrossAClear, with T-3 handed to the instance in another conversation after T-1, before
+// the resume, and closed: a hand-out the resumed session never had does not push T-1 out of it, before the clear or after.
+func TestAResumedOlderTaskKeepsItsSessionWithClosedHistory(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	old := f.now.Add(-time.Hour)
+	current := handed("T-1", "dev#2", old)
+	current.Delivery.Session, current.Delivery.SentAt, current.Delivery.AcceptedAt = "sid-resumed", old, old
+	history := handed("T-3", "dev#2", old.Add(30*time.Minute))
+	history.Delivery.Session = "sid-other"
+	f.holds("dev#2", current, openTask("T-2", "dev#2"), history)
+	f.closeTask("T-3")
+
+	require.NoError(t, f.s.UpHanding("dev#2", UpOptions{Resume: "sid-resumed"}))
+	f.tm.attached["dev#2"] = true
+	pid := f.tm.up["dev#2"]
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-resumed", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-resumed"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID)
+
+	*f.now = f.now.Add(time.Minute)
+	f.rg.byPID[pid] = &registry.Session{SessionID: "sid-after-clear", Status: "idle", StatusUpdatedAt: f.now.UnixMilli()}
+	f.rg.endedAt["sid-after-clear"] = *f.now
+	f.s.Tick()
+	require.Equal(t, "sid-after-clear", f.s.State.Role("dev#2").LastSession)
+	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, "a clear does not hand the session the queued task")
+}
