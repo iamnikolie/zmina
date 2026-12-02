@@ -76,6 +76,9 @@ func TestAskUntilClockAcrossDST(t *testing.T) {
 
 // A DST change at midnight moves no candidate day back: the next day's date comes from the calendar, not from the
 // current wall time a day on, which can fall into the gap and read as the day before.
+//
+// The dates are Havana's changes of 2025, settled history: a future year's change is a rule of the machine's tzdata,
+// and Cuba's rules for 2026 differ between tzdata releases (2026f has no November fall-back).
 func TestAskUntilAcrossAMidnightGap(t *testing.T) {
 	havana, err := time.LoadLocation("America/Havana")
 	require.NoError(t, err)
@@ -86,13 +89,15 @@ func TestAskUntilAcrossAMidnightGap(t *testing.T) {
 		clock string
 		want  time.Time
 	}{
-		// 2026-03-08 has no 00:00-01:00 (00:00 CST goes to 01:00 CDT); 00:30 a day on from the 7th is in that gap.
-		{"gap", time.Date(2026, 3, 7, 0, 30, 0, 0, havana), "01:00", time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)},
-		// 2026-11-01 has 00:00-01:00 twice (CDT, then CST from 05:00 UTC): at 23:30 CDT the day before,
-		// 00:30 is 2 h ahead only on its second pass.
-		{"fold, second", time.Date(2026, 10, 31, 23, 30, 0, 0, havana), "00:30", time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC)},
-		// Just after the first pass, in the second, neither 00:30 is 2 h ahead: the next day's.
-		{"fold, next day", time.Date(2026, 11, 1, 5, 10, 0, 0, time.UTC), "00:30", time.Date(2026, 11, 2, 5, 30, 0, 0, time.UTC)},
+		// 2025-03-09 has no 00:00-01:00 (00:00 CST, UTC-5, goes to 01:00 CDT, UTC-4, at 05:00 UTC); 00:30 a day on
+		// from the 8th is in that gap. 01:00 CDT on the 9th is 05:00 UTC.
+		{"gap", time.Date(2025, 3, 8, 0, 30, 0, 0, havana), "01:00", time.Date(2025, 3, 9, 5, 0, 0, 0, time.UTC)},
+		// 2025-11-02 has 00:00-01:00 twice (CDT, then CST from 05:00 UTC, when 01:00 CDT goes back to 00:00 CST): at
+		// 23:30 CDT the day before (03:30 UTC), 00:30 is 2 h ahead only on its second pass (05:30 UTC; the first is
+		// 04:30 UTC).
+		{"fold, second", time.Date(2025, 11, 1, 23, 30, 0, 0, havana), "00:30", time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)},
+		// Just after the first pass, in the second (00:10 CST), neither 00:30 is 2 h ahead: the next day's, 00:30 CST.
+		{"fold, next day", time.Date(2025, 11, 2, 5, 10, 0, 0, time.UTC), "00:30", time.Date(2025, 11, 3, 5, 30, 0, 0, time.UTC)},
 	} {
 		got, err := askUntil(tc.clock, tc.now, alarm.Clock{Loc: havana})
 		require.NoError(t, err, tc.name)
