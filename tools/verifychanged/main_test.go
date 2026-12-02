@@ -85,12 +85,10 @@ func TestDecideFullWithTheFirstRuleThatFailed(t *testing.T) {
 		{"fake", fix(goFile("internal/shift/fake_tmux.go", 1, 0)), "internal/shift/fake_tmux.go changed (a fake file)"},
 		{"harness", fix(goFile("cmd/harness_test.go", 1, 0)), "cmd/harness_test.go changed (a harness file)"},
 		{"helper", fix(goFile("cmd/Helpers_test.go", 1, 0)), "cmd/Helpers_test.go changed (a helper file)"},
-		{"exported func outside cmd", fix(file{Path: "internal/x/x.go", Added: 1, PackageAtHead: true,
-			Changed: []string{"func Shared(a int) error {"}}), "internal/x/x.go changes exported Shared"},
-		{"exported method outside cmd", fix(file{Path: "internal/x/x.go", Added: 1, Deleted: 1, PackageAtHead: true,
-			Changed: []string{"\treturn nil", "func (s *store[K]) Load(k K) error {"}}), "internal/x/x.go changes exported Load"},
-		{"exported type outside cmd", fix(file{Path: "internal/x/x.go", Deleted: 1, PackageAtHead: true,
-			Changed: []string{"type Options struct {"}}), "internal/x/x.go changes exported Options"},
+		{"exported declaration outside cmd", fix(file{Path: "internal/x/x.go", Added: 1, PackageAtHead: true,
+			Exported: []string{"Shared", "Load"}}), "internal/x/x.go changes exported Shared"},
+		{"a file that does not parse", fix(file{Path: "internal/x/x.go", Added: 1, PackageAtHead: true, Unparsed: true}),
+			"internal/x/x.go does not parse"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := decide(tc.s)
@@ -102,14 +100,13 @@ func TestDecideFullWithTheFirstRuleThatFailed(t *testing.T) {
 
 func TestDecideLetsUnexportedOrCmdDeclarationsAndTestLinesBe(t *testing.T) {
 	d := decide(fix(
-		file{Path: "internal/x/x.go", Added: 2, PackageAtHead: true,
-			Changed: []string{"func shared(a int) error {", "type options struct {"}},
+		goFile("internal/x/x.go", 2, 0),
 		goFile("internal/x/x_test.go", 200, 0),
 	))
 	assert.Equal(t, decision{Narrow: true, Packages: []string{"./internal/x"}}, d)
 
-	// gather gives no changed lines for cmd; a cmd declaration does not count even when it does.
-	d = decide(fix(file{Path: "cmd/x.go", Added: 1, PackageAtHead: true, Changed: []string{"func Exported() {}"}}))
+	// gather looks for none in cmd; one there does not count even when it is given.
+	d = decide(fix(file{Path: "cmd/x.go", Added: 1, PackageAtHead: true, Exported: []string{"Exported"}}))
 	assert.True(t, d.Narrow)
 
 	d = decide(fix(goFile("cmd/x.go", 40, 40)))
@@ -140,10 +137,86 @@ func TestParseNumstat(t *testing.T) {
 	assert.Equal(t, []file{{Path: "cmd/a b.go", Added: 3, Deleted: 1}, {Path: "logo.png", Binary: true}}, files)
 }
 
-func TestChangedLinesSkipTheFileHeader(t *testing.T) {
+func TestChangedLinesNumbersBothSides(t *testing.T) {
 	diff := "diff --git a/x.go b/x.go\n--- a/x.go\n+++ b/x.go\n@@ -1 +1 @@\n-func A() {}\n+func B() {}\n" +
-		"@@ -9,0 +10 @@\n+--- not a header\n"
-	assert.Equal(t, []string{"func A() {}", "func B() {}", "--- not a header"}, changedLines(diff))
+		"@@ -9,0 +10,2 @@\n+--- not a header\n+x\n@@ -20,3 +21,0 @@\n-a\n-b\n-c\n"
+	removed, added := changedLines(diff)
+	assert.Equal(t, map[int]bool{1: true, 20: true, 21: true, 22: true}, removed)
+	assert.Equal(t, map[int]bool{1: true, 10: true, 11: true}, added)
+}
+
+// The exported declarations a change touches, by parsing both sides: what a line-by-line look misses (a grouped type,
+// a signature over lines) counts, and what is not exported, or a body, does not.
+func TestExportedChangesParsesBothSides(t *testing.T) {
+	const before = `package x
+
+type (
+	inner struct{}
+	Kept  struct {
+		A int
+	}
+)
+
+type Plain struct{}
+
+func Shared(
+	a int,
+) error {
+	return nil
+}
+
+func (s *store[K]) Load(k K) error { return nil }
+
+func local() {}
+`
+
+	for _, tc := range []struct {
+		name  string
+		after string
+		want  []string
+	}{
+		{"grouped exported type added", strings.Replace(before, "\tinner struct{}\n", "\tinner struct{}\n\tShared2 struct{}\n", 1),
+			[]string{"Shared2"}},
+		{"grouped exported type removed", strings.Replace(before, "\tKept  struct {\n\t\tA int\n\t}\n", "", 1),
+			[]string{"Kept"}},
+		{"grouped exported type's field changed", strings.Replace(before, "\t\tA int\n", "\t\tA string\n", 1),
+			[]string{"Kept"}},
+		{"plain type removed", strings.Replace(before, "type Plain struct{}\n", "", 1), []string{"Plain"}},
+		{"signature changed on a later line", strings.Replace(before, "\ta int,\n", "\ta, b int,\n", 1),
+			[]string{"Shared"}},
+		{"method added", before + "\nfunc (s *store[K]) Store(k K) {}\n", []string{"Store"}},
+		{"grouped unexported type changed", strings.Replace(before, "inner struct{}", "inner struct{ n int }", 1), nil},
+		{"exported func's body changed", strings.Replace(before, "\treturn nil\n", "\treturn errNo\n", 1), nil},
+		{"unexported func changed", strings.Replace(before, "func local() {}", "func local() { _ = 1 }", 1), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commit := repo(t)
+			base := commit(map[string]string{"internal/x/x.go": before})
+			commit(map[string]string{"internal/x/x.go": tc.after})
+
+			s, err := gather(base)
+			require.NoError(t, err)
+			require.Len(t, s.Files, 1)
+			assert.Equal(t, tc.want, s.Files[0].Exported)
+			assert.False(t, s.Files[0].Unparsed)
+
+			if tc.want == nil {
+				assert.True(t, decide(s).Narrow)
+			} else {
+				assert.Equal(t, "internal/x/x.go changes exported "+tc.want[0], decide(s).Why)
+			}
+		})
+	}
+}
+
+func TestExportedChangesFullWhenASideDoesNotParse(t *testing.T) {
+	commit := repo(t)
+	base := commit(map[string]string{"internal/x/x.go": "package x\n\nfunc a() {}\n"})
+	commit(map[string]string{"internal/x/x.go": "package x\n\nfunc a() {\n"})
+
+	s, err := gather(base)
+	require.NoError(t, err)
+	assert.Equal(t, "internal/x/x.go does not parse", decide(s).Why)
 }
 
 // repo makes a git repository in a temp dir, works in it for the test, and returns a commit func.
@@ -211,8 +284,8 @@ func TestGatherReadsTheDiff(t *testing.T) {
 	assert.Equal(t, []file{
 		{Path: "cmd/main_test.go", Added: 2, TestMain: true, PackageAtHead: true},
 		{Path: "docs/a.md", Added: 1, Deleted: 1},
-		{Path: "internal/x/old.go", Deleted: 1, PackageAtHead: true, Changed: []string{"package x"}},
-		{Path: "internal/x/x.go", Added: 2, PackageAtHead: true, Changed: []string{"", "func Shared() {}"}},
+		{Path: "internal/x/old.go", Deleted: 1, PackageAtHead: true},
+		{Path: "internal/x/x.go", Added: 2, PackageAtHead: true, Exported: []string{"Shared"}},
 	}, s.Files)
 
 	assert.Equal(t, "3 packages", decide(s).Why)

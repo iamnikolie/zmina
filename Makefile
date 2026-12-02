@@ -51,8 +51,9 @@ test-fast:
 	$(TURN) $(SHARD) -- $(FAST) ./...
 
 # A fix round's one run at its final commit, BASE the reviewed head (tools/verifychanged): a small fix runs the packages
-# it touched whole with test-fast's own commands and flags, so make verify at the same commit finds them cached, then vet,
-# lint, public-check and fmt-check, and ends on a proof line; any other change runs make verify.
+# it touched whole with test-fast's own commands and flags (the same go test runs as make verify's, cached by go only
+# while what the tests read is unchanged), then vet, lint, public-check and fmt-check, and ends on a proof line; any
+# other change runs make verify.
 verify-changed:
 	go run ./tools/verifychanged -base '$(BASE)' -turn '$(TURN)' -shard '$(SHARD)' -flags '$(FAST)' -make '$(MAKE)'
 

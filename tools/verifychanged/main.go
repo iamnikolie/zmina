@@ -5,10 +5,11 @@
 // tests included; at most 80 lines of non-test Go changed (added and removed); at most 2 package dirs (a file that is
 // not Go counts for its dir: cmd/skill.md is cmd); no Makefile, go.mod, go.sum, .golangci.yml, .github/, tools/, any
 // testdata/, internal/task/, internal/crew/, internal/shift/state*.go (the stored formats), no file with TestMain or
-// named *fake*, *harness* or *helper*; outside cmd, no changed line declaring an exported func, method or type (a
-// helper other packages share). Narrow runs the touched packages whole, once, under the machine's test turn with
-// test-fast's flags (cmd through testshard with test-fast's split and weights, so make verify at the same commit finds
-// every shard cached), then make vet lint public-check fmt-check, and prints one proof line last:
+// named *fake*, *harness* or *helper*; outside cmd, no changed line in an exported declaration (a helper other
+// packages share): a func's or method's signature, a type spec, grouped or not, found by parsing the file on both
+// sides. Narrow runs the touched packages whole, once, under the machine's test turn with test-fast's flags (cmd
+// through testshard with test-fast's split and weights, so its shards are the same go test runs as make verify's),
+// then make vet lint public-check fmt-check, and prints one proof line last:
 //
 //	verify-changed: narrow at <head12> from <base12>: ./cmd ./internal/x whole (cmd: N listed, N ran); vet lint public-check fmt-check ok; make verify left to the merge gate
 //
@@ -17,6 +18,10 @@
 // The Makefile hands it test-fast's own commands and flags (-turn, -shard, -flags), so the two cannot drift. It never
 // edits the tree and never runs the race detector: that stays in make test, before a push. Dependents of a touched
 // package are not run; go vet ./... still builds them, and the merge gate's make verify runs them.
+//
+// Same runs are not always cached runs: go keeps a test result only while every file and dir the test read is as it
+// was, and the tests of cmd stat $TMPDIR, which any go build on the machine changes. A run after another one at the
+// same commit is cached only when nothing touched $TMPDIR in between.
 package main
 
 import (
@@ -25,6 +30,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -171,7 +179,8 @@ type file struct {
 	Path           string
 	Added, Deleted int
 	Binary         bool     // git counts no lines of it
-	Changed        []string // the added and removed lines of a non-test Go file outside cmd
+	Exported       []string // a non-test Go file outside cmd: the exported declarations its changed lines are in
+	Unparsed       bool     // such a file does not parse at BASE or at HEAD, so its declarations are not known
 	TestMain       bool     // a Go file that declares TestMain at HEAD, or at BASE when it is gone
 	PackageAtHead  bool     // its dir holds Go files at HEAD
 }
@@ -198,9 +207,6 @@ func excluded(p string) bool {
 
 	return stored || strings.Contains(p, "/testdata/")
 }
-
-// exported is a gofmt'd line that declares an exported func, method or type; the group is its name.
-var exported = regexp.MustCompile(`^(?:func\s+(?:\([^)]*\)\s*)?|type\s+)(\p{Lu}\w*)`)
 
 // decide is the fixed rule: narrow when every rule holds, else full with the first that failed.
 func decide(s summary) decision {
@@ -266,10 +272,12 @@ func decide(s summary) decision {
 			continue
 		}
 
-		for _, l := range f.Changed {
-			if m := exported.FindStringSubmatch(l); m != nil {
-				return full("%s changes exported %s", f.Path, m[1])
-			}
+		if f.Unparsed {
+			return full("%s does not parse", f.Path)
+		}
+
+		if len(f.Exported) > 0 {
+			return full("%s changes exported %s", f.Path, f.Exported[0])
 		}
 	}
 
@@ -365,12 +373,9 @@ func gather(base string) (summary, error) {
 		}
 
 		if isGo(f.Path) && !isTest(f.Path) && dir != splitDir {
-			diff, err := git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", s.BaseSHA, s.Head, "--", f.Path)
-			if err != nil {
+			if f.Exported, f.Unparsed, err = exportedChanges(s, f.Path); err != nil {
 				return s, err
 			}
-
-			f.Changed = changedLines(diff)
 		}
 
 		if f.PackageAtHead, err = holdsGo(s.Head, dir); err != nil {
@@ -403,25 +408,115 @@ func parseNumstat(out string) ([]file, error) {
 	return files, nil
 }
 
-// changedLines are the added and removed lines of a git diff -U0, their + or - taken off.
-func changedLines(diff string) []string {
-	var lines []string
+// hunk is a @@ -a,b +c,d @@ line of a diff.
+var hunk = regexp.MustCompile(`(?m)^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
-	inHunk := false
+// changedLines are the lines a git diff -U0 removes (numbered at BASE) and adds (numbered at HEAD).
+func changedLines(diff string) (removed, added map[int]bool) {
+	removed, added = map[int]bool{}, map[int]bool{}
 
-	for l := range strings.Lines(diff) {
-		l = strings.TrimSuffix(l, "\n")
+	span := func(start, count string, into map[int]bool) {
+		from, _ := strconv.Atoi(start)
 
-		switch {
-		case strings.HasPrefix(l, "@@"):
-			inHunk = true
-		case !inHunk:
-		case strings.HasPrefix(l, "+"), strings.HasPrefix(l, "-"):
-			lines = append(lines, l[1:])
+		n := 1
+		if count != "" {
+			n, _ = strconv.Atoi(count)
+		}
+
+		for l := from; l < from+n; l++ {
+			into[l] = true
 		}
 	}
 
-	return lines
+	for _, m := range hunk.FindAllStringSubmatch(diff, -1) {
+		span(m[1], m[2], removed)
+		span(m[3], m[4], added)
+	}
+
+	return removed, added
+}
+
+// exportedChanges names the exported declarations the diff's lines are in: a removed line in one at BASE, an added
+// line in one at HEAD. unparsed is a side of the file that is there and does not parse.
+func exportedChanges(s summary, p string) (names []string, unparsed bool, err error) {
+	diff, err := git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", s.BaseSHA, s.Head, "--", p)
+	if err != nil {
+		return nil, false, err
+	}
+
+	removed, added := changedLines(diff)
+
+	for _, side := range []struct {
+		rev   string
+		lines map[int]bool
+	}{{s.BaseSHA, removed}, {s.Head, added}} {
+		if len(side.lines) == 0 {
+			continue
+		}
+
+		src, err := git("cat-file", "-p", side.rev+":"+p)
+		if err != nil {
+			return nil, false, err
+		}
+
+		decls, err := exportedDecls(src)
+		if err != nil {
+			return nil, true, nil //nolint:nilerr // a file that does not parse is a full run, not an error of this one
+		}
+
+		for _, d := range decls {
+			for l := d.from; l <= d.to; l++ {
+				if side.lines[l] && !slices.Contains(names, d.name) {
+					names = append(names, d.name)
+					break
+				}
+			}
+		}
+	}
+
+	return names, false, nil
+}
+
+// decl is an exported declaration and the lines it spans: a func or method from its first line to the end of its
+// signature (the body is not shared), a type spec whole (grouped or not, its fields are what others use).
+type decl struct {
+	name     string
+	from, to int
+}
+
+func exportedDecls(src string) ([]decl, error) {
+	fset := token.NewFileSet()
+
+	f, err := parser.ParseFile(fset, "", src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+
+	var decls []decl
+
+	line := func(p token.Pos) int { return fset.Position(p).Line }
+
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Name.IsExported() {
+				decls = append(decls, decl{d.Name.Name, line(d.Pos()), line(d.Type.End())})
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				if ts, ok := spec.(*ast.TypeSpec); ok && ts.Name.IsExported() {
+					from := line(ts.Pos())
+					if !d.Lparen.IsValid() {
+						from = line(d.Pos()) // type X ...: the keyword's line is the declaration's
+					}
+
+					decls = append(decls, decl{ts.Name.Name, from, line(ts.End())})
+				}
+			}
+		}
+	}
+
+	return decls, nil
 }
 
 var testMain = regexp.MustCompile(`(?m)^func TestMain\(`)
