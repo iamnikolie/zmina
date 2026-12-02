@@ -197,7 +197,10 @@ func TestSkillPlannerPrintsTheShippedNeutralText(t *testing.T) {
 		case line == "roles:":
 			inRoles = true
 		case inRoles && strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") && strings.HasSuffix(strings.TrimSpace(line), ":"):
-			seats = append(seats, strings.TrimSuffix(strings.TrimSpace(line), ":"))
+			// The text may name these two seats and no other: the spec's first done-when line allows exactly them.
+			if seat := strings.TrimSuffix(strings.TrimSpace(line), ":"); seat != "dispatcher" && seat != "planner" {
+				seats = append(seats, seat)
+			}
 		case inRoles && line != "" && !strings.HasPrefix(line, " "):
 			inRoles = false
 		}
