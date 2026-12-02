@@ -119,8 +119,9 @@ func (s *Shift) Tick() []string {
 		s.sweepAway(now)
 	}
 
-	// The seats of roles with instances: that closed their task: each goes down for a fresh one.
-	spent := s.Spent()
+	// The seats of roles with instances: that closed their task: each goes down for a fresh one. Only on a ledger read whole:
+	// a task file that does not read may be the one a seat works, and a seat that looks spent without it is mid-work.
+	spent := s.spent(s.wholeLedger)
 
 	for _, name := range s.Names() {
 		s.mark("roles", name)
