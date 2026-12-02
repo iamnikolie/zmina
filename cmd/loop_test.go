@@ -142,6 +142,7 @@ func TestLoopMergesThroughTheCrew(t *testing.T) {
 	assert.Contains(t, loopEvents(t, file), `"loop-merged"`)
 	assert.Empty(t, loop.ReadRecord(mustCrew(t, file).Layout().Loop()).Phase, "nothing in hand")
 
+	require.NotEmpty(t, tk.Loop.Merge, "the loop recorded no merge")
 	out, _, err := zm(t, file, "task", "show", "T-1")
 	require.NoError(t, err)
 	assert.Contains(t, out, "loop: merged "+tk.Loop.Merge[:10]+" into main (")

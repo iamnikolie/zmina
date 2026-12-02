@@ -16,8 +16,9 @@ import (
 
 // TestMain runs the package's tests in a sandbox: HOME is a temp dir, so a test that forgets its own never reads or
 // writes the operator's ~/.zmina; the environment a role or a tmux pane leaves (ZMINA_CREW, ZMINA_ROLE, Claude Code's
-// session variables, TMUX, CODEX_HOME, XDG_*) is dropped, so a test run from inside a role does not act on its live crew; and tmux keeps
-// its sockets in a short temp dir, under macOS's 104-byte socket path limit.
+// session variables, TMUX, CODEX_HOME, XDG_*) is dropped, so a test run from inside a role does not act on its live crew; git
+// commits as alex, whatever the host is called; and tmux keeps its sockets in a short temp dir, under macOS's 104-byte
+// socket path limit.
 func TestMain(m *testing.M) {
 	os.Exit(sandboxed(m))
 }
@@ -64,6 +65,14 @@ func sandboxed(m *testing.M) int {
 	_ = os.Setenv("GIT_CONFIG_COUNT", "1")
 	_ = os.Setenv("GIT_CONFIG_KEY_0", "core.fsync")
 	_ = os.Setenv("GIT_CONFIG_VALUE_0", "none")
+	// Every commit made in the sandbox, the code under test's own among them (the loop's merge), has an identity of its
+	// own: git does not guess one from the host's name, which on a Linux host without a mail domain it refuses to.
+	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		_ = os.Setenv(name, "alex")
+	}
+	for _, name := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		_ = os.Setenv(name, "alex@example.com")
+	}
 	_ = os.Setenv("HOME", home)
 	_ = os.Setenv("TMUX_TMPDIR", sockets)
 	_ = os.Setenv(sandboxMark, home)
@@ -124,5 +133,11 @@ func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	out, err := exec.Command("git", "config", "core.fsync").Output()
 	if got := strings.TrimSpace(string(out)); err != nil || got != "none" {
 		t.Errorf("git's core.fsync in the sandbox is %q (%v), not none", got, err)
+	}
+
+	// A commit has the sandbox's identity, not one git guesses from the host's name.
+	out, err = exec.Command("git", "var", "GIT_COMMITTER_IDENT").Output()
+	if err != nil || !strings.HasPrefix(string(out), "alex <alex@example.com> ") {
+		t.Errorf("git's committer in the sandbox is %q (%v), not alex", out, err)
 	}
 }
