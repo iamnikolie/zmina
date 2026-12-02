@@ -126,8 +126,9 @@ func TestVerifySendsTheAuthorOnlyTheConfirmedFindings(t *testing.T) {
 
 	root := readTask(t, file, id)
 	assert.Equal(t, task.Open, root.State)
-	assert.Contains(t, root.Note, "The review by reviewer rejected this (round 1 of 2); a second seat checked its findings against the "+
-		"code: 1 of 3 findings confirmed and sent, 2 held back (cosmetic 1, fixed 1). Those held back are recorded for the owner and not sent.")
+	assert.Contains(t, root.Note, "The review by reviewer rejected this (round 1 of 2, reviewed at "+readTask(t, file, "T-2").Review.Head[:12]+
+		"); a second seat checked its findings against the code: 1 of 3 findings confirmed and sent, 2 held back (cosmetic 1, fixed 1). "+
+		"Those held back are recorded for the owner and not sent.")
 	assert.Contains(t, root.Note, "Fix these:\n"+finding1+"\nFix them in this worktree")
 
 	// Nothing the author is handed leads to what was held back: not the note, the packet, the task's own show.
@@ -296,7 +297,8 @@ func TestUnverifiedFindingsGoAsWritten(t *testing.T) {
 
 			root := readTask(t, file, id)
 			assert.Equal(t, task.Open, root.State, "reopened as without the key")
-			assert.True(t, strings.HasPrefix(root.Note, "review T-2 by reviewer rejected this (round 1 of 2): "), root.Note)
+			assert.True(t, strings.HasPrefix(root.Note, "review T-2 by reviewer rejected this (round 1 of 2, reviewed at "+
+				readTask(t, file, "T-2").Review.Head[:12]+"): "), root.Note)
 
 			rv := readTask(t, file, "T-2").Review.Verify
 			require.NotNil(t, rv)
@@ -391,7 +393,7 @@ func TestVerifyOffLeavesTheLoopAsItWas(t *testing.T) {
 	off := run("auto_review: {rounds: 2, verify: off}\n")
 
 	assert.Equal(t, on, off)
-	assert.Contains(t, on, "review T-2 by reviewer rejected this (round 1 of 2): the comment says form, not page. Its notes: ",
+	assert.Contains(t, on, "review T-2 by reviewer rejected this (round 1 of 2, reviewed at <hex>): the comment says form, not page. Its notes: ",
 		"the reject went as the reviewer wrote it")
 	assert.Contains(t, on, "did not converge after 2 rounds")
 	assert.NotContains(t, on, `"verify"`)

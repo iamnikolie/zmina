@@ -3681,8 +3681,10 @@ its lines is held back any more.
   recorded as `unchecked` (it is then a review with no verdict, below).
 - **Accept.** One quiet line for the dispatcher, an `FYI` that waits up to 6 hours for another line to go with: `reviewer: T-14
   accepted in review T-15 (round 1): <note> (zmina task show T-14)`. The task stays done; merging is the dispatcher's.
-- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2): …`),
-  hands it out again and starts the author's seat when it is down. The author fixes it in the same worktree and closes it again: the
+- **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2,
+  reviewed at 0123456789ab): …`), hands it out again and starts the author's seat when it is down. `reviewed at` is the first 12
+  hex of the head the review was of (its `review.head`): the base the author's fix is measured from, `git diff <it>..HEAD`. A
+  review with no head recorded names none, and the note is as before. The author fixes it in the same worktree and closes it again: the
   close is reviewed again, the next round. When the seat cannot be started (the reasons above) the task stays open and the
   dispatcher gets one note, once: `T-1 reopened after a reject in review T-2, dev not started: <why>; zmina up dev --task T-1`.
   Otherwise the dispatcher hears nothing. Rejected in the last round: one note to act on, `review of T-1 did not converge after 2
@@ -3710,7 +3712,7 @@ its lines is held back any more.
   `unconfirmed` or `fixed` whose `why` names nothing at the head that shows it (a `path:line`, or a command in backticks) counts
   as confirmed. Both are recorded (`review.verify.kept`: id, verdict, why, `because`: the class or `no-evidence`).
   - **Some confirmed.** The task is reopened as for a reject, with a note that quotes the confirmed findings whole and only counts the
-    rest: `The review by reviewer rejected this (round 1 of 2); a second seat checked its findings against the code: 1 of 3 findings
+    rest: `The review by reviewer rejected this (round 1 of 2, reviewed at 0123456789ab); a second seat checked its findings against the code: 1 of 3 findings
     confirmed and sent, 2 held back (cosmetic 1, fixed 1). Those held back are recorded for the owner and not sent. Fix these: F1 — …`.
     It names neither the review, the verify task nor the reviewer's note, and the author's own `task show` does not either (its
     `review-reopened` event: `rejected in round 1 of 2: 1 of 3 findings confirmed and sent, …`): nothing the author is handed leads to
