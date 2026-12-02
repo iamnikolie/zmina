@@ -644,6 +644,12 @@ func (s *Shift) sessionHeld(name string, all []task.Task) []task.Task {
 		return all
 	}
 
+	// A task handed to an earlier conversation of the instance (reopened, it waits for a session of its own) is its
+	// session's only when nothing else is.
+	if t, ok := sessionTask(name, slices.DeleteFunc(slices.Clone(all), s.handedEarlier(name))); ok {
+		return []task.Task{t}
+	}
+
 	if t, ok := sessionTask(name, all); ok {
 		return []task.Task{t}
 	}

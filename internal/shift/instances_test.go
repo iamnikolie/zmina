@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -261,4 +262,59 @@ func TestAnInstanceIdleInAnotherConversationGoesDownForATaskReopenedForIt(t *tes
 	// Resumed on the task's own conversation, it is the task's session: not spent.
 	f.s.State.Role("dev#2").LastSession = "the-task-one"
 	assert.Empty(t, f.s.Spent())
+}
+
+// An instance runs a conversation that holds T-7, queued at it, and was told to go on with it. T-1, made before T-7, is
+// reopened for the same instance with its delivery from an earlier conversation of it, sent before the instance started:
+// T-1 waits for a session of its own and is not this session's work. The go-on line is still followed on T-7, and the
+// dispatcher hears the instance sat on it (the shift simulator's loss L-155: the stale delivery took T-7's place, and the
+// go-on line was dropped as if its task were no longer open there).
+func TestAStaleDeliveryDoesNotTakeTheSessionsTask(t *testing.T) {
+	f := fixtureWith(t, instancesCrew)
+	f.s.Tick()
+
+	require.NoError(t, f.s.Up("dev#2"))
+	f.tm.attached["dev#2"] = true
+
+	earlier := f.now.Add(-2 * time.Hour)
+	reopened := openTask("T-1", "dev#2")
+	reopened.Created = earlier
+	reopened.Delivery = &task.Delivery{Role: "dev#2", Session: "sid-dev-old", Gen: 1, QueuedAt: earlier, SentAt: earlier,
+		AcceptedAt: earlier}
+	queued := openTask("T-7", "dev#2")
+	queued.Created = *f.now
+	f.holds("dev#2", queued)
+
+	*f.now = f.now.Add(5 * time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	f.s.Tick()
+
+	rs := f.s.State.Role("dev#2")
+	require.Equal(t, "sid-dev#2", rs.LastSession)
+	assert.Equal(t, []task.Task{queued}, f.s.heldTasks("dev#2"))
+
+	rs.GoOn = &GoOn{At: *f.now, Session: "sid-dev#2", Tasks: []string{"T-7"}, Why: "your conversation was compacted"}
+	f.holds("dev#2", reopened)
+	assert.Equal(t, []task.Task{queued}, f.s.heldTasks("dev#2"), "T-1 was handed to an earlier conversation")
+
+	*f.now = f.now.Add(time.Minute)
+	f.status("dev#2", "idle", *f.now)
+	f.rg.endedAt["sid-dev#2"] = *f.now
+	f.s.Tick()
+	require.NotNil(t, rs.GoOn, "still followed on T-7")
+
+	*f.now = f.now.Add(goOnStall)
+	did := f.s.Tick()
+	assert.Contains(t, strings.Join(did, "\n"), "dev#2: holds T-7 open and sat idle")
+	assert.Equal(t, 1, f.ev.count("dev#2", "stalled"))
+
+	// Its own conversation's delivery, or one sent since the instance started, is still the session's task.
+	for name, d := range map[string]task.Delivery{
+		"its conversation": {Role: "dev#2", Session: "sid-dev#2", QueuedAt: earlier, SentAt: earlier},
+		"sent since start": {Role: "dev#2", Session: "sid-dev-other", QueuedAt: earlier, SentAt: *f.now},
+		"never sent":       {Role: "dev#2", QueuedAt: earlier},
+	} {
+		f.tk.list[1].Delivery = &d
+		assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, name)
+	}
 }

@@ -196,6 +196,20 @@ func sessionTask(name string, all []task.Task) (task.Task, bool) {
 	return open[0], true
 }
 
+// handedEarlier reports, for an instance that is up, whether a task's delivery went to an earlier conversation of it: sent
+// before the instance started, to a session that is not the one it runs. A delivery not yet sent, or sent since the start,
+// is this session's.
+func (s *Shift) handedEarlier(name string) func(task.Task) bool {
+	rs := s.State.Role(name)
+
+	return func(t task.Task) bool {
+		d := t.Delivery
+
+		return rs.Up && !rs.Started.IsZero() && d != nil && d.Role == name && d.Session != "" && d.Session != rs.LastSession &&
+			!d.SentAt.IsZero() && d.SentAt.Before(rs.Started)
+	}
+}
+
 // nextTask is the task an instance that is down starts on: the one its session holds (sessionTask), when it is open.
 func (s *Shift) nextTask(name string) (task.Task, bool) {
 	held := s.heldTasks(name)
