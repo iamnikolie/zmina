@@ -460,8 +460,12 @@ func nextClock(clock string, now time.Time, loc *time.Location) (time.Time, bool
 	// hours) find a fold's other one, and a gap's is none of them.
 	const step, reach = 15 * time.Minute, 4 * time.Hour
 
+	// The days are counted on the calendar alone: the current wall time a day on can fall into a gap at midnight and
+	// read as the day before.
+	y0, m0, d0 := local.Date()
+
 	for d := range 4 {
-		y, m, day := local.AddDate(0, 0, d).Date()
+		y, m, day := time.Date(y0, m0, d0+d, 12, 0, 0, 0, time.UTC).Date()
 		guess := time.Date(y, m, day, hm.Hour(), hm.Minute(), 0, 0, loc)
 
 		for off := -reach; off <= reach; off += step {

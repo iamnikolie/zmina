@@ -74,6 +74,32 @@ func TestAskUntilClockAcrossDST(t *testing.T) {
 	}
 }
 
+// A DST change at midnight moves no candidate day back: the next day's date comes from the calendar, not from the
+// current wall time a day on, which can fall into the gap and read as the day before.
+func TestAskUntilAcrossAMidnightGap(t *testing.T) {
+	havana, err := time.LoadLocation("America/Havana")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		now   time.Time
+		clock string
+		want  time.Time
+	}{
+		// 2026-03-08 has no 00:00-01:00 (00:00 CST goes to 01:00 CDT); 00:30 a day on from the 7th is in that gap.
+		{"gap", time.Date(2026, 3, 7, 0, 30, 0, 0, havana), "01:00", time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)},
+		// 2026-11-01 has 00:00-01:00 twice (CDT, then CST from 05:00 UTC): at 23:30 CDT the day before,
+		// 00:30 is 2 h ahead only on its second pass.
+		{"fold, second", time.Date(2026, 10, 31, 23, 30, 0, 0, havana), "00:30", time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC)},
+		// Just after the first pass, in the second, neither 00:30 is 2 h ahead: the next day's.
+		{"fold, next day", time.Date(2026, 11, 1, 5, 10, 0, 0, time.UTC), "00:30", time.Date(2026, 11, 2, 5, 30, 0, 0, time.UTC)},
+	} {
+		got, err := askUntil(tc.clock, tc.now, alarm.Clock{Loc: havana})
+		require.NoError(t, err, tc.name)
+		assert.True(t, tc.want.Equal(got), "%s: %s, want %s", tc.name, got.UTC(), tc.want)
+	}
+}
+
 // --until with a span is now plus that span; anything else is refused.
 func TestAskUntilSpan(t *testing.T) {
 	now := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
