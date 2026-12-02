@@ -104,6 +104,12 @@ func TestTheTokenFileMustBeTheOwnersAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The process umask may have taken the group and other bits off at
+	// creation (077 on some servers): set the mode the case is about.
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	if _, err := readToken(path); err == nil || strings.Contains(err.Error(), tok) {
 		t.Fatalf("read a 0644 token: %v", err)
 	}
