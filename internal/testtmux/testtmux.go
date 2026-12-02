@@ -16,6 +16,7 @@ package testtmux
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -43,6 +44,8 @@ var (
 	// settle is how long a server found up after the tests is given to end by itself (its last session just ended)
 	// before it counts as left behind.
 	settle = 2 * time.Second
+	// lsofWait bounds one lsof run: one that never answers fails the run instead of holding it.
+	lsofWait = 30 * time.Second
 )
 
 // Main runs the package's tests with TMUX_TMPDIR in a sandbox dir of the run's own and returns the exit code: TestMain
@@ -226,11 +229,14 @@ func serversIn(dir string) ([]server, error) {
 		under = append(under, real+string(os.PathSeparator))
 	}
 
-	out, err := exec.Command("lsof", "-w", "-U", "-F", "pn").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), lsofWait)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "lsof", "-w", "-U", "-F", "pn").Output()
 	if err != nil {
 		// lsof exits 1 when it lists nothing.
 		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		if ctx.Err() != nil || !errors.As(err, &exit) || exit.ExitCode() != 1 {
 			return nil, fmt.Errorf("lsof, which finds the tmux servers a run leaves: %w", err)
 		}
 	}
