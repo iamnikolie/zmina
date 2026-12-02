@@ -128,13 +128,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	defer signal.Stop(sigs)
 
-	go func() {
+	// The goroutine gets the cancel context's done channel, not the variable ctx, which the deadline reassigns below.
+	go func(done <-chan struct{}) {
 		select {
 		case s := <-sigs:
 			end(endedBy{s.(unix.Signal)})
-		case <-ctx.Done():
+		case <-done:
 		}
-	}()
+	}(ctx.Done())
 
 	if d := deadline(o.flags); d > 0 {
 		var cancel context.CancelFunc

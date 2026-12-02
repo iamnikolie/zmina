@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -418,7 +419,8 @@ func TestTheDeadlineEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
 
 	deadline = func([]string) time.Duration { return 5 * time.Second }
 
-	var out bytes.Buffer
+	// run writes from the rest's copy goroutine and from the shards at once: the buffer takes one write at a time.
+	var out lockedBuffer
 
 	ended := make(chan struct{})
 
@@ -437,4 +439,24 @@ func TestTheDeadlineEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
 
 	assertGone(t, pids, "the tool returned")
 	assert.NotEqual(t, 0, code, "%s", out.String())
+}
+
+// lockedBuffer is a bytes.Buffer that more goroutines may write and read.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.String()
 }
