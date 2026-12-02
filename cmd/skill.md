@@ -3507,7 +3507,8 @@ packet and no delivery until a session of their own. `zmina task new 'dev#3' …
 down, is refused (`name dev, and a free instance takes it`). An instance that closed its task (done, dropped, parked) and
 holds no task handed to its session (or resumed on its conversation) goes down at the next beat that finds it at its empty input line, nothing queued for it
 and no terminal attached: no `release_idle_minutes` wait, no `restart_done` (`dev#2: down after T-7: its next task goes to a
-fresh instance`, event `instance-down`); the down is zmina's own, not held. Until then it is busy for the routes (`done with
+fresh instance`, event `instance-down`); the down is zmina's own, not held. A beat whose ledger read leaves out a task file
+that does not read puts no instance down: that file may be the task the instance works. Until then it is busy for the routes (`done with
 T-7: goes down for a fresh instance`, idle or still in the turn that closed it), and work queued at it waits for its next
 session. Once it is down with a task queued at it, `reconcile: assign` starts it on the oldest at once, in that task's worktree
 and on a fresh conversation (`dev#2: started on T-9, queued at it`, event `instance-next`); without the key it stays down
