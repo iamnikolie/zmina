@@ -75,7 +75,8 @@ type Role struct {
 	Session string `yaml:"session"`
 	// Dir is the working directory (default: the crew's dir).
 	Dir string `yaml:"dir"`
-	// Boot is the first message (default: read the role's AGENT.md and boot, when there is one).
+	// Boot is the first message (default: with builtin: planner the planner's start line, else read the role's
+	// AGENT.md and boot, when there is one).
 	Boot string `yaml:"boot"`
 	// Builtin names a role text zmina ships (Builtins: planner) that the role runs; empty: none.
 	Builtin string `yaml:"builtin"`
@@ -898,6 +899,10 @@ func (c *Crew) complete() {
 			}
 		}
 
+		if r.Boot == "" && r.Builtin == BuiltinPlanner {
+			r.Boot = c.plannerBoot()
+		}
+
 		if r.Boot == "" {
 			r.Boot = c.defaultBoot(r)
 		}
@@ -911,6 +916,10 @@ func (c *Crew) complete() {
 			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --disallowedTools, so drop_tools and "+
 				"keep_tools are not applied to it; move the list to drop_tools", name))
 		}
+	}
+
+	if w := c.plannerUnused(); w != "" {
+		c.Warnings = append(c.Warnings, w)
 	}
 }
 

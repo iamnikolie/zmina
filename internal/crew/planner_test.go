@@ -113,3 +113,67 @@ func TestSeatSetBuiltin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, BuiltinPlanner, c.Roles["plans"].Builtin, "the refused edit left the file as it was")
 }
+
+// A role with builtin: planner and no boot: of its own starts on a line that runs zmina skill planner and states the
+// crew's slice (on one line), the absolute specs directory and answer_by; with no planner: block, the defaults.
+func TestPlannerBootLine(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "") // no warning of a namespace this session runs in
+
+	dir := t.TempDir()
+	path := write(t, "dir: "+dir+"\nplanner:\n  slice: |\n    half a day,\n    one screen\n  specs: plans/specs\n"+
+		"  answer_by: \"17:30\"\nroles:\n  dispatcher:\n  plans:\n    builtin: planner\n")
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Empty(t, c.Warnings)
+	assert.Equal(t, "run zmina skill planner and work by the text it prints; this crew's values: slice: half a day, "+
+		"one screen; specs: "+filepath.Join(filepath.Dir(path), "plans", "specs")+"; answer_by: 17:30",
+		c.Roles["plans"].Boot)
+	assert.True(t, filepath.IsAbs(c.PlannerSpecs()))
+
+	path = write(t, "dir: "+dir+"\nroles:\n  dispatcher:\n  plans:\n    builtin: planner\n")
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, "run zmina skill planner and work by the text it prints; this crew's values: slice: about an "+
+		"hour of one seat's work, one behaviour, useful merged alone; specs: "+filepath.Join(filepath.Dir(path), "specs")+
+		"; answer_by: 18:00", c.Roles["plans"].Boot)
+	assert.Empty(t, c.Roles["dispatcher"].Boot, "a role without builtin: gets no planner line")
+}
+
+// A planner role with a boot: of its own keeps it, and so does one whose AGENT.md is in the agents directory: the
+// planner line replaces only the default; a role without builtin: keeps its AGENT.md boot.
+func TestPlannerBootKeepsABootOfItsOwn(t *testing.T) {
+	dir := t.TempDir()
+	agents := t.TempDir()
+
+	for _, name := range []string{"plans", "dev"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(agents, name), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(agents, name, "AGENT.md"), []byte("x"), 0o600))
+	}
+
+	c, err := Load(write(t, "dir: "+dir+"\nagents: "+agents+"\nplanner:\n  slice: small\nroles:\n  dispatcher:\n"+
+		"  plans:\n    builtin: planner\n    boot: read the plan, then wait\n  dev:\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "read the plan, then wait", c.Roles["plans"].Boot)
+	assert.Equal(t, "read "+filepath.Join(agents, "dev", "AGENT.md")+" and boot", c.Roles["dev"].Boot)
+}
+
+// A planner: block that no role uses (no builtin: planner) loads, with a warning that says so; doctor shows the
+// crew's warnings.
+func TestPlannerBlockWithoutAPlannerRoleWarns(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "") // no warning of a namespace this session runs in
+
+	c, err := Load(write(t, "dir: "+t.TempDir()+"\nplanner:\n  slice: small\nroles:\n  dispatcher:\n  plans:\n"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"planner: is set but no role has builtin: planner, so nothing uses it"}, c.Warnings)
+	assert.Empty(t, c.Roles["plans"].Boot)
+}
+
+// answer_by takes a one-digit hour as well (8:05); it is kept as written.
+func TestPlannerAnswerByTakesAOneDigitHour(t *testing.T) {
+	c, err := Load(write(t, "dir: "+t.TempDir()+"\nplanner:\n  answer_by: \"8:05\"\nroles:\n  dispatcher:\n"+
+		"  plans:\n    builtin: planner\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "8:05", c.PlannerAnswerBy())
+	assert.Contains(t, c.Roles["plans"].Boot, "; answer_by: 8:05")
+}

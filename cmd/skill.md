@@ -114,7 +114,8 @@ day_start: "09:00"                       # when morning, tomorrow, thu or a date
 planner:                                 # the values the built-in planner works by (a role with builtin: planner); each optional
   slice: one behaviour, an hour's work   # how big one task may be, free text (default: about an hour of one seat's work, one behaviour, useful merged alone)
   specs: specs                           # where it writes specs; relative: in the crew file's directory (default <crew dir>/specs)
-  answer_by: "18:00"                     # local time HH:MM by which the owner answers its questions (default 18:00); not HH:MM: a load error
+  answer_by: "18:00"                     # local time HH:MM (8:05 too, kept as written) by which the owner answers its questions (default 18:00); not a time of day: a load error
+                                         # a planner: block with no builtin: planner role loads with a warning (doctor: warn crew)
 # x-defaults: &d {model: opus}           # a key of your own: x- and a name; zmina never reads or warns of it; an anchor here merges into a role with <<: *d
 # name: ops                              # a second crew: tmux -L zmina-ops, its own ticker
 # prefix: ops-                           # default session names (default zm-); no '/': it reads as <node>/<crew>
@@ -157,6 +158,7 @@ roles:
     fresh_each_run: true                 # a run finds it plainly idle at or over restart_done (any size if off): restarted fresh first, no note
   planner:
     builtin: planner                     # runs a role text zmina ships (planner, the only one); another value is a load error and fails doctor
+                                         # with no boot: it starts on "run zmina skill planner and work by the text it prints; this crew's values: slice: …; specs: <absolute dir>; answer_by: …"; a boot: of its own replaces that line
 ```
 
 **Recommended context sizes**: `context_max: 250k`, `restart_at: 180k`, `restart_done: 60k`. Every turn of a Claude role
@@ -4463,6 +4465,11 @@ any time. It is not a field of `state.json`.
   <node>/<crew> "<one line>"`. Never type into another crew's roles; its dispatcher routes. Never SendMessage
   another crew's session either: a message from `bridge:` is answered with `zmina tell` (Nodes).
 - With `nodes:` in the crew file (Placement) your slice is the roles placed on this node, and `zmina ls` shows the others as `(placed: beta)`. Work for one of those is never a task here and never a `send`: both are refused, naming the dispatcher to tell: `zmina tell beta/<crew> "<one line>"`. `zmina route` answers `tell` for such a seat.
+- With a planner (a role with `builtin: planner`): every new request goes to it first, as a task without a worktree
+  with the request verbatim (`zmina task new <planner> "<the owner's words>"`); narrow fixes, reviews and closing checks
+  go straight to a seat. It returns a spec cut into slices: file them as tasks one at a time. The owner's answer to its
+  question reaches it by itself when it is up; a note ending `who asked, is down: send it the answer` means you relay
+  it with `zmina send <planner> --when-idle --task T-n …`.
 - Something odd (a role that never goes idle, notes that never come): `zmina doctor`.
 - Say what done means when the ask has a checkable end: `zmina task new <role> --criteria "<one line>" --criteria "<another>" …`
   (`task set <id> --criteria …` replaces them). The role's packet carries them and its result says for each one

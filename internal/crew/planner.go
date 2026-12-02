@@ -59,6 +59,30 @@ func (c *Crew) PlannerAnswerBy() string {
 	return DefaultPlannerAnswerBy
 }
 
+// plannerBoot is the start line of a role with builtin: planner and no boot: of its own. It runs the shipped text and
+// gives the crew's values on the same line: the slice on one line, the specs directory as an absolute path.
+func (c *Crew) plannerBoot() string {
+	return fmt.Sprintf("run zmina skill planner and work by the text it prints; this crew's values: slice: %s; "+
+		"specs: %s; answer_by: %s", strings.Join(strings.Fields(c.PlannerSlice()), " "), c.PlannerSpecs(),
+		c.PlannerAnswerBy())
+}
+
+// plannerUnused is the warning for a planner: block that no role uses (no role has builtin: planner), so a
+// forgotten activation is seen; empty when there is no block or a role uses it.
+func (c *Crew) plannerUnused() string {
+	if c.Planner == nil {
+		return ""
+	}
+
+	for _, r := range c.Roles {
+		if r != nil && r.Builtin == BuiltinPlanner {
+			return ""
+		}
+	}
+
+	return "planner: is set but no role has builtin: planner, so nothing uses it"
+}
+
 // check reports what is wrong with the block.
 func (p *Planner) check() error {
 	if p == nil {
