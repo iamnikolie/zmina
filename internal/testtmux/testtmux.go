@@ -11,6 +11,10 @@
 // Per-test cleanups stay the first to end a test's server; this is the net under them. When the tests are done, Main
 // looks for servers still up in its own dir: each fails the package, by its label (the socket's name), and is ended
 // anyway. Servers are found by the socket a process holds open (lsof), never by a command line.
+//
+// A dir goes only once its run knows no server holds a socket in it. When the servers cannot be listed (lsof missing,
+// failing or not answering) or one does not end, the run fails and the dir stays, marked, its lock let go: the next
+// run's sweep finds it and tries again. A sweep that cannot clear a dead run's dir leaves it as well, and fails.
 package testtmux
 
 import (
@@ -46,6 +50,8 @@ var (
 	settle = 2 * time.Second
 	// lsofWait bounds one lsof run: one that never answers fails the run instead of holding it.
 	lsofWait = 30 * time.Second
+	// endServer is end; the package's own tests stand in a server that does not end.
+	endServer = end
 )
 
 // Main runs the package's tests with TMUX_TMPDIR in a sandbox dir of the run's own and returns the exit code: TestMain
@@ -69,17 +75,12 @@ func Main(m interface{ Run() int }) int {
 
 		return 1
 	}
-	defer s.close()
 
 	_ = os.Setenv("TMUX_TMPDIR", s.dir)
 	current = s
 
 	code := m.Run()
-	if !haveTmux {
-		return code
-	}
-
-	if !s.check() && code == 0 {
+	if !s.finish(haveTmux) && code == 0 {
 		code = 1
 	}
 
@@ -138,9 +139,13 @@ func open(parent string) (*sandbox, error) {
 	return &sandbox{dir: dir, lock: f}, nil
 }
 
-// close removes the dir, then lets go of the lock.
-func (s *sandbox) close() {
+// remove removes the dir. The run still holds the lock, so no sweep is in the dir meanwhile.
+func (s *sandbox) remove() {
 	_ = os.RemoveAll(s.dir)
+}
+
+// release lets go of the lock. A dir still there is from then on a dead run's to the next sweep.
+func (s *sandbox) release() {
 	_ = s.lock.Close()
 
 	if current == s {
@@ -148,8 +153,32 @@ func (s *sandbox) close() {
 	}
 }
 
-// check reports the servers of the sandbox still up after the tests, ends them, and says whether there were none.
-func (s *sandbox) check() bool {
+// finish ends the run's sandbox and says whether the run left nothing behind. With servers it first checks for
+// servers of the run still up (check). It removes the dir only when it knows none is left, so a dir it could not clear
+// stays, marked, for the next run's sweep; then it lets go of the lock.
+func (s *sandbox) finish(servers bool) bool {
+	if !servers {
+		s.remove()
+		s.release()
+
+		return true
+	}
+
+	left, err := s.check()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testtmux: %v; %s stays for the next run's sweep\n", err, s.dir)
+	} else {
+		s.remove()
+	}
+
+	s.release()
+
+	return err == nil && left == 0
+}
+
+// check ends the servers of the sandbox still up after the tests and names each. It returns how many there were, and
+// an error when it could not list them or one did not end: then a server may still hold a socket in the dir.
+func (s *sandbox) check() (int, error) {
 	left, err := serversIn(s.dir)
 	for deadline := time.Now().Add(settle); err == nil && len(left) > 0 && time.Now().Before(deadline); {
 		time.Sleep(50 * time.Millisecond)
@@ -157,26 +186,41 @@ func (s *sandbox) check() bool {
 	}
 
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "testtmux:", err)
-
-		return false
+		return 0, err
 	}
+
+	stuck := 0
 
 	for _, sv := range left {
-		fmt.Fprintf(os.Stderr, "testtmux: tmux server %q (pid %d) was still up after the tests; ended it\n", sv.label, sv.pid)
-		end(sv.pid)
+		if endServer(sv.pid) {
+			fmt.Fprintf(os.Stderr, "testtmux: tmux server %q (pid %d) was still up after the tests; ended it\n", sv.label, sv.pid)
+
+			continue
+		}
+
+		fmt.Fprintf(os.Stderr, "testtmux: tmux server %q (pid %d) was still up after the tests and did not end\n", sv.label, sv.pid)
+
+		stuck++
 	}
 
-	return len(left) == 0
+	if stuck > 0 {
+		return len(left), fmt.Errorf("%d of the run's tmux servers did not end", stuck)
+	}
+
+	return len(left), nil
 }
 
 // sweep ends the servers of every dead run's sandbox in parent and removes the dir: a dir named as a sandbox, with
-// the marker, whose lock it can take. A dir it cannot lock, or without the marker, it leaves alone.
+// the marker, whose lock it can take. A dir it cannot lock, or without the marker, it leaves alone. A dead run's dir
+// whose servers it cannot list, or one of whose servers does not end, it leaves too, and fails: the next sweep tries
+// again.
 func sweep(parent string) error {
 	entries, err := os.ReadDir(parent)
 	if err != nil {
 		return err
 	}
+
+	var stuck []error
 
 	for _, e := range entries {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
@@ -200,20 +244,26 @@ func sweep(parent string) error {
 		if err != nil {
 			_ = f.Close()
 
-			return err
+			return fmt.Errorf("%w; %s stays for the next sweep", err, dir)
 		}
 
+		ended := true
+
 		for _, sv := range servers {
-			if !end(sv.pid) {
-				fmt.Fprintf(os.Stderr, "testtmux: tmux server %q (pid %d) of a dead run in %s did not end\n", sv.label, sv.pid, dir)
+			if !endServer(sv.pid) {
+				stuck = append(stuck, fmt.Errorf("tmux server %q (pid %d) of a dead run in %s did not end; the dir stays for the next sweep", sv.label, sv.pid, dir))
+				ended = false
 			}
 		}
 
-		_ = os.RemoveAll(dir)
+		if ended {
+			_ = os.RemoveAll(dir)
+		}
+
 		_ = f.Close()
 	}
 
-	return nil
+	return errors.Join(stuck...)
 }
 
 // server is a process holding a socket in a sandbox dir: a tmux server, by its label (the socket's name).

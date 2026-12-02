@@ -42,7 +42,7 @@ func TestASandboxIsMarkedAndHeldByALock(t *testing.T) {
 
 	require.ErrorIs(t, syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK, "the run holds the lock")
 
-	s.close()
+	require.True(t, s.finish(false))
 	require.NoDirExists(t, s.dir)
 	require.NoError(t, syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), "closed, the lock is free")
 }
@@ -69,7 +69,7 @@ func TestASweepLeavesALockedDirAndAnUnmarkedDir(t *testing.T) {
 
 	live, err := open(p)
 	require.NoError(t, err)
-	t.Cleanup(live.close)
+	t.Cleanup(func() { live.remove(); live.release() })
 
 	unmarked := filepath.Join(p, prefix+"old")
 	require.NoError(t, os.Mkdir(unmarked, 0o700))
@@ -133,6 +133,92 @@ func TestARunThatLeavesItsServerUpFails(t *testing.T) {
 	require.NoDirExists(t, dir)
 }
 
+func TestARunThatCannotListItsServersKeepsItsSandboxForTheNextSweep(t *testing.T) {
+	needTmux(t)
+
+	p := Dir(t)
+	pidFile := filepath.Join(p, "pid")
+
+	bin := Dir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "lsof"), []byte("#!/bin/sh\nexit 2\n"), 0o700))
+
+	failing := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	out, err := child(p, "leak", pidFile, failing).CombinedOutput()
+
+	pid, dir := readPid(pidFile)
+	require.Positive(t, pid, "%s", out)
+	t.Cleanup(func() { end(pid) })
+
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit, "%s", out)
+	require.NotZero(t, exit.ExitCode())
+	require.Contains(t, string(out), "stays for the next run's sweep")
+	require.False(t, gone(pid, 0), "the run could not find its server to end it")
+	require.FileExists(t, filepath.Join(dir, marker), "the dir stays, marked")
+
+	out, err = child(p, "none", "").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	require.True(t, gone(pid, 0), "the next run's sweep ended the server")
+	require.NoDirExists(t, dir)
+}
+
+func TestARunWhoseServerDidNotEndKeepsItsSandboxForTheNextSweep(t *testing.T) {
+	needTmux(t)
+
+	p := Dir(t)
+
+	s, err := open(p)
+	require.NoError(t, err)
+
+	pid := startServer(t, s.dir, "stuck")
+
+	stubborn(t)
+
+	was := settle
+	settle = 0
+
+	t.Cleanup(func() { settle = was })
+
+	require.False(t, s.finish(true), "the run fails")
+	require.False(t, gone(pid, 0))
+	require.FileExists(t, filepath.Join(s.dir, marker), "the dir stays, marked")
+
+	endServer = end
+	require.NoError(t, sweep(p), "the lock is let go: the dir is a dead run's")
+	require.True(t, gone(pid, 0), "the next sweep ended the server")
+	require.NoDirExists(t, s.dir)
+}
+
+func TestASweepKeepsADeadRunsDirWhoseServerDidNotEnd(t *testing.T) {
+	needTmux(t)
+
+	p := Dir(t)
+	dead := filepath.Join(p, prefix+"dead")
+	require.NoError(t, os.Mkdir(dead, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dead, marker), nil, 0o600))
+
+	pid := startServer(t, dead, "stuck")
+
+	stubborn(t)
+	require.ErrorContains(t, sweep(p), `tmux server "stuck"`)
+	require.False(t, gone(pid, 0))
+	require.FileExists(t, filepath.Join(dead, marker), "the dir stays for the next sweep")
+
+	endServer = end
+	require.NoError(t, sweep(p))
+	require.True(t, gone(pid, 0), "the next sweep ended the server")
+	require.NoDirExists(t, dead)
+}
+
+// stubborn has the servers the package ends not end, until the test is over or it sets endServer back.
+func stubborn(t *testing.T) {
+	t.Helper()
+
+	endServer = func(int) bool { return false }
+
+	t.Cleanup(func() { endServer = end })
+}
+
 // TestChild is the run the tests above start as a child binary: in its own sandbox it starts a server and then hangs
 // (to be killed), returns with it up (a leak), or does nothing.
 func TestChild(t *testing.T) {
@@ -156,9 +242,10 @@ func TestChild(t *testing.T) {
 	}
 }
 
-func child(parent, mode, pidFile string) *exec.Cmd {
+// child is a run of TestChild in parent; env, last, overrides the environment.
+func child(parent, mode, pidFile string, env ...string) *exec.Cmd {
 	c := exec.Command(os.Args[0], "-test.run=^TestChild$", "-test.count=1", "-test.timeout=2m")
-	c.Env = append(os.Environ(), childParent+"="+parent, childMode+"="+mode, childPid+"="+pidFile)
+	c.Env = append(append(os.Environ(), childParent+"="+parent, childMode+"="+mode, childPid+"="+pidFile), env...)
 
 	return c
 }
