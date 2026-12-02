@@ -24,4 +24,7 @@ require (
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 )
 
-tool github.com/iamnikolie/zmina/tools/testturn
+tool (
+	github.com/iamnikolie/zmina/tools/testshard
+	github.com/iamnikolie/zmina/tools/testturn
+)

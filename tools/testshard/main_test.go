@@ -1,0 +1,462 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
+)
+
+func TestAssignGivesEveryNameToOneShard(t *testing.T) {
+	var names []string
+	for i := range 100 {
+		names = append(names, fmt.Sprintf("Test%03d", i))
+	}
+
+	weights := map[string]float64{"Test007": 30, "Test042": 20, "Test099": 12}
+	shards := assign(names, weights, 3)
+	require.Len(t, shards, 3)
+
+	var all []string
+
+	loads := make([]float64, 3)
+
+	for i, s := range shards {
+		all = append(all, s...)
+
+		for _, n := range s {
+			if w, ok := weights[n]; ok {
+				loads[i] += w
+			} else {
+				loads[i] += unnamed
+			}
+		}
+	}
+
+	slices.Sort(all)
+	assert.Equal(t, names, all, "each name in exactly one shard")
+
+	// 30, 20+..., 12+...: the heavy three go to three shards and the light ones even them out.
+	for i := range shards {
+		assert.InDelta(t, (30+20+12+97*unnamed)/3, loads[i], 10.5, "shard %d is balanced: %v", i+1, loads)
+	}
+
+	reversed := slices.Clone(names)
+	slices.Reverse(reversed)
+	assert.Equal(t, shards, assign(reversed, weights, 3), "the split does not depend on the list's order")
+}
+
+func TestAssignMoreShardsThanNames(t *testing.T) {
+	shards := assign([]string{"TestA"}, nil, 3)
+	assert.Equal(t, [][]string{{"TestA"}, nil, nil}, shards)
+}
+
+func TestRunPatternMatchesExactlyItsNames(t *testing.T) {
+	re := regexp.MustCompile(runPattern([]string{"TestA", "TestA_B", "ExampleX"}))
+
+	for _, n := range []string{"TestA", "TestA_B", "ExampleX"} {
+		assert.True(t, re.MatchString(n), n)
+	}
+
+	for _, n := range []string{"TestAB", "TestA_", "XTestA", "TestA_BC", "Example"} {
+		assert.False(t, re.MatchString(n), n)
+	}
+}
+
+func TestParse(t *testing.T) {
+	var errb bytes.Buffer
+
+	o, err := parse([]string{"-split", "./cmd=3", "-weights", "w", "--", "-race", "-timeout=25m", "./..."}, &errb)
+	require.NoError(t, err)
+	assert.Equal(t, options{pkg: "./cmd", shards: 3, weights: "w", flags: []string{"-race", "-timeout=25m"},
+		pkgs: []string{"./..."}}, o)
+
+	for args, want := range map[string]string{
+		"-split ./cmd -- ./...":            "want <package>=<shards>",
+		"-split ./cmd=0 -- ./...":          "want <package>=<shards>",
+		"-split ./cmd=3 -- -timeout 25m .": "write it as -timeout=<value>",
+		"-split ./cmd=3 -- -run=X ./...":   "-run is testshard's own",
+		"-split ./cmd=3 -- -json ./...":    "-json is testshard's own",
+		"-split ./cmd=3 -- -race":          "no packages",
+	} {
+		_, err := parse(strings.Fields(args), &errb)
+		assert.ErrorContains(t, err, want, args)
+	}
+}
+
+func TestReadEndsTopLevelTestsOnly(t *testing.T) {
+	var r shardRun
+
+	r.results, r.output = map[string]result{}, map[string][]string{}
+	r.read(strings.NewReader(strings.Join([]string{
+		`{"Action":"run","Package":"p","Test":"TestA"}`,
+		`{"Action":"output","Package":"p","Test":"TestA","Output":"=== RUN   TestA\n"}`,
+		`{"Action":"output","Package":"p","Test":"TestA/sub","Output":"in a subtest\n"}`,
+		`{"Action":"fail","Package":"p","Test":"TestA/sub","Elapsed":0.5}`,
+		`{"Action":"fail","Package":"p","Test":"TestA","Elapsed":1.5}`,
+		`{"Action":"skip","Package":"p","Test":"TestB","Elapsed":0}`,
+		`{"Action":"output","Package":"p","Output":"FAIL\tp\t2.0s\n"}`,
+		`not json`,
+	}, "\n")))
+
+	assert.Equal(t, map[string]result{"TestA": {action: "fail", elapsed: 1.5}, "TestB": {action: "skip"}}, r.results)
+	assert.Equal(t, []string{"=== RUN   TestA\n", "in a subtest\n"}, r.output["TestA"])
+	assert.Equal(t, []string{"FAIL\tp\t2.0s\n", "not json\n"}, r.pkgOut)
+}
+
+func ran(names ...string) shardRun {
+	r := shardRun{names: names, results: map[string]result{}}
+	for _, n := range names {
+		r.results[n] = result{action: "pass", elapsed: 1}
+	}
+
+	return r
+}
+
+func TestCheckHoldsTheShardsToTheList(t *testing.T) {
+	names := []string{"TestA", "TestB", "TestC"}
+	shards := [][]string{{"TestA"}, {"TestB", "TestC"}}
+
+	got, err := check(names, shards, []shardRun{ran("TestA"), ran("TestB", "TestC")})
+	require.NoError(t, err)
+	assert.Len(t, got, 3)
+	assert.Equal(t, 2, got["TestC"].shard)
+
+	_, err = check(names, shards, []shardRun{ran("TestA"), ran("TestB")})
+	assert.EqualError(t, err, "the split is not complete: 1 ran in no shard: TestC")
+
+	_, err = check(names, shards, []shardRun{ran("TestA", "TestB"), ran("TestB", "TestC")})
+	assert.EqualError(t, err, "the split is not complete: 1 ran in two shards: TestB")
+
+	_, err = check(names, shards, []shardRun{ran("TestA", "TestD"), ran("TestB", "TestC")})
+	assert.EqualError(t, err, "the split is not complete: 1 ran but were not listed: TestD")
+
+	_, err = check(names, [][]string{{"TestA"}, {"TestB"}}, []shardRun{ran("TestA"), ran("TestB", "TestC")})
+	assert.EqualError(t, err, "the split is not complete: 3 tests listed, 2 given to the shards")
+}
+
+// A shard that leaves out a test fails the run, though every test it ran passed.
+func TestATestNoShardRanFailsTheRun(t *testing.T) {
+	defer func(l func([]string, string) ([]string, []byte, error), r func([]string, string, []string) shardRun) {
+		lister, shardRunner = l, r
+	}(lister, shardRunner)
+
+	lister = func([]string, string) ([]string, []byte, error) {
+		return []string{"TestA", "TestB", "TestC", "TestD"}, nil, nil
+	}
+
+	drop := ""
+	shardRunner = func(_ []string, _ string, names []string) shardRun {
+		return ran(slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == drop })...)
+	}
+
+	var out, errb bytes.Buffer
+
+	code, _ := runShards(options{shards: 3}, "p", nil, &out, &errb)
+	assert.Equal(t, 0, code, errb.String())
+	assert.Contains(t, out.String(), "testshard: p: 4 tests listed, 4 ran in 3 shards")
+
+	drop = "TestC"
+	out.Reset()
+
+	code, _ = runShards(options{shards: 3}, "p", nil, &out, &errb)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, out.String(), "testshard: p: 4 tests listed, 3 ran in 3 shards")
+	assert.Contains(t, errb.String(), "the split is not complete: 1 ran in no shard: TestC")
+}
+
+// The whole tool on a small module: the split package's tests run in three processes beside the rest, a failed test
+// fails the run and is printed, the weights are recorded.
+func TestRunOnAModule(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
+	}
+
+	write("go.mod", "module example.com/m\n\ngo 1.24\n")
+	write("s/s_test.go", `package s
+
+import (
+	"os"
+	"testing"
+)
+
+func TestA(t *testing.T) {}
+func TestB(t *testing.T) {}
+func TestC(t *testing.T) { t.Run("sub", func(t *testing.T) {}) }
+func TestD(t *testing.T) {
+	if os.Getenv("FAIL_D") != "" {
+		t.Log("D was told to fail")
+		t.Fail()
+	}
+}
+func TestE(t *testing.T) {}
+func BenchmarkF(b *testing.B) {}
+`)
+	write("o/o_test.go", "package o\n\nimport \"testing\"\n\nfunc TestO(t *testing.T) {}\n")
+
+	tool := func(env ...string) (string, int) {
+		c := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+		c.Dir = dir
+		c.Env = append(os.Environ(), append(env, "TESTSHARD_HELPER=1", "GOFLAGS=-mod=mod")...)
+		c.Args = append(c.Args, "--", "-split", "./s=3", "-record", filepath.Join(dir, "w"), "--", "-count=1", "./...")
+
+		out, err := c.CombinedOutput()
+
+		return string(out), exitCode(err)
+	}
+
+	out, code := tool()
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "testshard: example.com/m/s: 5 tests listed, 5 ran in 3 shards")
+	assert.Contains(t, out, "testshard: shard 3/3: 1 tests")
+	assert.Regexp(t, `ok\s+example.com/m/o`, out)
+
+	w, err := readWeights(filepath.Join(dir, "w"))
+	require.NoError(t, err)
+	assert.Empty(t, w, "no test took a second")
+
+	out, code = tool("FAIL_D=1")
+	assert.Equal(t, 1, code, out)
+	assert.Contains(t, out, "D was told to fail")
+	assert.Contains(t, out, "--- FAIL: TestD")
+	assert.NotContains(t, out, "=== RUN   TestA", "a passed test's output is not printed")
+}
+
+// TestHelperProcess is the tool for TestRunOnAModule: this test binary run again with its arguments after --.
+func TestHelperProcess(t *testing.T) {
+	if os.Getenv("TESTSHARD_HELPER") == "" {
+		return
+	}
+
+	args := os.Args
+	for i, a := range args {
+		if a == "--" {
+			args = args[i+1:]
+			break
+		}
+	}
+
+	os.Exit(run(args, os.Stdout, os.Stderr))
+}
+
+// module writes a module example.com/m of the files given to a new directory and returns it.
+func module(t *testing.T, files map[string]string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	files["go.mod"] = "module example.com/m\n\ngo 1.24\n"
+
+	for name, body := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
+	}
+
+	return dir
+}
+
+// toolIn is the tool run in dir with the arguments: this test binary again (TestHelperProcess), its environment and env.
+func toolIn(dir string, env []string, args ...string) *exec.Cmd {
+	c := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+	c.Dir = dir
+	c.Env = append(os.Environ(), append(env, "TESTSHARD_HELPER=1", "GOFLAGS=-mod=mod")...)
+	c.Args = append(append(c.Args, "--"), args...)
+
+	return c
+}
+
+// A package that only a -tags tag takes in is tested, among the rest or as the split one: the packages are listed with
+// go test's build flags, so its failing test fails the run.
+func TestRunWithATagTestsThePackagesOnlyTheTagTakesIn(t *testing.T) {
+	dir := module(t, map[string]string{
+		"s/s_test.go": "package s\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n",
+		"tagged/tagged_test.go": "//go:build sometag\n\npackage tagged\n\nimport \"testing\"\n\n" +
+			"func TestTagged(t *testing.T) { t.Fatal(\"the tagged package ran\") }\nfunc TestOther(t *testing.T) {}\n",
+	})
+
+	out, err := toolIn(dir, nil, "-split", "./s=2", "--", "-count=1", "-tags=sometag", "./...").CombinedOutput()
+	assert.Equal(t, 1, exitCode(err), "%s", out)
+	assert.Contains(t, string(out), "the tagged package ran")
+	assert.Contains(t, string(out), "testshard: example.com/m/s: 2 tests listed, 2 ran in 2 shards")
+
+	out, err = toolIn(dir, nil, "-split", "./tagged=2", "--", "-count=1", "-tags=sometag", "./...").CombinedOutput()
+	assert.Equal(t, 1, exitCode(err), "%s", out)
+	assert.Contains(t, string(out), "the tagged package ran")
+	assert.Contains(t, string(out), "testshard: example.com/m/tagged: 2 tests listed, 2 ran in 2 shards")
+}
+
+// stubborn is a package whose TestStubborn ignores the signals that end a run, writes its pid and its parent's (the go
+// test that runs it) to the file $PIDS names, and sleeps a minute.
+var stubborn = map[string]string{
+	"s/s_test.go": `package s
+
+import (
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestStubborn(t *testing.T) {
+	signal.Ignore(syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+
+	pids := os.Getenv("PIDS")
+	if err := os.WriteFile(pids+".new", []byte(fmt.Sprintf("%d %d", os.Getpid(), os.Getppid())), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Rename(pids+".new", pids); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(time.Minute)
+}
+
+func TestQuick(t *testing.T) {}
+`,
+	"o/o_test.go": "package o\n\nimport \"testing\"\n\nfunc TestO(t *testing.T) {}\n",
+}
+
+// stubbornPIDs waits for the file TestStubborn writes and returns the pids in it: the test binary's and its go test's.
+func stubbornPIDs(t *testing.T, file string, ended <-chan struct{}) []int {
+	t.Helper()
+
+	for {
+		if b, err := os.ReadFile(file); err == nil {
+			var test, goTest int
+
+			_, err := fmt.Sscan(string(b), &test, &goTest)
+			require.NoError(t, err, "%s", b)
+
+			return []int{test, goTest}
+		}
+
+		select {
+		case <-ended:
+			require.FailNow(t, "the run ended before TestStubborn started")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// assertGone holds that none of the pids runs; one that does is killed, so the test leaves nothing behind.
+func assertGone(t *testing.T, pids []int, why string) {
+	t.Helper()
+
+	for _, pid := range pids {
+		if err := unix.Kill(pid, 0); !errors.Is(err, unix.ESRCH) {
+			assert.Fail(t, "a process of the run outlived it", "pid %d (%v) still runs when %s", pid, err, why)
+			_ = unix.Kill(pid, unix.SIGKILL)
+		}
+	}
+}
+
+// A signal that ends the run ends every process it started, go test and its test binary alike, before the tool returns:
+// a test binary that ignores the signal is killed, and so outlives neither the tool nor the test turn it holds.
+func TestASignalEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
+	dir := module(t, stubborn)
+	pidFile := filepath.Join(dir, "pids")
+
+	c := toolIn(dir, []string{"PIDS=" + pidFile}, "-split", "./s=2", "--", "-count=1", "./...")
+
+	var out bytes.Buffer
+
+	c.Stdout, c.Stderr = &out, &out
+	require.NoError(t, c.Start())
+
+	ended := make(chan struct{})
+
+	var code int
+
+	go func() { code = exitCode(c.Wait()); close(ended) }()
+
+	pids := stubbornPIDs(t, pidFile, ended)
+	require.NoError(t, c.Process.Signal(unix.SIGINT))
+
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		_ = c.Process.Kill()
+		<-ended
+		assertGone(t, pids, "the tool was killed")
+		require.FailNow(t, "the tool did not end a minute after SIGINT", "%s", out.String())
+	}
+
+	assertGone(t, pids, "the tool returned")
+	assert.NotEqual(t, 0, code, "%s", out.String())
+}
+
+// The run's deadline ends its processes the same way: none of them is left when the tool returns.
+func TestTheDeadlineEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
+	dir := module(t, stubborn)
+	pidFile := filepath.Join(dir, "pids")
+
+	t.Chdir(dir)
+	t.Setenv("PIDS", pidFile)
+	t.Setenv("GOFLAGS", "-mod=mod")
+
+	// The test binaries built first, so the deadline falls while the tests run, not in their build.
+	warm, err := exec.Command("go", "test", "-count=1", "-run=^$", "./...").CombinedOutput()
+	require.NoError(t, err, "%s", warm)
+
+	defer func(d func([]string) time.Duration, ctx context.Context) { deadline, runCtx = d, ctx }(deadline, runCtx)
+
+	deadline = func([]string) time.Duration { return 5 * time.Second }
+
+	// run writes from the rest's copy goroutine and from the shards at once: the buffer takes one write at a time.
+	var out lockedBuffer
+
+	ended := make(chan struct{})
+
+	var code int
+
+	go func() { code = run([]string{"-split", "./s=2", "--", "-count=1", "./..."}, &out, &out); close(ended) }()
+
+	pids := stubbornPIDs(t, pidFile, ended)
+
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		assertGone(t, pids, "the tool did not end a minute after the deadline")
+		require.FailNow(t, "the tool did not end a minute after its deadline")
+	}
+
+	assertGone(t, pids, "the tool returned")
+	assert.NotEqual(t, 0, code, "%s", out.String())
+}
+
+// lockedBuffer is a bytes.Buffer that more goroutines may write and read.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.String()
+}
