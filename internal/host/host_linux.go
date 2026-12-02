@@ -7,7 +7,7 @@ import (
 
 func low() string {
 	if f, err := os.Open("/proc/meminfo"); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 
 		if why := fromMeminfo(f); why != "" {
 			return why
@@ -15,7 +15,7 @@ func low() string {
 	}
 
 	if f, err := os.Open("/proc/pressure/memory"); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 
 		return fromPressure(f)
 	}
