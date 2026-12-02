@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -64,6 +65,8 @@ type todoItem struct {
 	// never lapses; every other ask is a look, for his digest. Lapses is when a look lapses unanswered (crew ask_shelf).
 	Decide bool      `json:"decide,omitempty"`
 	Lapses time.Time `json:"lapses,omitzero"`
+	// Until is when the asker wants it answered by (todo add --until); zero when it gave no time.
+	Until time.Time `json:"until,omitzero"`
 	// Holds is set on the ui page: something stands until the owner answers (a waiting task, a blocking ask).
 	Holds   bool      `json:"holds,omitempty"`
 	Created time.Time `json:"created"`
@@ -134,7 +137,7 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action,
-				Entered: a.Entered}
+				Entered: a.Entered, Until: a.Until}
 			if lapses(a, c) {
 				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}
@@ -313,8 +316,8 @@ func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
-		kind, action string
-		decide       bool
+		kind, action, until string
+		decide              bool
 	)
 
 	c := &cobra.Command{
@@ -359,6 +362,15 @@ func (a *app) todoAddCommand() *cobra.Command {
 			}
 
 			return a.withState(func(s *shift.Shift) error {
+				if cmd.Flags().Changed("until") {
+					at, err := askUntil(until, s.Now(), s.Clock())
+					if err != nil {
+						return err
+					}
+
+					ask.Until = at
+				}
+
 				// Who asks is who runs the command: a shared Codex seat's tools carry no $ZMINA_ROLE, and the shift knows them by their thread.
 				ask.By, ask.Entered = s.By, s.Entered
 				if ask.Role == "" {
@@ -390,9 +402,54 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().BoolVar(&decide, "decide", false, "a question only the owner may settle, now (cannot be taken back, security, money, keys or access, leaves the crew): it reaches him at once and never lapses; without it the ask waits for his digest and lapses after the crew's ask_shelf")
 	c.Flags().StringVar(&ask.Title, "title", "", "the ask in a few plain words (the page shows it, the text on expand)")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
+	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
 
 	return c
+}
+
+// untilLead is how far ahead an --until given as a time of day must be: one sooner is the next day's.
+const untilLead = 2 * time.Hour
+
+// askUntil reads todo add --until as an absolute time: HH:MM is the next such time on the crew's clock at least untilLead
+// ahead; anything else is a span (6h, 90m, 2d, also +6h), read as an alarm's +6h is.
+func askUntil(text string, now time.Time, c alarm.Clock) (time.Time, error) {
+	bad := fmt.Errorf("--until %q: HH:MM (the next such time at least 2h ahead) or a span (6h, 90m, 2d)", text)
+
+	words := strings.Fields(text)
+	if len(words) != 1 {
+		return time.Time{}, bad
+	}
+
+	if strings.Contains(words[0], ":") {
+		at, err := alarm.When(words[0], now, c)
+		if err != nil {
+			return time.Time{}, bad
+		}
+
+		if at.Sub(now) < untilLead {
+			at = at.AddDate(0, 0, 1)
+		}
+
+		return at, nil
+	}
+
+	at, err := alarm.When("+"+strings.TrimPrefix(words[0], "+"), now, c)
+	if err != nil {
+		return time.Time{}, bad
+	}
+
+	return at, nil
+}
+
+// untilClause is an ask's --until as todo ls says it: the time alone on today's date, else its weekday too.
+func untilClause(until, now time.Time, loc *time.Location) string {
+	until, now = until.In(loc), now.In(loc)
+	if until.Format(time.DateOnly) == now.Format(time.DateOnly) {
+		return "until " + until.Format("15:04")
+	}
+
+	return "until " + until.Format("Mon 15:04")
 }
 
 // todoDecidedCommand records a decision the role took on its own recommendation instead of waiting for the owner, for him
@@ -938,6 +995,10 @@ func (a *app) todoLsCommand() *cobra.Command {
 
 					if it.Entered != "" {
 						meta += " · entered by " + it.Entered
+					}
+
+					if !it.Until.IsZero() {
+						meta += " · " + untilClause(it.Until, s.Now(), s.Crew.Location())
 					}
 
 					if !it.Pushed.IsZero() {

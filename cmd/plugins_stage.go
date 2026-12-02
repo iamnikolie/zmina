@@ -454,7 +454,7 @@ func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
 
 	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
-		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.class, Lapses: it.Lapses,
+		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.class, Lapses: it.Lapses, Until: it.Until,
 		Reminder: it.Kind == "later" || it.byAlarm}
 }
 

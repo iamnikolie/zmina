@@ -780,6 +780,15 @@ func TestEventClassAndLapse(t *testing.T) {
 	assert.NotContains(t, decide, `"lapses"`)
 }
 
+// The event of an ask given --until says when it is wanted by; one given none has no until.
+func TestEventUntil(t *testing.T) {
+	b := Builder{Crew: "/c/crew.yaml", Plugin: "pager", Clean: func(s string, _ int) string { return s }}
+
+	at := t0.Add(6 * time.Hour)
+	assert.Contains(t, string(b.Item(Ask, Item{ID: "A-1", Until: at}).Line()), `"until":"`+at.UTC().Format(time.RFC3339)+`"`)
+	assert.NotContains(t, string(b.Item(Ask, Item{ID: "A-2"}).Line()), `"until"`)
+}
+
 // A reminder has no class, whatever event it goes as: a plugin that takes no reminders gets it as an ask, and still
 // without a class, so it is never held for a digest. An unclassed ask goes with none either.
 func TestEventAReminderHasNoClass(t *testing.T) {

@@ -113,6 +113,8 @@ type Event struct {
 	// Lapses when a look lapses unanswered (RFC 3339; absent when it does not).
 	Class  string `json:"class,omitempty"`
 	Lapses string `json:"lapses,omitempty"`
+	// Until is when the asker wants it answered by (RFC 3339; absent when it gave no time): todo add --until.
+	Until string `json:"until,omitempty"`
 
 	// A dialog: the question on the role's screen, and the task the role holds. Prompt says what it is, permission (a tool's
 	// approval: Tool and Subject are the call, what is being approved), question or turn (on no screen: the role ended its turn on
@@ -185,6 +187,8 @@ type Item struct {
 	Class    string
 	Reminder bool
 	Lapses   time.Time
+	// Until is when the asker wants it answered by (zero: no time given).
+	Until time.Time
 	// Action is the action the ask runs on a yes (asks.ActionCrewPush), ActionSum the sum a yes names, Diff the difference it
 	// shows, already made plain and whole by the caller (empty when it is not); ActionOK says the plugin may say yes to it.
 	Action, ActionSum, Diff string
@@ -214,6 +218,10 @@ func (b Builder) Item(kind string, it Item) Event {
 
 	if !it.Lapses.IsZero() {
 		ev.Lapses = stamp(it.Lapses)
+	}
+
+	if !it.Until.IsZero() {
+		ev.Until = stamp(it.Until)
 	}
 
 	blocking := it.Blocking
