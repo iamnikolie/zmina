@@ -27,7 +27,7 @@ func newRelayWorld(t *testing.T) *relayWorld {
 	t.Helper()
 
 	// A unix socket's path is short: the state goes under /tmp, not the test's own long temporary directory.
-	state, err := os.MkdirTemp("/tmp", "zt")
+	state, err := os.MkdirTemp("/tmp", "zg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ func TestACrewIsReachedOneWayAndByWordsAShellTakesWhole(t *testing.T) {
 
 // check --reach asks every crew once, waiting for a relayed machine; with a hub running it says so and asks nothing.
 func TestCheckReachAsksEveryCrew(t *testing.T) {
-	state, err := os.MkdirTemp("/tmp", "zt")
+	state, err := os.MkdirTemp("/tmp", "zg")
 	if err != nil {
 		t.Fatal(err)
 	}

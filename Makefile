@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim
+.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -72,6 +72,11 @@ fmt-check:
 # private paths into the public repository (tools/publiccheck).
 public-check:
 	go run ./tools/publiccheck
+
+# The tmux servers zmina's tests left running, found by the socket each holds (tools/tmuxleft): none prints nothing and
+# exits 0. Not part of test or verify.
+tmux-left:
+	@go run ./tools/tmuxleft
 
 vet:
 	go vet ./...

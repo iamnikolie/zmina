@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/turn"
 )
@@ -20,6 +21,8 @@ import (
 // bin is testturn built once for the tests, which run it as a process: it execs its command.
 var bin string
 
+// TestMain builds testturn once and keeps the tests' tmux sockets in testtmux's sandbox, which no server of the run
+// outlives.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "testturn-")
 	if err != nil {
@@ -31,7 +34,7 @@ func TestMain(m *testing.M) {
 		panic(string(out))
 	}
 
-	code := m.Run()
+	code := testtmux.Main(m)
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
