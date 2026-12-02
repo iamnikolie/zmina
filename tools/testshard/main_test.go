@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,9 +12,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 func TestAssignGivesEveryNameToOneShard(t *testing.T) {
@@ -247,4 +251,190 @@ func TestHelperProcess(t *testing.T) {
 	}
 
 	os.Exit(run(args, os.Stdout, os.Stderr))
+}
+
+// module writes a module example.com/m of the files given to a new directory and returns it.
+func module(t *testing.T, files map[string]string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	files["go.mod"] = "module example.com/m\n\ngo 1.24\n"
+
+	for name, body := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
+	}
+
+	return dir
+}
+
+// toolIn is the tool run in dir with the arguments: this test binary again (TestHelperProcess), its environment and env.
+func toolIn(dir string, env []string, args ...string) *exec.Cmd {
+	c := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+	c.Dir = dir
+	c.Env = append(os.Environ(), append(env, "TESTSHARD_HELPER=1", "GOFLAGS=-mod=mod")...)
+	c.Args = append(append(c.Args, "--"), args...)
+
+	return c
+}
+
+// A package that only a -tags tag takes in is tested, among the rest or as the split one: the packages are listed with
+// go test's build flags, so its failing test fails the run.
+func TestRunWithATagTestsThePackagesOnlyTheTagTakesIn(t *testing.T) {
+	dir := module(t, map[string]string{
+		"s/s_test.go": "package s\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n",
+		"tagged/tagged_test.go": "//go:build sometag\n\npackage tagged\n\nimport \"testing\"\n\n" +
+			"func TestTagged(t *testing.T) { t.Fatal(\"the tagged package ran\") }\nfunc TestOther(t *testing.T) {}\n",
+	})
+
+	out, err := toolIn(dir, nil, "-split", "./s=2", "--", "-count=1", "-tags=sometag", "./...").CombinedOutput()
+	assert.Equal(t, 1, exitCode(err), "%s", out)
+	assert.Contains(t, string(out), "the tagged package ran")
+	assert.Contains(t, string(out), "testshard: example.com/m/s: 2 tests listed, 2 ran in 2 shards")
+
+	out, err = toolIn(dir, nil, "-split", "./tagged=2", "--", "-count=1", "-tags=sometag", "./...").CombinedOutput()
+	assert.Equal(t, 1, exitCode(err), "%s", out)
+	assert.Contains(t, string(out), "the tagged package ran")
+	assert.Contains(t, string(out), "testshard: example.com/m/tagged: 2 tests listed, 2 ran in 2 shards")
+}
+
+// stubborn is a package whose TestStubborn ignores the signals that end a run, writes its pid and its parent's (the go
+// test that runs it) to the file $PIDS names, and sleeps a minute.
+var stubborn = map[string]string{
+	"s/s_test.go": `package s
+
+import (
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestStubborn(t *testing.T) {
+	signal.Ignore(syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+
+	pids := os.Getenv("PIDS")
+	if err := os.WriteFile(pids+".new", []byte(fmt.Sprintf("%d %d", os.Getpid(), os.Getppid())), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Rename(pids+".new", pids); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(time.Minute)
+}
+
+func TestQuick(t *testing.T) {}
+`,
+	"o/o_test.go": "package o\n\nimport \"testing\"\n\nfunc TestO(t *testing.T) {}\n",
+}
+
+// stubbornPIDs waits for the file TestStubborn writes and returns the pids in it: the test binary's and its go test's.
+func stubbornPIDs(t *testing.T, file string, ended <-chan struct{}) []int {
+	t.Helper()
+
+	for {
+		if b, err := os.ReadFile(file); err == nil {
+			var test, goTest int
+
+			_, err := fmt.Sscan(string(b), &test, &goTest)
+			require.NoError(t, err, "%s", b)
+
+			return []int{test, goTest}
+		}
+
+		select {
+		case <-ended:
+			require.FailNow(t, "the run ended before TestStubborn started")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// assertGone holds that none of the pids runs; one that does is killed, so the test leaves nothing behind.
+func assertGone(t *testing.T, pids []int, why string) {
+	t.Helper()
+
+	for _, pid := range pids {
+		if err := unix.Kill(pid, 0); !errors.Is(err, unix.ESRCH) {
+			assert.Fail(t, "a process of the run outlived it", "pid %d (%v) still runs when %s", pid, err, why)
+			_ = unix.Kill(pid, unix.SIGKILL)
+		}
+	}
+}
+
+// A signal that ends the run ends every process it started, go test and its test binary alike, before the tool returns:
+// a test binary that ignores the signal is killed, and so outlives neither the tool nor the test turn it holds.
+func TestASignalEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
+	dir := module(t, stubborn)
+	pidFile := filepath.Join(dir, "pids")
+
+	c := toolIn(dir, []string{"PIDS=" + pidFile}, "-split", "./s=2", "--", "-count=1", "./...")
+
+	var out bytes.Buffer
+
+	c.Stdout, c.Stderr = &out, &out
+	require.NoError(t, c.Start())
+
+	ended := make(chan struct{})
+
+	var code int
+
+	go func() { code = exitCode(c.Wait()); close(ended) }()
+
+	pids := stubbornPIDs(t, pidFile, ended)
+	require.NoError(t, c.Process.Signal(unix.SIGINT))
+
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		_ = c.Process.Kill()
+		<-ended
+		assertGone(t, pids, "the tool was killed")
+		require.FailNow(t, "the tool did not end a minute after SIGINT", "%s", out.String())
+	}
+
+	assertGone(t, pids, "the tool returned")
+	assert.NotEqual(t, 0, code, "%s", out.String())
+}
+
+// The run's deadline ends its processes the same way: none of them is left when the tool returns.
+func TestTheDeadlineEndsTheRunsProcessesBeforeItReturns(t *testing.T) {
+	dir := module(t, stubborn)
+	pidFile := filepath.Join(dir, "pids")
+
+	t.Chdir(dir)
+	t.Setenv("PIDS", pidFile)
+	t.Setenv("GOFLAGS", "-mod=mod")
+
+	// The test binaries built first, so the deadline falls while the tests run, not in their build.
+	warm, err := exec.Command("go", "test", "-count=1", "-run=^$", "./...").CombinedOutput()
+	require.NoError(t, err, "%s", warm)
+
+	defer func(d func([]string) time.Duration, ctx context.Context) { deadline, runCtx = d, ctx }(deadline, runCtx)
+
+	deadline = func([]string) time.Duration { return 5 * time.Second }
+
+	var out bytes.Buffer
+
+	ended := make(chan struct{})
+
+	var code int
+
+	go func() { code = run([]string{"-split", "./s=2", "--", "-count=1", "./..."}, &out, &out); close(ended) }()
+
+	pids := stubbornPIDs(t, pidFile, ended)
+
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		assertGone(t, pids, "the tool did not end a minute after the deadline")
+		require.FailNow(t, "the tool did not end a minute after its deadline")
+	}
+
+	assertGone(t, pids, "the tool returned")
+	assert.NotEqual(t, 0, code, "%s", out.String())
 }

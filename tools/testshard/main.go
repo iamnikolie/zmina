@@ -13,6 +13,11 @@
 //
 // The split is checked: every listed test must have run in exactly one shard, and no other test may have run. A test the
 // shards missed fails the run, as a failed test does. The exit status is the first failed command's, 1 for a failed check.
+// The packages are listed with go test's flags that choose what a build takes in (-tags, -race and the like).
+//
+// A signal (SIGINT, SIGTERM, SIGHUP, SIGQUIT) or the deadline (go test's -timeout and five minutes) ends the run: each go
+// command leads a process group of its own, go and its test binaries, which is sent the signal (SIGINT for the deadline),
+// killed if any of it is left 2 s later, and waited for, so nothing the run started outlives it or the test turn it holds.
 //
 // -record writes the weights file from this run: every test of the split package that took a second or more.
 package main
@@ -35,6 +40,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -113,25 +119,39 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), unix.SIGINT, unix.SIGTERM, unix.SIGHUP)
-	defer stop()
+	// A signal that ends the run ends runCtx with it as the cause: endGroup passes it on to the go commands' groups.
+	ctx, end := context.WithCancelCause(context.Background())
+	defer end(nil)
 
-	if d := timeout(o.flags); d > 0 {
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGQUIT)
+
+	defer signal.Stop(sigs)
+
+	go func() {
+		select {
+		case s := <-sigs:
+			end(endedBy{s.(unix.Signal)})
+		case <-ctx.Done():
+		}
+	}()
+
+	if d := deadline(o.flags); d > 0 {
 		var cancel context.CancelFunc
 
-		ctx, cancel = context.WithTimeout(ctx, d+buildTime)
+		ctx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
 	}
 
 	runCtx = ctx
 
-	split, err := golist(o.pkg)
+	split, err := golist(o.flags, o.pkg)
 	if err != nil || len(split) != 1 {
 		fmt.Fprintf(stderr, "testshard: -split %s names %d packages (%v): want one\n", o.pkg, len(split), err)
 		return exitUsage
 	}
 
-	all, err := golist(o.pkgs...)
+	all, err := golist(o.flags, o.pkgs...)
 	if err != nil {
 		fmt.Fprintln(stderr, "testshard:", err)
 		return exitUsage
@@ -232,6 +252,15 @@ var runCtx = context.Background()
 // buildTime is what a go command gets past go test's -timeout: the build before the tests and the dump after a timeout.
 const buildTime = 5 * time.Minute
 
+// deadline is how long the go commands have: go test's -timeout and buildTime, none for -timeout=0; the tests replace it.
+var deadline = func(flags []string) time.Duration {
+	if d := timeout(flags); d > 0 {
+		return d + buildTime
+	}
+
+	return 0
+}
+
 // timeout is go test's -timeout in the flags, its 10m when they name none, 0 (none) for -timeout=0.
 func timeout(flags []string) time.Duration {
 	d := 10 * time.Minute
@@ -245,30 +274,115 @@ func timeout(flags []string) time.Duration {
 	return d
 }
 
-// goCmd is a go command under runCtx: its end interrupts it, and kills it 10 s on.
-func goCmd(args ...string) *exec.Cmd {
-	c := exec.CommandContext(runCtx, "go", args...)
-	c.Cancel = func() error { return c.Process.Signal(os.Interrupt) }
-	c.WaitDelay = 10 * time.Second
+// stopGrace is how long a go command's process group has between the interrupt and the kill when runCtx ends it, and
+// then how long its end is waited for. Both together are under testturn's grace (5 s), after which testturn kills this
+// process's group, which the go commands' groups are not part of.
+const stopGrace = 2 * time.Second
 
-	return c
+// goCmd is a go command under runCtx. It leads a process group of its own, go and every test binary it starts; when
+// runCtx ends, endGroup ends the whole group, and the func returned waits for that end: call it once the command's Wait
+// is over, so no process of the command outlives the run, nor the test turn it holds.
+func goCmd(args ...string) (*exec.Cmd, func()) {
+	c := exec.CommandContext(runCtx, "go", args...)
+	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+	c.WaitDelay = 2 * stopGrace
+
+	ended := make(chan struct{})
+
+	var stopping atomic.Bool
+
+	c.Cancel = func() error {
+		stopping.Store(true)
+
+		go func() { endGroup(c.Process.Pid); close(ended) }()
+
+		return nil
+	}
+
+	return c, func() {
+		if stopping.Load() {
+			<-ended
+		}
+	}
 }
 
-// golist names the packages the patterns match.
-func golist(patterns ...string) ([]string, error) {
-	out, err := goCmd(append([]string{"list"}, patterns...)...).Output()
+// endedBy is runCtx's cause when a signal ended the run.
+type endedBy struct{ sig unix.Signal }
+
+func (e endedBy) Error() string { return e.sig.String() }
+
+// endGroup ends the process group pid leads: it is sent the signal that ended the run, SIGINT when the deadline did
+// (and SIGCONT, so a stopped one gets it), killed if any of it is left stopGrace later, and waited for until none of it
+// is, stopGrace at most after the kill. The group is named by its id, never by a command line.
+func endGroup(pid int) {
+	group, sig := -pid, unix.SIGINT
+
+	if e, ok := errors.AsType[endedBy](context.Cause(runCtx)); ok {
+		sig = e.sig
+	}
+
+	_ = unix.Kill(group, sig)
+	_ = unix.Kill(group, unix.SIGCONT)
+
+	if groupGone(group, stopGrace) {
+		return
+	}
+
+	_ = unix.Kill(group, unix.SIGKILL)
+
+	if !groupGone(group, stopGrace) {
+		fmt.Fprintf(os.Stderr, "testshard: process group %d still there %s after SIGKILL\n", pid, stopGrace)
+	}
+}
+
+// groupGone says whether the group has no process left, waiting for that up to within.
+func groupGone(group int, within time.Duration) bool {
+	for end := time.Now().Add(within); ; time.Sleep(20 * time.Millisecond) {
+		if errors.Is(unix.Kill(group, 0), unix.ESRCH) {
+			return true
+		}
+
+		if time.Now().After(end) {
+			return false
+		}
+	}
+}
+
+// selection are the go test flags that choose the packages and files a build takes in (a -tags tag can take in a
+// package whose every file it names): go list is given them, so it names the packages go test builds.
+var selection = []string{"tags", "race", "msan", "asan", "mod", "modfile", "overlay", "compiler"}
+
+// golist names the packages the patterns match, built with the flags' selection.
+func golist(flags []string, patterns ...string) ([]string, error) {
+	args := []string{"list"}
+
+	for _, f := range flags {
+		if name, _, _ := strings.Cut(strings.TrimLeft(f, "-"), "="); slices.Contains(selection, name) {
+			args = append(args, f)
+		}
+	}
+
+	c, ended := goCmd(append(args, patterns...)...)
+	out, err := c.Output()
+
+	ended()
+
 	if err != nil {
-		return nil, fmt.Errorf("go list %s: %w", strings.Join(patterns, " "), err)
+		return nil, fmt.Errorf("go %s: %w", strings.Join(append(args, patterns...), " "), err)
 	}
 
 	return strings.Fields(string(out)), nil
 }
 
 func gotest(args []string, stdout, stderr io.Writer) int {
-	c := goCmd(append([]string{"test"}, args...)...)
+	c, ended := goCmd(append([]string{"test"}, args...)...)
 	c.Stdout, c.Stderr = stdout, stderr
 
-	return exitCode(c.Run())
+	err := c.Run()
+
+	ended()
+
+	return exitCode(err)
 }
 
 func exitCode(err error) int {
@@ -294,7 +408,11 @@ var lister = list
 func list(flags []string, pkg string) ([]string, []byte, error) {
 	args := append(append([]string{"test"}, flags...), "-list=.", pkg)
 
-	out, err := goCmd(args...).CombinedOutput()
+	c, ended := goCmd(args...)
+	out, err := c.CombinedOutput()
+
+	ended()
+
 	if err != nil {
 		return nil, out, err
 	}
@@ -406,7 +524,8 @@ func runShard(flags []string, pkg string, names []string) shardRun {
 	}
 
 	args := append(append([]string{"test"}, flags...), "-json", "-run="+runPattern(names), pkg)
-	c := goCmd(args...)
+	c, ended := goCmd(args...)
+	defer ended()
 
 	var errb bytes.Buffer
 
