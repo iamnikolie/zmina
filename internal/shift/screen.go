@@ -221,7 +221,7 @@ func nowLine(rules *screenrules.Table, screen string) string {
 		hit, ok := rules.Test(screenrules.Claude, screenrules.SayMark, lines[i])
 		rest := strings.TrimSpace(hit.Rest)
 
-		if !ok || rest == "" || isToolCall(rules, rest) {
+		if !ok || rest == "" || isToolCall(rules, rest) || toolHead(rules, lines, i) {
 			continue
 		}
 
@@ -239,6 +239,10 @@ func nowLine(rules *screenrules.Table, screen string) string {
 			rest += " " + strings.TrimSpace(l)
 		}
 
+		if rest = strings.TrimSpace(rules.Strip(screenrules.Claude, screenrules.SayTail, rest)); rest == "" {
+			continue
+		}
+
 		if quoted {
 			return Quote(rest)
 		}
@@ -251,6 +255,17 @@ func nowLine(rules *screenrules.Table, screen string) string {
 
 func isToolCall(rules *screenrules.Table, words string) bool {
 	_, ok := rules.Test(screenrules.Claude, screenrules.ToolCall, words)
+
+	return ok
+}
+
+// toolHead reports the row at i as the head of a tool at work: the row right under it shows the tool running.
+func toolHead(rules *screenrules.Table, lines []string, i int) bool {
+	if i+1 >= len(lines) {
+		return false
+	}
+
+	_, ok := rules.Test(screenrules.Claude, screenrules.ToolBody, lines[i+1])
 
 	return ok
 }

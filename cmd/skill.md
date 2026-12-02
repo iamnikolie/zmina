@@ -759,14 +759,16 @@ rules:
 Rows are bounded, because the file is read over every pane at every beat: a regexp or a literal is at most 512 bytes, a regexp
 of the file compiles to at most 250 instructions once its repeats are unrolled (`(?:a?){200}` is refused) and all its regexps
 together to at most 1000, a file lists at most 64 rows, a row reads only the first 512 characters of each line, `last_lines` is at most 80 (the capture the ticker and `zmina explain` both take), an id is letters, digits, `.`, `-` and `_`
-(64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag; `scope`
+(64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag but `say_tail` and `chat_dialog_frame`, which are removed where they match: their `match` is a `regexp` alone; `scope`
 is the flag's own (`text` for `trust_question` and `exit_dialog`, `line` for the rest) and may be left out; `region.last_lines`
 only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex table
 only sets `usage_limit` (every other flag is read for Claude screens). A row that names what its flag ignores is refused at load,
 with its id, like a bad regexp.
 
 What an override can change is the words zmina reads: a usage-limit wording (`usage_limit`), the markers of the role's last words
-(`say_mark`, `tool_call`, `say_cont`, `say_stop`), peek's footer (`footer_hint`, `footer_option`, `footer_model`, `footer_path`).
+(`say_mark`, `tool_call`, `say_cont`, `say_stop`, `tool_body` — the `⎿  $ …` row of a running shell command, whose head above it
+is no words — and `say_tail`, a mark after the words that is not part of them, the ` · summary` of a line written on a
+reminder), peek's footer (`footer_hint`, `footer_option`, `footer_model`, `footer_path`).
 It cannot change what zmina presses or types, and the words a row picks out are quoted where they reach a note or a status (one line, cut, control characters stripped, a session tag shown as `[zmina:…]`). A limit notice is told once for as long as it stays on the screen, whatever its words do meanwhile, and again only when the time it resets at is another one or it has gone and comes back. A row of the file for `usage_limit`, `say_mark`, `say_cont` or `say_stop` never matches the input line (a row that starts with `❯`, where the owner's own words are), whatever its pattern says. The rows that decide a key — the exit question's answer (`exit_dialog`), the trust
 question's (`trust_*`) — or the dialog a key is pressed into (`dialog_*`, `chat_dialog_*`) are protected: a file that adds,
 replaces or disables one is refused whole, naming its id. The input line, which gates every line typed into a role, is a

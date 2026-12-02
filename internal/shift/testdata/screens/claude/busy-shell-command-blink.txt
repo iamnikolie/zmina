@@ -1,0 +1,13 @@
+⏺ The parser now skips blank records. Next I run the whole suite once more.
+
+  Run the parser tests · 12s
+  ⎿  $ go test ./internal/parse/... (12s)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+· Pondering… (15s · ↓ 83 tokens)
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ~/work/example (main) [Opus 5.5] ctx:41%
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

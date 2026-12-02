@@ -74,6 +74,18 @@ var screens = map[string]golden{
 		now:     "Two agents are on it, then I read what they found.",
 		excerpt: "⏺ Stop Task / · Pondering… (3m 26s · ↓ 15.6k tokens · esc to interrupt) / ~/work/example (main) [Opus 5.5] ctx:41% / esc to interrupt / ctrl+t to hide todos",
 	},
+	"claude/busy-shell-command": {
+		now:     "The parser now skips blank records. Next I run the whole suite once more.",
+		excerpt: "⎿ $ go test ./internal/parse/... (9s) / (ctrl+b ctrl+b (twice) to run in background) / · Pondering… (12s · ↓ 83 tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
+	"claude/busy-shell-command-blink": {
+		now:     "The parser now skips blank records. Next I run the whole suite once more.",
+		excerpt: "⎿ $ go test ./internal/parse/... (12s) / (ctrl+b ctrl+b (twice) to run in background) / · Pondering… (15s · ↓ 83 tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
+	"claude/busy-summary": {
+		now:     "Still on the suite: two packages left, both slow because they start a real tmux.",
+		excerpt: "· summary / Ran 2 shell commands / · Pondering… (4m 2s · ↓ 6.4k tokens) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
+	},
 	"claude/compacted": {
 		now:     "",
 		excerpt: "⎿ Read internal/parse/records.go (212 lines) / ⎿ Read internal/parse/records_test.go (96 lines) / ⎿ Todo list read (3 items) / ~/work/example (main) [Opus 5.5] ctx:41% / ⏵⏵ bypass permissions on (shift+tab to cycle)",
@@ -200,11 +212,26 @@ var screens = map[string]golden{
 		now:     "",
 		excerpt: "3. No, wait / touch nothing / 4. Type something. / 5. Chat about this / Enter to select · ↑/↓ to navigate · Esc to cancel",
 	},
-	// Known gap: Claude Code 2.1.319 draws the last row of a long question past a rule of its own; ParseDialog stops
-	// at the rule and reads one row, so it reads no dialog. (cmd's activeDialog reads this screen, see cmd.)
+	// Claude Code draws a rule above a question's "Chat about this" (2.1.319 to 2.1.334); a rule between two choices is
+	// the dialog's own and the list goes on above it. The title row with no blank under it is read with the question.
 	"claude/question-barred": {
+		dialog: &goldenDialog{question: "Release It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?", cursor: 1, options: []DialogOption{
+			{1, "Wait for Tuesday (Recommended)", "The second seat reviews until Tuesday, no extra spend"},
+			{2, "Buy credits", "You buy them on the provider's usage page, then the reviewer comes back"},
+		}},
 		now:     "",
 		excerpt: "2. Buy credits / You buy them on the provider's usage page, then the reviewer comes back / 3. Type something. / 4. Chat about this / Enter to select · ↑/↓ to navigate · Esc to cancel",
+	},
+	// The cursor on that last choice, below the rule (captured from 2.1.334): the dialog is read whole, the cursor on
+	// the choice it does not offer to answer.
+	"claude/question-ruled-last": {
+		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 5, options: []DialogOption{
+			{1, "Red", "warm, stands out"},
+			{2, "Green", "calm, reads as good"},
+			{3, "Blue", "cool, the house colour"},
+		}},
+		now:     "",
+		excerpt: "3. Blue / cool, the house colour / 4. Type something. / ❯ 5. Chat about this / Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel",
 	},
 	"claude/question-multi": {
 		dialog: &goldenDialog{question: "Which tabs?", cursor: 1, options: []DialogOption{
