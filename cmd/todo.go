@@ -422,13 +422,9 @@ func askUntil(text string, now time.Time, c alarm.Clock) (time.Time, error) {
 	}
 
 	if strings.Contains(words[0], ":") {
-		at, err := alarm.When(words[0], now, c)
-		if err != nil {
+		at, ok := nextClock(words[0], now, c.Loc)
+		if !ok {
 			return time.Time{}, bad
-		}
-
-		if at.Sub(now) < untilLead {
-			at = at.AddDate(0, 0, 1)
 		}
 
 		return at, nil
@@ -440,6 +436,46 @@ func askUntil(text string, now time.Time, c alarm.Clock) (time.Time, error) {
 	}
 
 	return at, nil
+}
+
+// nextClock is the earliest moment at least untilLead after now whose wall clock in loc (nil: this machine's) reads clock
+// (HH:MM or H:MM). A day whose clock skips that time (a DST gap) has none; one whose clock reads it twice (a DST fold)
+// has both, each taken on its own.
+func nextClock(clock string, now time.Time, loc *time.Location) (time.Time, bool) {
+	hm, err := time.Parse("15:04", clock)
+	if err != nil {
+		if hm, err = time.Parse("3:04", clock); err != nil {
+			return time.Time{}, false
+		}
+	}
+
+	if loc == nil {
+		loc = time.Local
+	}
+
+	earliest := now.Add(untilLead)
+	local := now.In(loc)
+
+	// time.Date picks one reading of a wall clock; the moments around it (no zone moves its clock by more than a few
+	// hours) find a fold's other one, and a gap's is none of them.
+	const step, reach = 15 * time.Minute, 4 * time.Hour
+
+	for d := range 4 {
+		y, m, day := local.AddDate(0, 0, d).Date()
+		guess := time.Date(y, m, day, hm.Hour(), hm.Minute(), 0, 0, loc)
+
+		for off := -reach; off <= reach; off += step {
+			t := guess.Add(off)
+			ty, tm, td := t.In(loc).Date()
+
+			if ty == y && tm == m && td == day && t.In(loc).Hour() == hm.Hour() && t.In(loc).Minute() == hm.Minute() &&
+				!t.Before(earliest) {
+				return t, true
+			}
+		}
+	}
+
+	return time.Time{}, false
 }
 
 // untilClause is an ask's --until as todo ls says it: the time alone on today's date, else its weekday too.

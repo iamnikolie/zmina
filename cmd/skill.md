@@ -2107,7 +2107,8 @@ a lessons run's questions are no ask at all: they are hygiene, the dispatcher's 
 options of what it puts on his list in that language.
 
 **Until.** `todo add --until HH:MM|<span>` says when the asker wants the answer by. `HH:MM` is the next such time on the
-crew's clock (its `timezone`) at least 2 h ahead: `--until 18:00` given at 15:59 is today's 18:00, at 16:01 tomorrow's.
+crew's clock (its `timezone`) at least 2 h ahead: `--until 18:00` given at 15:59 is today's 18:00, at 16:01 tomorrow's
+(a day whose clock skips that time in a DST change has none; one that reads it twice offers both).
 A span is now plus it, read as an alarm's `+6h` is (`6h`, `90m`, `2d`, `1h30m`; `+6h` too). The ask's file keeps it as an
 absolute time (`until`); `todo ls` says it in one clause (`until 18:00`, or `until Thu 18:00` on another day), `--json`
 and a plugin's `ask` event as `until` (RFC 3339). A value it cannot read is refused with a message and makes no ask; an

@@ -42,6 +42,38 @@ func TestAskUntilClock(t *testing.T) {
 	assert.True(t, day(12, 1, 0).Equal(got), got.String())
 }
 
+// Across a DST change --until HH:MM is still the next real such time at least 2 h ahead: a day that skips it has none, and
+// a day that has it twice offers both.
+func TestAskUntilClockAcrossDST(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	ny, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		loc   *time.Location
+		now   time.Time
+		clock string
+		want  time.Time
+	}{
+		// 2026-03-29 has no 02:30 in Berlin (02:00 CET goes to 03:00 CEST): the next one is the day after.
+		{"gap", berlin, time.Date(2026, 3, 28, 1, 0, 0, 0, berlin), "02:30", time.Date(2026, 3, 30, 0, 30, 0, 0, time.UTC)},
+		// 2026-11-01 has 01:30 twice in New York (EDT, then EST at 06:30 UTC): at 00:15 EDT the first is 1h15m ahead,
+		// the second 2h15m.
+		{"fold, second", ny, time.Date(2026, 11, 1, 0, 15, 0, 0, ny), "01:30", time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC)},
+		// Earlier on the day before, the first 01:30 of the fold is the next one.
+		{"fold, first", ny, time.Date(2026, 10, 31, 22, 0, 0, 0, ny), "01:30", time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC)},
+		// An ordinary time on the day of a change is that day's.
+		{"change day", berlin, time.Date(2026, 3, 29, 9, 0, 0, 0, berlin), "18:00", time.Date(2026, 3, 29, 16, 0, 0, 0, time.UTC)},
+	} {
+		got, err := askUntil(tc.clock, tc.now, alarm.Clock{Loc: tc.loc})
+		require.NoError(t, err, tc.name)
+		assert.True(t, tc.want.Equal(got), "%s: %s, want %s", tc.name, got.UTC(), tc.want)
+	}
+}
+
 // --until with a span is now plus that span; anything else is refused.
 func TestAskUntilSpan(t *testing.T) {
 	now := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
