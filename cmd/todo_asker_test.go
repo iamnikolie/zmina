@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // askerLine is the line queued for a role that asked, found by its words, with its card; it fails the test when there is none.
@@ -38,6 +39,16 @@ func askerLine(t *testing.T, file, role, words string) (string, *shift.Card) {
 	t.Fatalf("no line for %s with %q in %q", role, words, st.Role(role).Inbox)
 
 	return "", nil
+}
+
+// zmUp runs a command of the crew in file with every role up and busy, in a fake tmux and registry, dev on its own channel as
+// zmina starts it: the role that asked is up, and a line queued for it stays in its queue.
+func zmUp(t *testing.T, file string, args ...string) (string, error) {
+	t.Helper()
+
+	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
+
+	return (&nowRoles{status: "busy"}).zm(t, file, args...)
 }
 
 // askerSignals is the dispatcher's waiting signals, one per line.
@@ -71,9 +82,10 @@ func TestOwnersAnswerInATerminalGoesToTheRoleThatAsked(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	out, _, err := zm(t, file, "todo", "answer", ids[0], "us-east")
+	out, err := zmUp(t, file, "todo", "answer", ids[0], "us-east")
 	require.NoError(t, err)
 	assert.Equal(t, ids[0]+" · answer · queued for the dispatcher; told dev\n", out)
+	assert.Len(t, inboxOf(t, file, "dev"), 1, "told once")
 
 	line, card := askerLine(t, file, "dev", "Which region?")
 	assert.True(t, strings.HasPrefix(line, "[zmina] The owner answered your "+ids[0]+" («Which region?»): «us-east», in a terminal. "+
@@ -95,14 +107,14 @@ func TestOwnersAnswerInATerminalGoesToTheRoleThatAsked(t *testing.T) {
 	assert.True(t, acked, "it waits for dev's ack, as a send --when-idle line does")
 	assert.Contains(t, askerSignals(t, file), ids[0]+" · us-east — Which region?; dev, who asked, is told")
 
-	out, _, err = zm(t, file, "todo", "yes", ids[1])
+	out, err = zmUp(t, file, "todo", "yes", ids[1])
 	require.NoError(t, err)
 	assert.Equal(t, ids[1]+" · yes · queued for the dispatcher; told dev\n", out)
 
 	line, _ = askerLine(t, file, "dev", "Keep the old name?")
 	assert.Contains(t, line, "): yes, your recommendation «the usual», in a terminal.")
 
-	_, _, err = zm(t, file, "todo", "park", ids[2])
+	_, err = zmUp(t, file, "todo", "park", ids[2])
 	require.NoError(t, err)
 
 	line, _ = askerLine(t, file, "dev", "Move the board?")
@@ -121,7 +133,10 @@ func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
 	require.NoError(t, err)
 	t.Setenv("ZMINA_ROLE", "")
 
-	srv, _ := uiServer(t, true, "")
+	srv, a := uiServer(t, true, "")
+	n := &nowRoles{status: "busy"}
+	a.shiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n} }
+	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/todo", strings.NewReader(`{"crew":"ops","id":"A-1","action":"yes"}`))
 	req.Header.Set("X-Zmina", "1")
@@ -149,7 +164,7 @@ func TestOwnersAnswerThroughAPluginGoesToTheRoleThatAsked(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	t.Setenv("ZMINA_PLUGIN", "pager")
-	out, _, err = zm(t, file, "todo", "answer", id, "--by", "pager", "--", "acme")
+	out, err = zmUp(t, file, "todo", "answer", id, "--by", "pager", "--", "acme")
 	require.NoError(t, err)
 	assert.Equal(t, id+" · answer · queued for the dispatcher; told dev\n", out)
 
@@ -227,10 +242,92 @@ func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
 	// The dispatcher recording it tells the asker: nobody retypes it.
 	other := add("dev", "Another question?")
 	t.Setenv("ZMINA_ROLE", "dispatcher")
-	out, _, err = zm(t, file, "todo", "answer", other, "no")
+	out, err = zmUp(t, file, "todo", "answer", other, "no")
 	require.NoError(t, err)
 	assert.Equal(t, other+" · answer · recorded; told dev\n", out)
 
 	line, _ := askerLine(t, file, "dev", "Another question?")
 	assert.Contains(t, line, "«no», said in chat and recorded by dispatcher.")
+}
+
+// The owner answering an ask whose role is down (never started, or released with its task waiting or parked) does not claim it
+// told that role, queues nothing for it and starts no seat: the dispatcher's note says the asker is down and to send it the answer,
+// through the beat too, and the dispatcher's send starts the seat, which then has the answer once. The task stays as it was.
+func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
+	for _, state := range []task.State{task.Waiting, task.Parked} {
+		t.Run(string(state), func(t *testing.T) {
+			file := testCrew(t, "  dev: {}\n")
+
+			_, _, err := zm(t, file, "task", "new", "dev", "pick a region")
+			require.NoError(t, err)
+
+			c, err := crew.Load(file)
+			require.NoError(t, err)
+
+			tk, err := taskStore(c).Get("T-1")
+			require.NoError(t, err)
+			tk.State = state
+			require.NoError(t, taskStore(c).Put(tk))
+
+			// A down seat with work starts for a line once reconcile says so; the answer alone must not start it either way.
+			body, err := os.ReadFile(file)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(file, append(body, "reconcile: {restart: true, assign: true}\n"...), 0o600))
+
+			as(t, "dev")
+			out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--blocks", "dev", "Which region?")
+			require.NoError(t, err)
+			id := strings.TrimSpace(out)
+			as(t, "")
+
+			out, _, err = zm(t, file, "todo", "answer", id, "us-east")
+			require.NoError(t, err)
+			assert.Equal(t, id+" · answer · queued for the dispatcher; dev is down: not told\n", out)
+
+			sig := askerSignals(t, file)
+			assert.Contains(t, sig, id+" · us-east — Which region?; dev, who asked, is down: send it the answer")
+			assert.NotContains(t, sig, "is told")
+
+			check := func(when string) {
+				assert.False(t, isUp(t, file, "dev"), when)
+				assert.Empty(t, inboxOf(t, file, "dev"), "nothing queued for the down asker "+when)
+
+				tk, err := taskStore(c).Get("T-1")
+				require.NoError(t, err)
+				assert.Equal(t, state, tk.State, "the task stays as it was "+when)
+
+				st, err := shift.Read(c.StateDir())
+				require.NoError(t, err)
+
+				for _, a := range st.Acks {
+					assert.NotEqual(t, "dev", a.Role, "no line waits for dev's ack "+when)
+				}
+			}
+
+			check("after the answer")
+
+			_, _, err = zm(t, file, "tick")
+			require.NoError(t, err)
+			check("after the beat")
+
+			// Whatever of the note the beat typed to the dispatcher says the same.
+			typed, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "typed.log"))
+			assert.NotContains(t, askerSignals(t, file)+string(typed), "is told")
+
+			// The dispatcher's send starts the seat, and it has the answer once.
+			as(t, "dispatcher")
+			out, _, err = zm(t, file, "send", "dev", "--when-idle", "--task", "T-1", "The owner answered A-1: us-east")
+			require.NoError(t, err)
+			assert.True(t, strings.HasSuffix(out, "; dev is down: started it\n"), out)
+			assert.True(t, isUp(t, file, "dev"))
+
+			got := 0
+
+			for _, line := range inboxOf(t, file, "dev") {
+				got += strings.Count(line, "us-east")
+			}
+
+			assert.Equal(t, 1, got, "the answer once: %q", inboxOf(t, file, "dev"))
+		})
+	}
 }

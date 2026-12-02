@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
 // overdueAfter is how old a todo item gets before it is shown as overdue.
@@ -1164,7 +1165,7 @@ func yesShown(ask asks.Ask, action, via, recSum string) error {
 // (in a terminal, on the page, through a plugin) nothing is queued (reviewed, fine), and an answer queues "A-5 · redo:
 // <words> — decided: <text>" (he disagrees: the dispatcher acts on it). A role that closes one records what the owner
 // said, as for any ask: the dispatcher is told. The role that asked an ask that is not a decided one is given the answer too
-// (tellAsker), and the dispatcher's note says so. via is the plugin the owner answered through, when he did: the note says so. The first
+// (tellAsker), and the dispatcher's note says so; when that role is not up, it is not, and the note says the dispatcher sends it. via is the plugin the owner answered through, when he did: the note says so. The first
 // answer wins: an item that is closed or answered already is refused, whoever answers. The caller holds the state lock. It
 // returns the line to print.
 func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (string, error) {
@@ -1178,8 +1179,9 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		// reviewed is a decided ask the owner read and found fine (or parked): nothing is queued. decided is any answer to
 		// a decided ask, which is no answer to the task it is about.
 		reviewed, decided bool
-		// told is the role that asked, given the answer as well (tellAsker); "" when none was.
-		told string
+		// told is the role that asked, given the answer as well (tellAsker); "" when none was. down is the role that asked when
+		// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat).
+		told, down string
 	)
 
 	switch {
@@ -1247,7 +1249,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			note += " — decided: " + clip(ask.Text, 120)
 		} else {
 			note += " — " + clip(ask.Text, 120)
-			told = tellAsker(s, ask, from, via, action, chosen)
+			told, down = tellAsker(s, ask, from, via, action, chosen)
 		}
 
 		id = ask.ID
@@ -1347,10 +1349,16 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 	}
 
 	// The role that asked has the answer already: the dispatcher need not pass it on.
+	// A role that asked and is not up has nothing yet: the dispatcher sends it the answer, and its send starts the seat.
 	var toldSay string
-	if told != "" {
+
+	switch {
+	case told != "":
 		note += "; " + told + ", who asked, is told"
 		toldSay = "; told " + told
+	case down != "":
+		note += "; " + down + ", who asked, is down: send it the answer"
+		toldSay = "; " + down + " is down: not told"
 	}
 
 	// The note is how the dispatcher hears an answer given elsewhere; one it records itself it has already.
@@ -1399,9 +1407,11 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 // tellAsker queues the owner's answer to an ask for the role that asked it, as a line that waits for its ack and is about the ask's
 // task (send --when-idle --task), so that nobody passes it on by hand. It returns the role told, "" when none was: the asker is the
 // owner, the dispatcher (its note is the answer), the one recording the answer, a role the crew file no longer has, one placed on
-// another node or moving there, or its queue is full (logged). The ask is closed before this, and stays so whatever happens here.
-// words is the owner's text for an answer, the parked item's id for a park.
-func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) string {
+// another node or moving there, or its queue is full (logged). An asker that is not up (as send sees it: never started, released,
+// put down) is not told and nothing is queued for it: it is returned as down, for the dispatcher to send it the answer, whose send
+// starts the seat; the answer alone starts no seat. The ask is closed before this, and stays so whatever happens here. words is the
+// owner's text for an answer, the parked item's id for a park.
+func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string) {
 	asker := ask.Role
 	if asker == "" {
 		asker = ask.By
@@ -1409,11 +1419,11 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) st
 
 	base, _, _ := strings.Cut(asker, "#")
 	if asker == "" || asker == "hand" || asker == "ui" || base == s.Crew.Dispatcher || asker == from {
-		return ""
+		return "", ""
 	}
 
 	if _, err := s.Role(asker); err != nil || s.PlacedAway(asker) != "" || s.MovingLine(asker) != "" {
-		return ""
+		return "", ""
 	}
 
 	var chose string
@@ -1430,7 +1440,12 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) st
 	case "ignore":
 		chose = "set aside"
 	default:
-		return ""
+		return "", ""
+	}
+
+	// Not up, as send sees it: the line would wait for a start nobody makes. The dispatcher sends it instead.
+	if pane, err := s.Tmux.Probe(asker); err != nil || pane.State != tmux.Up {
+		return "", asker
 	}
 
 	switch {
@@ -1450,10 +1465,10 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) st
 	if _, err := s.QueueTrackedFrom(asker, line, shift.Facts{From: "zmina", Task: ask.Task}); err != nil {
 		s.Log(asker, "not-told", ask.Task, ask.ID+": the owner's answer was not queued for the role that asked: "+err.Error())
 
-		return ""
+		return "", ""
 	}
 
-	return asker
+	return asker, ""
 }
 
 // markTaskAnswered marks the waiting task an answered ask or task is about as answered: its turn is the dispatcher's now, and it
