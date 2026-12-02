@@ -26,6 +26,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -97,10 +98,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 
 	for _, node := range []string{"alpha", "beta"} {
 		// A short path: a socket's is at most about a hundred characters.
-		dir, err := os.MkdirTemp("/tmp", "zt")
-		require.NoError(t, err)
-
-		w.socks[node] = dir
+		w.socks[node] = testtmux.Dir(t)
 	}
 
 	t.Cleanup(func() {

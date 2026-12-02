@@ -5,20 +5,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/testtmux"
 )
 
 // TestMain runs the package's tests in a sandbox: HOME is a temp dir, so a test that forgets its own never reads or
 // writes the operator's ~/.zmina; the environment a role or a tmux pane leaves (ZMINA_CREW, ZMINA_ROLE, Claude Code's
 // session variables, TMUX, CODEX_HOME, XDG_*) is dropped, so a test run from inside a role does not act on its live crew; git
-// commits as alex, whatever the host is called; and tmux keeps its sockets in a short temp dir, under macOS's 104-byte
-// socket path limit.
+// commits as alex, whatever the host is called; and tmux keeps its sockets in testtmux's sandbox, a short dir under
+// macOS's 104-byte socket path limit that no server of the run outlives.
 func TestMain(m *testing.M) {
 	os.Exit(sandboxed(m))
 }
@@ -44,15 +43,6 @@ func sandboxed(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(home) }()
 
-	sockets, err := os.MkdirTemp("/tmp", "zt")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "cmd tests:", err)
-
-		return 1
-	}
-	defer func() { _ = os.RemoveAll(sockets) }()
-	defer stopTestServers(sockets)
-
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if inheritedFromARole(name) {
@@ -74,20 +64,9 @@ func sandboxed(m *testing.M) int {
 		_ = os.Setenv(name, "alex@example.com")
 	}
 	_ = os.Setenv("HOME", home)
-	_ = os.Setenv("TMUX_TMPDIR", sockets)
 	_ = os.Setenv(sandboxMark, home)
 
-	return m.Run()
-}
-
-// stopTestServers ends every tmux server with its socket in sockets, the sandbox's own dir, before the dir goes: one a
-// test started after its cleanup had run (a goroutine a failed test left behind) would otherwise outlive the run with
-// no socket to reach it by. Only this run's servers have a socket there.
-func stopTestServers(sockets string) {
-	entries, _ := os.ReadDir(filepath.Join(sockets, "tmux-"+strconv.Itoa(os.Getuid())))
-	for _, e := range entries {
-		tmux.KillServer(e.Name())
-	}
+	return testtmux.Main(m)
 }
 
 // inheritedFromARole is an environment variable a role session, the cockpit or a tmux pane sets, which would point a

@@ -19,6 +19,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,9 +53,7 @@ func verifyNativeCodexApproval(t *testing.T, real, policy string) {
 	t.Helper()
 	a, dir, oldHome := attachFixture(t, "dev", "shared")
 	// Keep Unix socket paths below macOS's 104-byte limit. No production config/auth/daemon is used.
-	home, err := os.MkdirTemp("/tmp", "zmina-policy-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	home := testtmux.Dir(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "app-server-control"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(home, "test-profile.config.toml"), []byte("model = \"test-model\"\n"), 0600))
 	// Conflicting client defaults catch accidental weakening of the existing untrusted policy.
