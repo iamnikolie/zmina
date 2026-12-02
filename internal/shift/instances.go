@@ -27,6 +27,11 @@ func (s *Shift) instanced(name string) bool {
 // it down (downSpent), and work given to it meanwhile is only queued (it holds the task, not handed): it starts in a session
 // of its own once the seat is down (startNext). Nil for a crew with no such role up.
 func (s *Shift) Spent() map[string]string {
+	return s.spent(func() ([]task.Task, error) { return s.Tasks.All() })
+}
+
+// spent is Spent from the ledger read gives: nil when it gives an error.
+func (s *Shift) spent(read func() ([]task.Task, error)) map[string]string {
 	if s.Tasks == nil {
 		return nil
 	}
@@ -44,7 +49,7 @@ func (s *Shift) Spent() map[string]string {
 		return nil
 	}
 
-	all, err := s.Tasks.All()
+	all, err := read()
 	if err != nil {
 		return nil
 	}
