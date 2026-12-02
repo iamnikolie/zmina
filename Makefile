@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify lint vet fmt fmt-check clean public-check sim
+.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -45,8 +45,16 @@ lint:
 # most of the time, runs as SHARDS processes beside the other packages, all under the one turn (tools/testshard: each
 # cmd process has its own sandbox HOME and tmux socket dir; every listed test must run in exactly one shard).
 SHARDS ?= 3
+SHARD := go tool testshard -split ./cmd=$(SHARDS) -weights tools/testshard/cmd.weights
+FAST := -timeout=25m
 test-fast:
-	$(TURN) go tool testshard -split ./cmd=$(SHARDS) -weights tools/testshard/cmd.weights -- -timeout=25m ./...
+	$(TURN) $(SHARD) -- $(FAST) ./...
+
+# A fix round's one run at its final commit, BASE the reviewed head (tools/verifychanged): a small fix runs the packages
+# it touched whole with test-fast's own commands and flags, so make verify at the same commit finds them cached, then vet,
+# lint, public-check and fmt-check, and ends on a proof line; any other change runs make verify.
+verify-changed:
+	go run ./tools/verifychanged -base '$(BASE)' -turn '$(TURN)' -shard '$(SHARD)' -flags '$(FAST)' -make '$(MAKE)'
 
 # The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
 # move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill.md, Sim).
