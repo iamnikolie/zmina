@@ -2130,8 +2130,9 @@ and the refusal names the decided item. Without a recommendation the ask stays o
 and the same two are told once that it is `unanswered until 18:00, and it has no recommendation to take: it stays open
 for the owner`, event `until-passed`. Either way the ask's file keeps when (`passed`), so a later beat, a restart or a
 `todo` command never acts or tells again, and what is still owed (a note the dispatcher's full queue refused, the line
-for the asker) waits in its `lapse` and is tried each beat as at the shelf. A check, a crew push and an ask with no
-`until` never lapse so; `ask_shelf` and the classes above still decide the rest. A plugin hears a lapsed ask closed as
+for the asker) waits in its `lapse` and is tried each beat as at the shelf. A decision with an `until`, a look too,
+never lapses at `ask_shelf`: its own time decides, and one with no recommendation stays open for good. A check, a crew
+push and an ask with no `until` never lapse so; `ask_shelf` and the classes above still decide those. A plugin hears a lapsed ask closed as
 it hears any close.
 
 A reminder for the owner (`zmina remind`) lands here as a `check` when it

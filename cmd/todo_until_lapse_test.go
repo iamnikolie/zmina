@@ -279,3 +279,138 @@ func TestAsksWithoutAnUntilToLapseAreUnchanged(t *testing.T) {
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "unanswered")
 	assert.Empty(t, inboxOf(t, file, "dev"))
 }
+
+// A look with an until is its own time's, never the shelf's: with ask_shelf shorter than the wait, it stays open before
+// its until and then lapses as an until does (a decided item, the asker told); one with no recommendation stays open
+// after it, on any later beat.
+func TestALookWithAnUntilIsNotTakenByTheShelf(t *testing.T) {
+	for _, rec := range []string{"blue", ""} {
+		t.Run("rec="+rec, func(t *testing.T) {
+			file := testCrew(t, "  dev: {}\n")
+			withTop(t, file, "ask_shelf: 1h\n")
+			c := mustCrew(t, file)
+			store := askStore(c)
+			now := untilT0
+			a := untilApp(file, &now)
+			until := untilT0.Add(3 * time.Hour)
+
+			it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: rec,
+				Role: "dev", By: "dev", Until: until}, untilT0)
+			require.NoError(t, err)
+
+			untilBeat(a, &now, until.Add(-time.Hour))
+
+			got, err := store.Get(it.ID)
+			require.NoError(t, err)
+			assert.True(t, got.Open(), "past the shelf, before its until: open (%s, %s)", got.State, got.Answer)
+
+			untilBeat(a, &now, until)
+			untilBeat(a, &now, until.Add(2*24*time.Hour))
+
+			got, err = store.Get(it.ID)
+			require.NoError(t, err)
+
+			if rec == "" {
+				assert.True(t, got.Open(), "no recommendation: open for the owner (%s, %s)", got.State, got.Answer)
+				assert.Empty(t, decidedOf(t, store))
+
+				return
+			}
+
+			assert.Equal(t, asks.Yes, got.State)
+			assert.Contains(t, got.Answer, "unanswered until")
+			assert.Len(t, decidedOf(t, store), 1)
+
+			_, lines := untilLines(t, c, "dev", "its recommendation «blue» is taken")
+			assert.Equal(t, 1, lines)
+		})
+	}
+}
+
+// A state that fails to save keeps what a lapse owes: the ask is closed, its lines are not counted told, and the next
+// beat tells the dispatcher and the asker once each.
+func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := untilT0.Add(4 * time.Hour)
+	a := untilApp(file, &now)
+
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+		Role: "dev", By: "dev", Until: untilT0.Add(3 * time.Hour)}, untilT0)
+	require.NoError(t, err)
+
+	require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+
+	dir := c.StateDir()
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	// The lock is held, then the state's directory refuses writes; the asks' own directory still writes. The beat's
+	// whole run: every step it takes under the lock.
+	err = a.withState(func(s *shift.Shift) error {
+		require.NoError(t, os.Chmod(dir, 0o500))
+		expireDecided(s)
+		closeTwins(s)
+		moveLessonQuestions(s)
+		passUntil(s)
+		lapseAsks(s)
+
+		return nil
+	})
+	require.Error(t, err, "the state is not saved")
+	require.NoError(t, os.Chmod(dir, 0o700))
+
+	got, err := store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Yes, got.State, "it lapsed")
+	require.NotNil(t, got.Lapse, "the lines it owes are kept")
+	assert.False(t, got.Lapse.NoteDone)
+	assert.False(t, got.Lapse.AskerDone)
+
+	untilBeat(a, &now, now.Add(time.Minute))
+	untilBeat(a, &now, now.Add(time.Minute))
+
+	notes, lines := untilLines(t, c, "dev", "recommendation")
+	assert.Equal(t, 1, notes, "the dispatcher is told once")
+	assert.Equal(t, 1, lines, "the role that asked is told once")
+
+	got, err = store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Lapse)
+}
+
+// A decided item recorded before a crash kept the ask from closing is not recorded again by a beat on a later day, whose
+// clause for the same until reads otherwise.
+func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	withTop(t, file, "timezone: UTC\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := untilT0.Add(4 * time.Hour)
+	a := untilApp(file, &now)
+
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+		Role: "dev", By: "dev", Until: untilT0.Add(3 * time.Hour)}, untilT0)
+	require.NoError(t, err)
+
+	// The crash: the decided item is written, the ask is not closed yet.
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		all, _, err := store.Scan()
+		require.NoError(t, err)
+
+		return recordPassed(s, store, all, it, untilClause(it.Until, now, c.Location()))
+	}))
+	require.Len(t, decidedOf(t, store), 1)
+
+	untilBeat(a, &now, untilT0.Add(24*time.Hour))
+
+	assert.Len(t, decidedOf(t, store), 1, "one decision")
+
+	got, err := store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Yes, got.State)
+}

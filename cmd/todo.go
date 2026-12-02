@@ -667,16 +667,16 @@ func moveLessonQuestions(s *shift.Shift) {
 
 // lapses reports whether an ask lapses when it is left unanswered: an open decision or check written as a look, not a
 // reminder that rang (the owner set it himself), in a crew with an ask_shelf. An unclassed ask (from an older zmina, or
-// one zmina made itself) never does: it may be what must not be taken by default.
+// one zmina made itself) never does: it may be what must not be taken by default. Nor does a decision with an Until: its
+// own time decides (passUntil), never the shelf.
 func lapses(a asks.Ask, c *crew.Crew) bool {
 	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && a.Looks() && a.By != "alarm" &&
-		c.AskShelfD() > 0
+		!untilGoverned(a) && c.AskShelfD() > 0
 }
 
-// lapsed reports whether an ask that lapses has waited past the crew's ask_shelf since it became a look; one that still
-// owes what its passed Until said (Lapse) waits for that first.
+// lapsed reports whether an ask that lapses has waited past the crew's ask_shelf since it became a look.
 func lapsed(a asks.Ask, c *crew.Crew, now time.Time) bool {
-	return lapses(a, c) && a.Lapse == nil && now.Sub(a.ShelfStart()) >= c.AskShelfD()
+	return lapses(a, c) && now.Sub(a.ShelfStart()) >= c.AskShelfD()
 }
 
 // lapseAsks closes the looks the owner left unanswered past the crew's ask_shelf: a decision with a recommendation takes
@@ -773,7 +773,7 @@ func settleLapses(s *shift.Shift) {
 // is not queued twice.
 func tellLapse(s *shift.Shift, id string, l asks.Lapse) bool {
 	if s.Noted("zmina", l.Note) {
-		return true
+		return lapseSaved(s, l.Task, id)
 	}
 
 	if _, err := s.Note("zmina", l.Note, false); err != nil {
@@ -802,20 +802,20 @@ func lapseSaved(s *shift.Shift, taskID, id string) bool {
 }
 
 // tellLapsedAsker queues a lapse's line for the role that asked (tellLapse for the dispatcher's note) and reports whether
-// it is told: saved in state.json, or there already (queued, or delivered and waiting for its ack), or the role is gone
-// from the crew file.
+// it is told: saved in state.json, queued now or there already (queued, or delivered and waiting for its ack), or the role
+// is gone from the crew file.
 func tellLapsedAsker(s *shift.Shift, a asks.Ask, l asks.Lapse) bool {
 	if _, err := s.Role(l.Asker); err != nil {
 		return true
 	}
 
 	if slices.ContainsFunc(s.State.Role(l.Asker).Inbox, func(v string) bool { return strings.HasPrefix(v, l.Line) }) {
-		return true
+		return lapseSaved(s, l.Task, a.ID)
 	}
 
 	for _, k := range s.State.Acks {
 		if k.Role == l.Asker && k.Text == l.Line {
-			return true
+			return lapseSaved(s, l.Task, a.ID)
 		}
 	}
 
@@ -826,14 +826,20 @@ func tellLapsedAsker(s *shift.Shift, a asks.Ask, l asks.Lapse) bool {
 	return lapseSaved(s, l.Task, a.ID)
 }
 
-// untilPassed reports whether an open decision is past the time its asker gave (todo add --until) and the beat has not
-// acted on it yet: at Until or after, never before. A check, a crew push and an ask with no Until never pass.
-func untilPassed(a asks.Ask, now time.Time) bool {
-	return a.Open() && a.Kind == asks.Decision && a.Action == nil && !a.Until.IsZero() && a.Passed.IsZero() &&
-		!now.Before(a.Until)
+// untilGoverned reports whether an ask's own time (todo add --until) decides what becomes of it unanswered, not the
+// shelf: a decision, not a crew push, with an Until. A check and an ask with no Until are not.
+func untilGoverned(a asks.Ask) bool {
+	return a.Kind == asks.Decision && a.Action == nil && !a.Until.IsZero()
 }
 
-// passUntil acts once on each open decision past its Until, a decide too. One with a recommendation takes it, as the
+// untilPassed reports whether an open decision is past the time its asker gave and the beat has not acted on it yet: at
+// Until or after, never before.
+func untilPassed(a asks.Ask, now time.Time) bool {
+	return a.Open() && untilGoverned(a) && a.Passed.IsZero() && !now.Before(a.Until)
+}
+
+// passUntil acts once on each open decision past its Until, a decide too; what it owes is done by settleLapses, which the
+// beat runs once after it (lapseAsks). One with a recommendation takes it, as the
 // owner's yes would (state yes, its waiting task answered), recorded as a decided item of the role that asked, taken by
 // lapse, which the owner answers to redo it; one without stays open for him. Either way the dispatcher and the role
 // that asked (when it is another, and up; one that is down the dispatcher's note names) are told once, through what a
@@ -900,18 +906,20 @@ func passUntil(s *shift.Shift) {
 
 		s.Log("zmina", "lapsed", a.Task, note)
 	}
-
-	settleLapses(s)
 }
 
 // recordPassed records the recommendation a passed ask takes as a decided item of the role that asked, taken by lapse:
-// the owner reads it on his list and answers it to redo it. One made already (a close that did not write after it) is
-// not made again.
+// the owner reads it on his list and answers it to redo it. One made already for this ask (a close that did not write
+// after it), known by the ask's id in its text whatever day it is now, is not made again.
 func recordPassed(s *shift.Shift, store *asks.Store, all []asks.Ask, a asks.Ask, when string) error {
-	text := "Took " + a.ID + "'s recommendation «" + a.Rec + "», unanswered " + when + ": " + a.Text
-	if slices.ContainsFunc(all, func(d asks.Ask) bool { return d.Kind == asks.Decided && d.By == "zmina" && d.Text == text }) {
+	head := "Took " + a.ID + "'s recommendation «"
+	if slices.ContainsFunc(all, func(d asks.Ask) bool {
+		return d.Kind == asks.Decided && d.By == "zmina" && strings.HasPrefix(d.Text, head)
+	}) {
 		return nil
 	}
+
+	text := head + a.Rec + "», unanswered " + when + ": " + a.Text
 
 	role := a.Role
 	if role == "" {
