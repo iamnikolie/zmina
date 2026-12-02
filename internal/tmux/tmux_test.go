@@ -129,8 +129,9 @@ func TestOnlyTheRolePaneCounts(t *testing.T) {
 	assert.False(t, c.Dead("r"))
 
 	// A second window that stays and is current: commands still aim at the role's pane.
-	_, err = c.run("new-window", "-t", "=r:", "--", "sleep", "30")
+	other, err := c.run("new-window", "-P", "-F", "#{pane_id}", "-t", "=r:", "--", "sleep", "30")
 	require.NoError(t, err)
+	other = strings.TrimSpace(other)
 
 	pid2, err := c.PanePID("r")
 	require.NoError(t, err)
@@ -142,10 +143,21 @@ func TestOnlyTheRolePaneCounts(t *testing.T) {
 	eventually(t, func() bool { return c.Dead("r") })
 	assert.False(t, c.Has("r"))
 
+	// tmux itself says which pane died: the role's, which commands aim at, while the other window's pane still runs.
+	id, err := c.target("r")
+	require.NoError(t, err)
+	panes, err := c.run("list-panes", "-s", "-t", "=r:", "-F", "#{pane_id} #{pane_dead}")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{id + " 1", other + " 0"}, strings.Split(strings.TrimSpace(panes), "\n"),
+		"only the role's pane is dead")
+
+	// tmux 3.8 writes a "Pane is dead" row under the screen, tmux 3.4 does not: when it is there, it is the bottom row.
 	out, err := c.Capture("r", 3)
 	require.NoError(t, err)
-	assert.Contains(t, out, "last words", "the last output sits right above the dead-pane line")
-	assert.Contains(t, out, "Pane is dead")
+	assert.Contains(t, out, "last words", "the last output is among the last rows, above a dead-pane row if any")
+	if rows := strings.Split(out, "\n"); strings.Contains(out, "Pane is dead") {
+		assert.True(t, strings.HasPrefix(rows[len(rows)-1], "Pane is dead"), out)
+	}
 
 	require.NoError(t, c.Kill("r"))
 	assert.False(t, c.Has("r") || c.Dead("r"))
