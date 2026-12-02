@@ -144,6 +144,7 @@ func TestScreenRulesReadTheGoldenCorpusToItsExpectedValues(t *testing.T) {
 // markers are the pieces of a screen the readers look for, and near misses of them.
 var markers = []string{
 	"⏺ ", "⏺ Bash(go test ./...)", "⏺ Read 3 files (ctrl+o to expand)", "⏺ Done. Anything else?", "⏺", "  ⎿ Running…", "⎿",
+	"  ⎿  $ go test ./... (9s)", "⎿ $", "⏺ Run the tests · 9s", "⏺ Done. ·\u00a0summary", "  ·\u00a0summary", "· summary", "summary",
 	"  wrapped words", "    deeper", "❯", "❯ 1. Yes", "❯ run the tests", "  2. No", "1. Yes, I trust this folder", "2. No, exit",
 	"Do you trust the files in this folder?", "Enter to select · ↑/↓ to navigate", "Esc to cancel", "Enter to confirm · Esc to cancel",
 	"☐ Which tabs?", "│ Which one? │", "  detail under a choice", "3. Type something.", "4. Chat about this",

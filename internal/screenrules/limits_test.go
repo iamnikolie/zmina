@@ -109,6 +109,22 @@ func TestRowsNoReaderEvaluatesAreRefused(t *testing.T) {
 	accepted(t, row("acme.limit-box", "claude", "usage_limit", `contains: 'x'`, "    region: {input_box: true}\n"))
 }
 
+// A say_tail row is removed where its regexp matches (Strip): a literal or an option the matcher has and the removal does
+// not would be a row in force that does nothing, so it is refused; a plain regexp is taken and removes its words.
+func TestSayTailRowIsARegexpAlone(t *testing.T) {
+	refused(t, row("acme.tail-contains", "claude", "say_tail", `contains: ' [summary]'`), "acme.tail-contains", "regexp alone")
+	refused(t, row("acme.tail-prefix", "claude", "say_tail", `prefix: '['`), "acme.tail-prefix", "regexp alone")
+	refused(t, row("acme.tail-lower", "claude", "say_tail", `regexp: ' \[summary\]$', lower: true`), "acme.tail-lower", "regexp alone")
+	refused(t, row("acme.tail-trim", "claude", "say_tail", `regexp: ' \[summary\]$', trim: true`), "acme.tail-trim", "regexp alone")
+	refused(t, row("acme.tail-skip", "claude", "say_tail", `regexp: ' \[summary\]$', skip_prefix: 'x'`), "acme.tail-skip",
+		"regexp alone")
+
+	got, o := LoadOverrides(Default(), writeOverride(t, "rules:\n"+row("acme.tail", "claude", "say_tail", `regexp: ' \[summary\]$'`)))
+	require.NoError(t, o.Err)
+	assert.Equal(t, "Done.", got.Strip(Claude, SayTail, "Done. [summary]"))
+	assert.Equal(t, "Done.", got.Strip(Claude, SayTail, "Done. ·\u00a0summary"), "the embedded row stays in force beside it")
+}
+
 // The embedded trust option row names no region: the trust question's rows say how much of the screen is captured, and the
 // option row's own count was never read.
 func TestEmbeddedTrustOptionRowNamesNoRegion(t *testing.T) {

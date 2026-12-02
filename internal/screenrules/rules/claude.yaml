@@ -66,6 +66,29 @@ rules:
     priority: 100
     since: Claude Code 2.1
 
+  - id: claude.now.tool-body
+    engine: claude
+    sets: tool_body
+    means: a running shell command drawn under its description (⎿  $ cmd); the description row above it is the tool's head, not words
+    match:
+      regexp: '^\s*⎿\s+\$ '
+    priority: 100
+    since: Claude Code 2.1
+    note: >-
+      The head of a running shell command is its description, with a timer ("Waiting a little · 9s") and a ⏺ that
+      blinks: with the ⏺ on it would read as the role's words. Only while it runs: a finished one folds into "Ran 1
+      shell command".
+
+  - id: claude.now.summary-tail
+    engine: claude
+    sets: say_tail
+    means: the mark Claude Code draws after a line it wrote when told the user had not heard from it in a while
+    match:
+      regexp: '[\s\x{a0}]*·[\s\x{a0}]*summary$'
+    priority: 100
+    since: Claude Code 2.1
+    note: The space after the dot is a no-break space.
+
   # --- the trust question ------------------------------------------------------------------------------------------
   - id: claude.trust.question
     engine: claude
