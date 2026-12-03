@@ -1342,20 +1342,24 @@ that signs node certificates):
 **Admission.** A line between crew A on node N and crew B is open in organization O on a node only when that node holds
 O's declaration (it reads, the owner signed it), the declaration lists both crews, binds each to the node it is on (a
 node the owner certified but did not bind to a crew does not speak for it), and each crew's own file read on that node
-says `org: O`. Absent, conflicting or stale evidence opens nothing, and says why: `org:` with no declaration, a
+says `org: O`; the check runs where the line is received, which reads the receiving crew's file and, for a sender on the
+same node, the sender's (a sender on another node is taken on its signed envelope's node and crew). Absent, conflicting or
+stale evidence opens nothing, and says why: `org:` with no declaration, a
 declaration listing a crew whose file says no `org:`, a crew whose file names another organization, a crew a newer rev
 dropped. Access is not transitive: a crew is in the one organization its file names, so crews of two separate
 declarations never reach each other.
 
 **Who sets it.** Only the owner's hand on the owner's node: `zmina org set` refuses a role (`$ZMINA_ROLE`, or a Codex
 thread) and a node without the owner key, before anything is written; the crew file's `org:` is changed by a restore only
-by the owner's hand (`zmina crew history --restore`). These are checks on trusted hosts, not isolation from processes
+by the owner's hand (`zmina crew history --restore`). Both fail closed: a Codex session is the owner only when the crew
+and its state read and it is no seat's in a crew with no shared seats; while either does not read it is refused, and the
+owner runs it from a plain terminal (which still restores a crew file that does not load). These are checks on trusted hosts, not isolation from processes
 that share the files and keys.
 
 | Command | What it does |
 |---|---|
 | `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]...` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
-| `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not. Any role may run it. |
+| `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
 This build declares, checks and shows. The declaration stays on the node it is set on (`org push` to the other nodes of
 its crews, and the lines between member crews' roles, are later builds): `zmina send` and `zmina tell` behave exactly

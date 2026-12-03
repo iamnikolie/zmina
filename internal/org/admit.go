@@ -24,9 +24,19 @@ func (s Side) String() string { return s.Node + "/" + s.Crew }
 // is the declaration this node holds for org (loadErr when it holds none, or none that reads and is the owner's).
 // Both sides must be members: the declaration lists the crew, binds it to the node it is on, and its own file, where
 // it is read here, says org: org. Absent, conflicting or stale evidence opens nothing. Access is not transitive: two
-// crews meet only in one declaration both are listed in. The receiving side's file is always read where it is
-// received (to.Read); a side on another node is checked by the node and crew of the signed envelope only.
+// crews meet only in one declaration both are listed in. Admit runs on the receiving node: the receiving crew's file
+// must have been read here (to.Read), and so must a sender's on the same node (from.Node == to.Node); only a sender on
+// another node is taken on the node and crew of the signed envelope, its file out of reach. Missing evidence opens nothing.
 func Admit(org string, d Declaration, loadErr error, from, to Side) error {
+	if !to.Read {
+		return fmt.Errorf("crew %s's file was not read on this node: a line to it opens only on the evidence of its own file", to.Crew)
+	}
+
+	if from.Node == to.Node && !from.Read {
+		return fmt.Errorf("crew %s is on this node (%s) and its file was not read: a sender here opens only on the evidence of its own file",
+			from.Crew, from.Node)
+	}
+
 	if org == "" {
 		return fmt.Errorf("%s says no org:, so it is in no organization: nothing opens across crews", to.Crew)
 	}

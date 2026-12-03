@@ -222,9 +222,106 @@ func TestCrewHistoryRestoreOfOrgIsTheOwnersHand(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "crew", "history", "--restore", "1")
 	require.ErrorContains(t, err, "it adds org: acme")
-	assert.Contains(t, err.Error(), "a role (dev) does not restore it")
+	assert.Contains(t, err.Error(), "a role (dev) does not run it")
 
 	raw, err = os.ReadFile(crewFile)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "org:", "nothing is written")
+}
+
+// A Codex session of no seat, in a crew with seats on the shared daemon, is never the owner for org set or a restore that changes org:,
+// and stays refused when the crew file or its state does not read (it is not taken for the hand then). The plain shell still mends a
+// broken crew file.
+func TestOrgOwnerGuardsFailClosedForACodexThread(t *testing.T) {
+	for _, broken := range []string{"crew loads", "crew does not load", "state from a newer zmina"} {
+		t.Run(broken, func(t *testing.T) {
+			file := testCrew(t, codexSeats("dev"))
+			seats := newCodexSeatCrew(t, file, map[string]string{"dev": "thread-1"})
+
+			_, _, err := zm(t, file, "node", "init", "--name", "alpha", "--owner")
+			require.NoError(t, err)
+
+			// Version 1: the file with org: acme; the file now has none.
+			good, err := os.ReadFile(file)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(file, []byte("org: acme\n"+string(good)), 0o600))
+			_, _, err = zm(t, file, "crew", "history")
+			require.NoError(t, err)
+
+			now := string(good)
+			switch broken {
+			case "crew does not load":
+				now += "stuck_minutes: -1\n"
+			case "state from a newer zmina":
+				require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(file), "state.json"), []byte(`{"version": 999}`), 0o600))
+			}
+
+			require.NoError(t, os.WriteFile(file, []byte(now), 0o600))
+			_, _, err = zm(t, file, "crew", "history")
+			require.NoError(t, err)
+
+			_, _, err = seats.zm(t, "", "thread-child", "org", "set", "acme", "--home", "alpha", "--member", "web=alpha")
+			require.ErrorContains(t, err, "zmina org set is the owner's")
+			assert.NoFileExists(t, orgStore().Path("acme"))
+
+			_, _, err = seats.zm(t, "", "thread-child", "crew", "history", "--restore", "1")
+			require.ErrorContains(t, err, "it adds org: acme")
+
+			raw, err := os.ReadFile(file)
+			require.NoError(t, err)
+			assert.Equal(t, now, string(raw), "nothing is written")
+
+			// The owner, from a plain terminal, puts it back (a state from a newer zmina stops every write, his too, until it is upgraded).
+			if broken == "state from a newer zmina" {
+				return
+			}
+
+			_, errOut, err := seats.zm(t, "", "", "crew", "history", "--restore", "1")
+			require.NoError(t, err, errOut)
+
+			raw, err = os.ReadFile(file)
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), "org: acme")
+		})
+	}
+}
+
+// A crew the declaration lists, or whose file names the organization, stays in org show when its crew file does not load: with why.
+func TestOrgShowKeepsACrewWhoseFileDoesNotLoad(t *testing.T) {
+	web, office := orgWorld(t)
+
+	_, _, err := zm(t, web, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha")
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(web)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(web, append(raw, "stuck_minutes: -1\n"...), 0o600))
+
+	// office names an organization this node holds no declaration of, and does not load either.
+	raw, err = os.ReadFile(office)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(office, append([]byte("org: globex\n"), append(raw, "stuck_minutes: -1\n"...)...), 0o600))
+
+	out, _, err := zm(t, web, "org", "show", "--json")
+	require.NoError(t, err)
+
+	var shown []orgShown
+	require.NoError(t, json.Unmarshal([]byte(out), &shown))
+	require.Len(t, shown, 2)
+
+	assert.Equal(t, "acme", shown[0].Name)
+	require.Len(t, shown[0].Here, 1)
+	assert.Equal(t, "web", shown[0].Here[0].Crew)
+	assert.False(t, shown[0].Here[0].Open)
+	assert.Contains(t, shown[0].Here[0].Why, "its crew file does not load, so nothing opens for it")
+	assert.Contains(t, shown[0].Here[0].Why, "stuck_minutes")
+
+	assert.Equal(t, "globex", shown[1].Name)
+	require.Len(t, shown[1].Here, 1)
+	assert.Equal(t, orgShownCrew{Crew: "office", Says: "globex", Why: shown[1].Here[0].Why}, shown[1].Here[0])
+	assert.Contains(t, shown[1].Here[0].Why, "does not load")
+
+	out, _, err = zm(t, web, "org", "show", "acme")
+	require.NoError(t, err)
+	assert.Contains(t, out, "  web here: its crew file does not load, so nothing opens for it: ")
 }

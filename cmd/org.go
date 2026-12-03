@@ -43,8 +43,8 @@ func (a *app) orgSetCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The declaration is what opens one crew's roles to another's: the owner's word, signed with his key. A role of a session
 			// on the owner's node has the key's file within reach, and the command in its environment; it is the owner's hand only.
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina org set is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			if err := a.ownerHand("zmina org set"); err != nil {
+				return err
 			}
 
 			name := args[0]
@@ -198,7 +198,7 @@ func (a *app) sayOrgHere(me *mesh.Node, d org.Declaration) {
 		switch {
 		case h.err == nil:
 			fmt.Fprintf(a.out, "%s here: open\n", h.crew)
-		case h.listed && h.says == "":
+		case h.listed && h.says == "" && !h.broken:
 			fmt.Fprintf(a.out, "%s here: nothing opens until its crew file says org: %s\n", h.crew, d.Name)
 		default:
 			fmt.Fprintf(a.out, "%s here: %v\n", h.crew, h.err)
@@ -210,6 +210,7 @@ func (a *app) sayOrgHere(me *mesh.Node, d org.Declaration) {
 // whether it stands in it here (err nil).
 type orgCrewHere struct {
 	crew, says string
+	broken     bool // its crew file does not load
 	listed     bool
 	err        error
 }
@@ -222,18 +223,21 @@ func orgHere(me *mesh.Node, name string) []orgCrewHere {
 	var out []orgCrewHere
 
 	for _, c := range uiCrews("") {
-		h := orgCrewHere{crew: c.Key}
+		// Whether the declaration lists the crew and what its file says are known before the file loads: a crew whose file is broken
+		// stays in the view, with why (its org: read alone when the rest does not load).
+		h := orgCrewHere{crew: c.Key, says: crewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
 
 		cr, err := crew.Load(c.Path)
 		if err != nil {
-			h.err = fmt.Errorf("its crew file does not load: %w", err)
-			out = append(out, h)
+			if h.listed || h.says == name {
+				h.err, h.broken = fmt.Errorf("its crew file does not load, so nothing opens for it: %w", err), true
+				out = append(out, h)
+			}
 
 			continue
 		}
 
 		h.says = cr.Org
-		h.listed = loadErr == nil && slices.Contains(d.CrewNames(), c.Key)
 
 		switch {
 		case loadErr == nil:
@@ -289,8 +293,8 @@ func (a *app) orgShowCommand() *cobra.Command {
 
 			// An organization a crew file here names counts too: its missing declaration is why nothing opens for that crew.
 			for _, c := range uiCrews("") {
-				if cr, err := crew.Load(c.Path); err == nil && cr.Org != "" && !slices.Contains(names, cr.Org) {
-					names = append(names, cr.Org)
+				if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
+					names = append(names, says)
 				}
 			}
 
@@ -375,4 +379,17 @@ func (a *app) printOrg(s orgShown) {
 			fmt.Fprintf(a.out, "  %s here: %s\n", h.Crew, h.Why)
 		}
 	}
+}
+
+// crewFileOrg is the org: the crew file at path says, read alone so a file that does not load still tells it; empty for none or a
+// file that does not read.
+func crewFileOrg(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	says, _ := crew.OrgOf(raw)
+
+	return says
 }

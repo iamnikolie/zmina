@@ -498,6 +498,33 @@ func (a *app) actor() string {
 	return who
 }
 
+// ownerHand is nil when this command runs by the owner's hand, for what only he may do; it fails closed where actor falls back. A role is
+// refused; a Codex session is the owner only when the crew and its state read and actAs makes it the hand (its thread is no seat's, and the
+// crew has no seat on the shared daemon): a crew or state that does not read tells nothing of the thread, so it is refused, and the owner
+// acts from a plain terminal, which carries no thread. what names the command for the refusal.
+func (a *app) ownerHand(what string) error {
+	if role := os.Getenv("ZMINA_ROLE"); role != "" {
+		return fmt.Errorf("%s is the owner's; a role (%s) does not run it", what, role)
+	}
+
+	if os.Getenv("CODEX_THREAD_ID") == "" {
+		return nil
+	}
+
+	who := ""
+
+	if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
+		return fmt.Errorf("%s is the owner's, and this Codex session cannot be told from a seat's while the crew or its state does not read (%v): "+
+			"run it from a plain terminal", what, err)
+	}
+
+	if who != "hand" {
+		return fmt.Errorf("%s is the owner's; a role (%s) does not run it%s", what, who, codexThreadWords(who))
+	}
+
+	return nil
+}
+
 // actorOver is actor for a command still being set up over the crew c it has loaded (a shift is being built, so the state is not
 // read yet): the shift actor's state read builds is built over c, so the crew file is not parsed again and its warnings are not said twice.
 func (a *app) actorOver(c *crew.Crew) string {

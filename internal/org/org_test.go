@@ -292,12 +292,33 @@ func TestUnboundNodeClaimingACrewIsRejected(t *testing.T) {
 	owner := key(t)
 	d := signed(acme(1), owner)
 
-	office := Side{Crew: "office", Node: "alpha", Says: "acme", Read: true}
+	// office received on beta; a sender on another node is taken on the envelope's node and crew.
+	office := Side{Crew: "office", Node: "beta", Says: "acme", Read: true}
 
 	require.NoError(t, Admit("acme", d, nil, Side{Crew: "web", Node: "alpha"}, office))
 	require.ErrorContains(t, Admit("acme", d, nil, Side{Crew: "web", Node: "gamma"}, office),
 		"binds crew web to alpha, not to node gamma")
 	require.ErrorContains(t, Admit("acme", d, nil, Side{Crew: "office", Node: "gamma"}, office), "not to node gamma")
+}
+
+// Admit runs where the line is received: the receiving crew's file must have been read there, and a sender's on the same node too.
+// Missing evidence opens nothing, even when the declaration lists both crews.
+func TestUnreadEvidenceOpensNothing(t *testing.T) {
+	d := signed(acme(1), key(t))
+
+	web := Side{Crew: "web", Node: "alpha", Says: "acme", Read: true}
+	office := Side{Crew: "office", Node: "alpha", Says: "acme", Read: true}
+
+	require.NoError(t, Admit("acme", d, nil, web, office))
+
+	require.ErrorContains(t, Admit("acme", d, nil, web, Side{Crew: "office", Node: "alpha"}), "crew office's file was not read on this node")
+	require.ErrorContains(t, Admit("acme", d, nil, web, Side{Crew: "office", Node: "alpha", Says: "acme"}), "was not read")
+
+	require.ErrorContains(t, Admit("acme", d, nil, Side{Crew: "web", Node: "alpha", Says: "acme"}, office),
+		"crew web is on this node (alpha) and its file was not read")
+
+	// A sender on another node has no file here: the declaration's binding of its node is its evidence.
+	require.NoError(t, Admit("acme", d, nil, Side{Crew: "office", Node: "beta"}, web))
 }
 
 // Crews in two separate declarations cannot reach each other, whichever declaration is asked: a crew is in the
@@ -327,7 +348,7 @@ func TestCrewsInTwoDeclarationsCannotReachEachOther(t *testing.T) {
 	web := Side{Crew: "web", Node: "alpha", Says: "acme", Read: true}
 
 	require.ErrorContains(t, Admit("acme", acmeD, nil, office, sales), "crew sales's file says org: globex, not acme")
-	require.ErrorContains(t, Admit("acme", acmeD, nil, office, Side{Crew: "sales", Node: "alpha"}), "does not list crew sales")
+	require.ErrorContains(t, Admit("acme", acmeD, nil, office, Side{Crew: "sales", Node: "alpha", Says: "acme", Read: true}), "does not list crew sales")
 	require.ErrorContains(t, Admit("acme", acmeD, nil, sales, office), "crew sales's file says org: globex, not acme")
 	require.ErrorContains(t, Admit("globex", globexD, nil, sales, office), "crew office's file says org: acme, not globex")
 
