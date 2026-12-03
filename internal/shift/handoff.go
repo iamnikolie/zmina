@@ -206,4 +206,46 @@ func (s *Shift) onItsWay(name, line string) bool {
 		slices.ContainsFunc(rs.Posted, func(p Posted) bool { return p.Line == line && p.Session == sess.SessionID })
 }
 
+// HandedOut reports whether a task's delivery is known to have reached its role: it was submitted or accepted, its line
+// waits in the role's queue or among the lines that failed there, it is on its way (typed, posted), or a card of the role
+// says the line was taken or closed. A delivery is written before its line is queued (prepareHand), so one with none of these was cut
+// short between the two (a crash, a queue that refused the line, a state that did not save): its task is still to be handed,
+// and HandTask hands it again without a second line. st is the state as it was saved or as the pass holds it; cards the role's.
+func HandedOut(st *State, cards []Card, d *task.Delivery) bool {
+	if d == nil {
+		return false
+	}
+
+	if !d.SentAt.IsZero() || !d.AcceptedAt.IsZero() {
+		return true
+	}
+
+	if st != nil {
+		rs := st.Role(d.Role)
+		if slices.Contains(rs.Inbox, d.Line) || rs.Sent != nil && rs.Sent.Line == d.Line ||
+			slices.ContainsFunc(rs.Posted, func(p Posted) bool { return p.Line == d.Line }) ||
+			slices.ContainsFunc(rs.Failed, func(f Failed) bool { return f.Line == d.Line }) {
+			return true
+		}
+	}
+
+	// A line typed to a role with no session to bind it to leaves no SentAt and, once it landed, nothing in the state; one
+	// taken out of the queue by hand (zmina queue drop) leaves nothing there either. Its card says it was taken or closed: a
+	// pass that typed or closed it held the queue the line was in. A card only written is no proof: the cards are written
+	// just before the state, which may then fail to save.
+	return slices.ContainsFunc(CardsOf(cards, d.Role, d.Line), func(c Card) bool { return c.Accepted != nil || c.Closed != nil })
+}
+
+// HandedOut is HandedOut on the state this pass holds and the role's cards as it has them, those not yet written included.
+func (s *Shift) HandedOut(t task.Task) bool {
+	var cards []Card
+	if t.Delivery != nil {
+		if rc := s.cardsOf(t.Delivery.Role); rc != nil {
+			cards = rc.cards
+		}
+	}
+
+	return HandedOut(s.State, cards, t.Delivery)
+}
+
 func shellWord(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }

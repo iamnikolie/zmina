@@ -1303,8 +1303,11 @@ only when git lists it as the finished worktree on the task's branch (not locked
 directory git does not list is removed and the worktree made; anything else there keeps the request at `created`, the task open
 and what is there untouched, said each beat. Then the receipt goes back: `created` with the task id, or `rejected` with why (dev
 is told once: `your task request <id> for analyst on beta was refused there, no task was made: <reason>`). The task is handed to
-analyst from the ledger: each beat hands every active task an answered request made that was never handed (no `delivery`)
-when analyst is up, so a beat cut short after the receipt, or a probe that failed, is made good by the next; one that is down is
+analyst from the ledger: each beat hands every active task an answered request made that was never handed when analyst is up,
+so a beat cut short after the receipt, or a probe that failed, is made good by the next. A `delivery` alone is no hand-out: it is
+written before its line is queued, and one never submitted or accepted whose line is neither in analyst's queue, nor among its
+failed lines, on its way (typed, posted), nor on a card that says it was taken or closed (a crash between the two, a full queue,
+a state that did not save) is handed again, with one line; one that is down is
 not started for it, whatever `reconcile: assign` says: a request from another node never acts as the owner's hand, the ticker or
 the dispatcher there. A request that fails a step is said in the ticker's log and waits; the others the beat took up are saved. On alpha, `zmina
 message ls` lists it as `<request id> · task · created beta T-1 <time> · dev@alpha/acme → analyst@beta/acme · sent … · <title or

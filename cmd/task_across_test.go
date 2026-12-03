@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -573,4 +574,139 @@ func TestTaskAcrossRecoversItsWorktree(t *testing.T) {
 	assert.Equal(t, remotereq.Created, byID[busyID].Step, "it waits")
 	assert.FileExists(t, filepath.Join(busy.Worktree, "notes"))
 	assert.NoFileExists(t, filepath.Join(busy.Worktree, ".git"))
+}
+
+// recoveredOnce checks, on node, that its one task's hand-out reached analyst once (its line was submitted, or waits in
+// the queue once) and returns its hand-out number.
+func (w *linesWorld) recoveredOnce(node string) int {
+	w.t.Helper()
+
+	got := w.tasks(node)
+	require.Len(w.t, got, 1)
+	require.NotNil(w.t, got[0].Delivery)
+
+	var queued int
+
+	w.as(node, func(file string) {
+		st, err := shift.Read(filepath.Dir(file))
+		require.NoError(w.t, err)
+
+		for _, l := range st.Role("analyst").Inbox {
+			if l == got[0].Delivery.Line {
+				queued++
+			}
+		}
+	})
+
+	assert.LessOrEqual(w.t, queued, 1, "never queued twice")
+	assert.True(w.t, !got[0].Delivery.SentAt.IsZero() || queued == 1, "handed: submitted, or its line waits")
+
+	return got[0].Delivery.Gen
+}
+
+// TestTaskAcrossHandsADeliveryWhoseStateWasNotSaved: a hand-out writes the task's delivery before its line is queued in the
+// state; a beat cut short between the two (a crash, a state that did not save) leaves a delivery nothing shows reached the
+// role. The next beat hands it, as the same hand-out, and the one after hands nothing more.
+func TestTaskAcrossHandsADeliveryWhoseStateWasNotSaved(t *testing.T) {
+	needTmux(t)
+
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	w.runsClaudeOnBeta()
+
+	_, err := w.on("beta", "", "up", "analyst")
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "dev", "task", "new", "analyst", "x")
+	require.NoError(t, err)
+
+	w.under("beta", func(b *app, s *shift.Shift, store *remotereq.Store) {
+		pending, _, err := store.Pending()
+		require.NoError(t, err)
+
+		_, err = b.takeUpRequests(s, store, pending)
+		require.NoError(t, err)
+	})
+
+	// The hand-out, its state never saved: only the task's delivery is on disk.
+	w.as("beta", func(file string) {
+		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		s, err := b.newShift()
+		require.NoError(t, err)
+
+		s.State, err = shift.Read(filepath.Dir(file))
+		require.NoError(t, err)
+
+		tasks, err := taskStore(s.Crew).All()
+		require.NoError(t, err)
+		require.Len(t, tasks, 1)
+
+		_, err = s.HandTask("analyst", tasks[0])
+		require.NoError(t, err)
+	})
+
+	lost := w.tasks("beta")[0].Delivery
+	require.NotNil(t, lost)
+	require.True(t, lost.SentAt.IsZero())
+
+	w.beat("beta")
+
+	gen := w.recoveredOnce("beta")
+	assert.Equal(t, lost.Gen, gen, "the same hand-out, not a new one")
+
+	w.beat("beta")
+	assert.Equal(t, gen, w.recoveredOnce("beta"), "handed once")
+}
+
+// TestTaskAcrossHandsADeliveryItsQueueRefused: a full queue refuses the line of a hand-out whose delivery is written; the
+// beat says so, and a later one, with room in the queue, hands it.
+func TestTaskAcrossHandsADeliveryItsQueueRefused(t *testing.T) {
+	needTmux(t)
+
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	w.runsClaudeOnBeta()
+
+	_, err := w.on("beta", "", "up", "analyst")
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "dev", "task", "new", "analyst", "x")
+	require.NoError(t, err)
+
+	w.under("beta", func(b *app, s *shift.Shift, store *remotereq.Store) {
+		pending, _, err := store.Pending()
+		require.NoError(t, err)
+
+		_, err = b.takeUpRequests(s, store, pending)
+		require.NoError(t, err)
+
+		for i := 0; ; i++ {
+			if s.Queue("analyst", fmt.Sprintf("line %d", i)) != nil {
+				break
+			}
+		}
+	})
+
+	w.beat("beta")
+
+	got := w.tasks("beta")
+	require.Len(t, got, 1)
+	require.NotNil(t, got[0].Delivery, "the delivery is written before the queue refuses its line")
+
+	w.as("beta", func(file string) {
+		st, err := shift.Read(filepath.Dir(file))
+		require.NoError(t, err)
+		assert.NotContains(t, st.Role("analyst").Inbox, got[0].Delivery.Line)
+	})
+
+	_, err = w.on("beta", "", "queue", "drop", "analyst", "--all")
+	require.NoError(t, err)
+
+	w.beat("beta")
+
+	gen := w.recoveredOnce("beta")
+	assert.Equal(t, got[0].Delivery.Gen, gen)
+
+	w.beat("beta")
+	assert.Equal(t, gen, w.recoveredOnce("beta"), "handed once")
 }

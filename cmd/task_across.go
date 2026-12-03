@@ -192,7 +192,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 		}
 	}
 
-	if len(pending) > 0 || len(unhanded(c, records)) > 0 {
+	if len(pending) > 0 || len(unhanded(c, records, savedHandOut(c))) > 0 {
 		var lines []string
 
 		// What one request could not do is said after, never returned: the state the others changed is saved.
@@ -208,7 +208,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 				return nil
 			}
 
-			lines = append(lines, a.handRequests(s, unhanded(s.Crew, records))...)
+			lines = append(lines, a.handRequests(s, unhanded(s.Crew, records, s.HandedOut))...)
 
 			return nil
 		}); err != nil {
@@ -431,9 +431,11 @@ func reservedTask(s *shift.Shift, r remotereq.Record) (t task.Task, ok bool, err
 	return t, t.RemoteRequest != nil && t.RemoteRequest.ID == ref.ID && t.RemoteRequest.From == ref.From, nil
 }
 
-// unhanded are the tasks made for answered requests that were never handed to their role (no delivery yet) and are still active:
-// the beat hands each when its role is up. A request answered with created is past remotereq.Keep before its record goes.
-func unhanded(c *crew.Crew, records []remotereq.Record) []task.Task {
+// unhanded are the tasks made for answered requests that were never handed to their role and are still active: the beat hands
+// each when its role is up. A delivery alone is no hand-out: it is written before its line is queued, and one that nothing
+// shows reached the role (handed, shift.HandedOut) is handed again. A request answered with created is past remotereq.Keep
+// before its record goes.
+func unhanded(c *crew.Crew, records []remotereq.Record, handed func(task.Task) bool) []task.Task {
 	var out []task.Task
 
 	for _, r := range records {
@@ -442,8 +444,8 @@ func unhanded(c *crew.Crew, records []remotereq.Record) []task.Task {
 		}
 
 		t, err := taskStore(c).Get(r.Task)
-		if err != nil || !t.State.Active() || t.Delivery != nil || t.RemoteRequest == nil || t.RemoteRequest.ID != r.ID ||
-			t.RemoteRequest.From != r.From {
+		if err != nil || !t.State.Active() || t.RemoteRequest == nil || t.RemoteRequest.ID != r.ID ||
+			t.RemoteRequest.From != r.From || handed(t) {
 			continue
 		}
 
@@ -453,6 +455,23 @@ func unhanded(c *crew.Crew, records []remotereq.Record) []task.Task {
 	return out
 }
 
+// savedHandOut is shift.HandedOut on the state and cards as they were last saved, for the look the beat takes before the lock:
+// a state that does not read shows nothing handed, and the look under the lock decides.
+func savedHandOut(c *crew.Crew) func(task.Task) bool {
+	st, err := shift.Read(c.StateDir())
+	if err != nil {
+		st = nil
+	}
+
+	return func(t task.Task) bool {
+		if t.Delivery == nil {
+			return false
+		}
+
+		return shift.HandedOut(st, shift.ReadCards(c.Layout(), t.Delivery.Role), t.Delivery)
+	}
+}
+
 // handRequests hands each task a request made, never handed yet, to its role when that is up, as task new does; a role that is
 // down is not started for it (a peer's request starts no seat): the next beat that finds it up hands it. A role with instances
 // that holds another task or session gets it as such a role does (reconcile: assign, unstarted), not from here.
@@ -460,9 +479,10 @@ func (a *app) handRequests(s *shift.Shift, tasks []task.Task) []string {
 	var lines []string
 
 	for _, t := range tasks {
-		// Read again under the state lock: a hand-out since the scan (task handoff, zmina up) is not made twice.
+		// Read again under the state lock: a hand-out since the scan (task handoff, zmina up) is not made twice, and one that
+		// waits in the queue, is on its way or was taken is not made again (HandTask queues no second line either).
 		t, err := s.Tasks.Get(t.ID)
-		if err != nil || t.Delivery != nil || !t.State.Active() || a.instanceBusy(s, t) {
+		if err != nil || s.HandedOut(t) || !t.State.Active() || a.instanceBusy(s, t) {
 			continue
 		}
 
