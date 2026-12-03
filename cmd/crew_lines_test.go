@@ -398,7 +398,9 @@ func TestCrewLineInTheNameOfARolePlacedElsewhereIsRefused(t *testing.T) {
 }
 
 // TestCrewLineFromAnotherCrewIsRefused: a typed line from alpha's crew other to beta's acme, in no organization; roles
-// write only within their crew, and tell stays the way between crews.
+// write only within their crew, and tell stays the way between crews. Written as no zmina writes one, with no
+// organization on it, it is held at its writer and never reaches beta (the receiving crew's refusal of a crew in no
+// organization: TestOrgLineNeedsBothSides and the nodes world).
 func TestCrewLineFromAnotherCrewIsRefused(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
@@ -415,7 +417,8 @@ func TestCrewLineFromAnotherCrewIsRefused(t *testing.T) {
 
 	out, _, err := zm(t, other, "message", "show", id)
 	require.NoError(t, err)
-	assert.Contains(t, out, "acme says no org:, so it is in no organization: nothing opens across crews")
+	assert.Contains(t, out, "it carries no organization and rev of its own")
+	assert.Contains(t, out, "it is held; write it again")
 }
 
 // TestCrewLineFromAnUnregisteredCrewFileIsRefused: the answer and the receipts come back to the crew the address names,
