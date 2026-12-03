@@ -278,7 +278,8 @@ if (process.argv[3] === "map") {
       now: new Date(now).toISOString(), self: "node-a", nodes: [{ name: "node-a", self: true }, { name: "node-b" }], tints: {},
       crews: [
         { key: "shop", name: "shop", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [
-          r("dispatcher"), r("dev", { status: "busy", tasks: ["T-7"] }), r("ops", { state: "down", place: "node-b", tasks: ["T-2"] })] },
+          r("dispatcher"), r("dev", { status: "busy", tasks: ["T-7"] }), r("ops", { state: "down", place: "node-b", tasks: ["T-2"] }),
+          r("seo", { state: "down", tasks: ["T-3"] })] },
         { key: "node-b/shop", name: "shop", org: "acme", node: "node-b", remote: true, dispatcher: "dispatcher", last_tick: at(0), roles: [
           r("dispatcher"), r("ops")] },
         { key: "office", name: "office", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] },
@@ -286,7 +287,7 @@ if (process.argv[3] === "map") {
       todo: [{ crew: "office", id: "A-1", kind: "decision", title: "Ship it?", text: "Ship it?", role: "dispatcher", created: at(60) },
         { crew: "shop", id: "A-4", kind: "decision", title: "Which host?", text: "Which host?", role: "ops", created: at(20) },
         { crew: "default", id: "A-2", kind: "decision", title: "Which font?", text: "Which font?", role: "writer", created: at(30) }],
-      later: [], alarms: [], log: [], tasks: [{ crew: "shop", id: "T-2", title: "Move the database" }],
+      later: [], alarms: [], log: [], tasks: [{ crew: "shop", id: "T-2", title: "Move the database" }, { crew: "shop", id: "T-3", title: "Write the page titles" }],
       work: [{ crew: "shop", id: "T-7", role: "dev", state: "open", lane: "go", title: "Build the login page" },
         { crew: "shop", id: "T-8", role: "dispatcher", state: "open", lane: "others", on: "alex", title: "Sign the contract" }],
     };
@@ -308,6 +309,29 @@ if (process.argv[3] === "map") {
       machines: cls(c, "mp-mc").map((m) => text(m.children[0]) + ": " + cls(m, "mp-a").map((a) => a.className.split(" ")[1] + " " + text(a)).join(" | ")) }));
     res.moveAsks = byId["move-asks"].children.map((row) => row.dataset.k);
     res.dispatcher = scopeDispatcher();
+    // The reviewer's cases, each on a small snapshot of its own.
+    const lanes = (crews, todo, work) => {
+      Object.assign(snap, { crews, todo: todo || [], work: work || [] });
+      const b = draw("all");
+      return cls(b, "mp-lane").slice(1).map((l) => l.dataset.k + " | " + text(l.children[0]) + " | " + text(l.children[1]) + " | " + text(l.children[2]));
+    };
+    const crew = (key, o, roles) => Object.assign({ key, name: key.split("/").pop(), node: key.includes("/") ? key.split("/")[0] : "node-a", remote: key.includes("/"),
+      dispatcher: "dispatcher", last_tick: at(0), roles }, o);
+    // Two crews of one name in two organizations stay two lanes.
+    res.sameName = lanes([crew("default", { org: "acme" }, [r("dev")]), crew("node-b/default", { org: "example" }, [r("dev")])]);
+    // A copy that is not started never turns a running role into one that is down.
+    res.running = lanes([crew("shop", {}, [r("dev", { state: "down", place: "node-b", tasks: ["T-1"] })]), crew("node-b/shop", {}, [r("dev", { status: "busy" })]),
+      crew("other", {}, [r("dev")])]);
+    // Two copies that both run are two roles.
+    res.bothUp = lanes([crew("shop", {}, [r("dispatcher")]), crew("node-b/shop", {}, [r("dispatcher")]), crew("other", {}, [r("dev")])]);
+    // A crew with nobody up and only a check, or only work that waits on someone, is still on the map.
+    res.quiet = lanes([crew("shop", {}, [r("dispatcher", { state: "down" })]), crew("office", {}, [r("dev")]), crew("lab", {}, [r("dev", { state: "down" })])],
+      [{ crew: "shop", id: "A-1", kind: "check", title: "Inspect the service", text: "Inspect the service", role: "dispatcher", created: at(5) }],
+      [{ crew: "lab", id: "T-1", role: "dev", state: "open", lane: "others", on: "alex", title: "Wait for the keys" }]);
+    // The oldest wait of the organization leads, whichever crew it is in.
+    res.oldest = lanes([crew("a", { org: "acme" }, [r("dev-a")]), crew("z", { org: "acme" }, [r("dev-z")]), crew("other", {}, [r("dev")])],
+      [{ crew: "a", id: "A-1", kind: "decision", title: "NEW", text: "NEW", role: "dev-a", created: at(1) },
+        { crew: "z", id: "A-1", kind: "decision", title: "OLD", text: "OLD", role: "dev-z", created: at(24 * 60) }]);
     store["zmina.crew"] = "org:gone";
     render();
     res.goneFilter = filter;

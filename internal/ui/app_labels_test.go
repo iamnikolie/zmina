@@ -249,6 +249,11 @@ func TestMapByOrganization(t *testing.T) {
 		MoveAsks   []string                    `json:"moveAsks"`
 		Dispatcher struct{ Crew, Role string } `json:"dispatcher"`
 		GoneFilter string                      `json:"goneFilter"`
+		SameName   []string                    `json:"sameName"`
+		Running    []string                    `json:"running"`
+		BothUp     []string                    `json:"bothUp"`
+		Quiet      []string                    `json:"quiet"`
+		Oldest     []string                    `json:"oldest"`
 		Board      bool                        `json:"board"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
@@ -258,11 +263,11 @@ func TestMapByOrganization(t *testing.T) {
 
 	acme := res.Lanes[0]
 	assert.Equal(t, "org:acme", acme.K, "the organization with a role down comes first")
-	assert.Equal(t, "2ops downholds «Move the database»dispatcherShip it?", acme.Want, "the two questions as the readouts count them; the role down on its own line, its task by its title")
+	assert.Equal(t, "2seo downholds «Write the page titles»dispatcherShip it?", acme.Want, "the two questions as the readouts count them; the role down on its own line, its task by its title")
 	assert.Contains(t, acme.Org, "shop · office")
-	assert.Contains(t, acme.Org, "1 down · 1 waiting on you · 1 working · 3 idle")
+	assert.Contains(t, acme.Org, "1 down · 2 waiting on you · 1 working · 2 idle")
 	assert.Contains(t, acme.Work, "devBuild the login page")
-	assert.Equal(t, []string{"node-a:nbi", "node-b:xi"}, acme.Dots, "a dot per role on its machine; the seat on two machines once")
+	assert.Equal(t, []string{"node-a:xnbi", "node-b:ni"}, acme.Dots, "a dot per role on its machine, as many as the line above counts; the seat on two machines once, where it runs")
 	assert.Equal(t, "alex", acme.Others)
 
 	own := res.Lanes[1]
@@ -273,15 +278,28 @@ func TestMapByOrganization(t *testing.T) {
 
 	assert.Contains(t, res.Head, "All organizations›acme")
 	require.Len(t, res.Crews, 2)
-	assert.Contains(t, res.Crews[0].Head, "shop")
+	assert.Contains(t, res.Crews[0].Head, "shop", "the crew with a role down first")
+	assert.Contains(t, res.Crews[0].Head, "1 down · 1 waiting on you · 1 working · 2 idle")
 	assert.Contains(t, res.Crews[0].Head, "waits on alex")
 	require.Len(t, res.Crews[0].Machines, 2)
-	assert.Contains(t, res.Crews[0].Machines[0], "node-a: b dev")
-	assert.Contains(t, res.Crews[0].Machines[0], "Build the login page")
-	assert.Contains(t, res.Crews[0].Machines[1], "node-b: x ops")
-	assert.Contains(t, res.Crews[0].Machines[1], "holds «Move the database»")
+	assert.Contains(t, res.Crews[0].Machines[0], "node-a: x seodownholds «Write the page titles»")
+	assert.Contains(t, res.Crews[0].Machines[0], "b devworking · 5 minBuild the login page")
+	assert.Contains(t, res.Crews[0].Machines[1], "node-b: n opswaiting on you · 20 minWhich host?",
+		"the copy that runs says how the seat stands; the copy not started only adds what waits on it")
+	assert.Contains(t, res.Crews[0].Machines[1], "i dispatcher", "two copies that both run are two roles")
 	assert.Equal(t, []string{"office/A-1", "shop/A-4"}, res.MoveAsks, "your move follows the organization")
 	assert.Equal(t, "shop/dispatcher", res.Dispatcher.Crew+"/"+res.Dispatcher.Role, "Talk opens a dispatcher of the organization")
 	assert.Equal(t, "all", res.GoneFilter, "an organization that is gone falls back to All")
 	assert.True(t, res.Board, "the switch puts the sessions and the board back")
+
+	assert.Equal(t, []string{"org:acme | nothing | acme›default1 idle | nobody workingnode-a",
+		"org:example | nothing | example›default1 idle | nobody workingnode-b"}, res.SameName,
+		"two crews of one name in two organizations are two lanes")
+	assert.Equal(t, "org:shop | nothing | shop›1 working | devworkingnode-b", res.Running[0],
+		"a copy that is not started never turns a running role into one that is down")
+	assert.Contains(t, res.BothUp, "org:shop | nothing | shop›2 idle | nobody workingnode-anode-b")
+	assert.Equal(t, []string{"org:lab | nothing | lab› | no role is up", "org:office | nothing | office›1 idle | nobody workingnode-a",
+		"org:shop | 1 | shop› | no role is up"}, res.Quiet, "a crew with nobody up stays on the map, with what it wants")
+	assert.Equal(t, "org:acme | 2dev-zOLD | acme›a · z2 waiting on you | 2 waiting on younode-a", res.Oldest[0],
+		"the oldest wait of the organization leads, whichever crew it is in")
 }

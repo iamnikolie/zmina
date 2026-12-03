@@ -178,9 +178,14 @@ const shows = (crew) => {
   if (filter.startsWith("org:")) return orgOf(crew) === filter.slice(4);
   return filter === crew;
 };
-// orgOf is the organization a crew belongs to: the one its crew file names, else the crew's own name, so a crew in
-// no organization stands as one of its own (and the same crew on two machines is one, as in D-19).
-const orgOf = (crew) => { const c = crewOf(crew); return (c && (c.org || c.name)) || crew; };
+// orgOf is the organization a crew belongs to: the one its crew file names (org:), else the crew's own name, so a crew
+// in no organization stands as one of its own (and the same crew on two machines is one, as in D-19). A retired crew
+// is of the organization of the crew it went on as.
+const orgOf = (crew) => {
+  const c = crewOf(crew);
+  if (c && c.retired && c.moved_to && crewOf(successor(c))) return orgOf(successor(c));
+  return (c && (c.org || c.name)) || crew;
+};
 const validFilter = (f) => f === "all" || (f.startsWith("org:") ? snap.crews.some((c) => !away(c.key) && orgOf(c.key) === f.slice(4))
   : f.startsWith("node:")
     ? (snap.nodes || []).some((n) => n.name === f.slice(5)) || snap.crews.some((c) => c.node === f.slice(5)) : !!crewOf(f));
@@ -1507,32 +1512,81 @@ const placeOf = (a) => { const r = roleOf(a.crew, a.role); return (r && r.state 
 const baseName = (dir) => (dir || "").replace(/\/+$/, "").split("/").pop();
 const mapRank = { x: 0, n: 1, b: 2, i: 3 };
 const mapKind = (a) => (a.red ? "x" : a.kind === "n" ? "n" : a.kind === "busy" ? "b" : "i");
-// mapMachines are the machines of some roles, this one first, each with its roles. A crew read on two machines names
-// a seat twice — up on the one it runs on, not started on the other — and what waits on the owner may stand on either:
-// the two are one role on the map, the one that is up answering Talk, what waits on it counted together.
+// mapSeats makes one role of a seat a crew names on two machines — up on the one it runs on, not started on the other.
+// The copy that is up says how it stands and answers Talk, so a copy that is not started never turns a running role
+// into one that is down; what waits on the owner on either copy is counted together, the oldest said.
+function mapSeats(rows) {
+  const up = (x) => roleOf(x.crew, x.role)?.state === "up";
+  const seats = new Map();
+  for (const a of rows) {
+    const k = orgOf(a.crew) + "\n" + seatCrew(a.crew) + "\n" + a.role;
+    const was = seats.get(k);
+    if (!was) { seats.set(k, a); continue; }
+    // Two copies that both run are two sessions.
+    if (up(a) && up(was)) { seats.set(k + "\n" + a.crew, a); continue; }
+    const keep = up(a) !== up(was) ? (up(a) ? a : was) : (a.red && !was.red ? a : was), drop = keep === a ? was : a;
+    const items = [...(keep.items || []), ...(drop.items || [])].sort((x, y) => T(x.created) - T(y.created));
+    const q = keep.q !== null && keep.q !== undefined ? keep.q : drop.q !== null && drop.q !== undefined ? drop.q : null;
+    const one = Object.assign({}, keep, { items, q, n: items.length });
+    if (up(keep)) one.red = "";
+    if (!one.red && (items.length || q !== null)) {
+      const top = items[0], wait = top ? nowMs() - T(top.created) : 0;
+      Object.assign(one, { kind: "n", wait, line: q !== null ? W.asksQ(q || W.onScreen) : top.title || top.text, age: top ? dur(wait) : "", late: wait > 3 * 24 * HOUR });
+    }
+    seats.set(k, one);
+  }
+  return [...seats.values()];
+}
+// seatCrew is the name of the crew a row stands under: a retired crew's rows under the one it went on as.
+const seatCrew = (crew) => { const c = crewOf(crew); return crewName(c && away(crew) ? successor(c) : crew); };
+
+// mapMachines are the machines of some roles, this one first, each with its roles.
 function mapMachines(rows) {
   const by = new Map();
-  const seen = new Map();
-  for (const a of rows) {
-    const m = placeOf(a);
-    const k = m + "\n" + crewName(a.crew) + "\n" + a.role;
-    const was = seen.get(k);
-    if (was) {
-      const up = (x) => roleOf(x.crew, x.role)?.state === "up";
-      const keep = up(a) && !up(was) ? a : was, drop = keep === a ? was : a;
-      const lead = mapRank[mapKind(drop)] < mapRank[mapKind(keep)] || (!keep.line && drop.line) ? drop : keep;
-      const one = Object.assign({}, lead, { crew: keep.crew, icon: keep.icon, said: doing(lead), n: (keep.n || 0) + (drop.n || 0) });
-      const list = by.get(m);
-      list[list.indexOf(was)] = one;
-      seen.set(k, one);
-      continue;
-    }
-    seen.set(k, a);
-    if (!by.has(m)) by.set(m, []);
-    by.get(m).push(a);
-  }
+  for (const a of rows) { const m = placeOf(a); if (!by.has(m)) by.set(m, []); by.get(m).push(a); }
   for (const list of by.values()) list.sort((p, q) => mapRank[mapKind(p)] - mapRank[mapKind(q)]);
   return [...by.entries()].sort((x, y) => (y[0] === snap.self) - (x[0] === snap.self) || x[0].localeCompare(y[0]));
+}
+
+// mapOrgs are the organizations shown, each with its crews (by name, inside the organization: two crews of one name in
+// two organizations stay apart) and how their roles stand. Every crew shown is on the map, also one with no role up.
+function mapOrgs(crews, others) {
+  const lists = phoneLists();
+  const a = agents(lists);
+  const orgs = new Map();
+  const groupOf = (crew) => {
+    const org = orgOf(crew), name = seatCrew(crew);
+    if (!orgs.has(org)) orgs.set(org, { name: org, by: new Map() });
+    const o = orgs.get(org);
+    if (!o.by.has(name)) o.by.set(name, { name, keys: new Set(), down: [], waiting: [], working: [], idle: [] });
+    const g = o.by.get(name);
+    g.keys.add(crew);
+    return g;
+  };
+  for (const c of lists.crews) groupOf(c.key);
+  for (const s of mapSeats([...a.waiting, ...a.working, ...a.idle])) groupOf(s.crew)[{ x: "down", n: "waiting", b: "working", i: "idle" }[mapKind(s)]].push(s);
+  // Who waits longest stands first, a question on a screen before the rest.
+  const oldest = (x, y) => (y.q !== null && y.q !== undefined) - (x.q !== null && x.q !== undefined) || (y.wait || 0) - (x.wait || 0);
+  const rank = (g) => (g.down.length ? 0 : g.waiting.length ? 1 : g.working.length ? 2 : 3);
+  for (const o of orgs.values()) {
+    o.groups = [...o.by.values()];
+    for (const g of o.groups) {
+      g.waiting.sort(oldest);
+      const cs = [...g.keys].map(crewOf).filter(Boolean);
+      g.machines = [...new Set(cs.map((c) => machineOf(c.key)).filter(Boolean))];
+      g.rank = rank(g);
+    }
+    o.groups.sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
+    for (const k of ["down", "waiting", "working", "idle"]) o[k] = o.groups.flatMap((g) => g[k]);
+    o.waiting.sort(oldest);
+    o.rank = rank(o);
+    o.others = others.filter((w) => orgOf(w.crew) === o.name && !gone(otherKey(w)));
+    const keys = new Set(o.groups.flatMap((g) => [...g.keys]));
+    // What it wants is counted as the readouts count it: what the owner holds and has to answer, and a question on a screen.
+    o.wants = snap.todo.filter((it) => it.kind !== "decided" && shows(it.crew) && orgOf(it.crew) === o.name && !gone(key(it.crew, it.id))).length
+      + crews.filter((c) => keys.has(c.key)).flatMap((c) => c.roles).filter((r) => r.state === "up" && r.prompt).length;
+  }
+  return [...orgs.values()].sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
 }
 
 function renderMap(crews, others) {
@@ -1540,24 +1594,7 @@ function renderMap(crews, others) {
   $("deck").classList.toggle("map-on", on);
   const m = $("map");
   if (!on) { patch(m, []); return; }
-  const groups = crewGroups(agents(phoneLists()));
-  const orgs = new Map();
-  for (const g of groups) {
-    const name = orgOf([...g.keys][0]);
-    if (!orgs.has(name)) orgs.set(name, { name, groups: [], down: [], waiting: [], working: [], idle: [] });
-    const o = orgs.get(name);
-    o.groups.push(g);
-    for (const k of ["down", "waiting", "working", "idle"]) o[k].push(...g[k]);
-  }
-  for (const o of orgs.values()) {
-    o.rank = o.down.length ? 0 : o.waiting.length ? 1 : o.working.length ? 2 : 3;
-    o.others = others.filter((w) => orgOf(w.crew) === o.name && !gone(otherKey(w)));
-    const keys = new Set(o.groups.flatMap((g) => [...g.keys]));
-    // What it wants is counted as the readouts count it: what the owner holds and has to answer, and a question on a screen.
-    o.wants = snap.todo.filter((it) => it.kind !== "decided" && shows(it.crew) && orgOf(it.crew) === o.name && !gone(key(it.crew, it.id))).length
-      + crews.filter((c) => keys.has(c.key)).flatMap((c) => c.roles).filter((r) => r.state === "up" && r.prompt).length;
-  }
-  const list = [...orgs.values()].sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
+  const list = mapOrgs(crews, others);
   const opened = filter.startsWith("org:") || !!crewOf(filter);
   const h = el("div", "dh");
   if (opened) {
@@ -1630,7 +1667,7 @@ function mapLane(o) {
     work.append(b);
   }
   if (o.working.length > 4) work.append(el("span", "mp-more", W.mpN(o.working.length - 4)));
-  if (!o.working.length) work.append(o.waiting.length ? el("span", "mp-stuck", W.mpWaitingN(o.waiting.length)) : el("span", "mp-none", W.mpNobody));
+  if (!o.working.length) work.append(o.waiting.length ? el("span", "mp-stuck", W.mpWaitingN(o.waiting.length)) : el("span", "mp-none", all.length ? W.mpNobody : W.mpNoRoles));
   const dots = el("div", "mp-ms");
   for (const [name, rows] of machines) {
     const line = el("span", "mp-m");
@@ -1659,7 +1696,6 @@ function mapLane(o) {
 // doing is what a role is on: what it waits on the owner for, its task, else what it last said it does.
 // A role down says the task it holds by its title, never by its id.
 function doing(a) {
-  if (a.said !== undefined) return a.said;
   const r = a.r || roleOf(a.crew, a.role);
   if (a.red) { const t = r && r.state !== "up" ? taskOf(a.crew, r) : ""; return t ? W.mpHolds(t) : a.red; }
   return a.line || (r ? nowLine(r) || plain(r.now) : "") || "";
@@ -1696,6 +1732,7 @@ function mapCrew(g, o, crews) {
     col.style.flexGrow = String(Math.max(1, Math.min(3, big.length)));
     cols.append(col);
   }
+  if (!cols.childNodes.length) cols.append(el("span", "mp-none", W.mpNoRoles));
   block.append(head, cols);
   return block;
 }

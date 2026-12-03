@@ -2726,7 +2726,7 @@ red), how its roles stand (down, waiting, working, idle), who works on what (a c
 dot per role on each machine it lives on, and the people it waits on. An organization's name opens it: the whole page
 then shows only that organization (your move and the readouts with it), and the map draws its crews, a column per
 machine, each role where it runs — down, waiting or working as a card with what it is on (a held task by its title)
-and its folder, the idle ones as small chips; «All organizations» goes back. A seat read on two machines is one role.
+and its folder, the idle ones as small chips; «All organizations» goes back. Every crew shown is on the map, also one with no role up. A seat a crew names on two machines is one role, standing as the copy that runs says; two copies that both run are two.
 «Sessions and tasks» puts back the **sessions**: one band of equal cards across the crews (its line: how many are up and not started,
 each crew's last tick; per session that is up: its role's glyph as its lamp (faint while idle, teal and breathing while
 it works, amber when it needs you), its role, its crew while every crew shows, its state and since when with what its role spent today (API-equivalent, once it is a cent), its context

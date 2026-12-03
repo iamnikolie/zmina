@@ -787,8 +787,11 @@ type uiCrewView struct {
 	Spare bool `json:"spare,omitempty"`
 	// Dispatcher is the crew's dispatcher role: where the page's Talk goes for the crew.
 	Dispatcher string `json:"dispatcher,omitempty"`
-	Retired    bool   `json:"retired,omitempty"`
-	MovedTo    string `json:"moved_to,omitempty"`
+	// Org is the organization the crew file names (org:), as written there: the page groups its map by it. It is
+	// what the file says, not whether the owner's declaration admits the crew.
+	Org     string `json:"org,omitempty"`
+	Retired bool   `json:"retired,omitempty"`
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // Each list across crews carries the crew's key.
@@ -905,6 +908,7 @@ func (a *app) uiSnapshot() uiSnapshot {
 
 			cv.LastTick, cv.Stopped, cv.Stuck = s.State.LastTick, s.State.Stopped, s.Crew.StuckMinutes
 			cv.Spare, cv.Retired, cv.MovedTo, cv.Dispatcher = s.Crew.Spare, s.Crew.IsRetired(), s.Crew.MovedTo, s.Crew.Dispatcher
+			cv.Org = s.Crew.Org
 
 			// The first crew to pin a project's tint has it.
 			for p, tint := range s.Crew.Tints() {
