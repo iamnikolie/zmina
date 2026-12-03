@@ -80,6 +80,39 @@ func TestUISnapshotShowsEveryCrew(t *testing.T) {
 	assert.Len(t, snap.Crews[0].Roles, 2)
 }
 
+// The page groups its map by the organization a crew file names: it reaches /api/state as written, and a crew that
+// names none says none.
+func TestUISnapshotCarriesTheOrganizationACrewNames(t *testing.T) {
+	uiHome(t)
+
+	f, err := os.OpenFile(crewPathOf(t, "ops"), os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString("org: acme\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	srv, _ := uiServer(t, true, "")
+
+	resp, err := http.Get(srv.URL + "/api/state")
+	require.NoError(t, err)
+
+	defer func() { _ = resp.Body.Close() }()
+
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	var snap uiSnapshot
+	require.NoError(t, json.Unmarshal(raw, &snap))
+
+	orgs := map[string]string{}
+	for _, c := range snap.Crews {
+		orgs[c.Key] = c.Org
+	}
+
+	assert.Equal(t, map[string]string{"default": "", "ops": "acme"}, orgs)
+	assert.Contains(t, string(raw), `"org":"acme"`, "under the name the page reads")
+}
+
 func TestUIWorkLeadsWithWhatNeedsTheOwner(t *testing.T) {
 	uiHome(t)
 
