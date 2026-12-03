@@ -70,9 +70,6 @@ type CrewLineOut struct {
 	// revision lower than or equal to the one kept is a replay, or overtaken, and changes nothing.
 	Result  *OutcomeSeen `json:"result,omitempty"`
 	Closure *OutcomeSeen `json:"closure,omitempty"`
-	// Rebuilt says the record was made again from an outcome that came after the request's own record was gone (past
-	// CrewTaskKeep): what was asked and when are not known any more.
-	Rebuilt bool `json:"rebuilt,omitempty"`
 }
 
 // OutcomeSeen is one outcome of a task request's task at its destination: its event, its revision on its track, its gist,
@@ -131,7 +128,8 @@ type CrewLineIn struct {
 	RefusedAt time.Time            `json:"refused_at,omitzero"`
 }
 
-// CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent.
+// CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent, kept/ for task requests sent
+// whose record left out/ (PruneOut).
 type CrewLineStore struct{ Dir string }
 
 func (s CrewLineStore) path(side, id string) string { return filepath.Join(s.Dir, side, tellFile(id)) }
@@ -291,7 +289,8 @@ func seenOf(o *OutcomeSeen) time.Time {
 }
 
 // PruneOut drops the records of crew lines sent before now-keep. A task request whose task was made is kept CrewTaskKeep
-// past its last word from there, closed or not: its outcomes come to it.
+// past its last word from there, closed or not: its outcomes come to it. A task request's record that goes from out/ is
+// kept for good in kept/ (KeepTask): what an outcome that comes later is checked against.
 func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
 	all, err := s.AllOut()
 	for _, t := range all {
@@ -300,14 +299,64 @@ func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
 			gone = now.Sub(t.last()) > max(keep, CrewTaskKeep)
 		}
 
-		if gone {
-			if rerr := os.Remove(s.path("out", t.RequestID)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-				err = errors.Join(err, rerr)
+		if !gone {
+			continue
+		}
+
+		// Kept before it goes: a prune cut short between the two keeps it again the next time.
+		if t.IsTask() {
+			if kerr := s.KeepTask(t); kerr != nil {
+				err = errors.Join(err, kerr)
+
+				continue
 			}
+		}
+
+		if rerr := os.Remove(s.path("out", t.RequestID)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			err = errors.Join(err, rerr)
 		}
 	}
 
 	return err
+}
+
+// KeepTask writes the record of a task request t as kept/ holds it, past its keep in out/: what it was, between which roles
+// of which nodes, the task made for it or its rejection, and the newest revision of each track, without the gists. It is
+// never dropped: an outcome of a task reopened years on is checked against it, never against the outcome itself. One brought
+// back to out/ by a newer outcome stays here as it was; out/ is read first, and the next prune writes it over.
+func (s CrewLineStore) KeepTask(t CrewLineOut) error {
+	if !validTellID(t.RequestID) {
+		return errors.New("invalid request id")
+	}
+
+	t.Version = 1
+	t.Stages, t.Seen = nil, nil
+
+	for _, o := range []*OutcomeSeen{t.Result, t.Closure} {
+		if o != nil {
+			o.Gist = ""
+		}
+	}
+
+	return writeAtomic(filepath.Join(s.Dir, "kept"), tellFile(t.RequestID), t)
+}
+
+// LoadKept reads the kept record of a task request, by its request id.
+func (s CrewLineStore) LoadKept(requestID string) (CrewLineOut, error) {
+	var t CrewLineOut
+	if !validTellID(requestID) {
+		return t, errors.New("invalid request id")
+	}
+
+	if err := readTell(s.path("kept", requestID), &t); err != nil {
+		return t, err
+	}
+
+	if t.RequestID != requestID || !t.IsTask() {
+		return t, errors.New("invalid crew line record")
+	}
+
+	return t, nil
 }
 
 // Find is the record of a crew line sent that a receipt answers: by the request id it correlates to, else by the
@@ -414,9 +463,13 @@ var ErrBadCrewOutcome = errors.New("task outcome refused")
 // (from the role asked, to the role that asked) and name the task made for it. An outcome is kept by its track and revision,
 // never by the clock: a revision lower than or equal to the one kept (a replay, or one overtaken on the way) changes nothing,
 // and newer is false. One that does not match is ErrBadCrewOutcome; one for a request not on record, ErrUnknownCrewLine. An
-// outcome for a request whose created receipt has not come yet says its task was made.
+// outcome for a request whose created receipt has not come yet says its task was made. A request whose record left out/ is
+// checked against its kept record (KeepTask), and a newer revision brings it back to out/, where its role is told.
 func (s CrewLineStore) ApplyOutcome(from string, b mesh.CrewBody, p mesh.TaskOutcome, sent, now time.Time) (CrewLineOut, bool, error) {
 	t, err := s.LoadOut(b.Correlation)
+	if errors.Is(err, os.ErrNotExist) {
+		t, err = s.LoadKept(b.Correlation)
+	}
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -448,22 +501,4 @@ func (s CrewLineStore) ApplyOutcome(from string, b mesh.CrewBody, p mesh.TaskOut
 	t.SetOutcome(track, OutcomeSeen{TaskID: p.TaskID, Event: p.Event, Revision: p.Revision, Gist: p.Gist, At: sent.UTC(), Seen: now.UTC()})
 
 	return t, true, s.SaveOut(t)
-}
-
-// Rebuild writes the record of the task request an outcome b (its payload p) from the node and crew from answers, when the
-// request's own record is gone: the roles and the task as the outcome names them, marked Rebuilt. A record there is left as
-// it is. The caller has checked the roles against the crew file, as for a line.
-func (s CrewLineStore) Rebuild(from, here string, b mesh.CrewBody, p mesh.TaskOutcome, sent, now time.Time) error {
-	if _, err := s.LoadOut(b.Correlation); !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	node := from
-	if a, err := mesh.ParseAddress(from); err == nil {
-		node = a.Node
-	}
-
-	return s.SaveOut(CrewLineOut{RequestID: b.Correlation, Kind: mesh.KindTaskRequest, From: here, FromRole: b.ToRole, To: from,
-		ToRole: b.FromRole, Head: fmt.Sprintf("%s %s (its request's record was gone)", node, p.TaskID), Sent: sent.UTC(),
-		Created: &Creation{At: sent.UTC(), Seen: now.UTC(), TaskID: p.TaskID}, Rebuilt: true})
 }

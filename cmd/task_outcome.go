@@ -234,8 +234,8 @@ func outcomesDue(c *crew.Crew, records []remotereq.Record) bool {
 }
 
 // takeTaskOutcome records what became of a task a role of crew key asked of a role on another node, and tells that role. One
-// for a request not on record (pruned, or never sent from here) is taken and dropped; one that does not match its request is
-// refused, with why.
+// for a request never sent from here is taken and dropped, said in the log; one that does not match its request, as out/ or
+// kept/ holds it, is refused, with why.
 func (a *app) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, sent time.Time) error {
 	if from.Crew != key {
 		return refusedf("an outcome from crew %s to crew %s: a task is asked only of a role of the same crew", from.Crew, key)
@@ -256,26 +256,12 @@ func (a *app) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, se
 
 		t, newer, err := store.ApplyOutcome(from.String(), b, p, sent, s.Now())
 
-		// The request's record is gone (a task closed, reopened and closed again past CrewTaskKeep): one whose roles hold
-		// as a line's would is kept again from the outcome, and told; else it is dropped, said in the log.
-		if errors.Is(err, message.ErrUnknownCrewLine) {
-			why := crewLineRefusal(s, from, b, "an outcome")
-			if why == "" {
-				here := mesh.Address{Node: or(s.Crew.Here, s.Node), Crew: key}
-				if err = store.Rebuild(from.String(), here.String(), b, p, sent, s.Now()); err == nil {
-					t, newer, err = store.ApplyOutcome(from.String(), b, p, sent, s.Now())
-				}
-			}
-
-			if errors.Is(err, message.ErrUnknownCrewLine) {
-				s.Log(b.ToRole, "task-outcome-unknown", "", fmt.Sprintf("%s %s %s, revision %d, for request %s: no record of it here: %s",
-					from.Node, p.TaskID, p.Event, p.Revision, b.Correlation, why))
-
-				return nil
-			}
-		}
-
 		switch {
+		case errors.Is(err, message.ErrUnknownCrewLine):
+			s.Log(b.ToRole, "task-outcome-unknown", "", fmt.Sprintf("%s %s %s, revision %d, for request %s: no record of it here",
+				from.Node, p.TaskID, p.Event, p.Revision, b.Correlation))
+
+			return nil
 		case errors.Is(err, message.ErrBadCrewOutcome):
 			return refusedf("%v", err)
 		case err != nil:

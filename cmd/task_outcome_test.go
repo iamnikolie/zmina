@@ -306,8 +306,8 @@ func TestTaskOutcomeWrittenAndNotQueuedGoesOnTheNextBeat(t *testing.T) {
 
 // TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep: a task closed, then reopened and kept open past the keep of either end,
 // still brings its next closure back. beta holds the request's record while its task is in the ledger, whatever its state;
-// alpha keeps the record CrewTaskKeep past its last word, closed or not, and an outcome that comes after even that is kept
-// again from the outcome and told.
+// alpha keeps the record CrewTaskKeep past its last word, closed or not, and then keeps it short in kept/: an outcome that
+// comes after even that is checked against it, brings it back and is told.
 func TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
@@ -345,10 +345,9 @@ func TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep(t *testing.T) {
 	assert.True(t, strings.HasPrefix(got[1], "beta T-1 done: second close"), got[1])
 	assert.Equal(t, 2, w.sent(id).Closure.Revision)
 
-	// Past CrewTaskKeep alpha's record goes; the next closure keeps it again from the outcome, and dev is told.
-	require.NoError(t, crewLineStore(c).PruneOut(time.Now().Add(message.CrewTaskKeep+24*time.Hour), message.CrewLineKeep))
-	_, err = crewLineStore(c).LoadOut(id)
-	require.ErrorIs(t, err, os.ErrNotExist)
+	// Past CrewTaskKeep alpha's record leaves out/ for kept/; the next closure is checked against it, brings it back, and dev
+	// is told.
+	pruneAlpha(t, w, id)
 
 	_, err = w.on("beta", "", "task", "set", "T-1", "open")
 	require.NoError(t, err)
@@ -361,13 +360,126 @@ func TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep(t *testing.T) {
 	assert.True(t, strings.HasPrefix(got[2], "beta T-1 dropped: third close"), got[2])
 
 	rec := w.sent(id)
-	assert.True(t, rec.Rebuilt)
 	assert.Equal(t, 3, rec.Closure.Revision)
 	assert.Equal(t, "dev", rec.FromRole)
 	assert.Equal(t, "analyst", rec.ToRole)
+	assert.Equal(t, "T-1", rec.Created.TaskID)
 
 	out, err := w.on("alpha", "", "message", "show", id)
 	require.NoError(t, err)
-	assert.Contains(t, out, "rebuilt: kept again from an outcome")
 	assert.Contains(t, out, "dropped reported by destination: beta T-1, revision 3, ")
+}
+
+// pruneAlpha prunes alpha's crew line records past CrewTaskKeep: request id leaves out/ and is kept in kept/.
+func pruneAlpha(t *testing.T, w *linesWorld, id string) {
+	t.Helper()
+
+	c, err := crew.Load(w.fileA)
+	require.NoError(t, err)
+
+	store := crewLineStore(c)
+	require.NoError(t, store.PruneOut(time.Now().Add(message.CrewTaskKeep+24*time.Hour), message.CrewLineKeep))
+
+	_, err = store.LoadOut(id)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	_, err = store.LoadKept(id)
+	require.NoError(t, err)
+}
+
+// TestTaskOutcomeIsNeverItsOwnProof: a signed outcome from analyst on beta to dev, for a request alpha never sent, is dropped
+// and logged: no record is made from it and dev is told nothing.
+func TestTaskOutcomeIsNeverItsOwnProof(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	askedOfBeta(t, w)
+
+	never, err := mesh.NewRequestID("alpha", time.Now())
+	require.NoError(t, err)
+
+	w.sendOutcome(never, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-9", Event: "done", Revision: 1, Gist: "never asked"})
+
+	assert.Empty(t, w.outcomeLines())
+
+	c, err := crew.Load(w.fileA)
+	require.NoError(t, err)
+
+	_, err = crewLineStore(c).LoadOut(never)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	out, err := w.on("alpha", "", "log")
+	require.NoError(t, err)
+	assert.Contains(t, out, "task-outcome-unknown")
+	assert.Contains(t, out, "for request "+never+": no record of it here")
+}
+
+// TestTaskOutcomeAfterPruningIsCheckedAgainstItsRequest: past alpha's keep, an outcome is still checked against the request:
+// another task or other roles are refused, a replay or a stale revision changes nothing, and none of them brings the record
+// back or tells dev.
+func TestTaskOutcomeAfterPruningIsCheckedAgainstItsRequest(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	id := askedOfBeta(t, w)
+
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 2, Gist: "second"})
+	require.Len(t, w.outcomeLines(), 1)
+
+	pruneAlpha(t, w, id)
+
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-9", Event: "done", Revision: 3, Gist: "another task"})
+	w.sendOutcome(id, "dev", "analyst", mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 3, Gist: "roles turned"})
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 2, Gist: "second"})
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-1", Event: "parked", Revision: 1, Gist: "stale"})
+
+	assert.Len(t, w.outcomeLines(), 1)
+
+	c, err := crew.Load(w.fileA)
+	require.NoError(t, err)
+
+	_, err = crewLineStore(c).LoadOut(id)
+	require.ErrorIs(t, err, os.ErrNotExist, "nothing newer, nothing back")
+}
+
+// TestTaskOutcomeAfterPruningForARoleMovedAwayIsUndelivered: past alpha's keep, dev is placed on beta by the time the next
+// outcome comes: it is kept and shown as undelivered, and no line waits for dev on alpha.
+func TestTaskOutcomeAfterPruningForARoleMovedAwayIsUndelivered(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	id := askedOfBeta(t, w)
+
+	pruneAlpha(t, w, id)
+
+	moved := linesCrew("%s", linesNodes, "  dev: {place: beta}\n  analyst: {place: beta}\n")
+	name := strings.TrimPrefix(strings.SplitN(readFile(t, w.fileA), "\n", 2)[0], "name: ")
+	require.NoError(t, os.WriteFile(w.fileA, []byte(strings.Replace(moved, "%s", name, 1)), 0o600))
+
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: "the table"})
+
+	assert.Empty(t, w.outcomeLines())
+
+	out, err := w.on("alpha", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, out, "done reported by destination: beta T-1, revision 1, ")
+	assert.Contains(t, out, "undelivered here: dev was not told: dev is placed on beta now")
+}
+
+// TestTaskOutcomeAfterPruningForARoleGoneIsUndelivered: past alpha's keep, dev is gone from the crew by the time the next
+// outcome comes: it is kept and shown as undelivered.
+func TestTaskOutcomeAfterPruningForARoleGoneIsUndelivered(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	id := askedOfBeta(t, w)
+
+	pruneAlpha(t, w, id)
+
+	gone := linesCrew("%s", linesNodes, "  analyst: {place: beta}\n")
+	name := strings.TrimPrefix(strings.SplitN(readFile(t, w.fileA), "\n", 2)[0], "name: ")
+	require.NoError(t, os.WriteFile(w.fileA, []byte(strings.Replace(gone, "%s", name, 1)), 0o600))
+
+	w.sendOutcome(id, "analyst", "dev", mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: "the table"})
+
+	out, err := w.on("alpha", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, out, "done reported by destination: beta T-1, revision 1, ")
+	assert.Contains(t, out, "undelivered here: dev was not told: dev is no role of this crew now")
 }

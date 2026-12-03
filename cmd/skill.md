@@ -1331,9 +1331,12 @@ changes nothing on alpha's ledger. A dev gone from the crew, or placed on anothe
 why. `message ls` then says `done beta T-1 <time>` (the closure, else the result; `(undelivered here)` when dev was not told),
 and `message show` adds `done reported by destination: beta T-1, revision 2, at … (here …): <gist>` for each track and
 `undelivered here: dev was not told: dev is placed on beta now`. On alpha a task request whose task was made is kept a year
-past its last word from beta, closed or not; an outcome that comes after even that is kept again from the outcome when its roles
-hold as a line's would (`message show` says `rebuilt: …`), else dropped and logged. On beta the request's record is kept while
-its task is in the ledger.
+past its last word from beta, closed or not (one with no task made, 30 days past its sending); then `message ls` no longer lists
+it, and a short record of it is kept for good: the nodes and roles, the task made or the rejection, the newest revision of each
+track, no gists. An outcome is checked against that record as against the full one, and a newer revision brings the request back
+to `message ls` and is told to dev (or kept as undelivered). An outcome is never its own proof: one for a request alpha holds no
+record of (never sent from there, or pruned by an older zmina) is dropped and logged (`task-outcome-unknown`). On beta the
+request's record is kept while its task is in the ledger.
 
 ### Setting it up
 
