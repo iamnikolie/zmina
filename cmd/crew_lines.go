@@ -39,7 +39,8 @@ func (a *app) transport() mesh.Transport {
 	return mesh.Exec{}
 }
 
-// acrossLine is a line queued for a role on another node, to hand over once the crew lock is let go.
+// acrossLine is a line, or a request for a task, queued for a role on another node, to hand over once the crew lock is let
+// go.
 type acrossLine struct {
 	me   *mesh.Node
 	env  mesh.Envelope
@@ -47,10 +48,17 @@ type acrossLine struct {
 	node string
 }
 
-// lineAcross writes and queues a line from the calling role to role, which the crew file places on another node: the
-// record first, then the envelope. nil, nil when the line is not one that crosses (a crew that is not spread, or that
-// this machine runs nothing of, the dispatcher, a role the file does not have): the caller refuses it as before.
-func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine, error) {
+// acrossFrom is where a line or a task request to a role on another node goes from: this node, the role's node, the
+// crew's name (here and there alike) and the calling role.
+type acrossFrom struct {
+	me              *mesh.Node
+	node, key, from string
+}
+
+// acrossOf checks a line or a task (what: "a line to it", "a task for it") from the calling role to role, which the crew
+// file places on another node, may go. nil, nil when it is not one that crosses (a crew that is not spread, or that this
+// machine runs nothing of, the dispatcher, a role the file does not have): the caller refuses it as before.
+func (a *app) acrossOf(s *shift.Shift, role, what string) (*acrossFrom, error) {
 	r, err := s.Role(role)
 	if err != nil || !s.Crew.Spread() || !s.Crew.Runs() || r.Name == s.Crew.Dispatcher {
 		return nil, nil
@@ -66,17 +74,17 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 
 	fr, err := s.Role(from)
 	if err != nil || !s.Crew.PlacedHere(fr) {
-		return nil, fmt.Errorf("%s is placed on %s: a line to it goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
-			"and %q is none; the owner talks to it through zmina attach there", role, node, from)
+		return nil, fmt.Errorf("%s is placed on %s: %s goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
+			"and %q is none; the owner talks to it through zmina attach there", role, node, what, from)
 	}
 
 	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
 	// under that name, never a name taken from the file's own name or another crew's.
 	key := a.crewKey()
 	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
-		return nil, fmt.Errorf("%s is placed on %s: a line to it goes from a crew registered on this node, and %s is not one "+
+		return nil, fmt.Errorf("%s is placed on %s: %s goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
-			role, node, s.Crew.Path)
+			role, node, what, s.Crew.Path)
 	}
 
 	me, err := openNode()
@@ -84,20 +92,14 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 		return nil, err
 	}
 
-	to := mesh.Address{Node: node, Crew: key}
+	return &acrossFrom{me: me, node: node, key: key, from: from}, nil
+}
 
-	about := ""
-
-	if taskID != "" {
-		t, err := s.Tasks.Get(taskID)
-		if err != nil {
-			return nil, err
-		}
-
-		// Carried as text: there is no card of it there.
-		about = me.Name + " " + t.ID
-	}
-
+// queueAcross writes a typed body of kind with payload from x's role to role, keeps its record (head and about are what
+// the record shows of it), then queues its envelope: the record first, so its receipts have one to land on.
+func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payload any, head, about string) (*acrossLine, error) {
+	me := x.me
+	to := mesh.Address{Node: x.node, Crew: x.key}
 	now := s.Now()
 
 	rid, err := mesh.NewRequestID(me.Name, now)
@@ -105,24 +107,26 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 		return nil, err
 	}
 
-	b, err := mesh.NewCrewBody(mesh.KindCrewLine, rid, from, role, "", mesh.CrewLine{Text: text, Task: about})
+	b, err := mesh.NewCrewBody(kind, rid, x.from, role, "", payload)
 	if err != nil {
 		return nil, err
 	}
 
-	e, err := me.NewCrewEnvelope(key, to, b, now)
+	e, err := me.NewCrewEnvelope(x.key, to, b, now)
 	if err != nil {
 		return nil, err
 	}
 
-	if peer := peerOf(me, node); len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), node, peer.Takes(), olderPeer(peer))
+	if peer := peerOf(me, x.node); len(e.Body) > peer.Takes() {
+		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.node, peer.Takes(), olderPeer(peer))
 	}
 
-	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
-		FromRole: from, To: to.String(), ToRole: role, Task: about, Head: tellHead(text), Sent: now.UTC()}
+	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: x.key}.String(),
+		FromRole: x.from, To: to.String(), ToRole: role, Task: about, Head: tellHead(head), Sent: now.UTC()}
+	if kind == mesh.KindTaskRequest {
+		rec.Kind = kind
+	}
 
-	// Kept before it goes, so its receipts have a record to land on.
 	store := crewLineStore(s.Crew)
 	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
 		return nil, err
@@ -136,15 +140,43 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 		return nil, err
 	}
 
-	s.Log(from, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", rid, role, node, rec.Head))
-
-	return &acrossLine{me: me, env: e, rec: rec, node: node}, nil
+	return &acrossLine{me: me, env: e, rec: rec, node: x.node}, nil
 }
 
-// handAcross says the line is queued, then hands it to its node now when that node is reachable (the ticker tries
+// lineAcross writes and queues a line from the calling role to role, which the crew file places on another node: the
+// record first, then the envelope. nil, nil when the line is not one that crosses (acrossOf).
+func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine, error) {
+	x, err := a.acrossOf(s, role, "a line to it")
+	if x == nil || err != nil {
+		return nil, err
+	}
+
+	about := ""
+
+	if taskID != "" {
+		t, err := s.Tasks.Get(taskID)
+		if err != nil {
+			return nil, err
+		}
+
+		// Carried as text: there is no card of it there.
+		about = x.me.Name + " " + t.ID
+	}
+
+	line, err := a.queueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
+	if err != nil {
+		return nil, err
+	}
+
+	s.Log(x.from, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, role, x.node, line.rec.Head))
+
+	return line, nil
+}
+
+// handAcross says the line or task request is queued, then hands it to its node now when that node is reachable (the ticker tries
 // within a minute otherwise), and says where it is.
 func (a *app) handAcross(ctx context.Context, x *acrossLine) {
-	fmt.Fprintf(a.out, "queued %s: a line for %s on %s\n", x.rec.RequestID, x.rec.ToRole, x.node)
+	fmt.Fprintf(a.out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), x.rec.ToRole, x.node)
 
 	me := x.me
 	me.CrewLines = a.crewLinesFrom()
@@ -167,7 +199,23 @@ func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 		fmt.Fprintf(a.out, "%s did not take it yet: it goes with the next sync\n", x.node)
 	}
 
+	if x.rec.IsTask() {
+		fmt.Fprintf(a.out, "receipts: zmina message show %s (created, with the task's id on %s, or refused, with why)\n",
+			x.rec.RequestID, x.node)
+
+		return
+	}
+
 	fmt.Fprintf(a.out, "receipts: zmina message show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+}
+
+// crewRecordNoun is what a record sent to a role on another node is of: a line or a task.
+func crewRecordNoun(t message.CrewLineOut) string {
+	if t.IsTask() {
+		return "task"
+	}
+
+	return "line"
 }
 
 // crewLineWhere is the stage the record of a sent line holds now: a receipt may have come back in the same session.
@@ -207,14 +255,16 @@ func mustAddr(s string) mesh.Address {
 	return a
 }
 
-// crewLinesFrom is how typed bodies between roles reach this node's crews: a line for a role, or a receipt for a line
-// a role here sent. A body this build does not take yet (a task request, a task's outcome) is left with its writer,
-// with the reason, until this node is updated.
+// crewLinesFrom is how typed bodies between roles reach this node's crews: a line for a role, a request for a task for a
+// role, or a receipt for what a role here sent. A body this build does not take yet (a task's outcome) is left with its
+// writer, with the reason, until this node is updated.
 func (a *app) crewLinesFrom() mesh.CrewDeliver {
 	return func(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
 		switch b.Kind {
 		case mesh.KindCrewLine:
 			return a.takeCrewLine(key, from, id, b, sent)
+		case mesh.KindTaskRequest:
+			return a.takeTaskRequest(key, from, id, b)
 		case mesh.KindReceipt:
 			return a.takeCrewReceipt(key, from, b)
 		}
@@ -248,7 +298,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 	queuedNow := false
 
 	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
-		if why := crewLineRefusal(s, from, b); why != "" {
+		if why := crewLineRefusal(s, from, b, "a line"); why != "" {
 			return refusedf("%s", why)
 		}
 
@@ -318,10 +368,11 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 	return nil
 }
 
-// crewLineRefusal says why a line from a role on another node is refused for good here, "" when it is taken: the crew
-// here lists the writer's node, the writing role is placed on that node, and the role it is for is one of this crew's,
-// not the dispatcher (each node runs its own), and placed here. A role's copy (dev#2) is placed where its role is.
-func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody) string {
+// crewLineRefusal says why what (a line, a task) from a role on another node is refused for good here, "" when it is
+// taken: the crew here lists the writer's node, the writing role is placed on that node, and the role it is for is one of
+// this crew's, not the dispatcher (each node runs its own), and placed here. A role's copy (dev#2) is placed where its
+// role is.
+func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what string) string {
 	c := s.Crew
 	here := or(c.Here, s.Node)
 
@@ -340,11 +391,11 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody) string 
 	case err != nil:
 		return fmt.Sprintf("no role %s in crew %s on %s, so none wrote it", b.FromRole, from.Crew, here)
 	case fr.Name == c.Dispatcher && !slices.Contains(c.DispatcherNodes(), from.Node):
-		return fmt.Sprintf("the dispatcher runs on %s, not on %s: a line in its name from %s is refused",
-			strings.Join(c.DispatcherNodes(), ", "), from.Node, from.Node)
+		return fmt.Sprintf("the dispatcher runs on %s, not on %s: %s in its name from %s is refused",
+			strings.Join(c.DispatcherNodes(), ", "), from.Node, what, from.Node)
 	case fr.Name != c.Dispatcher && c.PlacementOf(fr) != from.Node:
-		return fmt.Sprintf("%s is placed on %s, not on %s: a line in its name from %s is refused", b.FromRole, c.PlacementOf(fr),
-			from.Node, from.Node)
+		return fmt.Sprintf("%s is placed on %s, not on %s: %s in its name from %s is refused", b.FromRole, c.PlacementOf(fr),
+			from.Node, what, from.Node)
 	}
 
 	tr, err := s.Role(b.ToRole)
@@ -353,10 +404,10 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody) string 
 	case err != nil:
 		return fmt.Sprintf("no role %s in crew %s on %s", b.ToRole, from.Crew, here)
 	case tr.Name == c.Dispatcher:
-		return fmt.Sprintf("a line across nodes goes to a role, not the dispatcher: each node runs its own (%s)",
-			strings.Join(c.DispatcherNodes(), ", "))
+		return fmt.Sprintf("%s across nodes goes to a role, not the dispatcher: each node runs its own (%s)",
+			what, strings.Join(c.DispatcherNodes(), ", "))
 	case !c.PlacedHere(tr):
-		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", b.ToRole, c.PlacementOf(tr), here)
+		return fmt.Sprintf("%s is placed on %s, not on %s: %s for it is not carried on", b.ToRole, c.PlacementOf(tr), here, what)
 	}
 
 	return ""
@@ -401,6 +452,13 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 			return err
 		}
 
+		if r.Stage == "created" {
+			if t, err := store.Find(b.Correlation, r.Envelope); err == nil {
+				s.Log(t.FromRole, "task-across-created", "", fmt.Sprintf("%s for %s: %s %s", t.RequestID, t.ToRole,
+					mustAddr(t.To).Node, r.TaskID))
+			}
+		}
+
 		if r.Stage != "rejected" {
 			return nil
 		}
@@ -441,16 +499,22 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 		node := mustAddr(t.To).Node
 		why := rejectedWhy(t.Rejected.Reason)
 
+		said, event := fmt.Sprintf("your line %s to %s on %s was refused there: %s", t.RequestID, t.ToRole, node, why),
+			"line-refused-across"
+		if t.IsTask() {
+			said, event = fmt.Sprintf("your task request %s for %s on %s was refused there, no task was made: %s", t.RequestID,
+				t.ToRole, node, why), "task-refused-across"
+		}
+
 		// Told to its writer, who would wait for an answer otherwise.
 		if fr, err := s.Role(t.FromRole); err == nil && s.Crew.PlacedHere(fr) {
-			if _, err := s.QueueTrackedFrom(t.FromRole, fmt.Sprintf("your line %s to %s on %s was refused there: %s",
-				t.RequestID, t.ToRole, node, why), shift.Facts{From: "zmina"}); err != nil {
+			if _, err := s.QueueTrackedFrom(t.FromRole, said, shift.Facts{From: "zmina"}); err != nil {
 				continue
 			}
 		}
 
 		s.MessageStage(marker, "told")
-		s.Log(t.FromRole, "line-refused-across", "", fmt.Sprintf("%s to %s on %s: %s", t.RequestID, t.ToRole, node, why))
+		s.Log(t.FromRole, event, "", fmt.Sprintf("%s to %s on %s: %s", t.RequestID, t.ToRole, node, why))
 	}
 }
 
@@ -574,11 +638,14 @@ var crewLineStageWords = map[string]string{
 	"read":      "read by its role",
 }
 
-// crewLineSummary is where a sent crew line is, as its receipts say.
+// crewLineSummary is where a sent crew line or task request is, as its receipts say: a task request names its task there
+// ("created beta T-1").
 func crewLineSummary(t message.CrewLineOut) string {
 	switch {
 	case t.Rejected != nil:
 		return "refused: " + rejectedWhy(t.Rejected.Reason)
+	case t.Created != nil:
+		return fmt.Sprintf("created %s %s %s", mustAddr(t.To).Node, t.Created.TaskID, t.Created.Seen.Local().Format("15:04:05"))
 	case t.Stage != "":
 		return fmt.Sprintf("%s %s", crewLineStageWords[t.Stage], t.Stages[t.Stage].Local().Format("15:04:05"))
 	}
@@ -591,7 +658,7 @@ func rejectedWhy(reason string) string {
 	return strings.TrimPrefix(reason, mesh.ErrRefused.Error()+": ")
 }
 
-// listCrewLines prints the lines this crew's roles sent to roles on other nodes, oldest first.
+// listCrewLines prints the lines and task requests this crew's roles sent to roles on other nodes, oldest first.
 func (a *app) listCrewLines(s *shift.Shift) error {
 	all, err := crewLineStore(s.Crew).AllOut()
 	if err != nil {
@@ -599,17 +666,18 @@ func (a *app) listCrewLines(s *shift.Shift) error {
 	}
 
 	for _, t := range all {
-		fmt.Fprintf(a.out, "%s · line · %s · %s@%s → %s@%s · sent %s · %s\n", t.RequestID, crewLineSummary(t), t.FromRole, t.From,
+		fmt.Fprintf(a.out, "%s · %s · %s · %s@%s → %s@%s · sent %s · %s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
 			t.ToRole, t.To, t.Sent.Local().Format("2006-01-02 15:04:05"), t.Head)
 	}
 
 	return nil
 }
 
-// showCrewLine prints one line sent to a role on another node: every stage its destination reported, its refusal, and
-// while it waits here, why.
+// showCrewLine prints one line or task request sent to a role on another node: every stage its destination reported, the
+// task made there, its refusal, and while it waits here, why.
 func (a *app) showCrewLine(t message.CrewLineOut) error {
-	fmt.Fprintf(a.out, "%s · line · %s\n%s@%s → %s@%s\n%s\n", t.RequestID, crewLineSummary(t), t.FromRole, t.From, t.ToRole, t.To, t.Head)
+	fmt.Fprintf(a.out, "%s · %s · %s\n%s@%s → %s@%s\n%s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
+		t.ToRole, t.To, t.Head)
 	fmt.Fprintf(a.out, "sent: %s · envelope %s\n", t.Sent.Format(time.RFC3339), t.Envelope)
 
 	if t.Task != "" {
@@ -621,6 +689,11 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 			fmt.Fprintf(a.out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
 				t.Seen[stage].Format(time.RFC3339))
 		}
+	}
+
+	if t.Created != nil {
+		fmt.Fprintf(a.out, "created by destination: %s %s at %s (receipt here %s)\n", mustAddr(t.To).Node, t.Created.TaskID,
+			t.Created.At.Format(time.RFC3339), t.Created.Seen.Format(time.RFC3339))
 	}
 
 	if t.Rejected != nil {

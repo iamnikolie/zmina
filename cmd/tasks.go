@@ -83,7 +83,28 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 			n.Check = spec
 
-			return a.withState(func(s *shift.Shift) error {
+			var across *acrossLine
+
+			err = a.withState(func(s *shift.Shift) error {
+				// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
+				// from the calling role, and made there by its ticker; its id comes back as a receipt.
+				if !routed {
+					if line := s.PlacedAway(args[0]); line != "" {
+						x, err := a.taskAcross(s, cmd, args[0], strings.Join(args[1:], " "), line, n)
+						if err != nil {
+							return err
+						}
+
+						if x == nil {
+							return errors.New(line)
+						}
+
+						across = x
+
+						return nil
+					}
+				}
+
 				ask.repo, ask.project = n.Repo, n.Project
 
 				if err := a.refuseHandReview(s, ask); err != nil {
@@ -152,6 +173,13 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 				return nil
 			})
+
+			// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
+			if err == nil && across != nil {
+				a.handAcross(cmd.Context(), across)
+			}
+
+			return err
 		},
 	}
 

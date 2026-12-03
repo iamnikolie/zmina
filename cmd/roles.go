@@ -1463,6 +1463,11 @@ func (a *app) tickCommand() *cobra.Command {
 
 			runs := a.crewRuns()
 
+			// The tasks roles on other nodes asked of this node's roles are made from their records, and their ids go back.
+			if runs {
+				a.taskRequestBeat(time.Now())
+			}
+
 			// A move of a role to another node goes on: on the node the role leaves, and on the owner's node, which drives it.
 			if runs {
 				a.moveBeat()
