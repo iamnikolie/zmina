@@ -95,10 +95,13 @@ var (
 // Request is what the receive keeps of a request for a task: its id, who asked (the node and crew of the signed envelope, the
 // role of the body), the role here it is for, and the payload as it came, byte for byte.
 type Request struct {
-	ID      string
-	From    task.RemoteFrom
-	To      string
-	Payload []byte
+	ID   string
+	From task.RemoteFrom
+	To   string
+	// Envelope is the id of the signed envelope the request came in: the receipt names it. Optional: a retry of the same
+	// request comes in the same envelope.
+	Envelope string
+	Payload  []byte
 }
 
 // Record is the file kept of one request.
@@ -107,6 +110,8 @@ type Record struct {
 	ID   string          `json:"id"`
 	From task.RemoteFrom `json:"from"`
 	To   string          `json:"to"`
+	// Envelope is the id of the envelope the request came in (Request.Envelope), the one its receipt answers.
+	Envelope string `json:"envelope,omitempty"`
 	// Payload is the request's payload as it came (base64 in the file: kept byte for byte, never re-encoded), PayloadSHA256
 	// its SHA-256, hex.
 	Payload       []byte `json:"payload"`
@@ -153,6 +158,8 @@ func (q Request) check() error {
 		return fmt.Errorf("remote request %s: bad sender %q", q.ID, q.From.String())
 	case !word(q.To):
 		return fmt.Errorf("remote request %s: bad role %q", q.ID, q.To)
+	case len(q.Envelope) > idMax || !plain(q.Envelope) || strings.ContainsAny(q.Envelope, `/\ `):
+		return fmt.Errorf("remote request %s: bad envelope %q", q.ID, q.Envelope)
 	case len(q.Payload) == 0:
 		return fmt.Errorf("remote request %s: no payload", q.ID)
 	}
@@ -188,7 +195,7 @@ func (s *Store) Enqueue(q Request, now time.Time) (Record, bool, error) {
 		return Record{}, false, err
 	}
 
-	r := Record{V: Version, ID: q.ID, From: q.From, To: q.To, Payload: q.Payload, PayloadSHA256: Sum(q.Payload), Step: Received,
+	r := Record{V: Version, ID: q.ID, From: q.From, To: q.To, Envelope: q.Envelope, Payload: q.Payload, PayloadSHA256: Sum(q.Payload), Step: Received,
 		Received: now, Updated: now}
 
 	for range 2 {
@@ -244,7 +251,7 @@ func read(path string) (Record, error) {
 		return r, fmt.Errorf("remote request %s: %w", name, err)
 	}
 
-	q := Request{ID: r.ID, From: r.From, To: r.To, Payload: r.Payload}
+	q := Request{ID: r.ID, From: r.From, To: r.To, Envelope: r.Envelope, Payload: r.Payload}
 
 	switch {
 	case r.V != Version:

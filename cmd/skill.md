@@ -1018,8 +1018,8 @@ reason, and is never sent as a plain line. A relay that takes one keeps a copy t
 original too, with the relay's reason when the next hop does not take it yet (`zmina node sync` lists it as not taken), until
 a later sync finds the copy passed on: a relay whose word on the destination was stale loses nothing. A role's copy (`dev#2`) writes and is written to under its own key. The receiver reads it strictly (an
 unknown version or kind is refused with the reason, sent back as a signed receipt). This build sends and takes lines
-between roles and their receipts (Placement: a line to a role placed elsewhere); a task request or a task's outcome is
-not taken yet: it waits with its writer, with that reason, until the node is updated.
+between roles, requests for tasks and their receipts (Placement: a line to a role placed elsewhere, Tasks asked from another
+node); a task's outcome is not taken yet: it waits with its writer, with that reason, until the node is updated.
 
 **A crew that is not running.** Every node tells its peers how its crews stand in its hello (signed over the other
 side's nonce, kept in the address book with the time of that session; only plain names and addresses are kept): when
@@ -1282,6 +1282,37 @@ is left. The task is written under the reserved id with a create that never repl
 again or finds it made; an id taken by another task in between is reserved anew. An answered record is kept 31 days after its
 last change (past the 30 days a sender retries and a receiver remembers an envelope), one not answered until it is; a record
 of another version, a damaged one, or one whose name is not its request's is not read and not written over.
+
+`zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
+dev, as the line above goes, checked and refused before anything is queued as a line is (from a role placed here, as itself; the
+owner's hand is refused; the crew file registered here). It carries `--title`, `--project`, `--repo`, `--worktree`,
+`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--route`, `--json` …) is
+refused, `for --url ask the dispatcher on beta`. `--repo` names a repository of the crew there by its directory under that crew's
+dir (`api`, `group/api`), never a path: an absolute one, `~` or `..` is refused here and there. It prints `queued <request id>: a
+task for analyst on beta`, hands it over when beta is reachable (else the ticker's sync takes it), and `receipts: zmina message
+show <request id>`; nothing is made on alpha's ledger. beta checks it as a line (same crew, alpha listed, dev placed on alpha,
+analyst one of the crew's, not the dispatcher, placed on beta; a refusal goes back at once with its reason) and the fields again
+(a worktree needs a repo, the repo a name), and only keeps the request (its record above); a role whose move is open keeps it
+waiting at the writer. beta's ticker, each beat (`zmina tick`, after the sync), makes the task from the record: the id is
+reserved, the task written with `remote_request` and `by: dev@alpha`, the worktree made on beta's own branch
+(`zmina/beta-<crew>-t-<n>`, from the repo's current branch) when asked; a repo that is no directory of the crew under its dir (a
+link or a parent checkout out of it too) is refused with the reason and no task is made. A record left `reserved` whose task is
+written already (a beat cut short) resumes that task, whatever the crew file or the repo say by then: it is never refused once
+its task exists, and a task file there that does not read keeps it waiting. A task whose worktree path is there already takes it
+only when git lists it as the finished worktree on the task's branch (not locked, as git keeps one it is still making); an empty
+directory git does not list is removed and the worktree made; anything else there keeps the request at `created`, the task open
+and what is there untouched, said each beat. Then the receipt goes back: `created` with the task id, or `rejected` with why (dev
+is told once: `your task request <id> for analyst on beta was refused there, no task was made: <reason>`). The task is handed to
+analyst from the ledger: each beat hands every active task an answered request made that was never handed when analyst is up,
+so a beat cut short after the receipt, or a probe that failed, is made good by the next. A `delivery` alone is no hand-out: it is
+written before its line is queued, and one never submitted or accepted whose line is neither in analyst's queue, nor among its
+failed lines, on its way (typed, posted), nor on a card that says it was taken or closed (a crash between the two, a full queue,
+a state that did not save) is handed again, with one line; one that is down is
+not started for it, whatever `reconcile: assign` says: a request from another node never acts as the owner's hand, the ticker or
+the dispatcher there. A request that fails a step is said in the ticker's log and waits; the others the beat took up are saved. On alpha, `zmina
+message ls` lists it as `<request id> · task · created beta T-1 <time> · dev@alpha/acme → analyst@beta/acme · sent … · <title or
+asked>`, and `message show` adds `created by destination: beta T-1 at …`. A task request has no delivery stages; its task's
+progress is beta's (`zmina --crew` there, or `task show beta/<crew> T-1`).
 
 ### Setting it up
 
@@ -1998,7 +2029,7 @@ which edit files in a repository checkout.
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
+| `zmina task new <role> <asked...>` | a role placed on another node: asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |

@@ -468,3 +468,23 @@ func TestMakeFromAStaleRecordWritesNoTask(t *testing.T) {
 		}
 	}
 }
+
+// TestTheEnvelopeIsKeptForTheReceipt: the envelope a request came in is kept and read back, a record without one still reads,
+// and one that could be a path is refused.
+func TestTheEnvelopeIsKeptForTheReceipt(t *testing.T) {
+	rs, _ := stores(t)
+
+	r, _, err := rs.Enqueue(with(func(q *Request) { q.Envelope = "alpha-e1" }), t0)
+	require.NoError(t, err)
+	assert.Equal(t, "alpha-e1", r.Envelope)
+
+	got, err := rs.Get(r.From, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "alpha-e1", got.Envelope)
+
+	_, _, err = rs.Enqueue(with(func(q *Request) { q.ID = "other" }), t0)
+	require.NoError(t, err, "no envelope: the record reads, its receipt has nothing to name")
+
+	_, _, err = rs.Enqueue(with(func(q *Request) { q.ID, q.Envelope = "third", "../x" }), t0)
+	require.ErrorContains(t, err, "bad envelope")
+}

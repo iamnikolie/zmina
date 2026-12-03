@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
@@ -27,6 +29,9 @@ type Trees interface {
 	TopLevel(dir string) (string, error)
 	ResolveBase(repo, base string) (string, error)
 	Add(repo, path, branch, base string) error
+	// Check is nil when path is a worktree of repo git finished making, on branch; worktree.ErrNotAWorktree when git does not
+	// list path among repo's worktrees.
+	Check(repo, path, branch string) error
 	Dirty(t worktree.Tree) (string, error)
 	// Head is the commit the worktree stands at; Ahead how many commits it has beyond its base.
 	Head(t worktree.Tree) (string, error)
@@ -60,6 +65,9 @@ func (Git) Add(repo, path, branch, base string) error {
 
 	return err
 }
+
+// Check is worktree.Check.
+func (Git) Check(repo, path, branch string) error { return worktree.Check(repo, path, branch) }
 
 // Dirty is Tree.Dirty.
 func (Git) Dirty(t worktree.Tree) (string, error) { return t.Dirty() }
@@ -223,13 +231,52 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	if n.Worktree {
-		t.Worktree = filepath.Join(l.Worktrees, filepath.Base(t.Repo)+"-"+t.ID)
-		t.Branch = l.branch(t.ID)
-
-		if err := l.Store.Put(t); err != nil {
+		if t, err = l.AddWorktree(t); err != nil {
 			return t, err
 		}
+	}
 
+	l.log(t.Role, "task", t.ID, "new: "+t.Asked)
+
+	return t, nil
+}
+
+// AddWorktree gives a recorded task with a repo and a base its own worktree and branch: the task is written first with the
+// worktree's path and branch, and the worktree made after; if git fails, the task stays, dropped, with the error in its note.
+// A task that recorded its worktree already and finds something at its path (a step cut short) takes it only when git says it is
+// the finished worktree on the task's branch; an empty directory git does not list (git cut short before it began) is removed
+// and the worktree made; anything else there is an error, and the task stays as it is, not dropped: what is there may be work.
+func (l *Ledger) AddWorktree(t task.Task) (task.Task, error) {
+	if t.Repo == "" {
+		return t, errors.New("a worktree needs a repo")
+	}
+
+	path, branch := filepath.Join(l.Worktrees, filepath.Base(t.Repo)+"-"+t.ID), l.branch(t.ID)
+
+	made := false
+
+	if t.Worktree == path && !missing(path) {
+		err := l.Trees.Check(t.Repo, path, branch)
+
+		switch {
+		case err == nil:
+			made = true
+		case errors.Is(err, worktree.ErrNotAWorktree) && emptyDir(path):
+			if rerr := os.Remove(path); rerr != nil {
+				return t, fmt.Errorf("%s: an empty directory at its worktree's path does not go: %w", t.ID, rerr)
+			}
+		default:
+			return t, fmt.Errorf("%s: %s is there and not its finished worktree, left as it is: %w", t.ID, path, err)
+		}
+	}
+
+	t.Worktree, t.Branch = path, branch
+
+	if err := l.Store.Put(t); err != nil {
+		return t, err
+	}
+
+	if !made {
 		if err := l.Trees.Add(t.Repo, t.Worktree, t.Branch, t.Base); err != nil {
 			t.State, t.Note, t.Updated = task.Dropped, "worktree not made: "+err.Error(), l.Now()
 			if perr := l.Store.Put(t); perr != nil {
@@ -240,19 +287,17 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 			return t, fmt.Errorf("%s recorded as dropped, its worktree could not be made: %w", t.ID, err)
 		}
-
-		// Where the worktree started: a check that wants a commit of the task's own tells a branch merged into its base
-		// from one nothing was committed on by it. Not knowing it is no failure.
-		if head, err := l.Trees.Head(tree(t)); err == nil && head != "" {
-			t.Fork = head
-
-			if err := l.Store.Put(t); err != nil {
-				return t, err
-			}
-		}
 	}
 
-	l.log(t.Role, "task", t.ID, "new: "+t.Asked)
+	// Where the worktree started: a check that wants a commit of the task's own tells a branch merged into its base
+	// from one nothing was committed on by it. Not knowing it is no failure.
+	if head, err := l.Trees.Head(tree(t)); err == nil && head != "" && t.Fork == "" {
+		t.Fork = head
+
+		if err := l.Store.Put(t); err != nil {
+			return t, err
+		}
+	}
 
 	return t, nil
 }
@@ -294,6 +339,55 @@ func (l *Ledger) repo(repo string) (string, error) {
 	}
 
 	return l.Trees.TopLevel(p)
+}
+
+// RepoName checks a repo another node of the crew names for a task here: a directory under this crew's dir, by its name
+// there (proj, or group/proj), never a path of its own (absolute, from ~, or out through ..).
+func RepoName(name string) error {
+	switch {
+	case strings.TrimSpace(name) == "" || strings.ContainsFunc(name, unicode.IsControl):
+		return fmt.Errorf("repo %q: not a name", name)
+	case filepath.IsAbs(name) || strings.HasPrefix(name, "~") || strings.HasPrefix(name, "/"):
+		return fmt.Errorf("repo %q: a repository of the crew there is named by its directory under the crew's dir, never by a path", name)
+	case filepath.Clean(name) != name || slices.Contains(strings.Split(filepath.ToSlash(name), "/"), ".."):
+		return fmt.Errorf("repo %q: a repository of the crew there is named by its directory under the crew's dir, plainly (no .., no ./)", name)
+	}
+
+	return nil
+}
+
+// CrewRepo resolves a repo another node of the crew names for a task here (RepoName) to its top level, which must be under
+// the crew's dir too: a name never reaches a repository the crew file does not hold, through a link or a parent's .git.
+func (l *Ledger) CrewRepo(name string) (string, error) {
+	if err := RepoName(name); err != nil {
+		return "", err
+	}
+
+	top, err := l.Trees.TopLevel(filepath.Join(l.Dir, name))
+	if err != nil {
+		return "", err
+	}
+
+	if !under(l.Dir, top) {
+		return "", fmt.Errorf("repo %q: its repository %s is not under the crew's dir %s", name, top, l.Dir)
+	}
+
+	return top, nil
+}
+
+// under reports whether path is dir or under it, links resolved on both.
+func under(dir, path string) bool {
+	if d, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = d
+	}
+
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		path = p
+	}
+
+	rel, err := filepath.Rel(dir, path)
+
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // Change is what Set may change; empty fields stay.
@@ -915,6 +1009,13 @@ func missing(path string) bool {
 	_, err := os.Stat(path)
 
 	return errors.Is(err, os.ErrNotExist)
+}
+
+// emptyDir reports whether path is a directory with nothing in it.
+func emptyDir(path string) bool {
+	entries, err := os.ReadDir(path)
+
+	return err == nil && len(entries) == 0
 }
 
 // collectMissingRepo is collect for a task whose repository is not at its recorded path. Whatever is left of its
