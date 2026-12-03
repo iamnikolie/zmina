@@ -1094,13 +1094,9 @@ func (a *app) sendCommand() *cobra.Command {
 				return errors.New("--by answers a question the role's turn ended on: it takes neither --when-idle nor --task")
 			}
 
-			// A line sent now keeps no card when it has to be typed, so no task could be kept on it and no mark made: the task
-			// goes with a queued line.
-			if taskID != "" && !whenIdle {
-				return errors.New("--task needs --when-idle: only a queued line keeps its task, and a line sent now has no card to keep it on")
-			}
+			var across *acrossLine
 
-			return a.withState(func(s *shift.Shift) error {
+			err := a.withState(func(s *shift.Shift) error {
 				if via != "" {
 					plug, err := pluginVoice(s.Crew, via)
 					if err != nil {
@@ -1110,9 +1106,28 @@ func (a *app) sendCommand() *cobra.Command {
 					return a.answerTurn(s, plug, dialog, args[0], text)
 				}
 
-				// A role the crew file places on another node is not written to from here: its crew's dispatcher is, by tell.
+				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
+				// role, and waits for it as a queued line, with or without --when-idle (whether it is idle there is not
+				// known here). Any other role placed away is not written to from here.
 				if line := s.PlacedAway(args[0]); line != "" {
-					return errors.New(line)
+					x, err := a.lineAcross(s, args[0], text, taskID)
+					if err != nil {
+						return err
+					}
+
+					if x == nil {
+						return errors.New(line)
+					}
+
+					across = x
+
+					return nil
+				}
+
+				// A line sent now keeps no card when it has to be typed, so no task could be kept on it and no mark made: the
+				// task goes with a queued line.
+				if taskID != "" && !whenIdle {
+					return errors.New("--task needs --when-idle: only a queued line keeps its task, and a line sent now has no card to keep it on")
 				}
 
 				// Nor to one whose move is open: it is going down, and a line queued for it would be left behind.
@@ -1148,6 +1163,13 @@ func (a *app) sendCommand() *cobra.Command {
 
 				return err
 			})
+
+			// Handed over once the crew lock is let go: the same session may bring a line for this crew.
+			if err == nil && across != nil {
+				a.handAcross(cmd.Context(), across)
+			}
+
+			return err
 		},
 	}
 

@@ -89,6 +89,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		return fmt.Errorf("typed report origin must be a registered local crew: %w", err)
 	}
 	if to.Node != me.Name && !peerOf(me, to.Node).ReportsV2 {
+		me.CrewLines = a.crewLinesFrom()
 		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 	}
 	var id, publication string
@@ -166,6 +167,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		return err
 	}
 	if to.Node != me.Name {
+		me.CrewLines = a.crewLinesFrom()
 		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 		var problems []string
 		for _, session := range sessions {
@@ -294,7 +296,7 @@ func refreshReportTransport(me *mesh.Node, v *message.Revision) error {
 // reconcileMessages performs only local record/outbox work while the crew lock is held: report records, and the
 // receipts of plain lines this crew took.
 func (a *app) reconcileMessages(s *shift.Shift) error {
-	return errors.Join(a.reconcileReports(s), a.reconcileTells(s))
+	return errors.Join(a.reconcileReports(s), a.reconcileTells(s), a.reconcileCrewLines(s))
 }
 
 // reconcileReports is the local work for every stored report. One message that does not read, or whose work fails,
@@ -485,6 +487,13 @@ func (a *app) messageCommand() *cobra.Command {
 	var asJSON bool
 	show := &cobra.Command{Use: "show <id>", Short: "Show one sent line or report with every stage of its receipts", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return a.readState(func(s *shift.Shift) error {
+			if t, err := loadCrewLineOut(s, args[0]); err == nil {
+				if asJSON {
+					return a.printJSON(t)
+				}
+
+				return a.showCrewLine(t)
+			}
 			if t, err := tells(s).LoadOut(args[0]); err == nil {
 				if asJSON {
 					return a.printJSON(t)
@@ -550,7 +559,10 @@ func (a *app) messageCommand() *cobra.Command {
 				v := m.Revisions[m.Latest]
 				fmt.Fprintf(a.out, "%s · %s · %s → %s\n", m.ID, v.Stage, v.Report.From, v.Report.To)
 			}
-			return a.listTells(s)
+			if err := a.listTells(s); err != nil {
+				return err
+			}
+			return a.listCrewLines(s)
 		})
 	}}
 	c.AddCommand(show, ls)

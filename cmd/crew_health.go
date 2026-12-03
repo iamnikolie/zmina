@@ -176,6 +176,7 @@ func (a *app) freshStanding(ctx context.Context, me *mesh.Node, to mesh.Address)
 		return true
 	}
 
+	me.CrewLines = a.crewLinesFrom()
 	ss := me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 
 	return !slices.ContainsFunc(ss, func(s mesh.Session) bool { return s.Err != nil })

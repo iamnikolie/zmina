@@ -713,8 +713,9 @@ func (a *app) syncRound(ctx context.Context, me *mesh.Node, only string) ([]mesh
 	}
 
 	me.MarkSync()
+	me.CrewLines = a.crewLinesFrom()
 
-	return me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
+	return me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
 		peerTimeout, 0, time.Now), nil
 }
 
@@ -752,6 +753,7 @@ func (a *app) nodeServe() *cobra.Command {
 			// stdout is the session: nothing else may write there.
 			quiet := &app{out: io.Discard, err: a.err}
 			me.Notice = nodeEvent
+			me.CrewLines = quiet.crewLinesFrom()
 
 			return me.ServeTerminals(cmd.Context(), stdioRW{cmd.InOrStdin(), cmd.OutOrStdout()},
 				quiet.deliverFrom(), time.Now, quiet.terminalServices(), mesh.Exec{})
@@ -873,6 +875,7 @@ func (a *app) tellCommand() *cobra.Command {
 			// tries again within seconds otherwise.
 			var ss []mesh.Session
 			if reached {
+				me.CrewLines = a.crewLinesFrom()
 				ss = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(),
 					to.Node, peerTimeout, 0, time.Now)
 			}
@@ -1232,7 +1235,9 @@ func (a *app) meshTick() {
 
 	var lines []string
 
-	for _, s := range me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
+	me.CrewLines = a.crewLinesFrom()
+
+	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
 		peerTimeout, syncHold, time.Now) {
 		was := slices.IndexFunc(before, func(p mesh.Peer) bool { return p.Name == s.Peer })
 
