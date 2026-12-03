@@ -2,6 +2,7 @@ package shift
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -152,6 +153,55 @@ func TestAdmissionHoldsALineAtDelivery(t *testing.T) {
 	hold = false
 	f.s.pruneAdmission("designer")()
 	assert.Contains(t, rs.Inbox[0], "held")
+}
+
+// TestAdmissionHoldKeepsTheTriesWithTheirLine: the head failed twice, then is held. The line after it goes first for the
+// pass with no tries of the held one's, and what the pass counts for it is not the held line's either: back at the head,
+// the held line has its own two tries again.
+func TestAdmissionHoldKeepsTheTriesWithTheirLine(t *testing.T) {
+	f, _ := nativeFixture(t, crewYAML)
+
+	hold := false
+	f.s.Admitted = func(_ *Shift, marker string) (string, bool) {
+		if marker == CrewPrefix+"alpha-1" && hold {
+			return "beta told a newer rev", true
+		}
+
+		return "", false
+	}
+
+	held, err := f.s.QueueTrackedFrom("designer", "from dev@alpha/web: held", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-1", held)
+
+	_, err = f.s.QueueTrackedFrom("designer", "a line of this crew", Facts{From: "dev"})
+	require.NoError(t, err)
+
+	rs := f.s.State.Role("designer")
+	tried := f.s.Now().Add(-10 * time.Second)
+	rs.Attempts, rs.TriedAt = 2, tried
+
+	hold = true
+	restore := f.s.pruneAdmission("designer")
+	require.Len(t, rs.Inbox, 1)
+	assert.Contains(t, rs.Inbox[0], "a line of this crew")
+	assert.Zero(t, rs.Attempts, "the line that goes first has none of the held line's tries")
+	assert.True(t, rs.TriedAt.IsZero())
+
+	// The pass fails the line once.
+	rs.Attempts, rs.TriedAt = 1, f.s.Now()
+
+	restore()
+	require.Len(t, rs.Inbox, 2)
+	assert.Contains(t, rs.Inbox[0], "held")
+	assert.Equal(t, 2, rs.Attempts, "back at the head, the held line has its own tries")
+	assert.True(t, rs.TriedAt.Equal(tried))
+
+	// Once it may go, its tries are still its own.
+	hold = false
+	f.s.pruneAdmission("designer")()
+	assert.Contains(t, rs.Inbox[0], "held")
+	assert.Equal(t, 2, rs.Attempts)
 }
 
 // TestDropWaitingFindsTheLineWhereverItWaits: a line under an ack id is waiting while queued, failed or delivered and

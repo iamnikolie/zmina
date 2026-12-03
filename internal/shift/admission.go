@@ -57,11 +57,10 @@ func (s *Shift) pruneAdmission(name string) (restore func()) {
 		}
 	}
 
-	// The line the pass tried last is the first one that was not held: its tries stay while it is still first.
-	head := ""
-	if i := slices.IndexFunc(before, func(l string) bool { return !held[l] }); i >= 0 {
-		head = before[i]
-	}
+	// The tries counted (Attempts, TriedAt) are the head's, the queue's first line, and stay with it: a held head's are put
+	// aside for the pass and are its again when it is back first; the line that goes first in its place starts with none,
+	// and what the pass counts for it is that pass's alone. A dropped head's go with it.
+	first, was, tried := before[0], rs.Attempts, rs.TriedAt
 
 	if len(held) > 0 {
 		order := slices.Clone(rs.Inbox)
@@ -91,10 +90,19 @@ func (s *Shift) pruneAdmission(name string) (restore func()) {
 			}
 
 			rs.Inbox = back
+
+			// A held line first again has its own tries: the head's when it was the head, else none.
+			if len(back) > 0 && held[back[0]] {
+				rs.clearTries()
+
+				if back[0] == first {
+					rs.Attempts, rs.TriedAt = was, tried
+				}
+			}
 		}
 	}
 
-	if len(rs.Inbox) == 0 || rs.Inbox[0] != head {
+	if len(rs.Inbox) == 0 || rs.Inbox[0] != first {
 		rs.clearTries()
 	}
 

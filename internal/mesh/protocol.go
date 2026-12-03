@@ -842,7 +842,10 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 			continue
 		}
 		if IsCrewBody(e.Body) {
-			problem := ""
+			problem, hold := "", ""
+			if e.betweenCrews() && n.OrgHold != nil {
+				hold = n.OrgHold(e)
+			}
 			switch {
 			case n.CrewLines == nil:
 				problem = fmt.Sprintf("crew line %s pending: this node takes no typed crew bodies, so it does not say crew_lines to %s", e.ID, peer.Name)
@@ -856,6 +859,8 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 				problem = fmt.Sprintf("org line %s pending: %s has no authenticated org_lines on this connection, a zmina from before lines between an organization's crews; update zmina there and sync (it waits here, unchanged)", e.ID, peer.Name)
 			case e.betweenCrews() && e.dest() != peer.Name && !slices.Contains(d.OrgLinesVia, peer.Name):
 				problem = fmt.Sprintf("org line %s pending: relay %s has not told that %s says org_lines; update zmina on %s and sync (it waits here, unchanged)", e.ID, peer.Name, e.dest(), e.dest())
+			case hold != "":
+				problem = fmt.Sprintf("org line %s pending: %s", e.ID, hold)
 			case len(e.Body) > peer.Takes():
 				problem = fmt.Sprintf("crew line %s pending: %d bytes exceeds %s negotiated cap %d; shorten it or update the peer", e.ID, len(e.Body), peer.Name, peer.Takes())
 			}

@@ -93,6 +93,11 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.role)
 	}
 
+	// A peer told a newer rev than the one here: what this node holds is stale evidence, and opens nothing.
+	if wait := orgStale(me, s.Crew.Org); wait != "" {
+		return nil, fmt.Errorf("send to %s: not sent: %s; send it again then", arg, wait)
+	}
+
 	d, err := orgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
@@ -356,6 +361,33 @@ func orgStale(me *mesh.Node, name string) string {
 
 	return fmt.Sprintf("%s told rev %d of organization %s and %s holds %s: a line between its crews waits until the owner's push "+
 		"brings that rev here (zmina org push %s --org %s)", by, newest, name, me.Name, orgRevWord(held), me.Name, name)
+}
+
+// orgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
+// outbox while that crew's organization here is stale (orgStale), so a line queued before a peer told a newer rev never
+// goes under the rev it was written under. Receipts go: they report, they open nothing. A line carried for another node
+// is its writer's to hold, and is read again where it lands.
+func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
+	from, err := mesh.ParseAddress(e.From)
+	if err != nil || from.Node != me.Name {
+		return ""
+	}
+
+	if b, err := mesh.DecodeCrewBody(e.Body); err != nil || b.Kind != mesh.KindCrewLine {
+		return ""
+	}
+
+	reg, err := localCrew(from.Crew)
+	if err != nil {
+		return ""
+	}
+
+	c, err := crew.Load(reg.Path)
+	if err != nil {
+		return ""
+	}
+
+	return orgStale(me, c.Org)
 }
 
 // orgRevWord is a rev a node holds, as a line says it: none when it holds no declaration.

@@ -3,8 +3,10 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -492,4 +494,134 @@ func TestOrgLineWaitsWhileAnotherNodeToldANewerRev(t *testing.T) {
 
 	assert.Empty(t, w.inbox("beta", "analyst"))
 	assert.Contains(t, w.showOn(w.fileA, id), "organization acme rev 2 does not list crew web")
+}
+
+// tellAlpha is a third node of the owner, gamma, holding the declaration given (raw, owner-signed), that has one signed
+// session with alpha and none with beta: only alpha learns its rev.
+func (w *linesWorld) tellAlpha(decl []byte) {
+	w.t.Helper()
+
+	dir := filepath.Join(filepath.Dir(w.homeA), "g", ".zmina", "mesh")
+	r, err := mesh.Init(dir, "gamma")
+	require.NoError(w.t, err)
+	grant, err := mesh.SignRequest(filepath.Join(w.homeA, ".zmina", "mesh"), r, time.Now())
+	require.NoError(w.t, err)
+	require.NoError(w.t, mesh.Accept(dir, grant))
+
+	g, err := mesh.Open(dir)
+	require.NoError(w.t, err)
+
+	d, err := org.Decode(decl)
+	require.NoError(w.t, err)
+	_, err = org.Store{Dir: filepath.Join(filepath.Dir(dir), "orgs")}.Put(d, g.Owner)
+	require.NoError(w.t, err)
+	g.Orgs = func() []mesh.OrgRev { return []mesh.OrgRev{{Name: d.Name, Rev: d.Rev}} }
+
+	a, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
+	require.NoError(w.t, err)
+
+	client, server := net.Pipe()
+	defer client.Close()
+
+	require.NoError(w.t, client.SetDeadline(time.Now().Add(10*time.Second)))
+	require.NoError(w.t, server.SetDeadline(time.Now().Add(10*time.Second)))
+
+	deliver := func(string, string, string, string, time.Time) error { return nil }
+	done := make(chan error, 1)
+
+	go func() { defer server.Close(); done <- g.Serve(server, deliver, time.Now) }()
+
+	_, _, _, err = a.Call(client, "gamma", deliver, time.Now)
+	require.NoError(w.t, err)
+	require.NoError(w.t, <-done)
+}
+
+// staleOnAlpha makes rev 2 of acme, dropping web, and leaves alpha on rev 1, as if rev 2 had been made and pushed
+// elsewhere; it returns rev 2, raw.
+func (w *linesWorld) staleOnAlpha() []byte {
+	w.t.Helper()
+
+	path := filepath.Join(w.homeA, ".zmina", "orgs", "acme", "org.json")
+	rev1, err := os.ReadFile(path)
+	require.NoError(w.t, err)
+
+	_, err = w.on("alpha", "", "org", "set", "acme", "--drop", "web", "--home", "beta")
+	require.NoError(w.t, err)
+
+	rev2, err := os.ReadFile(path)
+	require.NoError(w.t, err)
+	require.NoError(w.t, os.WriteFile(path, rev1, 0o600))
+
+	return rev2
+}
+
+// TestOrgLineNotSentWhileItsNodeKnowsANewerRev: alpha and beta hold acme rev 1; gamma holds rev 2, which drops web, and
+// has told alpha only. A line from web is not written at all: alpha knows its rev 1 is stale, and stale evidence opens
+// nothing, even where the receiver, beta, knows no better.
+func TestOrgLineNotSentWhileItsNodeKnowsANewerRev(t *testing.T) {
+	w := newOrgNodesWorld(t, orgNodesCrew("acme"), orgNodesCrew("acme"))
+
+	w.tellAlpha(w.staleOnAlpha())
+
+	out, err := w.on("alpha", "dev", "send", "office/analyst", "q")
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), "send to office/analyst: not sent: gamma told rev 2 of organization acme and alpha holds rev 1")
+	assert.Empty(t, w.inbox("beta", "analyst"))
+
+	a, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
+	require.NoError(t, err)
+
+	queuedEnv, err := a.Outbox()
+	require.NoError(t, err)
+	assert.Empty(t, queuedEnv)
+}
+
+// TestOrgLineQueuedBeforeANewerRevWaitsAtItsWriter: a line from web is queued on alpha under rev 1 while beta is out of
+// reach; then gamma tells alpha of rev 2. The line is not handed over under the rev alpha now knows is stale: it waits
+// in alpha's outbox, with why, and beta never sees it.
+func TestOrgLineQueuedBeforeANewerRevWaitsAtItsWriter(t *testing.T) {
+	w := newOrgNodesWorld(t, orgNodesCrew("acme"), orgNodesCrew("acme"))
+
+	a, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
+	require.NoError(t, err)
+
+	book, err := a.Peers()
+	require.NoError(t, err)
+
+	i := slices.IndexFunc(book, func(p mesh.Peer) bool { return p.Name == "beta" })
+	require.GreaterOrEqual(t, i, 0)
+	require.NotEmpty(t, book[i].Addrs)
+
+	script := book[i].Addrs[0].Cmd
+	reach, err := os.ReadFile(script)
+	require.NoError(t, err)
+
+	// beta is out of reach: the line stays queued on alpha.
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o700))
+
+	out, err := w.on("alpha", "dev", "send", "office/analyst", "q")
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+	assert.Contains(t, out, "it goes with the next sync")
+
+	queuedEnv, err := a.Outbox()
+	require.NoError(t, err)
+	require.Len(t, queuedEnv, 1)
+
+	w.tellAlpha(w.staleOnAlpha())
+
+	// beta is back in reach; the line still does not go.
+	require.NoError(t, os.WriteFile(script, reach, 0o700))
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	assert.Empty(t, w.inbox("beta", "analyst"))
+	assert.True(t, queued(a, queuedEnv[0].ID), "it waits in alpha's outbox")
+
+	problem, err := a.PendingError(queuedEnv[0].ID)
+	require.NoError(t, err)
+	assert.Contains(t, problem, "gamma told rev 2 of organization acme and alpha holds rev 1")
+	assert.Contains(t, w.showOn(w.fileA, id), "gamma told rev 2")
 }

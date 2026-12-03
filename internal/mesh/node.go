@@ -42,6 +42,10 @@ type Node struct {
 	// Orgs is the organizations this node holds the owner's declaration of, with their revs, told in every hello under org_v1;
 	// nil tells none.
 	Orgs func() []OrgRev
+	// OrgHold, when set, says why a typed body between crews in this node's outbox waits there for now; "" lets it go.
+	// It is asked on every hand, before the body goes to any peer: the command layer holds a line this node wrote while
+	// its crew's organization here is behind a rev a peer told, so a line queued before that never goes under the stale one.
+	OrgHold func(e Envelope) string
 }
 
 // ErrNoNode is returned while this ~/.zmina has no node yet (`zmina node init`).
