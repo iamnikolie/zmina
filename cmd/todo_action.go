@@ -234,7 +234,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	var run *actionRun
 
 	err := a.withState(func(s *shift.Shift) error {
-		via, err := pluginVoice(s.Crew, voice)
+		via, err := a.pluginVoice(s, voice)
 		if err != nil {
 			return err
 		}
@@ -242,6 +242,12 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		// A role, a Codex session a seat owns or not, is never the owner's yes.
 		if s.By != "hand" {
 			return fmt.Errorf("a yes to a crew push is the owner's, through a plugin; a role (%s) does not give it%s", s.By, codexThreadWords(s.By))
+		}
+
+		// Nor is a Codex session another crew of the node could own: the crew this yes reads is the caller's pick (--crew), and the
+		// push it runs is signed with the node's owner key.
+		if err := a.ownerHandIn(s, "a yes to a crew push"); err != nil {
+			return err
 		}
 
 		if via == "" {

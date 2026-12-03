@@ -1098,7 +1098,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 			err := a.withState(func(s *shift.Shift) error {
 				if via != "" {
-					plug, err := pluginVoice(s.Crew, via)
+					plug, err := a.pluginVoice(s, via)
 					if err != nil {
 						return err
 					}
