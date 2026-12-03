@@ -1629,7 +1629,7 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 
 	s.pruneTaskInbox(name)
 	s.pruneRemoteInbox(name)
-	s.pruneAdmission(name)
+	defer s.pruneAdmission(name)()
 
 	ownerAt := -1
 

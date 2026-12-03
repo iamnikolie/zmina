@@ -21,6 +21,7 @@ func openNode() (*mesh.Node, error) {
 
 	n.Health = crewHealth
 	n.Orgs = func() []mesh.OrgRev { return heldOrgRevs(n.Owner) }
+	n.OrgHold = func(e mesh.Envelope) string { return orgLineHold(n, e) }
 
 	return n, nil
 }
@@ -178,6 +179,7 @@ func (a *app) freshStanding(ctx context.Context, me *mesh.Node, to mesh.Address)
 	}
 
 	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
 	ss := me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 
 	return !slices.ContainsFunc(ss, func(s mesh.Session) bool { return s.Err != nil })
