@@ -60,6 +60,10 @@ func (l Layout) MoveAborted(id string) string { return filepath.Join(l.Moves(), 
 // MoveLock is the lock file of a role's move on this node: one step of it runs at a time (a poll, a commit, an abort, a take).
 func (l Layout) MoveLock(role string) string { return filepath.Join(l.Moves(), role+".lock") }
 
+// RemoteRequests is where the requests for tasks that came from another node of the crew are kept, one record a request, from
+// before anything is done for it until a while after its answer went back (see internal/remotereq).
+func (l Layout) RemoteRequests() string { return filepath.Join(l.Dir, "remote-requests") }
+
 // Alarms is the directory of reminders and wake-ups (R-<n>.json).
 func (l Layout) Alarms() string { return filepath.Join(l.Dir, "alarms") }
 

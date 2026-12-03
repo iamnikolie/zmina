@@ -251,6 +251,38 @@ func TestMoveRefusesBeforeParkingAWorktreeInTheMiddleOfSomething(t *testing.T) {
 	require.NoError(t, err, out+errOut)
 }
 
+// A task another node asked for (remote_request) is refused by the move, named, whatever its worktree holds and under --force too:
+// a move does not carry the request yet. Before the role is parked: no journal, the role still up. Its task closed, the move goes.
+func TestMoveRefusesATaskAskedFromAnotherNode(t *testing.T) {
+	w := newMoveWorld(t, "alpha")
+	id, _, _ := w.work(false)
+
+	ref := &task.RemoteRequest{ID: "beta-20261203T100000-0123abcd", From: task.RemoteFrom{Node: "beta", Crew: w.name, Role: "ops"},
+		PayloadSHA256: strings.Repeat("ab", 32)}
+
+	w.as("alpha", func() {
+		store := taskStore(mustCrew(t, w.file("alpha")))
+		tk, err := store.Get(id)
+		require.NoError(t, err)
+
+		tk.RemoteRequest = ref
+		require.NoError(t, store.Put(tk))
+	})
+
+	for _, args := range [][]string{{"dev", "beta"}, {"dev", "beta", "--force"}} {
+		_, _, err := w.move(args...)
+		require.Error(t, err, args)
+		assert.Contains(t, err.Error(), "holds work a move cannot carry", args)
+		assert.Contains(t, err.Error(), id+": asked from beta/"+w.name+"/ops (remote request "+ref.ID+")", args)
+		assert.False(t, w.journal("alpha", "dev"), "nothing was begun")
+		assert.True(t, w.up("alpha", "dev"), "the role was not parked or put down")
+	}
+
+	unfit := unfitOf([]task.Task{{ID: "T-9", Role: "dev", RemoteRequest: ref}, {ID: "T-10", Role: "dev"}})
+	assert.Equal(t, []string{"T-9: asked from beta/" + w.name + "/ops (remote request " + ref.ID + "), which a move does not carry yet; close it first"},
+		unfit, "a task with no worktree is refused for its request alone")
+}
+
 // A push the remote refuses stops the move after the work was committed for it; the abort that follows leaves no commit on the branch
 // and no ref behind: it was never on the branch, and the journal knew of it from the moment it was made.
 func TestMoveAbortAfterAPushThatFailedLeavesTheWorktreeAsItWas(t *testing.T) {

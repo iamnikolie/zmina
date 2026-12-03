@@ -589,6 +589,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.out, "moved from:", t.Origin)
 				}
 
+				if r := t.RemoteRequest; r != nil {
+					fmt.Fprintf(a.out, "asked from: %s (request %s)\n", printableLine(r.From.String()), printableLine(r.ID))
+				}
+
 				if t.Route != nil {
 					fmt.Fprintln(a.out, "route:", routeLine(t.Route))
 				}

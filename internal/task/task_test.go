@@ -447,3 +447,79 @@ func TestScanFilesNamesWhatDoesNotRead(t *testing.T) {
 	assert.Len(t, unreadable, 1)
 	assert.Contains(t, unreadable["T-2.json"], "T-2")
 }
+
+// remote_request is optional and apart from origin: a file without either, with the new field, with a real legacy origin (a
+// move's), and with both, each reads back as it was written and keeps exactly its own keys.
+func TestRemoteRequestRoundTripsBesideTheLegacyOrigin(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	ref := &RemoteRequest{ID: "alpha-20261203T100000-0123abcd", From: RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"},
+		PayloadSHA256: strings.Repeat("ab", 32)}
+
+	files := map[string]string{
+		"T-1": `{"id":"T-1","role":"dev","asked":"neither","state":"open","created":"2026-10-01T10:00:00Z","updated":"2026-10-01T10:00:00Z"}`,
+		"T-2": `{"id":"T-2","role":"dev","asked":"asked from alpha","state":"open","created":"2026-10-01T10:00:00Z",` +
+			`"updated":"2026-10-01T10:00:00Z","remote_request":{"id":"alpha-20261203T100000-0123abcd",` +
+			`"from":{"node":"alpha","crew":"acme","role":"dev"},"payload_sha256":"` + strings.Repeat("ab", 32) + `"}}`,
+		"T-3": `{"id":"T-3","role":"dev","asked":"moved","state":"waiting","created":"2026-10-01T10:00:00Z",` +
+			`"updated":"2026-10-01T10:00:00Z","origin":"beta/T-14"}`,
+		"T-4": `{"id":"T-4","role":"dev","asked":"both","state":"open","created":"2026-10-01T10:00:00Z","updated":"2026-10-01T10:00:00Z",` +
+			`"origin":"beta/T-14","remote_request":{"id":"alpha-20261203T100000-0123abcd",` +
+			`"from":{"node":"alpha","crew":"acme","role":"dev"},"payload_sha256":"` + strings.Repeat("ab", 32) + `"}}`,
+	}
+
+	for id, body := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(s.Dir, id+".json"), []byte(body), 0o600))
+	}
+
+	want := map[string]struct {
+		origin string
+		ref    *RemoteRequest
+	}{"T-1": {"", nil}, "T-2": {"", ref}, "T-3": {"beta/T-14", nil}, "T-4": {"beta/T-14", ref}}
+
+	for id, w := range want {
+		got, err := s.Get(id)
+		require.NoError(t, err, id)
+		assert.Equal(t, w.origin, got.Origin, id)
+		assert.Equal(t, w.ref, got.RemoteRequest, id)
+
+		// Written again it keeps what it had and gains nothing.
+		require.NoError(t, s.Put(got))
+
+		raw, err := os.ReadFile(filepath.Join(s.Dir, id+".json"))
+		require.NoError(t, err)
+		assert.Equal(t, w.origin != "", strings.Contains(string(raw), `"origin"`), id)
+		assert.Equal(t, w.ref != nil, strings.Contains(string(raw), `"remote_request"`), id)
+
+		again, err := s.Get(id)
+		require.NoError(t, err)
+		assert.Equal(t, got, again, id)
+	}
+
+	assert.Equal(t, "alpha/acme/dev", ref.From.String())
+}
+
+// AddAt writes a task under the id it is given, and never over one that is there.
+func TestAddAtTakesOnlyAFreeID(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+	got, err := s.AddAt(Task{ID: "t-5", Role: "dev", Asked: "reserved"}, now)
+	require.NoError(t, err)
+	assert.Equal(t, "T-5", got.ID)
+	assert.Equal(t, Open, got.State)
+	assert.Equal(t, now, got.Created)
+
+	_, err = s.AddAt(Task{ID: "T-5", Role: "dev", Asked: "again"}, now)
+	require.ErrorIs(t, err, ErrExists)
+
+	_, err = s.AddAt(Task{ID: "../x", Role: "dev", Asked: "a path"}, now)
+	require.Error(t, err)
+
+	kept, err := s.Get("T-5")
+	require.NoError(t, err)
+	assert.Equal(t, "reserved", kept.Asked)
+
+	next, err := s.Add(Task{Role: "dev", Asked: "next"}, now)
+	require.NoError(t, err)
+	assert.Equal(t, "T-6", next.ID, "a new task is numbered above the one written at its id")
+}

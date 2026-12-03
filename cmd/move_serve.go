@@ -183,11 +183,19 @@ func dirtyOf(r *crew.Role, tasks []task.Task) []string {
 
 // unfitOf names the worktrees of the tasks whose uncommitted work cannot travel: a merge, rebase, cherry-pick or revert in progress,
 // conflicts, a nested repository, a worktree that is not on the task's branch. No --force carries them, so the owner is told before the
-// role is touched. Each is "T-n: <what>".
+// role is touched. Each is "T-n: <what>". A task another node asked for (remote_request) is one too, whatever its worktree holds: a
+// move does not carry the request yet, and the outcome would go back from the wrong node.
 func unfitOf(tasks []task.Task) []string {
 	var out []string
 
 	for _, t := range tasks {
+		if r := t.RemoteRequest; r != nil {
+			out = append(out, fmt.Sprintf("%s: asked from %s (remote request %s), which a move does not carry yet; close it first", t.ID,
+				printableLine(r.From.String()), printableLine(r.ID)))
+
+			continue
+		}
+
 		if t.Repo == "" || t.Branch == "" || !dirExists(t.Worktree) {
 			continue
 		}

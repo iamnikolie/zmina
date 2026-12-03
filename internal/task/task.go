@@ -170,6 +170,11 @@ type Task struct {
 	// (with the role, the move's id in the note and an active state) to take them away again, so an older zmina that rewrites the
 	// file and drops it leaves such a task where it is (zmina task drop closes it).
 	Origin string `json:"origin,omitempty"`
+	// RemoteRequest is set on a task another node of the crew asked for (zmina task new to a role placed here): the request, who
+	// asked, and the sum of what was asked. It is apart from Origin, which only a move sets. A task that has it is not moved
+	// (zmina move refuses it), and an older zmina that rewrites the file drops it: every node of a placed crew runs a build that
+	// keeps it before any task crosses.
+	RemoteRequest *RemoteRequest `json:"remote_request,omitempty"`
 	// AfterMerge is the check the ticker runs a while after the task's branch is merged (zmina task after-merge); nil: none.
 	AfterMerge *AfterMerge `json:"after_merge,omitempty"`
 	// AfterMergeOf is the task whose check after merge failed and made this one.
@@ -300,6 +305,24 @@ type Route struct {
 	Said     string `json:"said,omitempty"`
 	Override string `json:"override,omitempty"`
 }
+
+// RemoteRequest is what a task another node asked for keeps of the request: its id (stable across the sender's retries), the
+// role that asked, as the signed envelope and the body named it, and the SHA-256 of the request's payload, hex.
+type RemoteRequest struct {
+	ID            string     `json:"id"`
+	From          RemoteFrom `json:"from"`
+	PayloadSHA256 string     `json:"payload_sha256"`
+}
+
+// RemoteFrom is the role that asked for a task from another node: the node and crew of the signed envelope, the role of the body.
+type RemoteFrom struct {
+	Node string `json:"node"`
+	Crew string `json:"crew"`
+	Role string `json:"role"`
+}
+
+// String is node/crew/role.
+func (f RemoteFrom) String() string { return f.Node + "/" + f.Crew + "/" + f.Role }
 
 // Scout is what a task a scout made keeps of it: the watch, the memory file its seat writes back before it closes the task, and
 // what that file said when the task was made (Text, the head of it when Cut).
@@ -541,6 +564,20 @@ func (s *Store) AddFunc(t Task, now time.Time, fill func(*Task)) (Task, error) {
 	if fill != nil {
 		fill(&t)
 	}
+
+	return t, s.write(t, true)
+}
+
+// AddAt writes t under the id it was given, which a caller reserved before (a request from another node keeps the id it
+// reserved, so a step cut short makes the same task again). It fills the times and the state as Add does, and never
+// replaces an existing file: a taken id is ErrExists.
+func (s *Store) AddAt(t Task, now time.Time) (Task, error) {
+	t.ID = Normalize(t.ID)
+	if t.State == "" {
+		t.State = Open
+	}
+
+	t.Created, t.Updated = now, now
 
 	return t, s.write(t, true)
 }
