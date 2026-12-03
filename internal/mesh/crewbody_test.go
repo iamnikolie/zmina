@@ -584,8 +584,13 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 
 	// Every hop says it: the relay learns it, tells the writer, and carries it on; delivered, unchanged, from ops.
 	web.CrewLines = box.deliver
-	for range 3 {
+	// The relay meets both peers at once, in no set order: learning the word, taking the copy, passing it on and telling
+	// the writer it went may each take a round of their own.
+	for range 8 {
 		sync1(laptop, p)
+		if len(box.list()) == 1 && len(outboxIDs(t, ops)) == 0 {
+			break
+		}
 	}
 	assert.Contains(t, peerNamed(t, ops, "box-web").CrewLinesVia, "laptop")
 	got := box.list()
