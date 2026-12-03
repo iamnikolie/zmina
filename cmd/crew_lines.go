@@ -256,8 +256,8 @@ func mustAddr(s string) mesh.Address {
 }
 
 // crewLinesFrom is how typed bodies between roles reach this node's crews: a line for a role, a request for a task for a
-// role, or a receipt for what a role here sent. A body this build does not take yet (a task's outcome) is left with its
-// writer, with the reason, until this node is updated.
+// role, what became of a task a role here asked for, or a receipt for what a role here sent. A body this build does not take
+// is left with its writer, with the reason, until this node is updated.
 func (a *app) crewLinesFrom() mesh.CrewDeliver {
 	return func(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
 		switch {
@@ -272,6 +272,8 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 				"crew %s goes to its dispatcher: zmina tell %s", b.Kind, from.Crew, key, key, key)
 		case b.Kind == mesh.KindTaskRequest:
 			return a.takeTaskRequest(key, from, id, b)
+		case b.Kind == mesh.KindTaskOutcome:
+			return a.takeTaskOutcome(key, from, b, sent)
 		}
 
 		return fmt.Errorf("a %s is not taken by this zmina yet: it waits with its writer until this node is updated", b.Kind)
@@ -584,6 +586,7 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 	}
 
 	tellRefusals(s, store)
+	tellOutcomes(s, store)
 
 	// A marker whose record is gone ages out, unless its line still waits: then it stays, and the line is refused at
 	// delivery for want of a record (orgLineAdmitted).
@@ -685,11 +688,23 @@ var crewLineStageWords = map[string]string{
 }
 
 // crewLineSummary is where a sent crew line or task request is, as its receipts say: a task request names its task there
-// ("created beta T-1").
+// ("created beta T-1"), and once it reported, its newest closure or result ("done beta T-1").
 func crewLineSummary(t message.CrewLineOut) string {
 	switch {
 	case t.Rejected != nil:
 		return "refused: " + rejectedWhy(t.Rejected.Reason)
+	case t.Closure != nil || t.Result != nil:
+		o := t.Closure
+		if o == nil {
+			o = t.Result
+		}
+
+		summary := fmt.Sprintf("%s %s %s %s", outcomeWords[o.Event], mustAddr(t.To).Node, o.TaskID, o.Seen.Local().Format("15:04:05"))
+		if o.Undelivered != "" {
+			summary += " (undelivered here)"
+		}
+
+		return summary
 	case t.Created != nil:
 		return fmt.Sprintf("created %s %s %s", mustAddr(t.To).Node, t.Created.TaskID, t.Created.Seen.Local().Format("15:04:05"))
 	case t.Stage != "":
@@ -745,6 +760,26 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 	if t.Rejected != nil {
 		fmt.Fprintf(a.out, "rejected by destination: %s (receipt here %s): %s\n", t.Rejected.At.Format(time.RFC3339),
 			t.Rejected.Seen.Format(time.RFC3339), rejectedWhy(t.Rejected.Reason))
+	}
+
+	for _, track := range outcomeTracks {
+		o := t.Outcome(track)
+		if o == nil {
+			continue
+		}
+
+		fmt.Fprintf(a.out, "%s reported by destination: %s %s, revision %d, at %s (here %s)", outcomeWords[o.Event],
+			mustAddr(t.To).Node, o.TaskID, o.Revision, o.At.Format(time.RFC3339), o.Seen.Format(time.RFC3339))
+
+		if g := strings.Join(strings.Fields(tmux.Printable(o.Gist)), " "); g != "" {
+			fmt.Fprintf(a.out, ": %s", g)
+		}
+
+		fmt.Fprintln(a.out)
+
+		if o.Undelivered != "" {
+			fmt.Fprintf(a.out, "undelivered here: %s was not told: %s\n", t.FromRole, o.Undelivered)
+		}
 	}
 
 	if me, err := openNode(); err == nil && queued(me, t.Envelope) {

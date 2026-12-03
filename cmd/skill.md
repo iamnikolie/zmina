@@ -1019,8 +1019,9 @@ reason, and is never sent as a plain line. A relay that takes one keeps a copy t
 original too, with the relay's reason when the next hop does not take it yet (`zmina node sync` lists it as not taken), until
 a later sync finds the copy passed on: a relay whose word on the destination was stale loses nothing. A role's copy (`dev#2`) writes and is written to under its own key. The receiver reads it strictly (an
 unknown version or kind is refused with the reason, sent back as a signed receipt). This build sends and takes lines
-between roles, requests for tasks and their receipts (Placement: a line to a role placed elsewhere, Tasks asked from another
-node); a task's outcome is not taken yet: it waits with its writer, with that reason, until the node is updated.
+between roles, requests for tasks, their receipts and what became of those tasks (Placement: a line to a role placed elsewhere,
+Tasks asked from another node); a typed body of a kind a node does not take waits with its writer, with that reason, until the
+node is updated.
 
 **A crew that is not running.** Every node tells its peers how its crews stand in its hello (signed over the other
 side's nonce, kept in the address book with the time of that session; only plain names and addresses are kept): when
@@ -1281,7 +1282,8 @@ byte for byte, its sum, the task id reserved for it and the step reached (`recei
 goes on where it stopped, or the same answer is given again); with another payload or other roles it is refused and the record
 is left. The task is written under the reserved id with a create that never replaces a file, so a step cut short makes it
 again or finds it made; an id taken by another task in between is reserved anew. An answered record is kept 31 days after its
-last change (past the 30 days a sender retries and a receiver remembers an envelope), one not answered until it is; a record
+last change (past the 30 days a sender retries and a receiver remembers an envelope), and longer while its task is in the ledger,
+whatever its state (a closed task may be reopened and closed again; below); one not answered until it is; a record
 of another version, a damaged one, or one whose name is not its request's is not read and not written over.
 
 `zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
@@ -1314,6 +1316,27 @@ the dispatcher there. A request that fails a step is said in the ticker's log an
 message ls` lists it as `<request id> · task · created beta T-1 <time> · dev@alpha/acme → analyst@beta/acme · sent … · <title or
 asked>`, and `message show` adds `created by destination: beta T-1 at …`. A task request has no delivery stages; its task's
 progress is beta's (`zmina --crew` there, or `task show beta/<crew> T-1`).
+
+What became of the task goes back to dev, on two tracks with revisions of their own: its result (`result-ready`, a revision
+each time the task's result changes) and its closure (`done`, `parked`, `dropped`; reopened and closed again is the closure's
+next revision; a reopen alone says nothing). beta's ticker, each beat, writes the next revision in the request's record (its
+event, what it reports, its gist) before it queues it, under an envelope id fixed by the request, the track and the revision, so a
+beat cut short queues the same one again, as it was written. The gist is one plain line of at most 500 bytes: the note the task
+was closed with, else its result's summary, else its title. alpha checks it against the request it sent (the crew and node it
+went to, from analyst to dev, the task made for it; else it is refused with why, and nothing changes) and keeps the newest
+revision of each track by its number, never by when it came: one not newer than the one kept (a replay, or one overtaken on the
+way) changes nothing. dev is told each newest revision once, in the same save as the line: `beta T-1 result ready: <gist>`,
+`beta T-1 done: <gist>` (`parked`, `dropped`), from `analyst@beta`, with an ack id; never the owner's approval. It closes and
+changes nothing on alpha's ledger. A dev gone from the crew, or placed on another node by then, is not told: the record keeps
+why. `message ls` then says `done beta T-1 <time>` (the closure, else the result; `(undelivered here)` when dev was not told),
+and `message show` adds `done reported by destination: beta T-1, revision 2, at … (here …): <gist>` for each track and
+`undelivered here: dev was not told: dev is placed on beta now`. On alpha a task request whose task was made is kept a year
+past its last word from beta, closed or not (one with no task made, 30 days past its sending); then `message ls` no longer lists
+it, and a short record of it is kept for good: the nodes and roles, the task made or the rejection, the newest revision of each
+track, no gists. An outcome is checked against that record as against the full one, and a newer revision brings the request back
+to `message ls` and is told to dev (or kept as undelivered). An outcome is never its own proof: one for a request alpha holds no
+record of (never sent from there, or pruned by an older zmina) is dropped and logged (`task-outcome-unknown`). On beta the
+request's record is kept while its task is in the ledger.
 
 ### Setting it up
 

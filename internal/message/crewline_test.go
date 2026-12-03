@@ -1,6 +1,7 @@
 package message
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -153,4 +154,101 @@ func TestTaskRequestReceipts(t *testing.T) {
 	assert.Equal(t, t0.Add(time.Minute), got.Created.Seen, "the first receipt is kept")
 	assert.Nil(t, got.Rejected)
 	assert.True(t, got.IsTask())
+}
+
+// outcomeOf is an outcome body of the task made for rec, from the role it asked to the role that asked.
+func outcomeOf(rec CrewLineOut, fromRole, toRole string) mesh.CrewBody {
+	return mesh.CrewBody{Kind: mesh.KindTaskOutcome, RequestID: "beta-o1", FromRole: fromRole, ToRole: toRole, Correlation: rec.RequestID}
+}
+
+// TestTaskRequestKeptPastItsKeep: a task request's record that leaves out/ is kept in kept/ without its gists, and a line's is
+// not; an outcome that comes after is checked against the kept record: one for a request never sent is unknown, one from
+// another node, between other roles, of another task or for a rejected request is refused, a replay or a stale revision
+// changes nothing, and a newer one brings the record back to out/.
+func TestTaskRequestKeptPastItsKeep(t *testing.T) {
+	s, line := crewLineFixture(t)
+	t0 := line.Sent
+
+	rec := CrewLineOut{RequestID: "alpha-2", Kind: mesh.KindTaskRequest, Envelope: "alpha-e2", From: "alpha/acme", FromRole: "dev",
+		To: "beta/acme", ToRole: "analyst", Head: "x", Sent: t0, Created: &Creation{At: t0, Seen: t0, TaskID: "T-4"}}
+	rec.SetOutcome(mesh.OutcomeClosure, OutcomeSeen{TaskID: "T-4", Event: "done", Revision: 2, Gist: "the table", At: t0, Seen: t0})
+	require.NoError(t, s.SaveOut(rec))
+
+	rejected := CrewLineOut{RequestID: "alpha-3", Kind: mesh.KindTaskRequest, Envelope: "alpha-e3", From: "alpha/acme",
+		FromRole: "dev", To: "beta/acme", ToRole: "analyst", Head: "y", Sent: t0, Rejected: &Rejection{At: t0, Seen: t0, Reason: "no"}}
+	require.NoError(t, s.SaveOut(rejected))
+
+	later := t0.Add(CrewTaskKeep + 24*time.Hour)
+	require.NoError(t, s.PruneOut(later, CrewLineKeep))
+
+	all, err := s.AllOut()
+	require.NoError(t, err)
+	assert.Empty(t, all)
+
+	_, err = s.LoadKept(line.RequestID)
+	require.ErrorIs(t, err, os.ErrNotExist, "a line is not kept")
+
+	kept, err := s.LoadKept(rec.RequestID)
+	require.NoError(t, err)
+	assert.Equal(t, "T-4", kept.Created.TaskID)
+	assert.Equal(t, 2, kept.Closure.Revision)
+	assert.Empty(t, kept.Closure.Gist)
+
+	// A prune cut short after the keep and before the remove keeps it again, as it was.
+	require.NoError(t, s.SaveOut(rec))
+	require.NoError(t, s.PruneOut(later, CrewLineKeep))
+	again, err := s.LoadKept(rec.RequestID)
+	require.NoError(t, err)
+	assert.Equal(t, kept, again)
+
+	never := rec
+	never.RequestID = "alpha-9"
+	_, _, err = s.ApplyOutcome("beta/acme", outcomeOf(never, "analyst", "dev"), mesh.TaskOutcome{TaskID: "T-9", Event: "done",
+		Revision: 1}, later, later)
+	require.ErrorIs(t, err, ErrUnknownCrewLine, "a request never sent is not made from its outcome")
+	_, err = s.LoadOut(never.RequestID)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	done := mesh.TaskOutcome{TaskID: "T-4", Event: "done", Revision: 3, Gist: "again"}
+
+	for name, c := range map[string]struct {
+		from, fromRole, toRole string
+		p                      mesh.TaskOutcome
+	}{
+		"another node": {"gamma/acme", "analyst", "dev", done},
+		"other roles":  {"beta/acme", "dev", "analyst", done},
+		"another role": {"beta/acme", "analyst", "ops", done},
+		"another task": {"beta/acme", "analyst", "dev", mesh.TaskOutcome{TaskID: "T-9", Event: "done", Revision: 3}},
+	} {
+		_, _, err := s.ApplyOutcome(c.from, outcomeOf(rec, c.fromRole, c.toRole), c.p, later, later)
+		require.ErrorIs(t, err, ErrBadCrewOutcome, name)
+	}
+
+	_, _, err = s.ApplyOutcome("beta/acme", outcomeOf(rejected, "analyst", "dev"), done, later, later)
+	require.ErrorIs(t, err, ErrBadCrewOutcome, "the request was rejected")
+
+	for _, rev := range []int{1, 2} {
+		_, newer, err := s.ApplyOutcome("beta/acme", outcomeOf(rec, "analyst", "dev"), mesh.TaskOutcome{TaskID: "T-4", Event: "parked",
+			Revision: rev}, later, later)
+		require.NoError(t, err)
+		assert.False(t, newer, "revision %d", rev)
+	}
+
+	all, err = s.AllOut()
+	require.NoError(t, err)
+	assert.Empty(t, all, "nothing newer, nothing back")
+
+	got, newer, err := s.ApplyOutcome("beta/acme", outcomeOf(rec, "analyst", "dev"), done, later, later)
+	require.NoError(t, err)
+	assert.True(t, newer)
+	assert.Equal(t, 3, got.Closure.Revision)
+
+	back, err := s.LoadOut(rec.RequestID)
+	require.NoError(t, err)
+	assert.Equal(t, "again", back.Closure.Gist)
+	assert.Equal(t, "T-4", back.Created.TaskID)
+
+	_, newer, err = s.ApplyOutcome("beta/acme", outcomeOf(rec, "analyst", "dev"), done, later, later)
+	require.NoError(t, err)
+	assert.False(t, newer, "a replay of the newer one")
 }
