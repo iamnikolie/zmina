@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 // fakeTrees is git without git: worktrees are directories, branches a set.
 type fakeTrees struct {
 	addErr   error
+	checkErr error
 	dirty    map[string]string
 	merged   map[string]bool
 	branches map[string]bool
@@ -97,6 +99,20 @@ func (f *fakeTrees) Add(_, path, branch, _ string) error {
 	f.branches[branch] = true
 
 	return os.MkdirAll(path, 0o700)
+}
+
+// Check takes a directory Add made (its branch known) as a finished worktree, and any other as one git does not list, or answers
+// checkErr when set.
+func (f *fakeTrees) Check(_, path, branch string) error {
+	if f.checkErr != nil {
+		return f.checkErr
+	}
+
+	if f.branches[branch] && !missing(path) {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %w", path, worktree.ErrNotAWorktree)
 }
 
 func (f *fakeTrees) Dirty(t worktree.Tree) (string, error) {

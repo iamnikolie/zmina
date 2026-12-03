@@ -24,15 +24,20 @@ const Version = 1
 
 // Declaration is the owner's signed word that an organization exists: its crews, the nodes each runs on, and its home.
 // Rev only goes up: a node keeps the highest it holds and refuses a lower or equal one. Removing a crew or emptying
-// Crews is a new rev, and is how a crew, or the whole organization, is revoked.
+// Crews is a new rev, and is how a crew, or the whole organization, is revoked. SpaceMax is the budget of the
+// organization's shared space in bytes, 0 for the default; a declaration that sets none is signed as before it existed.
 type Declaration struct {
-	V     int             `json:"v"`
-	Name  string          `json:"name"`
-	Rev   int64           `json:"rev"`
-	Home  string          `json:"home"`
-	Crews map[string]Crew `json:"crews"`
-	Sig   []byte          `json:"sig"`
+	V        int             `json:"v"`
+	Name     string          `json:"name"`
+	Rev      int64           `json:"rev"`
+	Home     string          `json:"home"`
+	Crews    map[string]Crew `json:"crews"`
+	SpaceMax int64           `json:"space_max,omitempty"`
+	Sig      []byte          `json:"sig"`
 }
+
+// MinSpace is the smallest budget a declaration may give its shared space.
+const MinSpace = 64 << 20
 
 // Crew is one member crew: the nodes it runs on. A crew on one machine lists its one node.
 type Crew struct {
@@ -61,6 +66,12 @@ func (d Declaration) Message() []byte {
 		for _, n := range nodes {
 			fmt.Fprintf(&b, "\x00%q", n)
 		}
+	}
+
+	// After the crews, and only when set: a declaration without it is the bytes it was before the field existed, so its
+	// signature still holds.
+	if d.SpaceMax != 0 {
+		fmt.Fprintf(&b, "\x00space_max\x00%d", d.SpaceMax)
 	}
 
 	return []byte(b.String())
@@ -118,6 +129,10 @@ func (d Declaration) Check() error {
 
 	if !ValidName(d.Home) {
 		return fmt.Errorf("organization %s: home %q is not a node name", d.Name, d.Home)
+	}
+
+	if d.SpaceMax != 0 && d.SpaceMax < MinSpace {
+		return fmt.Errorf("organization %s: space_max %d bytes; a shared space has at least %d MiB", d.Name, d.SpaceMax, MinSpace>>20)
 	}
 
 	for _, name := range d.CrewNames() {
@@ -246,5 +261,10 @@ func (d Declaration) Describe() string {
 		crews = append(crews, c+" on "+strings.Join(d.Crews[c].Nodes, ", "))
 	}
 
-	return fmt.Sprintf("organization %s rev %d: home %s; %s", d.Name, d.Rev, d.Home, strings.Join(crews, "; "))
+	out := fmt.Sprintf("organization %s rev %d: home %s; %s", d.Name, d.Rev, d.Home, strings.Join(crews, "; "))
+	if d.SpaceMax != 0 {
+		out += fmt.Sprintf("; shared space %d MiB", d.SpaceMax>>20)
+	}
+
+	return out
 }

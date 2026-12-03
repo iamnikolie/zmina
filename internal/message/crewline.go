@@ -37,25 +37,39 @@ type Rejection struct {
 	Reason string    `json:"reason"`
 }
 
-// CrewLineOut is a line a role of this crew sent to a role of it on another node, and what the destination reported:
-// Stages of the delivery track at the destination's times, Seen when each receipt came here, Rejected when it was
-// refused for good. From and To are node/crew addresses; the roles are apart.
-type CrewLineOut struct {
-	Version   int                  `json:"version"`
-	RequestID string               `json:"request_id"`
-	Envelope  string               `json:"envelope"`
-	From      string               `json:"from"`
-	FromRole  string               `json:"from_role"`
-	To        string               `json:"to"`
-	ToRole    string               `json:"to_role"`
-	Task      string               `json:"task,omitempty"`
-	Head      string               `json:"head"`
-	Sent      time.Time            `json:"sent"`
-	Stage     string               `json:"stage,omitempty"`
-	Stages    map[string]time.Time `json:"stages,omitempty"`
-	Seen      map[string]time.Time `json:"seen,omitempty"`
-	Rejected  *Rejection           `json:"rejected,omitempty"`
+// Creation is a task request's task made at its destination: when it said so, when the receipt came here, and its id there.
+type Creation struct {
+	At     time.Time `json:"at"`
+	Seen   time.Time `json:"seen"`
+	TaskID string    `json:"task_id"`
 }
+
+// CrewLineOut is a line, or a request for a task (Kind mesh.KindTaskRequest), a role of this crew sent to a role of it on
+// another node, and what the destination reported: for a line, Stages of the delivery track at the destination's times
+// and Seen when each receipt came here; for a task request, Created with the task's id there; for either, Rejected when it
+// was refused for good. From and To are node/crew addresses; the roles are apart.
+type CrewLineOut struct {
+	Version   int    `json:"version"`
+	RequestID string `json:"request_id"`
+	// Kind is mesh.KindTaskRequest for a request for a task; empty for a line (the records before task requests had none).
+	Kind     string               `json:"kind,omitempty"`
+	Envelope string               `json:"envelope"`
+	From     string               `json:"from"`
+	FromRole string               `json:"from_role"`
+	To       string               `json:"to"`
+	ToRole   string               `json:"to_role"`
+	Task     string               `json:"task,omitempty"`
+	Head     string               `json:"head"`
+	Sent     time.Time            `json:"sent"`
+	Stage    string               `json:"stage,omitempty"`
+	Stages   map[string]time.Time `json:"stages,omitempty"`
+	Seen     map[string]time.Time `json:"seen,omitempty"`
+	Rejected *Rejection           `json:"rejected,omitempty"`
+	Created  *Creation            `json:"created,omitempty"`
+}
+
+// IsTask reports whether the record is of a request for a task, not a line.
+func (t CrewLineOut) IsTask() bool { return t.Kind == mesh.KindTaskRequest }
 
 // CrewLineIn is a crew line this crew took and queued for its role, kept to send the receipts of its delivery back to
 // Origin: Ack is the id it waits under in the role's queue, Receipts when each stage's receipt was queued. Done is
@@ -258,11 +272,26 @@ func (s CrewLineStore) ApplyReceipt(from string, b mesh.CrewBody, r mesh.Receipt
 
 	switch {
 	case r.Track == mesh.TrackOutcome && r.Stage == "rejected":
+		if t.Created != nil {
+			return fmt.Errorf("%w: rejected, and its task %s was made already", ErrBadCrewReceipt, t.Created.TaskID)
+		}
+
 		if t.Rejected == nil {
 			t.Rejected = &Rejection{At: r.At.UTC(), Seen: now.UTC(), Reason: r.Reason}
 		}
-	case r.Track == mesh.TrackOutcome:
+	case r.Track == mesh.TrackOutcome && !t.IsTask():
 		return fmt.Errorf("%w: a line makes no task (%s)", ErrBadCrewReceipt, r.Stage)
+	case r.Track == mesh.TrackOutcome:
+		switch {
+		case t.Rejected != nil:
+			return fmt.Errorf("%w: %s made, and the request was rejected already", ErrBadCrewReceipt, r.TaskID)
+		case t.Created != nil && t.Created.TaskID != r.TaskID:
+			return fmt.Errorf("%w: %s made, and %s was made for it already", ErrBadCrewReceipt, r.TaskID, t.Created.TaskID)
+		case t.Created == nil:
+			t.Created = &Creation{At: r.At.UTC(), Seen: now.UTC(), TaskID: r.TaskID}
+		}
+	case t.IsTask():
+		return fmt.Errorf("%w: a task request has no delivery stage (%s)", ErrBadCrewReceipt, r.Stage)
 	default:
 		if t.Stages == nil {
 			t.Stages = map[string]time.Time{}

@@ -939,7 +939,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node ls [--json]` | this node and its crews, each with its dispatcher's session name (`ops (ops-dispatcher)`; `--json`: `dispatchers`) and, when not running, why (`[stopped 2d ago]`; `--json`: `health`); each peer: how known (`hand`, `called` — it called in, `told` — another node told of it), `relay` when the owner made it one, its addresses or the relays that reach it (`through`), last good session, `terminal_v2` or `no terminal_v2` and `crew_sync` or `no crew_sync` (it takes the owner's push of a crew file and moves: Placement, Move) and `org_v1` or `no org_v1` (it takes the owner's push of an organization's declaration, and tells the revs it holds: `orgs: acme rev 2`; `--json`: `org_v1`, `orgs`) as of that session, its certificate's expiry when it is near or past and `key revoked`, last failure, its crews as of that session (`crews: ops, site [retired, moved to box-ops/site]`); what waits to leave. A crew, this node's or a peer's, whose ticker has not beaten for over 10 min — the age its node told and the time since that session, a node out of reach telling nothing newer — and that is neither stopped nor retired is warned of: `site [warn: no ticker beat for 3h]`; `zmina doctor` says the same of each peer's (`beta/site: no ticker beat for 3h, as of 2h ago (a ticker that died, or a node out of reach; zmina node ls)`). Under the node's line: its own certificate (`certificate: expires 2028-03-01 (in 364 days)`, `[warn]` 30 days before, `[fail]` once expired, `[warn] no expiry` for one issued before expiries) and the revocation list it holds (`revoked (list version 2): box (key 3fa9c1d2e4b5…)`); `--json`: `cert`, `peer_certs`, `revoked`. A crew whose file declares `nodes:` also tells its file's `sum` and the roles it has up (`held`; `--json`: `health`), and `node ls` adds a line for it: `ops: in sync with beta`, `ops: differs from beta`, a role up on two nodes, a role held by no node (Placement). For each organization this node holds a declaration of or a crew file here names, a line says whether the nodes of its crews hold this node's rev: `org acme: rev 2, in sync with beta`, or a warning naming the node behind and the push that mends it (Organization). |
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
-| `zmina tell [--queue] <node>[/<crew>] <text>` | one line for that crew's dispatcher (no crew: the node's default crew, or its only one). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
+| `zmina tell [--queue] <node>[/<crew>] <text>` | one line for that crew's dispatcher (no crew: the node's default crew, or its only one). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A role of a crew in an organization tells the dispatcher of another member crew, named `<node>/<crew>`, when the organization admits both (Organization); where it does not, the refusal ends with why (`(organization acme does not open it: crew office's file says no org:, …)`). A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
 | `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
 
 A round (the ticker runs one every minute, whichever crew's ticker comes first, and holds each session open 40 s;
@@ -973,7 +973,9 @@ in chat, never the owner's approval.
 
 **Who sends across crews.** Inside a crew every role reaches every role. Across crews only the dispatcher sends, and only
 to the other crew's dispatcher (an address names no role): `zmina tell` (plain or `--report-key`) and `zmina remind --to`
-refuse any other role, and a Codex thread no seat owns, naming the dispatcher; the owner's hand sends as ever. What this
+refuse any other role, and a Codex thread no seat owns, naming the dispatcher; the owner's hand sends as ever. In an
+organization (below) any role of a member crew may `zmina tell` another member crew's dispatcher; `remind --to` stays the
+dispatcher's. What this
 stops: an honest seat, and a seat talked into writing elsewhere by what it read. What it does not: a seat that runs the
 binary without its role's environment. The node's key is the Linux user's, so such a run signs as the crew does; the
 rule is the CLI's, not a key's.
@@ -1017,8 +1019,8 @@ reason, and is never sent as a plain line. A relay that takes one keeps a copy t
 original too, with the relay's reason when the next hop does not take it yet (`zmina node sync` lists it as not taken), until
 a later sync finds the copy passed on: a relay whose word on the destination was stale loses nothing. A role's copy (`dev#2`) writes and is written to under its own key. The receiver reads it strictly (an
 unknown version or kind is refused with the reason, sent back as a signed receipt). This build sends and takes lines
-between roles and their receipts (Placement: a line to a role placed elsewhere); a task request or a task's outcome is
-not taken yet: it waits with its writer, with that reason, until the node is updated.
+between roles, requests for tasks and their receipts (Placement: a line to a role placed elsewhere, Tasks asked from another
+node); a task's outcome is not taken yet: it waits with its writer, with that reason, until the node is updated.
 
 **A crew that is not running.** Every node tells its peers how its crews stand in its hello (signed over the other
 side's nonce, kept in the address book with the time of that session; only plain names and addresses are kept): when
@@ -1282,6 +1284,37 @@ again or finds it made; an id taken by another task in between is reserved anew.
 last change (past the 30 days a sender retries and a receiver remembers an envelope), one not answered until it is; a record
 of another version, a damaged one, or one whose name is not its request's is not read and not written over.
 
+`zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
+dev, as the line above goes, checked and refused before anything is queued as a line is (from a role placed here, as itself; the
+owner's hand is refused; the crew file registered here). It carries `--title`, `--project`, `--repo`, `--worktree`,
+`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--route`, `--json` …) is
+refused, `for --url ask the dispatcher on beta`. `--repo` names a repository of the crew there by its directory under that crew's
+dir (`api`, `group/api`), never a path: an absolute one, `~` or `..` is refused here and there. It prints `queued <request id>: a
+task for analyst on beta`, hands it over when beta is reachable (else the ticker's sync takes it), and `receipts: zmina message
+show <request id>`; nothing is made on alpha's ledger. beta checks it as a line (same crew, alpha listed, dev placed on alpha,
+analyst one of the crew's, not the dispatcher, placed on beta; a refusal goes back at once with its reason) and the fields again
+(a worktree needs a repo, the repo a name), and only keeps the request (its record above); a role whose move is open keeps it
+waiting at the writer. beta's ticker, each beat (`zmina tick`, after the sync), makes the task from the record: the id is
+reserved, the task written with `remote_request` and `by: dev@alpha`, the worktree made on beta's own branch
+(`zmina/beta-<crew>-t-<n>`, from the repo's current branch) when asked; a repo that is no directory of the crew under its dir (a
+link or a parent checkout out of it too) is refused with the reason and no task is made. A record left `reserved` whose task is
+written already (a beat cut short) resumes that task, whatever the crew file or the repo say by then: it is never refused once
+its task exists, and a task file there that does not read keeps it waiting. A task whose worktree path is there already takes it
+only when git lists it as the finished worktree on the task's branch (not locked, as git keeps one it is still making); an empty
+directory git does not list is removed and the worktree made; anything else there keeps the request at `created`, the task open
+and what is there untouched, said each beat. Then the receipt goes back: `created` with the task id, or `rejected` with why (dev
+is told once: `your task request <id> for analyst on beta was refused there, no task was made: <reason>`). The task is handed to
+analyst from the ledger: each beat hands every active task an answered request made that was never handed when analyst is up,
+so a beat cut short after the receipt, or a probe that failed, is made good by the next. A `delivery` alone is no hand-out: it is
+written before its line is queued, and one never submitted or accepted whose line is neither in analyst's queue, nor among its
+failed lines, on its way (typed, posted), nor on a card that says it was taken or closed (a crash between the two, a full queue,
+a state that did not save) is handed again, with one line; one that is down is
+not started for it, whatever `reconcile: assign` says: a request from another node never acts as the owner's hand, the ticker or
+the dispatcher there. A request that fails a step is said in the ticker's log and waits; the others the beat took up are saved. On alpha, `zmina
+message ls` lists it as `<request id> · task · created beta T-1 <time> · dev@alpha/acme → analyst@beta/acme · sent … · <title or
+asked>`, and `message show` adds `created by destination: beta T-1 at …`. A task request has no delivery stages; its task's
+progress is beta's (`zmina --crew` there, or `task show beta/<crew> T-1`).
+
 ### Setting it up
 
 **Every zmina must be this build before `nodes:` is set.** An older zmina reads `nodes:`, `home:` and `place:` as unknown
@@ -1432,7 +1465,7 @@ that share the files and keys.
 
 | Command | What it does |
 |---|---|
-| `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]...` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
+| `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]... [--space-max <size>]` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home, the shared space's budget — `--space-max 5G`, at least 64 MiB, `default` for 2 GiB; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
 | `zmina org push [<node>...] [--org <org>]` | owner's hand, owner's node: send the declaration this node holds to each node named, or, naming none, to every node of its crews but this one, every node it was ever sent to from this node, and every peer that told an older rev of it (the node of a crew a newer rev dropped, which must hear of the drop). The owner's node keeps where it went in `~/.zmina/orgs/<org>/sent.json`: each node, noted before anything is sent to it, with the rev its signed answer said it holds, or the rev of a push it did not answer (it may hold it); a file that does not read stops the push, since a revocation could miss a node. `--org` says which when this node holds more than one. The file goes as it is on disk; the target checks the owner's signature, the name and the rev and keeps it only when its rev is above the one it holds: `pushed organization acme rev 2 to beta: it held rev 1`, `beta already holds organization acme rev 2: nothing written`; a node that holds a higher rev, or the same rev with other content, writes nothing and is an error (a rev only goes up: `org set` the next rev and push that). A node that did not say `org_v1` in its last session is not sent it (`zmina node sync` first, or update it). Each crew of the target the declaration lists or whose file names it gets an `org-changed` event in its log, naming who sent it. A node that did not take it is named, and the command fails. |
 | `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
@@ -1480,7 +1513,67 @@ is another is refused, and a line to a crew on another node goes to its dispatch
 - Between crews only a line and its receipts go: a typed task request from another crew's role is refused at the
   receiving crew (a task for it goes to its dispatcher, `zmina tell <crew>`).
 
-Lines between roles of member crews on two nodes are a later build; `zmina tell` behaves exactly as before.
+**Tasks across member crews** go through the other crew's dispatcher: any role of a member crew may `zmina tell
+<node>/<crew>` the dispatcher of another, and the line is the tell it always was (a dispatcher's notification, data, with
+its receipts; the dispatcher decides whether it becomes a task). The check is the sender's: this node holds the declaration
+the sender crew's file names, it lists and binds both crews, the sender's file says `org:` and so does the receiver's when it
+is on this node (a crew on another node is taken on the declaration's binding of its node). An address with no crew opens
+nothing. A role is checked only as a role of its own crew file (an instance `dev#2` is `dev`). `zmina task new <crew>/<role>`
+(or `<node>/<crew>/<role>`: a role name has no slash) is refused, nothing recorded, naming that tell (owner's decision):
+`task new office/dev: a task for another crew's role is that crew's own, handed on by its dispatcher: zmina tell alpha/office
+'fix the form'`. The node is the one the organization lists for the crew (more than one: each is named, never the first),
+else this node for a crew here, else `<node>`.
+
+This build declares, checks, shows and pushes, opens `tell` to member roles, and carries a line from a role to another
+member crew's role on this node. Lines between roles of member crews on two nodes are a later build; outside an
+organization `zmina tell` behaves exactly as before.
+
+## Shared space — an organization's files
+
+Each organization has one **shared space**: a folder with history, `~/.zmina/orgs/<org>/shared/` on every node of a
+member crew, read-only. Its home is the declaration's `home` node; each node keeps a full copy, readable offline. It is
+for files roles hand each other, not for big data, archives or secrets.
+
+- **Shelves.** `<crew>/` is published by that crew's roles, `common/` by every member role; every member role reads all.
+  `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's: no role writes it.
+- **Publish, explicitly.** `zmina space put <file> <shelf-path>`, `space rm`, `space mv`. Editing files in the copy does
+  nothing; a role's own files are its drafts, never touched by a publication or its refusal.
+- **Paths**: segments of ASCII letters, digits, `.`, `_`, ` ` and `-`, at most 255 bytes each and 16 deep; no `..` or
+  `.`, nothing absolute, no `.git` segment in any case, no space at a segment's ends. A letter outside ASCII is refused,
+  so no two names differ only in their Unicode normalization (NFC, NFD). A path that is a held one's letters in another
+  case (`web/report.csv` beside `web/Report.csv`, or a folder `Data/` beside `data/`), or a file where a folder is, is
+  refused. Only regular files: no symbolic link, folder, device or pipe.
+- **Not taken**: a file over 20 MiB (its bytes; big data stays with the role next to it — ask it); an archive or a
+  compressed file, by its name or its first bytes (zip and its containers such as docx, tar, gz, bz2, xz, zst, 7z, rar,
+  cab): the scan cannot look inside, unpack it and publish the files; a file the **scan** finds a secret in: a private key
+  header, a known provider's token (AWS, GitHub, GitLab, Anthropic, OpenAI, Slack, Stripe, Telegram, Google, npm, a
+  JWT, credentials in a URL) or a password, secret, token or API key given a value (a quoted value is read whole, through its closing quote, spaces included). The refusal names the rule and the
+  line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
+  slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
+- **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
+  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too. At 80% the dispatcher of the crew whose
+  publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
+  History is never pruned: the owner raises `space_max`.
+
+**An operation** is one publication: `{v: 1, op_id, org, base_rev, items: [{action: put|rm|mv, path, from?, sha256,
+size}]}`, all items or none. Node and crew are the signed envelope's, the role is reported beside it (data, not
+identity). `base_rev` is the revision the copy had when it was made: home judges a conflict by it, never by a clock.
+Before anything is sent, the operation and its content are written whole to `~/.zmina/orgs/<org>/pending/<op_id>/`
+(`op.json`, `meta.json`, `blobs/<sha256>`), staged in a hidden folder that takes the name only when whole. The same
+`op_id` with the same content is one publication, replayed; with other content it is refused. A publication home
+refuses gets its reason written (from then on it no longer waits), then moves to `pending/rejected/<op_id>/`; a move a crash
+cut short is finished by the next refusal of it.
+
+| Command | What it does |
+|---|---|
+| `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home>`. |
+| `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
+| `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
+| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision, publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
+
+This build is the format on one machine: it checks and queues publications and keeps no copy. Sending them to home,
+history, refresh, conflicts and the task export are later builds; a queued publication waits for them. A node running
+an older zmina refuses a declaration that sets `space_max` (it does not know the field): update every node first.
 
 ## Browser chat
 
@@ -1972,7 +2065,7 @@ which edit files in a repository checkout.
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | record a task; prints `T-14 · dev` (a role with `instances:`: a free instance of it takes the task, `T-14 · dev#2 (no instance of dev is free: a new one, dev#2 (2 of 6))`; Routes, Instances). If the role is already running, also queues its current handoff packet for explicit acceptance, and delivers it at once when the role can take it (else with the beat); does not restart the role or change its working directory. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, one notice per task, dropped before delivery once the role is up or the task taken; not while the role sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). |
+| `zmina task new <role> <asked...>` | a role placed on another node: asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |

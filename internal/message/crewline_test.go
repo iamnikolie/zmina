@@ -117,3 +117,40 @@ func TestCrewLineRecordsAge(t *testing.T) {
 	require.Len(t, all, 1)
 	assert.Equal(t, rec.RequestID, all[0].RequestID)
 }
+
+// TestTaskRequestReceipts: a task request's record takes created with its task's id once, and a rejection only before it; it
+// takes no delivery stage, and a line takes no created.
+func TestTaskRequestReceipts(t *testing.T) {
+	s, line := crewLineFixture(t)
+	t0 := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
+	b, r := receiptFor(line, mesh.TrackOutcome, "created", "", t0)
+	r.TaskID = "T-4"
+	require.ErrorIs(t, s.ApplyReceipt(line.To, b, r, t0), ErrBadCrewReceipt, "a line makes no task")
+
+	rec := CrewLineOut{RequestID: "alpha-2", Kind: mesh.KindTaskRequest, Envelope: "alpha-e2", From: "alpha/acme", FromRole: "dev",
+		To: "beta/acme", ToRole: "analyst", Head: "x", Sent: t0}
+	require.NoError(t, s.SaveOut(rec))
+
+	b, r = receiptFor(rec, mesh.TrackDelivery, "queued", "", t0)
+	require.ErrorIs(t, s.ApplyReceipt(rec.To, b, r, t0), ErrBadCrewReceipt, "a task request has no delivery stage")
+
+	b, r = receiptFor(rec, mesh.TrackOutcome, "created", "", t0)
+	r.TaskID = "T-4"
+	require.NoError(t, s.ApplyReceipt(rec.To, b, r, t0.Add(time.Minute)))
+	require.NoError(t, s.ApplyReceipt(rec.To, b, r, t0.Add(time.Hour)), "the same receipt again")
+
+	r.TaskID = "T-5"
+	require.ErrorIs(t, s.ApplyReceipt(rec.To, b, r, t0), ErrBadCrewReceipt, "another task for the same request")
+
+	b, r = receiptFor(rec, mesh.TrackOutcome, "rejected", "refused: late", t0)
+	require.ErrorIs(t, s.ApplyReceipt(rec.To, b, r, t0), ErrBadCrewReceipt, "rejected after its task was made")
+
+	got, err := s.LoadOut(rec.RequestID)
+	require.NoError(t, err)
+	require.NotNil(t, got.Created)
+	assert.Equal(t, "T-4", got.Created.TaskID)
+	assert.Equal(t, t0.Add(time.Minute), got.Created.Seen, "the first receipt is kept")
+	assert.Nil(t, got.Rejected)
+	assert.True(t, got.IsTask())
+}

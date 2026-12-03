@@ -86,7 +86,7 @@ type TaskRequest struct {
 	Title    string   `json:"title,omitempty"`
 	Project  string   `json:"project,omitempty"`
 	Repo     string   `json:"repo,omitempty"`
-	Worktree string   `json:"worktree,omitempty"`
+	Worktree bool     `json:"worktree,omitempty"`
 	Criteria []string `json:"criteria,omitempty"`
 	Note     string   `json:"note,omitempty"`
 }
