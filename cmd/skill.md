@@ -1474,8 +1474,9 @@ is another is refused, and a line to a crew on another node goes to its dispatch
   send and then drops the line, closed as dropped with why and its ack id with it; a rejected receipt (`refused at
   delivery: …`) tells its writer. The line stays refused, and goes from the queue in the same save as its marker, so a
   crash in between does not let it through. Where a queued line came from is its record, kept past its 30 days for as
-  long as the line waits (queued, failed and retryable, or not acked); a line whose record is gone or does not read
-  does not go. A crew keeps what its roles already read.
+  long as the line waits (queued, failed and retryable, or not acked) and until the receipt owed to its writer is
+  queued, the rejected one of a line refused past its 30 days too; a line whose record is gone or does not read does
+  not go. A crew keeps what its roles already read.
 - Between crews only a line and its receipts go: a typed task request from another crew's role is refused at the
   receiving crew (a task for it goes to its dispatcher, `zmina tell <crew>`).
 

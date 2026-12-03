@@ -422,3 +422,82 @@ func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "refused: refused at delivery: ")
 }
+
+// agedOrgLine is queueOrgLine with its record taken past CrewLineKeep: a line that waited longer than records are kept.
+func agedOrgLine(t *testing.T, web, office string) message.CrewLineIn {
+	t.Helper()
+
+	rec := queueOrgLine(t, web, office)
+
+	c, err := crew.Load(office)
+	require.NoError(t, err)
+
+	rec.At = time.Now().Add(-message.CrewLineKeep - time.Hour)
+	require.NoError(t, crewLineStore(c).SaveIn(rec))
+
+	return rec
+}
+
+// requireOrgLineToldAndGone: the writer of a refused line hears it, and the receiver kept neither its marker nor, once
+// the receipt is queued, its record past CrewLineKeep.
+func requireOrgLineToldAndGone(t *testing.T, web, office string, rec message.CrewLineIn) {
+	t.Helper()
+
+	st, err := shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	assert.NotContains(t, st.MessageIDs, shift.CrewPrefix+rec.Envelope)
+
+	c, err := crew.Load(office)
+	require.NoError(t, err)
+	_, err = crewLineStore(c).LoadIn(rec.Envelope)
+	require.ErrorIs(t, err, os.ErrNotExist, "past its keep the record goes once its receipt is queued")
+
+	deliverTo(t, office, "analyst")
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+
+	reconcileCrew(t, web)
+
+	out, err := asRole(t, web, "", "message", "show", rec.RequestID)
+	require.NoError(t, err)
+	assert.Contains(t, out, "rejected by destination:", "its writer hears of the refusal even past retention")
+	assert.Contains(t, out, "refused: refused at delivery: ")
+}
+
+// TestOrgLineRefusedPastItsKeepTellsItsWriter: a line that waited past CrewLineKeep and is refused at delivery still
+// sends its writer the rejected receipt; its record goes only after that.
+func TestOrgLineRefusedPastItsKeepTellsItsWriter(t *testing.T) {
+	web, office := orgLinesWorld(t, false)
+	rec := agedOrgLine(t, web, office)
+
+	_, _, err := zm(t, web, "org", "set", "acme", "--drop", "web")
+	require.NoError(t, err)
+
+	deliverTo(t, office, "analyst")
+	require.Empty(t, crewInbox(t, office, "analyst"))
+
+	reconcileCrew(t, office)
+	requireOrgLineToldAndGone(t, web, office, rec)
+}
+
+// TestOrgLineRefusalPastItsKeepSurvivesACrash: TestOrgLineRefusalSurvivesACrash for a line past CrewLineKeep. The
+// refusal is on its record, the state that drops the line was never saved; the next reconcile drops the line with its
+// marker, tells its writer, and only then lets the record go.
+func TestOrgLineRefusalPastItsKeepSurvivesACrash(t *testing.T) {
+	web, office := orgLinesWorld(t, false)
+	rec := agedOrgLine(t, web, office)
+
+	_, _, err := zm(t, web, "org", "set", "acme", "--drop", "web")
+	require.NoError(t, err)
+
+	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	s, err := b.newShift()
+	require.NoError(t, err)
+	s.State, err = shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	require.Len(t, crewInbox(t, office, "analyst"), 1)
+
+	reconcileCrew(t, office)
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+	requireOrgLineToldAndGone(t, web, office, rec)
+}

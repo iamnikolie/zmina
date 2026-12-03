@@ -471,8 +471,9 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 
 // reconcileCrewLines queues the receipts of the lines this crew took from roles on other nodes, from committed stages
 // only, each stage once (the receipt's envelope id is fixed by its line and stage, so a crash between queueing and the
-// record's save queues the same one again). A line read whose receipt is queued is done: its marker goes, its record
-// stays until CrewLineKeep so a late copy is not queued again.
+// record's save queues the same one again). A line read or refused whose receipt is queued is done: its marker goes, its
+// record stays until CrewLineKeep so a late copy is not queued again. Receipts are reconciled whatever a record's age;
+// past CrewLineKeep it goes only once nothing is owed on it.
 func (a *app) reconcileCrewLines(s *shift.Shift) error {
 	store := crewLineStore(s.Crew)
 
@@ -489,39 +490,33 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 
 	for _, t := range all {
 		marker := shift.CrewPrefix + t.Envelope
+		done := !t.Done.IsZero()
 
-		if now.Sub(t.At) > message.CrewLineKeep {
-			// Kept while its line still waits: the record is what its admission is read from at delivery. One refused
-			// meanwhile goes with its line.
-			if s.AckWaiting(t.Ack) {
-				if t.Refused == "" {
-					continue
+		if !done {
+			if me == nil {
+				if me, err = openNode(); err != nil {
+					return err
 				}
-
-				s.DropWaiting(t.Ack, t.Refused)
 			}
 
-			s.ForgetMessage(marker)
+			if err := reconcileCrewLine(s, store, me, &t, marker, now); err != nil {
+				errs = append(errs, fmt.Errorf("receipts for %s: %w", t.Envelope, err))
 
-			if err := store.RemoveIn(t.Envelope); err != nil {
-				errs = append(errs, err)
+				continue
 			}
+		}
 
+		// Past its keep, a record goes once its line no longer waits (while it does, its admission is read from the
+		// record at delivery), and not in the pass that completed it: the drop of its line and marker is saved first.
+		completedNow := !done && !t.Done.IsZero()
+		if now.Sub(t.At) <= message.CrewLineKeep || s.AckWaiting(t.Ack) || completedNow {
 			continue
 		}
 
-		if !t.Done.IsZero() {
-			continue
-		}
+		s.ForgetMessage(marker)
 
-		if me == nil {
-			if me, err = openNode(); err != nil {
-				return err
-			}
-		}
-
-		if err := reconcileCrewLine(s, store, me, t, marker, now); err != nil {
-			errs = append(errs, fmt.Errorf("receipts for %s: %w", t.Envelope, err))
+		if err := store.RemoveIn(t.Envelope); err != nil {
+			errs = append(errs, err)
 		}
 	}
 
@@ -549,7 +544,7 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 	return errors.Join(errs...)
 }
 
-func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Node, t message.CrewLineIn, marker string,
+func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Node, t *message.CrewLineIn, marker string,
 	now time.Time,
 ) error {
 	origin, err := mesh.ParseAddress(t.Origin)
@@ -588,7 +583,7 @@ func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Nod
 		t.Done = now
 		s.ForgetMessage(marker)
 
-		return store.SaveIn(t)
+		return store.SaveIn(*t)
 	}
 
 	for _, stage := range mesh.DeliveryStages {
@@ -604,7 +599,7 @@ func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Nod
 
 		t.Receipts[stage] = now
 
-		if err := store.SaveIn(t); err != nil {
+		if err := store.SaveIn(*t); err != nil {
 			return err
 		}
 	}
@@ -613,7 +608,7 @@ func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Nod
 		t.Done = now
 		s.ForgetMessage(marker)
 
-		return store.SaveIn(t)
+		return store.SaveIn(*t)
 	}
 
 	return nil
