@@ -240,6 +240,7 @@ func (a *app) diagnose() []check {
 	checkVersions(c, st, add)
 	a.checkNode(add)
 	a.checkPlacement(c, st, add)
+	checkOrgDrift(c, a.crewKey(), add)
 
 	return out
 }

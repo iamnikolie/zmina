@@ -70,6 +70,10 @@ type TerminalServices struct {
 	// the node does the rest and answers in JSON the mesh does not read.
 	RoleMove func(MoveCall) ([]byte, error)
 	RoleTake func(MoveCall) ([]byte, error)
+	// OrgPut keeps the owner's declaration of an organization (org/put): its name, the declaration's bytes, and who pushed it. The
+	// mesh has checked the request's form, its size and the name; the node reads the declaration, checks that the owner signed it,
+	// that it names this organization and that its rev is above the one held, and keeps it.
+	OrgPut func(org string, payload []byte, by string) (OrgPutResult, error)
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a
@@ -103,6 +107,8 @@ type TerminalRequest struct {
 	// carry (its queue, the dirty directory). Both inside what the owner signs.
 	Move  string `json:"move,omitempty"`
 	Force bool   `json:"force,omitempty"`
+	// Org is the organization whose declaration an org/put carries in Payload, inside what the owner signs.
+	Org string `json:"org,omitempty"`
 	// From is the key of the node that sends the request and NotAfter the last second (Unix time) it may be done, both inside what
 	// the owner signs, for the ops that change what a node runs (crew/put, role/move, role/take; see boundCaller). The target
 	// refuses a request whose From is not the key its session proved in the hello, and one past its NotAfter. Ops that were on the
@@ -120,10 +126,10 @@ const (
 	requestAheadMax = 10 * time.Minute
 )
 
-// boundCaller reports an op whose request names the node that sends it and the time it is good until: a push of a crew file and the
-// steps of a move. They run code on the target, so a request for one is useless to anyone who got hold of it on the way: a relay
+// boundCaller reports an op whose request names the node that sends it and the time it is good until: a push of a crew file or of an
+// organization's declaration, and the steps of a move. They run code on the target, so a request for one is useless to anyone who got hold of it on the way: a relay
 // that kept it and sends it on a session of its own (where the key proved is the relay's) is refused, and so is one it sends late.
-func boundCaller(op string) bool { return op == "crew/put" || roleOp(op) }
+func boundCaller(op string) bool { return op == "crew/put" || op == "org/put" || roleOp(op) }
 
 // terminalMessage is what an owner request in the old form signs: the operation, the challenge the serving node chose
 // and the request. It names no node, so it is accepted only while strict_requests is off.
@@ -258,11 +264,15 @@ func (n *Node) serveTerminal(ctx context.Context, c *conn, w wire, s *TerminalSe
 		return fail(fmt.Errorf("%s carries at most %d bytes: this one has %d", w.Op, rolePayloadMax(w.Op), len(req.Payload)))
 	}
 
+	if w.Op == "org/put" && len(req.Payload) > OrgDeclMax {
+		return fail(fmt.Errorf("the declaration is %d bytes: a node takes at most %d", len(req.Payload), OrgDeclMax))
+	}
+
 	form := n.requestForm(c, w.Op, *req)
 	switch {
 	case form == formNone:
 		return fail(errors.New("terminal access requires the owner's signature"))
-	case (w.Op == "crew/put" || roleOp(w.Op)) && form != formBound:
+	case boundCaller(w.Op) && form != formBound:
 		// Whatever strict_requests says: a push or a move changes what the node runs, and only a request bound to this node, to the
 		// key it proved and to this session's challenge may.
 		return fail(fmt.Errorf("%s takes only an owner request bound to this node: update zmina on the owner's node", w.Op))
@@ -286,6 +296,10 @@ func (n *Node) serveTerminal(ctx context.Context, c *conn, w wire, s *TerminalSe
 	}
 	if w.Op == "crew/put" {
 		return n.serveCrewPut(c, req, s)
+	}
+
+	if w.Op == "org/put" {
+		return n.serveOrgPut(c, req, s)
 	}
 
 	if roleOp(w.Op) {

@@ -20,6 +20,7 @@ func openNode() (*mesh.Node, error) {
 	}
 
 	n.Health = crewHealth
+	n.Orgs = func() []mesh.OrgRev { return heldOrgRevs(n.Owner) }
 
 	return n, nil
 }
