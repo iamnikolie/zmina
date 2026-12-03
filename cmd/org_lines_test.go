@@ -309,3 +309,116 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 	assert.ErrorContains(t, err, "a task for crew office goes to its dispatcher: zmina tell office")
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 }
+
+// queueOrgLine has dev of web write analyst of office, who is down, and returns the record office keeps of it.
+func queueOrgLine(t *testing.T, web, office string) message.CrewLineIn {
+	t.Helper()
+
+	_, err := asRole(t, web, "dev", "send", "office/analyst", "q")
+	require.NoError(t, err)
+	require.Len(t, crewInbox(t, office, "analyst"), 1)
+
+	c, err := crew.Load(office)
+	require.NoError(t, err)
+
+	all, err := crewLineStore(c).AllIn()
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+
+	return all[0]
+}
+
+func deliverTo(t *testing.T, crewFile, role string) {
+	t.Helper()
+
+	b := &app{crew: crewFile, out: io.Discard, err: io.Discard}
+	require.NoError(t, b.withState(func(s *shift.Shift) error {
+		s.DeliverTo(role)
+
+		return nil
+	}))
+}
+
+// TestOrgLineRecordOutlivesItsKeepWhileTheLineWaits: a line still queued past CrewLineKeep keeps its record and marker,
+// so its admission is read at delivery all the same: it goes while the organization stands, and not once it is revoked.
+func TestOrgLineRecordOutlivesItsKeepWhileTheLineWaits(t *testing.T) {
+	web, office := orgLinesWorld(t, false)
+	rec := queueOrgLine(t, web, office)
+
+	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	require.NoError(t, b.withState(func(s *shift.Shift) error {
+		later := s.Now().Add(message.CrewLineKeep + time.Hour)
+		s.Now = func() time.Time { return later }
+
+		return b.reconcileMessages(s)
+	}))
+
+	st, err := shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	assert.Contains(t, st.MessageIDs, shift.CrewPrefix+rec.Envelope, "the marker stays while its line waits")
+
+	c, err := crew.Load(office)
+	require.NoError(t, err)
+	_, err = crewLineStore(c).LoadIn(rec.Envelope)
+	require.NoError(t, err, "the record stays while its line waits")
+
+	deliverTo(t, office, "analyst")
+	require.Len(t, crewInbox(t, office, "analyst"), 1, "admitted still: it waits for analyst to come up")
+
+	_, _, err = zm(t, web, "org", "set", "acme", "--drop", "web")
+	require.NoError(t, err)
+
+	deliverTo(t, office, "analyst")
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+}
+
+// TestOrgLineWithNoRecordDoesNotGo: where a queued crew line came from is its record; one whose record is gone does not
+// go, whatever its organization says now.
+func TestOrgLineWithNoRecordDoesNotGo(t *testing.T) {
+	web, office := orgLinesWorld(t, false)
+	rec := queueOrgLine(t, web, office)
+
+	c, err := crew.Load(office)
+	require.NoError(t, err)
+	require.NoError(t, crewLineStore(c).RemoveIn(rec.Envelope))
+
+	deliverTo(t, office, "analyst")
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+}
+
+// TestOrgLineRefusalSurvivesACrash: the refusal at delivery was recorded on the line's record, but the process died
+// before the state that drops the line was saved; the next reconcile drops it with its marker, in one save, and it is
+// never delivered.
+func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
+	web, office := orgLinesWorld(t, false)
+	rec := queueOrgLine(t, web, office)
+
+	_, _, err := zm(t, web, "org", "set", "acme", "--drop", "web")
+	require.NoError(t, err)
+
+	// The refusal is recorded; the state it was read with is never saved.
+	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	s, err := b.newShift()
+	require.NoError(t, err)
+	s.State, err = shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	require.Len(t, crewInbox(t, office, "analyst"), 1)
+
+	reconcileCrew(t, office)
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+
+	st, err := shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	assert.NotContains(t, st.MessageIDs, shift.CrewPrefix+rec.Envelope)
+
+	deliverTo(t, office, "analyst")
+	assert.Empty(t, crewInbox(t, office, "analyst"))
+
+	// The writer hears it once.
+	reconcileCrew(t, web)
+
+	out, err := asRole(t, web, "", "message", "show", rec.RequestID)
+	require.NoError(t, err)
+	assert.Contains(t, out, "refused: refused at delivery: ")
+}

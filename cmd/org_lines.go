@@ -345,18 +345,20 @@ func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewL
 
 // orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while admission still holds. Its
 // refusal is kept on the line's record, so the line stays refused, and a rejected receipt tells its writer
-// (reconcileCrewLine). A line of this crew's own roles on other nodes, or one with no record, is not checked here.
+// (reconcileCrewLine). A line of this crew's own roles on other nodes is not checked here. Its record is what says
+// where a line came from, kept as long as the line waits (reconcileCrewLines): one with no record that reads does not
+// go, whoever wrote it.
 func orgLineAdmitted(s *shift.Shift, marker string) string {
 	env := strings.TrimPrefix(marker, shift.CrewPrefix)
 	if !mesh.ValidEnvelopeID(env) {
-		return ""
+		return fmt.Sprintf("its marker %s names no envelope, so where it came from is not known", marker)
 	}
 
 	store := crewLineStore(s.Crew)
 
 	t, err := store.LoadIn(env)
 	if err != nil {
-		return ""
+		return "its record does not read, so where it came from is not known: " + err.Error()
 	}
 
 	origin, oerr := mesh.ParseAddress(t.Origin)

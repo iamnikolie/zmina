@@ -491,6 +491,16 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 		marker := shift.CrewPrefix + t.Envelope
 
 		if now.Sub(t.At) > message.CrewLineKeep {
+			// Kept while its line still waits: the record is what its admission is read from at delivery. One refused
+			// meanwhile goes with its line.
+			if s.AckWaiting(t.Ack) {
+				if t.Refused == "" {
+					continue
+				}
+
+				s.DropWaiting(t.Ack, t.Refused)
+			}
+
 			s.ForgetMessage(marker)
 
 			if err := store.RemoveIn(t.Envelope); err != nil {
@@ -517,9 +527,10 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 
 	tellRefusals(s, store)
 
-	// A marker whose record is gone ages out.
+	// A marker whose record is gone ages out, unless its line still waits: then it stays, and the line is refused at
+	// delivery for want of a record (orgLineAdmitted).
 	for marker, stages := range s.State.MessageStages {
-		if !strings.HasPrefix(marker, shift.CrewPrefix) {
+		if !strings.HasPrefix(marker, shift.CrewPrefix) || s.AckWaiting(s.State.MessageIDs[marker]) {
 			continue
 		}
 
@@ -569,6 +580,10 @@ func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Nod
 
 			t.Receipts["rejected"] = now
 		}
+
+		// Its line goes in the same save as its marker: a refusal recorded before a crash that kept the old queue does
+		// not leave the line to be delivered with no marker to check it by.
+		s.DropWaiting(t.Ack, t.Refused)
 
 		t.Done = now
 		s.ForgetMessage(marker)

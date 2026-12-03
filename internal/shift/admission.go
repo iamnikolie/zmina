@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -41,22 +42,92 @@ func (s *Shift) pruneAdmission(name string) {
 			}
 		}
 
-		if why == "" {
-			continue
+		if why != "" {
+			s.dropQueuedLine(name, line, why)
 		}
-
-		s.trimInbox(name, func(l string) bool { return l == line }, ClosedDropped, why)
-
-		for _, id := range s.takeIDs(name, line) {
-			if a := s.State.Acks[id]; a != nil && a.First.IsZero() {
-				delete(s.State.Acks, id)
-			}
-		}
-
-		s.log(name, "line-refused", "", why+": "+line)
 	}
 
 	if len(rs.Inbox) == 0 || rs.Inbox[0] != head {
 		rs.clearTries()
 	}
+}
+
+// dropQueuedLine takes a line out of a role's queue, its card closed as dropped with why, with the ids it carries: an ack
+// of it never delivered goes too.
+func (s *Shift) dropQueuedLine(name, line, why string) {
+	s.trimInbox(name, func(l string) bool { return l == line }, ClosedDropped, why)
+
+	for _, id := range s.takeIDs(name, line) {
+		if a := s.State.Acks[id]; a != nil && a.First.IsZero() {
+			delete(s.State.Acks, id)
+		}
+	}
+
+	s.log(name, "line-refused", "", why+": "+line)
+}
+
+// AckWaiting reports whether the line queued under ack id is still in the crew's hands, so what is kept about it (a crew
+// line's marker and record) has to stay: in a role's queue, among the lines that failed and may be retried, or
+// delivered and waiting for its ack (it may be given back to the queue).
+func (s *Shift) AckWaiting(id string) bool {
+	if id == "" {
+		return false
+	}
+
+	if _, ok := s.State.Acks[id]; ok {
+		return true
+	}
+
+	for _, rs := range s.State.Roles {
+		for _, ids := range rs.QueuedIDs {
+			if slices.Contains(ids, id) {
+				return true
+			}
+		}
+
+		for _, f := range rs.Failed {
+			if slices.Contains(f.IDs, id) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// DropWaiting drops the line queued under ack id wherever it still waits undelivered: from its role's queue, or from
+// the lines that failed, with why. It reports whether there was one. A line already delivered is not taken back.
+func (s *Shift) DropWaiting(id, why string) bool {
+	if id == "" {
+		return false
+	}
+
+	dropped := false
+
+	for _, name := range slices.Sorted(maps.Keys(s.State.Roles)) {
+		rs := s.State.Roles[name]
+
+		for _, line := range slices.Clone(rs.Inbox) {
+			if slices.Contains(rs.QueuedIDs[line], id) {
+				s.dropQueuedLine(name, line, why)
+
+				dropped = true
+			}
+		}
+
+		before := len(rs.Failed)
+		rs.Failed = slices.DeleteFunc(rs.Failed, func(f Failed) bool { return slices.Contains(f.IDs, id) })
+
+		if len(rs.Failed) != before {
+			if a := s.State.Acks[id]; a != nil && a.First.IsZero() {
+				delete(s.State.Acks, id)
+			}
+
+			s.log(name, "line-refused", "", why+": a failed line")
+
+			dropped = true
+		}
+	}
+
+	return dropped
 }
