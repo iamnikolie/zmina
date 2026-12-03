@@ -86,6 +86,27 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 			assert.Contains(t, err.Error(), "is the owner's", "%s --from %s", thread, from)
 			assert.True(t, askIn(t, plain, open).Open(), "%s --from %s", thread, from)
 		}
+
+		// A role's name it gives itself keeps the role, and still says the answer was recorded for the owner, in the note and the log.
+		for _, from := range []string{"dev", shift.ActorCodexThread} {
+			open := add("add", "Tag it?")
+
+			_, errOut, err := seats.zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag", "it")
+			require.NoError(t, err, "%s --from %s", thread, from)
+			assert.Contains(t, errOut, "acts as "+shift.ActorCodexThread+", not as the owner", "%s --from %s", thread, from)
+			assert.True(t, strings.HasPrefix(askIn(t, plain, open).ClosedBy, "role "+from), "%s --from %s: %s", thread, from,
+				askIn(t, plain, open).ClosedBy)
+
+			st, err := shift.Read(filepath.Dir(plain))
+			require.NoError(t, err)
+
+			recorded := open + " · tag it — Tag it? (the owner's answer in chat, recorded by " + from + ")"
+			assert.Contains(t, strings.Join(bodies(st.Signals), "\n"), recorded, "%s --from %s", thread, from)
+
+			log, _, err := seats.zm(t, "", "", "--crew", plain, "log", "--full")
+			require.NoError(t, err)
+			assert.Contains(t, log, recorded, "%s --from %s", thread, from)
+		}
 	}
 
 	// The owner, from a plain terminal: his own answer, and his done on a decided item is his review.

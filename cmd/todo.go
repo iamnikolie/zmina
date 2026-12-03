@@ -1338,31 +1338,33 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 	return c
 }
 
-// answerFrom settles who an answer is from (--from, else who runs it): the owner's own (hand, ui) only where ownerHand passes. A role, or
-// a Codex session that cannot be told from a seat's, that says --from hand or ui is refused; one that says nothing is recorded under its
-// own name, and a Codex session actAs took for the hand over this crew alone (a shared seat of another crew of the node, or any session
-// while one does not read) is recorded as codex-thread, with s.By so too: the owner's words relayed, never his own answer, so a decided
-// item it closes is no review and the owner is not taken to be at the machine.
+// answerFrom settles who an answer is from (--from, else who runs it). The process comes first, whatever --from says: a Codex session
+// actAs took for the hand over this crew alone (a shared seat of another crew of the node, or any session while a crew has a shared seat or
+// does not read) acts as codex-thread here (s.By), with the reason on stderr, so what it records is the owner's words relayed, "recorded by"
+// in the dispatcher's note, never his own answer: a decided item it closes is no review and the owner is not taken to be at the machine.
+// With no --from it is recorded as codex-thread; a role is recorded under its own name. --from hand or ui (the owner's own) is taken only
+// where ownerHand passes, else refused; any other --from names the role recording, as before.
 func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
-	given := *from != ""
-	if !given {
+	if s.By == "hand" {
+		if err := a.ownerHandIn(s, "todo "+action+" as the owner's own answer"); err != nil {
+			s.By = shift.ActorCodexThread
+			fmt.Fprintf(a.err, "zmina: this session acts as %s, not as the owner: %v\n", shift.ActorCodexThread, err)
+		}
+	}
+
+	if *from == "" {
 		*from = s.By
+
+		return nil
 	}
 
 	if *from != "hand" && *from != "ui" {
 		return nil
 	}
 
-	err := a.ownerHandIn(s, "todo "+action+" --from "+*from)
-	switch {
-	case err == nil:
-		return nil
-	case given:
+	if err := a.ownerHandIn(s, "todo "+action+" --from "+*from); err != nil {
 		return fmt.Errorf("%w (a role records what the owner said in chat without --from, under its own name)", err)
 	}
-
-	*from, s.By = shift.ActorCodexThread, shift.ActorCodexThread
-	fmt.Fprintf(a.err, "zmina: recorded as %s, not as the owner's own answer: %v\n", shift.ActorCodexThread, err)
 
 	return nil
 }
