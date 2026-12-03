@@ -371,11 +371,11 @@ func TestPendingAndPrune(t *testing.T) {
 	assert.Equal(t, b.ID, pending[0].ID)
 
 	// Within Keep the answered record stays; past it, it goes. The one not answered stays however old it is.
-	n, err := rs.Prune(t0.Add(Keep))
+	n, err := rs.Prune(t0.Add(Keep), nil)
 	require.NoError(t, err)
 	assert.Zero(t, n)
 
-	n, err = rs.Prune(t0.Add(Keep + 2*time.Minute))
+	n, err = rs.Prune(t0.Add(Keep+2*time.Minute), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 
@@ -384,6 +384,57 @@ func TestPendingAndPrune(t *testing.T) {
 
 	_, err = rs.Get(dev, q.ID)
 	require.NoError(t, err)
+}
+
+// An answered record keeps the last outcome of each track told back: a revision is written before it is queued, follows the
+// last, and the next waits until the last is in the outbox. A record still held is not pruned however old.
+func TestOutcomesAreWrittenBeforeTheyAreQueued(t *testing.T) {
+	rs, ts := stores(t)
+
+	r, _, err := work(rs, ts, request(), t0)
+	require.NoError(t, err)
+
+	_, err = rs.Report(r, "closure", Outcome{Event: "done", Revision: 1, Of: "done@1"}, t0)
+	require.Error(t, err, "no outcome before the request is answered")
+
+	r, err = rs.Advance(r, Worktree, t0)
+	require.NoError(t, err)
+	r, err = rs.Advance(r, Answered, t0)
+	require.NoError(t, err)
+
+	_, err = rs.Report(r, "closure", Outcome{Event: "done", Revision: 2, Of: "done@1"}, t0)
+	require.Error(t, err, "the first revision is 1")
+
+	r, err = rs.Report(r, "closure", Outcome{Event: "parked", Revision: 1, Of: "parked@1", Gist: "later", Queued: true}, t0)
+	require.NoError(t, err)
+	assert.False(t, r.Closure.Queued, "written before it is queued, whatever the caller said")
+	assert.Nil(t, r.Result)
+
+	_, err = rs.Report(r, "closure", Outcome{Event: "done", Revision: 2, Of: "done@2"}, t0)
+	require.Error(t, err, "the next waits until the last is queued")
+
+	r, err = rs.Queued(r, "closure", t0)
+	require.NoError(t, err)
+
+	got, err := rs.Get(dev, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, Outcome{Event: "parked", Revision: 1, Of: "parked@1", Gist: "later", At: time.Time{}, Queued: true}, *got.Closure)
+
+	// A copy read before the change is stale.
+	_, err = rs.Report(got, "closure", Outcome{Event: "done", Revision: 2, Of: "done@2"}, t0)
+	require.NoError(t, err)
+
+	_, err = rs.Queued(got, "closure", t0)
+	require.ErrorIs(t, err, ErrStale)
+
+	// Held: kept past Keep; not held: pruned.
+	n, err := rs.Prune(t0.Add(2*Keep), func(Record) bool { return true })
+	require.NoError(t, err)
+	assert.Zero(t, n)
+
+	n, err = rs.Prune(t0.Add(2*Keep), func(Record) bool { return false })
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
 }
 
 // What is not a record this zmina reads is named, never guessed at: another version, a damaged file, a file whose name is not
