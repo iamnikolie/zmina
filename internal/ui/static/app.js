@@ -3225,10 +3225,10 @@ loadCost();
 let home = localStorage.getItem("zmina.home") !== "all";
 let nowMore = false;
 const NOW_CARDS = 4;
-const MONTHS = ["jan|янв", "feb|фев", "mar|мар", "apr|апр", "may|мая|май", "jun|июн", "jul|июл", "aug|авг", "sep|сен", "oct|окт", "nov|ноя", "dec|дек"];
+const MONTHS = ["jan|\u044f\u043d\u0432", "feb|\u0444\u0435\u0432", "mar|\u043c\u0430\u0440", "apr|\u0430\u043f\u0440", "may|\u043c\u0430\u044f|\u043c\u0430\u0439", "jun|\u0438\u044e\u043d", "jul|\u0438\u044e\u043b", "aug|\u0430\u0432\u0433", "sep|\u0441\u0435\u043d", "oct|\u043e\u043a\u0442", "nov|\u043d\u043e\u044f", "dec|\u0434\u0435\u043a"];
 
 // dueOf is when an item runs out, in ms: its own due, else a date with a time its words name («2026-01-04 11:47»,
-// «5 January at 15:40», «5 января в 15:40»), kept when it falls between a day ago and a week ahead.
+// «5 January at 15:40» in English or Russian), kept when it falls between a day ago and a week ahead.
 function dueOf(it) {
   const now = nowMs();
   const near = (ms) => (ms > now - 24 * HOUR && ms < now + 7 * 24 * HOUR ? ms : 0);
@@ -3236,7 +3236,7 @@ function dueOf(it) {
   const s = (it.title || "") + " " + (it.text || "");
   let m = s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
   if (m) return near(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime());
-  m = s.match(/(\d{1,2})\s+([A-Za-zА-Яа-яё]{3,})\.?(?:\s+(\d{4}))?(?:\s+года)?,?\s+(?:в|at)\s+(\d{1,2}):(\d{2})/);
+  m = s.match(/(\d{1,2})\s+([A-Za-z\u0410-\u042f\u0430-\u044f\u0451]{3,})\.?(?:\s+(\d{4}))?(?:\s+\u0433\u043e\u0434\u0430)?,?\s+(?:\u0432|at)\s+(\d{1,2}):(\d{2})/);
   if (!m) return 0;
   const word = m[2].toLowerCase();
   const mon = MONTHS.findIndex((x) => x.split("|").some((p) => word.startsWith(p)));
