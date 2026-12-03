@@ -5,9 +5,11 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -76,9 +78,16 @@ func (a *app) orgPushCommand() *cobra.Command {
 				return err
 			}
 
+			// The nodes this node sent the declaration to before: a node a newer rev took every crew from is found here, whatever
+			// its last hello told (the hello of a push comes before what the push writes).
+			sent, err := store.Sent(name)
+			if err != nil {
+				return fmt.Errorf("the nodes it was sent to do not read, and a revocation could miss one: %w", err)
+			}
+
 			targets := args
 			if len(targets) == 0 {
-				if targets = orgPushTargets(d, me.Name, book); len(targets) == 0 {
+				if targets = orgPushTargets(d, me.Name, book, sent); len(targets) == 0 {
 					return fmt.Errorf("%s: no other node to send it to (its crews run on %s)", d.Describe(), strings.Join(d.Nodes(), ", "))
 				}
 			}
@@ -86,7 +95,7 @@ func (a *app) orgPushCommand() *cobra.Command {
 			var failed []string
 
 			for _, target := range targets {
-				line, err := a.orgPushTo(cmd.Context(), me, book, d, raw, target)
+				line, err := a.orgPushTo(cmd.Context(), me, store, book, d, raw, target)
 				if err != nil {
 					fmt.Fprintf(a.err, "zmina: %s: %v\n", target, err)
 					failed = append(failed, target)
@@ -127,20 +136,29 @@ func onlyOrg(store org.Store) (string, error) {
 	return "", fmt.Errorf("this node holds the declarations of %s: say which with --org", strings.Join(names, ", "))
 }
 
-// orgPushTargets are the nodes a push that names none goes to: every node of the declaration's crews but this one, and every peer
-// that told it holds a lower rev (the node of a crew a newer rev dropped, which must hear of the drop).
-func orgPushTargets(d org.Declaration, here string, book []mesh.Peer) []string {
+// orgPushTargets are the nodes a push that names none goes to: every node of the declaration's crews but this one, every node this
+// one sent it to before, and every peer that told it holds a lower rev (the node of a crew a newer rev dropped, which must hear of
+// the drop).
+func orgPushTargets(d org.Declaration, here string, book []mesh.Peer, sent map[string]org.Sent) []string {
 	var out []string
 
-	for _, n := range d.Nodes() {
-		if n != here {
+	add := func(n string) {
+		if n != here && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
 
+	for _, n := range d.Nodes() {
+		add(n)
+	}
+
+	for _, n := range slices.Sorted(maps.Keys(sent)) {
+		add(n)
+	}
+
 	for _, p := range book {
-		if rev := p.RevOf(d.Name); rev > 0 && rev < d.Rev && p.Name != here && !slices.Contains(out, p.Name) {
-			out = append(out, p.Name)
+		if rev := p.RevOf(d.Name); rev > 0 && rev < d.Rev {
+			add(p.Name)
 		}
 	}
 
@@ -148,7 +166,9 @@ func orgPushTargets(d org.Declaration, here string, book []mesh.Peer) []string {
 }
 
 // orgPushTo sends the declaration to one node and says what it did.
-func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, book []mesh.Peer, d org.Declaration, raw []byte, target string) (string, error) {
+func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, book []mesh.Peer, d org.Declaration, raw []byte,
+	target string,
+) (string, error) {
 	if target == me.Name {
 		return "", fmt.Errorf("%s is this node", target)
 	}
@@ -174,9 +194,22 @@ func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, book []mesh.Peer, d 
 		transport = a.pushTransport
 	}
 
+	// The node is a recipient from here on, answered or not: a push cut short may have been kept there.
+	if err := store.NoteSending(d.Name, target, d.Rev, time.Now()); err != nil {
+		return "", fmt.Errorf("nothing sent: %w", err)
+	}
+
 	res, err := me.OrgPut(ctx, transport, target, mesh.TerminalRequest{Org: d.Name, Payload: raw})
 	if err != nil {
+		// Noted again after the session's hello, which told what the node held before this push: that is no answer to it.
+		_ = store.NoteSending(d.Name, target, d.Rev, time.Now())
+
 		return "", err
+	}
+
+	// Its signed answer says which rev it holds now, newer than the hello of this session told.
+	if err := store.NoteAnswer(d.Name, target, res.Rev, time.Now()); err != nil {
+		fmt.Fprintf(a.err, "zmina: %s: its answer is not kept: %v\n", target, err)
 	}
 
 	// A node that says it holds a rev holds the one sent, or it is not believed to.
@@ -286,9 +319,10 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 
 // heldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
 // its peers under org_v1. A declaration that does not count is not told.
-func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
-	store := orgStore()
+func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev { return heldRevs(orgStore(), owner) }
 
+// heldRevs are the declarations store holds that read and owner signed, with their revs.
+func heldRevs(store org.Store, owner ed25519.PublicKey) []mesh.OrgRev {
 	names, err := store.Names()
 	if err != nil {
 		return nil
