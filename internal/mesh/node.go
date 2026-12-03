@@ -353,6 +353,9 @@ type Peer struct {
 	// declaration (zmina org push), and Orgs are the declarations it said it holds then, with their revs (signed with the word).
 	OrgV1 bool     `json:"org_v1,omitempty"`
 	Orgs  []OrgRev `json:"orgs,omitempty"`
+	// OrgSpace: the peer authenticated org_space in its last session with this node — it speaks the shared space of an
+	// organization (a home serves it, a member node refreshes from it).
+	OrgSpace bool `json:"org_space,omitempty"`
 }
 
 // Takes is the longest body the peer takes: what it told, else what an older zmina takes.
