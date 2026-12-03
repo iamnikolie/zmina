@@ -73,13 +73,13 @@ func (s spaceHome) Log(ctx context.Context, name string, c space.Caller, since s
 	return h.Log(ctx, d, here, c, since)
 }
 
-func (s spaceHome) Read(ctx context.Context, name string, c space.Caller, sum string, offset int64, limit int) ([]byte, int64, error) {
+func (s spaceHome) Read(ctx context.Context, name string, c space.Caller, rev, sum string, offset int64, limit int) ([]byte, int64, error) {
 	h, d, here, err := s.at(name)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	return h.Read(ctx, d, here, c, sum, offset, limit)
+	return h.Read(ctx, d, here, c, rev, sum, offset, limit)
 }
 
 // spaceRemote is the space's home as this node reaches it: here when this node is home, else over a session with the home
@@ -125,6 +125,13 @@ func (a *app) spaceRefresh(ctx context.Context, h spaceHere) (space.Synced, erro
 		return s, err
 	}
 
+	// What lines between crews of this node wait for: the files they name, as they were at the revisions named.
+	if err == nil {
+		if s.Pinned, err = h.sp.PinWanted(ctx, r); err != nil {
+			err = fmt.Errorf("a file a line names, read at its revision: %w", err)
+		}
+	}
+
 	note := err
 	if note == nil {
 		note = s.SendErr
@@ -159,6 +166,10 @@ func syncedLines(h spaceHere, s space.Synced, quiet bool) []string {
 
 	if s.Waiting > 0 && !quiet {
 		out = append(out, fmt.Sprintf("%d still waiting for %s: %s", s.Waiting, h.decl.Home, mesh.Plain(s.SendErr.Error())))
+	}
+
+	if s.Pinned > 0 {
+		out = append(out, fmt.Sprintf("%d files lines name read from home at their revisions", s.Pinned))
 	}
 
 	if s.Rev != s.Was || s.Fetched > 0 || s.Revisions > 0 {
@@ -196,7 +207,7 @@ func (a *app) spaceRefreshCommand() *cobra.Command {
 				return err
 			}
 
-			if s.Rev == s.Was && s.Fetched == 0 && len(s.Landed)+len(s.Refused) == 0 && s.Waiting == 0 {
+			if s.Rev == s.Was && s.Fetched == 0 && s.Pinned == 0 && len(s.Landed)+len(s.Refused) == 0 && s.Waiting == 0 {
 				fmt.Fprintf(a.out, "copy at rev %s, as home has it\n", orNone(shortID(s.Rev)))
 			}
 

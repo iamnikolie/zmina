@@ -1636,7 +1636,7 @@ cut short is finished by the next refusal of it.
 | `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
 | `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
 | `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
-| `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`. Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
+| `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`, and the files lines between crews wait for, read at their revisions (`1 files lines name read from home at their revisions`; see Handoff). Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
 | `zmina space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
 
 **Home.** The node the declaration names `home` keeps the history in `~/.zmina/orgs/<org>/home/`: a bare Git repository
@@ -1728,22 +1728,29 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
   space:acme@xyz:web/a.csv: "xyz" is not a revision …`), a prefix two revisions share, a revision the copy does not have
   (publish, `zmina space refresh`, then name it), a path that is no file at that revision, a file of another
   organization's space (a line names its own organization's files only).
-- **The line waits for the revision where it is read.** The receiving crew takes it as any line between crews (the rule
-  above: the line's own organization and rev), and keeps the references on its record of it (`names:
-  space:acme@…:web/analysis/x.csv` in `zmina message show` on both sides). Its role gets it only once that node's copy has
-  every revision it names: until then it is held in its role's queue — never dropped, the lines around it go — with why
-  (`held in analyst's queue since …: it names space:acme@…, and this node's copy of organization acme's space does not have
-  revision 3f2a9c1d0b7e yet: it waits until a refresh brings it …`). The beat's refresh, or `zmina space refresh`, brings
-  it; the next delivery pass delivers it. A copy that does not read holds it too. A copy past the revision has it: the
-  revision is in its history (`zmina space log`), whatever came after.
+- **The line waits for the file as it was at that revision, where it is read.** The receiving crew takes it as any line
+  between crews (the rule above: the line's own organization and rev), and keeps the references on its record of it
+  (`names: space:acme@…:web/analysis/x.csv` in `zmina message show` on both sides). Its role gets it only once that node
+  keeps the content of every file it names as it was at the revision named:
+  `~/.zmina/orgs/<org>/pinned/<rev>/<path>`, read-only, apart from the copy, so a later revision that changes or removes
+  the file leaves it as named (`message show` on the receiving side adds `(kept here: <that path>)`). It is kept from the
+  copy's view when the view holds that content; else the next refresh (the beat's, or `zmina space refresh`, by any
+  crew of the node: `N files lines name read from home at their revisions`) reads it from home at that revision. Until
+  then the line is held in its role's queue — never dropped, the lines around it go — with why: `held in analyst's queue
+  since …: it names space:acme@…, and this node's copy of organization acme's space does not have revision 3f2a9c1d0b7e
+  yet: it waits until a refresh brings it …`, or, once the copy is past it, `… has revision 3f2a9c1d0b7e, and not yet
+  web/analysis/x.csv as it was at it (a later revision changed or removed it): it waits until a refresh reads it from
+  home …`. A copy that does not read holds it too. Home serves a read of any revision on the way to its head; a home from
+  before this build serves the head only, so such a file waits until home is updated.
 - **Fails closed, on the line's own text.** Every decision reads the references from the line: its writer's node does not
   hand over a line whose reference does not read, names another organization's space or a revision not whole (it waits
   in the outbox with why); the receiving crew refuses one (a rejected receipt tells its writer); at delivery a record whose
-  reference is not whole or not of the record's organization refuses the line. The wait is for lines between the crews of
+  reference is not whole or not of the record's organization, or names a path the copy's log has no file at at that
+  revision, refuses the line. The wait is for lines between the crews of
   an organization; a line within one crew names a file as plain text.
 
 This build lands publications at home, keeps the history, settles conflicts, refreshes the copies and holds a line naming a
-file at a revision until the copy has it. The task export is a later build's. A node from before this build delivers such a
+file at a revision until the node keeps that file as it was then. The task export is a later build's. A node from before this build delivers such a
 line at once, so update the receiving nodes first. A node running an older zmina refuses a
 declaration that sets `space_max` (it does not know the field), and an older home does not say `org_space`: update every
 node first.

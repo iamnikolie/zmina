@@ -474,7 +474,7 @@ func (downRemote) Head(context.Context) (HeadInfo, error) { return HeadInfo{}, e
 
 func (downRemote) Log(context.Context, string) ([]Revision, bool, error) { return nil, false, errDown }
 
-func (downRemote) Read(context.Context, File) ([]byte, error) { return nil, errDown }
+func (downRemote) Read(context.Context, string, File) ([]byte, error) { return nil, errDown }
 
 // Two long names that share their first bytes, both changed at alpha and both put again in ONE publication on beta, land
 // as two conflict copies: a name cut short keeps a mark of the whole of it, and neither body is lost.

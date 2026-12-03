@@ -1109,16 +1109,29 @@ func (h Home) Log(ctx context.Context, d org.Declaration, here string, c Caller,
 	return revs, more, err
 }
 
-// Read is a chunk of a file of the head, by its SHA-256, for c: at most max bytes from offset, and its whole size. Only
-// what the head holds is read.
-func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller, sum string, offset int64, max int) ([]byte, int64, error) {
+// Read is a chunk of a file of the head, by its SHA-256, for c: at most max bytes from offset, and its whole size. A rev
+// names an earlier head instead, one the history holds on the way to now: the content a line names at that revision is
+// read so, after a later one changed or removed it. Only what that revision holds is read.
+func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller, rev, sum string, offset int64, max int) ([]byte, int64, error) {
 	if err := Admit(d, here, c); err != nil {
 		return nil, 0, err
+	}
+
+	if rev != "" && !revRe.MatchString(rev) {
+		return nil, 0, fmt.Errorf("%q is not a revision", rev)
 	}
 
 	head, err := h.head(ctx)
 	if err != nil {
 		return nil, 0, err
+	}
+
+	if rev != "" && rev != head {
+		if !h.isAncestor(ctx, rev, head) {
+			return nil, 0, fmt.Errorf("space %s has no revision %s on the way to its head", h.Org, rev)
+		}
+
+		head = rev
 	}
 
 	m, err := h.manifest(ctx, head)
@@ -1137,7 +1150,7 @@ func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller
 	}
 
 	if oid == "" {
-		return nil, 0, fmt.Errorf("the head of space %s holds no content of sha256 %s", h.Org, sum)
+		return nil, 0, fmt.Errorf("revision %s of space %s holds no content of sha256 %s", shortRev(head), h.Org, sum)
 	}
 
 	got, err := h.catFile(ctx, []string{oid})

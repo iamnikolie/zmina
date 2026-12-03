@@ -57,8 +57,8 @@ func (r asNode) Log(ctx context.Context, since string) ([]Revision, bool, error)
 	return r.home.Log(ctx, r.d, r.d.Home, r.c, since)
 }
 
-func (r asNode) Read(ctx context.Context, f File) ([]byte, error) {
-	b, _, err := r.home.Read(ctx, r.d, r.d.Home, r.c, f.SHA256, 0, MaxFile)
+func (r asNode) Read(ctx context.Context, rev string, f File) ([]byte, error) {
+	b, _, err := r.home.Read(ctx, r.d, r.d.Home, r.c, rev, f.SHA256, 0, MaxFile)
 
 	return b, err
 }

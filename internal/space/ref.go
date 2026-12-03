@@ -161,10 +161,52 @@ func (o Org) Find(rev, p string) (Revision, bool, error) {
 		return Revision{}, false, fmt.Errorf("revision %s: %w", rev, ErrNoRevision)
 	}
 
-	t := NewTree(nil)
-	for _, r := range revs[:at+1] {
-		t.Play(Operation{Items: r.Items})
+	_, ok := filesAt(revs[:at+1])[p]
+
+	return revs[at], ok, nil
+}
+
+// At is the file p at revision rev (whole) of the copy: its size and SHA-256, as the revisions up to it, played in order,
+// give them; false when p is no file there. A revision the copy does not have is ErrNoRevision.
+func (o Org) At(rev, p string) (File, bool, error) {
+	revs, _, err := o.held()
+	if err != nil {
+		return File{}, false, err
 	}
 
-	return revs[at], t.Has(p), nil
+	for i, r := range revs {
+		if r.Rev == rev {
+			f, ok := filesAt(revs[:i+1])[p]
+
+			return f, ok, nil
+		}
+	}
+
+	return File{}, false, fmt.Errorf("revision %s: %w", shortRev(rev), ErrNoRevision)
+}
+
+// filesAt are the files the revisions given leave, played in order: a put sets a file's content, a rm takes it away, a mv
+// moves it with its content.
+func filesAt(revs []Revision) map[string]File {
+	files := map[string]File{}
+
+	for _, r := range revs {
+		for _, it := range r.Items {
+			switch it.Action {
+			case ActionPut:
+				files[it.Path] = File{Path: it.Path, Size: it.Size, SHA256: it.SHA256}
+			case ActionRm:
+				delete(files, it.Path)
+			case ActionMv:
+				if f, ok := files[it.From]; ok {
+					delete(files, it.From)
+
+					f.Path = it.Path
+					files[it.Path] = f
+				}
+			}
+		}
+	}
+
+	return files
 }

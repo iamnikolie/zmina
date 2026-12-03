@@ -74,7 +74,7 @@ func refCopy(t *testing.T, head string, revs ...Revision) Org {
 func TestCopyHoldsAndFindsARevision(t *testing.T) {
 	r1, r2, r3 := "aaaa111"+strings.Repeat("0", 33), "aaaa222"+strings.Repeat("0", 33), "bbbb333"+strings.Repeat("0", 33)
 	revs := []Revision{
-		{Rev: r1, Items: []Item{{Action: ActionPut, Path: "web/a.csv"}}},
+		{Rev: r1, Items: []Item{{Action: ActionPut, Path: "web/a.csv", SHA256: strings.Repeat("e", 64), Size: 3}}},
 		{Rev: r2, Parent: r1, Items: []Item{{Action: ActionMv, From: "web/a.csv", Path: "web/b.csv"}}},
 		{Rev: r3, Parent: r2, Items: []Item{{Action: ActionRm, Path: "web/b.csv"}}},
 	}
@@ -102,6 +102,22 @@ func TestCopyHoldsAndFindsARevision(t *testing.T) {
 	_, at, err = o.Find(r2, "web/b.csv")
 	require.NoError(t, err)
 	assert.True(t, at)
+
+	// At follows the content: what was put at r1 is what r2 moved.
+	f, at, err := o.At(r2, "web/b.csv")
+	require.NoError(t, err)
+	assert.True(t, at)
+	assert.Equal(t, File{Path: "web/b.csv", Size: 3, SHA256: strings.Repeat("e", 64)}, f)
+
+	_, at, err = o.At(r2, "web/a.csv")
+	require.NoError(t, err)
+	assert.False(t, at)
+
+	_, _, err = o.At("aaaa111", "web/a.csv")
+	require.ErrorIs(t, err, ErrNoRevision, "a revision named whole only")
+
+	_, err = o.Pin(Ref{Org: "acme", Rev: r2, Path: "web/a.csv"})
+	require.ErrorIs(t, err, ErrNoFile)
 
 	_, _, err = o.Find("aaaa", "web/a.csv")
 	require.ErrorContains(t, err, "both start so")

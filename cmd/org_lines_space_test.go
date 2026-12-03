@@ -167,3 +167,109 @@ func TestOrgLineNamingARevisionByAPrefixWaitsAtItsWriter(t *testing.T) {
 	assert.Contains(t, problem, "by a prefix of its revision, which its writer's node makes whole")
 	assert.True(t, strings.Contains(problem, rev[:12]), problem)
 }
+
+// laterOnAlpha is a second revision of web/x.csv that web's dev publishes on alpha and refreshes alpha's copy to: body
+// replaces it, none removes it.
+func (w *linesWorld) laterOnAlpha(body string) {
+	w.t.Helper()
+
+	var err error
+
+	if body == "" {
+		_, err = w.on("alpha", "dev", "space", "rm", "web/x.csv")
+	} else {
+		_, err = w.on("alpha", "dev", "space", "put", draft(w.t, "x.csv", body), "web/x.csv")
+	}
+
+	require.NoError(w.t, err)
+
+	_, err = w.on("alpha", "dev", "space", "refresh")
+	require.NoError(w.t, err)
+}
+
+// TestOrgLineWaitsForTheFileAsItWasAtTheRevision: the line names web/x.csv at its first revision, and the file is removed
+// at the next before beta's copy has either. One refresh brings beta's copy past the revision named, with no such file in
+// its view: the line goes only once beta keeps the file as it was at that revision, read from home, and message show says
+// where.
+func TestOrgLineWaitsForTheFileAsItWasAtTheRevision(t *testing.T) {
+	w, rev := newSpaceLinesWorld(t)
+	whole := "space:acme@" + rev + ":web/x.csv"
+
+	n := &nowRoles{status: "idle"}
+	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
+
+	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+
+	w.deliverWith(n, "dev")
+	assert.Empty(t, n.posts)
+
+	w.laterOnAlpha("")
+
+	out, err = w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+	assert.Contains(t, out, "1 files lines name read from home at their revisions")
+
+	betaSpace := space.Open(filepath.Join(w.homeB, ".zmina", "orgs"), "acme")
+	_, err = os.Stat(filepath.Join(betaSpace.View(), "web", "x.csv"))
+	require.ErrorIs(t, err, os.ErrNotExist, "beta's copy is past the revision named")
+
+	kept, err := os.ReadFile(betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"}))
+	require.NoError(t, err)
+	assert.Equal(t, "a,b\n1,2\n", string(kept))
+
+	w.deliverWith(n, "dev")
+	require.Len(t, n.posts, 1)
+	assert.Contains(t, n.posts[0], "see "+whole)
+
+	shown, err := w.on("beta", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, shown, "names: "+whole+" (kept here: "+betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"})+")")
+}
+
+// TestOrgLineWaitsForTheFileAfterItWasReplaced: beta's copy is refreshed past the revision a line names, where web/x.csv
+// was replaced, before the line's first delivery pass: the copy has the revision and its view other content, so the line
+// is held with why until a refresh reads the file as it was at that revision; the view keeps the newer content.
+func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
+	w, rev := newSpaceLinesWorld(t)
+	whole := "space:acme@" + rev + ":web/x.csv"
+
+	n := &nowRoles{status: "idle"}
+	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
+
+	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+
+	w.laterOnAlpha("a,b\n3,4\n")
+
+	_, err = w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+
+	w.deliverWith(n, "dev")
+	assert.Empty(t, n.posts, "beta's view holds the newer content only")
+
+	held, err := w.on("beta", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, held, "has revision "+rev[:12]+", and not yet web/x.csv as it was at it")
+	require.Len(t, w.inbox("beta", "dev"), 1)
+
+	_, err = w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+
+	w.deliverWith(n, "dev")
+	require.Len(t, n.posts, 1)
+
+	betaSpace := space.Open(filepath.Join(w.homeB, ".zmina", "orgs"), "acme")
+
+	kept, err := os.ReadFile(betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"}))
+	require.NoError(t, err)
+	assert.Equal(t, "a,b\n1,2\n", string(kept))
+
+	now, err := os.ReadFile(filepath.Join(betaSpace.View(), "web", "x.csv"))
+	require.NoError(t, err)
+	assert.Equal(t, "a,b\n3,4\n", string(now))
+}

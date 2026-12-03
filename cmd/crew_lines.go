@@ -845,7 +845,7 @@ func (a *app) showCrewLineIn(t message.CrewLineIn) error {
 	}
 
 	for _, name := range t.Space {
-		fmt.Fprintf(a.out, "names: %s\n", mesh.Plain(name))
+		fmt.Fprintf(a.out, "names: %s%s\n", mesh.Plain(name), keptAt(name, t.Org))
 	}
 
 	switch {
@@ -905,4 +905,18 @@ func loadCrewLineOut(s *shift.Shift, id string) (message.CrewLineOut, error) {
 	}
 
 	return t, err
+}
+
+// keptAt says where this node keeps the file a line taken names, as it was at the revision named, once it does.
+func keptAt(name, orgName string) string {
+	refs, why := orgSpaceRefs(name, orgName)
+	if why != "" || len(refs) != 1 {
+		return ""
+	}
+
+	if p, ok := space.Open(orgStore().Dir, refs[0].Org).Kept(refs[0]); ok {
+		return " (kept here: " + p + ")"
+	}
+
+	return ""
 }
