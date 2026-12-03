@@ -1433,7 +1433,7 @@ that share the files and keys.
 
 | Command | What it does |
 |---|---|
-| `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]...` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
+| `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]... [--space-max <size>]` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home, the shared space's budget — `--space-max 5G`, at least 64 MiB, `default` for 2 GiB; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
 | `zmina org push [<node>...] [--org <org>]` | owner's hand, owner's node: send the declaration this node holds to each node named, or, naming none, to every node of its crews but this one, every node it was ever sent to from this node, and every peer that told an older rev of it (the node of a crew a newer rev dropped, which must hear of the drop). The owner's node keeps where it went in `~/.zmina/orgs/<org>/sent.json`: each node, noted before anything is sent to it, with the rev its signed answer said it holds, or the rev of a push it did not answer (it may hold it); a file that does not read stops the push, since a revocation could miss a node. `--org` says which when this node holds more than one. The file goes as it is on disk; the target checks the owner's signature, the name and the rev and keeps it only when its rev is above the one it holds: `pushed organization acme rev 2 to beta: it held rev 1`, `beta already holds organization acme rev 2: nothing written`; a node that holds a higher rev, or the same rev with other content, writes nothing and is an error (a rev only goes up: `org set` the next rev and push that). A node that did not say `org_v1` in its last session is not sent it (`zmina node sync` first, or update it). Each crew of the target the declaration lists or whose file names it gets an `org-changed` event in its log, naming who sent it. A node that did not take it is named, and the command fails. |
 | `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
@@ -1460,6 +1460,53 @@ else this node for a crew here, else `<node>`.
 
 This build declares, checks, shows and pushes, and opens `tell` to member roles. Lines from a role to another member crew's
 role are later builds: `zmina send` behaves exactly as before, and outside an organization so does `zmina tell`.
+
+## Shared space — an organization's files
+
+Each organization has one **shared space**: a folder with history, `~/.zmina/orgs/<org>/shared/` on every node of a
+member crew, read-only. Its home is the declaration's `home` node; each node keeps a full copy, readable offline. It is
+for files roles hand each other, not for big data, archives or secrets.
+
+- **Shelves.** `<crew>/` is published by that crew's roles, `common/` by every member role; every member role reads all.
+  `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's: no role writes it.
+- **Publish, explicitly.** `zmina space put <file> <shelf-path>`, `space rm`, `space mv`. Editing files in the copy does
+  nothing; a role's own files are its drafts, never touched by a publication or its refusal.
+- **Paths**: segments of ASCII letters, digits, `.`, `_`, ` ` and `-`, at most 255 bytes each and 16 deep; no `..` or
+  `.`, nothing absolute, no `.git` segment in any case, no space at a segment's ends. A letter outside ASCII is refused,
+  so no two names differ only in their Unicode normalization (NFC, NFD). A path that is a held one's letters in another
+  case (`web/report.csv` beside `web/Report.csv`, or a folder `Data/` beside `data/`), or a file where a folder is, is
+  refused. Only regular files: no symbolic link, folder, device or pipe.
+- **Not taken**: a file over 20 MiB (its bytes; big data stays with the role next to it — ask it); an archive or a
+  compressed file, by its name or its first bytes (zip and its containers such as docx, tar, gz, bz2, xz, zst, 7z, rar,
+  cab): the scan cannot look inside, unpack it and publish the files; a file the **scan** finds a secret in: a private key
+  header, a known provider's token (AWS, GitHub, GitLab, Anthropic, OpenAI, Slack, Stripe, Telegram, Google, npm, a
+  JWT, credentials in a URL) or a password, secret, token or API key given a value (a quoted value is read whole, through its closing quote, spaces included). The refusal names the rule and the
+  line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
+  slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
+- **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
+  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too. At 80% the dispatcher of the crew whose
+  publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
+  History is never pruned: the owner raises `space_max`.
+
+**An operation** is one publication: `{v: 1, op_id, org, base_rev, items: [{action: put|rm|mv, path, from?, sha256,
+size}]}`, all items or none. Node and crew are the signed envelope's, the role is reported beside it (data, not
+identity). `base_rev` is the revision the copy had when it was made: home judges a conflict by it, never by a clock.
+Before anything is sent, the operation and its content are written whole to `~/.zmina/orgs/<org>/pending/<op_id>/`
+(`op.json`, `meta.json`, `blobs/<sha256>`), staged in a hidden folder that takes the name only when whole. The same
+`op_id` with the same content is one publication, replayed; with other content it is refused. A publication home
+refuses gets its reason written (from then on it no longer waits), then moves to `pending/rejected/<op_id>/`; a move a crash
+cut short is finished by the next refusal of it.
+
+| Command | What it does |
+|---|---|
+| `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home>`. |
+| `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
+| `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
+| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision, publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
+
+This build is the format on one machine: it checks and queues publications and keeps no copy. Sending them to home,
+history, refresh, conflicts and the task export are later builds; a queued publication waits for them. A node running
+an older zmina refuses a declaration that sets `space_max` (it does not know the field): update every node first.
 
 ## Browser chat
 
