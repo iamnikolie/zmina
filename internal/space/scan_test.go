@@ -31,6 +31,14 @@ func TestScanFindsKeysTokensAndPasswords(t *testing.T) {
 		`token := "` + "abcd1234efgh" + `"`:           "password, secret or token assignment",
 	}
 
+	// Quoted values are read through their closing quote: spaces, '=' padding and escaped quotes stay in the value.
+	assign := "password, secret or token assignment"
+	cases[`password = "this is a synthetic `+`passphrase"`] = assign
+	cases[`token = "YWJjZGVm`+`Z2hpams="`] = assign
+	cases[`secret: 'a b c d e f g h'`] = assign
+	cases[`"api_key": "abc\"def`+`ghij"`] = assign
+	cases[`password = "unclosed and long enough`] = assign
+
 	for line, rule := range cases {
 		got := Scan([]byte("first line\n" + line + "\nlast"))
 		if assert.Len(t, got, 1, line) {
@@ -55,6 +63,12 @@ func TestScanLetsOrdinaryTextBe(t *testing.T) {
 		"task-force-planning-notes-2026",
 		"password: redacted",
 		"api_key: xxxxxxxxxxxx",
+		`password = ""`,
+		`password = "${DB_PASSWORD}"`,
+		`password: "<your password>"`,
+		`secret = "{{ .Secret }}"`,
+		`token = "short"`,
+		`api_key = "xxxx xxxx xxxx"`,
 	} {
 		assert.Empty(t, Scan([]byte(line)), line)
 	}

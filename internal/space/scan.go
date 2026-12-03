@@ -74,12 +74,15 @@ func scanLine(line []byte) string {
 	return ""
 }
 
-// secretValue reports whether rest starts with a value that looks like a secret's: at least minValue characters,
-// quoted or ending where a word does; not a number, not code (a call, a dotted name) and not a placeholder.
+// secretValue reports whether rest starts with a value that looks like a secret's: at least minValue characters; not
+// a number, not code (a call, a dotted name) and not a placeholder. A quoted value is read through its closing quote
+// (a backslash escapes the next character), spaces and all: a passphrase is a secret too; one the line does not close
+// runs to the line's end. An unquoted one ends where a word does, and must end there.
 func secretValue(rest []byte) bool {
-	var quote byte
 	if len(rest) > 0 && (rest[0] == '"' || rest[0] == '\'' || rest[0] == '`') {
-		quote, rest = rest[0], rest[1:]
+		v := quoted(rest[1:], rest[0])
+
+		return len(v) >= minValue && !digits(v) && !placeholder(v)
 	}
 
 	n := 0
@@ -87,22 +90,37 @@ func secretValue(rest []byte) bool {
 		n++
 	}
 
-	v := string(rest[:n])
-
-	// What follows the value: its closing quote, or the end of a word.
-	switch {
-	case quote != 0 && (n == len(rest) || rest[n] != quote):
-		return false
-	case quote == 0 && n < len(rest) && !strings.ContainsRune(" \t\r,;#", rune(rest[n])):
+	// What follows the value must end a word: a call, an index or an operator makes it code.
+	if n < len(rest) && !strings.ContainsRune(" \t\r,;#", rune(rest[n])) {
 		return false
 	}
 
-	code := quote == 0 && dottedName.MatchString(v)
+	v := string(rest[:n])
 
-	return len(v) >= minValue && !digits(v) && !code && !placeholder(v)
+	return len(v) >= minValue && !digits(v) && !dottedName.MatchString(v) && !placeholder(v)
 }
 
-// stop is a character a value does not hold.
+// quoted is the text up to the closing quote q, escapes taken out; without one, the rest of the line.
+func quoted(rest []byte, q byte) string {
+	var b strings.Builder
+
+	for i := 0; i < len(rest); i++ {
+		switch c := rest[i]; {
+		case c == q:
+			return b.String()
+		case c == '\\' && q != '`' && i+1 < len(rest):
+			i++
+			b.WriteByte(rest[i])
+		case c == '\r':
+		default:
+			b.WriteByte(c)
+		}
+	}
+
+	return b.String()
+}
+
+// stop is a character an unquoted value does not hold.
 func stop(c byte) bool {
 	return c <= ' ' || strings.IndexByte("\"'`,;(){}[]<>=", c) >= 0
 }
@@ -121,7 +139,7 @@ func digits(s string) bool {
 
 // placeholder reports whether v stands for a value rather than being one: a variable, a mask, a word of the docs.
 func placeholder(v string) bool {
-	if strings.ContainsAny(v[:1], "$%*") || strings.Trim(v, "xX*.-_") == "" {
+	if strings.ContainsAny(v[:1], "$%*<{") || strings.Trim(v, "xX*.-_ ") == "" {
 		return true
 	}
 

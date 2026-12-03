@@ -193,3 +193,48 @@ func TestJournalRefusesATamperedEntry(t *testing.T) {
 	_, err = j.Get(op.OpID)
 	assert.ErrorContains(t, err, "not the one its meta names")
 }
+
+// A Reject cut short after its reason is written and before the move: the entry no longer waits, and the next Reject
+// finishes the move, keeping the first reason and the content.
+func TestJournalRejectCutShortIsFinished(t *testing.T) {
+	j := Journal{Dir: filepath.Join(t.TempDir(), "pending")}
+	op, blobs := putOp("web/a.csv")
+
+	_, _, err := j.Add(op, Meta{}, blobs)
+	require.NoError(t, err)
+
+	// A journal folder that takes no new folder makes the move fail after the reason is written.
+	require.NoError(t, os.Chmod(j.Dir, 0o500))
+	require.Error(t, j.Reject(op.OpID, "first reason"))
+	require.NoError(t, os.Chmod(j.Dir, 0o700))
+
+	list, err := j.List()
+	require.NoError(t, err)
+	assert.Empty(t, list, "a refused publication no longer waits, moved or not")
+
+	rej, err := j.Rejected()
+	require.NoError(t, err)
+	require.Len(t, rej, 1)
+	assert.Equal(t, "first reason", rej[0].Rejected)
+
+	for sum := range blobs {
+		_, err := j.Blob(rej[0], sum)
+		require.NoError(t, err, "its content is read where it is")
+	}
+
+	require.NoError(t, j.Reject(op.OpID, "second reason"))
+
+	assert.NoDirExists(t, filepath.Join(j.Dir, op.OpID))
+	assert.DirExists(t, filepath.Join(j.Dir, rejectedDir, op.OpID))
+
+	e, err := j.Get(op.OpID)
+	require.NoError(t, err)
+	assert.Equal(t, "first reason", e.Rejected)
+
+	for sum := range blobs {
+		_, err := j.Blob(e, sum)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, j.Reject(op.OpID, "again"), "a moved publication stays as it is")
+}

@@ -63,8 +63,6 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 		return Published{}, err
 	}
 
-	var add int64
-
 	for _, it := range op.Items {
 		for _, p := range []string{it.Path, it.From} {
 			if p == "" {
@@ -100,7 +98,6 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			return Published{}, &ScanError{Path: it.Path, Findings: found}
 		}
 
-		add += int64(len(b))
 	}
 
 	var out Published
@@ -126,11 +123,20 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			return err
 		}
 
+		// What the publication adds is all the journal writes for it: its operation, its meta and each distinct blob once,
+		// so the space never passes its usable part, and a rm or a mv counts too.
+		meta := Meta{Crew: a.Crew, Node: a.Node, Role: a.Role, Created: now()}
+
+		add, err := Footprint(op, meta, blobs)
+		if err != nil {
+			return err
+		}
+
 		if err := out.Before.Fits(o.Name, budget, add); err != nil {
 			return err
 		}
 
-		if out.Entry, out.Replayed, err = o.Journal().Add(op, Meta{Crew: a.Crew, Node: a.Node, Role: a.Role, Created: now()}, blobs); err != nil {
+		if out.Entry, out.Replayed, err = o.Journal().Add(op, meta, blobs); err != nil {
 			return err
 		}
 

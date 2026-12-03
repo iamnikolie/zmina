@@ -155,6 +155,14 @@ func TestSpacePutRefusesASecretWithoutItsValue(t *testing.T) {
 	raw, err := os.ReadFile(src)
 	require.NoError(t, err)
 	assert.Equal(t, body, string(raw), "the author's file is untouched")
+
+	// A passphrase in quotes, spaces and all.
+	phrase := "this is a synthetic " + "passphrase"
+
+	_, _, err = zm(t, web, "space", "put", draft(t, "app.env", "user = alex\npassword = \""+phrase+"\"\n"), "web/app.env")
+	require.ErrorContains(t, err, "web/app.env: line 2: password, secret or token assignment: nothing is published")
+	assert.NotContains(t, err.Error(), phrase)
+	assert.Empty(t, spacePending(t))
 }
 
 // Done when 5, client side: the dispatcher is told once when the space passes 80%, and the publication that would pass

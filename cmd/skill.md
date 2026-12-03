@@ -1467,11 +1467,11 @@ for files roles hand each other, not for big data, archives or secrets.
   compressed file, by its name or its first bytes (zip and its containers such as docx, tar, gz, bz2, xz, zst, 7z, rar,
   cab): the scan cannot look inside, unpack it and publish the files; a file the **scan** finds a secret in: a private key
   header, a known provider's token (AWS, GitHub, GitLab, Anthropic, OpenAI, Slack, Stripe, Telegram, Google, npm, a
-  JWT, credentials in a URL) or a password, secret, token or API key given a value. The refusal names the rule and the
+  JWT, credentials in a URL) or a password, secret, token or API key given a value (a quoted value is read whole, through its closing quote, spaces included). The refusal names the rule and the
   line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
   slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
 - **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
-  the history home keeps, the journal and its staging; 5% is kept for metadata. At 80% the dispatcher of the crew whose
+  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too. At 80% the dispatcher of the crew whose
   publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
   History is never pruned: the owner raises `space_max`.
 
@@ -1481,7 +1481,8 @@ identity). `base_rev` is the revision the copy had when it was made: home judges
 Before anything is sent, the operation and its content are written whole to `~/.zmina/orgs/<org>/pending/<op_id>/`
 (`op.json`, `meta.json`, `blobs/<sha256>`), staged in a hidden folder that takes the name only when whole. The same
 `op_id` with the same content is one publication, replayed; with other content it is refused. A publication home
-refuses moves to `pending/rejected/<op_id>/` with why.
+refuses gets its reason written (from then on it no longer waits), then moves to `pending/rejected/<op_id>/`; a move a crash
+cut short is finished by the next refusal of it.
 
 | Command | What it does |
 |---|---|

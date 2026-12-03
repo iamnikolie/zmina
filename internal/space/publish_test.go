@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -204,3 +205,54 @@ func TestReadSourceTakesRegularFilesOnly(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// The budget admits a publication by all the journal writes for it, its operation and meta included: one that fills
+// the usable part exactly is taken, one byte more is refused, and a rm with no content counts too.
+func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
+	const budget = 64 << 20
+
+	usable := Usable(budget)
+	at := now().Truncate(time.Second)
+
+	defer func(prev func() time.Time) { now = prev }(now)
+
+	now = func() time.Time { return at }
+
+	for _, c := range []struct {
+		name  string
+		slack int64
+		ok    bool
+	}{{"exactly full", 0, true}, {"one byte over", 1, false}} {
+		o := spaceWith(t, map[string]string{"web/old.csv": "x"})
+
+		op, b := put("web/one", []byte("1"))
+		op.BaseRev = ""
+
+		need, err := Footprint(op, Meta{Crew: "web", Node: "alpha", Role: "dev", Created: at}, b)
+		require.NoError(t, err)
+		require.Greater(t, need, int64(1), "the footprint is more than the payload")
+
+		history := usable - 1 - need + c.slack // the copy's one byte, the footprint, and c.slack past the edge
+		require.NoError(t, os.WriteFile(filepath.Join(o.Dir, "head.json"), []byte(`{"v":1,"history":`+itoa(history)+`}`), 0o600))
+
+		pub, err := o.Publish(webDev, op, b, budget)
+		if !c.ok {
+			var qe *QuotaError
+			require.ErrorAs(t, err, &qe, c.name)
+
+			continue
+		}
+
+		require.NoError(t, err, c.name)
+		assert.Equal(t, usable, pub.After.Total(), c.name+": the footprint is what the journal took")
+	}
+
+	// A rm carries no content, and still takes journal room.
+	o := spaceWith(t, map[string]string{"web/old.csv": "x"})
+	require.NoError(t, os.WriteFile(filepath.Join(o.Dir, "head.json"), []byte(`{"v":1,"history":`+itoa(usable-1)+`}`), 0o600))
+
+	_, err := o.Publish(webDev, Operation{V: 1, OpID: NewOpID(), Org: "acme", Items: []Item{{Action: ActionRm, Path: "web/old.csv"}}}, nil, budget)
+
+	var qe *QuotaError
+	require.ErrorAs(t, err, &qe)
+}
