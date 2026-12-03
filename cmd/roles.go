@@ -1074,7 +1074,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "send <role> <text>",
-		Short: "Type one line into a role's prompt and press Enter (<crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization on this node, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
+		Short: "Type one line into a role's prompt and press Enter (<crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			text := strings.Join(args[1:], " ")
@@ -1184,8 +1184,11 @@ func (a *app) sendCommand() *cobra.Command {
 				a.handAcross(cmd.Context(), across)
 			}
 
-			if err == nil && inOrg != nil {
+			// On this node at once; to another node over the mesh, as a line to this crew's role there goes.
+			if err == nil && inOrg != nil && inOrg.node == inOrg.me.Name {
 				a.handOrg(inOrg)
+			} else if err == nil && inOrg != nil {
+				a.handAcross(cmd.Context(), inOrg)
 			}
 
 			return err

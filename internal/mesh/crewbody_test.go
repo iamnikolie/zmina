@@ -553,7 +553,7 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 	takesCrewLines(ops)
 	box := takesCrewLines(web)
 
-	e := queueCrew(t, ops, "ops", "box-web/web", lineBody(t, "ops-r1", "dev", "analyst", "the dump is ready"))
+	e := queueCrew(t, ops, "ops", "box-web/ops", lineBody(t, "ops-r1", "dev", "analyst", "the dump is ready"))
 
 	// The relay does not say the word: the body waits on ops.
 	for range 3 {
@@ -629,7 +629,7 @@ func TestCrewBodyStaleRelayBook(t *testing.T) {
 	// box-web is downgraded; nobody has met it since. The writer hands its request to the relay.
 	web.CrewLines = nil
 	b := requestBody(t, "ops-r1", "dev#2", "analyst", "rebuild the index")
-	e := queueCrew(t, ops, "ops", "box-web/web", b)
+	e := queueCrew(t, ops, "ops", "box-web/ops", b)
 
 	syncWith("box-ops")
 	assert.Equal(t, []string{e.ID}, outboxIDs(t, laptop), "the relay took a copy on its stale book")
@@ -678,7 +678,7 @@ func TestCrewBodyStaleRelayBook(t *testing.T) {
 	got := box.list()
 	require.Len(t, got, 1)
 	assert.Equal(t, e.ID, got[0].id)
-	assert.Equal(t, "web", got[0].crew)
+	assert.Equal(t, "ops", got[0].crew)
 	assert.Equal(t, Address{Node: "box-ops", Crew: "ops"}, got[0].from)
 	assert.Equal(t, b, got[0].body)
 	assert.Empty(t, outboxIDs(t, laptop))
@@ -713,7 +713,7 @@ func TestCrewBodyRelayThatLearntOtherwiseLeavesIt(t *testing.T) {
 	_ = laptop.Sync(context.Background(), p, []Discovery{Book{laptop}}, p.inboxes["laptop"].deliver, "box-web", 5*time.Second, 0, time.Now)
 	require.False(t, peerNamed(t, laptop, "box-web").CrewLines)
 
-	e := queueCrew(t, ops, "ops", "box-web/web", lineBody(t, "ops-r1", "dev#2", "analyst", "q"))
+	e := queueCrew(t, ops, "ops", "box-web/ops", lineBody(t, "ops-r1", "dev#2", "analyst", "q"))
 	hand, problems := ops.handFor(Peer{Name: "laptop", BodyMax: BodyMax, CrewLines: true}, mustPeers(t, ops))
 	require.Empty(t, problems)
 	require.Len(t, hand, 1)

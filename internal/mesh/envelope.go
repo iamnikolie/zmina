@@ -152,6 +152,15 @@ func (e Envelope) Verify(owner ed25519.PublicKey) error {
 // dest is the node the envelope goes to.
 func (e Envelope) dest() string { a, _ := ParseAddress(e.To); return a.Node }
 
+// betweenCrews reports an envelope from one crew to another: a typed body of one goes only between nodes that say
+// org_lines. An address with no crew names no other crew: such a body is refused as it is, for naming none.
+func (e Envelope) betweenCrews() bool {
+	from, _ := ParseAddress(e.From)
+	to, _ := ParseAddress(e.To)
+
+	return from.Crew != "" && to.Crew != "" && from.Crew != to.Crew
+}
+
 // held reports whether node has held the envelope already: its writer or one of its carriers.
 func (e Envelope) held(node string) bool {
 	a, _ := ParseAddress(e.From)

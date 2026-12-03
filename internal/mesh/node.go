@@ -35,6 +35,10 @@ type Node struct {
 	// Deliver. The node says crew_lines in its hellos only while it is set: a peer then hands it typed bodies, to take
 	// or to carry on, and keeps them queued for a node that does not say it.
 	CrewLines CrewDeliver
+	// OrgLines, with CrewLines set, makes the node say org_lines (version 1) in its hellos: it takes typed bodies between
+	// the crews of an organization, a line and its receipts, for itself and to carry on. A peer hands one only to a node
+	// that says it, and keeps it queued with the reason for one that does not: never as a tell, nor under crew_lines alone.
+	OrgLines bool
 	// Orgs is the organizations this node holds the owner's declaration of, with their revs, told in every hello under org_v1;
 	// nil tells none.
 	Orgs func() []OrgRev
@@ -345,6 +349,11 @@ type Peer struct {
 	// CrewLinesVia are the relays of Through that told, in their last session with this node, that this one said
 	// crew_lines to them: who may carry a typed body on toward it. Kept like Through: only from a relay the owner named.
 	CrewLinesVia []string `json:"crew_lines_via,omitempty"`
+	// OrgLines: the peer authenticated org_lines in its last session with this node — it takes typed bodies between the
+	// crews of an organization, for itself and to carry on. In a told entry, the teller's word that this node said it to it.
+	OrgLines bool `json:"org_lines,omitempty"`
+	// OrgLinesVia are the relays of Through that told this one said org_lines to them, as CrewLinesVia.
+	OrgLinesVia []string `json:"org_lines_via,omitempty"`
 	// Crews is how the peer's crews stood in its last session with this node, CrewsAt when that was; none from an
 	// older zmina.
 	Crews   []CrewHealth `json:"crews,omitempty"`

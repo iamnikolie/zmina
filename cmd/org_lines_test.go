@@ -157,10 +157,12 @@ func TestOrgLineRefusedBeforeItGoes(t *testing.T) {
 	require.ErrorContains(t, err, "organization acme rev 2 binds crew office to alpha, beta: name the node, "+
 		"alpha/office/analyst or beta/office/analyst")
 
-	_, err = asRole(t, web, "dev", "send", "beta/office/analyst", "q")
-	require.ErrorContains(t, err, "this zmina carries lines between the crews of an organization on one node only (alpha)")
+	// Another node: queued for it over the mesh (this world has no peer beta, so it waits).
+	out, err := asRole(t, web, "dev", "send", "beta/office/analyst", "q")
+	require.NoError(t, err)
+	assert.Contains(t, out, ": a line for office/analyst on beta\n")
 
-	out, err := asRole(t, web, "dev", "send", "alpha/office/analyst", "q")
+	out, err = asRole(t, web, "dev", "send", "alpha/office/analyst", "q")
 	require.NoError(t, err)
 	assert.Contains(t, out, "handed over: queued for its role ")
 

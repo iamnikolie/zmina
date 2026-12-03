@@ -176,10 +176,11 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 // handAcross says the line or task request is queued, then hands it to its node now when that node is reachable (the ticker tries
 // within a minute otherwise), and says where it is.
 func (a *app) handAcross(ctx context.Context, x *acrossLine) {
-	fmt.Fprintf(a.out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), x.rec.ToRole, x.node)
+	fmt.Fprintf(a.out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), crewLineTarget(x.rec), x.node)
 
 	me := x.me
 	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
 
 	ok := false
 
@@ -207,6 +208,16 @@ func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 	}
 
 	fmt.Fprintf(a.out, "receipts: zmina message show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+}
+
+// crewLineTarget is the role a sent line or task request is for, as its writer names it: the role, or <crew>/<role> for
+// another crew's.
+func crewLineTarget(t message.CrewLineOut) string {
+	if from, to := mustAddr(t.From), mustAddr(t.To); from.Crew != to.Crew {
+		return to.Crew + "/" + t.ToRole
+	}
+
+	return t.ToRole
 }
 
 // crewRecordNoun is what a record sent to a role on another node is of: a line or a task.
@@ -302,12 +313,22 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
 		text, facts := crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node}
 
+		// The node the line was taken on: this crew's own, or, for a line from another crew, this node itself, whose crew may
+		// declare no nodes.
+		here := mesh.Address{Node: s.Crew.Here, Crew: key}
+
 		if from.Crew != key {
-			why, answer := orgLineRefusal(s, key, from, b)
+			// Read on the newest rev the writer's node told of, never on a staler one held here.
+			if wait := orgBehind(s, from); wait != "" {
+				return errors.New(wait)
+			}
+
+			why, answer, node := orgLineRefusal(s, key, from, b)
 			if why != "" {
 				return refusedf("%s", why)
 			}
 
+			here.Node = node
 			text, facts = orgLineText(b.FromRole, from, answer, p), shift.Facts{From: b.FromRole + "@" + from.String()}
 		} else if why := crewLineRefusal(s, from, b, "a line"); why != "" {
 			return refusedf("%s", why)
@@ -355,11 +376,6 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		s.BindMessage(marker, ack)
 		s.MessageStage(marker, "queued")
 
-		// A line from another crew's role came from this very node (orgAdmission), whose crew may declare no nodes.
-		here := mesh.Address{Node: s.Crew.Here, Crew: key}
-		if from.Crew != key {
-			here.Node = from.Node
-		}
 		if err := store.SaveIn(message.CrewLineIn{Envelope: id, RequestID: b.RequestID, Origin: from.String(),
 			Recipient: here.String(), FromRole: b.FromRole, ToRole: b.ToRole, Sent: sent.UTC(), At: s.Now().UTC(), Ack: ack}); err != nil {
 			return err
