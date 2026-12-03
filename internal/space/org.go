@@ -62,17 +62,22 @@ func (o Org) Head() (Head, error) {
 	return h, nil
 }
 
-// Files are the copy's files, path to size: regular files only, under paths the space can hold.
+// Files are the copy's files, path to size: regular files only, under paths the space can hold. The copy is a link to
+// the view a refresh built last; a copy never refreshed has none.
 func (o Org) Files() (map[string]int64, error) {
-	root := o.View()
 	out := map[string]int64{}
 
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) && p == root {
-				return fs.SkipAll
-			}
+	root, err := filepath.EvalSymlinks(o.View())
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
 
+	if err != nil {
+		return nil, err
+	}
+
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return err
 		}
 
@@ -124,7 +129,7 @@ func (o Org) Tree() (*Tree, []Entry, error) {
 }
 
 // Usage is what the space takes on this node: the copy's files, the history home last said it keeps, the journal and
-// its staging.
+// its staging, and what a refresh cut short has read from home (cache/).
 func (o Org) Usage() (Usage, error) {
 	files, err := o.Files()
 	if err != nil {
@@ -144,6 +149,13 @@ func (o Org) Usage() (Usage, error) {
 	if u.Journal, u.Staging, err = o.Journal().Usage(); err != nil {
 		return Usage{}, err
 	}
+
+	cached, err := dirSize(filepath.Join(o.Dir, cacheDir))
+	if err != nil {
+		return Usage{}, err
+	}
+
+	u.Staging += cached
 
 	return u, nil
 }

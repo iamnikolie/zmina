@@ -74,6 +74,8 @@ type TerminalServices struct {
 	// mesh has checked the request's form, its size and the name; the node reads the declaration, checks that the owner signed it,
 	// that it names this organization and that its rev is above the one held, and keeps it.
 	OrgPut func(org string, payload []byte, by string) (OrgPutResult, error)
+	// Space is the home of the shared spaces whose declarations name this node their home (space/...): nil when none is served.
+	Space SpaceHome
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a

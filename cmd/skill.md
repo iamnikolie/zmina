@@ -1266,7 +1266,8 @@ What a peer told may be a minute old (the ticker syncs every minute), and a peer
   Move) and refuses it as an unknown op; the owner's node does not send it one: `crew_sync` is a word in the hello, signed over the other
   side's nonce like `terminal_v2`, one word for all three ops, and `zmina node ls` shows `crew_sync` or `no crew_sync` for each peer.
   `org/put` (an organization's declaration, `zmina org push`) is bound and answered the same way under a word of its own, `org_v1`, whose
-  signature also covers the list of `(org, rev)` the node holds, so no one else can tell a rev for it. Crew
+  signature also covers the list of `(org, rev)` the node holds, so no one else can tell a rev for it. The shared space travels
+  under `org_space` (Shared space): not the owner's but the calling node's requests, each signed with its key for the session. Crew
   files must hold no secrets: a relay sees what it carries.
 
 ### Tasks asked from another node
@@ -1601,7 +1602,7 @@ for files roles hand each other, not for big data, archives or secrets.
   line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
   slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
 - **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
-  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too. At 80% the dispatcher of the crew whose
+  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
   publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
   History is never pruned: the owner raises `space_max`.
 
@@ -1616,14 +1617,57 @@ cut short is finished by the next refusal of it.
 
 | Command | What it does |
 |---|---|
-| `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home>`. |
+| `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home> (the beat hands it over within a minute; zmina space refresh does now)`. |
 | `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
 | `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
-| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision, publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
+| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
+| `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`. Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
+| `zmina space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
 
-This build is the format on one machine: it checks and queues publications and keeps no copy. Sending them to home,
-history, refresh, conflicts and the task export are later builds; a queued publication waits for them. A node running
-an older zmina refuses a declaration that sets `space_max` (it does not know the field): update every node first.
+**Home.** The node the declaration names `home` keeps the history in `~/.zmina/orgs/<org>/home/`: a bare Git repository
+(`history.git`) only home writes, with hooks off (an empty `core.hooksPath`), no attributes, filters or external transports;
+nothing outside zmina reads or writes it, and no client pushes a ref. Each publication home takes becomes one commit it
+builds itself; its author text is `<role>@<node>/<crew>` (text, not identity) and its message carries the operation. Objects
+are written first, then the ref moves in one step (compare and swap); `ops/<op_id>.json` keeps what came of each publication
+(landed at a revision, or refused with why), so the same operation again gets that outcome back and another under its id is
+refused; a crash between the commit and that record is repaired at the next publication. `manifests/<rev>.json` lists the
+head's files with their SHA-256. **Rights are home's**, for every write and every read, against the declaration home holds
+now, read again for each call on home itself as over the mesh (one changed in the middle of a refresh holds for the next
+call): the caller's node must be the one the session proved and the declaration must bind the caller's crew to it (a node
+of the owner not bound to the crew, or a crew not listed, is not served at all, and its publication keeps waiting); a role
+writes its crew's shelf and `common/`, never another crew's shelf and never any `*/tasks/`, whatever its client checked.
+Home checks the paths again against its head (collisions, a file where a folder is), at most 50000 files, the budget, and
+the content itself: its size and SHA-256, archives and the scan, again. A publication whose base revision is not home's
+head is refused whole when a path it touches was changed since its base by another crew or node (`conflict: web/a.csv
+changed at home after this publication's base …: refresh, then publish again`); conflict copies are a later build's.
+
+**Transfer.** A member node reaches home over the mesh under the hello word `org_space` (v1, signed over the other side's
+nonce like `org_v1`): `space/publish` hands an operation over; home answers with the content it still needs, which goes
+in chunks of at most 4 MiB (`space/stage`), each landing where home's copy ends and checked against its SHA-256 when whole
+— never inside a 16000-byte envelope; a refresh reads home's head (`space/head`), its history (`space/log`, 200 revisions a
+request at most) and the files it lacks (`space/read`, 4 MiB chunks). A head and a log come in pages of at most 4 MiB of
+JSON each (at least one entry), however big the space or its history: a head's next page names the revision its first page
+gave and the last path read, so every page is of one head whatever lands meanwhile; a log's next page goes on after the
+last revision read. Each request is signed by the calling node's key over home's
+key, the session's challenge and a sequence that only goes up on the session, so a relay can neither make one up nor
+play one again; home signs each answer for the session and the request it answers. On home itself the same calls run
+in-process. A node that did not say `org_space` is not asked: update zmina there first.
+
+**The copy.** `shared` is a link to `views/<name>/`, a read-only folder built whole beside the one it replaces: files the
+current view holds already are linked into it, the rest read from home and checked against their size and SHA-256 (kept
+in `cache/` until the view is whole, so a refresh cut short goes on where it stopped); then the link moves in one step.
+`head.json` is the revision the copy is at, `log.jsonl` its history, `refresh.json` the last refresh tried. A publication
+that landed leaves the journal once the copy holds it.
+
+**Refresh.** Each beat of a crew in an organization refreshes its space at most once every 50 s per node (whichever
+crew's beat gets there first), bounded to 60 s, after the mesh round and outside the crew's state lock; another refresh
+running is left to finish. The beat prints what landed or was refused, the copy's new revision, and a failure when it is
+new. `space put`, `rm` and `mv` only queue: the beat or `zmina space refresh` sends.
+
+This build lands publications at home, keeps the history and refreshes the copies. Conflict copies, the replay of what a
+crash cut short beyond the journal, and the task export are later builds. A node running an older zmina refuses a
+declaration that sets `space_max` (it does not know the field), and an older home does not say `org_space`: update every
+node first.
 
 ## Browser chat
 

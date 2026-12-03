@@ -16,10 +16,11 @@ import (
 func (a *app) spaceCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "space",
-		Short: "The organization's shared space: publish a file to it (put, rm, mv) and see how it stands (status)",
+		Short: "The organization's shared space: publish a file to it (put, rm, mv), bring the copy up to home (refresh), see its history (log) and how it stands (status)",
 	}
 
-	c.AddCommand(a.spacePutCommand(), a.spaceRmCommand(), a.spaceMvCommand(), a.spaceStatusCommand())
+	c.AddCommand(a.spacePutCommand(), a.spaceRmCommand(), a.spaceMvCommand(), a.spaceStatusCommand(), a.spaceRefreshCommand(),
+		a.spaceLogCommand())
 
 	return c
 }
@@ -91,8 +92,8 @@ func (a *app) publish(build func(h spaceHere) (space.Operation, map[string][]byt
 		return err
 	}
 
-	fmt.Fprintf(a.out, "queued %s: %s; waits for %s\n", pub.Entry.Op.OpID, pub.Entry.Op.Describe(), h.decl.Home)
-	fmt.Fprintln(a.out, "this build keeps publications on this node: sending them to home is a later build's")
+	fmt.Fprintf(a.out, "queued %s: %s; waits for %s (the beat hands it over within a minute; zmina space refresh does now)\n",
+		pub.Entry.Op.OpID, pub.Entry.Op.Describe(), h.decl.Home)
 
 	a.spaceNotice(h, pub.After)
 
@@ -206,6 +207,9 @@ type spaceStatus struct {
 	// Rev is what the copy was last refreshed to, empty for a copy never refreshed; Refreshed is when.
 	Rev       string    `json:"rev,omitempty"`
 	Refreshed time.Time `json:"refreshed,omitzero"`
+	// Tried is when this node last tried a refresh, TryErr what stopped it (none when it went through).
+	Tried  time.Time `json:"tried,omitzero"`
+	TryErr string    `json:"try_err,omitempty"`
 	// Waiting says what the publications that wait are waiting for: "waiting for <home>".
 	Waiting  string       `json:"waiting,omitempty"`
 	Pending  []spaceEntry `json:"pending"`
@@ -274,6 +278,8 @@ func spaceStatusOf(h spaceHere) spaceStatus {
 		st.Rev, st.Refreshed = head.Rev, head.At
 	}
 
+	st.Tried, st.TryErr = h.sp.LastRefresh()
+
 	j := h.sp.Journal()
 
 	pending, err := j.List()
@@ -331,9 +337,18 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 	fmt.Fprintf(a.out, "space %s · %s · this node %s · crew %s: %s\n", st.Org, where, st.Node, st.Crew, open)
 
 	if st.Rev == "" {
-		fmt.Fprintln(a.out, "copy: none yet (a refresh from home writes it; this build makes none)")
+		fmt.Fprintln(a.out, "copy: none yet (a refresh from home writes it: zmina space refresh)")
 	} else {
 		fmt.Fprintf(a.out, "copy: rev %s, refreshed %s\n", shortID(st.Rev), st.Refreshed.Local().Format("2006-01-02 15:04"))
+	}
+
+	if !st.Tried.IsZero() {
+		line := "last refresh: " + st.Tried.Local().Format("2006-01-02 15:04:05")
+		if st.TryErr != "" {
+			line += ", stopped: " + mesh.Plain(st.TryErr)
+		}
+
+		fmt.Fprintln(a.out, line)
 	}
 
 	if len(st.Pending) == 0 {
