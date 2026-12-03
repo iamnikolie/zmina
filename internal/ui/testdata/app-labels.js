@@ -278,7 +278,8 @@ if (process.argv[3] === "now") {
       crews: [
         { key: "shop", name: "shop", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [
           r("dispatcher"), r("dev", { status: "busy" }), r("ops", { state: "down", tasks: ["T-2"] })] },
-        { key: "default", name: "default", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] }],
+        { key: "default", name: "default", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] },
+        { key: "lab", name: "lab", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] }],
       todo: [
         { crew: "default", id: "A-1", kind: "check", title: "Sign in on the server", text: "The login runs out 2030-01-03 22:50.", role: "dispatcher", created: at(600) },
         { crew: "default", id: "A-2", kind: "check", title: "Sign in on the laptop", text: "The login runs out 4 January at 11:47.", role: "dispatcher", created: at(500) },
@@ -302,6 +303,17 @@ if (process.argv[3] === "now") {
       orgs: kids(cols[1], "norg").map((b) => text(b)),
       links: kids(cols[1], "nlnk").map((b) => text(b)),
     };
+    // A role stopped at a question on its screen, with nothing on the list: it is what the page says first.
+    const keep = snap.todo;
+    snap.todo = [];
+    snap.crews[0].roles[2] = r("ops");
+    snap.crews[2].roles.push(r("writer", { prompt: true, since: at(4), dialog: { id: "d1", question: "Approve this command?", tool: "Bash", subject: "make test", subject_checked: true,
+      options: [{ n: 1, label: "Yes" }, { n: 2, label: "No" }] } }));
+    render();
+    const pb = byId.now.children, pc = pb[2].children;
+    res.prompt = { say: text(pb[0]), sub: text(pb[1]), buttons: kids(kids(pc[0], "ncard")[0], "nact")[0].children.map((b) => b.textContent + (b.className.includes(" p") ? "*" : "")),
+      orgs: kids(pc[1], "norg").map((b) => text(b)) };
+    snap.todo = keep;
     setHome(false);
     render();
     res.off = !document.body.classList.contains("v-now") && byId.now.children.length === 0;

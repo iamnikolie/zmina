@@ -71,6 +71,7 @@ const W = {
   mpOpen: (o) => "Open " + o, mpWaitsOn: "waits on ", mpNoRoles: "no role is up",
   mpWaitingW: "waiting on you", mpDownW: "down", mpN: (n) => "+" + n + " more", mpWaitingN: (n) => n + " waiting on you", mpDash: "—", mpHolds: (t) => "holds «" + t + "»",
   downNow: (r) => r + " is down and holds work", downFix: "its dispatcher can start it or hand the work on",
+  asksQ2: (r, q) => r + " asks: " + q,
   nowV: "Now", allV: "Everything", homeSw: "What the page opens on", nothingUrgent: "Nothing urgent.",
   byWhen: (w) => w + ": ", waited: (r, d) => r + " has waited " + d + ": ", waitsD: (d) => "waits " + d,
   today: "today", tomorrow: "tomorrow", overdue: "overdue", blockedN: (n) => n + " blocked on you", canWaitN: (n) => n + (n === 1 ? " question" : " questions") + " can wait",
@@ -3265,7 +3266,8 @@ const clip = (s, n) => {
 };
 const setHome = (on) => { home = on; localStorage.setItem("zmina.home", on ? "now" : "all"); };
 
-// urgent is what will not wait, most pressing first: what runs out within two days, what is down, whom the owner
+// urgent is what will not wait, most pressing first: what runs out within two days, a role stopped at a question on
+// its screen, what is down, whom the owner
 // stops (a question he can answer before a task he holds, longest first), what runs out this week. Checks with a deadline stand as one: the first carries the others.
 function urgent() {
   const vis = (crew) => { const c = crewOf(crew); return !c || !folded(c); };
@@ -3279,8 +3281,14 @@ function urgent() {
   const holds = todo.filter((it) => it.holds && !isDue.has(it))
     .sort((a, b) => !!(b.kind === "decision") - !!(a.kind === "decision") || T(a.created) - T(b.created)).map((it) => ({ kind: "hold", it }));
   const reds = redList(true).map((red) => ({ kind: "red", red }));
-  const list = [...lone.filter(soon), ...reds, ...holds, ...lone.filter((u) => !soon(u))];
-  for (const u of list) u.tone = u.kind === "red" || (u.kind === "due" && soon(u)) ? "x" : "n";
+  // A role stopped at a question on its screen waits on the owner now, whether or not anything is on his list.
+  const prompts = snap.crews.filter((c) => !folded(c) && !away(c.key))
+    .flatMap((c) => (c.roles || []).filter((r) => r.state === "up" && r.prompt).map((r) => ({ kind: "prompt", c, r })));
+  const list = [...lone.filter(soon), ...prompts, ...reds, ...holds, ...lone.filter((u) => !soon(u))];
+  for (const u of list) {
+    u.tone = u.kind === "red" || (u.kind === "due" && soon(u)) ? "x" : "n";
+    u.crew = u.it ? u.it.crew : u.red ? u.red.crew : u.c.key;
+  }
   return { list, todo, rest: todo.length - list.filter((u) => u.it).length - checks.slice(1).length };
 }
 
@@ -3303,11 +3311,12 @@ function renderNow() {
   const top = list[0];
   if (!top) say.append(W.nothingUrgent);
   else if (top.kind === "red") say.append(nowRed(top.red));
+  else if (top.kind === "prompt") say.append(nowPrompt(top.r));
   else if (top.kind === "due") {
     const w = whenWord(top.due);
     say.append(el("em", top.tone, w.charAt(0).toUpperCase() + w.slice(1)), ": " + title(top.it));
   } else say.append(W.waited(top.it.blocks || top.it.role || "—", ago(top.it.created)) + title(top.it));
-  const nHold = list.filter((u) => u.kind === "hold").length;
+  const nHold = list.filter((u) => u.kind === "hold" || u.kind === "prompt").length;
   const working = snap.crews.filter((c) => !folded(c)).reduce((n, c) => n + (c.roles || []).filter((r) => r.state === "up" && r.status === "busy").length, 0);
   const sub = el("p", "nsub", [nHold ? W.blockedN(nHold) : "", rest > 0 ? W.canWaitN(rest) : "", working ? W.workN(working) : ""].filter(Boolean).join(" · "));
 
@@ -3326,10 +3335,10 @@ function renderNow() {
   const live = snap.crews.filter((c) => !away(c.key) && !folded(c));
   for (const o of [...new Set(live.map((c) => orgOf(c.key)))]) {
     const mine = (crew) => orgOf(crew) === o;
-    const us = list.filter((u) => mine(u.it ? u.it.crew : u.red.crew));
+    const us = list.filter((u) => mine(u.crew));
     const asks = snap.todo.filter((it) => mine(it.crew) && it.kind !== "decided" && !gone(key(it.crew, it.id))).length;
     const busy = live.filter((c) => mine(c.key)).reduce((n, c) => n + (c.roles || []).filter((r) => r.state === "up" && r.status === "busy").length, 0);
-    const holds = us.filter((u) => u.kind === "hold").length;
+    const holds = us.filter((u) => u.kind === "hold" || u.kind === "prompt").length;
     const [tone, word] = us.some((u) => u.kind === "red") ? ["x", W.broken + (holds ? " · " + W.waitN(holds) : "")] : us.some((u) => u.tone === "x") ? ["x", W.dueSoon]
       : holds ? ["n", W.waitN(holds)] : asks ? ["n", W.askN(asks)] : busy ? ["b", W.workN(busy)] : ["", W.quietW];
     const b = button("norg", "", () => { setHome(false); scope("org:" + o); });
@@ -3356,6 +3365,9 @@ function renderNow() {
 // nowRed is what is down in the owner's words: the role and that it holds work, without the task ids.
 const nowRed = (red) => (red.kind === "down" ? W.downNow(red.role) : red.text);
 
+// nowPrompt is a role's question on its screen in one line.
+const nowPrompt = (r) => W.asksQ2(r.role, clip((r.dialog && r.dialog.question) || W.onScreen, 120));
+
 // nowCard is one thing that will not wait: what it is, when, why, and its answer on a button. The first card's
 // answer is the page's one filled button.
 function nowCard(u, first, title) {
@@ -3369,6 +3381,16 @@ function nowCard(u, first, title) {
     l1.append(el("i", "ndot x"), el("span", "nt", nowRed(u.red)));
     card.append(l1, el("div", "nl2", [orgOf(u.red.crew), u.red.kind === "down" ? W.downFix : u.red.fix].filter(Boolean).join(" · ")));
     prim(W.talkTo(disp), () => openTalk(u.red.crew, disp));
+    card.append(acts);
+    return card;
+  }
+  if (u.kind === "prompt") {
+    const d = u.r.dialog;
+    l1.append(el("i", "ndot n"), el("span", "nt", nowPrompt(u.r)), el("span", "nwhen", zero(u.r.since) ? "" : W.waitsD(ago(u.r.since))));
+    if (first) { l1.hidden = true; card.classList.add("hero"); }
+    card.append(l1, el("div", "nl2", [orgOf(u.c.key), d && d.subject ? clip((d.tool ? d.tool + ": " : "") + d.subject, 110) : ""].filter(Boolean).join(" · ")));
+    for (const o of (d && d.options) || []) prim(clip(o.label, 60), () => chooseDialog(u.c, u.r, o));
+    acts.append(button("nbtn q", W.talkTo(u.r.role), () => openTalk(u.c.key, u.r.role)));
     card.append(acts);
     return card;
   }
@@ -3386,7 +3408,8 @@ function nowCard(u, first, title) {
   // An opened card's answer is in its panel, once.
   if (open) { /* the panel below carries the answer */ } else if (it.kind === "decision" && it.rec) prim(clip(it.rec, 90), () => act(it, "yes", "", W.sentTo), W.rec + it.rec);
   else if (it.holds || isCheck(it)) prim(W.done, () => done(it));
-  if (!open) acts.append(button("nbtn o", W.otherWay, () => toggleRow(k)));
+  // With no answer of its own on a button, «Answer differently» is the card's one visible action.
+  if (!open) acts.append(button("nbtn" + (acts.childNodes.length ? " o" : ""), W.otherWay, () => toggleRow(k)));
   const role = it.blocks || it.role;
   if (role) acts.append(button("nbtn q o", W.talkTo(role), () => openTalk(it.crew, role)));
   if (open) acts.append(button("nbtn q o", W.cancel, () => toggleRow(k)));

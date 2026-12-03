@@ -317,7 +317,7 @@ func TestMapByOrganization(t *testing.T) {
 // TestNowScreen draws the first screen under Node: the sentence names what runs out first, the cards stand in the
 // order of what will wait least (a deadline within two days, a role down that holds work, a question that stops a
 // role, a task the owner holds), checks with a deadline stand as one card, only the first card's answer is the
-// filled button, a date long past is no deadline, a decided item is counted apart, and «Everything» puts it away.
+// filled button, a role stopped at a question on its screen is urgent by itself, a date long past is no deadline, a decided item is counted apart, and «Everything» puts it away.
 func TestNowScreen(t *testing.T) {
 	node := requireNode(t, "node is not installed: the first screen is not drawn")
 
@@ -333,8 +333,13 @@ func TestNowScreen(t *testing.T) {
 			Title, When, Also string
 			Buttons           []string
 		} `json:"cards"`
-		Orgs  []string `json:"orgs"`
-		Links []string `json:"links"`
+		Orgs   []string `json:"orgs"`
+		Links  []string `json:"links"`
+		Prompt struct {
+			Say, Sub string
+			Buttons  []string
+			Orgs     []string
+		} `json:"prompt"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
 
@@ -351,7 +356,14 @@ func TestNowScreen(t *testing.T) {
 	assert.Equal(t, []string{"Yes, ask", "Answer differently", "Talk to dev"}, res.Cards[2].Buttons)
 	assert.Equal(t, "Grant the report role", res.Cards[3].Title)
 
-	assert.Equal(t, []string{"acmea role is down · 2 wait on your answer", "defaulta deadline is close"}, res.Orgs)
+	assert.Equal(t, []string{"acmea role is down · 2 wait on your answer", "defaulta deadline is close", "labquiet"}, res.Orgs)
 	assert.Equal(t, []string{"Can wait: 2 ›nobody is stopped by them", "1 decided without you today ›see what you disagree with"}, res.Links)
+
+	// A role stopped at a question on its screen is urgent with nothing on the owner's list.
+	assert.Equal(t, "writer asks: Approve this command?", res.Prompt.Say)
+	assert.Equal(t, "1 blocked on you · 1 working", res.Prompt.Sub)
+	assert.Equal(t, []string{"Yes*", "No", "Talk to writer"}, res.Prompt.Buttons, "the dialog's choices, then Talk")
+	assert.Equal(t, []string{"acme1 working", "defaultquiet", "lab1 waits on your answer"}, res.Prompt.Orgs)
+
 	assert.True(t, res.Off, "Everything puts the first screen away")
 }

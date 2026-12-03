@@ -1020,9 +1020,12 @@ body.fv-on { overflow: hidden; }
   .ncard.hero .nl2 { margin-left: 0; font-size: 14px; }
   .ncard.hero .nact, .ncard.hero .nalso, .ncard.hero > .panel { margin-left: 0; }
   .nt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .nbtn.o { display: none; }
-  .ncard:hover .nbtn.o, .ncard:focus-within .nbtn.o, .ncard.open .nbtn.o, .ncard.hero .nbtn.o { display: inline-block; }
-  @media (hover: none) { .nbtn.o { display: inline-block; } }
+  /* A card's further actions show on hover and as soon as the keyboard enters the card: out of sight they take no
+     room but stay in the tab order. */
+  .nact { position: relative; }
+  .nbtn.o { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
+  .ncard:hover .nbtn.o, .ncard:focus-within .nbtn.o, .ncard.open .nbtn.o, .ncard.hero .nbtn.o { position: static; opacity: 1; pointer-events: auto; }
+  @media (hover: none) { .nbtn.o { position: static; opacity: 1; pointer-events: auto; } }
   .nact { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 18px; }
   .nbtn { min-height: 32px; max-width: 100%; padding: 5px 14px; border: 1px solid var(--line2); border-radius: 16px; background: none; font: 500 13px var(--sans); text-align: left; }
   .nbtn:hover { border-color: var(--muted); }
@@ -1042,3 +1045,7 @@ body.fv-on { overflow: hidden; }
   .nlnk:hover { color: var(--busy); }
 }
 @media (min-width: 861px) and (max-width: 1000px) { .ncols { grid-template-columns: 1fr; gap: 28px; } }
+/* From 1400 px the body is the cockpit's grid, one window high: Now takes its last row and scrolls on its own. */
+@media (min-width: 1400px) {
+  body.v-now .now { grid-row: 3; min-height: 0; max-width: none; margin: 0; overflow-y: auto; padding: 2.75rem max(2rem, calc((100% - 63.5rem) / 2)) 6rem; }
+}
