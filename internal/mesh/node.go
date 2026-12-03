@@ -35,6 +35,9 @@ type Node struct {
 	// Deliver. The node says crew_lines in its hellos only while it is set: a peer then hands it typed bodies, to take
 	// or to carry on, and keeps them queued for a node that does not say it.
 	CrewLines CrewDeliver
+	// Orgs is the organizations this node holds the owner's declaration of, with their revs, told in every hello under org_v1;
+	// nil tells none.
+	Orgs func() []OrgRev
 }
 
 // ErrNoNode is returned while this ~/.zmina has no node yet (`zmina node init`).
@@ -346,6 +349,10 @@ type Peer struct {
 	// older zmina.
 	Crews   []CrewHealth `json:"crews,omitempty"`
 	CrewsAt time.Time    `json:"crews_at,omitzero"`
+	// OrgV1: the peer authenticated org_v1 in its last session with this node — it takes the owner's push of an organization's
+	// declaration (zmina org push), and Orgs are the declarations it said it holds then, with their revs (signed with the word).
+	OrgV1 bool     `json:"org_v1,omitempty"`
+	Orgs  []OrgRev `json:"orgs,omitempty"`
 }
 
 // Takes is the longest body the peer takes: what it told, else what an older zmina takes.

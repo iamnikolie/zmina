@@ -560,6 +560,10 @@ func (a *app) nodeLs() *cobra.Command {
 				fmt.Fprintln(a.out, line)
 			}
 
+			for _, line := range nodeLsOrgs(me.Name, me.Owner, v.Peers) {
+				fmt.Fprintln(a.out, line)
+			}
+
 			for _, e := range v.Outbox {
 				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s\n", e.From, e.To, ago(e.At, now), clip(e.Body, 60))
 			}
@@ -611,10 +615,25 @@ func peerLine(p mesh.Peer, now time.Time) string {
 		} else {
 			parts = append(parts, "no crew_sync")
 		}
+
+		if p.OrgV1 {
+			parts = append(parts, "org_v1")
+		} else {
+			parts = append(parts, "no org_v1")
+		}
 	}
 
 	if p.Err != "" {
 		parts = append(parts, "failed: "+p.Err)
+	}
+
+	if len(p.Orgs) > 0 {
+		orgs := make([]string, 0, len(p.Orgs))
+		for _, o := range p.Orgs {
+			orgs = append(orgs, fmt.Sprintf("%s rev %d", o.Name, o.Rev))
+		}
+
+		parts = append(parts, "orgs: "+strings.Join(orgs, ", "))
 	}
 
 	if len(p.Crews) > 0 {

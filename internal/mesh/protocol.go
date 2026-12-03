@@ -75,6 +75,12 @@ type wire struct {
 	// client's auth).
 	CrewLines    bool   `json:"crew_lines,omitempty"`
 	CrewLinesSig []byte `json:"crew_lines_sig,omitempty"`
+	// OrgV1, in a hello, says the node takes (and, for the owner, sends) the owner's push of an organization's declaration
+	// (org/put); Orgs are the declarations it holds with their revs (JSON of []OrgRev, kept as sent). OrgV1Sig, over the other
+	// side's nonce and those bytes, is in the server's hello and the client's auth: a rev told without the word is not read.
+	OrgV1    bool   `json:"org_v1,omitempty"`
+	Orgs     []byte `json:"orgs,omitempty"`
+	OrgV1Sig []byte `json:"org_v1_sig,omitempty"`
 	// ResultSig is the node's signature over its answer to an op of boundCaller (resultMessage): the session's challenge, the op, the
 	// status and a hash of what it carries, so that a relay cannot answer for the node or alter what it said.
 	ResultSig []byte `json:"result_sig,omitempty"`
@@ -195,6 +201,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	}
 
 	crews := n.crewData()
+	orgs := n.orgData()
 
 	held, err := n.Revocations()
 	if err != nil {
@@ -211,7 +218,8 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		TellReceipts: true, TellReceiptsSig: ed25519.Sign(n.Key, tellReceiptCapabilityMessage("server", hi.Nonce, BodyMax)),
 		TerminalV2: true, TerminalV2Sig: ed25519.Sign(n.Key, terminalV2CapabilityMessage("server", hi.Nonce)),
 		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce)),
-		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce)})
+		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce),
+		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs)})
 	if err != nil {
 		return err
 	}
@@ -251,9 +259,15 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("client", mine, hi.Crews), auth.CrewsSig) {
 		return fail(errors.New("unauthenticated crew health"))
 	}
+	if hi.OrgV1 && !ed25519.Verify(hi.Cert.Key, orgV1CapabilityMessage("client", mine, hi.Orgs), auth.OrgV1Sig) {
+		return fail(errors.New("unauthenticated org_v1 capability"))
+	}
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews)}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1}
+	if hi.OrgV1 {
+		c.peer.Orgs = readOrgRevs(hi.Orgs)
+	}
 	if err := n.metPeer(*hi.Cert, hi.Peers, c.peer, now()); err != nil {
 		return fail(err)
 	}
@@ -277,7 +291,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 
 		switch w.Op {
 		case "terminal/list", "terminal/open", "terminal/history", "chat/read", "chat/send", "chat/action", "chat/upload", "chat/file", "chat/paths", "chat/rolefile", "chat/looked",
-			"crew/status", "todo/act", "alarm/act", "item/read", "crew/put", "role/move", "role/take":
+			"crew/status", "todo/act", "alarm/act", "item/read", "crew/put", "org/put", "role/move", "role/take":
 			return n.serveTerminal(ctx, c, w, services)
 		case "terminal/tunnel":
 			return n.serveTunnel(ctx, rw, c, w, transport)
@@ -448,10 +462,11 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	}
 
 	crews := n.crewData()
+	orgs := n.orgData()
 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
 		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true,
-		CrewLines: n.CrewLines != nil}); err != nil {
+		CrewLines: n.CrewLines != nil, OrgV1: true, Orgs: orgs}); err != nil {
 		return "", err
 	}
 
@@ -498,6 +513,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("server", mine, hi.Crews), hi.CrewsSig) {
 		return "", errors.New("unauthenticated crew health")
 	}
+	if hi.OrgV1 && !ed25519.Verify(hi.Cert.Key, orgV1CapabilityMessage("server", mine, hi.Orgs), hi.OrgV1Sig) {
+		return "", errors.New("unauthenticated org_v1 capability")
+	}
 	if want != "" && hi.Cert.Name != want {
 		return "", fmt.Errorf("this address reaches %s, not %s", hi.Cert.Name, want)
 	}
@@ -507,7 +525,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		TerminalV2Sig:   ed25519.Sign(n.Key, terminalV2CapabilityMessage("client", hi.Nonce)),
 		CrewSyncSig:     ed25519.Sign(n.Key, crewSyncCapabilityMessage("client", hi.Nonce)),
 		CrewLinesSig:    n.crewLinesSig("client", hi.Nonce),
-		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews))}); err != nil {
+		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews)),
+		OrgV1Sig:        n.orgV1Sig("client", hi.Nonce, orgs)}); err != nil {
 		return "", err
 	}
 
@@ -519,7 +538,10 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	c.dec.raise()
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews)}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1}
+	if hi.OrgV1 {
+		c.peer.Orgs = readOrgRevs(hi.Orgs)
+	}
 	c.serverKey = hi.Cert.Key
 
 	return hi.Cert.Name, n.metPeer(*hi.Cert, hi.Peers, c.peer, now())
@@ -692,6 +714,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.CrewSync = caps.CrewSync
 			p.CrewLines = caps.CrewLines
 			p.Crews, p.CrewsAt = caps.Crews, now
+			p.OrgV1, p.Orgs = caps.OrgV1, caps.Orgs
 		})
 		// Only a relay the owner named may carry: a peer's own claim that it reaches a node is not enough.
 		relay := isRelay(ps, cert.Name)

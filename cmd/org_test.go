@@ -264,6 +264,9 @@ func TestOrgOwnerGuardsFailClosedForACodexThread(t *testing.T) {
 			require.ErrorContains(t, err, "zmina org set is the owner's")
 			assert.NoFileExists(t, orgStore().Path("acme"))
 
+			_, _, err = seats.zm(t, "", "thread-child", "org", "push", "beta", "--org", "acme")
+			require.ErrorContains(t, err, "zmina org push is the owner's")
+
 			_, _, err = seats.zm(t, "", "thread-child", "crew", "history", "--restore", "1")
 			require.ErrorContains(t, err, "it adds org: acme")
 
