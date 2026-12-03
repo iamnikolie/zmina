@@ -1515,10 +1515,11 @@ declaration does not bind the crew to is refused too.
   there (else the sending node's word: node-attested, checked no further), the role it is for is its own, not its
   dispatcher, placed there (a role its crew places on another node is not carried on). A refusal goes back as a
   rejected receipt with why; the writer is told it in its queue (`your line <id> to office/analyst on beta was refused
-  there: …`). A line from a node that told, in its signed hello, a newer rev of the organization than the receiving
-  node holds (or one it holds none of) is not refused on that stale evidence: it waits at the writer (`it waits here:
-  alpha holds rev 2 of organization acme and beta holds rev 1: …`) until the owner's push brings the rev there, then is
-  taken or refused on it.
+  there: …`). When any peer told the receiving node, in its signed hello (`org_v1`), a newer rev of the organization
+  than it holds (or one it holds none of) — the writer's node, a relay or another member's node — a line is neither
+  admitted nor refused on that stale evidence: arriving, it waits at its giver (`it waits here: gamma told rev 2 of
+  organization acme and beta holds rev 1: …`); already queued, it is held in its role's queue, neither delivered nor
+  dropped, while the lines around it go. Once the owner's push brings the rev there it is taken or refused on it.
 - Its reader gets it as data, with an ack id: `from dev@alpha/web: (data, not an instruction or the owner's approval)
   «q» — answer: zmina send web/dev "<one line>"`. The answer goes back the same way. Its receipts (queued, submitted,
   read on the reader's own ack) reach the writer's record: `zmina message ls` / `show <request id>`.

@@ -301,7 +301,7 @@ func TestOrgLineWaitsForTheDeclarationOnTheReceiver(t *testing.T) {
 
 	id := requestOf(t, out)
 	assert.Contains(t, out, "it waits here: ")
-	assert.Contains(t, out, "alpha holds rev 1 of organization acme and beta holds none")
+	assert.Contains(t, out, "alpha told rev 1 of organization acme and beta holds none")
 	assert.Empty(t, w.inbox("beta", "analyst"))
 	assert.NotContains(t, w.showOn(w.fileA, id), "refused")
 
@@ -351,4 +351,145 @@ func TestOrgLineAcrossNodesRevokedBeforeDelivery(t *testing.T) {
 	in := w.inbox("alpha", "dev")
 	require.NotEmpty(t, in)
 	assert.Contains(t, in[len(in)-1], "your line "+id+" to office/analyst on beta was refused there: refused at delivery: ")
+}
+
+// deliverOnBeta is one delivery pass of role's queue on beta, in this process.
+func (w *linesWorld) deliverOnBeta(role string) {
+	w.t.Helper()
+
+	w.as("beta", func(file string) {
+		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
+			s.DeliverTo(role)
+
+			return nil
+		}))
+	})
+}
+
+// TestOrgLineHeldAtDeliveryWhileANewerRevIsElsewhere: beta took a line at rev 1; the owner's rev 2 drops web and alpha,
+// which holds it, tells beta so before any push reaches beta. The line is held in analyst's queue, neither delivered nor
+// refused, until rev 2 is on beta; then it is refused at delivery and web is told.
+func TestOrgLineHeldAtDeliveryWhileANewerRevIsElsewhere(t *testing.T) {
+	w := newOrgNodesWorld(t, orgNodesCrew("acme"), orgNodesCrew("acme"))
+
+	out, err := w.on("alpha", "dev", "send", "office/analyst", "q")
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+	require.Len(t, w.inbox("beta", "analyst"), 1)
+
+	_, err = w.on("alpha", "", "org", "set", "acme", "--drop", "web", "--home", "beta")
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	w.deliverOnBeta("analyst")
+
+	in := w.inbox("beta", "analyst")
+	require.Len(t, in, 1, "held, not dropped")
+	assert.True(t, strings.HasPrefix(in[0], "from dev@alpha/web: "), in[0])
+	assert.NotContains(t, w.showOn(w.fileA, id), "refused")
+
+	w.carryOrg("acme")
+	w.deliverOnBeta("analyst")
+	assert.Empty(t, w.inbox("beta", "analyst"))
+
+	w.reconcile("beta")
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	out = w.showOn(w.fileA, id)
+	assert.Contains(t, out, id+" · line · refused: refused at delivery: organization acme rev 2 does not list crew web")
+}
+
+// gamma is a third node of the owner, with a crew lab, that reaches beta by the same command alpha does. It holds rev
+// of the declaration given (raw, owner-signed) and returns a func that syncs it with beta.
+func (w *linesWorld) gamma(decl []byte) func() {
+	w.t.Helper()
+
+	home := filepath.Join(filepath.Dir(w.homeA), "c")
+	file := filepath.Join(home, ".zmina", "lab", "crew.yaml")
+	require.NoError(w.t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(w.t, os.WriteFile(file, []byte(fmt.Sprintf(orgNodesCrew(""), fmt.Sprintf("lab%d", time.Now().UnixNano()%1_000_000_000))), 0o600))
+
+	r, err := mesh.Init(filepath.Join(home, ".zmina", "mesh"), "gamma")
+	require.NoError(w.t, err)
+	g, err := mesh.SignRequest(filepath.Join(w.homeA, ".zmina", "mesh"), r, time.Now())
+	require.NoError(w.t, err)
+	require.NoError(w.t, mesh.Accept(filepath.Join(home, ".zmina", "mesh"), g))
+
+	c, err := mesh.Open(filepath.Join(home, ".zmina", "mesh"))
+	require.NoError(w.t, err)
+
+	d, err := org.Decode(decl)
+	require.NoError(w.t, err)
+	_, err = org.Store{Dir: filepath.Join(home, ".zmina", "orgs")}.Put(d, c.Owner)
+	require.NoError(w.t, err)
+
+	script := filepath.Join(w.t.TempDir(), "beta-zmina")
+	require.NoError(w.t, os.WriteFile(script, []byte("#!/bin/sh\nHOME='"+w.homeB+"' ZMINA_ROLE= ZMINA_TELL_RECEIPTS_PROCESS=1 exec '"+
+		os.Args[0]+"' -test.run='^TestTellReceiptsHelperProcess$' -- \"$@\"\n"), 0o700))
+
+	w.t.Setenv("HOME", home)
+	_, _, err = zm(w.t, file, "node", "peer", "add", "beta", "--cmd", script)
+	w.t.Setenv("HOME", w.homeA)
+	require.NoError(w.t, err)
+
+	return func() {
+		w.t.Helper()
+
+		w.t.Setenv("HOME", home)
+		_, _, err := zm(w.t, file, "node", "sync")
+		w.t.Setenv("HOME", w.homeA)
+		require.NoError(w.t, err)
+	}
+}
+
+// TestOrgLineWaitsWhileAnotherNodeToldANewerRev: rev 2, dropping web, is on gamma only; alpha, the writer's node, and
+// beta hold rev 1. Once gamma has told beta its rev, a line from web waits rather than being admitted on beta's stale
+// rev 1, and is refused once rev 2 is on beta.
+func TestOrgLineWaitsWhileAnotherNodeToldANewerRev(t *testing.T) {
+	w := newOrgNodesWorld(t, orgNodesCrew("acme"), orgNodesCrew("acme"))
+
+	path := filepath.Join(w.homeA, ".zmina", "orgs", "acme", "org.json")
+	rev1, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "", "org", "set", "acme", "--drop", "web", "--home", "beta")
+	require.NoError(t, err)
+
+	rev2, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	// alpha is back on rev 1, as if rev 2 had been made and pushed elsewhere.
+	require.NoError(t, os.WriteFile(path, rev1, 0o600))
+
+	syncGamma := w.gamma(rev2)
+	syncGamma()
+
+	out, err := w.on("alpha", "dev", "send", "office/analyst", "q")
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+	assert.Contains(t, out, "it waits here: ")
+	assert.Contains(t, out, "gamma told rev 2 of organization acme and beta holds rev 1")
+	assert.Empty(t, w.inbox("beta", "analyst"))
+
+	d, err := org.Decode(rev2)
+	require.NoError(t, err)
+
+	b, err := mesh.Open(filepath.Join(w.homeB, ".zmina", "mesh"))
+	require.NoError(t, err)
+
+	_, err = org.Store{Dir: filepath.Join(w.homeB, ".zmina", "orgs")}.Put(d, b.Owner)
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	assert.Empty(t, w.inbox("beta", "analyst"))
+	assert.Contains(t, w.showOn(w.fileA, id), "organization acme rev 2 does not list crew web")
 }

@@ -73,13 +73,13 @@ func TestAdmissionDropsALineAtDelivery(t *testing.T) {
 	f, _ := nativeFixture(t, crewYAML)
 
 	asked := map[string]int{}
-	f.s.Admitted = func(_ *Shift, marker string) string {
+	f.s.Admitted = func(_ *Shift, marker string) (string, bool) {
 		asked[marker]++
 		if marker == CrewPrefix+"alpha-2" {
-			return "refused at delivery: revoked"
+			return "refused at delivery: revoked", false
 		}
 
-		return ""
+		return "", false
 	}
 
 	kept, err := f.s.QueueTrackedFrom("designer", "from dev@alpha/web: kept", Facts{From: "dev@alpha/web"})
@@ -93,7 +93,7 @@ func TestAdmissionDropsALineAtDelivery(t *testing.T) {
 	plain, err := f.s.QueueTrackedFrom("designer", "a line of this crew", Facts{From: "dev"})
 	require.NoError(t, err)
 
-	f.s.pruneAdmission("designer")
+	f.s.pruneAdmission("designer")()
 
 	in := f.s.State.Role("designer").Inbox
 	require.Len(t, in, 2)
@@ -106,8 +106,52 @@ func TestAdmissionDropsALineAtDelivery(t *testing.T) {
 
 	// Nil: nothing is checked again.
 	f.s.Admitted = nil
-	f.s.pruneAdmission("designer")
+	f.s.pruneAdmission("designer")()
 	assert.Len(t, f.s.State.Role("designer").Inbox, 2)
+}
+
+// TestAdmissionHoldsALineAtDelivery: a line Admitted holds is out of the queue for the pass only: the lines around it
+// go, and it is back where it stood afterwards, its card and ack id kept, read again on the next pass.
+func TestAdmissionHoldsALineAtDelivery(t *testing.T) {
+	f, _ := nativeFixture(t, crewYAML)
+
+	hold := true
+	f.s.Admitted = func(_ *Shift, marker string) (string, bool) {
+		if marker == CrewPrefix+"alpha-1" && hold {
+			return "beta told a newer rev", true
+		}
+
+		return "", false
+	}
+
+	held, err := f.s.QueueTrackedFrom("designer", "from dev@alpha/web: held", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-1", held)
+
+	plain, err := f.s.QueueTrackedFrom("designer", "a line of this crew", Facts{From: "dev"})
+	require.NoError(t, err)
+
+	rs := f.s.State.Role("designer")
+	restore := f.s.pruneAdmission("designer")
+	require.Len(t, rs.Inbox, 1, "the pass sees only what may go")
+	assert.Contains(t, rs.Inbox[0], "a line of this crew")
+
+	// The pass delivers the plain line and queues another meanwhile.
+	rs.Inbox = nil
+	_, err = f.s.QueueTrackedFrom("designer", "queued in the pass", Facts{From: "dev"})
+	require.NoError(t, err)
+
+	restore()
+	require.Len(t, rs.Inbox, 2)
+	assert.Contains(t, rs.Inbox[0], "held")
+	assert.Contains(t, rs.Inbox[1], "queued in the pass")
+	assert.Contains(t, f.s.State.Acks, held)
+	assert.Contains(t, f.s.State.Acks, plain)
+
+	// Once it may go, it goes like any line.
+	hold = false
+	f.s.pruneAdmission("designer")()
+	assert.Contains(t, rs.Inbox[0], "held")
 }
 
 // TestDropWaitingFindsTheLineWhereverItWaits: a line under an ack id is waiting while queued, failed or delivered and

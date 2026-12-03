@@ -320,39 +320,42 @@ func orgAdmission(s *shift.Shift, key string, from mesh.Address, fromRole string
 	return d, me.Name, ""
 }
 
-// orgBehind says why a line from another crew's role on another node waits with its giver rather than being admitted
-// here: that node told this one, in its last session with it (signed under org_v1), a newer rev of this crew's
-// organization than this node holds, so admission here would be read on stale evidence. It waits until the owner's push
-// brings the rev here, then is taken or refused on it. "" when the writer's node told no newer rev.
-func orgBehind(s *shift.Shift, from mesh.Address) string {
-	if s.Crew.Org == "" {
-		return ""
-	}
-
-	me, err := openNode()
-	if err != nil || from.Node == me.Name {
+// orgStale says why this node's declaration of organization name is not to be read now: a peer told this node, in its
+// last session with it (signed under org_v1), a newer rev than this node holds, or one when it holds none. Any peer's
+// word counts, the writer's node, a relay or another member's: each proves the rev here stale. A line between crews
+// then waits, never admitted nor refused on stale evidence, until the owner's push brings the rev here. "" when no peer
+// told a newer rev.
+func orgStale(me *mesh.Node, name string) string {
+	if name == "" {
 		return ""
 	}
 
 	held := int64(0)
-	if d, err := orgStore().Load(s.Crew.Org, me.Owner); err == nil {
+	if d, err := orgStore().Load(name, me.Owner); err == nil {
 		held = d.Rev
 	}
 
-	p := peerOf(me, from.Node)
-	if !p.OrgV1 {
-		return ""
-	}
+	book, _ := me.Peers()
+	newest, by := held, ""
 
-	for _, o := range p.Orgs {
-		if o.Name == s.Crew.Org && o.Rev > held {
-			return fmt.Sprintf("%s holds rev %d of organization %s and %s holds %s: the line waits on %s until the owner's push "+
-				"brings it here (zmina org push %s --org %s)", from.Node, o.Rev, o.Name, me.Name, orgRevWord(held), from.Node, me.Name,
-				o.Name)
+	for _, p := range book {
+		if !p.OrgV1 {
+			continue
+		}
+
+		for _, o := range p.Orgs {
+			if o.Name == name && o.Rev > newest {
+				newest, by = o.Rev, p.Name
+			}
 		}
 	}
 
-	return ""
+	if by == "" {
+		return ""
+	}
+
+	return fmt.Sprintf("%s told rev %d of organization %s and %s holds %s: a line between its crews waits until the owner's push "+
+		"brings that rev here (zmina org push %s --org %s)", by, newest, name, me.Name, orgRevWord(held), me.Name, name)
 }
 
 // orgRevWord is a rev a node holds, as a line says it: none when it holds no declaration.
@@ -398,22 +401,23 @@ func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewL
 	return head + ": " + remoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
 }
 
-// orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while admission still holds. Its
+// orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while admission still holds, read on
+// the newest rev a peer told of (orgStale: until it is here, the line is held in the queue). Its
 // refusal is kept on the line's record, so the line stays refused, and a rejected receipt tells its writer
 // (reconcileCrewLine). A line of this crew's own roles on other nodes is not checked here. Its record is what says
 // where a line came from, kept as long as the line waits (reconcileCrewLines): one with no record that reads does not
 // go, whoever wrote it.
-func orgLineAdmitted(s *shift.Shift, marker string) string {
+func orgLineAdmitted(s *shift.Shift, marker string) (string, bool) {
 	env := strings.TrimPrefix(marker, shift.CrewPrefix)
 	if !mesh.ValidEnvelopeID(env) {
-		return fmt.Sprintf("its marker %s names no envelope, so where it came from is not known", marker)
+		return fmt.Sprintf("its marker %s names no envelope, so where it came from is not known", marker), false
 	}
 
 	store := crewLineStore(s.Crew)
 
 	t, err := store.LoadIn(env)
 	if err != nil {
-		return "its record does not read, so where it came from is not known: " + err.Error()
+		return "its record does not read, so where it came from is not known: " + err.Error(), false
 	}
 
 	origin, oerr := mesh.ParseAddress(t.Origin)
@@ -421,16 +425,23 @@ func orgLineAdmitted(s *shift.Shift, marker string) string {
 
 	switch {
 	case oerr != nil || rerr != nil:
-		return "its record does not read, so its admission cannot be checked: " + errors.Join(oerr, rerr).Error()
+		return "its record does not read, so its admission cannot be checked: " + errors.Join(oerr, rerr).Error(), false
 	case origin.Crew == recipient.Crew:
-		return ""
+		return "", false
 	case t.Refused != "":
-		return t.Refused
+		return t.Refused, false
+	}
+
+	// Read on the newest rev a peer told of, never on a staler one held here: it waits in the queue until that rev is here.
+	if me, err := openNode(); err == nil {
+		if wait := orgStale(me, s.Crew.Org); wait != "" {
+			return wait, true
+		}
 	}
 
 	_, _, why := orgAdmission(s, recipient.Crew, origin, t.FromRole)
 	if why == "" {
-		return ""
+		return "", false
 	}
 
 	why = "refused at delivery: " + why
@@ -440,7 +451,7 @@ func orgLineAdmitted(s *shift.Shift, marker string) string {
 		s.Warn(fmt.Errorf("the refusal of %s was not recorded, so its writer is not told: %w", t.RequestID, err))
 	}
 
-	return why
+	return why, false
 }
 
 // crewLineDest is where a sent line went, as its writer is told: the role on its node, or another crew's role.

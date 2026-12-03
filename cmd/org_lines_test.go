@@ -404,7 +404,9 @@ func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)
-	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	why, hold := orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope)
+	require.False(t, hold)
+	require.Contains(t, why, "refused at delivery: ")
 	require.Len(t, crewInbox(t, office, "analyst"), 1)
 
 	reconcileCrew(t, office)
@@ -496,7 +498,9 @@ func TestOrgLineRefusalPastItsKeepSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)
-	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	why, hold := orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope)
+	require.False(t, hold)
+	require.Contains(t, why, "refused at delivery: ")
 	require.Len(t, crewInbox(t, office, "analyst"), 1)
 
 	reconcileCrew(t, office)

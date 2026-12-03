@@ -10,10 +10,16 @@ import (
 // lets go: a line another crew's role wrote, whose organization was revoked, or whose crew left it, between the send
 // and now. The line's card is closed as dropped with why; its ack id goes with it, never delivered. What the writer
 // is told is the command layer's (a rejected receipt from the line's record).
-func (s *Shift) pruneAdmission(name string) {
+//
+// A line Admitted holds (its admission cannot be read now: this node's declaration is behind one a peer told) is
+// neither dropped nor delivered: it is taken out of the queue for this pass only, and the returned func, deferred by
+// the pass, puts it back where it stood, so the lines around it still go and it is read again on a later pass.
+func (s *Shift) pruneAdmission(name string) (restore func()) {
+	restore = func() {}
+
 	rs := s.State.Role(name)
 	if s.Admitted == nil || len(rs.Inbox) == 0 {
-		return
+		return restore
 	}
 
 	// The crew lines bound to an id, by that id: a queued line is known by the ids zmina keeps with it, never by its text.
@@ -26,30 +32,73 @@ func (s *Shift) pruneAdmission(name string) {
 	}
 
 	if len(markers) == 0 {
-		return
+		return restore
 	}
 
-	head := rs.Inbox[0]
+	before := slices.Clone(rs.Inbox)
+	held := map[string]bool{}
 
-	for _, line := range slices.Clone(rs.Inbox) {
-		why := ""
+	for _, line := range before {
+		why, hold := "", false
 
 		for _, id := range rs.QueuedIDs[line] {
 			if marker, ok := markers[id]; ok {
-				if why = s.Admitted(s, marker); why != "" {
+				if why, hold = s.Admitted(s, marker); why != "" {
 					break
 				}
 			}
 		}
 
-		if why != "" {
+		switch {
+		case why != "" && hold:
+			held[line] = true
+		case why != "":
 			s.dropQueuedLine(name, line, why)
+		}
+	}
+
+	// The line the pass tried last is the first one that was not held: its tries stay while it is still first.
+	head := ""
+	if i := slices.IndexFunc(before, func(l string) bool { return !held[l] }); i >= 0 {
+		head = before[i]
+	}
+
+	if len(held) > 0 {
+		order := slices.Clone(rs.Inbox)
+		rs.Inbox = slices.DeleteFunc(rs.Inbox, func(l string) bool { return held[l] })
+
+		restore = func() {
+			left := map[string]bool{}
+			for _, l := range rs.Inbox {
+				left[l] = true
+			}
+
+			back := make([]string, 0, len(rs.Inbox)+len(held))
+
+			for _, l := range order {
+				if held[l] || left[l] {
+					back = append(back, l)
+					delete(left, l)
+				}
+			}
+
+			// What the pass queued meanwhile goes after.
+			for _, l := range rs.Inbox {
+				if left[l] {
+					back = append(back, l)
+					delete(left, l)
+				}
+			}
+
+			rs.Inbox = back
 		}
 	}
 
 	if len(rs.Inbox) == 0 || rs.Inbox[0] != head {
 		rs.clearTries()
 	}
+
+	return restore
 }
 
 // dropQueuedLine takes a line out of a role's queue, its card closed as dropped with why, with the ids it carries: an ack

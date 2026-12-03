@@ -318,9 +318,11 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		here := mesh.Address{Node: s.Crew.Here, Crew: key}
 
 		if from.Crew != key {
-			// Read on the newest rev the writer's node told of, never on a staler one held here.
-			if wait := orgBehind(s, from); wait != "" {
-				return errors.New(wait)
+			// Read on the newest rev a peer told of, never on a staler one held here: the line waits with its giver.
+			if me, err := openNode(); err == nil {
+				if wait := orgStale(me, s.Crew.Org); wait != "" {
+					return errors.New(wait)
+				}
 			}
 
 			why, answer, node := orgLineRefusal(s, key, from, b)
