@@ -411,3 +411,71 @@ func TestCrewLineFromAnotherCrewIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "a line from crew other to crew acme: a role writes only to a role of its own crew")
 }
+
+// TestCrewLineFromAnUnregisteredCrewFileIsRefused: the answer and the receipts come back to the crew the address names,
+// so a crew file not registered on alpha under that name sends nothing.
+func TestCrewLineFromAnUnregisteredCrewFileIsRefused(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	standalone := filepath.Join(t.TempDir(), "acme.yaml")
+	require.NoError(t, os.Rename(w.fileA, standalone))
+	w.fileA = standalone
+
+	_, err := w.on("alpha", "dev", "send", "analyst", "q")
+	require.ErrorContains(t, err, "a line to it goes from a crew registered on this node, and "+standalone+" is not one")
+	assert.Empty(t, w.inbox("beta", "analyst"))
+
+	me, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
+	require.NoError(t, err)
+	outbox, err := me.Outbox()
+	require.NoError(t, err)
+	assert.Empty(t, outbox)
+}
+
+// TestCrewLineToARoleWithTypedLinesIsRefused: a line across nodes is tracked by its reader's ack, and a role whose
+// lines are typed into its prompt gives none.
+func TestCrewLineToARoleWithTypedLinesIsRefused(t *testing.T) {
+	w := newLinesWorld(t, linesCrew("%s", linesNodes, linesRoles),
+		linesCrew("%s", linesNodes, "  dev: {place: alpha}\n  analyst: {place: beta, delivery: tmux}\n"))
+
+	w.refusedWith("analyst", "analyst on beta takes no acked lines (they are typed into its prompt)")
+}
+
+// TestCrewLineRefusalIsToldOnceTheWritersQueueHasRoom: a refusal that came while its writer's queue was full is told
+// by a later reconcile, once.
+func TestCrewLineRefusalIsToldOnceTheWritersQueueHasRoom(t *testing.T) {
+	w := newLinesWorld(t, linesCrew("%s", linesNodes, linesRoles),
+		linesCrew("%s", linesNodes, "  dev: {place: alpha}\n  analyst: {place: alpha}\n"))
+
+	a := &app{crew: w.fileA, out: io.Discard, err: io.Discard}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		for i := range 20 {
+			require.NoError(t, s.QueueFrom("dev", fmt.Sprintf("existing %d", i), shift.Facts{}))
+		}
+
+		return nil
+	}))
+
+	out, err := w.on("alpha", "dev", "send", "analyst", "q")
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+	assert.Contains(t, out, "handed over to beta: refused: ")
+	require.Len(t, w.inbox("alpha", "dev"), 20, "no room yet")
+
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		s.State.Role("dev").Inbox = nil
+
+		return nil
+	}))
+
+	w.reconcile("alpha")
+	w.reconcile("alpha")
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	in := w.inbox("alpha", "dev")
+	require.Len(t, in, 1, "told once")
+	assert.Contains(t, in[0], "your line "+id+" to analyst on beta was refused there: analyst is placed on alpha, not on beta")
+}

@@ -70,12 +70,20 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 			"and %q is none; the owner talks to it through zmina attach there", role, node, from)
 	}
 
+	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
+	// under that name, never a name taken from the file's own name or another crew's.
+	key := a.crewKey()
+	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
+		return nil, fmt.Errorf("%s is placed on %s: a line to it goes from a crew registered on this node, and %s is not one "+
+			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
+			role, node, s.Crew.Path)
+	}
+
 	me, err := openNode()
 	if err != nil {
 		return nil, err
 	}
 
-	key := a.crewKey()
 	to := mesh.Address{Node: node, Crew: key}
 
 	about := ""
@@ -181,6 +189,18 @@ func (a *app) crewLineWhere(rec message.CrewLineOut) string {
 	return "no receipt yet"
 }
 
+// sameFile reports whether two paths name one file: the same path, or the same file through a link.
+func sameFile(x, y string) bool {
+	if samePath(x, y) {
+		return true
+	}
+
+	fx, err1 := os.Stat(x)
+	fy, err2 := os.Stat(y)
+
+	return err1 == nil && err2 == nil && os.SameFile(fx, fy)
+}
+
 func mustAddr(s string) mesh.Address {
 	a, _ := mesh.ParseAddress(s)
 
@@ -252,9 +272,23 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 			return nil
 		}
 
+		// Its receipts follow its ack id: a role that never acks is refused, one up from an earlier zmina makes it wait.
+		switch now, ever := s.Acks(b.ToRole); {
+		case !ever:
+			return refusedf("%s on %s takes no acked lines (they are typed into its prompt), and a line across nodes is "+
+				"tracked by its reader's ack", b.ToRole, s.Crew.Here)
+		case !now:
+			return fmt.Errorf("%s on %s runs from an earlier zmina that gives its lines no ack id; it waits on %s until %s "+
+				"is restarted", b.ToRole, s.Crew.Here, from.Node, b.ToRole)
+		}
+
 		ack, err := s.QueueTrackedFrom(b.ToRole, crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node})
 		if err != nil {
 			return err
+		}
+
+		if ack == "" {
+			return fmt.Errorf("%s took the line with no ack id; it waits on %s", b.ToRole, from.Node)
 		}
 
 		s.BindMessage(marker, ack)
@@ -356,11 +390,6 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
 		store := crewLineStore(s.Crew)
 
-		// A copy of the rejection handed again is recorded once and told once.
-		if was, err := store.Find(b.Correlation, r.Envelope); err == nil && was.Rejected != nil {
-			return nil
-		}
-
 		err := store.ApplyReceipt(from.String(), b, r, s.Now())
 
 		switch {
@@ -376,21 +405,53 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 			return nil
 		}
 
-		t, err := store.Find(b.Correlation, r.Envelope)
-		if err != nil {
-			return err
-		}
-
-		s.Log(t.FromRole, "line-refused-across", "", fmt.Sprintf("%s to %s on %s: %s", t.RequestID, t.ToRole, from.Node, rejectedWhy(r.Reason)))
-
-		// Told to its writer, who would wait for an answer otherwise.
-		if fr, err := s.Role(t.FromRole); err == nil && s.Crew.PlacedHere(fr) {
-			_, _ = s.QueueTrackedFrom(t.FromRole, fmt.Sprintf("your line %s to %s on %s was refused there: %s", t.RequestID, t.ToRole,
-				from.Node, rejectedWhy(r.Reason)), shift.Facts{From: "zmina"})
-		}
+		// Told to its writer now when it can take it; else the next reconcile tells it.
+		tellRefusals(s, store)
 
 		return nil
 	})
+}
+
+// refusedPrefix opens the state marker of a refusal of a line sent from here that its writer was told of:
+// "crew/refused/<request id>". Kept in the same save as the line that tells it, so it is told once, and told later
+// when it could not be at first (the writer's queue was full).
+const refusedPrefix = shift.CrewPrefix + "refused/"
+
+// tellRefusals tells each writer here of its lines refused on another node that it was not told of yet, and logs
+// each once. A writer that is not placed here, or is gone, is marked without a line; one whose queue is full is
+// tried again by the next reconcile.
+func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
+	all, err := store.AllOut()
+	if err != nil {
+		return
+	}
+
+	now := s.Now()
+
+	for _, t := range all {
+		marker := refusedPrefix + t.RequestID
+		if t.Rejected == nil || now.Sub(t.Rejected.Seen) > message.CrewLineKeep {
+			continue
+		}
+
+		if _, told := s.State.MessageStages[marker]; told {
+			continue
+		}
+
+		node := mustAddr(t.To).Node
+		why := rejectedWhy(t.Rejected.Reason)
+
+		// Told to its writer, who would wait for an answer otherwise.
+		if fr, err := s.Role(t.FromRole); err == nil && s.Crew.PlacedHere(fr) {
+			if _, err := s.QueueTrackedFrom(t.FromRole, fmt.Sprintf("your line %s to %s on %s was refused there: %s",
+				t.RequestID, t.ToRole, node, why), shift.Facts{From: "zmina"}); err != nil {
+				continue
+			}
+		}
+
+		s.MessageStage(marker, "told")
+		s.Log(t.FromRole, "line-refused-across", "", fmt.Sprintf("%s to %s on %s: %s", t.RequestID, t.ToRole, node, why))
+	}
 }
 
 // reconcileCrewLines queues the receipts of the lines this crew took from roles on other nodes, from committed stages
@@ -438,6 +499,8 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 			errs = append(errs, fmt.Errorf("receipts for %s: %w", t.Envelope, err))
 		}
 	}
+
+	tellRefusals(s, store)
 
 	// A marker whose record is gone ages out.
 	for marker, stages := range s.State.MessageStages {

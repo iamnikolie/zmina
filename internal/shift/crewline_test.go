@@ -43,3 +43,26 @@ func TestCrewLineStages(t *testing.T) {
 	assert.Contains(t, f.s.State.MessageStages[CrewPrefix+"alpha-2"], "read")
 	assert.NotContains(t, f.s.State.MessageStages, TellPrefix+"alpha-2")
 }
+
+// TestAcksSaysWhetherALineCarriesAnAckID: a role on its own channel acks; one up from an earlier zmina acks only once
+// restarted; a role whose lines are typed never does.
+func TestAcksSaysWhetherALineCarriesAnAckID(t *testing.T) {
+	f, _ := nativeFixture(t, crewYAML)
+	upNative(t, f, "designer")
+
+	now, ever := f.s.Acks("designer")
+	assert.True(t, now)
+	assert.True(t, ever)
+
+	f.s.State.Role("designer").Inbound = false
+	now, ever = f.s.Acks("designer")
+	assert.False(t, now, "up from an earlier zmina")
+	assert.True(t, ever, "restarted, it acks")
+
+	f.s.Crew.Delivery = "tmux"
+	_, ever = f.s.Acks("designer")
+	assert.False(t, ever, "its lines are typed")
+
+	now, ever = f.s.Acks("nobody")
+	assert.False(t, now || ever)
+}

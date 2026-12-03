@@ -107,6 +107,18 @@ func (s *Shift) acking(name string) bool {
 	return err == nil && s.inbound(r)
 }
 
+// Acks says whether a line queued for a role now carries an id the role acks, and whether it ever will: a role whose
+// lines are typed into its prompt (delivery: tmux, or a runtime with no channel of its own) never acks; one that is up
+// from an earlier zmina acks once it is restarted.
+func (s *Shift) Acks(name string) (now, ever bool) {
+	r, err := s.Role(name)
+	if err != nil {
+		return false, false
+	}
+
+	return s.acking(name), s.inbound(r)
+}
+
 // trackLine gives a queued line its id when its role acks: it returns the line to queue and its id, "" for none.
 // The id is kept with the line (QueuedIDs) from here on; the line's text is never read for it.
 func (s *Shift) trackLine(role, line string) (string, string) {

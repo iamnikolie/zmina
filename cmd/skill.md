@@ -1167,15 +1167,19 @@ id>: a line for analyst on beta`, then where it is (`handed over to beta: queued
 text, `alpha T-14`: there is no card of it there. The line waits there like a local queued line, as `from dev@alpha:
 <text>` (`from dev@alpha (about alpha T-14): …` with a task), with an ack id: zmina's line, the role's to act on, and
 **never the owner's approval**, whoever typed it on that node. To answer, the role there runs `zmina send dev <text>`: dev
-is placed on alpha, so the same way takes it back.
+is placed on alpha, so the same way takes it back. The crew file has to be the one registered on this node under the
+crew's name (`~/.zmina/<name>/crew.yaml`, or the default crew): the answer and the receipts come back to that crew, so a
+file kept elsewhere is refused before anything is queued.
 
 The node that takes it checks, and refuses for good when it fails, with the reason: the line comes from the crew of the
 same name; that crew declares `nodes:` and lists the writer's node; the writing role is one of the crew's and placed on
 the writer's node; the role it is for is one of the crew's, not the dispatcher, and placed on this node (it is never
-carried on to another). A role whose move is open there keeps it waiting at the writer until the move ends; an asleep
-role's line waits in its queue. A refusal goes back as a signed receipt, and the writing role gets a line `your line
-<id> to analyst on beta was refused there: <reason>`, once. Files of the crew need not be in sync for it, only these
-checks.
+carried on to another); that role acks its lines (a role whose lines are typed into its prompt, `delivery: tmux` or a
+runtime with no channel of its own, gives no ack and is refused). A role whose move is open there, or that is up from an
+earlier zmina that gives its lines no ack id, keeps it waiting at the writer until the move ends or it is restarted; an
+asleep role's line waits in its queue. A refusal goes back as a signed receipt, and the writing role gets a line `your
+line <id> to analyst on beta was refused there: <reason>`, once: when its queue is full, a later pass of the ticker tells
+it. Files of the crew need not be in sync for it, only these checks.
 
 Receipts are the line's delivery track, each sent back once: `queued` (it waits for its role), `submitted` (it went
 into the role's conversation), `read` (the role's own `zmina ack`; the owner's ack on its behalf is no read). `zmina
