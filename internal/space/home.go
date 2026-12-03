@@ -352,7 +352,8 @@ func (h Home) decide(ctx context.Context, d org.Declaration, c Caller, op Operat
 		return Outcome{}, err
 	}
 
-	if err := h.check(ctx, d, c, op, head, manifest); err != nil {
+	u, add, err := h.check(ctx, d, c, op, head, manifest)
+	if err != nil {
 		if r, ok := errors.AsType[refusal](err); ok {
 			base.Status, base.Reason = Refused, r.why
 
@@ -374,7 +375,14 @@ func (h Home) decide(ctx context.Context, d org.Declaration, c Caller, op Operat
 	}
 
 	if len(need) > 0 {
-		// The operation waits beside the content it needs: Stage takes only what it names.
+		// The operation waits beside the content it needs: Stage takes only what it names, and from now on it holds
+		// room for all of it in staging (waiting), so uploads that interleave never pass what this decision counted.
+		if err := u.Stages(d.Name, Budget(d), reserve(op, raw), add > 0); err != nil {
+			base.Status, base.Reason = Refused, err.Error()
+
+			return settle(base)
+		}
+
 		dir := h.incoming(c.Node, op.OpID)
 		if err := fsx.MkdirAll(dir, 0o700); err != nil {
 			return Outcome{}, err
@@ -401,9 +409,10 @@ func (h Home) decide(ctx context.Context, d org.Declaration, c Caller, op Operat
 
 // check is every check of a publication that needs no content: the caller's shelves, the paths against the head, the
 // conflicts since its base, the count of files and the budget. A refusal is a refusal value; any other error is home's.
-func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operation, head string, manifest map[string]manifestEntry) error {
+// It returns the space's usage but for this publication, and what landing it adds.
+func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operation, head string, manifest map[string]manifestEntry) (Usage, int64, error) {
 	if op.Org != d.Name {
-		return refuse(fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, d.Name))
+		return Usage{}, 0, refuse(fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, d.Name))
 	}
 
 	for _, it := range op.Items {
@@ -413,19 +422,19 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 			}
 
 			if err := CheckWrite(c.Crew, p); err != nil {
-				return refuse(err)
+				return Usage{}, 0, refuse(err)
 			}
 		}
 
 		if it.Action == ActionMv {
 			if kind, ok := Archive(it.Path, nil); ok {
-				return refuse(&ArchiveError{Path: it.Path, Kind: kind})
+				return Usage{}, 0, refuse(&ArchiveError{Path: it.Path, Kind: kind})
 			}
 		}
 	}
 
 	if err := h.conflicts(ctx, op, head, c); err != nil {
-		return err
+		return Usage{}, 0, err
 	}
 
 	files := map[string]int64{}
@@ -435,16 +444,16 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 
 	tree := NewTree(files)
 	if err := tree.Apply(op); err != nil {
-		return refuse(err)
+		return Usage{}, 0, refuse(err)
 	}
 
 	if n := len(tree.files); n > MaxFiles {
-		return refuse(fmt.Errorf("the space would hold %d files, and it holds %d at most", n, MaxFiles))
+		return Usage{}, 0, refuse(fmt.Errorf("the space would hold %d files, and it holds %d at most", n, MaxFiles))
 	}
 
 	u, err := h.usage(op.OpID, c.Node, manifest)
 	if err != nil {
-		return err
+		return Usage{}, 0, err
 	}
 
 	// What landing it adds is the space as it would be after, not the put bytes once: the live tree's change (a rm
@@ -458,14 +467,14 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 
 	// A publication that does not grow the space is always taken: a full space can still be tidied.
 	if add <= 0 {
-		return nil
+		return u, add, nil
 	}
 
 	if err := u.Fits(d.Name, Budget(d), add); err != nil {
-		return refuse(err)
+		return Usage{}, 0, refuse(err)
 	}
 
-	return nil
+	return u, add, nil
 }
 
 // conflicts refuses an operation that changes a path another node or crew changed since the operation's base: home judges
@@ -720,8 +729,8 @@ func (h Home) sweep() {
 	}
 }
 
-// usage is what the space takes at home: the head's files, the history, and the content uploaded and not yet decided
-// (but for the publication being decided, whose puts count in full).
+// usage is what the space takes at home: the head's files, the history, and the room the publications waiting for their
+// content hold in staging (but for the publication being decided, whose puts count in full).
 func (h Home) usage(id, node string, manifest map[string]manifestEntry) (Usage, error) {
 	var u Usage
 
@@ -734,19 +743,102 @@ func (h Home) usage(id, node string, manifest map[string]manifestEntry) (Usage, 
 		return Usage{}, err
 	}
 
-	staging, err := dirSize(filepath.Join(h.Dir, "incoming"))
-	if err != nil {
+	if u.Staging, err = h.waiting(node, id); err != nil {
 		return Usage{}, err
 	}
-
-	mine, err := dirSize(h.incoming(node, id))
-	if err != nil {
-		return Usage{}, err
-	}
-
-	u.Staging = staging - mine
 
 	return u, nil
+}
+
+// waiting is the room staging takes at home but for op id of node: a publication told Need holds its operation and
+// the whole of every content it puts from that moment, however much has arrived, so uploads in any order, from any
+// session, stay within what the decisions that let them in counted. Anything else under incoming counts as it lies.
+func (h Home) waiting(node, id string) (int64, error) {
+	root := filepath.Join(h.Dir, "incoming")
+
+	nodes, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	var n int64
+
+	for _, nd := range nodes {
+		dir := filepath.Join(root, nd.Name())
+
+		if !nd.IsDir() {
+			size, err := dirSize(dir)
+			if err != nil {
+				return 0, err
+			}
+
+			n += size
+
+			continue
+		}
+
+		ops, err := os.ReadDir(dir)
+		if err != nil {
+			return 0, err
+		}
+
+		for _, o := range ops {
+			if nd.Name() == node && o.Name() == id {
+				continue
+			}
+
+			size, err := held(filepath.Join(dir, o.Name()))
+			if err != nil {
+				return 0, err
+			}
+
+			n += size
+		}
+	}
+
+	return n, nil
+}
+
+// held is the room the publication waiting in dir holds: its reserve, or what dir holds when that is more or the
+// operation there does not read.
+func held(dir string) (int64, error) {
+	size, err := dirSize(dir)
+	if err != nil {
+		return 0, err
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, opFile))
+	if err != nil {
+		return size, nil //nolint:nilerr // no operation that reads: what lies there is what it takes
+	}
+
+	op, err := Decode(raw)
+	if err != nil {
+		return size, nil //nolint:nilerr // as above
+	}
+
+	return max(size, reserve(op, raw)), nil
+}
+
+// reserve is the room a publication waiting for its content holds in staging: its operation and each content it puts,
+// whole.
+func reserve(op Operation, raw []byte) int64 {
+	n := int64(len(raw))
+
+	seen := map[string]bool{}
+
+	for _, it := range op.Items {
+		if it.Action == ActionPut && !seen[it.SHA256] {
+			seen[it.SHA256] = true
+			n += it.Size
+		}
+	}
+
+	return n
 }
 
 // land writes the operation into the history: its content as objects, its tree, its commit, the head's manifest, and

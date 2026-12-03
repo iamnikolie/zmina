@@ -65,6 +65,36 @@ func (u Usage) Fits(org string, budget, add int64) error {
 	return nil
 }
 
+// StagingError is a publication refused because the room its upload needs is not there: the space and the uploads
+// already waiting at home take it.
+type StagingError struct {
+	Org             string
+	Have, Add, Room int64
+	Waiting         int64
+}
+
+func (e *StagingError) Error() string {
+	return fmt.Sprintf("space %s has no room to take this publication's content: it holds %s of %s (%s of it uploads waiting at home), "+
+		"and this one uploads %s; publish it again once those have landed, or the owner raises space_max", e.Org,
+		FormatSize(e.Have), FormatSize(e.Room), FormatSize(e.Waiting), FormatSize(e.Add))
+}
+
+// Stages says whether a publication waiting for its content may hold add bytes of staging in the space of org with
+// budget: within the usable part, or, for one that grows nothing once landed (so that a full space can still be
+// tidied), within the whole budget, the part kept for metadata included.
+func (u Usage) Stages(org string, budget, add int64, grows bool) error {
+	room := budget
+	if grows {
+		room = Usable(budget)
+	}
+
+	if u.Total()+add > room {
+		return &StagingError{Org: org, Have: u.Total(), Add: add, Room: room, Waiting: u.Staging}
+	}
+
+	return nil
+}
+
 // NewContent is the bytes of the distinct contents op puts that held does not: what landing op adds to the history,
 // which keeps every content once, beside the live copy, and never prunes it.
 func NewContent(op Operation, held func(sum string) bool) int64 {

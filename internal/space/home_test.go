@@ -352,6 +352,140 @@ func TestHomeQuotaCountsTheHistoryALandingAdds(t *testing.T) {
 	assert.Equal(t, Landed, out.Status, "a rm grows nothing: %s", out.Reason)
 }
 
+// Home holds room for a publication's whole upload when it tells it Need, so publications told Need together, whose
+// uploads then interleave chunk by chunk, never stage past the usable part of the budget: those that would are refused
+// before they upload anything, saying so, and the uploads of the others all go in.
+func TestHomeHoldsRoomForTheUploadsItWaitsFor(t *testing.T) {
+	ctx := context.Background()
+	home := nodeSpace(t).Home()
+	office := Caller{Node: "beta", Crew: "office", Role: "analyst"}
+
+	d := acme
+	d.SpaceMax = 64 << 20
+
+	type upload struct {
+		op   Operation
+		raw  []byte
+		body []byte
+		have int64
+	}
+
+	var told []*upload
+
+	refused := 0
+
+	for i := range 7 {
+		body := noise(uint64(10+i), 10<<20)
+		op, _ := put("office/f"+itoa(int64(i))+".bin", body)
+		raw, err := op.Encode()
+		require.NoError(t, err)
+
+		out, err := home.Publish(ctx, d, "alpha", office, raw, nil)
+		require.NoError(t, err)
+
+		if out.Status == Refused {
+			refused++
+
+			assert.Contains(t, out.Reason, "space acme")
+			_, err := os.Stat(home.incoming(office.Node, op.OpID))
+			assert.ErrorIs(t, err, fs.ErrNotExist, "a publication refused holds nothing in staging")
+
+			continue
+		}
+
+		require.Equal(t, Need, out.Status, out.Reason)
+
+		told = append(told, &upload{op: op, raw: raw, body: body})
+	}
+
+	require.GreaterOrEqual(t, len(told), 2, "several publications wait for their content at once")
+	require.Positive(t, refused, "seven of 10 MiB (each 20 MiB once landed) do not fit 64 MiB")
+
+	staged := func() int64 {
+		t.Helper()
+
+		n, err := dirSize(filepath.Join(home.Dir, "incoming"))
+		require.NoError(t, err)
+
+		return n
+	}
+
+	for left := len(told); left > 0; {
+		left = 0
+
+		for _, u := range told {
+			if u.have == int64(len(u.body)) {
+				continue
+			}
+
+			end := min(int64(len(u.body)), u.have+StageMax)
+
+			have, decided, err := home.Stage(d, "alpha", office, u.op.OpID, Sum(u.body), u.have, u.body[u.have:end])
+			require.NoError(t, err)
+			require.False(t, decided)
+			require.Equal(t, end, have)
+
+			u.have = have
+			if have < int64(len(u.body)) {
+				left++
+			}
+
+			require.LessOrEqual(t, staged(), Usable(d.SpaceMax), "uploads waiting never pass the usable part of the budget")
+		}
+	}
+
+	out, err := home.Publish(ctx, d, "alpha", office, told[0].raw, nil)
+	require.NoError(t, err)
+	assert.Equal(t, Landed, out.Status, out.Reason)
+}
+
+// A publication that grows nothing once landed may still stage its upload into the part kept for metadata, but no
+// further: one whose upload would pass the whole budget beside the uploads waiting is refused before it uploads.
+func TestHomeHoldsAnUploadThatGrowsNothingToTheBudget(t *testing.T) {
+	ctx := context.Background()
+	home := nodeSpace(t).Home()
+	web := Caller{Node: "alpha", Crew: "web", Role: "dev"}
+	office := Caller{Node: "beta", Crew: "office", Role: "analyst"}
+
+	d := acme
+	d.SpaceMax = 64 << 20
+
+	publish := func(c Caller, op Operation, blobs map[string][]byte) Outcome {
+		t.Helper()
+
+		raw, err := op.Encode()
+		require.NoError(t, err)
+
+		out, err := home.Publish(ctx, d, "alpha", c, raw, func(sum string) ([]byte, error) {
+			if b, ok := blobs[sum]; ok {
+				return b, nil
+			}
+
+			return nil, fs.ErrNotExist
+		})
+		require.NoError(t, err)
+
+		return out
+	}
+
+	big := noise(1, 20<<20)
+	first, blobs := put("web/a.bin", big)
+	out := publish(web, first, blobs)
+	require.Equal(t, Landed, out.Status, out.Reason)
+
+	op, _ := put("office/x.bin", noise(2, 8<<20))
+	out = publish(office, op, nil)
+	require.Equal(t, Need, out.Status, out.Reason)
+
+	// The same content again over the same path: landing it grows nothing, but its 20 MiB upload does not fit beside
+	// the space (about 40 MiB) and the 8 MiB upload waiting, even in the whole 64 MiB.
+	same, _ := put("web/a.bin", big)
+	out = publish(web, same, nil)
+	require.Equal(t, Refused, out.Status)
+	assert.Contains(t, out.Reason, "no room to take")
+	assert.Contains(t, out.Reason, "uploads waiting")
+}
+
 // A head named by its revision is that one, whatever landed since: a client reading a head in pages reads one head. A
 // revision the history does not hold on the way to the head is not served.
 func TestHomeHeadByRevision(t *testing.T) {
