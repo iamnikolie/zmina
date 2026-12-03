@@ -267,6 +267,59 @@ if (counts) {
   process.exit(0);
 }
 
+if (process.argv[3] === "map") {
+  // The map: a lane per organization, an organization opened as its crews with a column per machine.
+  ctx.byId = byId;
+  ctx.cls = cls;
+  const out = vm.runInContext(`
+    const now = Date.now(), at = (min) => new Date(now - min * 60000).toISOString();
+    const r = (role, o) => Object.assign({ role, state: "up", status: "idle", since: at(5), icon: "generic", dir: "/home/alex/work/" + role }, o);
+    snap = {
+      now: new Date(now).toISOString(), self: "node-a", nodes: [{ name: "node-a", self: true }, { name: "node-b" }], tints: {},
+      crews: [
+        { key: "shop", name: "shop", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [
+          r("dispatcher"), r("dev", { status: "busy", tasks: ["T-7"] }), r("ops", { state: "down", place: "node-b", tasks: ["T-2"] })] },
+        { key: "node-b/shop", name: "shop", org: "acme", node: "node-b", remote: true, dispatcher: "dispatcher", last_tick: at(0), roles: [
+          r("dispatcher"), r("ops")] },
+        { key: "office", name: "office", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] },
+        { key: "default", name: "default", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher"), r("writer")] }],
+      todo: [{ crew: "office", id: "A-1", kind: "decision", title: "Ship it?", text: "Ship it?", role: "dispatcher", created: at(60) },
+        { crew: "shop", id: "A-4", kind: "decision", title: "Which host?", text: "Which host?", role: "ops", created: at(20) },
+        { crew: "default", id: "A-2", kind: "decision", title: "Which font?", text: "Which font?", role: "writer", created: at(30) }],
+      later: [], alarms: [], log: [], tasks: [{ crew: "shop", id: "T-2", title: "Move the database" }],
+      work: [{ crew: "shop", id: "T-7", role: "dev", state: "open", lane: "go", title: "Build the login page" },
+        { crew: "shop", id: "T-8", role: "dispatcher", state: "open", lane: "others", on: "alex", title: "Sign the contract" }],
+    };
+    got = now;
+    const text = (n) => (typeof n === "string" ? n : n.textContent);
+    const res = {};
+    const draw = (f) => {
+      store["zmina.crew"] = f;
+      render();
+      return byId.map.children[1];
+    };
+    let body = draw("all");
+    res.on = byId.deck.className.split(" ").includes("map-on");
+    res.lanes = cls(body, "mp-lane").slice(1).map((l) => ({ k: l.dataset.k, want: text(l.children[0]), org: text(l.children[1]), work: text(l.children[2]), others: text(l.children[3]),
+      dots: cls(l, "mp-m").map((m) => text(m.children[0]) + ":" + m.children.slice(1).map((d) => d.className.split(" ")[1]).join("")) }));
+    body = draw("org:acme");
+    res.head = text(byId.map.children[0]);
+    res.crews = cls(body, "mp-crew").map((c) => ({ head: text(c.children[0]),
+      machines: cls(c, "mp-mc").map((m) => text(m.children[0]) + ": " + cls(m, "mp-a").map((a) => a.className.split(" ")[1] + " " + text(a)).join(" | ")) }));
+    res.moveAsks = byId["move-asks"].children.map((row) => row.dataset.k);
+    res.dispatcher = scopeDispatcher();
+    store["zmina.crew"] = "org:gone";
+    render();
+    res.goneFilter = filter;
+    view = "board";
+    render();
+    res.board = !byId.deck.className.split(" ").includes("map-on") && byId.map.children.length === 0;
+    JSON.stringify(res);
+  `, Object.assign(ctx, { store, patch: (el, kids) => el.replaceChildren(...kids), setText: (el, t) => { el.textContent = t; }, focusMark: () => null, refocus() {} }));
+  process.stdout.write(out + "\n");
+  process.exit(0);
+}
+
 // Two nodes, each with its default crew, each asking the same question as A-1.
 const ask = (crew) => ({ crew, id: "A-1", kind: "decision", title: "Approve release", text: "Approve release", rec: "yes", reason: "Ready", created: new Date().toISOString() });
 ctx.cases = { asks: [ask("default"), ask("node-b/default")] };

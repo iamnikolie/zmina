@@ -225,3 +225,63 @@ func requireNode(t *testing.T, why string) string {
 
 	return ""
 }
+
+// TestMapByOrganization draws the cockpit's map under Node: a lane per organization (the one a crew names, else the
+// crew's own name), an organization opened as its crews with a column per machine and the page scoped to it, a seat
+// read on two machines as one role, and the switch back to the sessions and the board.
+func TestMapByOrganization(t *testing.T) {
+	node := requireNode(t, "node is not installed: the map is not drawn")
+
+	raw, err := exec.Command(node, "testdata/app-labels.js", "static/app.js", "map").Output()
+	require.NoError(t, err)
+
+	var res struct {
+		On    bool `json:"on"`
+		Lanes []struct {
+			K, Want, Org, Work, Others string
+			Dots                       []string
+		} `json:"lanes"`
+		Head  string `json:"head"`
+		Crews []struct {
+			Head     string
+			Machines []string
+		} `json:"crews"`
+		MoveAsks   []string                    `json:"moveAsks"`
+		Dispatcher struct{ Crew, Role string } `json:"dispatcher"`
+		GoneFilter string                      `json:"goneFilter"`
+		Board      bool                        `json:"board"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &res))
+
+	assert.True(t, res.On, "more than one crew: the map is what the right side shows")
+	require.Len(t, res.Lanes, 2, "two crews of one organization are one lane")
+
+	acme := res.Lanes[0]
+	assert.Equal(t, "org:acme", acme.K, "the organization with a role down comes first")
+	assert.Equal(t, "3ops down · holds «Move the database»", acme.Want, "a role down and the two questions; the held task by its title")
+	assert.Contains(t, acme.Org, "shop · office")
+	assert.Contains(t, acme.Org, "1 down · 1 waiting · 1 working · 3 idle")
+	assert.Contains(t, acme.Work, "devBuild the login page")
+	assert.Equal(t, []string{"node-a:nbi", "node-b:xi"}, acme.Dots, "a dot per role on its machine; the seat on two machines once")
+	assert.Equal(t, "alex", acme.Others)
+
+	own := res.Lanes[1]
+	assert.Equal(t, "org:default", own.K, "a crew in no organization stands as its own")
+	assert.Equal(t, "1writer Which font?", own.Want)
+	assert.Equal(t, "nobody", own.Others)
+
+	assert.Contains(t, res.Head, "All organizations›acme")
+	require.Len(t, res.Crews, 2)
+	assert.Contains(t, res.Crews[0].Head, "shop")
+	assert.Contains(t, res.Crews[0].Head, "4 of 5 up")
+	assert.Contains(t, res.Crews[0].Head, "waits on alex")
+	require.Len(t, res.Crews[0].Machines, 2)
+	assert.Contains(t, res.Crews[0].Machines[0], "node-a: b dev")
+	assert.Contains(t, res.Crews[0].Machines[0], "Build the login page")
+	assert.Contains(t, res.Crews[0].Machines[1], "node-b: x ops")
+	assert.Contains(t, res.Crews[0].Machines[1], "holds «Move the database»")
+	assert.Equal(t, []string{"office/A-1", "shop/A-4"}, res.MoveAsks, "your move follows the organization")
+	assert.Equal(t, "shop/dispatcher", res.Dispatcher.Crew+"/"+res.Dispatcher.Role, "Talk opens a dispatcher of the organization")
+	assert.Equal(t, "all", res.GoneFilter, "an organization that is gone falls back to All")
+	assert.True(t, res.Board, "the switch puts the sessions and the board back")
+}
