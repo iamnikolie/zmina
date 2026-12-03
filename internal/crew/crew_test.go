@@ -1086,3 +1086,30 @@ func TestFreshEachRunNeedsASchedule(t *testing.T) {
 	assert.False(t, c.Roles["poller"].Instance(2).FreshEachRun, "a copy is never scheduled")
 	assert.Contains(t, SeatKeys, "fresh_each_run")
 }
+
+// org: names an organization; the file says it, the owner's declaration does the rest (internal/org).
+func TestOrgKey(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	c, err := Load(write(t, "org: acme\nroles:\n  dispatcher: {}\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "acme", c.Org)
+	assert.Empty(t, c.Warnings)
+
+	c, err = Load(write(t, "roles:\n  dispatcher: {}\n"))
+	require.NoError(t, err)
+	assert.Empty(t, c.Org)
+
+	_, err = Load(write(t, "org: ../acme\nroles:\n  dispatcher: {}\n"))
+	require.ErrorContains(t, err, `org "../acme"`)
+}
+
+func TestOrgChange(t *testing.T) {
+	none, acme, globex := []byte("roles: {}\n"), []byte("org: acme\nroles: {}\n"), []byte("org: globex\nroles: {}\n")
+
+	assert.Empty(t, OrgChange(acme, []byte("org: acme\nroles:\n  dev: {}\n")))
+	assert.Equal(t, "it adds org: acme", OrgChange(none, acme))
+	assert.Equal(t, "it takes org: acme away", OrgChange(acme, none))
+	assert.Equal(t, "it changes org: acme to globex", OrgChange(acme, globex))
+	assert.Contains(t, OrgChange(none, []byte("org: [\n")), "may change org:")
+}

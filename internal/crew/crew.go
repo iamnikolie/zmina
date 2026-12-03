@@ -21,6 +21,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cron"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/route"
 )
 
@@ -297,6 +298,9 @@ type Crew struct {
 	// Owner lists the names the owner goes by where a task says whom it waits on (his handle in the tracker, his
 	// first name): a task waiting --on one of them waits on the owner and is on his todo, as one with no name is.
 	Owner []string `yaml:"owner"`
+	// Org names the organization this crew is a member of (see internal/org): it opens lines with the roles of the other
+	// member crews only while this node also holds the owner's signed declaration listing the crew. Absent: no organization.
+	Org string `yaml:"org"`
 	// Home is the node that runs the roles with no place, and the dispatcher beside every node that holds a role;
 	// required once nodes: is set.
 	Home string `yaml:"home"`
@@ -1036,6 +1040,10 @@ func (c *Crew) check() error {
 
 	if c.Name != "" && !roleRe.MatchString(c.Name) {
 		return fmt.Errorf("name %q: a lowercase word joined by dashes", c.Name)
+	}
+
+	if c.Org != "" && !org.ValidName(c.Org) {
+		return fmt.Errorf("org %q: an organization's name, letters, digits, '.', '_' and '-'", c.Org)
 	}
 
 	if c.StuckMinutes < 0 {

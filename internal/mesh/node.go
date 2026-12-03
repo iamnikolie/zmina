@@ -568,3 +568,22 @@ func writeJSON(path string, v any) error {
 
 	return fsx.WriteFile(path, append(raw, '\n'), 0o600)
 }
+
+// OwnerSign signs msg with the owner's key, on the owner's node only: the key this node's owner certified it with. It is how
+// the owner's word other than a certificate is signed (an organization's declaration).
+func (n *Node) OwnerSign(msg []byte) ([]byte, error) {
+	key, err := readKey(filepath.Join(n.Dir, "owner.key"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("this node does not hold the owner key (owner.key): sign from the owner's node")
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !key.Public().(ed25519.PublicKey).Equal(n.Owner) {
+		return nil, errors.New("this node's owner.key is not its owner's")
+	}
+
+	return ed25519.Sign(key, msg), nil
+}

@@ -608,3 +608,38 @@ func MovePlace(path, role, node, base, by, how string) (saved Saved, sum string,
 
 	return saved, sumOf(after), wrote, err
 }
+
+// OrgOf is the org: a crew file says, read alone (the rest of the file need not load): empty for none. A file that is no
+// YAML map tells nothing, an error.
+func OrgOf(raw []byte) (string, error) {
+	var top struct {
+		Org string `yaml:"org"`
+	}
+
+	if err := yaml.Unmarshal(raw, &top); err != nil {
+		return "", fmt.Errorf("its org: cannot be read: %w", err)
+	}
+
+	return top.Org, nil
+}
+
+// OrgChange says how putting next in place of was changes the crew's org: ("" when it does not): an organization is joined,
+// left or changed only by the owner's hand, so a change of the crew file that does it by any other path is refused. A file
+// whose org: cannot be read counts as a change.
+func OrgChange(was, next []byte) string {
+	a, errA := OrgOf(was)
+	b, errB := OrgOf(next)
+
+	switch {
+	case errA != nil || errB != nil:
+		return "it may change org: (one of the files does not read as YAML)"
+	case a == b:
+		return ""
+	case a == "":
+		return "it adds org: " + b
+	case b == "":
+		return "it takes org: " + a + " away"
+	}
+
+	return "it changes org: " + a + " to " + b
+}

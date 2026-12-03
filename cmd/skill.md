@@ -122,6 +122,7 @@ planner:                                 # the values the built-in planner works
 # retired: "2026-11-05"                  # zmina retire writes these two: this crew is no longer the live one
 # moved_to: box-ops/ops                  # ... and went on as this crew; alone it marks the crew retired too
 # spare: true                            # the owner's standby copy: no ticker by design; the cockpit never shows it red
+# org: acme                              # the organization this crew is a member of: opens only with the owner's signed declaration listing it (see Organization)
 # home: alpha                            # a crew over more than one node (see Placement): the node that runs the roles with no place, and a dispatcher; required once nodes: is set
 # nodes:                                 # the machines it runs on, each with the keys it sets for itself (claude, notify, lessons ...: anything else under a node is a load error on that node); one file, the same on every node
 #   alpha: {}
@@ -922,7 +923,8 @@ bad signature, and refuses a revoked key's sessions, envelopes and told certific
 owner issues a certificate with an expiry** (`enroll`, `sign`, `renew`): a node of an older zmina cannot read one and
 refuses its holder, so those commands refuse while a peer this node met did not say `terminal_v2` in its last session
 (`zmina node sync` first, update it, or `zmina node peer rm` it if it is gone); `--days 0` issues the old form with no
-expiry. The
+expiry. The owner's key signs one more thing: an organization's declaration (`zmina org set`, see
+Organization), which a node checks against the same owner key as the certificates. The
 network under it is a transport and an address: today ssh, or any command line that reaches the peer's zmina.
 
 | Command | What it does |
@@ -1314,6 +1316,50 @@ role leaves, the one it goes to, or neither: it asks both over the mesh (`role/m
 - **Limits.** A repository needs an `origin`. A role moved back to a node whose earlier task still has the branch checked out in a worktree
   is refused until that worktree is removed (the branch is then moved forward); that worktree still holds what it held when the role left. Ledgers stay per node: ids are each node's own, and a task's `origin`
   is a field only this zmina reads (an older one that rewrites the task file drops it, which loses where the task came from and lets a take that was cut short leave its task for `zmina task drop`).
+
+## Organization — crews whose roles write each other
+
+An **organization** is a thin layer over crews: their roles may write each other's roles, the crews stay apart (no
+merged ledger, no shared seats, no routing across crews). It exists only by the **owner's signed declaration** and
+only for a crew whose **own file says `org: <name>`**: both, or nothing opens. Outside an organization nothing changes.
+
+**The declaration** is `~/.zmina/orgs/<org>/org.json` on each node, signed with the owner key (`owner.key`, the one
+that signs node certificates):
+
+```json
+{"v": 1, "name": "acme", "rev": 2, "home": "alpha",
+ "crews": {"web": {"nodes": ["alpha"]}, "office": {"nodes": ["alpha", "beta"]}}, "sig": "…"}
+```
+
+- `crews` binds each member crew (its name as other nodes address it: `default`, or its `~/.zmina/<name>/`) to the
+  nodes it runs on; a crew on one machine lists its one node. `home` is one of those nodes.
+- `rev` only goes up: a node keeps the highest it holds and refuses a lower or equal one. A bad signature (any key but the
+  owner's), an unknown `v`, an unknown or missing field, or a file that names another organization than its directory
+  is refused and opens nothing; `zmina org set` does not write over such a file, it says so and the owner looks at it.
+- **Revocation** is a new rev: `--drop <crew>` takes a crew out, dropping every crew revokes the whole organization (its
+  declaration then lists no crews). A revoked crew keeps what it already received.
+
+**Admission.** A line between crew A on node N and crew B is open in organization O on a node only when that node holds
+O's declaration (it reads, the owner signed it), the declaration lists both crews, binds each to the node it is on (a
+node the owner certified but did not bind to a crew does not speak for it), and each crew's own file read on that node
+says `org: O`. Absent, conflicting or stale evidence opens nothing, and says why: `org:` with no declaration, a
+declaration listing a crew whose file says no `org:`, a crew whose file names another organization, a crew a newer rev
+dropped. Access is not transitive: a crew is in the one organization its file names, so crews of two separate
+declarations never reach each other.
+
+**Who sets it.** Only the owner's hand on the owner's node: `zmina org set` refuses a role (`$ZMINA_ROLE`, or a Codex
+thread) and a node without the owner key, before anything is written; the crew file's `org:` is changed by a restore only
+by the owner's hand (`zmina crew history --restore`). These are checks on trusted hosts, not isolation from processes
+that share the files and keys.
+
+| Command | What it does |
+|---|---|
+| `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]...` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
+| `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not. Any role may run it. |
+
+This build declares, checks and shows. The declaration stays on the node it is set on (`org push` to the other nodes of
+its crews, and the lines between member crews' roles, are later builds): `zmina send` and `zmina tell` behave exactly
+as before.
 
 ## Browser chat
 
@@ -3200,7 +3246,7 @@ nothing, so the ticker's every beat costs one small read.
 |---|---|
 | `zmina crew history [--json]` | the versions, newest first: number (0 is the file as it is now), when, who, what changed and how. |
 | `zmina crew history --diff <n>` | what changed between version `n` and the file as it is now (unified diff). |
-| `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. |
+| `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. A version that adds, changes or takes away `org:` is restored by the owner's hand only: a role is refused, naming the change (membership of an organization is the owner's). |
 | `zmina crew pull <node> [--diff] [--write]` | which roles and keys of this crew's file differ on another node of its `nodes:`; `--write` takes that node's file here (owner's node only; nothing is written there). See Placement. |
 | `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. A role asks the owner for one with `zmina todo add --action crew-push <node>` (Todo). |
 | `zmina move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
