@@ -124,6 +124,11 @@ func (o Org) Sync(ctx context.Context, r Remote) (Synced, error) {
 
 		s.Was = head.Rev
 
+		// What a crash cut short is finished first: a refusal written but not yet moved, a removal, a staging.
+		if err := o.Journal().Tidy(time.Now()); err != nil {
+			return err
+		}
+
 		pending, err := o.Journal().List()
 		if err != nil {
 			return err
@@ -219,17 +224,27 @@ func (o Org) writeHead(h Head) error {
 	return fsx.WriteFile(filepath.Join(o.Dir, "head.json"), append(raw, '\n'), 0o600)
 }
 
-// Remove takes a publication that landed out of the journal: the copy holds it now.
+// Remove takes a publication that landed out of the journal: the copy holds it now. The entry first takes a hidden name
+// in one step, so a removal a crash cuts short leaves no half entry in the journal, only a hidden folder Tidy takes away.
 func (j Journal) Remove(id string) error {
 	if !ValidOpID(id) {
 		return fmt.Errorf("operation id %q: 32 hex digits", id)
 	}
 
-	if err := os.RemoveAll(j.path(id)); err != nil {
+	gone := filepath.Join(j.Dir, removingDirPf+id)
+	if err := os.Rename(j.path(id), gone); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+
 		return err
 	}
 
-	return fsx.SyncDir(j.Dir)
+	if err := fsx.SyncDir(j.Dir); err != nil {
+		return err
+	}
+
+	return os.RemoveAll(gone)
 }
 
 // The copy: shared is a symbolic link to views/<name>, a folder of read-only files built whole beside the one it replaces;
@@ -581,19 +596,40 @@ func (o Org) syncLog(ctx context.Context, r Remote) (int, error) {
 func (r Revision) Touches(p string) bool {
 	p = strings.TrimSuffix(p, "/")
 
+	under := func(q string) bool { return q != "" && (q == p || strings.HasPrefix(q, p+"/")) }
+
 	for _, it := range r.Items {
-		for _, q := range []string{it.Path, it.From} {
-			if q != "" && (q == p || strings.HasPrefix(q, p+"/")) {
-				return true
-			}
+		if under(it.Path) || under(it.From) {
+			return true
+		}
+	}
+
+	for _, c := range r.Conflicts {
+		if under(c.Path) || under(c.Copy) {
+			return true
 		}
 	}
 
 	return false
 }
 
-// Describe is what the revision changed, in a few words.
-func (r Revision) Describe() string { return Operation{Items: r.Items}.Describe() }
+// Describe is what the revision changed, in a few words, and the conflicts home settled in it.
+func (r Revision) Describe() string {
+	parts := []string{}
+	if len(r.Items) > 0 {
+		parts = append(parts, Operation{Items: r.Items}.Describe())
+	}
+
+	for _, c := range r.Conflicts {
+		parts = append(parts, c.Describe())
+	}
+
+	if len(parts) == 0 {
+		return "no change"
+	}
+
+	return strings.Join(parts, "; ")
+}
 
 // refreshNote is when this node last tried to refresh its copy, and what stopped it.
 type refreshNote struct {

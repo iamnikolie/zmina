@@ -1,8 +1,11 @@
 package space
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +32,21 @@ const zeroOID = "0000000000000000000000000000000000000000"
 
 // gitRun runs git on the history repository of h. stdin may be nil; env adds to the environment it builds from nothing.
 func (h Home) gitRun(ctx context.Context, stdin io.Reader, env []string, args ...string) ([]byte, error) {
+	cmd := h.gitCmd(ctx, stdin, env, args...)
+
+	var out, errb bytes.Buffer
+
+	cmd.Stdout, cmd.Stderr = &out, &errb
+
+	if err := cmd.Run(); err != nil {
+		return out.Bytes(), fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
+	}
+
+	return out.Bytes(), nil
+}
+
+// gitCmd is git on the history repository of h, made safe as gitRun says, not started.
+func (h Home) gitCmd(ctx context.Context, stdin io.Reader, env []string, args ...string) *exec.Cmd {
 	empty := filepath.Join(h.Dir, "empty")
 
 	full := append([]string{
@@ -59,15 +77,7 @@ func (h Home) gitRun(ctx context.Context, stdin io.Reader, env []string, args ..
 	}, env...)
 	cmd.Stdin = stdin
 
-	var out, errb bytes.Buffer
-
-	cmd.Stdout, cmd.Stderr = &out, &errb
-
-	if err := cmd.Run(); err != nil {
-		return out.Bytes(), fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
-	}
-
-	return out.Bytes(), nil
+	return cmd
 }
 
 // initRepo makes the history repository when it is not there yet: bare, from an empty template, so it holds no hook.
@@ -287,6 +297,74 @@ func (h Home) catFile(ctx context.Context, oids []string) ([][]byte, error) {
 
 		out = append(out, rest[:n])
 		raw = rest[n+1:]
+	}
+
+	return out, nil
+}
+
+// sumObjects reads the blobs oids with git cat-file --batch and gives each one's size and SHA-256, in order. It streams:
+// one object at a time passes through, never the whole of them in memory.
+func (h Home) sumObjects(ctx context.Context, oids []string) ([]manifestEntry, error) {
+	if len(oids) == 0 {
+		return nil, nil
+	}
+
+	var errb bytes.Buffer
+
+	cmd := h.gitCmd(ctx, strings.NewReader(strings.Join(oids, "\n")+"\n"), nil, "cat-file", "--batch")
+	cmd.Stderr = &errb
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+
+	out, rerr := readSums(bufio.NewReader(stdout), oids)
+	if rerr != nil {
+		_, _ = io.Copy(io.Discard, stdout)
+	}
+
+	if err := cmd.Wait(); err != nil {
+		return nil, fmt.Errorf("git cat-file: %w: %s", err, strings.TrimSpace(errb.String()))
+	}
+
+	return out, rerr
+}
+
+// readSums reads cat-file --batch output for oids, hashing each object as it passes.
+func readSums(r *bufio.Reader, oids []string) ([]manifestEntry, error) {
+	out := make([]manifestEntry, 0, len(oids))
+
+	for _, oid := range oids {
+		head, err := r.ReadString('\n')
+		if err != nil {
+			return nil, fmt.Errorf("git cat-file: cut short: %w", err)
+		}
+
+		f := strings.Fields(head)
+		if len(f) != 3 || f[0] != oid || f[1] != "blob" {
+			return nil, fmt.Errorf("git cat-file: %q for %s", strings.TrimSpace(head), oid)
+		}
+
+		n, err := strconv.ParseInt(f[2], 10, 64)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("git cat-file: %q", strings.TrimSpace(head))
+		}
+
+		sum := sha256.New()
+		if _, err := io.CopyN(sum, r, n); err != nil {
+			return nil, fmt.Errorf("git cat-file: cut short: %w", err)
+		}
+
+		if b, err := r.ReadByte(); err != nil || b != '\n' {
+			return nil, errors.New("git cat-file: an object not followed by its newline")
+		}
+
+		out = append(out, manifestEntry{Size: n, SHA256: hex.EncodeToString(sum.Sum(nil)), OID: oid})
 	}
 
 	return out, nil
