@@ -109,9 +109,9 @@ type Record struct {
 	To   string          `json:"to"`
 	// Payload is the request's payload as it came (base64 in the file: kept byte for byte, never re-encoded), PayloadSHA256
 	// its SHA-256, hex.
-	Payload       []byte    `json:"payload"`
-	PayloadSHA256 string    `json:"payload_sha256"`
-	Step          Step      `json:"step"`
+	Payload       []byte `json:"payload"`
+	PayloadSHA256 string `json:"payload_sha256"`
+	Step          Step   `json:"step"`
 	// Task is the id reserved for the request's task, from Reserved on; empty for a request rejected before one was.
 	Task string `json:"task,omitempty"`
 	// Reason is why the request was refused, set with Rejected.

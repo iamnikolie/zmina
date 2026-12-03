@@ -24,6 +24,14 @@ var (
 
 func request() Request { return Request{ID: "alpha-20261203T100000-0123abcd", From: dev, To: "analyst", Payload: body} }
 
+// with is the request with one change.
+func with(change func(*Request)) Request {
+	q := request()
+	change(&q)
+
+	return q
+}
+
 func stores(t *testing.T) (*Store, *task.Store) {
 	t.Helper()
 
@@ -64,13 +72,10 @@ func TestTheSameIDWithAnotherPayloadOrOtherRolesIsRefusedAndTheRecordStays(t *te
 	kept, _, err := rs.Enqueue(request(), t0)
 	require.NoError(t, err)
 
-	other := request()
-	other.Payload = []byte(`{"asked":"drop the table"}`)
-
 	for name, q := range map[string]Request{
-		"payload":   other,
-		"to":        func() Request { q := request(); q.To = "dev"; return q }(),
-		"from role": func() Request { q := request(); q.From.Role = "ops"; return q }(),
+		"payload":   with(func(q *Request) { q.Payload = []byte(`{"asked":"drop the table"}`) }),
+		"to":        with(func(q *Request) { q.To = "dev" }),
+		"from role": with(func(q *Request) { q.From.Role = "ops" }),
 	} {
 		got, fresh, err := rs.Enqueue(q, t0.Add(time.Minute))
 		require.ErrorIs(t, err, ErrConflict, name)
