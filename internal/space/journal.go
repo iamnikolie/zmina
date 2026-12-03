@@ -1,6 +1,8 @@
 package space
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +19,8 @@ import (
 
 // Journal is the publications of one organization this node has made and not yet seen land: <org>/pending/<op_id>/,
 // each written whole before anything is sent. A publication home refused moves to pending/rejected/<op_id>/ with
-// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication.
+// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication; so is an entry whose
+// removal a crash cut short, a hidden .removing- folder.
 type Journal struct {
 	Dir string
 }
@@ -42,6 +45,8 @@ type Entry struct {
 	Size int64
 	// Rejected is why home refused it; empty for one that waits.
 	Rejected string
+	// RejectedAt is when it was refused; zero for one that waits, or one whose refusal names no time.
+	RejectedAt time.Time
 	// dir is the folder the entry is in: pending/<op_id>, or pending/rejected/<op_id> once its refusal moved it.
 	dir string
 }
@@ -254,7 +259,7 @@ func (j Journal) read(dir string) (Entry, error) {
 	if raw, err := os.ReadFile(filepath.Join(dir, reasonFile)); err == nil {
 		var r Rejection
 		if json.Unmarshal(raw, &r) == nil {
-			e.Rejected = r.Reason
+			e.Rejected, e.RejectedAt = r.Reason, r.At
 		}
 
 		if e.Rejected == "" {
@@ -358,6 +363,38 @@ func sortEntries(out []Entry) {
 	})
 }
 
+// forget takes e out of the journal, waiting or refused. As Remove does, the entry first leaves the operation ids under
+// a hidden .removing- name, durably, and only then is removed: a removal a crash cut short leaves a folder no listing
+// reads and Tidy takes away, never a half entry that stops every listing after it.
+func (j Journal) forget(e Entry) error {
+	parent := filepath.Dir(e.dir)
+	if e.dir == "" || parent != j.Dir && parent != filepath.Join(j.Dir, rejectedDir) {
+		return fmt.Errorf("operation %s is not an entry of %s", e.Op.OpID, j.Dir)
+	}
+
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return err
+	}
+
+	gone := filepath.Join(j.Dir, removingDirPf+e.Op.OpID+"-"+hex.EncodeToString(suffix[:]))
+	if err := os.Rename(e.dir, gone); err != nil {
+		return err
+	}
+
+	if err := fsx.SyncDir(parent); err != nil {
+		return err
+	}
+
+	if parent != j.Dir {
+		if err := fsx.SyncDir(j.Dir); err != nil {
+			return err
+		}
+	}
+
+	return os.RemoveAll(gone)
+}
+
 // Reject moves the waiting publication id to pending/rejected/ with why: the author's own file is not touched and
 // nothing in the space is undone. It runs in two steps, each durable: the reason is written into the entry (from then
 // on it no longer waits: List leaves it out), then the entry moves. A Reject cut short between them is finished by
@@ -373,7 +410,7 @@ func (j Journal) Reject(id, reason string) error {
 	}
 
 	if e.Rejected == "" {
-		raw, err := json.MarshalIndent(Rejection{Reason: reason, At: time.Now().UTC()}, "", "  ")
+		raw, err := json.MarshalIndent(Rejection{Reason: reason, At: now().UTC()}, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -438,7 +475,7 @@ func (j Journal) Tidy(now time.Time) error {
 	return nil
 }
 
-// Usage is what the journal takes: its entries, waiting and refused, and the staging a crash left.
+// Usage is what the journal takes: its entries, waiting and refused, and the staging and removals a crash left.
 func (j Journal) Usage() (journal, staging int64, err error) {
 	names, err := os.ReadDir(j.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -455,7 +492,7 @@ func (j Journal) Usage() (journal, staging int64, err error) {
 			return 0, 0, err
 		}
 
-		if strings.HasPrefix(n.Name(), stagingDirPf) {
+		if strings.HasPrefix(n.Name(), stagingDirPf) || strings.HasPrefix(n.Name(), removingDirPf) {
 			staging += n2
 		} else {
 			journal += n2

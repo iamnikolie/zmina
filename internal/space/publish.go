@@ -70,7 +70,7 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 				continue
 			}
 
-			if err := CheckWrite(a.Crew, p); err != nil {
+			if err := op.CheckAuthor(a.Crew, a.Node, p); err != nil {
 				return Published{}, err
 			}
 		}

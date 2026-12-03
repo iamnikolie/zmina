@@ -31,11 +31,15 @@ const (
 // Operation is one publication: every item lands, or none does. Who sent it (node and crew) is the signed envelope's,
 // never a field here; the role is reported beside it, as data, never as identity. BaseRev is the revision of the space
 // the author's copy had when it was made: home judges conflicts against it, not against a clock. Empty is no copy yet.
+// Export marks a node's task export (export.go): it writes only <crew>/tasks/<node>/ of the crew and node that send it,
+// where a role's operation never writes; it puts and removes, never moves. A role's operation leaves it out, and its
+// encoding is the same as before the field was.
 type Operation struct {
 	V       int    `json:"v"`
 	OpID    string `json:"op_id"`
 	Org     string `json:"org"`
 	BaseRev string `json:"base_rev"`
+	Export  bool   `json:"export,omitempty"`
 	Items   []Item `json:"items"`
 }
 
@@ -76,7 +80,7 @@ func Sum(data []byte) string {
 
 // Check says whether the operation is well formed: its version, id, organization and base, and each item's action,
 // paths and content; no two items touch the same path, in any case. Whether it fits the space it lands in is
-// Tree.Apply's, and whether its author may write its paths CheckWrite's.
+// Tree.Apply's, and whether its author may write its paths CheckAuthor's.
 func (op Operation) Check() error {
 	switch {
 	case op.V != Version:
@@ -108,6 +112,10 @@ func (op Operation) Check() error {
 	for i, it := range op.Items {
 		if err := it.check(); err != nil {
 			return fmt.Errorf("operation %s item %d: %w", op.OpID, i+1, err)
+		}
+
+		if op.Export && it.Action == ActionMv {
+			return fmt.Errorf("operation %s item %d: an export puts and removes cards, never moves one", op.OpID, i+1)
 		}
 
 		if err := touch(it.Path); err != nil {
@@ -159,6 +167,17 @@ func (it Item) check() error {
 	}
 
 	return nil
+}
+
+// CheckAuthor says whether a may write p in op: a role's operation its own shelf or common/ (CheckWrite), an export its
+// node's export folder of its crew (CheckExport). Home checks the same again for every write, with the node and crew the
+// session proved.
+func (op Operation) CheckAuthor(crew, node, p string) error {
+	if op.Export {
+		return CheckExport(crew, node, p)
+	}
+
+	return CheckWrite(crew, p)
 }
 
 // Encode is the operation as the journal and the wire hold it.

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -110,7 +111,7 @@ type Synced struct {
 // ErrBusy is a refresh that found another one running.
 var ErrBusy = errors.New("another refresh of this space is running")
 
-// Sync is one refresh: the publications of the journal go to home oldest first, until home cannot be asked (they wait);
+// Sync is one refresh: the publications of the journal go to home oldest first (the roles' before the exports), until home cannot be asked (they wait);
 // what home refused moves to pending/rejected/ with why; then the copy and its log come from home's head. A publication
 // that landed leaves the journal once the copy holds it. Another refresh at the same time is ErrBusy.
 func (o Org) Sync(ctx context.Context, r Remote) (Synced, error) {
@@ -133,6 +134,20 @@ func (o Org) Sync(ctx context.Context, r Remote) (Synced, error) {
 		if err != nil {
 			return err
 		}
+
+		// Exports go after the roles' publications: they touch no path a role's does, so the order between them changes
+		// nothing at home, and an export home cannot take yet (a home whose zmina does not know them) holds no role's
+		// publication back.
+		slices.SortStableFunc(pending, func(a, b Entry) int {
+			switch {
+			case a.Op.Export == b.Op.Export:
+				return 0
+			case b.Op.Export:
+				return -1
+			}
+
+			return 1
+		})
 
 		var landed []string
 
