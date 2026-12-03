@@ -230,8 +230,8 @@ func TestOrgLineWaitsForTheFileAsItWasAtTheRevision(t *testing.T) {
 }
 
 // TestOrgLineWaitsForTheFileAfterItWasReplaced: beta's copy is refreshed past the revision a line names, where web/x.csv
-// was replaced, before the line's first delivery pass: the copy has the revision and its view other content, so the line
-// is held with why until a refresh reads the file as it was at that revision; the view keeps the newer content.
+// was replaced, before the line arrives: the copy has the revision and its view other content, so the line is held with
+// why until a refresh reads the file as it was at that revision; the view keeps the newer content.
 func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
 	w, rev := newSpaceLinesWorld(t)
 	whole := "space:acme@" + rev + ":web/x.csv"
@@ -239,15 +239,15 @@ func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
 	n := &nowRoles{status: "idle"}
 	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
 
+	w.laterOnAlpha("a,b\n3,4\n")
+
+	_, err := w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+
 	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
 	require.NoError(t, err)
 
 	id := requestOf(t, out)
-
-	w.laterOnAlpha("a,b\n3,4\n")
-
-	_, err = w.on("beta", "dev", "space", "refresh")
-	require.NoError(t, err)
 
 	w.deliverWith(n, "dev")
 	assert.Empty(t, n.posts, "beta's view holds the newer content only")
