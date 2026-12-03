@@ -199,6 +199,16 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	// does not load tells nothing of it, and the restore is the owner's hand then.
 	who := a.actor()
 
+	// Membership of an organization is the owner's: a restore that adds, changes or takes away org: is his hand's alone, as every
+	// other way in (zmina org set, crew push) is. The version replaces the file read above, and only that one (Restore checks its sum).
+	// Who that is fails closed here (ownerHand): a Codex session is not taken for the owner because the crew does not read.
+	if change := crew.OrgChange(now, raw); change != "" {
+		if err := a.ownerHand("a restore that changes org:"); err != nil {
+			return fmt.Errorf("version %d is not restored: %s, and an organization's membership is the owner's: %w. Ask the owner to run "+
+				"zmina crew history --restore %d", n, change, err, n)
+		}
+	}
+
 	l, err := shift.Lock(filepath.Dir(abs))
 	if err != nil {
 		return err
