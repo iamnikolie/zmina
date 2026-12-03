@@ -299,12 +299,21 @@ func (o Org) ExportWaits(x Exporter) (string, error) {
 	}
 
 	for _, e := range rejected {
-		if x.owns(e) && now().Sub(e.Meta.Created) < ExportBackoff {
+		if x.owns(e) && now().Sub(refusedAt(e)) < ExportBackoff {
 			return fmt.Sprintf("home refused export %s: %s; the next is tried an hour after it", e.Op.OpID, e.Rejected), nil
 		}
 	}
 
 	return "", nil
+}
+
+// refusedAt is when home refused e: the time its refusal names, else when it was made.
+func refusedAt(e Entry) time.Time {
+	if !e.RejectedAt.IsZero() {
+		return e.RejectedAt
+	}
+
+	return e.Meta.Created
 }
 
 func (x Exporter) owns(e Entry) bool {

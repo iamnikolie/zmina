@@ -1,6 +1,8 @@
 package space
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +19,8 @@ import (
 
 // Journal is the publications of one organization this node has made and not yet seen land: <org>/pending/<op_id>/,
 // each written whole before anything is sent. A publication home refused moves to pending/rejected/<op_id>/ with
-// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication.
+// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication; so is a forgotten entry
+// whose removal a crash cut short, a hidden .retired- folder.
 type Journal struct {
 	Dir string
 }
@@ -42,6 +45,8 @@ type Entry struct {
 	Size int64
 	// Rejected is why home refused it; empty for one that waits.
 	Rejected string
+	// RejectedAt is when it was refused; zero for one that waits, or one whose refusal names no time.
+	RejectedAt time.Time
 	// dir is the folder the entry is in: pending/<op_id>, or pending/rejected/<op_id> once its refusal moved it.
 	dir string
 }
@@ -62,6 +67,7 @@ const (
 	blobDir      = "blobs"
 	rejectedDir  = "rejected"
 	stagingDirPf = ".staging-"
+	retiredDirPf = ".retired-"
 )
 
 // written is what Add writes for op: its encoding, its meta's and the content of its puts, each distinct blob once.
@@ -249,7 +255,7 @@ func (j Journal) read(dir string) (Entry, error) {
 	if raw, err := os.ReadFile(filepath.Join(dir, reasonFile)); err == nil {
 		var r Rejection
 		if json.Unmarshal(raw, &r) == nil {
-			e.Rejected = r.Reason
+			e.Rejected, e.RejectedAt = r.Reason, r.At
 		}
 
 		if e.Rejected == "" {
@@ -353,17 +359,62 @@ func sortEntries(out []Entry) {
 	})
 }
 
-// forget takes e out of the journal, waiting or refused.
+// forget takes e out of the journal, waiting or refused. The entry first leaves the operation ids under a hidden
+// .retired- name, durably, and only then is removed: a removal a crash cut short leaves a folder no listing reads, never
+// a half entry that stops every listing after it. Retired folders an earlier forget left are removed first.
 func (j Journal) forget(e Entry) error {
-	if e.dir == "" || filepath.Dir(e.dir) != j.Dir && filepath.Dir(e.dir) != filepath.Join(j.Dir, rejectedDir) {
+	parent := filepath.Dir(e.dir)
+	if e.dir == "" || parent != j.Dir && parent != filepath.Join(j.Dir, rejectedDir) {
 		return fmt.Errorf("operation %s is not an entry of %s", e.Op.OpID, j.Dir)
 	}
 
-	if err := os.RemoveAll(e.dir); err != nil {
+	if err := j.sweepRetired(); err != nil {
 		return err
 	}
 
-	return fsx.SyncDir(filepath.Dir(e.dir))
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return err
+	}
+
+	retired := filepath.Join(j.Dir, retiredDirPf+e.Op.OpID+"-"+hex.EncodeToString(suffix[:]))
+	if err := os.Rename(e.dir, retired); err != nil {
+		return err
+	}
+
+	if err := fsx.SyncDir(parent); err != nil {
+		return err
+	}
+
+	if parent != j.Dir {
+		if err := fsx.SyncDir(j.Dir); err != nil {
+			return err
+		}
+	}
+
+	return os.RemoveAll(retired)
+}
+
+// sweepRetired removes the .retired- folders a forget cut short left.
+func (j Journal) sweepRetired() error {
+	names, err := os.ReadDir(j.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	for _, n := range names {
+		if strings.HasPrefix(n.Name(), retiredDirPf) {
+			if err := os.RemoveAll(filepath.Join(j.Dir, n.Name())); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // Reject moves the waiting publication id to pending/rejected/ with why: the author's own file is not touched and
@@ -381,7 +432,7 @@ func (j Journal) Reject(id, reason string) error {
 	}
 
 	if e.Rejected == "" {
-		raw, err := json.MarshalIndent(Rejection{Reason: reason, At: time.Now().UTC()}, "", "  ")
+		raw, err := json.MarshalIndent(Rejection{Reason: reason, At: now().UTC()}, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -407,7 +458,7 @@ func (j Journal) Reject(id, reason string) error {
 	return fsx.SyncDir(j.Dir)
 }
 
-// Usage is what the journal takes: its entries, waiting and refused, and the staging a crash left.
+// Usage is what the journal takes: its entries, waiting and refused, and the staging and retired folders a crash left.
 func (j Journal) Usage() (journal, staging int64, err error) {
 	names, err := os.ReadDir(j.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -424,7 +475,7 @@ func (j Journal) Usage() (journal, staging int64, err error) {
 			return 0, 0, err
 		}
 
-		if strings.HasPrefix(n.Name(), stagingDirPf) {
+		if strings.HasPrefix(n.Name(), stagingDirPf) || strings.HasPrefix(n.Name(), retiredDirPf) {
 			staging += n2
 		} else {
 			journal += n2

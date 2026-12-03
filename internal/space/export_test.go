@@ -265,6 +265,80 @@ func TestExportWaitsForTheLastAndBacksOffARefusal(t *testing.T) {
 	assert.Empty(t, rejected, "the new export stands for the refused one")
 }
 
+// The hour after a refusal counts from the refusal, not from when the export was made: one that waited long for home and
+// was refused just now still holds the next back.
+func TestExportBackoffStartsAtTheRefusal(t *testing.T) {
+	o := nodeSpace(t)
+	x := Exporter{Crew: "web", Node: "alpha"}
+
+	defer func(prev func() time.Time) { now = prev }(now)
+
+	now = func() time.Time { return time.Now().UTC().Add(-2 * ExportBackoff) }
+	_, pub := exportOn(t, o, x, []Card{card("T-1", "one\n")}, nil)
+
+	now = func() time.Time { return time.Now().UTC() }
+	require.NoError(t, o.Journal().Reject(pub.Entry.Op.OpID, "home said no"))
+
+	why, err := o.ExportWaits(x)
+	require.NoError(t, err)
+	assert.Contains(t, why, "home said no", "refused just now: the next waits an hour")
+
+	now = func() time.Time { return time.Now().UTC().Add(ExportBackoff + time.Minute) }
+
+	why, err = o.ExportWaits(x)
+	require.NoError(t, err)
+	assert.Empty(t, why)
+}
+
+// A refused export the next one stands for leaves the operation ids before it is removed: a removal a crash cut short
+// leaves a hidden folder no listing reads, and the next export clears it.
+func TestExportForgetCutShortBlocksNothing(t *testing.T) {
+	o := nodeSpace(t)
+	x := Exporter{Crew: "web", Node: "alpha"}
+	j := o.Journal()
+
+	_, pub := exportOn(t, o, x, []Card{card("T-1", "one\n")}, nil)
+	require.NoError(t, j.Reject(pub.Entry.Op.OpID, "home said no"))
+
+	// What a crash inside forget can leave: the entry renamed out of the ids, its removal half done.
+	rejected, err := j.Rejected()
+	require.NoError(t, err)
+	require.Len(t, rejected, 1)
+
+	retired := filepath.Join(j.Dir, retiredDirPf+pub.Entry.Op.OpID+"-cut")
+	require.NoError(t, os.Rename(rejected[0].dir, retired))
+	require.NoError(t, os.Remove(filepath.Join(retired, opFile)))
+
+	defer func(prev func() time.Time) { now = prev }(now)
+	now = func() time.Time { return time.Now().UTC().Add(ExportBackoff + time.Minute) }
+
+	for range 2 {
+		why, err := o.ExportWaits(x)
+		require.NoError(t, err)
+		assert.Empty(t, why)
+	}
+
+	_, pub2 := exportOn(t, o, x, []Card{card("T-1", "one\n")}, nil)
+	require.NoError(t, j.Reject(pub2.Entry.Op.OpID, "home said no again"))
+
+	now = func() time.Time { return time.Now().UTC().Add(2*ExportBackoff + time.Minute) }
+	exportOn(t, o, x, []Card{card("T-1", "one\n")}, nil)
+
+	_, err = os.Stat(retired)
+	assert.ErrorIs(t, err, fs.ErrNotExist, "the next forget clears what the cut one left")
+
+	names, err := os.ReadDir(j.Dir)
+	require.NoError(t, err)
+
+	for _, n := range names {
+		assert.NotContains(t, n.Name(), retiredDirPf, "a whole forget leaves no retired folder")
+	}
+
+	rejected, err = j.Rejected()
+	require.NoError(t, err)
+	assert.Empty(t, rejected)
+}
+
 // An export of more cards than ExportBatch carries the first of them and says more wait.
 func TestExportBatches(t *testing.T) {
 	o := nodeSpace(t)
