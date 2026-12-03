@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -46,6 +47,8 @@ type acrossLine struct {
 	env  mesh.Envelope
 	rec  message.CrewLineOut
 	node string
+	// space are the files of the organization's shared space a line between crews names, at their revisions.
+	space []space.Ref
 }
 
 // acrossFrom is where a line or a task request to a role on another node goes from: this node, the role's node, the
@@ -177,6 +180,7 @@ func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine
 // within a minute otherwise), and says where it is.
 func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 	fmt.Fprintf(a.out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), crewLineTarget(x.rec), x.node)
+	a.sayNames(x)
 
 	me := x.me
 	me.CrewLines = a.crewLinesFrom()
@@ -349,6 +353,12 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		marker := shift.CrewPrefix + id
 		store := crewLineStore(s.Crew)
 
+		// The files of the shared space a line between crews names: it goes to its role once this node's copy has them.
+		var files []string
+		if from.Crew != key {
+			files = orgSpaceNames(p)
+		}
+
 		if _, ok := s.State.MessageIDs[marker]; ok {
 			return nil
 		}
@@ -385,7 +395,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 
 		if err := store.SaveIn(message.CrewLineIn{Envelope: id, RequestID: b.RequestID, Origin: from.String(),
 			Recipient: here.String(), FromRole: b.FromRole, ToRole: b.ToRole, Sent: sent.UTC(), At: s.Now().UTC(), Ack: ack,
-			Org: p.Org, Rev: p.Rev}); err != nil {
+			Org: p.Org, Rev: p.Rev, Space: files}); err != nil {
 			return err
 		}
 
@@ -771,6 +781,10 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
 	}
 
+	for _, name := range t.Space {
+		fmt.Fprintf(a.out, "names: %s\n", mesh.Plain(name))
+	}
+
 	for _, stage := range mesh.DeliveryStages {
 		if at, ok := t.Stages[stage]; ok {
 			fmt.Fprintf(a.out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
@@ -828,6 +842,10 @@ func (a *app) showCrewLineIn(t message.CrewLineIn) error {
 
 	if t.Org != "" {
 		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
+	}
+
+	for _, name := range t.Space {
+		fmt.Fprintf(a.out, "names: %s\n", mesh.Plain(name))
 	}
 
 	switch {

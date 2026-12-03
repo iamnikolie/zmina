@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/space"
 )
 
 // Lines between roles of two member crews of one organization. zmina send <crew>/<role> (or <node>/<crew>/<role>) from a
@@ -119,6 +120,11 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: %w", arg, err)
 	}
 
+	text, refs, err := orgSpaceText(d.Name, text)
+	if err != nil {
+		return nil, fmt.Errorf("send to %s: %w", arg, err)
+	}
+
 	about := ""
 
 	if taskID != "" {
@@ -161,6 +167,10 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
 		FromRole: from, To: to.String(), ToRole: t.role, Task: about, Org: d.Name, Rev: d.Rev, Head: tellHead(text), Sent: now.UTC()}
 
+	for _, r := range refs {
+		rec.Space = append(rec.Space, r.String())
+	}
+
 	// Kept before it goes, so its receipts have a record to land on.
 	store := crewLineStore(s.Crew)
 	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
@@ -177,7 +187,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 
 	s.Log(from, "line-org", taskID, fmt.Sprintf("%s to %s on %s (organization %s rev %d): %s", rid, t, node, d.Name, d.Rev, rec.Head))
 
-	return &acrossLine{me: me, env: e, rec: rec, node: node}, nil
+	return &acrossLine{me: me, env: e, rec: rec, node: node, space: refs}, nil
 }
 
 // handOrg says the line is queued, then hands it to its crew on this node at once (the ticker tries within a minute
@@ -185,6 +195,8 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 func (a *app) handOrg(x *acrossLine) {
 	to := mustAddr(x.rec.To)
 	fmt.Fprintf(a.out, "queued %s: a line for %s/%s on %s\n", x.rec.RequestID, to.Crew, x.rec.ToRole, x.node)
+
+	a.sayNames(x)
 
 	err := a.pumpLocalReports()
 
@@ -391,6 +403,11 @@ func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 		return wait
 	}
 
+	// Its writer made every file it names whole before it went; one that is not is not handed over on a guess.
+	if _, why := orgSpaceRefs(p.Text, p.Org); why != "" {
+		return why
+	}
+
 	return orgWriterHere(from.Crew, p.Org)
 }
 
@@ -519,6 +536,16 @@ func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBo
 		return why, "", "", false
 	}
 
+	// The files it names are read now, as the line is: the wait for their revisions is at delivery (orgLineAdmitted).
+	var p mesh.CrewLine
+	if err := json.Unmarshal(b.Payload, &p); err != nil {
+		return "its payload does not read here: " + err.Error(), "", "", false
+	}
+
+	if _, why := orgSpaceRefs(p.Text, name); why != "" {
+		return why, "", "", false
+	}
+
 	answer = from.Crew + "/" + b.FromRole
 	if len(d.Crews[from.Crew].Nodes) > 1 {
 		answer = from.Node + "/" + answer
@@ -572,6 +599,9 @@ func orgLineAdmitted(s *shift.Shift, marker string) (string, bool) {
 	}
 
 	_, _, why, hold := orgLineCheck(s, recipient.Crew, origin, t.FromRole, t.Org, t.Rev)
+	if why == "" {
+		why, hold = orgSpaceWait(t)
+	}
 
 	switch {
 	case hold:
@@ -611,4 +641,122 @@ func orgSaveIn(s *shift.Shift, store message.CrewLineStore, t message.CrewLineIn
 // crewLineDest is where a sent line went, as its writer is told: the role on its node, or another crew's role.
 func crewLineDest(t message.CrewLineOut) string {
 	return crewLineTarget(t) + " on " + mustAddr(t.To).Node
+}
+
+// The files of the shared space a line between crews names: space:<org>@<rev>:<path> in its text (space.ParseRefs). Its
+// writer's node makes each whole on the revision its own copy has and sends the line only when the file is there at it
+// (orgSpaceText); the node it goes to takes it, and its role gets it once that node's copy has every revision it names
+// (orgSpaceWait). Read, like the rest of the rule, on the line's own record: the organization its file is of is the
+// line's, and the revisions are those on the text it carries.
+
+// sayNames says, for each file of the space a line names, that it waits on its node for the revision named.
+func (a *app) sayNames(x *acrossLine) {
+	for _, r := range x.space {
+		fmt.Fprintf(a.out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.node,
+			x.rec.ToRole, shortID(r.Rev))
+	}
+}
+
+// orgSpaceText is text as a line written under organization name carries it: each file of the space it names made whole on
+// this node's copy — a revision the copy has, named whole or by a prefix of it, at which the path is a file. It returns
+// the text with every revision whole, and the references.
+func orgSpaceText(name, text string) (string, []space.Ref, error) {
+	refs, err := space.ParseRefs(text)
+	if err != nil || len(refs) == 0 {
+		return text, nil, err
+	}
+
+	sp := space.Open(orgStore().Dir, name)
+
+	out := make([]space.Ref, 0, len(refs))
+	for _, r := range refs {
+		if r.Org != name {
+			return "", nil, fmt.Errorf("it names %s, a file of organization %s's space, and the line is written under organization "+
+				"%s: a line names files of its own organization's space only", r, r.Org, name)
+		}
+
+		rev, at, err := sp.Find(r.Rev, r.Path)
+		if err != nil {
+			return "", nil, fmt.Errorf("it names %s: %w (zmina space log %s shows the revisions this node's copy has; zmina space "+
+				"refresh brings new ones)", r, err, r.Path)
+		}
+
+		if !at {
+			return "", nil, fmt.Errorf("it names %s: there is no file %s at revision %s (zmina space log %s)", r, r.Path,
+				shortID(rev.Rev), r.Path)
+		}
+
+		whole := space.Ref{Org: r.Org, Rev: rev.Rev, Path: r.Path}
+		text = strings.ReplaceAll(text, r.String(), whole.String())
+		out = append(out, whole)
+	}
+
+	return text, out, nil
+}
+
+// orgSpaceRefs are the files of the space the text of a line written under organization name names; or why it is not
+// handed over or taken: a reference that does not read, a file of another organization's space, a revision not whole.
+func orgSpaceRefs(text, name string) ([]space.Ref, string) {
+	refs, err := space.ParseRefs(text)
+	if err != nil {
+		return nil, "it names a file of the shared space that does not read: " + err.Error()
+	}
+
+	for _, r := range refs {
+		switch {
+		case r.Org != name:
+			return nil, fmt.Sprintf("it names %s, a file of organization %s's space, and was written under organization %s: "+
+				"one organization's line names nothing of another's", r, r.Org, name)
+		case !r.Full():
+			return nil, fmt.Sprintf("it names %s by a prefix of its revision, which its writer's node makes whole: it was not "+
+				"sent by zmina send", r)
+		}
+	}
+
+	return refs, ""
+}
+
+// orgSpaceNames are the files of the space a line taken names, as its record keeps them; the take checked them
+// (orgLineRefusal).
+func orgSpaceNames(p mesh.CrewLine) []string {
+	refs, _ := orgSpaceRefs(p.Text, p.Org)
+
+	out := make([]string, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, r.String())
+	}
+
+	return out
+}
+
+// orgSpaceWait is the wait for the files the record of a line taken names: why it waits (hold) while this node's copy of
+// the space lacks a revision one names, or cannot be read; why it is refused when a name on the record is not a whole
+// revision of the record's organization. "" when every revision is here.
+func orgSpaceWait(t message.CrewLineIn) (string, bool) {
+	for _, name := range t.Space {
+		refs, why := orgSpaceRefs(name, t.Org)
+
+		switch {
+		case why != "":
+			return "its record " + why, false
+		case len(refs) != 1 || refs[0].String() != name:
+			return fmt.Sprintf("its record names %q, which is no file of the shared space at a revision", name), false
+		}
+
+		r := refs[0]
+
+		ok, _, err := space.Open(orgStore().Dir, r.Org).Holds(r.Rev)
+
+		switch {
+		case err != nil:
+			return fmt.Sprintf("it names %s, and this node's copy of organization %s's space does not read, so whether it has "+
+				"revision %s is not known: %v", r, r.Org, shortID(r.Rev), err), true
+		case !ok:
+			return fmt.Sprintf("it names %s, and this node's copy of organization %s's space does not have revision %s yet: it "+
+				"waits until a refresh brings it (the beat refreshes the copy; zmina space refresh does it now, zmina space "+
+				"status says where the copy is)", r, r.Org, shortID(r.Rev)), true
+		}
+	}
+
+	return "", false
 }

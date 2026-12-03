@@ -60,9 +60,11 @@ type CrewLineOut struct {
 	ToRole   string `json:"to_role"`
 	Task     string `json:"task,omitempty"`
 	// Org and Rev are, for a line to another crew's role, the organization and rev it was written under (as its envelope
-	// carries them); a record from before had none.
+	// carries them); a record from before had none. Space are the files of the organization's shared space it names, as
+	// CrewLineIn.Space.
 	Org      string               `json:"org,omitempty"`
 	Rev      int64                `json:"rev,omitempty"`
+	Space    []string             `json:"space,omitempty"`
 	Head     string               `json:"head"`
 	Sent     time.Time            `json:"sent"`
 	Stage    string               `json:"stage,omitempty"`
@@ -137,6 +139,9 @@ type CrewLineIn struct {
 	Rev    int64     `json:"rev,omitempty"`
 	Held   string    `json:"held,omitempty"`
 	HeldAt time.Time `json:"held_at,omitzero"`
+	// Space are the files of the organization's shared space the line names, each as space:<org>@<rev>:<path> with its
+	// revision whole: it goes to its role only once this node's copy has every one of those revisions.
+	Space []string `json:"space,omitempty"`
 }
 
 // CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent, kept/ for task requests sent

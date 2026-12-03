@@ -1713,8 +1713,38 @@ crew's beat gets there first), bounded to 60 s, after the mesh round and outside
 running is left to finish. The beat prints what landed or was refused, the copy's new revision, and a failure when it is
 new. `space put`, `rm` and `mv` only queue: the beat or `zmina space refresh` sends.
 
-This build lands publications at home, keeps the history, settles conflicts and refreshes the copies. The task export is a
-later build's. A node running an older zmina refuses a
+**Handoff: a file and a line naming it at a revision.** A role hands a file to a role of another member crew by
+publishing it, then writing that role a line (`zmina send <crew>/<role>`, see A line to another member crew's role) that
+names it: `space:<org>@<rev>:<path>`, e.g. `zmina send office/analyst "figures in space:acme@3f2a9c1d0b7e:web/analysis/x.csv"`.
+The reference ends at the first blank, quote or bracket; a `.`, `,`, `;`, `:`, `!` or `?` that ends it is the sentence's.
+So a path with a blank in it, or one that ends in one of those, cannot be named in a line. `space:` inside a longer word
+(`workspace:`) names nothing.
+
+- **The writer's node makes it whole.** The revision is named whole or by a prefix of at least 7 hex digits, as
+  `zmina space log` shows it; it must be one this node's copy has (in its log up to its head), and the path a file at it
+  (the revisions up to it, played in order). The line goes with the revision whole, and says so: `it names
+  space:acme@<40 hex>:web/analysis/x.csv: on beta it goes to analyst once that node's copy of the space has revision
+  3f2a9c1d0b7e`. Refused, with nothing queued: a reference that does not read (`send to office/analyst:
+  space:acme@xyz:web/a.csv: "xyz" is not a revision …`), a prefix two revisions share, a revision the copy does not have
+  (publish, `zmina space refresh`, then name it), a path that is no file at that revision, a file of another
+  organization's space (a line names its own organization's files only).
+- **The line waits for the revision where it is read.** The receiving crew takes it as any line between crews (the rule
+  above: the line's own organization and rev), and keeps the references on its record of it (`names:
+  space:acme@…:web/analysis/x.csv` in `zmina message show` on both sides). Its role gets it only once that node's copy has
+  every revision it names: until then it is held in its role's queue — never dropped, the lines around it go — with why
+  (`held in analyst's queue since …: it names space:acme@…, and this node's copy of organization acme's space does not have
+  revision 3f2a9c1d0b7e yet: it waits until a refresh brings it …`). The beat's refresh, or `zmina space refresh`, brings
+  it; the next delivery pass delivers it. A copy that does not read holds it too. A copy past the revision has it: the
+  revision is in its history (`zmina space log`), whatever came after.
+- **Fails closed, on the line's own text.** Every decision reads the references from the line: its writer's node does not
+  hand over a line whose reference does not read, names another organization's space or a revision not whole (it waits
+  in the outbox with why); the receiving crew refuses one (a rejected receipt tells its writer); at delivery a record whose
+  reference is not whole or not of the record's organization refuses the line. The wait is for lines between the crews of
+  an organization; a line within one crew names a file as plain text.
+
+This build lands publications at home, keeps the history, settles conflicts, refreshes the copies and holds a line naming a
+file at a revision until the copy has it. The task export is a later build's. A node from before this build delivers such a
+line at once, so update the receiving nodes first. A node running an older zmina refuses a
 declaration that sets `space_max` (it does not know the field), and an older home does not say `org_space`: update every
 node first.
 
