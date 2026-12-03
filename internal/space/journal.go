@@ -56,13 +56,18 @@ type Rejection struct {
 var ErrOpConflict = errors.New("an operation of this id is already journaled with other content")
 
 const (
-	opFile       = "op.json"
-	metaFile     = "meta.json"
-	reasonFile   = "rejected.json"
-	blobDir      = "blobs"
-	rejectedDir  = "rejected"
-	stagingDirPf = ".staging-"
+	opFile        = "op.json"
+	metaFile      = "meta.json"
+	reasonFile    = "rejected.json"
+	blobDir       = "blobs"
+	rejectedDir   = "rejected"
+	stagingDirPf  = ".staging-"
+	removingDirPf = ".removing-"
 )
+
+// StagingAge is how old a staging folder is before Tidy takes it for one a crash left: Add writes one in well under
+// this, and a staging folder is never a publication.
+const StagingAge = time.Hour
 
 // written is what Add writes for op: its encoding, its meta's and the content of its puts, each distinct blob once.
 type written struct {
@@ -392,6 +397,45 @@ func (j Journal) Reject(id, reason string) error {
 	}
 
 	return fsx.SyncDir(j.Dir)
+}
+
+// Tidy finishes what a crash cut short in the journal, so that it reads as if each step had run whole: a refusal whose
+// reason is written but whose move to rejected/ is not is moved, a removal cut short is taken away, and a staging folder
+// older than StagingAge (an Add that never finished, so a publication never queued) goes. now is the clock's.
+func (j Journal) Tidy(now time.Time) error {
+	names, err := os.ReadDir(j.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	for _, n := range names {
+		name := n.Name()
+
+		switch {
+		case strings.HasPrefix(name, removingDirPf):
+			if err := os.RemoveAll(filepath.Join(j.Dir, name)); err != nil {
+				return err
+			}
+		case strings.HasPrefix(name, stagingDirPf):
+			if fi, err := n.Info(); err == nil && now.Sub(fi.ModTime()) > StagingAge {
+				if err := os.RemoveAll(filepath.Join(j.Dir, name)); err != nil {
+					return err
+				}
+			}
+		case ValidOpID(name):
+			if _, err := os.Stat(filepath.Join(j.Dir, name, reasonFile)); err == nil {
+				if err := j.Reject(name, ""); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return nil
 }
 
 // Usage is what the journal takes: its entries, waiting and refused, and the staging a crash left.

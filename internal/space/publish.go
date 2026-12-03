@@ -74,6 +74,12 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			}
 		}
 
+		if it.Action != ActionRm {
+			if err := CheckTarget(it.Path); err != nil {
+				return Published{}, err
+			}
+		}
+
 		if it.Action == ActionMv {
 			if kind, ok := Archive(it.Path, nil); ok {
 				return Published{}, &ArchiveError{Path: it.Path, Kind: kind}
