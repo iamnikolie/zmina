@@ -301,7 +301,12 @@ func refusedf(format string, args ...any) error {
 // it go in one save, and a copy handed again is not queued twice.
 func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
 	c, err := localCrew(key)
-	if err != nil {
+
+	switch {
+	case err != nil && from.Crew != key:
+		// The declaration binds crew key to this node: where it stands is not known here, so the line waits with its writer.
+		return fmt.Errorf("no crew %s is registered on this node, so a line between crews for it waits with its writer: %w", key, err)
+	case err != nil:
 		return refusedf("no crew %s here", key)
 	}
 
@@ -320,15 +325,13 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		here := mesh.Address{Node: s.Crew.Here, Crew: key}
 
 		if from.Crew != key {
-			// Read on the newest rev a peer told of, never on a staler one held here: the line waits with its giver.
-			if me, err := openNode(); err == nil {
-				if wait := orgStale(me, s.Crew.Org); wait != "" {
-					return errors.New(wait)
-				}
-			}
+			// Read on the organization and rev on the line itself: what this node cannot read on yet, the line waits with its giver.
+			why, answer, node, hold := orgLineRefusal(s, key, from, b, p.Org, p.Rev)
 
-			why, answer, node := orgLineRefusal(s, key, from, b)
-			if why != "" {
+			switch {
+			case hold:
+				return errors.New(why)
+			case why != "":
 				return refusedf("%s", why)
 			}
 
@@ -381,7 +384,8 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		s.MessageStage(marker, "queued")
 
 		if err := store.SaveIn(message.CrewLineIn{Envelope: id, RequestID: b.RequestID, Origin: from.String(),
-			Recipient: here.String(), FromRole: b.FromRole, ToRole: b.ToRole, Sent: sent.UTC(), At: s.Now().UTC(), Ack: ack}); err != nil {
+			Recipient: here.String(), FromRole: b.FromRole, ToRole: b.ToRole, Sent: sent.UTC(), At: s.Now().UTC(), Ack: ack,
+			Org: p.Org, Rev: p.Rev}); err != nil {
 			return err
 		}
 
@@ -763,6 +767,10 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 		fmt.Fprintf(a.out, "about: %s\n", t.Task)
 	}
 
+	if t.Org != "" {
+		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
+	}
+
 	for _, stage := range mesh.DeliveryStages {
 		if at, ok := t.Stages[stage]; ok {
 			fmt.Fprintf(a.out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
@@ -810,6 +818,52 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 	}
 
 	return nil
+}
+
+// showCrewLineIn prints one line this crew took from a role of another crew or on another node: where it came from, the
+// organization and rev it was written under, and while it waits in its role's queue, why; or its refusal.
+func (a *app) showCrewLineIn(t message.CrewLineIn) error {
+	fmt.Fprintf(a.out, "%s · line taken · %s@%s → %s@%s\n", t.RequestID, t.FromRole, t.Origin, t.ToRole, t.Recipient)
+	fmt.Fprintf(a.out, "taken: %s · envelope %s · ack %s\n", t.At.Format(time.RFC3339), t.Envelope, t.Ack)
+
+	if t.Org != "" {
+		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
+	}
+
+	switch {
+	case t.Refused != "":
+		fmt.Fprintf(a.out, "refused: %s (%s)\n", t.Refused, t.RefusedAt.Format(time.RFC3339))
+	case t.Held != "":
+		fmt.Fprintf(a.out, "held in %s's queue since %s: %s\n", t.ToRole, t.HeldAt.Format(time.RFC3339), t.Held)
+	case !t.Done.IsZero():
+		fmt.Fprintf(a.out, "done: %s\n", t.Done.Format(time.RFC3339))
+	}
+
+	return nil
+}
+
+// loadCrewLineIn is the record of a line taken, by its envelope id, or by its request id.
+func loadCrewLineIn(s *shift.Shift, id string) (message.CrewLineIn, error) {
+	store := crewLineStore(s.Crew)
+
+	if mesh.ValidEnvelopeID(id) {
+		if t, err := store.LoadIn(id); err == nil {
+			return t, nil
+		}
+	}
+
+	all, err := store.AllIn()
+	if err != nil {
+		return message.CrewLineIn{}, err
+	}
+
+	for _, t := range all {
+		if t.RequestID == id {
+			return t, nil
+		}
+	}
+
+	return message.CrewLineIn{}, os.ErrNotExist
 }
 
 // loadCrewLineOut is the record of a line sent by request id, or by its envelope id.

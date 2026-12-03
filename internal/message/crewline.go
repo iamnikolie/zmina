@@ -52,13 +52,17 @@ type CrewLineOut struct {
 	Version   int    `json:"version"`
 	RequestID string `json:"request_id"`
 	// Kind is mesh.KindTaskRequest for a request for a task; empty for a line (the records before task requests had none).
-	Kind     string               `json:"kind,omitempty"`
-	Envelope string               `json:"envelope"`
-	From     string               `json:"from"`
-	FromRole string               `json:"from_role"`
-	To       string               `json:"to"`
-	ToRole   string               `json:"to_role"`
-	Task     string               `json:"task,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Envelope string `json:"envelope"`
+	From     string `json:"from"`
+	FromRole string `json:"from_role"`
+	To       string `json:"to"`
+	ToRole   string `json:"to_role"`
+	Task     string `json:"task,omitempty"`
+	// Org and Rev are, for a line to another crew's role, the organization and rev it was written under (as its envelope
+	// carries them); a record from before had none.
+	Org      string               `json:"org,omitempty"`
+	Rev      int64                `json:"rev,omitempty"`
 	Head     string               `json:"head"`
 	Sent     time.Time            `json:"sent"`
 	Stage    string               `json:"stage,omitempty"`
@@ -126,6 +130,13 @@ type CrewLineIn struct {
 	Done      time.Time            `json:"done,omitzero"`
 	Refused   string               `json:"refused,omitempty"`
 	RefusedAt time.Time            `json:"refused_at,omitzero"`
+	// Org and Rev are, for a line from another crew's role, the organization and rev on its envelope: its admission at
+	// delivery is read on them. A record from before has none, and its line is held. Held says why the line waits in its
+	// role's queue now, since HeldAt; empty once it goes or is refused.
+	Org    string    `json:"org,omitempty"`
+	Rev    int64     `json:"rev,omitempty"`
+	Held   string    `json:"held,omitempty"`
+	HeldAt time.Time `json:"held_at,omitzero"`
 }
 
 // CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent, kept/ for task requests sent

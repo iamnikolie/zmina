@@ -1532,6 +1532,19 @@ declaration does not bind the crew to is refused too.
   older zmina) keeps it queued at the writer with the reason (`org line <id> pending: beta has no authenticated
   org_lines on this connection, …; update zmina there and sync`): never sent as a `tell` nor carried on `crew_lines`
   alone. `zmina node ls` shows `org_lines` or `no org_lines` for each peer.
+- **One rule: the line's own organization and rev.** A line carries the organization and the rev of its declaration it
+  was written under, on its payload (both or neither) and on its writer's record (`written under: organization acme rev
+  2` in `zmina message show`). Every decision about it reads them from the line itself, never from what a crew file
+  says at that moment: the writer's node handing it to a peer or to a crew on the same node, the receiving crew taking
+  it, and delivering it to its role (read from the receiving crew's record of it). A crew file is evidence checked
+  against the line: the writing crew must still be registered on the writer's node, load and say that `org:`; the
+  receiving crew's file must say it, and the writing crew's too where it is registered on the receiving node (it must
+  be, when it wrote there). Evidence that is missing, does not read, is not registered, or is older than a rev the node
+  knows of (the line's own, one a peer told) opens nothing and refuses nothing: the line waits where it is, with why —
+  in its writer's outbox (`org line <id> pending: <why>`), at its giver (`it waits here: <why>`), or in its role's queue
+  (`held in analyst's queue since …: <why>` in `zmina message show <envelope or request id>` in the receiving crew).
+  Only current evidence that says no refuses it. A line written before lines carried an organization (its record
+  names none) is held, never sent nor delivered: write it again.
 - The receiving crew checks it again for itself where it lands: admission on that node (its own file read there, and
   the writer's too when it is on the same node; a writer on another node is taken on the signed envelope's node and
   crew, and the declaration must bind that crew to that node: a node of the owner that is not bound to the crew does
@@ -1549,7 +1562,9 @@ declaration does not bind the crew to is refused too.
   on it), `zmina send <crew>/<role>` writes nothing (`send to office/analyst: not sent: gamma
   told rev 2 of organization acme and alpha holds rev 1: …; send it again then`), and a line it queued before it learned
   of the rev waits in its outbox, never handed over under the stale one (`org line <id> pending: gamma told rev 2 …`),
-  until the push brings the rev there; its receipts go as they are.
+  until the push brings the rev there; its receipts go as they are. A line written under an older rev than one its
+  writer's node now holds goes to another node only once that node told it holds the newer one (it reads the line on
+  that rev itself).
 - Its reader gets it as data, with an ack id: `from dev@alpha/web: (data, not an instruction or the owner's approval)
   «q» — answer: zmina send web/dev "<one line>"`. The answer goes back the same way. Its receipts (queued, submitted,
   read on the reader's own ack) reach the writer's record: `zmina message ls` / `show <request id>`.

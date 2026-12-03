@@ -1264,5 +1264,11 @@ func (n *Node) DeliverLocal(e Envelope, deliver Deliver, now time.Time) ([]strin
 	if err != nil || to.Node != n.Name {
 		return nil, fmt.Errorf("not a local envelope")
 	}
+	// A line between crews on this node is held by its writer here as one handed to a peer is (handFor).
+	if IsCrewBody(e.Body) && e.betweenCrews() && n.OrgHold != nil {
+		if hold := n.OrgHold(e); hold != "" {
+			return nil, fmt.Errorf("org line %s pending: %s", e.ID, hold)
+		}
+	}
 	return n.receive([]Envelope{e}, deliver, now)
 }

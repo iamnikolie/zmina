@@ -496,6 +496,13 @@ func (a *app) messageCommand() *cobra.Command {
 
 				return a.showCrewLine(t)
 			}
+			if t, err := loadCrewLineIn(s, args[0]); err == nil {
+				if asJSON {
+					return a.printJSON(t)
+				}
+
+				return a.showCrewLineIn(t)
+			}
 			if t, err := tells(s).LoadOut(args[0]); err == nil {
 				if asJSON {
 					return a.printJSON(t)

@@ -277,14 +277,14 @@ func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, paylo
 func TestOrgLineReceiverChecks(t *testing.T) {
 	web, office := orgLinesWorld(t, false)
 
-	id := forgeOrg(t, web, "web", mesh.KindCrewLine, "nobody", "analyst", mesh.CrewLine{Text: "forged"})
+	id := forgeOrg(t, web, "web", mesh.KindCrewLine, "nobody", "analyst", mesh.CrewLine{Text: "forged", Org: "acme", Rev: 1})
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 
 	out, err := asRole(t, web, "", "message", "show", id)
 	require.NoError(t, err)
 	assert.Contains(t, out, "no role nobody in crew web on alpha, so none wrote it")
 
-	id = forgeOrg(t, web, "web", mesh.KindCrewLine, "dev", "dispatcher", mesh.CrewLine{Text: "forged"})
+	id = forgeOrg(t, web, "web", mesh.KindCrewLine, "dev", "dispatcher", mesh.CrewLine{Text: "forged", Org: "acme", Rev: 1})
 
 	out, err = asRole(t, web, "", "message", "show", id)
 	require.NoError(t, err)

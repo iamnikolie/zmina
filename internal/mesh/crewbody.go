@@ -94,10 +94,14 @@ type CrewBody struct {
 }
 
 // CrewLine is the payload of a line from one role to another. Task is a task named on the sender's side, carried as
-// text ("alpha T-14"): there is no card of it at the destination.
+// text ("alpha T-14"): there is no card of it at the destination. Org and Rev, on a line between the crews of an
+// organization only, are the organization and the rev of its declaration the line was written under: each hand and
+// admission of it is read on them, never on what a crew file says then. Both or neither; a line within a crew has none.
 type CrewLine struct {
 	Text string `json:"text"`
 	Task string `json:"task,omitempty"`
+	Org  string `json:"org,omitempty"`
+	Rev  int64  `json:"rev,omitempty"`
 }
 
 // TaskRequest is the payload of a request for a task on the destination's ledger: only these fields cross.
@@ -256,6 +260,10 @@ func (b CrewBody) Validate() error {
 
 		if strings.TrimSpace(p.Text) == "" {
 			return errors.New("crew-line: no text")
+		}
+
+		if p.Rev < 0 || (p.Org == "") != (p.Rev == 0) {
+			return fmt.Errorf("crew-line: organization %q rev %d: both or neither, a rev from 1", p.Org, p.Rev)
 		}
 	case KindTaskRequest:
 		var p TaskRequest

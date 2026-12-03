@@ -250,7 +250,7 @@ func TestOrgLineAcrossNodesReceiverChecks(t *testing.T) {
 	w.orgSet("acme", "--member", "ops=beta")
 	ops := w.crewOn("alpha", "ops", orgNodesCrew("acme"))
 
-	id = w.forgeTo("ops", office, mesh.KindCrewLine, "dev", "analyst", mesh.CrewLine{Text: "forged"})
+	id = w.forgeTo("ops", office, mesh.KindCrewLine, "dev", "analyst", mesh.CrewLine{Text: "forged", Org: "acme", Rev: 2})
 	assert.Contains(t, w.showOn(ops, id), "organization acme rev 2 binds crew ops to beta, not to node alpha: a node of the owner "+
 		"that is not bound to the crew does not speak for it")
 	assert.Empty(t, w.inbox("beta", "analyst"))
@@ -262,8 +262,10 @@ func TestOrgLineAcrossNodesReceiverChecks(t *testing.T) {
 	_, err := w.on("alpha", "dev", "send", "hq/analyst", "q")
 	require.ErrorContains(t, err, "organization acme rev 2 does not list crew hq (crews: office, ops, web)")
 
-	id = w.forgeTo("web", mesh.Address{Node: "beta", Crew: "hq"}, mesh.KindCrewLine, "dev", "analyst", mesh.CrewLine{Text: "forged"})
-	assert.Contains(t, w.showOn(w.fileA, id), "organization other rev 1 does not list crew web (crews: hq, lab)")
+	id = w.forgeTo("web", mesh.Address{Node: "beta", Crew: "hq"}, mesh.KindCrewLine, "dev", "analyst",
+		mesh.CrewLine{Text: "forged", Org: "acme", Rev: 2})
+	assert.Contains(t, w.showOn(w.fileA, id), "crew hq's file says org: other, and the line was written under organization acme: "+
+		"one organization's line opens nothing for another's crew")
 
 	w.t.Setenv("HOME", w.homeB)
 	st, err := shift.Read(filepath.Dir(hq))

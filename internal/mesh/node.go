@@ -43,8 +43,8 @@ type Node struct {
 	// nil tells none.
 	Orgs func() []OrgRev
 	// OrgHold, when set, says why a typed body between crews in this node's outbox waits there for now; "" lets it go.
-	// It is asked on every hand, before the body goes to any peer: the command layer holds a line this node wrote while
-	// its crew's organization here is behind a rev a peer told, so a line queued before that never goes under the stale one.
+	// It is asked on every hand, before the body goes to any peer or to a crew on this node (DeliverLocal): the command
+	// layer holds a line this node wrote unless the organization and rev on the line itself can be read on here.
 	OrgHold func(e Envelope) string
 }
 
