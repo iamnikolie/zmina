@@ -1006,6 +1006,15 @@ through another node) sends none: `tell` says `handed over to …` and `message 
 receipt counts only from the crew the line went to; records are kept 30 days. A `tell` to a crew of the same node
 gets the same receipts.
 
+A line to another node may not start with `[zmina-crew]` or `[zmina-crew-`: that is the typed body between roles of
+one crew on two nodes (a line, a task request, a task's outcome, a receipt), and `tell` refuses it. A typed body
+crosses a connection only when both ends said `crew_lines` in their signed hellos, at every hop, and goes to a relay
+only when the relay told that the destination said it to it; until then it waits at the node that wrote it, with the
+reason, and is never sent as a plain line. A relay that takes one keeps a copy to carry on, but the writer keeps its
+original too, with the relay's reason when the next hop does not take it yet (`zmina node sync` lists it as not taken), until
+a later sync finds the copy passed on: a relay whose word on the destination was stale loses nothing. A role's copy (`dev#2`) writes and is written to under its own key. The receiver reads it strictly (an
+unknown version or kind is refused with the reason, sent back as a signed receipt). This build sends none yet.
+
 **A crew that is not running.** Every node tells its peers how its crews stand in its hello (signed over the other
 side's nonce, kept in the address book with the time of that session; only plain names and addresses are kept): when
 the ticker last beat, stopped, retired, moved to. A crew runs while its ticker beat within 5 min and its shift is neither
