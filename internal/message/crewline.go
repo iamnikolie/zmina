@@ -66,7 +66,45 @@ type CrewLineOut struct {
 	Seen     map[string]time.Time `json:"seen,omitempty"`
 	Rejected *Rejection           `json:"rejected,omitempty"`
 	Created  *Creation            `json:"created,omitempty"`
+	// Result and Closure are the newest outcome of each track the task request's task reported (mesh.OutcomeTrack): a
+	// revision lower than or equal to the one kept is a replay, or overtaken, and changes nothing.
+	Result  *OutcomeSeen `json:"result,omitempty"`
+	Closure *OutcomeSeen `json:"closure,omitempty"`
 }
+
+// OutcomeSeen is one outcome of a task request's task at its destination: its event, its revision on its track, its gist,
+// when the destination sent it and when it came here; Undelivered says why the role that asked was not told (gone from the
+// crew, or placed on another node now), empty when it was told or is still to be.
+type OutcomeSeen struct {
+	TaskID      string    `json:"task_id"`
+	Event       string    `json:"event"`
+	Revision    int       `json:"revision"`
+	Gist        string    `json:"gist,omitempty"`
+	At          time.Time `json:"at"`
+	Seen        time.Time `json:"seen"`
+	Undelivered string    `json:"undelivered,omitempty"`
+}
+
+// Outcome is the record's newest outcome on track (mesh.OutcomeResult or mesh.OutcomeClosure), nil when none came.
+func (t CrewLineOut) Outcome(track string) *OutcomeSeen {
+	if track == mesh.OutcomeResult {
+		return t.Result
+	}
+
+	return t.Closure
+}
+
+// SetOutcome keeps o as the record's newest outcome on track.
+func (t *CrewLineOut) SetOutcome(track string, o OutcomeSeen) {
+	if track == mesh.OutcomeResult {
+		t.Result = &o
+	} else {
+		t.Closure = &o
+	}
+}
+
+// Closed reports a task request whose task was closed at its destination, as its last outcome says.
+func (t CrewLineOut) Closed() bool { return t.Closure != nil }
 
 // IsTask reports whether the record is of a request for a task, not a line.
 func (t CrewLineOut) IsTask() bool { return t.Kind == mesh.KindTaskRequest }
@@ -200,11 +238,67 @@ func (s CrewLineStore) RemoveIn(envelope string) error {
 	return err
 }
 
-// PruneOut drops the records of crew lines sent before now-keep.
+// CrewTaskKeep is how long the record of a task request whose task was made and not closed is kept after the last word
+// from its destination: its outcome may come long after the 30 days a line is kept.
+const CrewTaskKeep = 365 * 24 * time.Hour
+
+// last is when the record last changed: sent, or the newest receipt or outcome that came.
+func (t CrewLineOut) last() time.Time {
+	at := t.Sent
+
+	for _, seen := range t.Seen {
+		if seen.After(at) {
+			at = seen
+		}
+	}
+
+	for _, seen := range []time.Time{created(t.Created), rejected(t.Rejected), seenOf(t.Result), seenOf(t.Closure)} {
+		if seen.After(at) {
+			at = seen
+		}
+	}
+
+	return at
+}
+
+func created(c *Creation) time.Time {
+	if c == nil {
+		return time.Time{}
+	}
+
+	return c.Seen
+}
+
+func rejected(r *Rejection) time.Time {
+	if r == nil {
+		return time.Time{}
+	}
+
+	return r.Seen
+}
+
+func seenOf(o *OutcomeSeen) time.Time {
+	if o == nil {
+		return time.Time{}
+	}
+
+	return o.Seen
+}
+
+// PruneOut drops the records of crew lines sent before now-keep. A task request whose task was made is kept keep past
+// its last word from there once its task closed, and CrewTaskKeep past it while it is open: its outcome comes to it.
 func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
 	all, err := s.AllOut()
 	for _, t := range all {
-		if now.Sub(t.Sent) > keep {
+		gone := now.Sub(t.Sent) > keep
+		if t.IsTask() && t.Created != nil {
+			gone = now.Sub(t.last()) > keep
+			if !t.Closed() {
+				gone = now.Sub(t.last()) > max(keep, CrewTaskKeep)
+			}
+		}
+
+		if gone {
 			if rerr := os.Remove(s.path("out", t.RequestID)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
 				err = errors.Join(err, rerr)
 			}
@@ -308,4 +402,48 @@ func (s CrewLineStore) ApplyReceipt(from string, b mesh.CrewBody, r mesh.Receipt
 	}
 
 	return s.SaveOut(t)
+}
+
+// ErrBadCrewOutcome is a task outcome that does not match the task request it names.
+var ErrBadCrewOutcome = errors.New("task outcome refused")
+
+// ApplyOutcome records the outcome p (body b, sent when its envelope says) of the task made for a task request of this crew,
+// from the node and crew from: it must name a task request this crew sent, come from the crew it went to, answer it as its roles
+// (from the role asked, to the role that asked) and name the task made for it. An outcome is kept by its track and revision,
+// never by the clock: a revision lower than or equal to the one kept (a replay, or one overtaken on the way) changes nothing,
+// and newer is false. One that does not match is ErrBadCrewOutcome; one for a request not on record, ErrUnknownCrewLine. An
+// outcome for a request whose created receipt has not come yet says its task was made.
+func (s CrewLineStore) ApplyOutcome(from string, b mesh.CrewBody, p mesh.TaskOutcome, sent, now time.Time) (CrewLineOut, bool, error) {
+	t, err := s.LoadOut(b.Correlation)
+
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return t, false, ErrUnknownCrewLine
+	case err != nil:
+		return t, false, err
+	case !t.IsTask():
+		return t, false, fmt.Errorf("%w: %s is a line, and a line makes no task", ErrBadCrewOutcome, t.RequestID)
+	case t.To != from:
+		return t, false, fmt.Errorf("%w: an outcome from %s for a task asked of %s", ErrBadCrewOutcome, from, t.To)
+	case b.FromRole != t.ToRole || b.ToRole != t.FromRole:
+		return t, false, fmt.Errorf("%w: an outcome from %s to %s for a task asked by %s of %s", ErrBadCrewOutcome, b.FromRole,
+			b.ToRole, t.FromRole, t.ToRole)
+	case t.Rejected != nil:
+		return t, false, fmt.Errorf("%w: %s reported, and the request was rejected", ErrBadCrewOutcome, p.TaskID)
+	case t.Created != nil && t.Created.TaskID != p.TaskID:
+		return t, false, fmt.Errorf("%w: %s reported, and %s was made for the request", ErrBadCrewOutcome, p.TaskID, t.Created.TaskID)
+	}
+
+	track := mesh.OutcomeTrack(p.Event)
+	if last := t.Outcome(track); last != nil && p.Revision <= last.Revision {
+		return t, false, nil
+	}
+
+	if t.Created == nil {
+		t.Created = &Creation{At: sent.UTC(), Seen: now.UTC(), TaskID: p.TaskID}
+	}
+
+	t.SetOutcome(track, OutcomeSeen{TaskID: p.TaskID, Event: p.Event, Revision: p.Revision, Gist: p.Gist, At: sent.UTC(), Seen: now.UTC()})
+
+	return t, true, s.SaveOut(t)
 }

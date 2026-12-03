@@ -163,8 +163,9 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 }
 
 // taskRequestBeat is the ticker's part of the task requests from other nodes: each one not answered yet is taken up where it
-// is, each task they made that its role was never handed is handed when the role is up, and the answered ones past
-// remotereq.Keep go.
+// is, each task they made that its role was never handed is handed when the role is up, what became of those tasks goes back to
+// the role that asked (task_outcome.go), and the answered ones past remotereq.Keep go, but for one whose task is still active
+// or has an outcome still to go back.
 func (a *app) taskRequestBeat(now time.Time) {
 	c, err := crew.Load(a.crewPath())
 	if err != nil || !c.Spread() {
@@ -192,7 +193,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 		}
 	}
 
-	if len(pending) > 0 || len(unhanded(c, records, savedHandOut(c))) > 0 {
+	if len(pending) > 0 || len(unhanded(c, records, savedHandOut(c))) > 0 || outcomesDue(c, records) {
 		var lines []string
 
 		// What one request could not do is said after, never returned: the state the others changed is saved.
@@ -209,6 +210,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 			}
 
 			lines = append(lines, a.handRequests(s, unhanded(s.Crew, records, s.HandedOut))...)
+			lines = append(lines, a.reportOutcomes(s, store)...)
 
 			return nil
 		}); err != nil {
@@ -218,7 +220,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 		a.printTick(lines)
 	}
 
-	if _, err := store.Prune(now); err != nil {
+	if _, err := store.Prune(now, heldRequest(c)); err != nil {
 		a.printTick([]string{"task requests: " + err.Error()})
 	}
 }
