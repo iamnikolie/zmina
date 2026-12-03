@@ -318,6 +318,7 @@ func TestRejectKeepsTheReasonForTheSameAnswer(t *testing.T) {
 	again, fresh, err := rs.Enqueue(request(), t0.Add(time.Hour))
 	require.NoError(t, err)
 	assert.False(t, fresh)
+	assert.Equal(t, r, again)
 	assert.Equal(t, Answered, again.Step)
 	assert.Equal(t, "analyst is not placed on beta", again.Reason, "the retry is answered with the same reason")
 	assert.Empty(t, again.Task)
