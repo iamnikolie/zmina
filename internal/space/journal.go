@@ -353,6 +353,19 @@ func sortEntries(out []Entry) {
 	})
 }
 
+// forget takes e out of the journal, waiting or refused.
+func (j Journal) forget(e Entry) error {
+	if e.dir == "" || filepath.Dir(e.dir) != j.Dir && filepath.Dir(e.dir) != filepath.Join(j.Dir, rejectedDir) {
+		return fmt.Errorf("operation %s is not an entry of %s", e.Op.OpID, j.Dir)
+	}
+
+	if err := os.RemoveAll(e.dir); err != nil {
+		return err
+	}
+
+	return fsx.SyncDir(filepath.Dir(e.dir))
+}
+
 // Reject moves the waiting publication id to pending/rejected/ with why: the author's own file is not touched and
 // nothing in the space is undone. It runs in two steps, each durable: the reason is written into the entry (from then
 // on it no longer waits: List leaves it out), then the entry moves. A Reject cut short between them is finished by

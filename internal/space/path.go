@@ -3,7 +3,8 @@
 // the copy does nothing.
 //
 // This package is the space's format on one machine: the operation a role publishes and its journal, the rules a
-// path and a file must meet, the scanner run on the bytes published, and the accounting against the space's budget. It
+// path and a file must meet, the scanner run on the bytes published, the accounting against the space's budget, and a
+// node's export of its crews' task cards (given to it as cards: it reads no ledger). It
 // knows no crew file, no node and no network: the organization's name, the publishing crew and the declaration's budget
 // are given to it.
 package space

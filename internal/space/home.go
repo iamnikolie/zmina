@@ -421,7 +421,7 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 				continue
 			}
 
-			if err := CheckWrite(c.Crew, p); err != nil {
+			if err := op.CheckAuthor(c.Crew, c.Node, p); err != nil {
 				return Usage{}, 0, refuse(err)
 			}
 		}
