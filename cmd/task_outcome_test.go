@@ -140,18 +140,6 @@ func TestTaskOutcomeComesBackToTheRoleThatAsked(t *testing.T) {
 	require.NotNil(t, recs[0].Result)
 	assert.Equal(t, 1, recs[0].Result.Revision)
 
-	// The record is held past remotereq.Keep while its task is active, and goes once it is closed and told.
-	w.as("beta", func(file string) {
-		c, err := crew.Load(file)
-		require.NoError(t, err)
-
-		held := heldRequest(c)
-		assert.False(t, held(recs[0]), "closed and told")
-
-		r := recs[0]
-		r.Closure.Queued = false
-		assert.True(t, held(r), "an outcome still to go back")
-	})
 }
 
 // sendOutcome queues on beta, as beta, an outcome of request id from analyst to dev with a fresh envelope id (a copy that the
@@ -314,4 +302,72 @@ func TestTaskOutcomeWrittenAndNotQueuedGoesOnTheNextBeat(t *testing.T) {
 	require.Len(t, recs, 1)
 	assert.True(t, recs[0].Closure.Queued)
 	assert.Equal(t, 1, recs[0].Closure.Revision)
+}
+
+// TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep: a task closed, then reopened and kept open past the keep of either end,
+// still brings its next closure back. beta holds the request's record while its task is in the ledger, whatever its state;
+// alpha keeps the record CrewTaskKeep past its last word, closed or not, and an outcome that comes after even that is kept
+// again from the outcome and told.
+func TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	id := askedOfBeta(t, w)
+
+	_, err := w.on("beta", "", "task", "done", "T-1", "--note", "first close")
+	require.NoError(t, err)
+	w.tickBeta()
+	require.Len(t, w.outcomeLines(), 1)
+
+	_, err = w.on("beta", "", "task", "set", "T-1", "open")
+	require.NoError(t, err)
+
+	// 40 days on, no word in between: neither end lets the record go.
+	later := time.Now().Add(40 * 24 * time.Hour)
+	w.as("beta", func(file string) {
+		c, err := crew.Load(file)
+		require.NoError(t, err)
+
+		n, err := remoteRequests(c).Prune(later.Add(remotereq.Keep), heldRequest(c))
+		require.NoError(t, err)
+		assert.Zero(t, n, "its task is in the ledger")
+	})
+
+	c, err := crew.Load(w.fileA)
+	require.NoError(t, err)
+	require.NoError(t, crewLineStore(c).PruneOut(later, message.CrewLineKeep))
+
+	_, err = w.on("beta", "", "task", "done", "T-1", "--note", "second close")
+	require.NoError(t, err)
+	w.tickBeta()
+
+	got := w.outcomeLines()
+	require.Len(t, got, 2, got)
+	assert.True(t, strings.HasPrefix(got[1], "beta T-1 done: second close"), got[1])
+	assert.Equal(t, 2, w.sent(id).Closure.Revision)
+
+	// Past CrewTaskKeep alpha's record goes; the next closure keeps it again from the outcome, and dev is told.
+	require.NoError(t, crewLineStore(c).PruneOut(time.Now().Add(message.CrewTaskKeep+24*time.Hour), message.CrewLineKeep))
+	_, err = crewLineStore(c).LoadOut(id)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	_, err = w.on("beta", "", "task", "set", "T-1", "open")
+	require.NoError(t, err)
+	_, err = w.on("beta", "", "task", "drop", "T-1", "--note", "third close")
+	require.NoError(t, err)
+	w.tickBeta()
+
+	got = w.outcomeLines()
+	require.Len(t, got, 3, got)
+	assert.True(t, strings.HasPrefix(got[2], "beta T-1 dropped: third close"), got[2])
+
+	rec := w.sent(id)
+	assert.True(t, rec.Rebuilt)
+	assert.Equal(t, 3, rec.Closure.Revision)
+	assert.Equal(t, "dev", rec.FromRole)
+	assert.Equal(t, "analyst", rec.ToRole)
+
+	out, err := w.on("alpha", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, out, "rebuilt: kept again from an outcome")
+	assert.Contains(t, out, "dropped reported by destination: beta T-1, revision 3, ")
 }

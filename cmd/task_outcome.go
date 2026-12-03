@@ -207,15 +207,15 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 	return nil
 }
 
-// heldRequest reports a request record kept past remotereq.Keep: its task is still in the ledger, and active or with an
-// outcome still to go back.
+// heldRequest reports a request record kept past remotereq.Keep: its task is still in the ledger, whatever its state, since a
+// closed task may be reopened and closed again, and that outcome goes back from this record.
 func heldRequest(c *crew.Crew) func(remotereq.Record) bool {
 	tasks := taskStore(c)
 
 	return func(r remotereq.Record) bool {
-		t, ok := requestTask(tasks, r)
+		_, ok := requestTask(tasks, r)
 
-		return ok && (t.State.Active() || outcomeDue(r, t))
+		return ok
 	}
 }
 
@@ -256,12 +256,26 @@ func (a *app) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, se
 
 		t, newer, err := store.ApplyOutcome(from.String(), b, p, sent, s.Now())
 
-		switch {
-		case errors.Is(err, message.ErrUnknownCrewLine):
-			s.Log(b.ToRole, "task-outcome-unknown", "", fmt.Sprintf("%s %s %s, revision %d, for request %s: no record of it here",
-				from.Node, p.TaskID, p.Event, p.Revision, b.Correlation))
+		// The request's record is gone (a task closed, reopened and closed again past CrewTaskKeep): one whose roles hold
+		// as a line's would is kept again from the outcome, and told; else it is dropped, said in the log.
+		if errors.Is(err, message.ErrUnknownCrewLine) {
+			why := crewLineRefusal(s, from, b, "an outcome")
+			if why == "" {
+				here := mesh.Address{Node: or(s.Crew.Here, s.Node), Crew: key}
+				if err = store.Rebuild(from.String(), here.String(), b, p, sent, s.Now()); err == nil {
+					t, newer, err = store.ApplyOutcome(from.String(), b, p, sent, s.Now())
+				}
+			}
 
-			return nil
+			if errors.Is(err, message.ErrUnknownCrewLine) {
+				s.Log(b.ToRole, "task-outcome-unknown", "", fmt.Sprintf("%s %s %s, revision %d, for request %s: no record of it here: %s",
+					from.Node, p.TaskID, p.Event, p.Revision, b.Correlation, why))
+
+				return nil
+			}
+		}
+
+		switch {
 		case errors.Is(err, message.ErrBadCrewOutcome):
 			return refusedf("%v", err)
 		case err != nil:

@@ -70,6 +70,9 @@ type CrewLineOut struct {
 	// revision lower than or equal to the one kept is a replay, or overtaken, and changes nothing.
 	Result  *OutcomeSeen `json:"result,omitempty"`
 	Closure *OutcomeSeen `json:"closure,omitempty"`
+	// Rebuilt says the record was made again from an outcome that came after the request's own record was gone (past
+	// CrewTaskKeep): what was asked and when are not known any more.
+	Rebuilt bool `json:"rebuilt,omitempty"`
 }
 
 // OutcomeSeen is one outcome of a task request's task at its destination: its event, its revision on its track, its gist,
@@ -102,9 +105,6 @@ func (t *CrewLineOut) SetOutcome(track string, o OutcomeSeen) {
 		t.Closure = &o
 	}
 }
-
-// Closed reports a task request whose task was closed at its destination, as its last outcome says.
-func (t CrewLineOut) Closed() bool { return t.Closure != nil }
 
 // IsTask reports whether the record is of a request for a task, not a line.
 func (t CrewLineOut) IsTask() bool { return t.Kind == mesh.KindTaskRequest }
@@ -242,8 +242,9 @@ func (s CrewLineStore) RemoveIn(envelope string) error {
 	return err
 }
 
-// CrewTaskKeep is how long the record of a task request whose task was made and not closed is kept after the last word
-// from its destination: its outcome may come long after the 30 days a line is kept.
+// CrewTaskKeep is how long the record of a task request whose task was made is kept after the last word from its
+// destination, closed or not: its outcome may come long after the 30 days a line is kept, and a task closed there may be
+// reopened and closed again with no word in between.
 const CrewTaskKeep = 365 * 24 * time.Hour
 
 // last is when the record last changed: sent, or the newest receipt or outcome that came.
@@ -289,17 +290,14 @@ func seenOf(o *OutcomeSeen) time.Time {
 	return o.Seen
 }
 
-// PruneOut drops the records of crew lines sent before now-keep. A task request whose task was made is kept keep past
-// its last word from there once its task closed, and CrewTaskKeep past it while it is open: its outcome comes to it.
+// PruneOut drops the records of crew lines sent before now-keep. A task request whose task was made is kept CrewTaskKeep
+// past its last word from there, closed or not: its outcomes come to it.
 func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
 	all, err := s.AllOut()
 	for _, t := range all {
 		gone := now.Sub(t.Sent) > keep
 		if t.IsTask() && t.Created != nil {
-			gone = now.Sub(t.last()) > keep
-			if !t.Closed() {
-				gone = now.Sub(t.last()) > max(keep, CrewTaskKeep)
-			}
+			gone = now.Sub(t.last()) > max(keep, CrewTaskKeep)
 		}
 
 		if gone {
@@ -450,4 +448,22 @@ func (s CrewLineStore) ApplyOutcome(from string, b mesh.CrewBody, p mesh.TaskOut
 	t.SetOutcome(track, OutcomeSeen{TaskID: p.TaskID, Event: p.Event, Revision: p.Revision, Gist: p.Gist, At: sent.UTC(), Seen: now.UTC()})
 
 	return t, true, s.SaveOut(t)
+}
+
+// Rebuild writes the record of the task request an outcome b (its payload p) from the node and crew from answers, when the
+// request's own record is gone: the roles and the task as the outcome names them, marked Rebuilt. A record there is left as
+// it is. The caller has checked the roles against the crew file, as for a line.
+func (s CrewLineStore) Rebuild(from, here string, b mesh.CrewBody, p mesh.TaskOutcome, sent, now time.Time) error {
+	if _, err := s.LoadOut(b.Correlation); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	node := from
+	if a, err := mesh.ParseAddress(from); err == nil {
+		node = a.Node
+	}
+
+	return s.SaveOut(CrewLineOut{RequestID: b.Correlation, Kind: mesh.KindTaskRequest, From: here, FromRole: b.ToRole, To: from,
+		ToRole: b.FromRole, Head: fmt.Sprintf("%s %s (its request's record was gone)", node, p.TaskID), Sent: sent.UTC(),
+		Created: &Creation{At: sent.UTC(), Seen: now.UTC(), TaskID: p.TaskID}, Rebuilt: true})
 }

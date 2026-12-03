@@ -762,6 +762,10 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 			t.Rejected.Seen.Format(time.RFC3339), rejectedWhy(t.Rejected.Reason))
 	}
 
+	if t.Rebuilt {
+		fmt.Fprintln(a.out, "rebuilt: kept again from an outcome after the request's own record was gone; what was asked is not known here")
+	}
+
 	for _, track := range outcomeTracks {
 		o := t.Outcome(track)
 		if o == nil {

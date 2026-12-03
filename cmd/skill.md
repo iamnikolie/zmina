@@ -1282,8 +1282,8 @@ byte for byte, its sum, the task id reserved for it and the step reached (`recei
 goes on where it stopped, or the same answer is given again); with another payload or other roles it is refused and the record
 is left. The task is written under the reserved id with a create that never replaces a file, so a step cut short makes it
 again or finds it made; an id taken by another task in between is reserved anew. An answered record is kept 31 days after its
-last change (past the 30 days a sender retries and a receiver remembers an envelope), and longer while its task is still active
-or has an outcome still to go back (below); one not answered until it is; a record
+last change (past the 30 days a sender retries and a receiver remembers an envelope), and longer while its task is in the ledger,
+whatever its state (a closed task may be reopened and closed again; below); one not answered until it is; a record
 of another version, a damaged one, or one whose name is not its request's is not read and not written over.
 
 `zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
@@ -1330,9 +1330,10 @@ way) changes nothing. dev is told each newest revision once, in the same save as
 changes nothing on alpha's ledger. A dev gone from the crew, or placed on another node by then, is not told: the record keeps
 why. `message ls` then says `done beta T-1 <time>` (the closure, else the result; `(undelivered here)` when dev was not told),
 and `message show` adds `done reported by destination: beta T-1, revision 2, at … (here …): <gist>` for each track and
-`undelivered here: dev was not told: dev is placed on beta now`. On alpha a task request whose task was made is kept 30 days
-past its last word from beta once its task closed, and a year past it while it is open; on beta the request's record is kept
-while its task is active or has an outcome not queued yet.
+`undelivered here: dev was not told: dev is placed on beta now`. On alpha a task request whose task was made is kept a year
+past its last word from beta, closed or not; an outcome that comes after even that is kept again from the outcome when its roles
+hold as a line's would (`message show` says `rebuilt: …`), else dropped and logged. On beta the request's record is kept while
+its task is in the ledger.
 
 ### Setting it up
 
