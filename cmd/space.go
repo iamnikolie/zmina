@@ -110,8 +110,9 @@ func (a *app) spaceNotice(h spaceHere, u space.Usage) {
 		return
 	}
 
-	text := fmt.Sprintf("shared space %s is %d%% full (%s of %s usable): at 100%% publication is refused; history is never pruned, "+
-		"so the owner raises space_max (zmina org set %s --space-max <size>)", h.sp.Name, pct, space.FormatSize(u.Total()),
+	text := fmt.Sprintf("shared space %s is %d%% full (%s of %s usable): at 100%% publication is refused and lines naming a file "+
+		"this node does not keep yet wait; history and the files kept for lines are never pruned, so the owner raises space_max "+
+		"(zmina org set %s --space-max <size>)", h.sp.Name, pct, space.FormatSize(u.Total()),
 		space.FormatSize(space.Usable(budget)), h.sp.Name)
 
 	marked, err := h.sp.Notice(text)
@@ -219,7 +220,11 @@ type spaceStatus struct {
 	Usable   int64        `json:"usable"`
 	Percent  int          `json:"percent"`
 	Noticed  bool         `json:"noticed,omitempty"`
-	Problems []string     `json:"problems,omitempty"`
+	// Over says what a space past its usable part on this node does, when it is.
+	Over string `json:"over,omitempty"`
+	// Wanted are the files lines name that this node does not keep yet, and why each still waits.
+	Wanted   []space.Wanted `json:"wanted,omitempty"`
+	Problems []string       `json:"problems,omitempty"`
 }
 
 type spaceEntry struct {
@@ -313,10 +318,23 @@ func spaceStatusOf(h spaceHere) spaceStatus {
 		problem(err)
 	} else {
 		st.Usage, st.Percent = u, u.Percent(st.Budget)
+
+		if u.Total() > st.Usable {
+			st.Over = spaceOver
+		}
+	}
+
+	if st.Wanted, err = h.sp.Wanted(); err != nil {
+		problem(err)
 	}
 
 	return st
 }
+
+// spaceOver is what a space past its usable part on this node does.
+const spaceOver = "over its usable part here: a refresh still brings the copy to home's head (counted, never refused), and until " +
+	"there is room this node publishes nothing and keeps no new file a line names (those lines wait); the files kept " +
+	"here and history are never pruned, so the owner raises space_max"
 
 func spaceEntryOf(e space.Entry) spaceEntry {
 	return spaceEntry{OpID: e.Op.OpID, What: e.Op.Describe(), Crew: e.Meta.Crew, Role: e.Meta.Role, Created: e.Meta.Created, Size: e.Size,
@@ -370,9 +388,33 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 	}
 
 	u := st.Usage
-	fmt.Fprintf(a.out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s, pinned %s\n",
+
+	shared := ""
+	if u.Shared > 0 {
+		shared = fmt.Sprintf(" (%s of it the same files as the copy's, counted in live too)", space.FormatSize(u.Shared))
+	}
+
+	fmt.Fprintf(a.out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s, pinned %s%s\n",
 		space.FormatSize(u.Total()), space.FormatSize(st.Usable), st.Percent, space.FormatSize(st.Budget), space.ReservePercent,
-		space.FormatSize(u.Live), space.FormatSize(u.History), space.FormatSize(u.Journal), space.FormatSize(u.Staging), space.FormatSize(u.Pinned))
+		space.FormatSize(u.Live), space.FormatSize(u.History), space.FormatSize(u.Journal), space.FormatSize(u.Staging), space.FormatSize(u.Pinned),
+		shared)
+
+	if st.Over != "" {
+		fmt.Fprintln(a.out, "over:", st.Over)
+	}
+
+	if len(st.Wanted) > 0 {
+		fmt.Fprintf(a.out, "files lines name, not kept here yet: %d\n", len(st.Wanted))
+
+		for _, w := range st.Wanted {
+			line := "  " + w.Ref
+			if w.Why != "" {
+				line += ": " + w.Why
+			}
+
+			fmt.Fprintln(a.out, line)
+		}
+	}
 
 	if st.Noticed {
 		fmt.Fprintf(a.out, "the dispatcher was told the space passed %d%%\n", space.NoticePercent)

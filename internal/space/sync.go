@@ -301,7 +301,10 @@ func (o Org) current() (string, viewManifest) {
 
 // writeView makes the copy home's head info: the files the current view holds already are linked into the new one, the
 // rest read from home (each checked against its size and SHA-256, and kept in cache/ until the view is whole, so a
-// refresh cut short goes on where it stopped). It returns how many files it read from home.
+// refresh cut short goes on where it stopped). It returns how many files it read from home. It is the one write to the
+// space that does not ask room first: the copy follows home, whose checks held what it holds to the space's budget, and
+// what it adds is counted after; a node it takes past the budget (with the files lines name kept here, and its own
+// journal, which home does not count) publishes nothing and keeps no new file a line names until there is room.
 func (o Org) writeView(ctx context.Context, info HeadInfo, r Remote) (int, error) {
 	name, cur := o.current()
 	if name != "" && cur.Rev == info.Rev && (info.Rev != "" || len(cur.Files) == 0) {

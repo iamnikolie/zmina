@@ -128,9 +128,10 @@ func (o Org) Tree() (*Tree, []Entry, error) {
 	return t, pending, nil
 }
 
-// Usage is what the space takes on this node: the copy's files, the history home last said it keeps, the journal and
-// its staging, what a refresh cut short has read from home (cache/), and the files lines name kept as they were at
-// their revisions (pinned/).
+// Usage is what the space takes on this node, the one accounting every write that adds to it asks (room): the copy's
+// files, the history (the repository itself on the space's home, else the size home last said), the journal and its
+// staging, what a refresh cut short has read from home (cache/), on home the uploads it waits for, and the files lines
+// name kept as they were at their revisions (pinned/), each whole.
 func (o Org) Usage() (Usage, error) {
 	files, err := o.Files()
 	if err != nil {
@@ -158,11 +159,28 @@ func (o Org) Usage() (Usage, error) {
 
 	u.Staging += cached
 
-	if u.Pinned, err = o.pinnedSize(); err != nil {
+	if err := o.Home().count(&u); err != nil {
+		return Usage{}, err
+	}
+
+	if u.Pinned, u.Shared, err = o.pinnedSize(); err != nil {
 		return Usage{}, err
 	}
 
 	return u, nil
+}
+
+// room is the one check every write that adds to the space on this node makes before it adds: the usage now, and
+// whether add more bytes fit the usable part of budget (a QuotaError when not). Its caller holds Lock, so the check and
+// the write are one step and two writes at once cannot both take the last of the room. A refresh is the one write that
+// does not ask: the copy follows home, which checked what it holds against the space's budget, and is counted after.
+func (o Org) room(budget, add int64) (Usage, error) {
+	u, err := o.Usage()
+	if err != nil {
+		return Usage{}, err
+	}
+
+	return u, u.Fits(o.Name, budget, add)
 }
 
 // Notice is the mark that the space's dispatchers were told it passed NoticePercent: set once, by the first that

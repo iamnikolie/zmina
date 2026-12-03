@@ -57,7 +57,7 @@ func TestPinKeepsEachContentOnce(t *testing.T) {
 	}
 
 	for _, r := range refs {
-		kept, err := o.Pin(r)
+		kept, err := o.Pin(r, DefaultBudget)
 		require.NoError(t, err)
 		require.False(t, kept, "the copy's view never held it")
 	}
@@ -95,7 +95,7 @@ func TestPinKeepsEachContentOnce(t *testing.T) {
 	assert.Equal(t, int64(len(body))+physical, u.Total(), "history and what pinned/ takes")
 
 	// Named again, it is kept already: nothing is wanted, nothing read.
-	kept, err := o.Pin(Ref{Org: "acme", Rev: revs[2], Path: "web/y.csv"})
+	kept, err := o.Pin(Ref{Org: "acme", Rev: revs[2], Path: "web/y.csv"}, DefaultBudget)
 	require.NoError(t, err)
 	assert.True(t, kept)
 
@@ -117,7 +117,7 @@ func TestPinWaitsForRoomInTheBudget(t *testing.T) {
 	o, revs := pinnedCopy(t, body, Usable(budget)-int64(len(body))+1)
 	require.Equal(t, r.Rev, revs[0])
 
-	kept, err := o.Pin(r)
+	kept, err := o.Pin(r, DefaultBudget)
 	require.NoError(t, err)
 	require.False(t, kept)
 	assert.Empty(t, o.Waits(r), "not looked at yet")
@@ -211,9 +211,9 @@ func TestPinnedCopiesShareTheBudget(t *testing.T) {
 	assert.Equal(t, int64(1000), u.Pinned)
 }
 
-// A file the copy's view holds is kept as a link to it: no room while the view holds it, its size once the view lets
-// it go.
-func TestPinnedLinkCountsOnceTheViewLetsItGo(t *testing.T) {
+// A file the copy's view holds is kept as a link to it, and counts whole from the start: in pinned, and as shared while
+// the view holds the same file (counted in live too); once the view lets it go, in pinned alone.
+func TestPinnedLinkCountsWholeFromTheStart(t *testing.T) {
 	body := []byte("a,b\n1,2\n")
 	rev := strings.Repeat("a", 40)
 	o := refCopy(t, rev, Revision{Rev: rev, Items: []Item{{Action: ActionPut, Path: "web/x.csv", SHA256: Sum(body), Size: int64(len(body))}}})
@@ -225,14 +225,16 @@ func TestPinnedLinkCountsOnceTheViewLetsItGo(t *testing.T) {
 
 	r := Ref{Org: "acme", Rev: rev, Path: "web/x.csv"}
 
-	kept, err := o.Pin(r)
+	kept, err := o.Pin(r, DefaultBudget)
 	require.NoError(t, err)
 	require.True(t, kept, "from the view, at once")
 
 	u, err := o.Usage()
 	require.NoError(t, err)
 	assert.Equal(t, int64(len(body)), u.Live)
-	assert.Zero(t, u.Pinned, "the view's own file")
+	assert.Equal(t, int64(len(body)), u.Pinned, "whole, though it is the view's own file")
+	assert.Equal(t, int64(len(body)), u.Shared, "and said to be counted twice")
+	assert.Equal(t, 2*int64(len(body)), u.Total())
 
 	require.NoError(t, os.MkdirAll(filepath.Join(o.Dir, viewsDir, "v2"), 0o700))
 	require.NoError(t, o.point(filepath.Join(viewsDir, "v2")))
@@ -242,6 +244,7 @@ func TestPinnedLinkCountsOnceTheViewLetsItGo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, u.Live)
 	assert.Equal(t, int64(len(body)), u.Pinned)
+	assert.Zero(t, u.Shared)
 
 	p, ok := o.Kept(r)
 	require.True(t, ok)

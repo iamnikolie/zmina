@@ -745,6 +745,35 @@ func (h Home) usage(id, node string, manifest map[string]manifestEntry) (Usage, 
 	return u, nil
 }
 
+// count adds what home takes on its node to u, when this node is the space's home: the repository for the history (the
+// size it has now, not the one the copy's last refresh was told), and the uploads it waits for and the content a landing
+// is writing as staging. Home's own checks are the space's (usage); this is the node's share of them.
+func (h Home) count(u *Usage) error {
+	if _, err := os.Stat(h.repo()); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	history, err := dirSize(h.repo())
+	if err != nil {
+		return err
+	}
+
+	waiting, err := h.waiting("", "")
+	if err != nil {
+		return err
+	}
+
+	landing, err := dirSize(filepath.Join(h.Dir, "tmp"))
+	if err != nil {
+		return err
+	}
+
+	u.History = history
+	u.Staging += waiting + landing
+
+	return nil
+}
+
 // waiting is the room staging takes at home but for op id of node: a publication told Need holds its operation and
 // the whole of every content it puts from that moment, however much has arrived, so uploads in any order, from any
 // session, stay within what the decisions that let them in counted. Anything else under incoming counts as it lies.

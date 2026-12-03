@@ -341,3 +341,62 @@ func TestOrgLineWaitsForRoomToKeepTheFile(t *testing.T) {
 	require.Len(t, n.posts, 1)
 	assert.Contains(t, n.posts[0], "see "+whole)
 }
+
+// TestOrgLineWaitsForRoomToLinkTheFileFromTheCopy: beta's copy holds the file as the line names it, and the space has no
+// room on beta to keep it whole: no link is made, the line is held with why in message show, space status says the space
+// is over and lists the file the line waits for, and the line goes once there is room, the file kept from the copy.
+func TestOrgLineWaitsForRoomToLinkTheFileFromTheCopy(t *testing.T) {
+	w, rev := newSpaceLinesWorld(t)
+	whole := "space:acme@" + rev + ":web/x.csv"
+
+	n := &nowRoles{status: "idle"}
+	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
+
+	_, err := w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+
+	// A write cut short left a temporary file in pinned/ that fills the space (sparse: its size, not its blocks).
+	betaSpace := space.Open(filepath.Join(w.homeB, ".zmina", "orgs"), "acme")
+	filler := filepath.Join(betaSpace.Dir, "pinned", ".filler.tmp")
+	require.NoError(t, os.MkdirAll(filepath.Dir(filler), 0o700))
+	f, err := os.Create(filler)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(space.Usable(64<<20)))
+	require.NoError(t, f.Close())
+
+	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+
+	w.deliverWith(n, "dev")
+	assert.Empty(t, n.posts, "no room to keep it")
+	require.Len(t, w.inbox("beta", "dev"), 1, "held, not dropped")
+
+	kept, err := os.ReadDir(filepath.Join(betaSpace.Dir, "pinned"))
+	require.NoError(t, err)
+	require.Len(t, kept, 1, "nothing kept but the filler")
+
+	held, err := w.on("beta", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, held, "has revision "+rev[:12]+", and does not keep web/x.csv as it was at it: the space has no room "+
+		"to keep it here")
+
+	status, err := w.on("beta", "dev", "space", "status")
+	require.NoError(t, err)
+	assert.Contains(t, status, "over: over its usable part here")
+	assert.Contains(t, status, "files lines name, not kept here yet: 1\n  "+whole+": the space has no room to keep it here")
+
+	require.NoError(t, os.Remove(filler))
+
+	w.deliverWith(n, "dev")
+	require.Len(t, n.posts, 1, "room again: kept from the copy, the line goes")
+	assert.Contains(t, n.posts[0], "see "+whole)
+	assert.Empty(t, w.inbox("beta", "dev"))
+
+	status, err = w.on("beta", "dev", "space", "status")
+	require.NoError(t, err)
+	assert.NotContains(t, status, "over:")
+	assert.NotContains(t, status, "not kept here yet")
+	assert.Contains(t, status, "of it the same files as the copy's, counted in live too")
+}

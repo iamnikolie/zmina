@@ -116,7 +116,7 @@ func TestCopyHoldsAndFindsARevision(t *testing.T) {
 	_, _, err = o.At("aaaa111", "web/a.csv")
 	require.ErrorIs(t, err, ErrNoRevision, "a revision named whole only")
 
-	_, err = o.Pin(Ref{Org: "acme", Rev: r2, Path: "web/a.csv"})
+	_, err = o.Pin(Ref{Org: "acme", Rev: r2, Path: "web/a.csv"}, DefaultBudget)
 	require.ErrorIs(t, err, ErrNoFile)
 
 	_, _, err = o.Find("aaaa", "web/a.csv")

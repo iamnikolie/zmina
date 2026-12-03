@@ -17,19 +17,22 @@ const (
 	NoticePercent = 80
 )
 
-// Usage is what the space takes on a node: live content (the files of the copy), the history kept beside it (as home
-// last said), staging (writes a crash left half done), the journal (publications waiting to land, and refused ones)
-// and pinned content (files lines name, kept as they were at their revisions, each content once; not counted while
-// the copy holds the same file).
+// Usage is what the space takes on a node, its one accounting: live content (the files of the copy), the history (kept
+// here on the space's home, else as home last said), staging (writes a crash left half done, what a refresh read so far,
+// and on home the uploads it waits for, each whole from the moment home asked for it), the journal (publications
+// waiting to land, and refused ones) and pinned content (files lines name, kept as they were at their revisions, each
+// content once and whole from the moment it is kept, also while it is the same file as one of the copy's: Shared is how
+// much of Pinned is, and so counted in Live too).
 type Usage struct {
 	Live    int64 `json:"live"`
 	History int64 `json:"history"`
 	Staging int64 `json:"staging"`
 	Journal int64 `json:"journal"`
 	Pinned  int64 `json:"pinned,omitempty"`
+	Shared  int64 `json:"shared,omitempty"`
 }
 
-// Total is everything the usage counts.
+// Total is everything the usage counts (Shared is part of Pinned, not added again).
 func (u Usage) Total() int64 { return u.Live + u.History + u.Staging + u.Journal + u.Pinned }
 
 // Usable is the part of budget content may fill: the rest is kept for metadata.
@@ -54,7 +57,7 @@ type QuotaError struct {
 
 func (e *QuotaError) Error() string {
 	return fmt.Sprintf("space %s is full for this: it holds %s of %s usable (budget %s, %d%% kept for metadata), and this adds %s; "+
-		"history is never pruned, so nothing is published until the owner raises space_max", e.Org,
+		"history and the files kept for lines are never pruned, so nothing is published until the owner raises space_max", e.Org,
 		FormatSize(e.Have), FormatSize(e.Usable), FormatSize(e.Full), ReservePercent, FormatSize(e.Add))
 }
 

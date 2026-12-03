@@ -1616,11 +1616,20 @@ for files roles hand each other, not for big data, archives or secrets.
   JWT, credentials in a URL) or a password, secret, token or API key given a value (a quoted value is read whole, through its closing quote, spaces included). The refusal names the rule and the
   line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
   slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
-- **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
-  the history home keeps, the journal and its staging, and on a node the files lines name kept as they were at their
-  revisions (`pinned/`, below); 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
-  publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
-  History is never pruned: the owner raises `space_max`.
+- **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). One accounting per node counts
+  what the space takes there: the copy's live files, the history (on the space's home the repository as it is, elsewhere
+  the size home last said), the journal and its staging (on home also the uploads it waits for), and the files lines
+  name kept as they were at their revisions (`pinned/`, below), each whole from the moment it is kept, also while it is
+  the same file as the copy's (`space status` shows how much of `pinned` is: `(… of it the same files as the copy's,
+  counted in live too)`); 5% is kept for metadata. Every write that adds to the space on a node — a publication, a file
+  kept for a line, linked from the copy or read from home — asks that accounting for room under the space's lock
+  before it writes anything, so the byte past the budget is refused and nothing half-written stays. A refresh is the
+  one exception: the copy follows home, whose own checks hold what it keeps to the budget, and what it adds is counted,
+  never refused; a node it takes past the usable part (its own journal and the files kept for its lines are not home's
+  to count) publishes nothing and keeps no new file a line names until there is room, and `space status` says so
+  (`over: over its usable part here: …`). A journal handed to home again on a refresh adds nothing here. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
+  publication or refresh passed it is told once (a `space:` signal); a publication that would pass 100% is refused,
+  saying so. History and the files kept for lines are never pruned: the owner raises `space_max`.
 
 **An operation** is one publication: `{v: 1, op_id, org, base_rev, items: [{action: put|rm|mv, path, from?, sha256,
 size}]}`, all items or none. Node and crew are the signed envelope's, the role is reported beside it (data, not
@@ -1637,7 +1646,7 @@ a role's leaves the field out, and its encoding is what it was before the field.
 | `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home> (the beat hands it over within a minute; zmina space refresh does now)`. |
 | `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
 | `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
-| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging, pinned) and whether the 80% notice went. Any role may run it. |
+| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging, pinned, and how much of pinned is the same files as the copy's), `over:` when it is past the usable part here, the files lines name that this node does not keep yet with why each waits, and whether the 80% notice went. Any role may run it. |
 | `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`, and the files lines between crews wait for, read at their revisions (`1 files lines name read from home at their revisions`; see Handoff). Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
 | `zmina space export` | export this crew's task cards on this node now (the beat does it every 5 minutes): `queued export <op_id>: 2 cards of web/tasks/alpha written, 0 taken away; waits for alpha`, then `unavailable (the scan blocked the card; T-<n>.unavailable names the rule): T-2` and `more cards wait for the next export (one carries 500 at most)` when so; `no new export: export <op_id> waits to land` while the last one waits, or `no new export: home refused export <op_id>: <why>; the next is tried an hour after it`; `the copy holds every card of web/tasks/alpha as the ledger has it` when nothing changed. Only queues: the beat or `zmina space refresh` sends it. Any role may run it. |
 | `zmina space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
@@ -1766,19 +1775,20 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
   `~/.zmina/orgs/<org>/pinned/<sha256>/<name>`, read-only, apart from the copy, so a later revision that changes or
   removes the file leaves it as named (`message show` on the receiving side adds `(kept here: <that path>)`). Each content
   is kept once, whatever revisions and paths name it (the name is that of the first file kept with it). It is kept from
-  the copy's view when the view holds that content — a link to the view's file, which takes no room while the view holds
-  it; else the next refresh (the beat's, or `zmina space refresh`, by any crew of the node: `N files lines name read
+  the copy's view when the view holds that content — a link to the view's file, checked against the size and SHA-256
+  the copy's log gives it once made, so a view a refresh replaced meanwhile leaves nothing kept; else the next refresh (the beat's, or `zmina space refresh`, by any crew of the node: `N files lines name read
   from home at their revisions`) reads it from home at that revision. Kept content counts in the space's budget
-  (`pinned` in `space status`): a file the view still holds not at all, once the view lets it go its size; a refresh
-  reads and writes a content only once the space has room for it, checked and written in one step under the space's
-  lock, as a publication is. It is never pruned, as the history it comes from is not. Until then the line is held in
+  whole (`pinned` in `space status`), linked or read; it is linked, read and written only once the space has room for
+  it whole, checked and written in one step under the space's lock, as a publication is. It is never pruned, as the
+  history it comes from is not. Until then the line is held in
   its role's queue — never dropped, the lines around it go — with why: `held in analyst's queue since …: it names
   space:acme@…, and this node's copy of organization acme's space does not have revision 3f2a9c1d0b7e yet: it waits
   until a refresh brings it …`, or, once the copy is past it, `… has revision 3f2a9c1d0b7e, and not yet
   web/analysis/x.csv as it was at it (a later revision changed or removed it): it waits until a refresh reads it from
-  home …`, or, when the last refresh found no room for it, `… has revision 3f2a9c1d0b7e, and does not keep
+  home …`, or, when the space had no room for it at the last look (the line's delivery or a refresh), `… has revision 3f2a9c1d0b7e, and does not keep
   web/analysis/x.csv as it was at it: the space has no room to keep it here: it holds … of … usable …, and the file is
-  …; history is never pruned, so it waits until the owner raises space_max`. A copy that does not read holds it too. Home serves a read of any revision on the way to its head; a home from
+  …; history and the files kept for lines are never pruned, so it waits until the owner raises space_max` (also in
+  `space status`, under `files lines name, not kept here yet`). A copy that does not read holds it too. Home serves a read of any revision on the way to its head; a home from
   before this build serves the head only, so such a file waits until home is updated.
 - **Fails closed, on the line's own text.** Every decision reads the references from the line: its writer's node does not
   hand over a line whose reference does not read, names another organization's space or a revision not whole (it waits

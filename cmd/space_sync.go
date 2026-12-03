@@ -139,6 +139,12 @@ func (a *app) spaceRefresh(ctx context.Context, h spaceHere) (space.Synced, erro
 
 	_ = h.sp.NoteRefresh(time.Now(), note)
 
+	// A refresh is counted, never refused, and what lines name is kept by it or at their delivery: the 80% notice goes
+	// for those as for a publication.
+	if u, uerr := h.sp.Usage(); uerr == nil {
+		a.spaceNotice(h, u)
+	}
+
 	return s, err
 }
 

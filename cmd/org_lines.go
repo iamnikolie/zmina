@@ -598,9 +598,9 @@ func orgLineAdmitted(s *shift.Shift, marker string) (string, bool) {
 		return t.Refused, false
 	}
 
-	_, _, why, hold := orgLineCheck(s, recipient.Crew, origin, t.FromRole, t.Org, t.Rev)
+	d, _, why, hold := orgLineCheck(s, recipient.Crew, origin, t.FromRole, t.Org, t.Rev)
 	if why == "" {
-		why, hold = orgSpaceWait(t)
+		why, hold = orgSpaceWait(t, space.Budget(d))
 	}
 
 	switch {
@@ -731,9 +731,10 @@ func orgSpaceNames(p mesh.CrewLine) []string {
 
 // orgSpaceWait is the wait for the files the record of a line taken names: why it waits (hold) while this node does not
 // keep the content of one as it was at the revision named (space.Org.Pin: from the copy's view, or read from home by the
-// next refresh once the copy has the revision), or its copy cannot be read; why it is refused when a name on the record is
+// next refresh once the copy has the revision, either once the space has room for it within budget), or its copy cannot
+// be read; why it is refused when a name on the record is
 // not a whole revision of the record's organization, or names no file at that revision. "" when every one is kept.
-func orgSpaceWait(t message.CrewLineIn) (string, bool) {
+func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 	for _, name := range t.Space {
 		refs, why := orgSpaceRefs(name, t.Org)
 
@@ -747,7 +748,7 @@ func orgSpaceWait(t message.CrewLineIn) (string, bool) {
 		r := refs[0]
 		sp := space.Open(orgStore().Dir, r.Org)
 
-		kept, err := sp.Pin(r)
+		kept, err := sp.Pin(r, budget)
 		if errors.Is(err, space.ErrNoFile) {
 			return fmt.Sprintf("it names %s, and this node's copy of organization %s's space has no file %s at revision %s",
 				r, r.Org, r.Path, shortID(r.Rev)), false
