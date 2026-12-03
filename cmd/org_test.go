@@ -286,6 +286,80 @@ func TestOrgOwnerGuardsFailClosedForACodexThread(t *testing.T) {
 	}
 }
 
+// The crew a command reads is the caller's pick, and org set is the node's: a shared seat of one crew pointing --crew at a crew with no
+// shared seat is no owner, for org set and for a restore that changes org:, its own live thread or a child of it; nor is any Codex session
+// while another crew of the node does not read. The plain terminal stays the owner's way, and with no shared seat on the node a Codex
+// session is the owner's own.
+func TestOrgOwnerGuardsAskEveryCrewOfTheNode(t *testing.T) {
+	seatFile := testCrew(t, codexSeats("dev"))
+	seats := newCodexSeatCrew(t, seatFile, map[string]string{"dev": "thread-1"})
+
+	// testCrew gives each crew a home of its own: the plain crew's is the node's, and the seat crew is one of its crews.
+	plain := testCrew(t, "  web: {}\n")
+	// The crew's directory is linked in whole: its state and its seats' records are beside its file.
+	link := filepath.Join(os.Getenv("HOME"), ".zmina", "seat")
+	require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o700))
+	require.NoError(t, os.Symlink(filepath.Dir(seatFile), link))
+
+	_, _, err := seats.zm(t, "", "", "--crew", plain, "node", "init", "--name", "alpha", "--owner")
+	require.NoError(t, err)
+
+	// Version 1 of the plain crew: the file with org: acme; the file now has none.
+	good, err := os.ReadFile(plain)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(plain, []byte("org: acme\n"+string(good)), 0o600))
+	_, _, err = seats.zm(t, "", "", "--crew", plain, "crew", "history")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(plain, good, 0o600))
+	_, _, err = seats.zm(t, "", "", "--crew", plain, "crew", "history")
+	require.NoError(t, err)
+
+	set := []string{"--crew", plain, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha"}
+	restore := []string{"--crew", plain, "crew", "history", "--restore", "1"}
+
+	for thread, why := range map[string]string{
+		"thread-1":     "a role (dev of crew seat) does not run it",
+		"thread-child": "crew seat has seats on the shared Codex daemon",
+	} {
+		_, _, err = seats.zm(t, "", thread, set...)
+		require.ErrorContains(t, err, "zmina org set is the owner's", thread)
+		assert.Contains(t, err.Error(), why, thread)
+		assert.NoFileExists(t, orgStore().Path("acme"), thread)
+
+		_, _, err = seats.zm(t, "", thread, restore...)
+		require.ErrorContains(t, err, "it adds org: acme", thread)
+		assert.Contains(t, err.Error(), why, thread)
+
+		raw, err := os.ReadFile(plain)
+		require.NoError(t, err)
+		assert.Equal(t, string(good), string(raw), "nothing is written: %s", thread)
+	}
+
+	// The owner, from a plain terminal, restores it.
+	_, errOut, err := seats.zm(t, "", "", restore...)
+	require.NoError(t, err, errOut)
+
+	raw, err := os.ReadFile(plain)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "org: acme")
+
+	// No shared seat on the node, but a crew that does not read: it may hold one, so a Codex session is still refused.
+	require.NoError(t, os.Remove(link))
+	require.NoError(t, os.Mkdir(link, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(link, "crew.yaml"), []byte("roles: [\n"), 0o600))
+
+	_, _, err = seats.zm(t, "", "thread-child", set...)
+	require.ErrorContains(t, err, "while crew seat does not read")
+	assert.NoFileExists(t, orgStore().Path("acme"))
+
+	// With every crew read and none on the shared daemon, the Codex session is the owner's own.
+	require.NoError(t, os.RemoveAll(link))
+
+	_, errOut, err = seats.zm(t, "", "thread-child", set...)
+	require.NoError(t, err, errOut)
+	assert.FileExists(t, orgStore().Path("acme"))
+}
+
 // A crew the declaration lists, or whose file names the organization, stays in org show when its crew file does not load: with why.
 func TestOrgShowKeepsACrewWhoseFileDoesNotLoad(t *testing.T) {
 	web, office := orgWorld(t)

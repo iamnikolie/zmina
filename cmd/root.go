@@ -500,8 +500,10 @@ func (a *app) actor() string {
 
 // ownerHand is nil when this command runs by the owner's hand, for what only he may do; it fails closed where actor falls back. A role is
 // refused; a Codex session is the owner only when the crew and its state read and actAs makes it the hand (its thread is no seat's, and the
-// crew has no seat on the shared daemon): a crew or state that does not read tells nothing of the thread, so it is refused, and the owner
-// acts from a plain terminal, which carries no thread. what names the command for the refusal.
+// crew has no seat on the shared daemon), and no other crew of this node could own it either (codexThreadOfNoCrew): the crew a command
+// reads is the caller's pick (--crew, $ZMINA_CREW, the default), while what the owner's hand guards here is the node's. A crew or state
+// that does not read tells nothing of the thread, so it is refused, and the owner acts from a plain terminal, which carries no thread.
+// what names the command for the refusal.
 func (a *app) ownerHand(what string) error {
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return fmt.Errorf("%s is the owner's; a role (%s) does not run it", what, role)
@@ -520,6 +522,43 @@ func (a *app) ownerHand(what string) error {
 
 	if who != "hand" {
 		return fmt.Errorf("%s is the owner's; a role (%s) does not run it%s", what, who, codexThreadWords(who))
+	}
+
+	return a.codexThreadOfNoCrew(what, os.Getenv("CODEX_THREAD_ID"))
+}
+
+// codexThreadOfNoCrew is nil when no crew of this node could own thread: every crew (uiCrews, the one being worked among them) reads, file
+// and state, and none has a seat on the shared Codex daemon. A tool of such a seat carries no $ZMINA_CREW and no $ZMINA_ROLE, so the crew
+// it reads says nothing of whose it is: a seat of crew X that points --crew at crew Y, or runs in crew X while the default crew is read,
+// would pass a check of that crew alone. A crew with a shared seat is refused whether or not one of its seats runs thread now (a child
+// thread, or a seat whose record lags, cannot be told from the owner's own Codex); one that does not read is refused for what it may hold.
+// Each crew is only read (crew.Load, shift.Read), as sharedSeatsAt does.
+func (a *app) codexThreadOfNoCrew(what, thread string) error {
+	for _, uc := range uiCrews(a.crewPath()) {
+		// A crew file given by --crew outside ~/.zmina is named by its directory, as crewKeyAt names it, not by its file's name.
+		uc.Key = crewKeyAt(uc.Path)
+
+		c, err := crew.Load(uc.Path)
+		if err != nil {
+			return fmt.Errorf("%s is the owner's, and this Codex session cannot be told from a seat's while crew %s does not read (%v): "+
+				"run it from a plain terminal", what, uc.Key, err)
+		}
+
+		if _, err := shift.Read(c.StateDir()); err != nil {
+			return fmt.Errorf("%s is the owner's, and this Codex session cannot be told from a seat's while the state of crew %s does not "+
+				"read (%v): run it from a plain terminal", what, uc.Key, err)
+		}
+
+		if !(&shift.Shift{Crew: c}).HasSharedCodexSeat() {
+			continue
+		}
+
+		if seats := a.sharedSeatsAt(uc.Path, thread); len(seats) > 0 {
+			return fmt.Errorf("%s is the owner's; a role (%s of crew %s) does not run it", what, strings.Join(seats, " or "), uc.Key)
+		}
+
+		return fmt.Errorf("%s is the owner's; crew %s has seats on the shared Codex daemon, and a Codex session no seat owns cannot be told "+
+			"from one of theirs: run it from a plain terminal", what, uc.Key)
 	}
 
 	return nil

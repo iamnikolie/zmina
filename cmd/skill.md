@@ -221,7 +221,7 @@ The daemon's tool processes carry no `$ZMINA_ROLE`; zmina takes a command whose 
 (`task done`: its review, done note and hand-out check; so do `ack`, `note`, `todo`, `lesson`, `watch ack`, `inbox` and the notes of what a role read; and the name a change of the crew file is kept under in `crew history` and the log: `seat`, `retire`, `crew history --restore`, plus the `retention` and refused-`screen-rules.yaml` events). A thread no seat runs now
 (a child thread, a seat whose record lags, the owner's own Codex) cannot be told from the owner by its environment: in a crew that has a seat
 with `codex_transport: shared` it acts as `codex-thread`, a name of no role, which holds none of the owner's authority (a refusal says to run the
-command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever.
+command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever (`org set` and a restore that changes `org:` ask every crew of the node, see Organization).
 A Codex seat runs on the normal service tier (`service_tier: default`) unless its role or its profile names one:
 `service_tier: priority` is Codex's fast mode, twice the price (`zmina usage` prices it so). The owner's global
 `service_tier` in `<codex_home>/config.toml` never reaches a crew: zmina passes the tier with every thread start and
@@ -1351,8 +1351,10 @@ declarations never reach each other.
 
 **Who sets it.** Only the owner's hand on the owner's node: `zmina org set` refuses a role (`$ZMINA_ROLE`, or a Codex
 thread) and a node without the owner key, before anything is written; the crew file's `org:` is changed by a restore only
-by the owner's hand (`zmina crew history --restore`). Both fail closed: a Codex session is the owner only when the crew
-and its state read and it is no seat's in a crew with no shared seats; while either does not read it is refused, and the
+by the owner's hand (`zmina crew history --restore`). Both fail closed: a Codex session is the owner only when every crew
+of this node (`~/.zmina/crew.yaml`, each `~/.zmina/<name>/crew.yaml`, and the one `--crew` names) reads, file and state,
+and none has a seat on the shared Codex daemon, whichever crew the command reads: a shared seat's tool carries no
+`$ZMINA_CREW`, so pointing `--crew` at a crew without such seats does not make it the owner. Otherwise it is refused, and the
 owner runs it from a plain terminal (which still restores a crew file that does not load). These are checks on trusted hosts, not isolation from processes
 that share the files and keys.
 
