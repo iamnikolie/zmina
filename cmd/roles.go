@@ -1074,7 +1074,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "send <role> <text>",
-		Short: "Type one line into a role's prompt and press Enter (--when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
+		Short: "Type one line into a role's prompt and press Enter (<crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization on this node, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			text := strings.Join(args[1:], " ")
@@ -1092,9 +1092,11 @@ func (a *app) sendCommand() *cobra.Command {
 				return errors.New("--dialog needs --by <plugin>: it names the question a plugin's answer is to")
 			case via != "" && (taskID != "" || whenIdle):
 				return errors.New("--by answers a question the role's turn ended on: it takes neither --when-idle nor --task")
+			case via != "" && isOrgTarget(args[0]):
+				return errors.New("--by answers a question a role of this crew ended its turn on, never another crew's role")
 			}
 
-			var across *acrossLine
+			var across, inOrg *acrossLine
 
 			err := a.withState(func(s *shift.Shift) error {
 				if via != "" {
@@ -1104,6 +1106,19 @@ func (a *app) sendCommand() *cobra.Command {
 					}
 
 					return a.answerTurn(s, plug, dialog, args[0], text)
+				}
+
+				// A role of another crew of this crew's organization (<crew>/<role>, or <node>/<crew>/<role>): a signed line
+				// from the calling role, queued for it, with or without --when-idle.
+				if isOrgTarget(args[0]) {
+					x, err := a.lineOrg(s, args[0], text, taskID)
+					if err != nil {
+						return err
+					}
+
+					inOrg = x
+
+					return nil
 				}
 
 				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
@@ -1167,6 +1182,10 @@ func (a *app) sendCommand() *cobra.Command {
 			// Handed over once the crew lock is let go: the same session may bring a line for this crew.
 			if err == nil && across != nil {
 				a.handAcross(cmd.Context(), across)
+			}
+
+			if err == nil && inOrg != nil {
+				a.handOrg(inOrg)
 			}
 
 			return err
