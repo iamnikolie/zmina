@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -113,6 +114,9 @@ type Outcome struct {
 	Replayed bool      `json:"replayed,omitempty"`
 	// Need, with Status Need, are the contents home waits for, and how much of each it holds.
 	Need []Want `json:"need,omitempty"`
+	// Conflicts, with Status Landed, are the paths another node or crew changed after the publication's base, and what
+	// home did with each.
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
 // Want is content home needs: its SHA-256, its size, and how many of its bytes home holds already.
@@ -154,6 +158,9 @@ type Revision struct {
 	Crew   string    `json:"crew"`
 	At     time.Time `json:"at"`
 	Items  []Item    `json:"items"`
+	// Conflicts are the paths another changed after the publication's base, and what home did with each; Items are
+	// what the revision changed once they were settled.
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
 // revisionMeta is what a commit's message carries, on its last line after metaPrefix.
@@ -166,6 +173,8 @@ type revisionMeta struct {
 	Crew  string    `json:"crew"`
 	At    time.Time `json:"at"`
 	Items []Item    `json:"items"`
+	// Conflicts are as Revision's.
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
 const metaPrefix = "zmina-space "
@@ -262,7 +271,8 @@ func (h Home) repair(ctx context.Context) (string, error) {
 		return head, err
 	}
 
-	return head, h.keep(Outcome{V: Version, OpID: m.OpID, Hash: m.Hash, Status: Landed, Rev: head, Node: m.Node, Crew: m.Crew, At: m.At})
+	return head, h.keep(Outcome{V: Version, OpID: m.OpID, Hash: m.Hash, Status: Landed, Rev: head, Node: m.Node, Crew: m.Crew, At: m.At,
+		Conflicts: m.Conflicts})
 }
 
 func (h Home) incoming(node, id string) string { return filepath.Join(h.Dir, "incoming", node, id) }
@@ -352,7 +362,7 @@ func (h Home) decide(ctx context.Context, d org.Declaration, c Caller, op Operat
 		return Outcome{}, err
 	}
 
-	u, add, err := h.check(ctx, d, c, op, head, manifest)
+	pl, u, add, err := h.check(ctx, d, c, op, head, manifest)
 	if err != nil {
 		if r, ok := errors.AsType[refusal](err); ok {
 			base.Status, base.Reason = Refused, r.why
@@ -397,22 +407,23 @@ func (h Home) decide(ctx context.Context, d org.Declaration, c Caller, op Operat
 		return base, nil
 	}
 
-	rev, err := h.land(ctx, c, op, hash, head, manifest, content)
+	rev, err := h.land(ctx, c, op, hash, head, manifest, pl, content)
 	if err != nil {
 		return Outcome{}, err
 	}
 
-	base.Status, base.Rev = Landed, rev
+	base.Status, base.Rev, base.Conflicts = Landed, rev, pl.conflicts
 
 	return settle(base)
 }
 
-// check is every check of a publication that needs no content: the caller's shelves, the paths against the head, the
-// conflicts since its base, the count of files and the budget. A refusal is a refusal value; any other error is home's.
-// It returns the space's usage but for this publication, and what landing it adds.
-func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operation, head string, manifest map[string]manifestEntry) (Usage, int64, error) {
+// check is every check of a publication that needs no content: the caller's shelves, the conflicts since its base and
+// how they land (resolve), the paths against the head, the count of files and the budget. A refusal is a refusal value;
+// any other error is home's. It returns how the publication lands, the space's usage but for it, and what landing it
+// adds.
+func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operation, head string, manifest map[string]manifestEntry) (plan, Usage, int64, error) {
 	if op.Org != d.Name {
-		return Usage{}, 0, refuse(fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, d.Name))
+		return plan{}, Usage{}, 0, refuse(fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, d.Name))
 	}
 
 	for _, it := range op.Items {
@@ -422,19 +433,49 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 			}
 
 			if err := op.CheckAuthor(c.Crew, c.Node, p); err != nil {
-				return Usage{}, 0, refuse(err)
+				return plan{}, Usage{}, 0, refuse(err)
+			}
+		}
+
+		if it.Action != ActionRm {
+			if err := CheckTarget(it.Path); err != nil {
+				return plan{}, Usage{}, 0, refuse(err)
 			}
 		}
 
 		if it.Action == ActionMv {
 			if kind, ok := Archive(it.Path, nil); ok {
-				return Usage{}, 0, refuse(&ArchiveError{Path: it.Path, Kind: kind})
+				return plan{}, Usage{}, 0, refuse(&ArchiveError{Path: it.Path, Kind: kind})
 			}
 		}
 	}
 
-	if err := h.conflicts(ctx, op, head, c); err != nil {
-		return Usage{}, 0, err
+	pl, err := h.resolve(ctx, op, head, c, manifest)
+	if err != nil {
+		return plan{}, Usage{}, 0, err
+	}
+
+	// Each path the planned items touch is touched once: two that meet (two conflict copies of one name, should that ever
+	// be) would land one over the other, so nothing of the publication lands.
+	touched := map[string]string{}
+
+	for _, it := range pl.items {
+		if err := CheckPath(it.Path); err != nil {
+			return plan{}, Usage{}, 0, refuse(err)
+		}
+
+		for _, q := range []string{it.Path, it.From} {
+			if q == "" {
+				continue
+			}
+
+			if prev, ok := touched[fold(q)]; ok {
+				return plan{}, Usage{}, 0, refuse(fmt.Errorf("conflict: %q and %q would land at the same path once its conflicts are settled: "+
+					"nothing of it lands", prev, q))
+			}
+
+			touched[fold(q)] = q
+		}
 	}
 
 	files := map[string]int64{}
@@ -443,17 +484,17 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 	}
 
 	tree := NewTree(files)
-	if err := tree.Apply(op); err != nil {
-		return Usage{}, 0, refuse(err)
+	if err := tree.Apply(pl.op(op.OpID)); err != nil {
+		return plan{}, Usage{}, 0, refuse(err)
 	}
 
 	if n := len(tree.files); n > MaxFiles {
-		return Usage{}, 0, refuse(fmt.Errorf("the space would hold %d files, and it holds %d at most", n, MaxFiles))
+		return plan{}, Usage{}, 0, refuse(fmt.Errorf("the space would hold %d files, and it holds %d at most", n, MaxFiles))
 	}
 
 	u, err := h.usage(op.OpID, c.Node, manifest)
 	if err != nil {
-		return Usage{}, 0, err
+		return plan{}, Usage{}, 0, err
 	}
 
 	// What landing it adds is the space as it would be after, not the put bytes once: the live tree's change (a rm
@@ -463,68 +504,22 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 		held[e.SHA256] = true
 	}
 
-	add := tree.Size() - NewTree(files).Size() + NewContent(op, func(sum string) bool { return held[sum] })
+	for sum := range pl.oids {
+		held[sum] = true
+	}
+
+	add := tree.Size() - NewTree(files).Size() + NewContent(pl.op(op.OpID), func(sum string) bool { return held[sum] })
 
 	// A publication that does not grow the space is always taken: a full space can still be tidied.
 	if add <= 0 {
-		return u, add, nil
+		return pl, u, add, nil
 	}
 
 	if err := u.Fits(d.Name, Budget(d), add); err != nil {
-		return Usage{}, 0, refuse(err)
+		return plan{}, Usage{}, 0, refuse(err)
 	}
 
-	return u, add, nil
-}
-
-// conflicts refuses an operation that changes a path another node or crew changed since the operation's base: home judges
-// by the base revision, never by a clock. A path the same crew on the same node changed meanwhile is no conflict: its
-// author saw that change in its own journal when it made this one. Conflict copies are a later build's.
-func (h Home) conflicts(ctx context.Context, op Operation, head string, c Caller) error {
-	if op.BaseRev == head {
-		return nil
-	}
-
-	if op.BaseRev != "" && !h.isAncestor(ctx, op.BaseRev, head) {
-		return refuse(fmt.Errorf("base revision %s is not in the history of space %s", shortRev(op.BaseRev), h.Org))
-	}
-
-	ids, err := h.revList(ctx, op.BaseRev, head)
-	if err != nil {
-		return err
-	}
-
-	revs, err := h.revisions(ctx, ids)
-	if err != nil {
-		return err
-	}
-
-	changed := map[string]Revision{}
-
-	for _, r := range revs {
-		if r.Node == c.Node && r.Crew == c.Crew {
-			continue
-		}
-
-		for _, it := range r.Items {
-			for _, p := range []string{it.Path, it.From} {
-				if p != "" {
-					changed[fold(p)] = r
-				}
-			}
-		}
-	}
-
-	for _, it := range op.Items {
-		for _, p := range []string{it.Path, it.From} {
-			if r, ok := changed[fold(p)]; ok && p != "" {
-				return refuse(fmt.Errorf("conflict: %s changed at home after this publication's base %s (revision %s, by %s@%s/%s); "+
-					"nothing of it lands: refresh, then publish again", p, shortRev(op.BaseRev), shortRev(r.Rev), r.Role, r.Node, r.Crew))
-			}
-		}
-	}
-
-	return nil
+	return pl, u, add, nil
 }
 
 // content reads and checks what the puts of op carry: from blobs, else from what Stage holds for the caller. Content
@@ -841,9 +836,11 @@ func reserve(op Operation, raw []byte) int64 {
 	return n
 }
 
-// land writes the operation into the history: its content as objects, its tree, its commit, the head's manifest, and
-// last the branch, moved from head to the new revision in one step.
-func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head string, manifest map[string]manifestEntry, content map[string][]byte) (string, error) {
+// land writes the operation into the history as pl plans it: its content as objects, its tree, its commit, the head's
+// manifest, and last the branch, moved from head to the new revision in one step. The manifest of the head it replaces
+// stays until the next landing, so a client reading that head in pages finds it; older ones go.
+func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head string, manifest map[string]manifestEntry, pl plan,
+	content map[string][]byte) (string, error) {
 	tmp := filepath.Join(h.Dir, "tmp")
 	if err := fsx.MkdirAll(tmp, 0o700); err != nil {
 		return "", err
@@ -879,7 +876,7 @@ func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head strin
 		return "", err
 	}
 
-	oidOf := map[string]string{}
+	oidOf := maps.Clone(pl.oids)
 	for i, s := range sums {
 		oidOf[s] = oids[i]
 	}
@@ -888,7 +885,7 @@ func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head strin
 
 	changes := map[string]string{}
 
-	for _, it := range op.Items {
+	for _, it := range pl.items {
 		switch it.Action {
 		case ActionPut:
 			next[it.Path] = manifestEntry{Size: it.Size, SHA256: it.SHA256, OID: oidOf[it.SHA256]}
@@ -911,7 +908,11 @@ func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head strin
 	}
 
 	at := now()
-	meta := revisionMeta{V: Version, OpID: op.OpID, Hash: hash, Role: reportedRole(c.Role), Node: c.Node, Crew: c.Crew, At: at, Items: op.Items}
+	meta := revisionMeta{V: Version, OpID: op.OpID, Hash: hash, Role: reportedRole(c.Role), Node: c.Node, Crew: c.Crew, At: at,
+		Items: pl.items, Conflicts: pl.conflicts}
+	if meta.Items == nil {
+		meta.Items = []Item{}
+	}
 
 	rawMeta, err := json.Marshal(meta)
 	if err != nil {
@@ -935,11 +936,24 @@ func (h Home) land(ctx context.Context, c Caller, op Operation, hash, head strin
 		return "", err
 	}
 
-	if head != "" {
-		_ = os.Remove(h.manifestPath(head))
-	}
+	h.pruneManifests(rev, head)
 
 	return rev, nil
+}
+
+// pruneManifests takes away every manifest but those of keep: one a crash left beside a head that never moved, or one a
+// read of an older head rebuilt.
+func (h Home) pruneManifests(keep ...string) {
+	names, _ := os.ReadDir(filepath.Dir(h.manifestPath("x")))
+
+	for _, n := range names {
+		rev, ok := strings.CutSuffix(n.Name(), ".json")
+		if !ok || slices.Contains(keep, rev) {
+			continue
+		}
+
+		_ = os.Remove(filepath.Join(filepath.Dir(h.manifestPath("x")), n.Name()))
+	}
 }
 
 func clipLine(s string, n int) string {
@@ -992,13 +1006,13 @@ func (h Home) manifest(ctx context.Context, rev string) (map[string]manifestEntr
 		oids = append(oids, e.oid)
 	}
 
-	contents, err := h.catFile(ctx, oids)
+	sums, err := h.sumObjects(ctx, oids)
 	if err != nil {
 		return nil, err
 	}
 
 	for i, p := range paths {
-		out[p] = manifestEntry{Size: int64(len(contents[i])), SHA256: Sum(contents[i]), OID: oids[i]}
+		out[p] = sums[i]
 	}
 
 	return out, h.writeManifest(rev, out)
@@ -1165,7 +1179,7 @@ func (h Home) revisions(ctx context.Context, ids []string) ([]Revision, error) {
 	for i, raw := range got {
 		parent, meta := parseCommit(raw)
 		out = append(out, Revision{Rev: ids[i], Parent: parent, OpID: meta.OpID, Role: meta.Role, Node: meta.Node, Crew: meta.Crew,
-			At: meta.At, Items: meta.Items})
+			At: meta.At, Items: meta.Items, Conflicts: meta.Conflicts})
 	}
 
 	return out, nil

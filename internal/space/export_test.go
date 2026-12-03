@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -291,7 +292,7 @@ func TestExportBackoffStartsAtTheRefusal(t *testing.T) {
 }
 
 // A refused export the next one stands for leaves the operation ids before it is removed: a removal a crash cut short
-// leaves a hidden folder no listing reads, and the next export clears it.
+// leaves a hidden folder no listing reads, which blocks no export and which the refresh's Tidy takes away.
 func TestExportForgetCutShortBlocksNothing(t *testing.T) {
 	o := nodeSpace(t)
 	x := Exporter{Crew: "web", Node: "alpha"}
@@ -305,9 +306,9 @@ func TestExportForgetCutShortBlocksNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rejected, 1)
 
-	retired := filepath.Join(j.Dir, retiredDirPf+pub.Entry.Op.OpID+"-cut")
-	require.NoError(t, os.Rename(rejected[0].dir, retired))
-	require.NoError(t, os.Remove(filepath.Join(retired, opFile)))
+	gone := filepath.Join(j.Dir, removingDirPf+pub.Entry.Op.OpID+"-cut")
+	require.NoError(t, os.Rename(rejected[0].dir, gone))
+	require.NoError(t, os.Remove(filepath.Join(gone, opFile)))
 
 	defer func(prev func() time.Time) { now = prev }(now)
 	now = func() time.Time { return time.Now().UTC().Add(ExportBackoff + time.Minute) }
@@ -324,19 +325,29 @@ func TestExportForgetCutShortBlocksNothing(t *testing.T) {
 	now = func() time.Time { return time.Now().UTC().Add(2*ExportBackoff + time.Minute) }
 	exportOn(t, o, x, []Card{card("T-1", "one\n")}, nil)
 
-	_, err = os.Stat(retired)
-	assert.ErrorIs(t, err, fs.ErrNotExist, "the next forget clears what the cut one left")
-
-	names, err := os.ReadDir(j.Dir)
-	require.NoError(t, err)
-
-	for _, n := range names {
-		assert.NotContains(t, n.Name(), retiredDirPf, "a whole forget leaves no retired folder")
-	}
-
 	rejected, err = j.Rejected()
 	require.NoError(t, err)
 	assert.Empty(t, rejected)
+
+	removing := func() []string {
+		names, err := os.ReadDir(j.Dir)
+		require.NoError(t, err)
+
+		var out []string
+
+		for _, n := range names {
+			if strings.HasPrefix(n.Name(), removingDirPf) {
+				out = append(out, n.Name())
+			}
+		}
+
+		return out
+	}
+
+	assert.Equal(t, []string{filepath.Base(gone)}, removing(), "a whole forget leaves no folder; the cut one is left to Tidy")
+
+	require.NoError(t, j.Tidy(time.Now()))
+	assert.Empty(t, removing())
 }
 
 // An export of more cards than ExportBatch carries the first of them and says more wait.

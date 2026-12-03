@@ -1655,9 +1655,34 @@ of the owner not bound to the crew, or a crew not listed, is not served at all, 
 writes its crew's shelf and `common/`, never another crew's shelf and never any `*/tasks/`, whatever its client checked.
 Home checks the paths again against its head (collisions, a file where a folder is), at most 50000 files, the budget, and
 the content itself: its size and SHA-256, archives and the scan, again. An export writes its own node's folder of its crew
-and nothing else (Task export). A publication whose base revision is not home's
-head is refused whole when a path it touches was changed since its base by another crew or node (`conflict: web/a.csv
-changed at home after this publication's base …: refresh, then publish again`); conflict copies are a later build's.
+and nothing else (Task export). `manifests/` keeps the head's and the one before it
+(a client reading that head in pages finds it); older ones go at each landing, and one rebuilt is hashed object by object.
+
+**Conflicts.** A publication made against an older revision lands all the same: home judges it by its base revision, never
+by a clock. A path another crew or node changed after the base (changes of the publication's own crew on its own node are
+not: its author saw them in its journal) is a conflict, settled so that nobody's work is lost, on every shelf, `common/`
+included:
+
+- a put onto such a path that home holds with other content lands as a **conflict copy** beside it,
+  `<name>.conflict-<op_id>` (a name cut short when the segment would pass 255 bytes keeps 12 hex digits of its whole
+  name's SHA-256, so two long names never meet); the path keeps what home held. Each publication's copy is its own, so
+  repeated conflicts on one path, from one node or many, never meet; two items of one publication that would still land
+  at one path refuse it whole;
+- edit against delete keeps the edit: a put onto a path removed since the base lands and puts it back; a `rm` of a path
+  changed since the base is not done; a path both sides removed is simply gone;
+- a `mv` moves what its author saw: `space mv` names that content (its SHA-256, as the copy and the publications waiting
+  on the node have it, its own queued edits included), and home moves it, found in the head, the base or the author's own
+  publications since; a source changed since the base stays where it is, as edited; a target changed since the base
+  takes the moved content as a conflict copy. A move that names no content (an older client) after its author's own edit
+  of the source is refused: home cannot tell which version it moved.
+
+Each conflict is noted in the revision and in the outcome its author gets: the refresh prints it under the landing
+(`  conflict: web/a.csv changed at rev 3f2a9c1d0b7e by dev@alpha/web after this publication's base: web/a.csv keeps it,
+this publication's content is at web/a.csv.conflict-<op_id>`), `space log` shows it, and `space log <path>` finds it by the
+path or the copy; `--json` gives `conflicts: [{path, action, rev, by, kept: copy|edit|put, copy}]`. A conflict copy is
+immutable: no role puts or moves a file onto a name ending `.conflict-<32 hex>`, in any case, at its client or at home; it
+may be removed, or moved away to resolve it. Refused still: a base the history does not hold, and a move whose content home
+cannot find.
 
 **Transfer.** A member node reaches home over the mesh under the hello word `org_space` (v1, signed over the other side's
 nonce like `org_v1`): `space/publish` hands an operation over; home answers with the content it still needs, which goes
@@ -1676,6 +1701,15 @@ current view holds already are linked into it, the rest read from home and check
 in `cache/` until the view is whole, so a refresh cut short goes on where it stopped); then the link moves in one step.
 `head.json` is the revision the copy is at, `log.jsonl` its history, `refresh.json` the last refresh tried. A publication
 that landed leaves the journal once the copy holds it.
+
+**Offline and crashes.** Home out of reach, publications wait in the journal (`space status`: `waiting for <home>`) and the
+copy reads as it was; once home is back they land once each, oldest first. A crash at any step resumes from the journal: an
+`Add` cut short leaves only a hidden `.staging-` folder, never a publication (a refresh takes it away after an hour); one
+written and never sent is sent; one home landed whose answer never came back is sent again and home gives back the outcome
+it kept (`landed … (home had it already)`); a removal from the journal takes a hidden name first, so one cut short leaves
+no half entry; a refusal whose reason is written but whose move to `pending/rejected/` was cut short is moved by the next
+refresh. At home, a crash between the head's move and the outcome's record is repaired at the next call, conflicts
+included; content uploaded for a publication never decided goes after a day.
 
 **Refresh.** Each beat of a crew in an organization refreshes its space at most once every 50 s per node (whichever
 crew's beat gets there first), bounded to 60 s, after the mesh round and outside the crew's state lock; another refresh
@@ -1705,12 +1739,12 @@ one, at most 500 items (a bigger ledger goes over several), journaled and handed
 it only from the node the session proved, for a crew the declaration binds to that node, and only under
 `<that crew>/tasks/<that node>/` for files named `T-<n>.md` or `T-<n>.unavailable`; it scans the cards again. Any role's
 operation touching `*/tasks/` (a put, a rm, a mv, also from `common/`) is refused at home. One export of a crew on a node
-waits at a time; one home refused holds the next back an hour, and the next takes its place in `pending/rejected/`. The
-beat makes an export at most every 5 minutes per crew, before its refresh. Exported text is data: nothing reads a card
+waits at a time; one home refused holds the next back an hour from the refusal, and the next takes its place in
+`pending/rejected/`. The beat makes an export at most every 5 minutes per crew, before its refresh. Exported text is data: nothing reads a card
 back as a task, an instruction or an answer.
 
-This build lands publications at home, keeps the history, refreshes the copies and exports the task cards. Conflict
-copies and the replay of what a crash cut short beyond the journal are later builds. A node running an older zmina refuses a
+This build lands publications at home, keeps the history, settles conflicts, refreshes the copies and exports the task
+cards. A node running an older zmina refuses a
 declaration that sets `space_max` (it does not know the field), and an older home does not say `org_space`: update every
 node first.
 

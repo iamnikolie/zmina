@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -74,6 +75,12 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			}
 		}
 
+		if it.Action != ActionRm {
+			if err := CheckTarget(it.Path); err != nil {
+				return Published{}, err
+			}
+		}
+
 		if it.Action == ActionMv {
 			if kind, ok := Archive(it.Path, nil); ok {
 				return Published{}, &ArchiveError{Path: it.Path, Kind: kind}
@@ -110,9 +117,20 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 
 		op.BaseRev = head.Rev
 
-		tree, _, err := o.Tree()
+		tree, waiting, err := o.Tree()
 		if err != nil {
 			return err
+		}
+
+		// A move names the content its author moves, as the copy and the publications waiting have it: home moves that
+		// content, whatever another did to the source meanwhile.
+		op.Items = slices.Clone(op.Items)
+		seen := o.contents(waiting)
+
+		for i, it := range op.Items {
+			if f, ok := seen[it.From]; ok && it.Action == ActionMv && it.SHA256 == "" {
+				op.Items[i].SHA256, op.Items[i].Size = f.SHA256, f.Size
+			}
 		}
 
 		was := tree.Size()
@@ -200,4 +218,34 @@ var ErrTooBig = errors.New("over the space's file size")
 func tooBig(path string, n int64) error {
 	return fmt.Errorf("%s is %s, and the space takes files of %s at most: big data stays where it is, ask the role next to it: %w",
 		path, FormatSize(n), FormatSize(MaxFile), ErrTooBig)
+}
+
+// contents is what each file of the space holds as this node will see it once waiting lands: the copy's view, with each
+// publication waiting played over it. A copy whose view says nothing of its files gives none.
+func (o Org) contents(waiting []Entry) map[string]File {
+	out := map[string]File{}
+
+	_, view := o.current()
+	for _, f := range view.Files {
+		out[f.Path] = f
+	}
+
+	for _, e := range waiting {
+		for _, it := range e.Op.Items {
+			switch it.Action {
+			case ActionPut:
+				out[it.Path] = File{Path: it.Path, Size: it.Size, SHA256: it.SHA256}
+			case ActionRm:
+				delete(out, it.Path)
+			case ActionMv:
+				if f, ok := out[it.From]; ok {
+					delete(out, it.From)
+					f.Path = it.Path
+					out[it.Path] = f
+				}
+			}
+		}
+	}
+
+	return out
 }

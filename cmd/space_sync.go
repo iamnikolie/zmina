@@ -147,6 +147,10 @@ func syncedLines(h spaceHere, s space.Synced, quiet bool) []string {
 		}
 
 		out = append(out, line)
+
+		for _, c := range o.Conflicts {
+			out = append(out, "  "+mesh.Plain(c.Describe()))
+		}
 	}
 
 	for _, o := range s.Refused {

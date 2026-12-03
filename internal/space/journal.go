@@ -19,8 +19,8 @@ import (
 
 // Journal is the publications of one organization this node has made and not yet seen land: <org>/pending/<op_id>/,
 // each written whole before anything is sent. A publication home refused moves to pending/rejected/<op_id>/ with
-// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication; so is a forgotten entry
-// whose removal a crash cut short, a hidden .retired- folder.
+// why. A write a crash cut short is a hidden .staging- folder beside them, never a publication; so is an entry whose
+// removal a crash cut short, a hidden .removing- folder.
 type Journal struct {
 	Dir string
 }
@@ -61,14 +61,18 @@ type Rejection struct {
 var ErrOpConflict = errors.New("an operation of this id is already journaled with other content")
 
 const (
-	opFile       = "op.json"
-	metaFile     = "meta.json"
-	reasonFile   = "rejected.json"
-	blobDir      = "blobs"
-	rejectedDir  = "rejected"
-	stagingDirPf = ".staging-"
-	retiredDirPf = ".retired-"
+	opFile        = "op.json"
+	metaFile      = "meta.json"
+	reasonFile    = "rejected.json"
+	blobDir       = "blobs"
+	rejectedDir   = "rejected"
+	stagingDirPf  = ".staging-"
+	removingDirPf = ".removing-"
 )
+
+// StagingAge is how old a staging folder is before Tidy takes it for one a crash left: Add writes one in well under
+// this, and a staging folder is never a publication.
+const StagingAge = time.Hour
 
 // written is what Add writes for op: its encoding, its meta's and the content of its puts, each distinct blob once.
 type written struct {
@@ -359,17 +363,13 @@ func sortEntries(out []Entry) {
 	})
 }
 
-// forget takes e out of the journal, waiting or refused. The entry first leaves the operation ids under a hidden
-// .retired- name, durably, and only then is removed: a removal a crash cut short leaves a folder no listing reads, never
-// a half entry that stops every listing after it. Retired folders an earlier forget left are removed first.
+// forget takes e out of the journal, waiting or refused. As Remove does, the entry first leaves the operation ids under
+// a hidden .removing- name, durably, and only then is removed: a removal a crash cut short leaves a folder no listing
+// reads and Tidy takes away, never a half entry that stops every listing after it.
 func (j Journal) forget(e Entry) error {
 	parent := filepath.Dir(e.dir)
 	if e.dir == "" || parent != j.Dir && parent != filepath.Join(j.Dir, rejectedDir) {
 		return fmt.Errorf("operation %s is not an entry of %s", e.Op.OpID, j.Dir)
-	}
-
-	if err := j.sweepRetired(); err != nil {
-		return err
 	}
 
 	var suffix [8]byte
@@ -377,8 +377,8 @@ func (j Journal) forget(e Entry) error {
 		return err
 	}
 
-	retired := filepath.Join(j.Dir, retiredDirPf+e.Op.OpID+"-"+hex.EncodeToString(suffix[:]))
-	if err := os.Rename(e.dir, retired); err != nil {
+	gone := filepath.Join(j.Dir, removingDirPf+e.Op.OpID+"-"+hex.EncodeToString(suffix[:]))
+	if err := os.Rename(e.dir, gone); err != nil {
 		return err
 	}
 
@@ -392,29 +392,7 @@ func (j Journal) forget(e Entry) error {
 		}
 	}
 
-	return os.RemoveAll(retired)
-}
-
-// sweepRetired removes the .retired- folders a forget cut short left.
-func (j Journal) sweepRetired() error {
-	names, err := os.ReadDir(j.Dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return err
-	}
-
-	for _, n := range names {
-		if strings.HasPrefix(n.Name(), retiredDirPf) {
-			if err := os.RemoveAll(filepath.Join(j.Dir, n.Name())); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
+	return os.RemoveAll(gone)
 }
 
 // Reject moves the waiting publication id to pending/rejected/ with why: the author's own file is not touched and
@@ -458,7 +436,46 @@ func (j Journal) Reject(id, reason string) error {
 	return fsx.SyncDir(j.Dir)
 }
 
-// Usage is what the journal takes: its entries, waiting and refused, and the staging and retired folders a crash left.
+// Tidy finishes what a crash cut short in the journal, so that it reads as if each step had run whole: a refusal whose
+// reason is written but whose move to rejected/ is not is moved, a removal cut short is taken away, and a staging folder
+// older than StagingAge (an Add that never finished, so a publication never queued) goes. now is the clock's.
+func (j Journal) Tidy(now time.Time) error {
+	names, err := os.ReadDir(j.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	for _, n := range names {
+		name := n.Name()
+
+		switch {
+		case strings.HasPrefix(name, removingDirPf):
+			if err := os.RemoveAll(filepath.Join(j.Dir, name)); err != nil {
+				return err
+			}
+		case strings.HasPrefix(name, stagingDirPf):
+			if fi, err := n.Info(); err == nil && now.Sub(fi.ModTime()) > StagingAge {
+				if err := os.RemoveAll(filepath.Join(j.Dir, name)); err != nil {
+					return err
+				}
+			}
+		case ValidOpID(name):
+			if _, err := os.Stat(filepath.Join(j.Dir, name, reasonFile)); err == nil {
+				if err := j.Reject(name, ""); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// Usage is what the journal takes: its entries, waiting and refused, and the staging and removals a crash left.
 func (j Journal) Usage() (journal, staging int64, err error) {
 	names, err := os.ReadDir(j.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -475,7 +492,7 @@ func (j Journal) Usage() (journal, staging int64, err error) {
 			return 0, 0, err
 		}
 
-		if strings.HasPrefix(n.Name(), stagingDirPf) || strings.HasPrefix(n.Name(), retiredDirPf) {
+		if strings.HasPrefix(n.Name(), stagingDirPf) || strings.HasPrefix(n.Name(), removingDirPf) {
 			staging += n2
 		} else {
 			journal += n2
