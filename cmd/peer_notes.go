@@ -61,7 +61,8 @@ func crossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, codexThreadWords(who), disp, to)
 }
 
-// tellAllowed is crossCrewSender for zmina tell and remind --to: nothing is refused for this crew itself.
+// tellAllowed is crossCrewSender for zmina tell: nothing is refused for this crew itself, and a role of a crew in an organization
+// tells the dispatcher of another crew of it (orgTells).
 func (a *app) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 	if a.ownCrew(me, to) {
 		return nil
@@ -77,7 +78,19 @@ func (a *app) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 		return fmt.Errorf("%s to %s: the crew file does not load, so its dispatcher is not known: %w", what, to, err)
 	}
 
-	return crossCrewSender(cr, who, what, to)
+	refused := crossCrewSender(cr, who, what, to)
+	if refused == nil || cr.Org == "" {
+		return refused
+	}
+
+	// A role of a crew in an organization tells another member crew's dispatcher; outside one, or where it does not open, the
+	// refusal is as before, with why the organization did not open it.
+	why := a.orgTells(me, cr, who, to)
+	if why == nil {
+		return nil
+	}
+
+	return fmt.Errorf("%w (organization %s does not open it: %v)", refused, cr.Org, why)
 }
 
 // sayContent warns, on stderr, of a line to another crew that may carry this crew's data: notes between crews carry none unless
