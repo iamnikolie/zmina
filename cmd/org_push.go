@@ -201,9 +201,7 @@ func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, boo
 
 	res, err := me.OrgPut(ctx, transport, target, mesh.TerminalRequest{Org: d.Name, Payload: raw})
 	if err != nil {
-		// Noted again after the session's hello, which told what the node held before this push: that is no answer to it.
-		_ = store.NoteSending(d.Name, target, d.Rev, time.Now())
-
+		// Left as noted: the node may have kept it, and the hello of this session, said before the push wrote, is no answer to it.
 		return "", err
 	}
 

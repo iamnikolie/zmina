@@ -475,6 +475,40 @@ func TestOrgPushWithNoAnswerKeepsTheNodeARecipient(t *testing.T) {
 	assert.NotContains(t, out, "behind")
 }
 
+// A push cut short after its own hello, with no answer and nothing noted after it: the node told rev none in that hello, after
+// the push was noted, yet may have kept rev 1. Once a rev drops its crews, node ls and doctor still say it may hold an older rev,
+// until a hello tells the rev that was sent.
+func TestOrgPushInterruptedAfterItsHelloStillShowsDrift(t *testing.T) {
+	w := newOrgPushWorld(t)
+
+	raw, err := os.ReadFile(orgStore().Path("acme"))
+	require.NoError(t, err)
+
+	// What the sender left when it died: the push noted, then the hello of its session (rev none), then beta kept rev 1.
+	require.NoError(t, orgStore().NoteSending("acme", "beta", 1, time.Now().Add(-time.Minute)))
+	w.meet(true, nil)
+	_, _, err = keepOrg(w.store, w.beta.Owner, "acme", raw)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), w.betaRev())
+
+	_, _, err = zm(t, w.web, "org", "set", "acme", "--drop", "office")
+	require.NoError(t, err)
+
+	out, _, err := zm(t, w.web, "node", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "behind: beta (sent rev 1, no answer; runs none of its crews now)")
+
+	out, _, _ = zm(t, w.web, "doctor")
+	assert.Contains(t, out, "behind: beta (sent rev 1, no answer; runs none of its crews now)")
+
+	// A later hello that tells the rev sent settles it: beta holds rev 1.
+	w.meet(true, []mesh.OrgRev{{Name: "acme", Rev: 1}})
+
+	out, _, err = zm(t, w.web, "node", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "behind: beta (rev 1, runs none of its crews now)")
+}
+
 // zmina node ls says which peers say org_v1, the revs they told, and the drift of each organization this node holds.
 func TestNodeLsSaysOrgV1AndDrift(t *testing.T) {
 	w := newOrgPushWorld(t)

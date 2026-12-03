@@ -1439,7 +1439,8 @@ that share the files and keys.
 the other side's nonce like `crew_sync`), and `zmina node ls` and `zmina doctor` (`org`, for the organization of this crew)
 compare them with the rev here, for every node the declaration binds a crew to, every node it was sent to and every peer that
 tells an older rev (a push's signed answer counts over the hello of an earlier session, since the hello of a push is said before
-the push writes): `rev 2, in sync with beta`, or a warning that names what is off and what mends it: a node behind
+the push writes; a push with no answer stays unanswered, whatever later hello tells less, until a hello tells the rev sent or a
+newer one or another push to that node is answered): `rev 2, in sync with beta`, or a warning that names what is off and what mends it: a node behind
 (`behind: beta (rev 1)`), one holding none, one that did not answer a push (`beta (sent rev 2, no answer; …)`), one that does
 not say `org_v1`, one not met yet, one holding a higher rev than this node (this node is behind). A node with no declaration
 of an organization a crew file names, or one that does not count, always says so: nothing of it opens there.

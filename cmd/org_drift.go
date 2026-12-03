@@ -16,14 +16,22 @@ import (
 
 // knownRev is the rev of organization name a node holds as far as this node knows: what it told under org_v1 in its last session
 // (p, nil for a node not met), or what it said in its signed answer to a push from this node when that came later (the hello of a
-// push is said before the push writes). unanswered is the rev of a push from this node noted after the node last told anything, which
-// it has not answered: the node may hold it. told is false when there is no word of it at all.
+// push is said before the push writes). unanswered is the rev of a push from this node it has not answered: the node may hold it.
+// Only an answer or a hello that tells that rev or a newer one settles it: a push is noted before its own hello, so a hello later
+// than the note may be that very one, said before the push wrote. told is false when there is no word of it at all.
 func knownRev(name string, p *mesh.Peer, s org.Sent, sentOK bool) (rev, unanswered int64, told bool) {
 	if p != nil && p.OrgV1 && !p.OK.IsZero() {
 		rev, told = p.RevOf(name), true
 	}
 
-	if !sentOK || (told && !s.At.After(p.OK)) {
+	switch {
+	case !sentOK:
+		return rev, 0, told
+	case s.Sending > 0:
+		if told && rev >= s.Sending {
+			return rev, 0, told
+		}
+	case told && !s.At.After(p.OK):
 		return rev, 0, told
 	}
 
