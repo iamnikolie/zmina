@@ -1,0 +1,282 @@
+package message
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/mesh"
+)
+
+// A line from a role of a crew to a role of the same crew on another node (zmina send to a role placed elsewhere) is a
+// typed body (mesh.KindCrewLine). Its writer keeps what it sent (out/, by request id) and the receipts that came back;
+// the node that took it keeps what it took (in/, by envelope id) to send the receipts of its delivery track back:
+// queued for the role, in its conversation, read by its own ack.
+
+// CrewLineKeep is how long a crew line's records are kept: the longest a retry of the same envelope can come.
+const CrewLineKeep = 30 * 24 * time.Hour
+
+// ErrUnknownCrewLine is a receipt for a crew line this crew holds no record of (pruned, or never sent from here).
+var ErrUnknownCrewLine = errors.New("no record of this crew line")
+
+// ErrBadCrewReceipt is a receipt that does not match the crew line it names.
+var ErrBadCrewReceipt = errors.New("crew line receipt refused")
+
+// CrewLineRank is a delivery stage's place in mesh.DeliveryStages, -1 for another word.
+func CrewLineRank(stage string) int { return slices.Index(mesh.DeliveryStages, stage) }
+
+// Rejection is a request refused for good at its destination: when it said so, when the receipt came here, and why.
+type Rejection struct {
+	At     time.Time `json:"at"`
+	Seen   time.Time `json:"seen"`
+	Reason string    `json:"reason"`
+}
+
+// CrewLineOut is a line a role of this crew sent to a role of it on another node, and what the destination reported:
+// Stages of the delivery track at the destination's times, Seen when each receipt came here, Rejected when it was
+// refused for good. From and To are node/crew addresses; the roles are apart.
+type CrewLineOut struct {
+	Version   int                  `json:"version"`
+	RequestID string               `json:"request_id"`
+	Envelope  string               `json:"envelope"`
+	From      string               `json:"from"`
+	FromRole  string               `json:"from_role"`
+	To        string               `json:"to"`
+	ToRole    string               `json:"to_role"`
+	Task      string               `json:"task,omitempty"`
+	Head      string               `json:"head"`
+	Sent      time.Time            `json:"sent"`
+	Stage     string               `json:"stage,omitempty"`
+	Stages    map[string]time.Time `json:"stages,omitempty"`
+	Seen      map[string]time.Time `json:"seen,omitempty"`
+	Rejected  *Rejection           `json:"rejected,omitempty"`
+}
+
+// CrewLineIn is a crew line this crew took and queued for its role, kept to send the receipts of its delivery back to
+// Origin: Ack is the id it waits under in the role's queue, Receipts when each stage's receipt was queued. Done is
+// when the last receipt went; the record stays until CrewLineKeep, so a late copy of the envelope is not queued again.
+type CrewLineIn struct {
+	Version   int                  `json:"version"`
+	Envelope  string               `json:"envelope"`
+	RequestID string               `json:"request_id"`
+	Origin    string               `json:"origin"`
+	Recipient string               `json:"recipient"`
+	FromRole  string               `json:"from_role"`
+	ToRole    string               `json:"to_role"`
+	Sent      time.Time            `json:"sent,omitzero"`
+	At        time.Time            `json:"at"`
+	Ack       string               `json:"ack,omitempty"`
+	Receipts  map[string]time.Time `json:"receipts,omitempty"`
+	Done      time.Time            `json:"done,omitzero"`
+}
+
+// CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent.
+type CrewLineStore struct{ Dir string }
+
+func (s CrewLineStore) path(side, id string) string { return filepath.Join(s.Dir, side, tellFile(id)) }
+
+// LoadIn reads the record of a crew line taken, by its envelope id.
+func (s CrewLineStore) LoadIn(envelope string) (CrewLineIn, error) {
+	var t CrewLineIn
+	if !mesh.ValidEnvelopeID(envelope) {
+		return t, errors.New("invalid envelope id")
+	}
+
+	if err := readTell(s.path("in", envelope), &t); err != nil {
+		return t, err
+	}
+
+	if t.Envelope != envelope {
+		return t, errors.New("invalid crew line record")
+	}
+
+	if t.Receipts == nil {
+		t.Receipts = map[string]time.Time{}
+	}
+
+	return t, nil
+}
+
+// SaveIn writes the record of a crew line taken.
+func (s CrewLineStore) SaveIn(t CrewLineIn) error {
+	if !mesh.ValidEnvelopeID(t.Envelope) {
+		return errors.New("invalid envelope id")
+	}
+
+	t.Version = 1
+
+	return writeAtomic(filepath.Join(s.Dir, "in"), tellFile(t.Envelope), t)
+}
+
+// LoadOut reads the record of a crew line sent, by its request id.
+func (s CrewLineStore) LoadOut(requestID string) (CrewLineOut, error) {
+	var t CrewLineOut
+	if !validTellID(requestID) {
+		return t, errors.New("invalid request id")
+	}
+
+	if err := readTell(s.path("out", requestID), &t); err != nil {
+		return t, err
+	}
+
+	if t.RequestID != requestID {
+		return t, errors.New("invalid crew line record")
+	}
+
+	return t, nil
+}
+
+// SaveOut writes the record of a crew line sent.
+func (s CrewLineStore) SaveOut(t CrewLineOut) error {
+	if !validTellID(t.RequestID) {
+		return errors.New("invalid request id")
+	}
+
+	t.Version = 1
+
+	return writeAtomic(filepath.Join(s.Dir, "out"), tellFile(t.RequestID), t)
+}
+
+// AllIn are the records of crew lines taken, oldest first; a record that does not read is skipped.
+func (s CrewLineStore) AllIn() ([]CrewLineIn, error) {
+	var out []CrewLineIn
+
+	err := eachTell(filepath.Join(s.Dir, "in"), func(raw []byte) {
+		var t CrewLineIn
+		if json.Unmarshal(raw, &t) == nil && mesh.ValidEnvelopeID(t.Envelope) {
+			if t.Receipts == nil {
+				t.Receipts = map[string]time.Time{}
+			}
+
+			out = append(out, t)
+		}
+	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+
+	return out, err
+}
+
+// AllOut are the records of crew lines sent, oldest first; a record that does not read is skipped.
+func (s CrewLineStore) AllOut() ([]CrewLineOut, error) {
+	var out []CrewLineOut
+
+	err := eachTell(filepath.Join(s.Dir, "out"), func(raw []byte) {
+		var t CrewLineOut
+		if json.Unmarshal(raw, &t) == nil && validTellID(t.RequestID) {
+			out = append(out, t)
+		}
+	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Sent.Before(out[j].Sent) })
+
+	return out, err
+}
+
+// RemoveIn drops the record of a crew line taken.
+func (s CrewLineStore) RemoveIn(envelope string) error {
+	err := os.Remove(s.path("in", envelope))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return err
+}
+
+// PruneOut drops the records of crew lines sent before now-keep.
+func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
+	all, err := s.AllOut()
+	for _, t := range all {
+		if now.Sub(t.Sent) > keep {
+			if rerr := os.Remove(s.path("out", t.RequestID)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+				err = errors.Join(err, rerr)
+			}
+		}
+	}
+
+	return err
+}
+
+// Find is the record of a crew line sent that a receipt answers: by the request id it correlates to, else by the
+// envelope it names (a receipt for a body that did not read correlates by the envelope).
+func (s CrewLineStore) Find(correlation, envelope string) (CrewLineOut, error) {
+	if validTellID(correlation) {
+		t, err := s.LoadOut(correlation)
+		if err == nil && t.Envelope == envelope {
+			return t, nil
+		}
+
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return t, err
+		}
+	}
+
+	all, err := s.AllOut()
+	if err != nil {
+		return CrewLineOut{}, err
+	}
+
+	for _, t := range all {
+		if t.Envelope == envelope {
+			return t, nil
+		}
+	}
+
+	return CrewLineOut{}, ErrUnknownCrewLine
+}
+
+// ApplyReceipt records a receipt b (its payload r) that came from the node and crew from: it must name a crew line
+// this crew sent, come from the crew it went to, answer it as its roles (when it names them) and correlate to it. A
+// delivery stage only adds (a stage seen once keeps its first time; Stage only rises); a rejection is kept once. A
+// receipt that does not match is ErrBadCrewReceipt; one for a line not on record, ErrUnknownCrewLine.
+func (s CrewLineStore) ApplyReceipt(from string, b mesh.CrewBody, r mesh.Receipt, now time.Time) error {
+	if err := r.Validate(); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadCrewReceipt, err)
+	}
+
+	t, err := s.Find(b.Correlation, r.Envelope)
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case t.To != from:
+		return fmt.Errorf("%w: a receipt from %s for a line sent to %s", ErrBadCrewReceipt, from, t.To)
+	case b.Correlation != t.RequestID && b.Correlation != t.Envelope:
+		return fmt.Errorf("%w: correlation %s is not the line's request %s", ErrBadCrewReceipt, b.Correlation, t.RequestID)
+	case (b.FromRole != "" || b.ToRole != "") && (b.FromRole != t.ToRole || b.ToRole != t.FromRole):
+		return fmt.Errorf("%w: a receipt from %s to %s for a line from %s to %s", ErrBadCrewReceipt, b.FromRole, b.ToRole,
+			t.FromRole, t.ToRole)
+	}
+
+	switch {
+	case r.Track == mesh.TrackOutcome && r.Stage == "rejected":
+		if t.Rejected == nil {
+			t.Rejected = &Rejection{At: r.At.UTC(), Seen: now.UTC(), Reason: r.Reason}
+		}
+	case r.Track == mesh.TrackOutcome:
+		return fmt.Errorf("%w: a line makes no task (%s)", ErrBadCrewReceipt, r.Stage)
+	default:
+		if t.Stages == nil {
+			t.Stages = map[string]time.Time{}
+		}
+
+		if t.Seen == nil {
+			t.Seen = map[string]time.Time{}
+		}
+
+		if _, ok := t.Stages[r.Stage]; !ok {
+			t.Stages[r.Stage] = r.At.UTC()
+			t.Seen[r.Stage] = now.UTC()
+		}
+
+		if CrewLineRank(r.Stage) > CrewLineRank(t.Stage) {
+			t.Stage = r.Stage
+		}
+	}
+
+	return s.SaveOut(t)
+}

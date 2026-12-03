@@ -132,6 +132,9 @@ func (s *Shift) delivered(ids []string, now time.Time) {
 			a.Last = now
 		}
 	}
+
+	// A line of a role on another node is in its reader's conversation once it went.
+	s.stageIDs(ids, "submitted", CrewPrefix)
 }
 
 // SignalBody is a dispatcher's signal without its id and its "still pending" mark: the note as it was taken.
@@ -364,6 +367,11 @@ func (s *Shift) AckLines(ids []string, all bool, role, caller string) ([]string,
 		// report itself (zmina message read), never by acking the notice that points to it.
 		if a.Role == s.Crew.Dispatcher {
 			s.stageIDs([]string{id}, "read", TellPrefix)
+		}
+
+		// A line of a role on another node is read only by its own reader's ack, never by the owner's on its behalf.
+		if caller == a.Role {
+			s.stageIDs([]string{id}, "read", CrewPrefix)
 		}
 	}
 
@@ -660,6 +668,9 @@ func (s *Shift) ForgetMessage(marker string) {
 	delete(s.State.MessageIDs, marker)
 }
 
+// MessageStage is markerStage for a line taken from another node: its first stage, recorded where it was queued.
+func (s *Shift) MessageStage(marker, stage string) { s.markerStage(marker, stage) }
+
 // markerStage records a stage of a line from another crew by its marker, the first time it is reached.
 func (s *Shift) markerStage(marker, stage string) {
 	if s.State.MessageStages == nil {
@@ -674,6 +685,10 @@ func (s *Shift) markerStage(marker, stage string) {
 		s.State.MessageStages[marker][stage] = s.Now().UTC()
 	}
 }
+
+// CrewPrefix opens the marker of a line a role of this crew on another node sent to a role here: "crew/<envelope id>".
+// Its stages are the delivery track of mesh's typed body: queued, submitted, read.
+const CrewPrefix = "crew/"
 
 // TellPrefix opens the marker of a line another crew sent with plain zmina tell: "tell/<envelope id>".
 const TellPrefix = "tell/"
