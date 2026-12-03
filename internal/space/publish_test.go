@@ -206,8 +206,9 @@ func TestReadSourceTakesRegularFilesOnly(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// The budget admits a publication by all the journal writes for it, its operation and meta included: one that fills
-// the usable part exactly is taken, one byte more is refused, and a rm with no content counts too.
+// The budget admits a publication by all the journal writes for it, its operation and meta included, and by what
+// landing it adds beside them (the copy's growth, the history's copy of its content): one that fills the usable part
+// exactly is taken, one byte more is refused, and a rm with no content counts too.
 func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
 	const budget = 64 << 20
 
@@ -232,7 +233,11 @@ func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
 		require.NoError(t, err)
 		require.Greater(t, need, int64(1), "the footprint is more than the payload")
 
-		history := usable - 1 - need + c.slack // the copy's one byte, the footprint, and c.slack past the edge
+		// The copy's one byte, the footprint, the landing's growth (one byte more in the copy, one in the history), and
+		// c.slack past the edge.
+		const landing = 2
+
+		history := usable - 1 - need - landing + c.slack
 		require.NoError(t, os.WriteFile(filepath.Join(o.Dir, "head.json"), []byte(`{"v":1,"history":`+itoa(history)+`}`), 0o600))
 
 		pub, err := o.Publish(webDev, op, b, budget)
@@ -244,7 +249,7 @@ func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
 		}
 
 		require.NoError(t, err, c.name)
-		assert.Equal(t, usable, pub.After.Total(), c.name+": the footprint is what the journal took")
+		assert.Equal(t, usable-landing, pub.After.Total(), c.name+": the footprint is what the journal took, the rest waits for the landing")
 	}
 
 	// A rm carries no content, and still takes journal room.
