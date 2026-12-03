@@ -100,7 +100,7 @@ const ctx = vm.createContext({
 });
 
 // patch.js stands in as plain replacement: these cases read what is drawn, not how it is patched.
-if (phone || counts) Object.assign(ctx, { patch: (el, kids) => el.replaceChildren(...kids), setText: (el, t) => { el.textContent = t; }, focusMark: () => null, refocus() {} });
+if (phone || counts || process.argv[3] === "now") Object.assign(ctx, { patch: (el, kids) => el.replaceChildren(...kids), setText: (el, t) => { el.textContent = t; }, focusMark: () => null, refocus() {} });
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx, { filename: "app.js" });
 
 if (phone) {
@@ -264,6 +264,50 @@ if (counts) {
     JSON.stringify({ only: draw([dec("A-2", 90), dec("A-3", 10)]), mixed: draw([dec("A-2", 90), ask, check, dec("A-3", 10)]) });
   `, ctx);
   process.stdout.write(out + "\n");
+  process.exit(0);
+}
+
+if (process.argv[3] === "now") {
+  // The first screen: the sentence, the cards in their order, the checks with a deadline as one, the organizations.
+  ctx.byId = byId;
+  const out = vm.runInContext(`
+    const now = new Date(2030, 0, 3, 12, 0).getTime(), at = (min) => new Date(now - min * 60000).toISOString();
+    const r = (role, o) => Object.assign({ role, state: "up", status: "idle", since: at(5), icon: "generic" }, o);
+    snap = {
+      now: new Date(now).toISOString(), self: "node-a", nodes: [{ name: "node-a", self: true }], tints: {},
+      crews: [
+        { key: "shop", name: "shop", org: "acme", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [
+          r("dispatcher"), r("dev", { status: "busy" }), r("ops", { state: "down", tasks: ["T-2"] })] },
+        { key: "default", name: "default", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] }],
+      todo: [
+        { crew: "default", id: "A-1", kind: "check", title: "Sign in on the server", text: "The login runs out 2030-01-03 22:50.", role: "dispatcher", created: at(600) },
+        { crew: "default", id: "A-2", kind: "check", title: "Sign in on the laptop", text: "The login runs out 4 January at 11:47.", role: "dispatcher", created: at(500) },
+        { crew: "shop", id: "T-9", kind: "waiting", title: "Grant the report role", text: "Grant the report role", role: "dispatcher", blocks: "dispatcher", holds: true, created: at(9000) },
+        { crew: "shop", id: "A-4", kind: "decision", title: "May dev ask the customer?", text: "May dev ask the customer?", rec: "Yes, ask", role: "dispatcher", blocks: "dev", holds: true, created: at(3000) },
+        { crew: "shop", id: "A-5", kind: "decision", title: "Which font?", text: "Which font?", role: "dev", created: at(30) },
+        { crew: "shop", id: "A-6", kind: "decision", title: "Old one", text: "It ran out 2029-11-01 10:00.", role: "dev", created: at(90000) },
+        { crew: "shop", id: "A-7", kind: "decided", title: "Renamed a file", text: "Renamed a file", role: "dev", created: at(10) }],
+      later: [], alarms: [], log: [], tasks: [], work: [],
+    };
+    got = Date.now();
+    const text = (n) => (typeof n === "string" ? n : n.textContent);
+    const kids = (n, c) => n.children.filter((x) => typeof x !== "string" && x.className.split(" ").includes(c));
+    render();
+    const box = byId.now.children, cols = box[2].children;
+    const res = {
+      on: document.body.classList.contains("v-now"),
+      say: text(box[0]), sub: text(box[1]),
+      cards: kids(cols[0], "ncard").map((c) => ({ title: c.children[0].hidden ? "" : text(kids(c.children[0], "nt")[0]), when: c.children[0].hidden ? "" : (kids(c.children[0], "nwhen")[0] || { textContent: "" }).textContent,
+        buttons: kids(c, "nact")[0].children.map((b) => b.textContent + (b.className.includes(" p") ? "*" : "")), also: kids(c, "nalso").map((a) => a.children.map(text).join(" | ")).join("; ") })),
+      orgs: kids(cols[1], "norg").map((b) => text(b)),
+      links: kids(cols[1], "nlnk").map((b) => text(b)),
+    };
+    setHome(false);
+    render();
+    res.off = !document.body.classList.contains("v-now") && byId.now.children.length === 0;
+    JSON.stringify(res);
+  `, ctx);
+  console.log(out);
   process.exit(0);
 }
 
