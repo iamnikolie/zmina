@@ -1619,20 +1619,25 @@ not: its author saw them in its journal) is a conflict, settled so that nobody's
 included:
 
 - a put onto such a path that home holds with other content lands as a **conflict copy** beside it,
-  `<name>.conflict-<op_id>` (the name cut short when the segment would pass 255 bytes); the path keeps what home held.
-  Each publication's copy is its own, so repeated conflicts on one path, from one node or many, never meet;
+  `<name>.conflict-<op_id>` (a name cut short when the segment would pass 255 bytes keeps 12 hex digits of its whole
+  name's SHA-256, so two long names never meet); the path keeps what home held. Each publication's copy is its own, so
+  repeated conflicts on one path, from one node or many, never meet; two items of one publication that would still land
+  at one path refuse it whole;
 - edit against delete keeps the edit: a put onto a path removed since the base lands and puts it back; a `rm` of a path
   changed since the base is not done; a path both sides removed is simply gone;
-- a `mv` moves what its author saw (the source's content at the base): a source changed since the base stays where it is,
-  as edited; a target changed since the base takes the moved content as a conflict copy.
+- a `mv` moves what its author saw: `space mv` names that content (its SHA-256, as the copy and the publications waiting
+  on the node have it, its own queued edits included), and home moves it, found in the head, the base or the author's own
+  publications since; a source changed since the base stays where it is, as edited; a target changed since the base
+  takes the moved content as a conflict copy. A move that names no content (an older client) after its author's own edit
+  of the source is refused: home cannot tell which version it moved.
 
 Each conflict is noted in the revision and in the outcome its author gets: the refresh prints it under the landing
 (`  conflict: web/a.csv changed at rev 3f2a9c1d0b7e by dev@alpha/web after this publication's base: web/a.csv keeps it,
 this publication's content is at web/a.csv.conflict-<op_id>`), `space log` shows it, and `space log <path>` finds it by the
 path or the copy; `--json` gives `conflicts: [{path, action, rev, by, kept: copy|edit|put, copy}]`. A conflict copy is
 immutable: no role puts or moves a file onto a name ending `.conflict-<32 hex>`, in any case, at its client or at home; it
-may be removed, or moved away to resolve it. Refused still: a base the history does not hold, and a move of a source its
-base did not hold that another changed since.
+may be removed, or moved away to resolve it. Refused still: a base the history does not hold, and a move whose content home
+cannot find.
 
 **Transfer.** A member node reaches home over the mesh under the hello word `org_space` (v1, signed over the other side's
 nonce like `org_v1`): `space/publish` hands an operation over; home answers with the content it still needs, which goes

@@ -81,7 +81,8 @@ func CheckTarget(p string) error {
 
 // ConflictCopy is the path of the conflict copy operation id makes of p: <name>.conflict-<id> in the same folder, the
 // name cut short when the segment would pass MaxSegment bytes. Each operation's is its own, so repeated conflicts on a
-// path, from one node or many, never meet.
+// path, from one node or many, never meet; a name cut short keeps a mark of the whole name (12 hex digits of its
+// SHA-256), so two long names that share their start never meet either.
 func ConflictCopy(p, id string) string {
 	dir, name := "", p
 	if i := strings.LastIndexByte(p, '/'); i >= 0 {
@@ -90,7 +91,9 @@ func ConflictCopy(p, id string) string {
 
 	suffix := conflictSuffix + id
 	if len(name)+len(suffix) > MaxSegment {
-		name = strings.TrimRight(name[:MaxSegment-len(suffix)], " ")
+		// Cut short, the name keeps a mark of the whole of it: two long names that share their start stay two copies.
+		tag := "-" + Sum([]byte(name))[:12]
+		name = strings.TrimRight(name[:MaxSegment-len(suffix)-len(tag)], " ") + tag
 	}
 
 	return dir + name + suffix
@@ -123,7 +126,7 @@ func (h Home) resolve(ctx context.Context, op Operation, head string, c Caller, 
 		return plan{}, refuse(fmt.Errorf("base revision %s is not in the history of space %s", shortRev(op.BaseRev), h.Org))
 	}
 
-	changed, err := h.changedSince(ctx, op.BaseRev, head, c)
+	changed, own, err := h.changedSince(ctx, op.BaseRev, head, c)
 	if err != nil {
 		return plan{}, err
 	}
@@ -196,27 +199,21 @@ func (h Home) resolve(ctx context.Context, op Operation, head string, c Caller, 
 			moved := Item{Action: ActionPut, Path: it.Path}
 
 			if fromChanged {
-				// What its author moved is the source as the base held it; the source as another left it stays.
+				// What its author moved is the source as it saw it (its base, with its own publications since); the
+				// source as another left it stays.
 				if base == nil {
 					if base, err = h.lsTree(ctx, op.BaseRev); err != nil {
 						return plan{}, err
 					}
 				}
 
-				was, ok := base[it.From]
-				if !ok {
-					return plan{}, refuse(fmt.Errorf("conflict: %s changed at rev %s by %s@%s/%s after this publication's base %s, which did not hold it: "+
-						"nothing of it lands: refresh, then publish again", it.From, shortRev(from.Rev), reportedRole(from.Role), from.Node, from.Crew,
-						shortRev(op.BaseRev)))
-				}
-
-				sums, err := h.sumObjects(ctx, []string{was.oid})
+				seen, err := h.seen(ctx, op, it, from, manifest, base, own)
 				if err != nil {
 					return plan{}, err
 				}
 
-				moved.SHA256, moved.Size = sums[0].SHA256, sums[0].Size
-				p.oids[moved.SHA256] = was.oid
+				moved.SHA256, moved.Size = seen.SHA256, seen.Size
+				p.oids[seen.SHA256] = seen.OID
 
 				if _, now := manifest[it.From]; now {
 					note(it.From, ActionMv, from, KeptEdit, "")
@@ -242,21 +239,27 @@ func (h Home) resolve(ctx context.Context, op Operation, head string, c Caller, 
 // changedSince is every path a revision after base up to head changed (put, removed, moved away or onto), by its folded
 // letters, and the last such revision, but for those c's own node and crew published: its author saw those in its own
 // journal when it made the publication.
-func (h Home) changedSince(ctx context.Context, base, head string, c Caller) (map[string]Revision, error) {
+//
+// own are the revisions after base that c's own node and crew published, oldest first.
+func (h Home) changedSince(ctx context.Context, base, head string, c Caller) (map[string]Revision, []Revision, error) {
 	ids, err := h.revList(ctx, base, head)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	revs, err := h.revisions(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	changed := map[string]Revision{}
 
+	var own []Revision
+
 	for _, r := range revs {
 		if r.Node == c.Node && r.Crew == c.Crew {
+			own = append(own, r)
+
 			continue
 		}
 
@@ -269,5 +272,79 @@ func (h Home) changedSince(ctx context.Context, base, head string, c Caller) (ma
 		}
 	}
 
-	return changed, nil
+	return changed, own, nil
+}
+
+// seen is the content the author of op saw at the source of its move it, which another changed since op's base: the
+// object that holds it in the history. A move names that content (its SHA-256, as the author's copy and its own
+// publications waiting had it); home finds it in the head, at the source in the base, or in the author's own
+// publications since the base. A move that names none (a client older than this) is taken as the base's content only
+// when none of the author's own publications since the base touched the source; else home cannot tell which version
+// its author moved, and refuses rather than move another.
+func (h Home) seen(ctx context.Context, op Operation, it Item, from Revision, manifest map[string]manifestEntry, base map[string]treeEntry,
+	own []Revision) (manifestEntry, error) {
+	conflict := func(why string) error {
+		return refuse(fmt.Errorf("conflict: %s changed at rev %s by %s@%s/%s after this publication's base %s, and %s: "+
+			"nothing of it lands: refresh, then publish again", it.From, shortRev(from.Rev), reportedRole(from.Role), from.Node, from.Crew,
+			shortRev(op.BaseRev), why))
+	}
+
+	sumOf := func(oid string) (manifestEntry, error) {
+		sums, err := h.sumObjects(ctx, []string{oid})
+		if err != nil {
+			return manifestEntry{}, err
+		}
+
+		return sums[0], nil
+	}
+
+	if it.SHA256 == "" {
+		for _, r := range own {
+			if r.Touches(it.From) {
+				return manifestEntry{}, conflict(fmt.Sprintf("its own revision %s changed it too, so home cannot tell which version it moved", shortRev(r.Rev)))
+			}
+		}
+
+		was, ok := base[it.From]
+		if !ok {
+			return manifestEntry{}, conflict("its base did not hold it")
+		}
+
+		return sumOf(was.oid)
+	}
+
+	for _, e := range manifest {
+		if e.SHA256 == it.SHA256 {
+			return e, nil
+		}
+	}
+
+	if was, ok := base[it.From]; ok {
+		e, err := sumOf(was.oid)
+		if err != nil || e.SHA256 == it.SHA256 {
+			return e, err
+		}
+	}
+
+	for i := len(own) - 1; i >= 0; i-- {
+		for _, put := range own[i].Items {
+			if put.Action != ActionPut || put.SHA256 != it.SHA256 {
+				continue
+			}
+
+			files, err := h.lsTree(ctx, own[i].Rev)
+			if err != nil {
+				return manifestEntry{}, err
+			}
+
+			if te, ok := files[put.Path]; ok {
+				e, err := sumOf(te.oid)
+				if err != nil || e.SHA256 == it.SHA256 {
+					return e, err
+				}
+			}
+		}
+	}
+
+	return manifestEntry{}, conflict(fmt.Sprintf("the content its author moved (sha256 %s) is not in the history", shortRev(it.SHA256)))
 }

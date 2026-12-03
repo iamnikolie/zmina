@@ -475,3 +475,89 @@ func (downRemote) Head(context.Context) (HeadInfo, error) { return HeadInfo{}, e
 func (downRemote) Log(context.Context, string) ([]Revision, bool, error) { return nil, false, errDown }
 
 func (downRemote) Read(context.Context, File) ([]byte, error) { return nil, errDown }
+
+// Two long names that share their first bytes, both changed at alpha and both put again in ONE publication on beta, land
+// as two conflict copies: a name cut short keeps a mark of the whole of it, and neither body is lost.
+func TestLongConflictCopiesInOneOperationStayTwo(t *testing.T) {
+	n := newTwoNodes(t)
+
+	long := "common/" + strings.Repeat("n", 220)
+	a, b := long+"a.txt", long+"b.txt"
+
+	n.alphaPuts(a, "v1")
+	n.alphaPuts(b, "v1")
+	n.syncBeta()
+	n.alphaPuts(a, "v2")
+	n.alphaPuts(b, "v2")
+
+	ba, bb := []byte("beta-a"), []byte("beta-b")
+	op := Operation{V: Version, OpID: NewOpID(), Org: "acme", Items: []Item{
+		{Action: ActionPut, Path: a, SHA256: Sum(ba), Size: int64(len(ba))},
+		{Action: ActionPut, Path: b, SHA256: Sum(bb), Size: int64(len(bb))},
+	}}
+	on(t, n.beta, officeDev, op, map[string][]byte{Sum(ba): ba, Sum(bb): bb})
+
+	s := n.syncBeta()
+	require.Len(t, s.Landed, 1)
+	require.Len(t, s.Landed[0].Conflicts, 2)
+
+	ca, cb := s.Landed[0].Conflicts[0].Copy, s.Landed[0].Conflicts[1].Copy
+	assert.NotEqual(t, ca, cb)
+	assert.Equal(t, ConflictCopy(a, op.OpID), ca)
+	assert.Equal(t, ConflictCopy(b, op.OpID), cb)
+	require.NoError(t, CheckPath(ca))
+	assert.Equal(t, "beta-a", viewText(t, n.beta, ca))
+	assert.Equal(t, "beta-b", viewText(t, n.beta, cb))
+	assert.Equal(t, "v2", viewText(t, n.beta, a))
+	assert.Equal(t, "v2", viewText(t, n.beta, b))
+}
+
+// Offline, beta edits a file and then moves it while alpha edits it too: the move carries beta's edit, the content its
+// author saw, not the base's.
+func TestMoveAfterOwnQueuedEditMovesTheEdit(t *testing.T) {
+	n := newTwoNodes(t)
+
+	n.alphaPuts("common/source.txt", "v1")
+	n.syncBeta()
+	n.alphaPuts("common/source.txt", "v2")
+
+	edit, blobs := putText("common/source.txt", "beta-new")
+	edit = on(t, n.beta, officeDev, edit, blobs)
+	mv := on(t, n.beta, officeDev, mvOp("common/source.txt", "common/target.txt"), nil)
+	assert.Equal(t, Sum([]byte("beta-new")), mv.Items[0].SHA256, "the move names the content its author moves")
+
+	s := n.syncBeta()
+	require.Len(t, s.Landed, 2)
+	assert.Empty(t, s.Refused)
+	assert.Equal(t, "beta-new", viewText(t, n.beta, "common/target.txt"))
+	assert.Equal(t, "v2", viewText(t, n.beta, "common/source.txt"), "alpha's edit stays")
+	assert.Equal(t, "beta-new", viewText(t, n.beta, ConflictCopy("common/source.txt", edit.OpID)))
+}
+
+// A move that names no content (a client older than this) after its author's own edit of the source, which another
+// changed too, is refused: home cannot tell which version it moved, and moves none rather than the wrong one.
+func TestMoveNamingNoContentAfterOwnEditIsRefused(t *testing.T) {
+	n := newTwoNodes(t)
+
+	n.alphaPuts("common/source.txt", "v1")
+	n.syncBeta()
+	n.alphaPuts("common/source.txt", "v2")
+
+	head, err := n.beta.Head()
+	require.NoError(t, err)
+
+	office := Caller{Node: "beta", Crew: "office", Role: "dev"}
+
+	edit, blobs := putText("common/source.txt", "beta-new")
+	edit.BaseRev = head.Rev
+	out, err := homePublish(t, n.home(), office, edit, blobs)
+	require.NoError(t, err)
+	require.Equal(t, Landed, out.Status)
+
+	mv := mvOp("common/source.txt", "common/target.txt")
+	mv.BaseRev = head.Rev
+	out, err = homePublish(t, n.home(), office, mv, nil)
+	require.NoError(t, err)
+	assert.Equal(t, Refused, out.Status)
+	assert.Contains(t, out.Reason, "cannot tell which version")
+}

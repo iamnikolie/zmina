@@ -455,9 +455,26 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 		return plan{}, Usage{}, 0, err
 	}
 
+	// Each path the planned items touch is touched once: two that meet (two conflict copies of one name, should that ever
+	// be) would land one over the other, so nothing of the publication lands.
+	touched := map[string]string{}
+
 	for _, it := range pl.items {
 		if err := CheckPath(it.Path); err != nil {
 			return plan{}, Usage{}, 0, refuse(err)
+		}
+
+		for _, q := range []string{it.Path, it.From} {
+			if q == "" {
+				continue
+			}
+
+			if prev, ok := touched[fold(q)]; ok {
+				return plan{}, Usage{}, 0, refuse(fmt.Errorf("conflict: %q and %q would land at the same path once its conflicts are settled: "+
+					"nothing of it lands", prev, q))
+			}
+
+			touched[fold(q)] = q
 		}
 	}
 
