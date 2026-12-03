@@ -139,10 +139,6 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			return err
 		}
 
-		if out.Before, err = o.Usage(); err != nil {
-			return err
-		}
-
 		// What the publication adds is all the journal writes for it (its operation, its meta and each distinct blob once,
 		// so a rm or a mv counts too), and what landing it adds while the journal still holds it: the copy's growth and
 		// each distinct content once more, as the history keeps it. The space never passes its usable part.
@@ -155,7 +151,14 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 
 		add += max(tree.Size()-was, 0) + NewContent(op, func(string) bool { return false })
 
-		if err := out.Before.Fits(o.Name, budget, add); err != nil {
+		// The same publication again adds nothing: the journal answers it as it was, whatever room is left.
+		if _, gerr := o.Journal().Get(op.OpID); gerr == nil {
+			out.Before, err = o.Usage()
+		} else {
+			out.Before, err = o.room(budget, add)
+		}
+
+		if err != nil {
 			return err
 		}
 

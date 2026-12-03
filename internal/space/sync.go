@@ -21,12 +21,12 @@ import (
 
 // Remote is the space's home as this node reaches it: over the mesh, or here when this node is home (Local). Publish
 // hands a publication of the journal over (its content too, as home asks for it) and returns what home decided; Head,
-// Log and Read are what a refresh reads.
+// Log and Read are what a refresh reads. Read is a file of the head, or of revision rev on the way to it.
 type Remote interface {
 	Publish(ctx context.Context, e Entry, blob func(sum string) ([]byte, error)) (Outcome, error)
 	Head(ctx context.Context) (HeadInfo, error)
 	Log(ctx context.Context, since string) ([]Revision, bool, error)
-	Read(ctx context.Context, f File) ([]byte, error)
+	Read(ctx context.Context, rev string, f File) ([]byte, error)
 }
 
 // Local is home on this node: the declaration it holds, this node's name, and the crew that refreshes. Decl reads the
@@ -81,14 +81,14 @@ func (l Local) Log(ctx context.Context, since string) ([]Revision, bool, error) 
 	return l.Home.Log(ctx, d, l.Here, l.caller(), since)
 }
 
-// Read is a file of home's head here.
-func (l Local) Read(ctx context.Context, f File) ([]byte, error) {
+// Read is a file of home's head here, or of revision rev.
+func (l Local) Read(ctx context.Context, rev string, f File) ([]byte, error) {
 	d, err := l.Decl()
 	if err != nil {
 		return nil, err
 	}
 
-	b, _, err := l.Home.Read(ctx, d, l.Here, l.caller(), f.SHA256, 0, MaxFile)
+	b, _, err := l.Home.Read(ctx, d, l.Here, l.caller(), rev, f.SHA256, 0, MaxFile)
 
 	return b, err
 }
@@ -106,6 +106,8 @@ type Synced struct {
 	Was, Rev  string
 	Fetched   int
 	Revisions int
+	// Pinned is how many files lines name at a revision were read and kept (PinWanted).
+	Pinned int
 }
 
 // ErrBusy is a refresh that found another one running.
@@ -299,7 +301,10 @@ func (o Org) current() (string, viewManifest) {
 
 // writeView makes the copy home's head info: the files the current view holds already are linked into the new one, the
 // rest read from home (each checked against its size and SHA-256, and kept in cache/ until the view is whole, so a
-// refresh cut short goes on where it stopped). It returns how many files it read from home.
+// refresh cut short goes on where it stopped). It returns how many files it read from home. It is the one write to the
+// space that does not ask room first: the copy follows home, whose checks held what it holds to the space's budget, and
+// what it adds is counted after; a node it takes past the budget (with the files lines name kept here, and its own
+// journal, which home does not count) publishes nothing and keeps no new file a line names until there is room.
 func (o Org) writeView(ctx context.Context, info HeadInfo, r Remote) (int, error) {
 	name, cur := o.current()
 	if name != "" && cur.Rev == info.Rev && (info.Rev != "" || len(cur.Files) == 0) {
@@ -365,7 +370,7 @@ func (o Org) writeView(ctx context.Context, info HeadInfo, r Remote) (int, error
 			src = filepath.Join(cache, f.SHA256)
 
 			if !sameContent(src, f) {
-				b, err := r.Read(ctx, f)
+				b, err := r.Read(ctx, "", f)
 				if err != nil {
 					return fetched, fmt.Errorf("%s: %w", f.Path, err)
 				}

@@ -745,6 +745,35 @@ func (h Home) usage(id, node string, manifest map[string]manifestEntry) (Usage, 
 	return u, nil
 }
 
+// count adds what home takes on its node to u, when this node is the space's home: the repository for the history (the
+// size it has now, not the one the copy's last refresh was told), and the uploads it waits for and the content a landing
+// is writing as staging. Home's own checks are the space's (usage); this is the node's share of them.
+func (h Home) count(u *Usage) error {
+	if _, err := os.Stat(h.repo()); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	history, err := dirSize(h.repo())
+	if err != nil {
+		return err
+	}
+
+	waiting, err := h.waiting("", "")
+	if err != nil {
+		return err
+	}
+
+	landing, err := dirSize(filepath.Join(h.Dir, "tmp"))
+	if err != nil {
+		return err
+	}
+
+	u.History = history
+	u.Staging += waiting + landing
+
+	return nil
+}
+
 // waiting is the room staging takes at home but for op id of node: a publication told Need holds its operation and
 // the whole of every content it puts from that moment, however much has arrived, so uploads in any order, from any
 // session, stay within what the decisions that let them in counted. Anything else under incoming counts as it lies.
@@ -1109,16 +1138,29 @@ func (h Home) Log(ctx context.Context, d org.Declaration, here string, c Caller,
 	return revs, more, err
 }
 
-// Read is a chunk of a file of the head, by its SHA-256, for c: at most max bytes from offset, and its whole size. Only
-// what the head holds is read.
-func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller, sum string, offset int64, max int) ([]byte, int64, error) {
+// Read is a chunk of a file of the head, by its SHA-256, for c: at most max bytes from offset, and its whole size. A rev
+// names an earlier head instead, one the history holds on the way to now: the content a line names at that revision is
+// read so, after a later one changed or removed it. Only what that revision holds is read.
+func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller, rev, sum string, offset int64, max int) ([]byte, int64, error) {
 	if err := Admit(d, here, c); err != nil {
 		return nil, 0, err
+	}
+
+	if rev != "" && !revRe.MatchString(rev) {
+		return nil, 0, fmt.Errorf("%q is not a revision", rev)
 	}
 
 	head, err := h.head(ctx)
 	if err != nil {
 		return nil, 0, err
+	}
+
+	if rev != "" && rev != head {
+		if !h.isAncestor(ctx, rev, head) {
+			return nil, 0, fmt.Errorf("space %s has no revision %s on the way to its head", h.Org, rev)
+		}
+
+		head = rev
 	}
 
 	m, err := h.manifest(ctx, head)
@@ -1137,7 +1179,7 @@ func (h Home) Read(ctx context.Context, d org.Declaration, here string, c Caller
 	}
 
 	if oid == "" {
-		return nil, 0, fmt.Errorf("the head of space %s holds no content of sha256 %s", h.Org, sum)
+		return nil, 0, fmt.Errorf("revision %s of space %s holds no content of sha256 %s", shortRev(head), h.Org, sum)
 	}
 
 	got, err := h.catFile(ctx, []string{oid})

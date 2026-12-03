@@ -59,7 +59,8 @@ type SpaceRequest struct {
 	Max    int    `json:"max,omitempty"`
 	// Since is the last revision the caller's log holds (a log).
 	Since string `json:"since,omitempty"`
-	// Rev and After are where a head read in pages goes on: the revision its first page gave, and the last path read.
+	// Rev and After are where a head read in pages goes on: the revision its first page gave, and the last path read. Rev is
+	// also the revision a read is of (none: the head).
 	Rev   string `json:"rev,omitempty"`
 	After string `json:"after,omitempty"`
 	Sig   []byte `json:"sig,omitempty"`
@@ -115,7 +116,7 @@ type SpaceHome interface {
 	Stage(ctx context.Context, org string, c space.Caller, id, sum string, offset int64, data []byte) (have int64, decided bool, err error)
 	Head(ctx context.Context, org string, c space.Caller, rev string) (space.HeadInfo, error)
 	Log(ctx context.Context, org string, c space.Caller, since string) ([]space.Revision, bool, error)
-	Read(ctx context.Context, org string, c space.Caller, sum string, offset int64, max int) ([]byte, int64, error)
+	Read(ctx context.Context, org string, c space.Caller, rev, sum string, offset int64, max int) ([]byte, int64, error)
 }
 
 // orgSpaceCapabilityMessage is what a node signs to say it speaks org_space (v1): the side and the other side's nonce.
@@ -205,7 +206,7 @@ func (n *Node) spaceAnswer(ctx context.Context, c *conn, w wire, s *TerminalServ
 			return SpaceResult{}, fmt.Errorf("a read is 1 to %d bytes at an offset of 0 or more", space.StageMax)
 		}
 
-		res.Data, res.Size, err = s.Space.Read(ctx, req.Org, caller, req.SHA256, req.Offset, req.Max)
+		res.Data, res.Size, err = s.Space.Read(ctx, req.Org, caller, req.Rev, req.SHA256, req.Offset, req.Max)
 	}
 
 	return res, err
@@ -470,8 +471,10 @@ func (r SpaceRemote) Log(_ context.Context, since string) ([]space.Revision, boo
 	return res.Revisions, res.More, nil
 }
 
-// Read is a file of home's head, read in chunks; the refresh checks it against its size and hash.
-func (r SpaceRemote) Read(ctx context.Context, f space.File) ([]byte, error) {
+// Read is a file of home's head, or of revision rev on the way to it, read in chunks; the caller checks it against its
+// size and hash. A home from before a read named its revision reads the head whatever rev says: content is named by its
+// hash, so what it sends is the right content or none.
+func (r SpaceRemote) Read(ctx context.Context, rev string, f space.File) ([]byte, error) {
 	if f.Size < 0 || f.Size > space.MaxFile {
 		return nil, fmt.Errorf("%s: %d bytes", f.Path, f.Size)
 	}
@@ -483,7 +486,8 @@ func (r SpaceRemote) Read(ctx context.Context, f space.File) ([]byte, error) {
 			return nil, err
 		}
 
-		res, err := r.S.call(opSpaceRead, SpaceRequest{Org: r.Org, Crew: r.Crew, SHA256: f.SHA256, Offset: int64(len(out)), Max: space.StageMax})
+		res, err := r.S.call(opSpaceRead, SpaceRequest{Org: r.Org, Crew: r.Crew, Rev: rev, SHA256: f.SHA256, Offset: int64(len(out)),
+			Max: space.StageMax})
 		if err != nil {
 			return nil, err
 		}

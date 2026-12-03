@@ -1,6 +1,8 @@
 package space
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -245,6 +247,8 @@ func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
 			var qe *QuotaError
 			require.ErrorAs(t, err, &qe, c.name)
 
+			assert.Empty(t, journalLeft(t, o), c.name+": nothing half-written stays in the journal")
+
 			continue
 		}
 
@@ -260,4 +264,25 @@ func TestPublishAdmitsByTheWholeFootprint(t *testing.T) {
 
 	var qe *QuotaError
 	require.ErrorAs(t, err, &qe)
+
+	assert.Empty(t, journalLeft(t, o), "nothing half-written stays in the journal")
+}
+
+// journalLeft is every name in o's journal folder, whole entries or not.
+func journalLeft(t *testing.T, o Org) []string {
+	t.Helper()
+
+	names, err := os.ReadDir(o.Journal().Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	require.NoError(t, err)
+
+	var out []string
+	for _, n := range names {
+		out = append(out, n.Name())
+	}
+
+	return out
 }

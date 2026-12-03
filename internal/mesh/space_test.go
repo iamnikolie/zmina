@@ -88,7 +88,7 @@ func (h *fakeHome) Log(_ context.Context, _ string, c space.Caller, _ string) ([
 	return []space.Revision{{Rev: "0123456789abcdef0123456789abcdef01234567", Role: "dev", Node: "worker", Crew: "web"}}, false, nil
 }
 
-func (h *fakeHome) Read(_ context.Context, _ string, c space.Caller, sum string, offset int64, max int) ([]byte, int64, error) {
+func (h *fakeHome) Read(_ context.Context, _ string, c space.Caller, _, sum string, offset int64, max int) ([]byte, int64, error) {
 	h.seen(c)
 
 	if sum != space.Sum(h.file) {
@@ -151,7 +151,7 @@ func TestSpaceSessionPublishesAndReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, info.Files, 1)
 
-	got, err := r.Read(putCtx(t), info.Files[0])
+	got, err := r.Read(putCtx(t), "", info.Files[0])
 	require.NoError(t, err)
 	assert.Equal(t, home.file, got)
 
