@@ -80,7 +80,18 @@ func (a Address) String() string {
 }
 
 // NewEnvelope writes and signs a message from crew on node n to the address to.
+// A body that reads as typed (IsCrewBody) is refused: only NewCrewEnvelope writes one, so a line's text cannot pass
+// for a typed body and name a role it was not written by.
 func (n *Node) NewEnvelope(crew string, to Address, body string, now time.Time) (Envelope, error) {
+	if IsCrewBody(body) {
+		return Envelope{}, fmt.Errorf("a line may not start with %s or %s: that is a typed crew body", crewBodyMark, crewBodyKin)
+	}
+
+	return n.newEnvelope("", crew, to, body, now)
+}
+
+// newEnvelope writes and signs an envelope with id, a fresh one when id is "".
+func (n *Node) newEnvelope(id, crew string, to Address, body string, now time.Time) (Envelope, error) {
 	if strings.TrimSpace(body) == "" {
 		return Envelope{}, errors.New("nothing to say")
 	}
@@ -89,13 +100,17 @@ func (n *Node) NewEnvelope(crew string, to Address, body string, now time.Time) 
 		return Envelope{}, fmt.Errorf("%d bytes: a line is at most %d", len(body), BodyMax)
 	}
 
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return Envelope{}, err
+	if id == "" {
+		var b [6]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return Envelope{}, err
+		}
+
+		id = n.Name + "-" + now.UTC().Format("20060102T150405") + "-" + hex.EncodeToString(b[:])
 	}
 
 	e := Envelope{
-		ID:   n.Name + "-" + now.UTC().Format("20060102T150405") + "-" + hex.EncodeToString(b[:]),
+		ID:   id,
 		From: Address{Node: n.Name, Crew: crew}.String(),
 		To:   to.String(),
 		At:   now.UTC().Format(time.RFC3339Nano),

@@ -70,6 +70,11 @@ type wire struct {
 	// its signature, over the other side's nonce, is CrewSyncSig (in the server's hello, in the client's auth).
 	CrewSync    bool   `json:"crew_sync,omitempty"`
 	CrewSyncSig []byte `json:"crew_sync_sig,omitempty"`
+	// CrewLines, in a hello, says the node takes typed bodies between roles (CrewBody), for itself and to carry on; its
+	// signature, over the other side's nonce and the body cap it told, is CrewLinesSig (in the server's hello, in the
+	// client's auth).
+	CrewLines    bool   `json:"crew_lines,omitempty"`
+	CrewLinesSig []byte `json:"crew_lines_sig,omitempty"`
 	// ResultSig is the node's signature over its answer to an op of boundCaller (resultMessage): the session's challenge, the op, the
 	// status and a hash of what it carries, so that a relay cannot answer for the node or alter what it said.
 	ResultSig []byte `json:"result_sig,omitempty"`
@@ -205,7 +210,8 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		Sig:      ed25519.Sign(n.Key, helloMessage("server", hi.Nonce)), Peers: told, BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, PublicationsSig: ed25519.Sign(n.Key, publicationCapabilityMessage("server", hi.Nonce, BodyMax, true)), CapsSig: ed25519.Sign(n.Key, capabilityMessage("server", hi.Nonce, BodyMax, true)),
 		TellReceipts: true, TellReceiptsSig: ed25519.Sign(n.Key, tellReceiptCapabilityMessage("server", hi.Nonce, BodyMax)),
 		TerminalV2: true, TerminalV2Sig: ed25519.Sign(n.Key, terminalV2CapabilityMessage("server", hi.Nonce)),
-		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce))})
+		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce)),
+		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce)})
 	if err != nil {
 		return err
 	}
@@ -239,12 +245,15 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if hi.CrewSync && !ed25519.Verify(hi.Cert.Key, crewSyncCapabilityMessage("client", mine), auth.CrewSyncSig) {
 		return fail(errors.New("unauthenticated crew_sync capability"))
 	}
+	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("client", mine, hi.BodyMax), auth.CrewLinesSig) {
+		return fail(errors.New("unauthenticated crew_lines capability"))
+	}
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("client", mine, hi.Crews), auth.CrewsSig) {
 		return fail(errors.New("unauthenticated crew health"))
 	}
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, Crews: readCrewHealth(hi.Crews)}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews)}
 	if err := n.metPeer(*hi.Cert, hi.Peers, c.peer, now()); err != nil {
 		return fail(err)
 	}
@@ -275,7 +284,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		case "bye":
 			return nil
 		case "push":
-			ids, rerr := n.receive(w.Envs, deliver, now())
+			ids, rerr := n.receiveFrom(&c.peer, w.Envs, deliver, now())
 
 			ack := wire{Op: "ack", IDs: ids}
 			if rerr != nil {
@@ -415,7 +424,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	crews := n.crewData()
 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
-		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true}); err != nil {
+		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true,
+		CrewLines: n.CrewLines != nil}); err != nil {
 		return "", err
 	}
 
@@ -456,6 +466,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if hi.CrewSync && !ed25519.Verify(hi.Cert.Key, crewSyncCapabilityMessage("server", mine), hi.CrewSyncSig) {
 		return "", errors.New("unauthenticated crew_sync capability")
 	}
+	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("server", mine, hi.BodyMax), hi.CrewLinesSig) {
+		return "", errors.New("unauthenticated crew_lines capability")
+	}
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("server", mine, hi.Crews), hi.CrewsSig) {
 		return "", errors.New("unauthenticated crew health")
 	}
@@ -467,6 +480,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		TellReceiptsSig: ed25519.Sign(n.Key, tellReceiptCapabilityMessage("client", hi.Nonce, BodyMax)),
 		TerminalV2Sig:   ed25519.Sign(n.Key, terminalV2CapabilityMessage("client", hi.Nonce)),
 		CrewSyncSig:     ed25519.Sign(n.Key, crewSyncCapabilityMessage("client", hi.Nonce)),
+		CrewLinesSig:    n.crewLinesSig("client", hi.Nonce),
 		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews))}); err != nil {
 		return "", err
 	}
@@ -479,7 +493,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	c.dec.raise()
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, Crews: readCrewHealth(hi.Crews)}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews)}
 	c.serverKey = hi.Cert.Key
 
 	return hi.Cert.Name, n.metPeer(*hi.Cert, hi.Peers, c.peer, now())
@@ -530,7 +544,7 @@ func (n *Node) round(c *conn, peer string, deliver Deliver, now func() time.Time
 	if got.Err != "" {
 		problems = append(problems, peer+": "+got.Err)
 	}
-	ids, rerr := n.receive(got.Envs, deliver, now())
+	ids, rerr := n.receiveFrom(&c.peer, got.Envs, deliver, now())
 	if rerr != nil {
 		problems = append(problems, rerr.Error())
 	}
@@ -612,6 +626,22 @@ func tellReceiptCapabilityMessage(side string, nonce []byte, max int) []byte {
 	return append([]byte("zmina-tell-receipts-v1\x00"), capabilityMessage(side, nonce, max, true)...)
 }
 
+// crewLinesCapabilityMessage is what a node signs to say it takes typed bodies between roles (crew_lines): the side,
+// the other side's nonce and the body cap it told, so the word cannot be replayed on another connection nor the cap
+// raised under it.
+func crewLinesCapabilityMessage(side string, nonce []byte, max int) []byte {
+	return append([]byte("zmina-crew-lines-v1\x00"), capabilityMessage(side, nonce, max, true)...)
+}
+
+// crewLinesSig is this node's signature of crew_lines for a hello or an auth: none while it takes no typed bodies.
+func (n *Node) crewLinesSig(side string, nonce []byte) []byte {
+	if n.CrewLines == nil {
+		return nil
+	}
+
+	return ed25519.Sign(n.Key, crewLinesCapabilityMessage(side, nonce, BodyMax))
+}
+
 func (n *Node) metCapabilities(cert Cert, told []Peer, bodyMax int, reports bool, now time.Time, publications ...bool) error {
 	return n.metPeer(cert, told, Peer{BodyMax: bodyMax, ReportsV1: reports,
 		ReportsV2: reports && len(publications) > 0 && publications[0]}, now)
@@ -629,6 +659,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.TellReceipts = caps.TellReceipts
 			p.TerminalV2 = caps.TerminalV2
 			p.CrewSync = caps.CrewSync
+			p.CrewLines = caps.CrewLines
 			p.Crews, p.CrewsAt = caps.Crews, now
 		})
 		// Only a relay the owner named may carry: a peer's own claim that it reaches a node is not enough.
@@ -712,6 +743,26 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 		if e.dest() != peer.Name && (d.direct() || !slices.Contains(d.relays(book), peer.Name) || e.held(peer.Name) || len(e.Via) >= maxHops) {
 			continue
 		}
+		if IsCrewBody(e.Body) {
+			problem := ""
+			switch {
+			case n.CrewLines == nil:
+				problem = fmt.Sprintf("crew line %s pending: this node takes no typed crew bodies, so it does not say crew_lines to %s", e.ID, peer.Name)
+			case !peer.CrewLines:
+				problem = fmt.Sprintf("crew line %s pending: %s has no authenticated crew_lines on this connection; update zmina there and sync (it waits here, unchanged)", e.ID, peer.Name)
+			case len(e.Body) > peer.Takes():
+				problem = fmt.Sprintf("crew line %s pending: %d bytes exceeds %s negotiated cap %d; shorten it or update the peer", e.ID, len(e.Body), peer.Name, peer.Takes())
+			}
+			if err := n.setPendingError(e.ID, problem); err != nil {
+				problems = append(problems, err.Error())
+			}
+			if problem != "" {
+				problems = append(problems, problem)
+				continue
+			}
+			out = append(out, e)
+			continue
+		}
 		if IsTellReceipt(e.Body) && !peer.TellReceipts {
 			problem := fmt.Sprintf("tell receipt %s pending: %s has no authenticated tell_receipts on this connection; update the peer and sync (plain notes remain compatible)", e.ID, peer.Name)
 			if err := n.setPendingError(e.ID, problem); err != nil {
@@ -749,6 +800,12 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 // they are for another node. It returns the ids this node now holds (taken, carried, or seen before — the giver
 // drops those) and why the others were not taken.
 func (n *Node) receive(envs []Envelope, deliver Deliver, now time.Time) ([]string, error) {
+	return n.receiveFrom(nil, envs, deliver, now)
+}
+
+// receiveFrom is receive of what giver handed on a live connection (nil: no connection, a local envelope): a typed
+// body is taken only from a giver that authenticated crew_lines on it.
+func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now time.Time) ([]string, error) {
 	var (
 		ids  []string
 		errs []error
@@ -791,7 +848,27 @@ func (n *Node) receive(envs []Envelope, deliver Deliver, now time.Time) ([]strin
 
 			to, _ := ParseAddress(e.To)
 
+			if IsCrewBody(e.Body) {
+				took, err := n.takeCrewBody(giver, e, to, now)
+				if err != nil {
+					errs = append(errs, err)
+				}
+
+				switch took {
+				case crewKept:
+				case crewRefused:
+					seen[e.ID] = now
+					ids = append(ids, e.ID)
+
+					continue
+				case crewLeft:
+					continue
+				}
+			}
+
 			switch {
+			case to.Node == n.Name && IsCrewBody(e.Body):
+				// Taken by takeCrewBody.
 			case to.Node == n.Name:
 				err := deliver(to.Crew, e.From, e.ID, e.Body, e.SentAt())
 				if errors.Is(err, ErrRefused) {

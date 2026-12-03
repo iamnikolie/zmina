@@ -31,6 +31,10 @@ type Node struct {
 	// Notice, when set, is told what the node should say to its owner (an event in the crews' logs): a kind and a
 	// sentence. A caller of the node sets it; the mesh stays quiet without.
 	Notice func(kind, detail string)
+	// CrewLines, when set, takes the typed bodies (CrewBody) addressed to this node's crews; a typed body never reaches
+	// Deliver. The node says crew_lines in its hellos only while it is set: a peer then hands it typed bodies, to take
+	// or to carry on, and keeps them queued for a node that does not say it.
+	CrewLines CrewDeliver
 }
 
 // ErrNoNode is returned while this ~/.zmina has no node yet (`zmina node init`).
@@ -331,6 +335,9 @@ type Peer struct {
 	// CrewSync: the peer authenticated crew_sync in its last session with this node — it takes the owner's push of a
 	// crew file (zmina crew push).
 	CrewSync bool `json:"crew_sync,omitempty"`
+	// CrewLines: the peer authenticated crew_lines in its last session with this node — it takes typed bodies between
+	// roles (CrewBody), for itself and to carry on.
+	CrewLines bool `json:"crew_lines,omitempty"`
 	// Crews is how the peer's crews stood in its last session with this node, CrewsAt when that was; none from an
 	// older zmina.
 	Crews   []CrewHealth `json:"crews,omitempty"`
