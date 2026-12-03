@@ -2869,6 +2869,14 @@ under `~/.zmina` (`crew.yaml` and each `<name>/crew.yaml`, looked up again on ev
 without a restart) and, on the owner's node (the one with `owner.key`), every crew of every peer in `zmina node ls`.
 A machine without peers is a mesh of one. It opens the page in the browser.
 
+- **Now** is what a wide screen opens on (the phone keeps its tabs): one sentence names what will wait least, up to
+  four cards under it are answered in place (the recommended answer on a button, another answer or a talk with the
+  role on hover), the rest is folded, and each organization stands beside them with one word of its state. The order:
+  what runs out within two days, a role stopped at a question on its screen (its choices on the card's buttons,
+  whether or not anything is on the owner's list), a role that is down and holds work, a question that stops a role, a task the owner
+  holds, what runs out this week. A deadline is the item's `due`, else a date with a time its own words name, taken
+  when it falls between a day ago and a week ahead; checks with a deadline stand as one card. «Everything» is the
+  full cockpit; the choice is kept in the browser.
 - **Peers** are read in the background over the mesh (`crew/status`, owner-signed and read-only: roles, tasks,
   asks, alarms, every 20 s; spend every 3 min) and cached, so a slow or down peer never holds the page. Each node
   shows when it was last seen: `fresh`, `stale` (no good read for 2 min: its last read stays on the page, marked) or
