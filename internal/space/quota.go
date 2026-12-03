@@ -65,6 +65,25 @@ func (u Usage) Fits(org string, budget, add int64) error {
 	return nil
 }
 
+// NewContent is the bytes of the distinct contents op puts that held does not: what landing op adds to the history,
+// which keeps every content once, beside the live copy, and never prunes it.
+func NewContent(op Operation, held func(sum string) bool) int64 {
+	var n int64
+
+	seen := map[string]bool{}
+
+	for _, it := range op.Items {
+		if it.Action != ActionPut || seen[it.SHA256] || held(it.SHA256) {
+			continue
+		}
+
+		seen[it.SHA256] = true
+		n += it.Size
+	}
+
+	return n
+}
+
 // FormatSize is n bytes for people: B, KiB, MiB, GiB or TiB, one decimal past KiB.
 func FormatSize(n int64) string {
 	const unit = 1024

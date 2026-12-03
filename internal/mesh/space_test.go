@@ -6,7 +6,9 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"strings"
 	"sync"
 	"testing"
 
@@ -73,7 +75,7 @@ func (h *fakeHome) Stage(_ context.Context, _ string, c space.Caller, _, sum str
 	return int64(len(h.staged[sum])), false, nil
 }
 
-func (h *fakeHome) Head(_ context.Context, _ string, c space.Caller) (space.HeadInfo, error) {
+func (h *fakeHome) Head(_ context.Context, _ string, c space.Caller, _ string) (space.HeadInfo, error) {
 	h.seen(c)
 
 	return space.HeadInfo{Rev: "0123456789abcdef0123456789abcdef01234567", Files: []space.File{{Path: "web/big.bin", Size: int64(len(h.file)),
@@ -255,6 +257,125 @@ func TestSpaceHomeErrorIsTheError(t *testing.T) {
 
 type errHome struct{ *fakeHome }
 
-func (errHome) Head(context.Context, string, space.Caller) (space.HeadInfo, error) {
+func (errHome) Head(context.Context, string, space.Caller, string) (space.HeadInfo, error) {
 	return space.HeadInfo{}, errors.New("node worker is not bound to crew web")
+}
+
+// bigHome is a home whose head and history are as big as a space may be: heads of 50,000 files of 204-byte paths, and
+// 200 revisions of 1,000 items each. Each head it is asked for without a revision is a new one; one asked for by revision
+// is that one.
+type bigHome struct {
+	fakeHome
+
+	mu    sync.Mutex
+	heads int
+	revs  []string
+	logs  int
+}
+
+func bigRev(prefix byte, i int) string {
+	return fmt.Sprintf("%c%039x", prefix, i)
+}
+
+func bigPath(i int) string { return "web/" + strings.Repeat("a", 195) + fmt.Sprintf("%05d", i) }
+
+func (h *bigHome) Head(_ context.Context, _ string, _ space.Caller, rev string) (space.HeadInfo, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.revs = append(h.revs, rev)
+
+	if rev == "" {
+		h.heads++
+		rev = bigRev('a', h.heads)
+	}
+
+	info := space.HeadInfo{Rev: rev, History: 1 << 30, Files: make([]space.File, 0, 50000)}
+	for i := range 50000 {
+		info.Files = append(info.Files, space.File{Path: bigPath(i), Size: 1, SHA256: space.Sum([]byte(rev))})
+	}
+
+	return info, nil
+}
+
+func (h *bigHome) Log(_ context.Context, _ string, _ space.Caller, since string) ([]space.Revision, bool, error) {
+	h.mu.Lock()
+	h.logs++
+	h.mu.Unlock()
+
+	from := 0
+	if since != "" {
+		_, _ = fmt.Sscanf(since[1:], "%x", &from)
+	}
+
+	var out []space.Revision
+
+	for i := from + 1; i <= 200 && len(out) < space.LogMax; i++ {
+		items := make([]space.Item, 0, space.MaxItems)
+		for j := range space.MaxItems {
+			items = append(items, space.Item{Action: space.ActionPut, Path: bigPath(j), SHA256: space.Sum(nil)})
+		}
+
+		out = append(out, space.Revision{Rev: bigRev('b', i), Parent: bigRev('b', i-1), OpID: space.NewOpID(), Role: "dev",
+			Node: "worker", Crew: "web", Items: items})
+	}
+
+	return out, false, nil
+}
+
+// A head and a history as big as a space may hold come over a real session in pages, each well under the frame limit: one
+// whole answer would not pass it. Every page of a head is of the revision its first page gave, though home's head moves.
+func TestSpaceHeadAndLogComeInPages(t *testing.T) {
+	member, _, transport := spaceWorld(t)
+	home := &bigHome{}
+	transport.services["hub"] = &TerminalServices{Space: home}
+
+	whole, err := home.Head(putCtx(t), "acme", space.Caller{}, "")
+	require.NoError(t, err)
+
+	raw, err := json.Marshal(SpaceResult{Head: &whole})
+	require.NoError(t, err)
+	require.Greater(t, len(raw)*4/3, frameMax, "the head is past what one answer can carry")
+
+	home.heads, home.revs = 0, nil
+
+	s, err := member.OpenSpace(putCtx(t), transport, "hub")
+	require.NoError(t, err)
+
+	defer func() { _ = s.Close() }()
+
+	r := SpaceRemote{S: s, Org: "acme", Crew: "web"}
+
+	info, err := r.Head(putCtx(t))
+	require.NoError(t, err)
+	require.Len(t, info.Files, 50000)
+	assert.Equal(t, bigRev('a', 1), info.Rev)
+	assert.Equal(t, whole.Files[len(whole.Files)-1].Path, info.Files[len(info.Files)-1].Path)
+	assert.Equal(t, space.Sum([]byte(info.Rev)), info.Files[49999].SHA256, "the last page is of the first page's revision")
+
+	require.Greater(t, len(home.revs), 3, "the head came in pages")
+	assert.Equal(t, "", home.revs[0])
+
+	for _, rev := range home.revs[1:] {
+		assert.Equal(t, info.Rev, rev, "every page after the first names its revision")
+	}
+
+	var got []space.Revision
+
+	for since := ""; ; {
+		revs, more, err := r.Log(putCtx(t), since)
+		require.NoError(t, err)
+
+		got = append(got, revs...)
+		if !more {
+			break
+		}
+
+		since = revs[len(revs)-1].Rev
+	}
+
+	require.Len(t, got, 200)
+	assert.Equal(t, bigRev('b', 200), got[199].Rev)
+	assert.Len(t, got[199].Items, space.MaxItems)
+	assert.Greater(t, home.logs, 3, "the history came in pages")
 }

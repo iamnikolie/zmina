@@ -55,13 +55,13 @@ func (s spaceHome) Stage(_ context.Context, name string, c space.Caller, id, sum
 	return h.Stage(d, here, c, id, sum, offset, data)
 }
 
-func (s spaceHome) Head(ctx context.Context, name string, c space.Caller) (space.HeadInfo, error) {
+func (s spaceHome) Head(ctx context.Context, name string, c space.Caller, rev string) (space.HeadInfo, error) {
 	h, d, here, err := s.at(name)
 	if err != nil {
 		return space.HeadInfo{}, err
 	}
 
-	return h.Head(ctx, d, here, c)
+	return h.Head(ctx, d, here, c, rev)
 }
 
 func (s spaceHome) Log(ctx context.Context, name string, c space.Caller, since string) ([]space.Revision, bool, error) {
@@ -86,7 +86,10 @@ func (s spaceHome) Read(ctx context.Context, name string, c space.Caller, sum st
 // node. done ends the session.
 func (a *app) spaceRemote(ctx context.Context, h spaceHere) (r space.Remote, done func(), err error) {
 	if h.decl.Home == h.me.Name {
-		return space.Local{Home: h.sp.Home(), Decl: h.decl, Here: h.me.Name, Crew: h.key}, func() {}, nil
+		// The declaration is read again for every call, as spaceHome does for a call over the mesh.
+		decl := func() (org.Declaration, error) { return orgStore().Load(h.sp.Name, h.me.Owner) }
+
+		return space.Local{Home: h.sp.Home(), Decl: decl, Here: h.me.Name, Crew: h.key}, func() {}, nil
 	}
 
 	s, err := h.me.OpenSpace(ctx, a.transport(), h.decl.Home)

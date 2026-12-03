@@ -447,12 +447,18 @@ func (h Home) check(ctx context.Context, d org.Declaration, c Caller, op Operati
 		return err
 	}
 
-	var add int64
+	// What landing it adds is the space as it would be after, not the put bytes once: the live tree's change (a rm
+	// gives back), and each content history does not hold yet, which history keeps beside the live copy for good.
+	held := map[string]bool{}
+	for _, e := range manifest {
+		held[e.SHA256] = true
+	}
 
-	for _, it := range op.Items {
-		if it.Action == ActionPut {
-			add += it.Size
-		}
+	add := tree.Size() - NewTree(files).Size() + NewContent(op, func(sum string) bool { return held[sum] })
+
+	// A publication that does not grow the space is always taken: a full space can still be tidied.
+	if add <= 0 {
+		return nil
 	}
 
 	if err := u.Fits(d.Name, Budget(d), add); err != nil {
@@ -906,19 +912,37 @@ func (h Home) manifest(ctx context.Context, rev string) (map[string]manifestEntr
 	return out, h.writeManifest(rev, out)
 }
 
-// Head is the space as home has it now, for c: its head revision, the size of its history, and its files.
-func (h Home) Head(ctx context.Context, d org.Declaration, here string, c Caller) (HeadInfo, error) {
+// Head is the space as home has it now, for c: its head revision, the size of its history, and its files, sorted by
+// path. A rev names an earlier head instead, one the history holds on the way to now: a client that reads a head in
+// pages reads every page of the same one, whatever lands meanwhile.
+func (h Home) Head(ctx context.Context, d org.Declaration, here string, c Caller, rev string) (HeadInfo, error) {
 	if err := Admit(d, here, c); err != nil {
 		return HeadInfo{}, err
 	}
 
+	if rev != "" && !revRe.MatchString(rev) {
+		return HeadInfo{}, fmt.Errorf("%q is not a revision", rev)
+	}
+
 	if _, err := os.Stat(h.repo()); errors.Is(err, fs.ErrNotExist) {
+		if rev != "" {
+			return HeadInfo{}, fmt.Errorf("space %s has no revision %s: its history is empty", h.Org, rev)
+		}
+
 		return HeadInfo{Files: []File{}}, nil
 	}
 
 	head, err := h.head(ctx)
 	if err != nil {
 		return HeadInfo{}, err
+	}
+
+	if rev != "" && rev != head {
+		if !h.isAncestor(ctx, rev, head) {
+			return HeadInfo{}, fmt.Errorf("space %s has no revision %s on the way to its head", h.Org, rev)
+		}
+
+		head = rev
 	}
 
 	m, err := h.manifest(ctx, head)

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,7 +50,7 @@ func (r asNode) Publish(ctx context.Context, e Entry, blob func(string) ([]byte,
 }
 
 func (r asNode) Head(ctx context.Context) (HeadInfo, error) {
-	return r.home.Head(ctx, r.d, r.d.Home, r.c)
+	return r.home.Head(ctx, r.d, r.d.Home, r.c, "")
 }
 
 func (r asNode) Log(ctx context.Context, since string) ([]Revision, bool, error) {
@@ -79,7 +81,7 @@ func TestPublishedOnHomeIsOnTheOtherNodeAfterARefresh(t *testing.T) {
 	op, blobs := put("web/analysis/x.csv", body)
 	publishOn(t, alpha, Author{Crew: "web", Node: "alpha", Role: "analyst"}, op, blobs)
 
-	s, err := alpha.Sync(ctx, Local{Home: home, Decl: acme, Here: "alpha", Crew: "web"})
+	s, err := alpha.Sync(ctx, Local{Home: home, Decl: fixed(acme), Here: "alpha", Crew: "web"})
 	require.NoError(t, err)
 	require.Len(t, s.Landed, 1)
 	require.NoError(t, s.SendErr)
@@ -175,11 +177,11 @@ func TestHomeChecksRightsForEveryWrite(t *testing.T) {
 		var admit *AdmitError
 		require.True(t, errors.As(err, &admit), "%+v: %v", c, err)
 
-		_, err = home.Head(context.Background(), acme, "alpha", c)
+		_, err = home.Head(context.Background(), acme, "alpha", c, "")
 		require.True(t, errors.As(err, &admit), "reads are checked too: %+v", c)
 	}
 
-	_, err = home.Head(context.Background(), acme, "beta", office)
+	_, err = home.Head(context.Background(), acme, "beta", office, "")
 	require.Error(t, err, "a node that is not the declaration's home serves nothing")
 }
 
@@ -241,4 +243,148 @@ func TestHomeReplaysAndStages(t *testing.T) {
 	require.Len(t, revs, 1)
 	assert.Equal(t, out.Rev, revs[0].Rev)
 	assert.Equal(t, "dev", revs[0].Role)
+}
+
+// fixed is a declaration that never changes while home serves.
+func fixed(d org.Declaration) func() (org.Declaration, error) {
+	return func() (org.Declaration, error) { return d, nil }
+}
+
+// Home on this node checks every publication against the declaration it holds when the publication reaches it: one the
+// owner changes in the middle of a refresh, dropping a crew, stops that crew's next publication there; it waits.
+func TestLocalHomeReadsTheDeclarationForEveryCall(t *testing.T) {
+	ctx := context.Background()
+	alpha := nodeSpace(t)
+
+	both := org.Declaration{V: 1, Name: "acme", Rev: 1, Home: "alpha",
+		Crews: map[string]org.Crew{"web": {Nodes: []string{"alpha"}}, "ops": {Nodes: []string{"alpha"}}}}
+	dropped := both
+	dropped.Rev = 2
+	dropped.Crews = map[string]org.Crew{"web": {Nodes: []string{"alpha"}}}
+
+	op, blobs := put("web/a.txt", []byte("a\n"))
+	publishOn(t, alpha, Author{Crew: "web", Node: "alpha", Role: "dev"}, op, blobs)
+
+	op, blobs = put("ops/b.txt", []byte("b\n"))
+	publishOn(t, alpha, Author{Crew: "ops", Node: "alpha", Role: "sre"}, op, blobs)
+
+	calls := 0
+	decl := func() (org.Declaration, error) {
+		calls++
+		if calls == 1 {
+			return both, nil
+		}
+
+		return dropped, nil
+	}
+
+	s, err := alpha.Sync(ctx, Local{Home: alpha.Home(), Decl: decl, Here: "alpha", Crew: "web"})
+	require.NoError(t, err)
+	require.Len(t, s.Landed, 1, "web's publication landed under rev 1")
+
+	var admit *AdmitError
+	require.True(t, errors.As(s.SendErr, &admit), "ops' publication meets rev 2, which dropped ops: %v", s.SendErr)
+	assert.Equal(t, 1, s.Waiting)
+	require.Len(t, pending(t, alpha), 1, "it waits in the journal")
+
+	_, err = os.Stat(filepath.Join(alpha.View(), "ops", "b.txt"))
+	assert.ErrorIs(t, err, fs.ErrNotExist, "it did not land")
+	assert.Greater(t, calls, 2, "the reads of the refresh read the declaration again too")
+}
+
+// noise is n bytes that do not compress, the same each run.
+func noise(seed uint64, n int) []byte {
+	b := make([]byte, n)
+	r := rand.NewChaCha8([32]byte{byte(seed)})
+	_, _ = r.Read(b)
+
+	return b
+}
+
+// Home admits a publication by the space as it would be after it lands: a new content is kept twice, in the live tree
+// and in the history, so with 64 MiB a 20 MiB file lands (40 MiB after), a 15 MiB one more is refused (70 MiB would pass
+// the usable 60.8 MiB), the space after stays within its usable part, and a rm, which grows nothing, is still taken.
+func TestHomeQuotaCountsTheHistoryALandingAdds(t *testing.T) {
+	ctx := context.Background()
+	home := nodeSpace(t).Home()
+	web := Caller{Node: "alpha", Crew: "web", Role: "dev"}
+
+	d := acme
+	d.SpaceMax = 64 << 20
+
+	publish := func(op Operation, blobs map[string][]byte) Outcome {
+		t.Helper()
+
+		raw, err := op.Encode()
+		require.NoError(t, err)
+
+		out, err := home.Publish(ctx, d, "alpha", web, raw, func(sum string) ([]byte, error) { return blobs[sum], nil })
+		require.NoError(t, err)
+
+		return out
+	}
+
+	used := func() int64 {
+		t.Helper()
+
+		info, err := home.Head(ctx, d, "alpha", web, "")
+		require.NoError(t, err)
+
+		m, err := home.manifest(ctx, info.Rev)
+		require.NoError(t, err)
+
+		u, err := home.usage("", "alpha", m)
+		require.NoError(t, err)
+
+		return u.Total()
+	}
+
+	out := publish(put("web/big.bin", noise(1, 20<<20)))
+	require.Equal(t, Landed, out.Status, out.Reason)
+	assert.Greater(t, used(), int64(39<<20), "the live file and its history copy")
+
+	out = publish(put("web/more.bin", noise(2, 15<<20)))
+	require.Equal(t, Refused, out.Status)
+	assert.Contains(t, out.Reason, "full")
+	assert.LessOrEqual(t, used(), Usable(d.SpaceMax), "the space stays within its usable part")
+
+	out = publish(Operation{V: Version, OpID: NewOpID(), Org: "acme", Items: []Item{{Action: ActionRm, Path: "web/big.bin"}}}, nil)
+	assert.Equal(t, Landed, out.Status, "a rm grows nothing: %s", out.Reason)
+}
+
+// A head named by its revision is that one, whatever landed since: a client reading a head in pages reads one head. A
+// revision the history does not hold on the way to the head is not served.
+func TestHomeHeadByRevision(t *testing.T) {
+	ctx := context.Background()
+	home := nodeSpace(t).Home()
+	web := Caller{Node: "alpha", Crew: "web", Role: "dev"}
+
+	op, blobs := put("web/a.txt", []byte("a\n"))
+	out, err := homePublish(t, home, web, op, blobs)
+	require.NoError(t, err)
+	require.Equal(t, Landed, out.Status)
+
+	first := out.Rev
+
+	op, blobs = put("web/b.txt", []byte("b\n"))
+	out, err = homePublish(t, home, web, op, blobs)
+	require.NoError(t, err)
+	require.Equal(t, Landed, out.Status)
+
+	now, err := home.Head(ctx, acme, "alpha", web, "")
+	require.NoError(t, err)
+	assert.Equal(t, out.Rev, now.Rev)
+	assert.Len(t, now.Files, 2)
+
+	then, err := home.Head(ctx, acme, "alpha", web, first)
+	require.NoError(t, err)
+	assert.Equal(t, first, then.Rev)
+	require.Len(t, then.Files, 1)
+	assert.Equal(t, "web/a.txt", then.Files[0].Path)
+
+	_, err = home.Head(ctx, acme, "alpha", web, strings.Repeat("0", 40))
+	require.Error(t, err, "a revision the history does not hold")
+
+	_, err = home.Head(ctx, acme, "alpha", web, "HEAD~1")
+	require.Error(t, err, "nothing but a revision is passed on")
 }

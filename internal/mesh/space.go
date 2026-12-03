@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"sort"
 	"strconv"
 
 	"github.com/iamnikolie/zmina/internal/space"
@@ -35,6 +36,12 @@ const (
 // items, each a path and a hash.
 const spaceOpMax = 2 << 20
 
+// spacePageMax is the most bytes of JSON the files of a head or the revisions of a log one answer carries, before the
+// envelope encodes them (base64, a third more): an answer stays well under frameMax however big the space and its
+// history are. A page holds at least one entry, and the largest one (a revision of space.MaxItems moves of the
+// longest paths) encodes under frameMax too.
+const spacePageMax = 4 << 20
+
 // SpaceRequest is what a member node asks of the space's home. Its node is the one the session proved; Crew is the crew it
 // speaks for (home checks that the declaration binds that crew to that node), Role the role it reports, as data.
 type SpaceRequest struct {
@@ -52,6 +59,9 @@ type SpaceRequest struct {
 	Max    int    `json:"max,omitempty"`
 	// Since is the last revision the caller's log holds (a log).
 	Since string `json:"since,omitempty"`
+	// Rev and After are where a head read in pages goes on: the revision its first page gave, and the last path read.
+	Rev   string `json:"rev,omitempty"`
+	After string `json:"after,omitempty"`
 	Sig   []byte `json:"sig,omitempty"`
 }
 
@@ -72,11 +82,12 @@ type SpaceResult struct {
 	// Have is how many bytes of the content a stage carried home now holds, Decided that its publication has an outcome.
 	Have    int64 `json:"have,omitempty"`
 	Decided bool  `json:"decided,omitempty"`
-	// Head is home's head (head).
+	// Head is home's head (head): a page of its files, the ones after the path the request named.
 	Head *space.HeadInfo `json:"head,omitempty"`
-	// Revisions are the revisions after the one a log named, More that others follow.
+	// Revisions are the revisions after the one a log named.
 	Revisions []space.Revision `json:"revisions,omitempty"`
-	More      bool             `json:"more,omitempty"`
+	// More says that more files of the head, or more revisions, follow this page.
+	More bool `json:"more,omitempty"`
 	// Data is a chunk of a file (read), Size the file's whole size.
 	Data []byte `json:"data,omitempty"`
 	Size int64  `json:"size,omitempty"`
@@ -102,7 +113,7 @@ func spaceDigest(op string, seq int64, data []byte) []byte {
 type SpaceHome interface {
 	Publish(ctx context.Context, org string, c space.Caller, op []byte) (space.Outcome, error)
 	Stage(ctx context.Context, org string, c space.Caller, id, sum string, offset int64, data []byte) (have int64, decided bool, err error)
-	Head(ctx context.Context, org string, c space.Caller) (space.HeadInfo, error)
+	Head(ctx context.Context, org string, c space.Caller, rev string) (space.HeadInfo, error)
 	Log(ctx context.Context, org string, c space.Caller, since string) ([]space.Revision, bool, error)
 	Read(ctx context.Context, org string, c space.Caller, sum string, offset int64, max int) ([]byte, int64, error)
 }
@@ -177,10 +188,18 @@ func (n *Node) spaceAnswer(ctx context.Context, c *conn, w wire, s *TerminalServ
 	case opSpaceHead:
 		var h space.HeadInfo
 
-		h, err = s.Space.Head(ctx, req.Org, caller)
+		if h, err = s.Space.Head(ctx, req.Org, caller, req.Rev); err == nil {
+			h.Files, res.More = headPage(h.Files, req.After)
+		}
+
 		res.Head = &h
 	case opSpaceLog:
-		res.Revisions, res.More, err = s.Space.Log(ctx, req.Org, caller, req.Since)
+		var more bool
+
+		if res.Revisions, more, err = s.Space.Log(ctx, req.Org, caller, req.Since); err == nil {
+			res.Revisions, res.More = page(res.Revisions)
+			res.More = res.More || more
+		}
 	case opSpaceRead:
 		if req.Max <= 0 || req.Max > space.StageMax || req.Offset < 0 {
 			return SpaceResult{}, fmt.Errorf("a read is 1 to %d bytes at an offset of 0 or more", space.StageMax)
@@ -190,6 +209,36 @@ func (n *Node) spaceAnswer(ctx context.Context, c *conn, w wire, s *TerminalServ
 	}
 
 	return res, err
+}
+
+// headPage is the page of files, sorted by path, that comes after the path after: as many as spacePageMax holds, and
+// whether more follow.
+func headPage(files []space.File, after string) ([]space.File, bool) {
+	from := 0
+	if after != "" {
+		from = sort.Search(len(files), func(i int) bool { return files[i].Path > after })
+	}
+
+	return page(files[from:])
+}
+
+// page is the first entries of all that spacePageMax holds as JSON, at least one, and whether some were left out.
+func page[T any](all []T) ([]T, bool) {
+	size := 0
+
+	for i, e := range all {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			return all[:i], i < len(all)
+		}
+
+		size += len(raw) + 1
+		if i > 0 && size > spacePageMax {
+			return all[:i], true
+		}
+	}
+
+	return all, false
 }
 
 // SpaceSession is a session with the home of a shared space, from a member node: what it asks there is this node's, signed.
@@ -359,18 +408,52 @@ func (r SpaceRemote) stage(ctx context.Context, e space.Entry, want space.Want, 
 	}
 }
 
-// Head is home's head.
+// Head is home's head, read in pages: every page after the first is of the revision the first gave, so the files are
+// of one head whatever lands meanwhile. The files come sorted by path, each path once, and no more than a space holds.
 func (r SpaceRemote) Head(_ context.Context) (space.HeadInfo, error) {
-	res, err := r.S.call(opSpaceHead, SpaceRequest{Org: r.Org, Crew: r.Crew})
-	if err != nil {
-		return space.HeadInfo{}, err
-	}
+	var info space.HeadInfo
 
-	if res.Head == nil {
-		return space.HeadInfo{}, fmt.Errorf("%s: its answer holds no head", r.S.Home)
-	}
+	req := SpaceRequest{Org: r.Org, Crew: r.Crew}
 
-	return *res.Head, nil
+	for first := true; ; first = false {
+		res, err := r.S.call(opSpaceHead, req)
+		if err != nil {
+			return space.HeadInfo{}, err
+		}
+
+		if res.Head == nil {
+			return space.HeadInfo{}, fmt.Errorf("%s: its answer holds no head", r.S.Home)
+		}
+
+		if first {
+			info = space.HeadInfo{Rev: res.Head.Rev, History: res.Head.History, Files: []space.File{}}
+		} else if res.Head.Rev != info.Rev {
+			return space.HeadInfo{}, fmt.Errorf("%s gave a page of revision %s for a head of %s", r.S.Home, res.Head.Rev, info.Rev)
+		}
+
+		for _, f := range res.Head.Files {
+			if len(info.Files) > 0 && f.Path <= req.After {
+				return space.HeadInfo{}, fmt.Errorf("%s gave the head's files out of order: %q after %q", r.S.Home, f.Path, req.After)
+			}
+
+			info.Files = append(info.Files, f)
+			req.After = f.Path
+		}
+
+		if len(info.Files) > space.MaxFiles {
+			return space.HeadInfo{}, fmt.Errorf("%s gave a head of more than %d files, more than a space holds", r.S.Home, space.MaxFiles)
+		}
+
+		if !res.More {
+			return info, nil
+		}
+
+		if len(res.Head.Files) == 0 || info.Rev == "" {
+			return space.HeadInfo{}, fmt.Errorf("%s said more files follow and gave none", r.S.Home)
+		}
+
+		req.Rev = info.Rev
+	}
 }
 
 // Log is home's history after since.

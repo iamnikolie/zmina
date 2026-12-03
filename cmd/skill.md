@@ -1552,7 +1552,7 @@ for files roles hand each other, not for big data, archives or secrets.
   line, never the value: `web/id: line 2: private key: nothing is published`. Patterns cannot promise that nothing
   slips through. The scan is the space's own, not the lessons' (a shared CSV may hold emails, addresses and hashes).
 - **Budget**: 2 GiB, or the declaration's `space_max` (`zmina org set --space-max`). It counts the copy's live files,
-  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too. At 80% the dispatcher of the crew whose
+  the history home keeps, the journal and its staging; 5% is kept for metadata. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. At 80% the dispatcher of the crew whose
   publication passed it is told once (a `space:` signal); a publication that would pass 100% is refused, saying so.
   History is never pruned: the owner raises `space_max`.
 
@@ -1582,7 +1582,8 @@ are written first, then the ref moves in one step (compare and swap); `ops/<op_i
 (landed at a revision, or refused with why), so the same operation again gets that outcome back and another under its id is
 refused; a crash between the commit and that record is repaired at the next publication. `manifests/<rev>.json` lists the
 head's files with their SHA-256. **Rights are home's**, for every write and every read, against the declaration home holds
-now: the caller's node must be the one the session proved and the declaration must bind the caller's crew to it (a node
+now, read again for each call on home itself as over the mesh (one changed in the middle of a refresh holds for the next
+call): the caller's node must be the one the session proved and the declaration must bind the caller's crew to it (a node
 of the owner not bound to the crew, or a crew not listed, is not served at all, and its publication keeps waiting); a role
 writes its crew's shelf and `common/`, never another crew's shelf and never any `*/tasks/`, whatever its client checked.
 Home checks the paths again against its head (collisions, a file where a folder is), at most 50000 files, the budget, and
@@ -1594,7 +1595,10 @@ changed at home after this publication's base …: refresh, then publish again`)
 nonce like `org_v1`): `space/publish` hands an operation over; home answers with the content it still needs, which goes
 in chunks of at most 4 MiB (`space/stage`), each landing where home's copy ends and checked against its SHA-256 when whole
 — never inside a 16000-byte envelope; a refresh reads home's head (`space/head`), its history (`space/log`, 200 revisions a
-request) and the files it lacks (`space/read`, 4 MiB chunks). Each request is signed by the calling node's key over home's
+request at most) and the files it lacks (`space/read`, 4 MiB chunks). A head and a log come in pages of at most 4 MiB of
+JSON each (at least one entry), however big the space or its history: a head's next page names the revision its first page
+gave and the last path read, so every page is of one head whatever lands meanwhile; a log's next page goes on after the
+last revision read. Each request is signed by the calling node's key over home's
 key, the session's challenge and a sequence that only goes up on the session, so a relay can neither make one up nor
 play one again; home signs each answer for the session and the request it answers. On home itself the same calls run
 in-process. A node that did not say `org_space` is not asked: update zmina there first.

@@ -28,10 +28,12 @@ type Remote interface {
 	Read(ctx context.Context, f File) ([]byte, error)
 }
 
-// Local is home on this node: the declaration it holds, this node's name, and the crew that refreshes.
+// Local is home on this node: the declaration it holds, this node's name, and the crew that refreshes. Decl reads the
+// declaration this node holds now: each call reads it again, so a publication or a read is checked against the
+// declaration current when it reaches home, as one over the mesh is, never against one read at the refresh's start.
 type Local struct {
 	Home Home
-	Decl org.Declaration
+	Decl func() (org.Declaration, error)
 	Here string
 	Crew string
 }
@@ -43,7 +45,12 @@ func (l Local) Publish(ctx context.Context, e Entry, blob func(string) ([]byte, 
 		return Outcome{}, err
 	}
 
-	out, err := l.Home.Publish(ctx, l.Decl, l.Here, Caller{Node: l.Here, Crew: e.Meta.Crew, Role: e.Meta.Role}, raw, blob)
+	d, err := l.Decl()
+	if err != nil {
+		return Outcome{}, err
+	}
+
+	out, err := l.Home.Publish(ctx, d, l.Here, Caller{Node: l.Here, Crew: e.Meta.Crew, Role: e.Meta.Role}, raw, blob)
 	if err == nil && out.Status == Need {
 		return Outcome{}, fmt.Errorf("operation %s: the journal holds not all of its content", e.Op.OpID)
 	}
@@ -55,17 +62,32 @@ func (l Local) caller() Caller { return Caller{Node: l.Here, Crew: l.Crew} }
 
 // Head is home's head here.
 func (l Local) Head(ctx context.Context) (HeadInfo, error) {
-	return l.Home.Head(ctx, l.Decl, l.Here, l.caller())
+	d, err := l.Decl()
+	if err != nil {
+		return HeadInfo{}, err
+	}
+
+	return l.Home.Head(ctx, d, l.Here, l.caller(), "")
 }
 
 // Log is home's history here.
 func (l Local) Log(ctx context.Context, since string) ([]Revision, bool, error) {
-	return l.Home.Log(ctx, l.Decl, l.Here, l.caller(), since)
+	d, err := l.Decl()
+	if err != nil {
+		return nil, false, err
+	}
+
+	return l.Home.Log(ctx, d, l.Here, l.caller(), since)
 }
 
 // Read is a file of home's head here.
 func (l Local) Read(ctx context.Context, f File) ([]byte, error) {
-	b, _, err := l.Home.Read(ctx, l.Decl, l.Here, l.caller(), f.SHA256, 0, MaxFile)
+	d, err := l.Decl()
+	if err != nil {
+		return nil, err
+	}
+
+	b, _, err := l.Home.Read(ctx, d, l.Here, l.caller(), f.SHA256, 0, MaxFile)
 
 	return b, err
 }
