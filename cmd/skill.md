@@ -1296,10 +1296,17 @@ analyst one of the crew's, not the dispatcher, placed on beta; a refusal goes ba
 waiting at the writer. beta's ticker, each beat (`zmina tick`, after the sync), makes the task from the record: the id is
 reserved, the task written with `remote_request` and `by: dev@alpha`, the worktree made on beta's own branch
 (`zmina/beta-<crew>-t-<n>`, from the repo's current branch) when asked; a repo that is no directory of the crew under its dir (a
-link or a parent checkout out of it too) is refused with the reason and no task is made. Then the receipt goes back: `created`
-with the task id, or `rejected` with why (dev is told once: `your task request <id> for analyst on beta was refused there, no task
-was made: <reason>`). The task is handed to analyst when it is up; one that is down is not started for it, whatever `reconcile:
-assign` says: a request from another node never acts as the owner's hand, the ticker or the dispatcher there. On alpha, `zmina
+link or a parent checkout out of it too) is refused with the reason and no task is made. A record left `reserved` whose task is
+written already (a beat cut short) resumes that task, whatever the crew file or the repo say by then: it is never refused once
+its task exists, and a task file there that does not read keeps it waiting. A task whose worktree path is there already takes it
+only when git lists it as the finished worktree on the task's branch (not locked, as git keeps one it is still making); an empty
+directory git does not list is removed and the worktree made; anything else there keeps the request at `created`, the task open
+and what is there untouched, said each beat. Then the receipt goes back: `created` with the task id, or `rejected` with why (dev
+is told once: `your task request <id> for analyst on beta was refused there, no task was made: <reason>`). The task is handed to
+analyst from the ledger: each beat hands every active task an answered request made that was never handed (no `delivery`)
+when analyst is up, so a beat cut short after the receipt, or a probe that failed, is made good by the next; one that is down is
+not started for it, whatever `reconcile: assign` says: a request from another node never acts as the owner's hand, the ticker or
+the dispatcher there. A request that fails a step is said in the ticker's log and waits; the others the beat took up are saved. On alpha, `zmina
 message ls` lists it as `<request id> · task · created beta T-1 <time> · dev@alpha/acme → analyst@beta/acme · sent … · <title or
 asked>`, and `message show` adds `created by destination: beta T-1 at …`. A task request has no delivery stages; its task's
 progress is beta's (`zmina --crew` there, or `task show beta/<crew> T-1`).

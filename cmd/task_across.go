@@ -163,7 +163,8 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 }
 
 // taskRequestBeat is the ticker's part of the task requests from other nodes: each one not answered yet is taken up where it
-// is, and the answered ones past remotereq.Keep go.
+// is, each task they made that its role was never handed is handed when the role is up, and the answered ones past
+// remotereq.Keep go.
 func (a *app) taskRequestBeat(now time.Time) {
 	c, err := crew.Load(a.crewPath())
 	if err != nil || !c.Spread() {
@@ -172,7 +173,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 
 	store := remoteRequests(c)
 
-	pending, unreadable, err := store.Pending()
+	records, unreadable, err := store.Scan()
 	if err != nil {
 		a.printTick([]string{"task requests: " + err.Error()})
 
@@ -183,10 +184,38 @@ func (a *app) taskRequestBeat(now time.Time) {
 		a.printTick([]string{"task request " + name + " does not read, left as it is: " + why})
 	}
 
-	if len(pending) > 0 {
-		if err := a.withState(func(s *shift.Shift) error { return a.takeUpRequests(s, store, pending) }); err != nil {
-			a.printTick([]string{"task requests: " + err.Error()})
+	var pending []remotereq.Record
+
+	for _, r := range records {
+		if !r.Final() {
+			pending = append(pending, r)
 		}
+	}
+
+	if len(pending) > 0 || len(unhanded(c, records)) > 0 {
+		var lines []string
+
+		// What one request could not do is said after, never returned: the state the others changed is saved.
+		if err := a.withState(func(s *shift.Shift) error {
+			var err error
+			if lines, err = a.takeUpRequests(s, store, pending); err != nil {
+				lines = append(lines, "task requests: "+err.Error())
+			}
+
+			if records, _, err = store.Scan(); err != nil {
+				lines = append(lines, "task requests: "+err.Error())
+
+				return nil
+			}
+
+			lines = append(lines, a.handRequests(s, unhanded(s.Crew, records))...)
+
+			return nil
+		}); err != nil {
+			lines = append(lines, "task requests: "+err.Error())
+		}
+
+		a.printTick(lines)
 	}
 
 	if _, err := store.Prune(now); err != nil {
@@ -195,32 +224,33 @@ func (a *app) taskRequestBeat(now time.Time) {
 }
 
 // takeUpRequests takes each request up where its record is, under the state lock. A request that cannot go on now (its role
-// is mid-move, a step failed) is left for the next beat.
-func (a *app) takeUpRequests(s *shift.Shift, store *remotereq.Store, pending []remotereq.Record) error {
-	var me *mesh.Node
+// is mid-move, a step failed) is left for the next beat, and what failed is a line of its own: one request's failure leaves
+// what was done for the others to be saved. Only a node that does not open is an error, before anything is done.
+func (a *app) takeUpRequests(s *shift.Shift, store *remotereq.Store, pending []remotereq.Record) ([]string, error) {
+	if len(pending) == 0 {
+		return nil, nil
+	}
 
-	var errs []error
+	me, err := openNode()
+	if err != nil {
+		return nil, err
+	}
+
+	var lines []string
 
 	by := s.By
 	defer func() { s.By = by }()
 
 	for _, r := range pending {
-		if me == nil {
-			var err error
-			if me, err = openNode(); err != nil {
-				return err
-			}
-		}
-
 		// Whatever is done for it is done as the role that asked, there: never as the owner's hand, the ticker or the dispatcher.
 		s.By = r.From.Role + "@" + r.From.Node
 
 		if err := a.takeUpRequest(s, store, me, r); err != nil && !errors.Is(err, remotereq.ErrStale) {
-			errs = append(errs, fmt.Errorf("%s from %s: %w", r.ID, r.From.String(), err))
+			lines = append(lines, fmt.Sprintf("task request %s from %s: %v", r.ID, r.From.String(), err))
 		}
 	}
 
-	return errors.Join(errs...)
+	return lines, nil
 }
 
 // takeUpRequest moves one request through its steps as far as it goes now: reserve and make the task, or reject it; its
@@ -241,6 +271,21 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 	for range len(remotereq.Steps) + 1 {
 		switch r.Step {
 		case remotereq.Received, remotereq.Reserved:
+			// Reserved after a beat cut short may have its task written already: that one is resumed, whatever the crew file or
+			// the repository say now. Only a task that is not there goes through the rules, and may be refused.
+			made, resume, rerr := reservedTask(s, r)
+			if rerr != nil {
+				return rerr
+			}
+
+			if resume {
+				if r, made, err = store.Make(r, taskStore(s.Crew), made, now); err == nil {
+					s.Log(made.Role, "task", made.ID, fmt.Sprintf("new, asked by %s@%s (%s): %s", r.From.Role, r.From.Node, r.ID, made.Asked))
+				}
+
+				break
+			}
+
 			why := crewLineRefusal(s, origin, of, "a task")
 
 			// Mid-move: it waits here, and goes to the role where the move leaves it.
@@ -274,8 +319,9 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 				}
 			}
 
+			// Answered says the receipt is queued; the task is handed to its role after, by handRequests, from the ledger.
 			if r, err = store.Advance(r, remotereq.Answered, now); err == nil {
-				a.handRequested(s, r)
+				s.Log(r.To, "task-across-created", r.Task, fmt.Sprintf("%s from %s@%s", r.ID, r.From.Role, r.From.Node))
 			}
 		case remotereq.Rejected:
 			if r.Envelope != "" {
@@ -363,19 +409,92 @@ func (a *app) requestedTree(s *shift.Shift, r remotereq.Record, p mesh.TaskReque
 	return nil
 }
 
-// handRequested hands a request's task to its role when the role is up, as task new does; a role that is down is not
-// started for it (a peer's request starts no seat): it finds the task when it comes up.
-func (a *app) handRequested(s *shift.Shift, r remotereq.Record) {
-	t, err := s.Tasks.Get(r.Task)
-	if err != nil || !t.State.Active() {
-		return
+// reservedTask is the task a Reserved record's id holds when it is the request's own (a beat cut short after the task was
+// written): ok is false when there is none, or the id holds another task; a task file that does not read is an error, and the
+// request waits.
+func reservedTask(s *shift.Shift, r remotereq.Record) (t task.Task, ok bool, err error) {
+	if r.Step != remotereq.Reserved || r.Task == "" {
+		return t, false, nil
 	}
 
-	s.Log(t.Role, "task-across-created", t.ID, fmt.Sprintf("%s from %s@%s", r.ID, r.From.Role, r.From.Node))
+	t, err = taskStore(s.Crew).Get(r.Task)
 
-	if pane, err := s.Tmux.Probe(t.Role); err == nil && pane.State == tmux.Up {
-		if _, err := a.handOut(s, t); err != nil && s.Warn != nil {
-			s.Warn(err)
+	switch {
+	case errors.Is(err, task.ErrNotFound):
+		return t, false, nil
+	case err != nil:
+		return t, false, fmt.Errorf("its reserved task %s does not read: %w", r.Task, err)
+	}
+
+	ref := r.Ref()
+
+	return t, t.RemoteRequest != nil && t.RemoteRequest.ID == ref.ID && t.RemoteRequest.From == ref.From, nil
+}
+
+// unhanded are the tasks made for answered requests that were never handed to their role (no delivery yet) and are still active:
+// the beat hands each when its role is up. A request answered with created is past remotereq.Keep before its record goes.
+func unhanded(c *crew.Crew, records []remotereq.Record) []task.Task {
+	var out []task.Task
+
+	for _, r := range records {
+		if r.Step != remotereq.Answered || r.Task == "" || r.Reason != "" {
+			continue
+		}
+
+		t, err := taskStore(c).Get(r.Task)
+		if err != nil || !t.State.Active() || t.Delivery != nil || t.RemoteRequest == nil || t.RemoteRequest.ID != r.ID ||
+			t.RemoteRequest.From != r.From {
+			continue
+		}
+
+		out = append(out, t)
+	}
+
+	return out
+}
+
+// handRequests hands each task a request made, never handed yet, to its role when that is up, as task new does; a role that is
+// down is not started for it (a peer's request starts no seat): the next beat that finds it up hands it. A role with instances
+// that holds another task or session gets it as such a role does (reconcile: assign, unstarted), not from here.
+func (a *app) handRequests(s *shift.Shift, tasks []task.Task) []string {
+	var lines []string
+
+	for _, t := range tasks {
+		// Read again under the state lock: a hand-out since the scan (task handoff, zmina up) is not made twice.
+		t, err := s.Tasks.Get(t.ID)
+		if err != nil || t.Delivery != nil || !t.State.Active() || a.instanceBusy(s, t) {
+			continue
+		}
+
+		if pane, err := s.Tmux.Probe(t.Role); err != nil || pane.State != tmux.Up {
+			continue
+		}
+
+		if _, err := a.handOut(s, t); err != nil {
+			lines = append(lines, "task request: "+err.Error())
 		}
 	}
+
+	return lines
+}
+
+// instanceBusy reports whether t's role has instances and one holds another active task or session: queuesBehind would keep
+// t back, and say so each beat.
+func (a *app) instanceBusy(s *shift.Shift, t task.Task) bool {
+	r, err := s.Role(t.Role)
+	if err != nil || r.Instances == 0 {
+		return false
+	}
+
+	if s.Spent()[t.Role] != "" {
+		return true
+	}
+
+	for _, o := range s.Tasks.Active() {
+		if o.Role == t.Role && o.ID != t.ID {
+			return true
+		}
+	}
+
+	return false
 }

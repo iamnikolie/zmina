@@ -29,6 +29,9 @@ type Trees interface {
 	TopLevel(dir string) (string, error)
 	ResolveBase(repo, base string) (string, error)
 	Add(repo, path, branch, base string) error
+	// Check is nil when path is a worktree of repo git finished making, on branch; worktree.ErrNotAWorktree when git does not
+	// list path among repo's worktrees.
+	Check(repo, path, branch string) error
 	Dirty(t worktree.Tree) (string, error)
 	// Head is the commit the worktree stands at; Ahead how many commits it has beyond its base.
 	Head(t worktree.Tree) (string, error)
@@ -62,6 +65,9 @@ func (Git) Add(repo, path, branch, base string) error {
 
 	return err
 }
+
+// Check is worktree.Check.
+func (Git) Check(repo, path, branch string) error { return worktree.Check(repo, path, branch) }
 
 // Dirty is Tree.Dirty.
 func (Git) Dirty(t worktree.Tree) (string, error) { return t.Dirty() }
@@ -237,16 +243,34 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 // AddWorktree gives a recorded task with a repo and a base its own worktree and branch: the task is written first with the
 // worktree's path and branch, and the worktree made after; if git fails, the task stays, dropped, with the error in its note.
-// A task whose worktree is there already (a step cut short after git made it) is taken as it is.
+// A task that recorded its worktree already and finds something at its path (a step cut short) takes it only when git says it is
+// the finished worktree on the task's branch; an empty directory git does not list (git cut short before it began) is removed
+// and the worktree made; anything else there is an error, and the task stays as it is, not dropped: what is there may be work.
 func (l *Ledger) AddWorktree(t task.Task) (task.Task, error) {
 	if t.Repo == "" {
 		return t, errors.New("a worktree needs a repo")
 	}
 
-	path := filepath.Join(l.Worktrees, filepath.Base(t.Repo)+"-"+t.ID)
-	made := t.Worktree == path && !missing(path)
+	path, branch := filepath.Join(l.Worktrees, filepath.Base(t.Repo)+"-"+t.ID), l.branch(t.ID)
 
-	t.Worktree, t.Branch = path, l.branch(t.ID)
+	made := false
+
+	if t.Worktree == path && !missing(path) {
+		err := l.Trees.Check(t.Repo, path, branch)
+
+		switch {
+		case err == nil:
+			made = true
+		case errors.Is(err, worktree.ErrNotAWorktree) && emptyDir(path):
+			if rerr := os.Remove(path); rerr != nil {
+				return t, fmt.Errorf("%s: an empty directory at its worktree's path does not go: %w", t.ID, rerr)
+			}
+		default:
+			return t, fmt.Errorf("%s: %s is there and not its finished worktree, left as it is: %w", t.ID, path, err)
+		}
+	}
+
+	t.Worktree, t.Branch = path, branch
 
 	if err := l.Store.Put(t); err != nil {
 		return t, err
@@ -985,6 +1009,13 @@ func missing(path string) bool {
 	_, err := os.Stat(path)
 
 	return errors.Is(err, os.ErrNotExist)
+}
+
+// emptyDir reports whether path is a directory with nothing in it.
+func emptyDir(path string) bool {
+	entries, err := os.ReadDir(path)
+
+	return err == nil && len(entries) == 0
 }
 
 // collectMissingRepo is collect for a task whose repository is not at its recorded path. Whatever is left of its

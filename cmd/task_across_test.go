@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/remotereq"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -327,4 +328,249 @@ func TestTaskAcrossReceiverChecksTheFieldsItself(t *testing.T) {
 	}
 
 	assert.Empty(t, w.records("beta"))
+}
+
+// under runs fn on node under its state lock, with its store of task requests: a ticker's step done by hand, the rest of the
+// beat left out (a beat cut short).
+func (w *linesWorld) under(node string, fn func(b *app, s *shift.Shift, store *remotereq.Store)) {
+	w.t.Helper()
+
+	w.as(node, func(file string) {
+		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
+			fn(b, s, remoteRequests(s.Crew))
+
+			return nil
+		}))
+	})
+}
+
+// runsClaudeOnBeta gives beta's crew file a stand-in for claude, so a role started there is up.
+func (w *linesWorld) runsClaudeOnBeta() {
+	w.t.Helper()
+
+	claude := filepath.Join(w.t.TempDir(), "claude")
+	require.NoError(w.t, os.WriteFile(claude, []byte(fakeClaude), 0o700))
+
+	raw, err := os.ReadFile(w.fileB)
+	require.NoError(w.t, err)
+	require.NoError(w.t, os.WriteFile(w.fileB, []byte(strings.Replace(string(raw), "dir: ~\n",
+		"dir: ~\nclaude: "+claude+"\nremote_control: false\n", 1)), 0o600))
+}
+
+// handedTo reports whether node's task show of id names a hand-out to role.
+func (w *linesWorld) handedTo(node, id, role string) bool {
+	w.t.Helper()
+
+	out, err := w.on(node, "", "task", "show", id)
+	require.NoError(w.t, err)
+
+	return strings.Contains(out, "to "+role) && strings.Contains(out, "handoff: ")
+}
+
+// TestTaskAcrossIsHandedOnALaterBeat: a beat cut short after the request was answered, before its task was handed, leaves the
+// task with no hand-out; the next beat that finds analyst up hands it, once.
+func TestTaskAcrossIsHandedOnALaterBeat(t *testing.T) {
+	needTmux(t)
+
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	w.runsClaudeOnBeta()
+
+	_, err := w.on("beta", "", "up", "analyst")
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "dev", "task", "new", "analyst", "x")
+	require.NoError(t, err)
+
+	w.under("beta", func(b *app, s *shift.Shift, store *remotereq.Store) {
+		pending, _, err := store.Pending()
+		require.NoError(t, err)
+
+		lines, err := b.takeUpRequests(s, store, pending)
+		require.NoError(t, err)
+		assert.Empty(t, lines)
+	})
+
+	recs := w.records("beta")
+	require.Len(t, recs, 1)
+	require.Equal(t, remotereq.Answered, recs[0].Step)
+
+	got := w.tasks("beta")
+	require.Len(t, got, 1)
+	assert.Nil(t, got[0].Delivery, "answered, not handed: the beat was cut there")
+
+	w.beat("beta")
+
+	got = w.tasks("beta")
+	require.Len(t, got, 1)
+	require.NotNil(t, got[0].Delivery, "the next beat hands it")
+	assert.Equal(t, "analyst", got[0].Delivery.Role)
+	gen := got[0].Delivery.Gen
+
+	w.beat("beta")
+	assert.Equal(t, gen, w.tasks("beta")[0].Delivery.Gen, "handed once")
+}
+
+// TestTaskAcrossOneBadRequestLeavesTheOthersDone: a request whose reserved task file does not read waits, and the beat saves
+// what it did for the others: the good one is made, answered and handed.
+func TestTaskAcrossOneBadRequestLeavesTheOthersDone(t *testing.T) {
+	needTmux(t)
+
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+	w.runsClaudeOnBeta()
+
+	_, err := w.on("beta", "", "up", "analyst")
+	require.NoError(t, err)
+
+	out, err := w.on("alpha", "dev", "task", "new", "analyst", "bad")
+	require.NoError(t, err)
+	bad := taskRequestOf(t, out)
+
+	out, err = w.on("alpha", "dev", "task", "new", "analyst", "good")
+	require.NoError(t, err)
+	good := taskRequestOf(t, out)
+
+	// bad was reserved T-1 by a beat cut short, and its task file is damaged.
+	w.under("beta", func(_ *app, s *shift.Shift, store *remotereq.Store) {
+		r, err := store.Get(task.RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"}, bad)
+		require.NoError(t, err)
+
+		r, err = store.Reserve(r, taskStore(s.Crew), time.Now())
+		require.NoError(t, err)
+		require.Equal(t, "T-1", r.Task)
+		require.NoError(t, os.MkdirAll(taskStore(s.Crew).Dir, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(taskStore(s.Crew).Dir, "T-1.json"), []byte("{"), 0o600))
+	})
+
+	w.beat("beta")
+
+	byID := map[string]remotereq.Record{}
+	for _, r := range w.records("beta") {
+		byID[r.ID] = r
+	}
+
+	assert.Equal(t, remotereq.Reserved, byID[bad].Step, "it waits")
+	require.Equal(t, remotereq.Answered, byID[good].Step)
+	require.Equal(t, "T-2", byID[good].Task)
+	assert.True(t, w.handedTo("beta", "T-2", "analyst"), "its hand-out is saved")
+}
+
+// TestTaskAcrossResumesATaskMadeBeforeTheRulesChanged: a beat cut short after the task was written, the record still reserved,
+// then the crew file there no longer lets dev ask: the task is there, so the request is answered created, never refused.
+func TestTaskAcrossResumesATaskMadeBeforeTheRulesChanged(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	out, err := w.on("alpha", "dev", "task", "new", "analyst", "x")
+	require.NoError(t, err)
+	id := taskRequestOf(t, out)
+
+	w.under("beta", func(_ *app, s *shift.Shift, store *remotereq.Store) {
+		r, err := store.Get(task.RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"}, id)
+		require.NoError(t, err)
+
+		r, err = store.Reserve(r, taskStore(s.Crew), time.Now())
+		require.NoError(t, err)
+
+		_, err = taskStore(s.Crew).AddAt(task.Task{ID: r.Task, Role: "analyst", Asked: "x", By: "dev@alpha", RemoteRequest: r.Ref()},
+			time.Now())
+		require.NoError(t, err)
+	})
+
+	raw, err := os.ReadFile(w.fileB)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(w.fileB, []byte(strings.Replace(string(raw), "dev: {place: alpha}", "dev: {place: beta}", 1)), 0o600))
+
+	w.beat("beta")
+
+	recs := w.records("beta")
+	require.Len(t, recs, 1)
+	assert.Equal(t, remotereq.Answered, recs[0].Step)
+	assert.Empty(t, recs[0].Reason, "not refused: its task is made")
+
+	got := w.tasks("beta")
+	require.Len(t, got, 1)
+	assert.Equal(t, task.Open, got[0].State)
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	out, err = w.on("alpha", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, out, "created beta T-1")
+}
+
+// TestTaskAcrossRecoversItsWorktree: a beat cut short while git made the task's worktree leaves the task with its path and an
+// empty directory there: the next beat makes the worktree; a directory that holds something keeps the request waiting, the task
+// open and what is there as it is.
+func TestTaskAcrossRecoversItsWorktree(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	repo := filepath.Join(w.homeB, "api")
+	require.NoError(t, os.MkdirAll(repo, 0o700))
+
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "a"}} {
+		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+
+	// made is the request's task made by a beat cut short before its worktree: its path recorded, the directory made with fill.
+	made := func(fill func(dir string)) (string, task.Task) {
+		t.Helper()
+
+		out, err := w.on("alpha", "dev", "task", "new", "analyst", "--repo", "api", "--worktree", "fix", "it")
+		require.NoError(t, err)
+		id := taskRequestOf(t, out)
+
+		var tk task.Task
+
+		w.under("beta", func(b *app, s *shift.Shift, store *remotereq.Store) {
+			r, err := store.Get(task.RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"}, id)
+			require.NoError(t, err)
+
+			var p mesh.TaskRequest
+			require.NoError(t, json.Unmarshal(r.Payload, &p))
+
+			want, why := b.requestedTask(s, r, p)
+			require.Empty(t, why)
+
+			r, tk, err = store.Make(r, taskStore(s.Crew), want, time.Now())
+			require.NoError(t, err)
+			require.Equal(t, remotereq.Created, r.Step)
+
+			tk.Worktree = filepath.Join(b.ledger(s).Worktrees, "api-"+tk.ID)
+			require.NoError(t, taskStore(s.Crew).Put(tk))
+			require.NoError(t, os.MkdirAll(tk.Worktree, 0o700))
+			fill(tk.Worktree)
+		})
+
+		return id, tk
+	}
+
+	emptyID, empty := made(func(string) {})
+
+	busyID, busy := made(func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "notes"), []byte("n"), 0o600))
+	})
+
+	w.beat("beta")
+
+	byID := map[string]remotereq.Record{}
+	for _, r := range w.records("beta") {
+		byID[r.ID] = r
+	}
+
+	require.Equal(t, remotereq.Answered, byID[emptyID].Step)
+	assert.FileExists(t, filepath.Join(empty.Worktree, ".git"), "a worktree now")
+
+	for _, tk := range w.tasks("beta") {
+		assert.Equal(t, task.Open, tk.State, tk.ID+": "+tk.Note)
+	}
+
+	assert.Equal(t, remotereq.Created, byID[busyID].Step, "it waits")
+	assert.FileExists(t, filepath.Join(busy.Worktree, "notes"))
+	assert.NoFileExists(t, filepath.Join(busy.Worktree, ".git"))
 }

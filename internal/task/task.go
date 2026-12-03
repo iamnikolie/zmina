@@ -703,17 +703,27 @@ func (s *Store) Remove(id string) error {
 	return os.Remove(filepath.Join(s.Dir, Normalize(id)+".json"))
 }
 
+// ErrNotFound is a task the ledger has no file of (Get): errors.Is tells it from a file that does not read.
+var ErrNotFound = errors.New("no such task")
+
+// notFound is Get's "no task T-n", which is ErrNotFound.
+type notFound string
+
+func (e notFound) Error() string { return "no task " + string(e) }
+
+func (notFound) Is(target error) bool { return target == ErrNotFound }
+
 // Get reads one task; the id is matched case-insensitively and "14" means T-14.
 func (s *Store) Get(id string) (Task, error) {
 	id = Normalize(id)
 	if !idRe.MatchString(id) {
 		// Only T-<n>: an id never names a path outside the ledger.
-		return Task{}, fmt.Errorf("no task %s", id)
+		return Task{}, notFound(id)
 	}
 
 	t, err := readTask(filepath.Join(s.Dir, id+".json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return t, fmt.Errorf("no task %s", id)
+		return t, notFound(id)
 	}
 
 	return t, err
