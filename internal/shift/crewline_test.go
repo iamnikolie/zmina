@@ -66,3 +66,46 @@ func TestAcksSaysWhetherALineCarriesAnAckID(t *testing.T) {
 	now, ever = f.s.Acks("nobody")
 	assert.False(t, now || ever)
 }
+
+// TestAdmissionDropsALineAtDelivery: a line taken from a crew line goes only while Admitted lets it; one it no longer
+// lets go is dropped with why, its ack id with it, and the lines around it still go.
+func TestAdmissionDropsALineAtDelivery(t *testing.T) {
+	f, _ := nativeFixture(t, crewYAML)
+
+	asked := map[string]int{}
+	f.s.Admitted = func(_ *Shift, marker string) string {
+		asked[marker]++
+		if marker == CrewPrefix+"alpha-2" {
+			return "refused at delivery: revoked"
+		}
+
+		return ""
+	}
+
+	kept, err := f.s.QueueTrackedFrom("designer", "from dev@alpha/web: kept", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-1", kept)
+
+	dropped, err := f.s.QueueTrackedFrom("designer", "from dev@alpha/web: dropped", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-2", dropped)
+
+	plain, err := f.s.QueueTrackedFrom("designer", "a line of this crew", Facts{From: "dev"})
+	require.NoError(t, err)
+
+	f.s.pruneAdmission("designer")
+
+	in := f.s.State.Role("designer").Inbox
+	require.Len(t, in, 2)
+	assert.Contains(t, in[0], "kept")
+	assert.Contains(t, in[1], "a line of this crew")
+	assert.NotContains(t, f.s.State.Acks, dropped)
+	assert.Contains(t, f.s.State.Acks, kept)
+	assert.Contains(t, f.s.State.Acks, plain)
+	assert.Equal(t, map[string]int{CrewPrefix + "alpha-1": 1, CrewPrefix + "alpha-2": 1}, asked)
+
+	// Nil: nothing is checked again.
+	f.s.Admitted = nil
+	f.s.pruneAdmission("designer")
+	assert.Len(t, f.s.State.Role("designer").Inbox, 2)
+}

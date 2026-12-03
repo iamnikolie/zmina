@@ -212,11 +212,16 @@ func mustAddr(s string) mesh.Address {
 // with the reason, until this node is updated.
 func (a *app) crewLinesFrom() mesh.CrewDeliver {
 	return func(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-		switch b.Kind {
-		case mesh.KindCrewLine:
+		switch {
+		case b.Kind == mesh.KindCrewLine:
 			return a.takeCrewLine(key, from, id, b, sent)
-		case mesh.KindReceipt:
+		case b.Kind == mesh.KindReceipt:
 			return a.takeCrewReceipt(key, from, b)
+		case from.Crew != key:
+			// Between the crews of an organization only lines and their receipts go: a task for another crew is its
+			// dispatcher's, by zmina tell, and is refused here whoever sent it.
+			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task for "+
+				"crew %s goes to its dispatcher: zmina tell %s", b.Kind, from.Crew, key, key, key)
 		}
 
 		return fmt.Errorf("a %s is not taken by this zmina yet: it waits with its writer until this node is updated", b.Kind)
@@ -228,13 +233,10 @@ func refusedf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", mesh.ErrRefused, fmt.Sprintf(format, args...))
 }
 
-// takeCrewLine checks a line from a role on another node and queues it for its role here, durably, under the crew's
-// lock: the line, its marker and the record of it go in one save, and a copy handed again is not queued twice.
+// takeCrewLine checks a line from a role on another node, or from a role of another crew of this crew's organization
+// on this node, and queues it for its role here, durably, under the crew's lock: the line, its marker and the record of
+// it go in one save, and a copy handed again is not queued twice.
 func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-	if from.Crew != key {
-		return refusedf("a line from crew %s to crew %s: a role writes only to a role of its own crew", from.Crew, key)
-	}
-
 	c, err := localCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
@@ -248,7 +250,16 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 	queuedNow := false
 
 	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
-		if why := crewLineRefusal(s, from, b); why != "" {
+		text, facts := crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node}
+
+		if from.Crew != key {
+			why, answer := orgLineRefusal(s, key, from, b)
+			if why != "" {
+				return refusedf("%s", why)
+			}
+
+			text, facts = orgLineText(b.FromRole, from, answer, p), shift.Facts{From: b.FromRole + "@" + from.String()}
+		} else if why := crewLineRefusal(s, from, b); why != "" {
 			return refusedf("%s", why)
 		}
 
@@ -282,7 +293,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 				"is restarted", b.ToRole, s.Crew.Here, from.Node, b.ToRole)
 		}
 
-		ack, err := s.QueueTrackedFrom(b.ToRole, crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node})
+		ack, err := s.QueueTrackedFrom(b.ToRole, text, facts)
 		if err != nil {
 			return err
 		}
@@ -294,7 +305,11 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		s.BindMessage(marker, ack)
 		s.MessageStage(marker, "queued")
 
+		// A line from another crew's role came from this very node (orgAdmission), whose crew may declare no nodes.
 		here := mesh.Address{Node: s.Crew.Here, Crew: key}
+		if from.Crew != key {
+			here.Node = from.Node
+		}
 		if err := store.SaveIn(message.CrewLineIn{Envelope: id, RequestID: b.RequestID, Origin: from.String(),
 			Recipient: here.String(), FromRole: b.FromRole, ToRole: b.ToRole, Sent: sent.UTC(), At: s.Now().UTC(), Ack: ack}); err != nil {
 			return err
@@ -438,19 +453,19 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 			continue
 		}
 
-		node := mustAddr(t.To).Node
+		dest := crewLineDest(t)
 		why := rejectedWhy(t.Rejected.Reason)
 
 		// Told to its writer, who would wait for an answer otherwise.
 		if fr, err := s.Role(t.FromRole); err == nil && s.Crew.PlacedHere(fr) {
-			if _, err := s.QueueTrackedFrom(t.FromRole, fmt.Sprintf("your line %s to %s on %s was refused there: %s",
-				t.RequestID, t.ToRole, node, why), shift.Facts{From: "zmina"}); err != nil {
+			if _, err := s.QueueTrackedFrom(t.FromRole, fmt.Sprintf("your line %s to %s was refused there: %s",
+				t.RequestID, dest, why), shift.Facts{From: "zmina"}); err != nil {
 				continue
 			}
 		}
 
 		s.MessageStage(marker, "told")
-		s.Log(t.FromRole, "line-refused-across", "", fmt.Sprintf("%s to %s on %s: %s", t.RequestID, t.ToRole, node, why))
+		s.Log(t.FromRole, "line-refused-across", "", fmt.Sprintf("%s to %s: %s", t.RequestID, dest, why))
 	}
 }
 
@@ -538,6 +553,28 @@ func reconcileCrewLine(s *shift.Shift, store message.CrewLineStore, me *mesh.Nod
 
 	committed := s.CommittedMessageStages[marker]
 	of := mesh.CrewBody{RequestID: t.RequestID, FromRole: t.FromRole, ToRole: t.ToRole}
+
+	// Dropped before its role had it (its organization's admission no longer held at delivery): one rejected receipt says
+	// so to its writer, and the line is done; no read follows.
+	if t.Refused != "" {
+		if _, sent := t.Receipts["rejected"]; !sent {
+			if _, err := me.QueueReceipt(recipient.Crew, origin, &of, mesh.Receipt{Envelope: t.Envelope, Track: mesh.TrackOutcome,
+				Stage: "rejected", At: t.RefusedAt.UTC(), Reason: mesh.ErrRefused.Error() + ": " + t.Refused}, s.Now()); err != nil {
+				return err
+			}
+
+			if t.Receipts == nil {
+				t.Receipts = map[string]time.Time{}
+			}
+
+			t.Receipts["rejected"] = now
+		}
+
+		t.Done = now
+		s.ForgetMessage(marker)
+
+		return store.SaveIn(t)
+	}
 
 	for _, stage := range mesh.DeliveryStages {
 		at, ok := committed[stage]

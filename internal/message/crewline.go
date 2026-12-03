@@ -60,6 +60,8 @@ type CrewLineOut struct {
 // CrewLineIn is a crew line this crew took and queued for its role, kept to send the receipts of its delivery back to
 // Origin: Ack is the id it waits under in the role's queue, Receipts when each stage's receipt was queued. Done is
 // when the last receipt went; the record stays until CrewLineKeep, so a late copy of the envelope is not queued again.
+// Refused is why a line from another crew was dropped before its role had it (its organization's admission, read again
+// at delivery, no longer held), at RefusedAt: a rejected receipt says it to the writer, and the line never goes.
 type CrewLineIn struct {
 	Version   int                  `json:"version"`
 	Envelope  string               `json:"envelope"`
@@ -73,6 +75,8 @@ type CrewLineIn struct {
 	Ack       string               `json:"ack,omitempty"`
 	Receipts  map[string]time.Time `json:"receipts,omitempty"`
 	Done      time.Time            `json:"done,omitzero"`
+	Refused   string               `json:"refused,omitempty"`
+	RefusedAt time.Time            `json:"refused_at,omitzero"`
 }
 
 // CrewLineStore keeps one crew's crew line records: in/ for lines taken, out/ for lines sent.

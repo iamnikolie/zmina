@@ -1,0 +1,397 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/shift"
+)
+
+// Lines between roles of two member crews of one organization, on one node. zmina send <crew>/<role> (or
+// <node>/<crew>/<role>) from a role of a crew whose file says org: <org> writes the same typed body a line across nodes
+// is (mesh.KindCrewLine), from this node and crew to this node and the other crew, signed; the node takes it as it
+// takes one from a peer (DeliverLocal), and the crew it is for checks it: the organization admits both crews here
+// (org.Admit, both files read on this node), the writing role is one of its crew's, placed on this node, and the role it is
+// for is one of its own, not the dispatcher, placed here. The line waits for its role as "from <role>@<node>/<crew>:",
+// as data, with an ack id; its receipts go back the same way, and its writer's record takes them (zmina message ls / show).
+// Admission is read again just before the line is delivered (shift.Admitted): a revocation in between drops it, and a
+// rejected receipt tells its writer. The address names the node and crew; the roles are the body's, node-attested only.
+
+// orgTarget is a role of another crew an address names: <crew>/<role>, or <node>/<crew>/<role>.
+type orgTarget struct{ node, crew, role string }
+
+func (t orgTarget) String() string { return t.crew + "/" + t.role }
+
+// isOrgTarget reports an address of another crew's role rather than a role of this crew: a role's name has no slash.
+func isOrgTarget(arg string) bool { return strings.Contains(arg, "/") }
+
+func parseOrgTarget(arg string) (orgTarget, error) {
+	var t orgTarget
+
+	parts := strings.Split(arg, "/")
+
+	switch len(parts) {
+	case 2:
+		t.crew, t.role = parts[0], parts[1]
+	case 3:
+		t.node, t.crew, t.role = parts[0], parts[1], parts[2]
+		if !mesh.ValidName(t.node) {
+			return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
+		}
+	default:
+		return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
+	}
+
+	if !org.ValidName(t.crew) || t.role == "" {
+		return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
+	}
+
+	return t, nil
+}
+
+// lineOrg writes and queues a line from the calling role to a role of another member crew of this crew's organization,
+// on this node: the record first, then the envelope, after the same checks the receiving crew makes, so a line that
+// would be refused there is refused here, with why.
+func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, error) {
+	t, err := parseOrgTarget(arg)
+	if err != nil {
+		return nil, err
+	}
+
+	from := s.By
+
+	fr, err := s.Role(from)
+	if err != nil || !s.Crew.PlacedHere(fr) {
+		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a role of this crew placed here, as itself "+
+			"($ZMINA_ROLE), and %q is none", arg, from)
+	}
+
+	me, err := openNode()
+	if err != nil {
+		return nil, fmt.Errorf("send to %s: a line to another crew's role is signed by this node: %w", arg, err)
+	}
+
+	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
+	key := a.crewKey()
+	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
+		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
+			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
+	}
+
+	if t.crew == key {
+		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.role)
+	}
+
+	d, err := orgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
+	if err != nil {
+		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
+	}
+
+	node, err := orgNode(d, t)
+	if err != nil {
+		return nil, fmt.Errorf("send to %s: %w", arg, err)
+	}
+
+	if node != me.Name {
+		return nil, fmt.Errorf("send to %s: organization %s binds crew %s to %s, and this zmina carries lines between the crews of an "+
+			"organization on one node only (%s); a line to it goes through this crew's dispatcher: zmina tell %s/%s",
+			arg, d.Name, t.crew, node, me.Name, node, t.crew)
+	}
+
+	if why := orgReceiver(me, d, key, s.Crew, t); why != "" {
+		return nil, fmt.Errorf("send to %s: %s", arg, why)
+	}
+
+	about := ""
+
+	if taskID != "" {
+		task, err := s.Tasks.Get(taskID)
+		if err != nil {
+			return nil, err
+		}
+
+		// Carried as text: there is no card of it in the other crew.
+		about = me.Name + " " + task.ID
+	}
+
+	now := s.Now()
+
+	rid, err := mesh.NewRequestID(me.Name, now)
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := mesh.NewCrewBody(mesh.KindCrewLine, rid, from, t.role, "", mesh.CrewLine{Text: text, Task: about})
+	if err != nil {
+		return nil, err
+	}
+
+	to := mesh.Address{Node: node, Crew: t.crew}
+
+	e, err := me.NewCrewEnvelope(key, to, b, now)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(e.Body) > mesh.BodyMax {
+		return nil, fmt.Errorf("send to %s: %d bytes: a line takes at most %d", arg, len(e.Body), mesh.BodyMax)
+	}
+
+	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
+		FromRole: from, To: to.String(), ToRole: t.role, Task: about, Head: tellHead(text), Sent: now.UTC()}
+
+	// Kept before it goes, so its receipts have a record to land on.
+	store := crewLineStore(s.Crew)
+	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
+		return nil, err
+	}
+
+	if err := store.SaveOut(rec); err != nil {
+		return nil, err
+	}
+
+	if err := me.Queue(e); err != nil {
+		return nil, err
+	}
+
+	s.Log(from, "line-org", taskID, fmt.Sprintf("%s to %s on %s (organization %s): %s", rid, t, node, d.Name, rec.Head))
+
+	return &acrossLine{me: me, env: e, rec: rec, node: node}, nil
+}
+
+// handOrg says the line is queued, then hands it to its crew on this node at once (the ticker tries within a minute
+// otherwise), and says where it is.
+func (a *app) handOrg(x *acrossLine) {
+	to := mustAddr(x.rec.To)
+	fmt.Fprintf(a.out, "queued %s: a line for %s/%s on %s\n", x.rec.RequestID, to.Crew, x.rec.ToRole, x.node)
+
+	err := a.pumpLocalReports()
+
+	switch problem, _ := x.me.PendingError(x.env.ID); {
+	case !queued(x.me, x.env.ID):
+		fmt.Fprintf(a.out, "handed over: %s\n", a.crewLineWhere(x.rec))
+	case problem != "":
+		fmt.Fprintf(a.out, "it waits here: %s\n", problem)
+	case err != nil:
+		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute): %v\n", err)
+	default:
+		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute)\n")
+	}
+
+	fmt.Fprintf(a.out, "receipts: zmina message show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+}
+
+// orgNode is the node a target names, or the one node the declaration binds its crew to; never the first of several.
+func orgNode(d org.Declaration, t orgTarget) (string, error) {
+	c, ok := d.Crews[t.crew]
+	if !ok {
+		return "", fmt.Errorf("organization %s rev %d does not list crew %s (crews: %s)", d.Name, d.Rev, t.crew,
+			strings.Join(d.CrewNames(), ", "))
+	}
+
+	switch {
+	case t.node != "" && !slices.Contains(c.Nodes, t.node):
+		return "", fmt.Errorf("organization %s rev %d binds crew %s to %s, not to node %s", d.Name, d.Rev, t.crew,
+			strings.Join(c.Nodes, ", "), t.node)
+	case t.node != "":
+		return t.node, nil
+	case len(c.Nodes) != 1:
+		named := make([]string, 0, len(c.Nodes))
+		for _, n := range c.Nodes {
+			named = append(named, n+"/"+t.String())
+		}
+
+		return "", fmt.Errorf("organization %s rev %d binds crew %s to %s: name the node, %s", d.Name, d.Rev, t.crew,
+			strings.Join(c.Nodes, ", "), strings.Join(named, " or "))
+	}
+
+	return c.Nodes[0], nil
+}
+
+// orgReceiver is the receiving crew's check as the writer can make it on this node: the crew is here, its file reads and
+// stands in the organization with the writer's, and the role is one of its own, not its dispatcher, placed here. "" when
+// a line would be taken.
+func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t orgTarget) string {
+	lc, err := localCrew(t.crew)
+	if err != nil {
+		return err.Error()
+	}
+
+	tc, err := crew.Load(lc.Path)
+	if err != nil {
+		return fmt.Sprintf("crew %s's file does not load here, so nothing opens for it: %v", t.crew, err)
+	}
+
+	if err := org.Admit(tc.Org, d, nil, org.Side{Crew: key, Node: me.Name, Says: cr.Org, Read: true},
+		org.Side{Crew: t.crew, Node: me.Name, Says: tc.Org, Read: true}); err != nil {
+		return err.Error()
+	}
+
+	return orgRoleHere(&shift.Shift{Crew: tc}, t.crew, t.role, me.Name)
+}
+
+// orgRoleHere says why role of crew key (s is its shift) does not take a line from another crew's role on node here: no
+// such role, its dispatcher (reached by zmina tell), or a role placed on another node. "" when it does.
+func orgRoleHere(s *shift.Shift, key, role, here string) string {
+
+	tr, err := s.Role(role)
+
+	switch {
+	case err != nil:
+		return fmt.Sprintf("no role %s in crew %s on %s", role, key, here)
+	case tr.Name == s.Crew.Dispatcher:
+		return fmt.Sprintf("%s is crew %s's dispatcher: a line from another crew goes to it by zmina tell %s, not to a role", role, key,
+			key)
+	case !s.Crew.PlacedHere(tr):
+		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", role, s.Crew.PlacementOf(tr), here)
+	}
+
+	return ""
+}
+
+// orgAdmission is the receiving crew's (key, its shift s) check of a line a role of crew from wrote: on this node only,
+// the organization this crew's file names admits both crews here (both files read here), and fromRole is one of the
+// writing crew's roles, placed on the node the envelope came from. It returns the declaration that admitted it, or why not.
+func orgAdmission(s *shift.Shift, key string, from mesh.Address, fromRole string) (org.Declaration, string) {
+	me, err := openNode()
+	if err != nil {
+		return org.Declaration{}, "this machine is no node, so it holds no organization: " + err.Error()
+	}
+
+	if from.Node != me.Name {
+		return org.Declaration{}, fmt.Sprintf("a line from crew %s to crew %s: a role writes only to a role of its own crew, or of a crew of "+
+			"its organization on the same node (%s is not %s)", from.Crew, key, from.Node, me.Name)
+	}
+
+	sender := org.Side{Crew: from.Crew, Node: from.Node}
+
+	var fc *crew.Crew
+
+	if c, err := localCrew(from.Crew); err == nil {
+		if cr, err := crew.Load(c.Path); err == nil {
+			fc, sender.Says, sender.Read = cr, cr.Org, true
+		}
+	}
+
+	var (
+		d       org.Declaration
+		loadErr error
+	)
+
+	if s.Crew.Org != "" {
+		d, loadErr = orgStore().Load(s.Crew.Org, me.Owner)
+	}
+
+	if err := org.Admit(s.Crew.Org, d, loadErr, sender, org.Side{Crew: key, Node: me.Name, Says: s.Crew.Org, Read: true}); err != nil {
+		return d, err.Error()
+	}
+
+	// The writing role is the envelope's node's word: one of its crew's roles, placed there, and checked no further.
+	fr, err := (&shift.Shift{Crew: fc}).Role(fromRole)
+
+	switch {
+	case err != nil:
+		return d, fmt.Sprintf("no role %s in crew %s on %s, so none wrote it", fromRole, from.Crew, from.Node)
+	case fc.Spread() && fr.Name == fc.Dispatcher && !slices.Contains(fc.DispatcherNodes(), from.Node):
+		return d, fmt.Sprintf("crew %s's dispatcher runs on %s, not on %s: a line in its name from %s is refused", from.Crew,
+			strings.Join(fc.DispatcherNodes(), ", "), from.Node, from.Node)
+	case fc.Spread() && fr.Name != fc.Dispatcher && fc.PlacementOf(fr) != from.Node:
+		return d, fmt.Sprintf("%s of crew %s is placed on %s, not on %s: a line in its name from %s is refused", fromRole, from.Crew,
+			fc.PlacementOf(fr), from.Node, from.Node)
+	}
+
+	return d, ""
+}
+
+// orgLineRefusal is crewLineRefusal for a line from a role of another crew: admission, then the role it is for. It
+// returns, when the line is taken, the address its reader answers it at: <crew>/<role>, with the node in front when the
+// declaration binds the writing crew to more than one.
+func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBody) (why, answer string) {
+	d, why := orgAdmission(s, key, from, b.FromRole)
+	if why != "" {
+		return why, ""
+	}
+
+	if why := orgRoleHere(s, key, b.ToRole, from.Node); why != "" {
+		return why, ""
+	}
+
+	answer = from.Crew + "/" + b.FromRole
+	if len(d.Crews[from.Crew].Nodes) > 1 {
+		answer = from.Node + "/" + answer
+	}
+
+	return "", answer
+}
+
+// orgLineText is a line from another crew's role as its reader gets it: who wrote it, from which node and crew, as data
+// it cannot forge its way out of (quoteSafe, «»), and where the answer goes.
+func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewLine) string {
+	head := "from " + fromRole + "@" + from.String()
+	if p.Task != "" {
+		head += " (about " + strings.Join(strings.Fields(quoteSafe(p.Task)), " ") + ")"
+	}
+
+	body := strings.Join(strings.Fields(quoteSafe(p.Text)), " ")
+
+	return head + ": " + remoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
+}
+
+// orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while admission still holds. Its
+// refusal is kept on the line's record, so the line stays refused, and a rejected receipt tells its writer
+// (reconcileCrewLine). A line of this crew's own roles on other nodes, or one with no record, is not checked here.
+func orgLineAdmitted(s *shift.Shift, marker string) string {
+	env := strings.TrimPrefix(marker, shift.CrewPrefix)
+	if !mesh.ValidEnvelopeID(env) {
+		return ""
+	}
+
+	store := crewLineStore(s.Crew)
+
+	t, err := store.LoadIn(env)
+	if err != nil {
+		return ""
+	}
+
+	origin, oerr := mesh.ParseAddress(t.Origin)
+	recipient, rerr := mesh.ParseAddress(t.Recipient)
+
+	switch {
+	case oerr != nil || rerr != nil:
+		return "its record does not read, so its admission cannot be checked: " + errors.Join(oerr, rerr).Error()
+	case origin.Crew == recipient.Crew:
+		return ""
+	case t.Refused != "":
+		return t.Refused
+	}
+
+	_, why := orgAdmission(s, recipient.Crew, origin, t.FromRole)
+	if why == "" {
+		return ""
+	}
+
+	why = "refused at delivery: " + why
+	t.Refused, t.RefusedAt = why, s.Now().UTC()
+
+	if err := store.SaveIn(t); err != nil && s.Warn != nil {
+		s.Warn(fmt.Errorf("the refusal of %s was not recorded, so its writer is not told: %w", t.RequestID, err))
+	}
+
+	return why
+}
+
+// crewLineDest is where a sent line went, as its writer is told: the role on its node, or another crew's role.
+func crewLineDest(t message.CrewLineOut) string {
+	from, to := mustAddr(t.From), mustAddr(t.To)
+	if from.Crew != to.Crew {
+		return to.Crew + "/" + t.ToRole + " on " + to.Node
+	}
+
+	return t.ToRole + " on " + to.Node
+}

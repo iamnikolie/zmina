@@ -306,6 +306,9 @@ func (a *app) newShift() (*shift.Shift, error) {
 		s.PeerHeld = func() map[string][]string { return peersHeld(a.crewKey(), time.Now()) }
 	}
 
+	// A line another crew's role wrote goes only while the two crews still stand in one organization.
+	s.Admitted = orgLineAdmitted
+
 	if a.shiftSeams != nil {
 		a.shiftSeams(s)
 	}

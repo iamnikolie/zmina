@@ -65,6 +65,10 @@ func (n *Node) PendingError(id string) (string, error) {
 	return problem, err
 }
 
+// NotePending records why an envelope still waits in the outbox (empty clears it): what a local delivery that could not
+// take it yet says, as a sync's does for a peer. A transport observation, like PendingError.
+func (n *Node) NotePending(id, problem string) error { return n.setPendingError(id, problem) }
+
 func (n *Node) setPendingError(id, problem string) error {
 	if !ValidID(id) {
 		return fmt.Errorf("invalid envelope ID")
