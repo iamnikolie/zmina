@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -56,6 +57,25 @@ var OutcomeStages = []string{"created", "rejected"}
 
 // TaskEvents are what a task outcome reports: a result ready (revisioned) apart from the task's closure.
 var TaskEvents = []string{"result-ready", "done", "parked", "dropped"}
+
+// The two tracks of a task's outcomes, each with revisions of its own: its result (result-ready), and its closure (done,
+// parked, dropped; a task reopened and closed again is a later revision of it).
+const (
+	OutcomeResult  = "result"
+	OutcomeClosure = "closure"
+)
+
+// OutcomeTrack is the track of a task event: result for result-ready, closure for the rest.
+func OutcomeTrack(event string) string {
+	if event == "result-ready" {
+		return OutcomeResult
+	}
+
+	return OutcomeClosure
+}
+
+// GistMax is the longest gist an outcome carries, in bytes: the head of the report, never the report.
+const GistMax = 500
 
 // ReasonMax is the longest refusal reason a receipt carries, in bytes.
 const ReasonMax = 500
@@ -275,6 +295,10 @@ func (b CrewBody) Validate() error {
 		if p.Revision < 1 {
 			return fmt.Errorf("task-outcome: revision %d, want 1 or more", p.Revision)
 		}
+
+		if len(p.Gist) > GistMax {
+			return fmt.Errorf("task-outcome: a gist of %d bytes, at most %d", len(p.Gist), GistMax)
+		}
 	case KindReceipt:
 		var p Receipt
 		if b.Correlation == "" {
@@ -397,13 +421,19 @@ func (n *Node) NewCrewEnvelope(crew string, to Address, b CrewBody, now time.Tim
 
 // shortReason is a refusal reason as a receipt carries it: one plain line of at most ReasonMax bytes, cut between
 // characters.
-func shortReason(s string) string {
+func shortReason(s string) string { return clipPlain(s, ReasonMax) }
+
+// ShortGist is a gist as an outcome carries it: one plain line of at most GistMax bytes, cut between characters.
+func ShortGist(s string) string { return clipPlain(strings.Join(strings.Fields(s), " "), GistMax) }
+
+// clipPlain is s as one plain line of at most limit bytes, cut between characters with an ellipsis.
+func clipPlain(s string, limit int) string {
 	s = strings.TrimSpace(Plain(s))
-	if len(s) <= ReasonMax {
+	if len(s) <= limit {
 		return s
 	}
 
-	cut := ReasonMax - len("…")
+	cut := limit - len("…")
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
@@ -442,6 +472,39 @@ func (n *Node) QueueReceipt(crew string, origin Address, of *CrewBody, r Receipt
 		return Envelope{}, err
 	}
 	b.Payload = raw
+
+	body, err := EncodeCrewBody(b)
+	if err != nil {
+		return Envelope{}, err
+	}
+
+	e, err := n.newEnvelope(id, crew, origin, body, now)
+	if err != nil {
+		return Envelope{}, err
+	}
+
+	return e, n.Queue(e)
+}
+
+// outcomeEnvelopeID is the id of the outcome of revision rev on track of the request requestID: the same for every try, as a
+// receipt's is. The caller fixes what a revision says before it queues it, so a copy written again says the same.
+func outcomeEnvelopeID(node, requestID, track string, rev int) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{requestID, track, strconv.Itoa(rev)}, "\x00")))
+
+	return node + "-outc-" + hex.EncodeToString(sum[:12])
+}
+
+// QueueOutcome writes, signs and queues the outcome p of the task made for request requestID, from crew on this node back to
+// origin (the request's sender): from fromRole (the task's role here) to toRole (the role that asked). The envelope id is
+// fixed by the request, the track and the revision: queueing it again replaces it. It is in the outbox, synced to disk, when
+// this returns.
+func (n *Node) QueueOutcome(crew string, origin Address, requestID, fromRole, toRole string, p TaskOutcome, now time.Time) (Envelope, error) {
+	id := outcomeEnvelopeID(n.Name, requestID, OutcomeTrack(p.Event), p.Revision)
+
+	b, err := NewCrewBody(KindTaskOutcome, strings.TrimPrefix(id, n.Name+"-"), fromRole, toRole, requestID, p)
+	if err != nil {
+		return Envelope{}, err
+	}
 
 	body, err := EncodeCrewBody(b)
 	if err != nil {

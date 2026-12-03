@@ -969,6 +969,44 @@ func TestQueueReceiptShortensTheReason(t *testing.T) {
 	assert.True(t, json.Valid([]byte(e.Body[len(CrewBodyPrefix):])))
 }
 
+// TestQueueOutcomeIsFixedByItsRevision: an outcome queued again for the same request, track and revision has the same envelope
+// id (it replaces the first in the outbox); another revision or track has another. It reads back as the task-outcome it is,
+// correlated to the request, from the task's role to the role that asked.
+func TestQueueOutcomeIsFixedByItsRevision(t *testing.T) {
+	b := newOwner(t, "beta")
+	to := Address{Node: "alpha", Crew: "ops"}
+
+	queue := func(event string, rev int) Envelope {
+		e, err := b.QueueOutcome("ops", to, "alpha-r1", "analyst", "dev", TaskOutcome{TaskID: "T-4", Event: event, Revision: rev,
+			Gist: ShortGist("the table\nis in " + strings.Repeat("ж", 400))}, time.Now())
+		require.NoError(t, err)
+
+		return e
+	}
+
+	first := queue("done", 1)
+	assert.Equal(t, first.ID, queue("parked", 1).ID, "one revision of a track, one envelope")
+	assert.NotEqual(t, first.ID, queue("done", 2).ID)
+	assert.NotEqual(t, first.ID, queue("result-ready", 1).ID, "the result is a track of its own")
+	assert.Len(t, outboxIDs(t, b), 3)
+
+	body, err := DecodeCrewBody(first.Body)
+	require.NoError(t, err)
+	assert.Equal(t, KindTaskOutcome, body.Kind)
+	assert.Equal(t, "alpha-r1", body.Correlation)
+	assert.Equal(t, "analyst", body.FromRole)
+	assert.Equal(t, "dev", body.ToRole)
+
+	var p TaskOutcome
+	require.NoError(t, json.Unmarshal(body.Payload, &p))
+	assert.LessOrEqual(t, len(p.Gist), GistMax)
+	assert.True(t, strings.HasPrefix(p.Gist, "the table is in "), p.Gist)
+
+	_, err = b.QueueOutcome("ops", to, "alpha-r1", "analyst", "dev", TaskOutcome{TaskID: "T-4", Event: "done", Revision: 1,
+		Gist: strings.Repeat("x", GistMax+1)}, time.Now())
+	require.Error(t, err, "a gist over GistMax is refused, as the receiver refuses it")
+}
+
 // TestCrewBodySyncBothWays: over the transport, a question and its answer.
 func TestCrewBodySyncBothWays(t *testing.T) {
 	p, laptop, ops, _ := trio(t)

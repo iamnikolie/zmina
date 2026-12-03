@@ -120,9 +120,35 @@ type Record struct {
 	// Task is the id reserved for the request's task, from Reserved on; empty for a request rejected before one was.
 	Task string `json:"task,omitempty"`
 	// Reason is why the request was refused, set with Rejected.
-	Reason   string    `json:"reason,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Result and Closure are the last outcome of each track told back to the sender, once the request is answered: the
+	// revision, what it reports and whether it is in the outbox yet. Absent until the task has one; optional, so a record
+	// written before outcomes went back reads as one with none sent.
+	Result   *Outcome  `json:"result,omitempty"`
+	Closure  *Outcome  `json:"closure,omitempty"`
 	Received time.Time `json:"received"`
 	Updated  time.Time `json:"updated"`
+}
+
+// Outcome is one revision of a track of what became of the request's task, fixed before it is queued so a copy queued
+// again after a crash says the same: its event (result-ready; done, parked or dropped), its revision on the track, what
+// it reports (Of: the result's revision, or the closure's state and time), its gist, and whether it is in the outbox.
+type Outcome struct {
+	Event    string    `json:"event"`
+	Revision int       `json:"revision"`
+	Of       string    `json:"of"`
+	Gist     string    `json:"gist,omitempty"`
+	At       time.Time `json:"at"`
+	Queued   bool      `json:"queued,omitempty"`
+}
+
+// Track is the record's last outcome on track (mesh.OutcomeResult or mesh.OutcomeClosure), nil when none.
+func (r Record) Track(track string) *Outcome {
+	if track == "result" {
+		return r.Result
+	}
+
+	return r.Closure
 }
 
 // Ref is what the request's task keeps of it (task.Task.RemoteRequest).
@@ -297,11 +323,84 @@ func (s *Store) current(r Record) (Record, error) {
 	}
 
 	if had.Step != r.Step || had.Task != r.Task || had.Reason != r.Reason || had.PayloadSHA256 != r.PayloadSHA256 || had.To != r.To ||
-		had.From != r.From {
+		had.From != r.From || !sameOutcome(had.Result, r.Result) || !sameOutcome(had.Closure, r.Closure) {
 		return had, fmt.Errorf("%w: %s is at %s %s, not %s %s", ErrStale, r.ID, had.Step, had.Task, r.Step, r.Task)
 	}
 
 	return had, nil
+}
+
+// sameOutcome reports two outcomes that are one: both none, or the same revision in the same place.
+func sameOutcome(a, b *Outcome) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+
+	return *a == *b
+}
+
+// Report writes o as the next outcome on track (result or closure) of an answered record, before it is queued: its revision
+// is one past the last on that track, and the last is in the outbox already. The record on disk must still be r, or it is
+// ErrStale and nothing is written.
+func (s *Store) Report(r Record, track string, o Outcome, now time.Time) (Record, error) {
+	last := r.Track(track)
+
+	switch {
+	case !r.Final() || r.Task == "" || r.Reason != "":
+		return r, fmt.Errorf("remote request %s: %s, no task to report on", r.ID, r.Step)
+	case track != "result" && track != "closure":
+		return r, fmt.Errorf("remote request %s: no outcome track %q", r.ID, track)
+	case last != nil && !last.Queued:
+		return r, fmt.Errorf("remote request %s: its %s revision %d is not queued yet", r.ID, track, last.Revision)
+	case last == nil && o.Revision != 1, last != nil && o.Revision != last.Revision+1:
+		return r, fmt.Errorf("remote request %s: %s revision %d does not follow the last", r.ID, track, o.Revision)
+	}
+
+	o.Queued = false
+
+	return s.change(r, now, func(out *Record) {
+		if track == "result" {
+			out.Result = &o
+		} else {
+			out.Closure = &o
+		}
+	})
+}
+
+// Queued marks the last outcome on track as in the outbox.
+func (s *Store) Queued(r Record, track string, now time.Time) (Record, error) {
+	if r.Track(track) == nil {
+		return r, fmt.Errorf("remote request %s: no %s outcome to mark", r.ID, track)
+	}
+
+	return s.change(r, now, func(out *Record) {
+		o := *out.Track(track)
+		o.Queued = true
+
+		if track == "result" {
+			out.Result = &o
+		} else {
+			out.Closure = &o
+		}
+	})
+}
+
+// change writes r changed by fill at its step, from the record it was read as (current).
+func (s *Store) change(r Record, now time.Time, fill func(*Record)) (Record, error) {
+	had, err := s.current(r)
+	if err != nil {
+		return had, err
+	}
+
+	out := had
+	out.Updated = now
+	fill(&out)
+
+	if err := s.write(out, false); err != nil {
+		return had, err
+	}
+
+	return out, nil
 }
 
 // advance writes r at the step to, from the record it was read as: the one on disk must still be at r's step with r's task, or
@@ -498,9 +597,9 @@ func (s *Store) Pending() (pending []Record, unreadable map[string]string, err e
 	return pending, unreadable, err
 }
 
-// Prune removes the answered records last changed more than Keep before now, and says how many. A record not answered, and a
-// file that does not read, stay.
-func (s *Store) Prune(now time.Time) (int, error) {
+// Prune removes the answered records last changed more than Keep before now, and says how many. A record not answered, a
+// file that does not read, and a record held (a task still to report on; nil holds none) stay.
+func (s *Store) Prune(now time.Time, held func(Record) bool) (int, error) {
 	all, _, err := s.Scan()
 	if err != nil {
 		return 0, err
@@ -509,7 +608,7 @@ func (s *Store) Prune(now time.Time) (int, error) {
 	n := 0
 
 	for _, r := range all {
-		if !r.Final() || now.Sub(r.Updated) <= Keep {
+		if !r.Final() || now.Sub(r.Updated) <= Keep || (held != nil && held(r)) {
 			continue
 		}
 
