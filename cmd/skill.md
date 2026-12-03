@@ -221,7 +221,7 @@ The daemon's tool processes carry no `$ZMINA_ROLE`; zmina takes a command whose 
 (`task done`: its review, done note and hand-out check; so do `ack`, `note`, `todo`, `lesson`, `watch ack`, `inbox` and the notes of what a role read; and the name a change of the crew file is kept under in `crew history` and the log: `seat`, `retire`, `crew history --restore`, plus the `retention` and refused-`screen-rules.yaml` events). A thread no seat runs now
 (a child thread, a seat whose record lags, the owner's own Codex) cannot be told from the owner by its environment: in a crew that has a seat
 with `codex_transport: shared` it acts as `codex-thread`, a name of no role, which holds none of the owner's authority (a refusal says to run the
-command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever (`org set` and a restore that changes `org:` ask every crew of the node, see Organization).
+command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever, except for what only the owner's hand runs: `org set`, a restore that changes `org:`, `crew push`, `crew pull`, `move`, `lesson revert` and `plugin deliver` ask every crew of the node, and refuse a Codex session while one of them does not read (see Organization).
 A Codex seat runs on the normal service tier (`service_tier: default`) unless its role or its profile names one:
 `service_tier: priority` is Codex's fast mode, twice the price (`zmina usage` prices it so). The owner's global
 `service_tier` in `<codex_home>/config.toml` never reaches a crew: zmina passes the tier with every thread start and
@@ -1177,8 +1177,8 @@ What a peer told may be a minute old (the ticker syncs every minute), and a peer
 
 | Command | Does |
 |---|---|
-| `zmina crew pull <node> [--diff] [--write]` | on the owner's node, by the owner's hand: read this crew's file as `<node>` holds it and say how it differs from this node's, role by role (`roles only on beta: poller`, `role dev differs in keep, place`, `keys that differ: morning`; comments, order and spacing are no difference); `--diff` prints the whole difference too. Nothing is written there: the request is a push based on no file, which the node refuses with the file it holds (signed, as any answer). `--write` puts that file in place of this node's (it must load here; kept in the history as `crew pull <node>`, compare and swap on the file read) and records it as the file that node holds, so the next `crew push` to it is based on it. |
-| `zmina crew push <node> [--create] [--base <sum>]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused; a role asks for one with `zmina todo add --action crew-push <node>`, and the owner's yes through a plugin runs it, bound to the diff he saw: Todo, A crew push asked of the owner): send this crew's file to `<node>` (a node of `nodes:`, not this one), in place of its own. The file goes as it is on disk, with the crew's key (`~/.zmina/<key>/`; `default` for the default crew). Refused, nothing sent, when that node did not say `crew_sync` in its last session. |
+| `zmina crew pull <node> [--diff] [--write]` | on the owner's node, by the owner's hand (refused as for `crew push`): read this crew's file as `<node>` holds it and say how it differs from this node's, role by role (`roles only on beta: poller`, `role dev differs in keep, place`, `keys that differ: morning`; comments, order and spacing are no difference); `--diff` prints the whole difference too. Nothing is written there: the request is a push based on no file, which the node refuses with the file it holds (signed, as any answer). `--write` puts that file in place of this node's (it must load here; kept in the history as `crew pull <node>`, compare and swap on the file read) and records it as the file that node holds, so the next `crew push` to it is based on it. |
+| `zmina crew push <node> [--create] [--base <sum>]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused, and a Codex session unless no crew of the node has a seat on the shared daemon and every one reads, see Organization; a role asks for one with `zmina todo add --action crew-push <node>`, and the owner's yes through a plugin runs it, bound to the diff he saw: Todo, A crew push asked of the owner): send this crew's file to `<node>` (a node of `nodes:`, not this one), in place of its own. The file goes as it is on disk, with the crew's key (`~/.zmina/<key>/`; `default` for the default crew). Refused, nothing sent, when that node did not say `crew_sync` in its last session. |
 
 - **It replaces one file: the one this node last sent to that node, or last confirmed there.** The owner's node keeps, for each node and
   crew, the hash of the file it last pushed (written, or found in place) or left on both nodes with a move that ended `crew files equal`,
@@ -1384,7 +1384,8 @@ by the owner's hand (`zmina crew history --restore`). Both fail closed: a Codex 
 of this node (`~/.zmina/crew.yaml`, each `~/.zmina/<name>/crew.yaml`, and the one `--crew` names) reads, file and state,
 and none has a seat on the shared Codex daemon, whichever crew the command reads: a shared seat's tool carries no
 `$ZMINA_CREW`, so pointing `--crew` at a crew without such seats does not make it the owner. Otherwise it is refused, and the
-owner runs it from a plain terminal (which still restores a crew file that does not load). These are checks on trusted hosts, not isolation from processes
+owner runs it from a plain terminal (which still restores a crew file that does not load). The same one guard, failing closed the same way, holds
+`zmina crew push`, `crew pull`, `move`, `lesson revert` and `plugin deliver`. These are checks on trusted hosts, not isolation from processes
 that share the files and keys.
 
 | Command | What it does |
@@ -2572,7 +2573,7 @@ the owner's pushes.
 
 ### Plugin delivery
 
-**Delivery.** The beat starts `zmina plugin deliver --beat` (hidden; a role refuses it: it is the ticker's and the owner's, and the log names who
+**Delivery.** The beat starts `zmina plugin deliver --beat` (hidden; a role refuses it, and a Codex session as for `crew push`: it is the ticker's and the owner's, and the log names who
 ran it) detached, as it starts the lessons run, and never waits for it:
 a plugin may take its whole deadline. It reads the todo and the screens under no state lock and serves the plugins in
 parallel, each one's events one at a time, each in a process group of its own that is killed at `timeout`; one that fails
@@ -2837,7 +2838,7 @@ costs money and pushes a branch.
 | a checkpoint or result with a `lessons` section | the section (same markdown) is filed as lessons and leaves the record; a refused one is said on stderr, the record is saved. Add `lessons` to the crew's handoff shape to ask for it: the record is held to the shape without that section, so a role that learned nothing leaves it out or writes `none`. |
 | `zmina lesson ls [--all]` / `show <id>` / `drop <id...> [--reason]` | the waiting lessons (all: also in an MR, merged, dropped, reverted) and the line ls shows; one whole; drop waiting ones. A lesson is `LS-n` everywhere it is shown; `show` and `drop` also read `ls-n` and a bare `n`. |
 | `zmina lesson triage [--dry-run]` | run now (the ticker runs it daily); `--dry-run` runs both passes and prints the plan, pushes nothing, works with lessons off. |
-| `zmina lesson revert <id>` | the owner's hand (a role is refused): take back a lesson zmina merged itself — its commit reverted on the branch, the roles' checkout brought up, the lesson `reverted`; its rule is not filed or merged again. Below. |
+| `zmina lesson revert <id>` | the owner's hand (a role is refused, and a Codex session as for `crew push`): take back a lesson zmina merged itself — its commit reverted on the branch, the roles' checkout brought up, the lesson `reverted`; its rule is not filed or merged again. Below. |
 | `zmina lesson prune [--dry-run] [--hand]` | the weekly prune pass now (below); `--dry-run` runs both seats and prints the verdicts, pushes nothing, records nothing but the cost, works with pruning off; `--hand` reads the hand-written rules too, this pass. |
 
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own

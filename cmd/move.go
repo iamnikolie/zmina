@@ -240,9 +240,9 @@ func (a *app) moveCommand() *cobra.Command {
 		Short: "Move a role, with its tasks, to another node of the crew (owner's hand, on the owner's node): park, hand the branch over by origin, place the role there",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// A move puts a role down and changes where it runs on two nodes: the owner's hand, never a role's.
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina move is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			// A move puts a role down and changes where it runs on two nodes: the owner's hand, never a role's (ownerHand).
+			if err := a.ownerHand("zmina move"); err != nil {
+				return err
 			}
 
 			if resume != "" && abort != "" {

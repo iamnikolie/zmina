@@ -479,7 +479,9 @@ func codexThreadWords(who string) string {
 }
 
 // actor is who runs this command as the shift would know, for a check made before the state is read: $ZMINA_ROLE, else the owner's
-// hand, and for a Codex session with neither, what actAs makes of its thread (a seat, or codex-thread). The state is only read.
+// hand, and for a Codex session with neither, what actAs makes of its thread (a seat, or codex-thread). The state is only read. It names
+// who acts and guards nothing: it falls back to the hand where the state does not read and asks the crew being worked alone, so what only
+// the owner runs asks ownerHand.
 func (a *app) actor() string {
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return role

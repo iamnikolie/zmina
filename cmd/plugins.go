@@ -296,9 +296,10 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A role has no business telling the owner's plugins of anything: it could stand its own program in their place, or
 			// page him as it likes.
-			// The environment names a role, and for a shared Codex seat's tool, which has none, its thread does (a.actor).
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina plugin deliver is the ticker's and the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			// The environment names a role; a shared Codex seat's tool has none, and is told over every crew of the node, not the one
+			// --crew names (ownerHand). The ticker's beat runs it as the hand.
+			if err := a.ownerHand("zmina plugin deliver"); err != nil {
+				return err
 			}
 
 			// The log names who ran it: the beat that started it, or the hand that ran it.

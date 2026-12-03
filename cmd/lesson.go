@@ -445,9 +445,9 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 		Short: "Take back a lesson zmina merged itself (lessons.merge: auto): revert its commit on the branch (owner's hand); its rule is not filed or merged again",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// It pushes onto the branch every role reads its rules from: the owner's hand, never a role's.
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina lesson revert is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			// It pushes onto the branch every role reads its rules from: the owner's hand, never a role's (ownerHand).
+			if err := a.ownerHand("zmina lesson revert"); err != nil {
+				return err
 			}
 
 			var (
