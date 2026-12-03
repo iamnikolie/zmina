@@ -1314,6 +1314,8 @@ role leaves, the one it goes to, or neither: it asks both over the mesh (`role/m
 - **Limits.** A repository needs an `origin`. A role moved back to a node whose earlier task still has the branch checked out in a worktree
   is refused until that worktree is removed (the branch is then moved forward); that worktree still holds what it held when the role left. Ledgers stay per node: ids are each node's own, and a task's `origin`
   is a field only this zmina reads (an older one that rewrites the task file drops it, which loses where the task came from and lets a take that was cut short leave its task for `zmina task drop`).
+  A role holding a task another node asked for (`remote_request`, Tasks) is refused in the preflight and at `begin`, the task named
+  (`T-2: asked from beta/acme/ops (remote request <id>), which a move does not carry yet`), `--force` or not: close the task first.
 
 ## Browser chat
 
@@ -1790,7 +1792,23 @@ signals the dispatcher `zmina: files that do not read, so they are in no list an
 (one signal a beat for every file found since the last, ten named and the rest counted). Each breakage is logged and
 told once; a signal queue that is full leaves it untold until it has room; a file that reads again is forgotten.
 
-Every file zmina keeps (tasks, asks, the parked list, alarms, lessons, `state.json`, handoffs, results and
+A task another node of a placed crew asked for keeps `remote_request: {id, from: {node, crew, role}, payload_sha256}`: the
+request's id (stable across the sender's retries), who asked (node and crew from the signed envelope, role from the body) and
+the SHA-256 of what was asked. `zmina task show` prints it as `asked from: alpha/acme/dev (request <id>)`. It is apart from
+`origin` (a move's `<node>/T-<n>`), and a task may have both. The field is optional and only this build reads it: an older
+zmina that rewrites the task drops it, so every node of a placed crew runs this build before any task crosses, and no older
+writer touches that ledger after. `zmina move` refuses a role holding such a task, named, `--force` or not, until a later
+build carries the request with the task. Each such request has a record of its own in `remote-requests/` (one file a request,
+named by a hash of the sender's node, crew and the id, never by the id) written before anything is done for it: the payload
+byte for byte, its sum, the task id reserved for it and the step reached (`received`, `reserved`, `created`, `worktree`,
+`answered`, or `rejected` with the reason). The same id from the same node with the same payload is the same record (the work
+goes on where it stopped, or the same answer is given again); with another payload or other roles it is refused and the record
+is left. The task is written under the reserved id with a create that never replaces a file, so a step cut short makes it
+again or finds it made; an id taken by another task in between is reserved anew. An answered record is kept 31 days after its
+last change (past the 30 days a sender retries and a receiver remembers an envelope), one not answered until it is; a record
+of another version, a damaged one, or one whose name is not its request's is not read and not written over.
+
+Every file zmina keeps (tasks, remote requests, asks, the parked list, alarms, lessons, `state.json`, handoffs, results and
 checkpoints, inbox lines, messages, chat attachments, the crew file, saved screens, the ticker's launchd or systemd
 files) is written whole: a hidden `.<name>.<random>.tmp` beside it, synced, then renamed over it, then the directory
 synced. A reader sees the old file or the new one, never an empty or half-written one; a writer killed half way
