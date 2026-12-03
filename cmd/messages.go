@@ -651,12 +651,16 @@ func (a *app) messageCommand() *cobra.Command {
 	return c
 }
 
-// pumpLocalReports consumes self-addressed envelopes without taking another crew lock under a crew lock.
+// pumpLocalReports consumes self-addressed envelopes without taking another crew lock under a crew lock. A typed body
+// between roles (a line from a role of one crew to a role of another crew of its organization here, or its receipt) is
+// taken as one from a peer is; one that cannot be taken yet stays in the outbox with why (PendingError), and is tried
+// again by the next pump, without stopping the rest.
 func (a *app) pumpLocalReports() error {
 	me, err := openNode()
 	if err != nil {
 		return err
 	}
+	me.CrewLines = a.crewLinesFrom()
 	for pass := 0; pass < 8; pass++ {
 		out, err := me.Outbox()
 		if err != nil {
@@ -666,6 +670,20 @@ func (a *app) pumpLocalReports() error {
 		for _, e := range out {
 			to, err := mesh.ParseAddress(e.To)
 			if err != nil || to.Node != me.Name {
+				continue
+			}
+			if mesh.IsCrewBody(e.Body) {
+				ids, err := me.DeliverLocal(e, a.deliverFrom(), time.Now())
+				me.Unqueue(ids)
+				problem := ""
+				if err != nil {
+					problem = err.Error()
+				}
+				if slices.Contains(ids, e.ID) {
+					progress = true
+				} else if note := me.NotePending(e.ID, problem); note != nil {
+					return note
+				}
 				continue
 			}
 			_, typed, err := message.Decode(e.Body)
