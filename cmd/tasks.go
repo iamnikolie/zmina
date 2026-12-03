@@ -64,6 +64,14 @@ func (a *app) taskNewCommand() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if !routed {
+				if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
+					cmd.SilenceUsage = true
+
+					return err
+				}
+			}
+
 			spec, cleared, err := check.spec(cmd)
 			if err != nil {
 				return err

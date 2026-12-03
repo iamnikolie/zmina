@@ -377,3 +377,30 @@ func TestSpaceMaxIsSignedOnlyWhenSet(t *testing.T) {
 	d.SpaceMax = -1
 	assert.Error(t, d.Check())
 }
+
+// Reaches is the sender's side: its own file must have been read here, a receiver on the same node too; a receiver on another
+// node is taken on the declaration's binding of its node. One-sided, unbound or foreign evidence opens nothing.
+func TestReachesFromTheSendingNode(t *testing.T) {
+	owner := key(t)
+	d := signed(acme(1), owner)
+
+	web := Side{Crew: "web", Node: "alpha", Says: "acme", Read: true}
+	office := Side{Crew: "office", Node: "alpha", Says: "acme", Read: true}
+
+	require.NoError(t, Reaches("acme", d, nil, web, office))
+	require.NoError(t, Reaches("acme", d, nil, web, Side{Crew: "office", Node: "beta"}))
+
+	require.ErrorContains(t, Reaches("acme", d, nil, Side{Crew: "web", Node: "alpha", Says: "acme"}, office),
+		"crew web's file was not read on this node")
+	require.ErrorContains(t, Reaches("acme", d, nil, web, Side{Crew: "office", Node: "alpha", Says: "acme"}),
+		"crew office is on this node (alpha) and its file was not read")
+
+	require.ErrorContains(t, Reaches("", d, nil, Side{Crew: "web", Node: "alpha", Read: true}, office), "web says no org:")
+	require.ErrorContains(t, Reaches("acme", d, nil, web, Side{Crew: "office", Node: "alpha", Read: true}),
+		"crew office's file says no org:")
+	require.ErrorContains(t, Reaches("acme", d, nil, web, Side{Crew: "office", Node: "gamma"}), "not to node gamma")
+	require.ErrorContains(t, Reaches("acme", d, nil, web, Side{Crew: "sales", Node: "beta"}), "does not list crew sales")
+
+	_, err := Store{Dir: t.TempDir()}.Load("acme", pub(owner))
+	require.ErrorContains(t, Reaches("acme", Declaration{}, err, web, office), "holds no declaration of organization acme")
+}

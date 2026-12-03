@@ -37,8 +37,31 @@ func Admit(org string, d Declaration, loadErr error, from, to Side) error {
 			from.Crew, from.Node)
 	}
 
+	return admitted(org, to.Crew, d, loadErr, from, to)
+}
+
+// Reaches is Admit on the sending node: whether a line from one crew to another opens in the organization org, which the
+// sender's own file names. The sender's file must have been read here (from.Read), and so must the receiver's when it is on
+// the same node; a receiver on another node is taken on the declaration's binding of its node, its file out of reach (the
+// receiving node checks its own side where it does). Missing evidence opens nothing.
+func Reaches(org string, d Declaration, loadErr error, from, to Side) error {
+	if !from.Read {
+		return fmt.Errorf("crew %s's file was not read on this node: a line from it opens only on the evidence of its own file", from.Crew)
+	}
+
+	if to.Node == from.Node && !to.Read {
+		return fmt.Errorf("crew %s is on this node (%s) and its file was not read: a line to it opens only on the evidence of its own file",
+			to.Crew, to.Node)
+	}
+
+	return admitted(org, from.Crew, d, loadErr, from, to)
+}
+
+// admitted is what Admit and Reaches share once the evidence they need was read: org is the organization the crew by's file
+// names.
+func admitted(org, by string, d Declaration, loadErr error, from, to Side) error {
 	if org == "" {
-		return fmt.Errorf("%s says no org:, so it is in no organization: nothing opens across crews", to.Crew)
+		return fmt.Errorf("%s says no org:, so it is in no organization: nothing opens across crews", by)
 	}
 
 	if loadErr != nil {
