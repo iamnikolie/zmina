@@ -598,6 +598,9 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 	assert.Equal(t, e.ID, got[0].id)
 	assert.Equal(t, Address{Node: "box-ops", Crew: "ops"}, got[0].from)
 	assert.Empty(t, outboxIDs(t, laptop))
+	// The relay's sessions with the writer and the destination run at once: the writer hears that the line was passed on in a
+	// session after the one that delivered it, which the round that delivered it may not hold.
+	sync1(laptop, p)
 	assert.Empty(t, outboxIDs(t, ops), "the writer drops it once the relay passed it on")
 	assert.Empty(t, p.inboxes["box-web"].list())
 }
