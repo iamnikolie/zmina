@@ -521,7 +521,7 @@ func (w *linesWorld) tellAlpha(decl []byte) {
 	require.NoError(w.t, err)
 
 	client, server := net.Pipe()
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 
 	require.NoError(w.t, client.SetDeadline(time.Now().Add(10*time.Second)))
 	require.NoError(w.t, server.SetDeadline(time.Now().Add(10*time.Second)))
@@ -529,7 +529,7 @@ func (w *linesWorld) tellAlpha(decl []byte) {
 	deliver := func(string, string, string, string, time.Time) error { return nil }
 	done := make(chan error, 1)
 
-	go func() { defer server.Close(); done <- g.Serve(server, deliver, time.Now) }()
+	go func() { defer func() { _ = server.Close() }(); done <- g.Serve(server, deliver, time.Now) }()
 
 	_, _, _, err = a.Call(client, "gamma", deliver, time.Now)
 	require.NoError(w.t, err)
