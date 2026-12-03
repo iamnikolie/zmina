@@ -281,6 +281,22 @@ func (s *Store) write(r Record, fresh bool) error {
 	return fsx.WriteFile(path, raw, 0o600)
 }
 
+// current reads the record on disk and checks it is still r as the caller read it: the same step, reservation, reason and request.
+// A record that moved on since is ErrStale, returned with the record as it is now; nothing is done from a stale copy.
+func (s *Store) current(r Record) (Record, error) {
+	had, err := s.Get(r.From, r.ID)
+	if err != nil {
+		return r, err
+	}
+
+	if had.Step != r.Step || had.Task != r.Task || had.Reason != r.Reason || had.PayloadSHA256 != r.PayloadSHA256 || had.To != r.To ||
+		had.From != r.From {
+		return had, fmt.Errorf("%w: %s is at %s %s, not %s %s", ErrStale, r.ID, had.Step, had.Task, r.Step, r.Task)
+	}
+
+	return had, nil
+}
+
 // advance writes r at the step to, from the record it was read as: the one on disk must still be at r's step with r's task, or
 // it is ErrStale and nothing is written. fill changes the record before it is written.
 func (s *Store) advance(r Record, to Step, now time.Time, fill func(*Record)) (Record, error) {
@@ -288,13 +304,9 @@ func (s *Store) advance(r Record, to Step, now time.Time, fill func(*Record)) (R
 		return r, fmt.Errorf("remote request %s: %s does not go to %s", r.ID, r.Step, to)
 	}
 
-	had, err := s.Get(r.From, r.ID)
+	had, err := s.current(r)
 	if err != nil {
-		return r, err
-	}
-
-	if had.Step != r.Step || had.Task != r.Task || had.PayloadSHA256 != r.PayloadSHA256 {
-		return had, fmt.Errorf("%w: %s is at %s %s, not %s %s", ErrStale, r.ID, had.Step, had.Task, r.Step, r.Task)
+		return had, err
 	}
 
 	out := had
@@ -357,6 +369,11 @@ func ours(t task.Task, r Record) bool {
 // the task was written), it is taken as made; when it holds another task (one made in between after a crash), a new id is
 // reserved and the task is made there. The caller holds the state lock.
 func (s *Store) Make(r Record, tasks *task.Store, t task.Task, now time.Time) (Record, task.Task, error) {
+	// The record on disk decides, before anything is written: a copy read before a rejection or a new reservation makes no task.
+	if _, err := s.current(r); err != nil {
+		return r, task.Task{}, err
+	}
+
 	switch r.Step {
 	case Received:
 		var err error

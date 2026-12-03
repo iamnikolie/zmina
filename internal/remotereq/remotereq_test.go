@@ -422,3 +422,49 @@ func TestScanNamesWhatDoesNotRead(t *testing.T) {
 		assert.False(t, errors.Is(err, ErrNotFound), name)
 	}
 }
+
+// Make from a copy of a reserved record that is stale (the request was rejected since, or reserved anew) writes no task: the record
+// on disk is checked before the ledger is touched.
+func TestMakeFromAStaleRecordWritesNoTask(t *testing.T) {
+	for name, change := range map[string]func(*Store, *task.Store, Record) error{
+		"rejected since": func(rs *Store, _ *task.Store, r Record) error {
+			_, err := rs.Reject(r, "no longer allowed", t0)
+
+			return err
+		},
+		"reserved anew": func(rs *Store, ts *task.Store, r Record) error {
+			_, err := ts.AddAt(task.Task{ID: r.Task, Role: "dev", Asked: "a local one"}, t0)
+			if err != nil {
+				return err
+			}
+
+			_, err = rs.Reserve(r, ts, t0)
+
+			return err
+		},
+	} {
+		rs, ts := stores(t)
+
+		r, _, err := rs.Enqueue(request(), t0)
+		require.NoError(t, err, name)
+
+		r, err = rs.Reserve(r, ts, t0)
+		require.NoError(t, err, name)
+
+		require.NoError(t, change(rs, ts, r), name)
+
+		before, err := ts.All()
+		require.NoError(t, err, name)
+
+		_, _, err = rs.Make(r, ts, task.Task{Role: "analyst", Asked: "x"}, t0)
+		require.ErrorIs(t, err, ErrStale, name)
+
+		after, err := ts.All()
+		require.NoError(t, err, name)
+		assert.Equal(t, before, after, "%s: no task was written", name)
+
+		for _, tk := range after {
+			assert.Nil(t, tk.RemoteRequest, "%s: no task carries the request", name)
+		}
+	}
+}
