@@ -482,16 +482,24 @@ func TestCrewBodyDowngradeAttempt(t *testing.T) {
 	assert.Equal(t, []string{line.ID}, outboxIDs(t, a))
 	assert.Empty(t, plain.list(), "never sent as a plain line")
 
-	// A typed body handed by a giver without the word (an older writer's prose that looks typed) is refused for good:
-	// neither the typed taker nor the dispatcher gets it, and no receipt goes to a node that could not read one.
+	// A typed body handed by a giver without the word is not taken and not seen: neither the typed taker nor the
+	// dispatcher gets it, it stays with the giver, and it goes once the giver says the word.
 	box := takesCrewLines(b)
-	e := forge(t, a, "ops", "beta/ops", line.Body)
-	ids, err := b.receiveFrom(&Peer{Name: "alpha"}, []Envelope{e}, plain.deliver, time.Now())
-	require.ErrorIs(t, err, ErrRefused)
-	assert.Equal(t, []string{e.ID}, ids)
+	ids, err := b.receiveFrom(&Peer{Name: "alpha"}, []Envelope{line}, plain.deliver, time.Now())
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "no authenticated crew_lines on this connection; left with it")
+	assert.Empty(t, ids, "not acked: the giver keeps it")
 	assert.Empty(t, box.list())
 	assert.Empty(t, plain.list())
-	assert.Empty(t, outboxIDs(t, b))
+	assert.Empty(t, outboxIDs(t, b), "no receipt: nothing was refused")
+
+	ids, err = b.receiveFrom(&Peer{Name: "alpha", CrewLines: true}, []Envelope{line}, plain.deliver, time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, []string{line.ID}, ids)
+	require.Len(t, box.list(), 1)
+	assert.Equal(t, line.ID, box.list()[0].id)
+	assert.Empty(t, plain.list())
 }
 
 func byID(got []crewGot) map[string]crewGot {
@@ -559,28 +567,101 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, problem, "laptop has no authenticated crew_lines")
 
-	// The relay says it, the destination does not: it waits on the relay.
+	// The relay says it, the destination does not: it waits on the writer, with the reason there.
 	takesCrewLines(laptop)
 	web.CrewLines = nil
 	for range 3 {
 		sync1(laptop, p)
 	}
-	assert.Empty(t, outboxIDs(t, ops), "handed to the relay")
-	assert.Equal(t, []string{e.ID}, outboxIDs(t, laptop))
-	problem, err = laptop.PendingError(e.ID)
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops), "the writer keeps it")
+	assert.Empty(t, outboxIDs(t, laptop))
+	problem, err = ops.PendingError(e.ID)
 	require.NoError(t, err)
-	assert.Contains(t, problem, "box-web has no authenticated crew_lines")
+	assert.Contains(t, problem, "relay laptop has not told that box-web says crew_lines")
 	assert.Empty(t, p.inboxes["box-web"].list())
+	assert.Empty(t, box.list())
 
-	// Every hop says it: delivered, unchanged, from ops.
+	// Every hop says it: the relay learns it, tells the writer, and carries it on; delivered, unchanged, from ops.
 	web.CrewLines = box.deliver
-	sync1(laptop, p)
+	for range 3 {
+		sync1(laptop, p)
+	}
+	assert.Contains(t, peerNamed(t, ops, "box-web").CrewLinesVia, "laptop")
 	got := box.list()
 	require.Len(t, got, 1)
 	assert.Equal(t, e.ID, got[0].id)
 	assert.Equal(t, Address{Node: "box-ops", Crew: "ops"}, got[0].from)
 	assert.Empty(t, outboxIDs(t, laptop))
 	assert.Empty(t, p.inboxes["box-web"].list())
+}
+
+// TestCrewBodyRelayThatLearntOtherwiseLeavesIt: a relay told the writer the destination says crew_lines, then met it
+// without the word: it does not take the body, and the writer keeps it with the relay's reason.
+func TestCrewBodyRelayThatLearntOtherwiseLeavesIt(t *testing.T) {
+	p, laptop, ops, web := trio(t)
+	markRelay(t, ops, "laptop")
+	takesCrewLines(ops)
+	takesCrewLines(laptop)
+	takesCrewLines(web)
+
+	for range 2 {
+		sync1(laptop, p)
+	}
+	require.Contains(t, peerNamed(t, ops, "box-web").CrewLinesVia, "laptop")
+
+	// laptop meets box-web again, without the word; ops has not heard.
+	web.CrewLines = nil
+	_ = laptop.Sync(context.Background(), p, []Discovery{Book{laptop}}, p.inboxes["laptop"].deliver, "box-web", 5*time.Second, 0, time.Now)
+	require.False(t, peerNamed(t, laptop, "box-web").CrewLines)
+
+	e := queueCrew(t, ops, "ops", "box-web/web", lineBody(t, "ops-r1", "dev#2", "analyst", "q"))
+	hand, problems := ops.handFor(Peer{Name: "laptop", BodyMax: BodyMax, CrewLines: true}, mustPeers(t, ops))
+	require.Empty(t, problems)
+	require.Len(t, hand, 1)
+
+	ids, err := laptop.receiveFrom(&Peer{Name: "box-ops", CrewLines: true}, hand, p.inboxes["laptop"].deliver, time.Now())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "box-web has not said crew_lines to laptop")
+	assert.Empty(t, ids)
+	assert.Empty(t, outboxIDs(t, laptop))
+
+	ops.notTaken(hand, ids, "laptop", err.Error())
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops))
+	problem, perr := ops.PendingError(e.ID)
+	require.NoError(t, perr)
+	assert.Contains(t, problem, "laptop did not take it")
+	assert.Contains(t, problem, "box-web has not said crew_lines to laptop")
+}
+
+// TestCrewBodyRolesIncludeCopies: a role's copy (dev#2) writes and is written to under its own key, in every kind.
+func TestCrewBodyRolesIncludeCopies(t *testing.T) {
+	at := time.Now().UTC()
+	for _, c := range []struct {
+		kind, corr string
+		payload    any
+	}{
+		{KindCrewLine, "", CrewLine{Text: "q"}},
+		{KindTaskRequest, "", TaskRequest{Asked: "x"}},
+		{KindTaskOutcome, "alpha-1", TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1}},
+		{KindReceipt, "alpha-1", Receipt{Envelope: "alpha-e1", Track: TrackDelivery, Stage: "read", At: at}},
+	} {
+		for _, roles := range [][2]string{{"dev#2", "analyst"}, {"analyst", "dev#9"}, {"zmina-dev#3", "dev#12"}} {
+			b, err := NewCrewBody(c.kind, "alpha-2", roles[0], roles[1], c.corr, c.payload)
+			require.NoError(t, err, c.kind, roles)
+
+			body, err := EncodeCrewBody(b)
+			require.NoError(t, err)
+			got, err := DecodeCrewBody(body)
+			require.NoError(t, err)
+			assert.Equal(t, roles[0], got.FromRole)
+			assert.Equal(t, roles[1], got.ToRole)
+		}
+
+		for _, bad := range []string{"dev#0", "dev#", "dev#2#3", "Dev", "dev#x", "dev/2"} {
+			_, err := NewCrewBody(c.kind, "alpha-2", bad, "analyst", c.corr, c.payload)
+			require.ErrorContains(t, err, "invalid role", "%s %s", c.kind, bad)
+		}
+	}
 }
 
 // TestCrewBodyDuplicateAndLostAck: a second copy, or the same envelope handed again after its ack was lost, is

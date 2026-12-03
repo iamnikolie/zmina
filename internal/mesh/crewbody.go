@@ -116,6 +116,10 @@ var requestIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 // taskIDRe is a task's id on its ledger.
 var taskIDRe = regexp.MustCompile(`^T-[0-9]{1,9}$`)
 
+// roleRe is a role key of a crew: a role's name and, for one of its copies, its number (dev#2), as the crew file
+// makes them (crew.Role.Instance). The mesh keeps no crew; the destination checks the role is one of its own.
+var roleRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}(#[1-9][0-9]?)?$`)
+
 // IsCrewBody reports a body that is typed, or claims to be: it is read only as such.
 func IsCrewBody(body string) bool {
 	return strings.HasPrefix(body, crewBodyMark) || strings.HasPrefix(body, crewBodyKin)
@@ -209,7 +213,7 @@ func (b CrewBody) Validate() error {
 	}
 
 	for _, r := range []string{b.FromRole, b.ToRole} {
-		if r != "" && !nameRe.MatchString(r) {
+		if r != "" && !roleRe.MatchString(r) {
 			return fmt.Errorf("%s: invalid role %q", b.Kind, r)
 		}
 	}
@@ -471,11 +475,11 @@ const (
 
 // takeCrewBody checks a typed body handed to this node by giver (nil: a local envelope) and, when it is for this
 // node, reads it strictly and hands it to CrewLines.
-func (n *Node) takeCrewBody(giver *Peer, e Envelope, to Address, now time.Time) (crewTake, error) {
+func (n *Node) takeCrewBody(giver *Peer, book []Peer, e Envelope, to Address, now time.Time) (crewTake, error) {
 	if giver != nil && !giver.CrewLines {
-		// Only an older writer hands one so: its prose that looks typed. Neither prose nor typed here.
-		return crewRefused, fmt.Errorf("%s from %s: %w: a typed crew body handed by %s, which has no authenticated crew_lines on this connection",
-			e.ID, e.From, ErrRefused, giver.Name)
+		// Not taken, not seen: it stays with the giver, whole, and goes once both ends say the word.
+		return crewLeft, fmt.Errorf("%s from %s: a typed crew body handed by %s, which has no authenticated crew_lines on this connection; left with it until it says the word (update zmina there)",
+			e.ID, e.From, giver.Name)
 	}
 
 	if n.CrewLines == nil {
@@ -483,7 +487,12 @@ func (n *Node) takeCrewBody(giver *Peer, e Envelope, to Address, now time.Time) 
 	}
 
 	if to.Node != n.Name {
-		return crewKept, nil // carried on: the next hop checks its word, the destination reads it
+		// Carried on only toward a destination known to say the word: else the writer keeps it, and its reason.
+		if why := crewPathMissing(n.Name, book, to.Node); why != "" {
+			return crewLeft, fmt.Errorf("%s from %s: %s; left with the giver", e.ID, e.From, why)
+		}
+
+		return crewKept, nil
 	}
 
 	from, _ := ParseAddress(e.From)
@@ -507,6 +516,28 @@ func (n *Node) takeCrewBody(giver *Peer, e Envelope, to Address, now time.Time) 
 	default:
 		return crewLeft, fmt.Errorf("%s: %w", e.ID, err)
 	}
+}
+
+// crewPathMissing says why node, holding book, cannot carry a typed body on toward dest: dest said crew_lines to it
+// in their last session, or a relay told it does; "" when one of them holds.
+func crewPathMissing(node string, book []Peer, dest string) string {
+	for _, p := range book {
+		if p.Name != dest {
+			continue
+		}
+
+		if p.direct() && p.CrewLines {
+			return ""
+		}
+
+		for _, r := range p.relays(book) {
+			if slices.Contains(p.CrewLinesVia, r) {
+				return ""
+			}
+		}
+	}
+
+	return fmt.Sprintf("%s has not said crew_lines to %s, nor has a relay told it does", dest, node)
 }
 
 // refuseCrewBody refuses e for good, saying why: the rejected receipt is in the outbox, on disk, before the

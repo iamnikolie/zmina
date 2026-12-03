@@ -322,7 +322,9 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 				return err
 			}
 
-			n.Unqueue(sent(out, ack.IDs))
+			taken := sent(out, ack.IDs)
+			n.Unqueue(taken)
+			n.notTaken(out, taken, c.peer.Name, ack.Err)
 
 			if err := c.send(wire{Op: "ok"}); err != nil {
 				return err
@@ -330,6 +332,30 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		default:
 			return fail(fmt.Errorf("unknown op %q", w.Op))
 		}
+	}
+}
+
+// notTaken records, for each typed body handed to peer and not taken, why: the lines of the peer's answer that name
+// it. It stays queued here and its reason shows (PendingError) until the next hand.
+func (n *Node) notTaken(hand []Envelope, taken []string, peer, why string) {
+	for _, e := range hand {
+		if !IsCrewBody(e.Body) || slices.Contains(taken, e.ID) {
+			continue
+		}
+
+		var lines []string
+		for l := range strings.SplitSeq(why, "\n") {
+			if strings.Contains(l, e.ID) {
+				lines = append(lines, Plain(l))
+			}
+		}
+
+		problem := fmt.Sprintf("crew line %s pending: %s did not take it", e.ID, peer)
+		if len(lines) > 0 {
+			problem += ": " + strings.Join(lines, "; ")
+		}
+
+		_ = n.setPendingError(e.ID, problem)
 	}
 }
 
@@ -524,6 +550,7 @@ func (n *Node) round(c *conn, peer string, deliver Deliver, now func() time.Time
 		acked := sent(hand, ack.IDs)
 		n.Unqueue(acked)
 		out = len(acked)
+		n.notTaken(hand, acked, peer, ack.Err)
 
 		if ack.Err != "" {
 			problems = append(problems, peer+": "+ack.Err)
@@ -549,7 +576,11 @@ func (n *Node) round(c *conn, peer string, deliver Deliver, now func() time.Time
 		problems = append(problems, rerr.Error())
 	}
 
-	if err := c.send(wire{Op: "ack", IDs: ids}); err != nil {
+	ackBack := wire{Op: "ack", IDs: ids}
+	if rerr != nil {
+		ackBack.Err = rerr.Error() // an older peer reads the ids only
+	}
+	if err := c.send(ackBack); err != nil {
 		return out, len(ids), problems, err
 	}
 
@@ -582,7 +613,7 @@ func (n *Node) told() ([]Peer, error) {
 			continue
 		}
 
-		t := Peer{Name: p.Name, Cert: p.Cert, Direct: p.direct()}
+		t := Peer{Name: p.Name, Cert: p.Cert, Direct: p.direct(), CrewLines: p.direct() && p.CrewLines}
 
 		for _, a := range p.Addrs {
 			if a.SSH != "" {
@@ -681,8 +712,12 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 
 			ps = upsert(ps, *t.Cert, "told", func(p *Peer) {
 				p.Through = slices.DeleteFunc(p.Through, func(s string) bool { return s == cert.Name })
+				p.CrewLinesVia = slices.DeleteFunc(p.CrewLinesVia, func(s string) bool { return s == cert.Name })
 				if t.Direct && relay {
 					p.Through = append(p.Through, cert.Name)
+					if t.CrewLines {
+						p.CrewLinesVia = append(p.CrewLinesVia, cert.Name)
+					}
 				}
 
 				if p.Source != "told" {
@@ -750,6 +785,8 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 				problem = fmt.Sprintf("crew line %s pending: this node takes no typed crew bodies, so it does not say crew_lines to %s", e.ID, peer.Name)
 			case !peer.CrewLines:
 				problem = fmt.Sprintf("crew line %s pending: %s has no authenticated crew_lines on this connection; update zmina there and sync (it waits here, unchanged)", e.ID, peer.Name)
+			case e.dest() != peer.Name && !slices.Contains(d.CrewLinesVia, peer.Name):
+				problem = fmt.Sprintf("crew line %s pending: relay %s has not told that %s says crew_lines; update zmina on %s and sync (it waits here, unchanged)", e.ID, peer.Name, e.dest(), e.dest())
 			case len(e.Body) > peer.Takes():
 				problem = fmt.Sprintf("crew line %s pending: %d bytes exceeds %s negotiated cap %d; shorten it or update the peer", e.ID, len(e.Body), peer.Name, peer.Takes())
 			}
@@ -849,7 +886,7 @@ func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now ti
 			to, _ := ParseAddress(e.To)
 
 			if IsCrewBody(e.Body) {
-				took, err := n.takeCrewBody(giver, e, to, now)
+				took, err := n.takeCrewBody(giver, book, e, to, now)
 				if err != nil {
 					errs = append(errs, err)
 				}

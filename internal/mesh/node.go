@@ -337,7 +337,11 @@ type Peer struct {
 	CrewSync bool `json:"crew_sync,omitempty"`
 	// CrewLines: the peer authenticated crew_lines in its last session with this node — it takes typed bodies between
 	// roles (CrewBody), for itself and to carry on.
+	// In a told entry (on the wire), it is the teller's word that this node said crew_lines to it in their last session.
 	CrewLines bool `json:"crew_lines,omitempty"`
+	// CrewLinesVia are the relays of Through that told, in their last session with this node, that this one said
+	// crew_lines to them: who may carry a typed body on toward it. Kept like Through: only from a relay the owner named.
+	CrewLinesVia []string `json:"crew_lines_via,omitempty"`
 	// Crews is how the peer's crews stood in its last session with this node, CrewsAt when that was; none from an
 	// older zmina.
 	Crews   []CrewHealth `json:"crews,omitempty"`
