@@ -16,11 +16,11 @@ import (
 func (a *app) spaceCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "space",
-		Short: "The organization's shared space: publish a file to it (put, rm, mv), bring the copy up to home (refresh), see its history (log) and how it stands (status)",
+		Short: "The organization's shared space: publish a file to it (put, rm, mv), bring the copy up to home (refresh), see its history (log) and how it stands (status), export the crew's task cards (export)",
 	}
 
 	c.AddCommand(a.spacePutCommand(), a.spaceRmCommand(), a.spaceMvCommand(), a.spaceStatusCommand(), a.spaceRefreshCommand(),
-		a.spaceLogCommand())
+		a.spaceLogCommand(), a.spaceExportCommand())
 
 	return c
 }

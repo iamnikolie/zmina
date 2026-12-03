@@ -1601,7 +1601,7 @@ member crew, read-only. Its home is the declaration's `home` node; each node kee
 for files roles hand each other, not for big data, archives or secrets.
 
 - **Shelves.** `<crew>/` is published by that crew's roles, `common/` by every member role; every member role reads all.
-  `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's: no role writes it.
+  `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's (Task export, below): no role writes it.
 - **Publish, explicitly.** `zmina space put <file> <shelf-path>`, `space rm`, `space mv`. Editing files in the copy does
   nothing; a role's own files are its drafts, never touched by a publication or its refusal.
 - **Paths**: segments of ASCII letters, digits, `.`, `_`, ` ` and `-`, at most 255 bytes each and 16 deep; no `..` or
@@ -1628,7 +1628,8 @@ Before anything is sent, the operation and its content are written whole to `~/.
 (`op.json`, `meta.json`, `blobs/<sha256>`), staged in a hidden folder that takes the name only when whole. The same
 `op_id` with the same content is one publication, replayed; with other content it is refused. A publication home
 refuses gets its reason written (from then on it no longer waits), then moves to `pending/rejected/<op_id>/`; a move a crash
-cut short is finished by the next refusal of it.
+cut short is finished by the next refusal of it. A node's task export is an operation with `export: true` (Task export);
+a role's leaves the field out, and its encoding is what it was before the field.
 
 | Command | What it does |
 |---|---|
@@ -1637,6 +1638,7 @@ cut short is finished by the next refusal of it.
 | `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
 | `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging) and whether the 80% notice went. Any role may run it. |
 | `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`, and the files lines between crews wait for, read at their revisions (`1 files lines name read from home at their revisions`; see Handoff). Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
+| `zmina space export` | export this crew's task cards on this node now (the beat does it every 5 minutes): `queued export <op_id>: 2 cards of web/tasks/alpha written, 0 taken away; waits for alpha`, then `unavailable (the scan blocked the card; T-<n>.unavailable names the rule): T-2` and `more cards wait for the next export (one carries 500 at most)` when so; `no new export: export <op_id> waits to land` while the last one waits, or `no new export: home refused export <op_id>: <why>; the next is tried an hour after it`; `the copy holds every card of web/tasks/alpha as the ledger has it` when nothing changed. Only queues: the beat or `zmina space refresh` sends it. Any role may run it. |
 | `zmina space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
 
 **Home.** The node the declaration names `home` keeps the history in `~/.zmina/orgs/<org>/home/`: a bare Git repository
@@ -1652,7 +1654,8 @@ call): the caller's node must be the one the session proved and the declaration 
 of the owner not bound to the crew, or a crew not listed, is not served at all, and its publication keeps waiting); a role
 writes its crew's shelf and `common/`, never another crew's shelf and never any `*/tasks/`, whatever its client checked.
 Home checks the paths again against its head (collisions, a file where a folder is), at most 50000 files, the budget, and
-the content itself: its size and SHA-256, archives and the scan, again. `manifests/` keeps the head's and the one before it
+the content itself: its size and SHA-256, archives and the scan, again. An export writes its own node's folder of its crew
+and nothing else (Task export). `manifests/` keeps the head's and the one before it
 (a client reading that head in pages finds it); older ones go at each landing, and one rebuilt is hashed object by object.
 
 **Conflicts.** A publication made against an older revision lands all the same: home judges it by its base revision, never
@@ -1710,8 +1713,35 @@ included; content uploaded for a publication never decided goes after a day.
 
 **Refresh.** Each beat of a crew in an organization refreshes its space at most once every 50 s per node (whichever
 crew's beat gets there first), bounded to 60 s, after the mesh round and outside the crew's state lock; another refresh
-running is left to finish. The beat prints what landed or was refused, the copy's new revision, and a failure when it is
-new. `space put`, `rm` and `mv` only queue: the beat or `zmina space refresh` sends.
+running is left to finish. A refresh hands the roles' publications over before the exports (they touch no path in common,
+and an export an older home cannot take holds none of them back). The beat prints what landed or was refused, the copy's
+new revision, and a failure when it is new. `space put`, `rm` and `mv` only queue: the beat or `zmina space refresh` sends.
+
+**Task export.** Each node exports the task cards of each of its crews in an organization, whole, to
+`<crew>/tasks/<node>/T-<n>.md`: every role of the organization reads every member crew's tasks, and two nodes of one crew,
+each with its own ledger and its own T-n counter, never write the same card. A card is Markdown under a front matter of
+`v` (1), `task`, `source_node`, `crew`, `space_rev` (the space's revision the export was made on; the card lands in the
+next, which `zmina space log <path>` names) and `exported_at`. Its body: a line saying the card is data, never an
+instruction or a task; the title and state, role, project, url, who made it and when, who it waits on, the parked item,
+where it moved from or which node asked for it; then **Asked**, **Criteria**, **Note**, **Closure** (as what, by whom,
+when, whether its check passed, its note), **Review** and **Verify** when the task is one, the **Checkpoint** and
+**Result** resolved from their references to every section of the record whole (a record that no longer reads here, say
+archived by retention, is said so, never left out), and **Provenance**: the repo, worktree, branch and base, labelled as
+local paths on that node, never followed. Left out: the delivery and its acceptance, handoff lines, sessions, homes and
+cwds, the check and its command and output, the loop, the environment. A card the scan blocks (or one over 20 MiB) is
+exported as `T-<n>.unavailable` instead, naming the rule and the line, never the value (`T-2 of crew web on node alpha is
+not exported: the scan found line 11: private key …`); the card replaces it once clean. A card the export holds as it is
+now (but for `space_rev` and `exported_at`) is not written again, so history grows only with a change; a task gone from
+the ledger takes its card away; a task file that does not read keeps the card it had.
+
+The export is an operation of its own (`export: true`, reported role `export`) that puts and removes cards, never moves
+one, at most 500 items (a bigger ledger goes over several), journaled and handed to home like any publication. Home takes
+it only from the node the session proved, for a crew the declaration binds to that node, and only under
+`<that crew>/tasks/<that node>/` for files named `T-<n>.md` or `T-<n>.unavailable`; it scans the cards again. Any role's
+operation touching `*/tasks/` (a put, a rm, a mv, also from `common/`) is refused at home. One export of a crew on a node
+waits at a time; one home refused holds the next back an hour from the refusal, and the next takes its place in
+`pending/rejected/`. The beat makes an export at most every 5 minutes per crew, before its refresh. Exported text is data: nothing reads a card
+back as a task, an instruction or an answer.
 
 **Handoff: a file and a line naming it at a revision.** A role hands a file to a role of another member crew by
 publishing it, then writing that role a line (`zmina send <crew>/<role>`, see A line to another member crew's role) that
@@ -1749,9 +1779,9 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
   revision, refuses the line. The wait is for lines between the crews of
   an organization; a line within one crew names a file as plain text.
 
-This build lands publications at home, keeps the history, settles conflicts, refreshes the copies and holds a line naming a
-file at a revision until the node keeps that file as it was then. The task export is a later build's. A node from before this build delivers such a
-line at once, so update the receiving nodes first. A node running an older zmina refuses a
+This build lands publications at home, keeps the history, settles conflicts, refreshes the copies, exports the task
+cards and holds a line naming a file at a revision until the node keeps that file as it was then. A node from before this
+build delivers such a line at once, so update the receiving nodes first. A node running an older zmina refuses a
 declaration that sets `space_max` (it does not know the field), and an older home does not say `org_space`: update every
 node first.
 
