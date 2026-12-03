@@ -41,9 +41,10 @@ func (a *app) crewPushCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A push changes what another node runs, signed with the owner's key: the owner's hand, never a role's (the role of a session
-			// on the owner's node has the key's file within reach, and the command in its environment).
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina crew push is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			// on the owner's node has the key's file within reach, and the command in its environment). A Codex session is asked over every crew of
+			// the node, not the one --crew names, and refused while one does not read (ownerHand).
+			if err := a.ownerHand("zmina crew push"); err != nil {
+				return err
 			}
 
 			cr, err := a.loadCrew()

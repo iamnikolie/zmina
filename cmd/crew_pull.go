@@ -35,8 +35,10 @@ refuses with the file it holds.
 records it as the file that node holds, so the next zmina crew push to it is based on it. Run it on the owner's node, by hand.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if who := a.actor(); who != "hand" {
-				return fmt.Errorf("zmina crew pull is the owner's; a role (%s) does not run it%s", who, codexThreadWords(who))
+			// --write replaces this node's crew file with another's: the owner's hand, never a role's, asked over every crew of the node
+			// (ownerHand), as crew push is.
+			if err := a.ownerHand("zmina crew pull"); err != nil {
+				return err
 			}
 
 			cr, err := a.loadCrew()
