@@ -1300,12 +1300,12 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 			}
 
 			return a.withState(func(s *shift.Shift) error {
-				if from == "" {
-					from = s.By
+				if err := a.answerFrom(s, &from, action); err != nil {
+					return err
 				}
 
 				// A plugin's answer is the owner's own, given through it: it is recorded as his, and as through the plugin.
-				via, err := pluginVoice(s.Crew, voice)
+				via, err := a.pluginVoice(s, voice)
 				if err != nil {
 					return err
 				}
@@ -1338,17 +1338,48 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 	return c
 }
 
+// answerFrom settles who an answer is from (--from, else who runs it): the owner's own (hand, ui) only where ownerHand passes. A role, or
+// a Codex session that cannot be told from a seat's, that says --from hand or ui is refused; one that says nothing is recorded under its
+// own name, and a Codex session actAs took for the hand over this crew alone (a shared seat of another crew of the node, or any session
+// while one does not read) is recorded as codex-thread, with s.By so too: the owner's words relayed, never his own answer, so a decided
+// item it closes is no review and the owner is not taken to be at the machine.
+func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
+	given := *from != ""
+	if !given {
+		*from = s.By
+	}
+
+	if *from != "hand" && *from != "ui" {
+		return nil
+	}
+
+	err := a.ownerHandIn(s, "todo "+action+" --from "+*from)
+	switch {
+	case err == nil:
+		return nil
+	case given:
+		return fmt.Errorf("%w (a role records what the owner said in chat without --from, under its own name)", err)
+	}
+
+	*from, s.By = shift.ActorCodexThread, shift.ActorCodexThread
+	fmt.Fprintf(a.err, "zmina: recorded as %s, not as the owner's own answer: %v\n", shift.ActorCodexThread, err)
+
+	return nil
+}
+
 // pluginVoice is the plugin an answer is given through (--by): empty when none is named. The name must be a plugin of the
 // crew file and ZMINA_PLUGIN must say it too, which the plugin's own run does: so an answer is never taken for a plugin's by
-// a mistake. It is no proof of who is speaking: any process of the owner's can set it, and a plugin is trusted with the
-// owner's voice and must itself check who is talking to it.
-func pluginVoice(c *crew.Crew, by string) (string, error) {
+// a mistake. ZMINA_PLUGIN is no proof of who is speaking: any process can set it. So the run must also be one ownerHand
+// passes: no role, and no Codex session a crew of the node could own (a seat's tool that sets ZMINA_PLUGIN itself is refused,
+// over whichever crew it works); a plugin's own run, from the ticker or a plain terminal, carries neither. A plugin is trusted
+// with the owner's voice and must itself check who is talking to it.
+func (a *app) pluginVoice(s *shift.Shift, by string) (string, error) {
 	by = strings.TrimSpace(by)
 	if by == "" {
 		return "", nil
 	}
 
-	if _, ok := c.PluginNamed(by); !ok {
+	if _, ok := s.Crew.PluginNamed(by); !ok {
 		return "", fmt.Errorf("--by %s: the crew file has no plugin of that name", by)
 	}
 
@@ -1359,6 +1390,10 @@ func pluginVoice(c *crew.Crew, by string) (string, error) {
 	// A role is never a plugin: whatever a role's environment says, it does not speak with the owner's voice.
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return "", fmt.Errorf("--by %s: a role (%s) does not answer in a plugin's voice", by, role)
+	}
+
+	if err := a.ownerHandIn(s, "an answer in plugin "+by+"'s voice"); err != nil {
+		return "", fmt.Errorf("--by %s: %w", by, err)
 	}
 
 	return by, nil

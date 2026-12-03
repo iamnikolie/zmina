@@ -102,20 +102,28 @@ func TestEnteredFromASharedCodexSeatOfAnotherCrew(t *testing.T) {
 
 	_, errOut, err = target.zm(t, "", "thread-1", "todo", "answer", "A-1", "yes, tonight")
 	require.NoError(t, err, errOut)
-	assert.Equal(t, "owner, entered by dev of crew default", opsAsk(t, ops, "A-1").ClosedBy)
+	assert.Equal(t, "role codex-thread, entered by dev of crew default", opsAsk(t, ops, "A-1").ClosedBy)
 
 	out, _, err := target.zm(t, "", "", "log")
 	require.NoError(t, err)
 	assert.Contains(t, out, "(entered by dev of crew default)")
 
-	// The owner's own Codex: its thread is no seat's anywhere.
+	// A Codex thread no seat runs: no crew's seat is named, but with a shared seat on the node it cannot be told from a child of one, so
+	// its answer is not the owner's own (ownerHand); the plain terminal's is.
 	_, errOut, err = target.zm(t, "", "thread-owner", "todo", "add", "Rotate the logs?")
 	require.NoError(t, err, errOut)
 	assert.Empty(t, opsAsk(t, ops, "A-2").Entered)
 
 	_, errOut, err = target.zm(t, "", "thread-owner", "todo", "answer", "A-2", "yes")
 	require.NoError(t, err, errOut)
-	assert.Equal(t, "owner", opsAsk(t, ops, "A-2").ClosedBy)
+	assert.Equal(t, "role codex-thread", opsAsk(t, ops, "A-2").ClosedBy)
+
+	_, errOut, err = target.zm(t, "", "", "todo", "add", "Rotate the keys?")
+	require.NoError(t, err, errOut)
+
+	_, errOut, err = target.zm(t, "", "", "todo", "answer", "A-3", "yes")
+	require.NoError(t, err, errOut)
+	assert.Equal(t, "owner", opsAsk(t, ops, "A-3").ClosedBy)
 
 	// The seat working its own crew enters nothing.
 	_, errOut, err = seats.zm(t, "", "thread-1", "todo", "add", "Ship it?")
@@ -230,7 +238,8 @@ func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[str
 	_, errOut, err = run(thread, "todo", "answer", last.ID, "yes")
 	require.NoError(t, err, errOut)
 
-	out, _, err := run("", "log")
+	// Whole: a line clipped to the terminal's width may lose the end of a long entered-by.
+	out, _, err := run("", "log", "--full")
 	require.NoError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(out), "\n")
@@ -271,7 +280,7 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 
 		added, closed, logged := enteredBy(t, ops, pids, "thread-1")
 		assert.Equal(t, "dev of crew default", added)
-		assert.Equal(t, "owner, entered by dev of crew default", closed)
+		assert.Equal(t, "role codex-thread, entered by dev of crew default", closed)
 		assert.Contains(t, logged, "(entered by dev of crew default)")
 	})
 
@@ -285,7 +294,7 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 
 		added, closed, logged := enteredBy(t, ops, pids, "thread-1")
 		assert.Equal(t, both, added)
-		assert.Equal(t, "owner, entered by "+both, closed)
+		assert.Equal(t, "role codex-thread, entered by "+both, closed)
 		assert.Contains(t, logged, "(entered by "+both+")")
 	})
 
@@ -300,7 +309,7 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 
 		added, closed, logged := enteredBy(t, ops, pids, "thread-2")
 		assert.Equal(t, "review of crew lab", added)
-		assert.Equal(t, "owner, entered by review of crew lab", closed)
+		assert.Equal(t, "role codex-thread, entered by review of crew lab", closed)
 		assert.Contains(t, logged, "(entered by review of crew lab)")
 	})
 
@@ -317,10 +326,11 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 			"  dev:\n    boot: hello\n", "  review:\n    runtime: codex\n", 1)), 0o600))
 		pids = merge(pids, newCodexSeatCrew(t, lab, map[string]string{"review": "thread-2"}).pids)
 
+		// Neither is named, and neither is the owner's own answer while default has a shared seat (ownerHand).
 		for _, thread := range []string{"thread-owner", "thread-2"} {
 			added, closed, logged := enteredBy(t, ops, pids, thread)
 			assert.Empty(t, added, thread)
-			assert.Equal(t, "owner", closed, thread)
+			assert.Equal(t, "role codex-thread", closed, thread)
 			assert.NotContains(t, logged, "entered by", thread)
 		}
 	})
@@ -340,12 +350,12 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 
 		added, closed, logged := enteredBy(t, ops, pids, "thread-1")
 		assert.Equal(t, "dev of crew default", added, "the crews that read are asked as ever")
-		assert.Equal(t, "owner, entered by dev of crew default", closed)
+		assert.Equal(t, "role codex-thread, entered by dev of crew default", closed)
 		assert.Contains(t, logged, "(entered by dev of crew default)")
 
 		added, closed, _ = enteredBy(t, ops, pids, "thread-owner")
 		assert.Empty(t, added)
-		assert.Equal(t, "owner", closed)
+		assert.Equal(t, "role codex-thread", closed)
 	})
 }
 
@@ -446,10 +456,11 @@ func TestEnteredCountsEverySeatThatRunsTheThread(t *testing.T) {
 	type want struct{ added, closed, logged string }
 
 	marked := func(who string) want {
-		return want{who, "owner, entered by " + who, "(entered by " + who + ")"}
+		return want{who, "role codex-thread, entered by " + who, "(entered by " + who + ")"}
 	}
 
-	unmarked := want{"", "owner", ""}
+	// A Codex thread no seat runs is named nowhere, and with a shared seat on the node its answer is not the owner's own (ownerHand).
+	unmarked := want{"", "role codex-thread", ""}
 
 	check := func(t *testing.T, ops string, pids crewPids, thread string, w want) {
 		t.Helper()
@@ -539,7 +550,7 @@ func TestEnteredCountsEverySeatThatRunsTheThread(t *testing.T) {
 		def, ops := peerCrews(t)
 		pids := crewPids{def: sharedSeatCrew(t, ops, def, map[string]string{"dev": "thread-1", "review": "thread-1"})}
 
-		check(t, ops, pids, "", unmarked)
+		check(t, ops, pids, "", want{"", "owner", ""})
 		check(t, ops, pids, "thread-owner", unmarked)
 	})
 }

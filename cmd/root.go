@@ -522,6 +522,27 @@ func (a *app) ownerHand(what string) error {
 			"run it from a plain terminal", what, err)
 	}
 
+	return a.ownerHandAs(who, what)
+}
+
+// ownerHandIn is ownerHand for a command that holds the shift already (under withState or readState): s.By is what actAs made of this
+// process over the crew being worked, so the state is not read again; every other crew of the node is asked as ownerHand asks it. A
+// command that set s.By itself (the cockpit's "ui", the ticker) does not come here: this is the check of the process's own word.
+func (a *app) ownerHandIn(s *shift.Shift, what string) error {
+	if role := os.Getenv("ZMINA_ROLE"); role != "" {
+		return fmt.Errorf("%s is the owner's; a role (%s) does not run it", what, role)
+	}
+
+	if os.Getenv("CODEX_THREAD_ID") == "" {
+		return nil
+	}
+
+	return a.ownerHandAs(s.By, what)
+}
+
+// ownerHandAs is the end of ownerHand for a Codex session that actAs made who over the crew being worked: only the hand may be the owner,
+// and only when no crew of the node could own its thread.
+func (a *app) ownerHandAs(who, what string) error {
 	if who != "hand" {
 		return fmt.Errorf("%s is the owner's; a role (%s) does not run it%s", what, who, codexThreadWords(who))
 	}

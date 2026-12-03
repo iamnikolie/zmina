@@ -906,7 +906,7 @@ func TestARoleCannotPageTheOwnerOrHoldHisPushes(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = zm(t, file, "todo", "answer", strings.TrimSpace(out), "--from", "hand", "acme")
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "a role (dev) does not run it")
 	assert.True(t, plugin.ReadOwner(filepath.Join(filepath.Dir(file), "plugins", "owner.json")).Active.IsZero(),
 		"a role that says it is the hand is no owner at the machine")
 

@@ -334,7 +334,7 @@ func (a *app) chooseCommand() *cobra.Command {
 			role := args[0]
 
 			return a.withState(func(s *shift.Shift) error {
-				via, err := pluginVoice(s.Crew, voice)
+				via, err := a.pluginVoice(s, voice)
 				if err != nil {
 					return err
 				}
