@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -538,6 +539,23 @@ func crewPathMissing(node string, book []Peer, dest string) string {
 	}
 
 	return fmt.Sprintf("%s has not said crew_lines to %s, nor has a relay told it does", dest, node)
+}
+
+// carrying reports a typed body for another node that this node holds in its outbox to carry on (nil: it holds none)
+// as why the giver keeps its original meanwhile: this node's own reason for not passing it on yet when it has one (the next hop
+// lacks crew_lines, the cap), so the writer sees what holds it downstream. The giver drops its original only once a
+// later hand finds the copy gone from here: taken further on, or refused there with a receipt to the writer.
+func (n *Node) carrying(e Envelope, to Address) error {
+	if _, err := os.Stat(n.outboxPath(e.ID)); err != nil {
+		return nil
+	}
+
+	why := fmt.Sprintf("%s from %s: carried by %s toward %s, not yet taken there; the giver keeps it too until it is", e.ID, e.From, n.Name, to.Node)
+	if problem, _ := n.PendingError(e.ID); problem != "" {
+		why += ": " + problem
+	}
+
+	return errors.New(why)
 }
 
 // refuseCrewBody refuses e for good, saying why: the rejected receipt is in the outbox, on disk, before the

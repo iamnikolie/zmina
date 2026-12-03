@@ -841,7 +841,9 @@ func (n *Node) receive(envs []Envelope, deliver Deliver, now time.Time) ([]strin
 }
 
 // receiveFrom is receive of what giver handed on a live connection (nil: no connection, a local envelope): a typed
-// body is taken only from a giver that authenticated crew_lines on it.
+// body is taken only from a giver that authenticated crew_lines on it. A typed body for another node is kept here
+// to carry on but not acked: the giver keeps its original, with the reason this node has not passed it on yet,
+// until a later hand finds it gone from the outbox here — taken further on.
 func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now time.Time) ([]string, error) {
 	var (
 		ids  []string
@@ -869,6 +871,16 @@ func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now ti
 				continue
 			}
 
+			to, _ := ParseAddress(e.To)
+
+			if IsCrewBody(e.Body) && to.Node != n.Name {
+				if why := n.carrying(e, to); why != nil {
+					errs = append(errs, why)
+
+					continue
+				}
+			}
+
 			if _, ok := seen[e.ID]; ok {
 				ids = append(ids, e.ID)
 
@@ -882,8 +894,6 @@ func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now ti
 
 				continue
 			}
-
-			to, _ := ParseAddress(e.To)
 
 			if IsCrewBody(e.Body) {
 				took, err := n.takeCrewBody(giver, book, e, to, now)
@@ -928,6 +938,14 @@ func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now ti
 				e.Via = append(e.Via, n.Name)
 				if err := n.Queue(e); err != nil {
 					errs = append(errs, err)
+
+					continue
+				}
+
+				if IsCrewBody(e.Body) {
+					// Carried, not yet taken: the giver keeps its original until the next node takes this copy.
+					seen[e.ID] = now
+					errs = append(errs, n.carrying(e, to))
 
 					continue
 				}

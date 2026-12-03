@@ -573,8 +573,9 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 	for range 3 {
 		sync1(laptop, p)
 	}
+	// The relay meets both at once and may take a copy on a book not yet refreshed (TestCrewBodyStaleRelayBook): the
+	// writer keeps its original whichever came first.
 	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops), "the writer keeps it")
-	assert.Empty(t, outboxIDs(t, laptop))
 	problem, err = ops.PendingError(e.ID)
 	require.NoError(t, err)
 	assert.Contains(t, problem, "relay laptop has not told that box-web says crew_lines")
@@ -592,7 +593,97 @@ func TestCrewBodyThroughARelay(t *testing.T) {
 	assert.Equal(t, e.ID, got[0].id)
 	assert.Equal(t, Address{Node: "box-ops", Crew: "ops"}, got[0].from)
 	assert.Empty(t, outboxIDs(t, laptop))
+	assert.Empty(t, outboxIDs(t, ops), "the writer drops it once the relay passed it on")
 	assert.Empty(t, p.inboxes["box-web"].list())
+}
+
+// TestCrewBodyStaleRelayBook: the destination lost crew_lines, and neither the relay's book nor the writer's has
+// heard. The relay takes a copy on its stale book, but the writer keeps its original until the destination takes
+// it: with the relay's word that it holds a copy, then with the reason the relay found downstream, and the body
+// reaches the destination unchanged, once, after it says the word again.
+func TestCrewBodyStaleRelayBook(t *testing.T) {
+	p, laptop, ops, web := trio(t)
+	markRelay(t, ops, "laptop")
+	takesCrewLines(ops)
+	takesCrewLines(laptop)
+	box := takesCrewLines(web)
+
+	for range 2 {
+		sync1(laptop, p)
+	}
+	require.Contains(t, peerNamed(t, ops, "box-web").CrewLinesVia, "laptop")
+	require.True(t, peerNamed(t, laptop, "box-web").CrewLines)
+
+	syncWith := func(peer string) {
+		laptop.Sync(context.Background(), p, []Discovery{Book{laptop}}, p.inboxes["laptop"].deliver, peer, 5*time.Second, 0, time.Now)
+	}
+
+	// box-web is downgraded; nobody has met it since. The writer hands its request to the relay.
+	web.CrewLines = nil
+	b := requestBody(t, "ops-r1", "dev#2", "analyst", "rebuild the index")
+	e := queueCrew(t, ops, "ops", "box-web/web", b)
+
+	syncWith("box-ops")
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, laptop), "the relay took a copy on its stale book")
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops), "the writer keeps its original")
+	problem, err := ops.PendingError(e.ID)
+	require.NoError(t, err)
+	assert.Contains(t, problem, "carried by laptop toward box-web, not yet taken there")
+
+	// The relay meets box-web live and finds the word missing: the copy stays at the relay, never a plain line.
+	syncWith("box-web")
+	require.False(t, peerNamed(t, laptop, "box-web").CrewLines)
+	assert.Empty(t, box.list())
+	assert.Empty(t, p.inboxes["box-web"].list())
+	relayed, err := laptop.PendingError(e.ID)
+	require.NoError(t, err)
+	assert.Contains(t, relayed, "box-web has no authenticated crew_lines")
+
+	// The writer, its book still stale, hands it again: the relay keeps it unacked and says what holds it downstream.
+	require.Contains(t, peerNamed(t, ops, "box-web").CrewLinesVia, "laptop")
+	hand, problems := ops.handFor(Peer{Name: "laptop", BodyMax: BodyMax, CrewLines: true}, mustPeers(t, ops))
+	require.Empty(t, problems)
+	require.Len(t, hand, 1)
+	ids, err := laptop.receiveFrom(&Peer{Name: "box-ops", CrewLines: true}, hand, p.inboxes["laptop"].deliver, time.Now())
+	require.Error(t, err)
+	assert.Empty(t, ids)
+	ops.notTaken(hand, ids, "laptop", err.Error())
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops))
+	problem, err = ops.PendingError(e.ID)
+	require.NoError(t, err)
+	assert.Contains(t, problem, "laptop did not take it")
+	assert.Contains(t, problem, "box-web has no authenticated crew_lines")
+
+	// The writer meets the relay again: it still holds the original, now with the reason from downstream.
+	syncWith("box-ops")
+	assert.Equal(t, []string{e.ID}, outboxIDs(t, ops), "the writer still keeps it")
+	problem, err = ops.PendingError(e.ID)
+	require.NoError(t, err)
+	assert.Contains(t, problem, "box-web")
+	assert.Contains(t, problem, "crew_lines")
+	assert.Contains(t, problem, "update zmina")
+
+	// box-web says the word again: the relay's copy goes, unchanged, once; then the writer drops its original.
+	web.CrewLines = box.deliver
+	syncWith("box-web")
+	syncWith("box-ops")
+	got := box.list()
+	require.Len(t, got, 1)
+	assert.Equal(t, e.ID, got[0].id)
+	assert.Equal(t, "web", got[0].crew)
+	assert.Equal(t, Address{Node: "box-ops", Crew: "ops"}, got[0].from)
+	assert.Equal(t, b, got[0].body)
+	assert.Empty(t, outboxIDs(t, laptop))
+	assert.Empty(t, outboxIDs(t, ops), "the writer drops it once the destination took it")
+	problem, err = ops.PendingError(e.ID)
+	require.NoError(t, err)
+	assert.Empty(t, problem)
+
+	// The writer's own later hand (another relay, a retry) is not taken a second time.
+	for range 2 {
+		sync1(laptop, p)
+	}
+	assert.Len(t, box.list(), 1)
 }
 
 // TestCrewBodyRelayThatLearntOtherwiseLeavesIt: a relay told the writer the destination says crew_lines, then met it
