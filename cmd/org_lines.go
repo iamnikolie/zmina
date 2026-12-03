@@ -93,11 +93,6 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.role)
 	}
 
-	// A peer told a newer rev than the one here: what this node holds is stale evidence, and opens nothing.
-	if wait := orgStale(me, s.Crew.Org); wait != "" {
-		return nil, fmt.Errorf("send to %s: not sent: %s; send it again then", arg, wait)
-	}
-
 	d, err := orgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
@@ -106,6 +101,11 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 	node, err := orgNode(d, t)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: %w", arg, err)
+	}
+
+	// A peer told a newer rev than the one here: what this node holds is stale evidence, and opens nothing.
+	if wait := orgStaleFor(me, s.Crew.Org, node); wait != "" {
+		return nil, fmt.Errorf("send to %s: not sent: %s; send it again then", arg, wait)
 	}
 
 	if node == me.Name {
@@ -364,8 +364,8 @@ func orgStale(me *mesh.Node, name string) string {
 }
 
 // orgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
-// outbox while that crew's organization here is stale (orgStale), so a line queued before a peer told a newer rev never
-// goes under the rev it was written under. Receipts go: they report, they open nothing. A line carried for another node
+// outbox while that crew's organization here is stale (orgStaleFor), so a line queued before a peer told a newer rev never
+// goes under the rev it was written under to a node that does not hold the newer one. Receipts go: they report, they open nothing. A line carried for another node
 // is its writer's to hold, and is read again where it lands.
 func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 	from, err := mesh.ParseAddress(e.From)
@@ -387,7 +387,39 @@ func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 		return ""
 	}
 
-	return orgStale(me, c.Org)
+	to, err := mesh.ParseAddress(e.To)
+	if err != nil {
+		return ""
+	}
+
+	return orgStaleFor(me, c.Org, to.Node)
+}
+
+// orgStaleFor is orgStale for a line this node writes to node dest: "" too when dest itself told this node a rev as new
+// as any peer told, since dest reads the line on that rev (or a newer one), never on this node's. A line within this
+// node is read on this node's rev, so it is held to orgStale.
+func orgStaleFor(me *mesh.Node, name, dest string) string {
+	wait := orgStale(me, name)
+	if wait == "" || dest == me.Name {
+		return wait
+	}
+
+	newest := int64(0)
+	book, _ := me.Peers()
+
+	for _, p := range book {
+		if p.OrgV1 && p.RevOf(name) > newest {
+			newest = p.RevOf(name)
+		}
+	}
+
+	for _, p := range book {
+		if p.Name == dest && p.OrgV1 && p.RevOf(name) >= newest {
+			return ""
+		}
+	}
+
+	return wait
 }
 
 // orgRevWord is a rev a node holds, as a line says it: none when it holds no declaration.

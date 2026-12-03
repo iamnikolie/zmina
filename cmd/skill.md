@@ -1544,7 +1544,8 @@ declaration does not bind the crew to is refused too.
   organization acme and beta holds rev 1: …`); already queued, it is held in its role's queue, neither delivered nor
   dropped, while the lines around it go, and the tries counted for the queue's first line stay that line's. Once the
   owner's push brings the rev there it is taken or refused on it. The writer's node is held to the same: while a peer
-  told it a newer rev than it holds, `zmina send <crew>/<role>` writes nothing (`send to office/analyst: not sent: gamma
+  told it a newer rev than it holds, and the node the line is for has not told it holds that rev (it would read the line
+  on it), `zmina send <crew>/<role>` writes nothing (`send to office/analyst: not sent: gamma
   told rev 2 of organization acme and alpha holds rev 1: …; send it again then`), and a line it queued before it learned
   of the rev waits in its outbox, never handed over under the stale one (`org line <id> pending: gamma told rev 2 …`),
   until the push brings the rev there; its receipts go as they are.
