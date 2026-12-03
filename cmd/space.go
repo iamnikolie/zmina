@@ -370,9 +370,9 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 	}
 
 	u := st.Usage
-	fmt.Fprintf(a.out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s\n",
+	fmt.Fprintf(a.out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s, pinned %s\n",
 		space.FormatSize(u.Total()), space.FormatSize(st.Usable), st.Percent, space.FormatSize(st.Budget), space.ReservePercent,
-		space.FormatSize(u.Live), space.FormatSize(u.History), space.FormatSize(u.Journal), space.FormatSize(u.Staging))
+		space.FormatSize(u.Live), space.FormatSize(u.History), space.FormatSize(u.Journal), space.FormatSize(u.Staging), space.FormatSize(u.Pinned))
 
 	if st.Noticed {
 		fmt.Fprintf(a.out, "the dispatcher was told the space passed %d%%\n", space.NoticePercent)

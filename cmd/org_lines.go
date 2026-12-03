@@ -768,6 +768,11 @@ func orgSpaceWait(t message.CrewLineIn) (string, bool) {
 				"status says where the copy is)", r, r.Org, shortID(r.Rev)), true
 		}
 
+		if why := sp.Waits(r); why != "" {
+			return fmt.Sprintf("it names %s: this node's copy of organization %s's space has revision %s, and does not keep "+
+				"%s as it was at it: %s", r, r.Org, shortID(r.Rev), r.Path, why), true
+		}
+
 		return fmt.Sprintf("it names %s: this node's copy of organization %s's space has revision %s, and not yet %s as it "+
 			"was at it (a later revision changed or removed it): it waits until a refresh reads it from home (the beat "+
 			"refreshes the copy; zmina space refresh does it now)", r, r.Org, shortID(r.Rev), r.Path), true

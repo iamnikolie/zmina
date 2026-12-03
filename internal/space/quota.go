@@ -18,16 +18,19 @@ const (
 )
 
 // Usage is what the space takes on a node: live content (the files of the copy), the history kept beside it (as home
-// last said), staging (writes a crash left half done) and the journal (publications waiting to land, and refused ones).
+// last said), staging (writes a crash left half done), the journal (publications waiting to land, and refused ones)
+// and pinned content (files lines name, kept as they were at their revisions, each content once; not counted while
+// the copy holds the same file).
 type Usage struct {
 	Live    int64 `json:"live"`
 	History int64 `json:"history"`
 	Staging int64 `json:"staging"`
 	Journal int64 `json:"journal"`
+	Pinned  int64 `json:"pinned,omitempty"`
 }
 
 // Total is everything the usage counts.
-func (u Usage) Total() int64 { return u.Live + u.History + u.Staging + u.Journal }
+func (u Usage) Total() int64 { return u.Live + u.History + u.Staging + u.Journal + u.Pinned }
 
 // Usable is the part of budget content may fill: the rest is kept for metadata.
 func Usable(budget int64) int64 { return budget - budget*ReservePercent/100 }

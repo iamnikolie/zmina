@@ -216,7 +216,7 @@ func TestOrgLineWaitsForTheFileAsItWasAtTheRevision(t *testing.T) {
 	_, err = os.Stat(filepath.Join(betaSpace.View(), "web", "x.csv"))
 	require.ErrorIs(t, err, os.ErrNotExist, "beta's copy is past the revision named")
 
-	kept, err := os.ReadFile(betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"}))
+	kept, err := os.ReadFile(keptAtRev(t, betaSpace, rev))
 	require.NoError(t, err)
 	assert.Equal(t, "a,b\n1,2\n", string(kept))
 
@@ -226,7 +226,7 @@ func TestOrgLineWaitsForTheFileAsItWasAtTheRevision(t *testing.T) {
 
 	shown, err := w.on("beta", "", "message", "show", id)
 	require.NoError(t, err)
-	assert.Contains(t, shown, "names: "+whole+" (kept here: "+betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"})+")")
+	assert.Contains(t, shown, "names: "+whole+" (kept here: "+keptAtRev(t, betaSpace, rev)+")")
 }
 
 // TestOrgLineWaitsForTheFileAfterItWasReplaced: beta's copy is refreshed past the revision a line names, where web/x.csv
@@ -265,11 +265,79 @@ func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
 
 	betaSpace := space.Open(filepath.Join(w.homeB, ".zmina", "orgs"), "acme")
 
-	kept, err := os.ReadFile(betaSpace.Pinned(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"}))
+	kept, err := os.ReadFile(keptAtRev(t, betaSpace, rev))
 	require.NoError(t, err)
 	assert.Equal(t, "a,b\n1,2\n", string(kept))
 
 	now, err := os.ReadFile(filepath.Join(betaSpace.View(), "web", "x.csv"))
 	require.NoError(t, err)
 	assert.Equal(t, "a,b\n3,4\n", string(now))
+}
+
+// keptAtRev is where sp keeps web/x.csv as it was at rev; the test fails when it does not.
+func keptAtRev(t *testing.T, sp space.Org, rev string) string {
+	t.Helper()
+
+	p, ok := sp.Kept(space.Ref{Org: "acme", Rev: rev, Path: "web/x.csv"})
+	require.True(t, ok, "kept as it was at %s", rev)
+
+	return p
+}
+
+// TestOrgLineWaitsForRoomToKeepTheFile: beta's copy is past the revision a line names and the space has no room on beta
+// for the file as it was at it: the refresh reads nothing, the line is held with why, and goes once there is room.
+func TestOrgLineWaitsForRoomToKeepTheFile(t *testing.T) {
+	w, rev := newSpaceLinesWorld(t)
+	whole := "space:acme@" + rev + ":web/x.csv"
+
+	n := &nowRoles{status: "idle"}
+	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
+
+	w.laterOnAlpha("")
+
+	_, err := w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+
+	// A write cut short left a temporary file in pinned/ that fills the space (sparse: its size, not its blocks).
+	betaSpace := space.Open(filepath.Join(w.homeB, ".zmina", "orgs"), "acme")
+	filler := filepath.Join(betaSpace.Dir, "pinned", ".filler.tmp")
+	require.NoError(t, os.MkdirAll(filepath.Dir(filler), 0o700))
+	f, err := os.Create(filler)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(space.Usable(64<<20)))
+	require.NoError(t, f.Close())
+
+	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
+	require.NoError(t, err)
+
+	id := requestOf(t, out)
+
+	w.deliverWith(n, "dev")
+	assert.Empty(t, n.posts)
+
+	out, err = w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "read from home at their revisions")
+
+	w.deliverWith(n, "dev")
+	assert.Empty(t, n.posts, "no room to keep it")
+
+	held, err := w.on("beta", "", "message", "show", id)
+	require.NoError(t, err)
+	assert.Contains(t, held, "has revision "+rev[:12]+", and does not keep web/x.csv as it was at it: the space has no room "+
+		"to keep it here")
+
+	status, err := w.on("beta", "dev", "space", "status")
+	require.NoError(t, err)
+	assert.Contains(t, status, "pinned 60.8 MiB")
+
+	require.NoError(t, os.Remove(filler))
+
+	out, err = w.on("beta", "dev", "space", "refresh")
+	require.NoError(t, err)
+	assert.Contains(t, out, "1 files lines name read from home at their revisions")
+
+	w.deliverWith(n, "dev")
+	require.Len(t, n.posts, 1)
+	assert.Contains(t, n.posts[0], "see "+whole)
 }

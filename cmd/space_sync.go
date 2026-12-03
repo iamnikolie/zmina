@@ -127,7 +127,7 @@ func (a *app) spaceRefresh(ctx context.Context, h spaceHere) (space.Synced, erro
 
 	// What lines between crews of this node wait for: the files they name, as they were at the revisions named.
 	if err == nil {
-		if s.Pinned, err = h.sp.PinWanted(ctx, r); err != nil {
+		if s.Pinned, err = h.sp.PinWanted(ctx, r, space.Budget(h.decl)); err != nil {
 			err = fmt.Errorf("a file a line names, read at its revision: %w", err)
 		}
 	}

@@ -129,7 +129,8 @@ func (o Org) Tree() (*Tree, []Entry, error) {
 }
 
 // Usage is what the space takes on this node: the copy's files, the history home last said it keeps, the journal and
-// its staging, and what a refresh cut short has read from home (cache/).
+// its staging, what a refresh cut short has read from home (cache/), and the files lines name kept as they were at
+// their revisions (pinned/).
 func (o Org) Usage() (Usage, error) {
 	files, err := o.Files()
 	if err != nil {
@@ -156,6 +157,10 @@ func (o Org) Usage() (Usage, error) {
 	}
 
 	u.Staging += cached
+
+	if u.Pinned, err = o.pinnedSize(); err != nil {
+		return Usage{}, err
+	}
 
 	return u, nil
 }
