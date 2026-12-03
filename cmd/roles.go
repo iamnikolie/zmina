@@ -1480,6 +1480,9 @@ func (a *app) tickCommand() *cobra.Command {
 
 			a.meshTick()
 
+			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
+			a.spaceTick()
+
 			runs := a.crewRuns()
 
 			// The tasks roles on other nodes asked of this node's roles are made from their records, and their ids go back.

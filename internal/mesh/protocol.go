@@ -81,6 +81,12 @@ type wire struct {
 	OrgV1    bool   `json:"org_v1,omitempty"`
 	Orgs     []byte `json:"orgs,omitempty"`
 	OrgV1Sig []byte `json:"org_v1_sig,omitempty"`
+	// OrgSpace, in a hello, says the node speaks org_space (v1): the shared space of an organization, between a member node and
+	// the space's home. Its signature, over the other side's nonce, is OrgSpaceSig (in the server's hello, in the client's auth).
+	OrgSpace    bool   `json:"org_space,omitempty"`
+	OrgSpaceSig []byte `json:"org_space_sig,omitempty"`
+	// Space is a request of the shared space (space/...), signed by the node that asks.
+	Space *SpaceRequest `json:"space,omitempty"`
 	// ResultSig is the node's signature over its answer to an op of boundCaller (resultMessage): the session's challenge, the op, the
 	// status and a hash of what it carries, so that a relay cannot answer for the node or alter what it said.
 	ResultSig []byte `json:"result_sig,omitempty"`
@@ -100,6 +106,8 @@ type conn struct {
 	callerKey ed25519.PublicKey
 	// now is the serving side's clock.
 	now func() time.Time
+	// spaceSeq is, on the serving side, the sequence of the last request of the shared space taken on this session.
+	spaceSeq int64
 }
 
 func newConn(rw io.ReadWriter) *conn {
@@ -219,7 +227,8 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		TerminalV2: true, TerminalV2Sig: ed25519.Sign(n.Key, terminalV2CapabilityMessage("server", hi.Nonce)),
 		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce)),
 		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce),
-		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs)})
+		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs),
+		OrgSpace: true, OrgSpaceSig: n.orgSpaceSig("server", hi.Nonce)})
 	if err != nil {
 		return err
 	}
@@ -262,9 +271,13 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if hi.OrgV1 && !ed25519.Verify(hi.Cert.Key, orgV1CapabilityMessage("client", mine, hi.Orgs), auth.OrgV1Sig) {
 		return fail(errors.New("unauthenticated org_v1 capability"))
 	}
+	if hi.OrgSpace && !ed25519.Verify(hi.Cert.Key, orgSpaceCapabilityMessage("client", mine), auth.OrgSpaceSig) {
+		return fail(errors.New("unauthenticated org_space capability"))
+	}
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1,
+		OrgSpace: hi.OrgSpace}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -293,6 +306,11 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		case "terminal/list", "terminal/open", "terminal/history", "chat/read", "chat/send", "chat/action", "chat/upload", "chat/file", "chat/paths", "chat/rolefile", "chat/looked",
 			"crew/status", "todo/act", "alarm/act", "item/read", "crew/put", "org/put", "role/move", "role/take":
 			return n.serveTerminal(ctx, c, w, services)
+		case opSpacePublish, opSpaceStage, opSpaceHead, opSpaceLog, opSpaceRead:
+			// A refresh asks several things on one session: it goes on after each answer.
+			if err := n.serveSpace(ctx, c, w, services); err != nil {
+				return err
+			}
 		case "terminal/tunnel":
 			return n.serveTunnel(ctx, rw, c, w, transport)
 		case "bye":
@@ -466,7 +484,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
 		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true,
-		CrewLines: n.CrewLines != nil, OrgV1: true, Orgs: orgs}); err != nil {
+		CrewLines: n.CrewLines != nil, OrgV1: true, Orgs: orgs, OrgSpace: true}); err != nil {
 		return "", err
 	}
 
@@ -516,6 +534,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if hi.OrgV1 && !ed25519.Verify(hi.Cert.Key, orgV1CapabilityMessage("server", mine, hi.Orgs), hi.OrgV1Sig) {
 		return "", errors.New("unauthenticated org_v1 capability")
 	}
+	if hi.OrgSpace && !ed25519.Verify(hi.Cert.Key, orgSpaceCapabilityMessage("server", mine), hi.OrgSpaceSig) {
+		return "", errors.New("unauthenticated org_space capability")
+	}
 	if want != "" && hi.Cert.Name != want {
 		return "", fmt.Errorf("this address reaches %s, not %s", hi.Cert.Name, want)
 	}
@@ -526,7 +547,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		CrewSyncSig:     ed25519.Sign(n.Key, crewSyncCapabilityMessage("client", hi.Nonce)),
 		CrewLinesSig:    n.crewLinesSig("client", hi.Nonce),
 		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews)),
-		OrgV1Sig:        n.orgV1Sig("client", hi.Nonce, orgs)}); err != nil {
+		OrgV1Sig:        n.orgV1Sig("client", hi.Nonce, orgs),
+		OrgSpaceSig:     n.orgSpaceSig("client", hi.Nonce)}); err != nil {
 		return "", err
 	}
 
@@ -538,7 +560,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	c.dec.raise()
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1,
+		OrgSpace: hi.OrgSpace}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -715,6 +738,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.CrewLines = caps.CrewLines
 			p.Crews, p.CrewsAt = caps.Crews, now
 			p.OrgV1, p.Orgs = caps.OrgV1, caps.Orgs
+			p.OrgSpace = caps.OrgSpace
 		})
 		// Only a relay the owner named may carry: a peer's own claim that it reaches a node is not enough.
 		relay := isRelay(ps, cert.Name)
