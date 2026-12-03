@@ -68,8 +68,8 @@ const W = {
   stoppedW: "stopped", doneTodayN: "Done today", parkedN: (n, old) => n + (old ? " · oldest " + old : ""),
   mapV: "map", boardV: "sessions and tasks", viewSw: "What the right side shows", orgsAll: "All organizations", mpWant: "wants from you", mpOrg: "organization",
   mpWork: "in work now", mpOthers: "waits on other people", mpNothing: "nothing", mpNobody: "nobody working", mpNoOne: "nobody",
-  mpOpen: (o) => "Open " + o, mpUp: (u, t) => u + " of " + t + " up", mpWaitsOn: "waits on ", mpNoRoles: "no role is up",
-  mpWaitingW: "waiting on you", mpDownW: "down", mpN: (n) => "+" + n + " more", mpHolds: (t) => "holds «" + t + "»",
+  mpOpen: (o) => "Open " + o, mpWaitsOn: "waits on ", mpNoRoles: "no role is up",
+  mpWaitingW: "waiting on you", mpDownW: "down", mpN: (n) => "+" + n + " more", mpWaitingN: (n) => n + " waiting on you", mpDash: "—", mpHolds: (t) => "holds «" + t + "»",
   ev: {
     alarm: "alarm: ", sleep: "asleep ",
     new: "started: ", waitingOn: "waits on you: ", waitingWho: (w) => "waits on " + w + ": ", done: "done", dropped: "dropped",
@@ -1552,6 +1552,10 @@ function renderMap(crews, others) {
   for (const o of orgs.values()) {
     o.rank = o.down.length ? 0 : o.waiting.length ? 1 : o.working.length ? 2 : 3;
     o.others = others.filter((w) => orgOf(w.crew) === o.name && !gone(otherKey(w)));
+    const keys = new Set(o.groups.flatMap((g) => [...g.keys]));
+    // What it wants is counted as the readouts count it: what the owner holds and has to answer, and a question on a screen.
+    o.wants = snap.todo.filter((it) => it.kind !== "decided" && shows(it.crew) && orgOf(it.crew) === o.name && !gone(key(it.crew, it.id))).length
+      + crews.filter((c) => keys.has(c.key)).flatMap((c) => c.roles).filter((r) => r.state === "up" && r.prompt).length;
   }
   const list = [...orgs.values()].sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
   const opened = filter.startsWith("org:") || !!crewOf(filter);
@@ -1561,7 +1565,9 @@ function renderMap(crews, others) {
     const back = button("mp-back", W.orgsAll, () => scope("all"));
     h.append(back, el("span", "mp-sep", "›"), el("span", "mp-here", name));
   } else h.append(el("span", "dl", W.orgsAll), el("span", "dc", String(list.length)));
-  h.append(el("span", "fill"), viewSwitch());
+  const legend = el("span", "mp-leg");
+  for (const [k, word] of [["x", W.mpDownW], ["n", W.mpWaitingW], ["b", W.working], ["i", W.free]]) legend.append(el("i", "mp-d " + k), word);
+  h.append(el("span", "fill"), legend, viewSwitch());
   const body = el("div", opened ? "mp-crews" : "mp-lanes");
   if (!list.length) body.append(el("p", "dnone", W.mpNoRoles));
   else if (opened) for (const o of list) body.append(...o.groups.map((g) => mapCrew(g, o, crews)));
@@ -1572,10 +1578,6 @@ function renderMap(crews, others) {
   }
   patch(m, [h, body]);
 }
-
-// wantsOf is how many things a set of roles waits on the owner for: a role down or a question on a screen is one,
-// beside the items that wait on it.
-const wantsOf = (o) => [...o.down, ...o.waiting].reduce((n, a) => n + (a.red ? 1 + (a.n || 0) : Math.max(1, a.n || 0)), 0);
 
 // peopleOf are the people some tasks wait on, the one with most first: [name, count].
 function peopleOf(others) {
@@ -1589,22 +1591,32 @@ function mapLane(o) {
   const lane = el("div", "mp-lane" + (o.rank === 0 ? " x" : o.rank === 1 ? " n" : ""));
   lane.dataset.k = "org:" + o.name;
   const open = () => scope("org:" + o.name);
-  const n = wantsOf(o);
+  const n = o.wants;
   const want = button("mp-want", "", open);
   want.setAttribute("aria-label", W.mpOpen(o.name) + " · " + n + " " + W.mpWant);
-  if (n) {
-    const top = [...o.down, ...o.waiting][0];
+  // A role down is said in red on a line of its own, never inside the count; then the oldest thing that waits.
+  const says = el("span", "mp-says");
+  for (const a of o.down) {
+    const t = el("span", "mp-top x");
+    t.append(el("b", "", a.role + " " + W.mpDownW), doing(a));
+    says.append(t);
+  }
+  const top = o.waiting[0];
+  if (top) {
     const t = el("span", "mp-top");
-    t.append(el("b", "", top.role), " ", (top.red ? W.mpDownW + " · " : "") + doing(top));
-    want.append(el("span", "mp-bub" + (o.down.length ? " x" : ""), String(n)), t);
-  } else want.append(el("span", "mp-none", W.mpNothing));
+    t.append(el("b", "", top.role), doing(top));
+    says.append(t);
+  }
+  if (n) want.append(el("span", "mp-bub", String(n)));
+  if (says.childNodes.length) want.append(says);
+  else if (!n) want.append(el("span", "mp-none", W.mpNothing));
   const org = button("mp-org", "", open);
   const crewNames = o.groups.map((g) => g.name);
   const nm = el("span", "mp-on");
   nm.append(el("b", "", o.name), el("span", "chev", "›"));
   org.append(nm);
   if (crewNames.length > 1 || crewNames[0] !== o.name) org.append(el("span", "mp-oc", crewNames.join(" · ")));
-  org.append(standSum(o));
+  org.append(standSum(o, true));
   const work = el("div", "mp-work");
   const all = [...o.down, ...o.waiting, ...o.working, ...o.idle];
   const machines = mapMachines(all);
@@ -1618,7 +1630,7 @@ function mapLane(o) {
     work.append(b);
   }
   if (o.working.length > 4) work.append(el("span", "mp-more", W.mpN(o.working.length - 4)));
-  if (!o.working.length) work.append(el("span", "mp-none", W.mpNobody));
+  if (!o.working.length) work.append(o.waiting.length ? el("span", "mp-stuck", W.mpWaitingN(o.waiting.length)) : el("span", "mp-none", W.mpNobody));
   const dots = el("div", "mp-ms");
   for (const [name, rows] of machines) {
     const line = el("span", "mp-m");
@@ -1639,7 +1651,7 @@ function mapLane(o) {
     oth.append(p);
   }
   if (people.length > 4) oth.append(el("span", "mp-more", W.mpN(people.length - 4)));
-  if (!people.length) oth.append(el("span", "mp-none", W.mpNoOne));
+  if (!people.length) oth.append(el("span", "mp-none", W.mpDash));
   lane.append(want, org, work, oth);
   return lane;
 }
@@ -1660,16 +1672,20 @@ function mapCrew(g, o, crews) {
   const block = el("section", "mp-crew");
   block.dataset.k = "mapcrew:" + g.name;
   const head = el("div", "mp-ch");
-  head.append(el("b", "mp-cn", g.name), standSum(g));
-  const mine = crews.filter((c) => g.keys.has(c.key));
-  const total = mine.reduce((n, c) => n + c.roles.length, 0), up = mine.reduce((n, c) => n + c.roles.filter((r) => r.state === "up").length, 0);
-  if (total) head.append(el("span", "mp-up", W.mpUp(up, total)));
+  head.append(el("b", "mp-cn", g.name), standSum(g, true));
   const people = peopleOf(o.others.filter((w) => g.keys.has(w.crew)));
   if (people.length) head.append(el("span", "mp-up", W.mpWaitsOn + people.map(([who, c]) => (who || W.mpNoOne) + (c > 1 ? " " + c : "")).join(", ")));
   const cols = el("div", "mp-mcols");
   for (const [name, rows] of mapMachines([...g.down, ...g.waiting, ...g.working, ...g.idle])) {
     const col = el("div", "mp-mc");
-    col.append(el("div", "mp-mh", name));
+    // The folder the roles of a machine share stands once, beside its name; a card names its own only when they differ.
+    const dirs = new Set(rows.map((a) => baseName(roleOf(a.crew, a.role)?.dir)));
+    const shared = dirs.size === 1 && rows.length > 1 ? [...dirs][0] : "";
+    const mh = el("div", "mp-mh");
+    mh.append(el("b", "", name));
+    if (shared) mh.append(el("span", "", shared));
+    col.append(mh);
+    const mapAgent = (a) => mapAgentIn(a, shared);
     const big = rows.filter((a) => mapKind(a) !== "i"), small = rows.filter((a) => mapKind(a) === "i");
     for (const a of big) col.append(mapAgent(a));
     if (small.length) {
@@ -1677,6 +1693,7 @@ function mapCrew(g, o, crews) {
       idle.append(...small.map(mapAgent));
       col.append(idle);
     }
+    col.style.flexGrow = String(Math.max(1, Math.min(3, big.length)));
     cols.append(col);
   }
   block.append(head, cols);
@@ -1684,21 +1701,22 @@ function mapCrew(g, o, crews) {
 }
 
 // mapAgent is a role on the map; a click is Talk with it.
-function mapAgent(a) {
+function mapAgentIn(a, shared) {
   const k = mapKind(a);
   const b = button("mp-a " + k + stl(a.crew), "", () => openTalk(a.crew, a.role, b));
   b.dataset.k = "mapa:" + a.crew + "/" + a.role;
   const r = roleOf(a.crew, a.role);
-  const dir = baseName(r && r.dir);
+  const own = baseName(r && r.dir);
+  const dir = own === shared ? "" : own;
   if (k === "i") {
     b.append(glyph(a.icon), el("span", "mp-r", a.role));
-    b.title = [W.free, a.age, dir].filter(Boolean).join(" · ");
+    b.title = [W.free, a.age, own].filter(Boolean).join(" · ");
     b.setAttribute("aria-label", W.talkTo(a.role) + " · " + W.free);
     return b;
   }
   const top = el("span", "mp-ah");
   top.append(glyph(a.icon), el("span", "mp-r", a.role));
-  if (a.n >= 2) top.append(el("span", "mp-bub", String(a.n)));
+  if (a.n >= 2) { const c = el("span", "mp-bub", String(a.n)); c.title = W.mpWaitingN(a.n); top.append(c); }
   top.append(el("span", "fill"), el("span", "mp-age", [stateWord(a), a.age].filter(Boolean).join(" · ")));
   b.append(top);
   const line = doing(a);
@@ -2693,11 +2711,11 @@ function crewGroups(a) {
 const machineOf = (crew) => { const c = crewOf(crew); return (c && c.node) || (c && c.remote ? nodeOf(crew) : snap.self || ""); };
 
 // standSum is how a set of roles stands: «1 down» only when one is, «1 waiting» amber, «2 working», «4 idle».
-function standSum(g) {
+function standSum(g, mine) {
   const sum = el("span", "cg-sum");
   const part = (n, word, cls) => { if (!n) return; if (sum.childNodes.length) sum.append(" · "); sum.append(el("span", cls || "", word(n))); };
   part(g.down.length, W.nDown, "x");
-  part(g.waiting.length, W.nWaiting, "n");
+  part(g.waiting.length, mine ? W.mpWaitingN : W.nWaiting, "n");
   part(g.working.length, W.nWorking, "b");
   part(g.idle.length, W.nIdle);
   return sum;

@@ -258,22 +258,22 @@ func TestMapByOrganization(t *testing.T) {
 
 	acme := res.Lanes[0]
 	assert.Equal(t, "org:acme", acme.K, "the organization with a role down comes first")
-	assert.Equal(t, "3ops down · holds «Move the database»", acme.Want, "a role down and the two questions; the held task by its title")
+	assert.Equal(t, "2ops downholds «Move the database»dispatcherShip it?", acme.Want, "the two questions as the readouts count them; the role down on its own line, its task by its title")
 	assert.Contains(t, acme.Org, "shop · office")
-	assert.Contains(t, acme.Org, "1 down · 1 waiting · 1 working · 3 idle")
+	assert.Contains(t, acme.Org, "1 down · 1 waiting on you · 1 working · 3 idle")
 	assert.Contains(t, acme.Work, "devBuild the login page")
 	assert.Equal(t, []string{"node-a:nbi", "node-b:xi"}, acme.Dots, "a dot per role on its machine; the seat on two machines once")
 	assert.Equal(t, "alex", acme.Others)
 
 	own := res.Lanes[1]
 	assert.Equal(t, "org:default", own.K, "a crew in no organization stands as its own")
-	assert.Equal(t, "1writer Which font?", own.Want)
-	assert.Equal(t, "nobody", own.Others)
+	assert.Equal(t, "1writerWhich font?", own.Want)
+	assert.Equal(t, "—", own.Others)
+	assert.Contains(t, own.Work, "1 waiting on you", "a lane where nobody works says who waits")
 
 	assert.Contains(t, res.Head, "All organizations›acme")
 	require.Len(t, res.Crews, 2)
 	assert.Contains(t, res.Crews[0].Head, "shop")
-	assert.Contains(t, res.Crews[0].Head, "4 of 5 up")
 	assert.Contains(t, res.Crews[0].Head, "waits on alex")
 	require.Len(t, res.Crews[0].Machines, 2)
 	assert.Contains(t, res.Crews[0].Machines[0], "node-a: b dev")
