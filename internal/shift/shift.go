@@ -247,9 +247,11 @@ type Shift struct {
 	PeerHeld func() map[string][]string
 	// Admitted says, just before a role's queue is delivered, whether a line taken from a crew line (bound under CrewPrefix
 	// in MessageIDs) may still go: "" when it may, else why not, and the line is dropped then, never typed or posted
-	// (pruneAdmission). The command layer reads an organization's admission again by it: a line another crew's role
-	// wrote goes only while the two crews still stand in one organization. Nil: no line is checked again.
-	Admitted func(s *Shift, marker string) string
+	// (pruneAdmission); with hold, why it cannot be read now, and the line waits in the queue, neither dropped nor
+	// delivered, for a later pass. The command layer reads an organization's admission again by it: a line another
+	// crew's role wrote goes only while the two crews still stand in one organization, read on a declaration no peer told
+	// a newer rev of. Nil: no line is checked again.
+	Admitted func(s *Shift, marker string) (why string, hold bool)
 	// lastStop is the stop Start just lifted, lastBeat the beat before this one: the boot either goes on to is still
 	// the boot of a crew that stood still.
 	lastStop, lastBeat time.Time

@@ -90,6 +90,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	}
 	if to.Node != me.Name && !peerOf(me, to.Node).ReportsV2 {
 		me.CrewLines = a.crewLinesFrom()
+		me.OrgLines = true
 		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 	}
 	var id, publication string
@@ -168,6 +169,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	}
 	if to.Node != me.Name {
 		me.CrewLines = a.crewLinesFrom()
+		me.OrgLines = true
 		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 		var problems []string
 		for _, session := range sessions {
@@ -494,6 +496,13 @@ func (a *app) messageCommand() *cobra.Command {
 
 				return a.showCrewLine(t)
 			}
+			if t, err := loadCrewLineIn(s, args[0]); err == nil {
+				if asJSON {
+					return a.printJSON(t)
+				}
+
+				return a.showCrewLineIn(t)
+			}
 			if t, err := tells(s).LoadOut(args[0]); err == nil {
 				if asJSON {
 					return a.printJSON(t)
@@ -661,6 +670,7 @@ func (a *app) pumpLocalReports() error {
 		return err
 	}
 	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
 	for pass := 0; pass < 8; pass++ {
 		out, err := me.Outbox()
 		if err != nil {

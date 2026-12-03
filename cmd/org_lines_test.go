@@ -157,10 +157,12 @@ func TestOrgLineRefusedBeforeItGoes(t *testing.T) {
 	require.ErrorContains(t, err, "organization acme rev 2 binds crew office to alpha, beta: name the node, "+
 		"alpha/office/analyst or beta/office/analyst")
 
-	_, err = asRole(t, web, "dev", "send", "beta/office/analyst", "q")
-	require.ErrorContains(t, err, "this zmina carries lines between the crews of an organization on one node only (alpha)")
+	// Another node: queued for it over the mesh (this world has no peer beta, so it waits).
+	out, err := asRole(t, web, "dev", "send", "beta/office/analyst", "q")
+	require.NoError(t, err)
+	assert.Contains(t, out, ": a line for office/analyst on beta\n")
 
-	out, err := asRole(t, web, "dev", "send", "alpha/office/analyst", "q")
+	out, err = asRole(t, web, "dev", "send", "alpha/office/analyst", "q")
 	require.NoError(t, err)
 	assert.Contains(t, out, "handed over: queued for its role ")
 
@@ -275,14 +277,14 @@ func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, paylo
 func TestOrgLineReceiverChecks(t *testing.T) {
 	web, office := orgLinesWorld(t, false)
 
-	id := forgeOrg(t, web, "web", mesh.KindCrewLine, "nobody", "analyst", mesh.CrewLine{Text: "forged"})
+	id := forgeOrg(t, web, "web", mesh.KindCrewLine, "nobody", "analyst", mesh.CrewLine{Text: "forged", Org: "acme", Rev: 1})
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 
 	out, err := asRole(t, web, "", "message", "show", id)
 	require.NoError(t, err)
 	assert.Contains(t, out, "no role nobody in crew web on alpha, so none wrote it")
 
-	id = forgeOrg(t, web, "web", mesh.KindCrewLine, "dev", "dispatcher", mesh.CrewLine{Text: "forged"})
+	id = forgeOrg(t, web, "web", mesh.KindCrewLine, "dev", "dispatcher", mesh.CrewLine{Text: "forged", Org: "acme", Rev: 1})
 
 	out, err = asRole(t, web, "", "message", "show", id)
 	require.NoError(t, err)
@@ -402,7 +404,9 @@ func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)
-	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	why, hold := orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope)
+	require.False(t, hold)
+	require.Contains(t, why, "refused at delivery: ")
 	require.Len(t, crewInbox(t, office, "analyst"), 1)
 
 	reconcileCrew(t, office)
@@ -494,7 +498,9 @@ func TestOrgLineRefusalPastItsKeepSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)
-	require.Contains(t, orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope), "refused at delivery: ")
+	why, hold := orgLineAdmitted(s, shift.CrewPrefix+rec.Envelope)
+	require.False(t, hold)
+	require.Contains(t, why, "refused at delivery: ")
 	require.Len(t, crewInbox(t, office, "analyst"), 1)
 
 	reconcileCrew(t, office)

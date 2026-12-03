@@ -94,10 +94,14 @@ type CrewBody struct {
 }
 
 // CrewLine is the payload of a line from one role to another. Task is a task named on the sender's side, carried as
-// text ("alpha T-14"): there is no card of it at the destination.
+// text ("alpha T-14"): there is no card of it at the destination. Org and Rev, on a line between the crews of an
+// organization only, are the organization and the rev of its declaration the line was written under: each hand and
+// admission of it is read on them, never on what a crew file says then. Both or neither; a line within a crew has none.
 type CrewLine struct {
 	Text string `json:"text"`
 	Task string `json:"task,omitempty"`
+	Org  string `json:"org,omitempty"`
+	Rev  int64  `json:"rev,omitempty"`
 }
 
 // TaskRequest is the payload of a request for a task on the destination's ledger: only these fields cross.
@@ -256,6 +260,10 @@ func (b CrewBody) Validate() error {
 
 		if strings.TrimSpace(p.Text) == "" {
 			return errors.New("crew-line: no text")
+		}
+
+		if p.Rev < 0 || (p.Org == "") != (p.Rev == 0) {
+			return fmt.Errorf("crew-line: organization %q rev %d: both or neither, a rev from 1", p.Org, p.Rev)
 		}
 	case KindTaskRequest:
 		var p TaskRequest
@@ -550,9 +558,27 @@ func (n *Node) takeCrewBody(giver *Peer, book []Peer, e Envelope, to Address, no
 		return crewLeft, fmt.Errorf("%s from %s: this node takes no typed crew bodies; left with the giver", e.ID, e.From)
 	}
 
+	// One between two crews is checked on every hop under its own word, never taken on crew_lines alone. A local one
+	// (no giver) is a line between crews on this very node.
+	between := e.betweenCrews()
+
+	if between && giver != nil && !giver.OrgLines {
+		return crewLeft, fmt.Errorf("%s from %s: a line between crews handed by %s, which has no authenticated org_lines on this connection; left with it until it says the word (update zmina there)",
+			e.ID, e.From, giver.Name)
+	}
+
+	if between && giver != nil && !n.saysOrgLines() {
+		return crewLeft, fmt.Errorf("%s from %s: this node does not say org_lines, so it takes no line between crews; left with the giver", e.ID, e.From)
+	}
+
 	if to.Node != n.Name {
 		// Carried on only toward a destination known to say the word: else the writer keeps it, and its reason.
-		if why := crewPathMissing(n.Name, book, to.Node); why != "" {
+		why := crewPathMissing(n.Name, book, to.Node)
+		if why == "" && between {
+			why = orgPathMissing(n.Name, book, to.Node)
+		}
+
+		if why != "" {
 			return crewLeft, fmt.Errorf("%s from %s: %s; left with the giver", e.ID, e.From, why)
 		}
 
@@ -602,6 +628,27 @@ func crewPathMissing(node string, book []Peer, dest string) string {
 	}
 
 	return fmt.Sprintf("%s has not said crew_lines to %s, nor has a relay told it does", dest, node)
+}
+
+// orgPathMissing is crewPathMissing for a line between crews: dest said org_lines to node, or a relay told it does.
+func orgPathMissing(node string, book []Peer, dest string) string {
+	for _, p := range book {
+		if p.Name != dest {
+			continue
+		}
+
+		if p.direct() && p.OrgLines {
+			return ""
+		}
+
+		for _, r := range p.relays(book) {
+			if slices.Contains(p.OrgLinesVia, r) {
+				return ""
+			}
+		}
+	}
+
+	return fmt.Sprintf("%s has not said org_lines to %s, nor has a relay told it does", dest, node)
 }
 
 // carrying reports a typed body for another node that this node holds in its outbox to carry on (nil: it holds none)

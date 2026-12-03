@@ -621,6 +621,13 @@ func peerLine(p mesh.Peer, now time.Time) string {
 		} else {
 			parts = append(parts, "no org_v1")
 		}
+
+		// Lines between an organization's crews go to and through it only when it says so.
+		if p.OrgLines {
+			parts = append(parts, "org_lines")
+		} else {
+			parts = append(parts, "no org_lines")
+		}
 	}
 
 	if p.Err != "" {
@@ -733,6 +740,7 @@ func (a *app) syncRound(ctx context.Context, me *mesh.Node, only string) ([]mesh
 
 	me.MarkSync()
 	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
 
 	return me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
 		peerTimeout, 0, time.Now), nil
@@ -773,6 +781,7 @@ func (a *app) nodeServe() *cobra.Command {
 			quiet := &app{out: io.Discard, err: a.err}
 			me.Notice = nodeEvent
 			me.CrewLines = quiet.crewLinesFrom()
+			me.OrgLines = true
 
 			return me.ServeTerminals(cmd.Context(), stdioRW{cmd.InOrStdin(), cmd.OutOrStdout()},
 				quiet.deliverFrom(), time.Now, quiet.terminalServices(), mesh.Exec{})
@@ -895,6 +904,7 @@ func (a *app) tellCommand() *cobra.Command {
 			var ss []mesh.Session
 			if reached {
 				me.CrewLines = a.crewLinesFrom()
+				me.OrgLines = true
 				ss = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(),
 					to.Node, peerTimeout, 0, time.Now)
 			}
@@ -1255,6 +1265,7 @@ func (a *app) meshTick() {
 	var lines []string
 
 	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
 
 	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
 		peerTimeout, syncHold, time.Now) {

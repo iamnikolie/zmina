@@ -75,6 +75,12 @@ type wire struct {
 	// client's auth).
 	CrewLines    bool   `json:"crew_lines,omitempty"`
 	CrewLinesSig []byte `json:"crew_lines_sig,omitempty"`
+	// OrgLines, in a hello, says the node takes typed bodies between the crews of an organization (a line and its
+	// receipts, from one crew to another), for itself and to carry on: version 1, apart from crew_lines and said only with
+	// it. Its signature, over the other side's nonce and the body cap it told, is OrgLinesSig (in the server's hello, in
+	// the client's auth).
+	OrgLines    bool   `json:"org_lines,omitempty"`
+	OrgLinesSig []byte `json:"org_lines_sig,omitempty"`
 	// OrgV1, in a hello, says the node takes (and, for the owner, sends) the owner's push of an organization's declaration
 	// (org/put); Orgs are the declarations it holds with their revs (JSON of []OrgRev, kept as sent). OrgV1Sig, over the other
 	// side's nonce and those bytes, is in the server's hello and the client's auth: a rev told without the word is not read.
@@ -227,6 +233,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		TerminalV2: true, TerminalV2Sig: ed25519.Sign(n.Key, terminalV2CapabilityMessage("server", hi.Nonce)),
 		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce)),
 		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce),
+		OrgLines: n.saysOrgLines(), OrgLinesSig: n.orgLinesSig("server", hi.Nonce),
 		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs),
 		OrgSpace: true, OrgSpaceSig: n.orgSpaceSig("server", hi.Nonce)})
 	if err != nil {
@@ -265,6 +272,9 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("client", mine, hi.BodyMax), auth.CrewLinesSig) {
 		return fail(errors.New("unauthenticated crew_lines capability"))
 	}
+	if hi.OrgLines && (!hi.CrewLines || !ed25519.Verify(hi.Cert.Key, orgLinesCapabilityMessage("client", mine, hi.BodyMax), auth.OrgLinesSig)) {
+		return fail(errors.New("unauthenticated org_lines capability"))
+	}
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("client", mine, hi.Crews), auth.CrewsSig) {
 		return fail(errors.New("unauthenticated crew health"))
 	}
@@ -276,8 +286,8 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	}
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1,
-		OrgSpace: hi.OrgSpace}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -484,7 +494,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
 		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true,
-		CrewLines: n.CrewLines != nil, OrgV1: true, Orgs: orgs, OrgSpace: true}); err != nil {
+		CrewLines: n.CrewLines != nil, OrgLines: n.saysOrgLines(), OrgV1: true, Orgs: orgs, OrgSpace: true}); err != nil {
 		return "", err
 	}
 
@@ -528,6 +538,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("server", mine, hi.BodyMax), hi.CrewLinesSig) {
 		return "", errors.New("unauthenticated crew_lines capability")
 	}
+	if hi.OrgLines && (!hi.CrewLines || !ed25519.Verify(hi.Cert.Key, orgLinesCapabilityMessage("server", mine, hi.BodyMax), hi.OrgLinesSig)) {
+		return "", errors.New("unauthenticated org_lines capability")
+	}
 	if len(hi.Crews) > 0 && !ed25519.Verify(hi.Cert.Key, crewsMessage("server", mine, hi.Crews), hi.CrewsSig) {
 		return "", errors.New("unauthenticated crew health")
 	}
@@ -546,6 +559,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		TerminalV2Sig:   ed25519.Sign(n.Key, terminalV2CapabilityMessage("client", hi.Nonce)),
 		CrewSyncSig:     ed25519.Sign(n.Key, crewSyncCapabilityMessage("client", hi.Nonce)),
 		CrewLinesSig:    n.crewLinesSig("client", hi.Nonce),
+		OrgLinesSig:     n.orgLinesSig("client", hi.Nonce),
 		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews)),
 		OrgV1Sig:        n.orgV1Sig("client", hi.Nonce, orgs),
 		OrgSpaceSig:     n.orgSpaceSig("client", hi.Nonce)}); err != nil {
@@ -560,8 +574,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	c.dec.raise()
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
-		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, Crews: readCrewHealth(hi.Crews), OrgV1: hi.OrgV1,
-		OrgSpace: hi.OrgSpace}
+		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -658,7 +672,8 @@ func (n *Node) told() ([]Peer, error) {
 			continue
 		}
 
-		t := Peer{Name: p.Name, Cert: p.Cert, Direct: p.direct(), CrewLines: p.direct() && p.CrewLines}
+		t := Peer{Name: p.Name, Cert: p.Cert, Direct: p.direct(), CrewLines: p.direct() && p.CrewLines,
+			OrgLines: p.direct() && p.CrewLines && p.OrgLines}
 
 		for _, a := range p.Addrs {
 			if a.SSH != "" {
@@ -718,6 +733,24 @@ func (n *Node) crewLinesSig(side string, nonce []byte) []byte {
 	return ed25519.Sign(n.Key, crewLinesCapabilityMessage(side, nonce, BodyMax))
 }
 
+// orgLinesCapabilityMessage is what a node signs to say it takes typed bodies between the crews of an organization
+// (org_lines, version 1): its own word, so neither crew_lines nor an older signature stands for it.
+func orgLinesCapabilityMessage(side string, nonce []byte, max int) []byte {
+	return append([]byte("zmina-org-lines-v1\x00"), capabilityMessage(side, nonce, max, true)...)
+}
+
+// saysOrgLines reports whether this node says org_lines: it takes typed bodies (CrewLines) and lines between crews.
+func (n *Node) saysOrgLines() bool { return n.CrewLines != nil && n.OrgLines }
+
+// orgLinesSig is this node's signature of org_lines for a hello or an auth: none while it does not say it.
+func (n *Node) orgLinesSig(side string, nonce []byte) []byte {
+	if !n.saysOrgLines() {
+		return nil
+	}
+
+	return ed25519.Sign(n.Key, orgLinesCapabilityMessage(side, nonce, BodyMax))
+}
+
 func (n *Node) metCapabilities(cert Cert, told []Peer, bodyMax int, reports bool, now time.Time, publications ...bool) error {
 	return n.metPeer(cert, told, Peer{BodyMax: bodyMax, ReportsV1: reports,
 		ReportsV2: reports && len(publications) > 0 && publications[0]}, now)
@@ -736,6 +769,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.TerminalV2 = caps.TerminalV2
 			p.CrewSync = caps.CrewSync
 			p.CrewLines = caps.CrewLines
+			p.OrgLines = caps.CrewLines && caps.OrgLines
 			p.Crews, p.CrewsAt = caps.Crews, now
 			p.OrgV1, p.Orgs = caps.OrgV1, caps.Orgs
 			p.OrgSpace = caps.OrgSpace
@@ -760,10 +794,14 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			ps = upsert(ps, *t.Cert, "told", func(p *Peer) {
 				p.Through = slices.DeleteFunc(p.Through, func(s string) bool { return s == cert.Name })
 				p.CrewLinesVia = slices.DeleteFunc(p.CrewLinesVia, func(s string) bool { return s == cert.Name })
+				p.OrgLinesVia = slices.DeleteFunc(p.OrgLinesVia, func(s string) bool { return s == cert.Name })
 				if t.Direct && relay {
 					p.Through = append(p.Through, cert.Name)
 					if t.CrewLines {
 						p.CrewLinesVia = append(p.CrewLinesVia, cert.Name)
+					}
+					if t.CrewLines && t.OrgLines {
+						p.OrgLinesVia = append(p.OrgLinesVia, cert.Name)
 					}
 				}
 
@@ -826,7 +864,10 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 			continue
 		}
 		if IsCrewBody(e.Body) {
-			problem := ""
+			problem, hold := "", ""
+			if e.betweenCrews() && n.OrgHold != nil {
+				hold = n.OrgHold(e)
+			}
 			switch {
 			case n.CrewLines == nil:
 				problem = fmt.Sprintf("crew line %s pending: this node takes no typed crew bodies, so it does not say crew_lines to %s", e.ID, peer.Name)
@@ -834,6 +875,14 @@ func (n *Node) handFor(peer Peer, book []Peer) ([]Envelope, []string) {
 				problem = fmt.Sprintf("crew line %s pending: %s has no authenticated crew_lines on this connection; update zmina there and sync (it waits here, unchanged)", e.ID, peer.Name)
 			case e.dest() != peer.Name && !slices.Contains(d.CrewLinesVia, peer.Name):
 				problem = fmt.Sprintf("crew line %s pending: relay %s has not told that %s says crew_lines; update zmina on %s and sync (it waits here, unchanged)", e.ID, peer.Name, e.dest(), e.dest())
+			case e.betweenCrews() && !n.saysOrgLines():
+				problem = fmt.Sprintf("org line %s pending: this node does not say org_lines to %s, so it hands no line between crews", e.ID, peer.Name)
+			case e.betweenCrews() && !peer.OrgLines:
+				problem = fmt.Sprintf("org line %s pending: %s has no authenticated org_lines on this connection, a zmina from before lines between an organization's crews; update zmina there and sync (it waits here, unchanged)", e.ID, peer.Name)
+			case e.betweenCrews() && e.dest() != peer.Name && !slices.Contains(d.OrgLinesVia, peer.Name):
+				problem = fmt.Sprintf("org line %s pending: relay %s has not told that %s says org_lines; update zmina on %s and sync (it waits here, unchanged)", e.ID, peer.Name, e.dest(), e.dest())
+			case hold != "":
+				problem = fmt.Sprintf("org line %s pending: %s", e.ID, hold)
 			case len(e.Body) > peer.Takes():
 				problem = fmt.Sprintf("crew line %s pending: %d bytes exceeds %s negotiated cap %d; shorten it or update the peer", e.ID, len(e.Body), peer.Name, peer.Takes())
 			}
@@ -888,7 +937,8 @@ func (n *Node) receive(envs []Envelope, deliver Deliver, now time.Time) ([]strin
 }
 
 // receiveFrom is receive of what giver handed on a live connection (nil: no connection, a local envelope): a typed
-// body is taken only from a giver that authenticated crew_lines on it. A typed body for another node is kept here
+// body is taken only from a giver that authenticated crew_lines on it, and one between two crews only from a giver that
+// authenticated org_lines too. A typed body for another node is kept here
 // to carry on but not acked: the giver keeps its original, with the reason this node has not passed it on yet,
 // until a later hand finds it gone from the outbox here — taken further on.
 func (n *Node) receiveFrom(giver *Peer, envs []Envelope, deliver Deliver, now time.Time) ([]string, error) {
@@ -1213,6 +1263,12 @@ func (n *Node) DeliverLocal(e Envelope, deliver Deliver, now time.Time) ([]strin
 	to, err := ParseAddress(e.To)
 	if err != nil || to.Node != n.Name {
 		return nil, fmt.Errorf("not a local envelope")
+	}
+	// A line between crews on this node is held by its writer here as one handed to a peer is (handFor).
+	if IsCrewBody(e.Body) && e.betweenCrews() && n.OrgHold != nil {
+		if hold := n.OrgHold(e); hold != "" {
+			return nil, fmt.Errorf("org line %s pending: %s", e.ID, hold)
+		}
 	}
 	return n.receive([]Envelope{e}, deliver, now)
 }

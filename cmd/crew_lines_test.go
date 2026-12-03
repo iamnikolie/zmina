@@ -47,6 +47,13 @@ const (
 func newLinesWorld(t *testing.T, crewA, crewB string) *linesWorld {
 	t.Helper()
 
+	return newLinesWorldOf(t, "acme", crewA, "acme", crewB)
+}
+
+// newLinesWorldOf is newLinesWorld with crew keyA on alpha and keyB on beta: the same crew on both, or two crews.
+func newLinesWorldOf(t *testing.T, keyA, crewA, keyB, crewB string) *linesWorld {
+	t.Helper()
+
 	root := t.TempDir()
 	w := &linesWorld{t: t, homeA: filepath.Join(root, "a"), homeB: filepath.Join(root, "b")}
 	name := fmt.Sprintf("cl%d", time.Now().UnixNano()%1_000_000_000)
@@ -55,14 +62,13 @@ func newLinesWorld(t *testing.T, crewA, crewB string) *linesWorld {
 	t.Setenv("ZMINA_ROLE", "")
 	t.Setenv("CODEX_THREAD_ID", "")
 
-	for _, h := range []struct{ home, body string }{{w.homeA, crewA}, {w.homeB, crewB}} {
-		file := filepath.Join(h.home, ".zmina", "acme", "crew.yaml")
-		require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
-		require.NoError(t, os.WriteFile(file, []byte(fmt.Sprintf(h.body, name)), 0o600))
-	}
+	w.fileA = filepath.Join(w.homeA, ".zmina", keyA, "crew.yaml")
+	w.fileB = filepath.Join(w.homeB, ".zmina", keyB, "crew.yaml")
 
-	w.fileA = filepath.Join(w.homeA, ".zmina", "acme", "crew.yaml")
-	w.fileB = filepath.Join(w.homeB, ".zmina", "acme", "crew.yaml")
+	for _, h := range []struct{ file, body string }{{w.fileA, crewA}, {w.fileB, crewB}} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(h.file), 0o700))
+		require.NoError(t, os.WriteFile(h.file, []byte(fmt.Sprintf(h.body, name)), 0o600))
+	}
 
 	t.Cleanup(func() { tmux.KillServer("zmina-" + name) })
 
@@ -391,8 +397,10 @@ func TestCrewLineInTheNameOfARolePlacedElsewhereIsRefused(t *testing.T) {
 	assert.Contains(t, out, "no role nobody in crew acme on beta, so none wrote it")
 }
 
-// TestCrewLineFromAnotherCrewIsRefused: a typed line from alpha's crew other to beta's acme; roles write only within
-// their crew, and tell stays the way between crews.
+// TestCrewLineFromAnotherCrewIsRefused: a typed line from alpha's crew other to beta's acme, in no organization; roles
+// write only within their crew, and tell stays the way between crews. Written as no zmina writes one, with no
+// organization on it, it is held at its writer and never reaches beta (the receiving crew's refusal of a crew in no
+// organization: TestOrgLineNeedsBothSides and the nodes world).
 func TestCrewLineFromAnotherCrewIsRefused(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
@@ -409,7 +417,8 @@ func TestCrewLineFromAnotherCrewIsRefused(t *testing.T) {
 
 	out, _, err := zm(t, other, "message", "show", id)
 	require.NoError(t, err)
-	assert.Contains(t, out, "a line from crew other to crew acme: a role writes only to a role of its own crew")
+	assert.Contains(t, out, "it carries no organization and rev of its own")
+	assert.Contains(t, out, "it is held; write it again")
 }
 
 // TestCrewLineFromAnUnregisteredCrewFileIsRefused: the answer and the receipts come back to the crew the address names,
