@@ -166,7 +166,9 @@ func plain(s string) bool {
 }
 
 // word is a node, crew or role name: plain, not empty, no slash.
-func word(s string) bool { return s != "" && len(s) <= idMax && plain(s) && !strings.ContainsAny(s, `/\ `) }
+func word(s string) bool {
+	return s != "" && len(s) <= idMax && plain(s) && !strings.ContainsAny(s, `/\ `)
+}
 
 // Store keeps the records of one crew.
 type Store struct {

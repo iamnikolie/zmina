@@ -22,7 +22,9 @@ var (
 	body = []byte(`{"asked":"look at the form","title":"Form"}`)
 )
 
-func request() Request { return Request{ID: "alpha-20261203T100000-0123abcd", From: dev, To: "analyst", Payload: body} }
+func request() Request {
+	return Request{ID: "alpha-20261203T100000-0123abcd", From: dev, To: "analyst", Payload: body}
+}
 
 // with is the request with one change.
 func with(change func(*Request)) Request {
