@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Cockpit Now fixture</title>
+<style>iframe { width: 1500px; height: 700px; border: 1px solid #888; }</style>
+<pre id="result">Checking the first screen…</pre>
+<script>
+// The real cockpit page in a frame 1500 px wide, where the body is the cockpit's grid one window high: with twelve
+// questions that stop a role, one deadline later in the week and the fold opened, Now scrolls on its own and the last card's answer comes into
+// view, also with a card's panel open; a card's further actions take no room out of sight, stay in the tab order
+// and show once the keyboard enters the card.
+(async () => {
+  const results = [];
+  const assert = (condition, name) => { if (!condition) throw new Error(name); results.push(name); };
+  const wait = async (what, test, ms = 4000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const value = test(); if (value) return value; await new Promise(r => setTimeout(r, 25)); }
+    throw new Error("timed out: " + what);
+  };
+  const page = await (await fetch("../static/index.html", {cache: "no-store"})).text();
+  const now = Date.now(), at = (min) => new Date(now - min * 60000).toISOString();
+  const two = (n) => String(n).padStart(2, "0");
+  const stamp = (days) => { const d = new Date(now + days * 86400000); return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " 10:00"; };
+  const role = (r) => ({role: r, state: "up", status: "idle", since: at(5), icon: "generic"});
+  const snapshot = JSON.stringify({version: "v1", now: new Date(now).toISOString(), self: "node-a", nodes: [{name: "node-a", self: true}], tints: {},
+    crews: [{key: "shop", name: "shop", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [role("dispatcher"), role("dev")]},
+      {key: "office", name: "office", node: "node-a", dispatcher: "dispatcher", last_tick: at(0), roles: [role("dispatcher")]}],
+    todo: Array.from({length: 12}, (_, i) => ({crew: "shop", id: "A-" + (i + 1), kind: "decision", title: "Question " + (i + 1) + "?", text: "Question " + (i + 1) + "?",
+      rec: "Yes", role: "dispatcher", blocks: "dev", holds: true, created: at(600 - i)}))
+      .concat([{crew: "office", id: "A-20", kind: "decision", title: "Renew the domain?", text: "It runs out " + stamp(4) + ".", role: "dispatcher", created: at(30)}]),
+    later: [], alarms: [], log: [], tasks: [], work: []});
+
+  try {
+    const fixture = {streams: []};
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    frame.contentWindow.fixture = fixture;
+    const stub = `<base href="../static/"><script>
+      window.addEventListener("error", (e) => { fixture.err = e.message; });
+      window.EventSource = class { constructor(url) { this.url = url; this.on = {}; fixture.streams.push(this); } addEventListener(name, fn) { this.on[name] = fn; } };
+      window.fetch = async () => new Response("{}", {status: 404});
+    <\/script>`;
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(page.replace("<head>", "<head>" + stub)); doc.close();
+    const $ = (sel) => frame.contentDocument.querySelector(sel), $$ = (sel) => [...frame.contentDocument.querySelectorAll(sel)];
+    const inView = (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= frame.contentWindow.innerHeight && r.height > 0; };
+
+    await wait("the stream", () => fixture.streams.length && fixture.streams[0].on.state);
+    fixture.streams[0].on.state({data: snapshot});
+    await wait("the first screen", () => $("#now .ncard"));
+    assert(doc.body.classList.contains("v-now"), "a wide screen opens on Now");
+    assert($$("#now .ncard").length === 4, "four cards, the rest folded");
+
+    $("#now .nfold").click();
+    await wait("the fold opened", () => $$("#now .ncard").length === 13);
+    const box = $("#now");
+    assert(box.scrollHeight > box.clientHeight, "thirteen cards are more than the window holds");
+    assert(doc.documentElement.scrollHeight <= frame.contentWindow.innerHeight + 1, "the page itself does not scroll at this width");
+    const last = () => $$("#now .ncard")[12];
+    assert(!inView(last()), "the last card starts out of view");
+    box.scrollTop = box.scrollHeight;
+    assert(box.scrollTop > 0 && inView(last().querySelector(".nbtn")), "Now scrolls on its own: the last card's action comes into view");
+
+    // The last card, a deadline later in the week, has no recommended answer: its one visible action opens the reply, and the open panel is reached too.
+    const other = last().querySelector(".nbtn");
+    assert(other.textContent === "Answer differently" && !other.classList.contains("o"), "a card without an answer of its own shows «Answer differently»");
+    other.click();
+    const field = await wait("the reply field", () => $("#now .ncard.open .panel .field"));
+    box.scrollTop = box.scrollHeight;
+    assert(inView(field), "the opened card's reply field is in view after scrolling");
+
+    // Keyboard: the hidden actions of a card with an answer take no room, are focusable, and show on focus.
+    box.scrollTop = 0;
+    const card = $$("#now .ncard")[1];
+    const hidden = card.querySelector(".nbtn.o");
+    const cs = () => frame.contentWindow.getComputedStyle(hidden);
+    assert(cs().opacity === "0" && cs().position === "absolute", "out of sight and out of the row's flow");
+    assert(cs().display !== "none" && cs().visibility !== "hidden" && hidden.tabIndex === 0, "still in the tab order");
+    card.querySelector(".nbtn").focus();
+    assert(cs().opacity === "1" && cs().position === "static", "the keyboard entering the card shows its further actions");
+    hidden.focus();
+    assert(doc.activeElement === hidden && inView(hidden), "and reaches them");
+    assert(!fixture.err, "the page ran without an error: " + fixture.err);
+    window.cockpitNowResults = {passed: true, results};
+  } catch (e) {
+    window.cockpitNowResults = {passed: false, results, error: e.message + [...document.querySelectorAll("iframe")].map((f) => f.contentWindow.fixture?.err ? " · page: " + f.contentWindow.fixture.err : "").join("")};
+  }
+  document.getElementById("result").textContent = JSON.stringify(window.cockpitNowResults, null, 2);
+})();
+</script>
+</html>

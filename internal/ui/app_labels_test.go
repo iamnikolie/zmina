@@ -313,3 +313,57 @@ func TestMapByOrganization(t *testing.T) {
 	assert.Equal(t, "org:shop | 1dispatcherTicker stopped · the crew does not wake | shop›1 down | nobody workingnode-a", res.Ticker[0],
 		"a copy that is not started does not hide that the running copy's crew lost its ticker")
 }
+
+// TestNowScreen draws the first screen under Node: the sentence names what runs out first, the cards stand in the
+// order of what will wait least (a deadline within two days, a role down that holds work, a question that stops a
+// role, a task the owner holds), checks with a deadline stand as one card, only the first card's answer is the
+// filled button, a role stopped at a question on its screen is urgent by itself, a date long past is no deadline, a decided item is counted apart, and «Everything» puts it away.
+func TestNowScreen(t *testing.T) {
+	node := requireNode(t, "node is not installed: the first screen is not drawn")
+
+	raw, err := exec.Command(node, "testdata/app-labels.js", "static/app.js", "now").Output()
+	require.NoError(t, err)
+
+	var res struct {
+		On    bool   `json:"on"`
+		Off   bool   `json:"off"`
+		Say   string `json:"say"`
+		Sub   string `json:"sub"`
+		Cards []struct {
+			Title, When, Also string
+			Buttons           []string
+		} `json:"cards"`
+		Orgs   []string `json:"orgs"`
+		Links  []string `json:"links"`
+		Prompt struct {
+			Say, Sub string
+			Buttons  []string
+			Orgs     []string
+		} `json:"prompt"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &res))
+
+	assert.True(t, res.On, "a wide screen opens on Now")
+	assert.Equal(t, "Today 22:50: Sign in on the server", res.Say)
+	assert.Equal(t, "2 blocked on you · 2 questions can wait · 1 working", res.Sub)
+
+	require.Len(t, res.Cards, 4)
+	assert.Empty(t, res.Cards[0].Title, "the sentence already says the first card's title")
+	assert.Equal(t, "Sign in on the laptop | tomorrow 11:47", res.Cards[0].Also, "checks with a deadline are one card")
+	assert.Equal(t, []string{"Done*", "Answer differently", "Talk to dispatcher"}, res.Cards[0].Buttons, "the one filled button")
+	assert.Equal(t, "ops is down and holds work", res.Cards[1].Title)
+	assert.Equal(t, "May dev ask the customer?", res.Cards[2].Title, "a question that stops a role comes before a held task")
+	assert.Equal(t, []string{"Yes, ask", "Answer differently", "Talk to dev"}, res.Cards[2].Buttons)
+	assert.Equal(t, "Grant the report role", res.Cards[3].Title)
+
+	assert.Equal(t, []string{"acmea role is down · 2 wait on your answer", "defaulta deadline is close", "labquiet"}, res.Orgs)
+	assert.Equal(t, []string{"Can wait: 2 ›nobody is stopped by them", "1 decided without you today ›see what you disagree with"}, res.Links)
+
+	// A role stopped at a question on its screen is urgent with nothing on the owner's list.
+	assert.Equal(t, "writer asks: Approve this command?", res.Prompt.Say)
+	assert.Equal(t, "1 blocked on you · 1 working", res.Prompt.Sub)
+	assert.Equal(t, []string{"Yes*", "No", "Talk to writer"}, res.Prompt.Buttons, "the dialog's choices, then Talk")
+	assert.Equal(t, []string{"acme1 working", "defaultquiet", "lab1 waits on your answer"}, res.Prompt.Orgs)
+
+	assert.True(t, res.Off, "Everything puts the first screen away")
+}

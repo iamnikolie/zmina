@@ -19,6 +19,7 @@
 <body class="sk">
 <header class="top">
   <div class="brand"><b>zmina</b><span id="brand-s"></span></div>
+  <span class="hsw" id="hsw" role="group"></span>
   <p class="ev" id="ev"></p>
   <div class="say" id="say" aria-live="polite"><i class="ph" style="width:min(560px,80%)"></i></div>
   <div class="tools">
@@ -37,6 +38,9 @@
   <button type="button" class="pback" id="pback" aria-label="Later" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
   <h1 id="phead-h">Agents</h1><span class="beat" id="phead-beat" title="live"></span><span class="offl">Offline</span>
 </header>
+
+<!-- the first screen: the one thing that will not wait, a few cards, the organizations; the rest is under «Everything» -->
+<main class="now" id="now"></main>
 
 <main class="page">
   <div class="col">
