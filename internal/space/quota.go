@@ -1,0 +1,109 @@
+package space
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const (
+	// MaxFile is the largest file the space takes: its decoded size, the bytes published.
+	MaxFile = 20 << 20
+	// DefaultBudget is a space's budget when its declaration sets no space_max.
+	DefaultBudget = 2 << 30
+	// ReservePercent is the share of the budget kept for the space's metadata: content fills the rest.
+	ReservePercent = 5
+	// NoticePercent is how full the space is when the member dispatchers are told, once.
+	NoticePercent = 80
+)
+
+// Usage is what the space takes on a node: live content (the files of the copy), the history kept beside it (as home
+// last said), staging (writes a crash left half done) and the journal (publications waiting to land, and refused ones).
+type Usage struct {
+	Live    int64 `json:"live"`
+	History int64 `json:"history"`
+	Staging int64 `json:"staging"`
+	Journal int64 `json:"journal"`
+}
+
+// Total is everything the usage counts.
+func (u Usage) Total() int64 { return u.Live + u.History + u.Staging + u.Journal }
+
+// Usable is the part of budget content may fill: the rest is kept for metadata.
+func Usable(budget int64) int64 { return budget - budget*ReservePercent/100 }
+
+// Percent is how full the usable part of budget is, rounded down.
+func (u Usage) Percent(budget int64) int {
+	usable := Usable(budget)
+	if usable <= 0 {
+		return 100
+	}
+
+	return int(u.Total() * 100 / usable)
+}
+
+// QuotaError is a publication refused because the space would pass its budget.
+type QuotaError struct {
+	Org          string
+	Have, Add    int64
+	Usable, Full int64
+}
+
+func (e *QuotaError) Error() string {
+	return fmt.Sprintf("space %s is full for this: it holds %s of %s usable (budget %s, %d%% kept for metadata), and this adds %s; "+
+		"history is never pruned, so nothing is published until the owner raises space_max", e.Org,
+		FormatSize(e.Have), FormatSize(e.Usable), FormatSize(e.Full), ReservePercent, FormatSize(e.Add))
+}
+
+// Fits says whether add more bytes fit in the space of org with budget, refused with a QuotaError when the total
+// would pass the usable part.
+func (u Usage) Fits(org string, budget, add int64) error {
+	if u.Total()+add > Usable(budget) {
+		return &QuotaError{Org: org, Have: u.Total(), Add: add, Usable: Usable(budget), Full: budget}
+	}
+
+	return nil
+}
+
+// FormatSize is n bytes for people: B, KiB, MiB, GiB or TiB, one decimal past KiB.
+func FormatSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 3; m /= unit {
+		div *= unit
+		exp++
+	}
+
+	v := float64(n) / float64(div)
+	if v == float64(int64(v)) {
+		return fmt.Sprintf("%d %ciB", int64(v), "KMGT"[exp])
+	}
+
+	return fmt.Sprintf("%.1f %ciB", v, "KMGT"[exp])
+}
+
+// ParseSize reads a size: a whole number of bytes, or one with K, M, G or T (KiB, MiB, GiB, TiB, powers of 1024; a
+// trailing B and spaces are fine).
+func ParseSize(s string) (int64, error) {
+	t := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+	t = strings.TrimSuffix(strings.TrimSuffix(t, "B"), "I")
+
+	shift := 0
+
+	if t != "" {
+		if i := strings.IndexByte("KMGT", t[len(t)-1]); i >= 0 {
+			shift, t = 10*(i+1), t[:len(t)-1]
+		}
+	}
+
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n < 0 || n > (1<<62)>>shift {
+		return 0, fmt.Errorf("size %q: a number of bytes, or one with K, M, G or T (2G, 500MiB)", s)
+	}
+
+	return n << shift, nil
+}

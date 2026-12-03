@@ -359,3 +359,21 @@ func TestCrewsInTwoDeclarationsCannotReachEachOther(t *testing.T) {
 	// A declaration handed in for another organization than the one asked about opens nothing.
 	require.ErrorContains(t, Admit("acme", globexD, nil, web, office), "of organization globex, not acme")
 }
+
+// A declaration without space_max is the bytes it was signed as before the field existed; with it, the budget is signed.
+func TestSpaceMaxIsSignedOnlyWhenSet(t *testing.T) {
+	d := Declaration{V: Version, Name: "acme", Rev: 1, Home: "alpha", Crews: map[string]Crew{"web": {Nodes: []string{"alpha"}}}}
+	before := d.Message()
+
+	assert.NotContains(t, string(before), "space_max")
+
+	d.SpaceMax = 1 << 30
+	assert.NotEqual(t, before, d.Message())
+	assert.NoError(t, d.Check())
+
+	d.SpaceMax = MinSpace - 1
+	assert.ErrorContains(t, d.Check(), "at least 64 MiB")
+
+	d.SpaceMax = -1
+	assert.Error(t, d.Check())
+}

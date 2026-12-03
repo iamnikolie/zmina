@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/space"
 )
 
 // orgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
@@ -31,9 +32,10 @@ func (a *app) orgCommand() *cobra.Command {
 
 func (a *app) orgSetCommand() *cobra.Command {
 	var (
-		home  string
-		crews []string
-		drops []string
+		home     string
+		crews    []string
+		drops    []string
+		spaceMax string
 	)
 
 	c := &cobra.Command{
@@ -70,13 +72,19 @@ func (a *app) orgSetCommand() *cobra.Command {
 				return fmt.Errorf("%w; set nothing over it until it is looked at", err)
 			}
 
-			next := org.Declaration{V: org.Version, Name: name, Home: held.Home, Crews: maps.Clone(held.Crews)}
+			next := org.Declaration{V: org.Version, Name: name, Home: held.Home, Crews: maps.Clone(held.Crews), SpaceMax: held.SpaceMax}
 			if next.Crews == nil {
 				next.Crews = map[string]org.Crew{}
 			}
 
 			if err := applyOrgFlags(&next, home, crews, drops); err != nil {
 				return err
+			}
+
+			if cmd.Flags().Changed("space-max") {
+				if next.SpaceMax, err = parseSpaceMax(spaceMax); err != nil {
+					return err
+				}
 			}
 
 			if fresh && next.Home == "" {
@@ -117,8 +125,27 @@ func (a *app) orgSetCommand() *cobra.Command {
 	c.Flags().StringVar(&home, "home", "", "the organization's home node, one of its crews' nodes")
 	c.Flags().StringArrayVar(&crews, "member", nil, "a member crew and the nodes it runs on, <crew>=<node>[,<node>...]: added, or its nodes replaced; repeat for more")
 	c.Flags().StringArrayVar(&drops, "drop", nil, "take a crew out of the organization (revokes it from the next rev); repeat for more")
+	c.Flags().StringVar(&spaceMax, "space-max", "", "the shared space's budget (5G, 500M; default 2G): live files, history and journals; 'default' takes it back to the default")
 
 	return c
+}
+
+// parseSpaceMax reads --space-max: a size, or default (0, the declaration sets none).
+func parseSpaceMax(s string) (int64, error) {
+	if s == "default" {
+		return 0, nil
+	}
+
+	n, err := space.ParseSize(s)
+	if err != nil {
+		return 0, fmt.Errorf("--space-max: %w", err)
+	}
+
+	if n < org.MinSpace {
+		return 0, fmt.Errorf("--space-max %s: a shared space has at least %s", s, space.FormatSize(org.MinSpace))
+	}
+
+	return n, nil
 }
 
 // applyOrgFlags puts what org set was told on d: crews added or given new nodes, crews dropped, a new home.
@@ -260,6 +287,8 @@ type orgShown struct {
 	Rev   int64               `json:"rev,omitempty"`
 	Home  string              `json:"home,omitempty"`
 	Crews map[string]org.Crew `json:"crews,omitempty"`
+	// SpaceMax is the shared space's budget the declaration sets, 0 for the default.
+	SpaceMax int64 `json:"space_max,omitempty"`
 	// Error is why the declaration held does not count: it does not read, is not the owner's, or is not held at all.
 	Error string `json:"error,omitempty"`
 	// Here is each crew of this node that the declaration lists or whose file names the organization.
@@ -346,7 +375,7 @@ func orgShow(me *mesh.Node, name string) orgShown {
 			s.Error = "this node holds no declaration of it: nothing opens"
 		}
 	} else {
-		s.Rev, s.Home, s.Crews = d.Rev, d.Home, d.Crews
+		s.Rev, s.Home, s.Crews, s.SpaceMax = d.Rev, d.Home, d.Crews, d.SpaceMax
 	}
 
 	for _, h := range orgHere(me, name) {
@@ -369,7 +398,7 @@ func (a *app) printOrg(s orgShown) {
 	if s.Error != "" {
 		fmt.Fprintf(a.out, "organization %s: %s\n", s.Name, s.Error)
 	} else {
-		fmt.Fprintln(a.out, org.Declaration{Name: s.Name, Rev: s.Rev, Home: s.Home, Crews: s.Crews}.Describe())
+		fmt.Fprintln(a.out, org.Declaration{Name: s.Name, Rev: s.Rev, Home: s.Home, Crews: s.Crews, SpaceMax: s.SpaceMax}.Describe())
 	}
 
 	for _, h := range s.Here {

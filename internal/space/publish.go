@@ -1,0 +1,192 @@
+package space
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+)
+
+// Author is who publishes: the crew and node the envelope will carry, and the role, reported.
+type Author struct {
+	Crew string
+	Node string
+	Role string
+}
+
+// ScanError is a file the scan refused: its path and what was found, by rule and line, never the value.
+type ScanError struct {
+	Path     string
+	Findings []Finding
+}
+
+func (e *ScanError) Error() string {
+	parts := make([]string, 0, len(e.Findings))
+	for _, f := range e.Findings {
+		parts = append(parts, f.String())
+	}
+
+	return fmt.Sprintf("%s: %s: nothing is published (a key, a token or a password stays out of the space; the scan names the rule and the line, never the value)",
+		e.Path, strings.Join(parts, ", "))
+}
+
+// ArchiveError is a file refused for being an archive or a compressed file.
+type ArchiveError struct {
+	Path string
+	Kind string
+}
+
+func (e *ArchiveError) Error() string {
+	return fmt.Sprintf("%s is an archive (%s): the scan cannot look inside one, so the space takes none; unpack it and publish the files", e.Path, e.Kind)
+}
+
+// Published is what a publication left: its journal entry, whether it was one already there (replayed), and the
+// space's usage before and after it.
+type Published struct {
+	Entry         Entry
+	Replayed      bool
+	Before, After Usage
+}
+
+// Publish checks op as this node can and writes it to the journal, where it waits to land at home: every path is one
+// the space can hold and the author may write, no put is an archive, over MaxFile or holds a secret the scan finds,
+// the operation fits the space as it will be once the publications before it land, and the space stays within budget.
+// blobs are the puts' content by SHA-256. op's base is what the copy was last refreshed to. Nothing is written when a
+// check fails. Home checks all of it again.
+func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int64) (Published, error) {
+	if op.Org != o.Name {
+		return Published{}, fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, o.Name)
+	}
+
+	if err := op.Check(); err != nil {
+		return Published{}, err
+	}
+
+	var add int64
+
+	for _, it := range op.Items {
+		for _, p := range []string{it.Path, it.From} {
+			if p == "" {
+				continue
+			}
+
+			if err := CheckWrite(a.Crew, p); err != nil {
+				return Published{}, err
+			}
+		}
+
+		if it.Action == ActionMv {
+			if kind, ok := Archive(it.Path, nil); ok {
+				return Published{}, &ArchiveError{Path: it.Path, Kind: kind}
+			}
+		}
+
+		if it.Action != ActionPut {
+			continue
+		}
+
+		b := blobs[it.SHA256]
+
+		if int64(len(b)) > MaxFile {
+			return Published{}, tooBig(it.Path, int64(len(b)))
+		}
+
+		if kind, ok := Archive(it.Path, b); ok {
+			return Published{}, &ArchiveError{Path: it.Path, Kind: kind}
+		}
+
+		if found := Scan(b); len(found) > 0 {
+			return Published{}, &ScanError{Path: it.Path, Findings: found}
+		}
+
+		add += int64(len(b))
+	}
+
+	var out Published
+
+	err := o.Lock(func() error {
+		head, err := o.Head()
+		if err != nil {
+			return err
+		}
+
+		op.BaseRev = head.Rev
+
+		tree, _, err := o.Tree()
+		if err != nil {
+			return err
+		}
+
+		if err := tree.Apply(op); err != nil {
+			return err
+		}
+
+		if out.Before, err = o.Usage(); err != nil {
+			return err
+		}
+
+		if err := out.Before.Fits(o.Name, budget, add); err != nil {
+			return err
+		}
+
+		if out.Entry, out.Replayed, err = o.Journal().Add(op, Meta{Crew: a.Crew, Node: a.Node, Role: a.Role, Created: now()}, blobs); err != nil {
+			return err
+		}
+
+		out.After, err = o.Usage()
+
+		return err
+	})
+
+	return out, err
+}
+
+// ReadSource reads the file a role publishes: a regular file of at most MaxFile bytes, never through a symbolic
+// link, a device, a pipe or a folder. A file swapped between its look and its read is refused.
+func ReadSource(path string) ([]byte, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+
+	switch {
+	case fi.Mode()&os.ModeSymlink != 0:
+		return nil, fmt.Errorf("%s is a symbolic link: the space takes regular files only; publish the file it leads to", path)
+	case fi.IsDir():
+		return nil, fmt.Errorf("%s is a folder: publish its files one by one", path)
+	case !fi.Mode().IsRegular():
+		return nil, fmt.Errorf("%s is not a regular file (%s): the space takes regular files only", path, fi.Mode().Type())
+	case fi.Size() > MaxFile:
+		return nil, tooBig(path, fi.Size())
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	if open, err := f.Stat(); err != nil || !os.SameFile(fi, open) {
+		return nil, fmt.Errorf("%s changed while it was read: nothing is published", path)
+	}
+
+	b, err := io.ReadAll(io.LimitReader(f, MaxFile+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(b) > MaxFile {
+		return nil, tooBig(path, int64(len(b)))
+	}
+
+	return b, nil
+}
+
+// ErrTooBig is a file over MaxFile.
+var ErrTooBig = errors.New("over the space's file size")
+
+func tooBig(path string, n int64) error {
+	return fmt.Errorf("%s is %s, and the space takes files of %s at most: big data stays where it is, ask the role next to it: %w",
+		path, FormatSize(n), FormatSize(MaxFile), ErrTooBig)
+}
