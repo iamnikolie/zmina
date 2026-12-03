@@ -181,11 +181,20 @@ const shows = (crew) => {
 // orgOf is the organization a crew belongs to: the one its crew file names (org:), else the crew's own name, so a crew
 // in no organization stands as one of its own (and the same crew on two machines is one, as in D-19). A retired crew
 // is of the organization of the crew it went on as.
-const orgOf = (crew) => {
-  const c = crewOf(crew);
-  if (c && c.retired && c.moved_to && crewOf(successor(c))) return orgOf(successor(c));
-  return (c && (c.org || c.name)) || crew;
-};
+const orgOf = (crew) => { const c = crewOf(lastOf(crew)); return (c && (c.org || c.name)) || crew; };
+// lastOf is the crew a retired one went on as, followed to its end; crews retired into each other in a ring end at the
+// first one met twice, and a successor the page does not know leaves the crew as it is.
+function lastOf(crew) {
+  const met = new Set();
+  let k = crew;
+  for (let c = crewOf(k); c && c.retired && c.moved_to && !met.has(k); c = crewOf(k)) {
+    met.add(k);
+    const next = successor(c);
+    if (!crewOf(next)) break;
+    k = next;
+  }
+  return k;
+}
 const validFilter = (f) => f === "all" || (f.startsWith("org:") ? snap.crews.some((c) => !away(c.key) && orgOf(c.key) === f.slice(4))
   : f.startsWith("node:")
     ? (snap.nodes || []).some((n) => n.name === f.slice(5)) || snap.crews.some((c) => c.node === f.slice(5)) : !!crewOf(f));
@@ -1514,7 +1523,7 @@ const mapRank = { x: 0, n: 1, b: 2, i: 3 };
 const mapKind = (a) => (a.red ? "x" : a.kind === "n" ? "n" : a.kind === "busy" ? "b" : "i");
 // mapSeats makes one role of a seat a crew names on two machines — up on the one it runs on, not started on the other.
 // The copy that is up says how it stands and answers Talk, so a copy that is not started never turns a running role
-// into one that is down; what waits on the owner on either copy is counted together, the oldest said.
+// into one that is down, and never hides that its crew's ticker stopped; what waits on the owner on either copy is counted together, the oldest said.
 function mapSeats(rows) {
   const up = (x) => roleOf(x.crew, x.role)?.state === "up";
   const seats = new Map();
@@ -1528,7 +1537,6 @@ function mapSeats(rows) {
     const items = [...(keep.items || []), ...(drop.items || [])].sort((x, y) => T(x.created) - T(y.created));
     const q = keep.q !== null && keep.q !== undefined ? keep.q : drop.q !== null && drop.q !== undefined ? drop.q : null;
     const one = Object.assign({}, keep, { items, q, n: items.length });
-    if (up(keep)) one.red = "";
     if (!one.red && (items.length || q !== null)) {
       const top = items[0], wait = top ? nowMs() - T(top.created) : 0;
       Object.assign(one, { kind: "n", wait, line: q !== null ? W.asksQ(q || W.onScreen) : top.title || top.text, age: top ? dur(wait) : "", late: wait > 3 * 24 * HOUR });
@@ -1538,7 +1546,7 @@ function mapSeats(rows) {
   return [...seats.values()];
 }
 // seatCrew is the name of the crew a row stands under: a retired crew's rows under the one it went on as.
-const seatCrew = (crew) => { const c = crewOf(crew); return crewName(c && away(crew) ? successor(c) : crew); };
+const seatCrew = (crew) => crewName(lastOf(crew));
 
 // mapMachines are the machines of some roles, this one first, each with its roles.
 function mapMachines(rows) {
@@ -1635,7 +1643,7 @@ function mapLane(o) {
   const says = el("span", "mp-says");
   for (const a of o.down) {
     const t = el("span", "mp-top x");
-    t.append(el("b", "", a.role + " " + W.mpDownW), doing(a));
+    t.append(el("b", "", a.role + (isDown(a) ? " " + W.mpDownW : "")), doing(a));
     says.append(t);
   }
   const top = o.waiting[0];
@@ -1700,7 +1708,9 @@ function doing(a) {
   if (a.red) { const t = r && r.state !== "up" ? taskOf(a.crew, r) : ""; return t ? W.mpHolds(t) : a.red; }
   return a.line || (r ? nowLine(r) || plain(r.now) : "") || "";
 }
-const stateWord = (a) => ({ x: W.mpDownW, n: W.mpWaitingW, b: W.working, i: W.free }[mapKind(a)]);
+// A red role that runs is red for its crew's ticker, not for being down.
+const isDown = (a) => roleOf(a.crew, a.role)?.state !== "up";
+const stateWord = (a) => ({ x: isDown(a) ? W.mpDownW : W.tickerStopped, n: W.mpWaitingW, b: W.working, i: W.free }[mapKind(a)]);
 
 // mapCrew is one crew of the opened organization: its head, then a column per machine with the roles that run there —
 // a role down, waiting or working as a card with what it is on and its folder, the idle ones as small chips.

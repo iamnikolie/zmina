@@ -332,6 +332,13 @@ if (process.argv[3] === "map") {
     res.oldest = lanes([crew("a", { org: "acme" }, [r("dev-a")]), crew("z", { org: "acme" }, [r("dev-z")]), crew("other", {}, [r("dev")])],
       [{ crew: "a", id: "A-1", kind: "decision", title: "NEW", text: "NEW", role: "dev-a", created: at(1) },
         { crew: "z", id: "A-1", kind: "decision", title: "OLD", text: "OLD", role: "dev-z", created: at(24 * 60) }]);
+    // Crews retired into each other in a ring do not stop the map; a chain ends at the crew it went on as.
+    res.ring = lanes([crew("a", { retired: true, moved_to: "node-a/b" }, [r("dev", { state: "down" })]), crew("b", { retired: true, moved_to: "node-a/a" }, [r("dev", { state: "down" })]),
+      crew("other", {}, [r("dev")])], [{ crew: "a", id: "A-1", kind: "decision", title: "Ship it?", text: "Ship it?", role: "dev", created: at(5) }]);
+    res.chain = [orgOf("a"), (snap.crews = [crew("a", { retired: true, moved_to: "node-a/b" }, []), crew("b", { retired: true, moved_to: "node-a/c" }, []), crew("c", { org: "acme" }, [r("dev")])], orgOf("a"))];
+    // A copy that is not started does not hide that the running copy's crew lost its ticker.
+    res.ticker = lanes([crew("shop", { last_tick: at(10) }, [r("dispatcher")]), crew("node-b/shop", {}, [r("dispatcher", { state: "down" })]), crew("other", {}, [r("dev")])],
+      [{ crew: "node-b/shop", id: "A-1", kind: "decision", title: "Ship it?", text: "Ship it?", role: "dispatcher", created: at(5) }]);
     store["zmina.crew"] = "org:gone";
     render();
     res.goneFilter = filter;

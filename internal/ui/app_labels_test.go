@@ -254,6 +254,9 @@ func TestMapByOrganization(t *testing.T) {
 		BothUp     []string                    `json:"bothUp"`
 		Quiet      []string                    `json:"quiet"`
 		Oldest     []string                    `json:"oldest"`
+		Ring       []string                    `json:"ring"`
+		Chain      []string                    `json:"chain"`
+		Ticker     []string                    `json:"ticker"`
 		Board      bool                        `json:"board"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
@@ -302,4 +305,11 @@ func TestMapByOrganization(t *testing.T) {
 		"org:shop | 1 | shop› | no role is up"}, res.Quiet, "a crew with nobody up stays on the map, with what it wants")
 	assert.Equal(t, "org:acme | 2dev-zOLD | acme›a · z2 waiting on you | 2 waiting on younode-a", res.Oldest[0],
 		"the oldest wait of the organization leads, whichever crew it is in")
+
+	require.Len(t, res.Ring, 2, "crews retired into each other in a ring do not stop the map")
+	assert.Equal(t, "org:a | 1devShip it? | a›1 waiting on you | 1 waiting on younode-a", res.Ring[0])
+	assert.Equal(t, "org:other | nothing | other›1 idle | nobody workingnode-a", res.Ring[1])
+	assert.Equal(t, []string{"a", "acme"}, res.Chain, "a chain of retired crews ends at the crew it went on as")
+	assert.Equal(t, "org:shop | 1dispatcherTicker stopped · the crew does not wake | shop›1 down | nobody workingnode-a", res.Ticker[0],
+		"a copy that is not started does not hide that the running copy's crew lost its ticker")
 }
