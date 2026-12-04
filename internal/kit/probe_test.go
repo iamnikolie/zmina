@@ -51,7 +51,10 @@ func TestCompareFailsWhatTheKitDoesNotGive(t *testing.T) {
 	got.Plugins = append(got.Plugins, Plugin{Name: "expo", Path: "/ns/plugins/cache/expo", Source: "expo@official"})
 	got.MCPServers = []MCPServer{{Name: "claude.ai Drive", Status: "connected"}}
 
-	problems, _ := Compare(got, probeWant)
+	want := probeWant
+	want.Baseline = &Seen{Skills: []string{"simplify"}, Agents: []string{"Explore"}}
+
+	problems, _ := Compare(got, want)
 
 	assert.Equal(t, []string{
 		"plugin expo (expo@official, /ns/plugins/cache/expo): not the kit's",
