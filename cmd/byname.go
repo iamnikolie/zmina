@@ -124,15 +124,28 @@ func (n names) nodesOf(o, c string) []string {
 }
 
 // read fills in the crews under ~/.zmina and the declarations the owner signed that this node holds; it returns the
-// crews' files by name, two for default when ~/.zmina/crew.yaml and ~/.zmina/default/crew.yaml are both there.
+// crews' files by name, two for default when ~/.zmina/crew.yaml and ~/.zmina/default/crew.yaml are both there. The
+// main crew's call word names its file too, as a crew in ~/.zmina/<call>/ would be named (two files when one is).
 func (n *names) read() map[string][]string {
 	paths := map[string][]string{}
-	for _, c := range uiCrews("") {
-		if paths[c.Key] == nil {
-			n.Crews = append(n.Crews, c.Key)
+	add := func(key, path string) {
+		if paths[key] == nil {
+			n.Crews = append(n.Crews, key)
 		}
 
-		paths[c.Key] = append(paths[c.Key], c.Path)
+		paths[key] = append(paths[key], path)
+	}
+
+	for _, c := range uiCrews("") {
+		add(c.Key, c.Path)
+	}
+
+	main := crew.ExpandHome("~/.zmina/crew.yaml")
+	if slices.Contains(paths["default"], main) {
+		if c, err := crew.Load(main); err == nil && c.Call != "" && !slices.Contains(paths[c.Call], main) {
+			n.Call = c.Call
+			add(c.Call, main)
+		}
 	}
 
 	if me, err := mesh.Open(meshDir()); err == nil {
@@ -183,7 +196,7 @@ func nameLine(root *cobra.Command) string {
 	var words []string
 
 	for _, o := range slices.Sorted(maps.Keys(orgs)) {
-		if n.command(o) {
+		if n.command(o) || o == "default" && n.Call != "" { // default still names the main crew, unlisted
 			continue
 		}
 
@@ -221,4 +234,44 @@ func checkNames(root *cobra.Command, add func(name, level, format string, args .
 	if len(clashes) == 0 {
 		add("names", "ok", "no organization, crew or role word is read two ways")
 	}
+
+	if n.Call != "" {
+		if far := n.farCrews(n.Call); len(far) > 0 {
+			add("names", "ok", "%s here is the main crew; %s", n.Call, strings.Join(far, ", "))
+		}
+	}
+}
+
+// farCrews are the other nodes' crews named c, as "node1's is node1/c": the ones the peers said they run and the ones
+// an organization this node holds binds to another node.
+func (n names) farCrews(c string) []string {
+	me, err := mesh.Open(meshDir())
+	if err != nil {
+		return nil
+	}
+
+	var nodes []string
+
+	peers, _ := me.Peers()
+	for _, p := range peers {
+		if slices.ContainsFunc(p.Crews, func(h mesh.CrewHealth) bool { return h.Crew == c }) {
+			nodes = append(nodes, p.Name)
+		}
+	}
+
+	for _, d := range n.Orgs {
+		nodes = append(nodes, d.Crews[c].Nodes...)
+	}
+
+	slices.Sort(nodes)
+
+	var out []string
+
+	for _, node := range slices.Compact(nodes) {
+		if node != me.Name {
+			out = append(out, fmt.Sprintf("%s's is %s/%s", node, node, c))
+		}
+	}
+
+	return out
 }
