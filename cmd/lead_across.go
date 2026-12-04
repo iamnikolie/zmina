@@ -487,5 +487,5 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 
 	s.Log(x.from, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, lead, x.node, ask.ID))
 
-	return where + " is sent it (zmina message show " + line.rec.RequestID + "; it goes with the next sync)"
+	return where + " is sent it (zmina lines receipts show " + line.rec.RequestID + "; it goes with the next sync)"
 }

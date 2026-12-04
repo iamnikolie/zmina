@@ -329,6 +329,10 @@ func (a *app) todoCommand() *cobra.Command {
 		Short: "What waits on the owner: the dispatcher's asks (decisions, checks) and tasks in state waiting; without a command: the list, as todo ls",
 		Args:  noSubcommand,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 { // help, the one word noSubcommand lets by
+				return cmd.Help()
+			}
+
 			return a.todoList(asJSON, full, to)
 		},
 	}
@@ -344,8 +348,9 @@ func (a *app) todoCommand() *cobra.Command {
 
 // noSubcommand is the Args of a command that runs on its own and has commands under it: a word after it is no
 // command of its, refused as cobra refuses one at the top, with the commands meant (cobra checks only the root so).
+// help alone is let by: its run prints the help, as zmina help does at the top.
 func noSubcommand(cmd *cobra.Command, args []string) error {
-	if len(args) == 0 {
+	if len(args) == 0 || len(args) == 1 && args[0] == "help" {
 		return nil
 	}
 
@@ -363,6 +368,20 @@ func noSubcommand(cmd *cobra.Command, args []string) error {
 	}
 
 	return errors.New(msg)
+}
+
+// refuseStrayWords gives every command under root that only groups others (no run of its own) noSubcommand: a word after it
+// that is none of its commands is refused, exit 1, with the commands meant, where cobra printed the help and exited 0; with
+// no word, or help, it prints its help as before.
+func refuseStrayWords(root *cobra.Command) {
+	for _, c := range root.Commands() {
+		if c.HasSubCommands() && c.Run == nil && c.RunE == nil && c.Args == nil {
+			c.Args = noSubcommand
+			c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+		}
+
+		refuseStrayWords(c)
+	}
 }
 
 func (a *app) todoAddCommand() *cobra.Command {

@@ -45,7 +45,7 @@ func TestTellOnThisNode(t *testing.T) {
 
 	out, _, err = zm(t, def, "tell", "laptop/ops", "the  dump\nis ready")
 	require.NoError(t, err)
-	assert.Regexp(t, `^queued for laptop/ops's dispatcher\nreceipts: queued for its dispatcher; zmina message show in-[0-9a-f]{12} `, out)
+	assert.Regexp(t, `^queued for laptop/ops's dispatcher\nreceipts: queued for its dispatcher; zmina lines receipts show in-[0-9a-f]{12} `, out)
 
 	st, err := shift.Read(filepath.Dir(ops))
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestRemoteLinesCannotPassForLocal(t *testing.T) {
 
 	id := mesh.InboxID("box-4")
 	note := st.Signals[2]
-	assert.True(t, strings.HasSuffix(note, fmt.Sprintf("…» (+%d chars, full: zmina inbox show %s)",
+	assert.True(t, strings.HasSuffix(note, fmt.Sprintf("…» (+%d chars, full: zmina lines show %s)",
 		len([]rune(forged))-(remoteMax-remoteTail), id)), note)
 	assert.Equal(t, 2, strings.Count(note, "«")+strings.Count(note, "»"), "one quote opens, one closes: %s", note)
 	assert.Less(t, len([]rune(note)), shift.NoteMax, "typed whole, not cut by the note cap")
@@ -215,7 +215,7 @@ func TestTellLong(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, st.Signals, 1)
 	assert.Contains(t, st.Signals[0], "…» (+")
-	assert.True(t, strings.HasSuffix(st.Signals[0], "full: zmina inbox show "+id+")"))
+	assert.True(t, strings.HasSuffix(st.Signals[0], "full: zmina lines show "+id+")"))
 
 	// A peer added by hand has told no cap yet: over what an older zmina takes, tell refuses before sending.
 	_, _, err = zm(t, def, "node", "peer", "add", "box", "--cmd", "false")
@@ -242,7 +242,7 @@ func TestLongLocalNote(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, st.Signals, 1)
 	assert.LessOrEqual(t, len([]rune(shift.SignalBody(st.Signals[0]))), len("hand: ")+shift.NoteMax)
-	assert.Regexp(t, `^S-1 hand: a long finding .*… \(\+\d+ chars, full: zmina inbox show in-[0-9a-f]{12}\)$`, st.Signals[0])
+	assert.Regexp(t, `^S-1 hand: a long finding .*… \(\+\d+ chars, full: zmina lines show in-[0-9a-f]{12}\)$`, st.Signals[0])
 
 	id := st.Signals[0][strings.Index(st.Signals[0], "in-"):]
 	id = strings.TrimSuffix(id, ")")

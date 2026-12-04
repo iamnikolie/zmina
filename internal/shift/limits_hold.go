@@ -316,7 +316,7 @@ func (q *SendQueued) Say(loc *time.Location) string {
 	return fmt.Sprintf("queued: %s held until %s", q.What, q.Until.In(loc).Format("15:04"))
 }
 
-// PlanHoldWords is a hold in a few words, as zmina ls, zmina doctor and zmina explain say it: `claude 5h window at 97%, until
+// PlanHoldWords is a hold in a few words, as zmina ls, zmina doctor and zmina peek --why say it: `claude 5h window at 97%, until
 // 14:00`. The share is the one the window had when the hold began.
 func PlanHoldWords(h limits.Hold, now time.Time, loc *time.Location) string {
 	return fmt.Sprintf("%s at %s, until %s", h.Label(), percent(h.Used), limitClock(h.Reset, now, loc))

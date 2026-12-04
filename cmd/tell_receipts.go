@@ -17,7 +17,7 @@ import (
 // (tells/in) and marks it queued for its dispatcher in state under message.TellMarker; the shift adds submitted
 // and read. From the committed stages, reconcileTells sends each stage back once, as a signed tell_receipt, to a
 // sender whose node authenticated tell_receipts. The sending crew keeps the lines it sent (tells/out) and the
-// stages that came back: zmina message ls / show.
+// stages that came back: zmina lines receipts.
 
 func tellStore(c *crew.Crew) message.TellStore {
 	return message.TellStore{Dir: filepath.Join(c.StateDir(), "tells")}
@@ -320,7 +320,7 @@ func (a *app) tellHint(from mesh.Address, id string) string {
 		}
 	}
 
-	return fmt.Sprintf("receipts: %s; zmina message show %s (queued, submitted, read as the far dispatcher takes it)\n",
+	return fmt.Sprintf("receipts: %s; zmina lines receipts show %s (queued, submitted, read as the far dispatcher takes it)\n",
 		now, id)
 }
 

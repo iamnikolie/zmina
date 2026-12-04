@@ -193,7 +193,7 @@ func TestCrewLineAcrossNodesAndItsAnswer(t *testing.T) {
 
 	id := requestOf(t, out)
 	assert.Contains(t, out, "queued "+id+": a line for analyst on beta\nhanded over to beta: queued for its role ", out)
-	assert.Contains(t, out, "receipts: zmina message show "+id)
+	assert.Contains(t, out, "receipts: zmina lines receipts show "+id)
 
 	// On beta: the line waits for analyst, from dev@alpha, with its ack id.
 	in := w.inbox("beta", "analyst")

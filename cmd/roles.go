@@ -245,7 +245,7 @@ func leadCells(rows []shift.View) []string {
 	return cells
 }
 
-// roleCell is a role's state and status as the compact zmina ls writes them, and zmina explain says them again: `up idle
+// roleCell is a role's state and status as the compact zmina ls writes them, and zmina peek --why says them again: `up idle
 // (dialog)`. Both read it from the one look at the role (shift.Look).
 func roleCell(v shift.View) string {
 	state := stateCell(v)

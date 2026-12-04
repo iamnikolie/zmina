@@ -26,7 +26,7 @@ import (
 // of its crew's placed on the sending node where that crew's file is read (else node-attested only), and the role it is
 // for is one of its own, not the dispatcher, placed there. A task request between crews is refused there too. The line
 // waits for its role as "from <role>@<node>/<crew>:", as data, with an ack id; its receipts go back the same way, and its
-// writer's record takes them (zmina message ls / show). Admission is read again just before the line is delivered
+// writer's record takes them (zmina lines receipts). Admission is read again just before the line is delivered
 // (shift.Admitted): a revocation in between drops it, and a rejected receipt tells its writer. The address names the
 // node and crew; the roles are the body's.
 
@@ -211,7 +211,7 @@ func (a *app) handOrg(x *acrossLine) {
 		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute)\n")
 	}
 
-	fmt.Fprintf(a.out, "receipts: zmina message show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
 }
 
 // orgNode is the node a target names, or the one node the declaration binds its crew to; never the first of several.
@@ -289,7 +289,7 @@ func orgRoleHere(s *shift.Shift, key, role, here string) string {
 // what a crew file says at that moment: a crew file is evidence checked against the record, and the declaration read is
 // this node's of the record's organization. Evidence that is missing, does not read, is not registered, or is older
 // than a rev this node knows of (the line's own, one a peer told) opens nothing and refuses nothing: the line waits
-// where it is, with why (zmina message show). Only current evidence that says no refuses it.
+// where it is, with why (zmina lines receipts show). Only current evidence that says no refuses it.
 
 // orgLineWait is the evidence the rule reads on node me for a line written under rev of organization name and bound for
 // node dest: the declaration this node holds of it, or why the line waits. It waits when the line names no
@@ -569,7 +569,7 @@ func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewL
 
 // orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while orgLineCheck still admits it,
 // read on the organization and rev on the line's record. What it waits on (hold) keeps it in the queue, with why on its
-// record (zmina message show <envelope> in the receiving crew). Its refusal is kept on the record, so the line stays
+// record (zmina lines receipts show <envelope> in the receiving crew). Its refusal is kept on the record, so the line stays
 // refused, and a rejected receipt tells its writer (reconcileCrewLine). A line of this crew's own roles on other nodes is
 // not checked here. Its record is what says where a line came from, kept as long as the line waits
 // (reconcileCrewLines): one with no record that reads does not go, whoever wrote it.

@@ -84,7 +84,7 @@ func TestChatPreservesMultilineMessageInInboxForCodex(t *testing.T) {
 		line := s.State.Role("dev").Inbox[0]
 		require.NotContains(t, line, "\n")
 		require.Contains(t, line, "the owner's own words")
-		_, id, _ := strings.Cut(line, "zmina inbox show ")
+		_, id, _ := strings.Cut(line, "zmina lines show ")
 		entry, err := s.Inbox.Get(id)
 		require.NoError(t, err)
 		require.Equal(t, text, entry.Body)

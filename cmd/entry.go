@@ -106,6 +106,16 @@ func (n names) resolve(words []string) (hit nameHit, ok bool, err error) {
 func (n names) clashes() []string {
 	var out []string
 
+	// default and the call word name one crew file: its crews' and roles' clashes are said once, under the call word, or
+	// under default when the call word is a command's.
+	twice := ""
+	if n.Call != "" {
+		twice = "default"
+		if n.command(n.Call) {
+			twice = n.Call
+		}
+	}
+
 	orgs := n.orgs()
 	for _, o := range slices.Sorted(maps.Keys(orgs)) {
 		switch {
@@ -113,6 +123,10 @@ func (n names) clashes() []string {
 			out = append(out, fmt.Sprintf("call word %s of the main crew is a command: zmina %s runs the command; zmina default names the crew", o, o))
 		case n.command(o):
 			out = append(out, fmt.Sprintf("%s is a command: zmina %s runs it, never organization or crew %s", o, o, o))
+		}
+
+		if o == twice {
+			continue
 		}
 
 		members := orgs[o]
@@ -161,6 +175,18 @@ func (n names) orgs() map[string][]string {
 	}
 
 	return out
+}
+
+// memberOrg is the organization whose declaration lists crew c, not as its main crew, "" for none: a member's whole name
+// names it only after its organization's.
+func (n names) memberOrg(c string) string {
+	for _, d := range n.Orgs {
+		if _, ok := d.Crews[c]; ok && d.Name != c {
+			return d.Name
+		}
+	}
+
+	return ""
 }
 
 // member reports whether a declaration lists crew c.

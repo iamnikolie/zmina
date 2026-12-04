@@ -622,7 +622,7 @@ func Tokens(n int) string {
 func (s *Shift) AddNotes(notes []string) { s.addNotes(notes) }
 
 // addNotes queues health notes for the dispatcher: a note already waiting is not added twice, and past notesMax the
-// oldest health notes go. Signals (zmina note, watches) are a separate queue and never go this way.
+// oldest health notes go. Signals (zmina send dispatcher --signal, watches) are a separate queue and never go this way.
 func (s *Shift) addNotes(notes []string) {
 	if s.State.NoticeMeta == nil {
 		s.State.NoticeMeta = map[string]NoticeMeta{}

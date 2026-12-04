@@ -131,6 +131,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
 	groupCommands(root)
+	refuseStrayWords(root)
 	a.ownerHelp(root)
 
 	return root
@@ -216,6 +217,10 @@ func runLine(root *cobra.Command, args []string) error {
 	line, err := byName(root, args)
 	if err != nil {
 		root.PrintErrln("Error:", err.Error())
+
+		if unknown := (*unknownCommand)(nil); errors.As(err, &unknown) {
+			root.PrintErrf("Run '%v --help' for usage.\n", root.CommandPath())
+		}
 
 		return err
 	}

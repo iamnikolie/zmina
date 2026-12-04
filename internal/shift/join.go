@@ -28,7 +28,7 @@ var (
 	packetLine = regexp.MustCompile(`^\[zmina [^\]\s]+\] Read handoff packet `)
 	// locatorForm is the tail of a line stored whole in the crew's inbox and sent as its head and where the rest is
 	// (Pointer).
-	locatorForm = regexp.MustCompile(`\(\+[0-9]+ chars, full: zmina inbox show [^)\s]+\)`)
+	locatorForm = regexp.MustCompile(`\(\+[0-9]+ chars, full: zmina (?:lines|inbox) show [^)\s]+\)`)
 )
 
 // joinable reports whether a queued line may go in one message with the lines around it. Never joined, each going alone

@@ -25,7 +25,8 @@ type dispatcherLine struct {
 // sendDispatcher is zmina send dispatcher (note and report, its old names): with --key a keyed report, with --when-idle,
 // no --task and --signal, --if-up or --from a signal as note queued it (its queue, its dedupe); it says it handled the line.
 // Any other line, a plain --when-idle among them, is send's own to the dispatcher's key (to): one line with an S-id, said
-// again until it is acked. A role of this crew called dispatcher that is not its dispatcher keeps its name.
+// again until it is acked. A role of this crew called dispatcher that is not its dispatcher keeps its name for such a
+// line; a signal and a report are only ever the dispatcher's, so they go to it, as note and report always sent them.
 func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handled bool, err error) {
 	cr, err := crew.Load(a.crewPath())
 	if err != nil {
@@ -35,10 +36,7 @@ func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handl
 	signal := o.signal || o.ifUp || o.from != ""
 
 	switch {
-	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil && (signal || o.key != ""):
-		return "", false, fmt.Errorf("--signal, --if-up, --from and --key are for this crew's dispatcher, and role %s is not it: it is %s",
-			dispatcherWord, cr.Dispatcher)
-	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil:
+	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil && !signal && o.key == "":
 		return dispatcherWord, false, nil
 	case o.key != "" && (signal || o.task != ""):
 		return "", false, errors.New("--key is a report from the calling role: it takes neither --signal, --if-up, --from nor --task")

@@ -72,6 +72,39 @@ func TestSendDispatcherByWordAndKeyedReport(t *testing.T) {
 	assert.Equal(t, 2, stateOf(t, file).Reports["dev/T-1/review"].Count)
 }
 
+// In a crew whose role called dispatcher is not its dispatcher, a plain line to the word goes to that role, while a signal
+// (note, its old name, among them) and a keyed report go to the crew's dispatcher, as note and report always sent them.
+func TestSendDispatcherSignalOfACrewWithARoleCalledDispatcher(t *testing.T) {
+	file := testCrew(t, "  dev:\n")
+	body, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(body), "roles:\n  dispatcher:", "dispatcher: boss\nroles:\n  boss:\n  dispatcher:", 1)), 0o600))
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err = zm(t, file, "note", "hello")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "note", "--from", "mr-watch", "!35")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "--signal", "again")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"S-1 dev: hello", "S-2 mr-watch: !35", "S-3 dev: again"}, stateOf(t, file).Signals)
+
+	out, _, err := zm(t, file, "send", "dispatcher", "--key", "T-1/review", "Ready")
+	require.NoError(t, err)
+	assert.Equal(t, "report T-1/review · queued: true\n", out)
+
+	out, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "hi")
+	require.NoError(t, err)
+	assert.Regexp(t, `^queued for dispatcher as S-\d+:`, out)
+
+	st := stateOf(t, file)
+	assert.Len(t, st.Roles["dispatcher"].Inbox, 1, "a plain line goes to the role of that name")
+	assert.Empty(t, st.Roles["boss"].Inbox)
+	assert.Equal(t, 1, st.Reports["dev/T-1/review"].Count)
+}
+
 // The signal and report flags go only where they mean something.
 func TestSendDispatcherFlagsAreRefusedElsewhere(t *testing.T) {
 	file := testCrew(t, "  dev:\n")

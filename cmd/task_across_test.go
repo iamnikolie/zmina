@@ -92,7 +92,7 @@ func TestTaskAcrossNodesIsMadeByTheTickerThere(t *testing.T) {
 
 	id := taskRequestOf(t, out)
 	assert.Contains(t, out, "queued "+id+": a task for analyst on beta\nhanded over to beta: no receipt yet\n")
-	assert.Contains(t, out, "receipts: zmina message show "+id+" (created, with the task's id on beta, or refused, with why)")
+	assert.Contains(t, out, "receipts: zmina lines receipts show "+id+" (created, with the task's id on beta, or refused, with why)")
 	assert.Empty(t, w.tasks("alpha"), "nothing is made on alpha's own ledger")
 
 	// The receive kept the request and made nothing.
