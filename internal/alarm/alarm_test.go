@@ -3,6 +3,7 @@ package alarm
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,4 +166,45 @@ func ids(as []Alarm) []string {
 	}
 
 	return out
+}
+
+// An alarm set under a role's old name reads as the role's now (Rename), in Get, Scan and Pending: a sleep set before the
+// rename wakes, and reads as asleep, the role it is now. One for the owner has no role and stays his.
+func TestAnAlarmUnderAnOldNameIsTheRolesNow(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+
+	old := &Store{Dir: dir}
+	_, err := old.Add(Alarm{Kind: Sleep, Role: "analyst-old", At: now.Add(time.Hour), Note: "pick it up"}, now)
+	require.NoError(t, err)
+	_, err = old.Add(Alarm{Kind: Remind, Role: "analyst-old#2", At: now.Add(time.Hour), Text: "ping"}, now)
+	require.NoError(t, err)
+	_, err = old.Add(Alarm{Kind: Remind, At: now.Add(time.Hour), Text: "for the owner"}, now)
+	require.NoError(t, err)
+
+	rename := func(name string) string {
+		base, n, ok := strings.Cut(name, "#")
+		if base != "analyst-old" {
+			return name
+		}
+
+		if ok {
+			return "analyst#" + n
+		}
+
+		return "analyst"
+	}
+
+	s := &Store{Dir: dir, Rename: rename}
+
+	got, err := s.Get("R-1")
+	require.NoError(t, err)
+	assert.Equal(t, "analyst", got.Role)
+
+	var roles []string
+	for _, a := range s.Pending() {
+		roles = append(roles, a.Role)
+	}
+
+	assert.Equal(t, []string{"analyst", "analyst#2", ""}, roles)
 }

@@ -713,7 +713,8 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 	return line
 }
 
-// afterMergeFollowUp makes the task a failed check after merge asks for: for the same role (its base, a copy being gone by then), in
+// afterMergeFollowUp makes the task a failed check after merge asks for: for the same role (its base, a copy being gone by then; a
+// worker's lead, throughLead), in
 // the same repository, with its own worktree when the first had one, linked to it. It is made the way task new makes one, and handed
 // out at once when the role is up.
 func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge, why string) (task.Task, error) {
@@ -725,6 +726,8 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 	if tail := strings.TrimSpace(am.Ran.Output); tail != "" {
 		asked += "\n\nWhat it printed (the end):\n" + tail
 	}
+
+	role, asked = throughLead(s, role, asked)
 
 	pick, err := a.pickRole(s, routeAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
 	if err != nil {
@@ -755,4 +758,17 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 	a.assignTo(s, made, pane)
 
 	return made, nil
+}
+
+// throughLead is the role zmina's own machinery (a failed check after merge, a scout's news) files work of role for, with what it
+// asks: a worker (a role with lead:) takes work only through its lead, so the task is the lead's, told whose work it is and to
+// hand it on; any other role, and asked, as they are.
+func throughLead(s *shift.Shift, role, asked string) (string, string) {
+	lead := s.Crew.LeadOf(role)
+	if lead == "" {
+		return role, asked
+	}
+
+	return lead, asked + "\n\n(This is work for " + route.Base(role) + ", which works under you: hand it on with zmina task new " +
+		route.Base(role) + ", or do it yourself.)"
 }

@@ -37,6 +37,9 @@ type farRef struct {
 // farIDRe is <node>/<id>: a node's name, a slash, and the rest.
 var farIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
 
+// farTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
+var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
+
 // farNumRe is the number of a far id.
 var farNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
 
@@ -376,12 +379,21 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		to := ask.Addressee()
 
 		switch {
-		case !ask.Open() && ask.ClosedBy == answeredBy(s, by, ""):
+		case !ask.Open() && ask.ClosedBy == answeredBy(s, by, "") && sameReply(ask, p):
 			taken = true
 
 			return nil
+		case !ask.Open() && ask.ClosedBy == answeredBy(s, by, ""):
+			was := ""
+			if ask.Answer != "" {
+				was = " «" + quoted(ask.Answer, turnHeadMax) + "»"
+			}
+
+			return refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
 		case !ask.Open():
 			return refusedf("%s on %s is %s already", ask.ID, here, ask.State)
+		case to == "" && p.Action == "lift":
+			return refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
 		case to == "":
 			return refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
 		case to != baseRole(s.Crew.Canonical(b.FromRole)):
@@ -413,6 +425,14 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 	}
 
 	return takenReceipt(key, from, id, b)
+}
+
+// sameReply reports whether closed ask is what reply p made of it: a copy of that reply, taken again with nothing done. Another
+// reply of the same lead (a different answer, or a lift) did not happen, and is refused as the ask stands.
+func sameReply(ask asks.Ask, p mesh.AskReply) bool {
+	st, ok := map[string]asks.State{"yes": asks.Yes, "done": asks.Done, "answer": asks.Answered, "ignore": asks.Ignored}[p.Action]
+
+	return ok && ask.State == st && ask.Answer == p.Answer
 }
 
 // takenReceipt queues the read receipt of a close or a reply taken here, back to its writer: its envelope id is fixed by the
@@ -456,21 +476,15 @@ func (a *app) farLead(s *shift.Shift, role string) (string, *acrossFrom) {
 // list. It returns what the asker is told on stderr.
 func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.Ask) string {
 	ref := or(s.Crew.Here, s.Node) + "/" + ask.ID
-	head := "«" + quoted(cmpTitle(ask), turnHeadMax) + "»"
 
 	var text string
 
 	if ask.ForOwner() {
-		text = "your worker asked the owner " + ref + " " + head + ": a question about security goes to him at once; " +
-			"his answer goes to " + ask.Role + "."
+		text = "your worker asked the owner " + ref + " «" + quoted(cmpTitle(ask), turnHeadMax) + "»: a question about " +
+			"security goes to him at once; his answer goes to " + ask.Role + "."
 	} else {
-		text = "asks you " + ref + " " + head
-		if ask.Rec != "" {
-			text += " · recommended: «" + quoted(ask.Rec, turnAnswerMax) + "»"
-		}
-
-		text += ": answer it with zmina todo yes|done|answer " + ref + ", or lift it to the owner with zmina todo lift " + ref +
-			" (it is kept there)."
+		text = "asks you " + ref + " " + farQuestion(ask) + ": answer it with zmina todo yes|done|answer " + ref +
+			", or lift it to the owner with zmina todo lift " + ref + " (it is kept there; this line is all of it that reaches you)."
 	}
 
 	about := ""
@@ -502,4 +516,54 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 	s.Log(x.from, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, lead, x.node, ask.ID))
 
 	return where + " is sent it (zmina message show " + line.rec.RequestID + "; it goes with the next sync)"
+}
+
+// farQuestionMax bounds farQuestion, as its line's body encodes it: the rest of the line and its envelope fit with it into what a
+// node that has not said it takes more takes (mesh.OldBodyMax), so a long question is cut rather than its line refused.
+const farQuestionMax = 2400
+
+// farQuestionLeast is the fewest characters farQuestion cuts each part to: twelve options of it still fit.
+const farQuestionLeast = 16
+
+// farQuestion is a worker's question as its lead on another node reads it, whole: the line is all of it that crosses (no read of an
+// ask kept on another node is built), so it carries the question, not only its title, with the options and the recommendation and
+// its reason, each bounded as a line quotes them, and cut shorter while the whole is over farQuestionMax.
+func farQuestion(ask asks.Ask) string {
+	n := turnAnswerMax
+	for {
+		q := farQuestionCut(ask, n)
+		if b, err := json.Marshal(q); err != nil || len(b) <= farQuestionMax || n <= farQuestionLeast {
+			return q
+		}
+
+		n = n * 3 / 4
+	}
+}
+
+// farQuestionCut is farQuestion with the question, the recommendation and its reason each cut to n characters.
+func farQuestionCut(ask asks.Ask, n int) string {
+	head := min(n, turnHeadMax)
+
+	q := "«" + quoted(ask.Text, n) + "»"
+	if t := strings.TrimSpace(ask.Title); t != "" && t != strings.TrimSpace(ask.Text) {
+		q = "«" + quoted(t, head) + "»: " + q
+	}
+
+	if len(ask.Options) > 0 {
+		opts := make([]string, 0, len(ask.Options))
+		for _, o := range ask.Options {
+			opts = append(opts, "«"+quoted(o, head)+"»")
+		}
+
+		q += " · options: " + strings.Join(opts, " | ")
+	}
+
+	if ask.Rec != "" {
+		q += " · recommended: «" + quoted(ask.Rec, n) + "»"
+		if ask.Reason != "" {
+			q += ", because «" + quoted(ask.Reason, n) + "»"
+		}
+	}
+
+	return q
 }

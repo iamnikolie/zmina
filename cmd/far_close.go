@@ -157,11 +157,33 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 		err = superseded
 	}
 
+	var (
+		fault *ledger.EnvFault
+		tell  shift.CheckEnvTell
+	)
+
+	envFault := errors.As(err, &fault)
+
 	_ = a.withState(func(s *shift.Shift) error {
 		a.farCloseRecord(s, id, f, checked, err)
 
+		// A check that could not run is the environment's, as for task done here: kept on the task as check_env and the
+		// dispatcher told once for the task and cause (checkEnvFault), besides the refusal its filer is sent.
+		if envFault {
+			if t, gerr := s.Tasks.Get(id); gerr == nil {
+				var rerr error
+				if tell, rerr = s.RecordCheckEnv(t, f.By, fault.Result); rerr != nil {
+					s.Log(t.Role, "task-close-across", id, f.Request+": the fault could not be kept on the task: "+rerr.Error())
+				}
+			}
+		}
+
 		return nil
 	})
+
+	if envFault && tell.Queued {
+		_ = a.withState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(id, fault.Result) })
+	}
 
 	return nil
 }

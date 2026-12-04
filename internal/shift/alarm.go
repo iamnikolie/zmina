@@ -339,7 +339,7 @@ func (s *Shift) parkedSession(name string) string {
 
 	items := s.Later.Parked()
 	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].Role == name && items[i].Session != "" {
+		if s.Crew.Canonical(items[i].Role) == name && items[i].Session != "" {
 			return items[i].Session
 		}
 	}

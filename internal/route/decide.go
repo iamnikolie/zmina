@@ -25,6 +25,12 @@ type Env struct {
 	By string
 }
 
+// Hand and UI are the owner asking for work: his own hand (no role), his cockpit. They name him as the ledger does.
+const (
+	Hand = "hand"
+	UI   = "ui"
+)
+
 func (e Env) seat(name string) (Seat, bool) {
 	for _, s := range e.Seats {
 		if s.Name == name {
@@ -512,9 +518,11 @@ func (e *engine) usable(name string) (Seat, string) {
 }
 
 // notLead says why a worker seat takes no work from whoever asks: only its lead gives it work. Empty for an ordinary seat,
-// and for the lead (or a copy of it) asking.
+// for the lead (or a copy of it) asking, and for the owner (his hand, his cockpit), who may file a worker's task as the ledger
+// lets him (ledger.RefuseFiler); a review is never a worker's, whoever asks for it.
 func (e *engine) notLead(s Seat) string {
-	if s.Lead == "" || Base(e.env.By) == s.Lead {
+	owner := (e.env.By == Hand || e.env.By == UI) && e.in.Kind != ReviewKind
+	if s.Lead == "" || Base(e.env.By) == s.Lead || owner {
 		return ""
 	}
 

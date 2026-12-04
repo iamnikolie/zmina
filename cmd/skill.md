@@ -1373,7 +1373,8 @@ roles:
   `zmina seat move <role>@<node> <to>` moves the copy on one node (a bare name is refused for a list), and
   `zmina seat place add|rm <role> <node>` adds a node or drops one. A `place` (or an
   item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
-  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
+  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy; an empty list (`place: []`) runs on home as no
+  `place` does, and is warned of (`role dev: place: [] lists no node, so it runs on home (alpha) …`). `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
 - **The dispatcher is replicated**: it runs on `home` and on every node that holds at least one role of the crew. A
   node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina tell
@@ -2611,7 +2612,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | a role placed on another node: asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
+| `zmina task new <role> <asked...>` | a role placed on another node (or `<role>@<node>`, one node's copy): asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
@@ -2750,7 +2751,7 @@ by the lead (a copy of it, or the lead on another node of the crew asking over t
 cockpit): `task new`, `task new --route`, `later take`, `task set --role` and a task asked from another node, by the
 dispatcher or any other role, are refused with `researcher works under research-lead, and dispatcher is not its lead: only
 research-lead (or the owner) files its tasks: zmina send research-lead "<the work>"`. The routes never pick a worker for anyone
-but its lead (pool, continuation, review, verify say `researcher works under research-lead: only research-lead gives it work`
+but its lead and the owner (his hand, the cockpit; a review not even for him) (pool, continuation, review, verify say `researcher works under research-lead: only research-lead gives it work`
 among the alternatives). The lead's `task new researcher` lands on a free copy as any role with `instances:` does, and queues
 at the least loaded when all are busy (the lead reads it in the answer; the dispatcher is not told). Whoever filed the work
 closes it: the worker's own `task done` and `task drop` (any copy of it, `--force` too) are refused with `T-1 is
@@ -2760,7 +2761,9 @@ from any session: its close is no late report), or sends it back with `task set 
 cockpit may close it too, and work the owner filed is the lead's (any copy) to close as well. Anyone else, the dispatcher,
 another role and another copy of the lead included, is refused, `--force` too: `T-1 is research-lead's to close (researcher
 works under research-lead), and dispatcher is not who filed it: only research-lead or the owner closes it: zmina send
-research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. What the dispatcher
+research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. Work zmina makes itself for a worker (the task of a failed check
+after merge, a scout's news whose `task:` names a worker) is filed for its lead instead, its text ending `(This is work for
+researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. What the dispatcher
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
 result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result (a lead's full queue holds
 only its own results back, for a later beat; the rest go on, and the dispatcher is told once per result, `research-lead's
@@ -2777,7 +2780,8 @@ as any task for a role on another node (`task new researcher`, or `researcher@be
 made on the worker's node, `by: research-lead@alpha`, and its result and closure come back to the lead as that task's outcomes
 (`beta T-1 result ready: …`, `beta T-1 done: …`). The lead closes it from its own node by naming it there: `zmina task done
 beta/T-1 [--note …]`, `task drop beta/T-1`, `task set beta/T-1 open --note "…"` (sent back). Only the note goes with it
-(`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); it goes from a role
+(`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); `zmina task
+show beta/T-1` reads it there as `task show beta/<crew> T-1` does (this crew's key); it goes from a role
 placed here, as itself (the owner closes it on the worker's node). It is a signed close (`task-close`), queued and handed over
 as a line is (`queued <id>: a close for T-1 on beta`, then `handed over to beta: …`); `zmina message show <id>` says `taken
 there` or `refused: <why>`. The worker's node takes it only for a task of a role with `lead:` whose `by` is the writer (compared
@@ -2787,7 +2791,8 @@ close would be (closed by `research-lead@alpha`; refused with why when the ledge
 no result). A close as done of a task with a check (its own, or the crew's `done_check` for a worktree) is taken and waits on
 it: the ticker of the worker's node runs it on its next beat as `task done` would, with no lock held, then closes the task as
 the lead, with the check in its closure; a check that fails or cannot run, or a task that changed while it ran, is refused
-then. A close that waits is bound to the task as it was when taken: a later change of its state (a drop, a reopen, back to
+then (one that cannot run is the environment's too, as for `task done` there: kept on the task as `check_env`, the dispatcher
+of the worker's node told once for the task and cause). A close that waits is bound to the task as it was when taken: a later change of its state (a drop, a reopen, back to
 open too), its role or its hand-out on the worker's node supersedes it, and the beat refuses it before its check runs and
 again before it closes the task (`refused: … the task became open here at …, after this close was taken (it was open then)
 …`); a note, a new check or criteria, a commit does not: the beat runs the check the task has then. Each close is taken once, by its request, kept in the task (`far_closes`): a copy of it taken again (a lost receipt, a
@@ -2797,11 +2802,18 @@ changed; look at the task again`. A refusal comes back to its writer as a line: 
 there, nothing changed: …`.
 
 A worker's `todo add` whose lead runs on another node is kept on the worker's node, `to: <lead>`, and the lead is sent it as a
-line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «…» · recommended: «…»: answer it with zmina todo
-yes|done|answer beta/A-3, or lift it to the owner with zmina todo lift beta/A-3 (it is kept there).` The lead answers it by that
+line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «<title>»: «<the question>» · options: «…» | «…» ·
+recommended: «…», because «<reason>»: answer it with zmina todo yes|done|answer beta/A-3, or lift it to the owner with zmina
+todo lift beta/A-3 (it is kept there; this line is all of it that reaches you).` (the title only when it has one, options and
+reason when given): the line carries the question whole, each part bounded as a line quotes it and cut shorter while the line
+would not fit what the lead's node takes, since `zmina show beta/A-3`
+reads nothing of another node (it says so). The lead answers it by that
 name, `todo yes|done|answer|ignore beta/A-3` or `todo lift beta/A-3`: a signed `ask-reply`, its receipts as a close's. The
 worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`; a lift puts
-it on the owner's list of that node. The worker's line of the answer is kept in the ask's file with its close and queued
+it on the owner's list of that node. A copy of a reply taken already is taken again with nothing done; another reply of the
+same lead to the closed ask is refused as it stands (`refused: A-3 on beta is answered already, by your earlier reply «…»: this
+one changed nothing`), and a lift of one on the owner's list says so (`… is on the owner's list already (lifted, or asked of
+him): nothing changed`). The worker's line of the answer is kept in the ask's file with its close and queued
 whether the worker is up or not (it reads it when it is next up); a full queue leaves it owed, and each beat tries again until
 it is queued, once. `--from`, `--by` and `--rec-sum` are refused with
 a far id, and so is `todo park`. A line that cannot be queued leaves the question on the owner's list there; `--security` is
@@ -3157,7 +3169,8 @@ the worker). Any other role's answer or lift of it is refused naming the lead; t
 lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
 of it. A lead placed on another node is asked over the mesh (A lead on another node, under Tasks); one moving is not asked:
 the question is the owner's, as before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
-to a lead's question as to any ask. `todo decided` is not routed: a worker's decided item is the owner's to read.
+to a lead's question as to any ask; the dispatcher's note names whose it was (`… (researcher's question to its lead
+research-lead, which left it unanswered)`), and one with no recommendation stays open for the lead. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
 ### A crew push asked of the owner
 
@@ -4502,7 +4515,8 @@ name and not the role's own; any other is a load error naming it. Then, on every
 (or an instance of one, `old#2`) shows and counts as the role's (`role#2`) and is saved so the next time it is written,
 and so is a conversation of a task kept under an old name (`up --task` continues it); a question addressed to an old name
 or asked by one is the role's (its list, `todo ls --to` by either name, its answer and lift, the asker told), saved so too,
-who recorded it kept as it was; `zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
+who recorded it kept as it was; an alarm set for an old name (a sleep, a reminder) is the role's (it wakes the role, `down
+--until` and the list read it as the role's), saved so the next time it is written; `zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
 what the state keeps under an old name (its failed lines, its last conversation, the acks it waits on) is read as the
 role's and saved so by the next command that takes the lock; that command queues the old name's queued lines for the role,
 behind its own, each with the writer and task its old card had, and renames its rotation records to the role's (joined
@@ -4517,7 +4531,9 @@ name's queued lines nowhere. So the role's next start on no task's conversation 
 resumes the old name's last conversation; when the role has one of its own here too, the one started last is resumed.
 The conversation so carried is marked in `delivery/<role>.carried`, which that start removes; the starts after it follow
 `resume`.
-A session still running under the old name is not stopped: stop it before the file says `was:`. A crew file without the
+A session still running under the old name is not stopped: stop it before the file says `was:`; `zmina doctor` warns of one it
+finds on the crew's tmux server (`<session>: a session of <old>, now an old name of <role> (was:), still runs: … stop it by
+hand`), and the in-turn context check reads a task kept under an old name as the role's. A crew file without the
 key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key;
 `zmina seat merge` does.
 

@@ -104,6 +104,10 @@ var (
 // Store keeps one crew's alarms. Callers hold zmina's state lock while they write.
 type Store struct {
 	Dir string
+	// Rename, when set, is the name a role's old name stands for now (crew.Crew.Canonical): an alarm read is for (Role) the
+	// role an old name stands for, so a sleep set under the old name wakes, and reads as asleep, the role it is now; saved so
+	// the next time it is written.
+	Rename func(string) string
 }
 
 // Add gives the alarm the next id — above every R-<n>.json in the directory, readable or not — and writes it as
@@ -175,7 +179,16 @@ func (s *Store) Get(id string) (Alarm, error) {
 		return a, fmt.Errorf("no alarm %s", id)
 	}
 
-	return a, err
+	return s.renamed(a), err
+}
+
+// renamed is a with its role under Rename.
+func (s *Store) renamed(a Alarm) Alarm {
+	if s.Rename != nil && a.Role != "" {
+		a.Role = s.Rename(a.Role)
+	}
+
+	return a
 }
 
 func read(path string) (Alarm, error) {
@@ -222,7 +235,7 @@ func (s *Store) Scan() (all []Alarm, problems []string, err error) {
 			continue
 		}
 
-		all = append(all, a)
+		all = append(all, s.renamed(a))
 	}
 
 	sort.Slice(all, func(i, j int) bool { return num(all[i].ID) < num(all[j].ID) })

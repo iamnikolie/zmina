@@ -35,6 +35,16 @@ func TestAWorkerTakesWorkOnlyFromItsLead(t *testing.T) {
 		assert.Equal(t, "researcher", Decide(pool, Input{}, e).To, by)
 	}
 
+	// The owner (his hand, his cockpit) files a worker's task as the ledger lets him, so the routes pick it for him too; another
+	// role still goes through the lead.
+	for _, by := range []string{"hand", "ui"} {
+		e.By = by
+		assert.Equal(t, "researcher", Decide(pool, Input{}, e).To, by)
+	}
+
+	e.By = "dev"
+	assert.Equal(t, "dev", Decide(pool, Input{}, e).To)
+
 	// No lead anywhere: the pool picks as before.
 	plain := []Seat{claude("dispatcher", StateIdle), claude("researcher", StateIdle), claude("dev", StateDown)}
 	assert.Equal(t, "researcher", Decide(pool, Input{}, env(plain, plans(10, 10))).To)
@@ -45,5 +55,11 @@ func TestAReviewNeverGoesToAWorker(t *testing.T) {
 	seats := with(crewSeats(), worker(codex("codex-reviewer", StateIdle), "dev"))
 
 	d := Decide(reviews, Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}, env(seats, plans(10, 10)))
+	assert.Equal(t, "codex-dev", d.To)
+
+	// Not for the owner either: his exception is the work he files, not a review.
+	e := env(seats, plans(10, 10))
+	e.By = "hand"
+	d = Decide(reviews, Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}, e)
 	assert.Equal(t, "codex-dev", d.To)
 }

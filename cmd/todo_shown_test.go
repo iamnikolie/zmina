@@ -341,3 +341,21 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 		})
 	}
 }
+
+// A worker's question to its lead that lapses tells the dispatcher whose it was, so the note reaches the lead through it.
+func TestALapsedLeadsQuestionNamesTheLead(t *testing.T) {
+	file := testCrew(t, "  research-lead: {}\n  researcher: {lead: research-lead}\n")
+	withTop(t, file, "ask_shelf: 7d\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+
+	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Which source?", Rec: "the archive",
+		Role: "researcher", To: "research-lead"}, time.Now().Add(-8*24*time.Hour))
+	require.NoError(t, err)
+
+	a.todoBeat(time.Now())
+
+	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), it.ID+" · lapsed after 7d, recommendation taken: the archive — "+
+		"Which source? (researcher's question to its lead research-lead, which left it unanswered)")
+}

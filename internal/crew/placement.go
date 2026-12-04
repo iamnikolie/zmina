@@ -396,6 +396,11 @@ func (c *Crew) placement(here, why string, warn func(string)) error {
 
 	for _, name := range c.roleNames() {
 		r := c.Roles[name]
+		if r != nil && r.Place != nil && len(r.Place) == 0 && name != dispatcher {
+			warn(fmt.Sprintf("role %s: place: [] lists no node, so it runs on home (%s) as with no place:; name its nodes, or "+
+				"leave the key out", name, c.Home))
+		}
+
 		if r == nil || len(r.Place) == 0 {
 			continue
 		}
