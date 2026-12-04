@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -9,7 +10,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// NotifyRecords reconciles immutable revisions into the durable dispatcher queue.
+// NotifyRecords reconciles immutable revisions into the durable dispatcher queue, and a worker's into its lead's. A queue that
+// refuses a line (full) holds back the rest of what goes to it this pass, in order, for the next; what goes elsewhere goes on.
+// A lead's refusal is told to the dispatcher once per result, so that a worker team's full queue is seen.
 func (s *Shift) NotifyRecords() {
 	refs, err := record.All(s.Crew.StateDir(), "result")
 	if err != nil {
@@ -25,6 +28,8 @@ func (s *Shift) NotifyRecords() {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	// blocked is the queues that refused a line this pass, by recipient ("" the dispatcher): later lines to them wait, unmarked.
+	blocked := map[string]bool{}
 	for _, id := range ids {
 		list := refs[id]
 		// The short form stays apart from every revision task result <id> --revision looks among.
@@ -59,10 +64,17 @@ func (s *Shift) NotifyRecords() {
 			// The revision is in the notice itself: it is what the queue keeps and what tells two results of one
 			// task apart when their gists are the same, and the command opens that one, not the latest.
 			text += " (zmina task result " + id + " --revision " + record.Short(revs, ref.Revision) + ")"
+			lead := s.LeadOf(d.Role)
+			if blocked[lead] {
+				continue
+			}
 			// A worker's result goes to its lead, who accepts it or sends it back: a line it acks.
-			if lead := s.LeadOf(d.Role); lead != "" {
+			if lead != "" {
 				if err := s.tellLead(lead, d.Role, id, text); err != nil {
-					return
+					blocked[lead] = true
+					s.leadRefused(lead, key, id, err)
+
+					continue
 				}
 
 				s.State.RecordNotified[key] = true
@@ -72,10 +84,22 @@ func (s *Shift) NotifyRecords() {
 			// An info line: it asks for nothing. It is made whatever the role wrote of the task itself: a line of
 			// its own that names the task need not be about the result.
 			if _, _, err := s.note(d.Role, text, false, true); err != nil {
-				return
+				blocked[lead] = true
+
+				continue
 			}
 			s.State.RecordNotified[key] = true
 		}
+	}
+}
+
+// leadRefused tells the dispatcher, once for the result key, that lead's queue refused the line of task id's result: it waits
+// there, and goes when the queue takes it. A dispatcher that cannot be told is warned of.
+func (s *Shift) leadRefused(lead, key, id string, why error) {
+	text := fmt.Sprintf("%s's queue did not take the line of %s's result (%v): it waits, and goes to %s when the queue takes it",
+		lead, id, why, lead)
+	if _, err := s.NoteOnce("lead-refused/"+key, "zmina", text, true); err != nil && s.Warn != nil {
+		s.Warn(err)
 	}
 }
 

@@ -2752,11 +2752,17 @@ but its lead (pool, continuation, review, verify say `researcher works under res
 among the alternatives). The lead's `task new researcher` lands on a free copy as any role with `instances:` does, and queues
 at the least loaded when all are busy (the lead reads it in the answer; the dispatcher is not told). Whoever filed the work
 closes it: the worker's own `task done` and `task drop` (any copy of it, `--force` too) are refused with `T-1 is
-research-lead's to close (researcher works under it): save your result, zmina task result T-1 --file <file>; research-lead
-accepts it with task done or sends it back`; the lead closes it with `task done`, or sends it back with `task set T-1 open
---note "…"`; the owner's hand may close it too. Moving a task between a worker's copies is not filing. What the dispatcher
+research-lead's to close (researcher works under research-lead): save your result, zmina task result T-1 --file <file>;
+research-lead accepts it with task done or sends it back`; the filer closes it with `task done` (once it was handed out too,
+from any session: its close is no late report), or sends it back with `task set T-1 open --note "…"`; the owner's hand and
+cockpit may close it too, and work the owner filed is the lead's (any copy) to close as well. Anyone else, the dispatcher,
+another role and another copy of the lead included, is refused, `--force` too: `T-1 is research-lead's to close (researcher
+works under research-lead), and dispatcher is not who filed it: only research-lead or the owner closes it: zmina send
+research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. What the dispatcher
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
-result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result; a closure by any role but the
+result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result (a lead's full queue holds
+only its own results back, for a later beat; the rest go on, and the dispatcher is told once per result, `research-lead's
+queue did not take the line of T-1's result (…): it waits`); a closure by any role but the
 lead (one the lead made is told to no one); the beat's health notes of the worker (busy too long, ended, dies on boot, not
 started). A lead on another node: see A lead on another node. The
 review loop makes no review of a worker's task (auto_review stamps none): the lead is its reviewer. A crew file without
@@ -2772,8 +2778,8 @@ beta/T-1 [--note …]`, `task drop beta/T-1`, `task set beta/T-1 open --note "�
 (`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); it goes from a role
 placed here, as itself (the owner closes it on the worker's node). It is a signed close (`task-close`), queued and handed over
 as a line is (`queued <id>: a close for T-1 on beta`, then `handed over to beta: …`); `zmina message show <id>` says `taken
-there` or `refused: <why>`. The worker's node takes it only for a task of a role with `lead:` whose `by` is the writer (a copy
-of it too): `T-1 on beta was filed by research-lead@alpha: only who filed a worker's task closes or reopens it from another
+there` or `refused: <why>`. The worker's node takes it only for a task of a role with `lead:` whose `by` is the writer (compared
+whole: another copy of the lead did not file it): `T-1 on beta was filed by research-lead@alpha: only who filed a worker's task closes or reopens it from another
 node, and dev@alpha did not`; a task of a role with no lead is closed on its own node. It is applied there as the lead's own
 close would be (closed by `research-lead@alpha`; refused with why when the ledger refuses it: a dirty worktree, criteria with
 no result). A refusal comes back to its writer as a line: `your close <id> of T-1 on beta was refused there, nothing changed:
