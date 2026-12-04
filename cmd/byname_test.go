@@ -93,7 +93,7 @@ func TestNameLineRefusals(t *testing.T) {
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 
-	for _, line := range [][]string{{"acme"}, {"acme", "office"}, {"acme", "office", "alex"}} {
+	for _, line := range [][]string{{"acme", "tasks"}, {"acme", "office"}, {"acme", "office", "alex"}} {
 		_, errOut, err = zmLine(line...)
 		require.ErrorContains(t, err, "not here yet", "%v", line)
 		assert.Contains(t, errOut, "Error: zmina ", "%v", line)

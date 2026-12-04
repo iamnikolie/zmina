@@ -30,8 +30,10 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 		return nil, err
 	case !ok:
 		return args, nil
+	case hit.Crew == "" && (len(hit.Rest) == 0 || isFlagWord(hit.Rest[0])):
+		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
 	case hit.Crew == "" || hit.Role != "" || len(hit.Rest) == 0:
-		return nil, fmt.Errorf("zmina %s: an organization's page and attaching by name are not here yet; a name and a command run it in that crew: zmina %s [<crew>] <command>",
+		return nil, fmt.Errorf("zmina %s: an organization's lists and attaching by name are not here yet; a name and a command run it in that crew: zmina %s [<crew>] <command>",
 			strings.Join(args, " "), hit.Org)
 	}
 

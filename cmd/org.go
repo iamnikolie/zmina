@@ -25,7 +25,7 @@ func (a *app) orgCommand() *cobra.Command {
 		Short: "Organizations: crews whose roles write each other, by the owner's signed declaration (set and push on the owner's node, show anywhere)",
 	}
 
-	c.AddCommand(a.orgSetCommand(), a.orgShowCommand(), a.orgPushCommand())
+	c.AddCommand(a.orgSetCommand(), a.orgShowCommand(), a.orgPushCommand(), a.orgOverviewCommand())
 
 	return c
 }
