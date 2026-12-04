@@ -124,11 +124,12 @@ func (a *app) diagnose() []check {
 	if hasCodex {
 		a.checkCodex(c, add)
 	}
-	checkToolVersions(c, hasClaude, hasCodex, add)
+	claudeRelease := checkToolVersions(c, hasClaude, hasCodex, add)
 	a.checkTicker(c, add)
 	checkCourier(c, add)
 	checkPlugins(c, add)
 	checkKits(c, add)
+	checkKitProbe(c, claudeRelease, add)
 
 	st, err := shift.Read(c.StateDir())
 	if err != nil {

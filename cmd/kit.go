@@ -19,7 +19,7 @@ func (a *app) kitCommand() *cobra.Command {
 		Short: "A role's kit: the skills, subagents, rules, hooks and MCP servers the crew file gives it (kit, kit_from, kit_base)",
 	}
 
-	c.AddCommand(a.kitShowCommand())
+	c.AddCommand(a.kitShowCommand(), a.kitProbeCommand())
 
 	return c
 }

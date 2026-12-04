@@ -1,0 +1,156 @@
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/kit"
+)
+
+// probeClaude is a claude for the kit probe: logged in, release 2.1.336, and on -p a stream-json run whose init lists
+// the kit plugin from the --plugin-dir it was given, its skill and subagent, built-ins, and whatever the file leak
+// beside it adds to the skills (a namespace skill, for a probe that must fail). It writes its cwd, CLAUDE_CONFIG_DIR
+// and arguments to probe.args beside it.
+const probeClaude = `#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.336 (Claude Code)'; exit 0; fi
+if [ "$1" = -p ]; then
+  printf '%s\n' "$(pwd -P)" "$CLAUDE_CONFIG_DIR" "$@" > "$here/probe.args"
+  dir= prev=
+  for a in "$@"; do [ "$prev" = --plugin-dir ] && dir=$a; prev=$a; done
+  extra=$(cat "$here/leak" 2>/dev/null)
+  printf '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify","kit:review"%s],"agents":["Explore","kit:scout"],"plugins":[{"name":"kit","path":"%s","source":"kit@inline"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"mcp_servers":[]}\n' "$extra" "$dir"
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
+  exit 0
+fi
+echo '--name --resume --remote-control --model'
+`
+
+const probeTestRoles = `  alex:
+    kit: {skills: [review], agents: [scout], rules: [house]}
+  sam:
+    kit: {mcp: [tracker]}
+kit_from: [library, namespace]
+`
+
+// probeCrew is a kit crew whose claude is probeClaude.
+func probeCrew(t *testing.T, roles string) string {
+	t.Helper()
+
+	crewFile := kitTestCrew(t, roles)
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(crewFile), "claude"), []byte(probeClaude), 0o700))
+
+	return crewFile
+}
+
+// The probe passes on a session that lists the kit and the built-ins: one print-mode turn on haiku with the kit's
+// flags, no session kept, in a temp dir of its own on the crew's namespace, recorded for the release; the role's own kit
+// dir is not touched. A role whose kit is not applied yet is named and not probed. doctor passes the crew on it.
+func TestKitProbePassesAndIsRecorded(t *testing.T) {
+	crewFile := probeCrew(t, probeTestRoles)
+	dir := filepath.Dir(crewFile)
+
+	out, _, err := zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +Claude Code 2\.1\.336: no kit probe on this release`, out)
+
+	out, _, err = zm(t, crewFile, "kit", "probe")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "alex · Claude Code 2.1.336 · passed: kit skills review; subagents scout, 1 built-in skill(s) "+
+		"and 1 subagent(s), nothing of the namespace\n")
+	assert.Contains(t, out, "  recorded in "+filepath.Join(dir, "kits", "claude-2.1.336.probe.json")+"\n")
+	assert.Contains(t, out, "sam · not probed: its kit names mcp, which this zmina does not apply yet\n")
+
+	raw, err := os.ReadFile(filepath.Join(dir, "probe.args"))
+	require.NoError(t, err)
+
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	cwd, ns, argv := lines[0], lines[1], strings.Join(lines[2:], " ")
+
+	assert.Equal(t, "work", filepath.Base(cwd))
+	assert.Contains(t, cwd, "zmina-kit-probe-")
+	assert.NoDirExists(t, filepath.Dir(cwd), "the temp dir goes with the probe")
+	assert.Equal(t, filepath.Join(dir, "ns"), ns)
+	assert.Contains(t, argv, "-p Reply with the single word OK. --output-format stream-json --verbose --model haiku "+
+		"--no-session-persistence --setting-sources project,local --plugin-dir "+filepath.Join(filepath.Dir(cwd), "kit"))
+	assert.NoDirExists(t, filepath.Join(dir, "kits", "alex"), "the role's own kit dir is not the probe's")
+
+	rec, err := kit.ReadRecord(filepath.Join(dir, "kits", "claude-2.1.336.probe.json"))
+	require.NoError(t, err)
+	require.NotNil(t, rec)
+	assert.Equal(t, "2.1.336", rec.Release)
+	assert.True(t, rec.Roles["alex"].OK)
+	assert.Equal(t, []string{"simplify"}, rec.Roles["alex"].Builtins.Skills)
+	assert.NotContains(t, rec.Roles, "sam")
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.Regexp(t, `ok +kit +Claude Code 2\.1\.336: the kit probe passed for alex \(sam not probed: zmina kit probe\)`, out)
+	assert.NotRegexp(t, `fail +kit +Claude Code`, out)
+}
+
+// A session that lists a skill of the namespace fails the probe, named, exits 1 and is recorded: doctor fails the
+// crew on that release, naming the role, until a probe passes.
+func TestKitProbeFailsOnANamespaceSkill(t *testing.T) {
+	crewFile := probeCrew(t, probeTestRoles)
+	dir := filepath.Dir(crewFile)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "leak"), []byte(`,"review"`), 0o600))
+
+	out, _, err := zm(t, crewFile, "kit", "probe", "alex")
+	require.ErrorContains(t, err, "zmina kit probe: failed: alex")
+	assert.Contains(t, out, "alex · Claude Code 2.1.336 · failed:\n  skill review: the namespace's own\n")
+
+	raw, _, _ := zm(t, crewFile, "kit", "probe", "alex", "--json")
+
+	var rows []struct {
+		Role   string `json:"role"`
+		Probed bool   `json:"probed"`
+		Probe  struct {
+			OK       bool     `json:"ok"`
+			Problems []string `json:"problems"`
+		} `json:"probe"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &rows))
+	require.Len(t, rows, 1)
+	assert.True(t, rows[0].Probed)
+	assert.False(t, rows[0].Probe.OK)
+	assert.Equal(t, []string{"skill review: the namespace's own"}, rows[0].Probe.Problems)
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +Claude Code 2\.1\.336: the kit probe of role alex failed .*: skill review: the namespace's own \(zmina kit probe alex\)`, out)
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "leak")))
+	_, _, err = zm(t, crewFile, "kit", "probe", "alex")
+	require.NoError(t, err)
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.NotRegexp(t, `fail +kit +Claude Code`, out)
+}
+
+// A run that prints no init message comes to no verdict: nothing is recorded and the probe exits 1; a role named that
+// cannot be probed exits 1 with why.
+func TestKitProbeWithNoVerdictRecordsNothing(t *testing.T) {
+	crewFile := probeCrew(t, probeTestRoles)
+	dir := filepath.Dir(crewFile)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte(`#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.336 (Claude Code)'; exit 0; fi
+echo 'Invalid API key' >&2
+exit 1
+`), 0o700))
+
+	out, _, err := zm(t, crewFile, "kit", "probe", "alex")
+	require.ErrorContains(t, err, "no verdict: alex")
+	assert.Contains(t, out, "alex · Claude Code 2.1.336 · no verdict: claude -p: no init message in its output (exit status 1: Invalid API key)\n")
+	assert.NoFileExists(t, filepath.Join(dir, "kits", "claude-2.1.336.probe.json"))
+
+	out, _, err = zm(t, crewFile, "kit", "probe", "sam")
+	require.ErrorContains(t, err, "nothing was probed")
+	assert.Contains(t, out, "sam · not probed: its kit names mcp")
+}

@@ -1,0 +1,357 @@
+package kit
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/fsx"
+)
+
+// The release probe: one print-mode turn of Claude Code (claude -p --output-format stream-json) with a role's kit,
+// whose init message lists the skills, subagents, plugins and MCP servers the session was given. A kit role must see
+// its kit, Claude Code's built-ins and nothing of the namespace's own set. That --setting-sources project,local keeps
+// the namespace's skills, subagents and plugins out is Claude Code's behaviour, not its documented interface, so each
+// release is probed before a kit crew is called healthy on it.
+
+// Init is what the init message of a stream-json run lists.
+type Init struct {
+	// Version is the Claude Code release that ran (claude_code_version).
+	Version    string      `json:"claude_code_version"`
+	Skills     []string    `json:"skills"`
+	Agents     []string    `json:"agents"`
+	Plugins    []Plugin    `json:"plugins"`
+	MCPServers []MCPServer `json:"mcp_servers"`
+}
+
+// Plugin is one plugin the session loaded: a built-in one has the path builtin and a source ending in @builtin.
+type Plugin struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Source string `json:"source"`
+}
+
+// builtin says whether the plugin is one Claude Code carries itself.
+func (p Plugin) builtin() bool { return p.Path == "builtin" || strings.HasSuffix(p.Source, "@builtin") }
+
+// MCPServer is one MCP server the session was given.
+type MCPServer struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// Turn is how the run's one turn ended (its result message).
+type Turn struct {
+	// Seen says a result message was there.
+	Seen    bool   `json:"seen"`
+	IsError bool   `json:"is_error"`
+	Subtype string `json:"subtype"`
+	Result  string `json:"result"`
+}
+
+// ReadStream finds the init message and the result in the output of a stream-json run. No init message is an error:
+// the run did not start a session.
+func ReadStream(raw []byte) (Init, Turn, error) {
+	var (
+		got      Init
+		turn     Turn
+		seenInit bool
+	)
+
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 0, 64<<10), 16<<20)
+
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 || line[0] != '{' {
+			continue
+		}
+
+		var head struct {
+			Type    string `json:"type"`
+			Subtype string `json:"subtype"`
+		}
+		if json.Unmarshal(line, &head) != nil {
+			continue
+		}
+
+		switch {
+		case head.Type == "system" && head.Subtype == "init" && !seenInit:
+			if err := json.Unmarshal(line, &got); err != nil {
+				return Init{}, Turn{}, fmt.Errorf("the init message does not read: %w", err)
+			}
+
+			seenInit = true
+		case head.Type == "result":
+			turn = Turn{Seen: true}
+			_ = json.Unmarshal(line, &turn)
+			turn.Seen = true
+		}
+	}
+
+	if err := sc.Err(); err != nil {
+		return Init{}, Turn{}, err
+	}
+
+	if !seenInit {
+		return Init{}, turn, errors.New("no init message in its output")
+	}
+
+	return got, turn, nil
+}
+
+// Expect is what a kit role's session must list, and what it must not.
+type Expect struct {
+	// Dir is the kit's plugin dir as passed to --plugin-dir: the plugin named kit must be loaded from it.
+	Dir string
+	// Skills and Agents are the kit's names; the session lists them as kit:<name>.
+	Skills []string
+	Agents []string
+	// MCP says the kit names MCP servers; a kit with none must start with no MCP server at all.
+	MCP bool
+	// Namespace is what the crew's namespace holds itself, none of which a kit role may list unless its kit gives it.
+	Namespace Held
+}
+
+// ExpectOf is what a session started on k, built in dir, must list, with ns the namespace's own set.
+func ExpectOf(k Kit, dir string, ns Held) Expect {
+	e := Expect{Dir: dir, MCP: len(k.Of(MCP)) > 0, Namespace: ns}
+
+	for _, en := range k.Of(Skills) {
+		e.Skills = append(e.Skills, en.Name)
+	}
+
+	for _, en := range k.Of(Agents) {
+		e.Agents = append(e.Agents, en.Name)
+	}
+
+	return e
+}
+
+// Held is the skills and subagents a namespace (CLAUDE_CONFIG_DIR) holds itself, by the names a session lists
+// them under: a skill's folder and the name its SKILL.md gives, a command's file, a subagent's file and its name.
+type Held struct {
+	Skills []string `json:"skills,omitempty"`
+	Agents []string `json:"agents,omitempty"`
+}
+
+// ReadNamespace lists what the namespace dir holds in skills/, commands/ and agents/. A folder that is not there holds
+// nothing.
+func ReadNamespace(dir string) (Held, error) {
+	var ns Held
+
+	skills, err := os.ReadDir(filepath.Join(dir, Skills))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return ns, err
+	}
+
+	for _, d := range skills {
+		file := filepath.Join(dir, Skills, d.Name(), "SKILL.md")
+		if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+
+		ns.Skills = addName(ns.Skills, d.Name(), frontName(file))
+	}
+
+	commands, err := os.ReadDir(filepath.Join(dir, "commands"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return ns, err
+	}
+
+	for _, d := range commands {
+		if name, ok := strings.CutSuffix(d.Name(), ".md"); ok && !d.IsDir() {
+			ns.Skills = addName(ns.Skills, name)
+		}
+	}
+
+	agents, err := os.ReadDir(filepath.Join(dir, Agents))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return ns, err
+	}
+
+	for _, d := range agents {
+		if name, ok := strings.CutSuffix(d.Name(), ".md"); ok && !d.IsDir() {
+			ns.Agents = addName(ns.Agents, name, frontName(filepath.Join(dir, Agents, d.Name())))
+		}
+	}
+
+	return ns, nil
+}
+
+// addName adds each non-empty name not in list yet.
+func addName(list []string, names ...string) []string {
+	for _, n := range names {
+		if n != "" && !slices.Contains(list, n) {
+			list = append(list, n)
+		}
+	}
+
+	return list
+}
+
+// frontName is the name: a markdown file's front matter gives, empty when it gives none.
+func frontName(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	lines := strings.Split(string(raw), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return ""
+	}
+
+	for _, l := range lines[1:] {
+		l = strings.TrimSpace(l)
+		if l == "---" {
+			break
+		}
+
+		if v, ok := strings.CutPrefix(l, "name:"); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+
+	return ""
+}
+
+// Seen is what a probe found besides the kit: the built-ins of the release, kept so that a later release's can be
+// compared with them.
+type Seen struct {
+	Skills  []string `json:"skills,omitempty"`
+	Agents  []string `json:"agents,omitempty"`
+	Plugins []string `json:"plugins,omitempty"`
+}
+
+// Compare lists what is wrong with a kit role's session: an entry of the kit it lacks, and anything it lists that
+// neither the kit nor Claude Code itself gives (another plugin, a skill or subagent of the namespace, an MCP server
+// the kit does not name). Seen are the built-ins it listed.
+func Compare(got Init, want Expect) ([]string, Seen) {
+	var (
+		problems []string
+		seen     Seen
+		kitFound bool
+	)
+
+	builtinPlugins := map[string]bool{}
+
+	for _, p := range got.Plugins {
+		switch {
+		case p.Name == PluginName && filepath.Clean(p.Path) == filepath.Clean(want.Dir):
+			kitFound = true
+		case p.builtin():
+			builtinPlugins[p.Name] = true
+			seen.Plugins = append(seen.Plugins, p.Name)
+		default:
+			problems = append(problems, fmt.Sprintf("plugin %s (%s, %s): not the kit's", p.Name, p.Source, p.Path))
+		}
+	}
+
+	if !kitFound {
+		problems = append(problems, fmt.Sprintf("plugin %s: not loaded from %s", PluginName, want.Dir))
+	}
+
+	check := func(kind string, listed, own, namespace []string) []string {
+		var builtins []string
+
+		for _, s := range listed {
+			prefix, name, prefixed := strings.Cut(s, ":")
+
+			switch {
+			case prefixed && prefix == PluginName && slices.Contains(own, name):
+			case prefixed && prefix == PluginName:
+				problems = append(problems, fmt.Sprintf("%s %s: the kit does not name it", kind, s))
+			case prefixed && builtinPlugins[prefix]:
+				builtins = append(builtins, s)
+			case prefixed:
+				problems = append(problems, fmt.Sprintf("%s %s: from plugin %s, not the kit", kind, s, prefix))
+			case slices.Contains(namespace, s):
+				problems = append(problems, fmt.Sprintf("%s %s: the namespace's own", kind, s))
+			default:
+				builtins = append(builtins, s)
+			}
+		}
+
+		for _, name := range own {
+			if !slices.Contains(listed, PluginName+":"+name) {
+				problems = append(problems, fmt.Sprintf("%s %s:%s: the kit names it, the session does not list it", kind,
+					PluginName, name))
+			}
+		}
+
+		return builtins
+	}
+
+	seen.Skills = check("skill", got.Skills, want.Skills, want.Namespace.Skills)
+	seen.Agents = check("agent", got.Agents, want.Agents, want.Namespace.Agents)
+
+	if !want.MCP {
+		for _, m := range got.MCPServers {
+			problems = append(problems, fmt.Sprintf("MCP server %s: the kit names none", m.Name))
+		}
+	}
+
+	return problems, seen
+}
+
+// Probe is one role's probe on a release.
+type Probe struct {
+	At time.Time `json:"at"`
+	OK bool      `json:"ok"`
+	// Problems are what Compare found; empty when it passed.
+	Problems []string `json:"problems,omitempty"`
+	// Kit is what the kit gave: its skills and subagents.
+	Kit Seen `json:"kit"`
+	// Builtins are what Claude Code gave itself.
+	Builtins Seen `json:"builtins"`
+}
+
+// Record is what the probes found on one release, role by role: the file zmina kit probe writes under the crew's
+// kits/ and zmina doctor reads.
+type Record struct {
+	Engine  string           `json:"engine"`
+	Release string           `json:"release"`
+	Roles   map[string]Probe `json:"roles"`
+}
+
+// ReadRecord reads the record at path; a file that is not there is no record and no error.
+func ReadRecord(path string) (*Record, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	var r Record
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+
+	return &r, nil
+}
+
+// Save writes the record at path whole, its folder made when missing.
+func (r *Record) Save(path string) error {
+	raw, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	if err := fsx.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+
+	return fsx.WriteFile(path, append(raw, '\n'), 0o600)
+}

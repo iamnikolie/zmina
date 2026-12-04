@@ -1,6 +1,7 @@
 // Package kit resolves a role's kit: the skills, subagents, rules, hooks, MCP servers and settings a role is given by
-// name, each looked up in the folders the crew file names (kit_from), the first folder that holds it winning. It reads
-// the filesystem only to find entries; it builds nothing, and knows no crew file, state or clock.
+// name, each looked up in the folders the crew file names (kit_from), the first folder that holds it winning; builds a
+// role's kit dir; and compares what a session started on a kit lists with what it must (the release probe). It knows no
+// crew file, state or clock.
 package kit
 
 import (

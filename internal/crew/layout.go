@@ -259,3 +259,9 @@ func (l Layout) Kits() string { return filepath.Join(l.Dir, "kits") }
 // Kit is the dir a role's kit is built in at its start: a Claude plugin dir (skills/, agents/, hooks/hooks.json) with
 // the role's rules.md and mcp.json beside them.
 func (l Layout) Kit(role string) string { return filepath.Join(l.Kits(), role) }
+
+// KitProbe is the record of the kit probes on one release of an engine (claude), role by role:
+// kits/<engine>-<release>.probe.json, a name no role's kit dir can take (a role name has no dot).
+func (l Layout) KitProbe(engine, release string) string {
+	return filepath.Join(l.Kits(), engine+"-"+release+".probe.json")
+}
