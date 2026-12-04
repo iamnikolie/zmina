@@ -334,8 +334,8 @@ func openAsks(items []todoItem) int {
 
 // printRecentShared names the newest files of the space's copy on this node, newest first, with how long ago they
 // changed and who changed them: from the log of revisions the copy holds, so "recent" is by age, never by what anyone
-// saw. A crew's task export is one line, its tasks/ folder with how many cards it holds, at the age of its newest card,
-// and does not count among the files, so the files the roles share are always there.
+// saw. A crew's task export is one line, its tasks/ folder with how many cards it holds, at the age of the newest card
+// it still holds, and does not count among the files, so the files the roles share are always there.
 func (a *app) printRecentShared(sp space.Org) {
 	files, err := sp.Files()
 	if err != nil {
@@ -368,7 +368,7 @@ func (a *app) printRecentShared(sp space.Org) {
 			name := printableLine(it.Path)
 
 			if shelf := space.Shelf(it.Path); space.Reserved(it.Path) {
-				if exports[shelf] || cards[shelf] == 0 {
+				if _, kept := files[it.Path]; !kept || exports[shelf] {
 					continue
 				}
 

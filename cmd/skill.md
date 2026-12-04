@@ -39,8 +39,8 @@ organization of one): a row per member crew and node the declaration binds it to
 short, the node, its roles up there and its open asks there (decisions and checks); then the five newest files of the
 shared space, each with its age and the crew/role that changed it, read from the log of the copy on this node (by age;
 nothing marks a file seen). A crew's task export is one more line, not one of the five: `<crew>/tasks/` with how many
-cards it holds, at the age of its newest card. A crew's row for this node reads its file here; a row for another node
-asks that node over the owner's command line to it (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls
+cards it holds, at the age of the newest card it still holds (a card removed since does not date it). A crew's row for
+this node reads its file here; a row for another node asks that node over the owner's command line to it (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls
 --json`), all such nodes at once; what a node answers is data, printed without control characters and never run. A row
 not read (its node does not answer, its zmina does not know the verb or flag, no node to ask) is a `not read` row and a
 line under the table saying why (`<crew> on <node>` when the crew has several rows); a crew whose asks did not all read
