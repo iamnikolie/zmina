@@ -157,6 +157,7 @@ type Role struct {
 	restartIdle time.Duration
 	restartDone int
 	dirErr      error
+	ownDir      bool
 	kit         kit.Kit
 	kitErr      error
 }
@@ -190,6 +191,9 @@ func (r *Role) ReleaseAfter() time.Duration { return r.releaseIdle }
 // DirErr says why the role's dir cannot be used (gone, not a directory), nil when it can. The crew still loads
 // with such a role, so one stale seat never stops the ticker; the role itself does not start.
 func (r *Role) DirErr() error { return r.dirErr }
+
+// OwnDir says whether the role's own dir: key names its dir, rather than the crew's dir (or its default) giving it.
+func (r *Role) OwnDir() bool { return r.ownDir }
 
 // RestartOff is the restart_at, restart_idle and restart_done value that turns the restart off.
 const RestartOff = "off"
@@ -902,6 +906,7 @@ func (c *Crew) complete() {
 			r.CodexHome = anchor(home, ExpandHome(r.CodexHome))
 		}
 		r.Session = or(r.Session, c.Prefix+name)
+		r.ownDir = r.Dir != ""
 		r.Dir = anchor(home, ExpandHome(or(r.Dir, c.Dir)))
 		r.Keep = Keep(or(string(r.Keep), string(KeepManual)))
 		r.ContextAction = or(r.ContextAction, c.ContextAction)

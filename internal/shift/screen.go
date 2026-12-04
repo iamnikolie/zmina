@@ -3,6 +3,7 @@ package shift
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -276,15 +277,21 @@ func stopsWrap(rules *screenrules.Table, line string) bool {
 	return ok
 }
 
-// trust answers Claude Code's "trust this folder" for a role zmina started in a task worktree it made itself
-// (zmina up --task), once per start: zmina created that checkout from the owner's repository for this role. Any
-// other folder's question is left to a person. It reports whether it answered.
+// trust answers Claude Code's "trust this folder" once per start for a role zmina started in a task worktree it made
+// itself (zmina up --task), as zmina created that checkout from the owner's repository for this role, and for a Claude
+// role with a kit started in its own dir, the one its dir: key in the crew file names (kitDirTrusted). Any other
+// folder's question is left to a person. It reports whether it answered.
 func (s *Shift) trust(name string) bool {
 	rs := s.State.Role(name)
-	wt := s.Crew.Layout().Worktrees()
-
-	if rs.Trusted || rs.Dir == "" || !strings.HasPrefix(filepath.Clean(rs.Dir), filepath.Clean(wt)+"/") {
+	if rs.Trusted {
 		return false
+	}
+
+	dir := rs.Dir
+	if wt := s.Crew.Layout().Worktrees(); dir == "" || !strings.HasPrefix(filepath.Clean(dir), filepath.Clean(wt)+"/") {
+		if dir = s.kitDirTrusted(name); dir == "" {
+			return false
+		}
 	}
 
 	rules := s.ScreenRules()
@@ -304,9 +311,31 @@ func (s *Shift) trust(name string) bool {
 	}
 
 	rs.Trusted = true
-	s.log(name, "trusted", "", rs.Dir)
+	s.log(name, "trusted", "", dir)
 
 	return true
+}
+
+// kitDirTrusted is the dir whose trust question zmina answers for a Claude role with a kit placed here that runs in the
+// dir its own dir: key names (not the crew's dir it would inherit, nor a dir it was started in elsewhere), empty for
+// any other role or dir. The home dir, and a dir that holds it, are never answered for: trusting one trusts every
+// folder under it.
+func (s *Shift) kitDirTrusted(name string) string {
+	r, err := s.Role(name)
+	if err != nil || r.IsCodex() || !s.Crew.KitHere(r) || !r.OwnDir() {
+		return ""
+	}
+
+	dir := filepath.Clean(r.Dir)
+	if at := s.State.Role(name).Dir; at != "" && filepath.Clean(at) != dir {
+		return ""
+	}
+
+	if home, err := os.UserHomeDir(); err != nil || strings.HasPrefix(filepath.Clean(home)+"/", strings.TrimSuffix(dir, "/")+"/") {
+		return ""
+	}
+
+	return dir
 }
 
 // trustLines is how much of the screen the trust question is read from when no row names a count.

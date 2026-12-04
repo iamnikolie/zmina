@@ -171,6 +171,69 @@ func TestTrustAnsweredOnlyInItsOwnWorktree(t *testing.T) {
 	assert.Len(t, f.tm.keys["designer#2"], 2, "once per start")
 }
 
+// A Claude role with a kit started in the dir its own dir: key names gets the trust question answered, once per start and
+// logged with that dir; so does its instance there. Its instance started elsewhere, a kit role in the crew's dir, a role
+// with no kit and a kit role whose dir is the home dir are left to a person.
+func TestTrustAnsweredInAKitRolesOwnDir(t *testing.T) {
+	own, home := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+kitLibrary(t)+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  alex:
+    dir: `+own+`
+    kit: {skills: [review]}
+    instances: 3
+  sam:
+    kit: {skills: [notes]}
+  kim:
+    dir: `+own+`
+  lee:
+    dir: `+home+`
+    kit: {skills: [notes]}
+`)
+	f.tm.screen = " Accessing workspace:\n " + own + "\n Quick safety check: Is this a project you created or one you trust?\n\n" +
+		" ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel"
+
+	require.NoError(t, f.s.Up("alex"))
+	require.NoError(t, f.s.Up("alex#2"))
+	require.NoError(t, f.s.UpWith("alex#3", UpOptions{Dir: t.TempDir()}))
+
+	for _, name := range []string{"sam", "kim", "lee"} {
+		require.NoError(t, f.s.Up(name))
+	}
+
+	for _, name := range []string{"alex", "alex#2", "alex#3", "sam", "kim", "lee"} {
+		f.tm.drafts[name] = "-"
+	}
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+
+	for _, name := range []string{"alex", "alex#2"} {
+		assert.Equal(t, []string{"Down", "Enter"}, f.tm.keys[name], "%s: a kit role in its own dir", name)
+		assert.True(t, f.ev.has(name, "trusted"), name)
+	}
+
+	assert.Empty(t, f.tm.keys["alex#3"], "started in another dir")
+	assert.Empty(t, f.tm.keys["sam"], "the crew's dir is not the role's own")
+	assert.Empty(t, f.tm.keys["kim"], "no kit")
+	assert.Empty(t, f.tm.keys["lee"], "the home dir holds every folder")
+
+	for _, e := range f.ev.list {
+		if e.Event == "trusted" {
+			assert.Equal(t, own, e.Detail, "logged with the dir it answered for")
+		}
+	}
+
+	f.s.Tick()
+	assert.Len(t, f.tm.keys["alex"], 2, "once per start")
+}
+
 func TestNowLine(t *testing.T) {
 	screen := strings.Join([]string{
 		"⏺ Reading the crew file first.",
