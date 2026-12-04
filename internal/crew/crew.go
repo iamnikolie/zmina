@@ -147,6 +147,9 @@ type Role struct {
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
 	// ordinary role.
 	Instances int `yaml:"instances"`
+	// Lead names the role this one works under: a worker role whose work its lead files and closes (one level only: a lead
+	// has no lead, and neither is the dispatcher). Its copies (instances) work under the same lead. Empty: an ordinary role.
+	Lead string `yaml:"lead"`
 	// Was lists the role's old names (was.go): tasks, lines, state, delivery and rotations kept under one are the role's,
 	// and a line or task sent to one reaches the role. Empty: the role has no old name.
 	Was []string `yaml:"was"`
@@ -1228,6 +1231,35 @@ func (c *Crew) check() error {
 		if err := c.checkInstances(name, r); err != nil {
 			return err
 		}
+
+		if err := c.checkLead(name, r); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// checkLead checks a worker's lead: another role of the file, not the dispatcher, with no lead of its own (one level of
+// leads); the dispatcher works under no lead.
+func (c *Crew) checkLead(name string, r *Role) error {
+	if r.Lead == "" {
+		return nil
+	}
+
+	lead, ok := c.Roles[r.Lead]
+
+	switch {
+	case !ok:
+		return fmt.Errorf("role %s: lead %q is not one of the roles", name, r.Lead)
+	case r.Lead == name:
+		return fmt.Errorf("role %s: lead is the role itself; a lead is another role", name)
+	case name == c.Dispatcher:
+		return fmt.Errorf("role %s: the dispatcher works under no lead", name)
+	case r.Lead == c.Dispatcher:
+		return fmt.Errorf("role %s: lead %s is the dispatcher; a lead is another role, and the dispatcher gives the worker work through it", name, r.Lead)
+	case lead.Lead != "":
+		return fmt.Errorf("role %s: lead %s works under %s itself; one level of leads only", name, r.Lead, lead.Lead)
 	}
 
 	return nil

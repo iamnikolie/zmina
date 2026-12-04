@@ -53,7 +53,7 @@ const W = {
   alAsWords: (w) => "set as «" + w + "»", alDue: "due now", backTag: "back",
   seen: (a) => "seen " + a, staleN: (a) => "stale" + (a ? " " + a : ""), stale: "stale", offline: "offline", stoppedList: "stopped:",
   silent: (a) => "ticker stopped" + (a ? " " + a : ""),
-  spare: "spare", retiredW: "retired", choicesN: (n) => n + " choices", subjectCut: " (not all of it: see the terminal)", subjectUnchecked: " (not checked against the screen)", chose: (r, l) => r + ": " + l, notUpN: (n) => "+" + n + " not up", fixTicker: (c) => "zmina" + (c === "default" ? "" : " --config " + c.split("/").pop()) + " ticker status",
+  spare: "spare", retiredW: "retired", choicesN: (n) => n + " choices", subjectCut: " (not all of it: see the terminal)", subjectUnchecked: " (not checked against the screen)", chose: (r, l) => r + ": " + l, notUpN: (n) => "+" + n + " not up", underLead: (l) => "under " + l, fixTicker: (c) => "zmina" + (c === "default" ? "" : " --config " + c.split("/").pop()) + " ticker status",
   fixDown: (r) => "start it, or hand its task on: zmina up " + r, onScreenN: (n) => n + " on screen", crewsN: (n) => n + " crews", nothingOn: (w) => "Nothing waits on you on " + w + ".",
   elsewhere: (h, q) => "Elsewhere: " + h + " hold · " + q + " answer → All", downHolds: (r, ts) => r + ": down, holds " + ts,
   answerOn: (n) => "answer on " + n, detailsOn: (n) => "details on " + n,
@@ -2396,11 +2396,19 @@ function renderPick() {
     const down = c.roles.filter((r) => r.state !== "up" && match(r));
     if (!up.length && !down.length) continue;
     out.push(el("span", "pg", label));
-    const item = (r) => {
+    const item = (r, i, list) => {
       const st = r.state !== "up" ? W.fvDown : (r.prompt ? W.onScreen : r.status === "busy" ? W.working : W.free) + (zero(r.since) ? "" : " · " + ago(r.since));
       const b = button("pi" + (side && side.crew === c.key && side.role === r.role ? " on" : ""), "", () => { $("side-menu").hidden = true; openTalk(c.key, r.role, sideFrom); });
       b.setAttribute("role", "option");
       b.append(el("span", "pr", r.role), el("span", "ps" + (r.prompt ? " need" : r.status === "busy" ? " busy" : ""), st));
+      // A worker sits under its lead (the server lists it right after): indented when its lead or a fellow worker is
+      // the row above, else it names its lead.
+      if (r.lead) {
+        const above = i > 0 ? list[i - 1] : null;
+        if (above && (above.lead === r.lead || above.role.split("#")[0] === r.lead)) b.classList.add("sub");
+        else b.querySelector(".pr").append(el("small", "pl", " " + W.underLead(r.lead)));
+        b.title = W.underLead(r.lead);
+      }
       return b;
     };
     out.push(...up.map(item));
