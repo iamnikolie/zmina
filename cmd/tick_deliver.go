@@ -35,6 +35,8 @@ func (a *app) deliverPass() error {
 	// nothing it delivers reads the first, and the second is the beat's trim. A delivery path that starts reading
 	// CommittedMessageStages must set it here too.
 	s.State, s.Flush, s.Mark, s.By = l.State, l.Flush, l.Mark, "ticker"
+	s.State.FoldWas(s.Crew.Was())
+	s.FoldWasFiles()
 
 	changed, err := s.DeliverPass()
 	if err != nil || !changed {

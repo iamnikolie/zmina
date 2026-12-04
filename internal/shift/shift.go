@@ -388,6 +388,8 @@ func isInstance(name string) bool {
 
 // Role resolves a role or an instance of one (dev#2).
 func (s *Shift) Role(name string) (*crew.Role, error) {
+	name = s.Crew.Canonical(name)
+
 	base, n, ok := SplitInstance(name)
 	if !ok {
 		return s.Crew.Role(name)
@@ -1025,6 +1027,8 @@ func (s *Shift) Up(name string) error { return s.UpWith(name, UpOptions{}) }
 // UpWith starts a role. It refuses one that is up, and one whose session name is taken by a claude outside zmina —
 // two sessions under one name would split the messages sent to it.
 func (s *Shift) UpWith(name string, o UpOptions) error {
+	name = s.Crew.Canonical(name)
+
 	if err := s.start(name, o); err != nil {
 		return err
 	}
@@ -1567,6 +1571,8 @@ func (s *Shift) remember(name string, p tmux.Pane) {
 // Send types one line into a role, as if typed at its prompt. It carries no task and no mark (crossing.go): a line sent
 // now keeps no card when it has to be typed, so only a queued line (zmina send --when-idle --task) is marked.
 func (s *Shift) Send(name, text string) error {
+	name = s.Crew.Canonical(name)
+
 	if _, err := s.Role(name); err != nil {
 		return err
 	}
@@ -1705,6 +1711,8 @@ func (s *Shift) Queue(name, text string) error { return s.QueueFrom(name, text, 
 // QueueFrom is Queue for a caller that knows more of the line (Facts): who wrote it, the task it is about. A sender it is
 // not told is whoever runs the command.
 func (s *Shift) QueueFrom(name, text string, f Facts) error {
+	name = s.Crew.Canonical(name)
+
 	if _, err := s.Role(name); err != nil {
 		return err
 	}
@@ -1732,6 +1740,8 @@ const ownerRoom = 5
 // owner's message, which goes through the hold (deliverInboxOnce), is not refused for them. It takes up to ownerRoom of them
 // past inboxMax.
 func (s *Shift) QueueOwner(name, line string) error {
+	name = s.Crew.Canonical(name)
+
 	if _, err := s.Role(name); err != nil {
 		return err
 	}

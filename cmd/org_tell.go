@@ -169,7 +169,7 @@ func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
 		return to, true, nil
 	}
 
-	if base, _, _ := strings.Cut(arg, "#"); cr.Roles[base] != nil {
+	if base, _, _ := strings.Cut(cr.Canonical(arg), "#"); cr.Roles[base] != nil {
 		return mesh.Address{}, false, nil
 	}
 

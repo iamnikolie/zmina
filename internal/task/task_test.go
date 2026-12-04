@@ -523,3 +523,53 @@ func TestAddAtTakesOnlyAFreeID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "T-6", next.ID, "a new task is numbered above the one written at its id")
 }
+
+// A store that knows the roles' old names reads a task of one as the role's, its hand-out too; the file is left as it is
+// until the task is written again.
+func TestStoreRenamesOldRoleNames(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+
+	plain := &Store{Dir: dir}
+	made, err := plain.Add(Task{Role: "dev-beta", Asked: "x", Delivery: &Delivery{ID: "h1", Role: "dev-beta#2"}}, now)
+	require.NoError(t, err)
+
+	rename := func(role string) string {
+		if base, n, ok := strings.Cut(role, "#"); ok && base == "dev-beta" {
+			return "dev#" + n
+		}
+
+		if role == "dev-beta" {
+			return "dev"
+		}
+
+		return role
+	}
+	s := &Store{Dir: dir, Rename: rename}
+
+	got, err := s.Get(made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "dev", got.Role)
+	assert.Equal(t, "dev#2", got.Delivery.Role)
+
+	all, err := s.All()
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, "dev", all[0].Role)
+
+	after, _, err := s.After(0)
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	assert.Equal(t, "dev", after[0].Role)
+
+	raw, err := plain.Get(made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "dev-beta", raw.Role, "read without the names, the file is as it was")
+	assert.Equal(t, "dev-beta#2", raw.Delivery.Role)
+
+	require.NoError(t, s.Put(got))
+
+	raw, err = plain.Get(made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "dev", raw.Role, "written again, it is saved under the role")
+}

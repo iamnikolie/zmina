@@ -604,6 +604,7 @@ func (a *app) courierDeliver(base *shift.Shift, try func(role string) bool) (cou
 	}
 
 	peek.State = st
+	peek.State.FoldWas(peek.Crew.Was())
 
 	if waiting := peek.Waiting(); !slices.ContainsFunc(waiting, try) {
 		return courierPass{Waiting: waiting, Gated: queueGated(&peek, waiting)}, nil
@@ -624,6 +625,8 @@ func (a *app) courierDeliver(base *shift.Shift, try func(role string) bool) (cou
 
 	// As deliverPass: the pass leaves CommittedMessageStages and the watches' pruning to the beat on purpose.
 	s.State, s.Flush, s.Mark, s.By = l.State, l.Flush, l.Mark, courierBy
+	s.State.FoldWas(s.Crew.Was())
+	s.FoldWasFiles()
 
 	out := courierPass{Waiting: s.Waiting()}
 	due := slices.DeleteFunc(slices.Clone(out.Waiting), func(role string) bool { return !try(role) })

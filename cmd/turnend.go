@@ -121,6 +121,7 @@ func (a *app) turnEnd(role, session string) {
 	for deadline := time.Now().Add(turnEndWait); ; time.Sleep(turnEndPoll) {
 		if st, err := shift.Read(s.Crew.StateDir()); err == nil {
 			s.State = st
+			s.State.FoldWas(s.Crew.Was())
 			if s.TurnOver(role, session) {
 				break
 			}

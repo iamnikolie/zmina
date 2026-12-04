@@ -86,6 +86,11 @@ func (a *app) taskNewCommand() *cobra.Command {
 			var across *acrossLine
 
 			err = a.withState(func(s *shift.Shift) error {
+				// A role's old name (was:) is the role.
+				if !routed {
+					args[0] = s.Crew.Canonical(args[0])
+				}
+
 				// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
 				// from the calling role, and made there by its ticker; its id comes back as a receipt.
 				if !routed {
@@ -490,7 +495,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 				out := []task.Task{}
 
 				for _, t := range tasks {
-					if (all || t.State.Active()) && (role == "" || t.Role == role) {
+					if (all || t.State.Active()) && (role == "" || t.Role == s.Crew.Canonical(role)) {
 						out = append(out, t)
 					}
 				}
@@ -1210,6 +1215,9 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			if _, err := s.Role(o.role); err != nil {
 				return err
 			}
+
+			// A role's old name (was:) is the role.
+			o.role = s.Crew.Canonical(o.role)
 		}
 
 		// A closed task reopened for an instance of a role with instances: that is busy with another task goes to a free one.
