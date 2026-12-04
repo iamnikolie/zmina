@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // AgentSkills is where Codex finds a dir's own skills, below the dir it runs in: a Codex role's kit skills are linked
@@ -39,9 +40,18 @@ type Linked struct {
 // entry is never touched, and one with a kit skill's name wins over it (Kept). In a git checkout each link's path goes
 // first into zmina's block of the repo's common info/exclude (ExcludeSkills), so git status stays clean in every
 // worktree of the repo; outside git the links are made all the same. With no skills, only zmina's stale links go:
-// nothing is created.
+// nothing is created. A dir whose .agents or .agents/skills is not a folder of its own (CheckSkillsFolder) is refused
+// before anything is removed, added to info/exclude or linked; with no skills it is left as it is.
 func LinkSkills(dir, owned string, skills map[string]string) (Linked, error) {
 	var l Linked
+
+	if err := CheckSkillsFolder(dir); err != nil {
+		if len(skills) == 0 {
+			return l, nil
+		}
+
+		return l, err
+	}
 
 	at := filepath.Join(dir, AgentSkills)
 
@@ -87,7 +97,14 @@ func LinkSkills(dir, owned string, skills map[string]string) (Linked, error) {
 		return l, err
 	}
 
-	if err := os.MkdirAll(at, 0o755); err != nil {
+	for _, p := range []string{filepath.Dir(at), at} {
+		if err := os.Mkdir(p, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return l, err
+		}
+	}
+
+	// Made since the first look, a link there would still carry the links out of dir.
+	if err := CheckSkillsFolder(dir); err != nil {
 		return l, err
 	}
 
@@ -105,6 +122,35 @@ func LinkSkills(dir, owned string, skills map[string]string) (Linked, error) {
 	}
 
 	return l, nil
+}
+
+// CheckSkillsFolder says whether dir's .agents and .agents/skills, where they are, are folders of dir's own: a link
+// there (to a global skills folder, say) would carry zmina's links and its removals out of dir, and its lines in
+// info/exclude would not match what git sees. The error names the link and its target, or the entry that is no folder.
+func CheckSkillsFolder(dir string) error {
+	for _, p := range []string{filepath.Join(dir, ".agents"), filepath.Join(dir, AgentSkills)} {
+		st, err := os.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+
+		if st.Mode()&fs.ModeSymlink != 0 {
+			target, _ := os.Readlink(p)
+
+			return fmt.Errorf("%s is a link to %s, not a folder: zmina links a kit's skills only into a folder of the "+
+				"dir itself", p, target)
+		}
+
+		if !st.IsDir() {
+			return fmt.Errorf("%s is not a folder: zmina links a kit's skills only into a folder of the dir itself", p)
+		}
+	}
+
+	return nil
 }
 
 // ZminaLink says whether path is a link zmina made for a kit skill, one whose target is under owned, and gives that
@@ -150,9 +196,10 @@ func ForeignSkills(dir, owned string, names []string) []string {
 // ExcludeSkills adds the lines /<prefix>.agents/skills/<name> for names to zmina's block of the info/exclude in the
 // common dir of the repo dir is in, prefix being dir's path below its checkout's top: the file is the repo's, shared by
 // all its worktrees, so zmina keeps its lines in one marked block, adds a line only when the block lacks it, never
-// removes one (another worktree may need it) and never touches a line outside the block. The file is written only when
-// a line is added, whole, beside it and moved in place. It gives the file; empty, with nothing written, for a dir
-// outside git.
+// removes one (another worktree may need it) and never touches a line outside the block. The file is read and written
+// under the repo's lock (lockExclude), so two starts at once, in crews with their own state, keep each other's lines;
+// it is written only when a line is added, whole, beside it and moved in place. It gives the file; empty, with nothing
+// written, for a dir outside git.
 func ExcludeSkills(dir string, names []string) (string, error) {
 	out, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix")
 	if err != nil {
@@ -177,6 +224,17 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 		want = append(want, "/"+excludeEscape(prefix)+AgentSkills+"/"+n)
 	}
 
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return "", err
+	}
+
+	unlock, err := lockExclude(file)
+	if err != nil {
+		return "", err
+	}
+
+	defer unlock()
+
 	raw, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("%s: %w", file, err)
@@ -185,10 +243,6 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 	text, changed := withBlock(string(raw), want)
 	if !changed {
 		return file, nil
-	}
-
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return "", err
 	}
 
 	tmp, err := os.CreateTemp(filepath.Dir(file), ".exclude.zmina-")
@@ -213,6 +267,28 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 	}
 
 	return file, nil
+}
+
+// lockExclude takes the lock every zmina process holds while it reads and writes the repo's info/exclude file, waiting
+// for it: crews with state of their own, starting at once in worktrees of one repo, would each write the file over the
+// lines the others added. The lock is a file of its own beside it (the exclude file is moved over, so its inode is no
+// lock), made once and left there.
+func lockExclude(file string) (func(), error) {
+	path := filepath.Join(filepath.Dir(file), "zmina-exclude.lock")
+
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s: %w", path, err), f.Close())
+	}
+
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
 }
 
 // excludeEscape is a dir's path below its checkout's top (ending in /) as a gitignore line matches it literally: its

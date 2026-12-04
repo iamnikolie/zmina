@@ -76,7 +76,9 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		}
 
 		if r.IsCodex() {
-			codexKitDir(c, n, r, k, codexDirs, add)
+			if !codexKitDir(c, n, r, k, codexDirs, add) {
+				failed = true
+			}
 
 			continue
 		}
@@ -132,12 +134,13 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 }
 
 // codexKitDir is doctor's look at the dir a Codex kit role starts in (its own, the crew file's dir:): a skill of its kit
-// the dir's own .agents/skills holds (a folder, a file, a link zmina did not make) wins over the kit's, a warning. The
-// dir is counted in dirs, to warn of roles that share one.
+// the dir's own .agents/skills holds (a folder, a file, a link zmina did not make) wins over the kit's, a warning; a
+// kit with skills and a dir whose .agents or .agents/skills is a link or no folder (worktree.CheckSkillsFolder) fails,
+// as its start is refused, and it says false. The dir is counted in dirs, to warn of roles that share one.
 func codexKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[string][]string,
-	add func(name, level, format string, args ...any)) {
+	add func(name, level, format string, args ...any)) bool {
 	if r.Dir == "" {
-		return
+		return true
 	}
 
 	key := r.Dir
@@ -152,10 +155,20 @@ func codexKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[st
 		names = append(names, filepath.Base(e.Path))
 	}
 
+	if len(names) > 0 {
+		if err := worktree.CheckSkillsFolder(r.Dir); err != nil {
+			add("kit", "fail", "role %s: %v: its start is refused", name, err)
+
+			return false
+		}
+	}
+
 	for _, n := range worktree.ForeignSkills(r.Dir, c.Layout().Kits(), names) {
 		add("kit", "warn", "role %s: %s is the dir's own, not zmina's link: it wins over the kit's skill %s", name,
 			filepath.Join(r.Dir, worktree.AgentSkills, n), n)
 	}
+
+	return true
 }
 
 // checkKitProbe is doctor's kit probe line for a crew whose Claude roles here have a kit: that --setting-sources keeps

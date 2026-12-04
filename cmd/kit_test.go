@@ -363,7 +363,7 @@ kit_from: [library]
 
 // doctor looks at the dir a Codex kit role starts in: a skill of its kit that the dir's own .agents/skills holds wins
 // over the kit's, a warning naming it; two Codex kit roles that start in one dir take each other's skill links away, a
-// warning naming both.
+// warning naming both; a dir whose .agents/skills is a link fails the role whose kit has skills.
 func TestDoctorLooksAtTheDirACodexKitRoleStartsIn(t *testing.T) {
 	work := t.TempDir()
 	crewFile := kitTestCrew(t, `  pat:
@@ -389,4 +389,15 @@ kit_from: [library]
 
 	out, _, _ = zm(t, crewFile, "doctor")
 	assert.NotContains(t, out, "the dir's own", "zmina's own link is not the dir's")
+
+	// .agents/skills a link out of the dir (to a global skills folder, say): pat's start is refused, doctor fails it.
+	global := t.TempDir()
+	require.NoError(t, os.RemoveAll(filepath.Join(work, ".agents", "skills")))
+	require.NoError(t, os.Symlink(global, filepath.Join(work, ".agents", "skills")))
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.Regexp(t, `fail +kit +role pat: `+regexp.QuoteMeta(filepath.Join(work, ".agents", "skills"))+` is a link to `+
+		regexp.QuoteMeta(global)+`, not a folder: .*: its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role lee`, out, "lee's kit has no skills")
+	assert.NotContains(t, out, "every name found")
 }

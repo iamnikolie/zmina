@@ -1,9 +1,11 @@
 package worktree
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,6 +183,147 @@ func TestLinkSkillsBelowTheTopAndOutsideGit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Linked{}, l)
 	assert.NoDirExists(t, filepath.Join(empty, ".agents"))
+}
+
+// names are the entries of dir, in order.
+func names(t *testing.T, dir string) []string {
+	t.Helper()
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+
+	return out
+}
+
+// A dir whose .agents or .agents/skills is a link (to a global skills folder, say) is refused before anything is
+// linked, removed or added to info/exclude: nothing is written through the link, and a link of zmina's look that waits
+// there is left as it is. With no kit skills it is left alone, with no error.
+func TestLinkSkillsRefusesALinkedFolder(t *testing.T) {
+	for _, linked := range []string{".agents", AgentSkills} {
+		t.Run(linked, func(t *testing.T) {
+			repo := t.TempDir()
+			run(t, repo, "init", "-q", "-b", "main")
+
+			exclude := filepath.Join(repo, ".git", "info", "exclude")
+			require.NoError(t, os.MkdirAll(filepath.Dir(exclude), 0o755))
+			require.NoError(t, os.WriteFile(exclude, []byte("# someone's\n"), 0o644))
+
+			owned := filepath.Join(t.TempDir(), "kits")
+			skills := kitSkills(t, owned, "pat", "alpha")
+
+			external := t.TempDir()
+			held := external // where .agents/skills lands through the link
+
+			if linked == ".agents" {
+				held = filepath.Join(external, "skills")
+			} else {
+				require.NoError(t, os.Mkdir(filepath.Join(repo, ".agents"), 0o755))
+			}
+
+			require.NoError(t, os.MkdirAll(held, 0o755))
+			require.NoError(t, os.Symlink(filepath.Join(owned, "pat", "skills", "old"), filepath.Join(held, "old")))
+			require.NoError(t, os.Symlink(external, filepath.Join(repo, linked)))
+
+			before := names(t, held)
+
+			_, err := LinkSkills(repo, owned, skills)
+			require.ErrorContains(t, err, filepath.Join(repo, linked)+" is a link to "+external+", not a folder")
+			require.Error(t, CheckSkillsFolder(repo))
+			assert.Equal(t, before, names(t, held), "nothing linked or removed through the link")
+
+			raw, err := os.ReadFile(exclude)
+			require.NoError(t, err)
+			assert.Equal(t, "# someone's\n", string(raw), "nothing added to info/exclude")
+
+			l, err := LinkSkills(repo, owned, nil)
+			require.NoError(t, err)
+			assert.Equal(t, Linked{}, l)
+			assert.Equal(t, before, names(t, held), "no kit skills: the link's folder is left alone")
+		})
+	}
+
+	plain := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(plain, ".agents"), []byte("x"), 0o600))
+
+	owned := filepath.Join(t.TempDir(), "kits")
+	_, err := LinkSkills(plain, owned, kitSkills(t, owned, "pat", "alpha"))
+	require.ErrorContains(t, err, filepath.Join(plain, ".agents")+" is not a folder")
+}
+
+// Starts at once in worktrees of one repo, by zmina processes of crews with state of their own: each one's lines reach
+// the repo's common info/exclude, and the lines that were there stay. The test runs itself once per worktree as a
+// helper process.
+func TestExcludeSkillsAcrossProcesses(t *testing.T) {
+	if dir := os.Getenv("ZMINA_TEST_EXCLUDE_DIR"); dir != "" {
+		if _, err := ExcludeSkills(dir, strings.Split(os.Getenv("ZMINA_TEST_EXCLUDE_NAMES"), ",")); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+
+		os.Exit(0)
+	}
+
+	repo := t.TempDir()
+	run(t, repo, "init", "-q", "-b", "main")
+	run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+
+	// Lines of others, many of them, so that each process reads and writes for a while.
+	var pre strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&pre, "# someone's line %d\n", i)
+	}
+
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	require.NoError(t, os.MkdirAll(filepath.Dir(exclude), 0o755))
+	require.NoError(t, os.WriteFile(exclude, []byte(pre.String()), 0o644))
+
+	const n = 12
+
+	var (
+		procs []*exec.Cmd
+		want  []string
+	)
+
+	for i := range n {
+		wt := filepath.Join(t.TempDir(), fmt.Sprintf("repo-T-%d", i))
+		_, err := Add(repo, wt, fmt.Sprintf("zmina/t-%d", i), "")
+		require.NoError(t, err)
+
+		a, b := fmt.Sprintf("s%da", i), fmt.Sprintf("s%db", i)
+		want = append(want, "/.agents/skills/"+a, "/.agents/skills/"+b)
+
+		p := exec.Command(os.Args[0], "-test.run=^TestExcludeSkillsAcrossProcesses$")
+		p.Env = append(os.Environ(), "ZMINA_TEST_EXCLUDE_DIR="+wt, "ZMINA_TEST_EXCLUDE_NAMES="+a+","+b)
+		procs = append(procs, p)
+	}
+
+	outs := make([]strings.Builder, n)
+	for i, p := range procs {
+		p.Stdout, p.Stderr = &outs[i], &outs[i]
+		require.NoError(t, p.Start())
+	}
+
+	for i, p := range procs {
+		require.NoError(t, p.Wait(), outs[i].String())
+	}
+
+	raw, err := os.ReadFile(exclude)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(raw), pre.String()), "the lines of others stay")
+
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	for _, w := range want {
+		assert.Equal(t, 1, strings.Count("\n"+string(raw), "\n"+w+"\n"), "%s, once", w)
+	}
+
+	assert.Equal(t, 1, strings.Count(string(raw), excludeBegin))
+	assert.Len(t, lines, 20000+2+len(want))
+	assert.True(t, slices.Contains(lines, excludeEnd))
 }
 
 // zmina's block keeps the lines it has, adds the ones it lacks before its end, and is appended to a file without one;
