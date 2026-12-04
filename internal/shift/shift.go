@@ -336,7 +336,7 @@ type View struct {
 	Broken    bool      `json:"broken,omitempty"`
 	// Asleep is when a role put to sleep (zmina sleep) wakes.
 	Asleep time.Time `json:"asleep,omitzero"`
-	// Place is the node the crew file runs the role on, when the crew declares nodes: (the dispatcher's: home, and only when
+	// Place is the node or nodes (alpha, beta) the crew file runs the role on, when the crew declares nodes: (the dispatcher's: home, and only when
 	// it is not run here); Away is true when that is not this node, so the role is never started here. Read from the
 	// crew file on every look; neither is kept in the state.
 	Place string `json:"place,omitempty"`
@@ -506,7 +506,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	}
 
 	if s.Crew.Spread() {
-		v.Place = s.Crew.PlacementOf(r)
+		v.Place = strings.Join(s.Crew.PlacesOf(r), ", ")
 
 		if !s.Crew.PlacedHere(r) {
 			v.Away = true

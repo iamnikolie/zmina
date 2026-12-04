@@ -106,6 +106,9 @@ type Ask struct {
 	Role   string `json:"role,omitempty"`
 	Task   string `json:"task,omitempty"`
 	Blocks string `json:"blocks,omitempty"`
+	// To is whom the ask is addressed to: a role of the crew (a worker's question goes to its lead, who answers it or lifts
+	// it to the owner). Empty is the owner, as on every ask written before it was kept, which reads and behaves as before.
+	To string `json:"to,omitempty"`
 	// Security marks a question about security (a secret in the open, a leak, access): it heads the owner's list after
 	// what holds a role up.
 	Security bool `json:"security,omitempty"`
@@ -213,6 +216,16 @@ func ActionSum(id string, a Action) string {
 	}
 
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Addressee is the role the ask is addressed to, or "" when it is the owner's (see To).
+func (a Ask) Addressee() string {
+	return strings.TrimSpace(a.To)
+}
+
+// ForOwner reports whether the ask is addressed to the owner: it has no To, or one of blanks only.
+func (a Ask) ForOwner() bool {
+	return a.Addressee() == ""
 }
 
 // Open reports whether the ask still waits on the owner.

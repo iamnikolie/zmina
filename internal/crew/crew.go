@@ -138,9 +138,10 @@ type Role struct {
 	// Budget is what the role (its copies with it) may spend a day, in API-equivalent dollars, before the ticker
 	// tells the dispatcher; 0: no budget.
 	Budget float64 `yaml:"budget"`
-	// Place is the node that runs the role when the crew file declares nodes: (default: home). The other nodes keep
-	// the role in the file and never start it.
-	Place string `yaml:"place"`
+	// Place is the node, or the list of nodes, that runs the role when the crew file declares nodes: (default: home).
+	// Each node it lists runs its own copy of the role (its own conversation, tasks and state there); the other nodes
+	// keep the role in the file and never start it. One node reads as a list of one.
+	Place Places `yaml:"place"`
 	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
 	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an

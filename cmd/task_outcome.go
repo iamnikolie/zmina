@@ -318,7 +318,7 @@ func tellOutcomes(s *shift.Shift, store message.CrewLineStore) {
 			case rerr != nil:
 				o.Undelivered = t.FromRole + " is no role of this crew now"
 			case !s.Crew.PlacedHere(fr):
-				o.Undelivered = fmt.Sprintf("%s is placed on %s now", t.FromRole, s.Crew.PlacementOf(fr))
+				o.Undelivered = fmt.Sprintf("%s is placed on %s now", t.FromRole, s.Crew.WhereIs(fr))
 			default:
 				if _, err := s.QueueTrackedFrom(t.FromRole, outcomeText(node, *o), shift.Facts{From: t.ToRole + "@" + node}); err != nil {
 					continue

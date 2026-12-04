@@ -217,7 +217,7 @@ roles:
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
-    place: beta                          # with nodes:, the node that runs it (default home); every other node keeps it in the file and never starts it
+    place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
     was: [dev-beta]                      # its old names (Old names): what was kept under one is the role's, a line or task to one reaches it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
@@ -659,9 +659,9 @@ A boot line queued after a clear goes alone, first: the lines belong to a dispat
 also go while it is in a turn: Claude Code queues a message that arrives mid-turn and puts it into the turn at its
 next tool call (a turn that ends first starts the next one with it; an interrupted turn, Esc, keeps it queued and
 starts the next turn with it). Never into a dialog (status `waiting`), never to a Codex dispatcher; its notices and
-its own queue wait for the turn's end. `zmina note` posts at once when the dispatcher can take one, not at the next
+its own queue wait for the turn's end. `zmina send dispatcher --when-idle` posts at once when the dispatcher can take one, not at the next
 beat; a task result's notice is an FYI line (below) and goes with it, or by itself 90 s later. So do the other
-commands that queue a line for a role: `zmina report` and a `todo answer` (a note for the dispatcher), `zmina send
+commands that queue a line for a role: `zmina send dispatcher --key` and a `todo answer` (a note for the dispatcher), `zmina send
 --when-idle`, and the task's handoff packet (`task new`, `task set --role`, `task handoff --queue`, `later take`). Each
 runs the beat's delivery for that one role before it returns, under the same lock and by the same rules (up and
 booted, between turns, no dialog, no draft in a typed role's input line, the line before it shown or landed, a failed
@@ -937,7 +937,7 @@ T-n`; a crew with `crossing: off` leaves the sentence out.
 
 An ack record with no first delivery and no remaining queued, in-flight or failed line is discarded on the next beat: no reader ever received it. Delivered lines and lines still waiting to be retried retain their acks.
 
-The lines of a role on its own channel wait for its ack: the dispatcher's signals (`zmina note`, a closure's note, remote
+The lines of a role on its own channel wait for its ack: the dispatcher's signals (`zmina send dispatcher --when-idle`, a closure's note, remote
 lines — not health notes, not FYI lines (below), and not watch notes, which have their own `zmina watch ack`), lines queued with `zmina send
 --when-idle`, and alarms. Each carries an id — `[zmina] S-12 dev: T-5 is on the branch · S-13 … (zmina S-12 S-13)`, or
 `<line> (zmina S-14)` — given when the line is queued, so `zmina queue ls` and the recovery pack show it too — and the role's boot line says what to do: once handled (answered, a task recorded, routed, or
@@ -964,7 +964,7 @@ A line for the dispatcher has a class, given where zmina makes the line, never r
 line to act on (above) except three kinds zmina itself writes, which ask nothing of the dispatcher and are **info
 lines**: a result's notice (`dev: T-1 result ready (worker-reported): …`), a release
 (`released designer after 31m idle`) and a `keep: always` role started again
-(`harvester: started again (keep: always)`). A line a role wrote (`zmina note`, a closure's note), a line of another
+(`harvester: started again (keep: always)`). A line a role wrote (`zmina send dispatcher --when-idle`, a closure's note), a line of another
 crew, a watch's note and every other health note are never info lines.
 
 - An info line is shown behind `FYI`, on the notices' line, last in the post:
@@ -1094,7 +1094,7 @@ line behind a fact read from the screen.
 | `zmina up <role> --resume` / `--resume=<id>` | start on the role's last conversation, or on the session id given — with `=`: `--resume <id>` reads the id as a second role. A Claude conversation must be under the crew's namespace (`<namespace>/projects/*/<id>.jsonl`): one recorded under another `CLAUDE_CONFIG_DIR` is refused, naming where zmina looked, with `--fresh` as the way on; a resume zmina chose itself (`resume: always`, a wake, a task's saved conversation, a restart without `--continue`) starts fresh instead (`resume-missing` in the log); `--resume` and `--continue` refuse. Any start that resumes a conversation (asked, by `resume: always`, or a sleeping role woken by hand) whose process ends within a moment is reported as ended with its last screen line, never as up. zmina keeps each role's last session id; a different session with no recorded work does not replace a known conversation. The boot message is sent again into the resumed conversation. A Claude conversation resumed under a session name it was not started under keeps its stored title (Remote Control shows the old one): zmina types `/rename <session>` into it once it is booted (`rename` in the log). |
 | `zmina down <role...>` / `--all` / `zmina down <role> --as N` | types `/exit` (session-end hooks run), kills after 15 s; the wait happens outside the lock, so other commands and the ticker are not held up. `/exit` goes only into an empty input line: a draft there (it would be sent with `/exit`) or a dialog (its Enter would pick the highlighted answer) refuses the down, exit 1, nothing pressed. `--clear` drops the draft (C-c; BSpace and End do not clear it) or closes the dialog (Escape) first, then `/exit`; a screen Escape leaves without an input line gets C-c C-c in one call. Claude Code's "Background work is running" question on exit is answered "Exit and stop tasks". The dispatcher needs `--force`. |
 | `zmina restart <role>` | down + up under the same name, honoring the configured resume policy. `--fresh` forces a new conversation; `--continue` requires its last conversation. A fresh start of a role that holds active tasks hands them (the line that says why, `[zmina] restarted fresh: by hand (zmina restart). …`, and each task's packet, at the head of its queue); a hand-out that fails leaves the role up and says so (Rotations: the record closes lost, `zmina sys rotation retry` hands again). Each restart keeps a rotation record (kind `manual`; `own_restart` from the role's own session): closed `resumed` when it went on in a conversation, `rebuilt` or `lost` when a fresh one was followed (see Rotations). A draft or a dialog refuses it as with `down`; `--clear` too. Run from the role's own session (the dispatcher restarting itself), it does not put the role down under itself. Its own session: the conversation the runtime names to its tools (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` — also a shared Codex daemon's tools, which do not descend from the role's pane) is the role's current one, or the command descends from the process in the role's pane. Then it checks the restart, hands it to a detached zmina and returns at once (`dev restarts once this turn ends, on this conversation`); that one waits for the turn to end (30 min at most), then restarts that very session on the conversation it was on, whatever its resume policy (`--fresh`: a new one). Whether it may is decided under the lock that begins the down: a session that replaced the one that asked, a turn that began again, or another restart that claimed it first is never put down by it, and the up follows the down in the same hold of the lock. Log `restart-pending`, then `down` and `up`; `restart-skipped` when the session that asked was put down or replaced meanwhile (two restarts asked by one session restart it once); a failure is `restart-failed` and a note for the dispatcher. |
-| `zmina send <role> <text>` | one line for the role now: posted to its inbox socket (see Delivery), else typed into its prompt with Enter — only where the queue would type it: the role booted and at its prompt (not in a turn, not at a dialog), its input line readable and empty, no line typed into it still unlanded; else it types nothing, fails saying why and to use `--when-idle` (never into a dialog or over a draft). With `--when-idle` to a role on its own channel the queued line carries an id and waits for its ack (see Acks); a slash command (`/compact`) goes as it is, typed once, never acked or said again. Text that starts with `-` goes after `--`: `zmina send dev -- '- item'`. `--task T-n` (with `--when-idle` only: a line sent now keeps no card when it has to be typed) says what the line is about (the task must exist): it is kept on the line's card, and a line that crossed a newer line of its reader's on that task reaches the reader behind a `[written …]` mark (see The crossing mark); the task is never read from the words. `--by <plugin> --dialog <id>` (together, and neither with `--when-idle` nor `--task`) is a plugin giving the owner's answer to the question a role's turn ended on in plain words: only a plugin's own run (as `todo answer --by`), only while the role stands on the question the id names, given at once, never queued, as a line of zmina's that names the question and says whose words they are, and recorded in the log (see Plugins: a turn's question). `--when-idle` queues it instead: it goes as the command ends when the role is up, booted and can take it (it prints `delivered to <role>`), else it prints `queued for <role>` and the ticker types it the first time the role is up, booted and idle (a typed role gets one queued line per pass, so it reads each before the next; a role on its own channel gets the lines that wait as one numbered post, see Delivery). For a message between sessions of this crew prefer `SendMessage({to: "<prefix><role>"})`; another crew or node: `zmina send <node>/<crew>`, never SendMessage (see Nodes). `<node>/<crew>` with a node this node knows, a node alone (its default crew, or its only one) or a crew's name alone (on this node, or on the one node this crew's organization lists it on) is that crew's dispatcher when no role of this crew has the name (a role's name wins): the line goes as `zmina tell` sent it, its old name, with the same output and receipts (Nodes); `--queue` queues it for a crew known not to be running, `--when-idle` adds nothing (it is queued anyway), `--task` is refused. A name that reads both ways (a crew and a node of one name, or `<node>/<crew>` whose node is also a crew of this crew's organization) is refused, naming both readings and how to write each. `<crew>/<role>` (or `<node>/<crew>/<role>`, when the organization binds that crew to more than one node) is a role of another crew of this crew's organization, on this node or another: queued as data with an ack id and receipts, never with `--by` (see Organization: A line to another member crew's role). A role the crew file places on another node is written to from a role placed here, queued with or without `--when-idle`, signed, with receipts: `queued <request id>` (see Placement: A line to a role placed elsewhere). With `reconcile: assign`, the owner's line and the dispatcher's for a seat that is down also start it (see Reconcile). |
+| `zmina send <role> <text>` | one line for the role now: posted to its inbox socket (see Delivery), else typed into its prompt with Enter — only where the queue would type it: the role booted and at its prompt (not in a turn, not at a dialog), its input line readable and empty, no line typed into it still unlanded; else it types nothing, fails saying why and to use `--when-idle` (never into a dialog or over a draft). With `--when-idle` to a role on its own channel the queued line carries an id and waits for its ack (see Acks); a slash command (`/compact`) goes as it is, typed once, never acked or said again. Text that starts with `-` goes after `--`: `zmina send dev -- '- item'`. `--task T-n` (with `--when-idle` only: a line sent now keeps no card when it has to be typed) says what the line is about (the task must exist): it is kept on the line's card, and a line that crossed a newer line of its reader's on that task reaches the reader behind a `[written …]` mark (see The crossing mark); the task is never read from the words. `--by <plugin> --dialog <id>` (together, and neither with `--when-idle` nor `--task`) is a plugin giving the owner's answer to the question a role's turn ended on in plain words: only a plugin's own run (as `todo answer --by`), only while the role stands on the question the id names, given at once, never queued, as a line of zmina's that names the question and says whose words they are, and recorded in the log (see Plugins: a turn's question). `--when-idle` queues it instead: it goes as the command ends when the role is up, booted and can take it (it prints `delivered to <role>`), else it prints `queued for <role>` and the ticker types it the first time the role is up, booted and idle (a typed role gets one queued line per pass, so it reads each before the next; a role on its own channel gets the lines that wait as one numbered post, see Delivery). For a message between sessions of this crew prefer `SendMessage({to: "<prefix><role>"})`; another crew or node: `zmina send <node>/<crew>`, never SendMessage (see Nodes). `<node>/<crew>` with a node this node knows, a node alone (its default crew, or its only one) or a crew's name alone (on this node, or on the one node this crew's organization lists it on) is that crew's dispatcher when no role of this crew has the name (a role's name wins): the line goes as `zmina tell` sent it, its old name, with the same output and receipts (Nodes); `--queue` queues it for a crew known not to be running, `--when-idle` adds nothing (it is queued anyway), `--task` is refused. A name that reads both ways (a crew and a node of one name, or `<node>/<crew>` whose node is also a crew of this crew's organization) is refused, naming both readings and how to write each. `<crew>/<role>` (or `<node>/<crew>/<role>`, when the organization binds that crew to more than one node) is a role of another crew of this crew's organization, on this node or another: queued as data with an ack id and receipts, never with `--by` (see Organization: A line to another member crew's role). A role the crew file places on another node is written to from a role placed here, queued with or without `--when-idle`, signed, with receipts: `queued <request id>` (see Placement: A line to a role placed elsewhere). With `reconcile: assign`, the owner's line and the dispatcher's for a seat that is down also start it (see Reconcile). `dispatcher` is this crew's dispatcher whatever its key: with `--when-idle` and no `--task` a signal as `note` queued it, deduplicated, `--if-up` exiting 3 when it is down (see Notes); with `--key` a keyed report (see Task results). |
 | `zmina peek <role> [-n\|--lines 20] [--raw]`; `zmina peek <role> --why [--json]` | the role's state in one line (as `ls` has it), then the last 20 lines of its screen as text without blank lines, rules and the footer under the input line — works from an agent, no terminal; also on a `dead` role. The input line stays: `❯` with a draft when there is one. The footer is cut only when it is recognised: the input box (a rule, the `❯` line with its draft, a rule) is the last block on the screen and every line under it is Claude Code's own — its status line, the mode line, its hints. Anything else there — a dialog, boxed or not, numbered options, any text — and nothing is cut: the question, the options and the confirm hint stay. Claude Code's suggested next prompt, dim in an empty input line, shows as `❯ (suggestion) …`: nobody typed it. `--raw`: the screen as it is (40 lines by default). `--why`: why the status is what it is, below (`explain` and `why` are its old names). |
 | `zmina peek <role> --why [--json]` (old names `explain`, `why`) | why the role's status is what it is; read-only — no state lock, nothing written, as `ls`. It reads the very look `ls` takes of the role, so the two never disagree, and says: the status shown (the STATUS column of `ls --wide`); the source that **decided** it, in the order they are trusted — a **hook record** (`StopFailure`, while the role is idle since the turn it recorded), **Claude Code's session file** (`status`, `waitingFor`) or a **screen rule** (its id from Screen rules; the line it matched is quoted, cut, control characters stripped) — with its evidence and age; then each source consulted that did not decide, what it said and why not (`no record`, `a record of another session`, `an older turn's record`, `its word is kept`, `it adds the (dialog) mark`). Besides: what stands in the input line (empty, a draft's length, a dim suggestion), a usage-limit notice on the bottom rows with its rule and line (not part of the status), where a dialog's words came from (the hook's question record or the screen), the lines waiting and what holds them (a failed turn's hold with why and until when — the instant `ls` shows —, a typed line not landed — its kind and length only, never its words —, a settling slash command, a dialog, a busy turn), the context against `context_max`, `restart_at` and `restart_done`, and a restart or trim begun and not finished. Everything quoted — a screen line, a status, a row's words from a crew's override — has its control characters stripped, is cut, and shows a session tag (`[zmina:<12 characters>]`) as `[zmina:…]`. A role that is down says `down: no session; last known: …`: when it started, its conversation, why the ticker leaves it down, the newest event about it. `--json` is one object: `status`, `shows` (the compact `ls` cell), `role`, `state`, `summary`, `decided` and `lost` (each `source` of `hook`, `registry`, `screen`, `tmux` or `none`, `kind`, `says`, `evidence`, `at`, `age_seconds`, `why`), `screen`, `queue`, `context`, `restart`, `last_known`, `last_event`. |
 | `zmina keys <role> <key...>`; `zmina keys <role> --choice <n> [--dialog <id>] [--by <plugin>]` | press named keys: `Enter Escape Up Down Left Right Tab BTab Space BSpace PageUp PageDown Home End C-c y n 1`–`9`. Text goes with `send`. The keys of one call go in one tmux call: `zmina keys <role> C-c C-c` ends a claude, two separate calls are too slow for its double C-c. `--choice <n>`: answer the question on its screen with choice n, below under Todo (`choose <role> <n>` is its old name). |
@@ -1182,11 +1182,14 @@ no others: every node's first crew has that name.
 For a job outside the crew (a launchd or systemd watcher, a script) that has found work: it signals, the
 dispatcher routes the work to a seat. No headless `claude` of its own.
 
-`zmina [--config <crew>] note [--from <source>] [--if-up] <text>` queues `<source>: <text>` for the
-dispatcher (`--from` defaults to `$ZMINA_ROLE`, else `hand`; whitespace and newlines fold to one
+`zmina [--config <crew>] send dispatcher --when-idle [--from <source>] [--if-up] <text>` (old name `zmina note
+[--from <source>] [--if-up] <text>`, same output and exit codes) queues `<source>: <text>` for the dispatcher, whatever
+its key (a role of this crew called `dispatcher` that is not the dispatcher keeps its name; `--if-up` and `--from` go
+with `--when-idle` and without `--task`; with `--task`, or without `--when-idle`, it is a line to the dispatcher's
+key as for any role) (`--from` defaults to `$ZMINA_ROLE`, else `hand`; whitespace and newlines fold to one
 line; control characters are dropped — every line zmina types goes without them, since a control byte typed into a
 pane is a key). A text over 1000 characters is never cut: its whole text goes to the crew's inbox and the note is its
-head and `… (+N chars, full: zmina inbox show in-<id>)`. Notes from `zmina note` and the watches are **signals**: a queue of their own, refused at
+head and `… (+N chars, full: zmina inbox show in-<id>)`. Notes from `zmina send dispatcher --when-idle` and the watches are **signals**: a queue of their own, refused at
 intake when 20 wait and never dropped once accepted. The ticker's health notes are a second queue,
 deduplicated and capped at 20 on their own. Once the dispatcher is booted (below) and idle,
 with nothing typed in its input line (a dim suggestion of Claude Code's counts as empty; a draft
@@ -1288,7 +1291,7 @@ or reply shows `from=bridge:…`), with no receipt and no trail; a `tell` goes o
 has it, is never delivered twice and shows in the log. Which `<node>/<crew>` a session name is: `zmina node ls` on
 its node names each crew with its dispatcher's session. The boot rule above says the same to every dispatcher.
 
-Queued like `zmina note`: kept on the sender until the crew takes it (20 already waiting: tried again next round),
+Queued like `zmina send dispatcher --when-idle`: kept on the sender until the crew takes it (20 already waiting: tried again next round),
 never twice (ids are remembered 30 days). Refused for good: no such crew, a bad signature, a body over the node's
 cap, a line older than 30 days, a key the owner has since replaced. The cap is 16000 bytes, and each node says its
 own in the hello. A peer that has said none is an older zmina: it takes 4000 bytes and types only a long line's
@@ -1355,11 +1358,17 @@ nodes:                       # the member nodes; each value is what that node se
 roles:
   dispatcher: {}
   dev: {place: beta}         # a node's name; default: home
+  analyst: {place: [alpha, beta]}  # a list: each node runs its own copy
   ops: {}                    # home
 ```
 
-- **`place`** is a node of `nodes:`. A `place` that is no node of the file is a load warning: the role runs on no node,
-  and `zmina doctor` and `zmina node ls` say `held by no node`. `home` that is no node of the file, or missing once
+- **`place`** is a node of `nodes:`, or a list of them. A list (`place: [alpha, beta]`) runs **one copy of the role on
+  each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
+  its node; `place: beta` is a list of one and reads as it always did. Where a line names the role's place it says the
+  list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
+  else to the first node of the list; `zmina move` moves a role placed on one node and refuses a list. A `place` (or an
+  item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
+  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
 - **The dispatcher is replicated**: it runs on `home` and on every node that holds at least one role of the crew. A
   node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina tell
@@ -1644,7 +1653,8 @@ request's record is kept while its task is in the ledger.
 
 ### Setting it up
 
-**Every zmina must be this build before `nodes:` is set.** An older zmina reads `nodes:`, `home:` and `place:` as unknown
+**Every zmina must be this build before `nodes:` is set**, and before a `place:` names a list: an older build refuses a
+file whose `place:` is a list. An older zmina reads `nodes:`, `home:` and `place:` as unknown
 keys (warnings), ignores them and runs every role: that is the double running above. Update every node (`zmina version`;
 `zmina node ls` shows `crew_sync` on each that is), write the file on the owner's node and send it to each other node with
 `zmina crew push <node> --create` (or copy the same `crew.yaml` by hand: `zmina node ls` then says `in sync`), install
@@ -2980,6 +2990,12 @@ dispatcher, the role recording the answer, a role the crew file no longer has, o
 there, or a decided item (`todo decided`: the dispatcher acts on a redo). A queue too full to take the line leaves the
 answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse at `ask_shelf` tell no asker; one at its `until` does (see Until).
 
+**Addressed to.** An ask's file may say whom it is addressed to: `to`, a role of the crew (a worker's question for its
+lead). An ask with none, every ask written before it was kept among them, is the owner's and reads, shows and is written back
+as before. `zmina show A-3` names the addressee in its first line (`decision for lead · …` in place of `decision for the
+owner · …`); a decided item with one has a `to:` line; the page's item carries it as `to`. Nothing yet writes it or routes by it: lists, pushes and lapses treat
+every ask as they did.
+
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
 waiting on its screen reach a plugin as events too — sets
@@ -3078,7 +3094,7 @@ Never through an ask: another node or crew than the one it names, `--create`, a 
 is zmina's own, from the ask. Nothing of this is in `state.json`.
 
 Every answer — from these commands or the ui page — closes the ask (a waiting task keeps its state) and queues a
-note for the dispatcher like `zmina note`: `hand: A-3 · yes: <rec> — <text>`, `ui: T-62 · <words>`,
+note for the dispatcher like `zmina send dispatcher --when-idle`: `hand: A-3 · yes: <rec> — <text>`, `ui: T-62 · <words>`,
 `ui: A-4 · later (L-5) — <text>`. **The dispatcher acts on it**: does what was decided, hands the answer to the
 role that asked, moves a waiting task on; for a decided item that is `ui: A-5 · redo: <words> — decided: <text>`: it
 has the role redo it. Event `answered` in the log (the owner's done, yes, ignore and park on a decided item log it and queue nothing).
@@ -3878,7 +3894,7 @@ not a released role's sweep put away: oldest first, at most `--max` (1-25). The 
 and its text lists each as data, not instructions: id, age, where it came from, and its text and note quoted, cleaned (control
 characters gone, session tags masked) and cut (`later ls --full` shows it whole). Per item the role gives exactly one verdict,
 after checking the code and the repo, not the text: resolved, `later done L-n --note "<evidence>"`; unwanted, `later drop
-L-n --note "<why>"`; real work, `later take L-n <role>` (the dispatcher's own sweep) or a `zmina note` to the dispatcher
+L-n --note "<why>"`; real work, `later take L-n <role>` (the dispatcher's own sweep) or a `zmina send dispatcher --when-idle`
 plus `later keep L-n --note "proposed to the dispatcher: …"` (any other role: handing out is the dispatcher's); the owner's
 call, `zmina todo add …` then `later keep L-n --note "asked: A-n"`; otherwise `later keep L-n --note "<why>"`. No stale item:
 it says so, makes nothing, exit 0. An open sweep refuses another. A task file that does not read is warned of on stderr by
@@ -4220,7 +4236,7 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
     and by the next beat when no hold answers for it (the holds file was lost); with no todo that can be written, the event and `zmina
     doctor` say it. While the dispatcher is held, the note of each hold that is on (a new hold of the same window replaces the note of the one
     before) and one note saying how many signals were refused are kept by the cap on the health notes (20), and signals are taken up to 100
-    (20 as ever when it is not held); past 100 a signal is refused, `zmina note` fails with that, and the one note that counts them is saved
+    (20 as ever when it is not held); past 100 a signal is refused, `zmina send dispatcher --when-idle` fails with that, and the one note that counts them is saved
     all the same. The owner's own line is the line the owner queued: besides his receipt it must have a delivery card that is still queued (not
     delivered, seen, closed, or waiting for a look after a failure of unclear outcome) and does not name another sender, so a role that queues
     the same words after his line has gone waits behind the hold, for a failed turn's hold too. A card that names no sender (written by an older build,
@@ -5284,7 +5300,7 @@ any time. It is not a field of `state.json`.
 
 ## For the dispatcher
 
-- A `[zmina]` part from `zmina note` or a watch (`<source>: …`, the source is not a role) is a task
+- A `[zmina]` part from `zmina send dispatcher --when-idle` or a watch (`<source>: …`, the source is not a role) is a task
   signal, not a health event: record a task and route it to a seat like any other ask. Only a
   watch's `failing for N runs` / `recovered` are about the watch itself (`zmina watch ls`).
 - A watch's note waits on an ack and is said again (`still pending since …`) until it gets one. A task recorded
@@ -5300,7 +5316,7 @@ any time. It is not a field of `state.json`.
   `zmina later add "<their words>"`, not a task. When they come back to one: `zmina later take
   L-3 <role> [--repo r --worktree]`.
 - A sweep of the parked list (`zmina later sweep <role>`, or `later_sweep:` in the crew file) is a task titled `Sweep of N
-  parked items`. A role that is not you proposes ready work in a `zmina note` (`dev: L-3, L-5 …`) and keeps the items
+  parked items`. A role that is not you proposes ready work in a `zmina send dispatcher --when-idle` (`dev: L-3, L-5 …`) and keeps the items
   (`later keep`): hand it out with `zmina later take L-3 <seat>`. If the dispatcher is the sweep's role, `take` is its own verdict.
 - `FYI released dev2 after 45m idle → L-15, L-16`: the ticker put an idle role down and parked its
   tasks (`release_idle_minutes`). Nothing to do, nothing to ack; the work waits on the later list. When the owner
@@ -5421,7 +5437,7 @@ Without configuration, sections are `summary`, `done`, `remaining`, `open_questi
 
 Dispatcher health notices are coalesced with counts. New idle/busy notices are revalidated against the same runtime session/status and current task assignment immediately before delivery; resolved conditions are logged and omitted. Legacy strings remain readable. Repeated pending signals also display their observation count; owner requests are not expired.
 
-For a worker's repeated conclusion use `zmina report --key T-1/direction 'Direction ready'`. The source is the calling role (`ZMINA_ROLE`, else `hand`); an identical source/key/body increments a durable count without another notification, including after delivery. Changed content notifies once, at once when the dispatcher can take it, else with the beat. `report ls [--json]` shows counts; `report drop <key> [--source role]` removes one record. At 1024 keys new reports fail visibly until old keys are explicitly removed. This typed report path does not reinterpret arbitrary owner commands or silently discard task requests.
+For a worker's repeated conclusion use `zmina send dispatcher --key T-1/direction 'Direction ready'` (old name `zmina report <text> --key <key>`, same output; `--key` takes neither `--if-up`, `--from` nor `--task`). The source is the calling role (`ZMINA_ROLE`, else `hand`); an identical source/key/body increments a durable count without another notification, including after delivery. Changed content notifies once, at once when the dispatcher can take it, else with the beat. `report ls [--json]` shows counts; `report drop <key> [--source role]` removes one record. At 1024 keys new reports fail visibly until old keys are explicitly removed. This typed report path does not reinterpret arbitrary owner commands or silently discard task requests.
 
 `zmina restart <role>` ends and starts a role using the configured resume policy (including `resume: always`); it is not an unconditional context reset. `restart <role> --fresh` forces a new conversation; `restart <role> --continue` requires and resumes its last known conversation. The two flags are mutually exclusive. `--clear` still controls only draft/dialog clearing before shutdown.
 

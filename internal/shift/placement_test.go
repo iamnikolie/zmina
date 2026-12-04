@@ -982,3 +982,47 @@ func rewrite(t *testing.T, f fix, body string) string {
 
 	return f.s.Crew.Path
 }
+
+// listYAML places qa on both nodes: each runs its own copy; dev is beta's alone.
+const listYAML = `namespace: /ns
+claude: claude
+home: alpha
+nodes:
+  alpha: {}
+  beta: {}
+roles:
+  dispatcher:
+    boot: read d and boot
+  dev:
+    place: beta
+  qa:
+    place: [alpha, beta]
+    keep: always
+`
+
+// A role whose place lists two nodes is started by the ticker of each of them, and up on both it is no role twice: each node runs
+// its copy. A role placed on one node alone is still told when it is up on two.
+func TestARolePlacedOnTwoNodesStartsOnEachAndIsNoDuplicate(t *testing.T) {
+	for _, node := range []string{"alpha", "beta"} {
+		f, _ := placedFixture(t, listYAML, node)
+		f.s.Tick()
+
+		assert.Contains(t, f.tm.starts, "qa", node)
+		assert.False(t, f.s.State.Role("qa").Started.IsZero(), node)
+		assert.Empty(t, f.s.PlacedAway("qa"), node)
+	}
+
+	f, _ := placedFixture(t, listYAML, "alpha")
+	f.s.Tick()
+
+	f.tm.up["dev"] = 4003
+	f.rg.byPID[4003] = &registry.Session{PID: 4003, Status: "idle", StatusUpdatedAt: f.now.Add(-time.Hour).UnixMilli(), SessionID: "sid-dev"}
+	f.s.PeerHeld = func() map[string][]string { return map[string][]string{"qa": {"beta"}, "dev": {"beta"}} }
+
+	*f.now = f.now.Add(10 * time.Minute)
+	f.s.Tick()
+
+	assert.Equal(t, 1, eventsOf(f, "role-twice"), "dev is beta's alone and up here too; qa is placed on both")
+	assert.Contains(t, eventDetails(f, "role-twice"), "dev is up on this node (alpha) and on beta")
+	assert.NotContains(t, eventDetails(f, "role-twice"), "qa")
+}
