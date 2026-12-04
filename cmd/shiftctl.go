@@ -3,34 +3,24 @@ package cmd
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func (a *app) stopCommand() *cobra.Command {
-	var clear bool
-
-	c := &cobra.Command{
-		Use:   "stop",
-		Short: "Stop the shift: the ticker starts nothing, then every role goes down, the dispatcher too (zmina start lifts it)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := a.withState(func(s *shift.Shift) error { s.Stop(); return nil }); err != nil {
-				return err
-			}
-
-			fmt.Fprintln(a.out, "shift stopped: the ticker starts nothing until 'zmina start'")
-
-			return a.downEveryRole(clear)
-		},
+// stopShift stops the shift (zmina down --shift): the ticker starts nothing, then every role goes down, the dispatcher too.
+func (a *app) stopShift(clear bool) error {
+	if err := a.withState(func(s *shift.Shift) error { s.Stop(); return nil }); err != nil {
+		return err
 	}
 
-	c.Flags().BoolVar(&clear, "clear", false, "drop drafts (C-c) and close dialogs (Escape) first instead of refusing")
+	fmt.Fprintln(a.out, "shift stopped: the ticker starts nothing until 'zmina up --shift'")
 
-	return c
+	return a.downEveryRole(clear)
 }
 
 // downEveryRole puts every role that is up or dead down, the dispatcher too.
@@ -48,26 +38,41 @@ func (a *app) downEveryRole(clear bool) error {
 	}, shift.DownOptions{Force: true, Clear: clear}, true, false)
 }
 
-func (a *app) startCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "start",
-		Short: "Lift a stop and start the dispatcher",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
-				if err := s.Start(); err != nil {
-					return err
-				}
+// startShift lifts a stop and starts the dispatcher (zmina up --shift).
+func (a *app) startShift() error {
+	return a.withState(func(s *shift.Shift) error {
+		if err := s.Start(); err != nil {
+			return err
+		}
 
-				fmt.Fprintln(a.out, "shift started:", s.Crew.Roles[s.Crew.Dispatcher].Session, "is up")
+		fmt.Fprintln(a.out, "shift started:", s.Crew.Roles[s.Crew.Dispatcher].Session, "is up")
 
-				return nil
-			})
-		},
-	}
+		return nil
+	})
 }
 
-// linesView is what zmina lines --json prints: a role's lines delivered and not acked, and its queue.
+// onlyWith refuses what cmd was given beside its flag that takes the whole run (--shift, --until): a role when roles is false,
+// and every flag of cmd's own but flag and those in keep. The refusal names line, the command to type.
+func onlyWith(cmd *cobra.Command, args []string, roles bool, flag, line string, keep ...string) error {
+	var extra []string
+
+	if !roles && len(args) > 0 {
+		extra = append(extra, "role")
+	}
+
+	cmd.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
+		if f.Changed && f.Name != flag && !slices.Contains(keep, f.Name) {
+			extra = append(extra, "--"+f.Name)
+		}
+	})
+
+	if len(extra) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("--%s takes no %s: %s", flag, strings.Join(extra, ", "), line)
+}
+
 type linesView struct {
 	Unacked []shift.Ack       `json:"unacked"`
 	Queues  []shift.QueueView `json:"queues"`

@@ -5,11 +5,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // nameWorld is node alpha with organization acme (its main crew acme and acme-office here, acme-lab on beta), a lone
@@ -95,15 +98,96 @@ func TestNameLineRefusals(t *testing.T) {
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 
-	_, errOut, err = zmLine("acme", "tasks")
-	require.ErrorContains(t, err, "not here yet")
-	assert.Contains(t, errOut, "Error: zmina ")
-
-	_, _, err = zmLine("acme", "office", "alex", "ls")
-	require.ErrorContains(t, err, "a role after a name attaches to it, so nothing goes after it; a command goes right after the crew: zmina acme office ls")
-
 	_, _, err = zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
+}
+
+// A role before the command goes where the command takes one: its first argument, or --role at the end. A command
+// that takes no role is refused, naming the line without it; a word that is no command is cobra's.
+func TestNameRoleThenCommand(t *testing.T) {
+	nameWorld(t)
+
+	for _, c := range []struct{ line, want []string }{
+		{[]string{"acme", "office", "alex", "peek"}, []string{"--config", "acme-office", "peek", "alex"}},
+		{[]string{"acme", "office", "alex", "peek", "--lines", "5"}, []string{"--config", "acme-office", "peek", "alex", "--lines", "5"}},
+		{[]string{"acme", "office", "alex", "log"}, []string{"--config", "acme-office", "log", "--role", "alex"}},
+		{[]string{"acme", "office", "alex", "usage", "--json", "--", "x"}, []string{"--config", "acme-office", "usage", "--json", "--role", "alex", "--", "x"}},
+		{[]string{"acme", "office", "alex", "task", "new", "fix it"}, []string{"--config", "acme-office", "task", "new", "alex", "fix it"}},
+		{[]string{"acme", "office", "alex", "send", "--when-idle", "hi"}, []string{"--config", "acme-office", "send", "alex", "--when-idle", "hi"}},
+		{[]string{"acme", "alex", "peek"}, []string{"--config", "acme", "peek", "alex"}},
+		{[]string{"solo", "alex#2", "restart"}, []string{"--config", "solo", "restart", "alex#2"}},
+		{[]string{"acme", "office", "alex", "attach", "--raw"}, []string{"--config", "acme-office", "attach", "alex", "--raw"}},
+		{[]string{"acme", "office", "alex"}, []string{"--config", "acme-office", "attach", "alex"}},
+	} {
+		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
+		require.NoError(t, err, "%v", c.line)
+		assert.Equal(t, c.want, line, "%v", c.line)
+	}
+
+	out, errOut, err := zmLine("acme", "office", "alex", "log")
+	wantOut, wantErr, wantE := zmLine("--config", "acme-office", "log", "--role", "alex")
+	assert.Equal(t, wantOut, out)
+	assert.Equal(t, wantErr, errOut)
+	assert.Equal(t, wantE == nil, err == nil, "%v", err)
+
+	_, errOut, err = zmLine("acme", "office", "alex", "todo")
+	require.EqualError(t, err, "todo takes no role: zmina acme office todo")
+	assert.Equal(t, "Error: todo takes no role: zmina acme office todo\n", errOut)
+
+	_, _, err = zmLine("acme", "alex", "todo", "ls", "--json")
+	require.EqualError(t, err, "todo ls takes no role: zmina acme todo ls --json")
+
+	// A flag before the command never runs it without the role: not the role's log as everyone's, not a crew-wide stop.
+	for _, c := range []struct {
+		line []string
+		want string
+	}{
+		{[]string{"acme", "office", "alex", "--json=true", "log"}, "zmina acme office alex <command> --json=true"},
+		{[]string{"acme", "office", "alex", "--clear=true", "stop"}, "zmina acme office alex <command> --clear=true"},
+		{[]string{"acme", "office", "alex", "--json", "todo", "ls"}, "zmina acme office alex <command> --json"},
+		{[]string{"acme", "alex", "-h", "peek"}, "zmina acme alex <command> -h"},
+	} {
+		_, _, err = zmLine(c.line...)
+		require.EqualError(t, err, "zmina "+strings.Join(c.line, " ")+": the command goes right after the role, its flags after the command: "+c.want, "%v", c.line)
+	}
+
+	// The shift was not stopped by any of them.
+	out, _, err = zmLine("--config", "acme-office", "state", "show")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"stopped"`)
+
+	_, errOut, err = zmLine("acme", "office", "alex", "lss")
+	require.Error(t, err)
+	assert.Contains(t, errOut, "unknown command \"lss\"")
+	assert.Contains(t, errOut, "\tls\n")
+}
+
+// Each command a role after a name goes to takes one there: as the first argument its Use names, after a node/crew
+// that may come first, or as a --role flag.
+func TestRoleTakersTakeARole(t *testing.T) {
+	root := NewRoot(io.Discard, io.Discard)
+
+	for path, take := range roleTakers {
+		c := root
+		for _, w := range strings.Fields(path) {
+			c = subcommand(c, w)
+			require.NotNil(t, c, "%s is no command", path)
+		}
+
+		require.Equal(t, path, commandPath(c))
+
+		switch take {
+		case roleArg:
+			_, use, _ := strings.Cut(c.Use, " ")
+			use = strings.TrimPrefix(use, "[<node>/<crew>] ")
+			assert.True(t, strings.HasPrefix(use, "<role>") || strings.HasPrefix(use, "[role") || strings.HasPrefix(use, "[<role>"),
+				"%s: %q takes no role first", path, c.Use)
+		case roleFlag:
+			assert.NotNil(t, c.Flags().Lookup("role"), "%s has no --role", path)
+		default:
+			t.Errorf("%s: take %d", path, take)
+		}
+	}
 }
 
 // zmina --help begins with the names to type, but one a command shadows; doctor warns of that one.
@@ -162,6 +246,8 @@ func TestNameAttachesByPlacement(t *testing.T) {
 		{[]string{"acme", "office", "sam"}, []string{"--config", "acme-office", "attach", "sam"}},
 		{[]string{"acme", "office", "alex"}, []string{"attach", "beta/acme-office", "alex"}},
 		{[]string{"acme", "office", "alex#2"}, []string{"attach", "beta/acme-office", "alex#2"}},
+		{[]string{"acme", "office", "alex", "attach"}, []string{"attach", "beta/acme-office", "alex"}},
+		{[]string{"acme", "office", "sam", "attach"}, []string{"--config", "acme-office", "attach", "sam"}},
 		{[]string{"acme", "alex"}, []string{"--config", "acme", "attach", "alex"}},
 		{[]string{"acme", "dispatcher"}, []string{"--config", "acme", "attach", "dispatcher"}},
 		{[]string{"solo", "alex"}, []string{"--config", "solo", "attach", "alex"}},
@@ -245,4 +331,93 @@ func TestAttachDispatcherIsTheCrewsOwn(t *testing.T) {
 	_, _, err = zm(t, file, "attach", "alex", "--dispatcher")
 	require.ErrorContains(t, err, "attach --dispatcher takes no role")
 
+}
+
+// The main crew's call word names it as default does: zmina hq ls is zmina --crew ~/.zmina/crew.yaml ls, default still
+// works, and the help's names line shows hq, not default. A crew ~/.zmina/hq/ beside it makes hq name two crews; a call
+// word that is a command, and another node's crew of that name, are doctor's lines.
+func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
+	nameWorld(t)
+
+	home := os.Getenv("HOME")
+	primary := filepath.Join(home, ".zmina", "crew.yaml")
+	body := func(call string) []byte {
+		return []byte("call: " + call + "\nnamespace: " + filepath.Join(home, "ns") + "\ndir: " + home +
+			"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n  sam: {}\n")
+	}
+	require.NoError(t, os.WriteFile(primary, body("hq"), 0o600))
+
+	_, _, err := zmLine("hq", "todo", "add", "check the invoices", "--title", "invoices")
+	require.NoError(t, err)
+
+	want, _, err := zmLine("--crew", primary, "todo", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, want, "invoices")
+
+	for _, line := range [][]string{{"hq", "todo", "ls"}, {"default", "todo", "ls"}} {
+		out, _, err := zmLine(line...)
+		require.NoError(t, err, "%v", line)
+		assert.Equal(t, want, out, "%v", line)
+	}
+
+	for _, c := range []struct{ line, want []string }{
+		{[]string{"hq", "ls"}, []string{"--crew", primary, "ls"}},
+		{[]string{"default", "ls"}, []string{"--crew", primary, "ls"}},
+		{[]string{"hq"}, []string{"org", "overview", "hq"}},
+		{[]string{"hq", "dispatcher"}, []string{"--crew", primary, "attach", "dispatcher"}},
+		{[]string{"hq", "sam"}, []string{"--crew", primary, "attach", "sam"}},
+	} {
+		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
+		require.NoError(t, err, "%v", c.line)
+		assert.Equal(t, c.want, line, "%v", c.line)
+	}
+
+	out, _, err := zmLine("hq")
+	require.NoError(t, err)
+	assert.Contains(t, out, "crew hq, in no organization\n")
+
+	out, _, err = zmLine("--help")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\n\nNames to type, zmina <name> [<crew>] [<role> | <command>]: acme (lab, office) · hq · solo\n\n")
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.NotContains(t, out, "zmina default")
+	assert.NotContains(t, out, "here is the main crew")
+
+	// Another node runs a crew hq: one line, no warning.
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "node1", Crews: []mesh.CrewHealth{{Crew: "hq"}}})
+	}))
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "ok    names     hq here is the main crew; node1's is node1/hq\n")
+
+	// A crew ~/.zmina/hq/ beside the call word: hq names two crews and runs in neither.
+	second := filepath.Join(home, ".zmina", "hq", "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(second), 0o700))
+	require.NoError(t, os.WriteFile(second, []byte("name: hq\nnamespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
+		"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+
+	_, _, err = zmLine("hq", "ls")
+	require.ErrorContains(t, err, "two crews are named hq here, "+second+" and "+primary+": name one with --crew <file>")
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "warn  names     two crews are named hq, "+second+" and "+primary+": zmina hq runs in neither\n")
+
+	_, _, err = zmLine("default", "ls")
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(filepath.Dir(second)))
+
+	// A call word that is a command: the command wins, doctor warns.
+	require.NoError(t, os.WriteFile(primary, body("log"), 0o600))
+
+	line, err := byName(NewRoot(io.Discard, io.Discard), []string{"log"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"log"}, line)
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "warn  names     call word log of the main crew is a command: zmina log runs the command; zmina default names the crew\n")
 }

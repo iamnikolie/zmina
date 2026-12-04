@@ -416,7 +416,7 @@ func contextCell(v shift.View) string {
 
 func (a *app) upCommand() *cobra.Command {
 	var (
-		all                 bool
+		all, wholeShift     bool
 		fresh, continueTask bool
 		as                  int
 		resume, taskID      string
@@ -425,8 +425,16 @@ func (a *app) upCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use: "up [role...]",
 		Short: "Start roles (--all: every role that is down; --as N: copy N of one role; --resume: its last " +
-			"conversation; --task T-n: in the task's worktree, handed the task)",
+			"conversation; --task T-n: in the task's worktree, handed the task; --shift: lift a stop, start the dispatcher)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if wholeShift {
+				if err := onlyWith(cmd, args, false, "shift", "zmina up --shift"); err != nil {
+					return err
+				}
+
+				return a.startShift()
+			}
+
 			var started []upStart
 
 			upErr := a.withState(func(s *shift.Shift) error {
@@ -565,6 +573,7 @@ func (a *app) upCommand() *cobra.Command {
 	}
 
 	c.Flags().BoolVar(&all, "all", false, "every role that is down")
+	c.Flags().BoolVar(&wholeShift, "shift", false, "lift a stop of the shift and start the dispatcher")
 	c.Flags().IntVar(&as, "as", 0, "start copy N (2-9) of the role, as <role>#N under <session>-N")
 	c.Flags().StringVar(&resume, "resume", "", "resume the role's last conversation, or --resume=<session id>")
 	c.Flags().Lookup("resume").NoOptDefVal = "last"
@@ -597,13 +606,37 @@ func (a *app) handTask(s *shift.Shift, name string, t task.Task) error {
 }
 
 func (a *app) downCommand() *cobra.Command {
-	var all, force, clear bool
+	var all, force, clear, wholeShift bool
 	var as int
+	var until, note string
 
 	c := &cobra.Command{
-		Use:   "down [role...]",
-		Short: "End roles with /exit into an empty input line (--all: every role up but the dispatcher)",
+		Use: "down [role...]",
+		Short: "End roles with /exit into an empty input line (--all: every role up but the dispatcher; --shift: stop the shift; " +
+			"<role> --until <when>: put it to sleep)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case wholeShift:
+				if err := onlyWith(cmd, args, false, "shift", "zmina down --shift [--clear]", "clear"); err != nil {
+					return err
+				}
+
+				return a.stopShift(clear)
+			case cmd.Flags().Changed("until"):
+				line := "zmina down <role> --until <when> [--note <file>] [--clear]"
+				if err := onlyWith(cmd, args, true, "until", line, "note", "clear"); err != nil {
+					return err
+				}
+
+				if len(args) != 1 || until == "" {
+					return errors.New("--until puts one role to sleep: " + line)
+				}
+
+				return a.sleepRole(cmd, args[0], until, note, clear)
+			case note != "":
+				return errors.New("--note is what a role is told when it wakes: zmina down <role> --until <when> --note <file>")
+			}
+
 			return a.downRoles(func(s *shift.Shift) ([]string, error) {
 				if cmd.Flags().Changed("as") {
 					if all || len(args) != 1 || as < 2 || as > 9 || strings.Contains(args[0], "#") {
@@ -622,6 +655,9 @@ func (a *app) downCommand() *cobra.Command {
 	c.Flags().IntVar(&as, "as", 0, "end copy N (2-9) of one role, as <role>#N")
 	c.Flags().BoolVar(&force, "force", false, "also end the dispatcher")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
+	c.Flags().BoolVar(&wholeShift, "shift", false, "stop the shift: the ticker starts nothing, then every role goes down, the dispatcher too")
+	c.Flags().StringVar(&until, "until", "", "put the role to sleep, holding what it holds, and wake it then: "+whenHelp)
+	c.Flags().StringVar(&note, "note", "", "with --until: a markdown file with what it is told when it wakes (- reads stdin)")
 
 	return c
 }
@@ -1685,7 +1721,7 @@ func shiftLine(s *shift.Shift) string {
 	}
 
 	if !s.State.Stopped.IsZero() {
-		line += " · shift STOPPED since " + s.State.Stopped.Format("01-02 15:04") + " (zmina start)"
+		line += " · shift STOPPED since " + s.State.Stopped.Format("01-02 15:04") + " (zmina up --shift)"
 	}
 
 	return line

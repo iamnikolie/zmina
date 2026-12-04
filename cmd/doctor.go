@@ -147,7 +147,7 @@ func (a *app) diagnose() []check {
 		add("state", "ok", "%s · %s · %d roles remembered", c.Layout().State(), format, len(st.Roles))
 
 		if !st.Stopped.IsZero() {
-			add("state", "warn", "the shift is stopped since %s: the ticker starts nothing (zmina start)",
+			add("state", "warn", "the shift is stopped since %s: the ticker starts nothing (zmina up --shift)",
 				st.Stopped.Format("01-02 15:04"))
 		}
 
