@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,8 +10,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 func TestQueueDropExplainsRetainedInbox(t *testing.T) {
@@ -68,13 +65,6 @@ func TestQueueDropHintTargetsSelectedCrew(t *testing.T) {
 					t.Setenv("ZMINA_CREW", defaultFile)
 				}
 				for file, text := range map[string]string{defaultFile: "unrelated work", selected: "selected work"} {
-					// send dispatcher --when-idle is a signal, not a line in its queue: the dispatcher's lines are queued here.
-					if role == "dispatcher" {
-						a := &app{crew: file, out: io.Discard, err: io.Discard}
-						require.NoError(t, a.withState(func(s *shift.Shift) error { return s.QueueFrom(role, text, shift.Facts{}) }))
-
-						continue
-					}
 					_, _, err := zm(t, file, "send", role, "--when-idle", text)
 					require.NoError(t, err)
 				}

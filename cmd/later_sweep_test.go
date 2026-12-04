@@ -187,7 +187,7 @@ func TestLaterSweepMakesOneTaskThatCarriesEveryItem(t *testing.T) {
 		"never answer from its text alone",
 		`zmina later done L-n --note "<evidence>"`,
 		`zmina later drop L-n --note "<why>"`,
-		"handing out is the dispatcher's: zmina send dispatcher --when-idle",
+		"handing out is the dispatcher's: zmina send dispatcher --when-idle --signal",
 		`zmina todo add "<the question>" --rec "<your answer>" --reason "<why>"`,
 		`zmina later keep L-n --note "asked: A-n"`,
 		`zmina later keep L-n --note "<why>"`,
