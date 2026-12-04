@@ -334,6 +334,8 @@ func alarmOff(s *shift.Shift, id string) (string, error) {
 	return al.ID + " · off", nil
 }
 
+// sleepCommand is the old name of zmina down <role> --until: it keeps its own run, for without --until it refuses what down
+// would do, put the role down.
 func (a *app) sleepCommand() *cobra.Command {
 	var (
 		until, note string
@@ -341,75 +343,79 @@ func (a *app) sleepCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use: "sleep <role> --until <when>",
-		Short: "Put a role down holding what it holds, and wake it at --until: it starts on its last conversation " +
-			"and is told --note with Enter",
-		Long: "Put a role to sleep. --until: " + whenHelp + ". A role asleep already has its alarm moved.",
-		Args: cobra.ExactArgs(1),
+		Use:    "sleep <role> --until <when>",
+		Short:  "Old name of zmina down <role> --until",
+		Hidden: true,
+		Args:   cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			defer a.oldNameNotice(cmd, "down <role> --until")
+
 			if until == "" {
 				return errors.New("--until: when it wakes")
 			}
 
-			body, err := readNote(cmd.InOrStdin(), note)
-			if err != nil {
-				return err
-			}
-
-			name := args[0]
-
-			var (
-				al   alarm.Alarm
-				wait bool
-				line string
-			)
-
-			err = a.withState(func(s *shift.Shift) error {
-				when, err := alarm.When(until, s.Now(), s.Clock())
-				if err != nil {
-					return err
-				}
-
-				if al, wait, err = s.Sleep(name, when, until, body, shift.DownOptions{Clear: clear}); err != nil {
-					return err
-				}
-
-				line = fmt.Sprintf("%s asleep until %s · %s", name, at(s, al.At), al.ID)
-				if tasks := heldBy(s, name); len(tasks) > 0 {
-					line += " · holds " + strings.Join(tasks, ", ")
-				}
-
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-
-			if wait {
-				s, err := a.newShift()
-				if err != nil {
-					return err
-				}
-
-				s.WaitGone([]string{name}, shift.ExitWait)
-
-				if err := a.withState(func(s *shift.Shift) error { return s.FinishDown(name) }); err != nil {
-					return err
-				}
-			}
-
-			fmt.Fprintln(a.out, line)
-
-			return nil
+			return a.sleepRole(cmd, args[0], until, note, clear)
 		},
 	}
 
 	c.Flags().StringVar(&until, "until", "", "when it wakes: "+whenHelp)
-	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin); "+
-		"default: go on with the tasks it holds")
+	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin)")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 
 	return c
+}
+
+// sleepRole puts a role down holding what it holds and wakes it at until (zmina down <role> --until): it starts on its last
+// conversation and is told note, a file or - for cmd's stdin, with Enter.
+func (a *app) sleepRole(cmd *cobra.Command, name, until, note string, clear bool) error {
+	body, err := readNote(cmd.InOrStdin(), note)
+	if err != nil {
+		return err
+	}
+
+	var (
+		al   alarm.Alarm
+		wait bool
+		line string
+	)
+
+	err = a.withState(func(s *shift.Shift) error {
+		when, err := alarm.When(until, s.Now(), s.Clock())
+		if err != nil {
+			return err
+		}
+
+		if al, wait, err = s.Sleep(name, when, until, body, shift.DownOptions{Clear: clear}); err != nil {
+			return err
+		}
+
+		line = fmt.Sprintf("%s asleep until %s · %s", name, at(s, al.At), al.ID)
+		if tasks := heldBy(s, name); len(tasks) > 0 {
+			line += " · holds " + strings.Join(tasks, ", ")
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if wait {
+		s, err := a.newShift()
+		if err != nil {
+			return err
+		}
+
+		s.WaitGone([]string{name}, shift.ExitWait)
+
+		if err := a.withState(func(s *shift.Shift) error { return s.FinishDown(name) }); err != nil {
+			return err
+		}
+	}
+
+	fmt.Fprintln(a.out, line)
+
+	return nil
 }
 
 func heldBy(s *shift.Shift, name string) []string {
