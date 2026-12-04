@@ -265,21 +265,54 @@ linked folders, never into a dot folder, within Codex's own bounds on the walk; 
 manifest), Codex's bundled skills off
 (`skills.bundled.enabled=false`), every plugin `<codex_home>/config.toml` enables off by name and the rest by
 `plugins._default`, `features.apps=false` (no ChatGPT apps block, connector tools or recommended plugins), the rules
-as `developer_instructions` and each subagent as `agents.<name>` (`config_file` its copy, `description` its file's).
+as `developer_instructions`, each subagent as `agents.<name>` (`config_file` its copy, `description` its file's), and
+under `hooks` the kit's hooks and their state (below).
 Over the profile, a table is merged key by key, a list is the profile's then the kit's, the kit's
 `developer_instructions` follow the profile's, and the role's own `model`, `reasoning_effort`, `sandbox`,
 `approval_policy` and `service_tier` still win. The `<codex_home>` is the role's (`codex_home`, else `~/.codex`), the
 shared daemon's too. The global Codex `AGENTS.md` is still read. A bridge whose kit config is not there or does not read
 does not start.
 
-A Codex role's kit applies its `agents` and `rules` only; one that names `skills`, `hooks`, `mcp` or `settings` is
+A Codex role's kit hooks are the same files as a Claude role's (`hooks/<name>.json`, `{"hooks": {"<event>":
+[<group>, ...]}}`, Codex's hooks.json shape): each event's groups go to `hooks.<event>` of the thread config, in the
+kit's order (`kit_base`'s first), after any the role's profile gives that event. Codex runs a hook of a thread's config
+only once it is trusted, so zmina computes each one's hash as Codex does (sha256 of the hook's declaration as Codex
+normalizes it: event, matcher where the event reads one, command, timeout with Codex's default filled in, async, and
+statusMessage, onFailure, additionalContextLimit when set) and passes it as
+`hooks.state."/<session-flags>/config.toml:<event>:<group>:<handler>".trusted_hash` (`session_start`, counted from 0),
+with `enabled=true` beside it, so an `enabled=false` the user's `config.toml` or the profile gives the same key does
+not leave it off: `hooks/list` shows it `trusted` and enabled. Only command hooks of the events Codex knows (`SessionStart`, `PreToolUse`, ...,
+`Stop`) are taken; an `mcp_tool`, prompt or agent hook, another event, or one Codex would leave out (`onFailure: block`
+on an async or `SessionEnd` hook, or a matcher Codex does not compile: it leaves the whole group out) refuses the
+start (`role pat: kit hooks guard: <file>: Notification: not a hook event of Codex's (...): its start is refused`). A
+matcher is taken as Codex takes it: empty or `*` is every one, letters, digits, `_` and `|` are exact names, anything
+else a regular expression. Go's regexp and Codex's regex crate differ in more places than a list of them keeps up with
+(an octal `\123`, `\Q...\E`, a bare `{`, `\u{42}`), so a Codex kit hook's expression may use only the forms both
+compile and read alike, and anything else refuses the start (`kit hooks guard: <file>: PreToolUse: group 0: matcher
+"\\123": ...`), by `zmina kit show` and `zmina doctor` too: letters, digits, `_` and `-` as text, `.` for any
+character, `( )` and `|` for groups and alternatives (none empty, groups nested at most 16 deep), `^` and `$`, one
+`*`, `+` or `?` after a character, `.`, escape or group, and `\` before one of `\.+*?()|[]{}^$`; at most 1024 bytes.
+So `^(Bash|Edit)$`, `mcp__(fs|git)__.*` and `apply\.patch` pass; a class (`[ab]`), a flag (`(?i)`), a counted
+repetition (`a{2}`), a lazy `*?` or any other escape (`\d`, `\x41`) is refused. Events that read no matcher
+(`UserPromptSubmit`, `Stop`, ...) take any. The hooks the Codex home gives every thread are switched off in a kit role's
+thread, by key: every handler of `<codex_home>/hooks.json` and of `<codex_home>/config.toml`'s `[hooks]` gets
+`hooks.state."<codex_home>/hooks.json:<event>:<group>:<handler>".enabled=false` (under the home's real path as well
+when it is a link), read afresh at each start; the home is the role's, the shared daemon's too, and nothing in it is
+changed. A `hooks.json` or `config.toml` that cannot be read or is not the shape Codex reads refuses the start, and
+doctor and `kit show` say so (`role pat: codex hooks <codex_home>/hooks.json: not a hooks file: ...: its start is
+refused`): a kit role never runs with hooks it could not switch off. `kit show` lists those keys (`hooks off:`,
+`hooks_off` in JSON). A repo's own `.codex/` hooks are the repo's, as its `AGENTS.md` is, and stay. zmina has no hooks
+of its own in a Codex role (its bridge sends the boot and the lines over the App Server), so none is switched off.
+
+A Codex role's kit applies its `agents`, `rules` and `hooks`; one that names `skills`, `mcp` or `settings` is
 refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names skills, which
 this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
 too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
 (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
-`broken` in JSON, or a Codex kit's kind not applied yet: `unbuilt` in JSON), and exits 1 when not started, with
+`broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in
+JSON), and exits 1 when not started, with
 `--json` too. A role with no `kit:` starts exactly as before: a Codex one's bridge line and thread config are as they
 were.
 

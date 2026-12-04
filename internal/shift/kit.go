@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 )
@@ -17,7 +18,7 @@ import (
 // buildKit builds the kit of a role that has one in its dir under the crew's kits/, afresh at each start, for the
 // flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config. A kit with a name no
 // folder holds, a hooks, MCP server or settings file that is not well formed, or a Codex kit naming what its start
-// does not apply yet (skills, hooks, MCP servers, settings), refuses the start: a role never starts on part of its
+// does not apply yet (skills, MCP servers, settings), refuses the start: a role never starts on part of its
 // kit, nor falls back to the namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
 	if !s.Crew.KitHere(r) {
@@ -50,7 +51,7 @@ func (s *Shift) buildKit(r *crew.Role) error {
 // (the shared daemon's too: the bridge reaches the daemon of its own CODEX_HOME) and the user's ~/.agents/skills
 // would give its thread, read afresh at each start.
 func (s *Shift) buildCodexKit(r *crew.Role, dir string, k kit.Kit) error {
-	h, err := kit.ReadCodexHome(s.Crew.CodexHomeOf(r), crew.ExpandHome("~/.agents/skills"))
+	h, err := s.CodexKitHome(r)
 	if err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
 	}
@@ -60,6 +61,47 @@ func (s *Shift) buildCodexKit(r *crew.Role, dir string, k kit.Kit) error {
 	}
 
 	return nil
+}
+
+// CodexKitHome is what a Codex role's kit switches off, read now from its Codex home and the user's ~/.agents/skills
+// (kit.ReadCodexHome), with the hook groups its profile gives its thread before the kit's. A Codex home whose
+// config.toml or hooks.json cannot be read, or a profile that cannot, is an error: the role does not start with what
+// its kit cannot switch off (doctor and kit show say so too).
+func (s *Shift) CodexKitHome(r *crew.Role) (kit.CodexHome, error) {
+	home := s.Crew.CodexHomeOf(r)
+
+	h, err := kit.ReadCodexHome(home, crew.ExpandHome("~/.agents/skills"))
+	if err != nil {
+		return kit.CodexHome{}, err
+	}
+
+	profile, err := codex.LoadProfile(home, r.Profile)
+	if err != nil {
+		return kit.CodexHome{}, err
+	}
+
+	if hooks, ok := profile["hooks"].(map[string]any); ok {
+		for event, groups := range hooks {
+			n := 0
+
+			switch list := groups.(type) {
+			case []any:
+				n = len(list)
+			case []map[string]any:
+				n = len(list)
+			}
+
+			if n > 0 && event != "state" {
+				if h.Profile == nil {
+					h.Profile = map[string]int{}
+				}
+
+				h.Profile[event] = n
+			}
+		}
+	}
+
+	return h, nil
 }
 
 // startSettings is zmina's --settings for a Claude role started in dir, nil when it starts without one: a role whose
