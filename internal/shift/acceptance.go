@@ -37,6 +37,10 @@ func (s *Shift) AcceptTask(id, handoff string) error {
 		return err
 	}
 	d := t.Delivery
+	// A packet of a task dropped since it was handed is not to be begun on, nor handed again by its seat.
+	if t.State == task.Dropped {
+		return fmt.Errorf("%s is dropped: do not begin on it, and stop work on it if you did (zmina task show %s says why)", t.ID, t.ID)
+	}
 	if !t.State.Active() || d == nil || d.ID != handoff {
 		return fmt.Errorf("%s: handoff missing or superseded; refresh with zmina task handoff %s --queue", t.ID, t.ID)
 	}

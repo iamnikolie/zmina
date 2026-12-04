@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/handoff"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/spf13/cobra"
 )
 
@@ -16,6 +17,10 @@ func (a *app) taskHandoffCommand() *cobra.Command {
 				return err
 			}
 			if queue {
+				// A dropped task's packet was taken out of the queues: it is handed again only by reopening the task.
+				if t.State == task.Dropped {
+					return fmt.Errorf("%s is dropped: its packet is not handed out; the owner reopens it first (zmina task set %s open)", t.ID, t.ID)
+				}
 				path, err := s.HandTask(t.Role, t)
 				if err != nil {
 					return err

@@ -249,3 +249,81 @@ func (s *Shift) HandedOut(t task.Task) bool {
 }
 
 func shellWord(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
+
+// TaskDropped is what dropping a task does to the seat it was handed to: was is the task as it was before, t as the drop left
+// it, and nothing is done unless it went from active to dropped, so a seat is told of one drop once. The lines of its packet
+// that still wait, in any queue or among the failed ones, are taken out: a seat that never had it does not begin on work that
+// was called off (a reopen hands it again). A seat that has it (the line was submitted to it, it accepted it, or the line is
+// on its way to its live conversation) and is up on that conversation still is told so, as a line it acks, with who dropped
+// it and why: it stops at its own pace, nothing interrupts its turn. told is the seat told, "" when none was.
+func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
+	if !was.State.Active() || t.State != task.Dropped {
+		return "", nil
+	}
+
+	prefix := "[zmina " + t.ID + "] Read handoff packet "
+	packet := func(line string) bool { return strings.HasPrefix(line, prefix) }
+
+	for holder, rs := range s.State.Roles {
+		head, queued, failed := "", len(rs.Inbox), len(rs.Failed)
+		if len(rs.Inbox) > 0 {
+			head = rs.Inbox[0]
+		}
+
+		s.trimInbox(holder, packet, ClosedDropped, "its task was dropped before the seat had it")
+		s.trimFailed(holder, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, "its task was dropped")
+
+		// The failed tries counted were the old first line's: the line that is first now starts with none.
+		if head != "" && (len(rs.Inbox) == 0 || rs.Inbox[0] != head) {
+			rs.clearTries()
+		}
+
+		if len(rs.Inbox) != queued || len(rs.Failed) != failed {
+			s.log(holder, "withdrawn", t.ID, "the packet of a dropped task, taken out before the seat had it")
+		}
+	}
+
+	// A seat that dropped the task itself knows.
+	d := was.Delivery
+	if d == nil || d.Role == "" || !s.State.Role(d.Role).Up || t.Closed != nil && t.Closed.By == d.Role {
+		return "", nil
+	}
+
+	has := !d.SentAt.IsZero() || !d.AcceptedAt.IsZero() || s.onItsWay(d.Role, d.Line)
+	if !has {
+		return "", nil
+	}
+
+	// A seat that runs another conversation now (it went down after the task and started on another) has nothing of it.
+	if live := s.session(d.Role); live != nil && d.Session != "" && live.SessionID != d.Session {
+		return "", nil
+	}
+
+	_, err = s.QueueTrackedFrom(d.Role, DroppedLine(t), Facts{From: "zmina", Task: t.ID})
+	if err != nil {
+		return "", fmt.Errorf("%s was not told %s is dropped: %w", d.Role, t.ID, err)
+	}
+
+	return d.Role, nil
+}
+
+// DroppedLine is the line that tells the seat holding task t that t was dropped: who dropped it and why, what to do now, and
+// that a reopen hands it again.
+func DroppedLine(t task.Task) string {
+	by, why := "", ""
+	if c := t.Closed; c != nil {
+		by, why = c.By, c.Note
+	}
+
+	line := "[zmina] " + t.ID + " is dropped"
+	if by != "" {
+		line += " by " + by
+	}
+
+	if why != "" {
+		line += ": " + why
+	}
+
+	return line + ". Stop work on it at a safe point and leave its worktree as it is; zmina task done and task result on it " +
+		"are refused. If it should go on, the owner reopens it (zmina task set " + t.ID + " open) and it is handed to you again."
+}

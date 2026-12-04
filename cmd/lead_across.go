@@ -239,6 +239,8 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 			return a.keepFarClose(s, t, far)
 		}
 
+		was := t
+
 		t, err = l.Set(t.ID, change)
 
 		switch {
@@ -251,6 +253,18 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 		}
 
 		s.Log(t.Role, "task-close-across", t.ID, fmt.Sprintf("%s from %s: %s", b.RequestID, by, t.Status()))
+
+		// A drop from the filer's node does to the seat here what a drop made here does: its packet that waits is taken out, a
+		// seat that has it is told once; a dropped task reopened is handed to it again.
+		a.afterDrop(s, was, t)
+
+		if was.State == task.Dropped && t.State == task.Open && !a.queuesBehind(s, t) {
+			if _, err := s.HandTask(t.Role, t); err != nil {
+				s.Log(t.Role, "task-close-across", t.ID, "reopened, not handed: "+err.Error())
+			} else {
+				s.DeliverTo(t.Role)
+			}
+		}
 
 		if !t.State.Active() {
 			s.NotifyClosed()
