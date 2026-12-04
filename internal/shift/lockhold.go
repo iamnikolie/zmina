@@ -248,7 +248,7 @@ func (w *waiter) gaveUp(path string) error {
 		holder = "zmina pid " + strconv.Itoa(pid)
 	}
 
-	return fmt.Errorf("state: locked by %s; waited %s for %s: try again, or see what it holds (zmina lock)",
+	return fmt.Errorf("state: locked by %s; waited %s for %s: try again, or see what it holds (zmina sys lock)",
 		holder, shortDur(now.Sub(w.start)), path)
 }
 

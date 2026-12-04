@@ -27,7 +27,7 @@ import (
 
 func (a *app) roleCommands() []*cobra.Command {
 	return []*cobra.Command{a.initCommand(), a.lsCommand(), a.upCommand(), a.downCommand(), a.restartCommand(),
-		a.sendCommand(), a.peekCommand(), a.keysCommand(), a.attachCommand(), a.tickCommand(), a.retentionCommand()}
+		a.sendCommand(), a.peekCommand(), a.keysCommand(), a.attachCommand()}
 }
 
 func (a *app) initCommand() *cobra.Command {

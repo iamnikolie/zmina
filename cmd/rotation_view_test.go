@@ -173,7 +173,7 @@ func TestDoctorSaysOfARotationOpenTooLong(t *testing.T) {
 
 	out, _, _ = zm(t, file, "doctor")
 	assert.Contains(t, out, "warn  rotations dev: rotation old00001 (restart_at) has been open for 1h, started: ")
-	assert.Contains(t, out, "was not confirmed to have its context, and the role may be at work in it; zmina rotation show dev")
+	assert.Contains(t, out, "was not confirmed to have its context, and the role may be at work in it; zmina sys rotation show dev")
 
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, " rotations ") {

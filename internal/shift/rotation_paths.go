@@ -86,7 +86,7 @@ func (s *Shift) rotationStartedBy(name, id, why string, told bool) error {
 
 	out, err := s.handFresh(name, why, tasks)
 	if err != nil {
-		err = fmt.Errorf("%s: it started fresh, but handing its tasks to it failed: %w; zmina rotation retry %s hands them again",
+		err = fmt.Errorf("%s: it started fresh, but handing its tasks to it failed: %w; zmina sys rotation retry %s hands them again",
 			name, err, name)
 		s.log(name, "restart-failed", taskIDs(tasks), err.Error())
 		s.rotationStartedWith(name, id, out, tasks)
@@ -357,12 +357,12 @@ func (s *Shift) BeginAbort(name string, o DownOptions, force bool) (RotationAbor
 	}
 
 	if !ok {
-		return RotationAbort{}, false, fmt.Errorf("%s: no rotation of it to abort (zmina rotation ls %s)", name, name)
+		return RotationAbort{}, false, fmt.Errorf("%s: no rotation of it to abort (zmina sys rotation ls %s)", name, name)
 	}
 
 	if !rot.Open() && rot.Closed.Outcome != OutcomeLost {
 		return RotationAbort{}, false, fmt.Errorf("%s: its newest rotation %s closed %s; only an open or a lost one is aborted "+
-			"(zmina rotation show %s)", name, rot.ID, rot.Closed.Outcome, rot.ID)
+			"(zmina sys rotation show %s)", name, rot.ID, rot.Closed.Outcome, rot.ID)
 	}
 
 	if err := s.abortable(name, r.IsCodex(), rot); err != nil {
@@ -396,7 +396,7 @@ func (s *Shift) BeginAbort(name string, o DownOptions, force bool) (RotationAbor
 
 	if why := s.freshWork(rot, live != nil, s.Now()); why != "" && !force {
 		msg := fmt.Sprintf("%s: its fresh conversation%s did work (%s): aborting leaves it, and the role is on its old conversation %s "+
-			"instead; zmina rotation abort %s --force does that", name, namedSession(plan.Left), why, rot.From.Session, name)
+			"instead; zmina sys rotation abort %s --force does that", name, namedSession(plan.Left), why, rot.From.Session, name)
 		if plan.Return != "" {
 			msg += "; this comes back to the fresh one afterwards: " + plan.Return
 		}
@@ -637,12 +637,12 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 
 	switch {
 	case !ok:
-		return nil, fmt.Errorf("%s: no rotation of it to retry (zmina rotation ls %s)", name, name)
+		return nil, fmt.Errorf("%s: no rotation of it to retry (zmina sys rotation ls %s)", name, name)
 	case rot.Aborted() != nil:
 		return nil, fmt.Errorf("%s: rotation %s was aborted: the role was put back on its old conversation, which has its context "+
-			"(zmina rotation show %s)", name, rot.ID, rot.ID)
+			"(zmina sys rotation show %s)", name, rot.ID, rot.ID)
 	case !rot.Open() && rot.Closed.Outcome != OutcomeLost:
-		return nil, fmt.Errorf("%s: its newest rotation %s closed %s; only an open or a lost one is retried (zmina rotation show %s)",
+		return nil, fmt.Errorf("%s: its newest rotation %s closed %s; only an open or a lost one is retried (zmina sys rotation show %s)",
 			name, rot.ID, rot.Closed.Outcome, rot.ID)
 	case !rot.hasLine():
 		return nil, fmt.Errorf("%s: rotation %s (%s) handed it nothing to hand again", name, rot.ID, rot.Kind)
@@ -653,7 +653,7 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 	// Up as the state and its pane say; the registry may not know its session yet (a role that is booting).
 	if p, err := s.probe(name); err != nil || p.State != tmux.Up || !s.State.Role(name).Up {
 		return nil, fmt.Errorf("%s: it is not up, there is no session to hand it to; zmina up %s --task <task> --fresh starts it on a "+
-			"task, zmina rotation abort %s puts it back on its old conversation", name, name, name)
+			"task, zmina sys rotation abort %s puts it back on its old conversation", name, name, name)
 	}
 
 	live := s.session(name)

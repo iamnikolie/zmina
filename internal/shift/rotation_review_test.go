@@ -357,7 +357,7 @@ func TestAbortOfAFreshConversationThatDidWorkNeedsForce(t *testing.T) {
 		before := len(f.tm.typed["designer"])
 		err := abort(t, f)
 		require.ErrorContains(t, err, "its fresh conversation sid-new did work (it accepted T-1)")
-		assert.ErrorContains(t, err, "zmina rotation abort designer --force")
+		assert.ErrorContains(t, err, "zmina sys rotation abort designer --force")
 		assert.ErrorContains(t, err, "up 'designer' --resume='sid-new'", "the way back to the conversation it would leave")
 		assert.True(t, f.tm.Has("designer"), "nothing was put down")
 		assert.Equal(t, before, len(f.tm.typed["designer"]), "no /exit")

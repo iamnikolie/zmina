@@ -471,7 +471,7 @@ func stateError(path string, err error) error {
 		return fmt.Errorf("%s: %w; upgrade zmina (nothing was changed)", path, err)
 	}
 
-	return fmt.Errorf("%s: %w (%v); nothing was changed — 'zmina state recover' moves it aside and starts fresh",
+	return fmt.Errorf("%s: %w (%v); nothing was changed — 'zmina sys state recover' moves it aside and starts fresh",
 		path, ErrStateBroken, err)
 }
 

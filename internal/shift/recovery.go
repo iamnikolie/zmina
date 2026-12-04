@@ -45,7 +45,7 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	}
 	for _, f := range state.Followups {
 		if f.Resolved.IsZero() {
-			add("followups", f.ID, f.Text, "zmina context followup ls", f)
+			add("followups", f.ID, f.Text, "zmina sys context followup ls", f)
 		}
 	}
 	for name, rs := range s.State.Roles {
@@ -199,7 +199,7 @@ func (s *Shift) observeRecovery(name string) {
 func (s *Shift) recoveryBoot(text string) string {
 	path, _, err := s.RecoveryPack()
 	if err != nil {
-		return text + "\n[zmina] Recovery unavailable; run zmina context pack dispatcher and inspect its error."
+		return text + "\n[zmina] Recovery unavailable; run zmina sys context pack dispatcher and inspect its error."
 	}
 	if path != "" {
 		return strings.TrimSpace(text + "\n\n" + recoveryLine(path))
