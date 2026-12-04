@@ -107,10 +107,10 @@ func TestBuildCodexTrustsItsHooksAndSwitchesOffTheHomes(t *testing.T) {
 				{"type": "command", "command": "guard --second", "additionalContextLimit": 2500}]}],
 		"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "check", "onFailure": "block", "timeout": 0}]}],
 		"state": {
-			"/<session-flags>/config.toml:session_start:0:0": {"trusted_hash": "sha256:3a89dbef4273bdcc0fc57d146e0f97dfa1fbf811439cebe19edec23b355ef49c"},
-			"/<session-flags>/config.toml:session_start:1:0": {"trusted_hash": "sha256:6bf127c6d0fdcff1c46e992a613aee67cd9c47a7ab7e446ef14f0c2f2f7b02ce"},
-			"/<session-flags>/config.toml:session_start:1:1": {"trusted_hash": "sha256:f54e620ce66a30ded4bef4ee31868e1a796b49263280f8a6ea8e5869cabf5c02"},
-			"/<session-flags>/config.toml:pre_tool_use:2:0": {"trusted_hash": "sha256:2a9276e27d9464c0986258cd7a75d0df7298030e47784a2a20e8cebd986b602f"},
+			"/<session-flags>/config.toml:session_start:0:0": {"trusted_hash": "sha256:3a89dbef4273bdcc0fc57d146e0f97dfa1fbf811439cebe19edec23b355ef49c", "enabled": true},
+			"/<session-flags>/config.toml:session_start:1:0": {"trusted_hash": "sha256:6bf127c6d0fdcff1c46e992a613aee67cd9c47a7ab7e446ef14f0c2f2f7b02ce", "enabled": true},
+			"/<session-flags>/config.toml:session_start:1:1": {"trusted_hash": "sha256:f54e620ce66a30ded4bef4ee31868e1a796b49263280f8a6ea8e5869cabf5c02", "enabled": true},
+			"/<session-flags>/config.toml:pre_tool_use:2:0": {"trusted_hash": "sha256:2a9276e27d9464c0986258cd7a75d0df7298030e47784a2a20e8cebd986b602f", "enabled": true},
 			"/home/alex/.codex/hooks.json:user_prompt_submit:0:0": {"enabled": false},
 			"/home/alex/.codex/config.toml:stop:0:0": {"enabled": false}
 		}}`, mustJSON(t, cfg["hooks"]))
@@ -121,6 +121,42 @@ func TestBuildCodexTrustsItsHooksAndSwitchesOffTheHomes(t *testing.T) {
 	raw, err = os.ReadFile(filepath.Join(dir, CodexFile))
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), `"hooks"`)
+}
+
+// A kit hook is trusted and switched on in its own state: an enabled=false a lower layer gives the same key (the
+// user's config.toml, the profile) does not leave it trusted but off.
+func TestACodexKitHookIsSwitchedOnByItsOwnState(t *testing.T) {
+	lib := t.TempDir()
+	write(t, lib, "hooks/guard.json", `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}`)
+
+	_, state, err := ResolveCodex([]Root{{As: "lib", Dir: lib}}, Names{Hooks: []string{"guard"}}).codexHooks(nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, state["/<session-flags>/config.toml:pre_tool_use:0:0"].(map[string]any)["enabled"])
+}
+
+// A matcher Codex does not take leaves its whole group out, so a kit with one refuses the start, naming the file,
+// event and group: a regular expression that does not compile, and what Go reads as text but Codex does not compile
+// (\Q...\E, a { that is no counted repetition). Every one, exact names and expressions both read alike pass; an
+// event that reads no matcher takes any.
+func TestACodexKitHookMatcherIsOneCodexTakes(t *testing.T) {
+	for _, m := range []string{"", "*", "Bash", "Bash|Edit|apply_patch", "^Bash$", "mcp__.*", `a{2}`, `a{2,}`, `a{2,3}`,
+		`[{]`, `\{`, `[]{]`, `[^]{]`, `(?i)bash`} {
+		assert.NoError(t, codexMatcher(m), m)
+	}
+
+	for _, m := range []string{"[", "(", "a{", "a{,2}", `\Qa.b\E`, "a{x}"} {
+		assert.Error(t, codexMatcher(m), m)
+	}
+
+	lib := t.TempDir()
+	write(t, lib, "hooks/guard.json", `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "a"}]},
+		{"matcher": "[", "hooks": [{"type": "command", "command": "b"}]}]}}`)
+	write(t, lib, "hooks/prompt.json", `{"hooks": {"UserPromptSubmit": [{"matcher": "[", "hooks": [{"type": "command", "command": "c"}]}]}}`)
+
+	roots := []Root{{As: "lib", Dir: lib}}
+	err := ResolveCodex(roots, Names{Hooks: []string{"guard"}}).Check()
+	assert.ErrorContains(t, err, "kit hooks guard: "+filepath.Join(lib, "hooks", "guard.json")+`: PreToolUse: group 1: matcher "[": `)
+	assert.NoError(t, ResolveCodex(roots, Names{Hooks: []string{"prompt"}}).Check(), "UserPromptSubmit reads no matcher")
 }
 
 // A kit hook for an event Codex does not know, or one it would leave out, refuses the build and fails the check, naming

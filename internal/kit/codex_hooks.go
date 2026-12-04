@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,6 +105,56 @@ func codexReadsMatcher(event string) bool {
 
 	return true
 }
+
+// codexMatcher is nil for a matcher Codex takes: empty or * (every one), names of letters, digits, _ and | (exact
+// names), else a regular expression Codex's regex crate compiles. Codex leaves out the whole group of one it does not
+// take, so a kit with one refuses the start. zmina reads the expression with Go's regexp, whose syntax is the same but
+// for a few cases, refused here: \Q...\E and a { that is no counted repetition, which Go reads as text and Codex does
+// not compile.
+func codexMatcher(m string) error {
+	if m == "" || m == "*" || strings.Trim(m, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_|") == "" {
+		return nil
+	}
+
+	if _, err := regexp.Compile(m); err != nil {
+		return err
+	}
+
+	class := false
+
+	for i := 0; i < len(m); i++ {
+		switch c := m[i]; {
+		case c == '\\':
+			i++
+			if i < len(m) && (m[i] == 'Q' || m[i] == 'E') {
+				return errors.New(`\Q...\E is not read by Codex`)
+			}
+		case class:
+			if c == ']' {
+				class = false
+			}
+		case c == '[':
+			class = true
+			// A ] first in the class, after an optional ^, is a ] in it.
+			if i+1 < len(m) && m[i+1] == '^' {
+				i++
+			}
+
+			if i+1 < len(m) && m[i+1] == ']' {
+				i++
+			}
+		case c == '{':
+			if !countedRepetition.MatchString(m[i:]) {
+				return errors.New("a { that is no counted repetition ({n}, {n,} or {n,m}): write \\{ for the text")
+			}
+		}
+	}
+
+	return nil
+}
+
+// countedRepetition is a { that opens a counted repetition both Go and Codex read alike.
+var countedRepetition = regexp.MustCompile(`^\{[0-9]+(,[0-9]*)?\}`)
 
 // codexHandler is a command hook as Codex normalizes it before hashing: its command, its timeout (the default when
 // none, capped for SessionEnd and Interrupt), async, and statusMessage, onFailure and additionalContextLimit when set
@@ -334,6 +385,12 @@ func (k Kit) codexHooks(before map[string]int) (map[string]any, map[string]any, 
 					return nil, nil, bad("group %d names no hook", gi)
 				}
 
+				if m, ok := group["matcher"].(string); ok && codexReadsMatcher(event) {
+					if err := codexMatcher(m); err != nil {
+						return nil, nil, bad("group %d: matcher %q: %v", gi, m, err)
+					}
+				}
+
 				at := before[event] + len(have)
 
 				for hi, h := range handlers {
@@ -347,7 +404,9 @@ func (k Kit) codexHooks(before map[string]int) (map[string]any, map[string]any, 
 						return nil, nil, bad("group %d hook %d: %v", gi, hi, err)
 					}
 
-					state[CodexHookKey(CodexHookSource, event, at, hi)] = map[string]any{"trusted_hash": hash}
+					// enabled as well: a lower layer (the user's config.toml, the profile) may switch the same key
+					// off, and its enabled=false would outlive a state that only trusts the hook.
+					state[CodexHookKey(CodexHookSource, event, at, hi)] = map[string]any{"trusted_hash": hash, "enabled": true}
 				}
 
 				have = append(have, group)

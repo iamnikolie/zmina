@@ -279,11 +279,15 @@ kit's order (`kit_base`'s first), after any the role's profile gives that event.
 only once it is trusted, so zmina computes each one's hash as Codex does (sha256 of the hook's declaration as Codex
 normalizes it: event, matcher where the event reads one, command, timeout with Codex's default filled in, async, and
 statusMessage, onFailure, additionalContextLimit when set) and passes it as
-`hooks.state."/<session-flags>/config.toml:<event>:<group>:<handler>".trusted_hash` (`session_start`, counted from 0):
-`hooks/list` shows it `trusted`. Only command hooks of the events Codex knows (`SessionStart`, `PreToolUse`, ...,
+`hooks.state."/<session-flags>/config.toml:<event>:<group>:<handler>".trusted_hash` (`session_start`, counted from 0),
+with `enabled=true` beside it, so an `enabled=false` the user's `config.toml` or the profile gives the same key does
+not leave it off: `hooks/list` shows it `trusted` and enabled. Only command hooks of the events Codex knows (`SessionStart`, `PreToolUse`, ...,
 `Stop`) are taken; an `mcp_tool`, prompt or agent hook, another event, or one Codex would leave out (`onFailure: block`
-on an async or `SessionEnd` hook) refuses the start (`role pat: kit hooks guard: <file>: Notification: not a hook event
-of Codex's (...): its start is refused`). The hooks the Codex home gives every thread are switched off in a kit role's
+on an async or `SessionEnd` hook, or a matcher Codex does not compile: it leaves the whole group out) refuses the
+start (`role pat: kit hooks guard: <file>: Notification: not a hook event of Codex's (...): its start is refused`). A
+matcher is taken as Codex takes it: empty or `*` is every one, letters, digits, `_` and `|` are exact names, anything
+else a regular expression; `\Q...\E` and a `{` that is no counted repetition (`a{`, `a{,2}`), which Go would read as
+text, are refused too (write `\{`); events that read no matcher (`UserPromptSubmit`, `Stop`, ...) take any. The hooks the Codex home gives every thread are switched off in a kit role's
 thread, by key: every handler of `<codex_home>/hooks.json` and of `<codex_home>/config.toml`'s `[hooks]` gets
 `hooks.state."<codex_home>/hooks.json:<event>:<group>:<handler>".enabled=false` (under the home's real path as well
 when it is a link), read afresh at each start; the home is the role's, the shared daemon's too, and nothing in it is
