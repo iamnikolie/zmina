@@ -51,7 +51,7 @@ func TestInboxShowRecordsTheFetchWithoutTheStateLock(t *testing.T) {
 	done := make(chan result, 1)
 
 	go func() {
-		out, _, err := zm(t, file, "inbox", "show", id)
+		out, _, err := zm(t, file, "lines", "show", id)
 		done <- result{out, err}
 	}()
 
@@ -83,7 +83,7 @@ func TestInboxShowRecordsTheFetchWithoutTheStateLock(t *testing.T) {
 	assert.NoFileExists(t, c.Layout().DeliveryFetched("ops"))
 
 	// Again: one more line, appended.
-	_, _, err = zm(t, file, "inbox", "show", id)
+	_, _, err = zm(t, file, "lines", "show", id)
 	require.NoError(t, err)
 
 	raw, err = os.ReadFile(c.Layout().DeliveryFetched("dev"))
@@ -101,7 +101,7 @@ func TestInboxShowOfAnythingElseRecordsNothing(t *testing.T) {
 	id := inbox.IDOf("note")
 	require.NoError(t, (&inbox.Store{Dir: c.Layout().Inbox()}).Put(inbox.Entry{ID: id, From: "note", Body: "a long note"}))
 
-	out, _, err := zm(t, file, "inbox", "show", id)
+	out, _, err := zm(t, file, "lines", "show", id)
 	require.NoError(t, err)
 	assert.Contains(t, out, "| a long note")
 	assert.NoDirExists(t, c.Layout().Delivery())
@@ -119,7 +119,7 @@ func TestInboxShowNeverFailsForTheFetch(t *testing.T) {
 	// A file where the delivery directory belongs: nothing can be appended under it.
 	require.NoError(t, os.WriteFile(c.Layout().Delivery(), []byte("a file where the directory belongs"), 0o600))
 
-	out, errOut, err := zm(t, file, "inbox", "show", id)
+	out, errOut, err := zm(t, file, "lines", "show", id)
 	require.NoError(t, err)
 	assert.Contains(t, out, "| 1. look at T-1\n| 2. then T-2\n")
 	assert.Empty(t, errOut)
@@ -251,7 +251,7 @@ func TestInboxShowSaysWhoRanIt(t *testing.T) {
 				t.Setenv(k, v)
 			}
 
-			_, _, err = zm(t, file, "inbox", "show", id)
+			_, _, err = zm(t, file, "lines", "show", id)
 			require.NoError(t, err)
 
 			raw, err := os.ReadFile(c.Layout().DeliveryFetched("dev"))
@@ -277,7 +277,7 @@ func TestInboxShowOfASupersededBellSaysSoAndRecordsNothing(t *testing.T) {
 	id := inbox.IDOf("bell dev\x00gone")
 	require.NoError(t, (&inbox.Store{Dir: c.Layout().Inbox()}).Put(inbox.Entry{ID: id, From: "queue dev", Body: shift.BellSupersededText}))
 
-	out, _, err := zm(t, file, "inbox", "show", id)
+	out, _, err := zm(t, file, "lines", "show", id)
 	require.NoError(t, err)
 	assert.Contains(t, out, "| These lines were queued again and will come with a new bell")
 	assert.Equal(t, 2, strings.Count(out, "\n"), "the header and the one line")

@@ -477,7 +477,7 @@ func TestUnfetchedBellNeedsAttentionAndTheDispatcherHearsOnce(t *testing.T) {
 	require.Len(t, notes, 1)
 	assert.Contains(t, notes[0], "designer: a bell for 2 lines was shown 10m ago and the role has not fetched them")
 	assert.Contains(t, notes[0], "zmina lines ls")
-	assert.NotContains(t, notes[0], "inbox show", "the command that prints the lines is the role's to run, not the dispatcher's")
+	assert.NotContains(t, notes[0], "lines show", "the command that prints the lines is the role's to run, not the dispatcher's")
 	assert.NotContains(t, notes[0], id)
 	assert.Equal(t, 1, f.eventCount("bell-unfetched"))
 	f.s.addNotes(notes)
@@ -570,18 +570,18 @@ func TestPendingBriefListsTheUnfetchedBell(t *testing.T) {
 	f.s.deliverInbox("designer", *f.now)
 	id := bellIDOf(t, f.s.State.Role("designer").Posted[0].Line)
 	f.s.FlushCards()
-	assert.NotContains(t, f.s.PendingBrief("designer", false), "inbox show")
+	assert.NotContains(t, f.s.PendingBrief("designer", false), "lines show")
 
 	p.showAll()
 	f.s.deliverInbox("designer", *f.now)
 
 	brief := f.s.PendingBrief("designer", false)
-	assert.Contains(t, brief, "zmina inbox show "+id+" (2 lines from owner, shown ")
+	assert.Contains(t, brief, "zmina lines show "+id+" (2 lines from owner, shown ")
 	assert.Contains(t, brief, "ack each by its own id")
-	assert.NotContains(t, f.s.PendingBrief("dispatcher", false), "inbox show", "never the dispatcher")
+	assert.NotContains(t, f.s.PendingBrief("dispatcher", false), "lines show", "never the dispatcher")
 
 	require.NoError(t, RecordFetch(f.s.Crew.Layout(), "designer", id, "designer", *f.now))
-	assert.NotContains(t, f.s.PendingBrief("designer", false), "inbox show", "fetched, even before a pass read it")
+	assert.NotContains(t, f.s.PendingBrief("designer", false), "lines show", "fetched, even before a pass read it")
 }
 
 // Only a role whose current start was told what a bell is is rung one.
@@ -650,7 +650,7 @@ func TestBootCarriesTheDoorbellSentenceAndTheStartLeavesAMark(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, f.s.BootText(d), BellRule, "the dispatcher is never rung a bell")
 
-	assert.Contains(t, BellRule, "zmina inbox show")
+	assert.Contains(t, BellRule, "zmina lines show")
 	assert.Contains(t, BellRule, "ack each by its own id")
 
 	upNative(t, f, "designer")
@@ -1225,7 +1225,7 @@ func TestAFetchCountsOnlyWhenTheRoleRanIt(t *testing.T) {
 			require.NoError(t, RecordFetch(f.s.Crew.Layout(), "designer", id, tc.by, *f.now))
 
 			// The brief reads the fetches too, before any pass puts them on the cards.
-			assert.Equal(t, tc.counts, !strings.Contains(f.s.PendingBrief("designer", false), "inbox show "+id))
+			assert.Equal(t, tc.counts, !strings.Contains(f.s.PendingBrief("designer", false), "lines show "+id))
 			assert.Equal(t, !tc.counts, len(f.s.BellWaits("designer", *f.now)) == 1)
 
 			f.s.deliverInbox("designer", *f.now)
@@ -1255,7 +1255,7 @@ func TestTheBriefIgnoresAFetchOlderThanTheBell(t *testing.T) {
 	p.showAll()
 	f.s.deliverInbox("designer", *f.now)
 
-	assert.Contains(t, f.s.PendingBrief("designer", false), "zmina inbox show "+id)
+	assert.Contains(t, f.s.PendingBrief("designer", false), "zmina lines show "+id)
 }
 
 // The tail of a long file of fetches is read, the newest lines, and the line cut at the start of it is left out.
