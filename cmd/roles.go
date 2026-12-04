@@ -1137,13 +1137,27 @@ func (a *app) sendCommand() *cobra.Command {
 		whenIdle, onPurpose bool
 		taskID              string
 		dialog, via         string
+		ifUp                bool
+		from, key           string
 	)
 
 	c := &cobra.Command{
 		Use:   "send <role> <text>",
-		Short: "Type one line into a role's prompt and press Enter (<node>/<crew>, a node or another crew's name, when no role has it: that crew's dispatcher, as data with receipts, --queue for one not running; <crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
+		Short: "Type one line into a role's prompt and press Enter (dispatcher: this crew's dispatcher, --when-idle a signal as note queued it, --key a report; <node>/<crew>, a node or another crew's name, when no role has it: that crew's dispatcher, as data with receipts, --queue for one not running; <crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// This crew's dispatcher by the word: a signal as note queued it, a report as report recorded it, else a line to its key.
+			if args[0] == dispatcherWord && via == "" {
+				to, handled, err := a.sendDispatcher(args[1:], dispatcherLine{whenIdle: whenIdle, ifUp: ifUp, from: from, key: key, task: taskID})
+				if handled || err != nil {
+					return err
+				}
+
+				args[0] = to
+			} else if ifUp || from != "" || key != "" {
+				return errors.New("--if-up, --from and --key are for zmina send dispatcher: a signal or a report for this crew's dispatcher")
+			}
+
 			// Another crew's dispatcher (<node>/<crew>, a node, a crew by name; never a role of this crew): one line as tell sent it.
 			if via == "" {
 				to, ok, err := a.sendCrew(args[0])
@@ -1284,6 +1298,9 @@ func (a *app) sendCommand() *cobra.Command {
 	c.Flags().BoolVar(&whenIdle, "when-idle", false, "queue the line: it goes at once when the role is up and can take it, else the ticker types it once the role is idle")
 	c.Flags().StringVar(&taskID, "task", "", "the task the line is about (T-n, must exist; needs --when-idle): the line says so on its card, and when it was written before its reader's last line to you on that task, or before you were handed or had fetched it, it reaches the reader behind a [written …] mark")
 	c.Flags().BoolVar(&onPurpose, "queue", false, "to another crew's dispatcher: queue the line even though that crew is not running")
+	c.Flags().BoolVar(&ifUp, "if-up", false, "to dispatcher with --when-idle: queue nothing and exit 3 when the dispatcher is not up")
+	c.Flags().StringVar(&from, "from", "", "to dispatcher with --when-idle: who the signal is from (default $ZMINA_ROLE, else hand)")
+	c.Flags().StringVar(&key, "key", "", "to dispatcher: a report under this stable key from the calling role; an identical repeat counts instead of notifying again")
 	c.Flags().StringVar(&via, "by", "", "a plugin giving the owner's answer to the question a role's turn ended on: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
 	c.Flags().StringVar(&dialog, "dialog", "", "the id of the dialog event the plugin was told the question in (role:fingerprint:mark): refused unless the role is waiting on that very question; needs --by")
 
@@ -1292,13 +1309,13 @@ func (a *app) sendCommand() *cobra.Command {
 
 func (a *app) peekCommand() *cobra.Command {
 	var (
-		lines int
-		raw   bool
+		lines            int
+		raw, why, asJSON bool
 	)
 
 	c := &cobra.Command{
 		Use:   "peek [<node>/<crew>] <role>",
-		Short: "A role's state, then the last lines of its screen without blank lines, rules and footer (--raw: as is); <node>/<crew>: another crew's",
+		Short: "A role's state, then the last lines of its screen without blank lines, rules and footer (--raw: as is; --why: why its status is what it is); <node>/<crew>: another crew's",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			done, args, err := a.remote(cmd, args, false)
@@ -1311,6 +1328,14 @@ func (a *app) peekCommand() *cobra.Command {
 				return errors.New("peek takes a role after the address: zmina peek <node>/<crew> <role>")
 			case 2:
 				return fmt.Errorf("%q is no <node>/<crew> address: zmina peek <role>, or zmina peek <node>/<crew> <role>", args[0])
+			}
+
+			if why {
+				return a.explain(args[0], asJSON)
+			}
+
+			if asJSON {
+				return errors.New("--json goes with --why")
 			}
 
 			return a.readState(func(s *shift.Shift) error {
@@ -1353,6 +1378,8 @@ func (a *app) peekCommand() *cobra.Command {
 
 	c.Flags().IntVarP(&lines, "lines", "n", 0, "how many lines (default 20; 40 with --raw)")
 	c.Flags().BoolVar(&raw, "raw", false, "the screen as it is: blank lines, rules and the footer too")
+	c.Flags().BoolVar(&why, "why", false, "say why the role's status is what it is: the source that decided (hook record, session file, screen rule) with its evidence, the sources that lost, and what holds its queue")
+	c.Flags().BoolVar(&asJSON, "json", false, "with --why: JSON output")
 
 	return c
 }
@@ -1516,14 +1543,47 @@ func (r screenReader) isFooterLine(l string, first bool) bool {
 }
 
 func (a *app) keysCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "keys <role> <key...>",
-		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...",
-		Args:  cobra.MinimumNArgs(2),
+	var (
+		choice        int
+		dialog, voice string
+	)
+
+	c := &cobra.Command{
+		Use:   "keys <role> <key...> | keys <role> --choice <n> [--dialog <id>]",
+		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...; --choice n: answer the question on its screen with choice n",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if len(args) != 1 {
+					return errors.New("keys <role> --choice <n>: the role and no keys")
+				}
+
+				return nil
+			}
+
+			if cmd.Flags().Changed("dialog") || cmd.Flags().Changed("by") {
+				return errors.New("--dialog and --by go with --choice")
+			}
+
+			return cobra.MinimumNArgs(2)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if choice < 1 || choice > 9 {
+					return errors.New("keys <role> --choice <n>: n is the number of a choice, 1 to 9")
+				}
+
+				return a.choose(args[0], choice, dialog, voice)
+			}
+
 			return a.withState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
 		},
 	}
+
+	c.Flags().IntVar(&choice, "choice", 0, "answer the question on the role's screen with its numbered choice n, as the arrows and Enter would")
+	c.Flags().StringVar(&dialog, "dialog", "", "with --choice: the question's id (role:fingerprint, as a plugin was told it): refused when the screen shows another")
+	c.Flags().StringVar(&voice, "by", "", "with --choice: a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
+
+	return c
 }
 
 func (a *app) tickCommand() *cobra.Command {

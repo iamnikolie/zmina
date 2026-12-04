@@ -613,3 +613,92 @@ func TestAWatchWithoutPlaceKeepsItsFingerprint(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "place")
 }
+
+// listFile places analyst on two of three nodes: each of them runs its own copy, the third none.
+const listFile = "home: alpha\nnodes: {alpha: {}, beta: {}, gamma: {}}\nroles:\n  dispatcher: {}\n  analyst: {place: [beta, alpha]}\n" +
+	"  dev: {place: gamma}\n"
+
+// A place that lists nodes runs a copy of the role on each node it lists: on each, the role is placed here and its bare name is
+// this node's copy; on a node it does not list, the role is away and its bare name is the first node of the list.
+func TestAPlaceListRunsACopyOnEachNodeItLists(t *testing.T) {
+	for _, node := range []string{"alpha", "beta"} {
+		c := loadFor(t, listFile, node)
+
+		assert.Empty(t, c.Warnings, node)
+		assert.True(t, c.PlacedHere(c.Roles["analyst"]), node)
+		assert.True(t, c.PlacedHere(c.Roles["analyst"].Instance(2)), "a copy goes with its role on %s", node)
+		assert.Equal(t, node, c.PlacementOf(c.Roles["analyst"]), node)
+		assert.Equal(t, "beta, alpha", c.WhereIs(c.Roles["analyst"]), "the file's order")
+		assert.NotContains(t, c.AwayRoles(), "analyst", node)
+	}
+
+	c := loadFor(t, listFile, "gamma")
+
+	assert.False(t, c.PlacedHere(c.Roles["analyst"]))
+	assert.Equal(t, "beta", c.PlacementOf(c.Roles["analyst"]), "a node the list does not name: the first node of the list")
+	assert.Equal(t, []string{"beta", "alpha"}, c.PlacesOf(c.Roles["analyst"]))
+	assert.True(t, c.PlacedOn(c.Roles["analyst"], "alpha"))
+	assert.False(t, c.PlacedOn(c.Roles["analyst"], "gamma"))
+	assert.Equal(t, []string{"analyst"}, c.AwayRoles(), "gamma holds dev, so it runs a dispatcher")
+	assert.Equal(t, "beta", c.RoleTell(c.Roles["analyst"]), "its dispatcher there: the first node of the list")
+	assert.True(t, c.Holds("alpha"))
+	assert.True(t, c.Holds("beta"))
+	assert.Equal(t, []string{"alpha", "beta", "gamma"}, c.DispatcherNodes())
+	assert.Empty(t, c.Unplaced())
+}
+
+// place: beta is a list of one: it reads as it always did, and as [beta] does.
+func TestAPlaceOfOneNodeReadsAsBefore(t *testing.T) {
+	one := loadFor(t, spreadFile, "alpha")
+	list := loadFor(t, strings.Replace(spreadFile, "dev: {place: beta}", "dev: {place: [beta]}", 1), "alpha")
+
+	assert.Equal(t, Places{"beta"}, one.Roles["dev"].Place)
+	assert.Equal(t, one.Roles["dev"].Place, list.Roles["dev"].Place)
+	assert.Equal(t, "beta", one.PlacementOf(one.Roles["dev"]))
+	assert.Equal(t, "beta", one.WhereIs(one.Roles["dev"]))
+	assert.False(t, one.PlacedHere(one.Roles["dev"]))
+	assert.Equal(t, []string{"alpha"}, one.PlacesOf(one.Roles["ops"]), "no place: home")
+	assert.Empty(t, one.Warnings)
+}
+
+// An item of the list that is no node is warned of, and so is a node named twice; the role runs on the nodes it names that are.
+// A list none of whose items is a node runs nowhere.
+func TestAPlaceListWarnsOfWhatRunsNothing(t *testing.T) {
+	c := loadFor(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {}\n  dev: {place: [beta, delta, beta]}\n"+
+		"  qa: {place: [delta, epsilon]}\n", "beta")
+
+	require.Len(t, c.Warnings, 4, c.Warnings)
+	assert.Contains(t, c.Warnings[0], `role dev: place lists "delta", which is not one of nodes: (alpha, beta); no copy of the role runs there`)
+	assert.Contains(t, c.Warnings[1], "role dev: place lists beta twice; it runs one copy there")
+	assert.Contains(t, c.Warnings[2], `role qa: place lists "delta"`)
+	assert.Contains(t, c.Warnings[3], `role qa: place lists "epsilon"`)
+	assert.True(t, c.PlacedHere(c.Roles["dev"]))
+	assert.Equal(t, []string{"qa"}, c.Unplaced())
+}
+
+// A place that is neither a name nor a list of names does not load.
+func TestAPlaceThatIsNoNameOrListIsALoadError(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	for _, place := range []string{"{beta: 1}", "[[beta]]", "[beta, {x: 1}]", "[beta, ~]"} {
+		_, err := LoadFor(write(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {}\n  dev: {place: "+place+"}\n"), "alpha")
+		require.Error(t, err, place)
+		assert.Contains(t, err.Error(), "place: is a node's name or a list of names", place)
+	}
+}
+
+// One node is written as its name, as a file said it before a list; more as a list.
+func TestPlacesAreWrittenAsTheFileSaidThem(t *testing.T) {
+	for _, c := range []struct {
+		p    Places
+		want string
+	}{{Places{"beta"}, "beta\n"}, {Places{"beta", "alpha"}, "- beta\n- alpha\n"}, {nil, "null\n"}} {
+		raw, err := yaml.Marshal(c.p)
+		require.NoError(t, err)
+		assert.Equal(t, c.want, string(raw))
+
+		var back Places
+		require.NoError(t, yaml.Unmarshal(raw, &back))
+		assert.Equal(t, c.p, back)
+	}
+}

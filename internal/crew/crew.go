@@ -138,9 +138,10 @@ type Role struct {
 	// Budget is what the role (its copies with it) may spend a day, in API-equivalent dollars, before the ticker
 	// tells the dispatcher; 0: no budget.
 	Budget float64 `yaml:"budget"`
-	// Place is the node that runs the role when the crew file declares nodes: (default: home). The other nodes keep
-	// the role in the file and never start it.
-	Place string `yaml:"place"`
+	// Place is the node, or the list of nodes, that runs the role when the crew file declares nodes: (default: home).
+	// Each node it lists runs its own copy of the role (its own conversation, tasks and state there); the other nodes
+	// keep the role in the file and never start it. One node reads as a list of one.
+	Place Places `yaml:"place"`
 	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
 	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
@@ -915,7 +916,7 @@ func (c *Crew) complete() {
 		}
 		r.Session = or(r.Session, c.Prefix+name)
 		r.ownDir = r.Dir != ""
-		r.Dir = anchor(home, ExpandHome(or(r.Dir, c.Dir)))
+		r.Dir = anchor(c.Dir, ExpandHome(or(r.Dir, c.Dir)))
 		r.Keep = Keep(or(string(r.Keep), string(KeepManual)))
 		r.ContextAction = or(r.ContextAction, c.ContextAction)
 
@@ -1557,7 +1558,7 @@ func ParseTime(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q: a date (2026-11-01), date and time (2026-11-01 18:00) or RFC 3339", s)
 }
 
-// anchor makes a relative path relative to dir (the crew file's directory), so it means the same from any caller.
+// anchor makes a relative path relative to dir, so it means the same from any caller.
 func anchor(dir, p string) string {
 	if p == "" || filepath.IsAbs(p) {
 		return p
