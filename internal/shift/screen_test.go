@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 )
 
@@ -224,14 +226,126 @@ roles:
 	assert.Empty(t, f.tm.keys["kim"], "no kit")
 	assert.Empty(t, f.tm.keys["lee"], "the home dir holds every folder")
 
+	real, err := filepath.EvalSymlinks(own)
+	require.NoError(t, err)
+
 	for _, e := range f.ev.list {
 		if e.Event == "trusted" {
-			assert.Equal(t, own, e.Detail, "logged with the dir it answered for")
+			assert.Equal(t, real, e.Detail, "logged with the dir it answered for")
 		}
 	}
 
 	f.s.Tick()
 	assert.Len(t, f.tm.keys["alex"], 2, "once per start")
+}
+
+// trustScreen is Claude Code's folder-trust question, its cursor on "No, exit".
+const trustScreen = " Quick safety check: Is this a project you created or one you trust?\n\n" +
+	" ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel"
+
+// The kit trust answers for where the session runs, not for what the crew file says now: a role with no kit waiting on
+// the question in the crew's dir, and a kit role waiting on it in the home dir, are not answered once the file is edited
+// to give them a kit and a dir of their own while the question waits.
+func TestKitTrustAnswersOnlyWhereTheSessionRuns(t *testing.T) {
+	own, home := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+
+	lib := kitLibrary(t)
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  sam:
+    boot: hi
+  lee:
+    dir: `+home+`
+    kit: {skills: [notes]}
+`)
+	f.tm.screen = trustScreen
+
+	for _, name := range []string{"sam", "lee"} {
+		require.NoError(t, f.s.Up(name))
+		f.tm.drafts[name] = "-"
+	}
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	require.Empty(t, f.tm.keys["sam"])
+	require.Empty(t, f.tm.keys["lee"])
+
+	raw, err := os.ReadFile(f.s.Crew.Path)
+	require.NoError(t, err)
+
+	edited := strings.Replace(string(raw), "    boot: hi\n", "    boot: hi\n    dir: "+own+"\n    kit: {skills: [notes]}\n", 1)
+	edited = strings.Replace(edited, "    dir: "+home+"\n", "    dir: "+own+"\n", 1)
+	require.NotEqual(t, string(raw), edited)
+	require.NoError(t, os.WriteFile(f.s.Crew.Path, []byte(edited), 0o600))
+
+	c, err := crew.Load(f.s.Crew.Path)
+	require.NoError(t, err)
+	f.s.Crew = c
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	assert.Empty(t, f.tm.keys["sam"], "started without a kit in the crew's dir")
+	assert.Empty(t, f.tm.keys["lee"], "started in the home dir")
+	assert.False(t, f.ev.has("sam", "trusted"))
+	assert.False(t, f.ev.has("lee", "trusted"))
+}
+
+// The never-home rule reads through links: a kit role whose dir: is a link to the home dir, or to a dir that holds it, is
+// left to a person; one whose dir: links to a dir of its own is answered, logged with the dir the link leads to.
+func TestKitTrustSeesThroughLinks(t *testing.T) {
+	top := t.TempDir()
+	home, own := filepath.Join(top, "home"), t.TempDir()
+	require.NoError(t, os.Mkdir(home, 0o700))
+	t.Setenv("HOME", home)
+
+	links := t.TempDir()
+	for link, to := range map[string]string{"to-home": home, "to-top": top, "to-own": own} {
+		require.NoError(t, os.Symlink(to, filepath.Join(links, link)))
+	}
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+kitLibrary(t)+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  alex:
+    dir: `+filepath.Join(links, "to-home")+`
+    kit: {skills: [notes]}
+  sam:
+    dir: `+filepath.Join(links, "to-top")+`
+    kit: {skills: [notes]}
+  kim:
+    dir: `+filepath.Join(links, "to-own")+`
+    kit: {skills: [notes]}
+`)
+	f.tm.screen = trustScreen
+
+	for _, name := range []string{"alex", "sam", "kim"} {
+		require.NoError(t, f.s.Up(name))
+		f.tm.drafts[name] = "-"
+	}
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.Tick()
+	assert.Empty(t, f.tm.keys["alex"], "a link to the home dir")
+	assert.Empty(t, f.tm.keys["sam"], "a link to a dir that holds the home dir")
+	assert.Equal(t, []string{"Down", "Enter"}, f.tm.keys["kim"], "a link to a dir of its own")
+
+	real, err := filepath.EvalSymlinks(own)
+	require.NoError(t, err)
+
+	for _, e := range f.ev.list {
+		if e.Event == "trusted" {
+			assert.Equal(t, "kim", e.Role)
+			assert.Equal(t, real, e.Detail)
+		}
+	}
 }
 
 func TestNowLine(t *testing.T) {

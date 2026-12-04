@@ -110,6 +110,10 @@ type Pane struct {
 	// Kept is that the pane carries this crew's tag and its window has remain-on-exit on, as Start (or KeepScreens) sets
 	// both: KeepScreens has nothing to do for it. A tag without the option (a KeepScreens that failed half way) is not kept.
 	Kept bool
+	// Cwd is the working directory of the program running in the pane, as tmux reads it from the system
+	// (pane_current_path): where the process asking a question really is, whatever the crew file says now. Empty for a dead
+	// pane or when tmux cannot tell.
+	Cwd string
 }
 
 // tag marks the role's pane: its value is the crew that started it (Client.Owner), "1" for a pane tagged by a zmina that did not say.
@@ -149,7 +153,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 	// "=name:" — without the colon tmux 3.8 reads the target as a window too and takes an unambiguous prefix:
 	// "=dev" would find dev3's panes while dev is down.
 	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F",
-		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{pane_pid}")
+		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{pane_pid}\t#{pane_current_path}")
 	if err != nil {
 		if absent(err) {
 			return Pane{State: Absent}, nil
@@ -160,10 +164,11 @@ func (c *Client) Probe(name string) (Pane, error) {
 
 	var first, tagged *Pane
 
-	// Only newlines are trimmed: a dead pane has no pid, so its line ends in a tab that is a field separator.
+	// Only newlines are trimmed: a dead pane has no pid, and a path tmux cannot tell is empty, so a line may end in a tab
+	// that is a field separator. The path comes last and is taken whole.
 	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
-		f := strings.Split(line, "\t")
-		if len(f) != 5 || f[0] == "" {
+		f := strings.SplitN(line, "\t", 6)
+		if len(f) != 6 || f[0] == "" {
 			continue
 		}
 
@@ -172,6 +177,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 			p.State = Dead
 		} else {
 			p.PID, _ = strconv.Atoi(f[4])
+			p.Cwd = f[5]
 		}
 
 		if first == nil {

@@ -316,22 +316,38 @@ func (s *Shift) trust(name string) bool {
 	return true
 }
 
-// kitDirTrusted is the dir whose trust question zmina answers for a Claude role with a kit placed here that runs in the
-// dir its own dir: key names (not the crew's dir it would inherit, nor a dir it was started in elsewhere), empty for
-// any other role or dir. The home dir, and a dir that holds it, are never answered for: trusting one trusts every
-// folder under it.
+// kitDirTrusted is the dir whose trust question zmina answers for a Claude role with a kit placed here: the dir its own
+// dir: key names (not the crew's dir it would inherit), and only while the program in its pane really runs there, so a
+// crew file edited while the question waits never answers for the folder the session was started in. Both are read with
+// their links resolved, as Claude Code records the folder it runs in. The home dir, and a dir that holds it, are never
+// answered for: trusting one trusts every folder under it. Empty for any other role or dir, and whenever a path cannot
+// be resolved.
 func (s *Shift) kitDirTrusted(name string) string {
 	r, err := s.Role(name)
 	if err != nil || r.IsCodex() || !s.Crew.KitHere(r) || !r.OwnDir() {
 		return ""
 	}
 
-	dir := filepath.Clean(r.Dir)
-	if at := s.State.Role(name).Dir; at != "" && filepath.Clean(at) != dir {
+	dir, err := filepath.EvalSymlinks(r.Dir)
+	if err != nil {
 		return ""
 	}
 
-	if home, err := os.UserHomeDir(); err != nil || strings.HasPrefix(filepath.Clean(home)+"/", strings.TrimSuffix(dir, "/")+"/") {
+	p, err := s.probe(name)
+	if err != nil || p.State != tmux.Up || p.Cwd == "" {
+		return ""
+	}
+
+	if cwd, err := filepath.EvalSymlinks(p.Cwd); err != nil || cwd != dir {
+		return ""
+	}
+
+	home, err := os.UserHomeDir()
+	if err == nil {
+		home, err = filepath.EvalSymlinks(home)
+	}
+
+	if err != nil || strings.HasPrefix(home+"/", strings.TrimSuffix(dir, "/")+"/") {
 		return ""
 	}
 

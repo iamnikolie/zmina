@@ -236,9 +236,12 @@ role starts as before, without its kit. A role with no `kit:` starts exactly as 
 Folder trust: a Claude role with a kit that starts in its own dir, the one its `dir:` key names in the crew file, gets
 Claude Code's trust question answered yes by the ticker, once per start, as a task worktree zmina made is (`trusted` in
 the log, with the dir). zmina presses the keys the question asks for and writes nothing into the namespace's
-`.claude.json` itself; the answer is Claude Code's to record. It covers no other folder: not the crew's `dir:` a role
-inherits, not a dir the role was started in elsewhere, never the home dir or a dir that holds it (trusting one trusts
-every folder under it), and no role without a kit. Any other dialog is left to a person.
+`.claude.json` itself; the answer is Claude Code's to record. It answers only while the program in the role's pane runs
+in that dir (tmux's `pane_current_path`), both read with their links resolved: a crew file edited while the question
+waits, giving the role a kit or another `dir:`, never answers for the folder the session was started in. It covers no
+other folder: not the crew's `dir:` a role inherits, not a dir the role was started in elsewhere, never the home dir or
+a dir that holds it, also through a link (trusting one trusts every folder under it), and no role without a kit. A path
+that cannot be resolved is not answered. Any other dialog is left to a person.
 
 ### Codex roles
 
