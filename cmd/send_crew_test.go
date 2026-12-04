@@ -106,6 +106,14 @@ func TestSendToACrewIsTell(t *testing.T) {
 	require.ErrorContains(t, err, "--task is for a line to a role")
 	_, _, err = zm(t, def, "send", "ops", "--queue", "x")
 	require.ErrorContains(t, err, "--queue is for a line to another crew's dispatcher")
+
+	// --dialog without --by is refused to a crew as to a role, and nothing is sent.
+	_, _, err = zm(t, def, "send", "acme-office", "--queue", "--dialog", "d-1", "x")
+	require.ErrorContains(t, err, "--dialog needs --by <plugin>")
+
+	st, err = shift.Read(filepath.Dir(office))
+	require.NoError(t, err)
+	assert.Len(t, st.Signals, 4, "nothing more for acme-office's dispatcher")
 	_, _, err = zm(t, def, "send", "nobody", "x")
 	require.ErrorContains(t, err, `no role "nobody"`, "a name zmina knows as neither crew nor node is a role, as before")
 

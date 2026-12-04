@@ -1083,6 +1083,8 @@ func (a *app) sendCommand() *cobra.Command {
 				switch {
 				case err != nil:
 					return err
+				case ok && dialog != "":
+					return errors.New("--dialog needs --by <plugin>: it names the question a plugin's answer is to")
 				case ok && taskID != "":
 					return fmt.Errorf("--task is for a line to a role; a line to %s's dispatcher carries no task card: name the task in its words", to)
 				case ok:
