@@ -3223,7 +3223,9 @@ loadCost();
 // be answered in place, the organizations stand beside them; everything else is one step away under «Everything».
 // A wide screen only: the phone keeps its tabs.
 
-let home = localStorage.getItem("zmina.home") !== "all";
+// The cockpit opens on Now every time: a look into Everything, by the switch or through a link on Now, lasts for
+// that visit and is not kept.
+let home = true;
 let nowMore = false;
 const NOW_CARDS = 4;
 const MONTHS = ["jan|\u044f\u043d\u0432", "feb|\u0444\u0435\u0432", "mar|\u043c\u0430\u0440", "apr|\u0430\u043f\u0440", "may|\u043c\u0430\u044f|\u043c\u0430\u0439", "jun|\u0438\u044e\u043d", "jul|\u0438\u044e\u043b", "aug|\u0430\u0432\u0433", "sep|\u0441\u0435\u043d", "oct|\u043e\u043a\u0442", "nov|\u043d\u043e\u044f", "dec|\u0434\u0435\u043a"];
@@ -3264,7 +3266,7 @@ const clip = (s, n) => {
   const at = cut.lastIndexOf(" ");
   return (at > n * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.(«"'—–-]+$/, "") + "…";
 };
-const setHome = (on) => { home = on; localStorage.setItem("zmina.home", on ? "now" : "all"); };
+const setHome = (on) => { home = on; };
 
 // urgent is what will not wait, most pressing first: what runs out within two days, a role stopped at a question on
 // its screen, what is down, whom the owner
