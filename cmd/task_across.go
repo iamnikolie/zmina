@@ -356,6 +356,12 @@ func (a *app) requestedTask(s *shift.Shift, r remotereq.Record, p mesh.TaskReque
 	}
 
 	by := r.From.Role + "@" + r.From.Node
+
+	// A worker's work is filed by its lead, here or on another node of the crew.
+	if err := a.ledger(s).RefuseFiler(r.To, by); err != nil {
+		return task.Task{}, err.Error()
+	}
+
 	t := task.Task{Role: r.To, Asked: p.Asked, Title: p.Title, Project: p.Project, Note: p.Note, By: by, Criteria: p.Criteria}
 
 	if len(t.Criteria) > 0 {

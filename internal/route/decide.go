@@ -21,6 +21,8 @@ type Env struct {
 	Dispatcher string
 	// MaxCopy is the highest copy number (dev#9); below 2 no copy is ever made.
 	MaxCopy int
+	// By is who asks for the work (a role, a copy of one, hand): a worker seat (Seat.Lead) is picked only for its lead.
+	By string
 }
 
 func (e Env) seat(name string) (Seat, bool) {
@@ -411,7 +413,7 @@ func (e *engine) freeOfPlan(s Seat) *Seat {
 		for _, want := range []State{StateIdle, StateDown} {
 			for _, name := range r.Seats {
 				if c, ok := e.env.seat(name); ok && c.State == want && c.Runtime == s.Runtime && c.Base() != s.Base() && c.Away == "" &&
-					e.barred(c.Name) == "" {
+					e.barred(c.Name) == "" && e.notLead(c) == "" {
 					return &c
 				}
 			}
@@ -502,9 +504,21 @@ func (e *engine) usable(name string) (Seat, string) {
 		return Seat{}, name + " is not a seat of this crew"
 	case s.State == StateUnavailable:
 		return Seat{}, name + " is " + s.why()
+	case e.notLead(s) != "":
+		return Seat{}, e.notLead(s)
 	}
 
 	return s, ""
+}
+
+// notLead says why a worker seat takes no work from whoever asks: only its lead gives it work. Empty for an ordinary seat,
+// and for the lead (or a copy of it) asking.
+func (e *engine) notLead(s Seat) string {
+	if s.Lead == "" || Base(e.env.By) == s.Lead {
+		return ""
+	}
+
+	return s.Name + " works under " + s.Lead + ": only " + s.Lead + " gives it work"
 }
 
 func (e *engine) continuation(r Rule) outcome {
@@ -533,6 +547,10 @@ func (e *engine) continuation(r Rule) outcome {
 
 	if target.State == StateUnavailable {
 		return outcome{seen: true, why: fmt.Sprintf("%s was done by %s, which is %s", t.ID, target.Name, target.why())}
+	}
+
+	if why := e.notLead(target); why != "" {
+		return outcome{seen: true, why: fmt.Sprintf("%s was done by %s", t.ID, why)}
 	}
 
 	fresh := r.FreshOver

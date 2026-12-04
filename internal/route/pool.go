@@ -62,6 +62,10 @@ func (e *engine) pool(r Rule) outcome {
 			out = append(out, Alternative{To: name, Why: s.why()})
 
 			continue
+		case e.notLead(s) != "":
+			out = append(out, Alternative{To: name, Why: e.notLead(s)})
+
+			continue
 		case e.barred(name) != "":
 			out = append(out, Alternative{To: name, Why: e.barred(name)})
 

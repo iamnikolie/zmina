@@ -448,6 +448,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 		AutoReview: s.Crew.AutoReviewRounds(),
 
 		AutoReviewVerify: s.Crew.AutoReviewVerify(),
+		Lead:             s.Crew.LeadOf,
 	}
 }
 

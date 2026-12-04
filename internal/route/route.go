@@ -190,6 +190,9 @@ type Seat struct {
 	// Done is the task an instance of such a role closed and holds no other since: it is busy going down for a fresh one,
 	// and no work is queued at it.
 	Done string
+	// Lead is the role this seat's role works under (the crew file's lead:), empty for an ordinary one: only that lead gives
+	// it work, so no rule picks it for anyone else (Env.By).
+	Lead string
 }
 
 // Base is the role a copy is of: dev for dev#2, the name itself for a role.

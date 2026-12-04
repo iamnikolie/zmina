@@ -217,7 +217,7 @@ roles:
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
-    lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead
+    lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead; only the lead (or the owner) files and closes its tasks (Tasks: Work under a lead)
     place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
     was: [dev-beta]                      # its old names (Old names): what was kept under one is the role's, a line or task to one reaches it
   scribe:
@@ -2594,19 +2594,6 @@ signals the dispatcher `zmina: files that do not read, so they are in no list an
 (one signal a beat for every file found since the last, ten named and the rest counted). Each breakage is logged and
 told once; a signal queue that is full leaves it untold until it has room; a file that reads again is forgotten.
 
-Every file zmina keeps (tasks, asks, the parked list, alarms, lessons, `state.json`, handoffs, results and
-checkpoints, inbox lines, messages, chat attachments, the crew file, saved screens, the ticker's launchd or systemd
-files) is written whole: a hidden `.<name>.<random>.tmp` beside it, synced, then renamed over it, then the directory
-synced. A reader sees the old file or the new one, never an empty or half-written one; a writer killed half way
-leaves the old file and at most a stray `.tmp`, which nothing reads. A new record takes its name with a hard link,
-so only when the name is free; a file system without hard links gets an error, not a name shown before its content.
-A directory made for a kept file is synced into its parent, up to the one that was there. A kept file that is a
-symbolic link is written through (the link stays); a link that leads nowhere is an error. `state.json.prev` is the
-state before the save: a hard link to it (to a link's target), or a synced copy when that is on another file
-system; a save that cannot keep it fails before it replaces anything. Not this path: the
-append-only logs (`events.jsonl`, `reads.jsonl`, the ticker's log), the read meter's rate cache, and lesson drafts,
-which edit files in a repository checkout.
-
 | Command | Does |
 |---|---|
 | `zmina task new <role> <asked...>` | a role placed on another node: asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
@@ -2740,6 +2727,42 @@ it as the actor.
 `zmina task set <id> --note "<what is done> · left: <what is left>"`. The latest note is the task's last milestone:
 the ui page shows it as the work's «now» line, and `task show` keeps every one in the log. Waiting on someone
 else: `task set <id> waiting --on <who>`.
+
+### Work under a lead
+
+A role with `lead:` (a worker; its copies too) takes work only through its lead. Its tasks are filed
+by the lead (a copy of it, or the lead on another node of the crew asking over the mesh) or by the owner (his hand, the
+cockpit): `task new`, `task new --route`, `later take`, `task set --role` and a task asked from another node, by the
+dispatcher or any other role, are refused with `researcher works under research-lead, and dispatcher is not its lead: only
+research-lead (or the owner) files its tasks: zmina send research-lead "<the work>"`. The routes never pick a worker for anyone
+but its lead (pool, continuation, review, verify say `researcher works under research-lead: only research-lead gives it work`
+among the alternatives). The lead's `task new researcher` lands on a free copy as any role with `instances:` does, and queues
+at the least loaded when all are busy (the lead reads it in the answer; the dispatcher is not told). Whoever filed the work
+closes it: the worker's own `task done` and `task drop` (any copy of it, `--force` too) are refused with `T-1 is
+research-lead's to close (researcher works under it): save your result, zmina task result T-1 --file <file>; research-lead
+accepts it with task done or sends it back`; the lead closes it with `task done`, or sends it back with `task set T-1 open
+--note "…"`; the owner's hand may close it too. Moving a task between a worker's copies is not filing. What the dispatcher
+hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
+result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result; a closure by any role but the
+lead (one the lead made is told to no one); the beat's health notes of the worker (busy too long, ended, dies on boot, not
+started). A lead the crew file places on another node is told nothing here: those notices go to the dispatcher, as before. The
+review loop makes no review of a worker's task (auto_review stamps none): the lead is its reviewer. A crew file without
+`lead:` files, closes, routes and tells as before; no task file or `state.json` field is added.
+
+### Files written whole
+
+Every file zmina keeps (tasks, asks, the parked list, alarms, lessons, `state.json`, handoffs, results and
+checkpoints, inbox lines, messages, chat attachments, the crew file, saved screens, the ticker's launchd or systemd
+files) is written whole: a hidden `.<name>.<random>.tmp` beside it, synced, then renamed over it, then the directory
+synced. A reader sees the old file or the new one, never an empty or half-written one; a writer killed half way
+leaves the old file and at most a stray `.tmp`, which nothing reads. A new record takes its name with a hard link,
+so only when the name is free; a file system without hard links gets an error, not a name shown before its content.
+A directory made for a kept file is synced into its parent, up to the one that was there. A kept file that is a
+symbolic link is written through (the link stays); a link that leads nowhere is an error. `state.json.prev` is the
+state before the save: a hard link to it (to a link's target), or a synced copy when that is on another file
+system; a save that cannot keep it fails before it replaces anything. Not this path: the
+append-only logs (`events.jsonl`, `reads.jsonl`, the ticker's log), the read meter's rate cache, and lesson drafts,
+which edit files in a repository checkout.
 
 ## Self-judged — where a role judges its own case
 

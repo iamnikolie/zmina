@@ -59,6 +59,16 @@ func (s *Shift) NotifyRecords() {
 			// The revision is in the notice itself: it is what the queue keeps and what tells two results of one
 			// task apart when their gists are the same, and the command opens that one, not the latest.
 			text += " (zmina task result " + id + " --revision " + record.Short(revs, ref.Revision) + ")"
+			// A worker's result goes to its lead, who accepts it or sends it back: a line it acks.
+			if lead := s.LeadOf(d.Role); lead != "" {
+				if err := s.tellLead(lead, d.Role, id, text); err != nil {
+					return
+				}
+
+				s.State.RecordNotified[key] = true
+
+				continue
+			}
 			// An info line: it asks for nothing. It is made whatever the role wrote of the task itself: a line of
 			// its own that names the task need not be about the result.
 			if _, _, err := s.note(d.Role, text, false, true); err != nil {
@@ -85,9 +95,9 @@ const (
 const resultHoldMax = 30 * time.Minute
 
 // reviewApplies reports whether the crew's auto_review reviews t when a role closes it: the key is on (with a review rule to
-// pick the reviewer), and t has a worktree and is no review itself.
+// pick the reviewer), and t has a worktree, is no review itself and is no worker's (its lead is its reviewer).
 func (s *Shift) reviewApplies(t task.Task) bool {
-	return s.Crew.AutoReviewRounds() > 0 && t.Worktree != "" && t.Review == nil
+	return s.Crew.AutoReviewRounds() > 0 && t.Worktree != "" && t.Review == nil && s.Crew.LeadOf(t.Role) == ""
 }
 
 // resultLine is how the dispatcher hears of the results of t. With the crew file's auto_review on, a task with a worktree
@@ -232,6 +242,20 @@ func (s *Shift) NotifyClosed() {
 			text += ": " + note
 		} else {
 			text += ", no note"
+		}
+
+		// A worker's task closed by its lead needs telling to no one; closed by another role, its lead is told, not the
+		// dispatcher.
+		if lead := s.LeadOf(t.Role); lead != "" {
+			if base, _, _ := SplitInstance(c.By); base != lead {
+				if err := s.tellLead(lead, c.By, t.ID, text+" (zmina task show "+t.ID+")"); err != nil {
+					return
+				}
+			}
+
+			s.State.RecordNotified[key] = true
+
+			continue
 		}
 
 		if _, err := s.Note(c.By, text+" (zmina task show "+t.ID+")", false); err != nil {

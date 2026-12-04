@@ -123,7 +123,19 @@ func (s *Shift) Tick() []string {
 	// a task file that does not read may be the one a seat works, and a seat that looks spent without it is mid-work.
 	spent := s.spent(s.wholeLedger)
 
+	// A worker's health notes (busy too long, ended, not started) go to its lead, not the dispatcher: each role's notes are
+	// notes[from:] once the loop is past it.
+	from, prev := len(notes), ""
+	toLead := func(next string) {
+		var moved []string
+
+		notes, moved = s.notesToLead(prev, notes, from)
+		did = append(did, moved...)
+		from, prev = len(notes), next
+	}
+
 	for _, name := range s.Names() {
+		toLead(name)
 		s.mark("roles", name)
 		r, err := s.Role(name)
 		if err != nil {
@@ -294,6 +306,8 @@ func (s *Shift) Tick() []string {
 			}
 		}
 	}
+
+	toLead("")
 
 	if gap > 0 {
 		notes = append(notes, s.beatGap(gap, now, gapEnded)...)

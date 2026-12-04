@@ -44,3 +44,60 @@ func FoldUnderLeads(views []View) []View {
 
 	return out
 }
+
+// LeadOf is the lead a worker's notices go to: the crew file's lead: of the role (a copy's is its role's), when that lead
+// runs on this node. Empty for an ordinary role, and for a worker whose lead runs on another node: its notices go to the
+// dispatcher, as before.
+func (s *Shift) LeadOf(role string) string {
+	lead := s.Crew.LeadOf(role)
+	if lead == "" {
+		return ""
+	}
+
+	if r, err := s.Crew.Role(lead); err != nil || !s.Crew.PlacedHere(r) {
+		return ""
+	}
+
+	return lead
+}
+
+// tellLead queues a notice for a lead instead of the dispatcher, as "[zmina] <from>: <text>": a line the lead acks when id
+// names the task it is about, a plain one otherwise.
+func (s *Shift) tellLead(lead, from, id, text string) error {
+	line := "[zmina] " + from + ": " + text
+	if id == "" {
+		return s.QueueFrom(lead, line, Facts{From: "zmina"})
+	}
+
+	_, err := s.QueueTrackedFrom(lead, line, Facts{From: "zmina", Task: id})
+
+	return err
+}
+
+// notesToLead takes a worker's health notes of this beat, notes[from:], to its lead (LeadOf): kept is what still goes to the
+// dispatcher, moved what went to the lead. An ordinary role's notes, and a note the lead's queue refuses, stay the
+// dispatcher's.
+func (s *Shift) notesToLead(name string, notes []string, from int) (kept, moved []string) {
+	lead := ""
+	if name != "" && from < len(notes) {
+		lead = s.LeadOf(name)
+	}
+
+	if lead == "" {
+		return notes, nil
+	}
+
+	kept = notes[:from:from]
+
+	for _, n := range notes[from:] {
+		if err := s.QueueFrom(lead, "[zmina] "+n, Facts{From: "zmina"}); err != nil {
+			kept = append(kept, n)
+
+			continue
+		}
+
+		moved = append(moved, n)
+	}
+
+	return kept, moved
+}

@@ -249,7 +249,8 @@ func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Ta
 // tellFull tells the dispatcher that a task for a role with instances: queues at its least loaded instance because every
 // one of them is busy; the dispatcher that made the task reads it in the command's answer.
 func (a *app) tellFull(s *shift.Shift, pick rolePick, t task.Task) {
-	if !pick.full || s.By == s.Crew.Dispatcher {
+	// A worker's task is filed by its lead or the owner, who read it in the command's answer.
+	if !pick.full || s.By == s.Crew.Dispatcher || s.Crew.LeadOf(t.Role) != "" {
 		return
 	}
 

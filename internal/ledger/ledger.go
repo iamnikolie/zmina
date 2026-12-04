@@ -134,6 +134,10 @@ type Ledger struct {
 	// AutoReviewVerify is auto_review's verify: a reject's findings are verified before the author's task is reopened, and
 	// the worktree is kept for that (reviewPending).
 	AutoReviewVerify bool
+	// Lead is the lead a role works under (the crew file's lead:), empty for an ordinary role: only that lead or the owner's
+	// hand files the worker's tasks (RefuseFiler), the worker closes none of its own (refuseWorkerClose), and no review is
+	// made of them (the lead is their reviewer). nil: no role has a lead.
+	Lead func(role string) string
 }
 
 // NewTask is what a new task is made of.
@@ -179,6 +183,10 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 
 	if n.Budget < 0 {
 		return task.Task{}, errors.New("a budget is a positive number of dollars")
+	}
+
+	if err := l.RefuseFiler(n.Role, n.By); err != nil {
+		return task.Task{}, err
 	}
 
 	criteria, err := task.CleanCriteria(n.Criteria)
@@ -495,6 +503,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	var verdicts []task.FindingVerdict
 
 	if c.State != "" {
+		if err := l.refuseWorkerClose(t, c); err != nil {
+			return t, nil, err
+		}
+
 		if !c.State.Active() && t.Worktree != "" && !c.Force {
 			if err := l.refuseDirty(t); err != nil {
 				return t, nil, err
@@ -594,6 +606,14 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	}
 
 	if c.Role != "" {
+		// Handing a task to a worker of another role is filing work for it: only its lead, or the owner's hand. Moving it
+		// between the copies of one role is not.
+		if baseOf(t.Role) != baseOf(c.Role) {
+			if err := l.RefuseFiler(c.Role, c.By); err != nil {
+				return t, nil, err
+			}
+		}
+
 		t.Role = c.Role
 		changes = append(changes, "role "+c.Role)
 	}

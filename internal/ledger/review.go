@@ -117,11 +117,12 @@ func sameVerdict(t task.Task, c Change) error {
 
 // reviewDue is the review that closing t as done makes due, nil when none is. It is due when the crew has auto_review, a role
 // closes the task (not the owner at the keyboard; the dispatcher only for another role's task, and not with --no-review), the
-// task has a worktree to read and is no review itself, and the rounds of its reviews are not used up.
+// task is no worker's (a role with a lead), the task has a worktree to read and is no review itself, and the rounds of its reviews are not used up.
 func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 	dispatcherSkips := c.By == l.Dispatcher && (c.NoReview || t.Role == l.Dispatcher)
 
-	if l.AutoReview == 0 || t.Worktree == "" || t.Review != nil || c.By == Hand || dispatcherSkips {
+	// A worker's task is its lead's to judge: the lead closes it, and no review is made of it.
+	if l.AutoReview == 0 || t.Worktree == "" || t.Review != nil || c.By == Hand || dispatcherSkips || l.lead(t.Role) != "" {
 		return nil, nil //nolint:nilnil // no review due is not an error
 	}
 

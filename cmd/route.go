@@ -119,6 +119,7 @@ func (a *app) decideRoute(s *shift.Shift, ask routeAsk) (route.Decision, error) 
 		Limits:     rep,
 		Dispatcher: s.Crew.Dispatcher,
 		MaxCopy:    crew.MaxInstance,
+		By:         s.By,
 	}), nil
 }
 
@@ -189,7 +190,7 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 		}
 
 		seat := seatFromView(v, budget, now)
-		seat.Family, seat.Instances = family, instances
+		seat.Family, seat.Instances, seat.Lead = family, instances, v.Lead
 
 		// An instance that closed its task goes down for a fresh one: its conversation is no place for the next, idle or still in
 		// the turn that closed it.
@@ -255,7 +256,7 @@ func (a *app) heldInstances(s *shift.Shift, seats []route.Seat) []route.Seat {
 		}
 
 		out = append(out, route.Seat{Name: name, Runtime: runtime, Family: route.Family(r.Runtime, pinnedModel(r)), State: route.StateBusy,
-			Note: "busy: holds " + strings.Join(held[name], ", ") + " while down", Tasks: held[name], Instances: r.Instances})
+			Note: "busy: holds " + strings.Join(held[name], ", ") + " while down", Tasks: held[name], Instances: r.Instances, Lead: r.Lead})
 	}
 
 	return out

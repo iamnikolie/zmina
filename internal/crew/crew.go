@@ -1240,6 +1240,17 @@ func (c *Crew) check() error {
 	return nil
 }
 
+// LeadOf is the lead the named role works under (lead:): a copy's (dev#2) and an old name's (was:) are their role's. Empty for
+// an ordinary role and for a name that is no role.
+func (c *Crew) LeadOf(name string) string {
+	base, _, _ := strings.Cut(c.Canonical(name), "#")
+	if r, ok := c.Roles[base]; ok {
+		return r.Lead
+	}
+
+	return ""
+}
+
 // checkLead checks a worker's lead: another role of the file, not the dispatcher, with no lead of its own (one level of
 // leads); the dispatcher works under no lead.
 func (c *Crew) checkLead(name string, r *Role) error {
