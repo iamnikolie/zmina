@@ -35,15 +35,17 @@ is refused, naming them. Nothing goes after a role (`zmina acme office alex ls` 
 and `zmina doctor` warns of each word read otherwise than it looks (`names`).
 
 **A name alone is the organization at a glance**: `zmina <org>` is `zmina org overview <org>` (a lone crew too, as an
-organization of one): a row per member crew with its short, the node it was read on, its roles up and its open asks
-(decisions and checks); then the five newest files of the shared space, each with its age and the crew/role that
-changed it, read from the log of the copy on this node (by age; nothing marks a file seen). A crew is read here when its
-file is here and the declaration binds it to this node, else from the first other node the declaration binds it to,
-over the owner's command line to that node (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls --json`); what
-that node answers is data, printed without control characters and never run. A crew not read (its node does not answer,
-no node to ask) is a `not read` row and a line under the table saying why; a crew whose asks did not all read (an ask's
-file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line saying why;
-the page still prints and exits 0.
+organization of one): a row per member crew and node the declaration binds it to (a crew bound to none, here), with its
+short, the node, its roles up there and its open asks there (decisions and checks); then the five newest files of the
+shared space, each with its age and the crew/role that changed it, read from the log of the copy on this node (by age;
+nothing marks a file seen). A crew's task export is one more line, not one of the five: `<crew>/tasks/` with how many
+cards it holds, at the age of the newest card it still holds (a card removed since does not date it). A crew's row for
+this node reads its file here; a row for another node asks that node over the owner's command line to it (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls
+--json`), all such nodes at once; what a node answers is data, printed without control characters and never run. A row
+not read (its node does not answer, its zmina does not know the verb or flag, no node to ask) is a `not read` row and a
+line under the table saying why (`<crew> on <node>` when the crew has several rows); a crew whose asks did not all read
+(an ask's file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line
+saying why; the page still prints and exits 0.
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
 the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina
@@ -1765,7 +1767,7 @@ that share the files and keys.
 |---|---|
 | `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]... [--space-max <size>]` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home, the shared space's budget — `--space-max 5G`, at least 64 MiB, `default` for 2 GiB; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
 | `zmina org push [<node>...] [--org <org>]` | owner's hand, owner's node: send the declaration this node holds to each node named, or, naming none, to every node of its crews but this one, every node it was ever sent to from this node, and every peer that told an older rev of it (the node of a crew a newer rev dropped, which must hear of the drop). The owner's node keeps where it went in `~/.zmina/orgs/<org>/sent.json`: each node, noted before anything is sent to it, with the rev its signed answer said it holds, or the rev of a push it did not answer (it may hold it); a file that does not read stops the push, since a revocation could miss a node. `--org` says which when this node holds more than one. The file goes as it is on disk; the target checks the owner's signature, the name and the rev and keeps it only when its rev is above the one it holds: `pushed organization acme rev 2 to beta: it held rev 1`, `beta already holds organization acme rev 2: nothing written`; a node that holds a higher rev, or the same rev with other content, writes nothing and is an error (a rev only goes up: `org set` the next rev and push that). A node that did not say `org_v1` in its last session is not sent it (`zmina node sync` first, or update it). Each crew of the target the declaration lists or whose file names it gets an `org-changed` event in its log, naming who sent it. A node that did not take it is named, and the command fails. |
-| `zmina org overview <org>` | what `zmina <org>` prints: each member crew, its node, roles up, open asks, and the five newest shared files with age; a crew whose node does not answer is named, not fatal. Any role may run it. |
+| `zmina org overview <org>` | what `zmina <org>` prints: each member crew on each of its nodes, roles up and open asks there, and the five newest shared files with age (a crew's task export one line more); a node that does not answer is named, not fatal. Any role may run it. |
 | `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
 **Every node of every member crew holds the same rev.** A node tells the revs it holds in each hello (`org_v1`, signed over
