@@ -38,6 +38,8 @@ type names struct {
 	Roles map[string][]string
 	// Commands are every top-level command name and alias, hidden ones too.
 	Commands []string
+	// Call is the main crew's call word (crew file call:), one of Crews; "" for none. It is typing on this node only.
+	Call string
 }
 
 // nameHit is what the words named: an organization, the crew in it to run in ("" for the organization itself), the
@@ -106,7 +108,10 @@ func (n names) clashes() []string {
 
 	orgs := n.orgs()
 	for _, o := range slices.Sorted(maps.Keys(orgs)) {
-		if n.command(o) {
+		switch {
+		case n.command(o) && o == n.Call:
+			out = append(out, fmt.Sprintf("call word %s of the main crew is a command: zmina %s runs the command; zmina default names the crew", o, o))
+		case n.command(o):
 			out = append(out, fmt.Sprintf("%s is a command: zmina %s runs it, never organization or crew %s", o, o, o))
 		}
 
