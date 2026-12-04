@@ -86,7 +86,7 @@ func (a *app) pickRole(s *shift.Shift, ask routeAsk, useRoute bool, because stri
 				why = d.AwaySeat + " runs on another node, not on this one"
 			}
 
-			return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: %s: zmina tell %s %s", d.Headline(), why,
+			return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: %s: zmina send %s %s", d.Headline(), why,
 				shellWord(d.To), quoteCommandArg(p.asked))}
 		}
 

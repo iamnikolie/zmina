@@ -284,7 +284,7 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 			// Between the crews of an organization only lines and their receipts go: a task for another crew is its
 			// dispatcher's, by zmina tell, and is refused here whoever sent it.
 			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task for "+
-				"crew %s goes to its dispatcher: zmina tell %s", b.Kind, from.Crew, key, key, key)
+				"crew %s goes to its dispatcher: zmina send %s", b.Kind, from.Crew, key, key, key)
 		case b.Kind == mesh.KindTaskRequest:
 			return a.takeTaskRequest(key, from, id, b)
 		case b.Kind == mesh.KindTaskOutcome:

@@ -273,7 +273,7 @@ func orgRoleHere(s *shift.Shift, key, role, here string) string {
 	case err != nil:
 		return fmt.Sprintf("no role %s in crew %s on %s", role, key, here)
 	case tr.Name == s.Crew.Dispatcher:
-		return fmt.Sprintf("%s is crew %s's dispatcher: a line from another crew goes to it by zmina tell %s, not to a role", role, key,
+		return fmt.Sprintf("%s is crew %s's dispatcher: a line from another crew goes to it by zmina send %s, not to a role", role, key,
 			key)
 	case !s.Crew.PlacedHere(tr):
 		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", role, s.Crew.PlacementOf(tr), here)
