@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/crew"
 )
 
 // kitTestCrew is a crew whose library/ folder and namespace hold a few entries, with roles after the dispatcher.
@@ -106,4 +108,31 @@ func TestDoctorWarnsOfAKitClash(t *testing.T) {
 
 	out, _, _ = zm(t, testCrew(t, "  alex: {}\n"), "doctor")
 	assert.NotRegexp(t, `(?m)^\S+ +kit `, out)
+}
+
+// A role of a crew over more nodes that names no place is home's: on another node kit show says it is placed there,
+// never that it has an empty kit, in text and in JSON.
+func TestKitShowNamesTheHomeOfARoleWithNoPlace(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {skills: [review]}
+home: beta
+nodes: {alpha: {}, beta: {}}
+kit_from: [library]
+`)
+
+	c, err := crew.LoadFor(crewFile, "alpha")
+	require.NoError(t, err)
+
+	v := kitView(c, c.Roles["alex"], "alex")
+	assert.Equal(t, "beta", v.Place)
+	assert.Empty(t, v.Entries)
+
+	var b strings.Builder
+	writeKit(&b, v)
+	assert.Contains(t, b.String(), "placed on beta: its kit is resolved there")
+	assert.NotContains(t, b.String(), "an empty kit")
+
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"place":"beta"`)
 }
