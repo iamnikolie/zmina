@@ -379,6 +379,30 @@ func TestChooseByHand(t *testing.T) {
 	assert.Len(t, f.pressed(), 1)
 }
 
+// keys <role> --choice <n> is choose <role> <n>: the same checks, the same press, the same words; its other flags go with --choice.
+func TestKeysChoiceIsChoose(t *testing.T) {
+	file, f, seams, ns := dialogWorld(t, "  - {name: pager, quiet_when_active: 5m}\n")
+	f.show(t, ns, true)
+
+	_, err := runWith(t, file, seams, "keys", "dev", "--choice", "10")
+	require.ErrorContains(t, err, "n is the number of a choice")
+
+	_, err = runWith(t, file, seams, "keys", "dev", "--choice", "5")
+	require.ErrorContains(t, err, "changed", "a choice the dialog does not have")
+
+	_, err = runWith(t, file, seams, "keys", "dev", "Enter", "--choice", "2")
+	require.ErrorContains(t, err, "no keys")
+
+	_, err = runWith(t, file, seams, "keys", "dev", "Enter", "--by", "pager")
+	require.ErrorContains(t, err, "go with --choice")
+	assert.Empty(t, f.pressed())
+
+	out, err := runWith(t, file, seams, "keys", "dev", "--choice", "2")
+	require.NoError(t, err)
+	assert.Equal(t, "dev · chose 2: Only locally\n", out)
+	assert.Equal(t, [][]string{{"Down", "Enter"}}, f.pressed())
+}
+
 // A choose run by a role is recorded as that role's, and is no sign that the owner is at the machine; the cockpit's button is the
 // owner's own choice, and is noted for the plugins too.
 func TestChooseRecordsWhoChose(t *testing.T) {

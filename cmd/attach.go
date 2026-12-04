@@ -20,7 +20,7 @@ func (a *app) attachCommand() *cobra.Command {
 	var raw, dispatcher, asJSON bool
 	var node, crewKey string
 	c := &cobra.Command{
-		Use:   "attach [[<node>/<crew>] <role>]",
+		Use:   "attach [<node>/<crew>] [<role>]",
 		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t; no role: list the terminals",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if dispatcher {
