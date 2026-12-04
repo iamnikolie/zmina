@@ -491,8 +491,9 @@ func PruneCards(l crew.Layout, now time.Time, known func(role string) bool, dry 
 			continue
 		}
 
-		// The tries of a held role's owner line (<role>.owner-tries) go with a role no longer in the crew.
-		if role, ok := strings.CutSuffix(e.Name(), ".owner-tries"); ok && hookRole(role) {
+		// The tries of a held role's owner line (<role>.owner-tries) and the mark of a conversation carried to it
+		// (<role>.carried) go with a role no longer in the crew.
+		if role, ok := cutAnySuffix(e.Name(), ".owner-tries", ".carried"); ok && hookRole(role) {
 			if known != nil && !known(role) {
 				total++
 
@@ -894,4 +895,15 @@ func (s *Shift) acceptedBy(name string) string {
 	}
 
 	return AcceptedSocket
+}
+
+// cutAnySuffix is name without the first of suffixes it ends with.
+func cutAnySuffix(name string, suffixes ...string) (string, bool) {
+	for _, suffix := range suffixes {
+		if rest, ok := strings.CutSuffix(name, suffix); ok {
+			return rest, true
+		}
+	}
+
+	return name, false
 }

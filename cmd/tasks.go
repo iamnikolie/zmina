@@ -1188,7 +1188,7 @@ func checkExit(err error) error {
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Budget: o.budget, Criteria: o.setCriteria, By: s.By, Check: o.check,
-		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.caller(s, o.handoff, st == task.Done || st == task.Dropped)}
+		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
 }
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the

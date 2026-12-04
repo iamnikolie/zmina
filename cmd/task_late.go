@@ -30,6 +30,15 @@ func (a *app) caller(s *shift.Shift, handoff string, work bool) *ledger.Caller {
 	return &ledger.Caller{By: s.By, Session: callerSession(s, s.By), Handoff: strings.TrimSpace(handoff), Live: s.LiveSession, Work: work}
 }
 
+// closer is the caller of a change to state st: a close (done, dropped) ends the work, and is the close a worker's filer makes
+// (ledger.Caller.Close).
+func (a *app) closer(s *shift.Shift, handoff string, st task.State) *ledger.Caller {
+	c := a.caller(s, handoff, st == task.Done || st == task.Dropped)
+	c.Close = c.Work
+
+	return c
+}
+
 // hold says where the caller of this command stands against the hand-out of task t. A session of the task's role that is the
 // role's live one holds it by definition, also when the conversation changed under the running role since the line was
 // submitted (its own /clear, a /resume in its pane): the delivery is moved to it, one `rebound` event and nobody told, and the

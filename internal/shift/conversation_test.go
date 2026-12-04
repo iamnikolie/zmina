@@ -201,3 +201,27 @@ func TestTaskStartPassesOverAConversationStartedBeforeItRegisters(t *testing.T) 
 		})
 	}
 }
+
+// A task conversation recorded under an old name of the role (was:) is the role's: a start of the task continues it.
+func TestTaskStartContinuesAConversationOfAnOldName(t *testing.T) {
+	f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
+	require.NoError(t, f.s.Up("dev"))
+	f.status("dev", "idle", *f.now)
+	f.rg.context["sid-dev"] = 100
+	f.tk.list = []task.Task{{ID: "T-1", Role: "dev", State: task.Open}}
+	require.NoError(t, f.s.Down("dev", DownOptions{}))
+	got, err := f.tk.Get("T-1")
+	require.NoError(t, err)
+	require.Len(t, got.Conversations, 1)
+
+	// As the task was kept before the merge: under the old name, its conversation too.
+	got.Role, got.Conversations[0].Role = "dev-beta", "dev-beta"
+
+	opts, mode, err := f.s.TaskStart("dev", got, false, true)
+	require.NoError(t, err)
+	assert.Equal(t, "sid-dev", opts.Resume, mode)
+	opts, _, err = f.s.TaskStart("dev", got, false, false)
+	require.NoError(t, err)
+	assert.False(t, opts.Fresh)
+	assert.Equal(t, "sid-dev", opts.Resume)
+}

@@ -12,6 +12,9 @@ import (
 // worker's tasks and closes them, the owner's hand may too.
 var ErrNotLead = errors.New("not its lead")
 
+// ErrNotFiler is a worker's task closed, done or dropped, by someone other than whoever filed it or the owner (refuseClose).
+var ErrNotFiler = errors.New("not who filed it")
+
 // lead is the lead the role works under, empty for an ordinary role and for a ledger that is told of no leads.
 func (l *Ledger) lead(role string) string {
 	if l.Lead == nil {
@@ -49,19 +52,48 @@ func (l *Ledger) RefuseFiler(role, by string) error {
 		lead, by, ErrNotLead, lead, lead)
 }
 
-// refuseWorkerClose refuses a worker closing its own task as done or dropped: whoever filed the work closes it. The worker
-// saves its result (zmina task result), and its lead accepts it (task done) or sends it back (task set open --note).
-func (l *Ledger) refuseWorkerClose(t task.Task, c Change) error {
+// mayClose reports whether by may close task t of a worker (a role with a lead) as done or dropped: whoever filed it (its By,
+// compared whole, so another copy of the lead or the lead on another node did not file it), the owner (his hand, his cockpit:
+// ui), zmina's own machinery, and, for work the owner filed or a task that does not say who filed it, the worker's lead. The
+// worker itself never does (refuseClose says so first).
+func (l *Ledger) mayClose(t task.Task, by string) bool {
 	lead := l.lead(t.Role)
-	if lead == "" || c.By == "" || c.By == Hand || (c.State != task.Done && c.State != task.Dropped) {
+
+	switch {
+	case lead == "", by == "", by == Hand, by == "ui", by == "zmina":
+		return true
+	case baseOf(by) == baseOf(t.Role):
+		return false
+	case t.By != "" && t.By != Hand && t.By != "ui":
+		return by == t.By
+	}
+
+	return ByLead(by, lead)
+}
+
+// closerOf is who closes worker task t, as a refusal names it: its filer, else its lead.
+func (l *Ledger) closerOf(t task.Task) string {
+	if t.By != "" && t.By != Hand && t.By != "ui" {
+		return t.By
+	}
+
+	return l.lead(t.Role)
+}
+
+// refuseClose refuses closing a worker's task as done or dropped by anyone but whoever filed the work, or the owner
+// (mayClose): the worker saves its result (zmina task result), and the filer, its lead, accepts it (task done) or sends it
+// back (task set open --note). The dispatcher, another role and another copy of the lead are refused as well.
+func (l *Ledger) refuseClose(t task.Task, c Change) error {
+	if (c.State != task.Done && c.State != task.Dropped) || l.mayClose(t, c.By) {
 		return nil
 	}
 
-	base := baseOf(t.Role)
-	if baseOf(c.By) != base {
-		return nil
+	lead, closer, base := l.lead(t.Role), l.closerOf(t), baseOf(t.Role)
+	if baseOf(c.By) == base {
+		return fmt.Errorf("%s is %s's to close (%s works under %s): save your result, zmina task result %s --file <file>; %s "+
+			"accepts it with task done or sends it back", t.ID, closer, base, lead, t.ID, closer)
 	}
 
-	return fmt.Errorf("%s is %s's to close (%s works under it): save your result, zmina task result %s --file <file>; %s "+
-		"accepts it with task done or sends it back", t.ID, lead, base, t.ID, lead)
+	return fmt.Errorf("%s is %s's to close (%s works under %s), and %s is %w: only %s or the owner closes it: zmina send %s "+
+		"\"<what you want of %s>\"", t.ID, closer, base, lead, c.By, ErrNotFiler, closer, closer, t.ID)
 }

@@ -28,6 +28,11 @@ type Caller struct {
 	// Work says the command reports or ends the work as the worker would: a result, a checkpoint, a close, a park. Another
 	// role than the task's is refused only for these; its other changes (a note on someone else's task) are as they were.
 	Work bool
+	// Close says the command closes the task, done or dropped. A worker's task (a role with a lead) is closed by whoever filed
+	// it, its lead, which is not the role it is handed to: a close by a role other than the worker is no late report, whatever
+	// hand-out the task is in, and who may make it is the ledger's closing rule (refuseClose). A close by a copy of the worker
+	// is held to the hand-out as before.
+	Close bool
 }
 
 // Standing is where a caller stands against the hand-out a task is in.
@@ -76,7 +81,8 @@ func (s Standing) Err(id string) *LateError { return &LateError{ID: id, Standing
 //     to be late for: every caller is current.
 //   - The dispatcher is current for every task, and so is the owner's hand, unless it names a packet with --handoff.
 //   - A role is current only for the task its role field names, compared whole (a copy is not its base); another role is
-//     held to that only when it reports or ends the work (Caller.Work).
+//     held to that only when it reports or ends the work (Caller.Work). A worker's task closed by another role than the
+//     worker (Caller.Close) is not held to it: that is no late report, and its filer's or the owner's (refuseClose).
 //   - Where the caller's session and the hand-out's are both known they must be the same. The hand-out's is the one its line
 //     was submitted to; before that, the role's live one (Caller.Live). A session of the task's role that is not that one
 //     but is the role's live one holds the hand-out all the same, the conversation having changed under the running role:
@@ -103,7 +109,8 @@ func (l *Ledger) Current(t task.Task, c Caller) Standing {
 	case c.By != Hand && c.By != t.Role:
 		now.Other = true
 
-		if !c.Work {
+		// Closing a worker's task is no report of the worker's: who may close it is the closing rule's (refuseClose).
+		if !c.Work || (c.Close && l.lead(t.Role) != "" && baseOf(c.By) != baseOf(t.Role)) {
 			return now
 		}
 

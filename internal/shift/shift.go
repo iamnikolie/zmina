@@ -1132,7 +1132,9 @@ func (s *Shift) start(name string, o UpOptions) error {
 		if resume = rs.LastSession; resume == "" {
 			return fmt.Errorf("%s: no last session known to resume; zmina up %s starts a fresh one", name, name)
 		}
-	case !o.Fresh && resume == "" && r.Resume == crew.ResumeAlways:
+	case !o.Fresh && resume == "" && (r.Resume == crew.ResumeAlways || rs.LastSession != "" && s.carried(name) == rs.LastSession):
+		// A conversation an old name's state carried to the role (was:) is resumed by its next start as resume: always
+		// resumes every one.
 		if lastRuntime == runtime {
 			resume = rs.LastSession
 		}
@@ -1192,6 +1194,9 @@ func (s *Shift) start(name string, o UpOptions) error {
 	}
 
 	defer s.flush() // the session runs: a beat killed later must not start a second one
+
+	// The conversation carried to it by a fold of an old name is resumed by this start or never: the start chose.
+	s.dropCarried(name)
 
 	// What the session this one replaces left posted or typed is settled before the new one starts its own.
 	s.settleEnded(name, s.Now())

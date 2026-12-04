@@ -531,7 +531,8 @@ func TestStoreRenamesOldRoleNames(t *testing.T) {
 	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 
 	plain := &Store{Dir: dir}
-	made, err := plain.Add(Task{Role: "dev-beta", Asked: "x", Delivery: &Delivery{ID: "h1", Role: "dev-beta#2"}}, now)
+	made, err := plain.Add(Task{Role: "dev-beta", Asked: "x", Delivery: &Delivery{ID: "h1", Role: "dev-beta#2"},
+		Conversations: []Conversation{{Role: "dev-beta#2", Session: "c-1"}, {Role: "ops", Session: "c-2"}}}, now)
 	require.NoError(t, err)
 
 	rename := func(role string) string {
@@ -551,6 +552,8 @@ func TestStoreRenamesOldRoleNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "dev", got.Role)
 	assert.Equal(t, "dev#2", got.Delivery.Role)
+	assert.Equal(t, "dev#2", got.Conversations[0].Role, "a conversation kept under the old name is the role's")
+	assert.Equal(t, "ops", got.Conversations[1].Role)
 
 	all, err := s.All()
 	require.NoError(t, err)
@@ -566,6 +569,7 @@ func TestStoreRenamesOldRoleNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "dev-beta", raw.Role, "read without the names, the file is as it was")
 	assert.Equal(t, "dev-beta#2", raw.Delivery.Role)
+	assert.Equal(t, "dev-beta#2", raw.Conversations[0].Role)
 
 	require.NoError(t, s.Put(got))
 

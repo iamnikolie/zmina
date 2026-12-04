@@ -280,7 +280,7 @@ func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
 		return "", fmt.Errorf("%s is %s already", ask.ID, ask.State)
 	case to == "":
 		return "", fmt.Errorf("%s is on the owner's list already", ask.ID)
-	case baseRole(s.By) != to:
+	case baseRole(s.Crew.Canonical(s.By)) != to:
 		if err := a.ownerHandIn(s, "todo lift of a question addressed to "+to); err != nil {
 			return "", errors.Join(fmt.Errorf("%s is addressed to %s: %s lifts it, or the owner", ask.ID, to, to), err)
 		}
@@ -316,7 +316,7 @@ func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
 
 // leadWaiting is how many open asks are addressed to role, the base of who runs the command: "" when none is or no role runs it.
 func leadWaiting(s *shift.Shift) (role string, n int) {
-	role = baseRole(s.By)
+	role = baseRole(s.Crew.Canonical(s.By))
 	if role == "" || role == "hand" || role == "ui" {
 		return "", 0
 	}

@@ -135,7 +135,7 @@ type Ledger struct {
 	// the worktree is kept for that (reviewPending).
 	AutoReviewVerify bool
 	// Lead is the lead a role works under (the crew file's lead:), empty for an ordinary role: only that lead or the owner's
-	// hand files the worker's tasks (RefuseFiler), the worker closes none of its own (refuseWorkerClose), and no review is
+	// hand files the worker's tasks (RefuseFiler), only whoever filed a worker's task or the owner closes it (refuseClose), and no review is
 	// made of them (the lead is their reviewer). nil: no role has a lead.
 	Lead func(role string) string
 }
@@ -506,7 +506,7 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	var verdicts []task.FindingVerdict
 
 	if c.State != "" {
-		if err := l.refuseWorkerClose(t, c); err != nil {
+		if err := l.refuseClose(t, c); err != nil {
 			return t, nil, err
 		}
 

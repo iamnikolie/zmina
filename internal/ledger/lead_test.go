@@ -80,7 +80,7 @@ func TestTheWorkerDoesNotCloseItsOwnTask(t *testing.T) {
 	for _, by := range []string{"researcher#2", "researcher", "researcher#3"} {
 		for _, st := range []task.State{task.Done, task.Dropped} {
 			_, err := l.Set(tk.ID, Change{State: st, By: by, Force: true})
-			assert.ErrorContains(t, err, tk.ID+" is research-lead's to close (researcher works under it): save your result, "+
+			assert.ErrorContains(t, err, tk.ID+" is research-lead's to close (researcher works under research-lead): save your result, "+
 				"zmina task result "+tk.ID+" --file <file>; research-lead accepts it with task done or sends it back", by, st)
 		}
 	}
@@ -107,6 +107,82 @@ func TestTheWorkerDoesNotCloseItsOwnTask(t *testing.T) {
 
 	_, err = l.Set(dev.ID, Change{State: task.Done, By: "dev"})
 	require.NoError(t, err, "an ordinary role closes its own task as before")
+}
+
+// A worker's task handed out (a hand-out with a number) is closed by whoever filed it, the lead, from any session: its close is
+// not the late report of the worker's, which another copy of the worker still is. The dispatcher, another role and another
+// copy of the lead are refused, delivered or not; the owner closes it; a task the owner filed is the lead's to close too.
+func TestOnlyTheFilerOrTheOwnerClosesAWorkersTaskHandedOut(t *testing.T) {
+	l, _ := fixture(t, "")
+	l.Dispatcher, l.Lead = "boss", leads
+
+	handed := func(by string) task.Task {
+		tk, err := l.New(NewTask{Role: "researcher#2", Asked: "read the papers", By: by})
+		require.NoError(t, err)
+
+		tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "researcher#2", Gen: 1, Session: "sess-w", QueuedAt: handedAt}
+		require.NoError(t, l.Store.Put(tk))
+
+		return tk
+	}
+
+	closing := func(by string, st task.State) Change {
+		return Change{State: st, By: by, Force: true, Caller: &Caller{By: by, Session: "sess-" + by, Work: true, Close: true}}
+	}
+
+	tk := handed("research-lead")
+
+	for _, by := range []string{"boss", "dev", "research-lead#2", "research-lead@node1"} {
+		for _, st := range []task.State{task.Done, task.Dropped} {
+			_, err := l.Set(tk.ID, closing(by, st))
+			require.ErrorIs(t, err, ErrNotFiler, by, st)
+			assert.ErrorContains(t, err, tk.ID+" is research-lead's to close (researcher works under research-lead), and "+by+
+				" is not who filed it: only research-lead or the owner closes it", by, st)
+		}
+
+		_, err := l.Set(tk.ID, Change{State: task.Done, By: by, Force: true})
+		require.ErrorIs(t, err, ErrNotFiler, "undelivered or not, with no session: %s", by)
+	}
+
+	_, err := l.Set(tk.ID, closing("researcher#3", task.Done))
+	require.ErrorIs(t, err, ErrLate, "another copy of the worker is late, as before")
+
+	_, err = l.Set(tk.ID, Change{State: task.Done, By: "researcher#2", Force: true,
+		Caller: &Caller{By: "researcher#2", Session: "sess-old", Work: true, Close: true}})
+	require.ErrorIs(t, err, ErrLate, "a stale session of the worker is late, as before")
+
+	_, err = l.Set(tk.ID, Change{State: task.Done, By: "researcher#2", Force: true,
+		Caller: &Caller{By: "researcher#2", Session: "sess-w", Work: true, Close: true}})
+	require.ErrorContains(t, err, "save your result", "the worker's own session does not close it")
+
+	got, err := l.Set(tk.ID, closing("research-lead", task.Done))
+	require.NoError(t, err, "the lead accepts its worker's result after the hand-out")
+	assert.Equal(t, task.Done, got.State)
+	assert.Equal(t, "research-lead", got.Closed.By)
+
+	got, err = l.Set(handed("research-lead").ID, closing("research-lead", task.Dropped))
+	require.NoError(t, err, "and drops it")
+	assert.Equal(t, task.Dropped, got.State)
+
+	got, err = l.Set(handed("research-lead").ID, Change{State: task.Done, By: Hand, Force: true})
+	require.NoError(t, err, "the owner closes it")
+	assert.Equal(t, task.Done, got.State)
+
+	owners := handed(Hand)
+	_, err = l.Set(owners.ID, closing("boss", task.Done))
+	require.ErrorIs(t, err, ErrNotFiler, "the dispatcher does not close the owner's work for a worker")
+
+	got, err = l.Set(owners.ID, closing("research-lead#2", task.Done))
+	require.NoError(t, err, "the owner's work for a worker is its lead's to accept")
+	assert.Equal(t, task.Done, got.State)
+
+	far := handed("research-lead@node1")
+	_, err = l.Set(far.ID, closing("research-lead", task.Done))
+	require.ErrorIs(t, err, ErrNotFiler, "the lead here did not file what the lead on node1 did")
+
+	got, err = l.Set(far.ID, Change{State: task.Done, By: "research-lead@node1", Force: true})
+	require.NoError(t, err, "the filer on another node closes it, as its signed close does")
+	assert.Equal(t, task.Done, got.State)
 }
 
 // No review is made of a worker's task: its lead judges it.
