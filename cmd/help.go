@@ -40,6 +40,27 @@ func (a *app) ownerHelp(root *cobra.Command) {
 		Use:     "help [all | command]",
 		Short:   "The owner's commands; help all lists every command, help <command> one",
 		GroupID: "setup",
+		// The topics a word may complete to, as cobra's own help command offers them, and all.
+		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+			parent, _, err := root.Find(args)
+			if err != nil {
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+
+			var topics []cobra.Completion
+
+			if len(args) == 0 && strings.HasPrefix("all", toComplete) {
+				topics = append(topics, cobra.CompletionWithDesc("all", "every command"))
+			}
+
+			for _, c := range parent.Commands() {
+				if (c.IsAvailableCommand() || c == cmd) && strings.HasPrefix(c.Name(), toComplete) {
+					topics = append(topics, cobra.CompletionWithDesc(c.Name(), c.Short))
+				}
+			}
+
+			return topics, cobra.ShellCompDirectiveNoFileComp
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 && args[0] == "all" {
 				full(root, nil)

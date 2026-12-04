@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,7 +95,7 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 	assert.Equal(t, "zmina todo list is now zmina todo ls\n", errOut, "each name is told")
 
 	// A day later it is told again.
-	marks, err := filepath.Glob(filepath.Join(filepath.Dir(file), "noise", "alias", "*"))
+	marks, err := filepath.Glob(filepath.Join(filepath.Dir(file), "noise", "alias", "????????????????"))
 	require.NoError(t, err)
 	require.Len(t, marks, 2)
 
@@ -121,7 +123,7 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 	assert.Equal(t, wantErrOut, gotErrOut)
 	assert.NotContains(t, gotErrOut, "is now")
 
-	marks, err = filepath.Glob(filepath.Join(filepath.Dir(file), "noise", "alias", "*"))
+	marks, err = filepath.Glob(filepath.Join(filepath.Dir(file), "noise", "alias", "????????????????"))
 	require.NoError(t, err)
 	assert.Len(t, marks, 2, "a hook's run marks nothing")
 }
@@ -133,6 +135,56 @@ func TestAliasQuiet(t *testing.T) {
 	assert.True(t, aliasQuiet("pending", true))
 	assert.False(t, aliasQuiet("todo ls", false))
 	assert.False(t, aliasQuiet("ticker status", false))
+}
+
+// Runs side by side tell it once between them.
+func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "crew.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
+
+	a := &app{crew: file}
+	now := time.Now()
+
+	var (
+		wg   sync.WaitGroup
+		told atomic.Int32
+	)
+
+	for range 32 {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			if a.aliasNoticeDue("asks", now) {
+				told.Add(1)
+			}
+		}()
+	}
+
+	wg.Wait()
+	assert.Equal(t, int32(1), told.Load())
+}
+
+// zmina help <Tab> offers the topics as cobra's own help did, all among them, and no files.
+func TestHelpCompletesTopics(t *testing.T) {
+	out, err := zmHelp(t, "__complete", "help", "ta")
+	require.NoError(t, err)
+	assert.Contains(t, out, "task\t")
+	assert.True(t, strings.HasSuffix(out, ":4\n"), out)
+
+	out, err = zmHelp(t, "__complete", "help", "")
+	require.NoError(t, err)
+	assert.Contains(t, out, "all\t")
+	assert.Contains(t, out, "todo\t")
+	assert.NotContains(t, out, "_courier")
+
+	out, err = zmHelp(t, "__complete", "help", "todo", "ad")
+	require.NoError(t, err)
+	assert.Contains(t, out, "add\t")
+	assert.NotContains(t, out, "all\t")
+	assert.True(t, strings.HasSuffix(out, ":4\n"), out)
 }
 
 // No crew file: the notice is said each time and nothing is made where the crew would be.

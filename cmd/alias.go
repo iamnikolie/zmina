@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -53,8 +54,9 @@ func aliasQuiet(verb string, hook bool) bool {
 }
 
 // aliasNoticeDue reports whether the old name was not told within aliasNoticeEvery in this crew, and marks it told now: a
-// file per name under the crew's noise directory, its time the last notice. A crew file that is not there keeps no mark
-// (nothing is made where there is no crew) and tells each time, as does a directory that cannot keep one.
+// file per name under the crew's noise directory, its time the last notice, checked and set under a lock beside it. A crew
+// file that is not there keeps no mark (nothing is made where there is no crew) and tells each time, as does a directory
+// that cannot keep one.
 func (a *app) aliasNoticeDue(old string, now time.Time) bool {
 	path := a.crewPath()
 	if _, err := os.Stat(path); err != nil {
@@ -64,11 +66,27 @@ func (a *app) aliasNoticeDue(old string, now time.Time) bool {
 	sum := sha256.Sum256([]byte(old))
 	mark := filepath.Join(filepath.Dir(path), "noise", "alias", hex.EncodeToString(sum[:8]))
 
+	if fsx.MkdirAll(filepath.Dir(mark), 0o700) != nil {
+		return true
+	}
+
+	// Runs side by side claim it under one lock beside the mark: the check and the new time are one step.
+	lock, err := os.OpenFile(mark+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return true
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
+		return true
+	}
+
 	if fi, err := os.Stat(mark); err == nil && !fi.ModTime().After(now) && now.Sub(fi.ModTime()) < aliasNoticeEvery {
 		return false
 	}
 
-	if fsx.MkdirAll(filepath.Dir(mark), 0o700) == nil && fsx.WriteFile(mark, []byte("told\n"), 0o600) == nil {
+	if fsx.WriteFile(mark, []byte("told\n"), 0o600) == nil {
 		_ = os.Chtimes(mark, now, now)
 	}
 
