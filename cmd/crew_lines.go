@@ -442,8 +442,8 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 	case fr.Name == c.Dispatcher && !slices.Contains(c.DispatcherNodes(), from.Node):
 		return fmt.Sprintf("the dispatcher runs on %s, not on %s: %s in its name from %s is refused",
 			strings.Join(c.DispatcherNodes(), ", "), from.Node, what, from.Node)
-	case fr.Name != c.Dispatcher && c.PlacementOf(fr) != from.Node:
-		return fmt.Sprintf("%s is placed on %s, not on %s: %s in its name from %s is refused", b.FromRole, c.PlacementOf(fr),
+	case fr.Name != c.Dispatcher && !c.PlacedOn(fr, from.Node):
+		return fmt.Sprintf("%s is placed on %s, not on %s: %s in its name from %s is refused", b.FromRole, c.WhereIs(fr),
 			from.Node, what, from.Node)
 	}
 
@@ -456,7 +456,7 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 		return fmt.Sprintf("%s across nodes goes to a role, not the dispatcher: each node runs its own (%s)",
 			what, strings.Join(c.DispatcherNodes(), ", "))
 	case !c.PlacedHere(tr):
-		return fmt.Sprintf("%s is placed on %s, not on %s: %s for it is not carried on", b.ToRole, c.PlacementOf(tr), here, what)
+		return fmt.Sprintf("%s is placed on %s, not on %s: %s for it is not carried on", b.ToRole, c.WhereIs(tr), here, what)
 	}
 
 	return ""

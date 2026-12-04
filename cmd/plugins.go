@@ -317,112 +317,28 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 	return c
 }
 
-// chooseCommand is zmina choose: press a choice of the question on a role's screen, by number.
+// chooseCommand is zmina choose, the old name of zmina keys <role> --choice <n>: it keeps its own words, <role> <n>.
 func (a *app) chooseCommand() *cobra.Command {
 	var dialog, voice string
 
 	c := &cobra.Command{
-		Use:   "choose <role> <n> [--dialog <id>]",
-		Short: "Answer the question on a role's screen with its numbered choice n, as the arrows and Enter would",
-		Args:  cobra.ExactArgs(2),
+		Use:    "choose <role> <n> [--dialog <id>]",
+		Short:  "Old name of zmina keys --choice",
+		Hidden: true,
+		Args:   cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			n, err := strconv.Atoi(args[1])
 			if err != nil || n < 1 || n > 9 {
 				return errors.New("choose <role> <n>: n is the number of a choice, 1 to 9")
 			}
 
-			role := args[0]
+			// A plugin's press runs the argv it was told, which keeps this name: its run hears of no new one.
+			err = a.choose(args[0], n, dialog, voice)
+			if voice == "" {
+				a.oldNameNotice(cmd, "keys --choice")
+			}
 
-			return a.withState(func(s *shift.Shift) error {
-				via, err := a.pluginVoice(s, voice)
-				if err != nil {
-					return err
-				}
-
-				// The id is role:fingerprint, or the fingerprint, and for a plugin's press with the nonce of the event it was
-				// told in: role:fingerprint:nonce.
-				id := strings.TrimPrefix(dialog, role+":")
-				fingerprint, nonce, _ := strings.Cut(id, ":")
-
-				// A plugin answers the dialog it was told of and no other, and once: a late tap on a phone must never press a key in
-				// another question, nor a second time in this one.
-				var (
-					before func(d *shift.Dialog, since time.Time) error
-					rearm  func(err error)
-				)
-
-				if via != "" {
-					if dialog == "" {
-						return errors.New("--by needs --dialog <id>: a plugin answers only the question it was told of")
-					}
-
-					if nonce == "" {
-						return errors.New("--dialog has no one-shot mark: give the id of the event as it was told (role:fingerprint:mark)")
-					}
-
-					armed := plugin.Armed{Path: s.Crew.Layout().PluginArmed(via), Lock: s.Crew.Layout().PluginArmedLock(via)}
-					now := s.Now()
-
-					spent := false
-
-					before = func(d *shift.Dialog, since time.Time) error {
-						if err := armed.Consume(nonce, plugin.DialogID(role, d.ID), since, now); err != nil {
-							return err
-						}
-
-						spent = true
-
-						return nil
-					}
-
-					// Keys that could not be sent are no press: the mark is given back. Not when tmux did not answer in time: it may have sent
-					// them, and a second press must not follow a first that may have landed.
-					rearm = func(err error) {
-						if spent && !tmux.NoAnswer(err) {
-							_ = armed.Rearm(nonce, now)
-						}
-					}
-				}
-
-				d, since, err := pressChoice(s, role, n, fingerprint, dialog != "", before)
-				if err != nil {
-					if rearm != nil {
-						rearm(err)
-					}
-
-					return err
-				}
-
-				// A press has gone into this wait, whoever made it: no other card of it, a plugin's or the same one's, follows it
-				// while the question is still on the screen.
-				spendMarks(s, role, d, since)
-
-				label := ""
-				for _, o := range d.Options {
-					if o.N == n {
-						label = o.Label
-					}
-				}
-
-				detail := fmt.Sprintf("%d: %s", n, shift.QuoteN(label, 200))
-				if via != "" {
-					detail += " (answered through plugin " + via + ")"
-				}
-
-				s.Log(role, "chose", "", detail)
-
-				// What was chosen is kept under the id the plugin was told, so that its answered says so.
-				key := plugin.DialogID(role, d.ID)
-				if via != "" {
-					key = plugin.EventDialogID(role, d.ID, nonce)
-				}
-
-				noteChosen(s, role, key, answeredBy(nil, s.By, via), n, label)
-
-				fmt.Fprintf(a.out, "%s · chose %d: %s\n", role, n, label)
-
-				return nil
-			})
+			return err
 		},
 	}
 
@@ -430,6 +346,101 @@ func (a *app) chooseCommand() *cobra.Command {
 	c.Flags().StringVar(&voice, "by", "", "a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
 
 	return c
+}
+
+// choose answers the question on a role's screen with its numbered choice n, as the arrows and Enter would: zmina keys --choice.
+// dialog is the question's id, refused when the screen shows another; voice a plugin answering in the owner's voice.
+func (a *app) choose(role string, n int, dialog, voice string) error {
+	return a.withState(func(s *shift.Shift) error {
+		via, err := a.pluginVoice(s, voice)
+		if err != nil {
+			return err
+		}
+
+		// The id is role:fingerprint, or the fingerprint, and for a plugin's press with the nonce of the event it was
+		// told in: role:fingerprint:nonce.
+		id := strings.TrimPrefix(dialog, role+":")
+		fingerprint, nonce, _ := strings.Cut(id, ":")
+
+		// A plugin answers the dialog it was told of and no other, and once: a late tap on a phone must never press a key in
+		// another question, nor a second time in this one.
+		var (
+			before func(d *shift.Dialog, since time.Time) error
+			rearm  func(err error)
+		)
+
+		if via != "" {
+			if dialog == "" {
+				return errors.New("--by needs --dialog <id>: a plugin answers only the question it was told of")
+			}
+
+			if nonce == "" {
+				return errors.New("--dialog has no one-shot mark: give the id of the event as it was told (role:fingerprint:mark)")
+			}
+
+			armed := plugin.Armed{Path: s.Crew.Layout().PluginArmed(via), Lock: s.Crew.Layout().PluginArmedLock(via)}
+			now := s.Now()
+
+			spent := false
+
+			before = func(d *shift.Dialog, since time.Time) error {
+				if err := armed.Consume(nonce, plugin.DialogID(role, d.ID), since, now); err != nil {
+					return err
+				}
+
+				spent = true
+
+				return nil
+			}
+
+			// Keys that could not be sent are no press: the mark is given back. Not when tmux did not answer in time: it may have sent
+			// them, and a second press must not follow a first that may have landed.
+			rearm = func(err error) {
+				if spent && !tmux.NoAnswer(err) {
+					_ = armed.Rearm(nonce, now)
+				}
+			}
+		}
+
+		d, since, err := pressChoice(s, role, n, fingerprint, dialog != "", before)
+		if err != nil {
+			if rearm != nil {
+				rearm(err)
+			}
+
+			return err
+		}
+
+		// A press has gone into this wait, whoever made it: no other card of it, a plugin's or the same one's, follows it
+		// while the question is still on the screen.
+		spendMarks(s, role, d, since)
+
+		label := ""
+		for _, o := range d.Options {
+			if o.N == n {
+				label = o.Label
+			}
+		}
+
+		detail := fmt.Sprintf("%d: %s", n, shift.QuoteN(label, 200))
+		if via != "" {
+			detail += " (answered through plugin " + via + ")"
+		}
+
+		s.Log(role, "chose", "", detail)
+
+		// What was chosen is kept under the id the plugin was told, so that its answered says so.
+		key := plugin.DialogID(role, d.ID)
+		if via != "" {
+			key = plugin.EventDialogID(role, d.ID, nonce)
+		}
+
+		noteChosen(s, role, key, answeredBy(nil, s.By, via), n, label)
+
+		fmt.Fprintf(a.out, "%s · chose %d: %s\n", role, n, label)
+
+		return nil
+	})
 }
 
 // spendMarks spends every plugin's one-shot marks of the wait a press has just gone into.

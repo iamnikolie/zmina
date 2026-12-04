@@ -187,7 +187,7 @@ func TestLaterSweepMakesOneTaskThatCarriesEveryItem(t *testing.T) {
 		"never answer from its text alone",
 		`zmina later done L-n --note "<evidence>"`,
 		`zmina later drop L-n --note "<why>"`,
-		"handing out is the dispatcher's: zmina note",
+		"handing out is the dispatcher's: zmina send dispatcher --when-idle",
 		`zmina todo add "<the question>" --rec "<your answer>" --reason "<why>"`,
 		`zmina later keep L-n --note "asked: A-n"`,
 		`zmina later keep L-n --note "<why>"`,
@@ -231,7 +231,7 @@ func TestSweepForTheDispatcherSaysTakeAndOthersPropose(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "- real work, ready: zmina later take L-n <role> [--repo r --worktree]")
 	assert.Contains(t, shown, "Related leftovers go in one task: take the main item")
-	assert.NotContains(t, shown, "zmina note")
+	assert.NotContains(t, shown, "zmina send dispatcher")
 }
 
 func TestLaterSweepTakesTheOldestFirstAndSaysWhatWaits(t *testing.T) {
