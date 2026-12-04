@@ -38,6 +38,58 @@ func (s *Shift) PlacedAway(name string) string {
 		name, s.Crew.WhereIs(r), s.Crew.Here, s.Crew.RoleTell(r))
 }
 
+// CopyAt reads a role@node word, the address of one node's copy of a role: the role, and the node when that copy is
+// another node's. A word with no @ is the bare name, as before (no node): this node's copy when the role's place lists
+// this node, else the first node of the list. role@<this node> is the bare name of the copy placed here. Refused, with
+// why: a crew file that declares no nodes:, a node it does not list, a role whose place does not list the node, and
+// the dispatcher, which has a copy on every node that holds a role and is written there as <node>/<crew>.
+func (s *Shift) CopyAt(word string) (role, node string, err error) {
+	role, node, ok := strings.Cut(word, "@")
+	if !ok {
+		return word, "", nil
+	}
+
+	if role == "" || node == "" || strings.Contains(node, "@") {
+		return "", "", fmt.Errorf("%q: a role's copy on a node is <role>@<node>", word)
+	}
+
+	r, err := s.Role(role)
+	if err != nil {
+		return "", "", err
+	}
+
+	switch {
+	case !s.Crew.Spread():
+		return "", "", fmt.Errorf("%s: this crew file declares no nodes:, so a role has no copy on a node; say %s", word, role)
+	case r.Name == s.Crew.Dispatcher:
+		tell := node
+		if s.Crew.Name != "" {
+			tell += "/" + s.Crew.Name
+		}
+
+		return "", "", fmt.Errorf("%s: the dispatcher has no role@node address; the one on %s is written with zmina send %s \"<text>\"",
+			word, node, tell)
+	case !s.Crew.HasNode(node):
+		return "", "", fmt.Errorf("%s: %s is not one of nodes: (%s)", word, node, strings.Join(s.Crew.NodeNames(), ", "))
+	case !s.Crew.PlacedOn(r, node):
+		return "", "", fmt.Errorf("%s: %s is placed on %s, not on %s", word, role, s.Crew.WhereIs(r), node)
+	case node == s.Crew.Here:
+		return role, "", nil
+	}
+
+	return role, node, nil
+}
+
+// AwayCopy is the line that refuses what cannot go from here to role's copy on node, another node's: PlacedAway's line
+// when the role is not placed here, else one that names the copy.
+func (s *Shift) AwayCopy(role, node string) string {
+	if line := s.PlacedAway(role); line != "" {
+		return line
+	}
+
+	return fmt.Sprintf("%s@%s is the copy of %s on %s, not on this node (%s)", role, node, role, node, s.Crew.Here)
+}
+
 // errPlacedAway is the refusal of a start of a role the crew file places on another node.
 func (s *Shift) errPlacedAway(name string) error {
 	if line := s.PlacedAway(name); line != "" {

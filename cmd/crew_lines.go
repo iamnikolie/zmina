@@ -58,17 +58,21 @@ type acrossFrom struct {
 	node, key, from string
 }
 
-// acrossOf checks a line or a task (what: "a line to it", "a task for it") from the calling role to role, which the crew
-// file places on another node, may go. nil, nil when it is not one that crosses (a crew that is not spread, or that this
-// machine runs nothing of, the dispatcher, a role the file does not have): the caller refuses it as before.
-func (a *app) acrossOf(s *shift.Shift, role, what string) (*acrossFrom, error) {
+// acrossOf checks a line or a task (what: "a line to it", "a task for it") from the calling role to role's copy on node
+// (role@node; "" for the node its bare name means, as the crew file places it on another node) may go. nil, nil when it is
+// not one that crosses (a crew that is not spread, or that this machine runs nothing of, the dispatcher, a role the file
+// does not have, a node that does not run it): the caller refuses it as before.
+func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*acrossFrom, error) {
 	r, err := s.Role(role)
 	if err != nil || !s.Crew.Spread() || !s.Crew.Runs() || r.Name == s.Crew.Dispatcher {
 		return nil, nil
 	}
 
-	node := s.Crew.PlacementOf(r)
-	if !s.Crew.HasNode(node) {
+	if node == "" {
+		node = s.Crew.PlacementOf(r)
+	}
+
+	if !s.Crew.HasNode(node) || node == s.Crew.Here || !s.Crew.PlacedOn(r, node) {
 		return nil, nil
 	}
 
@@ -146,10 +150,10 @@ func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payl
 	return &acrossLine{me: me, env: e, rec: rec, node: x.node}, nil
 }
 
-// lineAcross writes and queues a line from the calling role to role, which the crew file places on another node: the
-// record first, then the envelope. nil, nil when the line is not one that crosses (acrossOf).
-func (a *app) lineAcross(s *shift.Shift, role, text, taskID string) (*acrossLine, error) {
-	x, err := a.acrossOf(s, role, "a line to it")
+// lineAcross writes and queues a line from the calling role to role's copy on node ("" for the node the crew file places
+// it on, another one): the record first, then the envelope. nil, nil when the line is not one that crosses (acrossOf).
+func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acrossLine, error) {
+	x, err := a.acrossOf(s, role, node, "a line to it")
 	if x == nil || err != nil {
 		return nil, err
 	}
