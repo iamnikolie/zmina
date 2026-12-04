@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/creack/pty"
@@ -99,11 +100,77 @@ func TestNameLineRefusals(t *testing.T) {
 	require.ErrorContains(t, err, "not here yet")
 	assert.Contains(t, errOut, "Error: zmina ")
 
-	_, _, err = zmLine("acme", "office", "alex", "ls")
-	require.ErrorContains(t, err, "a role after a name attaches to it, so nothing goes after it; a command goes right after the crew: zmina acme office ls")
-
 	_, _, err = zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
+}
+
+// A role before the command goes where the command takes one: its first argument, or --role at the end. A command
+// that takes no role is refused, naming the line without it; a word that is no command is cobra's.
+func TestNameRoleThenCommand(t *testing.T) {
+	nameWorld(t)
+
+	for _, c := range []struct{ line, want []string }{
+		{[]string{"acme", "office", "alex", "peek"}, []string{"--config", "acme-office", "peek", "alex"}},
+		{[]string{"acme", "office", "alex", "peek", "--lines", "5"}, []string{"--config", "acme-office", "peek", "alex", "--lines", "5"}},
+		{[]string{"acme", "office", "alex", "log"}, []string{"--config", "acme-office", "log", "--role", "alex"}},
+		{[]string{"acme", "office", "alex", "usage", "--json", "--", "x"}, []string{"--config", "acme-office", "usage", "--json", "--role", "alex", "--", "x"}},
+		{[]string{"acme", "office", "alex", "task", "new", "fix it"}, []string{"--config", "acme-office", "task", "new", "alex", "fix it"}},
+		{[]string{"acme", "office", "alex", "send", "--when-idle", "hi"}, []string{"--config", "acme-office", "send", "alex", "--when-idle", "hi"}},
+		{[]string{"acme", "alex", "peek"}, []string{"--config", "acme", "peek", "alex"}},
+		{[]string{"solo", "alex#2", "restart"}, []string{"--config", "solo", "restart", "alex#2"}},
+		{[]string{"acme", "office", "alex", "attach", "--raw"}, []string{"--config", "acme-office", "attach", "alex", "--raw"}},
+		{[]string{"acme", "office", "alex"}, []string{"--config", "acme-office", "attach", "alex"}},
+	} {
+		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
+		require.NoError(t, err, "%v", c.line)
+		assert.Equal(t, c.want, line, "%v", c.line)
+	}
+
+	out, errOut, err := zmLine("acme", "office", "alex", "log")
+	wantOut, wantErr, wantE := zmLine("--config", "acme-office", "log", "--role", "alex")
+	assert.Equal(t, wantOut, out)
+	assert.Equal(t, wantErr, errOut)
+	assert.Equal(t, wantE == nil, err == nil, "%v", err)
+
+	_, errOut, err = zmLine("acme", "office", "alex", "todo")
+	require.EqualError(t, err, "todo takes no role: zmina acme office todo")
+	assert.Equal(t, "Error: todo takes no role: zmina acme office todo\n", errOut)
+
+	_, _, err = zmLine("acme", "alex", "todo", "ls", "--json")
+	require.EqualError(t, err, "todo ls takes no role: zmina acme todo ls --json")
+
+	_, errOut, err = zmLine("acme", "office", "alex", "lss")
+	require.Error(t, err)
+	assert.Contains(t, errOut, "unknown command \"lss\"")
+	assert.Contains(t, errOut, "\tls\n")
+}
+
+// Each command a role after a name goes to takes one there: as the first argument its Use names, after a node/crew
+// that may come first, or as a --role flag.
+func TestRoleTakersTakeARole(t *testing.T) {
+	root := NewRoot(io.Discard, io.Discard)
+
+	for path, take := range roleTakers {
+		c := root
+		for _, w := range strings.Fields(path) {
+			c = subcommand(c, w)
+			require.NotNil(t, c, "%s is no command", path)
+		}
+
+		require.Equal(t, path, commandPath(c))
+
+		switch take {
+		case roleArg:
+			_, use, _ := strings.Cut(c.Use, " ")
+			use = strings.TrimPrefix(use, "[<node>/<crew>] ")
+			assert.True(t, strings.HasPrefix(use, "<role>") || strings.HasPrefix(use, "[role") || strings.HasPrefix(use, "[<role>"),
+				"%s: %q takes no role first", path, c.Use)
+		case roleFlag:
+			assert.NotNil(t, c.Flags().Lookup("role"), "%s has no --role", path)
+		default:
+			t.Errorf("%s: take %d", path, take)
+		}
+	}
 }
 
 // zmina --help begins with the names to type, but one a command shadows; doctor warns of that one.
@@ -162,6 +229,8 @@ func TestNameAttachesByPlacement(t *testing.T) {
 		{[]string{"acme", "office", "sam"}, []string{"--config", "acme-office", "attach", "sam"}},
 		{[]string{"acme", "office", "alex"}, []string{"attach", "beta/acme-office", "alex"}},
 		{[]string{"acme", "office", "alex#2"}, []string{"attach", "beta/acme-office", "alex#2"}},
+		{[]string{"acme", "office", "alex", "attach"}, []string{"attach", "beta/acme-office", "alex"}},
+		{[]string{"acme", "office", "sam", "attach"}, []string{"--config", "acme-office", "attach", "sam"}},
 		{[]string{"acme", "alex"}, []string{"--config", "acme", "attach", "alex"}},
 		{[]string{"acme", "dispatcher"}, []string{"--config", "acme", "attach", "dispatcher"}},
 		{[]string{"solo", "alex"}, []string{"--config", "solo", "attach", "alex"}},

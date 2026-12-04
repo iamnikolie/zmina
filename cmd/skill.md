@@ -30,8 +30,12 @@ refused, and so is `default` while both `~/.zmina/crew.yaml` and `~/.zmina/defau
 places on another node (Placement), and any role of a member crew that is not on this node but on the one node its
 organization binds it to, is `zmina attach <node>/<crew> <role>` (over that node's address, `ssh -t`; with no role
 named, `--dispatcher`, so that node's crew file says which role is its dispatcher); a crew bound to more nodes than one
-is refused, naming them. Nothing goes after a role (`zmina acme office alex ls` is refused, naming
-`zmina acme office ls`); the organization alone is not read yet. `zmina --help` begins with the names this node has,
+is refused, naming them; `zmina <org> [<crew>] <role> attach` is the same line. **A role, then a command** runs it for
+that role: a command that takes the role as its first argument gets it there (attach, peek, send, keys, restart, up,
+down, explain, choose, sleep, task new: `zmina acme office alex peek` = `zmina --config acme-office peek alex`), one
+that takes `--role` gets `--role <role>` at the end, before a `--` (log, usage: `zmina acme office alex log` = `zmina
+--config acme-office log --role alex`); any other command is refused with the line to type (`todo takes no role: zmina
+acme office todo`), and a crew not on this node runs nothing. The organization alone is not read yet. `zmina --help` begins with the names this node has,
 and `zmina doctor` warns of each word read otherwise than it looks (`names`).
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
