@@ -1366,7 +1366,8 @@ roles:
   each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
   its node; `place: beta` is a list of one and reads as it always did. Where a line names the role's place it says the
   list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
-  else to the first node of the list; `zmina seat move` moves a role placed on one node and refuses a list. A `place` (or an
+  else to the first node of the list; `zmina seat move <role>@<node> <to>` moves the copy on one node (a bare name is refused
+  for a list), and `zmina seat place add|rm <role> <node>` adds a node or drops one. A `place` (or an
   item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
   and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
@@ -1667,7 +1668,7 @@ A role of a crew over nodes (Placement) goes to another node with its tasks. The
 
 | Command | Does |
 |---|---|
-| `zmina seat move <role> <node> [--wait 10m] [--force]` | (old name `zmina move`, which runs it) on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused, as is `zmina crew push`): the role parks its tasks and goes down, its branch goes to `<node>` by `origin`, it is placed there and started there on the same tasks. |
+| `zmina seat move <role>[@<node>] <node> [--wait 10m] [--force]` | (old name `zmina move`, which runs it; `<role>@<node>` names the copy on that node of a role placed on several, whose place keeps the others) on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused, as is `zmina crew push`): the role parks its tasks and goes down, its branch goes to `<node>` by `origin`, it is placed there and started there on the same tasks. |
 | `zmina seat move <role> <node> --resume <id>` | go on with an open move (a failure, a wait that ran out, a node that was away). It has no time limit of the ticker's beat. |
 | `zmina seat move <role> <node> --abort <id>` | call it off: the tasks are open again on their own ids and the role is started on them where it was. Refused while `<node>` takes the work and when it took it (it runs there: `--resume` ends the move), and when `<node>` cannot be asked or its answer does not read, unless `--force`. In a crew whose file declares no `nodes:` it ends a journal that was left there, with no node to ask. |
 
@@ -4009,6 +4010,9 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
+| `zmina seat merge <pair> --into <role>` | fold a hand-made pair (a second entry of a role for another node) into the role: the pair's place joins the role's (`place: [alpha, beta]`, each node once, on a crew with `nodes:`), the pair's name and its own old names join the role's `was:`, and the pair's entry goes, its other keys with it (said, and kept in `zmina crew history`). What the pair held is then the role's as Old names says: its tasks, queued lines, state, delivery, rotations and last conversation, so `up <role>` there resumes it. Made on the pair's node: refused elsewhere, for a pair placed on more than one node, while the pair or the role's copy there is up (`zmina down` it first), and for the dispatcher or a copy (`dev#2`). Then `zmina crew push` sends the file to the other nodes. |
+| `zmina seat place add <role> <node>` | place a role on one more node of `nodes:`: that node runs a copy of it too once it holds the file (`place: beta` becomes `place: [beta, alpha]`). Refused for the dispatcher, a node not in `nodes:`, a node it is placed on already, and a crew without `nodes:`. |
+| `zmina seat place rm <role> <node> [--force]` | drop a node from a role's place (one node left is written as `place: <node>` again). The copy's tasks and session are on its node, so it is made there: refused while that copy is up, or holds active tasks unless `--force`; from another node refused unless `--force`. A role keeps one node at least (`zmina seat rm` removes it, `zmina seat move` moves it). |
 
 Every edit keeps the file's comments, is checked by loading it before it is written (a crew that
 would not load is never saved), and keeps the previous file in the crew file's history.
@@ -4030,7 +4034,7 @@ nothing, so the ticker's every beat costs one small read.
 | `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. A version that adds, changes or takes away `org:` is restored by the owner's hand only: a role is refused, naming the change (membership of an organization is the owner's). |
 | `zmina crew pull <node> [--diff] [--write]` | which roles and keys of this crew's file differ on another node of its `nodes:`; `--write` takes that node's file here (owner's node only; nothing is written there). See Placement. |
 | `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. A role asks the owner for one with `zmina todo add --action crew-push <node>` (Todo). |
-| `zmina seat move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
+| `zmina seat move <role>[@<node>] <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. A role placed on several nodes moves one copy, `<role>@<node>`: the list keeps its order with the node it left replaced (`[alpha, gamma]` to `[beta, gamma]`); a bare name, a node with no copy, and a node that has one already are refused. See Move. |
 
 ## Usage
 
@@ -4399,7 +4403,8 @@ card is made for one name) and go with retention, as a removed role's do; a look
 name's queued lines nowhere. So `up <role>`
 resumes the old name's last conversation; when the role has one of its own here too, the one started last is resumed.
 A session still running under the old name is not stopped: stop it before the file says `was:`. A crew file without the
-key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key.
+key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key;
+`zmina seat merge` does.
 
 **`route_override`** is `optional` (the default) or `required`: whether a role picked by hand against the routes has to say
 why, with `--because` (below).

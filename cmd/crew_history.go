@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -274,6 +275,15 @@ func crewCommandOf(did string) string {
 		return "zmina seat add"
 	case "removed":
 		return "zmina seat rm"
+	}
+
+	switch {
+	case strings.HasPrefix(did, "took in "):
+		return "zmina seat merge"
+	case strings.HasPrefix(did, "placed on "):
+		return "zmina seat place add"
+	case strings.HasPrefix(did, "no longer placed on "):
+		return "zmina seat place rm"
 	}
 
 	return "zmina seat set"

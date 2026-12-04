@@ -249,6 +249,9 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 	}
 
 	f.Known, f.Placed = true, cr.PlacementOf(r)
+	if places := cr.PlacesOf(r); len(places) > 1 {
+		f.Places = places
+	}
 
 	if len(body.Repos) > 0 {
 		for _, top := range body.Repos {
@@ -367,12 +370,12 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 			return fmt.Errorf("no role %q in the crew (roles: %s)", role, strings.Join(cr.Names(), ", "))
 		case role == cr.Dispatcher:
 			return fmt.Errorf("%s is the dispatcher: it runs on home and on every node that holds a role, and is not moved", role)
-		case len(cr.PlacesOf(r)) > 1:
-			return fmt.Errorf("%s is placed on %s, one copy on each: a move moves a role placed on one node", role, cr.WhereIs(r))
-		case cr.PlacementOf(r) != cr.Here:
-			return fmt.Errorf("%s is placed on %s, not on %s: a move starts where the role runs", role, cr.PlacementOf(r), cr.Here)
+		case !cr.PlacedOn(r, cr.Here):
+			return fmt.Errorf("%s is placed on %s, not on %s: a move starts where the role runs", role, cr.WhereIs(r), cr.Here)
 		case body.To == cr.Here || !cr.HasNode(body.To):
 			return fmt.Errorf("%s is not another node of nodes: (%s)", body.To, strings.Join(cr.NodeNames(), ", "))
+		case cr.PlacedOn(r, body.To):
+			return fmt.Errorf("%s has a copy on %s already (placed on %s)", role, body.To, cr.WhereIs(r))
 		}
 
 		raw, err := os.ReadFile(cr.Path)
@@ -385,7 +388,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 			return fmt.Errorf("the crew file here is %s, not the one this move was made from (%s): zmina crew push", base[:12], call.Base[:12])
 		}
 
-		after, err := crew.PlaceAfter(raw, role, body.To)
+		after, err := crew.PlaceAfter(raw, role, cr.Here, body.To)
 		if err != nil {
 			return err
 		}
@@ -995,7 +998,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 		case err != nil:
 			return err
 		case !open:
-			if r := cr.Roles[role]; r != nil && cr.PlacementOf(r) == body.To {
+			if r := cr.Roles[role]; r != nil && cr.PlacedOn(r, body.To) && !cr.PlacedOn(r, cr.Here) {
 				out = move.PollAnswer{State: move.StateCommitted, Why: "the move was ended already"}
 
 				return nil
@@ -1024,7 +1027,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 			return err
 		}
 
-		if _, err := a.placeRole(cr, role, j.To, j.Base, j.After, call.By); err != nil {
+		if _, err := a.placeRole(cr, role, j.From, j.To, j.Base, j.After, call.By); err != nil {
 			return err
 		}
 
@@ -1053,7 +1056,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 // the move was made from (base) or already the one it makes (after), and the place edit this node makes of it is the one the move says
 // (after): a node whose zmina writes the edit differently would otherwise leave the two files two files and say they were one. changed
 // says the file has still to be written.
-func placeCheck(cr *crew.Crew, role, node, base, after string) (raw []byte, changed bool, err error) {
+func placeCheck(cr *crew.Crew, role, from, node, base, after string) (raw []byte, changed bool, err error) {
 	cur := cr.Sum()
 
 	raw, rerr := os.ReadFile(cr.Path)
@@ -1074,7 +1077,7 @@ func placeCheck(cr *crew.Crew, role, node, base, after string) (raw []byte, chan
 		return nil, false, fmt.Errorf("crew: %w", rerr)
 	}
 
-	edited, err := crew.PlaceAfter(raw, role, node)
+	edited, err := crew.PlaceAfter(raw, role, from, node)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1087,10 +1090,10 @@ func placeCheck(cr *crew.Crew, role, node, base, after string) (raw []byte, chan
 	return raw, true, nil
 }
 
-// placeRole writes the move into this node's crew file: place: <node> for the role, the same edit on both nodes (placeCheck says it is the
+// placeRole writes the move into this node's crew file: the role's copy on from placed on node, the same edit on both nodes (placeCheck says it is the
 // edit the move means). It returns the sum of the file there.
-func (a *app) placeRole(cr *crew.Crew, role, node, base, after, by string) (string, error) {
-	_, changed, err := placeCheck(cr, role, node, base, after)
+func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string) (string, error) {
+	_, changed, err := placeCheck(cr, role, from, node, base, after)
 	if err != nil {
 		return "", err
 	}
@@ -1099,7 +1102,7 @@ func (a *app) placeRole(cr *crew.Crew, role, node, base, after, by string) (stri
 		return after, nil
 	}
 
-	saved, sum, _, err := crew.MovePlace(cr.Path, role, node, base, by, "zmina move")
+	saved, sum, _, err := crew.MovePlace(cr.Path, role, from, node, base, by, "zmina move")
 	if err != nil {
 		return "", err
 	}
