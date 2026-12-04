@@ -63,7 +63,8 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, s := range c.Commands() {
-			if s.Hidden || s.Name() == "help" || s.Name() == "completion" {
+			// sys is hidden from the help, not from the roles: its plumbing is named here as every other command is.
+			if (s.Hidden && s.CommandPath() != "zmina sys") || s.Name() == "help" || s.Name() == "completion" {
 				continue
 			}
 

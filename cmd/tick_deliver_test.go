@@ -263,7 +263,7 @@ func TestTickDeliverIsHiddenFromHelp(t *testing.T) {
 	require.NoError(t, root.Execute())
 	assert.NotContains(t, out.String(), "--deliver")
 
-	tick, _, err := NewRoot(&out, &out).Find([]string{"tick"})
+	tick, _, err := NewRoot(&out, &out).Find([]string{"sys", "tick"})
 	require.NoError(t, err)
 
 	flag := tick.Flags().Lookup("deliver")
