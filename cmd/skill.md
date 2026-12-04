@@ -278,7 +278,8 @@ the project folder Claude Code makes for it under the namespace's `projects/` wh
 passes when the plugin `kit` is loaded from that dir, every skill and subagent of the kit is listed as `kit:<name>`,
 and nothing else is listed but Claude Code's own: no other plugin (a built-in one has the path `builtin`), no skill or
 subagent of another plugin, none the namespace holds itself (`skills/<name>/`, `commands/<name>.md`,
-`agents/<name>.md`, or the name their front matter gives), and no MCP server the kit's `mcp` files do not name. A
+`agents/<name>.md` in `agents/` or any folder under it, hidden ones and links followed, as Claude Code finds them, or
+the name their front matter gives), and no MCP server the kit's `mcp` files do not name. A
 namespace entry named as a built-in the baseline lists too (a `skills/simplify/`) is Claude Code's own and named as
 such; with no baseline (its run printed no init message) such a shared name fails, as nothing tells the two apart. A
 failed probe names each entry (`skill fibery-cli: the namespace's own`, `plugin expo (...): not the kit's`); the turn

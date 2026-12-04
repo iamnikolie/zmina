@@ -124,6 +124,44 @@ func TestReadNamespaceListsItsOwnSet(t *testing.T) {
 	assert.Equal(t, Held{}, held)
 }
 
+// Subagents are found as Claude Code finds them: in subfolders at any depth, hidden ones too, through a link to a
+// folder or a file, and with agents/ itself a link; a link back up is read once. A skill is only a folder right under
+// skills/, so a SKILL.md deeper down names nothing.
+func TestReadNamespaceFindsNestedSubagents(t *testing.T) {
+	ns, elsewhere := t.TempDir(), t.TempDir()
+	agent := func(dir, rel, name string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte("---\nname: "+name+"\ndescription: x\n---\nbody\n"), 0o600))
+	}
+
+	agent(ns, "agents/nested/helper.md", "hidden-marker")
+	agent(ns, "agents/a/b/deep.md", "deep-agent")
+	agent(ns, "agents/.private/p.md", "private-agent")
+	agent(ns, "agents/nested/notes.txt", "not-an-agent")
+	agent(elsewhere, "shared/s.md", "linked-dir-agent")
+	agent(elsewhere, "one.md", "linked-file-agent")
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "shared"), filepath.Join(ns, "agents", "shared")))
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "one.md"), filepath.Join(ns, "agents", "one.md")))
+	require.NoError(t, os.Symlink(filepath.Join(ns, "agents"), filepath.Join(ns, "agents", "a", "loop")))
+	require.NoError(t, os.Symlink(filepath.Join(ns, "gone"), filepath.Join(ns, "agents", "dangling")))
+	agent(ns, "skills/group/inner/SKILL.md", "nested-skill")
+
+	held, err := ReadNamespace(ns)
+	require.NoError(t, err)
+	assert.Empty(t, held.Skills)
+	assert.ElementsMatch(t, []string{"p", "private-agent", "deep", "deep-agent", "helper", "hidden-marker", "one",
+		"linked-file-agent", "s", "linked-dir-agent"}, held.Agents)
+
+	linked := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(ns, "agents"), filepath.Join(linked, "agents")))
+
+	held, err = ReadNamespace(linked)
+	require.NoError(t, err)
+	assert.Contains(t, held.Agents, "hidden-marker")
+}
+
 // A record reads back as saved; one that is not there is nil with no error.
 func TestRecordReadsBackAsSaved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "kits", "claude-2.1.336.probe.json")

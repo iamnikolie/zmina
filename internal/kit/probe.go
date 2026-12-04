@@ -148,13 +148,15 @@ func ExpectOf(k Kit, dir string, ns Held, base *Seen) Expect {
 }
 
 // Held is the skills and subagents a namespace (CLAUDE_CONFIG_DIR) holds itself, by the names a session lists
-// them under: a skill's folder and the name its SKILL.md gives, a command's file, a subagent's file and its name.
+// them under: a skill's folder and the name its SKILL.md gives, a command's file, a subagent's file and its name,
+// in agents/ or any folder under it.
 type Held struct {
 	Skills []string `json:"skills,omitempty"`
 	Agents []string `json:"agents,omitempty"`
 }
 
-// ReadNamespace lists what the namespace dir holds in skills/, commands/ and agents/. A folder that is not there holds
+// ReadNamespace lists what the namespace dir holds in skills/, commands/ and agents/ (at any depth: Claude Code finds
+// subagents in subfolders, while a skill is only a folder right under skills/). A folder that is not there holds
 // nothing.
 func ReadNamespace(dir string) (Held, error) {
 	var ns Held
@@ -184,18 +186,71 @@ func ReadNamespace(dir string) (Held, error) {
 		}
 	}
 
-	agents, err := os.ReadDir(filepath.Join(dir, Agents))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	agents, err := agentFiles(filepath.Join(dir, Agents), map[string]bool{})
+	if err != nil {
 		return ns, err
 	}
 
-	for _, d := range agents {
-		if name, ok := strings.CutSuffix(d.Name(), ".md"); ok && !d.IsDir() {
-			ns.Agents = addName(ns.Agents, name, frontName(filepath.Join(dir, Agents, d.Name())))
-		}
+	for _, file := range agents {
+		name := strings.TrimSuffix(filepath.Base(file), ".md")
+		ns.Agents = addName(ns.Agents, name, frontName(file))
 	}
 
 	return ns, nil
+}
+
+// agentFiles lists the .md files under dir at any depth, as Claude Code finds subagents: in subfolders, hidden ones
+// too, through links to folders and files. Each real folder is read once (seen), so a link back up ends there. A
+// folder or link that is not there holds nothing.
+func agentFiles(dir string, seen map[string]bool) ([]string, error) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if seen[resolved] {
+		return nil, nil
+	}
+
+	seen[resolved] = true
+
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	var files []string
+
+	for _, d := range entries {
+		path := filepath.Join(dir, d.Name())
+
+		st, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+
+		switch {
+		case st.IsDir():
+			sub, err := agentFiles(path, seen)
+			if err != nil {
+				return nil, err
+			}
+
+			files = append(files, sub...)
+		case st.Mode().IsRegular() && strings.HasSuffix(d.Name(), ".md"):
+			files = append(files, path)
+		}
+	}
+
+	return files, nil
 }
 
 // addName adds each non-empty name not in list yet.
