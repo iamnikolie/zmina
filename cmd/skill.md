@@ -3224,7 +3224,8 @@ A machine without peers is a mesh of one. It opens the page in the browser.
   whether or not anything is on the owner's list), a role that is down and holds work, a question that stops a role, a task the owner
   holds, what runs out this week. A deadline is the item's `due`, else a date with a time its own words name, taken
   when it falls between a day ago and a week ahead; checks with a deadline stand as one card. «Everything» is the
-  full cockpit.
+  full cockpit. A choice pressed on a role's question that has meanwhile left its screen says so (the role was
+  answered there or went on) and the card goes; a role's question names the role's own crew.
 - **Peers** are read in the background over the mesh (`crew/status`, owner-signed and read-only: roles, tasks,
   asks, alarms, every 20 s; spend every 3 min) and cached, so a slow or down peer never holds the page. Each node
   shows when it was last seen: `fresh`, `stale` (no good read for 2 min: its last read stays on the page, marked) or

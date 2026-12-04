@@ -339,7 +339,15 @@ func TestNowScreen(t *testing.T) {
 			Say, Sub string
 			Buttons  []string
 			Orgs     []string
+			Where    string
 		} `json:"prompt"`
+		Other     string   `json:"other"`
+		Over      string   `json:"over"`
+		AfterOver string   `json:"afterOver"`
+		SameStale []string `json:"sameStale"`
+		SameSent  []string `json:"sameSent"`
+		FarStale  []string `json:"farStale"`
+		FarSent   []string `json:"farSent"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
 
@@ -364,6 +372,16 @@ func TestNowScreen(t *testing.T) {
 	assert.Equal(t, "1 blocked on you · 1 working", res.Prompt.Sub)
 	assert.Equal(t, []string{"Yes*", "No", "Talk to writer"}, res.Prompt.Buttons, "the dialog's choices, then Talk")
 	assert.Equal(t, []string{"acme1 working", "defaultquiet", "lab1 waits on your answer"}, res.Prompt.Orgs)
+	assert.Equal(t, "lab · Bash: make test", res.Prompt.Where, "the asker's own crew")
+	assert.Equal(t, "Not sent: peer: boom", res.Other, "another failure is said as it came")
+	assert.Equal(t, "writer is no longer asking this: it was answered on its screen or went on. Write to it if you have more to say.", res.Over)
+	assert.Equal(t, "Nothing urgent.", res.AfterOver, "a question that is gone from the role's screen leaves Now at once")
+	gone, back := "Nothing urgent.", "writer asks: Approve this command?"
+	assert.Equal(t, []string{gone, gone, back}, res.SameStale, "held back while a snapshot still carries it, released by one that does not, shown when asked again")
+	assert.Equal(t, []string{gone, gone, back}, res.SameSent, "the same after a choice that went through")
+	farBack := "clerk asks: Send the letter?"
+	assert.Equal(t, []string{gone, gone, farBack}, res.FarStale, "a remote crew's role the same")
+	assert.Equal(t, []string{gone, gone, farBack}, res.FarSent)
 
 	assert.True(t, res.Off, "Everything puts the first screen away")
 }
