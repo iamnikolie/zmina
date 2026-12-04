@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -273,7 +274,8 @@ func TestWorkersQuestionReachesItsLeadOnAnotherNode(t *testing.T) {
 }
 
 // TestAWorkersTitledQuestionReachesItsLeadWhole: the line to a lead on another node is all of the question that crosses, so a
-// title does not stand in for it: the question, its options and the recommendation with its reason come too, a long one bounded.
+// title does not stand in for it: the question, its options and the recommendation with its reason come too, a long one cut so the
+// line still fits what a node takes that has not said it takes more.
 func TestAWorkersTitledQuestionReachesItsLeadWhole(t *testing.T) {
 	body := linesCrew("%s", linesNodes, acrossLeadRoles)
 	w := newLinesWorld(t, body, body)
@@ -294,7 +296,25 @@ func TestAWorkersTitledQuestionReachesItsLeadWhole(t *testing.T) {
 		"or the forum? ")
 	assert.Contains(t, in[0], " · options: «the archive» | «the forum» · recommended: «the archive», because «it has the 2025 "+
 		"rows»: answer it with zmina todo yes|done|answer beta/A-1")
-	assert.NotContains(t, in[0], long, "a long question is bounded as a line quotes it")
+	assert.NotContains(t, in[0], long, "a long question is cut")
+	assert.Contains(t, in[0], "é…»")
+
+	// Every part long, as many options as an ask takes: cut further, still sent.
+	opts := []string{"todo", "add", "--title", "Sources", "--rec", long, "--reason", long}
+	for range plugin.OptionsMax {
+		opts = append(opts, "--option", strings.Repeat("<", plugin.OptionMax))
+	}
+
+	_, err = w.on("beta", "researcher", append(opts, long)...)
+	require.NoError(t, err)
+	assert.Equal(t, "research-lead", w.askOn("beta", "A-2").To, "its lead is told, not the owner")
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	in = w.inbox("alpha", "research-lead")
+	require.Len(t, in, 2)
+	assert.Contains(t, in[1], "asks you beta/A-2 «")
 
 	// show reads this node's only, and says so for an id kept on another.
 	_, err = w.on("alpha", "research-lead", "show", "beta/A-1")

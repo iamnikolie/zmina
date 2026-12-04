@@ -504,28 +504,50 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 	return where + " is sent it (zmina message show " + line.rec.RequestID + "; it goes with the next sync)"
 }
 
+// farQuestionMax bounds farQuestion, as its line's body encodes it: the rest of the line and its envelope fit with it into what a
+// node that has not said it takes more takes (mesh.OldBodyMax), so a long question is cut rather than its line refused.
+const farQuestionMax = 2400
+
+// farQuestionLeast is the fewest characters farQuestion cuts each part to: twelve options of it still fit.
+const farQuestionLeast = 16
+
 // farQuestion is a worker's question as its lead on another node reads it, whole: the line is all of it that crosses (no read of an
 // ask kept on another node is built), so it carries the question, not only its title, with the options and the recommendation and
-// its reason, each bounded as a line quotes them.
+// its reason, each bounded as a line quotes them, and cut shorter while the whole is over farQuestionMax.
 func farQuestion(ask asks.Ask) string {
-	q := "«" + quoted(ask.Text, turnAnswerMax) + "»"
+	n := turnAnswerMax
+	for {
+		q := farQuestionCut(ask, n)
+		if b, err := json.Marshal(q); err != nil || len(b) <= farQuestionMax || n <= farQuestionLeast {
+			return q
+		}
+
+		n = n * 3 / 4
+	}
+}
+
+// farQuestionCut is farQuestion with the question, the recommendation and its reason each cut to n characters.
+func farQuestionCut(ask asks.Ask, n int) string {
+	head := min(n, turnHeadMax)
+
+	q := "«" + quoted(ask.Text, n) + "»"
 	if t := strings.TrimSpace(ask.Title); t != "" && t != strings.TrimSpace(ask.Text) {
-		q = "«" + quoted(t, turnHeadMax) + "»: " + q
+		q = "«" + quoted(t, head) + "»: " + q
 	}
 
 	if len(ask.Options) > 0 {
 		opts := make([]string, 0, len(ask.Options))
 		for _, o := range ask.Options {
-			opts = append(opts, "«"+quoted(o, turnHeadMax)+"»")
+			opts = append(opts, "«"+quoted(o, head)+"»")
 		}
 
 		q += " · options: " + strings.Join(opts, " | ")
 	}
 
 	if ask.Rec != "" {
-		q += " · recommended: «" + quoted(ask.Rec, turnAnswerMax) + "»"
+		q += " · recommended: «" + quoted(ask.Rec, n) + "»"
 		if ask.Reason != "" {
-			q += ", because «" + quoted(ask.Reason, turnAnswerMax) + "»"
+			q += ", because «" + quoted(ask.Reason, n) + "»"
 		}
 	}
 

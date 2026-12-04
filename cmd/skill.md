@@ -2805,7 +2805,8 @@ A worker's `todo add` whose lead runs on another node is kept on the worker's no
 line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «<title>»: «<the question>» · options: «…» | «…» ·
 recommended: «…», because «<reason>»: answer it with zmina todo yes|done|answer beta/A-3, or lift it to the owner with zmina
 todo lift beta/A-3 (it is kept there; this line is all of it that reaches you).` (the title only when it has one, options and
-reason when given): the line carries the question whole, each part bounded as a line quotes it, since `zmina show beta/A-3`
+reason when given): the line carries the question whole, each part bounded as a line quotes it and cut shorter while the line
+would not fit what the lead's node takes, since `zmina show beta/A-3`
 reads nothing of another node (it says so). The lead answers it by that
 name, `todo yes|done|answer|ignore beta/A-3` or `todo lift beta/A-3`: a signed `ask-reply`, its receipts as a close's. The
 worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`; a lift puts
