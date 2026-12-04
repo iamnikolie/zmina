@@ -1191,6 +1191,20 @@ func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Chang
 		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
 }
 
+// afterDrop is what a drop does to the seat a task was handed to (shift.TaskDropped): its packet that still waits is taken out,
+// a seat that has it is told once. was is the task before the change, t after it; any other change does nothing. What could
+// not be told is a warning: the drop stands.
+func (a *app) afterDrop(s *shift.Shift, was, t task.Task) {
+	told, err := s.TaskDropped(was, t)
+	if err != nil {
+		fmt.Fprintln(a.err, "zmina: warning:", err)
+	}
+
+	if told != "" {
+		fmt.Fprintf(a.err, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
+	}
+}
+
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the
 // dispatcher, exit 0. A role and the dispatcher that both close a task do not make two closures of it.
 func (a *app) alreadyDone(id string) error {
@@ -1271,9 +1285,12 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		change := a.changeOf(s, st, o)
 		change.Checked = checked
 
+		// was is the task before this change: a drop tells the seat that has it, a reopen of a dropped one hands it again.
+		var was task.Task
+
 		// A session that is the role's live one holds the hand-out, whatever conversation it was submitted to: moved to it.
 		if held, err := s.Tasks.Get(id); err == nil {
-			if _, _, err := a.hold(s, held, o.handoff, change.Caller.Work); err != nil {
+			if was, _, err = a.hold(s, held, o.handoff, change.Caller.Work); err != nil {
 				return err
 			}
 		}
@@ -1304,10 +1321,17 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 		a.tellFull(s, rolePick{full: full}, t)
 
+		a.afterDrop(s, was, t)
+
 		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
-		if kept && t.State == task.Open && s.Spent()[t.Role] == t.ID {
+		waits := kept && t.State == task.Open && s.Spent()[t.Role] == t.ID
+		if waits {
 			a.queuesBehind(s, t)
 		}
+
+		// A dropped task reopened is handed to its seat again as a task given to it is: its packet was taken out of the queues,
+		// or its seat was told to stop.
+		rehand := was.State == task.Dropped && t.State == task.Open && !waits
 
 		// A task given to a seat that is down starts it when the crew file says reconcile: assign (a task waiting on the owner is
 		// not started: it waits); the hand-out is the start's. Otherwise the packet is queued, as always, and waits for the seat.
@@ -1316,7 +1340,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			notStartedW string
 		)
 
-		if o.role != "" && t.State.Active() {
+		if (o.role != "" || rehand) && t.State.Active() {
 			if t.State == task.Open && assignStart(s, t.Role) {
 				if pane, perr := s.Tmux.Probe(t.Role); perr == nil {
 					startedOn, notStartedW = a.assignTo(s, t, pane)

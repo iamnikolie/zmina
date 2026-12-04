@@ -446,6 +446,39 @@ var ErrDirty = errors.New("uncommitted changes")
 // ErrNoResult is returned when a task with criteria would be closed as done with no result saved.
 var ErrNoResult = errors.New("has criteria and no saved result")
 
+// ErrDropped is a dropped task closed as done or given a result: its work was called off, and only reopening it
+// (task set open) lets it be reported as finished again.
+var ErrDropped = errors.New("dropped")
+
+// RefuseDropped refuses, with ErrDropped, what would report the work of t as finished while t is dropped: what says what
+// is refused ("it is not closed as done"). The refusal names who dropped it, when and why, and how it goes on. Force does
+// not pass it: a dropped task is reopened first.
+func RefuseDropped(t task.Task, what string) error {
+	if t.State != task.Dropped {
+		return nil
+	}
+
+	at, by, why := t.Updated, "", ""
+	if c := t.Closed; c != nil {
+		by, why = c.By, c.Note
+		if !c.At.IsZero() {
+			at = c.At
+		}
+	}
+
+	said := at.Local().Format("Jan 2 15:04")
+	if by != "" {
+		said = "by " + by + ", " + said
+	}
+
+	if why != "" {
+		said += ": " + why
+	}
+
+	return fmt.Errorf("%s is %w (%s): %s, and no review is made of it; stop work on it. If it should go on, the owner "+
+		"reopens it first: zmina task set %s open", t.ID, ErrDropped, said, what, t.ID)
+}
+
 // Set changes a task. Closing one (done, dropped) whose worktree has uncommitted changes is refused without Force;
 // the worktree stays either way until GC. So is closing as done a task that has criteria and no saved result, and one
 // that has a check and no passed run of it (see PlanCheck).
@@ -494,6 +527,13 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 	was := t
 	alreadyDone := t.State == task.Done && c.State == task.Done
+
+	// A dropped task is not closed as done, by anyone, Force or not: no check runs and no review is made for it.
+	if c.State == task.Done {
+		if err := RefuseDropped(t, "it is not closed as done"); err != nil {
+			return t, nil, err
+		}
+	}
 
 	if c.Verdict != "" && c.State != task.Done {
 		return t, nil, errors.New("a verdict goes with closing a review task as done")

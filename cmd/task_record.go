@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -114,6 +115,12 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		t, err := s.Tasks.Get(id)
 		if err != nil {
 			return err
+		}
+		// A dropped task's work was called off: no result is saved for it (nor a review made) until it is reopened.
+		if kind == "result" {
+			if err := ledger.RefuseDropped(t, "no result is saved for it"); err != nil {
+				return err
+			}
 		}
 		r, err := s.Role(t.Role)
 		if err != nil {
