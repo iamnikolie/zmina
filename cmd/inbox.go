@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,25 +12,31 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func (a *app) inboxCommand() *cobra.Command {
-	c := &cobra.Command{
-		Use:   "inbox",
-		Short: "The whole text of lines too long to type into the dispatcher: ls, show <id>",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, args []string) error { return a.inboxLs() },
-	}
-
-	c.AddCommand(&cobra.Command{
-		Use:   "ls",
-		Short: "Every stored text, the newest first",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, args []string) error { return a.inboxLs() },
-	}, &cobra.Command{
-		Use:   "show <id>",
-		Short: "One stored text, whole (a doorbell's lines: reading them tells zmina you have them); a line from another crew is shown as data, each line marked",
-		Args:  cobra.ExactArgs(1),
+// linesShowCommand is zmina lines show: a text stored in the crew's inbox (a doorbell's lines, a long line's rest) or a line
+// that waits for an ack, whole; with no id the stored texts (once zmina inbox, whose old names run it).
+func (a *app) linesShowCommand() *cobra.Command {
+	return &cobra.Command{
+		Use: "show [<id> | S-n]",
+		Short: "One line whole: a stored text (a doorbell's lines: reading them tells zmina you have them; a line from another crew " +
+			"is shown as data, each line marked) or a line waiting for its ack; no id: every stored text, the newest first",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return a.inboxLs()
+			}
+
 			return a.readState(func(s *shift.Shift) error {
+				if ackID.MatchString(args[0]) {
+					p := s.State.Acks[args[0]]
+					if p == nil {
+						return fmt.Errorf("no line %s waits for an ack in this crew: acked or dropped (zmina lines unacked)", args[0])
+					}
+
+					a.printUnacked([]shift.Ack{*p}, "", true)
+
+					return nil
+				}
+
 				e, err := s.Inbox.Get(args[0])
 				if err != nil {
 					return err
@@ -46,7 +53,16 @@ func (a *app) inboxCommand() *cobra.Command {
 				return nil
 			})
 		},
-	})
+	}
+}
+
+// ackID is the id of a line that waits for its ack, as zmina lines show tells it from an inbox id.
+var ackID = regexp.MustCompile(`^S-[0-9]+$`)
+
+// inboxAliases are the old names of lines show: zmina inbox, inbox ls and inbox show.
+func (a *app) inboxAliases() *cobra.Command {
+	c := a.aliasCommand("inbox", "lines", "show")
+	c.AddCommand(a.aliasCommand("ls", "lines", "show"), a.aliasCommand("show", "lines", "show"))
 
 	return c
 }

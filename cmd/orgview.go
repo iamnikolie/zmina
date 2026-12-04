@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -26,17 +27,76 @@ const recentShared = 5
 func (a *app) orgOverviewCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "overview <org>",
-		Short: "An organization at a glance, what zmina <org> shows: each crew, its node, its roles up and open asks, " +
-			"a crew on another node asked over the mesh; the newest shared files with their age",
+		Short: "An organization at a glance, what zmina <org> shows: each crew on each of its nodes, its roles up and " +
+			"open asks there, another node asked over the mesh; the newest shared files with their age",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return a.orgOverview(args[0]) },
 	}
 }
 
-// glance is how one member crew stands: the node it was read on, its roles up and its open asks; err says why it was
-// not read, and the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
+// orgPlace is one member crew on one node, where the organization's pages read it: file is its crew file when the node
+// is this one; err says why it cannot be read at all. The overview reads each place; the organization's lists build on
+// the same places.
+type orgPlace struct {
+	crew, node, file string
+	err              error
+}
+
+// orgPlaces are the places of members: a crew on each node the declaration binds it to, in its order, else (a crew bound
+// to no node, a lone crew) here. A crew is read here only from its one file on this node.
+func orgPlaces(decl *org.Declaration, members []string, paths map[string][]string, here string) []orgPlace {
+	var out []orgPlace
+
+	for _, c := range members {
+		var nodes []string
+		if decl != nil {
+			nodes = decl.Crews[c].Nodes
+		}
+
+		if len(nodes) == 0 {
+			nodes = []string{here}
+		}
+
+		for _, n := range nodes {
+			p := orgPlace{crew: c, node: n}
+
+			switch files := paths[c]; {
+			case n != here:
+			case len(files) == 1:
+				p.file = files[0]
+			case len(files) > 1:
+				p.err = fmt.Errorf("two crews are named %s here, %s", c, strings.Join(files, " and "))
+			default:
+				p.err = errors.New("its crew file is not on this node")
+			}
+
+			out = append(out, p)
+		}
+	}
+
+	return out
+}
+
+// farPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
+// the owner's command line to that node, the one zmina ls <node>/<crew> takes. me is nil when this machine is no node.
+func farPlace(me *mesh.Node, p orgPlace) (mesh.Addr, []string, error) {
+	if me == nil {
+		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.node)
+	}
+
+	addr, err := peerAddr(me, p.node)
+	if err != nil {
+		return mesh.Addr{}, nil, err
+	}
+
+	sel, err := farCrew(addr, mesh.Address{Node: p.node, Crew: p.crew})
+
+	return addr, sel, err
+}
+
+// glance is how one member crew stands on one node: its roles up and its open asks; err says why it was not read, and
+// the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
 type glance struct {
-	node    string
 	up      []string
 	asks    int
 	partial []string
@@ -64,21 +124,35 @@ func (a *app) orgOverview(name string) error {
 
 	me, _ := mesh.Open(meshDir())
 
+	here := "here"
+	if me != nil {
+		here = me.Name
+	}
+
+	places := orgPlaces(decl, members, paths, here)
+	glances := a.glances(places, me)
+	rows := map[string]int{}
+
+	for _, p := range places {
+		rows[p.crew]++
+	}
+
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "CREW\tNODE\tUP\tASKS")
 
 	var unread []string
 
-	for _, c := range members {
-		var nodes []string
-		if decl != nil {
-			nodes = decl.Crews[c].Nodes
+	for i, p := range places {
+		g, short := glances[i], shortOf(name, p.crew)
+
+		label := short
+		if rows[p.crew] > 1 {
+			label += " on " + p.node
 		}
 
-		g := a.glanceAt(c, paths[c], nodes, me)
 		if g.err != nil {
-			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", shortOf(name, c), g.node)
-			unread = append(unread, fmt.Sprintf("%s not read: %s", shortOf(name, c), clip(printableLine(g.err.Error()), 200)))
+			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.node)
+			unread = append(unread, fmt.Sprintf("%s not read: %s", label, clip(printableLine(g.err.Error()), 200)))
 
 			continue
 		}
@@ -91,11 +165,11 @@ func (a *app) orgOverview(name string) error {
 		asks := fmt.Sprint(g.asks)
 		if len(g.partial) > 0 {
 			asks += "+?"
-			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", shortOf(name, c),
+			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", label,
 				clip(printableLine(strings.Join(g.partial, "; ")), 200)))
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", shortOf(name, c), g.node, up, asks)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", short, p.node, up, asks)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -113,52 +187,54 @@ func (a *app) orgOverview(name string) error {
 	return nil
 }
 
-// glanceAt reads crew c: from its file here when the declaration binds it to this node (or there is none), else from
-// the first other node it is bound to, over the owner's command line to that node, the one zmina ls <node>/<crew> takes.
-// What that node answers is data, printed and never run.
-func (a *app) glanceAt(c string, files, nodes []string, me *mesh.Node) glance {
-	here := "here"
-	if me != nil {
-		here = me.Name
+// glances reads every place, a glance each in the same order: the ones here one after another, the far ones at once, so
+// nodes that do not answer cost one wait, not one each.
+func (a *app) glances(places []orgPlace, me *mesh.Node) []glance {
+	out := make([]glance, len(places))
+
+	var wg sync.WaitGroup
+
+	for i, p := range places {
+		switch {
+		case p.err != nil:
+			out[i].err = p.err
+		case p.file != "":
+			out[i] = a.glanceHere(p.file)
+		default:
+			wg.Go(func() { out[i] = glanceFar(me, p) })
+		}
 	}
 
-	if len(files) == 1 && (len(nodes) == 0 || slices.Contains(nodes, here)) {
-		sub := *a
-		sub.crew, sub.config = files[0], ""
+	wg.Wait()
 
-		g := glance{node: here}
-		g.err = sub.readState(func(s *shift.Shift) error {
-			views := s.Views()
-			items, problems := todo(s.Crew, s.Now(), views)
+	return out
+}
 
-			g.up, g.partial = rolesUp(views), problems
-			g.asks = openAsks(items)
+// glanceHere reads the crew of file on this node.
+func (a *app) glanceHere(file string) glance {
+	sub := *a
+	sub.crew, sub.config = file, ""
 
-			return nil
-		})
+	var g glance
 
-		return g
-	}
+	g.err = sub.readState(func(s *shift.Shift) error {
+		views := s.Views()
+		items, problems := todo(s.Crew, s.Now(), views)
 
-	i := slices.IndexFunc(nodes, func(n string) bool { return n != here })
+		g.up, g.partial = rolesUp(views), problems
+		g.asks = openAsks(items)
 
-	switch {
-	case len(files) > 1 && i < 0:
-		return glance{node: here, err: fmt.Errorf("two crews are named %s here, %s", c, strings.Join(files, " and "))}
-	case i < 0 || me == nil:
-		return glance{node: here, err: errors.New("its file is not on this node and no other node is bound to it")}
-	}
+		return nil
+	})
 
-	g := glance{node: nodes[i]}
+	return g
+}
 
-	addr, err := peerAddr(me, g.node)
-	if err != nil {
-		g.err = err
+// glanceFar asks p's node for its ls --json and todo ls --json. What that node answers is data, printed and never run.
+func glanceFar(me *mesh.Node, p orgPlace) glance {
+	var g glance
 
-		return g
-	}
-
-	sel, err := farCrew(addr, mesh.Address{Node: g.node, Crew: c})
+	addr, sel, err := farPlace(me, p)
 	if err != nil {
 		g.err = err
 
@@ -166,7 +242,9 @@ func (a *app) glanceAt(c string, files, nodes []string, me *mesh.Node) glance {
 	}
 
 	var views []shift.View
-	if g.err = farJSON(addr, append(slices.Clone(sel), "ls", "--json"), &views); g.err != nil {
+	if err := farJSON(addr, append(slices.Clone(sel), "ls", "--json"), &views); err != nil {
+		g.err = fmt.Errorf("%s: %w", p.node, err)
+
 		return g
 	}
 
@@ -176,7 +254,9 @@ func (a *app) glanceAt(c string, files, nodes []string, me *mesh.Node) glance {
 		Complete *bool      `json:"complete"`
 		Problems []string   `json:"problems"`
 	}
-	if g.err = farJSON(addr, append(slices.Clone(sel), "todo", "ls", "--json"), &list); g.err != nil {
+	if err := farJSON(addr, append(slices.Clone(sel), "todo", "ls", "--json"), &list); err != nil {
+		g.err = fmt.Errorf("%s: %w", p.node, err)
+
 		return g
 	}
 
@@ -208,7 +288,12 @@ func farJSON(addr mesh.Addr, words []string, v any) error {
 	out, err := c.Output()
 	if err != nil {
 		if lines := strings.Split(strings.TrimSpace(errb.String()), "\n"); lines[len(lines)-1] != "" {
-			return fmt.Errorf("zmina %s: %s", strings.Join(words, " "), lines[len(lines)-1])
+			last := lines[len(lines)-1]
+			if strings.Contains(last, "unknown flag") || strings.Contains(last, "unknown command") {
+				last += " (a zmina there older than this one?)"
+			}
+
+			return fmt.Errorf("zmina %s: %s", strings.Join(words, " "), last)
 		}
 
 		return fmt.Errorf("zmina %s: %w", strings.Join(words, " "), err)
@@ -249,7 +334,8 @@ func openAsks(items []todoItem) int {
 
 // printRecentShared names the newest files of the space's copy on this node, newest first, with how long ago they
 // changed and who changed them: from the log of revisions the copy holds, so "recent" is by age, never by what anyone
-// saw.
+// saw. A crew's task export is one line, its tasks/ folder with how many cards it holds, at the age of the newest card
+// it still holds, and does not count among the files, so the files the roles share are always there.
 func (a *app) printRecentShared(sp space.Org) {
 	files, err := sp.Files()
 	if err != nil {
@@ -265,25 +351,48 @@ func (a *app) printRecentShared(sp space.Org) {
 		return
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-	seen := map[string]bool{}
+	cards := map[string]int{}
 
-	for i := len(revs) - 1; i >= 0 && len(seen) < recentShared; i-- {
-		for _, it := range revs[i].Items {
-			if _, kept := files[it.Path]; !kept || seen[it.Path] || len(seen) == recentShared {
-				continue
-			}
-
-			if len(seen) == 0 {
-				fmt.Fprintln(a.out, "shared files, newest first:")
-			}
-
-			seen[it.Path] = true
-			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", age(time.Since(revs[i].At)), printableLine(it.Path), revs[i].Crew, revs[i].Role)
+	for p := range files {
+		if space.Reserved(p) {
+			cards[space.Shelf(p)]++
 		}
 	}
 
-	if len(seen) == 0 {
+	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	seen, exports := map[string]bool{}, map[string]bool{}
+	lines := 0
+
+	for i := len(revs) - 1; i >= 0 && len(seen) < recentShared; i-- {
+		for _, it := range revs[i].Items {
+			name := printableLine(it.Path)
+
+			if shelf := space.Shelf(it.Path); space.Reserved(it.Path) {
+				if _, kept := files[it.Path]; !kept || exports[shelf] {
+					continue
+				}
+
+				exports[shelf] = true
+				name = fmt.Sprintf("%s/%s/, %d %s", printableLine(shelf), space.Tasks, cards[shelf],
+					plural(cards[shelf], "task card", "task cards"))
+			} else {
+				if _, kept := files[it.Path]; !kept || seen[it.Path] || len(seen) == recentShared {
+					continue
+				}
+
+				seen[it.Path] = true
+			}
+
+			if lines == 0 {
+				fmt.Fprintln(a.out, "shared files, newest first:")
+			}
+
+			lines++
+			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", age(time.Since(revs[i].At)), name, revs[i].Crew, revs[i].Role)
+		}
+	}
+
+	if lines == 0 {
 		fmt.Fprintln(a.out, "no shared files yet")
 	}
 

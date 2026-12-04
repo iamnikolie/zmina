@@ -40,15 +40,17 @@ a crew not on this node runs nothing. The organization's lists (`tasks`, `files`
 and `zmina doctor` warns of each word read otherwise than it looks (`names`).
 
 **A name alone is the organization at a glance**: `zmina <org>` is `zmina org overview <org>` (a lone crew too, as an
-organization of one): a row per member crew with its short, the node it was read on, its roles up and its open asks
-(decisions and checks); then the five newest files of the shared space, each with its age and the crew/role that
-changed it, read from the log of the copy on this node (by age; nothing marks a file seen). A crew is read here when its
-file is here and the declaration binds it to this node, else from the first other node the declaration binds it to,
-over the owner's command line to that node (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls --json`); what
-that node answers is data, printed without control characters and never run. A crew not read (its node does not answer,
-no node to ask) is a `not read` row and a line under the table saying why; a crew whose asks did not all read (an ask's
-file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line saying why;
-the page still prints and exits 0.
+organization of one): a row per member crew and node the declaration binds it to (a crew bound to none, here), with its
+short, the node, its roles up there and its open asks there (decisions and checks); then the five newest files of the
+shared space, each with its age and the crew/role that changed it, read from the log of the copy on this node (by age;
+nothing marks a file seen). A crew's task export is one more line, not one of the five: `<crew>/tasks/` with how many
+cards it holds, at the age of the newest card it still holds (a card removed since does not date it). A crew's row for
+this node reads its file here; a row for another node asks that node over the owner's command line to it (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls
+--json`), all such nodes at once; what a node answers is data, printed without control characters and never run. A row
+not read (its node does not answer, its zmina does not know the verb or flag, no node to ask) is a `not read` row and a
+line under the table saying why (`<crew> on <node>` when the crew has several rows); a crew whose asks did not all read
+(an ask's file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line
+saying why; the page still prints and exits 0.
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
 the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina
@@ -281,19 +283,44 @@ Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
 A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
 `${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
 the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
-sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
-`skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
-MCP config that names no server, two `mcp` entries naming the same server, a settings entry that is not an object, or
-one that sets `enabledPlugins` (it would load the namespace's plugins into the role: a kit names no plugin) refuses the
-start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
-(`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
-exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
-role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
+sets itself (the crew file's settings for the role: `bashOutputMaxChars` of `output_cap`) is zmina's. A hooks file that
+names no hook (or whose event is not a list), an MCP config that names no server, two `mcp` entries naming the same
+server, a settings entry that is not an object, or one that sets a key the kit rule refuses (below) refuses the start,
+as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it (`role alex: kit hooks
+guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and exits 1. `zmina doctor`
+warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the role starts with), and
+lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
 every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
 line counts as kept, as the tap runs it. A second `ok` line names the keys it gets with another value than the
 namespace's, as the kit or zmina sets them (`role(s) alex get these keys of .../settings.json with another value, their
-kit's or zmina's: theme`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+kit's or zmina's: effortLevel`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
 with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
+
+The kit rule: what a kit may set is one rule, fail closed. A kit's settings shape the model's work in its turns (which
+model, how it thinks, what it is told and writes, which tools it may use) and nothing else: what runs around a turn
+(hooks, the status line), what zmina reads on the screen or in the session's files, where settings, plugins and
+servers come from, login and updates, and the permission mode and dialogs zmina relies on stay zmina's. Only these
+keys are taken: `$schema`, `model`, `fallbackModel`, `effortLevel`, `alwaysThinkingEnabled`, `outputStyle`,
+`language`, `attribution`, `includeCoAuthoredBy`, `includeGitInstructions`, `respectGitignore`, `bashOutputMaxChars`,
+`autoMemoryEnabled`; `permissions` with only `allow`, `deny`, `ask` and `additionalDirectories`; `env` with only `TZ`,
+`LANG`, `LANGUAGE`, `LC_*`, `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT`. Every other key is
+refused, one a later Claude Code release adds among them: `disableAllHooks` (it would switch off zmina's hooks and
+status line), `hooks` (a kit's hooks are its `hooks` entries, beside zmina's), `statusLine`, `enabledPlugins` (it
+would load the namespace's plugins into the role: a kit names no plugin), `crossSessionInbound`,
+`skipDangerousModePermissionPrompt`, `allowManagedHooksOnly`, `parentSettingsBehavior`, `cleanupPeriodDays`,
+`permissions.defaultMode`, `permissions.disableBypassPermissionsMode`, `env.CLAUDE_CONFIG_DIR`, `env.PATH`,
+`env.ZMINA_ROLE`, `theme` and the rest; a `permissions` or `env` that is not an object is refused whole. The crew loads
+with such an entry and the role is marked, as with a name in no folder: its start is refused, `kit show` says `not
+started` and exits 1, `zmina doctor` fails it naming the entry and each key (`role alex: kit settings quiet: sets
+disableAllHooks, which would switch off zmina's hooks and status line: its start is refused`), and the crew check of an
+edit (`zmina seat`) refuses the file. No start carries a refused key in its `--settings`; the crew's other roles start
+as before. A Codex kit's agent file, which Codex reads as a config layer of its subagent's thread, is held to the same
+rule: only `name`, `description`, `developer_instructions`, `nickname_candidates`, `model`, `model_reasoning_effort`,
+`model_reasoning_summary` and `model_verbosity`; any other key (`approval_policy`, `sandbox_mode`, `hooks` and their
+trust state, `features`, `skills`, `plugins`, `mcp_servers`, `profile`, ...) refuses the start alike (`kit agents
+scout: <file> sets approval_policy, which a kit's agent file may not set (...)`). A Codex kit's hooks files reach only
+`hooks.<event>` of the events Codex knows, and its `settings` and `mcp` are not applied (below).
 
 A Codex role with a kit starts on it too, on the same Codex home and login (read in place), stdio or shared alike. Each
 start builds its dir afresh: `skills/<name>` linking to the skill folders that won, `agents/<name>.toml` copied from
@@ -369,9 +396,9 @@ of its own in a Codex role (its bridge sends the boot and the lines over the App
 
 A Codex role's kit applies its `skills`, `agents`, `rules` and `hooks`; one that names `mcp` or `settings` is
 refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names mcp, which
-this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
-too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
-(TOML): ...: its start is refused`).
+this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML, or that sets a
+key past the kit rule (above), refuses the start too: the build, `kit show` and doctor read it alike (`role pat: kit
+agents critic: <file> is not a Codex agent file (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
 `broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in
@@ -756,7 +783,7 @@ earlier zmina has no inbox: its role is typed into until it restarts.
 
 The doorbell (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
 delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
-command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
+command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina lines show in-3fa9c1d2e4b5` (`1 line waits` for one;
 who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
 known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
 socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
@@ -765,15 +792,15 @@ takes the same run a joined post would, which is its one change. Below those siz
 a doorbell: the lines a post never joins (see Delivery: the agent's own channel), so a slash command, the rename, the owner's own message, the boot line, a
 line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
 dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
-role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
-prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
+role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina lines show <id>`
+prints it (a bell rung before this name says `zmina inbox show`, its old name, and still reads as a bell). The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
 for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
 bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
 be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
 body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
 `bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
 bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
-inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
+lines show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
 being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
 role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
 the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
@@ -849,7 +876,7 @@ marks. `[written 14:02, before your last line on T-12 (14:05)] …`: B wrote its
 alone, whatever became of B's line). `[written 14:02, before dev was handed your line of 13:50 on T-12] …` (dev is A): B's
 newest line, written before, had not been handed to A when A wrote: it still waited in A's queue, had been given back, or had
 failed before it was accepted. `[written 14:02, before dev had fetched your line of 13:50 on T-12] …`: it was handed to A in a
-doorbell whose text A had not fetched (`zmina inbox show`) by then. Only facts zmina knows with their own time decide the last
+doorbell whose text A had not fetched (`zmina lines show`) by then. Only facts zmina knows with their own time decide the last
 two: when the line was written, its card's `accepted.at` (posted, typed, put in the bridge's inbox), the doorbell's fetch
 (`seen {by: fetch}` carries the time of the fetch itself), and its reader's ack. That the conversation showed the line is not
 one of them, since it is noted up to a beat after the fact: a reply written seconds after B's line was handed to A is not
@@ -873,7 +900,7 @@ anew when it goes again, and a renotified copy is a line from zmina on no task, 
 the mark after the line's number (`2. [written …] …`), and the record of the post (what `queue ls` and a failed record keep) is
 the numbered lines without it; in a doorbell the mark is inside the stored text with its line, the text's id is made of the
 lines as written (so a retry whose mark changed stores its text over the same entry), and the bell's short line says how many
-crossed (`[zmina] 3 lines wait for you (dev, ops on T-1 · 1 crossed): zmina inbox show in-3fa9c1d2e4b5`); typed, it is typed
+crossed (`[zmina] 3 lines wait for you (dev, ops on T-1 · 1 crossed): zmina lines show in-3fa9c1d2e4b5`); typed, it is typed
 before the line, and the record of the typed line (`sent`) keeps the line and, apart from it, the text that was typed
 (`typed`, in `state.json`, state version 4), which is what the check that the input line took the line compares the screen
 with: an owner's draft that merely starts like a mark is never taken for it. The size bound of a post and the thresholds of a
@@ -905,7 +932,7 @@ its context compacted or cleared: a Claude role's settings from zmina carry a `S
 runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — the tag rule with
 the start's tag, at every source (startup, resume, compact, clear: no boot line names the tag), only from the hook
 (run by hand, with no hook input, it names none) and only when `--role` is `$ZMINA_ROLE`, the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
-dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina inbox show <id>`). Task packets
+dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina lines show <id>`). Task packets
 have their own acceptance (`task accept`) and carry no id. A role typed into (tmux, or started by an earlier zmina)
 gets its lines as before, without ids.
 
@@ -1092,7 +1119,7 @@ the failure; no field of the state keeps it.
 
 **Delivery cards.** What zmina saw of each line it queued for a role, and of each line it typed or posted to the
 dispatcher (the composed one of signals and notes: one card, never one for each signal), is a card in
-`delivery/<role>.json` next to the crew file: `id` (the line's content id, the one `zmina inbox show` uses for a long
+`delivery/<role>.json` next to the crew file: `id` (the line's content id, the one `zmina lines show` uses for a long
 line), `from` (a role, `owner` or `zmina`, where zmina knows it), `task` (only where it is structure: `zmina send --task`, a task packet, a
 scheduled run, never read from the words), `head` (first 200 bytes), `written`, `accepted {at, how: typed | socket |
 codex-inbox, session}`, `seen {at, by: transcript | taken | fetch}`, `attention {at, why}` (an unclear outcome, or a doorbell
@@ -1192,7 +1219,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
 | `zmina send [--queue] <node>[/<crew>] <text>` (old name `zmina tell`, which keeps `--report-key`) | one line for that crew's dispatcher (no crew: the node's default crew, or its only one; a crew's name alone: that crew, see `zmina send`). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A role of a crew in an organization tells the dispatcher of another member crew, named `<node>/<crew>`, when the organization admits both (Organization); where it does not, the refusal ends with why (`(organization acme does not open it: crew office's file says no org:, …)`). A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
-| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
+| `zmina lines show [<id> \| S-n]` | (once `zmina inbox`, `inbox ls` and `inbox show <id>`; the old names run it) with an inbox id, the whole text of a line too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file; with no id, every stored text, the newest first (id, time, from, size, head). With an S-n, the line that waits for that ack, whole, as `zmina lines --full` shows it (an id acked or dropped is an error). An inbox text: it prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
 
 A round (the ticker runs one every minute, whichever crew's ticker comes first, and holds each session open 40 s;
 `zmina node sync` by hand, one exchange): this node meets every peer it has an address for — both prove their keys, tell each other the nodes they know (with
@@ -1745,7 +1772,7 @@ that share the files and keys.
 |---|---|
 | `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]... [--space-max <size>]` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home, the shared space's budget — `--space-max 5G`, at least 64 MiB, `default` for 2 GiB; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
 | `zmina org push [<node>...] [--org <org>]` | owner's hand, owner's node: send the declaration this node holds to each node named, or, naming none, to every node of its crews but this one, every node it was ever sent to from this node, and every peer that told an older rev of it (the node of a crew a newer rev dropped, which must hear of the drop). The owner's node keeps where it went in `~/.zmina/orgs/<org>/sent.json`: each node, noted before anything is sent to it, with the rev its signed answer said it holds, or the rev of a push it did not answer (it may hold it); a file that does not read stops the push, since a revocation could miss a node. `--org` says which when this node holds more than one. The file goes as it is on disk; the target checks the owner's signature, the name and the rev and keeps it only when its rev is above the one it holds: `pushed organization acme rev 2 to beta: it held rev 1`, `beta already holds organization acme rev 2: nothing written`; a node that holds a higher rev, or the same rev with other content, writes nothing and is an error (a rev only goes up: `org set` the next rev and push that). A node that did not say `org_v1` in its last session is not sent it (`zmina node sync` first, or update it). Each crew of the target the declaration lists or whose file names it gets an `org-changed` event in its log, naming who sent it. A node that did not take it is named, and the command fails. |
-| `zmina org overview <org>` | what `zmina <org>` prints: each member crew, its node, roles up, open asks, and the five newest shared files with age; a crew whose node does not answer is named, not fatal. Any role may run it. |
+| `zmina org overview <org>` | what `zmina <org>` prints: each member crew on each of its nodes, roles up and open asks there, and the five newest shared files with age (a crew's task export one line more); a node that does not answer is named, not fatal. Any role may run it. |
 | `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
 **Every node of every member crew holds the same rev.** A node tells the revs it holds in each hello (`org_v1`, signed over
@@ -5478,7 +5505,7 @@ inbox storage. `--task` attaches the immutable result/checkpoint reference when 
 create tasks. `--status` may explicitly supersede an earlier status revision; ordinary reports and owner
 requests stay intact. Repeated deliveries coalesce instead of adding another notification.
 
-`zmina message ls` and `message show <id> [--revision <hash>] [--json]` expose observations and pending
+`zmina lines receipts` (or `zmina lines receipts ls`) and `zmina lines receipts show <id> [--revision <hash>] [--json]` (once `zmina message ls`, `message show`, `read`, `relayed` and `retry`; the old names run them) expose observations and pending
 errors (`ls` lists the records that read and warns on stderr of a file that does not; one such file, or one message whose
 work fails, stops nothing for the others: reconcile skips it and says so once, as a `message-skipped` event and a warning,
 and `zmina doctor` names the file until it is mended or moved away; a record is written only when it changed), and the lines this crew sent with plain `tell` and their receipts (Nodes). Stages are `queued_origin`, `received`, `queued_dispatcher`, `submitted`, `read`, `relayed`.
@@ -5486,11 +5513,11 @@ A transport ACK alone never proves dispatcher submission or reading. Queued/subm
 committed queue state; a crash before that commit leaves confirmation pending. Source and local observation
 times are separate; monotonic revision/stage ordering does not trust clock ordering between nodes.
 
-At the destination, `message read <id> [--revision <hash>]` explicitly records dispatcher consumption;
-`message relayed <id> [--revision <hash>]` requires read first and explicitly records relay to the owner.
+At the destination, `zmina lines receipts read <id> [--revision <hash>]` explicitly records dispatcher consumption;
+`zmina lines receipts relayed <id> [--revision <hash>]` requires read first and explicitly records relay to the owner.
 Only the dispatcher or an owner terminal may record these. Neither command sends externally or claims
 that the owner read it. Reading removes only that report's notification. At the origin,
-`message retry <id> [--revision <hash>]` creates a fresh transport envelope for the same logical revision.
+`zmina lines receipts retry <id> [--revision <hash>]` creates a fresh transport envelope for the same logical revision.
 Durable intents reconcile after crashes; offline envelopes remain pending. Retries cannot make receipts
 for the wrong origin, recipient, revision or sequence valid. Queue pressure retains the body and its pending
 notification. Typed, remote notices get a turn after three local batches, without overwriting an owner draft;

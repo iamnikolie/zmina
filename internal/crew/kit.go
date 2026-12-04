@@ -82,8 +82,9 @@ func (c *Crew) resolveKitRoots() ([]kit.Root, error) {
 	return roots, nil
 }
 
-// resolveKit looks the role's kit up in kit_from (a Codex role's subagents as Codex agent files). A name no folder holds marks the role (KitErr), and with strict is
-// refused, as a gone dir is; a role placed on another node is that node's to resolve.
+// resolveKit looks the role's kit up in kit_from (a Codex role's subagents as Codex agent files). A name no folder holds,
+// or a key of a settings entry or Codex agent file the kit rule refuses (kit.Kit.Refused), marks the role (KitErr), and
+// with strict is refused, as a gone dir is; a role placed on another node is that node's to resolve.
 func (c *Crew) resolveKit(r *Role, strict bool) error {
 	r.kit, r.kitErr = kit.Kit{}, nil
 	if r.Kit == nil || c.placedElsewhere(r) {
@@ -95,7 +96,7 @@ func (c *Crew) resolveKit(r *Role, strict bool) error {
 	} else {
 		r.kit = kit.Resolve(c.kitRoots, c.KitNames(r))
 	}
-	if err := r.kit.Err(c.kitRoots); err != nil {
+	if err := errors.Join(r.kit.Err(c.kitRoots), r.kit.Refused()); err != nil {
 		r.kitErr = fmt.Errorf("role %s: %w", r.Name, err)
 		if strict {
 			return r.kitErr
@@ -128,8 +129,9 @@ func (r *Role) HasKit() bool { return r.Kit != nil }
 // ResolvedKit is the role's kit as found in kit_from at load; empty for a role with none or placed on another node.
 func (r *Role) ResolvedKit() kit.Kit { return r.kit }
 
-// KitErr names a kit entry no folder of kit_from holds, nil when every one is found. The crew still loads with it, as
-// with a gone dir; the crew check of an edit (LoadStrict) refuses it.
+// KitErr names a kit entry no folder of kit_from holds, and each key of the kit the kit rule refuses; nil when every
+// one is found and none is refused. The crew still loads with it, as with a gone dir, and the role's start is refused;
+// the crew check of an edit (LoadStrict) refuses it.
 func (r *Role) KitErr() error { return r.kitErr }
 
 // KitHere says whether this node resolves the role's kit: it has one and is not placed on another node.
