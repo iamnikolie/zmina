@@ -4508,7 +4508,8 @@ name and not the role's own; any other is a load error naming it. Then, on every
 (or an instance of one, `old#2`) shows and counts as the role's (`role#2`) and is saved so the next time it is written,
 and so is a conversation of a task kept under an old name (`up --task` continues it); a question addressed to an old name
 or asked by one is the role's (its list, `todo ls --to` by either name, its answer and lift, the asker told), saved so too,
-who recorded it kept as it was; `zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
+who recorded it kept as it was; an alarm set for an old name (a sleep, a reminder) is the role's (it wakes the role, `down
+--until` and the list read it as the role's), saved so the next time it is written; `zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
 what the state keeps under an old name (its failed lines, its last conversation, the acks it waits on) is read as the
 role's and saved so by the next command that takes the lock; that command queues the old name's queued lines for the role,
 behind its own, each with the writer and task its old card had, and renames its rotation records to the role's (joined

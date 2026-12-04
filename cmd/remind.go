@@ -28,7 +28,9 @@ const notifyWait = 30 * time.Second
 const whenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
 	"any of them followed by 09:00, 09:00 alone, or +90m / +3h / +2d; on the crew's timezone, a day at its day_start"
 
-func alarmStore(c *crew.Crew) *alarm.Store { return &alarm.Store{Dir: c.Layout().Alarms()} }
+func alarmStore(c *crew.Crew) *alarm.Store {
+	return &alarm.Store{Dir: c.Layout().Alarms(), Rename: c.Canonical}
+}
 
 // readNote reads --note: a file, or - for stdin; empty is no note.
 func readNote(in io.Reader, path string) (string, error) {
