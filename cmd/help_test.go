@@ -1,8 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -54,4 +59,88 @@ func TestUpFreshOnARoleThatIsUpNamesRestart(t *testing.T) {
 
 	_, _, err = zm(t, file, "up", "dev")
 	require.ErrorContains(t, err, "zmina attach dev", "a plain up keeps pointing at attach")
+}
+
+// zmHelp runs one command line on a fresh tree, with no crew flag of its own.
+func zmHelp(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+
+	var out bytes.Buffer
+
+	root := NewRoot(&out, io.Discard)
+	root.SetArgs(args)
+	err := root.Execute()
+
+	return out.String(), err
+}
+
+// zmina, zmina --help and zmina help list the owner's commands, exactly these, and one line to the rest.
+func TestOwnerHelpListsTheOwnersCommands(t *testing.T) {
+	want := []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits", "up", "down"}
+
+	for _, args := range [][]string{{}, {"--help"}, {"-h"}, {"help"}} {
+		out, err := zmHelp(t, args...)
+		require.NoError(t, err)
+
+		_, list, ok := strings.Cut(out, "For the owner:\n")
+		require.True(t, ok, "%v: %s", args, out)
+		list, rest, _ := strings.Cut(list, "\n\n")
+
+		var names []string
+		for _, l := range strings.Split(list, "\n") {
+			names = append(names, strings.Fields(l)[0])
+		}
+
+		assert.Equal(t, want, names, "%v", args)
+		assert.Contains(t, rest, "zmina help all")
+		assert.Contains(t, rest, "zmina skill")
+		assert.NotRegexp(t, `(?m)^\s+--config`, out)
+		assert.NotRegexp(t, `(?m)^  completion\s`, out)
+	}
+}
+
+// zmina help all lists every command that is not hidden, by group; completion and --config are hidden and still work.
+func TestHelpAllListsEveryVisibleCommand(t *testing.T) {
+	out, err := zmHelp(t, "help", "all")
+	require.NoError(t, err)
+
+	for _, c := range NewRoot(io.Discard, io.Discard).Commands() {
+		if !c.IsAvailableCommand() {
+			continue
+		}
+
+		assert.Regexp(t, regexp.MustCompile(`(?m)^  `+regexp.QuoteMeta(c.Name())+`\s`), out, "help all lists %s", c.Name())
+	}
+
+	assert.Regexp(t, `(?m)^  help\s`, out)
+	assert.Contains(t, out, "--crew")
+	assert.NotRegexp(t, `(?m)^\s+--config`, out)
+	assert.NotRegexp(t, `(?m)^  completion\s`, out)
+
+	one, err := zmHelp(t, "help", "todo")
+	require.NoError(t, err)
+	assert.Contains(t, one, "zmina todo [command]")
+
+	_, err = zmHelp(t, "help", "no-such-command")
+	require.ErrorContains(t, err, "zmina help all")
+
+	comp, err := zmHelp(t, "completion", "zsh")
+	require.NoError(t, err)
+	assert.Contains(t, comp, "zmina")
+
+	// --config still picks ~/.zmina/<name>/crew.yaml.
+	file := testCrew(t, "")
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+
+	acme := filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(acme), 0o700))
+	require.NoError(t, os.WriteFile(acme, raw, 0o600))
+
+	_, _, err = zm(t, acme, "todo", "add", "Which logo for acme?", "--title", "logo")
+	require.NoError(t, err)
+
+	byConfig, err := zmHelp(t, "--config", "acme", "todo", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, byConfig, "logo")
 }

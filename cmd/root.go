@@ -116,6 +116,9 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.PersistentFlags().StringVar(&a.config, "config", "", "crew config to use (subdirectory of ~/.zmina/)")
 	root.PersistentFlags().StringVar(&a.crew, "crew", "", "crew file (default $ZMINA_CREW or ~/.zmina/crew.yaml)")
 	root.MarkFlagsMutuallyExclusive("config", "crew")
+	// --config still picks a crew; the way in by an organization's or a crew's name takes its place in the help.
+	_ = root.PersistentFlags().MarkHidden("config")
+	root.CompletionOptions.HiddenDefaultCmd = true
 
 	root.AddCommand(a.roleCommands()...)
 	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.noteCommand(), a.inboxCommand(), a.watchCommand(),
@@ -126,19 +129,24 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.lockCommand(), a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.simCommand(), a.orgCommand(), a.spaceCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	groupCommands(root)
+	a.ownerHelp(root)
 
 	return root
 }
 
-// commandGroups sorts zmina --help by who types a command: the owner, the dispatcher, the roles' plumbing, setup.
+// ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
+// help all.
+var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
+	"up", "down"}
+
+// commandGroups sorts zmina help all by who types a command: the owner, the dispatcher, the roles' plumbing, setup.
 var commandGroups = []struct {
 	id, title string
 	names     []string
 }{
-	{"owner", "For the owner: what waits, who works, what it costs:", []string{"ui", "todo", "later", "remind", "ls", "show",
-		"peek", "choose", "explain", "attach", "log", "usage", "limits", "move", "doc"}},
-	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "up", "down", "restart", "sleep", "stop",
-		"start", "retire", "seat", "send", "tell", "note", "queue", "rotation"}},
+	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
+	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart", "sleep", "stop", "start",
+		"retire", "seat", "tell", "note", "queue", "rotation", "choose", "explain", "move"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "pending", "inbox", "report",
 		"message", "context", "keys", "read", "grep", "state", "watch", "lesson", "terminal", "tick", "space"}},
 	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},

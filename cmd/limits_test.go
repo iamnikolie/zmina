@@ -240,7 +240,7 @@ func TestLimitsFlowUsesThePolicyOfTheCrewFileAndTheSeatsCodexHomes(t *testing.T)
 }
 
 func TestLimitsIsListedWithTheOwnersCommands(t *testing.T) {
-	out, _, err := zm(t, testCrew(t, ""), "--help")
+	out, _, err := zm(t, testCrew(t, ""), "help", "all")
 	require.NoError(t, err)
 
 	owner, _, _ := strings.Cut(out, "For the dispatcher:")
