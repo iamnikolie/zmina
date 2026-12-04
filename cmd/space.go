@@ -92,7 +92,7 @@ func (a *app) publish(build func(h spaceHere) (space.Operation, map[string][]byt
 		return err
 	}
 
-	fmt.Fprintf(a.out, "queued %s: %s; waits for %s (the beat hands it over within a minute; zmina space refresh does now)\n",
+	fmt.Fprintf(a.out, "queued %s: %s; waits for %s (the beat hands it over within a minute; zmina org space refresh does now)\n",
 		pub.Entry.Op.OpID, pub.Entry.Op.Describe(), h.decl.Home)
 
 	a.spaceNotice(h, pub.After)
@@ -355,7 +355,7 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 	fmt.Fprintf(a.out, "space %s · %s · this node %s · crew %s: %s\n", st.Org, where, st.Node, st.Crew, open)
 
 	if st.Rev == "" {
-		fmt.Fprintln(a.out, "copy: none yet (a refresh from home writes it: zmina space refresh)")
+		fmt.Fprintln(a.out, "copy: none yet (a refresh from home writes it: zmina org space refresh)")
 	} else {
 		fmt.Fprintf(a.out, "copy: rev %s, refreshed %s\n", shortID(st.Rev), st.Refreshed.Local().Format("2006-01-02 15:04"))
 	}

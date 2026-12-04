@@ -760,7 +760,7 @@ func TestSeatEditIsRefusedWhileAMoveIsOpen(t *testing.T) {
 	_, err = w.on("alpha", "seat", "set", "ops", "about=something")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a move of dev to beta is open on this node ("+id+")")
-	assert.Contains(t, err.Error(), "zmina move dev beta --resume "+id)
+	assert.Contains(t, err.Error(), "zmina seat move dev beta --resume "+id)
 	assert.Contains(t, err.Error(), "--abort "+id)
 	assert.NotContains(t, readFile(t, w.file("alpha")), "something")
 
@@ -903,7 +903,7 @@ func TestMoveBeatTellsOnceThatAStepNeverFitsTheBeat(t *testing.T) {
 
 	said := lines.String()
 	assert.Contains(t, said, "move "+id+" of dev: handing the work over to origin takes longer than the ticker's beat gives a step (600ms")
-	assert.Contains(t, said, "zmina move dev beta --resume "+id+" on the owner's node finishes it (it has no such limit)")
+	assert.Contains(t, said, "zmina seat move dev beta --resume "+id+" on the owner's node finishes it (it has no such limit)")
 
 	for range 1 {
 		beat()
@@ -979,7 +979,7 @@ func TestMoveBeatTellsOnceThatTheTakeNeverFitsTheBeat(t *testing.T) {
 	assert.Equal(t, 1, told())
 	assert.Equal(t, "take", drive().CutTold)
 	assert.Contains(t, lines.String(), "move "+id+" of dev: the take on beta takes longer than the ticker's beat gives a step")
-	assert.Contains(t, lines.String(), "zmina move dev beta --resume "+id+" on the owner's node finishes it")
+	assert.Contains(t, lines.String(), "zmina seat move dev beta --resume "+id+" on the owner's node finishes it")
 
 	beat()
 	assert.Equal(t, 1, told(), "once for the step, not every beat")

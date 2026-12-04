@@ -89,7 +89,7 @@ func (a *app) setRetired(date, movedTo string) error {
 			}
 		}
 
-		how := "zmina retire"
+		how := "zmina crew retire"
 		if date == "" {
 			how += " --off"
 		}

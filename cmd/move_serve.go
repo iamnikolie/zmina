@@ -354,7 +354,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 				return nil
 			}
 
-			return fmt.Errorf("%s has a move open already (%s to %s): zmina move %s %s --resume %s finishes it, --abort %s calls it off",
+			return fmt.Errorf("%s has a move open already (%s to %s): zmina seat move %s %s --resume %s finishes it, --abort %s calls it off",
 				role, j.ID, j.To, role, j.To, j.ID, j.ID)
 		}
 
@@ -537,7 +537,7 @@ func takingWhy(layout crew.Layout, role string, m move.Taking) string {
 		release()
 	}
 
-	return "a take of " + m.ID + " was cut short here: zmina move " + role + " <node> --resume " + m.ID + " takes it again, --abort " + m.ID + " takes away what it made and calls the move off"
+	return "a take of " + m.ID + " was cut short here: zmina seat move " + role + " <node> --resume " + m.ID + " takes it again, --abort " + m.ID + " takes away what it made and calls the move off"
 }
 
 // moveAdvance does what the move at this node waits for, one step after another until one has to wait: the role is asked to park
@@ -734,7 +734,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 			// What is wrong is told on every poll, and git is tried again: a remote that was down, a branch that moved.
 			why := "handing over " + t.ID + ": " + err.Error()
 			if ctx.Err() != nil {
-				why += fmt.Sprintf(" (the ticker's beat gives a step %s; zmina move %s %s --resume has no such limit)", moveBeatBudget, j.Role, j.To)
+				why += fmt.Sprintf(" (the ticker's beat gives a step %s; zmina seat move %s %s --resume has no such limit)", moveBeatBudget, j.Role, j.To)
 			}
 
 			return answerOf(j, why), nil
@@ -1067,7 +1067,7 @@ func placeCheck(cr *crew.Crew, role, node, base, after string) (raw []byte, chan
 	case base:
 	default:
 		return nil, false, fmt.Errorf("the crew file here is %s, not the one the move was made from (%s): it was changed meanwhile; "+
-			"zmina crew push, then zmina move again", cur[:12], base[:12])
+			"zmina crew push, then zmina seat move again", cur[:12], base[:12])
 	}
 
 	if rerr != nil {

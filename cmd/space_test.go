@@ -58,7 +58,7 @@ func TestSpacePutQueuesAndStatusShowsIt(t *testing.T) {
 
 	out, _, err := zm(t, web, "space", "put", draft(t, "a.csv", "a,b\n1,2\n"), "web/analysis/a.csv")
 	require.NoError(t, err)
-	assert.Regexp(t, `^queued [0-9a-f]{32}: put web/analysis/a.csv \(8 B\); waits for alpha \(the beat hands it over within a minute; zmina space refresh does now\)\n`, out)
+	assert.Regexp(t, `^queued [0-9a-f]{32}: put web/analysis/a.csv \(8 B\); waits for alpha \(the beat hands it over within a minute; zmina org space refresh does now\)\n`, out)
 
 	_, _, err = zm(t, web, "space", "put", draft(t, "n.md", "notes"), "common/n.md")
 	require.NoError(t, err)

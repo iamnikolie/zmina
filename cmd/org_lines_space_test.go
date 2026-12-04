@@ -39,10 +39,10 @@ func newSpaceLinesWorld(t *testing.T) (*linesWorld, string) {
 	_, err := w.on("beta", "", "node", "peer", "add", "alpha", "--cmd", script)
 	require.NoError(t, err)
 
-	_, err = w.on("alpha", "dev", "space", "put", draft(t, "x.csv", "a,b\n1,2\n"), "web/x.csv")
+	_, err = w.on("alpha", "dev", "org", "space", "put", draft(t, "x.csv", "a,b\n1,2\n"), "web/x.csv")
 	require.NoError(t, err)
 
-	_, err = w.on("alpha", "dev", "space", "refresh")
+	_, err = w.on("alpha", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	log, err := space.Open(filepath.Join(w.homeA, ".zmina", "orgs"), "acme").Log()
@@ -103,7 +103,7 @@ func TestOrgLineWaitsForTheRevisionItNames(t *testing.T) {
 	sent := w.showOn(w.fileA, id)
 	assert.Contains(t, sent, "names: "+whole+"\n")
 
-	_, err = w.on("beta", "dev", "space", "refresh")
+	_, err = w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	w.deliverWith(n, "dev")
@@ -176,14 +176,14 @@ func (w *linesWorld) laterOnAlpha(body string) {
 	var err error
 
 	if body == "" {
-		_, err = w.on("alpha", "dev", "space", "rm", "web/x.csv")
+		_, err = w.on("alpha", "dev", "org", "space", "rm", "web/x.csv")
 	} else {
-		_, err = w.on("alpha", "dev", "space", "put", draft(w.t, "x.csv", body), "web/x.csv")
+		_, err = w.on("alpha", "dev", "org", "space", "put", draft(w.t, "x.csv", body), "web/x.csv")
 	}
 
 	require.NoError(w.t, err)
 
-	_, err = w.on("alpha", "dev", "space", "refresh")
+	_, err = w.on("alpha", "dev", "org", "space", "refresh")
 	require.NoError(w.t, err)
 }
 
@@ -208,7 +208,7 @@ func TestOrgLineWaitsForTheFileAsItWasAtTheRevision(t *testing.T) {
 
 	w.laterOnAlpha("")
 
-	out, err = w.on("beta", "dev", "space", "refresh")
+	out, err = w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 	assert.Contains(t, out, "1 files lines name read from home at their revisions")
 
@@ -241,7 +241,7 @@ func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
 
 	w.laterOnAlpha("a,b\n3,4\n")
 
-	_, err := w.on("beta", "dev", "space", "refresh")
+	_, err := w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	out, err := w.on("alpha", "dev", "send", "office/dev", "see "+whole)
@@ -257,7 +257,7 @@ func TestOrgLineWaitsForTheFileAfterItWasReplaced(t *testing.T) {
 	assert.Contains(t, held, "has revision "+rev[:12]+", and not yet web/x.csv as it was at it")
 	require.Len(t, w.inbox("beta", "dev"), 1)
 
-	_, err = w.on("beta", "dev", "space", "refresh")
+	_, err = w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	w.deliverWith(n, "dev")
@@ -295,7 +295,7 @@ func TestOrgLineWaitsForRoomToKeepTheFile(t *testing.T) {
 
 	w.laterOnAlpha("")
 
-	_, err := w.on("beta", "dev", "space", "refresh")
+	_, err := w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	// A write cut short left a temporary file in pinned/ that fills the space (sparse: its size, not its blocks).
@@ -315,7 +315,7 @@ func TestOrgLineWaitsForRoomToKeepTheFile(t *testing.T) {
 	w.deliverWith(n, "dev")
 	assert.Empty(t, n.posts)
 
-	out, err = w.on("beta", "dev", "space", "refresh")
+	out, err = w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "read from home at their revisions")
 
@@ -327,13 +327,13 @@ func TestOrgLineWaitsForRoomToKeepTheFile(t *testing.T) {
 	assert.Contains(t, held, "has revision "+rev[:12]+", and does not keep web/x.csv as it was at it: the space has no room "+
 		"to keep it here")
 
-	status, err := w.on("beta", "dev", "space", "status")
+	status, err := w.on("beta", "dev", "org", "space", "status")
 	require.NoError(t, err)
 	assert.Contains(t, status, "pinned 60.8 MiB")
 
 	require.NoError(t, os.Remove(filler))
 
-	out, err = w.on("beta", "dev", "space", "refresh")
+	out, err = w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 	assert.Contains(t, out, "1 files lines name read from home at their revisions")
 
@@ -352,7 +352,7 @@ func TestOrgLineWaitsForRoomToLinkTheFileFromTheCopy(t *testing.T) {
 	n := &nowRoles{status: "idle"}
 	w.as("beta", func(file string) { n.up(t, file, time.Now().Add(-30*time.Second)) })
 
-	_, err := w.on("beta", "dev", "space", "refresh")
+	_, err := w.on("beta", "dev", "org", "space", "refresh")
 	require.NoError(t, err)
 
 	// A write cut short left a temporary file in pinned/ that fills the space (sparse: its size, not its blocks).
@@ -382,7 +382,7 @@ func TestOrgLineWaitsForRoomToLinkTheFileFromTheCopy(t *testing.T) {
 	assert.Contains(t, held, "has revision "+rev[:12]+", and does not keep web/x.csv as it was at it: the space has no room "+
 		"to keep it here")
 
-	status, err := w.on("beta", "dev", "space", "status")
+	status, err := w.on("beta", "dev", "org", "space", "status")
 	require.NoError(t, err)
 	assert.Contains(t, status, "over: over its usable part here")
 	assert.Contains(t, status, "files lines name, not kept here yet: 1\n  "+whole+": the space has no room to keep it here")
@@ -394,7 +394,7 @@ func TestOrgLineWaitsForRoomToLinkTheFileFromTheCopy(t *testing.T) {
 	assert.Contains(t, n.posts[0], "see "+whole)
 	assert.Empty(t, w.inbox("beta", "dev"))
 
-	status, err = w.on("beta", "dev", "space", "status")
+	status, err = w.on("beta", "dev", "org", "space", "status")
 	require.NoError(t, err)
 	assert.NotContains(t, status, "over:")
 	assert.NotContains(t, status, "not kept here yet")

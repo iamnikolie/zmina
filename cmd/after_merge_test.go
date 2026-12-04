@@ -147,7 +147,7 @@ func TestAfterMergeCheckWaitsForTheDeployAndPasses(t *testing.T) {
 	require.NoError(t, err)
 
 	// A deploy marked before the merge is not this change's.
-	_, _, err = zm(t, file, "deployed", "web")
+	_, _, err = zm(t, file, "task", "deployed", "web")
 	require.NoError(t, err)
 
 	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
@@ -163,7 +163,7 @@ func TestAfterMergeCheckWaitsForTheDeployAndPasses(t *testing.T) {
 
 	time.Sleep(10 * time.Millisecond)
 
-	out, _, err := zm(t, file, "deployed", "web")
+	out, _, err := zm(t, file, "task", "deployed", "web")
 	require.NoError(t, err)
 	assert.Contains(t, out, "deployed web at ")
 
@@ -263,7 +263,7 @@ func TestAfterMergeDeployBeforeTheFirstLookStartsTheWindow(t *testing.T) {
 
 	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
 
-	_, _, err = zm(t, file, "deployed", "web")
+	_, _, err = zm(t, file, "task", "deployed", "web")
 	require.NoError(t, err)
 
 	am := afterMergeTask(t, file, "T-1").AfterMerge

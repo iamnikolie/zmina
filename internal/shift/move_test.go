@@ -61,7 +61,7 @@ func TestOpenMoveRefusesEveryStartOfTheRole(t *testing.T) {
 		err := start()
 		require.Error(t, err, name)
 		assert.Contains(t, err.Error(), "dev: its move to beta is open (mv-0123456789ab, asked)", name)
-		assert.Contains(t, err.Error(), "zmina move dev beta --resume mv-0123456789ab", name)
+		assert.Contains(t, err.Error(), "zmina seat move dev beta --resume mv-0123456789ab", name)
 		assert.Contains(t, err.Error(), "--abort mv-0123456789ab", name)
 	}
 

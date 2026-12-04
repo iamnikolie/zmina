@@ -213,7 +213,7 @@ func (a *app) connectCommand() *cobra.Command {
 		Short: "Sign a phone or another browser in to this machine's cockpit: its addresses and a one-time code",
 		Long: "Asks the zmina ui running on this machine for a one-time six-digit code (single use, 5 minutes, 5 wrong " +
 			"tries) and prints it with the addresses the cockpit answers on; type the code on the cockpit's sign-in " +
-			"page. Needs no notifier. The cockpit is per machine: no crew is named. With a node, runs zmina connect " +
+			"page. Needs no notifier. The cockpit is per machine: no crew is named. With a node, runs zmina ui connect " +
 			"there over this node's address for it.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -249,6 +249,7 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 		return false, err
 	}
 
+	// The old word: a far node may run a zmina from before ui connect.
 	words := []string{"connect"}
 	if showQR {
 		words = append(words, "--qr")
@@ -334,7 +335,7 @@ func startUIHint() string {
 
 	return "start it where a phone reaches it, with a token (in its environment, not its arguments):\n" +
 		"  ZMINA_UI_TOKEN=<long secret> zmina ui --addr " + host + ":7517 --no-open\n" +
-		"then run zmina connect again"
+		"then run zmina ui connect again"
 }
 
 func (a *app) connectHere(showQR bool) error {
