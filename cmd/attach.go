@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,15 +17,16 @@ import (
 )
 
 func (a *app) attachCommand() *cobra.Command {
-	var raw, dispatcher bool
+	var raw, dispatcher, asJSON bool
+	var node, crewKey string
 	c := &cobra.Command{
-		Use:   "attach [<node>/<crew>] <role>",
-		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t",
+		Use:   "attach [<node>/<crew>] [<role>]",
+		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t; no role: list the terminals",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if dispatcher {
 				return cobra.MaximumNArgs(1)(cmd, args)
 			}
-			return cobra.RangeArgs(1, 2)(cmd, args)
+			return cobra.RangeArgs(0, 2)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			done, args, err := a.remote(cmd, args, true)
@@ -45,9 +45,18 @@ func (a *app) attachCommand() *cobra.Command {
 				}
 				args = []string{c.Dispatcher}
 			case len(args) == 0:
-				return errors.New("attach takes a role after the address: zmina attach <node>/<crew> <role>")
+				// No role: the terminals of this node, or of the --node peer, as terminal ls listed them.
+				return a.printTerminals(cmd.Context(), node, asJSON)
 			case len(args) == 2:
 				return fmt.Errorf("%q is no <node>/<crew> address: zmina attach <role>, or zmina attach <node>/<crew> <role>", args[0])
+			case asJSON:
+				return fmt.Errorf("attach --json lists the terminals and takes no role, %q: zmina attach --json", args[0])
+			case node != "" || crewKey != "":
+				// Over the mesh: the way to a node with no address of its own here (it calls in, or a relay reaches it).
+				if crewKey == "" {
+					crewKey = "default"
+				}
+				return a.meshAttach(cmd.Context(), node, crewKey, args[0])
 			}
 
 			process, err := a.attachProcess(args[0], raw)
@@ -75,6 +84,9 @@ func (a *app) attachCommand() *cobra.Command {
 	c.Flags().BoolVar(&raw, "raw", false, "attach to the original tmux console (Codex bridge debugging)")
 	c.Flags().BoolVar(&dispatcher, "dispatcher", false, "attach to the crew's dispatcher, whatever its key (how zmina <org> <crew> reaches a crew on another node)")
 	_ = c.Flags().MarkHidden("dispatcher")
+	c.Flags().StringVar(&node, "node", "", "mesh node: with no role list its terminals, with a role attach over the mesh (default this node)")
+	c.Flags().StringVar(&crewKey, "crew-key", "", "crew key on the --node node (default: default)")
+	c.Flags().BoolVar(&asJSON, "json", false, "with no role: print the terminals as JSON")
 	return c
 }
 

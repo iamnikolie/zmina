@@ -191,7 +191,7 @@ func peerAddr(me *mesh.Node, name string) (mesh.Addr, error) {
 		}
 
 		return mesh.Addr{}, fmt.Errorf("node %q has no address of its own here (%s): run this on a node that reaches it, "+
-			"or zmina terminal attach <role> --node %s --crew-key <crew>", name, how, name)
+			"or zmina attach <role> --node %s --crew-key <crew>", name, how, name)
 	}
 
 	return p.Addrs[0], nil
