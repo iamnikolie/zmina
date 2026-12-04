@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -135,27 +136,38 @@ func TestACodexKitHookIsSwitchedOnByItsOwnState(t *testing.T) {
 }
 
 // A matcher Codex does not take leaves its whole group out, so a kit with one refuses the start, naming the file,
-// event and group: a regular expression that does not compile, and what Go reads as text but Codex does not compile
-// (\Q...\E, a { that is no counted repetition). Every one, exact names and expressions both read alike pass; an
-// event that reads no matcher takes any.
+// event and group. Only the forms both regex dialects compile and read alike pass: every one, exact names, and
+// expressions of text, ., groups, alternatives, ends and * + ?. Anything else is refused, what Go compiles but Codex
+// does not (an octal escape, \Q...\E, a bare {) as well as forms that may agree (a class, a flag, a counted
+// repetition). An event that reads no matcher takes any.
 func TestACodexKitHookMatcherIsOneCodexTakes(t *testing.T) {
-	for _, m := range []string{"", "*", "Bash", "Bash|Edit|apply_patch", "^Bash$", "mcp__.*", `a{2}`, `a{2,}`, `a{2,3}`,
-		`[{]`, `\{`, `[]{]`, `[^]{]`, `(?i)bash`} {
+	for _, m := range []string{"", "*", "Bash", "Bash|Edit|apply_patch", "Bash||Edit", "^Bash$", "mcp__.*", "mcp-fs__.+",
+		"^(Bash|Edit)$", "mcp__(fs|git(hub)?)__.*", `apply\.patch`, `a\|b`, `\\`, `\(\)\[\]\{\}`, "Bash?", "^$"} {
 		assert.NoError(t, codexMatcher(m), m)
 	}
 
-	for _, m := range []string{"[", "(", "a{", "a{,2}", `\Qa.b\E`, "a{x}"} {
+	for _, m := range []string{`\123`, `\012`, `\1`, "[", "(", ")", "a{", "a{2}", "a{2,3}", "[ab]", `[{]`, "(?i)bash",
+		"(?:a|b)", `\Qa.b\E`, `\u{42}`, `\x41`, `\d`, `\bBash`, `\-`, `a\`, ".|", "|.", "a||.", "()", "(|a)", "a**",
+		".*?", "^*", "*a", "Bash Edit", "Bash,Edit", "é", strings.Repeat("(", 17) + "a" + strings.Repeat(")", 17),
+		strings.Repeat(".", 1025)} {
 		assert.Error(t, codexMatcher(m), m)
 	}
 
 	lib := t.TempDir()
 	write(t, lib, "hooks/guard.json", `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "a"}]},
 		{"matcher": "[", "hooks": [{"type": "command", "command": "b"}]}]}}`)
+	write(t, lib, "hooks/octal1.json", `{"hooks": {"PreToolUse": [{"matcher": "\\123", "hooks": [{"type": "command", "command": "true"}]}]}}`)
+	write(t, lib, "hooks/octal2.json", `{"hooks": {"PostToolUse": [{"matcher": "\\012", "hooks": [{"type": "command", "command": "true"}]}]}}`)
 	write(t, lib, "hooks/prompt.json", `{"hooks": {"UserPromptSubmit": [{"matcher": "[", "hooks": [{"type": "command", "command": "c"}]}]}}`)
 
 	roots := []Root{{As: "lib", Dir: lib}}
 	err := ResolveCodex(roots, Names{Hooks: []string{"guard"}}).Check()
 	assert.ErrorContains(t, err, "kit hooks guard: "+filepath.Join(lib, "hooks", "guard.json")+`: PreToolUse: group 1: matcher "[": `)
+
+	err = ResolveCodex(roots, Names{Hooks: []string{"octal1"}}).Check()
+	assert.ErrorContains(t, err, "kit hooks octal1: "+filepath.Join(lib, "hooks", "octal1.json")+`: PreToolUse: group 0: matcher "\\123": `)
+	err = ResolveCodex(roots, Names{Hooks: []string{"octal2"}}).Check()
+	assert.ErrorContains(t, err, "kit hooks octal2: "+filepath.Join(lib, "hooks", "octal2.json")+`: PostToolUse: group 0: matcher "\\012": `)
 	assert.NoError(t, ResolveCodex(roots, Names{Hooks: []string{"prompt"}}).Check(), "UserPromptSubmit reads no matcher")
 }
 

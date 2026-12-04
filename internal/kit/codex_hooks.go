@@ -12,7 +12,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,55 +105,101 @@ func codexReadsMatcher(event string) bool {
 	return true
 }
 
-// codexMatcher is nil for a matcher Codex takes: empty or * (every one), names of letters, digits, _ and | (exact
-// names), else a regular expression Codex's regex crate compiles. Codex leaves out the whole group of one it does not
-// take, so a kit with one refuses the start. zmina reads the expression with Go's regexp, whose syntax is the same but
-// for a few cases, refused here: \Q...\E and a { that is no counted repetition, which Go reads as text and Codex does
-// not compile.
+// codexMatcher is nil for a matcher Codex takes and reads as zmina does: empty or * (every one), names of letters,
+// digits, _ and | (exact names), else an expression in the few forms whose compile and meaning are the same in Go's
+// regexp and Codex's regex crate. The two dialects differ in more places than can be listed (octal escapes, \Q...\E,
+// a bare {, classes, flags, \u{...}), and Codex leaves out the whole group of a matcher it does not compile, so the
+// role would start without that hook: anything outside the forms is refused, not only what is known to differ.
 func codexMatcher(m string) error {
-	if m == "" || m == "*" || strings.Trim(m, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_|") == "" {
+	if m == "" || m == "*" || strings.Trim(m, matcherNames+"|") == "" {
 		return nil
 	}
 
-	if _, err := regexp.Compile(m); err != nil {
-		return err
+	if len(m) > matcherMaxLen {
+		return fmt.Errorf("longer than %d bytes", matcherMaxLen)
 	}
 
-	class := false
+	// open counts the groups open at i; empty is whether the alternative at i has nothing yet, repeatable whether
+	// what is before i is one * + or ? may follow.
+	open, empty, repeatable := 0, true, false
+	outside := func(i int, what string) error {
+		return fmt.Errorf("%s at byte %d: a Codex kit matcher is %s", what, i, matcherForms)
+	}
 
 	for i := 0; i < len(m); i++ {
 		switch c := m[i]; {
+		case strings.IndexByte(matcherNames, c) >= 0 || c == '-' || c == '.':
+			empty, repeatable = false, true
 		case c == '\\':
-			i++
-			if i < len(m) && (m[i] == 'Q' || m[i] == 'E') {
-				return errors.New(`\Q...\E is not read by Codex`)
-			}
-		case class:
-			if c == ']' {
-				class = false
-			}
-		case c == '[':
-			class = true
-			// A ] first in the class, after an optional ^, is a ] in it.
-			if i+1 < len(m) && m[i+1] == '^' {
-				i++
+			if i+1 == len(m) || strings.IndexByte(matcherEscaped, m[i+1]) < 0 {
+				return outside(i, "a \\ before no character of "+matcherEscaped)
 			}
 
-			if i+1 < len(m) && m[i+1] == ']' {
-				i++
+			i++
+			empty, repeatable = false, true
+		case c == '(':
+			if i+1 < len(m) && m[i+1] == '?' {
+				return outside(i, "a group with flags or a name")
 			}
-		case c == '{':
-			if !countedRepetition.MatchString(m[i:]) {
-				return errors.New("a { that is no counted repetition ({n}, {n,} or {n,m}): write \\{ for the text")
+
+			if open++; open > matcherMaxDepth {
+				return outside(i, fmt.Sprintf("groups nested deeper than %d", matcherMaxDepth))
 			}
+
+			empty, repeatable = true, false
+		case c == ')':
+			if open == 0 {
+				return outside(i, "a ) that closes no group")
+			}
+
+			if empty {
+				return outside(i, "an empty alternative")
+			}
+
+			open--
+			empty, repeatable = false, true
+		case c == '|':
+			if empty {
+				return outside(i, "an empty alternative")
+			}
+
+			empty, repeatable = true, false
+		case c == '^' || c == '$':
+			empty, repeatable = false, false
+		case c == '*' || c == '+' || c == '?':
+			if !repeatable {
+				return outside(i, fmt.Sprintf("a %c after nothing it can repeat", c))
+			}
+
+			repeatable = false
+		default:
+			return outside(i, fmt.Sprintf("%q", c))
 		}
+	}
+
+	if open > 0 {
+		return outside(len(m), "a ( left open")
+	}
+
+	if empty {
+		return outside(len(m), "an empty alternative")
 	}
 
 	return nil
 }
 
-// countedRepetition is a { that opens a counted repetition both Go and Codex read alike.
-var countedRepetition = regexp.MustCompile(`^\{[0-9]+(,[0-9]*)?\}`)
+const (
+	// matcherNames are the characters of a matcher of exact names, besides |.
+	matcherNames = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+	// matcherEscaped are the characters a \ may come before in a matcher: each one's text, in both dialects.
+	matcherEscaped = `\.+*?()|[]{}^$`
+	// matcherForms says what a matcher outside names may be, for the refusal.
+	matcherForms = "letters, digits, _ and - as text, . for any character, ( ) and | for groups and alternatives, " +
+		"^ and $ for the ends, * + or ? after one of those, and \\ before one of " + matcherEscaped
+	// matcherMaxLen and matcherMaxDepth keep a matcher well under the size and nesting Codex's regex crate compiles.
+	matcherMaxLen   = 1024
+	matcherMaxDepth = 16
+)
 
 // codexHandler is a command hook as Codex normalizes it before hashing: its command, its timeout (the default when
 // none, capped for SessionEnd and Interrupt), async, and statusMessage, onFailure and additionalContextLimit when set

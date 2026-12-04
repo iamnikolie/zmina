@@ -286,8 +286,15 @@ not leave it off: `hooks/list` shows it `trusted` and enabled. Only command hook
 on an async or `SessionEnd` hook, or a matcher Codex does not compile: it leaves the whole group out) refuses the
 start (`role pat: kit hooks guard: <file>: Notification: not a hook event of Codex's (...): its start is refused`). A
 matcher is taken as Codex takes it: empty or `*` is every one, letters, digits, `_` and `|` are exact names, anything
-else a regular expression; `\Q...\E` and a `{` that is no counted repetition (`a{`, `a{,2}`), which Go would read as
-text, are refused too (write `\{`); events that read no matcher (`UserPromptSubmit`, `Stop`, ...) take any. The hooks the Codex home gives every thread are switched off in a kit role's
+else a regular expression. Go's regexp and Codex's regex crate differ in more places than a list of them keeps up with
+(an octal `\123`, `\Q...\E`, a bare `{`, `\u{42}`), so a Codex kit hook's expression may use only the forms both
+compile and read alike, and anything else refuses the start (`kit hooks guard: <file>: PreToolUse: group 0: matcher
+"\\123": ...`), by `zmina kit show` and `zmina doctor` too: letters, digits, `_` and `-` as text, `.` for any
+character, `( )` and `|` for groups and alternatives (none empty, groups nested at most 16 deep), `^` and `$`, one
+`*`, `+` or `?` after a character, `.`, escape or group, and `\` before one of `\.+*?()|[]{}^$`; at most 1024 bytes.
+So `^(Bash|Edit)$`, `mcp__(fs|git)__.*` and `apply\.patch` pass; a class (`[ab]`), a flag (`(?i)`), a counted
+repetition (`a{2}`), a lazy `*?` or any other escape (`\d`, `\x41`) is refused. Events that read no matcher
+(`UserPromptSubmit`, `Stop`, ...) take any. The hooks the Codex home gives every thread are switched off in a kit role's
 thread, by key: every handler of `<codex_home>/hooks.json` and of `<codex_home>/config.toml`'s `[hooks]` gets
 `hooks.state."<codex_home>/hooks.json:<event>:<group>:<handler>".enabled=false` (under the home's real path as well
 when it is a link), read afresh at each start; the home is the role's, the shared daemon's too, and nothing in it is
