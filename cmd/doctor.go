@@ -128,6 +128,7 @@ func (a *app) diagnose() []check {
 	a.checkTicker(c, add)
 	checkCourier(c, add)
 	checkPlugins(c, add)
+	checkKits(c, add)
 
 	st, err := shift.Read(c.StateDir())
 	if err != nil {

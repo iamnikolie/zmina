@@ -252,3 +252,10 @@ func (l Layout) PluginArmedLock(name string) string {
 // written by the answer commands under the state lock and read by the plugins' run for quiet_when_active and for how a
 // dialog was closed.
 func (l Layout) PluginOwner() string { return filepath.Join(l.Plugins(), "owner.json") }
+
+// Kits holds what zmina builds for the roles with a kit (kits/<role>/; see internal/kit).
+func (l Layout) Kits() string { return filepath.Join(l.Dir, "kits") }
+
+// Kit is the dir a role's kit is built in at its start: a Claude plugin dir (skills/, agents/, hooks/hooks.json) with
+// the role's rules.md and mcp.json beside them.
+func (l Layout) Kit(role string) string { return filepath.Join(l.Kits(), role) }

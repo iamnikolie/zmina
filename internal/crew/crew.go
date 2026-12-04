@@ -21,6 +21,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cron"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/route"
 )
@@ -97,6 +98,9 @@ type Role struct {
 	Skills *Skills `yaml:"skills"`
 	// OutputCap overrides the crew's output_cap for this role, field by field.
 	OutputCap *OutputCap `yaml:"output_cap"`
+	// Kit names the skills, agents, rules, hooks, MCP servers and settings the role gets, each taken from the crew's
+	// kit_from, kit_base's before them (see internal/kit). Absent: no kit, the role starts as it always has.
+	Kit *kit.Names `yaml:"kit"`
 	// Delivery overrides the crew's delivery for this role.
 	Delivery string `yaml:"delivery"`
 	// Resume "always" starts the role on its last conversation (claude --resume) whenever one is known.
@@ -153,6 +157,8 @@ type Role struct {
 	restartIdle time.Duration
 	restartDone int
 	dirErr      error
+	kit         kit.Kit
+	kitErr      error
 }
 
 // The values of context_action.
@@ -337,6 +343,11 @@ type Crew struct {
 	// OutputCap caps what one Bash, Read or MCP result puts into every Claude role's context; a role's own
 	// output_cap overrides it field by field. Default: Claude Code's own caps.
 	OutputCap *OutputCap `yaml:"output_cap"`
+	// KitFrom are the folders a role's kit is taken from, in order, the first that holds a name giving it: a path
+	// (relative to the crew file), or the word namespace (the namespace's skills/ and agents/, read as files). KitBase
+	// are the entries every role with a kit gets before its own. Absent: no kits.
+	KitFrom []string   `yaml:"kit_from"`
+	KitBase *kit.Names `yaml:"kit_base"`
 	// Renotify is how long a delivered line waits for its reader's ack before it is said again (default 30m; off).
 	Renotify string `yaml:"renotify"`
 	// Morning is when the ticker tells the dispatcher yesterday's cost in one line (HH:MM in the crew's time zone;
@@ -457,6 +468,7 @@ type Crew struct {
 	notifyOff bool
 	loc       *time.Location
 	routes    route.Table
+	kitRoots  []kit.Root
 	// Roles are keyed by role name.
 	Roles map[string]*Role `yaml:"roles"`
 	// Watches are periodic detectors the ticker runs, keyed by name; each queues notes for the dispatcher.
@@ -1108,6 +1120,10 @@ func (c *Crew) check() error {
 		return err
 	}
 
+	if err := c.checkKits(); err != nil {
+		return err
+	}
+
 	sessions := map[string]string{}
 
 	for _, name := range c.Names() {
@@ -1301,6 +1317,10 @@ func (c *Crew) resolve(strict bool) error {
 		return err
 	}
 
+	if c.kitRoots, err = c.resolveKitRoots(); err != nil {
+		return err
+	}
+
 	for _, name := range c.Names() {
 		r := c.Roles[name]
 
@@ -1312,6 +1332,10 @@ func (c *Crew) resolve(strict bool) error {
 			if strict {
 				return r.dirErr
 			}
+		}
+
+		if err := c.resolveKit(r, strict); err != nil {
+			return err
 		}
 
 		if err := r.parseSchedule(); err != nil {

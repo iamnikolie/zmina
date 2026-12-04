@@ -1,0 +1,207 @@
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/kit"
+)
+
+// kitCommand is a role's kit: the skills, subagents, rules, hooks, MCP servers and settings the crew file gives it by name.
+func (a *app) kitCommand() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "kit",
+		Short: "A role's kit: the skills, subagents, rules, hooks and MCP servers the crew file gives it (kit, kit_from, kit_base)",
+	}
+
+	c.AddCommand(a.kitShowCommand())
+
+	return c
+}
+
+// kitShow is what zmina kit show prints, and its JSON.
+type kitShow struct {
+	Role    string        `json:"role"`
+	Kit     bool          `json:"kit"`
+	Place   string        `json:"place,omitempty"`
+	Roots   []kit.Root    `json:"roots,omitempty"`
+	Entries []kit.Entry   `json:"entries,omitempty"`
+	Missing []kit.Missing `json:"missing,omitempty"`
+	Dir     string        `json:"dir,omitempty"`
+	Flags   []string      `json:"flags,omitempty"`
+	Runtime string        `json:"runtime"`
+	// Applied says whether a start passes the kit; none does yet.
+	Applied bool `json:"applied"`
+}
+
+func (a *app) kitShowCommand() *cobra.Command {
+	var asJSON bool
+
+	c := &cobra.Command{
+		Use:   "show <role>",
+		Short: "List what a role's kit resolves to, folder by folder, and the flags its start carries; exit 1 when a name is in no folder",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := a.loadCrew()
+			if err != nil {
+				return err
+			}
+
+			base, _, _ := strings.Cut(args[0], "#")
+
+			r, err := c.Role(base)
+			if err != nil {
+				return err
+			}
+
+			v := kitView(c, r, args[0])
+
+			if asJSON {
+				if err := a.printJSON(v); err != nil {
+					return err
+				}
+			} else {
+				writeKit(a.out, v)
+			}
+
+			if len(v.Missing) > 0 {
+				return &exitError{code: 1, msg: fmt.Sprintf("zmina kit show: %v", r.KitErr())}
+			}
+
+			return nil
+		},
+	}
+
+	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+
+	return c
+}
+
+// kitView is a role's kit as this node resolves it; name is the role or one of its instances.
+func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
+	v := kitShow{Role: name, Kit: r.HasKit(), Runtime: "claude"}
+	if r.IsCodex() {
+		v.Runtime = "codex"
+	}
+
+	if !v.Kit {
+		return v
+	}
+
+	v.Roots = c.KitRoots()
+
+	if !c.KitHere(r) {
+		v.Place = r.Place
+
+		return v
+	}
+
+	k := r.ResolvedKit()
+	v.Entries, v.Missing = k.Entries, k.Missing
+	v.Dir = c.Layout().Kit(name)
+
+	if !r.IsCodex() {
+		v.Flags = k.Flags(v.Dir)
+	}
+
+	return v
+}
+
+func writeKit(w io.Writer, v kitShow) {
+	if !v.Kit {
+		fmt.Fprintf(w, "%s has no kit: it starts with its namespace's own skills, agents, settings and hooks\n", v.Role)
+
+		return
+	}
+
+	roots := make([]string, 0, len(v.Roots))
+	for _, r := range v.Roots {
+		if r.As == r.Dir {
+			roots = append(roots, r.As)
+		} else {
+			roots = append(roots, r.As+" ("+r.Dir+")")
+		}
+	}
+
+	fmt.Fprintf(w, "%s · kit from %s\n", v.Role, strings.Join(roots, ", "))
+
+	if v.Place != "" {
+		fmt.Fprintf(w, "placed on %s: its kit is resolved there (zmina kit show on that node)\n", v.Place)
+
+		return
+	}
+
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+
+	for _, kind := range kit.Kinds {
+		var rows []string
+
+		for _, e := range v.Entries {
+			if e.Kind != kind {
+				continue
+			}
+
+			from := e.From
+			if len(e.Also) > 0 {
+				from += " (also in " + strings.Join(e.Also, ", ") + "; the first wins)"
+			}
+
+			rows = append(rows, fmt.Sprintf("  %s\t%s\t%s", e.Name, from, e.Path))
+		}
+
+		for _, m := range v.Missing {
+			if m.Kind == kind {
+				rows = append(rows, fmt.Sprintf("  %s\tmissing\tin no folder of kit_from", m.Name))
+			}
+		}
+
+		if len(rows) == 0 {
+			continue
+		}
+
+		fmt.Fprintf(tw, "%s\n", kind)
+
+		for _, row := range rows {
+			fmt.Fprintln(tw, row)
+		}
+	}
+
+	_ = tw.Flush()
+
+	if len(v.Entries)+len(v.Missing) == 0 {
+		fmt.Fprintln(w, "(an empty kit: no skills, agents, rules, hooks or MCP servers of its own)")
+	}
+
+	fmt.Fprintf(w, "dir: %s\n", v.Dir)
+
+	if v.Runtime == "codex" {
+		fmt.Fprintln(w, "flags: none; a Codex role's kit goes into its thread config")
+	} else {
+		words := make([]string, 0, len(v.Flags))
+		for _, f := range v.Flags {
+			words = append(words, shellWord(f))
+		}
+
+		fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
+		var settings []string
+
+		for _, e := range v.Entries {
+			if e.Kind == kit.Settings {
+				settings = append(settings, e.Name)
+			}
+		}
+
+		if len(settings) > 0 {
+			fmt.Fprintf(w, "  and zmina's own --settings, with settings %s merged into it\n", strings.Join(settings, ", "))
+		} else {
+			fmt.Fprintln(w, "  and zmina's own --settings")
+		}
+	}
+
+	fmt.Fprintln(w, "not applied yet: this zmina starts the role as before, without its kit")
+}

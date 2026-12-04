@@ -1,0 +1,109 @@
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// kitTestCrew is a crew whose library/ folder and namespace hold a few entries, with roles after the dispatcher.
+func kitTestCrew(t *testing.T, roles string) string {
+	t.Helper()
+
+	crewFile := testCrew(t, roles)
+	dir := filepath.Dir(crewFile)
+
+	for _, rel := range []string{"library/skills/review/SKILL.md", "library/rules/house.md", "library/hooks/recall.json",
+		"library/mcp/tracker.json", "ns/skills/review/SKILL.md", "ns/agents/scout.md"} {
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
+	}
+
+	return crewFile
+}
+
+const kitRoles = `  alex:
+    kit: {skills: [review], agents: [scout], rules: [house], mcp: [tracker]}
+  sam: {}
+kit_from: [library, namespace]
+kit_base: {hooks: [recall]}
+`
+
+// zmina kit show lists what each kind resolves to, from which folder, the clash, the dir and the start flags.
+func TestKitShowListsTheKitAndItsFlags(t *testing.T) {
+	crewFile := kitTestCrew(t, kitRoles)
+	dir := filepath.Dir(crewFile)
+	kitDir := filepath.Join(dir, "kits", "alex")
+
+	out, _, err := zm(t, crewFile, "kit", "show", "alex")
+	require.NoError(t, err)
+
+	assert.Contains(t, out, "alex · kit from library ("+filepath.Join(dir, "library")+"), namespace ("+filepath.Join(dir, "ns")+")")
+	assert.Regexp(t, `(?m)^skills\n +review +library \(also in namespace; the first wins\) +`+filepath.Join(dir, "library", "skills", "review")+`$`, out)
+	assert.Regexp(t, `(?m)^agents\n +scout +namespace +`+filepath.Join(dir, "ns", "agents", "scout.md")+`$`, out)
+	assert.Regexp(t, `(?m)^rules\n +house +library +`, out)
+	assert.Regexp(t, `(?m)^hooks\n +recall +library +`, out)
+	assert.Regexp(t, `(?m)^mcp\n +tracker +library +`, out)
+	assert.Contains(t, out, "dir: "+kitDir+"\n")
+	assert.Contains(t, out, "flags: --setting-sources project,local --plugin-dir "+kitDir+" --append-system-prompt-file "+
+		filepath.Join(kitDir, "rules.md")+" --strict-mcp-config --mcp-config "+filepath.Join(kitDir, "mcp.json")+"\n")
+	assert.Contains(t, out, "not applied yet")
+
+	raw, _, err := zm(t, crewFile, "kit", "show", "alex", "--json")
+	require.NoError(t, err)
+
+	var v struct {
+		Kit     bool `json:"kit"`
+		Entries []struct {
+			Kind, Name, From string
+		} `json:"entries"`
+		Flags   []string `json:"flags"`
+		Applied bool     `json:"applied"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.True(t, v.Kit)
+	assert.Len(t, v.Entries, 5)
+	assert.Contains(t, v.Flags, "--strict-mcp-config")
+	assert.False(t, v.Applied)
+
+	out, _, err = zm(t, crewFile, "kit", "show", "sam")
+	require.NoError(t, err)
+	assert.Contains(t, out, "sam has no kit")
+}
+
+// A name in no folder: kit show marks it and exits 1, doctor fails naming the role, the kind and the name, and a seat
+// edit (the crew check) is refused.
+func TestAnUnknownKitNameFailsDoctor(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {skills: [review, ghost]}
+kit_from: [library]
+`)
+
+	out, _, err := zm(t, crewFile, "kit", "show", "alex")
+	require.Error(t, err)
+	assert.Regexp(t, `(?m)^ +ghost +missing +in no folder of kit_from$`, out)
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role alex: kit skills ghost: in no folder of kit_from`, out)
+
+	_, _, err = zm(t, crewFile, "seat", "set", "alex", "about=reviews")
+	require.ErrorContains(t, err, "role alex: kit skills ghost: in none of kit_from (library)")
+}
+
+// doctor warns of a name two folders hold (the first gives it) and of a folder that is not there; a crew with no kit
+// gets no kit line at all.
+func TestDoctorWarnsOfAKitClash(t *testing.T) {
+	out, _, _ := zm(t, kitTestCrew(t, strings.Replace(kitRoles, "[library, namespace]", "[library, namespace, gone]", 1)), "doctor")
+	assert.Regexp(t, `warn +kit +role alex: kit skills review is in library and namespace; library gives it`, out)
+	assert.Regexp(t, `warn +kit +kit_from gone: .*gone is not a directory`, out)
+
+	out, _, _ = zm(t, testCrew(t, "  alex: {}\n"), "doctor")
+	assert.NotRegexp(t, `(?m)^\S+ +kit `, out)
+}
