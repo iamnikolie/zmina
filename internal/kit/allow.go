@@ -74,12 +74,7 @@ func (k Kit) Refused() error {
 				continue
 			}
 
-			for _, key := range slices.Sorted(maps.Keys(def)) {
-				if !slices.Contains(CodexAgentKeys, key) {
-					errs = append(errs, fmt.Errorf("kit agents %s: %s sets %s, which a kit's agent file may not set "+
-						"(only %s)", e.Name, e.Path, key, strings.Join(CodexAgentKeys, ", ")))
-				}
-			}
+			errs = append(errs, refusedAgent(e, def)...)
 		}
 
 		return errors.Join(errs...)
@@ -104,6 +99,20 @@ func (k Kit) Refused() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// refusedAgent is what the rule refuses in def, the Codex agent file of e as read: each key not among CodexAgentKeys.
+func refusedAgent(e Entry, def map[string]any) []error {
+	var errs []error
+
+	for _, key := range slices.Sorted(maps.Keys(def)) {
+		if !slices.Contains(CodexAgentKeys, key) {
+			errs = append(errs, fmt.Errorf("kit agents %s: %s sets %s, which a kit's agent file may not set (only %s)",
+				e.Name, e.Path, key, strings.Join(CodexAgentKeys, ", ")))
+		}
+	}
+
+	return errs
 }
 
 // RefusedSettings are the keys of one settings object the rule refuses, in order: a top-level key not listed, and

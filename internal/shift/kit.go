@@ -192,18 +192,27 @@ func kitOwn(r *crew.Role, set map[string]any) {
 
 // withKit is zmina's settings over the role's kit's: a key both set is zmina's (KitSettingsClashes). A settings
 // fragment that is not well formed, or sets a key the kit rule refuses (kit.Kit.Refused), refused the start (buildKit),
-// so here it only adds nothing: no refused key ever reaches a start's --settings.
+// so here it only adds nothing: no refused key ever reaches a start's --settings. The rule is held to the very values
+// copied (kit.RefusedSettings of this read), so a fragment changed after an earlier check cannot slip one in.
 func withKit(r *crew.Role, own map[string]any) map[string]any {
 	out := map[string]any{}
 
 	k := r.ResolvedKit()
-	if frag, _, _, err := k.Settings(); err == nil && k.Refused() == nil {
+	if frag, err := kitSettings(k); err == nil && len(kit.RefusedSettings(frag)) == 0 && k.Refused() == nil {
 		maps.Copy(out, frag)
 	}
 
 	maps.Copy(out, own)
 
 	return out
+}
+
+// kitSettings reads a kit's settings fragments merged, for a start to copy; a test replaces it to give that read other
+// contents than the files had at an earlier check.
+var kitSettings = func(k kit.Kit) (map[string]any, error) {
+	values, _, _, err := k.Settings()
+
+	return values, err
 }
 
 // KitClash is a key a role's kit settings set that zmina's own --settings sets to another value: zmina's is the one

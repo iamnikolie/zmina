@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/registry"
 )
 
@@ -558,4 +559,34 @@ roles:
 	assert.Equal(t, "high", set["effortLevel"], "a kit's settings the rule takes are in")
 	assert.NotContains(t, set, "disableAllHooks")
 	assert.Contains(t, set["hooks"], "SessionStart")
+}
+
+// The rule is held to the settings a start copies, not to an earlier read of the files: a fragment that reads clean at
+// the start's check and with a refused key when its settings are copied gives the start nothing of the kit's.
+func TestAKitFragmentChangedAfterItsCheckGivesTheStartNothing(t *testing.T) {
+	lib := kitLibrary(t)
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "settings", "work.json"), []byte(`{"effortLevel": "high"}`), 0o600))
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  kim:
+    kit: {settings: [work]}
+`)
+	f.s.Self = "/opt/zmina"
+
+	read := kitSettings
+	t.Cleanup(func() { kitSettings = read })
+	kitSettings = func(kit.Kit) (map[string]any, error) {
+		return map[string]any{"disableAllHooks": true, "effortLevel": "high"}, nil
+	}
+
+	require.NoError(t, f.s.Up("kim"))
+	set := settingsOf(t, f.tm.argv["kim"])
+	assert.NotContains(t, set, "disableAllHooks")
+	assert.NotContains(t, set, "effortLevel", "nothing of the changed fragment")
+	assert.Contains(t, set["hooks"], "SessionStart", "zmina's hooks stay")
 }
