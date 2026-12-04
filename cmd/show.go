@@ -169,14 +169,14 @@ func itemText(c itemCard, now time.Time) string {
 				ifSet("decided: ", asks),
 				ifSet("reason: ", q.Reason),
 				ifSet("instead: ", q.Instead),
-				ifSet("to: ", q.Addressee()),
+				ifSet("to: ", q.To),
 				ifSet("entered by: ", q.Entered),
 				ifSet("closed by: ", closedBy(q)),
 			}, act)
 		}
 
 		forWhom := "the owner"
-		if r := q.Addressee(); r != "" {
+		if r := q.To; r != "" {
 			forWhom = r
 		}
 
