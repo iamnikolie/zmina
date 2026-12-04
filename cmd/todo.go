@@ -328,6 +328,11 @@ func noSubcommand(cmd *cobra.Command, args []string) error {
 	}
 
 	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
+
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2 // cobra's default, which it sets only on the way to the root's suggestions
+	}
+
 	if meant := cmd.SuggestionsFor(args[0]); len(meant) > 0 {
 		msg += "\n\nDid you mean this?\n"
 		for _, m := range meant {
