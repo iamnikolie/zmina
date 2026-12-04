@@ -136,7 +136,7 @@ func TestOrgLineRefusedBeforeItGoes(t *testing.T) {
 
 	for _, c := range []struct{ role, to, why string }{
 		{"", "office/analyst", `a line to another crew's role goes from a role of this crew placed here, as itself ($ZMINA_ROLE), and "hand" is none`},
-		{"dev", "office/dispatcher", "dispatcher is crew office's dispatcher: a line from another crew goes to it by zmina tell office"},
+		{"dev", "office/dispatcher", "dispatcher is crew office's dispatcher: a line from another crew goes to it by zmina send office"},
 		{"dev", "office/nobody", "no role nobody in crew office on alpha"},
 		{"dev", "web/analyst", "web is this crew; its roles are reached by name: zmina send analyst <text>"},
 		{"dev", "other/analyst", "organization acme rev 1 does not list crew other (crews: office, web)"},
@@ -308,7 +308,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 
 	_, err = me.DeliverLocal(e, a.deliverFrom(), time.Now())
 	require.ErrorIs(t, err, mesh.ErrRefused)
-	assert.ErrorContains(t, err, "a task for crew office goes to its dispatcher: zmina tell office")
+	assert.ErrorContains(t, err, "a task for crew office goes to its dispatcher: zmina send office")
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 }
 

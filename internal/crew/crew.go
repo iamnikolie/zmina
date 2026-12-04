@@ -296,6 +296,10 @@ type Crew struct {
 	Warnings []string `yaml:"-"`
 	// Name sets a second crew apart from the first: its own tmux server and ticker (default: none).
 	Name string `yaml:"name"`
+	// Call is the word the owner types for the main crew on this node (zmina <call> ...), in place of default; only the
+	// main crew has one, so it changes no tmux server, ticker or session name. Absent: none. A named crew's, or one that
+	// is not one word, is a warning and is dropped (checkCall).
+	Call string `yaml:"call"`
 	// Prefix starts every default session name (default zm-).
 	Prefix string `yaml:"prefix"`
 	// Retired marks a crew the owner says is no longer the live one (zmina retire): the date it was marked.
@@ -589,6 +593,7 @@ func load(path string, strict bool, node func() (name, why string)) (*Crew, erro
 	c.Path = path
 	c.complete()
 	c.checkRetired()
+	c.checkCall()
 
 	if err := c.check(); err != nil {
 		return nil, fmt.Errorf("crew: %s: %w", path, err)
@@ -1032,6 +1037,25 @@ func (c *Crew) defaultBoot(r *Role) string {
 	}
 
 	return "read " + doc + " and boot"
+}
+
+// checkCall keeps a call word only where it can be typed: one word, on the main crew. A named crew is typed by its own
+// name, so its call is dropped with a warning, as is a call that is not one word; the crew loads either way.
+func (c *Crew) checkCall() {
+	if c.Call == "" {
+		return
+	}
+
+	switch {
+	case !roleRe.MatchString(c.Call):
+		c.Warnings = append(c.Warnings, fmt.Sprintf("call %q: one word, lowercase letters, digits and dashes, ignored", c.Call))
+	case c.Name != "":
+		c.Warnings = append(c.Warnings, fmt.Sprintf("call is for the main crew; this crew is called %s, ignored", c.Name))
+	default:
+		return
+	}
+
+	c.Call = ""
 }
 
 // check validates what the file states; it changes nothing.

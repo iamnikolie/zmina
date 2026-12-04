@@ -476,7 +476,7 @@ func TestUnfetchedBellNeedsAttentionAndTheDispatcherHearsOnce(t *testing.T) {
 	f.s.FlushCards()
 	require.Len(t, notes, 1)
 	assert.Contains(t, notes[0], "designer: a bell for 2 lines was shown 10m ago and the role has not fetched them")
-	assert.Contains(t, notes[0], "zmina queue ls")
+	assert.Contains(t, notes[0], "zmina lines ls")
 	assert.NotContains(t, notes[0], "inbox show", "the command that prints the lines is the role's to run, not the dispatcher's")
 	assert.NotContains(t, notes[0], id)
 	assert.Equal(t, 1, f.eventCount("bell-unfetched"))
@@ -1159,7 +1159,7 @@ func TestDispatcherTypedLineOfAnEndedSessionKeepsItsNotes(t *testing.T) {
 	_, err := f.s.Note("dev", "T-5 result ready", false)
 	require.NoError(t, err)
 
-	const note = "dev: delivery failed: tmux refused; inspect zmina queue ls"
+	const note = "dev: delivery failed: tmux refused; inspect zmina lines ls"
 
 	f.s.addNotes([]string{note})
 	require.NotEmpty(t, f.s.deliver(*f.now))

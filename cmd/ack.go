@@ -58,7 +58,43 @@ func (a *app) ackCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) pendingCommand() *cobra.Command {
+// linesRole is the role whose lines a run lists: --role, else the calling role; "" for every role (--all, or a run by hand or
+// by a shared Codex seat's tools, which name no role).
+func linesRole(s *shift.Shift, role string, every bool) string {
+	if role == "" && !every {
+		role = s.By
+		if role == "hand" || role == shift.ActorCodexThread {
+			role = ""
+		}
+	}
+
+	return role
+}
+
+// printUnacked prints the lines delivered and not acked, one row each: id, role, since when, the text in one clipped line
+// (full: whole, as it was given).
+func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
+	for _, p := range list {
+		when := "queued"
+		if !p.First.IsZero() {
+			when = "since " + p.First.Local().Format("Mon 15:04")
+			if p.Renotes > 0 {
+				when += fmt.Sprintf(", said %d more times", p.Renotes)
+			}
+		}
+
+		text := p.Text
+		if !full {
+			text = clip(oneLine(text), 120)
+		}
+
+		fmt.Fprintf(a.out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
+	}
+}
+
+// unackedCommand is zmina lines unacked, once zmina pending (its old name runs it, and the session-start hook still says
+// pending --brief).
+func (a *app) unackedCommand() *cobra.Command {
 	var (
 		role         string
 		brief, every bool
@@ -66,17 +102,12 @@ func (a *app) pendingCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:   "pending",
+		Use:   "unacked",
 		Short: "Lines delivered and not acked yet: the calling role's (--role, --all for every role)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.readState(func(s *shift.Shift) error {
-				if role == "" && !every {
-					role = s.By
-					if role == "hand" || role == shift.ActorCodexThread {
-						role = ""
-					}
-				}
+				role = linesRole(s, role, every)
 
 				if brief {
 					// The hook a socket role runs at a session's start and resume and after a trim: what it prints goes
@@ -122,17 +153,7 @@ func (a *app) pendingCommand() *cobra.Command {
 					return nil
 				}
 
-				for _, p := range list {
-					when := "queued"
-					if !p.First.IsZero() {
-						when = "since " + p.First.Local().Format("Mon 15:04")
-						if p.Renotes > 0 {
-							when += fmt.Sprintf(", said %d more times", p.Renotes)
-						}
-					}
-
-					fmt.Fprintf(a.out, "%s  %s  %s  %s\n", p.ID, p.Role, when, clip(oneLine(p.Text), 120))
-				}
+				a.printUnacked(list, "", false)
 
 				return nil
 			})

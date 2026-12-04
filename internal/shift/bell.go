@@ -758,7 +758,7 @@ func (s *Shift) bellOverdue(name string, rc *roleCards, now time.Time) []bellNot
 				// the lines is the role's to run, and a run by anyone else is no fetch.
 				notes = append(notes, bellNote{
 					text: fmt.Sprintf("%s: a bell for %s was shown %s ago and the role has not fetched them; "+
-						"it is not rung again: zmina queue ls", name, countLines(len(cards)), span(waited)),
+						"it is not rung again: zmina lines ls", name, countLines(len(cards)), span(waited)),
 					event: fmt.Sprintf("%d lines, shown %s ago: %s", len(cards), span(waited), id),
 				})
 			}

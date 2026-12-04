@@ -34,7 +34,7 @@ func (s *Shift) PlacedAway(name string) string {
 			strings.Join(s.Crew.DispatcherNodes(), ", "), s.Crew.Here)
 	}
 
-	return fmt.Sprintf("%s is placed on %s, not on this node (%s): run it there, or zmina tell %s \"<text>\" to its dispatcher",
+	return fmt.Sprintf("%s is placed on %s, not on this node (%s): run it there, or zmina send %s \"<text>\" to its dispatcher",
 		name, s.Crew.PlacementOf(r), s.Crew.Here, s.Crew.RoleTell(r))
 }
 
@@ -183,7 +183,7 @@ func (s *Shift) awayWork(name string, r *crew.Role) []string {
 	}
 
 	text := fmt.Sprintf("%s holds %s on this node (%s), but the crew file places it on %s, so nothing here works on it: park what it "+
-		"holds (zmina task park <id>) and give the work to %s (zmina tell %s \"<what remains>\"). A role moved with zmina move takes its "+
+		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina move takes its "+
 		"work along; that runs while the file still places the role on the node that holds it", name, strings.Join(what, " and "),
 		s.Crew.Here, s.Crew.WhereIs(r), s.Crew.WhereIs(r), s.Crew.RoleTell(r))
 

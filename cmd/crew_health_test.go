@@ -142,7 +142,7 @@ func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {
 
 		_, _, err := zm(t, from, "tell", "laptop/ops", "hi")
 		require.ErrorContains(t, err, c.says, name)
-		require.ErrorContains(t, err, "zmina tell --queue laptop/ops", name)
+		require.ErrorContains(t, err, "zmina send --queue laptop/ops", name)
 
 		st, err := shift.Read(filepath.Dir(ops))
 		require.NoError(t, err)

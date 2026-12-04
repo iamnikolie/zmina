@@ -276,7 +276,7 @@ func lineCard(s *shift.Shift, id string) (textCard, bool) {
 		}
 
 		return textCard{Head: id + " · " + clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
-			Act: "zmina pending --role " + ack.Role}, true
+			Act: "zmina lines --role " + ack.Role}, true
 	}
 
 	evs, err := eventLog(s.Crew).Read(events.Filter{})

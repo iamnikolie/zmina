@@ -95,7 +95,7 @@ func TestQueueRetrySkipsLinesThatNeedAttentionUnlessAsked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "dev: 1 lines back in the inbox")
 	assert.Contains(t, out, "dev: 1 lines left failed: they may have reached the role")
-	assert.Contains(t, out, "zmina --crew "+quoteCommandArg(file)+" queue retry 'dev' --unclear")
+	assert.Contains(t, out, "zmina --crew "+quoteCommandArg(file)+" lines retry 'dev' --unclear")
 
 	out, _, err = zm(t, file, "queue", "ls")
 	require.NoError(t, err)
