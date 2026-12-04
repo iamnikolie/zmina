@@ -212,7 +212,7 @@ var screens = map[string]golden{
 		now:     "",
 		excerpt: "3. No, wait / touch nothing / 4. Type something. / 5. Chat about this / Enter to select · ↑/↓ to navigate · Esc to cancel",
 	},
-	// Claude Code draws a rule above a question's "Chat about this" (2.1.319 to 2.1.335); a rule between two choices is
+	// Claude Code draws a rule above a question's "Chat about this" (2.1.319 to 2.1.336); a rule between two choices is
 	// the dialog's own and the list goes on above it. The title row with no blank under it is read with the question.
 	"claude/question-barred": {
 		dialog: &goldenDialog{question: "Release It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?", cursor: 1, options: []DialogOption{
