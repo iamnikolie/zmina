@@ -147,7 +147,7 @@ var commandGroups = []struct {
 }{
 	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart", "sleep", "stop", "start",
-		"retire", "seat", "tell", "note", "queue", "choose", "explain", "move"}},
+		"retire", "seat", "note", "queue", "choose", "explain", "move"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "pending", "inbox", "report",
 		"message", "keys", "read", "grep", "watch", "lesson", "terminal", "space"}},
 	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
