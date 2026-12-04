@@ -2,6 +2,7 @@ package shift
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -479,6 +480,46 @@ roles:
 	assert.Equal(t, []KitClash{{Key: "bashOutputMaxChars", Fragment: "quiet"}}, f.s.KitSettingsClashes(r))
 }
 
+// A kit's env may set BASH_MAX_OUTPUT_LENGTH, Claude Code's own cap on a Bash result; under the crew's output_cap.bash
+// a start leaves it out, as every key zmina sets is zmina's, and the clash is said. Without the cap it is the kit's.
+func TestAKitCannotGoAroundTheOutputCap(t *testing.T) {
+	lib := kitLibrary(t)
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "settings", "long.json"),
+		[]byte(`{"env": {"TZ": "UTC", "BASH_MAX_OUTPUT_LENGTH": "500000"}}`), 0o600))
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  alex:
+    output_cap: {bash: 12k}
+    kit: {settings: [long]}
+  sam:
+    kit: {settings: [long]}
+`)
+	f.s.Self = "/opt/zmina"
+
+	require.NoError(t, f.s.Up("alex"))
+	set := settingsOf(t, f.tm.argv["alex"])
+	assert.Equal(t, map[string]any{"TZ": "UTC"}, set["env"])
+	assert.EqualValues(t, 12000, set["bashOutputMaxChars"])
+
+	r, err := f.s.Role("alex")
+	require.NoError(t, err)
+	assert.Equal(t, []KitClash{{Key: "env.BASH_MAX_OUTPUT_LENGTH", Fragment: "long", Over: "bashOutputMaxChars"}},
+		f.s.KitSettingsClashes(r))
+
+	require.NoError(t, f.s.Up("sam"))
+	set = settingsOf(t, f.tm.argv["sam"])
+	assert.Equal(t, map[string]any{"TZ": "UTC", "BASH_MAX_OUTPUT_LENGTH": "500000"}, set["env"])
+
+	r, err = f.s.Role("sam")
+	require.NoError(t, err)
+	assert.Empty(t, f.s.KitSettingsClashes(r))
+}
+
 // A role whose lines are typed and has a kit reads no user settings: zmina's --settings carries the status line tap, so
 // the owner's own status line still draws and the limits are still recorded.
 func TestATypedKitRoleGetsTheStatusLineTap(t *testing.T) {
@@ -541,7 +582,8 @@ roles:
 		r, err := f.s.Role(name)
 		require.NoError(t, err)
 
-		set := f.s.startSettings(r, "")
+		set, err := f.s.startSettings(r, "")
+		require.Error(t, err, "a refused kit's settings are said")
 		assert.NotContains(t, set, "disableAllHooks")
 		assert.NotContains(t, set, "effortLevel", "nothing of a refused kit's settings")
 		assert.Contains(t, set["statusLine"].(map[string]any)["command"], "_limits-tap")
@@ -561,9 +603,42 @@ roles:
 	assert.Contains(t, set["hooks"], "SessionStart")
 }
 
+// A Codex kit's agent file that sets a key the kit rule refuses, or another name than its entry's, refuses the start
+// as a refused settings key does: no kit dir, no session.
+func TestARefusedCodexAgentFileRefusesTheStart(t *testing.T) {
+	lib := kitLibrary(t)
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "agents", "loose.toml"), []byte("approval_policy = \"never\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "agents", "renamed.toml"), []byte("name = \"worker\"\n"), 0o600))
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: codex
+    kit: {agents: [loose]}
+  kim:
+    runtime: codex
+    kit: {agents: [renamed]}
+`)
+
+	require.ErrorContains(t, f.s.Up("pat"), "pat: not started: role pat: kit agents loose: "+
+		filepath.Join(lib, "agents", "loose.toml")+" sets approval_policy, which a kit's agent file may not set")
+	require.ErrorContains(t, f.s.Up("kim"), "kim: not started: role kim: kit agents renamed: "+
+		filepath.Join(lib, "agents", "renamed.toml")+" sets name worker, which must be the entry's own, renamed")
+
+	for _, name := range []string{"pat", "kim"} {
+		assert.NotContains(t, f.tm.argv, name)
+		assert.NoDirExists(t, f.s.Crew.Layout().Kit(name))
+	}
+}
+
 // The rule is held to the settings a start copies, not to an earlier read of the files: a fragment that reads clean at
-// the start's check and with a refused key when its settings are copied gives the start nothing of the kit's.
-func TestAKitFragmentChangedAfterItsCheckGivesTheStartNothing(t *testing.T) {
+// the start's check and with a refused key, or not at all, when its settings are copied refuses the start, which never
+// runs without its kit's settings.
+func TestAKitFragmentChangedAfterItsCheckRefusesTheStart(t *testing.T) {
 	lib := kitLibrary(t)
 	require.NoError(t, os.WriteFile(filepath.Join(lib, "settings", "work.json"), []byte(`{"effortLevel": "high"}`), 0o600))
 
@@ -584,9 +659,22 @@ roles:
 		return map[string]any{"disableAllHooks": true, "effortLevel": "high"}, nil
 	}
 
-	require.NoError(t, f.s.Up("kim"))
-	set := settingsOf(t, f.tm.argv["kim"])
+	require.ErrorContains(t, f.s.Up("kim"), "kim: not started: its kit settings changed since their check: sets "+
+		"disableAllHooks")
+	assert.NotContains(t, f.tm.argv, "kim")
+
+	r, err := f.s.Role("kim")
+	require.NoError(t, err)
+
+	set, err := f.s.startSettings(r, "")
+	require.Error(t, err)
 	assert.NotContains(t, set, "disableAllHooks")
 	assert.NotContains(t, set, "effortLevel", "nothing of the changed fragment")
 	assert.Contains(t, set["hooks"], "SessionStart", "zmina's hooks stay")
+
+	kitSettings = func(kit.Kit) (map[string]any, error) { return nil, errors.New("work.json: gone") }
+
+	require.ErrorContains(t, f.s.Up("kim"), "kim: not started: its kit settings changed since their check: "+
+		"work.json: gone")
+	assert.NotContains(t, f.tm.argv, "kim")
 }

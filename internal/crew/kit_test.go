@@ -164,3 +164,37 @@ roles:
 	_, err = LoadStrict(path)
 	require.ErrorContains(t, err, "role alex: kit settings off: sets disableAllHooks")
 }
+
+// A Codex kit's agent file that sets a key the kit rule refuses, or a name other than its entry's, is checked at load
+// as a settings key is: the role says which agent and key, and the crew check of an edit refuses it.
+func TestARefusedCodexAgentKeyIsCheckedAtLoad(t *testing.T) {
+	path := kitCrew(t, `kit_from: [library]
+roles:
+  dispatcher: {}
+  pat:
+    runtime: codex
+    kit: {agents: [loose]}
+  kim:
+    runtime: codex
+    kit: {agents: [renamed]}
+  sam:
+    runtime: codex
+    kit: {agents: [fine]}
+`)
+	agents := filepath.Join(filepath.Dir(path), "library", "agents")
+	require.NoError(t, os.MkdirAll(agents, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(agents, "loose.toml"), []byte("approval_policy = \"never\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(agents, "renamed.toml"), []byte("name = \"default\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(agents, "fine.toml"), []byte("name = \"fine\"\nmodel = \"gpt-5\"\n"), 0o600))
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	require.ErrorContains(t, c.Roles["pat"].KitErr(), "role pat: kit agents loose: "+filepath.Join(agents, "loose.toml")+
+		" sets approval_policy, which a kit's agent file may not set")
+	require.ErrorContains(t, c.Roles["kim"].KitErr(), "role kim: kit agents renamed: "+filepath.Join(agents, "renamed.toml")+
+		" sets name default, which must be the entry's own, renamed")
+	require.NoError(t, c.Roles["sam"].KitErr())
+
+	_, err = LoadStrict(path)
+	require.ErrorContains(t, err, "role kim: kit agents renamed: ")
+}

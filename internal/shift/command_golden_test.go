@@ -76,7 +76,9 @@ func TestCommandsOfACrewWithoutKitAreUnchanged(t *testing.T) {
 	lee := f.s.Crew.Roles["lee"]
 	write("lee#2", f.s.Command(lee.Instance(2), ""))
 	write("alex resumed", f.s.Command(f.s.Crew.Roles["alex"], "0b1c2d3e"))
-	write("alex in a worktree", f.s.commandIn(f.s.Crew.Roles["alex"], "", filepath.Join(dir, "worktrees", "T-1")))
+	argv, err := f.s.commandIn(f.s.Crew.Roles["alex"], "", filepath.Join(dir, "worktrees", "T-1"))
+	require.NoError(t, err)
+	write("alex in a worktree", argv)
 
 	path := filepath.Join("testdata", "commands.golden")
 	if *updateStateGolden {

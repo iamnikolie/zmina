@@ -152,8 +152,9 @@ func (a *app) kitProbeCommand() *cobra.Command {
 	return c
 }
 
-// probeRoles are the roles a probe is asked of: the one named (an instance names its role), else every role whose kit
-// this node resolves.
+// probeRoles are the roles a probe is asked of: the one named (an instance names its role), else every role with a kit,
+// those placed on another node among them so the probe says why it does not probe them (unprobable); nothing to probe
+// when no role's kit is resolved here.
 func probeRoles(c *crew.Crew, args []string) ([]*crew.Role, error) {
 	if len(args) == 1 {
 		base, _, _ := strings.Cut(args[0], "#")
@@ -166,15 +167,30 @@ func probeRoles(c *crew.Crew, args []string) ([]*crew.Role, error) {
 		return []*crew.Role{r}, nil
 	}
 
-	var roles []*crew.Role
+	var (
+		roles     []*crew.Role
+		elsewhere []string
+	)
 
 	for _, n := range c.Names() {
-		if r := c.Roles[n]; c.KitHere(r) {
-			roles = append(roles, r)
+		r := c.Roles[n]
+		if !r.HasKit() {
+			continue
+		}
+
+		roles = append(roles, r)
+
+		if !c.KitHere(r) {
+			elsewhere = append(elsewhere, n+" is placed on "+c.WhereIs(r))
 		}
 	}
 
-	if len(roles) == 0 {
+	if len(elsewhere) == len(roles) {
+		if len(elsewhere) > 0 {
+			return nil, fmt.Errorf("no role here has a kit: nothing to probe (%s: its kit is probed there)",
+				strings.Join(elsewhere, "; "))
+		}
+
 		return nil, errors.New("no role here has a kit: nothing to probe")
 	}
 

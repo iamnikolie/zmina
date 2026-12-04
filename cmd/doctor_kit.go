@@ -99,6 +99,13 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		}
 
 		for _, c := range s.KitSettingsClashes(r) {
+			if c.Over != "" {
+				add("kit", "warn", "role %s: kit settings %s sets %s, which would go around zmina's %s (output_cap): "+
+					"its start leaves it out", n, c.Fragment, c.Key, c.Over)
+
+				continue
+			}
+
 			add("kit", "warn", "role %s: kit settings %s sets %s, which zmina sets itself: zmina's is the one it starts with",
 				n, c.Fragment, c.Key)
 		}

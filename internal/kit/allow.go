@@ -30,8 +30,9 @@ var SettingsKeys = []string{
 var PermissionKeys = []string{"additionalDirectories", "allow", "ask", "deny"}
 
 // EnvNames are the variables a kit's settings may set under env, beside the locale's LC_* (envLocale): the time zone,
-// the locale and Claude Code's own tool timeouts and output limits zmina sets none of. Never a path, the config dir,
-// a variable zmina, tmux or the shell read, nor one zmina sets itself (its output caps).
+// the locale and Claude Code's own tool timeouts and output limits. Never a path, the config dir, a variable zmina,
+// tmux or the shell read, nor one zmina sets itself. BASH_MAX_OUTPUT_LENGTH caps a Bash result as the crew's
+// output_cap.bash does: a start whose role has that cap leaves the kit's out (doctor warns).
 var EnvNames = []string{
 	"BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_OUTPUT_LENGTH", "BASH_MAX_TIMEOUT_MS", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "LANG",
 	"LANGUAGE", "MAX_THINKING_TOKENS", "MCP_TIMEOUT", "MCP_TOOL_TIMEOUT", "TZ",
@@ -40,9 +41,10 @@ var EnvNames = []string{
 // envLocale is the locale's own variables: LC_ALL, LC_CTYPE and the rest.
 var envLocale = regexp.MustCompile(`^LC_[A-Z]+$`)
 
-// CodexAgentKeys are the keys a Codex kit's agent file may set: Codex reads one as a config layer of the subagent's
-// thread, so any other key (approval_policy, sandbox_mode, hooks with their trust state, features, skills, plugins,
-// MCP servers, a profile) would reach what the rule keeps zmina's.
+// CodexAgentKeys are the keys a Codex kit's agent file may set. Codex applies only some keys of one today; the list
+// keeps to those that shape the model (approval_policy, sandbox_mode, hooks with their trust state, features, skills,
+// plugins, MCP servers, a profile stay out), fail closed whatever a release adds. name, when set, is the entry's own
+// (refusedAgent).
 var CodexAgentKeys = []string{
 	"description", "developer_instructions", "model", "model_reasoning_effort", "model_reasoning_summary",
 	"model_verbosity", "name", "nickname_candidates",
@@ -101,7 +103,10 @@ func (k Kit) Refused() error {
 	return errors.Join(errs...)
 }
 
-// refusedAgent is what the rule refuses in def, the Codex agent file of e as read: each key not among CodexAgentKeys.
+// refusedAgent is what the rule refuses in def, the Codex agent file of e as read: each key not among CodexAgentKeys,
+// and a name other than the entry's. Codex takes the file's name as the subagent's: another would make it a role zmina
+// does not show (kit show lists the entry's name), replace one of Codex's own (default, explorer, worker) or drop
+// another kit entry of the same name.
 func refusedAgent(e Entry, def map[string]any) []error {
 	var errs []error
 
@@ -110,6 +115,11 @@ func refusedAgent(e Entry, def map[string]any) []error {
 			errs = append(errs, fmt.Errorf("kit agents %s: %s sets %s, which a kit's agent file may not set (only %s)",
 				e.Name, e.Path, key, strings.Join(CodexAgentKeys, ", ")))
 		}
+	}
+
+	if name, ok := def["name"]; ok && name != e.Name {
+		errs = append(errs, fmt.Errorf("kit agents %s: %s sets name %v, which must be the entry's own, %s (or be left "+
+			"out): Codex names the subagent by it", e.Name, e.Path, name, e.Name))
 	}
 
 	return errs

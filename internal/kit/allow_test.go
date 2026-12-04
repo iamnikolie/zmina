@@ -143,7 +143,7 @@ func TestTheKitRuleNamesEveryRefusedKey(t *testing.T) {
 	assert.ErrorContains(t, k.Check(), "kit settings bad: "+filepath.Join(dir, "settings", "bad.json")+" is not a JSON object")
 }
 
-// A Codex kit's agent file is a config layer of its subagent's thread: one that sets a key past what shapes the model's
+// A Codex kit's agent file shapes its subagent's thread: one that sets a key past what shapes the model's
 // work (approvals, the sandbox, hooks and their trust state, features, skills, plugins, MCP servers, a profile) is
 // refused by the same rule, naming the agent and the key. A Codex kit's hooks files reach only hooks.<event> of the
 // events Codex knows (codexHooks), and its settings and MCP kinds are not applied at all (Unbuilt).
@@ -185,4 +185,33 @@ model_reasoning_summary = "auto"
 model_verbosity = "low"
 `), 0o600))
 	assert.NoError(t, Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check())
+}
+
+// Codex names a subagent by its file's name: a kit agent file may set it only to its entry's own name, or leave it out,
+// so it never becomes a role kit show does not list, replaces one of Codex's own, or drops another entry's.
+func TestACodexKitAgentFileKeepsItsEntrysName(t *testing.T) {
+	for name, text := range map[string]string{
+		"default": `name = "default"`,
+		"worker":  `name = "worker"`,
+		"other":   `name = "other"`,
+		"number":  `name = 7`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := filepath.Join(dir, "agents", "scout.toml")
+			require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+			require.NoError(t, os.WriteFile(p, []byte(text+"\ndescription = \"Scouts.\"\n"), 0o600))
+
+			k := Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}
+			assert.ErrorContains(t, k.Check(), "kit agents scout: "+p+" sets name ")
+			assert.ErrorContains(t, k.Check(), "which must be the entry's own, scout")
+		})
+	}
+
+	dir := t.TempDir()
+	p := filepath.Join(dir, "agents", "scout.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+	require.NoError(t, os.WriteFile(p, []byte("description = \"Scouts.\"\n"), 0o600))
+	assert.NoError(t, Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check(),
+		"no name: Codex takes the entry's")
 }

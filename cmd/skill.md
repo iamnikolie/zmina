@@ -272,7 +272,9 @@ fails it in a `kit` line naming the role, the kind and the name (`role alex: kit
 kit_from`), and the crew check of an edit (`zmina seat`) refuses the file. A name more than one folder holds is a `kit`
 warning that says which folder gives it; a folder of `kit_from` that is not there is a warning too. A role placed on
 another node (Placement) has its kit resolved there, never here. A crew with no `kit_from`, `kit_base` or `kit` reads,
-checks and starts exactly as before.
+checks and starts exactly as before. A zmina older than kits cannot refuse what it does not know: it warns of the
+unknown keys and starts those roles on the namespace's whole set. So every node that runs the crew is on a kit build
+(doctor's `versions`) before the keys go into its file, and is never rolled back below one while they are there.
 
 `zmina kit show <role> [--json]` lists what the role's kit resolves to, kind by kind, with the folder each entry comes
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
@@ -306,7 +308,8 @@ Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
 A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
 `${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
 the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
-sets itself (the crew file's settings for the role: `bashOutputMaxChars` of `output_cap`) is zmina's. A hooks file that
+sets itself (the crew file's settings for the role: `bashOutputMaxChars` of `output_cap`) is zmina's, and under that
+cap the start leaves out the kit's `env.BASH_MAX_OUTPUT_LENGTH`, which would go around it (doctor warns). A hooks file that
 names no hook (or whose event is not a list), an MCP config that names no server, two `mcp` entries naming the same
 server, a settings entry that is not an object, or one that sets a key the kit rule refuses (below) refuses the start,
 as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it (`role alex: kit hooks
@@ -337,10 +340,12 @@ would load the namespace's plugins into the role: a kit names no plugin), `cross
 with such an entry and the role is marked, as with a name in no folder: its start is refused, `kit show` says `not
 started` and exits 1, `zmina doctor` fails it naming the entry and each key (`role alex: kit settings quiet: sets
 disableAllHooks, which would switch off zmina's hooks and status line: its start is refused`), and the crew check of an
-edit (`zmina seat`) refuses the file. No start carries a refused key in its `--settings`; the crew's other roles start
-as before. A Codex kit's agent file, which Codex reads as a config layer of its subagent's thread, is held to the same
-rule: only `name`, `description`, `developer_instructions`, `nickname_candidates`, `model`, `model_reasoning_effort`,
-`model_reasoning_summary` and `model_verbosity`; any other key (`approval_policy`, `sandbox_mode`, `hooks` and their
+edit (`zmina seat`) refuses the file. No start carries a refused key in its `--settings`: the rule is held to the
+values it copies, and a settings file that no longer reads or passes there refuses the start (`its kit settings changed
+since their check`), never starts it without them; the crew's other roles start as before. A Codex kit's agent file, which shapes its subagent's thread, is held to the same rule (Codex applies only
+some of its keys today; the list holds whatever a release adds): only `name` (the entry's own or none: Codex names the subagent by it, so another would hide it from `kit show`,
+replace a built-in such as `default` or drop a kit agent of that name), `description`, `developer_instructions`,
+`nickname_candidates`, `model`, `model_reasoning_effort`, `model_reasoning_summary` and `model_verbosity`; any other key (`approval_policy`, `sandbox_mode`, `hooks` and their
 trust state, `features`, `skills`, `plugins`, `mcp_servers`, `profile`, ...) refuses the start alike (`kit agents
 scout: <file> sets approval_policy, which a kit's agent file may not set (...)`). A Codex kit's hooks files reach only
 `hooks.<event>` of the events Codex knows, and its `settings` and `mcp` are not applied (below).
@@ -396,7 +401,8 @@ statusMessage, onFailure, additionalContextLimit when set) and passes it as
 with `enabled=true` beside it, so an `enabled=false` the user's `config.toml` or the profile gives the same key does
 not leave it off: `hooks/list` shows it `trusted` and enabled. Only command hooks of the events Codex knows (`SessionStart`, `PreToolUse`, ...,
 `Stop`) are taken; an `mcp_tool`, prompt or agent hook, another event, or one Codex would leave out (`onFailure: block`
-on an async or `SessionEnd` hook, or a matcher Codex does not compile: it leaves the whole group out) refuses the
+on an async, `SessionEnd`, `PreModelRequest` or `PostModelRequest` hook, or a matcher Codex does not compile: it leaves
+the whole group out) refuses the
 start (`role pat: kit hooks guard: <file>: Notification: not a hook event of Codex's (...): its start is refused`). A
 matcher is taken as Codex takes it: empty or `*` is every one, letters, digits, `_` and `|` are exact names, anything
 else a regular expression. Go's regexp and Codex's regex crate differ in more places than a list of them keeps up with
