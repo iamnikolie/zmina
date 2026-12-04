@@ -639,7 +639,7 @@ func TestAPlaceListRunsACopyOnEachNodeItLists(t *testing.T) {
 	assert.Equal(t, []string{"beta", "alpha"}, c.PlacesOf(c.Roles["analyst"]))
 	assert.True(t, c.PlacedOn(c.Roles["analyst"], "alpha"))
 	assert.False(t, c.PlacedOn(c.Roles["analyst"], "gamma"))
-	assert.Equal(t, []string{"dispatcher", "analyst"}, c.AwayRoles())
+	assert.Equal(t, []string{"analyst"}, c.AwayRoles(), "gamma holds dev, so it runs a dispatcher")
 	assert.Equal(t, "beta", c.RoleTell(c.Roles["analyst"]), "its dispatcher there: the first node of the list")
 	assert.True(t, c.Holds("alpha"))
 	assert.True(t, c.Holds("beta"))

@@ -504,7 +504,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	}
 
 	if s.Crew.Spread() {
-		v.Place = s.Crew.WhereIs(r)
+		v.Place = strings.Join(s.Crew.PlacesOf(r), ", ")
 
 		if !s.Crew.PlacedHere(r) {
 			v.Away = true
