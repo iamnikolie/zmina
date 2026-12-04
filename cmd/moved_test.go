@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -28,18 +29,30 @@ func sameRun(t *testing.T, fresh func() string, clean func(string) string, old s
 	want, wantErrOut, wantErr := zm(t, newFile, append(append([]string{}, movedNames[old]...), args...)...)
 	got, gotErrOut, gotErr := zm(t, oldFile, append([]string{old}, args...)...)
 
-	assert.Equal(t, clean(want), clean(got), "%s %v", old, args)
+	// Each crew is called by its directory's name; the two are alike but for it.
+	norm := func(file string) func(string) string {
+		dir := filepath.Dir(file)
+
+		return func(s string) string {
+			s = strings.ReplaceAll(s, dir, "CREW")
+
+			return clean(strings.ReplaceAll(s, "crew "+filepath.Base(dir), "crew CREW"))
+		}
+	}
+	wantClean, gotClean := norm(newFile), norm(oldFile)
+
+	assert.Equal(t, wantClean(want), gotClean(got), "%s %v", old, args)
 
 	if wantErr == nil {
 		require.NoError(t, gotErr, "%s %v", old, args)
 	} else {
 		require.Error(t, gotErr, "%s %v", old, args)
-		assert.Equal(t, clean(wantErr.Error()), clean(gotErr.Error()), "%s %v", old, args)
+		assert.Equal(t, wantClean(wantErr.Error()), gotClean(gotErr.Error()), "%s %v", old, args)
 	}
 
 	notice := "zmina " + old + " is now zmina " + strings.Join(movedNames[old], " ") + "\n"
 	assert.Contains(t, gotErrOut, notice, "%s %v", old, args)
-	assert.Equal(t, clean(wantErrOut), clean(strings.Replace(gotErrOut, notice, "", 1)), "%s %v", old, args)
+	assert.Equal(t, wantClean(wantErrOut), gotClean(strings.Replace(gotErrOut, notice, "", 1)), "%s %v", old, args)
 
 	// What the command wrote to its crew file is alike, but for the crew's own name and paths.
 	assert.Equal(t, clean(crewFileKeys(t, newFile)), clean(crewFileKeys(t, oldFile)), "%s %v: the crew file", old, args)
