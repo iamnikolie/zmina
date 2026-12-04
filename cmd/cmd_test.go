@@ -249,7 +249,7 @@ func TestBrokenStateBlocksWritesNotLooks(t *testing.T) {
 	require.NoError(t, os.WriteFile(state, []byte(`{"version": 2, "roles": {`), 0o600))
 
 	_, _, err := zm(t, crewFile, "send", "--when-idle", "dev", "hi")
-	require.ErrorContains(t, err, "zmina state recover")
+	require.ErrorContains(t, err, "zmina sys state recover")
 
 	out, errOut, err := zm(t, crewFile, "ls")
 	require.NoError(t, err, "a look still works")

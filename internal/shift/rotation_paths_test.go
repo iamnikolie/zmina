@@ -874,7 +874,7 @@ func TestFreshStartWhoseHandOutFailsIsLostAtOnce(t *testing.T) {
 		id, err := f.restartByHand(t, UpOptions{Fresh: true})
 		require.ErrorIs(t, err, ErrPartial)
 		require.ErrorContains(t, err, "it started fresh, but handing its tasks to it failed: disk full")
-		assert.ErrorContains(t, err, "zmina rotation retry designer hands them again")
+		assert.ErrorContains(t, err, "zmina sys rotation retry designer hands them again")
 
 		assert.True(t, f.tm.Has("designer"))
 		assert.Empty(t, f.s.State.Role("designer").Inbox)

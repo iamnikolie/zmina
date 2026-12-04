@@ -25,9 +25,10 @@ const aliasNoticeEvery = 24 * time.Hour
 // may sit under any command.
 func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
 	return &cobra.Command{
-		Use:    old,
-		Short:  "Old name of zmina " + strings.Join(to, " "),
-		Hidden: true,
+		Use:         old,
+		Short:       "Old name of zmina " + strings.Join(to, " "),
+		Hidden:      true,
+		Annotations: map[string]string{aliasTo: strings.Join(to, " ")},
 		// The new command parses every flag, --help, --crew and --config among them.
 		DisableFlagParsing: true,
 		// The new command's run has printed its error already.
@@ -45,6 +46,25 @@ func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// aliasTo is the annotation an old name keeps its new command's words in, for findCommand.
+const aliasTo = "zmina-alias-to"
+
+// findCommand finds the command args name as root.Find does, going through an old name to the command it runs, the words
+// after it included: help rotation abort is the help of sys rotation abort. An old name parses no words itself, so Find stops
+// at it with the rest of them.
+func findCommand(root *cobra.Command, args []string) (*cobra.Command, error) {
+	c, rest, err := root.Find(args)
+	if err != nil || c == nil {
+		return c, err
+	}
+
+	if to, ok := c.Annotations[aliasTo]; ok {
+		c, _, err = root.Find(append(strings.Fields(to), rest...))
+	}
+
+	return c, err
 }
 
 // aliasQuiet reports whether the run an old name made says nothing of the new name: a role's hooks and its bridge (isHookRun,

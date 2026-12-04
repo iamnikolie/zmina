@@ -241,7 +241,7 @@ func (a *app) rotationNamed(word string) (shift.Rotation, bool, error) {
 		return shift.Rotation{}, false, nil
 	}
 
-	return shift.Rotation{}, false, fmt.Errorf("no role %q in the crew and no rotation with that id (zmina rotation ls)", word)
+	return shift.Rotation{}, false, fmt.Errorf("no role %q in the crew and no rotation with that id (zmina sys rotation ls)", word)
 }
 
 // rotationState is where a rotation stands, in a word: its outcome, or the phase an open one is in. A rotation lost whose

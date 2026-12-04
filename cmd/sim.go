@@ -625,7 +625,7 @@ func simReport(w io.Writer, res sim.Result, faults, crewFile string, last int) {
 		fmt.Fprintf(w, "  faults in force: %s\n", strings.Join(v.InForce, "; "))
 	}
 
-	replay := fmt.Sprintf("zmina sim run --seed %d --steps %d", res.Seed, v.Step)
+	replay := fmt.Sprintf("zmina sys sim run --seed %d --steps %d", res.Seed, v.Step)
 	if faults != "" && faults != "all" {
 		replay += " --faults " + faults
 	}

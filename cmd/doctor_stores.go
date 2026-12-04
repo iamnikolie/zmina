@@ -51,7 +51,7 @@ func checkMessageFiles(c *crew.Crew, add func(name, level, format string, args .
 
 func checkRetentionPass(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
 	if !c.RetentionOn() {
-		add("retention", "ok", "off (retention: off in the crew file): finished work stays where it is; zmina retention --dry-run lists what a pass would move")
+		add("retention", "ok", "off (retention: off in the crew file): finished work stays where it is; zmina sys retention --dry-run lists what a pass would move")
 
 		return
 	}
@@ -60,7 +60,7 @@ func checkRetentionPass(c *crew.Crew, now time.Time, add func(name, level, forma
 	keep := days(c.RetentionSpan())
 
 	if st.At.IsZero() {
-		add("retention", "ok", "keeps %s · no pass yet: the ticker runs one a day (zmina retention --dry-run)", keep)
+		add("retention", "ok", "keeps %s · no pass yet: the ticker runs one a day (zmina sys retention --dry-run)", keep)
 
 		return
 	}

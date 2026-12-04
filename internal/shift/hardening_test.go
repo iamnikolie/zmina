@@ -82,7 +82,7 @@ func TestBrokenStateIsNeverOverwritten(t *testing.T) {
 
 	_, err := Lock(dir)
 	require.ErrorIs(t, err, ErrStateBroken)
-	assert.Contains(t, err.Error(), "zmina state recover")
+	assert.Contains(t, err.Error(), "zmina sys state recover")
 
 	st, err := Read(dir)
 	require.ErrorIs(t, err, ErrStateBroken)

@@ -18,21 +18,35 @@ import (
 )
 
 func (a *app) attachCommand() *cobra.Command {
-	var raw bool
+	var raw, dispatcher bool
 	c := &cobra.Command{
 		Use:   "attach [<node>/<crew>] <role>",
 		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t",
-		Args:  cobra.RangeArgs(1, 2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if dispatcher {
+				return cobra.MaximumNArgs(1)(cmd, args)
+			}
+			return cobra.RangeArgs(1, 2)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			done, args, err := a.remote(cmd, args, true)
 			if done || err != nil {
 				return err
 			}
 
-			switch len(args) {
-			case 0:
+			switch {
+			case dispatcher && len(args) > 0:
+				return fmt.Errorf("attach --dispatcher takes no role, %q: zmina attach [<node>/<crew>] --dispatcher", args[0])
+			case dispatcher:
+				// The crew's own dispatcher, whatever its key: zmina <org> <crew> asks it of a crew whose file is elsewhere.
+				c, err := a.loadCrew()
+				if err != nil {
+					return err
+				}
+				args = []string{c.Dispatcher}
+			case len(args) == 0:
 				return errors.New("attach takes a role after the address: zmina attach <node>/<crew> <role>")
-			case 2:
+			case len(args) == 2:
 				return fmt.Errorf("%q is no <node>/<crew> address: zmina attach <role>, or zmina attach <node>/<crew> <role>", args[0])
 			}
 
@@ -59,6 +73,8 @@ func (a *app) attachCommand() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&raw, "raw", false, "attach to the original tmux console (Codex bridge debugging)")
+	c.Flags().BoolVar(&dispatcher, "dispatcher", false, "attach to the crew's dispatcher, whatever its key (how zmina <org> <crew> reaches a crew on another node)")
+	_ = c.Flags().MarkHidden("dispatcher")
 	return c
 }
 
