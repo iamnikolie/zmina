@@ -12,8 +12,14 @@ itself lives in a **task ledger** outside any session, and everything that happe
 `zmina skill all` all of it, over 200k characters, which no single tool result holds (they are cut near 30k): pipe
 it (`zmina skill all | grep -n <word>`). A section too long for one result prints its start and names its parts.
 
-`zmina --help` groups the commands by who types them: the owner, the dispatcher, plumbing (roles, hooks and the
-ticker), setup.
+`zmina` and `zmina --help` list the owner's commands only (ls, attach, peek, send, todo, later, remind, show, log, doc,
+ui, usage, limits, up, down); `zmina help all` lists every command, grouped by who types them: the owner, the
+dispatcher, plumbing (roles, hooks and the ticker), setup; `zmina help <command>` is that command's help. `--config`
+and `completion` are left out of both lists and work as before.
+
+**Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
+the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina
+<new>` on stderr at most once a day per crew and name, never on a hook's or the ticker's run.
 
 **Output is compact by default**: one line per item, only what an agent needs to act — every output read stays
 in the reader's context for every turn after it. Ask for detail only when the compact view does not answer:

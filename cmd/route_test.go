@@ -356,7 +356,7 @@ func snapshotDir(t *testing.T, dir string) map[string]string {
 }
 
 func TestRouteIsListedForTheDispatcher(t *testing.T) {
-	out, _, err := zm(t, testCrew(t, ""), "--help")
+	out, _, err := zm(t, testCrew(t, ""), "help", "all")
 	require.NoError(t, err)
 
 	_, dispatcher, _ := strings.Cut(out, "For the dispatcher:")
