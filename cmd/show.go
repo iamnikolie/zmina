@@ -34,6 +34,11 @@ func (a *app) showCommand() *cobra.Command {
 			ids := make([]string, 0, len(args))
 
 			for _, arg := range args {
+				if m := farIDRe.FindStringSubmatch(strings.TrimSpace(arg)); m != nil {
+					return fmt.Errorf("%s is kept on %s, and show reads this node's only: a question of a worker there came "+
+						"to its lead whole in its line, and a task there comes back as its outcomes (result, closure)", arg, m[1])
+				}
+
 				id, err := normalID(arg)
 				if err != nil {
 					return err

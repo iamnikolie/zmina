@@ -2750,7 +2750,7 @@ by the lead (a copy of it, or the lead on another node of the crew asking over t
 cockpit): `task new`, `task new --route`, `later take`, `task set --role` and a task asked from another node, by the
 dispatcher or any other role, are refused with `researcher works under research-lead, and dispatcher is not its lead: only
 research-lead (or the owner) files its tasks: zmina send research-lead "<the work>"`. The routes never pick a worker for anyone
-but its lead (pool, continuation, review, verify say `researcher works under research-lead: only research-lead gives it work`
+but its lead and the owner (his hand, the cockpit; a review not even for him) (pool, continuation, review, verify say `researcher works under research-lead: only research-lead gives it work`
 among the alternatives). The lead's `task new researcher` lands on a free copy as any role with `instances:` does, and queues
 at the least loaded when all are busy (the lead reads it in the answer; the dispatcher is not told). Whoever filed the work
 closes it: the worker's own `task done` and `task drop` (any copy of it, `--force` too) are refused with `T-1 is
@@ -2797,11 +2797,17 @@ changed; look at the task again`. A refusal comes back to its writer as a line: 
 there, nothing changed: …`.
 
 A worker's `todo add` whose lead runs on another node is kept on the worker's node, `to: <lead>`, and the lead is sent it as a
-line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «…» · recommended: «…»: answer it with zmina todo
-yes|done|answer beta/A-3, or lift it to the owner with zmina todo lift beta/A-3 (it is kept there).` The lead answers it by that
+line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «<title>»: «<the question>» · options: «…» | «…» ·
+recommended: «…», because «<reason>»: answer it with zmina todo yes|done|answer beta/A-3, or lift it to the owner with zmina
+todo lift beta/A-3 (it is kept there; this line is all of it that reaches you).` (the title only when it has one, options and
+reason when given): the line carries the question whole, each part bounded as a line quotes it, since `zmina show beta/A-3`
+reads nothing of another node (it says so). The lead answers it by that
 name, `todo yes|done|answer|ignore beta/A-3` or `todo lift beta/A-3`: a signed `ask-reply`, its receipts as a close's. The
 worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`; a lift puts
-it on the owner's list of that node. The worker's line of the answer is kept in the ask's file with its close and queued
+it on the owner's list of that node. A copy of a reply taken already is taken again with nothing done; another reply of the
+same lead to the closed ask is refused as it stands (`refused: A-3 on beta is answered already, by your earlier reply «…»: this
+one changed nothing`), and a lift of one on the owner's list says so (`… is on the owner's list already (lifted, or asked of
+him): nothing changed`). The worker's line of the answer is kept in the ask's file with its close and queued
 whether the worker is up or not (it reads it when it is next up); a full queue leaves it owed, and each beat tries again until
 it is queued, once. `--from`, `--by` and `--rec-sum` are refused with
 a far id, and so is `todo park`. A line that cannot be queued leaves the question on the owner's list there; `--security` is

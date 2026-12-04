@@ -231,6 +231,17 @@ func TestWorkersQuestionReachesItsLeadOnAnotherNode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, rid+" · reply · taken there ")
 
+	// A different second answer of the same lead did not happen: refused as the ask stands, the first answer kept.
+	out, err = w.on("alpha", "research-lead", "todo", "answer", "beta/A-1", "the", "forum")
+	require.NoError(t, err)
+	assert.Contains(t, out, "handed over to beta: refused: ")
+
+	out, err = w.on("alpha", "", "message", "show", farRequestOf(t, out, "reply"))
+	require.NoError(t, err)
+	assert.Contains(t, out, "A-1 on beta is answered already, by your earlier reply «the archive, 2025 on»: this one changed "+
+		"nothing")
+	assert.Equal(t, "the archive, 2025 on", w.askOn("beta", "A-1").Answer)
+
 	// Another question, lifted: on the owner's list on beta.
 	out, err = w.on("beta", "researcher", "todo", "add", "Spend on the paid source?")
 	require.NoError(t, err)
@@ -243,7 +254,45 @@ func TestWorkersQuestionReachesItsLeadOnAnotherNode(t *testing.T) {
 	assert.True(t, got.Open())
 	assert.Empty(t, got.To)
 
+	// A lift again finds it on the owner's list already, and says so.
+	out, err = w.on("alpha", "research-lead", "todo", "lift", "beta/A-2")
+	require.NoError(t, err)
+
+	out, err = w.on("alpha", "", "message", "show", farRequestOf(t, out, "reply"))
+	require.NoError(t, err)
+	assert.Contains(t, out, "A-2 on beta is on the owner's list already (lifted, or asked of him): nothing changed")
+
 	_, err = w.on("alpha", "research-lead", "todo", "answer", "beta/A-2", "no")
 	require.NoError(t, err)
 	assert.Empty(t, w.askOn("beta", "A-2").Answer, "on the owner's list it is his")
+}
+
+// TestAWorkersTitledQuestionReachesItsLeadWhole: the line to a lead on another node is all of the question that crosses, so a
+// title does not stand in for it: the question, its options and the recommendation with its reason come too, a long one bounded.
+func TestAWorkersTitledQuestionReachesItsLeadWhole(t *testing.T) {
+	body := linesCrew("%s", linesNodes, acrossLeadRoles)
+	w := newLinesWorld(t, body, body)
+
+	long := strings.Repeat("é", turnAnswerMax+50)
+
+	_, err := w.on("beta", "researcher", "todo", "add", "--title", "Source", "--rec", "the archive", "--reason",
+		"it has the 2025 rows", "--option", "the archive", "--option", "the forum",
+		"Which source holds the regional numbers for the table, the archive or the forum? "+long)
+	require.NoError(t, err)
+
+	_, err = w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	in := w.inbox("alpha", "research-lead")
+	require.Len(t, in, 1)
+	assert.Contains(t, in[0], "asks you beta/A-1 «Source»: «Which source holds the regional numbers for the table, the archive "+
+		"or the forum? ")
+	assert.Contains(t, in[0], " · options: «the archive» | «the forum» · recommended: «the archive», because «it has the 2025 "+
+		"rows»: answer it with zmina todo yes|done|answer beta/A-1")
+	assert.NotContains(t, in[0], long, "a long question is bounded as a line quotes it")
+
+	// show reads this node's only, and says so for an id kept on another.
+	_, err = w.on("alpha", "research-lead", "show", "beta/A-1")
+	require.ErrorContains(t, err, "beta/A-1 is kept on beta, and show reads this node's only: a question of a worker there came "+
+		"to its lead whole in its line")
 }
