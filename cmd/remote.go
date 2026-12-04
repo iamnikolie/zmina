@@ -66,6 +66,12 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 		if len(rest) != 1 {
 			return false, nil, errors.New("task show takes a task after the address: zmina task show <node>/<crew> <id>")
 		}
+	case "attach":
+		if d, _ := cmd.Flags().GetBool("dispatcher"); d && len(rest) != 0 {
+			return false, nil, errors.New("attach --dispatcher takes no role: zmina attach <node>/<crew> --dispatcher")
+		} else if !d && len(rest) != 1 {
+			return false, nil, errors.New("attach takes a role after the address: zmina attach <node>/<crew> <role>")
+		}
 	default:
 		if len(rest) != 1 {
 			return false, nil, fmt.Errorf("%s takes a role after the address: zmina %s <node>/<crew> <role>", name, name)
@@ -122,7 +128,8 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 	var c *exec.Cmd
 	if interactive {
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
-			return false, nil, fmt.Errorf("no terminal here; run it in one: zmina %s %s", cmd.Name(), strings.Join(args, " "))
+			return false, nil, fmt.Errorf("no terminal here; run it in one: zmina %s %s", cmd.Name(),
+				strings.Join(slices.Concat(args, words[len(selector)+len(path)+len(rest):]), " "))
 		}
 
 		if c, err = mesh.OwnerCommand(context.Background(), addr, true, words...); err != nil {

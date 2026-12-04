@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,7 +165,7 @@ func TestNameAttachesByPlacement(t *testing.T) {
 		{[]string{"acme", "alex"}, []string{"--config", "acme", "attach", "alex"}},
 		{[]string{"acme", "dispatcher"}, []string{"--config", "acme", "attach", "dispatcher"}},
 		{[]string{"solo", "alex"}, []string{"--config", "solo", "attach", "alex"}},
-		{[]string{"acme", "lab"}, []string{"attach", "beta/acme-lab", "dispatcher"}},
+		{[]string{"acme", "lab"}, []string{"attach", "beta/acme-lab", "--dispatcher"}},
 		{[]string{"acme", "lab", "kim"}, []string{"attach", "beta/acme-lab", "kim"}},
 	} {
 		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
@@ -175,8 +176,8 @@ func TestNameAttachesByPlacement(t *testing.T) {
 	_, _, err := zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
 
-	// Node beta is a fake address: it says its crews and logs every call. The line reaches it, and stops at the
-	// terminal a test has not.
+	// Node beta is a fake address: it says its crews and logs every call. With no terminal the line stops before
+	// attaching, naming the command to run in one; at a terminal it reaches beta's zmina, which picks the dispatcher.
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
 	far := filepath.Join(dir, "beta")
@@ -187,19 +188,61 @@ func TestNameAttachesByPlacement(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, c := range []struct {
-		line []string
-		want string
+		line        []string
+		run, called string
 	}{
-		{[]string{"acme", "lab"}, "zmina attach beta/acme-lab dispatcher"},
-		{[]string{"acme", "office", "alex"}, "zmina attach beta/acme-office alex"},
+		{[]string{"acme", "lab"}, "zmina attach beta/acme-lab --dispatcher=true", "--config acme-lab attach --dispatcher=true"},
+		{[]string{"acme", "lab", "kim"}, "zmina attach beta/acme-lab kim", "--config acme-lab attach kim"},
+		{[]string{"acme", "office", "alex"}, "zmina attach beta/acme-office alex", "--config acme-office attach alex"},
 	} {
 		_ = os.Remove(calls)
 
 		_, _, err = zmLine(c.line...)
-		require.ErrorContains(t, err, "no terminal here; run it in one: "+c.want, "%v", c.line)
+		require.ErrorContains(t, err, "no terminal here; run it in one: "+c.run, "%v", c.line)
 
 		asked, err := os.ReadFile(calls)
 		require.NoError(t, err)
 		assert.Equal(t, "node ls --json\n", string(asked), "%v", c.line)
+
+		ptmx, tty, err := pty.Open()
+		require.NoError(t, err)
+
+		stdin := os.Stdin
+		os.Stdin = tty
+
+		_ = os.Remove(calls)
+		_, _, err = zmLine(c.line...)
+
+		os.Stdin = stdin
+		_, _ = tty.Close(), ptmx.Close()
+
+		require.NoError(t, err, "%v", c.line)
+
+		asked, err = os.ReadFile(calls)
+		require.NoError(t, err)
+		assert.Equal(t, "node ls --json\n"+c.called+"\n", string(asked), "%v", c.line)
 	}
+}
+
+// attach --dispatcher is the crew's dispatcher by the crew's own file, never a role that is only called dispatcher.
+func TestAttachDispatcherIsTheCrewsOwn(t *testing.T) {
+	file := testCrew(t, "  lead: {}\n  alex: {}\n")
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte("dispatcher: lead\n"+string(raw)), 0o600))
+
+	input, output, err := os.Pipe()
+	require.NoError(t, err)
+
+	stdin := os.Stdin
+	os.Stdin = input
+
+	t.Cleanup(func() { os.Stdin = stdin; _, _ = input.Close(), output.Close() })
+
+	_, _, err = zm(t, file, "attach", "--dispatcher")
+	require.ErrorContains(t, err, "no terminal here; run it in one: 'zmina' '--crew' "+quoteCommandArg(file)+" 'attach' 'lead'")
+
+	_, _, err = zm(t, file, "attach", "alex", "--dispatcher")
+	require.ErrorContains(t, err, "attach --dispatcher takes no role")
+
 }

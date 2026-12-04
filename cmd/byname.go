@@ -67,7 +67,8 @@ func (n names) attachLine(paths map[string][]string, hit nameHit) ([]string, err
 	}
 
 	if len(files) == 0 {
-		role := cmp.Or(hit.Role, "dispatcher")
+		// The far crew names its own dispatcher: its file is not here to say which role that is.
+		role := cmp.Or(hit.Role, "--dispatcher")
 
 		nodes := n.nodesOf(hit.Org, hit.Crew)
 		if len(nodes) != 1 {
