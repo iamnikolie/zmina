@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -151,6 +152,17 @@ func (s *Shift) settleWas(was map[string]string) {
 			continue
 		}
 
+		// No bridge runs under the old name's session again, so a post whose file still waits in its inbox would never
+		// run there, and a role that later gets that session would run it a second time: the file is taken out and the
+		// line given back (settleEnded), for the fold to queue for the role. One the bridge took stays taken.
+		if ch, dir := s.peerFor(old); ch != nil {
+			for _, p := range rs.Posted {
+				if withdraw(ch, dir, p) {
+					s.log(old, "was", "", "withdrawn from the old name's bridge inbox, to be queued for "+crew.Rename(was, old)+": "+p.Line)
+				}
+			}
+		}
+
 		s.settleEnded(old, s.Now())
 		settled = true
 	}
@@ -159,6 +171,35 @@ func (s *Shift) settleWas(was map[string]string) {
 	if settled {
 		s.FlushCards()
 	}
+}
+
+// wasRole is role r as its old name old (or an instance of one) ran before the merge: under the session name its last
+// start recorded (RoleState.Title), else the default one (the crew's prefix and the old name, old#2's with -2), and on
+// the runtime its last conversation ran on when the state says (LastRuntime). The delivery of what the old name had in
+// flight is looked up there: a Codex bridge's inbox is keyed by the session name. A Claude post is looked up by its own
+// conversation under the crew's namespace, which the merge does not change.
+func (s *Shift) wasRole(old string, r *crew.Role) *crew.Role {
+	cp := *r
+	cp.Name = old
+
+	rs := s.State.Roles[old]
+
+	if rs != nil && rs.Title != "" {
+		cp.Session = rs.Title
+	} else {
+		base, n, ok := SplitInstance(old)
+
+		cp.Session = s.Crew.Prefix + base
+		if ok {
+			cp.Session += "-" + strconv.Itoa(n)
+		}
+	}
+
+	if rs != nil && rs.LastRuntime != "" {
+		cp.Runtime = rs.LastRuntime
+	}
+
+	return &cp
 }
 
 // carry marks session as the conversation the role's next start resumes (Layout.DeliveryCarried).

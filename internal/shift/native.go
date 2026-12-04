@@ -30,11 +30,16 @@ func (s *Shift) channel(r *crew.Role) (Peer, string) {
 	return s.Peer, s.Crew.Namespace
 }
 
-// peerFor is channel by role name.
+// peerFor is channel by role name. An old name's entry (was:), which the fold settles before it joins the role, is
+// looked up where the old name ran (wasRole): its bridge's inbox is its own session's, not the role's.
 func (s *Shift) peerFor(name string) (Peer, string) {
 	r, err := s.Role(name)
 	if err != nil {
 		return nil, ""
+	}
+
+	if s.Crew.Canonical(name) != name {
+		r = s.wasRole(name, r)
 	}
 
 	return s.channel(r)

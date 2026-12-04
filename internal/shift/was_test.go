@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/registry"
 )
 
 // What the state keeps under an old name is the role's: its entry, its instances', the acks it waits on.
@@ -225,4 +229,47 @@ func TestFoldWasKeepsWhatItDoesNotSettle(t *testing.T) {
 	assert.Equal(t, "own", got.Sent.Line, "the role's own typed line stays its")
 	assert.Equal(t, []Posted{{Line: "p-own", MsgID: "m-0", Session: "conv-own"}, {Line: "p-old", MsgID: "m-1", Session: "conv-old"}}, got.Posted)
 	assert.Equal(t, []Failed{{Line: "typed", Error: UnclearEnded, At: at, IDs: []string{"S-1"}}}, got.Failed)
+}
+
+// A Codex post of an old name is settled against the old name's own bridge inbox, keyed by the session it ran under (the
+// one its last start recorded, else the default): one its bridge took is done and never queued again, one still waiting
+// there is taken out and queued for the role once, so no bridge runs it a second time. With and without an entry of the
+// role's own.
+func TestFoldWasSettlesACodexPostInTheOldNamesInbox(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		for _, title := range []string{"", "acme-dev-old"} {
+			f := fixtureWith(t, crewYAML+"  dev:\n    runtime: codex\n    was: [dev-beta]\n")
+			f.s.CodexInbox = codex.Inbox{}
+
+			session := title
+			if session == "" {
+				session = f.s.Crew.Prefix + "dev-beta"
+			}
+
+			dir := codex.InboxDir(filepath.Join(f.s.Crew.StateDir(), "codex"), session)
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "taken"), 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "taken", "m-1"), []byte("taken"), 0o600))
+
+			waiting, err := codex.Inbox{}.Post("", &registry.Session{Inbox: dir}, "[ops] deploy the site")
+			require.NoError(t, err)
+
+			if own {
+				f.s.State.Roles["dev"] = &RoleState{}
+			}
+
+			f.s.State.Roles["dev-beta"] = &RoleState{LastSession: "thread-old", LastRuntime: "codex", Title: title,
+				Posted: []Posted{
+					{Line: "[ops] carry out the job", MsgID: "m-1", Session: "thread-old", At: *f.now},
+					{Line: "[ops] deploy the site", MsgID: waiting, Session: "thread-old", At: *f.now},
+				}}
+
+			f.s.FoldWas()
+
+			what := fmt.Sprintf("own entry %v, title %q", own, title)
+			rs := f.s.State.Role("dev")
+			assert.Equal(t, []string{"[ops] deploy the site"}, rs.Inbox, "a taken post is never queued again, an untaken one once: %s", what)
+			assert.Empty(t, rs.Posted, what)
+			assert.False(t, codex.Inbox{}.Waiting(dir, waiting), "the untaken file is out of the old inbox: %s", what)
+		}
+	}
 }

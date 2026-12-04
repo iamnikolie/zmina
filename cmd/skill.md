@@ -4497,7 +4497,9 @@ role's and saved so by the next command that takes the lock; that command queues
 behind its own, each with the writer and task its old card had, and renames its rotation records to the role's (joined
 after the role's own when it has some), said in the log as `was`. What the old name had in flight is settled first, while
 its session is gone, as an ended session's is: a post it never showed goes back to its queue (so to the role's), a typed
-line that may have landed is kept failed, needing attention; with its session still up, its posts join the role's and its
+line that may have landed is kept failed, needing attention. A Codex post is looked up in the old name's own bridge inbox
+(the session its last start ran under, else `<prefix><old>`): one its bridge took is done, one still waiting there is
+taken out and goes back, so no bridge runs it twice; with its session still up, its posts join the role's and its
 typed line is kept failed. The old name's other delivery files are not moved (a
 card is made for one name) and go with retention, as a removed role's do; a look before that command shows the old
 name's queued lines nowhere. So the role's next start on no task's conversation (`up <role>`, whatever `resume` says)
