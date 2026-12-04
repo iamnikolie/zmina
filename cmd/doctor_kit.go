@@ -38,6 +38,13 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			}
 		}
 
+		if kinds := r.ResolvedKit().Unbuilt(); !r.IsCodex() && len(kinds) > 0 {
+			failed = true
+
+			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply yet: its start is refused", n,
+				strings.Join(kinds, ", "))
+		}
+
 		for _, e := range r.ResolvedKit().Clashes() {
 			add("kit", "warn", "role %s: kit %s %s is in %s and %s; %s gives it (the first in kit_from)", n, e.Kind, e.Name,
 				e.From, strings.Join(e.Also, ", "), e.From)
@@ -48,6 +55,6 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	case roles == 0:
 		add("kit", "ok", "kit_from set, no role here has a kit")
 	case !failed:
-		add("kit", "ok", "%d role(s) with a kit, every name found (zmina kit show <role>); not applied at start yet", roles)
+		add("kit", "ok", "%d role(s) with a kit, every name found (zmina kit show <role>)", roles)
 	}
 }

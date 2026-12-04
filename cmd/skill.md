@@ -212,9 +212,27 @@ checks and starts exactly as before.
 `zmina kit show <role> [--json]` lists what the role's kit resolves to, kind by kind, with the folder each entry comes
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
-<kit>/rules.md --strict-mcp-config`, and `--mcp-config <kit>/mcp.json` when it names an MCP server, beside zmina's own
-`--settings` with the kit's `settings` merged into it. It exits 1 while a name is in no folder. Starts do not apply kits
-yet: this zmina starts every role as before, with or without `kit:`, and `kit show` says so (`applied: false` in JSON).
+<kit>/rules.md --strict-mcp-config`, beside zmina's own `--settings`. It exits 1 while a name is in no folder.
+
+A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
+Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
+copies), `agents/<name>.md` copied from the subagent files that won (Claude Code skips a plugin's subagent file that is
+a link), and `rules.md`, the rules' text joined in their order and appended to the system prompt. An entry dropped from
+the kit is gone at the next start; a subagent edited in its folder reaches the role at its next start. The role's skills and subagents read `kit:<name>`. Its
+start passes the flags above after the role's `args`, and zmina's `--settings` always, whatever its `delivery`: with
+`--setting-sources project,local` the namespace's user settings, skills, plugins, subagents, `CLAUDE.md`, hooks and MCP
+servers stay out (the repo's own `CLAUDE.md`, `AGENTS.md` and project settings, Claude Code's built-ins and zmina's own
+hooks and status line stay in), so a role whose `args` bypass permission prompts (`--dangerously-skip-permissions`,
+`--permission-mode bypassPermissions`) gets `skipDangerousModePermissionPrompt` in zmina's `--settings`. The login is
+the namespace's, read in place. A role with a kit whose `args` pass `--settings`, `--setting-sources`, `--plugin-dir`,
+`--append-system-prompt-file`, `--strict-mcp-config` or `--mcp-config` is a load error.
+
+Kit `hooks`, `mcp` and `settings` are not applied yet: a start of a Claude role whose kit names one is refused, rather
+than starting it without them, and `zmina doctor` fails it (`role alex: kit names hooks, which this zmina does not
+apply yet: its start is refused`); a name in no folder refuses the start too. `kit show` says which: `applied` (each
+start passes the kit), `not started` (with `unbuilt` kinds in JSON) or, for a Codex role, `not applied yet`: a Codex
+role starts as before, without its kit. A role with no `kit:` starts exactly as before. Folder trust is not answered
+for a kit role yet: in a dir Claude Code has not trusted, its question waits on the screen.
 
 ### Codex roles
 
@@ -332,7 +350,7 @@ be recovered remain `unpriced`; totals never pretend those tokens were free. `pr
 whole model entry, so include its input/output/read rates and any long-context/speed tiers too. `doctor` checks the executables
 needed by the crew, including Codex App Server support.
 
-A role runs `claude [--model m] [args] [--settings '{"crossSessionInbound":"accept"}'] [--disallowedTools=<tools>]
+A role runs `claude [--model m] [args] [<kit flags>] [--settings '{"crossSessionInbound":"accept"}'] [--disallowedTools=<tools>]
 [--resume id] --name <session> "<boot>" [--remote-control <session>]` in its dir, with `CLAUDE_CONFIG_DIR`, `ZMINA_ROLE`, `ZMINA_CREW`, `SLASH_COMMAND_TOOL_CHAR_BUDGET` (with `skills.listing`), and the caller's PATH
 less directories under the temp dir (a terminal's per-window shims, such as cmux's, vanish with the
 window and would wrap claude in that window's hooks),

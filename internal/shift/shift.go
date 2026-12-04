@@ -641,9 +641,21 @@ func (s *Shift) commandIn(r *crew.Role, resume, dir string) []string {
 	}
 
 	argv = append(argv, r.Args...)
+
+	// A role with a kit starts on its kit alone (kitted): no user settings, skills, agents or MCP servers of the
+	// namespace; zmina's --settings always goes with it, carrying what zmina relies on.
+	kitted := s.Crew.KitHere(r)
+	if kitted {
+		argv = append(argv, r.ResolvedKit().Flags(s.Crew.Layout().Kit(r.Name))...)
+	}
+
 	if s.inbound(r) {
 		argv = append(argv, "--settings", s.roleSettingsIn(r.Name, dir))
-	} else if set := r.Settings(); len(set) > 0 {
+	} else if set := r.Settings(); len(set) > 0 || kitted {
+		if kitted {
+			set = kitSettings(r, set)
+		}
+
 		raw, _ := json.Marshal(set)
 		argv = append(argv, "--settings", string(raw))
 	}
@@ -1079,6 +1091,10 @@ func (s *Shift) start(name string, o UpOptions) error {
 		dir = o.Dir
 	} else if err := r.DirErr(); err != nil {
 		return err
+	}
+
+	if err := s.buildKit(r); err != nil {
+		return fmt.Errorf("%s: not started: %w", name, err)
 	}
 
 	if other := s.registryFor(name).LiveByName(r.Session); other != nil {

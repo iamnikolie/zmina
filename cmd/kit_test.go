@@ -55,7 +55,8 @@ func TestKitShowListsTheKitAndItsFlags(t *testing.T) {
 	assert.Contains(t, out, "dir: "+kitDir+"\n")
 	assert.Contains(t, out, "flags: --setting-sources project,local --plugin-dir "+kitDir+" --append-system-prompt-file "+
 		filepath.Join(kitDir, "rules.md")+" --strict-mcp-config --mcp-config "+filepath.Join(kitDir, "mcp.json")+"\n")
-	assert.Contains(t, out, "not applied yet")
+	assert.Contains(t, out, "  and zmina's own --settings\n")
+	assert.Contains(t, out, "not started: this zmina does not apply kit hooks, mcp yet, and refuses to start the role without them\n")
 
 	raw, _, err := zm(t, crewFile, "kit", "show", "alex", "--json")
 	require.NoError(t, err)
@@ -67,12 +68,14 @@ func TestKitShowListsTheKitAndItsFlags(t *testing.T) {
 		} `json:"entries"`
 		Flags   []string `json:"flags"`
 		Applied bool     `json:"applied"`
+		Unbuilt []string `json:"unbuilt"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(raw), &v))
 	assert.True(t, v.Kit)
 	assert.Len(t, v.Entries, 5)
 	assert.Contains(t, v.Flags, "--strict-mcp-config")
 	assert.False(t, v.Applied)
+	assert.Equal(t, []string{"hooks", "mcp"}, v.Unbuilt)
 
 	out, _, err = zm(t, crewFile, "kit", "show", "sam")
 	require.NoError(t, err)
@@ -163,4 +166,52 @@ kit_from: [library]
 	raw, err := json.Marshal(v)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"place":"alpha"`)
+}
+
+// A kit of skills, subagents and rules is applied: kit show says each start passes it, with the settings a role that
+// bypasses permission prompts gets, and doctor passes it; a kit naming hooks or an MCP server fails doctor, its start
+// refused.
+func TestKitShowSaysAKitOfSkillsAgentsAndRulesIsApplied(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    args: [--dangerously-skip-permissions]
+    kit: {skills: [review], agents: [scout], rules: [house]}
+  sam:
+    kit: {mcp: [tracker]}
+kit_from: [library, namespace]
+`)
+
+	out, _, err := zm(t, crewFile, "kit", "show", "alex")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "--mcp-config")
+	assert.Contains(t, out, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses permission prompts)\n")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
+
+	raw, _, err := zm(t, crewFile, "kit", "show", "alex", "--json")
+	require.NoError(t, err)
+	var v struct {
+		Applied  bool `json:"applied"`
+		Bypasses bool `json:"bypasses"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.True(t, v.Applied)
+	assert.True(t, v.Bypasses)
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.Regexp(t, `fail +kit +role sam: kit names mcp, which this zmina does not apply yet: its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role alex`, out)
+}
+
+// A Claude role with a kit cannot pass in its args a flag zmina passes for the kit itself: the crew does not load.
+func TestAKitRoleCannotPassTheKitFlagsInItsArgs(t *testing.T) {
+	for _, arg := range []string{"--settings", "--setting-sources=user", "--plugin-dir", "--strict-mcp-config"} {
+		crewFile := kitTestCrew(t, `  alex:
+    args: [`+arg+`]
+    kit: {skills: [review]}
+kit_from: [library]
+`)
+
+		_, err := crew.Load(crewFile)
+		flag, _, _ := strings.Cut(arg, "=")
+		require.ErrorContains(t, err, "role alex: args pass "+flag+", which zmina passes itself for a role with a kit", arg)
+	}
 }

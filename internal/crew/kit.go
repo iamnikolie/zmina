@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/kit"
@@ -40,6 +41,10 @@ func (c *Crew) checkKits() error {
 
 		if err := r.Kit.Check("kit"); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
+		}
+
+		if f := r.kitFlagInArgs(); f != "" {
+			return fmt.Errorf("role %s: args pass %s, which zmina passes itself for a role with a kit", name, f)
 		}
 
 		if len(c.KitFrom) == 0 {
@@ -125,3 +130,39 @@ func (r *Role) KitErr() error { return r.kitErr }
 
 // KitHere says whether this node resolves the role's kit: it has one and is not placed on another node.
 func (c *Crew) KitHere(r *Role) bool { return r.Kit != nil && !c.placedElsewhere(r) }
+
+// kitFlags are the claude flags zmina passes a Claude role with a kit, its --settings among them: args that pass one
+// too would meet zmina's own on the command line.
+var kitFlags = []string{"--settings", "--setting-sources", "--plugin-dir", "--append-system-prompt-file",
+	"--strict-mcp-config", "--mcp-config"}
+
+// kitFlagInArgs is the first of kitFlags a Claude role's args pass, empty when none does (or the role runs Codex).
+func (r *Role) kitFlagInArgs() string {
+	if r.IsCodex() {
+		return ""
+	}
+
+	for _, a := range r.Args {
+		flag, _, _ := strings.Cut(a, "=")
+		if slices.Contains(kitFlags, flag) {
+			return flag
+		}
+	}
+
+	return ""
+}
+
+// Bypasses says whether the role's args start it with permission prompts bypassed (--dangerously-skip-permissions,
+// --permission-mode bypassPermissions).
+func (r *Role) Bypasses() bool {
+	for i, a := range r.Args {
+		switch {
+		case a == "--dangerously-skip-permissions", a == "--permission-mode=bypassPermissions":
+			return true
+		case a == "--permission-mode" && i+1 < len(r.Args) && r.Args[i+1] == "bypassPermissions":
+			return true
+		}
+	}
+
+	return false
+}

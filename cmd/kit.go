@@ -35,8 +35,13 @@ type kitShow struct {
 	Dir     string        `json:"dir,omitempty"`
 	Flags   []string      `json:"flags,omitempty"`
 	Runtime string        `json:"runtime"`
-	// Applied says whether a start passes the kit; none does yet.
+	// Bypasses says the role skips permission prompts: zmina's --settings carries skipDangerousModePermissionPrompt.
+	Bypasses bool `json:"bypasses,omitempty"`
+	// Applied says whether a start passes the kit: a Claude role's does, unless it names a kind not applied yet
+	// (Unbuilt), which refuses the start; a Codex role's does not yet.
 	Applied bool `json:"applied"`
+	// Unbuilt are the kinds the kit names that a start does not apply yet; with any, the role is not started.
+	Unbuilt []string `json:"unbuilt,omitempty"`
 }
 
 func (a *app) kitShowCommand() *cobra.Command {
@@ -108,6 +113,9 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 
 	if !r.IsCodex() {
 		v.Flags = k.Flags(v.Dir)
+		v.Bypasses = r.Bypasses()
+		v.Unbuilt = k.Unbuilt()
+		v.Applied = len(v.Unbuilt) == 0 && len(v.Missing) == 0
 	}
 
 	return v
@@ -189,20 +197,23 @@ func writeKit(w io.Writer, v kitShow) {
 		}
 
 		fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
-		var settings []string
 
-		for _, e := range v.Entries {
-			if e.Kind == kit.Settings {
-				settings = append(settings, e.Name)
-			}
-		}
-
-		if len(settings) > 0 {
-			fmt.Fprintf(w, "  and zmina's own --settings, with settings %s merged into it\n", strings.Join(settings, ", "))
+		if v.Bypasses {
+			fmt.Fprintln(w, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses permission prompts)")
 		} else {
 			fmt.Fprintln(w, "  and zmina's own --settings")
 		}
 	}
 
-	fmt.Fprintln(w, "not applied yet: this zmina starts the role as before, without its kit")
+	switch {
+	case v.Runtime == "codex":
+		fmt.Fprintln(w, "not applied yet: this zmina starts a Codex role as before, without its kit")
+	case len(v.Unbuilt) > 0:
+		fmt.Fprintf(w, "not started: this zmina does not apply kit %s yet, and refuses to start the role without them\n",
+			strings.Join(v.Unbuilt, ", "))
+	case len(v.Missing) > 0:
+		fmt.Fprintln(w, "not started while a name is in no folder of kit_from")
+	default:
+		fmt.Fprintln(w, "applied: each start builds the dir afresh and passes these flags")
+	}
 }

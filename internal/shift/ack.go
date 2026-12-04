@@ -813,6 +813,10 @@ func (s *Shift) roleSettingsIn(name, dir string) string {
 	role, _, _ := strings.Cut(name, "#")
 	if r, ok := s.Crew.Roles[role]; ok && !r.IsCodex() {
 		maps.Copy(settings, r.Settings())
+
+		if s.Crew.KitHere(r) {
+			settings = kitSettings(r, settings)
+		}
 	}
 
 	if s.Self != "" {
