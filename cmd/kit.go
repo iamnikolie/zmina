@@ -37,8 +37,8 @@ type kitShow struct {
 	Runtime string        `json:"runtime"`
 	// Bypasses says the role skips permission prompts: zmina's --settings carries skipDangerousModePermissionPrompt.
 	Bypasses bool `json:"bypasses,omitempty"`
-	// Applied says whether a start passes the kit: a Claude role's does, unless it names a kind not applied yet
-	// (Unbuilt), which refuses the start; a Codex role's does not yet.
+	// Applied says whether a start passes the kit: it does, unless it names a kind not applied yet (Unbuilt), which
+	// refuses the start.
 	Applied bool `json:"applied"`
 	// Unbuilt are the kinds the kit names that a start does not apply yet; with any, the role is not started.
 	Unbuilt []string `json:"unbuilt,omitempty"`
@@ -111,12 +111,15 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 	v.Entries, v.Missing = k.Entries, k.Missing
 	v.Dir = c.Layout().Kit(name)
 
-	if !r.IsCodex() {
+	if r.IsCodex() {
+		v.Flags = kit.CodexFlags(v.Dir)
+	} else {
 		v.Flags = k.Flags(v.Dir)
 		v.Bypasses = r.Bypasses()
-		v.Unbuilt = k.Unbuilt()
-		v.Applied = len(v.Unbuilt) == 0 && len(v.Missing) == 0
 	}
+
+	v.Unbuilt = k.Unbuilt()
+	v.Applied = len(v.Unbuilt) == 0 && len(v.Missing) == 0
 
 	return v
 }
@@ -188,16 +191,16 @@ func writeKit(w io.Writer, v kitShow) {
 
 	fmt.Fprintf(w, "dir: %s\n", v.Dir)
 
+	words := make([]string, 0, len(v.Flags))
+	for _, f := range v.Flags {
+		words = append(words, shellWord(f))
+	}
+
+	fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
+
 	if v.Runtime == "codex" {
-		fmt.Fprintln(w, "flags: none; a Codex role's kit goes into its thread config")
+		fmt.Fprintln(w, "  to its bridge, which lays that thread config over the profile's at each thread start and resume")
 	} else {
-		words := make([]string, 0, len(v.Flags))
-		for _, f := range v.Flags {
-			words = append(words, shellWord(f))
-		}
-
-		fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
-
 		if v.Bypasses {
 			fmt.Fprintln(w, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses permission prompts)")
 		} else {
@@ -206,8 +209,6 @@ func writeKit(w io.Writer, v kitShow) {
 	}
 
 	switch {
-	case v.Runtime == "codex":
-		fmt.Fprintln(w, "not applied yet: this zmina starts a Codex role as before, without its kit")
 	case len(v.Unbuilt) > 0:
 		fmt.Fprintf(w, "not started: this zmina does not apply kit %s yet, and refuses to start the role without them\n",
 			strings.Join(v.Unbuilt, ", "))

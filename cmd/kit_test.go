@@ -215,3 +215,49 @@ kit_from: [library]
 		require.ErrorContains(t, err, "role alex: args pass "+flag+", which zmina passes itself for a role with a kit", arg)
 	}
 }
+
+// A Codex role's kit takes Codex agent files (agents/<name>.toml) and goes to its bridge as a thread config: kit show
+// names the file and says each start passes it; a Codex kit naming skills fails doctor, its start refused.
+func TestKitShowOfACodexRole(t *testing.T) {
+	crewFile := kitTestCrew(t, `  pat:
+    runtime: codex
+    kit: {agents: [critic], rules: [house]}
+  lee:
+    runtime: codex
+    kit: {skills: [review]}
+kit_from: [library]
+`)
+	dir := filepath.Dir(crewFile)
+	p := filepath.Join(dir, "library", "agents", "critic.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+	require.NoError(t, os.WriteFile(p, []byte("description = \"Critique.\"\n"), 0o600))
+
+	kitDir := filepath.Join(dir, "kits", "pat")
+
+	out, _, err := zm(t, crewFile, "kit", "show", "pat")
+	require.NoError(t, err)
+	assert.Regexp(t, `(?m)^agents\n +critic +library +`+p+`$`, out)
+	assert.Contains(t, out, "flags: --kit-config "+filepath.Join(kitDir, "codex-config.json")+"\n")
+	assert.Contains(t, out, "  to its bridge, which lays that thread config over the profile's at each thread start and resume\n")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
+
+	raw, _, err := zm(t, crewFile, "kit", "show", "pat", "--json")
+	require.NoError(t, err)
+
+	var v struct {
+		Runtime string   `json:"runtime"`
+		Flags   []string `json:"flags"`
+		Applied bool     `json:"applied"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Equal(t, "codex", v.Runtime)
+	assert.Equal(t, []string{"--kit-config", filepath.Join(kitDir, "codex-config.json")}, v.Flags)
+	assert.True(t, v.Applied)
+
+	out, _, _ = zm(t, crewFile, "kit", "show", "lee")
+	assert.Contains(t, out, "not started: this zmina does not apply kit skills yet, and refuses to start the role without them\n")
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.Regexp(t, `fail +kit +role lee: kit names skills, which this zmina does not apply yet: its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role pat`, out)
+}

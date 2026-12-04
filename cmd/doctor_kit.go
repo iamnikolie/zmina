@@ -38,7 +38,7 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			}
 		}
 
-		if kinds := r.ResolvedKit().Unbuilt(); !r.IsCodex() && len(kinds) > 0 {
+		if kinds := r.ResolvedKit().Unbuilt(); len(kinds) > 0 {
 			failed = true
 
 			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply yet: its start is refused", n,

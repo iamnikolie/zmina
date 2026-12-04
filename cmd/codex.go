@@ -9,8 +9,9 @@ import (
 // codexCommand is the console process owned by a Codex role's tmux pane.
 func (a *app) codexCommand() *cobra.Command {
 	var (
-		o        codex.Options
-		bootFile string
+		o         codex.Options
+		bootFile  string
+		kitConfig string
 	)
 	c := &cobra.Command{Use: "_codex", Hidden: true, Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -33,6 +34,11 @@ func (a *app) codexCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// A role with a kit: zmina built its thread config at this start; without it the bridge does not start.
+			o.Kit, err = codex.LoadKitConfig(kitConfig)
+			if err != nil {
+				return err
+			}
 			return codex.Run(o, os.Stdin, a.out, a.err)
 		},
 	}
@@ -45,6 +51,7 @@ func (a *app) codexCommand() *cobra.Command {
 	c.Flags().StringVar(&o.Role, "role", "", "Crew role key")
 	c.Flags().StringVar(&o.Transport, "transport", "stdio", "Codex transport: stdio or shared")
 	c.Flags().StringVar(&o.Profile, "profile", "", "Codex profile name")
+	c.Flags().StringVar(&kitConfig, "kit-config", "", "Thread config built from the role's kit, laid over the profile")
 	c.Flags().StringVar(&o.Model, "model", "", "Model")
 	c.Flags().StringVar(&o.Effort, "effort", "", "Reasoning effort")
 	c.Flags().StringVar(&o.ServiceTier, "service-tier", "", "Codex service tier (default: the profile's, else default)")

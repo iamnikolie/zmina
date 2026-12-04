@@ -9,12 +9,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/kit"
 )
 
-// buildKit builds the kit of a Claude role that has one in its dir under the crew's kits/, afresh at each start, for
-// the flags its command carries (commandIn). A kit with a name no folder holds, or one naming what a start does not
-// apply yet (hooks, MCP servers, settings), refuses the start: a role never starts on part of its kit, nor falls back
-// to the namespace's set.
+// buildKit builds the kit of a role that has one in its dir under the crew's kits/, afresh at each start, for the
+// flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config. A kit with a name no
+// folder holds, or one naming what a start does not apply yet (Claude: hooks, MCP servers, settings; Codex: skills
+// too), refuses the start: a role never starts on part of its kit, nor falls back to the namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
-	if r.IsCodex() || !s.Crew.KitHere(r) {
+	if !s.Crew.KitHere(r) {
 		return nil
 	}
 
@@ -28,7 +28,28 @@ func (s *Shift) buildKit(r *crew.Role) error {
 			strings.Join(kinds, ", "))
 	}
 
-	if err := kit.Build(s.Crew.Layout().Kit(r.Name), k); err != nil {
+	dir := s.Crew.Layout().Kit(r.Name)
+	if r.IsCodex() {
+		return s.buildCodexKit(r, dir, k)
+	}
+
+	if err := kit.Build(dir, k); err != nil {
+		return fmt.Errorf("its kit could not be built: %w", err)
+	}
+
+	return nil
+}
+
+// buildCodexKit builds a Codex role's kit into dir: its thread config switches off by name what the role's Codex home
+// (the shared daemon's too: the bridge reaches the daemon of its own CODEX_HOME) and the user's ~/.agents/skills
+// would give its thread, read afresh at each start.
+func (s *Shift) buildCodexKit(r *crew.Role, dir string, k kit.Kit) error {
+	h, err := kit.ReadCodexHome(s.Crew.CodexHomeOf(r), crew.ExpandHome("~/.agents/skills"))
+	if err != nil {
+		return fmt.Errorf("its kit could not be built: %w", err)
+	}
+
+	if err := kit.BuildCodex(dir, k, h); err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
 	}
 

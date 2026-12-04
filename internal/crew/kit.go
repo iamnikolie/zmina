@@ -82,7 +82,7 @@ func (c *Crew) resolveKitRoots() ([]kit.Root, error) {
 	return roots, nil
 }
 
-// resolveKit looks the role's kit up in kit_from. A name no folder holds marks the role (KitErr), and with strict is
+// resolveKit looks the role's kit up in kit_from (a Codex role's subagents as Codex agent files). A name no folder holds marks the role (KitErr), and with strict is
 // refused, as a gone dir is; a role placed on another node is that node's to resolve.
 func (c *Crew) resolveKit(r *Role, strict bool) error {
 	r.kit, r.kitErr = kit.Kit{}, nil
@@ -90,7 +90,11 @@ func (c *Crew) resolveKit(r *Role, strict bool) error {
 		return nil
 	}
 
-	r.kit = kit.Resolve(c.kitRoots, c.KitNames(r))
+	if r.IsCodex() {
+		r.kit = kit.ResolveCodex(c.kitRoots, c.KitNames(r))
+	} else {
+		r.kit = kit.Resolve(c.kitRoots, c.KitNames(r))
+	}
 	if err := r.kit.Err(c.kitRoots); err != nil {
 		r.kitErr = fmt.Errorf("role %s: %w", r.Name, err)
 		if strict {

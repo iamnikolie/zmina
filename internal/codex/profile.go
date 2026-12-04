@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,10 +64,11 @@ func ServiceTier(role string, profile map[string]any) string {
 }
 
 func (o Options) threadConfig() map[string]any {
-	cfg := make(map[string]any, len(o.Config)+6)
+	cfg := make(map[string]any, len(o.Config)+len(o.Kit)+6)
 	for k, v := range o.Config {
 		cfg[k] = v
 	}
+	overlay(cfg, o.Kit)
 	cfg["service_tier"] = ServiceTier(o.ServiceTier, o.Config)
 	// Explicit role settings win over the selected profile, also when resuming a thread.
 	for _, p := range [][2]string{{"model", o.Model}, {"model_reasoning_effort", o.Effort}, {"sandbox_mode", o.Sandbox}, {"approval_policy", o.Approval}} {
@@ -75,4 +77,59 @@ func (o Options) threadConfig() map[string]any {
 		}
 	}
 	return cfg
+}
+
+// LoadKitConfig reads the thread config zmina built from a role's kit (its kit dir's codex-config.json): nested JSON
+// objects, laid over the profile in every thread/start and thread/resume. A file that is not there or does not read
+// stops the bridge: a role never starts on part of its kit. Empty path is no kit.
+func LoadKitConfig(path string) (map[string]any, error) {
+	if path == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("codex kit config: %w", err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(raw, &cfg); err != nil || cfg == nil {
+		return nil, fmt.Errorf("codex kit config %s: not a JSON object", path)
+	}
+	return cfg, nil
+}
+
+// overlay lays kit over cfg, the profile's thread config, in place: a table both hold is laid over key by key, a list
+// both hold is the profile's then the kit's (a profile's skills.config stays, the kit's deny-list after it), the
+// profile's developer_instructions go first and the kit's after them, and any other value of the kit wins. The
+// profile's own tables are copied before they change, never written through.
+func overlay(cfg, kit map[string]any) {
+	for k, v := range kit {
+		have, ok := cfg[k]
+		if !ok {
+			cfg[k] = v
+			continue
+		}
+		switch over := v.(type) {
+		case map[string]any:
+			if base, ok := have.(map[string]any); ok {
+				merged := make(map[string]any, len(base)+len(over))
+				for bk, bv := range base {
+					merged[bk] = bv
+				}
+				overlay(merged, over)
+				cfg[k] = merged
+				continue
+			}
+		case []any:
+			if base, ok := have.([]any); ok {
+				cfg[k] = append(append(make([]any, 0, len(base)+len(over)), base...), over...)
+				continue
+			}
+		case string:
+			if base, ok := have.(string); ok && k == "developer_instructions" && base != "" && over != "" {
+				cfg[k] = base + "\n\n" + over
+				continue
+			}
+		}
+		cfg[k] = v
+	}
 }

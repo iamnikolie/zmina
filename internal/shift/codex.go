@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/kit"
 )
 
 func (s *Shift) isCodex(name string) bool { r, err := s.Role(name); return err == nil && r.IsCodex() }
@@ -30,7 +31,12 @@ func (s *Shift) codexCommand(r *crew.Role, resume string) []string {
 	if s.BootText(r) != "" {
 		boot = codex.BootFile(filepath.Join(s.Crew.StateDir(), "codex"), r.Session)
 	}
-	for _, p := range [][2]string{{"--transport", r.CodexTransport}, {"--profile", r.Profile}, {"--resume", resume}, {"--boot-file", boot}, {"--model", r.Model}, {"--effort", r.ReasoningEffort}, {"--service-tier", r.ServiceTier}, {"--sandbox", r.Sandbox}, {"--approval", r.ApprovalPolicy}} {
+	// A role with a kit starts on it: its bridge lays the kit's thread config (buildKit) over the profile.
+	kitConfig := ""
+	if s.Crew.KitHere(r) {
+		kitConfig = filepath.Join(s.Crew.Layout().Kit(r.Name), kit.CodexFile)
+	}
+	for _, p := range [][2]string{{"--transport", r.CodexTransport}, {"--profile", r.Profile}, {"--kit-config", kitConfig}, {"--resume", resume}, {"--boot-file", boot}, {"--model", r.Model}, {"--effort", r.ReasoningEffort}, {"--service-tier", r.ServiceTier}, {"--sandbox", r.Sandbox}, {"--approval", r.ApprovalPolicy}} {
 		if p[1] != "" {
 			argv = append(argv, p[0], p[1])
 		}
