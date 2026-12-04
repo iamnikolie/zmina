@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -93,11 +94,12 @@ func TestNameLineRefusals(t *testing.T) {
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 
-	for _, line := range [][]string{{"acme"}, {"acme", "office"}, {"acme", "office", "alex"}} {
-		_, errOut, err = zmLine(line...)
-		require.ErrorContains(t, err, "not here yet", "%v", line)
-		assert.Contains(t, errOut, "Error: zmina ", "%v", line)
-	}
+	_, errOut, err = zmLine("acme")
+	require.ErrorContains(t, err, "not here yet")
+	assert.Contains(t, errOut, "Error: zmina ")
+
+	_, _, err = zmLine("acme", "office", "alex", "ls")
+	require.ErrorContains(t, err, "a role after a name attaches to it, so nothing goes after it; a command goes right after the crew: zmina acme office ls")
 
 	_, _, err = zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
@@ -109,7 +111,7 @@ func TestNamesInHelpAndDoctor(t *testing.T) {
 
 	out, _, err := zmLine("--help")
 	require.NoError(t, err)
-	assert.Contains(t, out, "\n\nNames to type, zmina <name> [<crew>] <command>: acme (lab, office) · solo\n\n")
+	assert.Contains(t, out, "\n\nNames to type, zmina <name> [<crew>] [<role> | <command>]: acme (lab, office) · solo\n\n")
 
 	out, _, _ = zmLine("--config", "solo", "doctor")
 	assert.Contains(t, out, "warn  names     peek is a command: zmina peek runs it, never organization or crew peek\n")
@@ -140,4 +142,64 @@ func TestNameOfTwoCrewsRunsInNeither(t *testing.T) {
 
 	out, _, _ := zmLine("--crew", primary, "doctor")
 	assert.Contains(t, out, "warn  names     two crews are named default, "+primary+" and "+second+": zmina default runs in neither\n")
+}
+
+// A name with no command attaches: to the role named, else the crew's dispatcher, on the node the crew places it. A
+// role placed here is this crew's attach; one placed on another node, and a crew on another node, go to attach
+// <node>/<crew>, which asks that node over its address.
+func TestNameAttachesByPlacement(t *testing.T) {
+	nameWorld(t)
+
+	home := os.Getenv("HOME")
+	office := filepath.Join(home, ".zmina", "acme-office", "crew.yaml")
+	require.NoError(t, os.WriteFile(office, []byte("name: acme-office\nnamespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
+		"\nclaude: /usr/bin/true\nremote_control: false\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n"+
+		"  dispatcher:\n    boot: hello\n  alex: {place: beta}\n  sam: {}\n"), 0o600))
+
+	for _, c := range []struct{ line, want []string }{
+		{[]string{"acme", "office"}, []string{"--config", "acme-office", "attach", "dispatcher"}},
+		{[]string{"acme", "office", "sam"}, []string{"--config", "acme-office", "attach", "sam"}},
+		{[]string{"acme", "office", "alex"}, []string{"attach", "beta/acme-office", "alex"}},
+		{[]string{"acme", "office", "alex#2"}, []string{"attach", "beta/acme-office", "alex#2"}},
+		{[]string{"acme", "alex"}, []string{"--config", "acme", "attach", "alex"}},
+		{[]string{"acme", "dispatcher"}, []string{"--config", "acme", "attach", "dispatcher"}},
+		{[]string{"solo", "alex"}, []string{"--config", "solo", "attach", "alex"}},
+		{[]string{"acme", "lab"}, []string{"attach", "beta/acme-lab", "dispatcher"}},
+		{[]string{"acme", "lab", "kim"}, []string{"attach", "beta/acme-lab", "kim"}},
+	} {
+		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
+		require.NoError(t, err, "%v", c.line)
+		assert.Equal(t, c.want, line, "%v", c.line)
+	}
+
+	_, _, err := zmLine("acme", "office", "nobody")
+	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
+
+	// Node beta is a fake address: it says its crews and logs every call. The line reaches it, and stops at the
+	// terminal a test has not.
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	far := filepath.Join(dir, "beta")
+	require.NoError(t, os.WriteFile(far, []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\n"+
+		"echo '{\"name\":\"beta\",\"crews\":[\"acme-lab\",\"acme-office\"]}'\n"), 0o700))
+
+	_, _, err = zm(t, office, "node", "peer", "add", "beta", "--cmd", far)
+	require.NoError(t, err)
+
+	for _, c := range []struct {
+		line []string
+		want string
+	}{
+		{[]string{"acme", "lab"}, "zmina attach beta/acme-lab dispatcher"},
+		{[]string{"acme", "office", "alex"}, "zmina attach beta/acme-office alex"},
+	} {
+		_ = os.Remove(calls)
+
+		_, _, err = zmLine(c.line...)
+		require.ErrorContains(t, err, "no terminal here; run it in one: "+c.want, "%v", c.line)
+
+		asked, err := os.ReadFile(calls)
+		require.NoError(t, err)
+		assert.Equal(t, "node ls --json\n", string(asked), "%v", c.line)
+	}
 }
