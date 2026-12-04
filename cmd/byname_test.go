@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/org"
 )
 
 // nameWorld is node alpha with organization acme (its main crew acme and acme-office here, acme-lab on beta), a lone
@@ -95,8 +96,20 @@ func TestNameLineRefusals(t *testing.T) {
 	assert.Contains(t, errOut, "Did you mean this?\n")
 	assert.Contains(t, errOut, "\tls\n")
 
+	// A word close to an old name, hidden from cobra's suggestions, is told the command it is now.
+	_, errOut, err = zmLine("tock")
+	require.Error(t, err)
+	assert.True(t, strings.HasPrefix(errOut, "Error: unknown command \"tock\" for \"zmina\"\n\nDid you mean this?\n"), errOut)
+	assert.Contains(t, errOut, "\tsys lock\n")
+	assert.Contains(t, errOut, "\tsys tick\n")
+	assert.True(t, strings.HasSuffix(errOut, "\n\nRun 'zmina --help' for usage.\n"), errOut)
+
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
+
+	// A member's whole name as the first word names the line it meant: the organization's name comes first.
+	_, _, err = zmLine("acme-office", "ls")
+	require.EqualError(t, err, "acme-office is a crew of organization acme, named after it: zmina acme office ls")
 
 	_, _, err = zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
@@ -394,6 +407,22 @@ func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
 	out, _, _ = zmLine("--crew", primary, "doctor")
 	assert.Contains(t, out, "ok    names     hq here is the main crew; node1's is node1/hq\n")
 
+	// A role the main crew places on another node is that node's copy of the crew, which it knows as default, never as this
+	// node's call word; a role named as a command is one warning, under the call word, not again under default.
+	require.NoError(t, os.WriteFile(primary, []byte("call: hq\nnamespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
+		"\nclaude: /usr/bin/true\nremote_control: false\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n"+
+		"  dispatcher:\n    boot: hello\n  alex: {place: beta}\n  peek: {}\n"), 0o600))
+
+	far, err := byName(NewRoot(io.Discard, io.Discard), []string{"hq", "alex"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"attach", "beta/default", "alex"}, far)
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Equal(t, 1, strings.Count(out, "role peek of crew"), out)
+	assert.Contains(t, out, "warn  names     role peek of crew hq is a command: zmina hq peek runs the command\n")
+
+	require.NoError(t, os.WriteFile(primary, body("hq"), 0o600))
+
 	// A crew ~/.zmina/hq/ beside the call word: hq names two crews and runs in neither.
 	second := filepath.Join(home, ".zmina", "hq", "crew.yaml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(second), 0o700))
@@ -420,4 +449,13 @@ func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
 
 	out, _, _ = zmLine("--crew", primary, "doctor")
 	assert.Contains(t, out, "warn  names     call word log of the main crew is a command: zmina log runs the command; zmina default names the crew\n")
+}
+
+// A member crew that is not here and that its organization binds to no node is refused as that, never as one on an empty
+// list of nodes.
+func TestNameAttachOfACrewBoundToNoNode(t *testing.T) {
+	n := names{Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{"acme": {Nodes: []string{"alpha"}}, "acme-lab": {}}}}}
+
+	_, err := n.attachLine(map[string][]string{}, nameHit{Org: "acme", Crew: "acme-lab"})
+	require.EqualError(t, err, "crew acme-lab of organization acme is not on this node, and the organization binds it to no node")
 }

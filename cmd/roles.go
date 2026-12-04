@@ -245,7 +245,7 @@ func leadCells(rows []shift.View) []string {
 	return cells
 }
 
-// roleCell is a role's state and status as the compact zmina ls writes them, and zmina explain says them again: `up idle
+// roleCell is a role's state and status as the compact zmina ls writes them, and zmina peek --why says them again: `up idle
 // (dialog)`. Both read it from the one look at the role (shift.Look).
 func roleCell(v shift.View) string {
 	state := stateCell(v)
@@ -1323,7 +1323,7 @@ func (a *app) sendCommand() *cobra.Command {
 	c.Flags().BoolVar(&whenIdle, "when-idle", false, "queue the line: it goes at once when the role is up and can take it, else the ticker types it once the role is idle")
 	c.Flags().StringVar(&taskID, "task", "", "the task the line is about (T-n, must exist; needs --when-idle): the line says so on its card, and when it was written before its reader's last line to you on that task, or before you were handed or had fetched it, it reaches the reader behind a [written …] mark")
 	c.Flags().BoolVar(&onPurpose, "queue", false, "to another crew's dispatcher: queue the line even though that crew is not running")
-	c.Flags().BoolVar(&signal, "signal", false, "to dispatcher with --when-idle: a signal, as zmina note queued it (<source>: <text>, folded to one line, an identical one waiting is not queued twice, among the 20 signals); without it the line is one line with an S-id, said again until the dispatcher acks it")
+	c.Flags().BoolVar(&signal, "signal", false, "to dispatcher with --when-idle: a signal (<source>: <text>, folded to one line, an identical one waiting is not queued twice, among the 20 signals); without it the line is one line with an S-id, said again until the dispatcher acks it")
 	c.Flags().BoolVar(&ifUp, "if-up", false, "to dispatcher with --when-idle: a signal (as --signal) that queues nothing and exits 3 when the dispatcher is not up")
 	c.Flags().StringVar(&from, "from", "", "to dispatcher with --when-idle: a signal (as --signal) from this source (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&key, "key", "", "to dispatcher: a report under this stable key from the calling role; an identical repeat counts instead of notifying again")

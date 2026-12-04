@@ -248,3 +248,36 @@ func TestAliasNoticeWithoutACrew(t *testing.T) {
 	_, err := os.Stat(filepath.Join(dir, "acme"))
 	assert.True(t, errors.Is(err, os.ErrNotExist))
 }
+
+// A name keeps one file under noise/alias, its mark, which is also its lock; the lock file an earlier build kept beside a
+// mark goes with the next notice of that name.
+func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "crew.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
+
+	a := &app{crew: file}
+	now := time.Now()
+
+	require.True(t, a.aliasNoticeDue("asks", now))
+
+	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
+	require.NoError(t, err)
+	require.Len(t, marks, 1)
+
+	require.NoError(t, os.WriteFile(marks[0]+".lock", nil, 0o600))
+	assert.False(t, a.aliasNoticeDue("asks", now))
+	assert.True(t, a.aliasNoticeDue("todo list", now))
+
+	all, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
+	require.NoError(t, err)
+	assert.Len(t, all, 2, "two names, two marks, no lock files: %v", all)
+}
+
+// What a far zmina says on its error stream reaches the owner without its old-name notice: this zmina asked with the old
+// word on purpose, and the notice is never taken for the far side's reason.
+func TestDropOldNameNotices(t *testing.T) {
+	assert.Equal(t, "Error: no crew here\n", dropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
+	assert.Equal(t, "", dropOldNameNotices("zmina connect is now zmina ui connect\n"))
+	assert.Equal(t, "zmina ui is not running\n", dropOldNameNotices("zmina ui is not running\n"))
+}

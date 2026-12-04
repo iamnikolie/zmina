@@ -25,7 +25,7 @@ import (
 // there, the role it is for placed here), queues it for the role as "from <role>@<node>: <text>" with an ack id, and
 // marks it under shift.CrewPrefix; the shift adds submitted and read (the reader's own ack). From the committed
 // stages, reconcileCrewLines sends each stage back once as a signed receipt; a refusal goes back as a rejected
-// receipt with its reason (mesh). The sender's record takes them: zmina message ls / show.
+// receipt with its reason (mesh). The sender's record takes them: zmina lines receipts.
 
 func crewLineStore(c *crew.Crew) message.CrewLineStore {
 	return message.CrewLineStore{Dir: filepath.Join(c.StateDir(), "crewlines")}
@@ -215,19 +215,19 @@ func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 	}
 
 	if x.rec.IsTask() {
-		fmt.Fprintf(a.out, "receipts: zmina message show %s (created, with the task's id on %s, or refused, with why)\n",
+		fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (created, with the task's id on %s, or refused, with why)\n",
 			x.rec.RequestID, x.node)
 
 		return
 	}
 
 	if x.rec.IsFar() {
-		fmt.Fprintf(a.out, "receipts: zmina message show %s (taken on %s, or refused, with why)\n", x.rec.RequestID, x.node)
+		fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (taken on %s, or refused, with why)\n", x.rec.RequestID, x.node)
 
 		return
 	}
 
-	fmt.Fprintf(a.out, "receipts: zmina message show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
 }
 
 // crewLineTarget is the role a sent line or task request is for, as its writer names it: the role, or <crew>/<role> for

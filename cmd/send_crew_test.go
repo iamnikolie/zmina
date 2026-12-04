@@ -14,7 +14,7 @@ import (
 )
 
 // sendCrewIDs stands for the ids a line is kept under: each run makes its own.
-var sendCrewIDs = regexp.MustCompile(`zmina message show \S+`)
+var sendCrewIDs = regexp.MustCompile(`zmina lines receipts show \S+`)
 
 // tellAndSend runs zmina tell, then zmina send to each address, and says they printed the same and ended alike, ids aside; it
 // returns each line's record, tell's first. Line i says "the dump is ready <i>": the far dispatcher takes a repeat once.
@@ -81,12 +81,12 @@ func TestSendToACrewIsTell(t *testing.T) {
 
 	store := outStore(t, def)
 
-	first, err := store.LoadOut(ids[0][len("zmina message show "):])
+	first, err := store.LoadOut(ids[0][len("zmina lines receipts show "):])
 	require.NoError(t, err)
 	assert.Equal(t, "queued_dispatcher", first.Stage)
 
 	for i, id := range ids[1:] {
-		rec, err := store.LoadOut(id[len("zmina message show "):])
+		rec, err := store.LoadOut(id[len("zmina lines receipts show "):])
 		require.NoError(t, err)
 		assert.Equal(t, [3]string{first.From, first.To, first.Stage}, [3]string{rec.From, rec.To, rec.Stage})
 		assert.Equal(t, fmt.Sprintf("the dump is ready %d", i+1), rec.Head)

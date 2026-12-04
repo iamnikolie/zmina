@@ -33,7 +33,7 @@ func checkMessageFiles(c *crew.Crew, add func(name, level, format string, args .
 	for _, p := range bad {
 		named[p.File] = true
 
-		add("messages", "warn", "%s: %v: report reconcile skips it; mend the file or move it away (zmina message ls)", p.File, p.Err)
+		add("messages", "warn", "%s: %v: report reconcile skips it; mend the file or move it away (zmina lines receipts)", p.File, p.Err)
 	}
 
 	said := store.Reported()

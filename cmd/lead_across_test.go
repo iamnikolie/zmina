@@ -127,7 +127,7 @@ func TestLeadClosesItsWorkersTaskOnAnotherNode(t *testing.T) {
 
 	rid = farRequestOf(t, out, "close")
 	assert.Contains(t, out, "handed over to beta: ")
-	assert.Contains(t, out, "receipts: zmina message show "+rid+" (taken on beta, or refused, with why)")
+	assert.Contains(t, out, "receipts: zmina lines receipts show "+rid+" (taken on beta, or refused, with why)")
 
 	got := w.taskOn("beta", id)
 	assert.Equal(t, task.Done, got.State)

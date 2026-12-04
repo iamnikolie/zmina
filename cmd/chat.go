@@ -263,7 +263,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 			if len(head) > 400 {
 				head = head[:400]
 			}
-			line = fmt.Sprintf("%s — the owner's own words, whole with their formatting: zmina inbox show %s", string(head), entry)
+			line = fmt.Sprintf("%s — the owner's own words, whole with their formatting: zmina lines show %s", string(head), entry)
 		}
 		line = chat.Prefix(id) + line
 		if err = s.QueueOwner(role, line); err != nil {

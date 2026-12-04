@@ -68,6 +68,7 @@ func TestInboxAndMessageOldNamesRunTheNewOnes(t *testing.T) {
 		{[]string{"inbox", "ls"}, []string{"lines", "show"}, "zmina inbox ls is now zmina lines show\n"},
 		{[]string{"inbox", "show", "{id}"}, []string{"lines", "show", "{id}"}, "zmina inbox show is now zmina lines show\n"},
 		{[]string{"inbox", "show", "in-ffffffffffff"}, []string{"lines", "show", "in-ffffffffffff"}, "zmina inbox show is now zmina lines show\n"},
+		{[]string{"message"}, []string{"lines", "receipts"}, "zmina message is now zmina lines receipts\n"},
 		{[]string{"message", "ls"}, []string{"lines", "receipts"}, "zmina message ls is now zmina lines receipts ls\n"},
 		{[]string{"message", "show", "nope"}, []string{"lines", "receipts", "show", "nope"}, "zmina message show is now zmina lines receipts show\n"},
 		{[]string{"message", "show", "nope", "--json"}, []string{"lines", "receipts", "show", "nope", "--json"}, "zmina message show is now zmina lines receipts show\n"},

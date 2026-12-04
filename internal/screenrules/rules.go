@@ -64,14 +64,14 @@ const (
 	// maxLineRunes is how much of a line a row reads: its first 512 characters. A pane can be wider than any line a notice is
 	// worded in, and what a regexp costs grows with the text it is run over.
 	maxLineRunes = 512
-	// MaxLastLines is the most rows from the bottom a row may read: the capture both the ticker's watch and zmina explain take
+	// MaxLastLines is the most rows from the bottom a row may read: the capture both the ticker's watch and zmina peek --why take
 	// of a screen. A row that asked for more would be read differently by the two.
 	MaxLastLines = 80
 
 	maxID, maxMeans, maxNote, maxVersion, maxSkipPrefix = 64, 512, 1024, 128, 64
 )
 
-// idForm is what an id looks like: it is printed in notes, doctor and zmina explain, and named by overrides.
+// idForm is what an id looks like: it is printed in notes, doctor and zmina peek --why, and named by overrides.
 var idForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Rule is one row of a table, as the file writes it.

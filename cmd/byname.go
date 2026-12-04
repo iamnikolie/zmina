@@ -31,7 +31,16 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 	switch {
 	case err != nil:
 		return nil, err
+	case !ok && n.memberOrg(args[0]) != "":
+		o := n.memberOrg(args[0])
+
+		return nil, fmt.Errorf("%s is a crew of organization %s, named after it: zmina %s", args[0], o,
+			strings.Join(slices.Concat([]string{o, shortOf(o, args[0])}, args[1:]), " "))
 	case !ok:
+		if meant := oldNamesMeant(root, args[0]); len(meant) > 0 {
+			return nil, unknownFirst(root, args[0], meant)
+		}
+
 		return args, nil
 	case hit.Crew == "" && (len(hit.Rest) == 0 || isFlagWord(hit.Rest[0])):
 		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
@@ -53,6 +62,73 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 	}
 
 	return append(crewWords(paths[hit.Crew][0], hit.Crew), hit.Rest...), nil
+}
+
+// oldNamesMeant are the new commands of the old names close to word w, which cobra leaves out of the commands meant as
+// they are hidden: within two edits of w or starting with it, as cobra finds the shown ones (zmina tock means sys lock
+// and sys tick).
+func oldNamesMeant(root *cobra.Command, w string) []string {
+	var out []string
+
+	for _, c := range root.Commands() {
+		to, ok := c.Annotations[aliasTo]
+		if !ok || !c.Hidden {
+			continue
+		}
+
+		name, typed := strings.ToLower(c.Name()), strings.ToLower(w)
+		if (editDistance(typed, name) <= 2 || strings.HasPrefix(name, typed)) && !slices.Contains(out, to) {
+			out = append(out, to)
+		}
+	}
+
+	return out
+}
+
+// unknownFirst is cobra's refusal of a first word that is no command, the old names' new commands among the ones meant.
+func unknownFirst(root *cobra.Command, w string, old []string) error {
+	if root.SuggestionsMinimumDistance <= 0 {
+		root.SuggestionsMinimumDistance = 2 // cobra's default, which it sets only on the way to its own suggestions
+	}
+
+	meant := root.SuggestionsFor(w)
+	for _, o := range old {
+		if !slices.Contains(meant, o) {
+			meant = append(meant, o)
+		}
+	}
+
+	return &unknownCommand{msg: fmt.Sprintf("unknown command %q for %q\n\nDid you mean this?\n\t%s\n", w, root.CommandPath(),
+		strings.Join(meant, "\n\t"))}
+}
+
+// unknownCommand is a first word that is no command: runLine says how to get the usage after it, as cobra does.
+type unknownCommand struct{ msg string }
+
+func (e *unknownCommand) Error() string { return e.msg }
+
+// editDistance is the Levenshtein distance between a and b, in bytes.
+func editDistance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+
+	for i := 1; i <= len(a); i++ {
+		prev := row[0]
+		row[0] = i
+
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+
+			prev, row[j] = row[j], min(row[j]+1, row[j-1]+1, prev+cost)
+		}
+	}
+
+	return row[len(b)]
 }
 
 // roleTakers are the commands a role after a name goes to, by their path under zmina: as the first argument after the
@@ -155,7 +231,11 @@ func (n names) attachLine(paths map[string][]string, hit nameHit) ([]string, err
 		role := cmp.Or(hit.Role, "--dispatcher")
 
 		nodes := n.nodesOf(hit.Org, hit.Crew)
-		if len(nodes) != 1 {
+		if len(nodes) == 0 {
+			return nil, fmt.Errorf("crew %s of organization %s is not on this node, and the organization binds it to no node", hit.Crew, hit.Org)
+		}
+
+		if len(nodes) > 1 {
 			return nil, fmt.Errorf("crew %s of organization %s is not on this node but on %s: name the node, zmina attach <node>/%s %s",
 				hit.Crew, hit.Org, strings.Join(nodes, ", "), hit.Crew, role)
 		}
@@ -182,7 +262,13 @@ func (n names) attachLine(paths map[string][]string, hit nameHit) ([]string, err
 		return append(crewWords(path, hit.Crew), "attach", role), nil
 	}
 
-	return []string{"attach", cmp.Or(c.PlacementOf(r), c.Home) + "/" + hit.Crew, role}, nil
+	// The far node knows the main crew by its mesh key, default, never by this node's call word for it.
+	key := hit.Crew
+	if path == crew.ExpandHome("~/.zmina/crew.yaml") {
+		key = "default"
+	}
+
+	return []string{"attach", cmp.Or(c.PlacementOf(r), c.Home) + "/" + key, role}, nil
 }
 
 // crewWords are the words that run a command in crew key, whose file is path: the default crew by its file.

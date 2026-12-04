@@ -465,7 +465,7 @@ func (a *accounts) carried(post, line string) (int, int, bool) {
 
 	for _, bt := range [][2]string{{line, ""}, {body, tail}} {
 		runes := []rune(bt[0])
-		marker := " chars, full: zmina inbox show " + inbox.IDOf("queue "+a.role+"\x00"+bt[0]) + ")" + bt[1]
+		marker := " chars, full: zmina lines show " + inbox.IDOf("queue "+a.role+"\x00"+bt[0]) + ")" + bt[1]
 
 		// The head before the marker is the text's first runes, as many as the count says are not there.
 		lo, hi, ok := placed(post, marker, func(at int) (int, bool) {

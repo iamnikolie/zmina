@@ -99,6 +99,12 @@ func TestOrgFiles(t *testing.T) {
 		`labs +\d+d +qa +labs/b\[2J\.md\n`+
 		`labs +\d+d +qa +common/c\.md\n$`), out, "a move carries the file, a removal takes it away, and the far text is printed plain")
 
+	out, errOut, err = zmLine("labs")
+	require.NoError(t, err, errOut)
+	assert.Regexp(t, regexp.MustCompile(`\nshared files, newest first:\n`+
+		` +\d+d +labs/b\[2J\.md +labs/qa\n`+
+		` +\d+d +common/c\.md +labs/qa\n$`), out, "the overview reads the space where zmina <org> files does: the far copy here")
+
 	_, _, err = zmLine("solo", "files")
 	require.ErrorContains(t, err, "crew solo is in no organization: it has no shared space")
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -260,9 +261,13 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 		return false, fmt.Errorf("%s: %w", node, err)
 	}
 
-	c.Stdout, c.Stderr = a.out, a.err
+	var errb bytes.Buffer
 
-	if err := c.Run(); err != nil {
+	c.Stdout, c.Stderr = a.out, &errb
+	err = c.Run()
+	fmt.Fprint(a.err, dropOldNameNotices(errb.String()))
+
+	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() > 0 {
 			// The far zmina said why on stderr already.

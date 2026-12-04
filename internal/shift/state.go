@@ -70,7 +70,7 @@ type State struct {
 	Version        int                    `json:"version"`
 	// Roles is per role and instance.
 	Roles map[string]*RoleState `json:"roles,omitempty"`
-	// Signals wait for the dispatcher: work found by zmina note and the watches. They are refused at intake when
+	// Signals wait for the dispatcher: work found by zmina send dispatcher --signal and the watches. They are refused at intake when
 	// too many wait, never dropped once accepted.
 	Signals []string `json:"signals,omitempty"`
 	// SignalSent is when a signal from another crew (zmina tell) was sent, by its text, so the line typed into the

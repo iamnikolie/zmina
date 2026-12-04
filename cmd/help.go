@@ -23,8 +23,8 @@ var ownerLines = map[string]string{
 	"ui":     "Open the live status page of every crew",
 	"usage":  "What the work cost: turns, tokens, dollars",
 	"limits": "How full the plans are, and what the crew does then",
-	"up":     "Start roles (--all: every role that is down)",
-	"down":   "End roles (--all: every role up but the dispatcher)",
+	"up":     "Start roles (--all: every one down; --shift: lift a stop)",
+	"down":   "End roles (--all: up but dispatcher; --shift: the shift too)",
 }
 
 // ownerHelp makes zmina and zmina --help the owner's page: his commands (ownerCommands) and one line to the rest; zmina help

@@ -56,7 +56,7 @@ func TestBareTodoIsTodoLs(t *testing.T) {
 func TestBareTodoKeepsHelpAndRefusals(t *testing.T) {
 	crewFile := testCrew(t, "  dev:\n")
 
-	for _, line := range [][]string{{"todo", "--help"}, {"help", "todo"}} {
+	for _, line := range [][]string{{"todo", "--help"}, {"help", "todo"}, {"todo", "help"}} {
 		out, _, err := zm(t, crewFile, line...)
 		require.NoError(t, err, "%v", line)
 		assert.Contains(t, out, "Available Commands:", "%v", line)
@@ -123,4 +123,22 @@ func TestBareTodoByName(t *testing.T) {
 	out, _, err = zmLine("acme", "alex", "todo", "--json")
 	require.EqualError(t, err, "todo takes no role: zmina acme todo --json")
 	assert.Empty(t, out)
+}
+
+// A command that only groups others prints its help alone and with help after it, and refuses a word that is none of its
+// commands, exit 1, naming the one meant, as todo does.
+func TestAGroupRefusesAWordThatIsNoneOfItsCommands(t *testing.T) {
+	crewFile := testCrew(t, "  dev:\n")
+
+	for _, line := range [][]string{{"later"}, {"later", "help"}} {
+		out, _, err := zm(t, crewFile, line...)
+		require.NoError(t, err, "%v", line)
+		assert.Contains(t, out, "Available Commands:", "%v", line)
+	}
+
+	out, errOut, err := zm(t, crewFile, "later", "lss")
+	require.Error(t, err)
+	assert.Empty(t, out)
+	assert.Contains(t, errOut, "unknown command \"lss\" for \"zmina later\"")
+	assert.Contains(t, errOut, "Did you mean this?\n\tls\n")
 }

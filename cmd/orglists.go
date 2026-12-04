@@ -178,6 +178,22 @@ func (a *app) orgFiles(name string) error {
 		return a.printOrgRows("", "shared files not read: "+clip(printableLine(err.Error()), 300), nil, nil)
 	}
 
+	live := liveFiles(revs)
+
+	var rows [][]string
+
+	for _, p := range slices.SortedFunc(maps.Keys(live), func(x, y string) int {
+		return cmp.Or(live[y].At.Compare(live[x].At), strings.Compare(x, y))
+	}) {
+		rows = append(rows, []string{shortOf(name, live[p].Crew), age(time.Since(live[p].At)), dash(live[p].Role), p})
+	}
+
+	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)
+}
+
+// liveFiles replays revs, oldest first, to the files the space holds after them, each with the revision that changed it
+// last.
+func liveFiles(revs []space.Revision) map[string]space.Revision {
 	live := map[string]space.Revision{}
 
 	for _, r := range revs {
@@ -194,15 +210,7 @@ func (a *app) orgFiles(name string) error {
 		}
 	}
 
-	var rows [][]string
-
-	for _, p := range slices.SortedFunc(maps.Keys(live), func(x, y string) int {
-		return cmp.Or(live[y].At.Compare(live[x].At), strings.Compare(x, y))
-	}) {
-		rows = append(rows, []string{shortOf(name, live[p].Crew), age(time.Since(live[p].At)), dash(live[p].Role), p})
-	}
-
-	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)
+	return live
 }
 
 // spaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far

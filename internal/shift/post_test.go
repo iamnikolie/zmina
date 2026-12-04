@@ -386,7 +386,7 @@ func TestOversizedQueuedLineGoesBounded(t *testing.T) {
 	require.NotEmpty(t, text)
 	assert.LessOrEqual(t, len(text), postMax)
 	first := strings.SplitN(text, "\n", 2)[0]
-	assert.Regexp(t, `^\[dev\] x+… \(\+\d+ chars, full: zmina inbox show in-[0-9a-f]{12}\) \(zmina `+id+`\)$`, first)
+	assert.Regexp(t, `^\[dev\] x+… \(\+\d+ chars, full: zmina lines show in-[0-9a-f]{12}\) \(zmina `+id+`\)$`, first)
 	assert.Empty(t, f.s.State.Role("dispatcher").Inbox, "not stuck")
 
 	entry := regexp.MustCompile(`in-[0-9a-f]{12}`).FindString(first)

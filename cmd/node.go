@@ -1198,7 +1198,7 @@ func remoteText(body, id string) (text string, long bool) {
 	r := []rune(safe)
 	head := remoteMax - remoteTail
 
-	return fmt.Sprintf("%s«%s…» (+%d chars, full: zmina inbox show %s)", remoteWrap, string(r[:head]), len(r)-head, id),
+	return fmt.Sprintf("%s«%s…» (+%d chars, full: zmina lines show %s)", remoteWrap, string(r[:head]), len(r)-head, id),
 		true
 }
 

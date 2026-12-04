@@ -184,7 +184,7 @@ func (s *Shift) putDown(name string) (did, note string) {
 
 	// With reconcile: assign a release is no hand's down: a released seat is not Held, so that a task given to it later starts it.
 	// Only a keep: manual seat is ever released, and the ticker never starts one of those, so Held did nothing here but refuse. Without
-	// the key it stays Held, as it always was: zmina explain and zmina ls say so.
+	// the key it stays Held, as it always was: zmina peek --why and zmina ls say so.
 	if s.Crew.Reconcile.Assign {
 		rs.Held = false
 	}
