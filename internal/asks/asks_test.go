@@ -108,3 +108,45 @@ func TestDecidedKind(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "instead", "omitted when empty")
 }
+
+// An ask may be addressed to a role (to): it is kept in its file and read back. One without it, written before it was kept,
+// reads as the owner's, and an ask given none is written with no to at all.
+func TestAskTo(t *testing.T) {
+	s := &Store{Dir: filepath.Join(t.TempDir(), "asks")}
+	now := time.Date(2026, 10, 29, 14, 0, 0, 0, time.UTC)
+
+	old := []byte(`{"id":"A-3","kind":"check","text":"sign in","role":"dev","state":"open","created":"2026-10-29T14:00:00Z","updated":"2026-10-29T14:00:00Z"}`)
+	require.NoError(t, os.MkdirAll(s.Dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(s.Dir, "A-3.json"), old, 0o600))
+
+	got, err := s.Get("A-3")
+	require.NoError(t, err)
+	assert.Empty(t, got.To)
+	assert.True(t, got.ForOwner(), "an ask from before the field is the owner's")
+	assert.True(t, got.Open())
+
+	a, err := s.Add(Ask{Kind: Decision, Text: "which source?", Rec: "the docs", Role: "worker", To: "lead"}, now)
+	require.NoError(t, err)
+
+	got, err = s.Get(a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "lead", got.To)
+	assert.Equal(t, "lead", got.Addressee())
+	assert.False(t, got.ForOwner())
+
+	raw, err := os.ReadFile(filepath.Join(s.Dir, a.ID+".json"))
+	require.NoError(t, err)
+
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(raw, &fields))
+	assert.Equal(t, "lead", fields["to"])
+
+	b, err := s.Add(Ask{Kind: Check, Text: "sign in"}, now)
+	require.NoError(t, err)
+
+	raw, err = os.ReadFile(filepath.Join(s.Dir, b.ID+".json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"to"`, "an ask given no addressee is written as before")
+
+	assert.True(t, Ask{To: "  "}.ForOwner(), "blanks are no role")
+}
