@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -288,15 +289,16 @@ kit_from: [library]
 }
 
 // A Codex role's kit takes Codex agent files (agents/<name>.toml) and goes to its bridge as a thread config: kit show
-// names the file and says each start passes it; a Codex kit naming skills, or an agent file that is no TOML, is not
-// applied: kit show exits 1, with --json too, and doctor fails, the start refused.
+// names the file and says each start passes it, and that its skills are linked into the dir it starts in; a Codex kit
+// naming MCP servers, or an agent file that is no TOML, is not applied: kit show exits 1, with --json too, and doctor
+// fails, the start refused.
 func TestKitShowOfACodexRole(t *testing.T) {
 	crewFile := kitTestCrew(t, `  pat:
     runtime: codex
-    kit: {agents: [critic], rules: [house]}
+    kit: {skills: [review], agents: [critic], rules: [house]}
   lee:
     runtime: codex
-    kit: {skills: [review]}
+    kit: {mcp: [tracker]}
   kim:
     runtime: codex
     kit: {agents: [broken]}
@@ -316,6 +318,8 @@ kit_from: [library]
 	assert.Regexp(t, `(?m)^agents\n +critic +library +`+p+`$`, out)
 	assert.Contains(t, out, "flags: --kit-config "+filepath.Join(kitDir, "codex-config.json")+"\n")
 	assert.Contains(t, out, "  to its bridge, which lays that thread config over the profile's at each thread start and resume\n")
+	assert.Contains(t, out, "skills: linked at each start into .agents/skills of the dir it starts in, their paths in the "+
+		"repo's info/exclude\n")
 	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
 
 	raw, _, err := zm(t, crewFile, "kit", "show", "pat", "--json")
@@ -332,7 +336,7 @@ kit_from: [library]
 	assert.True(t, v.Applied)
 
 	out, _, err = zm(t, crewFile, "kit", "show", "lee")
-	assert.Contains(t, out, "not started: this zmina does not apply kit skills to a Codex role yet, and refuses to start it without them\n")
+	assert.Contains(t, out, "not started: this zmina does not apply kit mcp to a Codex role yet, and refuses to start it without them\n")
 	assertExitCode(t, err, 1)
 
 	raw, _, err = zm(t, crewFile, "kit", "show", "lee", "--json")
@@ -352,7 +356,37 @@ kit_from: [library]
 
 	out, _, err = zm(t, crewFile, "doctor")
 	require.Error(t, err)
-	assert.Regexp(t, `fail +kit +role lee: kit names skills, which this zmina does not apply to a Codex role yet: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role lee: kit names mcp, which this zmina does not apply to a Codex role yet: its start is refused`, out)
 	assert.Regexp(t, `fail +kit +role kim: kit agents broken: .*broken.toml is not a Codex agent file \(TOML\).*: its start is refused`, out)
 	assert.NotRegexp(t, `fail +kit +role pat`, out)
+}
+
+// doctor looks at the dir a Codex kit role starts in: a skill of its kit that the dir's own .agents/skills holds wins
+// over the kit's, a warning naming it; two Codex kit roles that start in one dir take each other's skill links away, a
+// warning naming both.
+func TestDoctorLooksAtTheDirACodexKitRoleStartsIn(t *testing.T) {
+	work := t.TempDir()
+	crewFile := kitTestCrew(t, `  pat:
+    runtime: codex
+    dir: `+work+`
+    kit: {skills: [review]}
+  lee:
+    runtime: codex
+    dir: `+work+`
+    kit: {rules: [house]}
+kit_from: [library]
+`)
+	require.NoError(t, os.MkdirAll(filepath.Join(work, ".agents", "skills", "review"), 0o700))
+
+	out, _, _ := zm(t, crewFile, "doctor")
+	assert.Regexp(t, `warn +kit +role pat: `+regexp.QuoteMeta(filepath.Join(work, ".agents", "skills", "review"))+
+		` is the dir's own, not zmina's link: it wins over the kit's skill review`, out)
+	assert.Regexp(t, `warn +kit +roles (lee, pat|pat, lee) are Codex roles with a kit that start in one dir`, out)
+
+	require.NoError(t, os.Remove(filepath.Join(work, ".agents", "skills", "review")))
+	require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(crewFile), "kits", "pat", "skills", "review"),
+		filepath.Join(work, ".agents", "skills", "review")))
+
+	out, _, _ = zm(t, crewFile, "doctor")
+	assert.NotContains(t, out, "the dir's own", "zmina's own link is not the dir's")
 }

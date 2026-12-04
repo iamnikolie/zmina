@@ -12,12 +12,14 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // buildKit builds the kit of a role that has one in its dir under the crew's kits/, afresh at each start, for the
-// flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config. A kit with a name no
-// folder holds, a hooks, MCP server or settings file that is not well formed, or a Codex kit naming what its start
-// does not apply yet (skills, hooks, MCP servers, settings), refuses the start: a role never starts on part of its
+// flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config and skill links (the
+// start links them into its dir: linkKitSkills). A kit with a name no folder holds, a hooks, MCP server or settings
+// file that is not well formed, or a Codex kit naming what its start does not apply yet (hooks, MCP servers,
+// settings), refuses the start: a role never starts on part of its
 // kit, nor falls back to the namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
 	if !s.Crew.KitHere(r) {
@@ -50,13 +52,50 @@ func (s *Shift) buildKit(r *crew.Role) error {
 // (the shared daemon's too: the bridge reaches the daemon of its own CODEX_HOME) and the user's ~/.agents/skills
 // would give its thread, read afresh at each start.
 func (s *Shift) buildCodexKit(r *crew.Role, dir string, k kit.Kit) error {
-	h, err := kit.ReadCodexHome(s.Crew.CodexHomeOf(r), crew.ExpandHome("~/.agents/skills"))
+	h, err := kit.ReadCodexHome(s.Crew.CodexHomeOf(r), crew.ExpandHome("~/.agents/skills"), codexAdminSkills)
 	if err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
 	}
 
 	if err := kit.BuildCodex(dir, k, h); err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
+	}
+
+	return nil
+}
+
+// codexAdminSkills is the admin skills root a Codex role's kit switches off too (kit.CodexAdminSkills); a test points it
+// at a fixture.
+var codexAdminSkills = kit.CodexAdminSkills
+
+// linkKitSkills links a Codex role's kit skills (built by buildKit) into dir/.agents/skills, the dir its session starts
+// in (its own, or a task's worktree), and takes zmina's links of skills its kit no longer names away there; in a git
+// checkout their paths go into zmina's block of the repo's info/exclude first. An entry of the dir's own with a kit
+// skill's name wins and is logged (kit-skill-kept). A role without a kit here, or a Claude one, writes nothing.
+func (s *Shift) linkKitSkills(r *crew.Role, dir string) error {
+	if !r.IsCodex() || !s.Crew.KitHere(r) {
+		return nil
+	}
+
+	skills := map[string]string{}
+	for _, e := range r.ResolvedKit().Of(kit.Skills) {
+		base := filepath.Base(e.Path)
+		skills[base] = filepath.Join(s.Crew.Layout().Kit(r.Name), kit.Skills, base)
+	}
+
+	l, err := worktree.LinkSkills(dir, s.Crew.Layout().Kits(), skills)
+	if err != nil {
+		return fmt.Errorf("its kit skills could not be linked into %s: %w", dir, err)
+	}
+
+	for _, n := range l.Kept {
+		s.log(r.Name, "kit-skill-kept", "", fmt.Sprintf("%s holds a skill %s of its own: it wins over the kit's",
+			filepath.Join(dir, worktree.AgentSkills), n))
+	}
+
+	if len(l.Removed) > 0 {
+		s.log(r.Name, "kit-skill-unlinked", "", fmt.Sprintf("%s: %s, no longer in its kit",
+			filepath.Join(dir, worktree.AgentSkills), strings.Join(l.Removed, ", ")))
 	}
 
 	return nil

@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // checkKits is doctor's kit line: a name no folder of kit_from holds fails, naming the role, the kind and the name, as
@@ -34,6 +35,7 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	replaced := map[string][]string{} // the user settings keys a kit role gets with another value, joined: the roles
 
 	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, Self: self(), State: shift.NewState()}
+	codexDirs := map[string][]string{} // a dir Codex kit roles start in: the roles
 
 	for _, n := range c.Names() {
 		r := c.Roles[n]
@@ -74,6 +76,8 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		}
 
 		if r.IsCodex() {
+			codexKitDir(c, n, r, k, codexDirs, add)
+
 			continue
 		}
 
@@ -112,11 +116,45 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			strings.Join(replaced[keys], ", "), filepath.Join(c.Namespace, "settings.json"), keys)
 	}
 
+	for _, dir := range slices.Sorted(maps.Keys(codexDirs)) {
+		if who := codexDirs[dir]; len(who) > 1 {
+			add("kit", "warn", "roles %s are Codex roles with a kit that start in one dir, %s: each start links its own "+
+				"kit skills into %s and takes the other's away", strings.Join(who, ", "), dir, worktree.AgentSkills)
+		}
+	}
+
 	switch {
 	case roles == 0:
 		add("kit", "ok", "kit_from set, no role here has a kit")
 	case !failed:
 		add("kit", "ok", "%d role(s) with a kit, every name found (zmina kit show <role>)", roles)
+	}
+}
+
+// codexKitDir is doctor's look at the dir a Codex kit role starts in (its own, the crew file's dir:): a skill of its kit
+// the dir's own .agents/skills holds (a folder, a file, a link zmina did not make) wins over the kit's, a warning. The
+// dir is counted in dirs, to warn of roles that share one.
+func codexKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[string][]string,
+	add func(name, level, format string, args ...any)) {
+	if r.Dir == "" {
+		return
+	}
+
+	key := r.Dir
+	if real, err := filepath.EvalSymlinks(r.Dir); err == nil {
+		key = real
+	}
+
+	dirs[key] = append(dirs[key], name)
+
+	var names []string
+	for _, e := range k.Of(kit.Skills) {
+		names = append(names, filepath.Base(e.Path))
+	}
+
+	for _, n := range worktree.ForeignSkills(r.Dir, c.Layout().Kits(), names) {
+		add("kit", "warn", "role %s: %s is the dir's own, not zmina's link: it wins over the kit's skill %s", name,
+			filepath.Join(r.Dir, worktree.AgentSkills, n), n)
 	}
 }
 

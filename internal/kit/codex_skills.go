@@ -29,10 +29,32 @@ const (
 // <plugin>:<name>.
 var codexPluginManifests = []string{".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"}
 
-// skillNames are the names Codex gives the skills of a user skills root: every SKILL.md its walk meets, by the name its
-// front matter gives (else its folder's), with the plugin namespace a manifest above it gives. A root that is not
-// there gives nothing.
+// CodexSkill is a skill as Codex finds it: the name it gives it and its SKILL.md's real path, by which Codex tells one
+// skill from another (a skill reached through two links, or from two roots, is one).
+type CodexSkill struct {
+	Name string `json:"name"`
+	File string `json:"file"`
+}
+
+// skillNames are the names Codex gives the skills of a user skills root (codexSkills).
 func skillNames(root string) ([]string, error) {
+	skills, err := codexSkills(root)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(skills))
+	for _, s := range skills {
+		names = append(names, s.Name)
+	}
+
+	return names, nil
+}
+
+// codexSkills are the skills of a skills root as Codex finds and names them: every SKILL.md its walk meets, by the name
+// its front matter gives (else its folder's), with the plugin namespace a manifest above it gives, and its real path. A
+// root that is not there gives nothing.
+func codexSkills(root string) ([]CodexSkill, error) {
 	files, pluginRoots, err := walkSkills(root)
 	if err != nil {
 		return nil, err
@@ -66,12 +88,12 @@ func skillNames(root string) ([]string, error) {
 
 	ns := newNamespaces(root, pluginRoots, nsRoots, realOf)
 
-	names := make([]string, 0, len(skills))
+	out := make([]CodexSkill, 0, len(skills))
 	for _, s := range skills {
-		names = append(names, ns.of(root, s.real).qualify(skillName(s.real)))
+		out = append(out, CodexSkill{Name: ns.of(root, s.real).qualify(skillName(s.real)), File: s.real})
 	}
 
-	return names, nil
+	return out, nil
 }
 
 // walkSkills walks root as Codex's loader does: the SKILL.md files it meets, and the folders holding a plugin
