@@ -36,21 +36,22 @@ func TestACodexKitTakesCodexAgentFiles(t *testing.T) {
 	assert.False(t, Resolve(roots, Names{Agents: []string{"scout"}}).Codex)
 }
 
-// A Codex kit applies its subagents, rules and hooks; its skills, MCP servers and settings are not applied yet. A
+// A Codex kit applies its skills, subagents, rules and hooks; its MCP servers and settings are not applied yet. A
 // Claude kit applies every kind.
-func TestACodexKitAppliesAgentsRulesAndHooksOnly(t *testing.T) {
-	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: MCP}, {Kind: Skills}}}
-	assert.Equal(t, []string{Skills, MCP}, k.Unbuilt())
+func TestACodexKitAppliesSkillsAgentsRulesAndHooksOnly(t *testing.T) {
+	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: MCP}, {Kind: Settings}, {Kind: MCP}}}
+	assert.Equal(t, []string{MCP, Settings}, k.Unbuilt())
 
 	k.Codex = false
 	assert.Empty(t, k.Unbuilt())
 }
 
-// What a thread would get outside its kit: the skill folders of the Codex home and of ~/.agents/skills, by the name
-// their SKILL.md gives (else the folder's), each once and sorted; dot folders, folders without a SKILL.md and files
-// are not skills; the plugins config.toml enables, not those it turns off. Folders that are not there give nothing.
+// What a thread would get outside its kit: the skill folders of the Codex home, of ~/.agents/skills and of the admin
+// root, by the name their SKILL.md gives (else the folder's) and their real file, sorted by name, then file; a SKILL.md
+// two roots reach is one skill, one name in two files two; dot folders, folders without a SKILL.md and files are not
+// skills; the plugins config.toml enables, not those it turns off. Folders that are not there give nothing.
 func TestReadCodexHomeListsWhatTheKitSwitchesOff(t *testing.T) {
-	home, agents := t.TempDir(), t.TempDir()
+	home, agents, admin := t.TempDir(), t.TempDir(), t.TempDir()
 
 	write(t, home, "skills/notes/SKILL.md", "---\nname: notes\ndescription: x\n---\nbody\n")
 	write(t, home, "skills/renamed-dir/SKILL.md", "---\ndescription: x\nname: \"review\"\n---\n")
@@ -60,6 +61,8 @@ func TestReadCodexHomeListsWhatTheKitSwitchesOff(t *testing.T) {
 	write(t, home, "skills/flat", "x")
 	write(t, agents, "notes/SKILL.md", "---\nname: notes\n---\n")
 	write(t, agents, "atlas/SKILL.md", "---\nname: atlas\n---\n")
+	require.NoError(t, os.Symlink(filepath.Join(agents, "atlas"), filepath.Join(home, "skills", "atlas-link")))
+	write(t, admin, "policy/SKILL.md", "---\nname: policy\n---\n")
 	write(t, home, "config.toml", `model = "m"
 [plugins."docs@acme.market"]
 enabled = true
@@ -69,17 +72,33 @@ enabled = false
 enabled = true
 `)
 
-	h, err := ReadCodexHome(home, agents)
-	require.NoError(t, err)
-	assert.Equal(t, CodexHome{Skills: []string{"atlas", "notes", "plain", "review"},
-		Plugins: []string{"calendar@acme", "docs@acme.market"}}, h)
+	file := func(dir, rel string) string {
+		real, err := filepath.EvalSymlinks(filepath.Join(dir, rel, "SKILL.md"))
+		require.NoError(t, err)
 
-	h, err = ReadCodexHome(filepath.Join(home, "gone"), filepath.Join(agents, "gone"))
+		return real
+	}
+
+	notes := []CodexSkill{{"notes", file(home, "skills/notes")}, {"notes", file(agents, "notes")}}
+	if notes[0].File > notes[1].File {
+		notes[0], notes[1] = notes[1], notes[0]
+	}
+
+	h, err := ReadCodexHome(home, agents, admin)
+	require.NoError(t, err)
+	assert.Equal(t, CodexHome{
+		Skills: append(append([]CodexSkill{{"atlas", file(agents, "atlas")}}, notes...),
+			CodexSkill{"plain", file(home, "skills/plain")}, CodexSkill{"policy", file(admin, "policy")},
+			CodexSkill{"review", file(home, "skills/renamed-dir")}),
+		Plugins: []string{"calendar@acme", "docs@acme.market"},
+	}, h)
+
+	h, err = ReadCodexHome(filepath.Join(home, "gone"), filepath.Join(agents, "gone"), filepath.Join(admin, "gone"))
 	require.NoError(t, err)
 	assert.Equal(t, CodexHome{}, h)
 
 	write(t, home, "config.toml", "[plugins\n")
-	_, err = ReadCodexHome(home, agents)
+	_, err = ReadCodexHome(home, agents, admin)
 	assert.ErrorContains(t, err, "invalid TOML")
 }
 
@@ -102,7 +121,8 @@ func TestBuildCodexWritesTheThreadConfig(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	write(t, dir, "stale.txt", "from the last start")
 
-	h := CodexHome{Skills: []string{"notes", "review"}, Plugins: []string{"docs@acme.market"}}
+	h := CodexHome{Skills: []CodexSkill{{"notes", "/x/notes/SKILL.md"}, {"review", "/x/review/SKILL.md"}},
+		Plugins: []string{"docs@acme.market"}}
 	require.NoError(t, BuildCodex(dir, k, h))
 
 	entries, err := os.ReadDir(dir)
@@ -146,12 +166,57 @@ func TestBuildCodexWritesTheThreadConfig(t *testing.T) {
 	assert.NotContains(t, string(raw), `"skills.`, "nested objects, never dotted keys")
 }
 
-// An empty Codex kit still switches off what is outside it; an agent file that is no TOML, a kit naming skills (not
+// A Codex kit's skills are linked in its dir as skills/<name> (a start links them on into the dir it runs in), and its
+// thread config leaves them on: a skill outside the kit that is one of the kit's (the same file, as Codex tells them
+// apart) is not switched off, one with a kit skill's name in another file is switched off by its file (by name it
+// would take the kit's with it), and every other one by its name, each name once.
+func TestBuildCodexLeavesItsOwnSkillsOn(t *testing.T) {
+	lib, home, agents := t.TempDir(), t.TempDir(), t.TempDir()
+
+	write(t, lib, "skills/review/SKILL.md", "---\nname: review\n---\n")
+	write(t, lib, "skills/notes/SKILL.md", "---\nname: notes\n---\n")
+	write(t, agents, "notes/SKILL.md", "---\nname: notes\n---\n")
+	write(t, agents, "atlas/SKILL.md", "---\nname: atlas\n---\n")
+	write(t, home, "skills/atlas/SKILL.md", "---\nname: atlas\n---\n")
+	require.NoError(t, os.Symlink(filepath.Join(lib, "skills", "review"), filepath.Join(agents, "review")))
+
+	h, err := ReadCodexHome(home, agents, filepath.Join(home, "no-admin"))
+	require.NoError(t, err)
+
+	k := ResolveCodex([]Root{{As: "lib", Dir: lib}}, Names{Skills: []string{"review", "notes"}})
+	dir := filepath.Join(t.TempDir(), "kits", "pat")
+	require.NoError(t, BuildCodex(dir, k, h))
+
+	for _, n := range []string{"review", "notes"} {
+		target, err := os.Readlink(filepath.Join(dir, "skills", n))
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(lib, "skills", n), target, "a skill is a link to its folder")
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, CodexFile))
+	require.NoError(t, err)
+
+	var cfg struct {
+		Skills struct {
+			Config []map[string]any `json:"config"`
+		} `json:"skills"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &cfg))
+
+	notes, err := filepath.EvalSymlinks(filepath.Join(agents, "notes", "SKILL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, []map[string]any{
+		{"name": "atlas", "enabled": false},
+		{"path": notes, "enabled": false},
+	}, cfg.Skills.Config)
+}
+
+// An empty Codex kit still switches off what is outside it; an agent file that is no TOML, a kit naming MCP servers (not
 // applied yet) and a Claude kit refuse the build, and leave what the dir held.
 func TestBuildCodexRefusesWhatItCannotApply(t *testing.T) {
 	lib := t.TempDir()
 	write(t, lib, "agents/broken.toml", "name = \n")
-	write(t, lib, "skills/notes/SKILL.md", "x")
+	write(t, lib, "mcp/search.json", `{"mcpServers": {"search": {"command": "search-mcp"}}}`)
 
 	dir := filepath.Join(t.TempDir(), "pat")
 	require.NoError(t, BuildCodex(dir, ResolveCodex(nil, Names{}), CodexHome{}))
@@ -163,8 +228,8 @@ func TestBuildCodexRefusesWhatItCannotApply(t *testing.T) {
 	roots := []Root{{As: "lib", Dir: lib}}
 	assert.ErrorContains(t, BuildCodex(dir, ResolveCodex(roots, Names{Agents: []string{"broken"}}), CodexHome{}),
 		"kit agents broken: "+filepath.Join(lib, "agents", "broken.toml")+" is not a Codex agent file (TOML)")
-	assert.ErrorContains(t, BuildCodex(dir, ResolveCodex(roots, Names{Skills: []string{"notes"}}), CodexHome{}),
-		"kit skills: not applied by this zmina yet")
+	assert.ErrorContains(t, BuildCodex(dir, ResolveCodex(roots, Names{MCP: []string{"search"}}), CodexHome{}),
+		"kit mcp: not applied by this zmina yet")
 	assert.ErrorContains(t, BuildCodex(dir, Resolve(roots, Names{}), CodexHome{}), "built by Build")
 	assert.ErrorContains(t, Build(dir, ResolveCodex(roots, Names{})), "built by BuildCodex")
 

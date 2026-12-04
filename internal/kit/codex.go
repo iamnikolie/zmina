@@ -21,10 +21,15 @@ const CodexFile = "codex-config.json"
 // CodexFlags are the bridge flags a Codex role with a kit starts with, its kit built in dir.
 func CodexFlags(dir string) []string { return []string{"--kit-config", filepath.Join(dir, CodexFile)} }
 
-// CodexHome is what a Codex role would get from outside its kit and its thread config switches off by name: the skills
-// of its Codex home and of the user's ~/.agents/skills, and the plugins its Codex home's config.toml enables.
+// CodexAdminSkills is the admin skills root Codex loads beside a Codex home's (the skills/ of its system config folder,
+// /etc/codex on Unix): a kit switches its skills off too.
+const CodexAdminSkills = "/etc/codex/skills"
+
+// CodexHome is what a Codex role would get from outside its kit and its thread config switches off: the skills of its
+// Codex home, of the user's ~/.agents/skills and of the admin root, and the plugins its Codex home's config.toml enables.
 type CodexHome struct {
-	Skills  []string
+	// Skills are in name order, then by file; a SKILL.md two roots reach is one skill.
+	Skills  []CodexSkill
 	Plugins []string
 	// Hooks are the state keys of the hooks its hooks.json and config.toml give every thread (readGlobalHooks), each
 	// switched off in the kit's thread.
@@ -34,28 +39,37 @@ type CodexHome struct {
 	Profile map[string]int
 }
 
-// ReadCodexHome reads what home (a Codex home) and agents (the user's ~/.agents/skills) give a thread outside its kit:
-// every skill Codex finds below home/skills and agents, named as Codex names it (skillNames; the dot folders, Codex's
-// bundled .system among them, left to skills.bundled), each plugin home's config.toml enables, and every hook its
-// hooks.json and config.toml give (readGlobalHooks). A folder or file that is not there gives nothing; a config.toml
-// or hooks.json that cannot be read is an error.
-func ReadCodexHome(home, agents string) (CodexHome, error) {
+// ReadCodexHome reads what home (a Codex home), agents (the user's ~/.agents/skills) and admin (CodexAdminSkills) give
+// a thread outside its kit: every skill Codex finds below home/skills, agents and admin, named as Codex names it
+// (codexSkills; the dot folders, Codex's bundled .system among them, left to skills.bundled), each plugin home's
+// config.toml enables, and every hook its hooks.json and config.toml give (readGlobalHooks). A folder or file that is
+// not there gives nothing; a config.toml or hooks.json that cannot be read is an error.
+func ReadCodexHome(home, agents, admin string) (CodexHome, error) {
 	var h CodexHome
 
-	for _, dir := range []string{filepath.Join(home, "skills"), agents} {
-		names, err := skillNames(dir)
+	seen := map[string]bool{}
+
+	for _, dir := range []string{filepath.Join(home, "skills"), agents, admin} {
+		skills, err := codexSkills(dir)
 		if err != nil {
 			return CodexHome{}, err
 		}
 
-		for _, n := range names {
-			if !slices.Contains(h.Skills, n) {
-				h.Skills = append(h.Skills, n)
+		for _, sk := range skills {
+			if !seen[sk.File] {
+				seen[sk.File] = true
+				h.Skills = append(h.Skills, sk)
 			}
 		}
 	}
 
-	slices.Sort(h.Skills)
+	slices.SortFunc(h.Skills, func(a, b CodexSkill) int {
+		if c := strings.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+
+		return strings.Compare(a.File, b.File)
+	})
 
 	cfg, err := readCodexConfig(filepath.Join(home, "config.toml"))
 	if err != nil {
@@ -118,21 +132,27 @@ func enabledPlugins(path string, cfg map[string]any) ([]string, error) {
 	return names, nil
 }
 
-// BuildCodex makes dir a Codex role's kit dir, afresh as Build does: agents/<name>.toml copied from the Codex agent
-// files that won, rules.md, and CodexFile, the thread config its bridge lays over the profile (CodexConfig).
+// BuildCodex makes dir a Codex role's kit dir, afresh as Build does: skills/<name> linking to the skill folders that won
+// (a start links them into the dir it runs in: LinkSkills), agents/<name>.toml copied from the Codex agent files that
+// won, rules.md, and CodexFile, the thread config its bridge lays over the profile (CodexConfig).
 func BuildCodex(dir string, k Kit, h CodexHome) error {
 	if !k.Codex {
 		return errors.New("kit: a Claude role's kit is built by Build")
 	}
 
 	return build(dir, k, func(tmp string) error {
-		if agents := k.Of(Agents); len(agents) > 0 {
-			if err := os.MkdirAll(filepath.Join(tmp, Agents), 0o700); err != nil {
+		for _, kind := range []string{Skills, Agents} {
+			entries := k.Of(kind)
+			if len(entries) == 0 {
+				continue
+			}
+
+			if err := os.MkdirAll(filepath.Join(tmp, kind), 0o700); err != nil {
 				return err
 			}
 
-			for _, e := range agents {
-				if err := place(e, filepath.Join(tmp, Agents, filepath.Base(e.Path))); err != nil {
+			for _, e := range entries {
+				if err := place(e, filepath.Join(tmp, kind, filepath.Base(e.Path))); err != nil {
 					return err
 				}
 			}
@@ -163,18 +183,19 @@ func BuildCodex(dir string, k Kit, h CodexHome) error {
 }
 
 // codexConfig is the thread config of a Codex role's kit built in dir (read from at, where it is being built), as
-// nested JSON objects (never dotted keys: a plugin's marketplace name may hold a dot): every skill of h off by name, Codex's bundled skills off, every plugin h enables off by name and the rest by _default, the ChatGPT
-// apps off (with them their tools and the recommended plugins), the rules as developer_instructions (after the
-// profile's, laid over by the bridge), each subagent as agents.<name>, and under hooks the kit's hooks by event, each
-// trusted by its hash, and every hook of h switched off (hooks.state).
+// nested JSON objects (never dotted keys: a plugin's marketplace name may hold a dot): every skill of h off (codexDeny),
+// Codex's bundled skills off, every plugin h enables off by name and the rest by _default, the ChatGPT apps off (with
+// them their tools and the recommended plugins), the rules as developer_instructions (after the profile's, laid over by
+// the bridge), each subagent as agents.<name>, and under hooks the kit's hooks by event, each trusted by its hash, and
+// every hook of h switched off (hooks.state).
 func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, error) {
-	deny := make([]any, 0, len(h.Skills))
-	for _, n := range h.Skills {
-		deny = append(deny, map[string]any{"name": n, "enabled": false})
+	own, err := codexSkills(filepath.Join(at, Skills))
+	if err != nil {
+		return nil, err
 	}
 
 	skills := map[string]any{"bundled": map[string]any{"enabled": false}}
-	if len(deny) > 0 {
+	if deny := codexDeny(h.Skills, own); len(deny) > 0 {
 		skills["config"] = deny
 	}
 
@@ -235,6 +256,35 @@ func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, er
 	}
 
 	return cfg, nil
+}
+
+// codexDeny are the skills.config entries that switch off every skill of the Codex home (home) and none of the kit's
+// own (own), each a skill the role's thread would see from outside its kit. Codex tells skills apart by their SKILL.md's
+// real path, and an entry by name switches off every skill of that name: so a skill of the home that is one of the
+// kit's (the kit names a skill of ~/.agents/skills, say) is left on, one with a kit skill's name but another file is
+// switched off by its file, and every other one by its name, each name once.
+func codexDeny(home, own []CodexSkill) []any {
+	files, names := map[string]bool{}, map[string]bool{}
+	for _, s := range own {
+		files[s.File], names[s.Name] = true, true
+	}
+
+	var deny []any
+
+	denied := map[string]bool{}
+
+	for _, s := range home {
+		switch {
+		case files[s.File]:
+		case names[s.Name]:
+			deny = append(deny, map[string]any{"path": s.File, "enabled": false})
+		case !denied[s.Name]:
+			denied[s.Name] = true
+			deny = append(deny, map[string]any{"name": s.Name, "enabled": false})
+		}
+	}
+
+	return deny
 }
 
 // checkCodex reads each agent and hooks file of a Codex kit where it is found, as its build does: nil when each agent

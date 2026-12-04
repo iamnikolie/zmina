@@ -207,7 +207,7 @@ func TestReadCodexHomeKeysItsHooks(t *testing.T) {
 	real, err := filepath.EvalSymlinks(real)
 	require.NoError(t, err)
 
-	h, err := ReadCodexHome(home, filepath.Join(home, "none"))
+	h, err := ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
 	require.NoError(t, err)
 	assert.Empty(t, h.Hooks)
 
@@ -224,7 +224,7 @@ command = "c"
 enabled = true
 `)
 
-	h, err = ReadCodexHome(home, filepath.Join(home, "none"))
+	h, err = ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		home + "/hooks.json:future_event:1:0",
@@ -240,14 +240,14 @@ enabled = true
 	for _, bad := range []string{`{"hooks": `, `[]`, `{"hooks": {"Stop": {}}}`, `{"hooks": {"Stop": [1]}}`, `{"hooks": {"Stop": [{"hooks": 1}]}}`} {
 		write(t, real, "hooks.json", bad)
 
-		_, err = ReadCodexHome(home, filepath.Join(home, "none"))
+		_, err = ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
 		assert.ErrorContains(t, err, "codex hooks "+filepath.Join(home, "hooks.json"), bad)
 	}
 
 	require.NoError(t, os.Remove(filepath.Join(real, "hooks.json")))
 	require.NoError(t, os.Mkdir(filepath.Join(real, "hooks.json"), 0o700))
 
-	_, err = ReadCodexHome(home, filepath.Join(home, "none"))
+	_, err = ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
 	assert.ErrorContains(t, err, "codex hooks", "a hooks.json that cannot be read")
 }
 

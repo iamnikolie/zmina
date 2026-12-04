@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 )
 
@@ -215,8 +218,8 @@ func TestAKitThatCannotBeAppliedRefusesTheStart(t *testing.T) {
 // A Codex role with a kit starts on it: its kit dir holds the thread config built from its Codex home (whose skills,
 // enabled plugins and hooks it switches off), its profile (whose hooks its own follow) and the user's
 // ~/.agents/skills, and its bridge is told of it (--kit-config) right after its profile; the rest of its bridge's line
-// is as it was. A Codex kit naming skills, not applied yet, refuses the start; a Codex role without a kit is not told
-// of one.
+// is as it was. A Codex kit naming MCP servers, not applied yet, refuses the start; a Codex role without a kit is not
+// told of one.
 func TestACodexKitRoleStartsOnItsThreadConfig(t *testing.T) {
 	lib := kitLibrary(t)
 	require.NoError(t, os.WriteFile(filepath.Join(lib, "agents", "scout.toml"), []byte("description = \"Scouts.\"\n"), 0o600))
@@ -249,7 +252,7 @@ roles:
     kit: {agents: [scout], rules: [house], hooks: [recall]}
   lee:
     runtime: codex
-    kit: {skills: [review]}
+    kit: {mcp: [tracker]}
   kim:
     runtime: codex
     codex_home: `+cx+`
@@ -292,13 +295,117 @@ roles:
 	assert.Contains(t, state, "/<session-flags>/config.toml:session_start:1:0")
 	assert.Equal(t, map[string]any{"enabled": false}, state[filepath.Join(cx, "hooks.json")+":user_prompt_submit:0:0"])
 
-	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names skills, which this zmina does not apply to a Codex role yet")
+	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names mcp, which this zmina does not apply to a Codex role yet")
 	assert.NotContains(t, f.tm.argv, "lee")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
 
 	require.NoError(t, f.s.Up("kim"))
 	assert.NotContains(t, f.tm.argv["kim"], "--kit-config")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("kim"))
+}
+
+// gitIn runs git in dir, failing the test on an error, and gives its output.
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+
+	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	return string(out)
+}
+
+// A Codex role's kit skills are linked into the dir its session starts in, its own or a task's worktree, each a link to
+// the skill in its kit dir, and its thread config leaves them on; their paths go into zmina's block of the repo's
+// info/exclude, so git status of the worktree and of the main checkout stays clean. A skill dropped from the kit loses
+// its link at the next start; the repo's own .agents/skills/<name> wins over the kit's skill of that name, untouched and
+// logged. A Codex role without a kit, started in that repo, writes nothing in any dir or exclude file.
+func TestACodexKitRoleGetsItsSkillsInTheDirItStartsIn(t *testing.T) {
+	lib := kitLibrary(t)
+	t.Setenv("HOME", t.TempDir())
+
+	admin := filepath.Join(t.TempDir(), "admin")
+	require.NoError(t, os.MkdirAll(filepath.Join(admin, "policy"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(admin, "policy", "SKILL.md"), []byte("x"), 0o600))
+
+	was := codexAdminSkills
+	codexAdminSkills = admin
+
+	t.Cleanup(func() { codexAdminSkills = was })
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".agents", "skills", "notes"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".agents", "skills", "notes", "SKILL.md"), []byte("own"), 0o600))
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+
+	wt := filepath.Join(t.TempDir(), "repo-T-1")
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "zmina/t-1", wt)
+
+	exclude := filepath.Join(strings.TrimSpace(gitIn(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")),
+		"info", "exclude")
+	before, _ := os.ReadFile(exclude)
+
+	body := `namespace: /ns
+claude: claude
+kit_from: [` + lib + `]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: codex
+    dir: ` + repo + `
+    kit: {skills: [review, notes], rules: [house]}
+  kim:
+    runtime: codex
+    dir: ` + repo + `
+`
+	f, _ := nativeFixture(t, body)
+
+	require.NoError(t, f.s.UpWith("kim", UpOptions{Dir: wt}))
+	after, _ := os.ReadFile(exclude)
+	assert.Equal(t, string(before), string(after), "a role without a kit writes no exclude line")
+	assert.NoDirExists(t, filepath.Join(wt, ".agents", "skills", "review"))
+
+	require.NoError(t, f.s.UpWith("pat", UpOptions{Dir: wt}))
+
+	kitDir := f.s.Crew.Layout().Kit("pat")
+	link, err := os.Readlink(filepath.Join(wt, ".agents", "skills", "review"))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(kitDir, "skills", "review"), link)
+
+	st, err := os.Lstat(filepath.Join(wt, ".agents", "skills", "notes"))
+	require.NoError(t, err)
+	assert.True(t, st.IsDir(), "the repo's own notes wins and is left as it is")
+	assert.True(t, f.ev.has("pat", "kit-skill-kept"))
+
+	raw, err := os.ReadFile(filepath.Join(kitDir, "codex-config.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"name": "policy"`, "the admin root's skills are switched off too")
+	assert.NotContains(t, string(raw), `"name": "review"`, "the kit's own skill is left on")
+
+	raw, err = os.ReadFile(exclude)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "\n/.agents/skills/review\n")
+	assert.NotContains(t, string(raw), "/.agents/skills/notes")
+	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"), "the worktree stays clean")
+	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the main checkout stays clean")
+
+	// review dropped from the kit: its link goes at the next start.
+	require.NoError(t, f.s.Down("pat", DownOptions{}))
+
+	raw, err = os.ReadFile(f.s.Crew.Path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(f.s.Crew.Path, []byte(strings.Replace(string(raw), "skills: [review, notes]", "skills: [notes]", 1)), 0o600))
+	f.s.Crew, err = crew.Load(f.s.Crew.Path)
+	require.NoError(t, err)
+
+	require.NoError(t, f.s.UpWith("pat", UpOptions{Dir: wt}))
+	_, err = os.Lstat(filepath.Join(wt, ".agents", "skills", "review"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.True(t, f.ev.has("pat", "kit-skill-unlinked"))
+	assert.FileExists(t, filepath.Join(wt, ".agents", "skills", "notes", "SKILL.md"))
+	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"))
 }
 
 // A kit's hooks (kit_base's first), MCP servers and settings are applied: the hooks files joined event by event into

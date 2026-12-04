@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // kitCommand is a role's kit: the skills, subagents, rules, hooks, MCP servers and settings the crew file gives it by name.
@@ -230,6 +231,11 @@ func writeKit(w io.Writer, v kitShow) {
 
 	if v.Runtime == "codex" {
 		fmt.Fprintln(w, "  to its bridge, which lays that thread config over the profile's at each thread start and resume")
+
+		if slices.ContainsFunc(v.Entries, func(e kit.Entry) bool { return e.Kind == kit.Skills }) {
+			fmt.Fprintf(w, "skills: linked at each start into %s of the dir it starts in, their paths in the repo's "+
+				"info/exclude\n", worktree.AgentSkills)
+		}
 
 		if len(v.HooksOff) > 0 {
 			fmt.Fprintf(w, "hooks off: %s\n", strings.Join(v.HooksOff, ", "))
