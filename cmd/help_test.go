@@ -99,6 +99,46 @@ func TestOwnerHelpListsTheOwnersCommands(t *testing.T) {
 	}
 }
 
+// The owner's page gives each command one short line; zmina help <command> and zmina <command> --help keep its whole
+// description.
+func TestOwnerHelpLinesAreShortAndHelpKeepsTheWholeText(t *testing.T) {
+	out, err := zmHelp(t, "--help")
+	require.NoError(t, err)
+
+	_, list, _ := strings.Cut(out, "For the owner:\n")
+	list, _, _ = strings.Cut(list, "\n\n")
+	lines := strings.Split(list, "\n")
+	require.Len(t, lines, len(ownerCommands))
+
+	for i, l := range lines {
+		n := ownerCommands[i]
+		require.NotEmpty(t, ownerLines[n], "%s has no owner line", n)
+		assert.Equal(t, n, strings.Fields(l)[0])
+		assert.True(t, strings.HasSuffix(l, "  "+ownerLines[n]), "%q", l)
+		assert.LessOrEqual(t, len(l), 70, "%q", l)
+	}
+
+	assert.Len(t, ownerLines, len(ownerCommands), "an owner line for a command not on the page")
+
+	root := NewRoot(io.Discard, io.Discard)
+
+	for _, n := range ownerCommands {
+		c, _, err := root.Find([]string{n})
+		require.NoError(t, err)
+
+		whole := c.Long
+		if whole == "" {
+			whole = c.Short
+		}
+
+		for _, args := range [][]string{{"help", n}, {n, "--help"}} {
+			got, err := zmHelp(t, args...)
+			require.NoError(t, err)
+			assert.Contains(t, got, strings.TrimSpace(whole), "%v", args)
+		}
+	}
+}
+
 // zmina help all lists every command that is not hidden, by group; completion and --config are hidden and still work.
 func TestHelpAllListsEveryVisibleCommand(t *testing.T) {
 	out, err := zmHelp(t, "help", "all")

@@ -7,6 +7,26 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// ownerLines are the owner's page's line for each of ownerCommands, short enough to read at a glance; the command's
+// whole description stays in zmina help <command> and zmina <command> --help.
+var ownerLines = map[string]string{
+	"ls":     "The roles: who is up, who is down",
+	"attach": "Open a role's terminal",
+	"peek":   "A role's state and the last lines of its screen",
+	"send":   "Type a line into a role's prompt, or queue it",
+	"todo":   "What waits on the owner: decisions, checks, waiting tasks",
+	"later":  "The parked list: decisions and ideas put aside",
+	"remind": "Set a reminder for you, a role or another crew",
+	"show":   "Any id in words: T-, A-, L-, S-, R-, LS-",
+	"log":    "What happened on the shift, an event a line",
+	"doc":    "Documents: versioned reports for the owner",
+	"ui":     "Open the live status page of every crew",
+	"usage":  "What the work cost: turns, tokens, dollars",
+	"limits": "How full the plans are, and what the crew does then",
+	"up":     "Start roles (--all: every role that is down)",
+	"down":   "End roles (--all: every role up but the dispatcher)",
+}
+
 // ownerHelp makes zmina and zmina --help the owner's page: his commands (ownerCommands) and one line to the rest; zmina help
 // all is the whole list, by group, with the flags. Every other command's help is cobra's, as it was.
 func (a *app) ownerHelp(root *cobra.Command) {
@@ -35,7 +55,7 @@ func (a *app) ownerHelp(root *cobra.Command) {
 
 		for _, n := range ownerCommands {
 			if s, _, err := root.Find([]string{n}); err == nil && s != root {
-				fmt.Fprintf(w, "  %-*s  %s\n", width, n, s.Short)
+				fmt.Fprintf(w, "  %-*s  %s\n", width, n, ownerLines[n])
 			}
 		}
 
