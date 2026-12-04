@@ -178,6 +178,53 @@ func TestATestNoShardRanFailsTheRun(t *testing.T) {
 	assert.Contains(t, errb.String(), "the split is not complete: 1 ran in no shard: TestC")
 }
 
+// After the shard lines come the package's slowest tests, the slowest first, with their seconds and shard; a test that
+// did not pass says so.
+func TestTheSlowestTestsFollowTheShardLines(t *testing.T) {
+	defer func(l func([]string, string) ([]string, []byte, error), r func([]string, string, []string) shardRun) {
+		lister, shardRunner = l, r
+	}(lister, shardRunner)
+
+	var names []string
+	for i := range 12 {
+		names = append(names, fmt.Sprintf("Test%02d", i))
+	}
+
+	lister = func([]string, string) ([]string, []byte, error) { return names, nil, nil }
+	shardRunner = func(_ []string, _ string, names []string) shardRun {
+		r := ran(names...)
+		for _, n := range names {
+			var i int
+			_, _ = fmt.Sscanf(n, "Test%d", &i)
+			r.results[n] = result{action: "pass", elapsed: float64(i) / 4}
+		}
+
+		if _, ok := r.results["Test07"]; ok {
+			r.results["Test07"] = result{action: "fail", elapsed: 1.75}
+			r.code = 1
+		}
+
+		return r
+	}
+
+	var out, errb bytes.Buffer
+
+	code, _ := runShards(options{shards: 2}, "p", nil, &out, &errb)
+	assert.Equal(t, 1, code)
+
+	got := out.String()
+	_, tail, ok := strings.Cut(got, "testshard: p: 12 tests listed, 12 ran in 2 shards\n")
+	require.True(t, ok, got)
+
+	lines := strings.Split(strings.TrimSuffix(tail, "\n"), "\n")
+	require.Len(t, lines, 11, tail)
+	assert.Equal(t, "testshard: p: the 10 slowest tests:", lines[0])
+	assert.Regexp(t, `^testshard: +2\.75s  Test11 \(shard [12]\)$`, lines[1])
+	assert.Regexp(t, `^testshard: +1\.75s  Test07 \(shard [12], fail\)$`, lines[5])
+	assert.Regexp(t, `^testshard: +0\.50s  Test02 \(shard [12]\)$`, lines[10])
+	assert.NotContains(t, tail, "Test01")
+}
+
 // The whole tool on a small module: the split package's tests run in three processes beside the rest, a failed test
 // fails the run and is printed, the weights are recorded.
 func TestRunOnAModule(t *testing.T) {

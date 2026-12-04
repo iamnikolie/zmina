@@ -259,6 +259,7 @@ section { padding: 18px 0 6px; }
 .pickmenu .pg { margin: 6px 6px 2px; font: .72rem var(--mono); color: var(--faint); }
 .pickmenu .pi { display: flex; justify-content: space-between; gap: .6rem; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink2); font: .85rem var(--sans); text-align: left; cursor: pointer; }
 .pickmenu .pi:hover, .pickmenu .pi.on { background: var(--panel2); color: var(--ink); }
+.pickmenu .pi.sub { padding-left: 22px; } .pickmenu .pi .pl { font-size: .75rem; color: var(--faint); }
 .pickmenu .ps { font-size: .75rem; color: var(--faint); white-space: nowrap; }
 .pickmenu .ps.busy { color: var(--busy); } .pickmenu .ps.need { color: var(--need); }
 .pickmenu .pmore { padding: 4px 8px; border: 0; background: none; color: var(--faint); font: .75rem var(--sans); text-align: left; cursor: pointer; }
