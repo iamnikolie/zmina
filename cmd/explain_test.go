@@ -403,12 +403,22 @@ func TestExplainOutputIsStable(t *testing.T) {
 
 	assertGolden(t, "up-limit.txt", goldenExplain(r.mustRun("explain", "dev")))
 	assertGolden(t, "up-limit.json", goldenExplain(r.mustRun("why", "dev", "--json")))
+	// peek --why is the command; explain and why are its old names, with the same words.
+	assertGolden(t, "up-limit.txt", goldenExplain(r.mustRun("peek", "dev", "--why")))
+	assertGolden(t, "up-limit.json", goldenExplain(r.mustRun("peek", "--why", "dev", "--json")))
+	assertGolden(t, "up-limit.json", goldenExplain(r.mustRun("explain", "dev", "--json")))
 
 	r = newExplainRig(t)
 	r.tm.absent = true
 
 	assertGolden(t, "down.txt", goldenExplain(r.mustRun("explain", "dev")))
 	assertGolden(t, "down.json", goldenExplain(r.mustRun("explain", "dev", "--json")))
+	assertGolden(t, "down.txt", goldenExplain(r.mustRun("peek", "dev", "--why")))
+	assertGolden(t, "down.json", goldenExplain(r.mustRun("peek", "dev", "--why", "--json")))
+
+	// --json is peek --why's alone.
+	_, _, err = r.run("peek", "dev", "--json")
+	require.ErrorContains(t, err, "--json goes with --why")
 }
 
 // A role the crew does not have is an error that says so; the command takes one role.

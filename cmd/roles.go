@@ -1261,13 +1261,13 @@ func (a *app) sendCommand() *cobra.Command {
 
 func (a *app) peekCommand() *cobra.Command {
 	var (
-		lines int
-		raw   bool
+		lines            int
+		raw, why, asJSON bool
 	)
 
 	c := &cobra.Command{
 		Use:   "peek [<node>/<crew>] <role>",
-		Short: "A role's state, then the last lines of its screen without blank lines, rules and footer (--raw: as is); <node>/<crew>: another crew's",
+		Short: "A role's state, then the last lines of its screen without blank lines, rules and footer (--raw: as is; --why: why its status is what it is); <node>/<crew>: another crew's",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			done, args, err := a.remote(cmd, args, false)
@@ -1280,6 +1280,14 @@ func (a *app) peekCommand() *cobra.Command {
 				return errors.New("peek takes a role after the address: zmina peek <node>/<crew> <role>")
 			case 2:
 				return fmt.Errorf("%q is no <node>/<crew> address: zmina peek <role>, or zmina peek <node>/<crew> <role>", args[0])
+			}
+
+			if why {
+				return a.explain(args[0], asJSON)
+			}
+
+			if asJSON {
+				return errors.New("--json goes with --why")
 			}
 
 			return a.readState(func(s *shift.Shift) error {
@@ -1322,6 +1330,8 @@ func (a *app) peekCommand() *cobra.Command {
 
 	c.Flags().IntVarP(&lines, "lines", "n", 0, "how many lines (default 20; 40 with --raw)")
 	c.Flags().BoolVar(&raw, "raw", false, "the screen as it is: blank lines, rules and the footer too")
+	c.Flags().BoolVar(&why, "why", false, "say why the role's status is what it is: the source that decided (hook record, session file, screen rule) with its evidence, the sources that lost, and what holds its queue")
+	c.Flags().BoolVar(&asJSON, "json", false, "with --why: JSON output")
 
 	return c
 }
@@ -1485,14 +1495,47 @@ func (r screenReader) isFooterLine(l string, first bool) bool {
 }
 
 func (a *app) keysCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "keys <role> <key...>",
-		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...",
-		Args:  cobra.MinimumNArgs(2),
+	var (
+		choice        int
+		dialog, voice string
+	)
+
+	c := &cobra.Command{
+		Use:   "keys <role> <key...> | keys <role> --choice <n> [--dialog <id>]",
+		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...; --choice n: answer the question on its screen with choice n",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if len(args) != 1 {
+					return errors.New("keys <role> --choice <n>: the role and no keys")
+				}
+
+				return nil
+			}
+
+			if cmd.Flags().Changed("dialog") || cmd.Flags().Changed("by") {
+				return errors.New("--dialog and --by go with --choice")
+			}
+
+			return cobra.MinimumNArgs(2)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if choice < 1 || choice > 9 {
+					return errors.New("keys <role> --choice <n>: n is the number of a choice, 1 to 9")
+				}
+
+				return a.choose(args[0], choice, dialog, voice)
+			}
+
 			return a.withState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
 		},
 	}
+
+	c.Flags().IntVar(&choice, "choice", 0, "answer the question on the role's screen with its numbered choice n, as the arrows and Enter would")
+	c.Flags().StringVar(&dialog, "dialog", "", "with --choice: the question's id (role:fingerprint, as a plugin was told it): refused when the screen shows another")
+	c.Flags().StringVar(&voice, "by", "", "with --choice: a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
+
+	return c
 }
 
 func (a *app) tickCommand() *cobra.Command {
