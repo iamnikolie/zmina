@@ -16,13 +16,14 @@ import (
 // probeClaude is a claude for the kit probe: logged in, release 2.1.336, and on -p a stream-json run whose init lists
 // the kit plugin from the --plugin-dir it was given, its skill and subagent, built-ins, and whatever the file leak
 // beside it adds to the skills (a namespace skill, for a probe that must fail). It writes its cwd, CLAUDE_CONFIG_DIR
-// and arguments to probe.args beside it.
+// and arguments to probe.args beside it, and makes the empty project folder Claude Code makes in the namespace.
 const probeClaude = `#!/bin/sh
 here=$(dirname "$0")
 if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 if [ "$1" = --version ]; then echo '2.1.336 (Claude Code)'; exit 0; fi
 if [ "$1" = -p ]; then
   printf '%s\n' "$(pwd -P)" "$CLAUDE_CONFIG_DIR" "$@" > "$here/probe.args"
+  mkdir -p "$CLAUDE_CONFIG_DIR/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')/memory"
   dir= prev=
   for a in "$@"; do [ "$prev" = --plugin-dir ] && dir=$a; prev=$a; done
   extra=$(cat "$here/leak" 2>/dev/null)
@@ -52,7 +53,7 @@ func probeCrew(t *testing.T, roles string) string {
 
 // The probe passes on a session that lists the kit and the built-ins: one print-mode turn on haiku with the kit's
 // flags, no session kept, in a temp dir of its own on the crew's namespace, recorded for the release; the role's own kit
-// dir is not touched. A role whose kit is not applied yet is named and not probed. doctor passes the crew on it.
+// dir is not touched, nor is anything left in the namespace. A role whose kit is not applied yet is named and not probed. doctor passes the crew on it.
 func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	crewFile := probeCrew(t, probeTestRoles)
 	dir := filepath.Dir(crewFile)
@@ -81,6 +82,10 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Contains(t, argv, "-p Reply with the single word OK. --output-format stream-json --verbose --model haiku "+
 		"--no-session-persistence --setting-sources project,local --plugin-dir "+filepath.Join(filepath.Dir(cwd), "kit"))
 	assert.NoDirExists(t, filepath.Join(dir, "kits", "alex"), "the role's own kit dir is not the probe's")
+
+	left, err := os.ReadDir(filepath.Join(dir, "ns", "projects"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the empty project folder of the probe's temp dir is taken away")
 
 	rec, err := kit.ReadRecord(filepath.Join(dir, "kits", "claude-2.1.336.probe.json"))
 	require.NoError(t, err)

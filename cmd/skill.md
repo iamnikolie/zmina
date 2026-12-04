@@ -238,7 +238,8 @@ That `--setting-sources project,local` keeps the namespace's skills, subagents a
 behaviour, not its documented interface, so each release is probed. `zmina kit probe [role]` builds the role's kit in a
 temp dir of its own (never the role's `kits/<role>/`), runs `claude -p --output-format stream-json --verbose --model
 haiku --no-session-persistence` with the kit's flags in an empty folder beside it, on the crew's namespace, and reads
-the session's init message. It passes when the plugin `kit` is loaded from that dir, every skill and subagent of the
+the session's init message; the temp dir goes after it, as does the project folder Claude Code makes for it under the
+namespace's `projects/` while that holds no file. It passes when the plugin `kit` is loaded from that dir, every skill and subagent of the
 kit is listed as `kit:<name>`, and nothing else is listed but Claude Code's own: no other plugin (a built-in one has the
 path `builtin`), no skill or subagent of another plugin, none the namespace holds itself (`skills/<name>/`,
 `commands/<name>.md`, `agents/<name>.md`, or the name their front matter gives), and no MCP server while the kit names

@@ -249,6 +249,10 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what claude left running
 	}
 
+	// No session is kept, but Claude Code still makes the folder of the temp dir's project, with an empty memory/, in
+	// the namespace: the probe's own litter, taken away while it holds no file.
+	dropEmptyTree(filepath.Join(c.Namespace, "projects", projectSlug(work)))
+
 	if ctx.Err() != nil {
 		return nil, "", fmt.Errorf("claude gave no answer in %s", timeout)
 	}
@@ -393,4 +397,34 @@ func probeVerdict(rows []kitProbeRow) string {
 	}
 
 	return strings.Join(parts, "; ")
+}
+
+// projectSlug is the name Claude Code gives the folder of a project under <namespace>/projects: its path with every
+// character but a letter or a digit turned into '-'.
+func projectSlug(dir string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+
+		return '-'
+	}, dir)
+}
+
+// dropEmptyTree removes dir when it holds folders only, none with a file in it; otherwise it leaves it as it is.
+func dropEmptyTree(dir string) {
+	empty := true
+
+	err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			empty = false
+
+			return filepath.SkipAll
+		}
+
+		return nil
+	})
+	if err == nil && empty {
+		_ = os.RemoveAll(dir)
+	}
 }
