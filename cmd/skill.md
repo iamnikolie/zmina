@@ -264,19 +264,44 @@ Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
 A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
 `${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
 the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
-sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
-`skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
-MCP config that names no server, two `mcp` entries naming the same server, a settings entry that is not an object, or
-one that sets `enabledPlugins` (it would load the namespace's plugins into the role: a kit names no plugin) refuses the
-start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
-(`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
-exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
-role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
+sets itself (the crew file's settings for the role: `bashOutputMaxChars` of `output_cap`) is zmina's. A hooks file that
+names no hook (or whose event is not a list), an MCP config that names no server, two `mcp` entries naming the same
+server, a settings entry that is not an object, or one that sets a key the kit rule refuses (below) refuses the start,
+as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it (`role alex: kit hooks
+guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and exits 1. `zmina doctor`
+warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the role starts with), and
+lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
 every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
 line counts as kept, as the tap runs it. A second `ok` line names the keys it gets with another value than the
 namespace's, as the kit or zmina sets them (`role(s) alex get these keys of .../settings.json with another value, their
-kit's or zmina's: theme`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+kit's or zmina's: effortLevel`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
 with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
+
+The kit rule: what a kit may set is one rule, fail closed. A kit's settings shape the model's work in its turns (which
+model, how it thinks, what it is told and writes, which tools it may use) and nothing else: what runs around a turn
+(hooks, the status line), what zmina reads on the screen or in the session's files, where settings, plugins and
+servers come from, login and updates, and the permission mode and dialogs zmina relies on stay zmina's. Only these
+keys are taken: `$schema`, `model`, `fallbackModel`, `effortLevel`, `alwaysThinkingEnabled`, `outputStyle`,
+`language`, `attribution`, `includeCoAuthoredBy`, `includeGitInstructions`, `respectGitignore`, `bashOutputMaxChars`,
+`autoMemoryEnabled`; `permissions` with only `allow`, `deny`, `ask` and `additionalDirectories`; `env` with only `TZ`,
+`LANG`, `LANGUAGE`, `LC_*`, `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT`. Every other key is
+refused, one a later Claude Code release adds among them: `disableAllHooks` (it would switch off zmina's hooks and
+status line), `hooks` (a kit's hooks are its `hooks` entries, beside zmina's), `statusLine`, `enabledPlugins` (it
+would load the namespace's plugins into the role: a kit names no plugin), `crossSessionInbound`,
+`skipDangerousModePermissionPrompt`, `allowManagedHooksOnly`, `parentSettingsBehavior`, `cleanupPeriodDays`,
+`permissions.defaultMode`, `permissions.disableBypassPermissionsMode`, `env.CLAUDE_CONFIG_DIR`, `env.PATH`,
+`env.ZMINA_ROLE`, `theme` and the rest; a `permissions` or `env` that is not an object is refused whole. The crew loads
+with such an entry and the role is marked, as with a name in no folder: its start is refused, `kit show` says `not
+started` and exits 1, `zmina doctor` fails it naming the entry and each key (`role alex: kit settings quiet: sets
+disableAllHooks, which would switch off zmina's hooks and status line: its start is refused`), and the crew check of an
+edit (`zmina seat`) refuses the file. No start carries a refused key in its `--settings`; the crew's other roles start
+as before. A Codex kit's agent file, which Codex reads as a config layer of its subagent's thread, is held to the same
+rule: only `name`, `description`, `developer_instructions`, `nickname_candidates`, `model`, `model_reasoning_effort`,
+`model_reasoning_summary` and `model_verbosity`; any other key (`approval_policy`, `sandbox_mode`, `hooks` and their
+trust state, `features`, `skills`, `plugins`, `mcp_servers`, `profile`, ...) refuses the start alike (`kit agents
+scout: <file> sets approval_policy, which a kit's agent file may not set (...)`). A Codex kit's hooks files reach only
+`hooks.<event>` of the events Codex knows, and its `settings` and `mcp` are not applied (below).
 
 A Codex role with a kit starts on it too, on the same Codex home and login (read in place), stdio or shared alike. Each
 start builds its dir afresh: `skills/<name>` linking to the skill folders that won, `agents/<name>.toml` copied from
@@ -352,9 +377,9 @@ of its own in a Codex role (its bridge sends the boot and the lines over the App
 
 A Codex role's kit applies its `skills`, `agents`, `rules` and `hooks`; one that names `mcp` or `settings` is
 refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names mcp, which
-this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
-too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
-(TOML): ...: its start is refused`).
+this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML, or that sets a
+key past the kit rule (above), refuses the start too: the build, `kit show` and doctor read it alike (`role pat: kit
+agents critic: <file> is not a Codex agent file (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
 `broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in

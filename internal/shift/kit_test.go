@@ -35,7 +35,7 @@ func kitLibrary(t *testing.T) string {
 		"mcp/tracker.json":    `{"mcpServers": {"tracker": {"command": "tracker-mcp", "args": ["--quiet"]}}}`,
 		"mcp/tracker2.json":   `{"mcpServers": {"tracker": {"command": "other"}}}`,
 		"mcp/docs.json":       `{"mcpServers": {"docs": {"type": "http", "url": "https://docs.example.com/mcp"}}}`,
-		"settings/quiet.json": `{"spinnerTipsEnabled": false, "crossSessionInbound": "off", "env": {"TZ": "UTC"}}`,
+		"settings/quiet.json": `{"effortLevel": "high", "bashOutputMaxChars": 9000, "env": {"TZ": "UTC"}}`,
 		"settings/bad.json":   `["not", "an", "object"]`,
 	} {
 		p := filepath.Join(lib, rel)
@@ -417,6 +417,7 @@ func TestAKitRoleGetsItsHooksServersAndSettings(t *testing.T) {
 claude: claude
 kit_from: [`+lib+`]
 kit_base: {hooks: [recall]}
+output_cap: {bash: 12k}
 roles:
   dispatcher:
     boot: read d and boot
@@ -465,15 +466,16 @@ roles:
 	assert.Equal(t, filepath.Join(kit, "mcp.json"), argv[i+1])
 
 	set := settingsOf(t, argv)
-	assert.Equal(t, false, set["spinnerTipsEnabled"], "the kit's settings are in")
+	assert.Equal(t, "high", set["effortLevel"], "the kit's settings are in")
 	assert.Equal(t, map[string]any{"TZ": "UTC"}, set["env"])
-	assert.Equal(t, "accept", set["crossSessionInbound"], "a key zmina sets is zmina's")
+	assert.EqualValues(t, 12000, set["bashOutputMaxChars"], "a key zmina sets is zmina's")
+	assert.Equal(t, "accept", set["crossSessionInbound"])
 	assert.Contains(t, set["hooks"], "SessionStart", "zmina's own hooks stay")
 	assert.Contains(t, set["statusLine"].(map[string]any)["command"], "_limits-tap", "and its status line tap")
 
 	r, err := f.s.Role("alex")
 	require.NoError(t, err)
-	assert.Equal(t, []KitClash{{Key: "crossSessionInbound", Fragment: "quiet"}}, f.s.KitSettingsClashes(r))
+	assert.Equal(t, []KitClash{{Key: "bashOutputMaxChars", Fragment: "quiet"}}, f.s.KitSettingsClashes(r))
 }
 
 // A role whose lines are typed and has a kit reads no user settings: zmina's --settings carries the status line tap, so
@@ -503,4 +505,57 @@ func TestAStartRefusedForASessionOutsideZminaBuildsNoKit(t *testing.T) {
 
 	require.ErrorContains(t, f.s.Up("alex"), "already runs outside zmina")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("alex"))
+}
+
+// A kit cannot switch zmina's hooks off: a kit settings entry that sets disableAllHooks refuses the start, whatever the
+// role's delivery, and the settings a start of the role would carry hold zmina's hooks and status line tap and nothing
+// of the refused entry. A kit whose settings the rule takes starts with them under zmina's own.
+func TestAKitCannotSwitchOffZminasHooks(t *testing.T) {
+	lib := kitLibrary(t)
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "settings", "off.json"),
+		[]byte(`{"disableAllHooks": true, "effortLevel": "high"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "settings", "work.json"), []byte(`{"effortLevel": "high"}`), 0o600))
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  alex:
+    kit: {settings: [off]}
+  sam:
+    delivery: tmux
+    kit: {settings: [off]}
+  kim:
+    kit: {settings: [work]}
+`)
+	f.s.Self = "/opt/zmina"
+
+	for _, name := range []string{"alex", "sam"} {
+		require.ErrorContains(t, f.s.Up(name), name+": not started: role "+name+": kit settings off: sets "+
+			"disableAllHooks, which would switch off zmina's hooks and status line")
+		assert.NotContains(t, f.tm.argv, name)
+
+		r, err := f.s.Role(name)
+		require.NoError(t, err)
+
+		set := f.s.startSettings(r, "")
+		assert.NotContains(t, set, "disableAllHooks")
+		assert.NotContains(t, set, "effortLevel", "nothing of a refused kit's settings")
+		assert.Contains(t, set["statusLine"].(map[string]any)["command"], "_limits-tap")
+	}
+
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(f.s.roleSettingsIn("alex", "")), &got))
+	assert.NotContains(t, got, "disableAllHooks")
+	for _, event := range []string{"SessionStart", "Stop", "PermissionRequest", "StopFailure"} {
+		assert.Contains(t, got["hooks"], event, "zmina's hooks stay")
+	}
+
+	require.NoError(t, f.s.Up("kim"))
+	set := settingsOf(t, f.tm.argv["kim"])
+	assert.Equal(t, "high", set["effortLevel"], "a kit's settings the rule takes are in")
+	assert.NotContains(t, set, "disableAllHooks")
+	assert.Contains(t, set["hooks"], "SessionStart")
 }
