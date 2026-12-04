@@ -37,6 +37,9 @@ type farRef struct {
 // farIDRe is <node>/<id>: a node's name, a slash, and the rest.
 var farIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
 
+// farTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
+var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
+
 // farNumRe is the number of a far id.
 var farNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
 

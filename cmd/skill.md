@@ -2780,7 +2780,8 @@ as any task for a role on another node (`task new researcher`, or `researcher@be
 made on the worker's node, `by: research-lead@alpha`, and its result and closure come back to the lead as that task's outcomes
 (`beta T-1 result ready: …`, `beta T-1 done: …`). The lead closes it from its own node by naming it there: `zmina task done
 beta/T-1 [--note …]`, `task drop beta/T-1`, `task set beta/T-1 open --note "…"` (sent back). Only the note goes with it
-(`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); it goes from a role
+(`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); `zmina task
+show beta/T-1` reads it there as `task show beta/<crew> T-1` does (this crew's key); it goes from a role
 placed here, as itself (the owner closes it on the worker's node). It is a signed close (`task-close`), queued and handed over
 as a line is (`queued <id>: a close for T-1 on beta`, then `handed over to beta: …`); `zmina message show <id>` says `taken
 there` or `refused: <why>`. The worker's node takes it only for a task of a role with `lead:` whose `by` is the writer (compared

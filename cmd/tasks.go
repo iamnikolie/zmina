@@ -567,6 +567,20 @@ func (a *app) taskShowCommand() *cobra.Command {
 		Short: "One task: what was asked (clipped), its note, result and the last events (--full: all of it); <node>/<crew>: another crew's",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
+			// <node>/<crew> T-n reads it; this node's own is read here.
+			if m := farIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
+				ref, far, err := a.farID(args[0], "T-")
+				switch {
+				case err != nil:
+					return err
+				case far && ref.here:
+					args = []string{ref.id}
+				case far:
+					args = []string{ref.node + "/" + a.crewKey(), ref.id}
+				}
+			}
+
 			done, args, err := a.remote(cmd, args, false)
 			if done || err != nil {
 				return err

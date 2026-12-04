@@ -94,8 +94,13 @@ func TestLeadClosesItsWorkersTaskOnAnotherNode(t *testing.T) {
 	require.Equal(t, "T-1", id)
 	assert.Equal(t, "research-lead@alpha", w.taskOn("beta", id).By)
 
+	// <node>/T-n names it on every node: on its own it is read here.
+	out, err := w.on("beta", "", "task", "show", "beta/T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-1 · researcher · ")
+
 	// dev did not file it: refused on beta, the task stays open, dev is told.
-	out, err := w.on("alpha", "dev", "task", "done", "beta/T-1")
+	out, err = w.on("alpha", "dev", "task", "done", "beta/T-1")
 	require.NoError(t, err)
 
 	rid := farRequestOf(t, out, "close")
