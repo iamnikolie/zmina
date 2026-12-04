@@ -37,7 +37,7 @@ func (a *app) retireCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, "retired mark off; the shift stays stopped until zmina start")
+				fmt.Fprintln(a.out, "retired mark off; the shift stays stopped until zmina up --shift")
 
 				return nil
 			}
@@ -61,7 +61,7 @@ func (a *app) retireCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&movedTo, "moved-to", "", "the crew it went on as, <node>/<crew>")
-	c.Flags().BoolVar(&off, "off", false, "take the mark off; the shift stays stopped until zmina start")
+	c.Flags().BoolVar(&off, "off", false, "take the mark off; the shift stays stopped until zmina up --shift")
 	c.Flags().BoolVar(&clear, "clear", false, "drop drafts (C-c) and close dialogs (Escape) first instead of refusing")
 
 	return c
