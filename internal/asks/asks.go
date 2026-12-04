@@ -1,6 +1,8 @@
-// Package asks is what the dispatcher asks the owner: a decision it keeps asking, with its recommendation and a
-// reason, a check only the owner can do, or a decision a role took itself for him to review. One JSON file per ask under asks/ next to the crew file, written alone
-// like tasks and the parked list. An answered ask stays on disk with its state and the owner's words.
+// Package asks is what the roles ask the owner: a decision it keeps asking, with its recommendation and a
+// reason, a check only the owner can do, or a decision a role took itself for him to review. An ask addressed to a role
+// (To: a worker's question goes to its lead) waits on that role instead, until it answers it or lifts it to the owner.
+// One JSON file per ask under asks/ next to the crew file, written alone like tasks and the parked list. An answered ask
+// stays on disk with its state and the answer's words.
 package asks
 
 import (
@@ -71,7 +73,7 @@ const (
 type State string
 
 const (
-	// Open asks wait on the owner.
+	// Open asks wait on whom they are addressed to: the owner, or the role named in To.
 	Open State = "open"
 	// Done: the owner did the check.
 	Done State = "done"
@@ -85,7 +87,7 @@ const (
 	Ignored State = "ignored"
 )
 
-// Ask is one thing waiting on the owner.
+// Ask is one thing waiting on the owner, or on the role it is addressed to (To).
 type Ask struct {
 	ID   string `json:"id"`
 	Kind Kind   `json:"kind"`
@@ -228,7 +230,7 @@ func (a Ask) ForOwner() bool {
 	return a.Addressee() == ""
 }
 
-// Open reports whether the ask still waits on the owner.
+// Open reports whether the ask still waits on an answer: the owner's, or its addressee's (To).
 func (a Ask) Open() bool {
 	return a.State != Done && a.State != Yes && a.State != Answered && a.State != Parked && a.State != Ignored
 }
@@ -389,7 +391,7 @@ func (s *Store) scan() (items []Ask, unreadable map[string]string, err error) {
 	return items, unreadable, nil
 }
 
-// Pending is every ask still waiting on the owner, oldest first.
+// Pending is every ask still waiting on an answer, oldest first: the owner's and those addressed to a role (Ask.ForOwner tells them apart).
 func (s *Store) Pending() []Ask {
 	all, _, _ := s.Scan()
 

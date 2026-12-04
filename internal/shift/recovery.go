@@ -30,7 +30,12 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	for _, a := range (&asks.Store{Dir: s.Crew.Layout().Asks()}).Pending() {
 		// A decided item is for the owner to read: nothing is open on it for the dispatcher.
 		if a.Kind != asks.Decided {
-			add("asks", a.ID, a.Text, "zmina todo ls", a)
+			ref := "zmina todo ls"
+			if to := a.Addressee(); to != "" {
+				ref += " --to " + to
+			}
+
+			add("asks", a.ID, a.Text, ref, a)
 		}
 	}
 	if s.Later != nil {
