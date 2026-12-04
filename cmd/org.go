@@ -26,6 +26,7 @@ func (a *app) orgCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.orgSetCommand(), a.orgShowCommand(), a.orgPushCommand(), a.orgOverviewCommand())
+	c.AddCommand(a.orgListCommands()...)
 
 	return c
 }

@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeBeta is node beta's command line: acme-lab's file is there, and acme-office's second one; it answers ls and todo ls
-// for them as JSON, with a role name that carries a terminal escape (a far crew's text is data). It fails as ssh does
-// when down is next to it.
+// fakeBeta is node beta's command line: acme-lab's file is there, acme-office's second one, and labs; it answers ls, todo
+// ls and task ls for the first two as JSON, with text that carries terminal escapes (a far crew's text is data), and
+// labs' space log. It fails as ssh does when down is next to it; acme-lab's task ls knows no --json when old is.
 const fakeBeta = `#!/bin/sh
 dir=$(dirname "$0")
 if [ -f "$dir/down" ]; then
@@ -25,18 +25,28 @@ if [ -f "$dir/down" ]; then
 fi
 case "$*" in
 "node ls --json")
-  echo '{"name":"beta","crews":["acme-lab","acme-office"],"crew_files":{"acme-lab":"/srv/beta/.zmina/acme-lab/crew.yaml","acme-office":"/srv/beta/.zmina/acme-office/crew.yaml"}}' ;;
+  echo '{"name":"beta","crews":["acme-lab","acme-office","labs"],"crew_files":{"acme-lab":"/srv/beta/.zmina/acme-lab/crew.yaml","acme-office":"/srv/beta/.zmina/acme-office/crew.yaml","labs":"/srv/beta/.zmina/labs/crew.yaml"}}' ;;
 "--crew /srv/beta/.zmina/acme-office/crew.yaml ls --json")
   echo '[{"role":"dispatcher","state":"up"},{"role":"alex","state":"up"},{"role":"qa","state":"up"}]' ;;
 "--crew /srv/beta/.zmina/acme-office/crew.yaml todo ls --json")
-  echo '{"items":[{"id":"A-7","kind":"check"}],"later":[],"complete":true}' ;;
+  echo '{"items":[{"id":"A-7","kind":"check","text":"sign the lease","created":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"}],"later":[],"complete":true}' ;;
+"--crew /srv/beta/.zmina/acme-office/crew.yaml task ls --json")
+  printf '%s\n' '[{"id":"T-3","role":"alex","state":"open","created":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","title":"paint the door"},{"id":"T-2","role":"alex","state":"done","created":"2026-01-01T00:00:00Z","title":"old"}]' ;;
+"--crew /srv/beta/.zmina/labs/crew.yaml space log --limit 0 --json")
+  printf '%s\n' '[{"rev":"4","crew":"labs","role":"qa","at":"2026-01-04T00:00:00Z","items":[{"action":"rm","path":"labs/gone.md"}]},{"rev":"3","crew":"labs","role":"qa","at":"2026-01-03T00:00:00Z","items":[{"action":"mv","from":"labs/a.md","path":"labs/b\u001b[2J.md"}]},{"rev":"2","crew":"labs","role":"qa","at":"2026-01-02T00:00:00Z","items":[{"action":"put","path":"common/c.md"}]},{"rev":"1","crew":"labs","role":"dev","at":"2026-01-01T00:00:00Z","items":[{"action":"put","path":"labs/a.md"},{"action":"put","path":"labs/gone.md"}]}]' ;;
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml ls --json")
   printf '%s\n' '[{"role":"dispatcher","state":"up"},{"role":"alex\u001b]0;owned\u0007","state":"up"},{"role":"qa","state":"down"}]' ;;
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml todo ls --json")
   if [ -f "$dir/partial" ]; then
     echo '{"items":[],"later":[],"complete":false,"problems":["ask A-9: unexpected end of JSON input"]}'; exit 0
   fi
-  echo '{"items":[{"id":"A-1","kind":"decision"},{"id":"A-2","kind":"check"},{"id":"A-3","kind":"decided"},{"id":"T-4","kind":"waiting"}],"later":[],"complete":true}' ;;
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  printf '%s\n' '{"items":[{"id":"A-1","kind":"decision","decide":true,"role":"qa","title":"pay\u001b]0;owned\u0007 the\tbill","created":"'$now'"},{"id":"A-2","kind":"check","text":"look at it","created":"'$now'"},{"id":"A-3","kind":"decided"},{"id":"T-4","kind":"waiting"}],"later":[],"complete":true}' ;;
+"--crew /srv/beta/.zmina/acme-lab/crew.yaml task ls --json")
+  if [ -f "$dir/old" ]; then
+    echo 'Error: unknown flag: --json' >&2; exit 1
+  fi
+  printf '%s\n' '[{"id":"T-7","role":"qa","state":"waiting","on":"dev","created":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","title":"test the\u001b[31m lab"}]' ;;
 *)
   echo "beta: unexpected $*" >&2; exit 2 ;;
 esac

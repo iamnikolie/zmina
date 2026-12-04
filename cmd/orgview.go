@@ -94,11 +94,105 @@ func farPlace(me *mesh.Node, p orgPlace) (mesh.Addr, []string, error) {
 	return addr, sel, err
 }
 
+// farAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
+// data, printed and never run; its error names the node.
+func farAsk(me *mesh.Node, p orgPlace) (ask func(v any, words ...string) error, err error) {
+	addr, sel, err := farPlace(me, p)
+	if err != nil {
+		return nil, err
+	}
+
+	return func(v any, words ...string) error {
+		if err := farJSON(addr, append(slices.Clone(sel), words...), v); err != nil {
+			return fmt.Errorf("%s: %w", p.node, err)
+		}
+
+		return nil
+	}, nil
+}
+
+// atPlaces reads every place with read, a result each in the same order: the places here (and those not to be read at
+// all) one after another, the far ones at once, so nodes that do not answer cost one wait, not one each.
+func atPlaces[T any](places []orgPlace, read func(orgPlace) T) []T {
+	out := make([]T, len(places))
+
+	var wg sync.WaitGroup
+
+	for i, p := range places {
+		if p.err != nil || p.file != "" {
+			out[i] = read(p)
+
+			continue
+		}
+
+		wg.Go(func() { out[i] = read(p) })
+	}
+
+	wg.Wait()
+
+	return out
+}
+
+// orgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
+// member crews' places, where each is read, and this node (nil when this machine is no node).
+type orgAt struct {
+	name   string
+	decl   *org.Declaration
+	places []orgPlace
+	me     *mesh.Node
+}
+
+func openOrg(name string) (orgAt, error) {
+	n := names{}
+	paths := n.read()
+
+	members, ok := n.orgs()[name]
+	if !ok {
+		return orgAt{}, fmt.Errorf("no organization or crew %s on this node (zmina org show)", name)
+	}
+
+	o := orgAt{name: name}
+	if i := slices.IndexFunc(n.Orgs, func(d org.Declaration) bool { return d.Name == name }); i >= 0 {
+		o.decl = &n.Orgs[i]
+	}
+
+	o.me, _ = mesh.Open(meshDir())
+
+	here := "here"
+	if o.me != nil {
+		here = o.me.Name
+	}
+
+	o.places = orgPlaces(o.decl, members, paths, here)
+
+	return o, nil
+}
+
+// labels name each place in a line under a table: the crew's short, and the node when the crew has several places.
+func (o orgAt) labels() []string {
+	rows := map[string]int{}
+
+	for _, p := range o.places {
+		rows[p.crew]++
+	}
+
+	out := make([]string, len(o.places))
+
+	for i, p := range o.places {
+		out[i] = shortOf(o.name, p.crew)
+		if rows[p.crew] > 1 {
+			out[i] += " on " + p.node
+		}
+	}
+
+	return out
+}
+
 // glance is how one member crew stands on one node: its roles up and its open asks; err says why it was not read, and
 // the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
 type glance struct {
 	up      []string
-	asks    int
+	asks    []todoItem
 	partial []string
 	err     error
 }
@@ -106,49 +200,26 @@ type glance struct {
 // orgOverview prints the organization name names: a crew in none is an organization of one. A crew that does not
 // answer is a row saying why, never the end of the page.
 func (a *app) orgOverview(name string) error {
-	n := names{}
-	paths := n.read()
-
-	members, ok := n.orgs()[name]
-	if !ok {
-		return fmt.Errorf("no organization or crew %s on this node (zmina org show)", name)
+	o, err := openOrg(name)
+	if err != nil {
+		return err
 	}
 
-	var decl *org.Declaration
-	if i := slices.IndexFunc(n.Orgs, func(d org.Declaration) bool { return d.Name == name }); i >= 0 {
-		decl = &n.Orgs[i]
+	if decl := o.decl; decl != nil {
 		fmt.Fprintf(a.out, "organization %s · rev %d · home %s\n", name, decl.Rev, decl.Home)
 	} else {
 		fmt.Fprintf(a.out, "crew %s, in no organization\n", name)
 	}
 
-	me, _ := mesh.Open(meshDir())
-
-	here := "here"
-	if me != nil {
-		here = me.Name
-	}
-
-	places := orgPlaces(decl, members, paths, here)
-	glances := a.glances(places, me)
-	rows := map[string]int{}
-
-	for _, p := range places {
-		rows[p.crew]++
-	}
+	glances, labels := a.glances(o), o.labels()
 
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "CREW\tNODE\tUP\tASKS")
 
 	var unread []string
 
-	for i, p := range places {
-		g, short := glances[i], shortOf(name, p.crew)
-
-		label := short
-		if rows[p.crew] > 1 {
-			label += " on " + p.node
-		}
+	for i, p := range o.places {
+		g, short, label := glances[i], shortOf(name, p.crew), labels[i]
 
 		if g.err != nil {
 			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.node)
@@ -162,7 +233,7 @@ func (a *app) orgOverview(name string) error {
 			up += ": " + clip(printableLine(strings.Join(g.up, ", ")), 60)
 		}
 
-		asks := fmt.Sprint(g.asks)
+		asks := fmt.Sprint(len(g.asks))
 		if len(g.partial) > 0 {
 			asks += "+?"
 			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", label,
@@ -180,7 +251,7 @@ func (a *app) orgOverview(name string) error {
 		fmt.Fprintln(a.out, u)
 	}
 
-	if decl != nil {
+	if o.decl != nil {
 		a.printRecentShared(space.Open(orgStore().Dir, name))
 	}
 
@@ -189,25 +260,17 @@ func (a *app) orgOverview(name string) error {
 
 // glances reads every place, a glance each in the same order: the ones here one after another, the far ones at once, so
 // nodes that do not answer cost one wait, not one each.
-func (a *app) glances(places []orgPlace, me *mesh.Node) []glance {
-	out := make([]glance, len(places))
-
-	var wg sync.WaitGroup
-
-	for i, p := range places {
+func (a *app) glances(o orgAt) []glance {
+	return atPlaces(o.places, func(p orgPlace) glance {
 		switch {
 		case p.err != nil:
-			out[i].err = p.err
+			return glance{err: p.err}
 		case p.file != "":
-			out[i] = a.glanceHere(p.file)
-		default:
-			wg.Go(func() { out[i] = glanceFar(me, p) })
+			return a.glanceHere(p.file)
 		}
-	}
 
-	wg.Wait()
-
-	return out
+		return glanceFar(o.me, p)
+	})
 }
 
 // glanceHere reads the crew of file on this node.
@@ -234,7 +297,7 @@ func (a *app) glanceHere(file string) glance {
 func glanceFar(me *mesh.Node, p orgPlace) glance {
 	var g glance
 
-	addr, sel, err := farPlace(me, p)
+	ask, err := farAsk(me, p)
 	if err != nil {
 		g.err = err
 
@@ -242,9 +305,7 @@ func glanceFar(me *mesh.Node, p orgPlace) glance {
 	}
 
 	var views []shift.View
-	if err := farJSON(addr, append(slices.Clone(sel), "ls", "--json"), &views); err != nil {
-		g.err = fmt.Errorf("%s: %w", p.node, err)
-
+	if g.err = ask(&views, "ls", "--json"); g.err != nil {
 		return g
 	}
 
@@ -254,9 +315,7 @@ func glanceFar(me *mesh.Node, p orgPlace) glance {
 		Complete *bool      `json:"complete"`
 		Problems []string   `json:"problems"`
 	}
-	if err := farJSON(addr, append(slices.Clone(sel), "todo", "ls", "--json"), &list); err != nil {
-		g.err = fmt.Errorf("%s: %w", p.node, err)
-
+	if g.err = ask(&list, "todo", "ls", "--json"); g.err != nil {
 		return g
 	}
 
@@ -319,17 +378,17 @@ func rolesUp(views []shift.View) []string {
 	return out
 }
 
-// openAsks counts the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
-func openAsks(items []todoItem) int {
-	n := 0
+// openAsks are the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
+func openAsks(items []todoItem) []todoItem {
+	var out []todoItem
 
 	for _, it := range items {
 		if it.Kind == string(asks.Decision) || it.Kind == string(asks.Check) {
-			n++
+			out = append(out, it)
 		}
 	}
 
-	return n
+	return out
 }
 
 // printRecentShared names the newest files of the space's copy on this node, newest first, with how long ago they
