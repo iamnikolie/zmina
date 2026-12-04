@@ -206,6 +206,7 @@ func TestACodexKitRoleStartsOnItsThreadConfig(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(cx, "skills", "notes"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(cx, "skills", "notes", "SKILL.md"), []byte("x"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(cx, "config.toml"), []byte("[plugins.\"docs@acme.market\"]\nenabled = true\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "review.config.toml"), []byte("model = \"gpt-5\"\n"), 0o600))
 
 	f, _ := nativeFixture(t, `namespace: /ns
 claude: claude
@@ -224,6 +225,7 @@ roles:
     kit: {skills: [review]}
   kim:
     runtime: codex
+    codex_home: `+cx+`
     profile: review
 `)
 
