@@ -803,8 +803,10 @@ func (a *app) tellCommand() *cobra.Command {
 	var status, onPurpose bool
 	c := &cobra.Command{
 		Use:   "tell [--queue] <node>[/<crew>] <text...>",
-		Short: "Send one line to another crew's dispatcher, on this node or another; it waits here until it gets there",
-		Args:  cobra.MinimumNArgs(1),
+		Short: "Old name of zmina send <node>/<crew>; with --report-key, a publication report to another crew's dispatcher",
+		// An old name: zmina send <node>/<crew> sends its plain line. Its report form has no new name yet.
+		Hidden: true,
+		Args:   cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if reportKey != "" {
 				return a.tellReport(cmd, args, reportKey, reportTask, file, status)
@@ -817,130 +819,10 @@ func (a *app) tellCommand() *cobra.Command {
 				return err
 			}
 
-			me, err := openNode()
-			if err != nil {
-				return err
-			}
+			err = a.tellLine(cmd, to, args[1:], onPurpose, "zmina tell")
+			a.oldNameNotice(cmd, "send")
 
-			if err := a.tellAllowed(me, to, "zmina tell"); err != nil {
-				cmd.SilenceUsage = true
-
-				return err
-			}
-
-			body := strings.Join(strings.Fields(strings.Join(args[1:], " ")), " ")
-			from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
-
-			if !a.ownCrew(me, to) {
-				a.sayContent(body, to)
-			}
-
-			// Told before anything is queued: a line for a crew that is not running would only look delivered.
-			reached := a.freshStanding(cmd.Context(), me, to)
-
-			if h, at, ok := crewStanding(me, to); ok && !h.Running() && !onPurpose {
-				cmd.SilenceUsage = true
-
-				return fmt.Errorf("%s. To queue it on purpose: zmina tell --queue %s <text>", notRunning(to, h, at), to)
-			}
-
-			if to.Node == me.Name {
-				id, err := inbox.NewID()
-				if err != nil {
-					return err
-				}
-
-				// Kept before it goes, so its receipts have a record to land on.
-				receipts, err := recordTellOut(from, to, id, body, time.Now())
-				if err != nil {
-					return err
-				}
-
-				stored, err := a.deliverHere(to.Crew, from, id, body)
-				if err != nil {
-					return err
-				}
-
-				fmt.Fprintf(a.out, "queued for %s's dispatcher%s\n", to, storedAs(stored, ""))
-				a.sayWaits(me, to)
-
-				if receipts {
-					// The receipt for the queued stage is in the outbox: take it in now.
-					if err := a.pumpLocalReports(); err != nil {
-						fmt.Fprintln(a.err, "zmina: warning:", err)
-					}
-
-					fmt.Fprint(a.out, a.tellHint(from, id))
-				}
-
-				return nil
-			}
-
-			// What the far node takes, as it told in its last hello; an older zmina tells nothing and takes less.
-			peer := peerOf(me, to.Node)
-			if len(body) > peer.Takes() {
-				return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), olderPeer(peer))
-			}
-
-			e, err := me.NewEnvelope(from.Crew, to, body, time.Now())
-			if err != nil {
-				return err
-			}
-
-			long := isLong(body)
-
-			// Kept before it goes, so its receipts have a record to land on.
-			receipts, err := recordTellOut(from, to, e.ID, body, time.Now())
-			if err != nil {
-				return err
-			}
-
-			if err := me.Queue(e); err != nil {
-				return err
-			}
-
-			// Hand it over now, beside a round the ticker may hold open (a second copy is taken once); the ticker
-			// tries again within seconds otherwise.
-			var ss []mesh.Session
-			if reached {
-				me.CrewLines = a.crewLinesFrom()
-				me.OrgLines = true
-				ss = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(),
-					to.Node, peerTimeout, 0, time.Now)
-			}
-
-			// The hello just now told what the peer is; a long line is stored whole only by a zmina that says so.
-			peer = peerOf(me, to.Node)
-
-			tail := ""
-			if long {
-				tail = storedAs(mesh.InboxID(e.ID), to.Node)
-				if !peer.StoresLong() {
-					tail = fmt.Sprintf(" — but %s does not say it stores long lines (an older zmina, or not met "+
-						"directly): it may type the first %d characters only; update zmina there", to.Node, remoteMax)
-				}
-			}
-
-			// The far node sends receipts (it said so in a signed hello): where the line is, and where to look later.
-			hint := ""
-			if receipts && peer.TellReceipts {
-				hint = a.tellHint(from, e.ID)
-			}
-
-			for _, s := range ss {
-				if s.Err == nil && !queued(me, e.ID) {
-					fmt.Fprintf(a.out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
-					a.sayWaits(me, to)
-
-					return nil
-				}
-			}
-
-			fmt.Fprintf(a.out, "queued for %s: it goes with the next sync (the ticker, every minute) — zmina node ls%s\n%s",
-				to, tail, hint)
-			a.sayWaits(me, to)
-
-			return nil
+			return err
 		},
 	}
 	c.Flags().StringVar(&reportKey, "report-key", "", "send a publication report with stable logical identity (requires reports_v2)")
@@ -950,6 +832,135 @@ func (a *app) tellCommand() *cobra.Command {
 	c.Flags().BoolVar(&onPurpose, "queue", false, "queue the line even though the crew is not running: it waits until someone starts it")
 	return c
 
+}
+
+// tellLine sends one line to the dispatcher of the crew to names, on this node or another: zmina send <node>/<crew> and its
+// old name zmina tell. what names the command for a refusal.
+func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPurpose bool, what string) error {
+	me, err := openNode()
+	if err != nil {
+		return err
+	}
+
+	if err := a.tellAllowed(me, to, what); err != nil {
+		cmd.SilenceUsage = true
+
+		return err
+	}
+
+	body := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
+	from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
+
+	if !a.ownCrew(me, to) {
+		a.sayContent(body, to)
+	}
+
+	// Told before anything is queued: a line for a crew that is not running would only look delivered.
+	reached := a.freshStanding(cmd.Context(), me, to)
+
+	if h, at, ok := crewStanding(me, to); ok && !h.Running() && !onPurpose {
+		cmd.SilenceUsage = true
+
+		return fmt.Errorf("%s. To queue it on purpose: zmina send --queue %s <text>", notRunning(to, h, at), to)
+	}
+
+	if to.Node == me.Name {
+		id, err := inbox.NewID()
+		if err != nil {
+			return err
+		}
+
+		// Kept before it goes, so its receipts have a record to land on.
+		receipts, err := recordTellOut(from, to, id, body, time.Now())
+		if err != nil {
+			return err
+		}
+
+		stored, err := a.deliverHere(to.Crew, from, id, body)
+		if err != nil {
+			return err
+		}
+
+		fmt.Fprintf(a.out, "queued for %s's dispatcher%s\n", to, storedAs(stored, ""))
+		a.sayWaits(me, to)
+
+		if receipts {
+			// The receipt for the queued stage is in the outbox: take it in now.
+			if err := a.pumpLocalReports(); err != nil {
+				fmt.Fprintln(a.err, "zmina: warning:", err)
+			}
+
+			fmt.Fprint(a.out, a.tellHint(from, id))
+		}
+
+		return nil
+	}
+
+	// What the far node takes, as it told in its last hello; an older zmina tells nothing and takes less.
+	peer := peerOf(me, to.Node)
+	if len(body) > peer.Takes() {
+		return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), olderPeer(peer))
+	}
+
+	e, err := me.NewEnvelope(from.Crew, to, body, time.Now())
+	if err != nil {
+		return err
+	}
+
+	long := isLong(body)
+
+	// Kept before it goes, so its receipts have a record to land on.
+	receipts, err := recordTellOut(from, to, e.ID, body, time.Now())
+	if err != nil {
+		return err
+	}
+
+	if err := me.Queue(e); err != nil {
+		return err
+	}
+
+	// Hand it over now, beside a round the ticker may hold open (a second copy is taken once); the ticker
+	// tries again within seconds otherwise.
+	var ss []mesh.Session
+	if reached {
+		me.CrewLines = a.crewLinesFrom()
+		me.OrgLines = true
+		ss = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(),
+			to.Node, peerTimeout, 0, time.Now)
+	}
+
+	// The hello just now told what the peer is; a long line is stored whole only by a zmina that says so.
+	peer = peerOf(me, to.Node)
+
+	tail := ""
+	if long {
+		tail = storedAs(mesh.InboxID(e.ID), to.Node)
+		if !peer.StoresLong() {
+			tail = fmt.Sprintf(" — but %s does not say it stores long lines (an older zmina, or not met "+
+				"directly): it may type the first %d characters only; update zmina there", to.Node, remoteMax)
+		}
+	}
+
+	// The far node sends receipts (it said so in a signed hello): where the line is, and where to look later.
+	hint := ""
+	if receipts && peer.TellReceipts {
+		hint = a.tellHint(from, e.ID)
+	}
+
+	for _, s := range ss {
+		if s.Err == nil && !queued(me, e.ID) {
+			fmt.Fprintf(a.out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
+			a.sayWaits(me, to)
+
+			return nil
+		}
+	}
+
+	fmt.Fprintf(a.out, "queued for %s: it goes with the next sync (the ticker, every minute) — zmina node ls%s\n%s",
+		to, tail, hint)
+	a.sayWaits(me, to)
+
+	return nil
 }
 
 // sayWaits follows a line queued on purpose for a crew that is not running: what the sender reads last is that nobody

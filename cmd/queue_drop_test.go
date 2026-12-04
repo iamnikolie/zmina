@@ -20,7 +20,7 @@ func TestQueueDropExplainsRetainedInbox(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "0 lines dropped")
 	assert.Contains(t, out, "1 inbox lines remain")
-	assert.Contains(t, out, "zmina --crew "+quoteCommandArg(file)+" queue drop 'dev' --all")
+	assert.Contains(t, out, "zmina --crew "+quoteCommandArg(file)+" lines drop 'dev' --all")
 	out, _, err = zm(t, file, "queue", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Review the change")
@@ -74,7 +74,7 @@ func TestQueueDropHintTargetsSelectedCrew(t *testing.T) {
 				if selector == "--config" {
 					value = config
 				}
-				root.SetArgs([]string{selector, value, "queue", "drop", role})
+				root.SetArgs([]string{selector, value, "lines", "drop", role})
 				require.NoError(t, root.Execute())
 				_, hint, found := strings.Cut(out.String(), "; use ")
 				require.True(t, found)

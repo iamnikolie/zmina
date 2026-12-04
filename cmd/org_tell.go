@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -75,7 +76,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 		node, crewKey = parts[0], parts[1]
 	default:
 		return fmt.Errorf("task new %s: a role is a name of this crew; a task for another crew's role goes to that crew's dispatcher: "+
-			"zmina tell <node>/<crew> %s", arg, text)
+			"zmina send <node>/<crew> %s", arg, text)
 	}
 
 	if node == "" && crewKey == a.crewKey() {
@@ -96,7 +97,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 		dest = shellWord(dest)
 	}
 
-	return fmt.Errorf("task new %s: a task for another crew's role is that crew's own, handed on by its dispatcher: zmina tell %s %s",
+	return fmt.Errorf("task new %s: a task for another crew's role is that crew's own, handed on by its dispatcher: zmina send %s %s",
 		arg, dest, text)
 }
 
@@ -114,7 +115,7 @@ func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 
 					tells := make([]string, 0, len(c.Nodes))
 					for _, n := range c.Nodes {
-						tells = append(tells, "zmina tell "+shellWord(n+"/"+crewKey))
+						tells = append(tells, "zmina send "+shellWord(n+"/"+crewKey))
 					}
 
 					return "", fmt.Errorf("organization %s lists crew %s on %s; name the node: %s", d.Name, crewKey,
@@ -129,4 +130,79 @@ func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 	}
 
 	return "<node>", nil
+}
+
+// sendCrew reads the address zmina send was given as another crew's dispatcher, as zmina tell reads it (ok): <node>/<crew> with
+// a node this node knows, a node alone (its default crew, or its only one), or a crew alone by its name here or in this crew's
+// organization (tellNode). A role of this crew wins over a crew or a node of its name, and every other address (<crew>/<role>,
+// <node>/<crew>/<role>, a name known as neither) is send's as before. A name read both ways is refused, naming both.
+func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
+	cr, err := crew.Load(a.crewPath())
+	if err != nil || strings.Count(arg, "/") > 1 {
+		return mesh.Address{}, false, nil
+	}
+
+	me, err := openNode()
+	if err != nil {
+		return mesh.Address{}, false, nil
+	}
+
+	to, err := mesh.ParseAddress(arg)
+	if err != nil {
+		return mesh.Address{}, false, nil
+	}
+
+	peers, _ := me.Peers()
+	isNode := to.Node == me.Name || slices.ContainsFunc(peers, func(p mesh.Peer) bool { return p.Name == to.Node })
+
+	if to.Crew != "" {
+		if !isNode {
+			return mesh.Address{}, false, nil
+		}
+
+		if orgCrew(me, cr, to.Node) {
+			return to, false, fmt.Errorf("send %s: %s is both a node and a crew of organization %s: for the dispatcher of crew %s "+
+				"on node %s, zmina tell %s; for role %s of crew %s, zmina send <node>/%s", arg, to.Node, cr.Org, to.Crew, to.Node, arg,
+				to.Crew, to.Node, arg)
+		}
+
+		return to, true, nil
+	}
+
+	if base, _, _ := strings.Cut(arg, "#"); cr.Roles[base] != nil {
+		return mesh.Address{}, false, nil
+	}
+
+	node, err := a.tellNode(me, arg)
+	if err != nil {
+		return to, false, fmt.Errorf("send %s: %w", arg, err)
+	}
+
+	switch isCrew := node != "<node>"; {
+	case isCrew && isNode:
+		return to, false, fmt.Errorf("send %s: %s is both a crew and a node: for crew %s's dispatcher, zmina send %s/%s; for the "+
+			"dispatcher of node %s's default crew (or its only one), zmina tell %s", arg, arg, arg, node, arg, arg, arg)
+	case isCrew:
+		return mesh.Address{Node: node, Crew: arg}, true, nil
+	case isNode:
+		return to, true, nil
+	}
+
+	return mesh.Address{}, false, nil
+}
+
+// orgCrew reports whether name is a member crew of the organization cr's file names, in the declaration this node holds.
+func orgCrew(me *mesh.Node, cr *crew.Crew, name string) bool {
+	if cr.Org == "" {
+		return false
+	}
+
+	d, err := orgStore().Load(cr.Org, me.Owner)
+	if err != nil {
+		return false
+	}
+
+	_, ok := d.Crews[name]
+
+	return ok
 }

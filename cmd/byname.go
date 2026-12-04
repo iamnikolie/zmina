@@ -33,9 +33,11 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 		return nil, err
 	case !ok:
 		return args, nil
+	case hit.Crew == "" && (len(hit.Rest) == 0 || isFlagWord(hit.Rest[0])):
+		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
 	case hit.Crew == "":
-		return nil, fmt.Errorf("zmina %s: an organization's page is not here yet; zmina %s [<crew>] [<role>] attaches, zmina %s [<crew>] <command> runs it in that crew",
-			strings.Join(args, " "), hit.Org, hit.Org)
+		return nil, fmt.Errorf("zmina %s: an organization's lists are not here yet; zmina %s shows it at a glance, zmina %s [<crew>] [<role>] attaches, zmina %s [<crew>] <command> runs it in that crew",
+			strings.Join(args, " "), hit.Org, hit.Org, hit.Org)
 	case len(hit.Rest) == 0 || hit.Role != "" && slices.Equal(hit.Rest, []string{"attach"}):
 		return n.attachLine(paths, hit)
 	case hit.Role != "":
@@ -60,7 +62,7 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 var roleTakers = map[string]roleTake{
 	"attach": roleArg, "peek": roleArg, "send": roleArg, "keys": roleArg, "restart": roleArg, "up": roleArg,
 	"down": roleArg, "explain": roleArg, "choose": roleArg, "sleep": roleArg, "task new": roleArg,
-	"log": roleFlag, "usage": roleFlag,
+	"log": roleFlag, "usage": roleFlag, "lines": roleFlag,
 }
 
 // roleTake is where a command takes the role a name line puts before it.

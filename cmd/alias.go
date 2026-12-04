@@ -37,14 +37,19 @@ func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
 			root := cmd.Root()
 			root.SetArgs(append(append([]string{}, to...), args...))
 			err := root.ExecuteContext(cmd.Context())
-
-			oldPath := strings.TrimPrefix(cmd.CommandPath(), root.Name()+" ")
-			if !aliasQuiet(a.verb, a.hook) && a.aliasNoticeDue(oldPath, time.Now()) {
-				fmt.Fprintf(a.err, "zmina %s is now zmina %s\n", oldPath, strings.Join(to, " "))
-			}
+			a.oldNameNotice(cmd, strings.Join(to, " "))
 
 			return err
 		},
+	}
+}
+
+// oldNameNotice says `zmina <old> is now zmina <to>` on the error stream for the old name cmd, at most once a day for each
+// crew and name and never on a hook's or the ticker's run: an aliasCommand, or an old name that keeps its own run (tell).
+func (a *app) oldNameNotice(cmd *cobra.Command, to string) {
+	oldPath := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+	if !aliasQuiet(a.verb, a.hook) && a.aliasNoticeDue(oldPath, time.Now()) {
+		fmt.Fprintf(a.err, "zmina %s is now zmina %s\n", oldPath, to)
 	}
 }
 

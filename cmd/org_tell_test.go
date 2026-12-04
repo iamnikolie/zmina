@@ -103,13 +103,13 @@ func TestTaskNewForAnotherCrewsRoleNamesTell(t *testing.T) {
 
 	_, _, err := zm(t, web, "task", "new", "office/dev", "fix the form")
 	require.ErrorContains(t, err, "task new office/dev: a task for another crew's role is that crew's own, handed on by its dispatcher: "+
-		"zmina tell alpha/office 'fix the form'")
+		"zmina send alpha/office 'fix the form'")
 
 	_, _, err = zm(t, web, "task", "new", "sales/dev", "fix", "it")
-	require.ErrorContains(t, err, "zmina tell <node>/sales 'fix it'")
+	require.ErrorContains(t, err, "zmina send <node>/sales 'fix it'")
 
 	_, _, err = zm(t, web, "task", "new", "beta/office/dev", "fix it")
-	require.ErrorContains(t, err, "zmina tell beta/office 'fix it'")
+	require.ErrorContains(t, err, "zmina send beta/office 'fix it'")
 
 	_, _, err = zm(t, web, "task", "new", "web/dev", "fix it")
 	require.ErrorContains(t, err, "task new web/dev: web is this crew: name the role alone, zmina task new dev 'fix it'")
@@ -122,22 +122,22 @@ func TestTaskNewForAnotherCrewsRoleNamesTell(t *testing.T) {
 
 	// The declaration's one node for the crew, not this node where a crew of that name also is.
 	_, _, err = zm(t, web, "task", "new", "office/dev", "fix the form")
-	require.ErrorContains(t, err, "zmina tell beta/office 'fix the form'")
+	require.ErrorContains(t, err, "zmina send beta/office 'fix the form'")
 
 	_, _, err = zm(t, web, "task", "new", "sales/dev", "fix it")
-	require.ErrorContains(t, err, "zmina tell gamma/sales 'fix it'")
+	require.ErrorContains(t, err, "zmina send gamma/sales 'fix it'")
 
 	_, _, err = zm(t, web, "org", "set", "acme", "--member", "office=alpha,beta")
 	require.NoError(t, err)
 
 	_, _, err = zm(t, web, "task", "new", "office/dev", "fix the form")
-	require.ErrorContains(t, err, "organization acme lists crew office on alpha, beta; name the node: zmina tell alpha/office or zmina tell beta/office")
+	require.ErrorContains(t, err, "organization acme lists crew office on alpha, beta; name the node: zmina send alpha/office or zmina send beta/office")
 
 	// A role asks the same and is told the same: the refusal is not the dispatcher's alone.
 	t.Setenv("ZMINA_ROLE", "dev")
 
 	_, _, err = zm(t, web, "task", "new", "beta/office/dev", "fix it")
-	require.ErrorContains(t, err, "zmina tell beta/office 'fix it'")
+	require.ErrorContains(t, err, "zmina send beta/office 'fix it'")
 
 	assert.NoDirExists(t, filepath.Join(filepath.Dir(web), "tasks"))
 }

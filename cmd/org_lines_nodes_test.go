@@ -243,7 +243,7 @@ func TestOrgLineAcrossNodesReceiverChecks(t *testing.T) {
 	// A task for office goes to its dispatcher by zmina tell: a typed task request from web's role is refused at beta.
 	id := w.forgeTo("web", office, mesh.KindTaskRequest, "dev", "analyst", mesh.TaskRequest{Title: "x", Asked: "do x"})
 	assert.Contains(t, w.showOn(w.fileA, id), "between crews only a line and its receipts go, and a task for crew office goes to its "+
-		"dispatcher: zmina tell office")
+		"dispatcher: zmina send office")
 	assert.Empty(t, w.inbox("beta", "analyst"))
 
 	// ops is a member bound to beta; alpha, a node of the same owner, speaks for it in vain.

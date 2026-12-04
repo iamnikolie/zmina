@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -66,21 +67,63 @@ func (a *app) startCommand() *cobra.Command {
 	}
 }
 
-func (a *app) queueCommand() *cobra.Command {
+// linesView is what zmina lines --json prints: a role's lines delivered and not acked, and its queue.
+type linesView struct {
+	Unacked []shift.Ack       `json:"unacked"`
+	Queues  []shift.QueueView `json:"queues"`
+}
+
+// linesCommand is zmina lines: a role's lines, the ones delivered and not acked and the ones waiting to be typed or failed
+// (once zmina pending and zmina queue, whose old names run these).
+func (a *app) linesCommand() *cobra.Command {
 	var asJSON, all, full bool
 
+	// mine is a run of lines itself: the lines of one role (role, the caller by default) or of each (every), its unacked ones
+	// first, then its queue as lines ls shows it.
+	var (
+		mine, every bool
+		role        string
+	)
+
 	c := &cobra.Command{
-		Use:   "queue",
-		Short: "What waits to be typed: the dispatcher's signals and notes, each role's inbox and failed lines",
+		Use:   "lines",
+		Short: "Your lines: delivered and not acked, waiting to be typed, failed (--role, --all for every role)",
+		Args:  cobra.NoArgs,
 	}
 
 	ls := &cobra.Command{
 		Use:   "ls",
-		Short: "List the queues",
+		Short: "Every role's queue: the dispatcher's signals and notes, each role's inbox and failed lines",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.readState(func(s *shift.Shift) error {
 				qs := s.Queues()
+
+				var unacked []shift.Ack
+
+				if mine {
+					who := linesRole(s, role, every)
+					qs, unacked = slices.DeleteFunc(qs, func(q shift.QueueView) bool { return who != "" && q.Role != who }), s.Pending(who)
+
+					if asJSON {
+						v := linesView{Unacked: unacked, Queues: qs}
+						if v.Unacked == nil {
+							v.Unacked = []shift.Ack{}
+						}
+
+						if v.Queues == nil {
+							v.Queues = []shift.QueueView{}
+						}
+
+						return a.printJSON(v)
+					}
+
+					if len(unacked) > 0 {
+						fmt.Fprintln(a.out, "unacked (zmina ack <ids> once handled):")
+						a.printUnacked(unacked, "  ", full)
+					}
+				}
+
 				if asJSON {
 					if qs == nil {
 						qs = []shift.QueueView{}
@@ -90,7 +133,9 @@ func (a *app) queueCommand() *cobra.Command {
 				}
 
 				if len(qs) == 0 {
-					fmt.Fprintln(a.out, "nothing waits")
+					if len(unacked) == 0 {
+						fmt.Fprintln(a.out, "nothing waits")
+					}
 
 					return nil
 				}
@@ -216,8 +261,8 @@ func (a *app) queueCommand() *cobra.Command {
 						}
 					}
 
-					failed(true, "attention required (may have reached "+q.Role+"; look before retrying, zmina queue retry "+q.Role+" --unclear sends it again):")
-					failed(false, "failed (nothing reached "+q.Role+"; zmina queue retry "+q.Role+" is safe):")
+					failed(true, "attention required (may have reached "+q.Role+"; look before retrying, zmina lines retry "+q.Role+" --unclear sends it again):")
+					failed(false, "failed (nothing reached "+q.Role+"; zmina lines retry "+q.Role+" is safe):")
 				}
 
 				return nil
@@ -241,7 +286,7 @@ func (a *app) queueCommand() *cobra.Command {
 
 					if skipped > 0 {
 						fmt.Fprintf(a.out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
-							"look at them (zmina queue ls), then zmina --crew %s queue retry %s --unclear sends them again, or queue drop clears them\n",
+							"look at them (zmina lines ls), then zmina --crew %s lines retry %s --unclear sends them again, or lines drop clears them\n",
 							args[0], skipped, quoteCommandArg(s.Crew.Path), quoteCommandArg(args[0]))
 					}
 				}
@@ -250,7 +295,7 @@ func (a *app) queueCommand() *cobra.Command {
 			})
 		},
 	}
-	retry.Flags().BoolVar(&unclear, "unclear", false, "also the lines that may have reached the role (attention required in queue ls)")
+	retry.Flags().BoolVar(&unclear, "unclear", false, "also the lines that may have reached the role (attention required in lines ls)")
 
 	drop := &cobra.Command{
 		Use:   "drop <role>",
@@ -262,7 +307,7 @@ func (a *app) queueCommand() *cobra.Command {
 				if err == nil {
 					fmt.Fprintf(a.out, "%s: %d lines dropped\n", args[0], n)
 					if waiting := len(s.State.Role(args[0]).Inbox); !all && waiting > 0 {
-						fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s queue drop %s --all to drop them\n", waiting, quoteCommandArg(s.Crew.Path), quoteCommandArg(args[0]))
+						fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, quoteCommandArg(s.Crew.Path), quoteCommandArg(args[0]))
 					}
 				}
 
@@ -272,7 +317,24 @@ func (a *app) queueCommand() *cobra.Command {
 	}
 	drop.Flags().BoolVar(&all, "all", false, "also the inbox (and the dispatcher's signals and notes)")
 
-	c.AddCommand(ls, retry, drop)
+	c.RunE = func(cmd *cobra.Command, args []string) error {
+		mine = true
+
+		return ls.RunE(cmd, args)
+	}
+	c.Flags().StringVar(&role, "role", "", "this role's lines (default $ZMINA_ROLE)")
+	c.Flags().BoolVar(&every, "all", false, "every role's lines")
+	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+	c.Flags().BoolVar(&full, "full", false, "every line whole")
+	c.AddCommand(ls, retry, drop, a.unackedCommand())
+
+	return c
+}
+
+// queueAliases are the old names of lines ls, retry and drop, under zmina queue as they were.
+func (a *app) queueAliases() *cobra.Command {
+	c := &cobra.Command{Use: "queue", Short: "Old name of zmina lines", Hidden: true}
+	c.AddCommand(a.aliasCommand("ls", "lines", "ls"), a.aliasCommand("retry", "lines", "retry"), a.aliasCommand("drop", "lines", "drop"))
 
 	return c
 }
