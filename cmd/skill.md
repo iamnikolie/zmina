@@ -4525,7 +4525,9 @@ name's queued lines nowhere. So the role's next start on no task's conversation 
 resumes the old name's last conversation; when the role has one of its own here too, the one started last is resumed.
 The conversation so carried is marked in `delivery/<role>.carried`, which that start removes; the starts after it follow
 `resume`.
-A session still running under the old name is not stopped: stop it before the file says `was:`. A crew file without the
+A session still running under the old name is not stopped: stop it before the file says `was:`; `zmina doctor` warns of one it
+finds on the crew's tmux server (`<session>: a session of <old>, now an old name of <role> (was:), still runs: … stop it by
+hand`), and the in-turn context check reads a task kept under an old name as the role's. A crew file without the
 key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key;
 `zmina seat merge` does.
 

@@ -96,9 +96,10 @@ func restartFirst(r *crew.Role, dispatcher bool) int {
 	return at
 }
 
-// holdsTask reports whether the role (or the copy of it, dev#2, its packet went to) holds an active task.
-func holdsTask(l crew.Layout, role, base string) bool {
-	for _, t := range (&task.Store{Dir: l.Tasks()}).Active() {
+// holdsTask reports whether the role (or the copy of it, dev#2, its packet went to) holds an active task. store reads a task kept
+// under an old name of the role as the role's (taskStore).
+func holdsTask(store *task.Store, role, base string) bool {
+	for _, t := range store.Active() {
 		if t.Role == role || t.Role == base && (role == base || t.Delivery != nil && t.Delivery.Role == role) {
 			return true
 		}
@@ -152,7 +153,8 @@ func (a *app) contextCheck(role, session, transcript string) string {
 	// Under context_max, past a restart_at that comes before it, only a role holding a task is told: the ticker restarts it
 	// there, between turns. Once told, the ledger is not read again until the conversation has grown a quarter of it.
 	if turn.Context < bound {
-		if told.Session == session && turn.Context < told.Context+first/contextAgain || !holdsTask(l, role, base) {
+		if told.Session == session && turn.Context < told.Context+first/contextAgain ||
+			!holdsTask(taskStore(cr), cr.Canonical(role), cr.Canonical(base)) {
 			return ""
 		}
 

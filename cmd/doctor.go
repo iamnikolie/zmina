@@ -227,12 +227,16 @@ func (a *app) diagnose() []check {
 
 	checkHygiene(c, st, time.Now(), add)
 
-	if c.Reconcile.OrphanMode() != crew.OrphansOff {
+	if orphans := c.Reconcile.OrphanMode() != crew.OrphansOff; orphans || len(c.Was()) > 0 {
 		if t, err := tmux.New(c.Socket()); err == nil {
 			t.Owner = tmux.OwnerTag(c.Path)
 
 			if list, err := t.Sessions(); err == nil {
-				checkOrphans(c, st, list, add)
+				if orphans {
+					checkOrphans(c, st, list, add)
+				}
+
+				checkOldSessions(c, st, list, add)
 			}
 		}
 	}

@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // midTurn writes a transcript whose turn is still going: the last reply called a tool at a size, its result came back.
@@ -102,4 +105,19 @@ func TestContextCheckTellsATaskHolderAtRestartAt(t *testing.T) {
 	midTurn(t, transcript, 260_000)
 	out, _ = runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
 	assert.Contains(t, out, "holds 260k, over its context_max 250k", "grown past context_max: said again")
+}
+
+// A task kept under the role's old name (was:) is the role's: a role past its restart_at holding only that is told as one
+// holding a task.
+func TestContextCheckReadsATaskOfAnOldNameAsTheRoles(t *testing.T) {
+	crewFile := testCrew(t, "  dev:\n    boot: hi\n    context_max: 250k\n    restart_at: 180k\n    was: [dev-old]\n")
+	transcript := filepath.Join(t.TempDir(), "s-1.jsonl")
+
+	plain := &task.Store{Dir: filepath.Join(filepath.Dir(crewFile), "tasks")}
+	_, err := plain.Add(task.Task{Role: "dev-old", Asked: "Draw the logo", State: task.Open}, time.Now())
+	require.NoError(t, err)
+
+	midTurn(t, transcript, 190_000)
+	out, _ := runHook(t, crewFile, contextHook("s-1", transcript), "_context-check", "--role", "dev")
+	assert.Contains(t, out, "[zmina] context: your conversation holds 190k, over its restart_at 180k")
 }
