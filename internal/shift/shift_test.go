@@ -95,7 +95,7 @@ func (f *fakeTmux) Probe(n string) (tmux.Pane, error) {
 	}
 
 	if pid, ok := f.up[n]; ok {
-		return tmux.Pane{State: tmux.Up, PID: pid, ID: "%" + n}, nil
+		return tmux.Pane{State: tmux.Up, PID: pid, ID: "%" + n, Cwd: f.dirs[n]}, nil
 	}
 
 	if f.dead[n] {

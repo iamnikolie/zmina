@@ -180,10 +180,21 @@ func TestKeepScreensOnOlderSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, p.Kept, "tagged now: the ticker does not ask again")
 
-	require.NoError(t, c.Start("fresh", t.TempDir(), nil, []string{"cat"}))
+	dir := t.TempDir()
+	require.NoError(t, c.Start("fresh", dir, nil, []string{"cat"}))
 	p, err = c.Probe("fresh")
 	require.NoError(t, err)
 	assert.True(t, p.Kept, "a start tags its pane")
+
+	// Where the pane's program runs, as the system says: links resolved on both sides.
+	want, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
+	eventually(t, func() bool {
+		p, err = c.Probe("fresh")
+		got, linkErr := filepath.EvalSymlinks(p.Cwd)
+
+		return err == nil && linkErr == nil && got == want
+	})
 
 	// cat may not read yet when the first C-d arrives: press it until it ends.
 	eventually(t, func() bool {
