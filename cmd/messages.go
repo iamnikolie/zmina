@@ -209,7 +209,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	if h, at, ok := crewStanding(me, to); ok && !h.Running() {
 		fmt.Fprintln(a.err, "zmina: warning:", notRunning(to, h, at))
 	}
-	fmt.Fprintf(a.out, "report %s queued; zmina message show %s reports observed stages, not assumed delivery\n", id, id)
+	fmt.Fprintf(a.out, "report %s queued; zmina lines receipts show %s reports observed stages, not assumed delivery\n", id, id)
 	return nil
 }
 
@@ -410,7 +410,7 @@ func reconcileReport(s *shift.Shift, store message.Store, me *mesh.Node, crewKey
 			}
 			if _, queued := s.State.MessageStages[marker]["queued_dispatcher"]; !queued && !v.Superseded && message.StageRank(v.Stage) < message.StageRank("read") {
 				src, _ := mesh.ParseAddress(r.From)
-				locator := fmt.Sprintf("Report %s stored as data; read zmina --crew %s message show %s --revision %s; explicitly mark message read after consuming it", reportMarker(r), quoteCommandArg(s.Crew.Path), r.ID, r.Revision)
+				locator := fmt.Sprintf("Report %s stored as data; read zmina --crew %s lines receipts show %s --revision %s; explicitly mark it read (lines receipts read) after consuming it", reportMarker(r), quoteCommandArg(s.Crew.Path), r.ID, r.Revision)
 				text, _ := remoteText(locator, reportInbox(r))
 				if note, sigID, _, err := s.NoteSentAs(remoteSource(src), text, r.At); err != nil {
 					v.LastError = err.Error()
@@ -483,8 +483,10 @@ func reconcileReport(s *shift.Shift, store message.Store, me *mesh.Node, crewKey
 	return nil
 }
 
-func (a *app) messageCommand() *cobra.Command {
-	c := &cobra.Command{Use: "message", Short: "Inspect end-to-end typed report observations, explicit read/relay receipts, and the receipts of plain lines sent"}
+// receiptsCommand is zmina lines receipts: the receipts of the lines this crew sent to other crews and of the reports it
+// sent and got (once zmina message, whose old names run it). With no word it lists them, as its ls does.
+func (a *app) receiptsCommand() *cobra.Command {
+	c := &cobra.Command{Use: "receipts", Short: "Receipts of lines sent to other crews and of reports: ls (the default), show, read, relayed, retry", Args: cobra.NoArgs}
 	var revision string
 	var asJSON bool
 	show := &cobra.Command{Use: "show <id>", Short: "Show one sent line or report with every stage of its receipts", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -510,7 +512,7 @@ func (a *app) messageCommand() *cobra.Command {
 
 				return a.showTell(t)
 			} else if os.IsNotExist(err) && !reportID.MatchString(args[0]) {
-				return fmt.Errorf("no line sent or report %s in this crew (zmina message ls)", args[0])
+				return fmt.Errorf("no line sent or report %s in this crew (zmina lines receipts)", args[0])
 			}
 			m, err := messages(s).Load(args[0])
 			if err != nil {
@@ -574,6 +576,7 @@ func (a *app) messageCommand() *cobra.Command {
 			return a.listCrewLines(s)
 		})
 	}}
+	c.RunE = ls.RunE
 	c.AddCommand(show, ls)
 	for _, action := range []string{"read", "relayed", "retry"} {
 		action := action
@@ -660,6 +663,16 @@ func (a *app) messageCommand() *cobra.Command {
 	return c
 }
 
+// messageAliases are the old names of lines receipts ls, show, read, relayed and retry, under zmina message as they were.
+func (a *app) messageAliases() *cobra.Command {
+	c := &cobra.Command{Use: "message", Short: "Old name of zmina lines receipts", Hidden: true}
+	for _, sub := range []string{"ls", "show", "read", "relayed", "retry"} {
+		c.AddCommand(a.aliasCommand(sub, "lines", "receipts", sub))
+	}
+
+	return c
+}
+
 // pumpLocalReports consumes self-addressed envelopes without taking another crew lock under a crew lock. A typed body
 // between roles (a line from a role of one crew to a role of another crew of its organization here, or its receipt) is
 // taken as one from a peer is; one that cannot be taken yet stays in the outbox with why (PendingError), and is tried
@@ -735,7 +748,7 @@ func removeReportNotice(s *shift.Shift, marker string) {
 	delete(s.State.MessageIDs, marker)
 }
 
-// messageActionShort is the help line of message read, relayed and retry.
+// messageActionShort is the help line of lines receipts read, relayed and retry.
 var messageActionShort = map[string]string{
 	"read":    "Record that the dispatcher read a report from another crew",
 	"relayed": "Record that the dispatcher passed a read report on to the owner",

@@ -42,7 +42,7 @@ func bellOf(role, body string, n int, who string) string {
 		lines = "1 line waits"
 	}
 
-	return "[zmina] " + lines + " for you" + who + ": zmina inbox show " + id
+	return "[zmina] " + lines + " for you" + who + ": zmina lines show " + id
 }
 
 // bodyOf is the text stored for a doorbell, the way the delivery stores it: the lines numbered, or the one line.
@@ -845,16 +845,17 @@ func TestBellFallsBackToTheLinesWhenItsBodyCannotBeStored(t *testing.T) {
 func TestBellTextIsBoundedAndLeavesOutWhatIsUnknown(t *testing.T) {
 	id := "in-0123456789ab"
 
-	assert.Equal(t, "[zmina] 1 line waits for you: zmina inbox show "+id, bellText(1, nil, nil, 0, id))
-	assert.Equal(t, "[zmina] 2 lines wait for you (dev): zmina inbox show "+id, bellText(2, []string{"dev"}, nil, 0, id))
-	assert.Equal(t, "[zmina] 2 lines wait for you (on T-1): zmina inbox show "+id, bellText(2, nil, []string{"T-1"}, 0, id))
-	assert.Equal(t, "[zmina] 8 lines wait for you (dev, ops, owner +2 on T-1, T-2, T-3 +1): zmina inbox show "+id,
+	assert.Equal(t, "[zmina] 1 line waits for you: zmina lines show "+id, bellText(1, nil, nil, 0, id))
+	assert.Equal(t, "[zmina] 2 lines wait for you (dev): zmina lines show "+id, bellText(2, []string{"dev"}, nil, 0, id))
+	assert.Equal(t, "[zmina] 2 lines wait for you (on T-1): zmina lines show "+id, bellText(2, nil, []string{"T-1"}, 0, id))
+	assert.Equal(t, "[zmina] 8 lines wait for you (dev, ops, owner +2 on T-1, T-2, T-3 +1): zmina lines show "+id,
 		bellText(8, []string{"dev", "ops", "owner", "zmina", "qa"}, []string{"T-1", "T-2", "T-3", "T-4"}, 0, id))
 
 	long := strings.Repeat("n", 90)
 	text := bellText(8, []string{long, long, long, long}, []string{"T-" + long, "T-2", "T-3", "T-4"}, 0, id)
 	assert.Less(t, len(text), 200)
 	assert.Equal(t, id, bellID(text), "and it still reads as a bell")
+	assert.Equal(t, id, bellID("[zmina] 2 lines wait for you (dev): zmina inbox show "+id), "a bell rung under the old name reads as one")
 
 	for _, not := range []string{"", "1. one", "[zmina] 3 lines wait for you", "[zmina] hello: zmina inbox show " + id,
 		"[zmina] 2 lines wait for you: zmina inbox show in-xyz"} {

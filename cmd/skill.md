@@ -750,7 +750,7 @@ earlier zmina has no inbox: its role is typed into until it restarts.
 
 The doorbell (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be
 delivered to a role, not the dispatcher, is sent as one short line when it is big, and the role reads the text with a
-command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina inbox show in-3fa9c1d2e4b5` (`1 line waits` for one;
+command: `[zmina] 3 lines wait for you (dev, ops on T-1, T-2): zmina lines show in-3fa9c1d2e4b5` (`1 line waits` for one;
 who wrote them and what they are about come from the lines' delivery cards, three names and then `+N`, left out where not
 known; the bell is under about 200 characters and carries no ack tail). Posted to the role's own channel (a Claude inbox
 socket, a Codex bridge) it is the joined run, or the one line, over 1200 bytes; typed (`delivery: tmux`, a role with no
@@ -759,15 +759,15 @@ takes the same run a joined post would, which is its one change. Below those siz
 a doorbell: the lines a post never joins (see Delivery: the agent's own channel), so a slash command, the rename, the owner's own message, the boot line, a
 line only its conversation may read, a task's packet and a line already stored whole in the inbox; and never to the
 dispatcher. The text is stored once in the crew's inbox as the numbered lines (or the one line) under an id made of the
-role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina inbox show <id>`
-prints it. The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
+role and the text, each line with its own `(zmina S-n)` tail, so each is acked by its own id; `zmina lines show <id>`
+prints it (a bell rung before this name says `zmina inbox show`, its old name, and still reads as a bell). The bell is recorded as the post or the typed line it is, with a part for each line, so everything above holds
 for the lines one by one: shown, never shown, ended, acked, given back, kept as failed (the failed record's text is the
 bell's), and `zmina queue retry` puts the lines back at the head of the queue as separate lines (a new delivery may itself
 be a bell). That a record is a bell is not a field of `state.json`: it is its text, and each line's delivery card says which
 body it is in (`bell {body, shown}`). Seen: the conversation or the bridge shows the bell, never the line, so that is
 `bell.shown` on the cards (log: `bell-shown`) and a part's card is `seen {by: fetch}` only when its body was fetched; a typed
 bell that landed is shown, and its lines' cards close as `landed` as ever, with the fetch still noted on them. `zmina
-inbox show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
+lines show <id>` of a doorbell's text appends one line (`id`, time, who ran it) to `delivery/<role>.fetched.jsonl`, the role
 being the one stored with the text, without the state lock and never failing the show; the next delivery pass or beat for that
 role reads it and marks each line's card (log: `fetched`). It counts only when the role ran it: a fetch run by another role of
 the crew, the dispatcher included, or by the owner's shell (`hand`) reads the lines for nobody, and one by a caller that does
@@ -843,7 +843,7 @@ marks. `[written 14:02, before your last line on T-12 (14:05)] …`: B wrote its
 alone, whatever became of B's line). `[written 14:02, before dev was handed your line of 13:50 on T-12] …` (dev is A): B's
 newest line, written before, had not been handed to A when A wrote: it still waited in A's queue, had been given back, or had
 failed before it was accepted. `[written 14:02, before dev had fetched your line of 13:50 on T-12] …`: it was handed to A in a
-doorbell whose text A had not fetched (`zmina inbox show`) by then. Only facts zmina knows with their own time decide the last
+doorbell whose text A had not fetched (`zmina lines show`) by then. Only facts zmina knows with their own time decide the last
 two: when the line was written, its card's `accepted.at` (posted, typed, put in the bridge's inbox), the doorbell's fetch
 (`seen {by: fetch}` carries the time of the fetch itself), and its reader's ack. That the conversation showed the line is not
 one of them, since it is noted up to a beat after the fact: a reply written seconds after B's line was handed to A is not
@@ -867,7 +867,7 @@ anew when it goes again, and a renotified copy is a line from zmina on no task, 
 the mark after the line's number (`2. [written …] …`), and the record of the post (what `queue ls` and a failed record keep) is
 the numbered lines without it; in a doorbell the mark is inside the stored text with its line, the text's id is made of the
 lines as written (so a retry whose mark changed stores its text over the same entry), and the bell's short line says how many
-crossed (`[zmina] 3 lines wait for you (dev, ops on T-1 · 1 crossed): zmina inbox show in-3fa9c1d2e4b5`); typed, it is typed
+crossed (`[zmina] 3 lines wait for you (dev, ops on T-1 · 1 crossed): zmina lines show in-3fa9c1d2e4b5`); typed, it is typed
 before the line, and the record of the typed line (`sent`) keeps the line and, apart from it, the text that was typed
 (`typed`, in `state.json`, state version 4), which is what the check that the input line took the line compares the screen
 with: an owner's draft that merely starts like a mark is never taken for it. The size bound of a post and the thresholds of a
@@ -899,7 +899,7 @@ its context compacted or cleared: a Claude role's settings from zmina carry a `S
 runs `zmina pending --role <role> --brief`, whose output Claude Code puts into the conversation — the tag rule with
 the start's tag, at every source (startup, resume, compact, clear: no boot line names the tag), only from the hook
 (run by hand, with no hook input, it names none) and only when `--role` is `$ZMINA_ROLE`, the newest 20 unacked lines (`and K older ones: zmina pending`), and for the
-dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina inbox show <id>`). Task packets
+dispatcher its watch keys that wait, and for any other role the doorbells it was shown and has not fetched, each with its command (`zmina lines show <id>`). Task packets
 have their own acceptance (`task accept`) and carry no id. A role typed into (tmux, or started by an earlier zmina)
 gets its lines as before, without ids.
 
@@ -1086,7 +1086,7 @@ the failure; no field of the state keeps it.
 
 **Delivery cards.** What zmina saw of each line it queued for a role, and of each line it typed or posted to the
 dispatcher (the composed one of signals and notes: one card, never one for each signal), is a card in
-`delivery/<role>.json` next to the crew file: `id` (the line's content id, the one `zmina inbox show` uses for a long
+`delivery/<role>.json` next to the crew file: `id` (the line's content id, the one `zmina lines show` uses for a long
 line), `from` (a role, `owner` or `zmina`, where zmina knows it), `task` (only where it is structure: `zmina send --task`, a task packet, a
 scheduled run, never read from the words), `head` (first 200 bytes), `written`, `accepted {at, how: typed | socket |
 codex-inbox, session}`, `seen {at, by: transcript | taken | fetch}`, `attention {at, why}` (an unclear outcome, or a doorbell
@@ -1186,7 +1186,7 @@ network under it is a transport and an address: today ssh, or any command line t
 | `zmina node strict [on\|off]` | whether this node refuses owner requests in the old form, the ones that name no node (off by default; no word prints the setting). Turn it on node by node once every node runs a zmina that binds its requests: `zmina node ls` shows `terminal_v2` on each peer that says so. Until then a node takes both forms and logs an event `terminal-unbound` (at most one a day per caller) when it takes an old one. |
 | `zmina node sync [--peer <n>]` | one round now. Exit 1 when a peer failed. |
 | `zmina send [--queue] <node>[/<crew>] <text>` (old name `zmina tell`, which keeps `--report-key`) | one line for that crew's dispatcher (no crew: the node's default crew, or its only one; a crew's name alone: that crew, see `zmina send`). Only this crew's dispatcher (or the owner's hand: no `$ZMINA_ROLE`) sends to another crew; a role is refused, exit 1, nothing queued, with the dispatcher named (`… this crew's is dispatcher (session ops-dispatcher), and a role (dev) does not. Ask it: zmina send dispatcher --when-idle "<what to tell box/ops>"`); a tell to its own crew is not refused. A role of a crew in an organization tells the dispatcher of another member crew, named `<node>/<crew>`, when the organization admits both (Organization); where it does not, the refusal ends with why (`(organization acme does not open it: crew office's file says no org:, …)`). A line that may carry data (over 900 characters, or naming a path: `/x/y`, `~/x`) goes with a warning on stderr: notes between crews carry no crew's data (client files, prices, contacts, credentials) unless the owner said to send it. On this node it is queued at once; for another it is signed, queued in `outbox/`, and handed over now if that peer answers, else by the next round. A long line is stored whole on the far side (below). Receipts follow as the far dispatcher takes it (queued, submitted, read): `zmina message ls`. A crew known not to be running is refused before anything is queued (below); `--queue` queues on purpose. |
-| `zmina inbox ls` (or bare `zmina inbox`) / `zmina inbox show <id>` | the whole text of lines too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file. `show` prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
+| `zmina lines show [<id> \| S-n]` | (once `zmina inbox`, `inbox ls` and `inbox show <id>`; the old names run it) with an inbox id, the whole text of a line too long to type: a line from another crew or a long note, kept 30 days in `inbox/` next to the crew file; with no id, every stored text, the newest first (id, time, from, size, head). With an S-n, the line that waits for that ack, whole, as `zmina lines --full` shows it (an id acked or dropped is an error). An inbox text: it prints a header, then every line of the text after `\| `; a line from another crew is marked as data first, with its quote marks taken out as in the note. The text of a doorbell (The doorbell) is kept here too; reading it is that role's fetch, noted in `delivery/<role>.fetched.jsonl` with no lock, and it never fails the show. |
 
 A round (the ticker runs one every minute, whichever crew's ticker comes first, and holds each session open 40 s;
 `zmina node sync` by hand, one exchange): this node meets every peer it has an address for — both prove their keys, tell each other the nodes they know (with
@@ -5472,7 +5472,7 @@ inbox storage. `--task` attaches the immutable result/checkpoint reference when 
 create tasks. `--status` may explicitly supersede an earlier status revision; ordinary reports and owner
 requests stay intact. Repeated deliveries coalesce instead of adding another notification.
 
-`zmina message ls` and `message show <id> [--revision <hash>] [--json]` expose observations and pending
+`zmina lines receipts` (or `zmina lines receipts ls`) and `zmina lines receipts show <id> [--revision <hash>] [--json]` (once `zmina message ls`, `message show`, `read`, `relayed` and `retry`; the old names run them) expose observations and pending
 errors (`ls` lists the records that read and warns on stderr of a file that does not; one such file, or one message whose
 work fails, stops nothing for the others: reconcile skips it and says so once, as a `message-skipped` event and a warning,
 and `zmina doctor` names the file until it is mended or moved away; a record is written only when it changed), and the lines this crew sent with plain `tell` and their receipts (Nodes). Stages are `queued_origin`, `received`, `queued_dispatcher`, `submitted`, `read`, `relayed`.
@@ -5480,11 +5480,11 @@ A transport ACK alone never proves dispatcher submission or reading. Queued/subm
 committed queue state; a crash before that commit leaves confirmation pending. Source and local observation
 times are separate; monotonic revision/stage ordering does not trust clock ordering between nodes.
 
-At the destination, `message read <id> [--revision <hash>]` explicitly records dispatcher consumption;
-`message relayed <id> [--revision <hash>]` requires read first and explicitly records relay to the owner.
+At the destination, `zmina lines receipts read <id> [--revision <hash>]` explicitly records dispatcher consumption;
+`zmina lines receipts relayed <id> [--revision <hash>]` requires read first and explicitly records relay to the owner.
 Only the dispatcher or an owner terminal may record these. Neither command sends externally or claims
 that the owner read it. Reading removes only that report's notification. At the origin,
-`message retry <id> [--revision <hash>]` creates a fresh transport envelope for the same logical revision.
+`zmina lines receipts retry <id> [--revision <hash>]` creates a fresh transport envelope for the same logical revision.
 Durable intents reconcile after crashes; offline envelopes remain pending. Retries cannot make receipts
 for the wrong origin, recipient, revision or sequence valid. Queue pressure retains the body and its pending
 notification. Typed, remote notices get a turn after three local batches, without overwriting an owner draft;

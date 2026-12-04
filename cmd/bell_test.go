@@ -211,7 +211,7 @@ func TestPendingBriefListsTheUnfetchedBell(t *testing.T) {
 
 	out, _, err := zm(t, file, "pending", "--role", "dev", "--brief")
 	require.NoError(t, err)
-	assert.Contains(t, out, "zmina inbox show in-0123456789ab (2 lines from ops on T-1, shown ")
+	assert.Contains(t, out, "zmina lines show in-0123456789ab (2 lines from ops on T-1, shown ")
 	assert.NotContains(t, out, "in-ba9876543210", "fetched")
 
 	// A fetch the cards do not hold yet is as good: the brief reads the role's fetches too.
@@ -219,7 +219,7 @@ func TestPendingBriefListsTheUnfetchedBell(t *testing.T) {
 
 	out, _, err = zm(t, file, "pending", "--role", "dev", "--brief")
 	require.NoError(t, err)
-	assert.NotContains(t, out, "inbox show")
+	assert.NotContains(t, out, "lines show")
 }
 
 // A fetch says who ran it: the role, hand for the owner's shell, and nothing for a tool of an agent's session whose role is
@@ -315,7 +315,7 @@ func TestQueueLsListsTheLinesOfABellShownAndNotFetched(t *testing.T) {
 	assert.Contains(t, out, "bell shown "+shown.Local().Format("01-02 15:04")+", not fetched", "its facts")
 	assert.Contains(t, out, "  bell     "+other)
 	assert.NotContains(t, out, read)
-	assert.NotContains(t, out, "inbox show", "the command that prints the lines is the role's")
+	assert.NotContains(t, out, "lines show", "the command that prints the lines is the role's")
 
 	js, _, err := zm(t, file, "queue", "ls", "--json")
 	require.NoError(t, err)

@@ -638,7 +638,7 @@ func TestCrossingMarkInABellBodyAndItsCount(t *testing.T) {
 			}
 
 			body := numberedMarked(lines, marks)
-			wantBell := "[zmina] 2 lines wait for you" + k.crossed + ": zmina inbox show " + inbox.IDOf("bell dev\x00"+numbered(lines))
+			wantBell := "[zmina] 2 lines wait for you" + k.crossed + ": zmina lines show " + inbox.IDOf("bell dev\x00"+numbered(lines))
 
 			did := f.s.deliverInbox("dev", *f.now)
 
