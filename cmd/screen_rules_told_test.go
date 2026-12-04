@@ -146,6 +146,13 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 
 		c, rest, err := newRoot(&app{}).Find(args)
 		require.NoError(t, err, line)
+
+		// An old name is the command it runs: that run is the one told it is a hook's.
+		if to, ok := c.Annotations[aliasTarget]; ok {
+			c, rest, err = newRoot(&app{}).Find(append(strings.Fields(to), rest...))
+			require.NoError(t, err, line)
+		}
+
 		require.NoError(t, c.ParseFlags(rest), line)
 		assert.True(t, isHookRun(c), line)
 

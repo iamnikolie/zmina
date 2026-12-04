@@ -74,7 +74,7 @@ func TestQueueDropHintTargetsSelectedCrew(t *testing.T) {
 				if selector == "--config" {
 					value = config
 				}
-				root.SetArgs([]string{selector, value, "queue", "drop", role})
+				root.SetArgs([]string{selector, value, "lines", "drop", role})
 				require.NoError(t, root.Execute())
 				_, hint, found := strings.Cut(out.String(), "; use ")
 				require.True(t, found)
