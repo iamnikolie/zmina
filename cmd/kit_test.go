@@ -160,6 +160,51 @@ kit_from: [library]
 	assert.Contains(t, string(raw), `"place":"beta"`)
 }
 
+// kit probe with no role named takes every role with a kit, one placed on another node too, so it says why that one is
+// not probed; with no kit resolved here it probes nothing and names where the kits are.
+func TestKitProbeNamesARolePlacedElsewhere(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {skills: [review]}
+  sam:
+    place: [beta]
+    kit: {skills: [review]}
+home: alpha
+nodes: {alpha: {}, beta: {}}
+kit_from: [library]
+`)
+
+	c, err := crew.LoadFor(crewFile, "alpha")
+	require.NoError(t, err)
+
+	roles, err := probeRoles(c, nil)
+	require.NoError(t, err)
+	require.Len(t, roles, 2)
+	assert.Equal(t, "", unprobable(c, roles[0]))
+	assert.Equal(t, "it is placed on beta: its kit is probed there", unprobable(c, roles[1]))
+
+	c, err = crew.LoadFor(crewFile, "beta")
+	require.NoError(t, err)
+
+	roles, err = probeRoles(c, nil)
+	require.NoError(t, err)
+	require.Len(t, roles, 2)
+	assert.Equal(t, "it is placed on alpha: its kit is probed there", unprobable(c, roles[0]))
+	assert.Equal(t, "", unprobable(c, roles[1]))
+
+	only := kitTestCrew(t, `  alex:
+    kit: {skills: [review]}
+home: alpha
+nodes: {alpha: {}, beta: {}}
+kit_from: [library]
+`)
+
+	c, err = crew.LoadFor(only, "beta")
+	require.NoError(t, err)
+
+	_, err = probeRoles(c, nil)
+	require.EqualError(t, err, "no role here has a kit: nothing to probe (alex is placed on alpha: its kit is probed there)")
+}
+
 // A dispatcher with a kit, seen from a node of the crew that holds no role, runs on its own nodes: kit show says it is
 // placed there, never that it has an empty kit, in text and in JSON.
 func TestKitShowNamesTheNodesOfADispatcherPlacedElsewhere(t *testing.T) {
@@ -330,6 +375,9 @@ func TestKitShowOfACodexRole(t *testing.T) {
   kim:
     runtime: codex
     kit: {agents: [broken]}
+  max:
+    runtime: codex
+    kit: {agents: [loose]}
 kit_from: [library]
 `)
 	dir := filepath.Dir(crewFile)
@@ -338,6 +386,8 @@ kit_from: [library]
 	require.NoError(t, os.WriteFile(p, []byte("description = \"Critique.\"\n"), 0o600))
 	broken := filepath.Join(dir, "library", "agents", "broken.toml")
 	require.NoError(t, os.WriteFile(broken, []byte("name = \n"), 0o600))
+	loose := filepath.Join(dir, "library", "agents", "loose.toml")
+	require.NoError(t, os.WriteFile(loose, []byte("name = \"default\"\napproval_policy = \"never\"\n"), 0o600))
 
 	kitDir := filepath.Join(dir, "kits", "pat")
 
@@ -382,8 +432,16 @@ kit_from: [library]
 	require.NoError(t, json.Unmarshal([]byte(raw), &v))
 	assert.False(t, v.Applied)
 
+	// An agent file that sets a key the rule refuses, or another name than its entry's: the same.
+	out, _, err = zm(t, crewFile, "kit", "show", "max")
+	assert.Contains(t, out, "kit agents loose: "+loose+" sets approval_policy, which a kit's agent file may not set")
+	assert.Contains(t, out, "kit agents loose: "+loose+" sets name default, which must be the entry's own, loose")
+	assertExitCode(t, err, 1)
+
 	out, _, err = zm(t, crewFile, "doctor")
 	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role max: kit agents loose: .*loose.toml sets approval_policy, .*: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role max: kit agents loose: .*loose.toml sets name default, .*: its start is refused`, out)
 	assert.Regexp(t, `fail +kit +role lee: kit names mcp, which this zmina does not apply to a Codex role yet: its start is refused`, out)
 	assert.Regexp(t, `fail +kit +role kim: kit agents broken: .*broken.toml is not a Codex agent file \(TOML\).*: its start is refused`, out)
 	assert.NotRegexp(t, `fail +kit +role pat`, out)

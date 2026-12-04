@@ -146,14 +146,15 @@ func (s *Shift) CodexKitHome(r *crew.Role) (kit.CodexHome, error) {
 // startSettings is zmina's --settings for a Claude role started in dir, nil when it starts without one: a role whose
 // lines go to its own channel gets zmina's hooks and status line tap (inboundSettings); a role with a kit, whose start
 // reads no user settings, gets them in any case with the status line tap (the owner's own status line runs on it),
-// with its kit's settings under them (withKit); any other role gets the crew file's settings for it, if any.
-func (s *Shift) startSettings(r *crew.Role, dir string) map[string]any {
+// with its kit's settings under them (withKit); any other role gets the crew file's settings for it, if any. The
+// error is withKit's: the kit's settings no longer pass the rule, and the settings carry none of them.
+func (s *Shift) startSettings(r *crew.Role, dir string) (map[string]any, error) {
 	set := s.zminaSettings(r, dir)
 	if set != nil && s.Crew.KitHere(r) {
-		set = withKit(r, set)
+		return withKit(r, set)
 	}
 
-	return set
+	return set, nil
 }
 
 // zminaSettings is startSettings without the kit's settings: what zmina itself sets.
@@ -191,21 +192,61 @@ func kitOwn(r *crew.Role, set map[string]any) {
 }
 
 // withKit is zmina's settings over the role's kit's: a key both set is zmina's (KitSettingsClashes). A settings
-// fragment that is not well formed, or sets a key the kit rule refuses (kit.Kit.Refused), refused the start (buildKit),
-// so here it only adds nothing: no refused key ever reaches a start's --settings. The rule is held to the very values
-// copied (kit.RefusedSettings of this read), so a fragment changed after an earlier check cannot slip one in.
-func withKit(r *crew.Role, own map[string]any) map[string]any {
+// fragment that is not well formed, or sets a key the kit rule refuses (kit.Kit.Refused), refused the start (buildKit).
+// The rule is held to the very values copied (kit.RefusedSettings of this read), so a fragment changed after that
+// check cannot slip one in: then the settings carry nothing of the kit's, and the error says why, for a start to
+// refuse (a role never starts on part of its kit).
+func withKit(r *crew.Role, own map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 
 	k := r.ResolvedKit()
-	if frag, err := kitSettings(k); err == nil && len(kit.RefusedSettings(frag)) == 0 && k.Refused() == nil {
+
+	frag, err := kitSettings(k)
+	if err == nil {
+		if refused := kit.RefusedSettings(frag); len(refused) > 0 {
+			err = fmt.Errorf("sets %s, which a kit's settings may not set", strings.Join(refused, ", "))
+		} else {
+			err = k.Refused()
+		}
+	}
+
+	if err == nil {
 		maps.Copy(out, frag)
+		capOutput(out, own)
 	}
 
 	maps.Copy(out, own)
 
-	return out
+	if err != nil {
+		return out, fmt.Errorf("its kit settings changed since their check: %w", err)
+	}
+
+	return out, nil
 }
+
+// outputCapEnv is the variable that sets Claude Code's cap on a Bash result beside the setting zmina's output_cap.bash
+// sets (bashOutputMaxChars): a kit's settings may set it (kit.EnvNames), but not around the crew's cap.
+const outputCapEnv = "BASH_MAX_OUTPUT_LENGTH"
+
+// capOutput takes outputCapEnv out of the kit's env in set when zmina's own settings (own) cap a Bash result: the cap is
+// zmina's, as every key both set is. The kit's env is copied, never changed where it was read.
+func capOutput(set, own map[string]any) {
+	if _, capped := own[outputCapKey]; !capped {
+		return
+	}
+
+	env, ok := set["env"].(map[string]any)
+	if _, has := env[outputCapEnv]; !ok || !has {
+		return
+	}
+
+	env = maps.Clone(env)
+	delete(env, outputCapEnv)
+	set["env"] = env
+}
+
+// outputCapKey is the setting zmina's output_cap.bash sets (crew.OutputCaps.Settings).
+const outputCapKey = "bashOutputMaxChars"
 
 // kitSettings reads a kit's settings fragments merged, for a start to copy; a test replaces it to give that read other
 // contents than the files had at an earlier check.
@@ -221,10 +262,14 @@ type KitClash struct {
 	Key string
 	// Fragment is the kit settings entry that sets it.
 	Fragment string
+	// Over is zmina's own key the kit's would go around, when that is another key: env.BASH_MAX_OUTPUT_LENGTH under
+	// bashOutputMaxChars, which the start leaves out (capOutput).
+	Over string
 }
 
 // KitSettingsClashes are the keys the role's kit settings set that zmina's own --settings, for a start in the role's
-// own dir, sets to another value; in key order. None for a role without a kit here or whose settings do not read.
+// own dir, sets to another value, then env.BASH_MAX_OUTPUT_LENGTH when zmina caps a Bash result (capOutput); in key
+// order. None for a role without a kit here or whose settings do not read.
 func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
 	if r.IsCodex() || !s.Crew.KitHere(r) {
 		return nil
@@ -242,6 +287,14 @@ func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
 	for _, key := range slices.Sorted(maps.Keys(frag)) {
 		if v, ok := own[key]; ok && !reflect.DeepEqual(v, frag[key]) {
 			out = append(out, KitClash{Key: key, Fragment: by[key]})
+		}
+	}
+
+	if env, ok := frag["env"].(map[string]any); ok {
+		if _, has := env[outputCapEnv]; has {
+			if _, capped := own[outputCapKey]; capped {
+				out = append(out, KitClash{Key: "env." + outputCapEnv, Fragment: by["env"], Over: outputCapKey})
+			}
 		}
 	}
 
@@ -270,7 +323,7 @@ func (s *Shift) KitUserKeys(r *crew.Role) (dropped, replaced []string, err error
 		return nil, nil, fmt.Errorf("%s: %w", filepath.Join(s.Crew.Namespace, "settings.json"), err)
 	}
 
-	set := s.startSettings(r, "")
+	set, _ := s.startSettings(r, "")
 
 	for _, key := range slices.Sorted(maps.Keys(user)) {
 		v, kept := set[key]

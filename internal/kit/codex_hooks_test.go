@@ -61,6 +61,8 @@ func TestCodexHookHashRefusesWhatCodexWouldNotRun(t *testing.T) {
 		{"SessionStart", `{"type": "command", "command": "x", "async": "yes"}`, "async is not true or false"},
 		{"SessionStart", `{"type": "command", "command": "x", "onFailure": "retry"}`, "onFailure retry"},
 		{"SessionEnd", `{"type": "command", "command": "x", "onFailure": "block"}`, "onFailure block"},
+		{"PreModelRequest", `{"type": "command", "command": "x", "onFailure": "block"}`, "onFailure block"},
+		{"PostModelRequest", `{"type": "command", "command": "x", "onFailure": "block"}`, "onFailure block"},
 		{"Stop", `{"type": "command", "command": "x", "async": true, "onFailure": "block"}`, "onFailure block"},
 	} {
 		var h map[string]any

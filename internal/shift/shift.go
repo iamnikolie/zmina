@@ -632,13 +632,18 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 
 // Command is the claude command line of a role. The name goes before the first message and again after
 // --remote-control, which comes last because it takes an optional name and would read the message as one.
-func (s *Shift) Command(r *crew.Role, resume string) []string { return s.commandIn(r, resume, "") }
+func (s *Shift) Command(r *crew.Role, resume string) []string {
+	argv, _ := s.commandIn(r, resume, "")
+
+	return argv
+}
 
 // commandIn is Command for a session that starts in dir (a task's worktree): the status line the role's settings wrap
-// is looked up there first. Empty is the role's own dir.
-func (s *Shift) commandIn(r *crew.Role, resume, dir string) []string {
+// is looked up there first. Empty is the role's own dir. The error is startSettings': the command carries nothing of
+// the kit's settings, and a start refuses it.
+func (s *Shift) commandIn(r *crew.Role, resume, dir string) ([]string, error) {
 	if r.IsCodex() {
-		return s.codexCommand(r, resume)
+		return s.codexCommand(r, resume), nil
 	}
 	argv := []string{s.Crew.Claude}
 	if r.Model != "" {
@@ -653,7 +658,8 @@ func (s *Shift) commandIn(r *crew.Role, resume, dir string) []string {
 		argv = append(argv, r.ResolvedKit().Flags(s.Crew.Layout().Kit(r.Name))...)
 	}
 
-	if set := s.startSettings(r, dir); set != nil {
+	set, setErr := s.startSettings(r, dir)
+	if set != nil {
 		raw, _ := json.Marshal(set)
 		argv = append(argv, "--settings", string(raw))
 	}
@@ -677,7 +683,7 @@ func (s *Shift) commandIn(r *crew.Role, resume, dir string) []string {
 		argv = append(argv, "--remote-control", r.Session)
 	}
 
-	return argv
+	return argv, setErr
 }
 
 // RemoteRule is what zmina tells every dispatcher at boot about lines from other crews (zmina send <node>/<crew>), whatever its
@@ -1178,7 +1184,10 @@ func (s *Shift) start(name string, o UpOptions) error {
 		}
 	}
 
-	argv := s.commandIn(r, resume, dir)
+	argv, err := s.commandIn(r, resume, dir)
+	if err != nil {
+		return fmt.Errorf("%s: not started: %w", name, err)
+	}
 
 	boot, err := s.codexBoot(r)
 	if err != nil {

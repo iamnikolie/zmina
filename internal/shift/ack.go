@@ -812,7 +812,7 @@ func (s *Shift) roleSettingsIn(name, dir string) string {
 
 	role, _, _ := strings.Cut(name, "#")
 	if r, ok := s.Crew.Roles[role]; ok && !r.IsCodex() && s.Crew.KitHere(r) {
-		settings = withKit(r, settings)
+		settings, _ = withKit(r, settings)
 	}
 
 	raw, _ := json.Marshal(settings)
