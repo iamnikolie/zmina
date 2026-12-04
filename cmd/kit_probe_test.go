@@ -14,20 +14,28 @@ import (
 )
 
 // probeClaude is a claude for the kit probe: logged in, release 2.1.336, and on -p a stream-json run whose init lists
-// the kit plugin from the --plugin-dir it was given, its skill and subagent, built-ins, and whatever the file leak
-// beside it adds to the skills (a namespace skill, for a probe that must fail). It writes its cwd, CLAUDE_CONFIG_DIR
-// and arguments to probe.args beside it, and makes the empty project folder Claude Code makes in the namespace.
+// the kit plugin from the --plugin-dir it was given, its skill and subagent, the MCP server tracker, built-ins, and
+// whatever the file leak beside it adds to the skills (a namespace skill, for a probe that must fail). In a config dir
+// named config (the probe's baseline) it lists the built-ins only and is not logged in, or prints nothing when the
+// file nobaseline is beside it. It writes its cwd, CLAUDE_CONFIG_DIR and arguments to probe.args beside it (the run in
+// the namespace, after the baseline's), and makes the empty project folder Claude Code makes in its config dir.
 const probeClaude = `#!/bin/sh
 here=$(dirname "$0")
 if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 if [ "$1" = --version ]; then echo '2.1.336 (Claude Code)'; exit 0; fi
 if [ "$1" = -p ]; then
+  case $CLAUDE_CONFIG_DIR in */config)
+    [ -e "$here/nobaseline" ] && exit 1
+    echo '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify"],"agents":["Explore"],"plugins":[],"mcp_servers":[]}'
+    echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}'
+    exit 1;;
+  esac
   printf '%s\n' "$(pwd -P)" "$CLAUDE_CONFIG_DIR" "$@" > "$here/probe.args"
   mkdir -p "$CLAUDE_CONFIG_DIR/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')/memory"
   dir= prev=
   for a in "$@"; do [ "$prev" = --plugin-dir ] && dir=$a; prev=$a; done
   extra=$(cat "$here/leak" 2>/dev/null)
-  printf '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify","kit:review"%s],"agents":["Explore","kit:scout"],"plugins":[{"name":"kit","path":"%s","source":"kit@inline"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"mcp_servers":[]}\n' "$extra" "$dir"
+  printf '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify","kit:review"%s],"agents":["Explore","kit:scout"],"plugins":[{"name":"kit","path":"%s","source":"kit@inline"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"mcp_servers":[{"name":"tracker","status":"failed"}]}\n' "$extra" "$dir"
   echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
   exit 0
 fi
@@ -35,9 +43,10 @@ echo '--name --resume --remote-control --model'
 `
 
 const probeTestRoles = `  alex:
-    kit: {skills: [review], agents: [scout], rules: [house]}
+    kit: {skills: [review], agents: [scout], rules: [house], mcp: [tracker], settings: [quiet]}
   sam:
-    kit: {mcp: [tracker]}
+    runtime: codex
+    kit: {skills: [review]}
 kit_from: [library, namespace]
 `
 
@@ -51,9 +60,10 @@ func probeCrew(t *testing.T, roles string) string {
 	return crewFile
 }
 
-// The probe passes on a session that lists the kit and the built-ins: one print-mode turn on haiku with the kit's
-// flags, no session kept, in a temp dir of its own on the crew's namespace, recorded for the release; the role's own kit
-// dir is not touched, nor is anything left in the namespace. A role whose kit is not applied yet is named and not probed. doctor passes the crew on it.
+// The probe passes on a session that lists the kit, its MCP server and the built-ins: one print-mode turn on haiku with
+// the kit's flags and settings and no hooks, no session kept, in a temp dir of its own on the crew's namespace,
+// recorded for the release; the role's own kit dir is not touched, nor is anything left in the namespace. A Codex role
+// is named and not probed. doctor passes the crew on it.
 func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	crewFile := probeCrew(t, probeTestRoles)
 	dir := filepath.Dir(crewFile)
@@ -67,7 +77,7 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Contains(t, out, "alex · Claude Code 2.1.336 · passed: kit skills review; subagents scout, 1 built-in skill(s) "+
 		"and 1 subagent(s), nothing of the namespace\n")
 	assert.Contains(t, out, "  recorded in "+filepath.Join(dir, "kits", "claude-2.1.336.probe.json")+"\n")
-	assert.Contains(t, out, "sam · not probed: its kit names mcp, which this zmina does not apply yet\n")
+	assert.Contains(t, out, "sam · not probed: a Codex role: its kit is not applied yet\n")
 
 	raw, err := os.ReadFile(filepath.Join(dir, "probe.args"))
 	require.NoError(t, err)
@@ -81,6 +91,8 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "ns"), ns)
 	assert.Contains(t, argv, "-p Reply with the single word OK. --output-format stream-json --verbose --model haiku "+
 		"--no-session-persistence --setting-sources project,local --plugin-dir "+filepath.Join(filepath.Dir(cwd), "kit"))
+	assert.Contains(t, argv, `"disableAllHooks":true`)
+	assert.Contains(t, argv, `"theme":"dark"`, "the kit's settings go with the probe")
 	assert.NoDirExists(t, filepath.Join(dir, "kits", "alex"), "the role's own kit dir is not the probe's")
 
 	left, err := os.ReadDir(filepath.Join(dir, "ns", "projects"))
@@ -96,7 +108,7 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.NotContains(t, rec.Roles, "sam")
 
 	out, _, _ = zm(t, crewFile, "doctor")
-	assert.Regexp(t, `ok +kit +Claude Code 2\.1\.336: the kit probe passed for alex \(sam not probed: zmina kit probe\)`, out)
+	assert.Regexp(t, `ok +kit +Claude Code 2\.1\.336: the kit probe passed for alex\n`, out)
 	assert.NotRegexp(t, `fail +kit +Claude Code`, out)
 }
 
@@ -157,5 +169,25 @@ exit 1
 
 	out, _, err = zm(t, crewFile, "kit", "probe", "sam")
 	require.ErrorContains(t, err, "nothing was probed")
-	assert.Contains(t, out, "sam · not probed: its kit names mcp")
+	assert.Contains(t, out, "sam · not probed: a Codex role")
+}
+
+// A namespace skill named as a built-in is no leak when the baseline, a session in an empty config dir, lists the name
+// too: the probe passes and names it. With no baseline nothing tells the two apart, and the probe fails on it.
+func TestKitProbeTellsABuiltinFromANamespaceSkillOfItsName(t *testing.T) {
+	crewFile := probeCrew(t, probeTestRoles)
+	dir := filepath.Dir(crewFile)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "ns", "skills", "simplify"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "skills", "simplify", "SKILL.md"), []byte("x"), 0o600))
+
+	out, _, err := zm(t, crewFile, "kit", "probe", "alex")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "alex · Claude Code 2.1.336 · passed:")
+	assert.Contains(t, out, "  built-in, though the namespace holds one of the name too: skill:simplify\n")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "nobaseline"), nil, 0o600))
+
+	out, _, err = zm(t, crewFile, "kit", "probe", "alex")
+	require.ErrorContains(t, err, "failed: alex")
+	assert.Contains(t, out, "  skill simplify: the namespace's own (or a built-in of its name: no baseline to tell)\n")
 }

@@ -20,11 +20,18 @@ func kitTestCrew(t *testing.T, roles string) string {
 	crewFile := testCrew(t, roles)
 	dir := filepath.Dir(crewFile)
 
-	for _, rel := range []string{"library/skills/review/SKILL.md", "library/rules/house.md", "library/hooks/recall.json",
-		"library/mcp/tracker.json", "ns/skills/review/SKILL.md", "ns/agents/scout.md"} {
+	for rel, text := range map[string]string{
+		"library/skills/review/SKILL.md": "x", "library/rules/house.md": "x",
+		"library/hooks/recall.json":   `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo recall"}]}]}}`,
+		"library/hooks/broken.json":   `{"SessionStart": []}`,
+		"library/mcp/tracker.json":    `{"mcpServers": {"tracker": {"command": "tracker-mcp"}}}`,
+		"library/settings/quiet.json": `{"spinnerTipsEnabled": false, "theme": "dark"}`,
+		"library/settings/loud.json":  `{"theme": "light", "crossSessionInbound": "off"}`,
+		"ns/skills/review/SKILL.md":   "x", "ns/agents/scout.md": "x",
+	} {
 		p := filepath.Join(dir, rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
-		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
+		require.NoError(t, os.WriteFile(p, []byte(text), 0o600))
 	}
 
 	return crewFile
@@ -56,7 +63,7 @@ func TestKitShowListsTheKitAndItsFlags(t *testing.T) {
 	assert.Contains(t, out, "flags: --setting-sources project,local --plugin-dir "+kitDir+" --append-system-prompt-file "+
 		filepath.Join(kitDir, "rules.md")+" --strict-mcp-config --mcp-config "+filepath.Join(kitDir, "mcp.json")+"\n")
 	assert.Contains(t, out, "  and zmina's own --settings\n")
-	assert.Contains(t, out, "not started: this zmina does not apply kit hooks, mcp yet, and refuses to start the role without them\n")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
 
 	raw, _, err := zm(t, crewFile, "kit", "show", "alex", "--json")
 	require.NoError(t, err)
@@ -68,14 +75,14 @@ func TestKitShowListsTheKitAndItsFlags(t *testing.T) {
 		} `json:"entries"`
 		Flags   []string `json:"flags"`
 		Applied bool     `json:"applied"`
-		Unbuilt []string `json:"unbuilt"`
+		Broken  string   `json:"broken"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(raw), &v))
 	assert.True(t, v.Kit)
 	assert.Len(t, v.Entries, 5)
 	assert.Contains(t, v.Flags, "--strict-mcp-config")
-	assert.False(t, v.Applied)
-	assert.Equal(t, []string{"hooks", "mcp"}, v.Unbuilt)
+	assert.True(t, v.Applied)
+	assert.Empty(t, v.Broken)
 
 	out, _, err = zm(t, crewFile, "kit", "show", "sam")
 	require.NoError(t, err)
@@ -168,22 +175,22 @@ kit_from: [library]
 	assert.Contains(t, string(raw), `"place":"alpha"`)
 }
 
-// A kit of skills, subagents and rules is applied: kit show says each start passes it, with the settings a role that
-// bypasses permission prompts gets, and doctor passes it; a kit naming hooks or an MCP server fails doctor, its start
-// refused.
-func TestKitShowSaysAKitOfSkillsAgentsAndRulesIsApplied(t *testing.T) {
+// A kit is applied: kit show says each start passes it, with the settings a role that bypasses permission prompts gets
+// and the kit's settings under zmina's, and doctor passes it.
+func TestKitShowSaysAKitIsApplied(t *testing.T) {
 	crewFile := kitTestCrew(t, `  alex:
     args: [--dangerously-skip-permissions]
-    kit: {skills: [review], agents: [scout], rules: [house]}
+    kit: {skills: [review], agents: [scout], rules: [house], settings: [quiet]}
   sam:
-    kit: {mcp: [tracker]}
+    kit: {mcp: [tracker], hooks: [recall]}
 kit_from: [library, namespace]
 `)
 
 	out, _, err := zm(t, crewFile, "kit", "show", "alex")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "--mcp-config")
-	assert.Contains(t, out, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses permission prompts)\n")
+	assert.Contains(t, out, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses "+
+		"permission prompts), the kit's settings under it (zmina's keys win)\n")
 	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
 
 	raw, _, err := zm(t, crewFile, "kit", "show", "alex", "--json")
@@ -196,9 +203,43 @@ kit_from: [library, namespace]
 	assert.True(t, v.Applied)
 	assert.True(t, v.Bypasses)
 
+	out, _, err = zm(t, crewFile, "kit", "show", "sam")
+	require.NoError(t, err)
+	assert.Contains(t, out, "--mcp-config")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
+
 	out, _, _ = zm(t, crewFile, "doctor")
-	assert.Regexp(t, `fail +kit +role sam: kit names mcp, which this zmina does not apply yet: its start is refused`, out)
-	assert.NotRegexp(t, `fail +kit +role alex`, out)
+	assert.NotRegexp(t, `fail +kit `, out)
+	assert.Regexp(t, `ok +kit +2 role\(s\) with a kit, every name found`, out)
+}
+
+// A hooks file that names no hook refuses the start: kit show says so and exits 1, doctor fails naming the role, the
+// kind and the name. Two kit settings that set one key, and a kit setting zmina sets itself, are doctor warnings; the
+// keys of the namespace's user settings a kit role no longer gets are listed, hooks among them.
+func TestDoctorChecksAKitsHooksAndSettings(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {settings: [quiet, loud]}
+  sam:
+    kit: {hooks: [broken]}
+kit_from: [library]
+`)
+
+	dir := filepath.Dir(crewFile)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "settings.json"),
+		[]byte(`{"theme": "dark", "env": {"A": "1"}, "hooks": {}, "statusLine": {"type": "command", "command": "line"}}`), 0o600))
+
+	out, _, err := zm(t, crewFile, "kit", "show", "sam")
+	require.Error(t, err)
+	assert.Contains(t, out, "not started: kit hooks broken: "+filepath.Join(dir, "library", "hooks", "broken.json")+" names no hook")
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role sam: kit hooks broken: .* names no hook: .*: its start is refused`, out)
+	assert.Regexp(t, `warn +kit +role alex: kit settings quiet, loud all set theme; loud gives it \(the last in the kit\)`, out)
+	assert.Regexp(t, `warn +kit +role alex: kit settings loud sets crossSessionInbound, which zmina sets itself: zmina's is the one it starts with`, out)
+	assert.Regexp(t, `ok +kit +role\(s\) alex no longer get these keys of .*settings.json, as they start on their kit: env, hooks \(`, out)
+	assert.Regexp(t, `ok +kit +role\(s\) sam no longer get these keys of .*settings.json, as they start on their kit: env, hooks, theme \(`, out)
+	assert.NotRegexp(t, `no longer get these keys .*statusLine`, out, "the tap keeps the owner's status line")
 }
 
 // A Claude role with a kit cannot pass in its args a flag zmina passes for the kit itself: the crew does not load.

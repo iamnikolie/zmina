@@ -1,8 +1,10 @@
 package kit
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,7 +60,7 @@ func TestCompareFailsWhatTheKitDoesNotGive(t *testing.T) {
 		"skill expo:eas-update: from plugin expo, not the kit",
 		"agent helper: the namespace's own",
 		"agent kit:scout: the kit names it, the session does not list it",
-		"MCP server claude.ai Drive: the kit names none",
+		"MCP server claude.ai Drive: not the kit's",
 	}, problems)
 }
 
@@ -69,12 +71,12 @@ func TestCompareWantsTheKitFromItsDir(t *testing.T) {
 	assert.Contains(t, problems, "plugin kit: not loaded from /crew/probe/kit")
 
 	want := probeWant
-	want.MCP = true
+	want.MCPServers = []string{"tracker"}
 	got := initOf(want.Dir, []string{"kit:review"}, []string{"kit:scout"})
-	got.MCPServers = []MCPServer{{Name: "tracker"}}
+	got.MCPServers = []MCPServer{{Name: "tracker"}, {Name: "drive"}}
 
 	problems, _ = Compare(got, want)
-	assert.Empty(t, problems)
+	assert.Equal(t, []string{"MCP server drive: not the kit's"}, problems)
 }
 
 // ReadStream takes the init message and the result out of a stream-json run; output with no init is an error.
@@ -136,4 +138,47 @@ func TestRecordReadsBackAsSaved(t *testing.T) {
 	rec, err = ReadRecord(path)
 	require.NoError(t, err)
 	assert.Equal(t, want, rec)
+}
+
+// A namespace entry with a built-in's name proves nothing leaked when the baseline lists the name too: it is a built-in,
+// named as shadowed; a namespace entry the baseline does not list is a leak; with no baseline a shared name fails.
+func TestCompareTellsABuiltinFromANamespaceEntryByTheBaseline(t *testing.T) {
+	want := probeWant
+	want.Namespace = Held{Skills: []string{"simplify", "fibery-cli"}, Agents: []string{"Explore"}}
+	got := initOf(want.Dir, []string{"simplify", "kit:review"}, []string{"Explore", "kit:scout"})
+
+	want.Baseline = &Seen{Skills: []string{"simplify"}, Agents: []string{"Explore"}}
+	problems, seen := Compare(got, want)
+	assert.Empty(t, problems)
+	assert.Equal(t, []string{"skill:simplify", "agent:Explore"}, seen.Shadowed)
+	assert.Equal(t, []string{"simplify"}, seen.Skills)
+
+	got.Skills = append(got.Skills, "fibery-cli")
+	problems, _ = Compare(got, want)
+	assert.Equal(t, []string{"skill fibery-cli: the namespace's own"}, problems)
+
+	want.Baseline = nil
+	problems, _ = Compare(initOf(want.Dir, []string{"simplify", "kit:review"}, []string{"kit:scout"}), want)
+	assert.Equal(t, []string{"skill simplify: the namespace's own (or a built-in of its name: no baseline to tell)"}, problems)
+}
+
+// Probes that end at once each keep their role's verdict: the record is read and written under its lock.
+func TestUpdateRecordKeepsEveryConcurrentVerdict(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kits", "claude-2.1.336.probe.json")
+
+	var wg sync.WaitGroup
+
+	for i := range 24 {
+		wg.Go(func() {
+			assert.NoError(t, UpdateRecord(path, "claude", "2.1.336", fmt.Sprintf("r%d", i), Probe{OK: i%2 == 0}))
+		})
+	}
+
+	wg.Wait()
+
+	rec, err := ReadRecord(path)
+	require.NoError(t, err)
+	require.Len(t, rec.Roles, 24)
+	assert.False(t, rec.Roles["r7"].OK, "a failed verdict is kept beside the passing ones")
+	assert.True(t, rec.Roles["r8"].OK)
 }

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -115,15 +117,24 @@ type Expect struct {
 	// Skills and Agents are the kit's names; the session lists them as kit:<name>.
 	Skills []string
 	Agents []string
-	// MCP says the kit names MCP servers; a kit with none must start with no MCP server at all.
-	MCP bool
+	// MCPServers are the servers the kit's MCP files name: the only ones the session may start.
+	MCPServers []string
 	// Namespace is what the crew's namespace holds itself, none of which a kit role may list unless its kit gives it.
 	Namespace Held
+	// Baseline is what a session of the release lists in an empty config dir, with no login: Claude Code's own skills
+	// and subagents, which a namespace entry of the same name does not prove leaked. Nil when it could not be read: a
+	// name the namespace and Claude Code share is then a failure, as nothing tells the two apart.
+	Baseline *Seen
 }
 
-// ExpectOf is what a session started on k, built in dir, must list, with ns the namespace's own set.
-func ExpectOf(k Kit, dir string, ns Held) Expect {
-	e := Expect{Dir: dir, MCP: len(k.Of(MCP)) > 0, Namespace: ns}
+// ExpectOf is what a session started on k, built in dir, must list, with ns the namespace's own set and base the
+// release's own (nil when unknown). A kit whose MCP files do not read expects no server.
+func ExpectOf(k Kit, dir string, ns Held, base *Seen) Expect {
+	e := Expect{Dir: dir, Namespace: ns, Baseline: base}
+
+	if servers, err := k.MCP(); err == nil {
+		e.MCPServers = slices.Sorted(maps.Keys(servers))
+	}
 
 	for _, en := range k.Of(Skills) {
 		e.Skills = append(e.Skills, en.Name)
@@ -230,11 +241,15 @@ type Seen struct {
 	Skills  []string `json:"skills,omitempty"`
 	Agents  []string `json:"agents,omitempty"`
 	Plugins []string `json:"plugins,omitempty"`
+	// Shadowed are the built-ins listed that the namespace holds an entry of the same name for too: the baseline
+	// shows Claude Code lists them itself, so they prove nothing leaked (kind:name).
+	Shadowed []string `json:"shadowed,omitempty"`
 }
 
 // Compare lists what is wrong with a kit role's session: an entry of the kit it lacks, and anything it lists that
 // neither the kit nor Claude Code itself gives (another plugin, a skill or subagent of the namespace, an MCP server
-// the kit does not name). Seen are the built-ins it listed.
+// the kit does not name). A name the namespace holds that the baseline lists too is Claude Code's own, kept in
+// Seen.Shadowed. Seen are the built-ins it listed.
 func Compare(got Init, want Expect) ([]string, Seen) {
 	var (
 		problems []string
@@ -260,7 +275,7 @@ func Compare(got Init, want Expect) ([]string, Seen) {
 		problems = append(problems, fmt.Sprintf("plugin %s: not loaded from %s", PluginName, want.Dir))
 	}
 
-	check := func(kind string, listed, own, namespace []string) []string {
+	check := func(kind string, listed, own, namespace, baseline []string) []string {
 		var builtins []string
 
 		for _, s := range listed {
@@ -274,6 +289,12 @@ func Compare(got Init, want Expect) ([]string, Seen) {
 				builtins = append(builtins, s)
 			case prefixed:
 				problems = append(problems, fmt.Sprintf("%s %s: from plugin %s, not the kit", kind, s, prefix))
+			case slices.Contains(namespace, s) && want.Baseline != nil && slices.Contains(baseline, s):
+				builtins = append(builtins, s)
+				seen.Shadowed = append(seen.Shadowed, kind+":"+s)
+			case slices.Contains(namespace, s) && want.Baseline == nil:
+				problems = append(problems, fmt.Sprintf("%s %s: the namespace's own (or a built-in of its name: no "+
+					"baseline to tell)", kind, s))
 			case slices.Contains(namespace, s):
 				problems = append(problems, fmt.Sprintf("%s %s: the namespace's own", kind, s))
 			default:
@@ -291,12 +312,17 @@ func Compare(got Init, want Expect) ([]string, Seen) {
 		return builtins
 	}
 
-	seen.Skills = check("skill", got.Skills, want.Skills, want.Namespace.Skills)
-	seen.Agents = check("agent", got.Agents, want.Agents, want.Namespace.Agents)
+	var base Seen
+	if want.Baseline != nil {
+		base = *want.Baseline
+	}
 
-	if !want.MCP {
-		for _, m := range got.MCPServers {
-			problems = append(problems, fmt.Sprintf("MCP server %s: the kit names none", m.Name))
+	seen.Skills = check("skill", got.Skills, want.Skills, want.Namespace.Skills, base.Skills)
+	seen.Agents = check("agent", got.Agents, want.Agents, want.Namespace.Agents, base.Agents)
+
+	for _, m := range got.MCPServers {
+		if !slices.Contains(want.MCPServers, m.Name) {
+			problems = append(problems, fmt.Sprintf("MCP server %s: not the kit's", m.Name))
 		}
 	}
 
@@ -313,6 +339,9 @@ type Probe struct {
 	Kit Seen `json:"kit"`
 	// Builtins are what Claude Code gave itself.
 	Builtins Seen `json:"builtins"`
+	// Baseline says the release's own set was read in an empty config dir, to tell a built-in from a namespace entry
+	// of the same name.
+	Baseline bool `json:"baseline"`
 }
 
 // Record is what the probes found on one release, role by role: the file zmina kit probe writes under the crew's
@@ -340,6 +369,39 @@ func ReadRecord(path string) (*Record, error) {
 	}
 
 	return &r, nil
+}
+
+// UpdateRecord puts one role's probe into the record at path, under an exclusive lock on path.lock held from its
+// read to its write: probes that end at once each keep their role's verdict. A record that does not read is begun
+// afresh.
+func UpdateRecord(path, engine, release, role string, p Probe) error {
+	if err := fsx.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("lock %s: %w", lock.Name(), err)
+	}
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
+
+	rec, err := ReadRecord(path)
+	if err != nil || rec == nil {
+		rec = &Record{Engine: engine, Release: release}
+	}
+
+	if rec.Roles == nil {
+		rec.Roles = map[string]Probe{}
+	}
+
+	rec.Roles[role] = p
+
+	return rec.Save(path)
 }
 
 // Save writes the record at path whole, its folder made when missing.

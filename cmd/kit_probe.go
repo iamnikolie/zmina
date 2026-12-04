@@ -3,11 +3,13 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -192,16 +194,14 @@ func unprobable(c *crew.Crew, r *crew.Role) string {
 		return r.KitErr().Error()
 	}
 
-	if kinds := r.ResolvedKit().Unbuilt(); len(kinds) > 0 {
-		return "its kit names " + strings.Join(kinds, ", ") + ", which this zmina does not apply yet"
-	}
-
 	return ""
 }
 
 // probeKit builds the role's kit in a temp dir of its own (never the role's kit dir, which a running role reads) and
-// runs one print-mode turn of claude on it there, on the crew's namespace and the cheapest model, keeping no session.
-// It returns the probe and the release that ran; an error says it came to no verdict.
+// runs one print-mode turn of claude on it there, on the crew's namespace and the cheapest model, keeping no session,
+// with the kit's settings and no hooks run (a probe is no start of the role's). A first run in an empty config dir of
+// its own, with no login, is the baseline: what the release lists itself. It returns the probe and the release that
+// ran; an error says it came to no verdict.
 func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns kit.Held, timeout time.Duration) (*kit.Probe, string, error) {
 	tmp, err := os.MkdirTemp("", "zmina-kit-probe-")
 	if err != nil {
@@ -214,40 +214,56 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 		tmp = real
 	}
 
-	dir, work := filepath.Join(tmp, "kit"), filepath.Join(tmp, "work")
+	dir, work, empty := filepath.Join(tmp, "kit"), filepath.Join(tmp, "work"), filepath.Join(tmp, "config")
 
 	k := r.ResolvedKit()
 	if err := kit.Build(dir, k); err != nil {
 		return nil, "", fmt.Errorf("its kit could not be built: %w", err)
 	}
 
-	if err := os.Mkdir(work, 0o700); err != nil {
+	for _, d := range []string{work, empty} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			return nil, "", err
+		}
+	}
+
+	settings, _, _, err := k.Settings()
+	if err != nil {
 		return nil, "", err
 	}
 
-	argv := append([]string{"-p", probePrompt, "--output-format", "stream-json", "--verbose", "--model", probeModel,
-		"--no-session-persistence"}, k.Flags(dir)...)
+	if settings == nil {
+		settings = map[string]any{}
+	}
+
+	settings["disableAllHooks"] = true
+
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return nil, "", err
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, bin, argv...)
-	cmd.Dir = work
-	cmd.Env = append(tmux.CleanEnv(os.Environ(), c.DropEnv), "CLAUDE_CONFIG_DIR="+c.Namespace,
-		"PATH="+shift.RolePath(os.Getenv("PATH")))
-	cmd.Env = append(cmd.Env, r.Env()...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = probeWaitDelay
+	env := append(tmux.CleanEnv(os.Environ(), c.DropEnv), "PATH="+shift.RolePath(os.Getenv("PATH")))
+	env = append(env, r.Env()...)
+	head := []string{"-p", probePrompt, "--output-format", "stream-json", "--verbose", "--model", probeModel,
+		"--no-session-persistence"}
 
-	var stderr bytes.Buffer
+	// The baseline: the same flags without the kit, in a config dir that holds nothing, so no login either. Its turn
+	// fails; its init message is what is wanted.
+	base := runProbe(ctx, bin, work, slices.Concat(env, []string{"CLAUDE_CONFIG_DIR=" + empty}),
+		append(slices.Clone(head), "--setting-sources", "project,local", "--strict-mcp-config", "--settings", `{"disableAllHooks":true}`))
 
-	cmd.Stderr = &stderr
+	var baseline *kit.Seen
 
-	raw, runErr := cmd.Output()
-	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what claude left running
+	if bi, _, err := kit.ReadStream(base.out); err == nil && ctx.Err() == nil {
+		baseline = &kit.Seen{Skills: bi.Skills, Agents: bi.Agents}
 	}
+
+	run := runProbe(ctx, bin, work, slices.Concat(env, []string{"CLAUDE_CONFIG_DIR=" + c.Namespace}),
+		append(append(slices.Clone(head), k.Flags(dir)...), "--settings", string(raw)))
 
 	// No session is kept, but Claude Code still makes the folder of the temp dir's project, with an empty memory/, in
 	// the namespace: the probe's own litter, taken away while it holds no file.
@@ -257,13 +273,14 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 		return nil, "", fmt.Errorf("claude gave no answer in %s", timeout)
 	}
 
-	got, turn, err := kit.ReadStream(raw)
+	got, turn, err := kit.ReadStream(run.out)
 	if err != nil {
-		return nil, "", fmt.Errorf("claude -p: %w%s", err, tail(runErr, stderr.String()))
+		return nil, "", fmt.Errorf("claude -p: %w%s", err, tail(run.err, run.stderr))
 	}
 
-	problems, builtins := kit.Compare(got, kit.ExpectOf(k, dir, ns))
-	p := &kit.Probe{At: time.Now().UTC(), OK: len(problems) == 0, Problems: problems, Builtins: builtins}
+	problems, builtins := kit.Compare(got, kit.ExpectOf(k, dir, ns, baseline))
+	p := &kit.Probe{At: time.Now().UTC(), OK: len(problems) == 0, Problems: problems, Builtins: builtins,
+		Baseline: baseline != nil}
 
 	for _, e := range k.Of(kit.Skills) {
 		p.Kit.Skills = append(p.Kit.Skills, e.Name)
@@ -281,10 +298,38 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 			why = strings.TrimSpace(turn.Subtype + " " + turn.Result)
 		}
 
-		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, tail(runErr, stderr.String()))
+		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, tail(run.err, run.stderr))
 	}
 
 	return p, got.Version, nil
+}
+
+// probeRun is what one claude run of a probe printed and how it ended.
+type probeRun struct {
+	out    []byte
+	stderr string
+	err    error
+}
+
+// runProbe runs claude with argv in dir and env until it ends or ctx does; what it left running goes with it.
+func runProbe(ctx context.Context, bin, dir string, env, argv []string) probeRun {
+	cmd := exec.CommandContext(ctx, bin, argv...)
+	cmd.Dir = dir
+	cmd.Env = env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = probeWaitDelay
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	out, err := cmd.Output()
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what claude left running
+	}
+
+	return probeRun{out: out, stderr: stderr.String(), err: err}
 }
 
 // tail is what claude said on its way out, for an error: its exit and the last line of its stderr.
@@ -306,22 +351,9 @@ func tail(err error, stderr string) string {
 	return " (" + strings.Join(parts, ": ") + ")"
 }
 
-// recordProbe puts the role's probe into the release's record, beside the other roles'.
+// recordProbe puts the role's probe into the release's record, beside the other roles', under the record's lock.
 func recordProbe(c *crew.Crew, release, role string, p kit.Probe) error {
-	path := c.Layout().KitProbe("claude", release)
-
-	rec, err := kit.ReadRecord(path)
-	if err != nil || rec == nil {
-		rec = &kit.Record{Engine: "claude", Release: release}
-	}
-
-	if rec.Roles == nil {
-		rec.Roles = map[string]kit.Probe{}
-	}
-
-	rec.Roles[role] = p
-
-	return rec.Save(path)
+	return kit.UpdateRecord(c.Layout().KitProbe("claude", release), "claude", release, role, p)
 }
 
 func writeProbes(a *app, c *crew.Crew, rows []kitProbeRow) {
@@ -334,6 +366,10 @@ func writeProbes(a *app, c *crew.Crew, rows []kitProbeRow) {
 		case row.Probe.OK:
 			fmt.Fprintf(a.out, "%s · Claude Code %s · passed: %s, %d built-in skill(s) and %d subagent(s), nothing of the namespace\n",
 				row.Role, row.Release, kitOf(row.Probe.Kit), len(row.Probe.Builtins.Skills), len(row.Probe.Builtins.Agents))
+
+			if sh := row.Probe.Builtins.Shadowed; len(sh) > 0 {
+				fmt.Fprintf(a.out, "  built-in, though the namespace holds one of the name too: %s\n", strings.Join(sh, ", "))
+			}
 		default:
 			fmt.Fprintf(a.out, "%s · Claude Code %s · failed:\n", row.Role, row.Release)
 

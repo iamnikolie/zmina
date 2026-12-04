@@ -1,18 +1,22 @@
 package shift
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
-	"strings"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 )
 
 // buildKit builds the kit of a Claude role that has one in its dir under the crew's kits/, afresh at each start, for
-// the flags its command carries (commandIn). A kit with a name no folder holds, or one naming what a start does not
-// apply yet (hooks, MCP servers, settings), refuses the start: a role never starts on part of its kit, nor falls back
-// to the namespace's set.
+// the flags its command carries (commandIn). A kit with a name no folder holds, or a hooks, MCP server or settings
+// file that is not well formed, refuses the start: a role never starts on part of its kit, nor falls back to the
+// namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
 	if r.IsCodex() || !s.Crew.KitHere(r) {
 		return nil
@@ -22,28 +26,137 @@ func (s *Shift) buildKit(r *crew.Role) error {
 		return fmt.Errorf("%w (zmina kit show %s)", err, r.Name)
 	}
 
-	k := r.ResolvedKit()
-	if kinds := k.Unbuilt(); len(kinds) > 0 {
-		return fmt.Errorf("its kit names %s, which this zmina does not apply yet; a start without them is refused",
-			strings.Join(kinds, ", "))
-	}
-
-	if err := kit.Build(s.Crew.Layout().Kit(r.Name), k); err != nil {
+	if err := kit.Build(s.Crew.Layout().Kit(r.Name), r.ResolvedKit()); err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
 	}
 
 	return nil
 }
 
-// kitSettings is set with what a role with a kit no longer has from the namespace's user settings and zmina relies on:
-// a role that bypasses permission prompts starts without the prompt asking it to confirm that.
-func kitSettings(r *crew.Role, set map[string]any) map[string]any {
-	out := map[string]any{}
-	maps.Copy(out, set)
+// startSettings is zmina's --settings for a Claude role started in dir, nil when it starts without one: a role whose
+// lines go to its own channel gets zmina's hooks and status line tap (inboundSettings); a role with a kit, whose start
+// reads no user settings, gets them in any case with the status line tap (the owner's own status line runs on it),
+// with its kit's settings under them (withKit); any other role gets the crew file's settings for it, if any.
+func (s *Shift) startSettings(r *crew.Role, dir string) map[string]any {
+	set := s.zminaSettings(r, dir)
+	if set != nil && s.Crew.KitHere(r) {
+		set = withKit(r, set)
+	}
 
+	return set
+}
+
+// zminaSettings is startSettings without the kit's settings: what zmina itself sets.
+func (s *Shift) zminaSettings(r *crew.Role, dir string) map[string]any {
+	if s.inbound(r) {
+		return s.inboundSettings(r.Name, dir)
+	}
+
+	set := r.Settings()
+	if !s.Crew.KitHere(r) {
+		if len(set) == 0 {
+			return nil
+		}
+
+		return set
+	}
+
+	// A role whose lines are typed gets no hooks of zmina's, but without its user settings it would lose the
+	// owner's status line: the tap runs it, and records the limits as for every other role.
+	if base := s.hookBase(); base != "" {
+		set["statusLine"] = s.tapStatusLine(r.Name, base, dir)
+	}
+
+	kitOwn(r, set)
+
+	return set
+}
+
+// kitOwn sets in zmina's settings what a role with a kit no longer has from the namespace's user settings and zmina
+// relies on: a role that bypasses permission prompts starts without the prompt asking it to confirm that.
+func kitOwn(r *crew.Role, set map[string]any) {
 	if r.Bypasses() {
-		out["skipDangerousModePermissionPrompt"] = true
+		set["skipDangerousModePermissionPrompt"] = true
+	}
+}
+
+// withKit is zmina's settings over the role's kit's: a key both set is zmina's (KitSettingsClashes). A settings
+// fragment that is not well formed refused the start (buildKit), so here it only adds nothing.
+func withKit(r *crew.Role, own map[string]any) map[string]any {
+	out := map[string]any{}
+
+	if frag, _, _, err := r.ResolvedKit().Settings(); err == nil {
+		maps.Copy(out, frag)
+	}
+
+	maps.Copy(out, own)
+
+	return out
+}
+
+// KitClash is a key a role's kit settings set that zmina's own --settings sets to another value: zmina's is the one
+// the role starts with.
+type KitClash struct {
+	Key string
+	// Fragment is the kit settings entry that sets it.
+	Fragment string
+}
+
+// KitSettingsClashes are the keys the role's kit settings set that zmina's own --settings, for a start in the role's
+// own dir, sets to another value; in key order. None for a role without a kit here or whose settings do not read.
+func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
+	if r.IsCodex() || !s.Crew.KitHere(r) {
+		return nil
+	}
+
+	frag, by, _, err := r.ResolvedKit().Settings()
+	if err != nil {
+		return nil
+	}
+
+	own := s.zminaSettings(r, "")
+
+	var out []KitClash
+
+	for _, key := range slices.Sorted(maps.Keys(frag)) {
+		if v, ok := own[key]; ok && !reflect.DeepEqual(v, frag[key]) {
+			out = append(out, KitClash{Key: key, Fragment: by[key]})
+		}
 	}
 
 	return out
+}
+
+// KitDroppedUserKeys are the keys of the namespace's user settings (settings.json) a Claude role with a kit no longer
+// gets, in order: its start reads no user settings, so every key its --settings does not set (startSettings) is gone,
+// and hooks always (the namespace's own hook commands never run in it; zmina's and the kit's are others). The status
+// line counts as kept when zmina's tap runs it. None without a kit here, or without a settings.json to read.
+func (s *Shift) KitDroppedUserKeys(r *crew.Role) ([]string, error) {
+	if r.IsCodex() || !s.Crew.KitHere(r) {
+		return nil, nil
+	}
+
+	raw, err := os.ReadFile(filepath.Join(s.Crew.Namespace, "settings.json"))
+	if os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+
+	var user map[string]any
+	if err := json.Unmarshal(raw, &user); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(s.Crew.Namespace, "settings.json"), err)
+	}
+
+	set := s.startSettings(r, "")
+
+	var out []string
+
+	for _, key := range slices.Sorted(maps.Keys(user)) {
+		if _, kept := set[key]; !kept || key == "hooks" {
+			out = append(out, key)
+		}
+	}
+
+	return out, nil
 }

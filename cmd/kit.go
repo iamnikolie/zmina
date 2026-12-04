@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -37,11 +38,11 @@ type kitShow struct {
 	Runtime string        `json:"runtime"`
 	// Bypasses says the role skips permission prompts: zmina's --settings carries skipDangerousModePermissionPrompt.
 	Bypasses bool `json:"bypasses,omitempty"`
-	// Applied says whether a start passes the kit: a Claude role's does, unless it names a kind not applied yet
-	// (Unbuilt), which refuses the start; a Codex role's does not yet.
+	// Applied says whether a start passes the kit: a Claude role's does, unless a name is in no folder or a hooks,
+	// MCP server or settings file is not well formed (Broken), which refuses the start; a Codex role's does not yet.
 	Applied bool `json:"applied"`
-	// Unbuilt are the kinds the kit names that a start does not apply yet; with any, the role is not started.
-	Unbuilt []string `json:"unbuilt,omitempty"`
+	// Broken says what is wrong with the kit's hooks, MCP server or settings files; with it the role is not started.
+	Broken string `json:"broken,omitempty"`
 }
 
 func (a *app) kitShowCommand() *cobra.Command {
@@ -49,7 +50,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "show <role>",
-		Short: "List what a role's kit resolves to, folder by folder, and the flags its start carries; exit 1 when a name is in no folder",
+		Short: "List what a role's kit resolves to, folder by folder, and the flags its start carries; exit 1 when its start is refused",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.loadCrew()
@@ -76,6 +77,10 @@ func (a *app) kitShowCommand() *cobra.Command {
 
 			if len(v.Missing) > 0 {
 				return &exitError{code: 1, msg: fmt.Sprintf("zmina kit show: %v", r.KitErr())}
+			}
+
+			if v.Broken != "" {
+				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": " + v.Broken}
 			}
 
 			return nil
@@ -114,8 +119,11 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 	if !r.IsCodex() {
 		v.Flags = k.Flags(v.Dir)
 		v.Bypasses = r.Bypasses()
-		v.Unbuilt = k.Unbuilt()
-		v.Applied = len(v.Unbuilt) == 0 && len(v.Missing) == 0
+		if err := k.Check(); err != nil {
+			v.Broken = err.Error()
+		}
+
+		v.Applied = v.Broken == "" && len(v.Missing) == 0
 	}
 
 	return v
@@ -198,21 +206,25 @@ func writeKit(w io.Writer, v kitShow) {
 
 		fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
 
+		settings := "  and zmina's own --settings"
 		if v.Bypasses {
-			fmt.Fprintln(w, "  and zmina's own --settings, with skipDangerousModePermissionPrompt (the role bypasses permission prompts)")
-		} else {
-			fmt.Fprintln(w, "  and zmina's own --settings")
+			settings += ", with skipDangerousModePermissionPrompt (the role bypasses permission prompts)"
 		}
+
+		if slices.ContainsFunc(v.Entries, func(e kit.Entry) bool { return e.Kind == kit.Settings }) {
+			settings += ", the kit's settings under it (zmina's keys win)"
+		}
+
+		fmt.Fprintln(w, settings)
 	}
 
 	switch {
 	case v.Runtime == "codex":
 		fmt.Fprintln(w, "not applied yet: this zmina starts a Codex role as before, without its kit")
-	case len(v.Unbuilt) > 0:
-		fmt.Fprintf(w, "not started: this zmina does not apply kit %s yet, and refuses to start the role without them\n",
-			strings.Join(v.Unbuilt, ", "))
 	case len(v.Missing) > 0:
 		fmt.Fprintln(w, "not started while a name is in no folder of kit_from")
+	case v.Broken != "":
+		fmt.Fprintf(w, "not started: %s\n", strings.ReplaceAll(v.Broken, "\n", "; "))
 	default:
 		fmt.Fprintln(w, "applied: each start builds the dir afresh and passes these flags")
 	}

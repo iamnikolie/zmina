@@ -212,7 +212,8 @@ checks and starts exactly as before.
 `zmina kit show <role> [--json]` lists what the role's kit resolves to, kind by kind, with the folder each entry comes
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
-<kit>/rules.md --strict-mcp-config`, beside zmina's own `--settings`. It exits 1 while a name is in no folder.
+<kit>/rules.md --strict-mcp-config` (and `--mcp-config <kit>/mcp.json` with `mcp` entries), beside zmina's own
+`--settings`. It exits 1 while its start is refused: a name in no folder, or a file not well formed.
 
 A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
 Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
@@ -227,28 +228,54 @@ hooks and status line stay in), so a role whose `args` bypass permission prompts
 the namespace's, read in place. A role with a kit whose `args` pass `--settings`, `--setting-sources`, `--plugin-dir`,
 `--append-system-prompt-file`, `--strict-mcp-config` or `--mcp-config` is a load error.
 
-Kit `hooks`, `mcp` and `settings` are not applied yet: a start of a Claude role whose kit names one is refused, rather
-than starting it without them, and `zmina doctor` fails it (`role alex: kit names hooks, which this zmina does not
-apply yet: its start is refused`); a name in no folder refuses the start too. `kit show` says which: `applied` (each
-start passes the kit), `not started` (with `unbuilt` kinds in JSON) or, for a Codex role, `not applied yet`: a Codex
-role starts as before, without its kit. A role with no `kit:` starts exactly as before. Folder trust is not answered
-for a kit role yet: in a dir Claude Code has not trusted, its question waits on the screen.
+Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
+
+| Kind | The file | In the kit |
+|---|---|---|
+| `hooks` | a Claude Code hooks file, `{"hooks": {"<event>": [<group>, ...]}}` (as a plugin's `hooks/hooks.json`) | `hooks/hooks.json` of the kit dir: every file's groups for an event, in the kit's order (`kit_base`'s first) |
+| `mcp` | an MCP config, `{"mcpServers": {"<name>": {...}}}` | `mcp.json` of the kit dir, passed with `--mcp-config`: the only servers the role starts with |
+| `settings` | a JSON object of Claude Code settings | zmina's `--settings`, under zmina's own keys |
+
+A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
+`${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
+the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
+sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
+`skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
+MCP config that names no server, two `mcp` entries naming the same server, or a settings entry that is not an object
+refuses the start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
+(`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
+exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
+role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
+every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
+line counts as kept, as the tap runs it. A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
+
+`kit show` says `applied` (each start passes the kit), `not started` (a name in no folder, or a file not well formed:
+`broken` in JSON) or, for a Codex role, `not applied yet`: a Codex role starts as before, without its kit. A role with
+no `kit:` starts exactly as before. Folder trust is not answered for a kit role yet: in a dir Claude Code has not
+trusted, its question waits on the screen.
 
 That `--setting-sources project,local` keeps the namespace's skills, subagents and plugins out is Claude Code's
 behaviour, not its documented interface, so each release is probed. `zmina kit probe [role]` builds the role's kit in a
-temp dir of its own (never the role's `kits/<role>/`), runs `claude -p --output-format stream-json --verbose --model
-haiku --no-session-persistence` with the kit's flags in an empty folder beside it, on the crew's namespace, and reads
-the session's init message; the temp dir goes after it, as does the project folder Claude Code makes for it under the
-namespace's `projects/` while that holds no file. It passes when the plugin `kit` is loaded from that dir, every skill and subagent of the
-kit is listed as `kit:<name>`, and nothing else is listed but Claude Code's own: no other plugin (a built-in one has the
-path `builtin`), no skill or subagent of another plugin, none the namespace holds itself (`skills/<name>/`,
-`commands/<name>.md`, `agents/<name>.md`, or the name their front matter gives), and no MCP server while the kit names
-none. A failed probe names each such entry (`skill fibery-cli: the namespace's own`, `plugin expo (...): not the kit's`);
-the turn after a passing list must answer, else the probe comes to no verdict and records nothing, as when the session reports another release than `claude --version`. Every probe that
-reaches a verdict is recorded, role by role, in `kits/claude-<release>.probe.json` with the built-ins it saw. With no
-role named it probes every Claude role whose kit this node resolves, and says why a Codex role, a role placed elsewhere
-or a kit that is not applied yet is not probed. A role named that cannot be probed, a failed probe, one with no verdict,
-or nothing probed exits 1.
+temp dir of its own (never the role's `kits/<role>/`) and runs `claude -p --output-format stream-json --verbose --model
+haiku --no-session-persistence` with the kit's flags and its settings in an empty folder beside it, on the crew's
+namespace, with `disableAllHooks` (a probe is no start of the role's: neither the kit's hooks nor zmina's run), and
+reads the session's init message. A first run, the baseline, is the same without the kit in an empty config dir of its
+own, so with no login and no cost: its init lists what the release gives itself. The temp dir goes after it, as does
+the project folder Claude Code makes for it under the namespace's `projects/` while that holds no file. The probe
+passes when the plugin `kit` is loaded from that dir, every skill and subagent of the kit is listed as `kit:<name>`,
+and nothing else is listed but Claude Code's own: no other plugin (a built-in one has the path `builtin`), no skill or
+subagent of another plugin, none the namespace holds itself (`skills/<name>/`, `commands/<name>.md`,
+`agents/<name>.md`, or the name their front matter gives), and no MCP server the kit's `mcp` files do not name. A
+namespace entry named as a built-in the baseline lists too (a `skills/simplify/`) is Claude Code's own and named as
+such; with no baseline (its run printed no init message) such a shared name fails, as nothing tells the two apart. A
+failed probe names each entry (`skill fibery-cli: the namespace's own`, `plugin expo (...): not the kit's`); the turn
+after a passing list must answer, else the probe comes to no verdict and records nothing, as when the session reports
+another release than `claude --version` or the kit does not build. Every probe that reaches a verdict is recorded, role
+by role, in `kits/claude-<release>.probe.json` with the built-ins it saw, under a lock (`.lock` beside it) from its
+read to its write, so probes run at once each keep their verdict. With no role named it probes every Claude role whose
+kit this node resolves, and says why a Codex role or a role placed elsewhere is not probed. A role named that cannot
+be probed, a failed probe, one with no verdict, or nothing probed exits 1.
 
 `zmina doctor` fails a crew whose Claude roles here have a kit while the installed Claude Code has no probe that passed
 recorded (`kit`: `Claude Code 2.1.340: no kit probe on this release`), and names each role whose probe failed on it.
