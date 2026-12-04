@@ -17,33 +17,34 @@ const dispatcherWord = "dispatcher"
 
 // dispatcherLine is what zmina send dispatcher was given beside its text.
 type dispatcherLine struct {
-	whenIdle, ifUp bool
-	from, key      string
-	task           string
+	whenIdle, ifUp, signal bool
+	from, key              string
+	task                   string
 }
 
-// sendDispatcher is zmina send dispatcher (note and report, its old names): with --key a keyed report, with --when-idle and
-// no --task a signal as note queued it (its queue, its dedupe, --if-up and --from); it says it handled the line. Any other line
-// is send's own to the dispatcher's key (to). A role of this crew called dispatcher that is not its dispatcher keeps its name.
+// sendDispatcher is zmina send dispatcher (note and report, its old names): with --key a keyed report, with --when-idle,
+// no --task and --signal, --if-up or --from a signal as note queued it (its queue, its dedupe); it says it handled the line.
+// Any other line, a plain --when-idle among them, is send's own to the dispatcher's key (to): one line with an S-id, said
+// again until it is acked. A role of this crew called dispatcher that is not its dispatcher keeps its name.
 func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handled bool, err error) {
 	cr, err := crew.Load(a.crewPath())
 	if err != nil {
 		return "", false, err
 	}
 
-	signal := o.ifUp || o.from != "" || o.key != ""
+	signal := o.signal || o.ifUp || o.from != ""
 
 	switch {
-	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil && signal:
-		return "", false, fmt.Errorf("--if-up, --from and --key are for this crew's dispatcher, and role %s is not it: it is %s",
+	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil && (signal || o.key != ""):
+		return "", false, fmt.Errorf("--signal, --if-up, --from and --key are for this crew's dispatcher, and role %s is not it: it is %s",
 			dispatcherWord, cr.Dispatcher)
 	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil:
 		return dispatcherWord, false, nil
-	case o.key != "" && (o.ifUp || o.from != "" || o.task != ""):
-		return "", false, errors.New("--key is a report from the calling role: it takes neither --if-up, --from nor --task")
+	case o.key != "" && (signal || o.task != ""):
+		return "", false, errors.New("--key is a report from the calling role: it takes neither --signal, --if-up, --from nor --task")
 	case o.key == "" && signal && (!o.whenIdle || o.task != ""):
-		return "", false, errors.New("--if-up and --from shape a signal for the dispatcher: they go with --when-idle and without --task")
-	case o.key == "" && (!o.whenIdle || o.task != ""):
+		return "", false, errors.New("--signal, --if-up and --from shape a signal for the dispatcher: they go with --when-idle and without --task")
+	case o.key == "" && !signal:
 		return cr.Dispatcher, false, nil
 	}
 

@@ -53,7 +53,7 @@ func (s *Shift) signalRefused(most int) {
 
 	s.State.Notes = slices.DeleteFunc(s.State.Notes, func(note string) bool { return strings.HasPrefix(note, signalsRefusedNote) })
 
-	s.addNotes([]string{fmt.Sprintf("%s%d signals from the roles were refused while the dispatcher was held (it takes %d): zmina lines ls, zmina send dispatcher --when-idle",
+	s.addNotes([]string{fmt.Sprintf("%s%d signals from the roles were refused while the dispatcher was held (it takes %d): zmina lines ls, zmina send dispatcher --when-idle --signal",
 		signalsRefusedNote, n, most)})
 }
 

@@ -139,11 +139,12 @@ func (a *app) farSend(ref farRef, what, kind string, payload any, head string) e
 	return nil
 }
 
-// filedBy reports whether by (a task's By: role@node for a task asked from another node) is role, or a copy of it, on node.
+// filedBy reports whether by (a task's By: role@node for a task asked from another node) is role on node, compared whole: another
+// copy of the lead did not file it, as the ledger's closing rule holds here.
 func filedBy(by, role, node string) bool {
 	who, at, ok := strings.Cut(by, "@")
 
-	return ok && at == node && baseRole(who) == baseRole(role)
+	return ok && at == node && who == role
 }
 
 // takeTaskClose takes a close, drop or reopen of a task here from a role on another node of the crew: refused for good unless the
