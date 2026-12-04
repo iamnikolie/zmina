@@ -176,7 +176,7 @@ func TestItemsResolvePlainFamilies(t *testing.T) {
 	assert.Equal(t, "line", line.Kind)
 	require.NotNil(t, line.Plain)
 	assert.Equal(t, "S-7 · merge the login page", line.Plain.Head)
-	assert.Equal(t, "zmina pending --role dev", line.Plain.Act)
+	assert.Equal(t, "zmina lines --role dev", line.Plain.Act)
 
 	alarm := items["R-1"]
 	require.True(t, alarm.Found)

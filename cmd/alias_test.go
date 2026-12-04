@@ -17,7 +17,7 @@ import (
 )
 
 // zmAliased runs one command line on a fresh tree with old names made for the test: asks and todo list for todo ls, remark for
-// note, brief for the SessionStart hook's pending --brief.
+// note, brief for the SessionStart hook's lines unacked --brief.
 func zmAliased(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 
@@ -25,7 +25,7 @@ func zmAliased(t *testing.T, args ...string) (string, string, error) {
 
 	a := &app{out: &out, err: &errb}
 	root := newRoot(a)
-	root.AddCommand(a.aliasCommand("asks", "todo", "ls"), a.aliasCommand("remark", "note"), a.aliasCommand("brief", "pending", "--brief"))
+	root.AddCommand(a.aliasCommand("asks", "todo", "ls"), a.aliasCommand("remark", "note"), a.aliasCommand("brief", "lines", "unacked", "--brief"))
 
 	todo, _, err := root.Find([]string{"todo"})
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 	assert.Equal(t, notice, errOut)
 
 	// A hook's run says nothing, ever, and prints what the new command prints.
-	want, wantErrOut, wantErr := zm(t, file, "pending", "--brief")
+	want, wantErrOut, wantErr := zm(t, file, "lines", "unacked", "--brief")
 	got, gotErrOut, gotErr := zmAliased(t, "--crew", file, "brief")
 	assert.Equal(t, wantErr == nil, gotErr == nil)
 	assert.Equal(t, want, got)

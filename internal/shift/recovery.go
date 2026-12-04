@@ -50,16 +50,16 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	}
 	for name, rs := range s.State.Roles {
 		for i, line := range rs.Inbox {
-			add("queued", fmt.Sprintf("%s/%d", name, i), line, "zmina queue ls", nil)
+			add("queued", fmt.Sprintf("%s/%d", name, i), line, "zmina lines ls", nil)
 		}
 		if rs.Sent != nil {
-			add("in_flight", name, rs.Sent.Line, "zmina queue ls", rs.Sent)
+			add("in_flight", name, rs.Sent.Line, "zmina lines ls", rs.Sent)
 		}
 		for i, p := range rs.Posted {
-			add("in_flight", fmt.Sprintf("%s/posted/%d", name, i), p.Line, "zmina queue ls", p)
+			add("in_flight", fmt.Sprintf("%s/posted/%d", name, i), p.Line, "zmina lines ls", p)
 		}
 		for i, f := range rs.Failed {
-			add("failures", fmt.Sprintf("%s/%d", name, i), f.Error+": "+f.Line, "zmina queue ls", f)
+			add("failures", fmt.Sprintf("%s/%d", name, i), f.Error+": "+f.Line, "zmina lines ls", f)
 		}
 	}
 	for _, a := range s.Pending("") {
@@ -76,7 +76,7 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 			continue // an info line asks for nothing: it is not part of what the dispatcher has to recover
 		}
 
-		add("signals", fmt.Sprint(i), text, "zmina queue ls", nil)
+		add("signals", fmt.Sprint(i), text, "zmina lines ls", nil)
 	}
 	refs, err := record.All(s.Crew.StateDir(), "result")
 	if err != nil {

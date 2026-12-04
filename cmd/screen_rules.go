@@ -31,7 +31,7 @@ const screenRulesEvery = 24 * time.Hour
 const screenRulesEvent = "screen-rules-refused"
 
 // isHookRun reports whether a command is one a role's hooks or its bridge run (the plumbing commands, named with a leading
-// underscore, and the SessionStart hook's `pending --brief`): what they print on the error stream reaches no one who can act on
+// underscore, and the SessionStart hook's `pending --brief`, which runs lines unacked --brief): what they print on the error stream reaches no one who can act on
 // it, and a hook that wrote there would be read as a failure of the hook.
 func isHookRun(c *cobra.Command) bool {
 	if strings.HasPrefix(c.Name(), "_") {
@@ -40,7 +40,7 @@ func isHookRun(c *cobra.Command) bool {
 
 	brief, err := c.Flags().GetBool("brief")
 
-	return c.Name() == "pending" && err == nil && brief
+	return c.Name() == "unacked" && err == nil && brief
 }
 
 // printableLine is a text as one line of printable characters: control, format and bidirectional characters gone and white

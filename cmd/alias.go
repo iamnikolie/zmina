@@ -15,6 +15,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
+// aliasTarget is the annotation an old name carries: the words of the command it runs.
+const aliasTarget = "alias"
+
 // aliasNoticeEvery is how often an old name says what it is now, per crew and name.
 const aliasNoticeEvery = 24 * time.Hour
 
@@ -28,6 +31,8 @@ func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
 		Use:    old,
 		Short:  "Old name of zmina " + strings.Join(to, " "),
 		Hidden: true,
+		// What it runs, for a reader of the tree (the hook lines' test resolves an old name to the command it runs).
+		Annotations: map[string]string{aliasTarget: strings.Join(to, " ")},
 		// The new command parses every flag, --help, --crew and --config among them.
 		DisableFlagParsing: true,
 		// The new command's run has printed its error already.

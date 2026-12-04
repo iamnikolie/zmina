@@ -1466,7 +1466,7 @@ func TestLimitsHoldOfTheDispatchersPlanTakesMoreSignalsAndKeepsItsNote(t *testin
 	}
 
 	require.Len(t, summaries, 1, "one note, not one for each")
-	assert.Equal(t, signalsRefusedNote+"3 signals from the roles were refused while the dispatcher was held (it takes 100): zmina queue ls, zmina note", summaries[0])
+	assert.Equal(t, signalsRefusedNote+"3 signals from the roles were refused while the dispatcher was held (it takes 100): zmina lines ls, zmina note", summaries[0])
 
 	// The health notes pile up behind it: the oldest of them go, the hold's note and the summary do not.
 	for i := 0; i < 2*notesMax; i++ {

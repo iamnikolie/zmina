@@ -122,10 +122,10 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 
 	root.AddCommand(a.roleCommands()...)
 	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.noteCommand(), a.inboxCommand(), a.watchCommand(),
-		a.stopCommand(), a.startCommand(), a.retireCommand(), a.queueCommand(), a.rotationCommand(), a.stateCommand(), a.tickerCommand(),
+		a.stopCommand(), a.startCommand(), a.retireCommand(), a.linesCommand(), a.queueAliases(), a.rotationCommand(), a.stateCommand(), a.tickerCommand(),
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageCommand(), a.contextCommand(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
-		a.ackCommand(), a.pendingCommand(), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
+		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
 		a.lockCommand(), a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.simCommand(), a.orgCommand(), a.spaceCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	groupCommands(root)
@@ -146,8 +146,8 @@ var commandGroups = []struct {
 }{
 	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart", "sleep", "stop", "start",
-		"retire", "seat", "tell", "note", "queue", "rotation", "choose", "explain", "move"}},
-	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "pending", "inbox", "report",
+		"retire", "seat", "tell", "note", "lines", "rotation", "choose", "explain", "move"}},
+	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "inbox", "report",
 		"message", "context", "keys", "read", "grep", "state", "watch", "lesson", "terminal", "tick", "space"}},
 	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
 }
