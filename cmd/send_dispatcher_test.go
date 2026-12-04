@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// send dispatcher --when-idle from a role queues the signal note queues, says an identical repeat is already queued, and
-// with --if-up exits 3 while the dispatcher is down, queueing nothing.
-func TestSendDispatcherQueuesWhatNoteQueues(t *testing.T) {
+// send dispatcher --when-idle --signal from a role queues the signal note queues, says an identical repeat is already queued,
+// and with --if-up exits 3 while the dispatcher is down, queueing nothing.
+func TestSendDispatcherSignalQueuesWhatNoteQueues(t *testing.T) {
 	sent := testCrew(t, "  dev:\n")
 	noted := testCrew(t, "  dev:\n")
 	t.Setenv("ZMINA_ROLE", "dev")
@@ -23,17 +23,18 @@ func TestSendDispatcherQueuesWhatNoteQueues(t *testing.T) {
 	assert.Equal(t, exitDown, ee.code)
 	assert.Empty(t, stateOf(t, sent).Signals, "nothing queued while the dispatcher is down")
 
-	got, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "L-3 is ready")
+	got, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "--signal", "L-3 is ready")
 	require.NoError(t, err)
 
-	want, _, err := zm(t, noted, "note", "L-3 is ready")
+	want, errOut, err := zm(t, noted, "note", "L-3 is ready")
 	require.NoError(t, err)
+	assert.Contains(t, errOut, "zmina note is now zmina send dispatcher --when-idle --signal", "the notice names a form that queues a signal")
 	assert.Equal(t, want, got)
 	assert.Equal(t, "queued for the dispatcher: it goes once it can take it\n", got)
 	assert.Equal(t, stateOf(t, noted).Signals, stateOf(t, sent).Signals)
 	assert.Equal(t, []string{"S-1 dev: L-3 is ready"}, stateOf(t, sent).Signals)
 
-	again, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "L-3", "is", "ready")
+	again, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "--signal", "L-3", "is", "ready")
 	require.NoError(t, err)
 	assert.Equal(t, "already queued for the dispatcher\n", again)
 
@@ -51,9 +52,14 @@ func TestSendDispatcherByWordAndKeyedReport(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(body), "roles:\n  dispatcher:", "dispatcher: boss\nroles:\n  boss:", 1)), 0o600))
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "hello")
+	_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "--signal", "hello")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"S-1 dev: hello"}, stateOf(t, file).Signals)
+
+	out, _, err := zm(t, file, "send", "dispatcher", "--when-idle", "hi")
+	require.NoError(t, err)
+	assert.Regexp(t, `^queued for boss as S-\d+: delivered once it is up and between turns; said again until it acks\n$`, out)
+	assert.Len(t, stateOf(t, file).Roles["boss"].Inbox, 1, "a plain line goes to the dispatcher's key")
 
 	got, _, err := zm(t, file, "send", "dispatcher", "--key", "T-1/review", "Ready")
 	require.NoError(t, err)
@@ -74,6 +80,10 @@ func TestSendDispatcherFlagsAreRefusedElsewhere(t *testing.T) {
 		{"send", "dev", "--when-idle", "--if-up", "hi"},
 		{"send", "dev", "--key", "k", "hi"},
 		{"send", "dispatcher", "--if-up", "hi"},
+		{"send", "dispatcher", "--signal", "hi"},
+		{"send", "dev", "--when-idle", "--signal", "hi"},
+		{"send", "dispatcher", "--when-idle", "--signal", "--task", "T-1", "hi"},
+		{"send", "dispatcher", "--key", "k", "--signal", "hi"},
 		{"send", "dispatcher", "--when-idle", "--task", "T-1", "--from", "x", "hi"},
 		{"send", "dispatcher", "--key", "k", "--if-up", "hi"},
 	} {
@@ -83,4 +93,32 @@ func TestSendDispatcherFlagsAreRefusedElsewhere(t *testing.T) {
 
 	assert.Empty(t, stateOf(t, file).Signals)
 	assert.Empty(t, stateOf(t, file).Reports)
+}
+
+// A plain send dispatcher --when-idle (no --signal, --if-up or --from) is a line as main's send queued it, from a role and
+// from the owner's hand alike: an S-id, said again until the dispatcher acks it, an identical repeat a line of its own, a
+// text of more than one line refused. Signals stay empty.
+func TestSendDispatcherPlainLineIsTracked(t *testing.T) {
+	for _, who := range []string{"dev", ""} {
+		file := testCrew(t, "  dev:\n")
+		t.Setenv("ZMINA_ROLE", who)
+
+		out, _, err := zm(t, file, "send", "dispatcher", "--when-idle", "L-3 is ready")
+		require.NoError(t, err, who)
+		assert.Equal(t, "queued for dispatcher as S-1: delivered once it is up and between turns; said again until it acks\n", out, who)
+
+		// The telegram plugin's form: flags first, then -- dispatcher <text>.
+		out, _, err = zm(t, file, "send", "--when-idle", "--", "dispatcher", "L-3 is ready")
+		require.NoError(t, err, who)
+		assert.Equal(t, "queued for dispatcher as S-2: delivered once it is up and between turns; said again until it acks\n", out, who)
+
+		_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "two\nlines")
+		require.ErrorContains(t, err, "send takes one line", who)
+
+		st := stateOf(t, file)
+		assert.Empty(t, st.Signals, who)
+		require.Len(t, st.Roles["dispatcher"].Inbox, 2, who)
+		assert.Contains(t, st.Roles["dispatcher"].Inbox[0], "L-3 is ready", who)
+		assert.Contains(t, st.Roles["dispatcher"].Inbox[1], "L-3 is ready", who)
+	}
 }

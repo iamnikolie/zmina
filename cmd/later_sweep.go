@@ -406,7 +406,7 @@ func sweepAsked(x sweepText, now time.Time) string {
 	if x.ByDispatcher {
 		b.WriteString("- real work, ready: zmina later take L-n <role> [--repo r --worktree]\n")
 	} else {
-		b.WriteString("- real work, ready: handing out is the dispatcher's: zmina send dispatcher --when-idle \"L-n: <what to do, the seat you propose>\", " +
+		b.WriteString("- real work, ready: handing out is the dispatcher's: zmina send dispatcher --when-idle --signal \"L-n: <what to do, the seat you propose>\", " +
 			"then zmina later keep L-n --note \"proposed to the dispatcher: <what>\"\n")
 	}
 
