@@ -48,7 +48,7 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 	}
 
 	for _, name := range c.Unplaced() {
-		add("warn", "%s is held by no node: its place %q is not one of nodes: (%s)", name, c.PlacementOf(c.Roles[name]),
+		add("warn", "%s is held by no node: its place (%s) names none of nodes: (%s)", name, c.WhereIs(c.Roles[name]),
 			strings.Join(c.NodeNames(), ", "))
 	}
 
@@ -139,7 +139,7 @@ func spreadLine(c *crew.Crew) string {
 		var roles []string
 
 		for _, name := range c.Names() {
-			if name != c.Dispatcher && c.PlacementOf(c.Roles[name]) == n {
+			if name != c.Dispatcher && c.PlacedOn(c.Roles[name], n) {
 				roles = append(roles, name)
 			}
 		}

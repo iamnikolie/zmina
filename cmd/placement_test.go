@@ -305,7 +305,7 @@ func TestPlacementNotesSaySyncDriftAndWhatIsHeld(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"ok: nodes: alpha (home): ops · beta: dev · gamma · this node: alpha",
-		`warn: qa is held by no node: its place "nowhere" is not one of nodes: (alpha, beta, gamma)`,
+		`warn: qa is held by no node: its place (nowhere) names none of nodes: (alpha, beta, gamma)`,
 		"ok: in sync with beta",
 		"warn: differs from gamma: the file is not the same on every node; zmina crew pull <node> says which roles and keys differ, then take one file to every node (crew pull --write here, crew push there)",
 	}, got)

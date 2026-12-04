@@ -215,7 +215,7 @@ roles:
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
-    place: beta                          # with nodes:, the node that runs it (default home); every other node keeps it in the file and never starts it
+    place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
     prompt: write today's summary        # one line typed at each run
@@ -1352,11 +1352,17 @@ nodes:                       # the member nodes; each value is what that node se
 roles:
   dispatcher: {}
   dev: {place: beta}         # a node's name; default: home
+  analyst: {place: [alpha, beta]}  # a list: each node runs its own copy
   ops: {}                    # home
 ```
 
-- **`place`** is a node of `nodes:`. A `place` that is no node of the file is a load warning: the role runs on no node,
-  and `zmina doctor` and `zmina node ls` say `held by no node`. `home` that is no node of the file, or missing once
+- **`place`** is a node of `nodes:`, or a list of them. A list (`place: [alpha, beta]`) runs **one copy of the role on
+  each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
+  its node; `place: beta` is a list of one and reads as it always did. Where a line names the role's place it says the
+  list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
+  else to the first node of the list; `zmina move` moves a role placed on one node and refuses a list. A `place` (or an
+  item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
+  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
 - **The dispatcher is replicated**: it runs on `home` and on every node that holds at least one role of the crew. A
   node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina tell
@@ -1641,7 +1647,8 @@ request's record is kept while its task is in the ledger.
 
 ### Setting it up
 
-**Every zmina must be this build before `nodes:` is set.** An older zmina reads `nodes:`, `home:` and `place:` as unknown
+**Every zmina must be this build before `nodes:` is set**, and before a `place:` names a list: an older build refuses a
+file whose `place:` is a list. An older zmina reads `nodes:`, `home:` and `place:` as unknown
 keys (warnings), ignores them and runs every role: that is the double running above. Update every node (`zmina version`;
 `zmina node ls` shows `crew_sync` on each that is), write the file on the owner's node and send it to each other node with
 `zmina crew push <node> --create` (or copy the same `crew.yaml` by hand: `zmina node ls` then says `in sync`), install

@@ -276,7 +276,7 @@ func orgRoleHere(s *shift.Shift, key, role, here string) string {
 		return fmt.Sprintf("%s is crew %s's dispatcher: a line from another crew goes to it by zmina send %s, not to a role", role, key,
 			key)
 	case !s.Crew.PlacedHere(tr):
-		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", role, s.Crew.PlacementOf(tr), here)
+		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", role, s.Crew.WhereIs(tr), here)
 	}
 
 	return ""
@@ -505,9 +505,9 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 	case fc.Spread() && fr.Name == fc.Dispatcher && !slices.Contains(fc.DispatcherNodes(), from.Node):
 		return d, me.Name, fmt.Sprintf("crew %s's dispatcher runs on %s, not on %s: a line in its name from %s is refused", from.Crew,
 			strings.Join(fc.DispatcherNodes(), ", "), from.Node, from.Node), false
-	case fc.Spread() && fr.Name != fc.Dispatcher && fc.PlacementOf(fr) != from.Node:
+	case fc.Spread() && fr.Name != fc.Dispatcher && !fc.PlacedOn(fr, from.Node):
 		return d, me.Name, fmt.Sprintf("%s of crew %s is placed on %s, not on %s: a line in its name from %s is refused", fromRole, from.Crew,
-			fc.PlacementOf(fr), from.Node, from.Node), false
+			fc.WhereIs(fr), from.Node, from.Node), false
 	}
 
 	return d, me.Name, "", false
