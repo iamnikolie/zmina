@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"io"
 	"os/exec"
 	"testing"
 
@@ -51,14 +52,17 @@ func TestTerminalAttachIsAttach(t *testing.T) {
 }
 
 func TestTerminalListWords(t *testing.T) {
+	flags := NewRoot(io.Discard, io.Discard).PersistentFlags()
 	for _, tc := range []struct {
 		args, want []string
 	}{
 		{nil, []string{}},
 		{[]string{"--json"}, []string{"--json"}},
 		{[]string{"node1", "--json"}, []string{"--node=node1", "--json"}},
+		{[]string{"--crew", "/x/crew.yaml", "node1"}, []string{"--crew", "/x/crew.yaml", "--node=node1"}},
+		{[]string{"--crew=/x/crew.yaml", "node1"}, []string{"--crew=/x/crew.yaml", "--node=node1"}},
 	} {
-		got, err := terminalListWords(tc.args)
+		got, err := terminalListWords(flags, tc.args)
 		require.NoError(t, err)
 		assert.Equal(t, tc.want, got)
 	}
