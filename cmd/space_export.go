@@ -288,7 +288,7 @@ func (a *app) spaceExportCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "export",
 		Short: "Export this crew's task cards on this node to <crew>/tasks/<node>/ of the space now (the beat does it every few minutes); " +
-			"zmina space refresh hands it to home",
+			"zmina org space refresh hands it to home",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			h, err := a.spaceAt()

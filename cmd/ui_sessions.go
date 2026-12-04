@@ -380,7 +380,7 @@ func (a *app) uiSessionsCommand() *cobra.Command {
 		Long: "Lists the browsers signed in to the cockpit on this machine: a short id, when each signed in, when it " +
 			"was last seen and when it ends (30 days after it was last seen, 90 days after it signed in at the " +
 			"latest). --revoke <id> ends one by the id listed; --all ends every one. The browser has to sign in again " +
-			"(a code from zmina connect); a running cockpit stops serving it, and closes its open streams, within a few " +
+			"(a code from zmina ui connect); a running cockpit stops serving it, and closes its open streams, within a few " +
 			"seconds. Reads and edits ~/.zmina/ui-sessions.json; the cockpit need not run.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

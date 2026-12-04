@@ -70,7 +70,7 @@ func (e *Edit) refusePlace(set map[string]string) error {
 	}
 
 	return errors.New("place: this crew runs on more than one node, and where a role runs is one declaration for every node: " +
-		"use zmina move <role> <node>, which changes it on both nodes")
+		"use zmina seat move <role> <node>, which changes it on both nodes")
 }
 
 // Add appends a role with the given keys (in SeatKeys order). It refuses a role that exists.

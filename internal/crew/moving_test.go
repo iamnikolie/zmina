@@ -52,7 +52,7 @@ func TestCrewFileIsNotChangedWhileAMoveIsOpen(t *testing.T) {
 		err := try()
 		require.Error(t, err, name)
 		assert.Contains(t, err.Error(), "a move of dev to beta is open on this node (mv-0123456789ab)", name)
-		assert.Contains(t, err.Error(), "zmina move dev beta --resume mv-0123456789ab", name)
+		assert.Contains(t, err.Error(), "zmina seat move dev beta --resume mv-0123456789ab", name)
 		assert.Contains(t, err.Error(), "--abort mv-0123456789ab", name)
 	}
 

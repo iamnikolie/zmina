@@ -16,10 +16,10 @@ import (
 func (a *app) seatCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "seat",
-		Short: "Add, change or remove a role in the crew file, comments kept, checked before it is written",
+		Short: "Add, change or remove a role in the crew file, comments kept, checked before it is written; move a role to another node",
 	}
 
-	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand())
+	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand(), a.moveCommand())
 
 	return c
 }

@@ -139,7 +139,7 @@ func TestLsSaysWhereARoleIsPlaced(t *testing.T) {
 func TestRetireOnASpreadCrewWritesInsideThisNode(t *testing.T) {
 	file := spreadCrew(t, "alpha")
 
-	_, _, err := zm(t, file, "retire", "--moved-to", "beta/ops")
+	_, _, err := zm(t, file, "crew", "retire", "--moved-to", "beta/ops")
 	require.NoError(t, err)
 
 	text := readString(t, file)
@@ -156,7 +156,7 @@ func TestRetireOnASpreadCrewWritesInsideThisNode(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, beta.IsRetired(), "a retire made on alpha is alpha's")
 
-	_, _, err = zm(t, file, "retire", "--off")
+	_, _, err = zm(t, file, "crew", "retire", "--off")
 	require.NoError(t, err)
 
 	alpha, err = crew.LoadFor(file, "alpha")
@@ -170,7 +170,7 @@ func TestRetireNeedsToKnowTheNode(t *testing.T) {
 	file := spreadCrew(t, "alpha")
 	require.NoError(t, os.Remove(crew.ThisNodeFile()))
 
-	_, _, err := zm(t, file, "retire")
+	_, _, err := zm(t, file, "crew", "retire")
 	require.ErrorContains(t, err, "node name cannot be read")
 	assert.NotContains(t, readString(t, file), "retired")
 }
@@ -179,7 +179,7 @@ func TestSeatSetPlaceIsRefusedOnASpreadCrew(t *testing.T) {
 	file := spreadCrew(t, "alpha")
 
 	_, _, err := zm(t, file, "seat", "set", "dev", "place=alpha")
-	require.ErrorContains(t, err, "use zmina move")
+	require.ErrorContains(t, err, "use zmina seat move")
 	assert.Contains(t, readString(t, file), "place: beta", "the file is as it was")
 
 	_, _, err = zm(t, file, "seat", "set", "dev", "about=builds")

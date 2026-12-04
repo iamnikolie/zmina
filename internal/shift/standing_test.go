@@ -22,7 +22,7 @@ func TestRetiredCrewTellsEveryRoleAtBoot(t *testing.T) {
 	d := s.Crew.Roles[s.Crew.Dispatcher]
 	assert.Contains(t, s.BootText(d), "its live crew is box/ops")
 
-	require.ErrorContains(t, s.Start(), "zmina retire --off")
+	require.ErrorContains(t, s.Start(), "zmina crew retire --off")
 }
 
 // A ticker that stood still is told to the dispatcher, who reads the ledger first; a crew at work boots as before.

@@ -60,7 +60,7 @@ func runConnect(t *testing.T, args ...string) (string, string, error) {
 	var out, errw strings.Builder
 
 	root := NewRoot(&out, &errw)
-	root.SetArgs(append([]string{"connect"}, args...))
+	root.SetArgs(append([]string{"ui", "connect"}, args...))
 	err := root.Execute()
 
 	return out.String(), errw.String(), err
@@ -106,7 +106,7 @@ func TestConnectPrintsACodeThatSignsInOnce(t *testing.T) {
 	assert.True(t, strings.HasSuffix(out, "\nCode: "+code+"\n"), "the code is the last line: %q", out)
 
 	assert.NotContains(t, logs.all(), code, "the code is never logged")
-	assert.Contains(t, logs.all(), "code made for zmina connect")
+	assert.Contains(t, logs.all(), "code made for zmina ui connect")
 
 	raw, err := os.ReadFile(uiStatePath())
 	require.NoError(t, err)
@@ -282,7 +282,7 @@ func TestSigninWithNoNotifier(t *testing.T) {
 
 	page := do(http.MethodGet, "/")
 	assert.Equal(t, http.StatusUnauthorized, page.Code)
-	assert.Contains(t, page.Body.String(), "zmina connect", "the sign-in page, with the way to a code")
+	assert.Contains(t, page.Body.String(), "zmina ui connect", "the sign-in page, with the way to a code")
 
 	info := do(http.MethodGet, "/api/signin")
 	require.Equal(t, http.StatusOK, info.Code)

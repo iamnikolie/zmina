@@ -208,7 +208,7 @@ func TestCodexThreadSignsRetire(t *testing.T) {
 			file := testCrew(t, codexSeats("dev")+"  dev2: {}\n")
 			seats := newCodexSeatCrew(t, file, nil)
 
-			_, errOut, err := seats.zm(t, c.role, c.thread, "retire")
+			_, errOut, err := seats.zm(t, c.role, c.thread, "crew", "retire")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, "crew-changed"), "retire")
 		})

@@ -183,7 +183,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 	// then.
 	release, err := move.Lock(layout, role, 0)
 	if errors.Is(err, move.ErrBusy) {
-		return move.TakeAnswer{}, fmt.Errorf("a take of %s is running here already: ask again in a minute (zmina move %s %s --resume %s)", b.Move, role, me.Name, b.Move)
+		return move.TakeAnswer{}, fmt.Errorf("a take of %s is running here already: ask again in a minute (zmina seat move %s %s --resume %s)", b.Move, role, me.Name, b.Move)
 	}
 
 	if err != nil {
@@ -224,7 +224,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 			return err
 		} else if ok {
 			if m.ID != b.Move {
-				return fmt.Errorf("a take of another move of %s (%s) was cut short here: zmina move %s %s --abort %s takes away what it made", role, m.ID,
+				return fmt.Errorf("a take of another move of %s (%s) was cut short here: zmina seat move %s %s --abort %s takes away what it made", role, m.ID,
 					role, m.From, m.ID)
 			}
 
@@ -256,7 +256,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		// the next one.
 		if !died(err) && !receipted {
 			if cerr := a.withState(func(s *shift.Shift) error { return a.cleanupTake(s, marker) }); cerr != nil {
-				err = fmt.Errorf("%w (and what the take made could not be taken away: %v; zmina move %s %s --abort %s does)", err, cerr, role, me.Name, b.Move)
+				err = fmt.Errorf("%w (and what the take made could not be taken away: %v; zmina seat move %s %s --abort %s does)", err, cerr, role, me.Name, b.Move)
 			}
 		}
 
@@ -276,7 +276,7 @@ func refuseCancelled(layout crew.Layout, id string) error {
 	case err != nil:
 		return err
 	case gone:
-		return fmt.Errorf("the move %s was called off at this node: no take of it runs (it was aborted; zmina move <role> <node> --abort %s makes the other node say so too)", id, id)
+		return fmt.Errorf("the move %s was called off at this node: no take of it runs (it was aborted; zmina seat move <role> <node> --abort %s makes the other node say so too)", id, id)
 	}
 
 	return nil

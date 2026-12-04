@@ -184,7 +184,7 @@ planner:                                 # the values the built-in planner works
 # call: acme                             # a name for the main crew on this node, in place of default; it moves no tmux server, ticker or session name; one word; on a named crew a warning, ignored
 # name: ops                              # a second crew: tmux -L zmina-ops, its own ticker
 # prefix: ops-                           # default session names (default zm-); no '/': it reads as <node>/<crew>
-# retired: "2026-11-05"                  # zmina retire writes these two: this crew is no longer the live one
+# retired: "2026-11-05"                  # zmina crew retire writes these two: this crew is no longer the live one
 # moved_to: box-ops/ops                  # ... and went on as this crew; alone it marks the crew retired too
 # spare: true                            # the owner's standby copy: no ticker by design; the cockpit never shows it red
 # org: acme                              # the organization this crew is a member of: opens only with the owner's signed declaration listing it (see Organization)
@@ -1087,7 +1087,7 @@ line behind a fact read from the screen.
 
 | Command | Does |
 |---|---|
-| `zmina ls [role...] [--all] [--wide] [--json]` | first line: when the ticker last beat (and `STOPPED` while the shift is stopped), how many roles are up and down. Then a line per role that is not down: role, `up`/`dead` (its process ended, the ticker collects it within a minute)/`outside` (a claude with that name runs, not under zmina)/`unknown` (tmux did not answer) with `idle`/`busy`/`waiting` (`waiting (question)` or `waiting (permission)` when Claude Code's session file says what a waiting role waits on, `--json` as `waiting_for`; `idle (last turn ended in an API error: …)` while the role is idle since a turn its `StopFailure` hook recorded as ended that way, `--json` as `turn_error` (a usage limit adds `, usage limit, resets <time>`, an account problem `, account problem, needs the owner`, and `--json` `turn_error_kind`, `turn_error_held_until` and `turn_error_reset`; see Failed turns); `(dialog)` while its screen shows a question instead of its input line; `up unknown (session file unreadable; zmina doctor)` when Claude Code's session file for the role is empty or cut short, which `doctor` names with the role to restart, and `--json` says in `status_error`), for how long (`3m`, `4h12m`, `2d3h`), how many tokens its conversation fills (`362k/150k` with its `context_max`), the active tasks it holds. The down roles follow in one line, `down: designer, dev3 (T-4), seo (broken)`, each with what is worth knowing in brackets: tasks, `broken` (dies on boot), `bad dir` (its dir is gone — it does not start, the rest of the crew runs on), `N lines need attention` (failed lines that may have reached the role; see `zmina queue`), `N failed lines` (nothing reached it), `asleep until Mon 09:00` (`zmina down <role> --until`), next scheduled run, expiry. `--all`: a line for the down ones too. A worker (a role with `lead:`) follows its lead and the lead's copies: indented, `└ researcher`, when its lead's row (or a fellow worker's) is right above, else `researcher (under research-lead)`; in the down line `researcher (under research-lead)`. `--wide`: the whole table with SESSION, KEEP (+ next scheduled run, expiry) and ABOUT; `zmina ls <role>` the same for that role and its copies, with what it says it does. A second line says it when the crew is retired (where the live crew is), or has stood still for over an hour (stopped, or its ticker silent; see `zmina retire`). `*` marks the dispatcher. Last line `later: N parked` while the parked list is not empty. A role with a rotation in flight says so after its status, `rotating r7k2m9qd (started 2m)` (also in the down line), and `--wide` and `zmina ls <role>` add a line `dev last rotation: rebuilt 14:02 (restart_at)` for each role that was rotated (Rotations). `--json` has every field, in the file's order, a worker's with `lead` (`failed` counts all failed lines, `attention` those that may have reached the role), also `rotation` (the newest rotation that is not a compact or a clear: `id`, `kind`, `open` with `phase` and `at` since when, or `outcome` with `at` when it closed and `then` `rebuilt` or `aborted` for a lost one; no key for a role never rotated), `prompt: true` while an up role's screen shows a dialog or a question, and `now` / `now_at`: the role's last status line in words (its screen's last `⏺ …` line that is not a tool call) and since when it says so. If tool output scrolls that line away, the last line and its timestamp are kept until new words appear. |
+| `zmina ls [role...] [--all] [--wide] [--json]` | first line: when the ticker last beat (and `STOPPED` while the shift is stopped), how many roles are up and down. Then a line per role that is not down: role, `up`/`dead` (its process ended, the ticker collects it within a minute)/`outside` (a claude with that name runs, not under zmina)/`unknown` (tmux did not answer) with `idle`/`busy`/`waiting` (`waiting (question)` or `waiting (permission)` when Claude Code's session file says what a waiting role waits on, `--json` as `waiting_for`; `idle (last turn ended in an API error: …)` while the role is idle since a turn its `StopFailure` hook recorded as ended that way, `--json` as `turn_error` (a usage limit adds `, usage limit, resets <time>`, an account problem `, account problem, needs the owner`, and `--json` `turn_error_kind`, `turn_error_held_until` and `turn_error_reset`; see Failed turns); `(dialog)` while its screen shows a question instead of its input line; `up unknown (session file unreadable; zmina doctor)` when Claude Code's session file for the role is empty or cut short, which `doctor` names with the role to restart, and `--json` says in `status_error`), for how long (`3m`, `4h12m`, `2d3h`), how many tokens its conversation fills (`362k/150k` with its `context_max`), the active tasks it holds. The down roles follow in one line, `down: designer, dev3 (T-4), seo (broken)`, each with what is worth knowing in brackets: tasks, `broken` (dies on boot), `bad dir` (its dir is gone — it does not start, the rest of the crew runs on), `N lines need attention` (failed lines that may have reached the role; see `zmina queue`), `N failed lines` (nothing reached it), `asleep until Mon 09:00` (`zmina down <role> --until`), next scheduled run, expiry. `--all`: a line for the down ones too. A worker (a role with `lead:`) follows its lead and the lead's copies: indented, `└ researcher`, when its lead's row (or a fellow worker's) is right above, else `researcher (under research-lead)`; in the down line `researcher (under research-lead)`. `--wide`: the whole table with SESSION, KEEP (+ next scheduled run, expiry) and ABOUT; `zmina ls <role>` the same for that role and its copies, with what it says it does. A second line says it when the crew is retired (where the live crew is), or has stood still for over an hour (stopped, or its ticker silent; see `zmina crew retire`). `*` marks the dispatcher. Last line `later: N parked` while the parked list is not empty. A role with a rotation in flight says so after its status, `rotating r7k2m9qd (started 2m)` (also in the down line), and `--wide` and `zmina ls <role>` add a line `dev last rotation: rebuilt 14:02 (restart_at)` for each role that was rotated (Rotations). `--json` has every field, in the file's order, a worker's with `lead` (`failed` counts all failed lines, `attention` those that may have reached the role), also `rotation` (the newest rotation that is not a compact or a clear: `id`, `kind`, `open` with `phase` and `at` since when, or `outcome` with `at` when it closed and `then` `rebuilt` or `aborted` for a lost one; no key for a role never rotated), `prompt: true` while an up role's screen shows a dialog or a question, and `now` / `now_at`: the role's last status line in words (its screen's last `⏺ …` line that is not a tool call) and since when it says so. If tool output scrolls that line away, the last line and its timestamp are kept until new words appear. |
 | `zmina up <role...>` / `--all` | start roles. Refuses a role already up (with `--fresh` it names `zmina restart <role> --fresh`), and a name a claude outside zmina already holds. Clears a hold and a broken mark. A sleeping role resumes its last known conversation, as at its alarm; the alarm still rings later. A fresh start (not `--resume`, no resume policy) of a role that holds active tasks hands them, as `--task` does for one: the line that says why (`[zmina] restarted fresh: started by hand (zmina up). …`) and each task's packet, at the head of its queue, with a rotation record of kind `up` (see Rotations). A start that resumes, or of a role that holds none, is a plain start. |
 | `zmina up <role> --as N` | a copy of the role, `<role>#N` (2–9) under `<session>-N`, same dir/boot/model/args; never kept up, gone once it is down. `zmina down dev --as 2` (or `zmina down 'dev#2'`). |
 | `zmina up <role> [--as N] --task T-1` | start a seat for an active recorded task, in its worktree when present. Queue one short handoff packet locator, never the inline task body. Read that file, check `task show` and its latest Note, then run the exact `task accept` command carried by the locator before work. By default continue a compatible task conversation, otherwise start fresh; `--continue` / `--fresh` make the choice explicit. The task names this role. Claude Code trust is answered only for worktrees zmina made under `<crew>/worktrees/` (and, for a role with a kit, its own `dir:`: Kits). |
@@ -1110,7 +1110,7 @@ line behind a fact read from the screen.
 | `zmina kit probe [role] [--json] [--timeout 3m]` | one print-mode turn of Claude Code (haiku, no session kept) on the role's kit, built in a temp dir, for every Claude kit role here when none is named; checks that its session lists the kit, Claude Code's built-ins and nothing of the namespace, and records it for the installed release in `kits/claude-<release>.probe.json`; exit 1 on a failed probe, one that came to no verdict, or nothing probed (see Kits). |
 | `zmina down --shift [--clear]` | stops the shift: the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. Old name `zmina stop`. |
 | `zmina up --shift` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. Old name `zmina start`. A role, `--all` or any other flag beside `--shift` is refused with the line to type, on `up` and on `down`. |
-| `zmina retire [--moved-to <node>/<crew>] [--clear]` / `retire --off` | the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
+| `zmina crew retire [--moved-to <node>/<crew>] [--clear]` / `crew retire --off` | (old name `zmina retire`, which runs it) the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
 | `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina sys rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen), and a Claude role that is up and answered its last turn with another model than its file names (`models`, a warning: `dispatcher runs claude-opus-5-5, the file says sonnet`; an alias such as `sonnet` is any id of its family; a model change takes at the role's next start); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the roles' kits (`kit`: a fail for each name in no folder of `kit_from`, with the role, the kind and the name; a warning for a name two folders hold and for a folder that is not there, for a Codex kit role's own dir whose `.agents/skills` holds an entry of its own with a kit skill's name, and for two Codex kit roles that start in one dir; a fail for a Codex kit role with skills whose own dir's `.agents` or `.agents/skills` is a link or no folder; a fail while the installed Claude Code has no passing `zmina kit probe` recorded, or a role's probe failed on it; nothing for a crew with no kit); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days (naming `notify:` / `plugins:` when the crew has neither and no `notify: off`), parked items over 14 days (naming `later_sweep:` when it is not set), copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days); each place a role judges its own case (`self-judged`, a line each with what stands in it now, a warning at most: see Self-judged); the names of this node's organizations, crews and roles (`names`: a warning for each word a command or another name shadows, the main crew's call word too; with a call word, an ok line naming the other nodes' crews of that name). Exit 1 on a fail. |
 | `zmina sys` | hidden: zmina's plumbing, in neither help: `tick`, `state`, `lock`, `retention`, `sim`, `context`, `rotation` (`zmina sys --help` lists them). Each old top-level name (`zmina tick`, `zmina state show`, `zmina rotation ls`, …) still runs it with the same output and exit code, and says `zmina <old> is now zmina sys <old>` on stderr at most once a day per crew, never on the ticker's run. |
 | `zmina sys retention [--dry-run]` | the ticker's daily retention pass, run now (see Retention): finished work older than the crew's retention span moves to `archive/retention/<yyyy-mm>/`, old lines leave `reads.jsonl`, `tick.log` and `courier.log` are cut to their tails, delivery cards finished over 7 days ago leave `delivery/<role>.json`, a fetches file nothing was written to for 7 days goes, and so does a `rotations/<role>.jsonl` nothing was written to for the span (see Rotations). `--dry-run` lists each thing that would move and moves nothing. Runs whatever `retention:` says (`off` only stops the ticker); prints what it moved, and logs one `retention` event. |
@@ -1366,7 +1366,7 @@ roles:
   each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
   its node; `place: beta` is a list of one and reads as it always did. Where a line names the role's place it says the
   list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
-  else to the first node of the list; `zmina move` moves a role placed on one node and refuses a list. A `place` (or an
+  else to the first node of the list; `zmina seat move` moves a role placed on one node and refuses a list. A `place` (or an
   item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
   and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
@@ -1410,7 +1410,7 @@ and on two nodes it would note every event twice, to two dispatchers, who would 
 other nodes never run it, by the beat or by hand (`zmina watch run`, `--dry-run` too, `baseline` and `forget` there name
 the node), and `zmina watch ls` shows it as `placed: <node>` (`--json`: `place`, `away`). The node must run a dispatcher
 (home, or a node that holds a role), since a watch's notes go to its node's dispatcher: a `place` that is no node of the
-file, or a node with no role of the crew, is a load warning and the watch runs on **no** node (a `zmina move` that takes
+file, or a node with no role of the crew, is a load warning and the watch runs on **no** node (a `zmina seat move` that takes
 the last role off a watch's node leaves it so: move the watch's `place` with it). `place:` with no `nodes:` means nothing
 and is warned of. The node that runs a watch needs what its source needs (the `gl` profile, the script and its credentials).
 
@@ -1454,7 +1454,7 @@ and is warned of. The node that runs a watch needs what its source needs (the `g
   settle (`zmina down dev` here, or change `place` on every node).
 - If one still holds an active task or queued lines on this node (it was placed elsewhere after work was given to it) the
   dispatcher is told once: nothing here works on them. Park what it holds (`zmina task park <id>`) and give the work to
-  the node it is placed on (`zmina tell <node>/<crew> "<what remains>"`): a role moved with `zmina move` takes its work along, but
+  the node it is placed on (`zmina tell <node>/<crew> "<what remains>"`): a role moved with `zmina seat move` takes its work along, but
   that runs while the file still places the role where its work is. The note is made again only after the role held nothing.
 - **Its `dir` is not checked here.** A role's directory may exist only on the node that runs it, so `zmina doctor` and `zmina ls` do not say
   `dir … is not a directory` (`bad dir`) of a role placed on another node, and the check of a seat edit leaves it alone; a role placed
@@ -1468,8 +1468,8 @@ and is warned of. The node that runs a watch needs what its source needs (the `g
 - **Task branches** carry the node when the file declares `nodes:`: `zmina/<node>-<crew>-t-14` (`zmina/<node>-t-14` for the
   default crew), so two nodes pushing to one remote never pick one branch. Dots a git branch name cannot hold (two in a row,
   one at the end, a `.lock` end) are left out of the node's name there.
-- **`zmina retire`** writes `retired` and `moved_to` inside `nodes.<this node>`, not at the top: the mark is this node's and
-  does not travel with the file (so that node's file now differs, and `node ls` says so). `spare: true`, which only the file sets, is a per-node key too: put it under `nodes.<node>`. `zmina seat set <role> place=…` is refused on such a crew: `zmina move` changes it on both
+- **`zmina crew retire`** writes `retired` and `moved_to` inside `nodes.<this node>`, not at the top: the mark is this node's and
+  does not travel with the file (so that node's file now differs, and `node ls` says so). `spare: true`, which only the file sets, is a per-node key too: put it under `nodes.<node>`. `zmina seat set <role> place=…` is refused on such a crew: `zmina seat move` changes it on both
   nodes. Any other `seat add`, `set` or `rm` on such a crew works, and says that it changed the file
   here only: the node then shows `differs from …` until `zmina crew push` sends the file.
 
@@ -1518,7 +1518,7 @@ them is another crew):
 | Line | Means |
 |---|---|
 | `in sync with beta` | beta holds the same file, byte for byte. |
-| `differs from beta` | the files differ (an edit on one node, a `retire`, a file not copied yet): `zmina crew pull beta` says which roles and keys differ; then one file to every node (`crew pull beta --write` takes that node's here, `crew push beta` sends this one there). |
+| `differs from beta` | the files differ (an edit on one node, a `crew retire`, a file not copied yet): `zmina crew pull beta` says which roles and keys differ; then one file to every node (`crew pull beta --write` takes that node's here, `crew push beta` sends this one there). |
 | `beta tells no sum for this crew` | an older zmina that reads no `nodes:` (it runs **every** role: do not leave it so), or a file that declares none. |
 | `dev is up on this node and on beta` | one role on two nodes: `zmina down dev` on the one the file does not place it on. Nothing is taken down by zmina. The ticker of each node also logs it, event `role-twice`, and tells its dispatcher once a day for each such role and set of nodes, while the other node's word is under 10 min old. Only nodes the file lists are believed (a peer that is none says what it likes), and a node that tells no roles cannot be seen at all. |
 | `dev is up on this node, but the crew file places it on beta` | the same, seen from the state here. |
@@ -1556,7 +1556,7 @@ What a peer told may be a minute old (the ticker syncs every minute), and a peer
 - **Nothing is written through a link out of the home**: the node resolves the crew's directory, its file and its history, and refuses
   a push to one that is, or lies below, a link that leaves `~/.zmina` (a crew file kept in a dotfiles repository is such a link; one that stays
   inside the home is a file like another).
-- **A local edit and a push exclude each other.** `zmina seat` and `zmina retire` read the file, change it and save it through the same
+- **A local edit and a push exclude each other.** `zmina seat` and `zmina crew retire` read the file, change it and save it through the same
   compare and swap under the history's lock a push takes, so a save of an edit that read the file before a push replaced it fails with
   `the crew file changed meanwhile, run it again` instead of winning. While a move is open on a node (its journal, or the owner's record
   of it) a push to it and a seat edit there are refused, naming the move and the way out (Move). For a crew with no `nodes:` nothing else changes.
@@ -1587,7 +1587,7 @@ request's id (stable across the sender's retries), who asked (node and crew from
 the SHA-256 of what was asked. `zmina task show` prints it as `asked from: alpha/acme/dev (request <id>)`. It is apart from
 `origin` (a move's `<node>/T-<n>`), and a task may have both. The field is optional and only this build reads it: an older
 zmina that rewrites the task drops it, so every node of a placed crew runs this build before any task crosses, and no older
-writer touches that ledger after. `zmina move` refuses a role holding such a task, named, `--force` or not, until a later
+writer touches that ledger after. `zmina seat move` refuses a role holding such a task, named, `--force` or not, until a later
 build carries the request with the task. Each such request has a record of its own in `remote-requests/` (one file a request,
 named by a hash of the sender's node, crew and the id, never by the id), written whole before anything is done for it: the payload
 byte for byte, its sum, the task id reserved for it and the step reached (`received`, `reserved`, `created`, `worktree`,
@@ -1667,9 +1667,9 @@ A role of a crew over nodes (Placement) goes to another node with its tasks. The
 
 | Command | Does |
 |---|---|
-| `zmina move <role> <node> [--wait 10m] [--force]` | on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused, as is `zmina crew push`): the role parks its tasks and goes down, its branch goes to `<node>` by `origin`, it is placed there and started there on the same tasks. |
-| `zmina move <role> <node> --resume <id>` | go on with an open move (a failure, a wait that ran out, a node that was away). It has no time limit of the ticker's beat. |
-| `zmina move <role> <node> --abort <id>` | call it off: the tasks are open again on their own ids and the role is started on them where it was. Refused while `<node>` takes the work and when it took it (it runs there: `--resume` ends the move), and when `<node>` cannot be asked or its answer does not read, unless `--force`. In a crew whose file declares no `nodes:` it ends a journal that was left there, with no node to ask. |
+| `zmina seat move <role> <node> [--wait 10m] [--force]` | (old name `zmina move`, which runs it) on the owner's node, by the owner's hand (a command with `$ZMINA_ROLE` is refused, as is `zmina crew push`): the role parks its tasks and goes down, its branch goes to `<node>` by `origin`, it is placed there and started there on the same tasks. |
+| `zmina seat move <role> <node> --resume <id>` | go on with an open move (a failure, a wait that ran out, a node that was away). It has no time limit of the ticker's beat. |
+| `zmina seat move <role> <node> --abort <id>` | call it off: the tasks are open again on their own ids and the role is started on them where it was. Refused while `<node>` takes the work and when it took it (it runs there: `--resume` ends the move), and when `<node>` cannot be asked or its answer does not read, unless `--force`. In a crew whose file declares no `nodes:` it ends a journal that was left there, with no node to ask. |
 
 The role must be placed by the file on the node it leaves, and be neither the dispatcher nor a copy. The owner's node may be the node the
 role leaves, the one it goes to, or neither: it asks both over the mesh (`role/move`, `role/take`; its own steps are the same functions).
@@ -1727,7 +1727,7 @@ role leaves, the one it goes to, or neither: it asks both over the mesh (`role/m
   owner's record of the move (`moves/<role>.drive.json`, the same keys, for the poll of the node the role leaves and for the take) count the beats **in a row** that
   stopped the same step, and the count starts again when a beat gets a piece of the hand-over further or stops none. At the **third** the beat says, once for each
   phase (the tick's output), that move `<id>` of `<role>` has a step that takes longer than the beat gives it, and that
-  `zmina move <role> <node> --resume <id>` on the owner's node finishes it. The count is written under the move's lock, taken without waiting: while
+  `zmina seat move <role> <node> --resume <id>` on the owner's node finishes it. The count is written under the move's lock, taken without waiting: while
   another step holds it (a `--resume`, a push that runs) the beat counts nothing, neither a cut nor a reset, and a record that was closed is not made
   again. A step that began with less than half of the beat's time left was stopped on time the moves before it used, so it is neither a cut nor a reset
   either. The budget and what runs in a beat are not changed by this.
@@ -1797,7 +1797,7 @@ of this node (`~/.zmina/crew.yaml`, each `~/.zmina/<name>/crew.yaml`, and the on
 and none has a seat on the shared Codex daemon, whichever crew the command reads: a shared seat's tool carries no
 `$ZMINA_CREW`, so pointing `--crew` at a crew without such seats does not make it the owner. Otherwise it is refused, and the
 owner runs it from a plain terminal (which still restores a crew file that does not load). The same one guard, failing closed the same way, holds
-`zmina crew push`, `crew pull`, `move`, `lesson revert` and `plugin deliver`. These are checks on trusted hosts, not isolation from processes
+`zmina crew push`, `crew pull`, `seat move`, `lesson revert` and `plugin deliver`. These are checks on trusted hosts, not isolation from processes
 that share the files and keys.
 
 | Command | What it does |
@@ -1915,7 +1915,7 @@ for files roles hand each other, not for big data, archives or secrets.
 
 - **Shelves.** `<crew>/` is published by that crew's roles, `common/` by every member role; every member role reads all.
   `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's (Task export, below): no role writes it.
-- **Publish, explicitly.** `zmina space put <file> <shelf-path>`, `space rm`, `space mv`. Editing files in the copy does
+- **Publish, explicitly.** `zmina org space put <file> <shelf-path>`, `org space rm`, `org space mv`. Editing files in the copy does
   nothing; a role's own files are its drafts, never touched by a publication or its refusal.
 - **Paths**: segments of ASCII letters, digits, `.`, `_`, ` ` and `-`, at most 255 bytes each and 16 deep; no `..` or
   `.`, nothing absolute, no `.git` segment in any case, no space at a segment's ends. A letter outside ASCII is refused,
@@ -1933,13 +1933,13 @@ for files roles hand each other, not for big data, archives or secrets.
   what the space takes there: the copy's live files, the history (on the space's home the repository as it is, elsewhere
   the size home last said), the journal and its staging (on home also the uploads it waits for), and the files lines
   name kept as they were at their revisions (`pinned/`, below), each whole from the moment it is kept, also while it is
-  the same file as the copy's (`space status` shows how much of `pinned` is: `(… of it the same files as the copy's,
+  the same file as the copy's (`org space status` shows how much of `pinned` is: `(… of it the same files as the copy's,
   counted in live too)`); 5% is kept for metadata. Every write that adds to the space on a node — a publication, a file
   kept for a line, linked from the copy or read from home — asks that accounting for room under the space's lock
   before it writes anything, so the byte past the budget is refused and nothing half-written stays. A refresh is the
   one exception: the copy follows home, whose own checks hold what it keeps to the budget, and what it adds is counted,
   never refused; a node it takes past the usable part (its own journal and the files kept for its lines are not home's
-  to count) publishes nothing and keeps no new file a line names until there is room, and `space status` says so
+  to count) publishes nothing and keeps no new file a line names until there is room, and `org space status` says so
   (`over: over its usable part here: …`). A journal handed to home again on a refresh adds nothing here. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
   publication or refresh passed it is told once (a `space:` signal); a publication that would pass 100% is refused,
   saying so. History and the files kept for lines are never pruned: the owner raises `space_max`.
@@ -1956,13 +1956,13 @@ a role's leaves the field out, and its encoding is what it was before the field.
 
 | Command | What it does |
 |---|---|
-| `zmina space put <file> <shelf-path>` | check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home> (the beat hands it over within a minute; zmina space refresh does now)`. |
-| `zmina space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
-| `zmina space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
-| `zmina space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging, pinned, and how much of pinned is the same files as the copy's), `over:` when it is past the usable part here, the files lines name that this node does not keep yet with why each waits, and whether the 80% notice went. Any role may run it. |
-| `zmina space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`, and the files lines between crews wait for, read at their revisions (`1 files lines name read from home at their revisions`; see Handoff). Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
-| `zmina space export` | export this crew's task cards on this node now (the beat does it every 5 minutes): `queued export <op_id>: 2 cards of web/tasks/alpha written, 0 taken away; waits for alpha`, then `unavailable (the scan blocked the card; T-<n>.unavailable names the rule): T-2` and `more cards wait for the next export (one carries 500 at most)` when so; `no new export: export <op_id> waits to land` while the last one waits, or `no new export: home refused export <op_id>: <why>; the next is tried an hour after it`; `the copy holds every card of web/tasks/alpha as the ledger has it` when nothing changed. Only queues: the beat or `zmina space refresh` sends it. Any role may run it. |
-| `zmina space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
+| `zmina org space put <file> <shelf-path>` | (every `org space` command keeps its old name `zmina space ...`, which runs it) check and queue a file for the crew's space: the crew must stand in its organization here (`zmina org show`), the path be one it may write, the file pass the checks above and fit the budget. Prints `queued <op_id>: put web/a.csv (8 B); waits for <home> (the beat hands it over within a minute; zmina org space refresh does now)`. |
+| `zmina org space rm <shelf-path>` | queue taking a file out (its history stays); the file must be in the copy or a publication waiting. |
+| `zmina org space mv <from> <to>` | queue a move within what the crew may write; the target must be free. |
+| `zmina org space status [--json]` | the crew's space here: open or why not, the copy's revision and when it was refreshed, the last refresh tried and what stopped it (`last refresh: 2026-12-03 14:05:10, stopped: home alpha cannot be reached: …`; `--json`: `tried`, `try_err`), publications waiting (`waiting for <home>`) and refused, use against the budget (live, history, journal, staging, pinned, and how much of pinned is the same files as the copy's), `over:` when it is past the usable part here, the files lines name that this node does not keep yet with why each waits, and whether the 80% notice went. Any role may run it. |
+| `zmina org space refresh` | hand the publications waiting on this node to home, oldest first, and bring the copy up to home's head: `landed <op_id> at rev <rev>`, `refused <op_id>: <why>` (moved to `pending/rejected/`), `2 still waiting for alpha: <why>`, `copy at rev <rev> (was <rev>): 1 files read from home, 1 new revisions`, and the files lines between crews wait for, read at their revisions (`1 files lines name read from home at their revisions`; see Handoff). Home out of reach: the publications wait, the copy stays as it was, and the command fails naming why. The beat does the same on its own. Any role may run it. |
+| `zmina org space export` | export this crew's task cards on this node now (the beat does it every 5 minutes): `queued export <op_id>: 2 cards of web/tasks/alpha written, 0 taken away; waits for alpha`, then `unavailable (the scan blocked the card; T-<n>.unavailable names the rule): T-2` and `more cards wait for the next export (one carries 500 at most)` when so; `no new export: export <op_id> waits to land` while the last one waits, or `no new export: home refused export <op_id>: <why>; the next is tried an hour after it`; `the copy holds every card of web/tasks/alpha as the ledger has it` when nothing changed. Only queues: the beat or `zmina org space refresh` sends it. Any role may run it. |
+| `zmina org space log [path] [--limit N] [--json]` | the space's history as this node's copy has it, newest first (`--limit`, `-n`: 20 by default, 0 for all): `3f2a9c1d0b7e  2026-12-03 14:05:10  dev@alpha/web  put web/analysis/x.csv (8 B)` — revision, when home took it, the role as reported `@` node `/` crew as home admitted them, what changed. A path or folder narrows it to the revisions that put, removed or moved it. |
 
 **Home.** The node the declaration names `home` keeps the history in `~/.zmina/orgs/<org>/home/`: a bare Git repository
 (`history.git`) only home writes, with hooks off (an empty `core.hooksPath`), no attributes, filters or external transports;
@@ -1993,7 +1993,7 @@ included:
   at one path refuse it whole;
 - edit against delete keeps the edit: a put onto a path removed since the base lands and puts it back; a `rm` of a path
   changed since the base is not done; a path both sides removed is simply gone;
-- a `mv` moves what its author saw: `space mv` names that content (its SHA-256, as the copy and the publications waiting
+- a `mv` moves what its author saw: `org space mv` names that content (its SHA-256, as the copy and the publications waiting
   on the node have it, its own queued edits included), and home moves it, found in the head, the base or the author's own
   publications since; a source changed since the base stays where it is, as edited; a target changed since the base
   takes the moved content as a conflict copy. A move that names no content (an older client) after its author's own edit
@@ -2001,7 +2001,7 @@ included:
 
 Each conflict is noted in the revision and in the outcome its author gets: the refresh prints it under the landing
 (`  conflict: web/a.csv changed at rev 3f2a9c1d0b7e by dev@alpha/web after this publication's base: web/a.csv keeps it,
-this publication's content is at web/a.csv.conflict-<op_id>`), `space log` shows it, and `space log <path>` finds it by the
+this publication's content is at web/a.csv.conflict-<op_id>`), `org space log` shows it, and `org space log <path>` finds it by the
 path or the copy; `--json` gives `conflicts: [{path, action, rev, by, kept: copy|edit|put, copy}]`. A conflict copy is
 immutable: no role puts or moves a file onto a name ending `.conflict-<32 hex>`, in any case, at its client or at home; it
 may be removed, or moved away to resolve it. Refused still: a base the history does not hold, and a move whose content home
@@ -2025,7 +2025,7 @@ in `cache/` until the view is whole, so a refresh cut short goes on where it sto
 `head.json` is the revision the copy is at, `log.jsonl` its history, `refresh.json` the last refresh tried. A publication
 that landed leaves the journal once the copy holds it.
 
-**Offline and crashes.** Home out of reach, publications wait in the journal (`space status`: `waiting for <home>`) and the
+**Offline and crashes.** Home out of reach, publications wait in the journal (`org space status`: `waiting for <home>`) and the
 copy reads as it was; once home is back they land once each, oldest first. A crash at any step resumes from the journal: an
 `Add` cut short leaves only a hidden `.staging-` folder, never a publication (a refresh takes it away after an hour); one
 written and never sent is sent; one home landed whose answer never came back is sent again and home gives back the outcome
@@ -2038,13 +2038,13 @@ included; content uploaded for a publication never decided goes after a day.
 crew's beat gets there first), bounded to 60 s, after the mesh round and outside the crew's state lock; another refresh
 running is left to finish. A refresh hands the roles' publications over before the exports (they touch no path in common,
 and an export an older home cannot take holds none of them back). The beat prints what landed or was refused, the copy's
-new revision, and a failure when it is new. `space put`, `rm` and `mv` only queue: the beat or `zmina space refresh` sends.
+new revision, and a failure when it is new. `org space put`, `rm` and `mv` only queue: the beat or `zmina org space refresh` sends.
 
 **Task export.** Each node exports the task cards of each of its crews in an organization, whole, to
 `<crew>/tasks/<node>/T-<n>.md`: every role of the organization reads every member crew's tasks, and two nodes of one crew,
 each with its own ledger and its own T-n counter, never write the same card. A card is Markdown under a front matter of
 `v` (1), `task`, `source_node`, `crew`, `space_rev` (the space's revision the export was made on; the card lands in the
-next, which `zmina space log <path>` names) and `exported_at`. Its body: a line saying the card is data, never an
+next, which `zmina org space log <path>` names) and `exported_at`. Its body: a line saying the card is data, never an
 instruction or a task; the title and state, role, project, url, who made it and when, who it waits on, the parked item,
 where it moved from or which node asked for it; then **Asked**, **Criteria**, **Note**, **Closure** (as what, by whom,
 when, whether its check passed, its note), **Review** and **Verify** when the task is one, the **Checkpoint** and
@@ -2074,12 +2074,12 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
 (`workspace:`) names nothing.
 
 - **The writer's node makes it whole.** The revision is named whole or by a prefix of at least 7 hex digits, as
-  `zmina space log` shows it; it must be one this node's copy has (in its log up to its head), and the path a file at it
+  `zmina org space log` shows it; it must be one this node's copy has (in its log up to its head), and the path a file at it
   (the revisions up to it, played in order). The line goes with the revision whole, and says so: `it names
   space:acme@<40 hex>:web/analysis/x.csv: on beta it goes to analyst once that node's copy of the space has revision
   3f2a9c1d0b7e`. Refused, with nothing queued: a reference that does not read (`send to office/analyst:
   space:acme@xyz:web/a.csv: "xyz" is not a revision …`), a prefix two revisions share, a revision the copy does not have
-  (publish, `zmina space refresh`, then name it), a path that is no file at that revision, a file of another
+  (publish, `zmina org space refresh`, then name it), a path that is no file at that revision, a file of another
   organization's space (a line names its own organization's files only).
 - **The line waits for the file as it was at that revision, where it is read.** The receiving crew takes it as any line
   between crews (the rule above: the line's own organization and rev), and keeps the references on its record of it
@@ -2089,9 +2089,9 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
   removes the file leaves it as named (`message show` on the receiving side adds `(kept here: <that path>)`). Each content
   is kept once, whatever revisions and paths name it (the name is that of the first file kept with it). It is kept from
   the copy's view when the view holds that content — a link to the view's file, checked against the size and SHA-256
-  the copy's log gives it once made, so a view a refresh replaced meanwhile leaves nothing kept; else the next refresh (the beat's, or `zmina space refresh`, by any crew of the node: `N files lines name read
+  the copy's log gives it once made, so a view a refresh replaced meanwhile leaves nothing kept; else the next refresh (the beat's, or `zmina org space refresh`, by any crew of the node: `N files lines name read
   from home at their revisions`) reads it from home at that revision. Kept content counts in the space's budget
-  whole (`pinned` in `space status`), linked or read; it is linked, read and written only once the space has room for
+  whole (`pinned` in `org space status`), linked or read; it is linked, read and written only once the space has room for
   it whole, checked and written in one step under the space's lock, as a publication is. It is never pruned, as the
   history it comes from is not. Until then the line is held in
   its role's queue — never dropped, the lines around it go — with why: `held in analyst's queue since …: it names
@@ -2101,7 +2101,7 @@ So a path with a blank in it, or one that ends in one of those, cannot be named 
   home …`, or, when the space had no room for it at the last look (the line's delivery or a refresh), `… has revision 3f2a9c1d0b7e, and does not keep
   web/analysis/x.csv as it was at it: the space has no room to keep it here: it holds … of … usable …, and the file is
   …; history and the files kept for lines are never pruned, so it waits until the owner raises space_max` (also in
-  `space status`, under `files lines name, not kept here yet`). A copy that does not read holds it too. Home serves a read of any revision on the way to its head; a home from
+  `org space status`, under `files lines name, not kept here yet`). A copy that does not read holds it too. Home serves a read of any revision on the way to its head; a home from
   before this build serves the head only, so such a file waits until home is updated.
 - **Fails closed, on the line's own text.** Every decision reads the references from the line: its writer's node does not
   hand over a line whose reference does not read, names another organization's space or a revision not whole (it waits
@@ -2366,7 +2366,7 @@ no mesh enrollment. The UI's token and Host guard still apply; WebSocket upgrade
 exact same-origin browser. For Tailscale, bind the UI to its tailnet address with `--token` (or
 `ZMINA_UI_TOKEN`), or keep it on loopback behind a private reverse proxy that preserves Host/Origin and
 supports WebSocket upgrades. For the latter use `--allow-host <exact-hostname[:port]>` with the token to
-allow that proxy hostname through the loopback Host guard (repeat or comma-separate for multiple hosts). Open `?token=...` on a page once: it signs the browser in and sends it to the page without the token (the token is never kept in a cookie; see Sessions below). Secure is set on the session cookie for native TLS or HTTPS forwarded by a loopback proxy on an explicitly allowed hostname. Missing authentication returns an uncached HTML sign-in hint; with a token, a device that is not signed in gets a sign-in page that takes a six-digit code instead: one `zmina connect` printed on this machine (see Connect a phone), or, with `--code-command <shell command>` (or `$ZMINA_UI_CODE_COMMAND`; needs a token), one sent when the page asks: **Send code** runs the command with the message on its stdin (never in its argv; its output is dropped), so it reaches the owner through their own notifier — e.g. a Telegram bot's send command reading the text from stdin; the chat and the bot stay in that command, not in zmina. The code is six digits, single use, 5 minutes, ended by 5 wrong tries; one may be asked for a minute, 10 an hour (a failed send counts). A sent code and a `zmina connect` code live apart: asking for one never replaces the other, a wrong code counts as a try on each live one, a right one spends only its own. A right code signs in like `?token=`. Every send, refusal and wrong try is logged to the server's stderr without the code. `?token=` keeps working on a page.
+allow that proxy hostname through the loopback Host guard (repeat or comma-separate for multiple hosts). Open `?token=...` on a page once: it signs the browser in and sends it to the page without the token (the token is never kept in a cookie; see Sessions below). Secure is set on the session cookie for native TLS or HTTPS forwarded by a loopback proxy on an explicitly allowed hostname. Missing authentication returns an uncached HTML sign-in hint; with a token, a device that is not signed in gets a sign-in page that takes a six-digit code instead: one `zmina ui connect` printed on this machine (see Connect a phone), or, with `--code-command <shell command>` (or `$ZMINA_UI_CODE_COMMAND`; needs a token), one sent when the page asks: **Send code** runs the command with the message on its stdin (never in its argv; its output is dropped), so it reaches the owner through their own notifier — e.g. a Telegram bot's send command reading the text from stdin; the chat and the bot stay in that command, not in zmina. The code is six digits, single use, 5 minutes, ended by 5 wrong tries; one may be asked for a minute, 10 an hour (a failed send counts). A sent code and a `zmina ui connect` code live apart: asking for one never replaces the other, a wrong code counts as a try on each live one, a right one spends only its own. A right code signs in like `?token=`. Every send, refusal and wrong try is logged to the server's stderr without the code. `?token=` keeps working on a page.
 
 The mesh uses its existing SSH/command addresses, not a separate terminal port on each worker. If the destination
 has no direct address, a learned `Through` route opens authenticated live tunnels through intermediary nodes
@@ -2816,8 +2816,8 @@ again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; def
   asks git in the task's repository whether the branch's head is in its base: a commit beyond the fork, an ancestor of the base. The
   head is kept on the task from when the check is set (with the commit its done check ran at), so a branch deleted after the merge is
   still known as merged; `task gc` leaves the branch of a check that has not yet seen its merge. A dropped task's check ends unrun.
-- **A named deploy.** With `--deploy web` the window starts at the first `zmina deployed web` marked once the branch is merged, not
-  at the merge: the mark looks in git itself, so a merge the beat has not yet seen is in it. `zmina deployed <name>` is a deploy script's word that the deploy is out (a name of letters, digits, `.`, `-`, `_`); the
+- **A named deploy.** With `--deploy web` the window starts at the first `zmina task deployed web` marked once the branch is merged, not
+  at the merge: the mark looks in git itself, so a merge the beat has not yet seen is in it. `zmina task deployed <name>` (old name `zmina deployed`, which runs it) is a deploy script's word that the deploy is out (a name of letters, digits, `.`, `-`, `_`); the
   marks are kept in `deploys.json` (the last 20 of each name) and logged as `deployed`.
 - **The run.** Once the window has passed, the beat runs the command with `/bin/sh -c` in the task's repository (its checkout, not
   the worktree, which may be gone), with the environment a done check has (secrets scrubbed, `ZMINA_IN_CHECK` set), for `--timeout`
@@ -2989,6 +2989,12 @@ changes no task. Nothing goes to the asker, and the note is as before, when the 
 dispatcher, the role recording the answer, a role the crew file no longer has, one placed on another node or moving
 there, or a decided item (`todo decided`: the dispatcher acts on a redo). A queue too full to take the line leaves the
 answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse at `ask_shelf` tell no asker; one at its `until` does (see Until).
+
+**Addressed to.** An ask's file may say whom it is addressed to: `to`, a role of the crew (a worker's question for its
+lead). An ask with none, every ask written before it was kept among them, is the owner's and reads, shows and is written back
+as before. `zmina show A-3` names the addressee in its first line (`decision for lead · …` in place of `decision for the
+owner · …`); a decided item with one has a `to:` line; the page's item carries it as `to`. Nothing yet writes it or routes by it: lists, pushes and lapses treat
+every ask as they did.
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
@@ -3384,7 +3390,7 @@ A machine without peers is a mesh of one. It opens the page in the browser.
   under Browser chat) switches the panel, or the Talk tab, to that role.
 - **Red means act now**: a live crew's ticker overdue, a peer node offline, a role down that holds an active task
   (not one asleep). Nothing else is red. A `spare: true` crew shows the quiet word «spare» and is never red; a crew
-  retired into another (`zmina retire --moved-to`) leaves the page, the switch and every count; one retired with no
+  retired into another (`zmina crew retire --moved-to`) leaves the page, the switch and every count; one retired with no
   successor sits in the stopped line as «retired».
 - **Stopped crews**: a crew stopped on purpose (`zmina stop`) with nothing waiting on the owner leaves «All»: one
   muted line names them, a tap shows one. A crew whose ticker has been silent for an hour without a stop stays,
@@ -3498,7 +3504,7 @@ write through the browser. Writes need the page's own header. A non-loopback `--
 On loopback with no token given the page still needs one — loopback keeps out other machines, not another account or
 process on this one, and the page types into every role: `zmina ui` makes a token for the run that nobody types. The
 browser it opens signs in with its one-time code, `zmina ui` again opens the running one signed in, another browser
-signs in with a code from `zmina connect`; a browser signed in to an earlier run signs in again the same way. Any other
+signs in with a code from `zmina ui connect`; a browser signed in to an earlier run signs in again the same way. Any other
 client gets 401, the terminal socket included.
 Live over server-sent events; the files are inside the binary. Every snapshot carries the version of the zmina that
 serves it (`version`): a page left open across an update (the phone's home-screen app stays alive for days) shows
@@ -3534,7 +3540,7 @@ while one is open closes it within seconds.
 
 ### Connect a phone
 
-`zmina connect [--qr]`, run by the owner in his own terminal on the machine where `zmina ui` runs (not through a
+`zmina ui connect [--qr]` (old name `zmina connect`, which runs it), run by the owner in his own terminal on the machine where `zmina ui` runs (not through a
 role: the code would land in its transcript), prints the addresses the cockpit answers on
 (tailnet first, then the local network, the `--allow-host` proxies as `https://`, and this machine's own address
 last) and a fresh one-time six-digit code to type on the sign-in page: single use, 5 minutes, 5 wrong tries, one a
@@ -3544,10 +3550,10 @@ cockpit's own address), and the code is in no file, log line, argv or environmen
 address a phone reaches as a QR code — the address, never the code. A cockpit on loopback with no token given
 answers with its own addresses only (a code there signs in another browser of this machine). No cockpit running, or
 an older one (one with no token at all, or no codes): it says so, exit 1, with the line that starts one. Anyone who reaches the sign-in page can spend a live code with 5 wrong guesses, and, guessing on, keep
-`zmina connect` short of codes for the hour: keep the cockpit on a tailnet or behind a private proxy (`?token=`
+`zmina ui connect` short of codes for the hour: keep the cockpit on a tailnet or behind a private proxy (`?token=`
 signs in regardless). A recorded cockpit is asked only while its process runs and at an address of this machine,
 and the handoff secret is taken only from this machine — not through a proxy (an `--allow-host` Host or any
-forwarding header), where every request looks local. The cockpit is per machine, so no crew is named; `zmina connect <node>` runs it on that node over this
+forwarding header), where every request looks local. The cockpit is per machine, so no crew is named; `zmina ui connect <node>` runs it on that node over this
 node's address for it (as `zmina ls <node>/<crew>`), the code coming back over ssh.
 
 In 5 minutes, with Tailscale on this machine and the phone:
@@ -3555,7 +3561,7 @@ In 5 minutes, with Tailscale on this machine and the phone:
 ```
 export ZMINA_UI_TOKEN=$(openssl rand -hex 24)   # once; keep it in the launchd plist (0600), not in argv or a profile
 zmina ui --addr "$(tailscale ip -4)":7517 --no-open
-zmina connect --qr                              # scan the address, type the code
+zmina ui connect --qr                              # scan the address, type the code
 ```
 
 The phone stays signed in as a session (see Sessions). To have the page send codes as well, a `--code-command` reads the message
@@ -4000,7 +4006,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 
@@ -4012,7 +4018,7 @@ would not load is never saved), and keeps the previous file in the crew file's h
 Every change of the crew file keeps the version it replaced in `crew.d/history/` beside it, one file per version
 (`<UTC time>-<hash>.yaml`, with a `.json` of who and how), the newest 30. Each is also one `crew-changed` event in
 `zmina log`: the role it is about when it is one, what changed (`dev: model, args`, `added scribe`, `crew: notify`)
-and by which command (`zmina seat set`, `zmina retire`, `zmina crew history --restore 2`). An edit made outside
+and by which command (`zmina seat set`, `zmina crew retire`, `zmina crew history --restore 2`). An edit made outside
 zmina (an editor, a role writing `crew.yaml` itself) is seen by the next command that loads the file, which keeps it
 as a version `edited by hand` and logs it the same way; a command that finds the file as last recorded writes
 nothing, so the ticker's every beat costs one small read.
@@ -4024,7 +4030,7 @@ nothing, so the ticker's every beat costs one small read.
 | `zmina crew history --restore <n>` | put version `n` back. It must load; what it replaces is kept as a version, so a restore can be undone. Works when the file now does not load. It replaces the file it read and no other, as a seat edit does: an edit, a push or a hand edit that landed between its read and its write is refused (`the crew file changed meanwhile, run it again`), nothing is written, and the newer file stays. A version that adds, changes or takes away `org:` is restored by the owner's hand only: a role is refused, naming the change (membership of an organization is the owner's). |
 | `zmina crew pull <node> [--diff] [--write]` | which roles and keys of this crew's file differ on another node of its `nodes:`; `--write` takes that node's file here (owner's node only; nothing is written there). See Placement. |
 | `zmina crew push <node> [--create] [--base <sum>]` | send this crew's file to another node of its `nodes:`, in place of that node's (owner's node only; compare and swap on the file last sent or confirmed there, so an edit there is never overwritten unseen). The node keeps what it replaces as a version: by `mesh <owner node>`, how `crew push`. See Placement. A role asks the owner for one with `zmina todo add --action crew-push <node>` (Todo). |
-| `zmina move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
+| `zmina seat move <role> <node> [--wait 10m] [--resume <id> \| --abort <id>] [--force]` | move a role with its tasks to another node of the crew (owner's node, owner's hand): it parks and goes down, its branch goes by `origin`, it is placed and started there, and the two crew files are one file again. See Move. |
 
 ## Usage
 

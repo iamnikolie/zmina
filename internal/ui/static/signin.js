@@ -1,5 +1,5 @@
 // The sign-in page (D-10): a one-time code, sent to the owner by zmina ui's --code-command when the page asks, or
-// printed by zmina connect in the owner's terminal; then enter it. With no code command the page opens on the
+// printed by zmina ui connect in the owner's terminal; then enter it. With no code command the page opens on the
 // code step. A right code sets the same device cookie as the ?token= link, and the page it stood for opens. The step
 // survives a reload while the code lives: iOS may reload a home-screen app left for Telegram.
 "use strict";
@@ -42,12 +42,12 @@
     countdown(wait);
   }
 
-  // typing is the code step for a code from zmina connect: nothing was sent; with no code command, nothing can be.
+  // typing is the code step for a code from zmina ui connect: nothing was sent; with no code command, nothing can be.
   function typing(sends) {
     $("ask").hidden = true;
     $("enter").hidden = false;
     $("head").textContent = "Sign in on this device";
-    $("lead").textContent = "On the machine where zmina runs, run zmina connect and enter the 6 digits it prints. " +
+    $("lead").textContent = "On the machine where zmina runs, run zmina ui connect and enter the 6 digits it prints. " +
       "The code works once, for 5 minutes.";
     $("again").hidden = !sends;
     if (sends) { clearInterval(timer); $("again").disabled = false; $("again").textContent = "Send a code instead"; }
@@ -116,7 +116,7 @@
         return;
       }
       invalid(true);
-      say("status", $("again").hidden ? "Wrong or expired code. Check it, or run zmina connect again." :
+      say("status", $("again").hidden ? "Wrong or expired code. Check it, or run zmina ui connect again." :
         "Wrong or expired code. Check it, or send a new one.", true);
       field.value = "";
       field.focus();
@@ -127,7 +127,7 @@
   });
 
   // A code asked for less than five minutes ago: open on its step, with what is left of the wait. With no code
-  // command, on the step for a code from zmina connect.
+  // command, on the step for a code from zmina ui connect.
   const was = kept();
   if (was && Date.now() - was.sentAt < TTL) step2(GAP - (Date.now() - was.sentAt) / 1000);
   else keep(null);
