@@ -167,6 +167,55 @@ func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
 	assert.Equal(t, int32(1), told.Load())
 }
 
+// Runs side by side that read their own clocks tell it once between them, whichever takes the lock first, over a mark
+// that has run out; a mark a day or more ahead of the clock is told again, and does not silence the name for good.
+func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "crew.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
+
+	a := &app{crew: file}
+	base := time.Now()
+
+	// A later clock first, an earlier one after it: the earlier is not told again.
+	require.True(t, a.aliasNoticeDue("asks", base.Add(time.Second)))
+	assert.False(t, a.aliasNoticeDue("asks", base))
+
+	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "????????????????"))
+	require.NoError(t, err)
+	require.Len(t, marks, 1)
+
+	for round, at := range []time.Time{base.Add(-aliasNoticeEvery - time.Minute), base.Add(aliasNoticeEvery + time.Minute)} {
+		require.NoError(t, os.Chtimes(marks[0], at, at))
+
+		var (
+			wg    sync.WaitGroup
+			start = make(chan struct{})
+			told  atomic.Int32
+		)
+
+		for i := range 32 {
+			wg.Add(1)
+
+			go func() {
+				defer wg.Done()
+
+				<-start
+				// Each run reads its own clock, some later than the run that locks first.
+				now := time.Now().Add(time.Duration((i*7)%32) * time.Millisecond)
+
+				if a.aliasNoticeDue("asks", now) {
+					told.Add(1)
+				}
+			}()
+		}
+
+		close(start)
+		wg.Wait()
+		assert.Equal(t, int32(1), told.Load(), "round %d", round)
+	}
+}
+
 // zmina help <Tab> offers the topics as cobra's own help did, all among them, and no files.
 func TestHelpCompletesTopics(t *testing.T) {
 	out, err := zmHelp(t, "__complete", "help", "ta")

@@ -82,7 +82,9 @@ func (a *app) aliasNoticeDue(old string, now time.Time) bool {
 		return true
 	}
 
-	if fi, err := os.Stat(mark); err == nil && !fi.ModTime().After(now) && now.Sub(fi.ModTime()) < aliasNoticeEvery {
+	// A mark within a day of now, before or after it, was told: a run beside this one may have read a later clock and taken
+	// the lock first. One further off either way is old, or a clock gone wrong, and is told again.
+	if fi, err := os.Stat(mark); err == nil && now.Sub(fi.ModTime()).Abs() < aliasNoticeEvery {
 		return false
 	}
 
