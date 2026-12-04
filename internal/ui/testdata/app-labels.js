@@ -313,6 +313,16 @@ if (process.argv[3] === "now") {
     const pb = byId.now.children, pc = pb[2].children;
     res.prompt = { say: text(pb[0]), sub: text(pb[1]), buttons: kids(kids(pc[0], "ncard")[0], "nact")[0].children.map((b) => b.textContent + (b.className.includes(" p") ? "*" : "")),
       orgs: kids(pc[1], "norg").map((b) => text(b)) };
+    res.prompt.where = text(kids(kids(pc[0], "ncard")[0], "nl2")[0]);
+    // A choice pressed after the question left the role's screen: the page says so in plain words and the card goes.
+    const lab = snap.crews[2], writer = lab.roles[lab.roles.length - 1];
+    res.other = chooseFailed(lab, writer, new Error("peer: boom"));
+    res.over = chooseFailed(lab, writer, new Error("peer: no question on its screen now"));
+    render();
+    res.afterOver = text(byId.now.children[0]);
+    writer.dialog = Object.assign({}, writer.dialog, { id: "d2" });
+    render();
+    res.nextAsk = text(byId.now.children[0]);
     snap.todo = keep;
     setHome(false);
     render();

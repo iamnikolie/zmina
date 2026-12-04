@@ -339,7 +339,12 @@ func TestNowScreen(t *testing.T) {
 			Say, Sub string
 			Buttons  []string
 			Orgs     []string
+			Where    string
 		} `json:"prompt"`
+		Other     string `json:"other"`
+		Over      string `json:"over"`
+		AfterOver string `json:"afterOver"`
+		NextAsk   string `json:"nextAsk"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
 
@@ -364,6 +369,11 @@ func TestNowScreen(t *testing.T) {
 	assert.Equal(t, "1 blocked on you · 1 working", res.Prompt.Sub)
 	assert.Equal(t, []string{"Yes*", "No", "Talk to writer"}, res.Prompt.Buttons, "the dialog's choices, then Talk")
 	assert.Equal(t, []string{"acme1 working", "defaultquiet", "lab1 waits on your answer"}, res.Prompt.Orgs)
+	assert.Equal(t, "lab · Bash: make test", res.Prompt.Where, "the asker's own crew")
+	assert.Equal(t, "Not sent: peer: boom", res.Other, "another failure is said as it came")
+	assert.Equal(t, "writer is no longer asking this: it was answered on its screen or went on. Write to it if you have more to say.", res.Over)
+	assert.Equal(t, "Nothing urgent.", res.AfterOver, "a question that is gone from the role's screen leaves Now at once")
+	assert.Equal(t, "writer asks: Approve this command?", res.NextAsk, "the role's next question is shown")
 
 	assert.True(t, res.Off, "Everything puts the first screen away")
 }

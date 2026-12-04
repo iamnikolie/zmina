@@ -72,6 +72,7 @@ const W = {
   mpWaitingW: "waiting on you", mpDownW: "down", mpN: (n) => "+" + n + " more", mpWaitingN: (n) => n + " waiting on you", mpDash: "—", mpHolds: (t) => "holds «" + t + "»",
   downNow: (r) => r + " is down and holds work", downFix: "its dispatcher can start it or hand the work on",
   asksQ2: (r, q) => r + " asks: " + q,
+  askOver: (r) => r + " is no longer asking this: it was answered on its screen or went on. Write to it if you have more to say.",
   nowV: "Now", allV: "Everything", homeSw: "What the page opens on", nothingUrgent: "Nothing urgent.",
   byWhen: (w) => w + ": ", waited: (r, d) => r + " has waited " + d + ": ", waitsD: (d) => "waits " + d,
   today: "today", tomorrow: "tomorrow", overdue: "overdue", blockedN: (n) => n + " blocked on you", canWaitN: (n) => n + (n === 1 ? " question" : " questions") + " can wait",
@@ -1344,11 +1345,26 @@ async function chooseDialog(c, r, o) {
   openRow = "";
   try {
     await postTo("api/chat/action", { node, crew, role: r.role, action: "choose:" + o.n + ":" + r.dialog.id });
+    asked.add(askKey(c, r));
     toast(W.chose(r.role, o.label));
   } catch (e) {
-    toast(W.notSent + e.message);
+    toast(chooseFailed(c, r, e));
   }
   render();
+}
+
+// asked holds the questions on a role's screen that are over for this page: answered from here, or found gone when a
+// choice was pressed (the role went on, or was answered in its terminal, before the next snapshot said so). Now does
+// not show them again; a new question of the same role has another id and is shown.
+const asked = new Set();
+const askKey = (c, r) => c.key + "/" + r.role + ":" + ((r.dialog && r.dialog.id) || "");
+
+// chooseFailed is what the page says when a choice did not reach a role's question. A question that is no longer on
+// the role's screen is said as that, with what to do, and its card goes.
+function chooseFailed(c, r, e) {
+  if (!/no question on its screen/.test(e.message)) return W.notSent + e.message;
+  asked.add(askKey(c, r));
+  return W.askOver(r.role);
 }
 
 // glyphs holds the role glyphs (assets/roles/*.svg, our own embedded files), read once at start.
@@ -3285,7 +3301,7 @@ function urgent() {
   const reds = redList(true).map((red) => ({ kind: "red", red }));
   // A role stopped at a question on its screen waits on the owner now, whether or not anything is on his list.
   const prompts = snap.crews.filter((c) => !folded(c) && !away(c.key))
-    .flatMap((c) => (c.roles || []).filter((r) => r.state === "up" && r.prompt).map((r) => ({ kind: "prompt", c, r })));
+    .flatMap((c) => (c.roles || []).filter((r) => r.state === "up" && r.prompt && !asked.has(askKey(c, r))).map((r) => ({ kind: "prompt", c, r })));
   const list = [...lone.filter(soon), ...prompts, ...reds, ...holds, ...lone.filter((u) => !soon(u))];
   for (const u of list) {
     u.tone = u.kind === "red" || (u.kind === "due" && soon(u)) ? "x" : "n";
@@ -3390,7 +3406,8 @@ function nowCard(u, first, title) {
     const d = u.r.dialog;
     l1.append(el("i", "ndot n"), el("span", "nt", nowPrompt(u.r)), el("span", "nwhen", zero(u.r.since) ? "" : W.waitsD(ago(u.r.since))));
     if (first) { l1.hidden = true; card.classList.add("hero"); }
-    card.append(l1, el("div", "nl2", [orgOf(u.c.key), d && d.subject ? clip((d.tool ? d.tool + ": " : "") + d.subject, 110) : ""].filter(Boolean).join(" · ")));
+    // The asker's own crew, not its organization: two crews of one organization may each have a role of that name.
+    card.append(l1, el("div", "nl2", [u.c.name || u.c.key, d && d.subject ? clip((d.tool ? d.tool + ": " : "") + d.subject, 110) : ""].filter(Boolean).join(" · ")));
     for (const o of (d && d.options) || []) prim(clip(o.label, 60), () => chooseDialog(u.c, u.r, o));
     acts.append(button("nbtn q", W.talkTo(u.r.role), () => openTalk(u.c.key, u.r.role)));
     card.append(acts);
