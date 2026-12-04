@@ -23,7 +23,7 @@ and `completion` are left out of both lists and work as before.
 lists is an organization of one (`zmina ops ls`); the crew named as its organization is its main crew (`zmina acme
 ls`), another member is named by its short, its name minus `<org>-`, or its whole name. A command name beats a name,
 an organization beats a lone crew of its name, a crew short beats a role of the main crew; a first word that names
-nothing still gets the commands meant (`zmina lss`). A crew of the organization not on this node is refused; the
+nothing still gets the commands meant (`zmina lss`). A crew of the organization not on this node is refused, and so is `default` while both `~/.zmina/crew.yaml` and `~/.zmina/default/crew.yaml` are there; the
 organization alone and a role after a name are not read yet. `zmina --help` begins with the names this node has, and
 `zmina doctor` warns of each word read otherwise than it looks (`names`).
 

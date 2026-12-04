@@ -114,3 +114,30 @@ func TestNamesInHelpAndDoctor(t *testing.T) {
 	out, _, _ = zmLine("--config", "solo", "doctor")
 	assert.Contains(t, out, "warn  names     peek is a command: zmina peek runs it, never organization or crew peek\n")
 }
+
+// ~/.zmina/crew.yaml and ~/.zmina/default/crew.yaml are both crew default: a name runs in neither, and doctor says so.
+func TestNameOfTwoCrewsRunsInNeither(t *testing.T) {
+	nameWorld(t)
+
+	home := os.Getenv("HOME")
+	primary := filepath.Join(home, ".zmina", "crew.yaml")
+	second := filepath.Join(home, ".zmina", "default", "crew.yaml")
+
+	for _, path := range []string{primary, second} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte("namespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
+			"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+	}
+
+	_, _, err := zmLine("default", "todo", "add", "check the invoices", "--title", "invoices")
+	require.ErrorContains(t, err, "two crews are named default here, "+primary+" and "+second+": name one with --crew <file>")
+
+	for _, path := range []string{primary, second} {
+		out, _, err := zmLine("--crew", path, "todo", "ls")
+		require.NoError(t, err)
+		assert.NotContains(t, out, "invoices", path)
+	}
+
+	out, _, _ := zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "warn  names     two crews are named default, "+primary+" and "+second+": zmina default runs in neither\n")
+}

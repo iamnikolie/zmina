@@ -35,24 +35,30 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 			strings.Join(args, " "), hit.Org)
 	}
 
-	path, here := paths[hit.Crew]
-	if !here {
+	switch files := paths[hit.Crew]; {
+	case len(files) == 0:
 		return nil, fmt.Errorf("crew %s of organization %s is not on this node: run the command on the node it is on", hit.Crew, hit.Org)
+	case len(files) > 1:
+		return nil, fmt.Errorf("two crews are named %s here, %s: name one with --crew <file>", hit.Crew, strings.Join(files, " and "))
 	}
 
-	if path == crew.ExpandHome("~/.zmina/crew.yaml") {
+	if path := paths[hit.Crew][0]; path == crew.ExpandHome("~/.zmina/crew.yaml") {
 		return append([]string{"--crew", path}, hit.Rest...), nil
 	}
 
 	return append([]string{"--config", hit.Crew}, hit.Rest...), nil
 }
 
-// read fills in the crews under ~/.zmina and the declarations the owner signed that this node holds; it returns each
-// crew's file by its name.
-func (n *names) read() map[string]string {
-	paths := map[string]string{}
+// read fills in the crews under ~/.zmina and the declarations the owner signed that this node holds; it returns the
+// crews' files by name, two for default when ~/.zmina/crew.yaml and ~/.zmina/default/crew.yaml are both there.
+func (n *names) read() map[string][]string {
+	paths := map[string][]string{}
 	for _, c := range uiCrews("") {
-		n.Crews, paths[c.Key] = append(n.Crews, c.Key), c.Path
+		if paths[c.Key] == nil {
+			n.Crews = append(n.Crews, c.Key)
+		}
+
+		paths[c.Key] = append(paths[c.Key], c.Path)
 	}
 
 	if me, err := mesh.Open(meshDir()); err == nil {
@@ -69,13 +75,13 @@ func (n *names) read() map[string]string {
 	return paths
 }
 
-// readRoles fills in the roles of each of crews whose file is here and loads.
-func (n *names) readRoles(paths map[string]string, crews []string) {
+// readRoles fills in the roles of each of crews whose one file is here and loads.
+func (n *names) readRoles(paths map[string][]string, crews []string) {
 	n.Roles = map[string][]string{}
 
 	for _, c := range crews {
-		if path, ok := paths[c]; ok {
-			if cr, err := crew.Load(path); err == nil {
+		if files := paths[c]; len(files) == 1 {
+			if cr, err := crew.Load(files[0]); err == nil {
 				n.Roles[c] = cr.Names()
 			}
 		}
@@ -124,9 +130,16 @@ func nameLine(root *cobra.Command) string {
 // checkNames is doctor's look at the names: each word the way in by name reads otherwise than a reader could think.
 func checkNames(root *cobra.Command, add func(name, level, format string, args ...any)) {
 	n := names{Commands: commandWords(root)}
-	n.readRoles(n.read(), n.Crews)
+	paths := n.read()
+	n.readRoles(paths, n.Crews)
 
 	clashes := n.clashes()
+	for _, c := range n.Crews {
+		if files := paths[c]; len(files) > 1 {
+			clashes = append(clashes, fmt.Sprintf("two crews are named %s, %s: zmina %s runs in neither", c, strings.Join(files, " and "), c))
+		}
+	}
+
 	for _, c := range clashes {
 		add("names", "warn", "%s", c)
 	}
