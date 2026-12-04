@@ -124,7 +124,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle"), a.inboxAliases(), a.watchCommand(),
 		a.aliasCommand("stop", "down", "--shift"), a.aliasCommand("start", "up", "--shift"), a.retireCommand(), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
-		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
+		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalAliases(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
 		a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
@@ -149,7 +149,7 @@ var commandGroups = []struct {
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart",
 		"retire", "seat", "lines", "choose", "explain", "move"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack",
-		"keys", "read", "grep", "watch", "lesson", "terminal", "space"}},
+		"keys", "read", "grep", "watch", "lesson", "space"}},
 	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
 }
 
