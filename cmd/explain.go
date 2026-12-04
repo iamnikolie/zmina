@@ -6,13 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// explainOut is what zmina explain --json prints: the explanation (shift.Explained, flat) with the words ls shows for the
+// explainOut is what zmina peek --why --json prints: the explanation (shift.Explained, flat) with the words ls shows for the
 // role, so that the two are read side by side.
 type explainOut struct {
 	// Status is the role's STATUS column in zmina ls --wide, Shows its state and status as the compact zmina ls writes them
@@ -35,44 +33,31 @@ type explainEvent struct {
 var lastEventKinds = map[string]bool{"up": true, "down": true, "ended": true, "release": true, "sleep": true, "broken": true,
 	"restart": true, "restart-pending": true, "restart-failed": true, "crash-loop": true}
 
-func (a *app) explainCommand() *cobra.Command {
-	var asJSON bool
+// explain says why a role's status is what it is: zmina peek <role> --why (explain and why are its old names).
+func (a *app) explain(role string, asJSON bool) error {
+	return a.readState(func(s *shift.Shift) error {
+		v, why, ok := s.Look(role)
+		if !ok {
+			return fmt.Errorf("no role %q in the crew", role)
+		}
 
-	c := &cobra.Command{
-		Use:     "explain <role>",
-		Aliases: []string{"why"},
-		Short:   "Say why a role's status is what it is: the source that decided (hook record, session file, screen rule) with its evidence, the sources that lost, and what holds its queue",
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
-				v, why, ok := s.Look(args[0])
-				if !ok {
-					return fmt.Errorf("no role %q in the crew", args[0])
-				}
+		// The cells are built from the look with what a file or the transcript wrote in it quoted: ls prints them as they are,
+		// and explain says them again, quoted.
+		q := quotedView(v)
+		out := explainOut{Status: statusCell(q), Shows: roleCell(q), Explained: s.Explain(v, why)}
 
-				// The cells are built from the look with what a file or the transcript wrote in it quoted: ls prints them as they are,
-				// and explain says them again, quoted.
-				q := quotedView(v)
-				out := explainOut{Status: statusCell(q), Shows: roleCell(q), Explained: s.Explain(v, why)}
+		if v.State != shift.PresenceUp {
+			out.LastEvent = lastEvent(s, v.Role)
+		}
 
-				if v.State != shift.PresenceUp {
-					out.LastEvent = lastEvent(s, v.Role)
-				}
+		if asJSON {
+			return a.printJSON(out)
+		}
 
-				if asJSON {
-					return a.printJSON(out)
-				}
+		writeExplain(a.out, s, v, out)
 
-				writeExplain(a.out, s, v, out)
-
-				return nil
-			})
-		},
-	}
-
-	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
-
-	return c
+		return nil
+	})
 }
 
 // quotedView is a look with the words a session file or a transcript put in it (the status, what it waits on, the error its last

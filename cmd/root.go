@@ -126,7 +126,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
+		a.courierCommand(), a.loopCommand(), a.aliasCommand("explain", "peek", "--why"), a.aliasCommand("why", "peek", "--why"), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	root.AddCommand(a.sysCommands()...)
 	groupCommands(root)
@@ -147,7 +147,7 @@ var commandGroups = []struct {
 }{
 	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart", "sleep", "stop", "start",
-		"retire", "seat", "note", "lines", "choose", "explain", "move"}},
+		"retire", "seat", "note", "lines", "move"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "report",
 		"keys", "read", "grep", "watch", "lesson", "terminal", "space"}},
 	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
