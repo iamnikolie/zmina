@@ -107,6 +107,8 @@ func (a *app) lsCommand() *cobra.Command {
 					return a.printJSON(views)
 				}
 
+				views = shift.FoldUnderLeads(views)
+
 				if wide || len(args) > 0 {
 					return a.lsWide(s, views, len(args) > 0)
 				}
@@ -170,9 +172,10 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 	}
 
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	under := leadCells(rows)
 
-	for _, v := range rows {
-		role := v.Role
+	for i, v := range rows {
+		role := under[i]
 		if v.Role == s.Crew.Dispatcher {
 			role += " *"
 		}
@@ -218,6 +221,28 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 	}
 
 	return nil
+}
+
+// leadCells are the role cells of rows folded under their leads (shift.FoldUnderLeads): a worker right under its lead's
+// rows (or a fellow worker's) is indented with └, one whose lead is not listed above it says whom it works under.
+func leadCells(rows []shift.View) []string {
+	cells := make([]string, len(rows))
+	group := ""
+
+	for i, v := range rows {
+		base, _, _ := shift.SplitInstance(v.Role)
+
+		switch {
+		case v.Lead == "":
+			cells[i], group = v.Role, base
+		case group == v.Lead:
+			cells[i] = "└ " + v.Role
+		default:
+			cells[i], group = v.Role+" (under "+v.Lead+")", v.Lead
+		}
+	}
+
+	return cells
 }
 
 // roleCell is a role's state and status as the compact zmina ls writes them, and zmina explain says them again: `up idle
@@ -284,6 +309,10 @@ func downMarks(v shift.View) string {
 		m = append(m, "placed: "+v.Place)
 	}
 
+	if v.Lead != "" {
+		m = append(m, "under "+v.Lead)
+	}
+
 	if mark := rotationMark(v, time.Now()); mark != "" {
 		m = append(m, mark)
 	}
@@ -346,8 +375,10 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ROLE\tSESSION\tSTATE\tSTATUS\tFOR\tCONTEXT\tTASKS\tKEEP\tABOUT")
 
-	for _, v := range views {
-		role := v.Role
+	under := leadCells(views)
+
+	for i, v := range views {
+		role := under[i]
 		if v.Role == s.Crew.Dispatcher {
 			role += " *"
 		}
@@ -1191,14 +1222,35 @@ func (a *app) sendCommand() *cobra.Command {
 					return nil
 				}
 
+				// role@node: one node's copy of a role. Another node's goes there as below; this node's is the bare name.
+				role, at, aterr := s.CopyAt(args[0])
+				if aterr != nil {
+					return aterr
+				}
+
+				if at != "" {
+					x, err := a.lineAcross(s, role, at, text, taskID)
+					if err != nil {
+						return err
+					}
+
+					if x == nil {
+						return errors.New(s.AwayCopy(role, at))
+					}
+
+					across = x
+
+					return nil
+				}
+
 				// A role's old name (was:) is the role.
-				args[0] = s.Crew.Canonical(args[0])
+				args[0] = s.Crew.Canonical(role)
 
 				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
 				// role, and waits for it as a queued line, with or without --when-idle (whether it is idle there is not
 				// known here). Any other role placed away is not written to from here.
 				if line := s.PlacedAway(args[0]); line != "" {
-					x, err := a.lineAcross(s, args[0], text, taskID)
+					x, err := a.lineAcross(s, args[0], "", text, taskID)
 					if err != nil {
 						return err
 					}

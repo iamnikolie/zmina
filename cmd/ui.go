@@ -1001,7 +1001,8 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 		}
 	}
 
-	views := s.Views()
+	// Workers come right after their lead: the page lists them under it.
+	views := shift.FoldUnderLeads(s.Views())
 
 	for _, v := range views {
 		r := uiRole{View: v, Icon: roleIcon(v.Role)}

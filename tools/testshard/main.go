@@ -19,12 +19,16 @@
 // command leads a process group of its own, go and its test binaries, which is sent the signal (SIGINT for the deadline),
 // killed if any of it is left 2 s later, and waited for, so nothing the run started outlives it or the test turn it holds.
 //
+// After its shard lines testshard names the split package's 10 slowest tests, with their seconds and shard: go test
+// -json's per-test times, which the shards' output does not print.
+//
 // -record writes the weights file from this run: every test of the split package that took a second or more.
 package main
 
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -234,6 +238,7 @@ func runShards(o options, pkg string, weights map[string]float64, stdout, stderr
 
 	results, err := check(names, shards, runs)
 	fmt.Fprintf(stdout, "testshard: %s: %d tests listed, %d ran in %d shards\n", pkg, len(names), len(results), len(runs))
+	printSlowest(stdout, pkg, results, slowest)
 
 	if err != nil {
 		fmt.Fprintf(stderr, "testshard: %s: %v\n", pkg, err)
@@ -612,6 +617,47 @@ func (r shardRun) report(w io.Writer, i, n int) {
 	}
 
 	fmt.Fprint(w, r.stderr)
+}
+
+// slowest is how many of the split package's tests testshard names after its shard lines.
+const slowest = 10
+
+// printSlowest names the package's n slowest tests, the slowest first, each with its seconds and its shard: the
+// per-test times a shard's summary line does not show, and the go test -json output they come from is not printed.
+func printSlowest(w io.Writer, pkg string, results map[string]result, n int) {
+	names := make([]string, 0, len(results))
+	for name := range results {
+		names = append(names, name)
+	}
+
+	slices.SortFunc(names, func(a, b string) int {
+		if c := cmp.Compare(results[b].elapsed, results[a].elapsed); c != 0 {
+			return c
+		}
+
+		return strings.Compare(a, b)
+	})
+
+	if len(names) > n {
+		names = names[:n]
+	}
+
+	if len(names) == 0 {
+		return
+	}
+
+	fmt.Fprintf(w, "testshard: %s: the %d slowest tests:\n", pkg, len(names))
+
+	for _, name := range names {
+		res := results[name]
+
+		mark := ""
+		if res.action != "pass" {
+			mark = ", " + res.action
+		}
+
+		fmt.Fprintf(w, "testshard: %7.2fs  %s (shard %d%s)\n", res.elapsed, name, res.shard, mark)
+	}
 }
 
 // check holds the shards to the list: each listed test ran in the one shard it was given, and no other test ran. It

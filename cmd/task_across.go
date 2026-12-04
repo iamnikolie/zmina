@@ -32,11 +32,12 @@ import (
 // taskAcrossFlags are the flags a task for a role on another node carries; any other is that node's dispatcher's to set.
 var taskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note"}
 
-// taskAcross checks and queues a task for role, which the crew file places on another node, from the calling role: the
-// flags it may carry, its repo named as the crew there names it, then the record and the envelope. nil, nil when the task
-// is not one that crosses (acrossOf): the caller refuses it as before. away is PlacedAway's line for role.
-func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, asked, away string, n ledger.NewTask) (*acrossLine, error) {
-	x, err := a.acrossOf(s, role, "a task for it")
+// taskAcross checks and queues a task for role's copy on node ("" for the node the crew file places it on, another
+// one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
+// envelope. nil, nil when the task is not one that crosses (acrossOf): the caller refuses it as before. away is the line
+// that refuses it here (PlacedAway's, or AwayCopy's for role@node).
+func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*acrossLine, error) {
+	x, err := a.acrossOf(s, role, node, "a task for it")
 
 	// The owner's hand, or a role not placed here: the way it had, its dispatcher there, is said with why this one is not.
 	if fr, rerr := s.Role(s.By); err != nil && (rerr != nil || !s.Crew.PlacedHere(fr)) {
