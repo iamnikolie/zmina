@@ -153,6 +153,7 @@ planner:                                 # the values the built-in planner works
   answer_by: "18:00"                     # local time HH:MM (8:05 too, kept as written) by which the owner answers its questions (default 18:00); not a time of day: a load error
                                          # a planner: block with no builtin: planner role loads with a warning (doctor: warn crew)
 # x-defaults: &d {model: opus}           # a key of your own: x- and a name; zmina never reads or warns of it; an anchor here merges into a role with <<: *d
+# call: acme                             # a name for the main crew on this node, in place of default; it moves no tmux server, ticker or session name; one word; on a named crew a warning, ignored
 # name: ops                              # a second crew: tmux -L zmina-ops, its own ticker
 # prefix: ops-                           # default session names (default zm-); no '/': it reads as <node>/<crew>
 # retired: "2026-11-05"                  # zmina retire writes these two: this crew is no longer the live one
