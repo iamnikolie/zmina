@@ -18,8 +18,8 @@ var (
 	// inbox): zmina and twelve base32 characters that are one start's (shift.tagMark). No other sender knows them.
 	channelTag = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\](?:\s+|$)`)
 	// bellLine is a doorbell as shift.bellText writes it: the lines it stands for wait in zmina's inbox, so the text
-	// of the turn says nothing of what they are.
-	bellLine = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina inbox show (in-[0-9a-f]{12})$`)
+	// of the turn says nothing of what they are. One rung before lines show had its name says inbox show.
+	bellLine = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina (?:lines|inbox) show (in-[0-9a-f]{12})$`)
 	// crossingMark is what a line carries in front of its words when it was written before a reader's newer line
 	// (shift's crossing marks).
 	crossingMark = regexp.MustCompile(`^\[written [^\]]*\]\s+`)

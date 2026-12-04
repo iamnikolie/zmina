@@ -20,7 +20,7 @@ import (
 )
 
 // A doorbell is what a role is sent in place of what is big: one short line, `[zmina] 3 lines wait for you (dev, ops on
-// T-1): zmina inbox show in-<id>`, while the text itself — the lines joined (join.go) or the one long line — is stored once in
+// T-1): zmina lines show in-<id>`, while the text itself — the lines joined (join.go) or the one long line — is stored once in
 // the crew's inbox, where the role reads it with that command. Each line keeps its own ack tail inside the text, so each
 // is acked by its own id; the bell carries none.
 //
@@ -29,7 +29,7 @@ import (
 // to a joined post. That a record is a bell is not a field: it is its text (bellID), and its lines' cards say which body
 // they are in (CardBell). What a bell adds is facts about the lines, and they live on the cards: the bell was shown (a
 // conversation or a bridge shows the bell, never the line), and the body was fetched, which is the only way a line that
-// went in a bell is seen (zmina inbox show appends to the role's fetches, without the state lock; the next pass reads it).
+// went in a bell is seen (zmina lines show appends to the role's fetches, without the state lock; the next pass reads it).
 // A bell that was shown and not fetched is never rung again by itself: after postedWait its lines' cards need attention
 // and the dispatcher hears of it once, and the role's brief (zmina pending --brief) lists it with its command.
 //
@@ -51,7 +51,7 @@ const (
 )
 
 // BellRule is the sentence a role is told at boot, and the one that lets zmina ring it a bell.
-const BellRule = "[zmina] A line that reads `[zmina] N lines wait for you (…): zmina inbox show <id>` is a doorbell: " +
+const BellRule = "[zmina] A line that reads `[zmina] N lines wait for you (…): zmina lines show <id>` is a doorbell: " +
 	"the lines themselves wait in zmina's inbox, so run that command, act on each numbered line it prints, and ack " +
 	"each by its own id (`zmina ack S-n`)."
 
@@ -68,8 +68,8 @@ func bellWhat(n int, text string) string {
 }
 
 // bellForm is the one reading of a bell's text: how many lines wait, and the body's id. It is the only way a record is
-// known to be a bell.
-var bellForm = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina inbox show (in-[0-9a-f]{12})$`)
+// known to be a bell. A bell rung before lines show had its name says inbox show, its old name.
+var bellForm = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina (?:lines|inbox) show (in-[0-9a-f]{12})$`)
 
 // bellID is the body id a bell's text names, "" when the text is not a bell.
 func bellID(text string) string {
@@ -311,7 +311,7 @@ func bellText(n int, who, what []string, crossed int, id string) string {
 		b.WriteString(" (" + about + ")")
 	}
 
-	b.WriteString(": zmina inbox show " + id)
+	b.WriteString(": zmina lines show " + id)
 
 	return b.String()
 }
@@ -486,7 +486,7 @@ type fetchLine struct {
 	By string    `json:"by,omitempty"`
 }
 
-// RecordFetch notes that the text of a doorbell was read (zmina inbox show), as one more line of the role's fetches. It
+// RecordFetch notes that the text of a doorbell was read (zmina lines show), as one more line of the role's fetches. It
 // takes no lock: the file is only appended to, a line at a time, by a write that is one call, so it cannot be torn or
 // lost to another writer; the delivery reads it under the state lock when it next looks at the role. It is for the
 // caller to ignore the error: a fetch that could not be noted is a bell that is told as not fetched, and the read itself
@@ -861,7 +861,7 @@ func (s *Shift) bellBrief(role string) string {
 			what += " on " + on
 		}
 
-		items = append(items, "zmina inbox show "+w.ID+" ("+what+", shown "+s.clock(w.Shown)+")")
+		items = append(items, "zmina lines show "+w.ID+" ("+what+", shown "+s.clock(w.Shown)+")")
 	}
 
 	return "[zmina] These doorbells were rung and their lines not read — run each command, act on every numbered line, " +
