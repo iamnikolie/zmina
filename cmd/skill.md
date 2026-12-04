@@ -2964,7 +2964,7 @@ open ask.
 | `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--decide] [--security] [--until HH:MM\|<span>] [--project <p>]` | ask the owner; prints `A-3`. `--until` is when you want it answered by (see Until). `--decide` makes it a decide (see Two classes): it reaches him at once and never lapses; without it, a look for his digest. `--security` marks a question about security (a secret in the open, a leak, access): a decide, listed first among them. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …] [--decide[=false]]` | change an open ask's words (`-` clears one; `--decide` makes it a decide, `--decide=false` a look; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
-| `zmina todo [ls] [--full] [--json]` | bare `todo` is `todo ls`, the same output and exit code (`todo --help` and `help todo` still show the help; a word that is no command of `todo` fails with the commands meant and prints no list). What waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. |
+| `zmina todo [ls] [--full] [--json] [--to <lead>]` | bare `todo` is `todo ls`, the same output and exit code (`todo --help` and `help todo` still show the help; a word that is no command of `todo` fails with the commands meant and prints no list). What waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. `--to <lead>`: that role's list instead, the questions its workers asked it (no waiting task, no parked count). |
 | `zmina todo yes <id> [--rec-sum <sum>]` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). `--rec-sum` is the sum of the recommendation the owner was shown (a plugin's `answer.yes` carries it): refused when the ask's recommendation is another now, edited since it was shown (`A-3: the recommendation changed since it was shown; it is now: …`), so a button sent before an edit never approves what replaced it. A plugin's yes (`--by`) without one is refused; a yes typed by hand or given on the page takes the ask as it is. A crew push ask (below) takes no plain yes. |
 | `zmina todo add --action crew-push <node> [--task T-n] [--from <role>] [--project <p>]` | ask the owner to push this crew's file to one node of its `nodes:` (below); zmina reads both files and builds the ask itself, prints `A-3`. Any other words (`--rec`, `--option`, `--reason`, `--title`, `--kind`, `--blocks`, `--security`, `--decide`, `--until`, text after the node) are refused. It has no class: it never lapses. |
 | `zmina todo yes <id> --by <plugin> --action-sum <sum>` | the owner's yes to a crew push ask, through a plugin the crew file allows it: runs that push, once (below). |
@@ -2974,6 +2974,7 @@ open ask.
 | `zmina todo park <id>` | put it on the parked list (an ask becomes `L-n`, "from A-3"); for a waiting task the dispatcher hears `T-62 · later`. |
 | `zmina todo done L-3` / `todo park L-3` | a parked item its alarm brought back (`later add --until`): done closes it (the dispatcher hears `L-3 · done`); park puts it back on the list, off the todo, quietly. |
 | `zmina todo ignore <id>` | set it aside for good: an ask closes with no parked entry; a waiting task only leaves the todo (until it changes), the task stays as it is. The dispatcher hears `A-3 · ignored`. |
+| `zmina todo lift <id>` | a question addressed to you (a worker's, asked of its lead) goes on the owner's list: `to` cleared, the worker told; the addressee or the owner's own hand only (A worker asks its lead, below). |
 
 **The role that asked hears the answer too.** When the owner answers an ask (yes, done, answer, park or ignore; in a
 terminal, on the ui page or through a plugin), and the ask's role (`--from`, else who ran `todo add`) is a role of the
@@ -2994,8 +2995,25 @@ answer with the dispatcher alone (event `not-told`). A crew push's yes (`--actio
 **Addressed to.** An ask's file may say whom it is addressed to: `to`, a role of the crew (a worker's question for its
 lead). An ask with none, every ask written before it was kept among them, is the owner's and reads, shows and is written back
 as before. `zmina show A-3` names the addressee in its first line (`decision for lead · …` in place of `decision for the
-owner · …`); a decided item with one has a `to:` line; the page's item carries it as `to`. Nothing yet writes it or routes by it: lists, pushes and lapses treat
-every ask as they did.
+owner · …`); a decided item with one has a `to:` line; the page's item carries it as `to`.
+
+**A worker asks its lead.** `todo add` by a worker (a role with `lead:`, or a copy of it) writes `to: <lead>`: the question
+is on the lead's list, not the owner's. It is on none of his views (`todo ls`, the page, pushes, plugins, the digest,
+doctor's count of old asks); `zmina todo ls --to <lead>` lists it, and a lead that runs `todo ls` is told how many wait on
+it (`research-lead: 1 of your workers' questions wait on you: …`). The id alone is printed, as before; stderr says where it
+went. A lead that is up is given a line that waits for its ack: `[zmina] researcher asks you A-3 «…» · recommended: «…»:
+answer it with zmina todo yes|done|answer A-3, or lift it to the owner with zmina todo lift A-3 …`; one that is not up is
+named to the dispatcher (`researcher's question A-3 waits on its lead research-lead, which is not up: send it the
+question …`), whose send starts it. The lead answers it with `todo yes|done|answer|ignore`: closed by `role <lead>`, the
+worker told `[zmina] Your lead research-lead answered your A-3 («…»): …` (when it is up; when not, the lead's output says
+so and the lead sends it), the dispatcher told nothing. `todo park` is refused: the parked list is the owner's, the lead
+lifts instead. `zmina todo lift A-3` (the lead, or the owner's own hand) puts it on the owner's list: `to` is cleared, a
+look's shelf starts again from the lift, the worker is told when up, and from there it is any ask of his (his answer goes to
+the worker). Any other role's answer or lift of it is refused naming the lead; the owner may answer it on his own without a
+lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
+of it. A lead this node does not run (placed elsewhere, or moving there) is not asked: the question is the owner's, as
+before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
+to a lead's question as to any ask. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role

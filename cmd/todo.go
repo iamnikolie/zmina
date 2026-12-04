@@ -91,8 +91,14 @@ func (it todoItem) decided() bool { return it.Kind == string(asks.Decided) }
 // first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
 // blocks only while its role is up and idle (held up by it, not busy elsewhere or down); an ask blocks when it says
 // so. A decided item older than decidedKeep is left out. Files that do not read, and a store that does not, are returned
-// as problems: the list is then not all there is.
+// as problems: the list is then not all there is. An ask addressed to a role (a worker's question to its lead) is not on it.
 func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string) {
+	return todoFor(c, now, views, "")
+}
+
+// todoFor is todo for whom the asks are addressed to: "" is the owner (todo), a role is that role's list, which holds only the
+// asks addressed to it (no waiting task, no parked item: those are the owner's).
+func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string) ([]todoItem, []string) {
 	idle := map[string]bool{}
 	for _, v := range views {
 		idle[v.Role] = v.State == shift.PresenceUp && v.Status == "idle"
@@ -116,6 +122,10 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 	decidedAbout := map[string][]int{}
 
 	for _, a := range all {
+		if a.Addressee() != to {
+			continue
+		}
+
 		if a.Kind == asks.Decided {
 			if a.Open() && now.Sub(a.Created) <= decidedKeep {
 				if a.Task != "" {
@@ -144,6 +154,10 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 
 			items = append(items, it)
 		}
+	}
+
+	if to != "" {
+		return overdueSorted(items, now), problems
 	}
 
 	tasks, p, err := taskStore(c).Scan()
@@ -204,13 +218,18 @@ func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string
 		}
 	}
 
+	return overdueSorted(items, now), problems
+}
+
+// overdueSorted marks what is overdue and puts the items in the todo's order.
+func overdueSorted(items []todoItem, now time.Time) []todoItem {
 	for i := range items {
 		items[i].Overdue = !items[i].decided() && now.Sub(items[i].Created) >= overdueAfter
 	}
 
 	sortTodo(items)
 
-	return items, problems
+	return items
 }
 
 // classOf is an ask's class as the plugins are told it: decide, look, or none for an unclassed ask (from an older
@@ -300,22 +319,25 @@ func cleanOptions(in []string) ([]string, error) {
 }
 
 func (a *app) todoCommand() *cobra.Command {
-	var asJSON, full bool
+	var (
+		asJSON, full bool
+		to           string
+	)
 
 	c := &cobra.Command{
 		Use:   "todo",
 		Short: "What waits on the owner: the dispatcher's asks (decisions, checks) and tasks in state waiting; without a command: the list, as todo ls",
 		Args:  noSubcommand,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.todoList(asJSON, full)
+			return a.todoList(asJSON, full, to)
 		},
 	}
 
-	todoListFlags(c, &asJSON, &full)
+	todoListFlags(c, &asJSON, &full, &to)
 
 	c.AddCommand(a.todoAddCommand(), a.todoDecidedCommand(), a.todoLsCommand(), a.todoEditCommand(), a.todoAnswerCommand("yes"),
 		a.todoAnswerCommand("done"), a.todoAnswerCommand("answer"), a.todoAnswerCommand("park"),
-		a.todoAnswerCommand("ignore"))
+		a.todoAnswerCommand("ignore"), a.todoLiftCommand())
 
 	return c
 }
@@ -408,6 +430,13 @@ func (a *app) todoAddCommand() *cobra.Command {
 					ask.Role = ask.By
 				}
 
+				// A worker asks its lead, who answers or lifts it to the owner; a question about security goes to the owner at once,
+				// the lead told.
+				lead := leadOf(s, ask.Role)
+				if lead != "" && !ask.Security {
+					ask.To = lead
+				}
+
 				added, err := askStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
@@ -415,6 +444,12 @@ func (a *app) todoAddCommand() *cobra.Command {
 
 				s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
 				fmt.Fprintln(a.out, added.ID)
+
+				if lead != "" {
+					if said := tellLead(s, lead, added); said != "" {
+						fmt.Fprintln(a.err, "zmina:", said)
+					}
+				}
 
 				return nil
 			})
@@ -1160,38 +1195,54 @@ func (a *app) todoEditCommand() *cobra.Command {
 }
 
 func (a *app) todoLsCommand() *cobra.Command {
-	var asJSON, full bool
+	var (
+		asJSON, full bool
+		to           string
+	)
 
 	c := &cobra.Command{
 		Use:   "ls",
 		Short: "What waits on the owner: blocking first, then overdue, oldest first; then what roles decided, newest first; the parked list's count last",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.todoList(asJSON, full)
+			return a.todoList(asJSON, full, to)
 		},
 	}
 
-	todoListFlags(c, &asJSON, &full)
+	todoListFlags(c, &asJSON, &full, &to)
 
 	return c
 }
 
 // todoListFlags are todo ls's flags, which the bare todo takes too.
-func todoListFlags(c *cobra.Command, asJSON, full *bool) {
+func todoListFlags(c *cobra.Command, asJSON, full *bool, to *string) {
 	c.Flags().BoolVar(asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(full, "full", false, "each item's whole text (default: its title, one line)")
+	c.Flags().StringVar(to, "to", "", "a lead's list instead of the owner's: the questions its workers asked it")
 }
 
-// todoList prints what waits on the owner: todo ls, and todo with no command.
-func (a *app) todoList(asJSON, full bool) error {
+// todoList prints what waits on the owner: todo ls, and todo with no command. With to, a role's list: the asks addressed to it.
+func (a *app) todoList(asJSON, full bool, to string) error {
 	return a.readState(func(s *shift.Shift) error {
-		items, problems := todo(s.Crew, s.Now(), s.Views())
+		if to != "" {
+			r, err := s.Role(to)
+			if err != nil {
+				return err
+			}
+
+			to = r.Name
+		}
+
+		items, problems := todoFor(s.Crew, s.Now(), s.Views(), to)
 		withPushed(items, s.State)
 		for _, p := range problems {
 			fmt.Fprintln(a.err, "zmina: warning:", p)
 		}
 
-		parked := laterStore(s.Crew).Parked()
+		var parked []later.Item
+		if to == "" {
+			parked = laterStore(s.Crew).Parked()
+		}
 
 		if asJSON {
 			if items == nil {
@@ -1214,7 +1265,16 @@ func (a *app) todoList(asJSON, full bool) error {
 
 		// A decided item waits on nobody: it is no reason to say something does.
 		if !slices.ContainsFunc(items, func(it todoItem) bool { return !it.decided() }) {
-			fmt.Fprintln(a.out, "nothing waits on you")
+			if to != "" {
+				fmt.Fprintln(a.out, "nothing waits on "+to)
+			} else {
+				fmt.Fprintln(a.out, "nothing waits on you")
+			}
+		}
+
+		// A lead that reads the owner's list is told its own waits apart.
+		if lead, n := leadWaiting(s); to == "" && n > 0 {
+			fmt.Fprintf(a.out, "%s: %d of your workers' questions wait on you: zmina todo ls --to %s\n", lead, n, lead)
 		}
 
 		w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
@@ -1518,6 +1578,16 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		ask, err := store.Get(id)
 		if err != nil {
 			return "", err
+		}
+
+		// A question addressed to a role (a worker's, to its lead) is that role's to answer, or the owner's own.
+		lead, err := addressedAnswer(ask, from, via)
+		if err != nil {
+			return "", err
+		}
+
+		if lead {
+			return leadAnswer(s, from, action, ask, words, recSum)
 		}
 
 		st := map[string]asks.State{"yes": asks.Yes, "done": asks.Done, "answer": asks.Answered,
