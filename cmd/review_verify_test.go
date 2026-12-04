@@ -332,7 +332,7 @@ func normalized(t *testing.T, file string, outputs []string) string {
 	require.NoError(t, err)
 
 	for _, tk := range all {
-		tk.Created, tk.Updated, tk.Delivery, tk.Conversations = time.Time{}, time.Time{}, nil, nil
+		tk.Created, tk.Updated, tk.StateAt, tk.Delivery, tk.Conversations = time.Time{}, time.Time{}, time.Time{}, nil, nil
 		if tk.Closed != nil {
 			tk.Closed.At = time.Time{}
 		}
