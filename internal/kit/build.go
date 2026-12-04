@@ -13,9 +13,9 @@ import (
 // PluginName is the name of the plugin a role's kit dir is: its skills and agents read kit:<name>, in every crew.
 const PluginName = "kit"
 
-// CodexBuilt are the kinds a Codex role's start puts into its thread config. Its skills, hooks, MCP servers and
-// settings are not applied yet: a start refuses a Codex kit that names one (Unbuilt), rather than start it without it.
-var CodexBuilt = []string{Agents, Rules}
+// CodexBuilt are the kinds a Codex role's start puts into its thread config. Its skills, MCP servers and settings are
+// not applied yet: a start refuses a Codex kit that names one (Unbuilt), rather than start it without it.
+var CodexBuilt = []string{Agents, Rules, Hooks}
 
 // Unbuilt are the kinds the kit names that a start does not apply yet, in the order they are listed: none for a Claude
 // role's kit.
