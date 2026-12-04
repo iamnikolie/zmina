@@ -31,7 +31,7 @@ func TestSendDispatcherQueuesWhatNoteQueues(t *testing.T) {
 	assert.Equal(t, want, got)
 	assert.Equal(t, "queued for the dispatcher: it goes once it can take it\n", got)
 	assert.Equal(t, stateOf(t, noted).Signals, stateOf(t, sent).Signals)
-	assert.Equal(t, []string{"dev: L-3 is ready"}, stateOf(t, sent).Signals)
+	assert.Equal(t, []string{"S-1 dev: L-3 is ready"}, stateOf(t, sent).Signals)
 
 	again, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "L-3", "is", "ready")
 	require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestSendDispatcherQueuesWhatNoteQueues(t *testing.T) {
 	// --from names a source that is not a role, as note's did.
 	_, _, err = zm(t, sent, "send", "dispatcher", "--when-idle", "--from", "mr-watch", "!35")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"dev: L-3 is ready", "mr-watch: !35"}, stateOf(t, sent).Signals)
+	assert.Equal(t, []string{"S-1 dev: L-3 is ready", "S-2 mr-watch: !35"}, stateOf(t, sent).Signals)
 }
 
 // The word dispatcher is the crew's dispatcher whatever its key; --key is report's keyed report, its output unchanged.
@@ -53,7 +53,7 @@ func TestSendDispatcherByWordAndKeyedReport(t *testing.T) {
 
 	_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "hello")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"dev: hello"}, stateOf(t, file).Signals)
+	assert.Equal(t, []string{"S-1 dev: hello"}, stateOf(t, file).Signals)
 
 	got, _, err := zm(t, file, "send", "dispatcher", "--key", "T-1/review", "Ready")
 	require.NoError(t, err)
