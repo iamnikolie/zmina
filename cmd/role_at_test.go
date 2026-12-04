@@ -105,7 +105,8 @@ func TestRoleAtNodeAttaches(t *testing.T) {
 	require.ErrorContains(t, err, "no terminal here; run it in one: zmina attach beta/acme analyst")
 
 	_, err = w.on("alpha", "", "attach", "analyst@alpha")
-	require.ErrorContains(t, err, "no terminal here; run it in one: zmina --crew ")
+	require.ErrorContains(t, err, "no terminal here; run it in one: 'zmina' '--crew' ")
+	assert.Contains(t, err.Error(), "'attach' 'analyst'")
 	assert.NotContains(t, err.Error(), "beta/")
 
 	_, err = w.on("alpha", "", "attach", "dev@beta")
