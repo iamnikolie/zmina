@@ -1003,8 +1003,8 @@ body.fv-on { overflow: hidden; }
   .nsay em.n { color: var(--need); }
   .nsub { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
   .ncols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 48px; margin-top: 30px; align-items: start; }
-  .ncards { display: grid; gap: 10px; }
-  .ncard { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .ncards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ncard { min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
   .nl1 { display: flex; align-items: baseline; gap: 10px; }
   .ndot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--other); transform: translateY(-1px); }
   .ndot.x { background: var(--late); }
@@ -1015,19 +1015,18 @@ body.fv-on { overflow: hidden; }
   .nl2, .nalso { margin: 3px 0 0 18px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .nalso { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .nalsoh { margin: 16px 0 0; color: var(--faint); font: 600 11px var(--sans); letter-spacing: .09em; text-transform: uppercase; }
-  .nbtn { white-space: normal; }
   .ncard.hero { border-color: var(--line2); }
   .ncard.hero .nl2 { margin-left: 0; font-size: 14px; }
   .ncard.hero .nact, .ncard.hero .nalso, .ncard.hero > .panel { margin-left: 0; }
   .nt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   /* A card's further actions show on hover and as soon as the keyboard enters the card: out of sight they take no
      room but stay in the tab order. */
-  .nact { position: relative; }
-  .nbtn.o { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
-  .ncard:hover .nbtn.o, .ncard:focus-within .nbtn.o, .ncard.open .nbtn.o, .ncard.hero .nbtn.o { position: static; opacity: 1; pointer-events: auto; }
-  @media (hover: none) { .nbtn.o { position: static; opacity: 1; pointer-events: auto; } }
-  .nact { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 18px; }
-  .nbtn { min-height: 32px; max-width: 100%; padding: 5px 14px; border: 1px solid var(--line2); border-radius: 16px; background: none; font: 500 13px var(--sans); text-align: left; }
+  /* A card's actions are all there from the start, in one row (a role's own choices may wrap): nothing appears under the pointer,
+     so a card keeps its height; a long answer is cut with an ellipsis and read whole in its title. */
+  .nact { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 18px; min-width: 0; }
+  .nbtn { flex: none; min-height: 32px; padding: 5px 14px; border: 1px solid var(--line2); border-radius: 16px; background: none; font: 500 13px var(--sans); text-align: left; white-space: nowrap; }
+  .ncard[data-k] .nact { flex-wrap: nowrap; }
+  .ncard[data-k] .nact .nbtn:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nbtn:hover { border-color: var(--muted); }
   .nbtn.p { border-color: var(--need); background: var(--need); color: #17120a; font-weight: 600; }
   .nbtn.q { border-color: transparent; color: var(--muted); }
