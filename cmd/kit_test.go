@@ -136,3 +136,31 @@ kit_from: [library]
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"place":"beta"`)
 }
+
+// A dispatcher with a kit, seen from a node of the crew that holds no role, runs on its own nodes: kit show says it is
+// placed there, never that it has an empty kit, in text and in JSON.
+func TestKitShowNamesTheNodesOfADispatcherPlacedElsewhere(t *testing.T) {
+	crewFile := kitTestCrew(t, `  lead:
+    kit: {skills: [review]}
+dispatcher: lead
+home: alpha
+nodes: {alpha: {}, beta: {}}
+kit_from: [library]
+`)
+
+	c, err := crew.LoadFor(crewFile, "beta")
+	require.NoError(t, err)
+
+	v := kitView(c, c.Roles["lead"], "lead")
+	assert.Equal(t, "alpha", v.Place)
+	assert.Empty(t, v.Entries)
+
+	var b strings.Builder
+	writeKit(&b, v)
+	assert.Contains(t, b.String(), "placed on alpha: its kit is resolved there")
+	assert.NotContains(t, b.String(), "an empty kit")
+
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"place":"alpha"`)
+}

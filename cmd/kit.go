@@ -96,8 +96,8 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 	v.Roots = c.KitRoots()
 
 	if !c.KitHere(r) {
-		// Its own place, else the crew's home: a role with no place: is home's.
-		v.Place = c.PlacementOf(r)
+		// Its own place, else the crew's home: a role with no place: is home's; the dispatcher's are its nodes.
+		v.Place = c.WhereIs(r)
 
 		return v
 	}
