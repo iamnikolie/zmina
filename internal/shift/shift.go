@@ -341,6 +341,9 @@ type View struct {
 	// crew file on every look; neither is kept in the state.
 	Place string `json:"place,omitempty"`
 	Away  bool   `json:"away,omitempty"`
+	// Lead is the role this one works under (the crew file's lead:), empty for an ordinary role. Read from the crew file
+	// on every look; it is not kept in the state.
+	Lead string `json:"lead,omitempty"`
 	// Problem says why the role cannot start (its dir is gone) or cannot be seen, empty when all is well.
 	Problem string `json:"problem,omitempty"`
 	// StatusError is why an up role's Status is "unknown": its Claude Code session file does not read (empty, cut short,
@@ -496,7 +499,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	rs := s.State.Role(name)
 	v := View{Runtime: r.Runtime, Profile: r.Profile, Role: name, Session: r.Session, Keep: r.Keep, About: r.About, Dir: r.Dir, State: PresenceDown,
 		Tasks: held[name], Inbox: len(rs.Inbox), Failed: len(rs.Failed), Attention: rs.attention(), NextRun: rs.NextRun,
-		Expires: r.ExpiresAt(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name)}
+		Expires: r.ExpiresAt(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name), Lead: r.Lead}
 	if rs.Dir != "" {
 		v.Dir = rs.Dir
 	} else if err := r.DirErr(); err != nil {
