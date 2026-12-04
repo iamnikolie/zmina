@@ -36,13 +36,14 @@ func TestACodexKitTakesCodexAgentFiles(t *testing.T) {
 	assert.False(t, Resolve(roots, Names{Agents: []string{"scout"}}).Codex)
 }
 
-// A Codex kit applies its subagents and rules; its skills, hooks, MCP servers and settings are not applied yet.
+// A Codex kit applies its subagents and rules; its skills, hooks, MCP servers and settings are not applied yet. A Claude
+// kit applies every kind.
 func TestACodexKitAppliesAgentsAndRulesOnly(t *testing.T) {
 	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: Skills}}}
 	assert.Equal(t, []string{Skills, Hooks}, k.Unbuilt())
 
 	k.Codex = false
-	assert.Equal(t, []string{Hooks}, k.Unbuilt())
+	assert.Empty(t, k.Unbuilt())
 }
 
 // What a thread would get outside its kit: the skill folders of the Codex home and of ~/.agents/skills, by the name

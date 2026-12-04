@@ -212,8 +212,9 @@ checks and starts exactly as before.
 `zmina kit show <role> [--json]` lists what the role's kit resolves to, kind by kind, with the folder each entry comes
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
-<kit>/rules.md --strict-mcp-config`, beside zmina's own `--settings`; a Codex role's: `--kit-config
-<kit>/codex-config.json` to its bridge. It exits 1 while a name is in no folder.
+<kit>/rules.md --strict-mcp-config` (and `--mcp-config <kit>/mcp.json` with `mcp` entries), beside zmina's own
+`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge. It exits 1 while its start is
+refused: a name in no folder, a file not well formed, or a Codex kit naming a kind not applied to it yet.
 
 A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
 Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
@@ -227,6 +228,28 @@ hooks and status line stay in), so a role whose `args` bypass permission prompts
 `--permission-mode bypassPermissions`) gets `skipDangerousModePermissionPrompt` in zmina's `--settings`. The login is
 the namespace's, read in place. A role with a kit whose `args` pass `--settings`, `--setting-sources`, `--plugin-dir`,
 `--append-system-prompt-file`, `--strict-mcp-config` or `--mcp-config` is a load error.
+
+Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
+
+| Kind | The file | In the kit |
+|---|---|---|
+| `hooks` | a Claude Code hooks file, `{"hooks": {"<event>": [<group>, ...]}}` (as a plugin's `hooks/hooks.json`) | `hooks/hooks.json` of the kit dir: every file's groups for an event, in the kit's order (`kit_base`'s first) |
+| `mcp` | an MCP config, `{"mcpServers": {"<name>": {...}}}` | `mcp.json` of the kit dir, passed with `--mcp-config`: the only servers the role starts with |
+| `settings` | a JSON object of Claude Code settings | zmina's `--settings`, under zmina's own keys |
+
+A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
+`${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
+the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
+sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
+`skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
+MCP config that names no server, two `mcp` entries naming the same server, or a settings entry that is not an object
+refuses the start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
+(`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
+exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
+role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
+every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
+line counts as kept, as the tap runs it. A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
 
 A Codex role with a kit starts on it too, on the same Codex home and login (read in place), stdio or shared alike. Each
 start builds its dir afresh: `agents/<name>.toml` copied from the agent files that won, `rules.md`, and
@@ -243,12 +266,14 @@ Over the profile, a table is merged key by key, a list is the profile's then the
 shared daemon's too. The global Codex `AGENTS.md` is still read. A bridge whose kit config is not there or does not read
 does not start.
 
-Kit `hooks`, `mcp` and `settings` are not applied yet, nor a Codex role's `skills`: a start of a role whose kit names
-one is refused, rather than starting it without them, and `zmina doctor` fails it (`role alex: kit names hooks, which
-this zmina does not apply yet: its start is refused`); a name in no folder refuses the start too. `kit show` says
-which: `applied` (each start passes the kit) or `not started` (with `unbuilt` kinds in JSON). A role with no `kit:`
-starts exactly as before: a Codex one's bridge line and thread config are as they were. Folder trust is not answered
-for a kit role yet: in a dir Claude Code has not trusted, its question waits on the screen.
+A Codex role's kit applies its `agents` and `rules` only; one that names `skills`, `hooks`, `mcp` or `settings` is
+refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names skills, which
+this zmina does not apply to a Codex role yet: its start is refused`).
+
+`kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
+`broken` in JSON, or a Codex kit's kind not applied yet: `unbuilt` in JSON). A role with no `kit:` starts exactly as
+before: a Codex one's bridge line and thread config are as they were. Folder trust is not answered for a kit role
+yet: in a dir Claude Code has not trusted, its question waits on the screen.
 
 ### Codex roles
 

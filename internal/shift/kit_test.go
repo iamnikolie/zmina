@@ -2,6 +2,7 @@ package shift
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,9 +10,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/registry"
 )
 
-// kitLibrary is a kit_from folder holding two skills, two subagents, two rules and a hook.
+// kitLibrary is a kit_from folder holding two skills, two subagents, two rules, hooks, MCP servers and settings, some
+// of them not well formed.
 func kitLibrary(t *testing.T) string {
 	t.Helper()
 
@@ -20,7 +24,16 @@ func kitLibrary(t *testing.T) string {
 	for rel, text := range map[string]string{
 		"skills/review/SKILL.md": "review", "skills/notes/SKILL.md": "notes",
 		"agents/scout.md": "scout", "agents/critic.md": "critic",
-		"rules/house.md": "\nHouse rule.\n\n", "rules/tests.md": "Test rule.\n", "hooks/recall.json": "{}",
+		"rules/house.md": "\nHouse rule.\n\n", "rules/tests.md": "Test rule.\n",
+		"hooks/recall.json": `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo recall"}]}]}}`,
+		"hooks/guard.json": `{"description": "a guard", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo guard"}]}],
+			"SessionStart": [{"matcher": "startup", "hooks": [{"type": "command", "command": "echo guard-start"}]}]}}`,
+		"hooks/empty.json":    `{"hooks": {}}`,
+		"mcp/tracker.json":    `{"mcpServers": {"tracker": {"command": "tracker-mcp", "args": ["--quiet"]}}}`,
+		"mcp/tracker2.json":   `{"mcpServers": {"tracker": {"command": "other"}}}`,
+		"mcp/docs.json":       `{"mcpServers": {"docs": {"type": "http", "url": "https://docs.example.com/mcp"}}}`,
+		"settings/quiet.json": `{"spinnerTipsEnabled": false, "crossSessionInbound": "off", "env": {"TZ": "UTC"}}`,
+		"settings/bad.json":   `["not", "an", "object"]`,
 	} {
 		p := filepath.Join(lib, rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
@@ -46,9 +59,13 @@ roles:
     delivery: tmux
     kit: {skills: [notes]}
   pat:
-    kit: {skills: [review], hooks: [recall]}
+    kit: {skills: [review], hooks: [empty]}
   lee:
     kit: {skills: [ghost]}
+  max:
+    kit: {mcp: [tracker, tracker2]}
+  ned:
+    kit: {settings: [bad]}
   kim:
     args: [--dangerously-skip-permissions]
 `
@@ -171,15 +188,21 @@ func TestAKitInstanceAndATypedRoleGetTheirKits(t *testing.T) {
 	assert.Equal(t, []string{"notes"}, names(t, filepath.Join(f.s.Crew.Layout().Kit("sam"), "skills")))
 }
 
-// A kit naming what a start does not apply yet, or a name no folder holds, refuses the start: no session, no kit dir.
-// A role with no kit starts as before.
+// A kit whose hooks, MCP server or settings file is not well formed, or a name no folder holds, refuses the start: no
+// session, no kit dir. A role with no kit starts as before.
 func TestAKitThatCannotBeAppliedRefusesTheStart(t *testing.T) {
-	f, _ := nativeFixture(t, kitCrew(kitLibrary(t)))
+	lib := kitLibrary(t)
+	f, _ := nativeFixture(t, kitCrew(lib))
 
-	require.ErrorContains(t, f.s.Up("pat"), "pat: not started: its kit names hooks, which this zmina does not apply yet")
+	require.ErrorContains(t, f.s.Up("pat"), "pat: not started: its kit could not be built: kit hooks empty: "+
+		filepath.Join(lib, "hooks", "empty.json")+" names no hook")
 	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: role lee: kit skills ghost: in none of kit_from")
+	require.ErrorContains(t, f.s.Up("max"), "max: not started: its kit could not be built: kit mcp tracker2: server "+
+		"tracker is in kit mcp tracker too")
+	require.ErrorContains(t, f.s.Up("ned"), "ned: not started: its kit could not be built: kit settings bad: "+
+		filepath.Join(lib, "settings", "bad.json")+" is not a JSON object")
 
-	for _, name := range []string{"pat", "lee"} {
+	for _, name := range []string{"pat", "lee", "max", "ned"} {
 		assert.NotContains(t, f.tm.argv, name)
 		assert.NoDirExists(t, f.s.Crew.Layout().Kit(name))
 	}
@@ -256,11 +279,108 @@ roles:
 	assert.Equal(t, map[string]any{"scout": map[string]any{"config_file": filepath.Join(dir, "agents", "scout.toml"), "description": "Scouts."}},
 		cfg["agents"])
 
-	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names skills, which this zmina does not apply yet")
+	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names skills, which this zmina does not apply to a Codex role yet")
 	assert.NotContains(t, f.tm.argv, "lee")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
 
 	require.NoError(t, f.s.Up("kim"))
 	assert.NotContains(t, f.tm.argv["kim"], "--kit-config")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("kim"))
+}
+
+// A kit's hooks (kit_base's first), MCP servers and settings are applied: the hooks files joined event by event into
+// the plugin's hooks/hooks.json, the servers into mcp.json passed with --mcp-config, the settings under zmina's own in
+// its --settings, where zmina's hooks and status line tap stay and a key zmina sets is zmina's.
+func TestAKitRoleGetsItsHooksServersAndSettings(t *testing.T) {
+	lib := kitLibrary(t)
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+kit_base: {hooks: [recall]}
+roles:
+  dispatcher:
+    boot: read d and boot
+  alex:
+    kit: {hooks: [guard], mcp: [tracker, docs], settings: [quiet]}
+`)
+	f.s.Self = "/opt/zmina"
+
+	require.NoError(t, f.s.Up("alex"))
+
+	kit := f.s.Crew.Layout().Kit("alex")
+	assert.Equal(t, []string{".claude-plugin", "hooks", "mcp.json", "rules.md"}, names(t, kit))
+
+	var hooks struct {
+		Hooks map[string][]struct {
+			Matcher string `json:"matcher"`
+			Hooks   []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+
+	raw, err := os.ReadFile(filepath.Join(kit, "hooks", "hooks.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &hooks))
+	require.Len(t, hooks.Hooks["SessionStart"], 2)
+	assert.Equal(t, "echo recall", hooks.Hooks["SessionStart"][0].Hooks[0].Command, "kit_base's first")
+	assert.Equal(t, "startup", hooks.Hooks["SessionStart"][1].Matcher)
+	assert.Equal(t, "echo guard-start", hooks.Hooks["SessionStart"][1].Hooks[0].Command)
+	require.Len(t, hooks.Hooks["PreToolUse"], 1)
+	assert.Equal(t, "Bash", hooks.Hooks["PreToolUse"][0].Matcher)
+
+	var mcp struct {
+		MCPServers map[string]map[string]any `json:"mcpServers"`
+	}
+
+	raw, err = os.ReadFile(filepath.Join(kit, "mcp.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &mcp))
+	assert.Equal(t, []string{"docs", "tracker"}, slices.Sorted(maps.Keys(mcp.MCPServers)))
+	assert.Equal(t, "tracker-mcp", mcp.MCPServers["tracker"]["command"])
+
+	argv := f.tm.argv["alex"]
+	i := slices.Index(argv, "--mcp-config")
+	require.GreaterOrEqual(t, i, 0, "%q", argv)
+	assert.Equal(t, filepath.Join(kit, "mcp.json"), argv[i+1])
+
+	set := settingsOf(t, argv)
+	assert.Equal(t, false, set["spinnerTipsEnabled"], "the kit's settings are in")
+	assert.Equal(t, map[string]any{"TZ": "UTC"}, set["env"])
+	assert.Equal(t, "accept", set["crossSessionInbound"], "a key zmina sets is zmina's")
+	assert.Contains(t, set["hooks"], "SessionStart", "zmina's own hooks stay")
+	assert.Contains(t, set["statusLine"].(map[string]any)["command"], "_limits-tap", "and its status line tap")
+
+	r, err := f.s.Role("alex")
+	require.NoError(t, err)
+	assert.Equal(t, []KitClash{{Key: "crossSessionInbound", Fragment: "quiet"}}, f.s.KitSettingsClashes(r))
+}
+
+// A role whose lines are typed and has a kit reads no user settings: zmina's --settings carries the status line tap, so
+// the owner's own status line still draws and the limits are still recorded.
+func TestATypedKitRoleGetsTheStatusLineTap(t *testing.T) {
+	f, _ := nativeFixture(t, kitCrew(kitLibrary(t)))
+	f.s.Self = "/opt/zmina"
+	f.s.Crew.Namespace = t.TempDir()
+	writeSettings(t, f.s.Crew.Namespace, `{"statusLine":{"type":"command","command":"/ns/line.sh"}}`)
+
+	require.NoError(t, f.s.Up("sam"))
+
+	set := settingsOf(t, f.tm.argv["sam"])
+	assert.Equal(t, map[string]any{"type": "command", "command": "'/opt/zmina' --crew '" + f.s.Crew.Path +
+		"' _limits-tap -- '/ns/line.sh'"}, set["statusLine"])
+	assert.NotContains(t, set, "hooks", "a typed role gets no hooks of zmina's")
+}
+
+// A start refused because a session of the role's name runs outside zmina builds no kit: what the kit dir held stays.
+func TestAStartRefusedForASessionOutsideZminaBuildsNoKit(t *testing.T) {
+	f, _ := nativeFixture(t, kitCrew(kitLibrary(t)))
+
+	r, err := f.s.Role("alex")
+	require.NoError(t, err)
+
+	f.rg.outside[r.Session] = &registry.Session{PID: 77, Name: r.Session, Cwd: "/work"}
+
+	require.ErrorContains(t, f.s.Up("alex"), "already runs outside zmina")
+	assert.NoDirExists(t, f.s.Crew.Layout().Kit("alex"))
 }
