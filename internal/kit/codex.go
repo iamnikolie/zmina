@@ -28,8 +28,9 @@ type CodexHome struct {
 }
 
 // ReadCodexHome reads what home (a Codex home) and agents (the user's ~/.agents/skills) give a thread outside its kit:
-// each skill folder's name (its SKILL.md's name:, else the folder's), the dot folders (Codex's bundled .system) left to
-// skills.bundled, and each plugin home's config.toml enables. A folder or file that is not there gives nothing.
+// every skill Codex finds below home/skills and agents, named as Codex names it (skillNames; the dot folders, Codex's
+// bundled .system among them, left to skills.bundled), and each plugin home's config.toml enables. A folder or file
+// that is not there gives nothing.
 func ReadCodexHome(home, agents string) (CodexHome, error) {
 	var h CodexHome
 
@@ -56,63 +57,6 @@ func ReadCodexHome(home, agents string) (CodexHome, error) {
 	h.Plugins = plugins
 
 	return h, nil
-}
-
-// skillNames are the skills of a Codex skills folder: each folder (or link to one) holding a SKILL.md.
-func skillNames(dir string) ([]string, error) {
-	items, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-
-	if err != nil {
-		return nil, fmt.Errorf("codex skills %s: %w", dir, err)
-	}
-
-	var names []string
-
-	for _, it := range items {
-		if strings.HasPrefix(it.Name(), ".") {
-			continue
-		}
-
-		file := filepath.Join(dir, it.Name(), "SKILL.md")
-		if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() {
-			continue
-		}
-
-		names = append(names, skillName(file, it.Name()))
-	}
-
-	return names, nil
-}
-
-// skillName is the name: of a SKILL.md's front matter, else fallback (its folder's name), which Codex goes by too.
-func skillName(file, fallback string) string {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return fallback
-	}
-
-	lines := strings.Split(string(raw), "\n")
-	if strings.TrimSpace(lines[0]) != "---" {
-		return fallback
-	}
-
-	for _, line := range lines[1:] {
-		line = strings.TrimSpace(line)
-		if line == "---" {
-			break
-		}
-
-		if v, ok := strings.CutPrefix(line, "name:"); ok {
-			if v = strings.Trim(strings.TrimSpace(v), `"'`); v != "" {
-				return v
-			}
-		}
-	}
-
-	return fallback
 }
 
 // enabledPlugins are the plugins a Codex config.toml enables by name ([plugins."<name>"] enabled = true), sorted.
@@ -229,14 +173,9 @@ func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, er
 		for _, e := range entries {
 			file := filepath.Base(e.Path)
 
-			raw, err := os.ReadFile(filepath.Join(at, Agents, file))
+			def, err := codexAgent(e, filepath.Join(at, Agents, file))
 			if err != nil {
-				return nil, fmt.Errorf("kit agents %s: %w", e.Name, err)
-			}
-
-			var def map[string]any
-			if err := toml.Unmarshal(raw, &def); err != nil {
-				return nil, fmt.Errorf("kit agents %s: %s is not a Codex agent file (TOML): %w", e.Name, e.Path, err)
+				return nil, err
 			}
 
 			agent := map[string]any{"config_file": filepath.Join(dir, Agents, file)}
@@ -251,4 +190,33 @@ func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, er
 	}
 
 	return cfg, nil
+}
+
+// checkCodexAgents reads each agent file of a Codex kit where it is found, as its build does: nil when each is TOML,
+// else each that is not, by name.
+func (k Kit) checkCodexAgents() error {
+	var errs []error
+
+	for _, e := range k.Of(Agents) {
+		if _, err := codexAgent(e, e.Path); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// codexAgent is the Codex agent file of e read from path (where it is found, or its copy in a kit dir being built).
+func codexAgent(e Entry, path string) (map[string]any, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("kit agents %s: %w", e.Name, err)
+	}
+
+	var def map[string]any
+	if err := toml.Unmarshal(raw, &def); err != nil {
+		return nil, fmt.Errorf("kit agents %s: %s is not a Codex agent file (TOML): %w", e.Name, e.Path, err)
+	}
+
+	return def, nil
 }

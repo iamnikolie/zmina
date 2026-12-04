@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,15 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 )
+
+// assertExitCode says err is the exit with code a zmina command ends with.
+func assertExitCode(t *testing.T, err error, code int) {
+	t.Helper()
+
+	var ee *exitError
+	require.True(t, errors.As(err, &ee), "an exit, not %v", err)
+	assert.Equal(t, code, ee.code)
+}
 
 // kitTestCrew is a crew whose library/ folder and namespace hold a few entries, with roles after the dispatcher.
 func kitTestCrew(t *testing.T, roles string) string {
@@ -258,7 +268,8 @@ kit_from: [library]
 }
 
 // A Codex role's kit takes Codex agent files (agents/<name>.toml) and goes to its bridge as a thread config: kit show
-// names the file and says each start passes it; a Codex kit naming skills fails doctor, its start refused.
+// names the file and says each start passes it; a Codex kit naming skills, or an agent file that is no TOML, is not
+// applied: kit show exits 1, with --json too, and doctor fails, the start refused.
 func TestKitShowOfACodexRole(t *testing.T) {
 	crewFile := kitTestCrew(t, `  pat:
     runtime: codex
@@ -266,12 +277,17 @@ func TestKitShowOfACodexRole(t *testing.T) {
   lee:
     runtime: codex
     kit: {skills: [review]}
+  kim:
+    runtime: codex
+    kit: {agents: [broken]}
 kit_from: [library]
 `)
 	dir := filepath.Dir(crewFile)
 	p := filepath.Join(dir, "library", "agents", "critic.toml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 	require.NoError(t, os.WriteFile(p, []byte("description = \"Critique.\"\n"), 0o600))
+	broken := filepath.Join(dir, "library", "agents", "broken.toml")
+	require.NoError(t, os.WriteFile(broken, []byte("name = \n"), 0o600))
 
 	kitDir := filepath.Join(dir, "kits", "pat")
 
@@ -295,10 +311,28 @@ kit_from: [library]
 	assert.Equal(t, []string{"--kit-config", filepath.Join(kitDir, "codex-config.json")}, v.Flags)
 	assert.True(t, v.Applied)
 
-	out, _, _ = zm(t, crewFile, "kit", "show", "lee")
+	out, _, err = zm(t, crewFile, "kit", "show", "lee")
 	assert.Contains(t, out, "not started: this zmina does not apply kit skills to a Codex role yet, and refuses to start it without them\n")
+	assertExitCode(t, err, 1)
 
-	out, _, _ = zm(t, crewFile, "doctor")
+	raw, _, err = zm(t, crewFile, "kit", "show", "lee", "--json")
+	assertExitCode(t, err, 1)
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.False(t, v.Applied)
+
+	// An agent file that is no TOML: kit show says so and exits 1, as a start refuses it.
+	out, _, err = zm(t, crewFile, "kit", "show", "kim")
+	assert.Contains(t, out, "not started: kit agents broken: "+broken+" is not a Codex agent file (TOML)")
+	assertExitCode(t, err, 1)
+
+	raw, _, err = zm(t, crewFile, "kit", "show", "kim", "--json")
+	assertExitCode(t, err, 1)
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.False(t, v.Applied)
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
 	assert.Regexp(t, `fail +kit +role lee: kit names skills, which this zmina does not apply to a Codex role yet: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role kim: kit agents broken: .*broken.toml is not a Codex agent file \(TOML\).*: its start is refused`, out)
 	assert.NotRegexp(t, `fail +kit +role pat`, out)
 }

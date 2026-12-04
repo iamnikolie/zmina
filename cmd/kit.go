@@ -38,13 +38,14 @@ type kitShow struct {
 	Runtime string        `json:"runtime"`
 	// Bypasses says the role skips permission prompts: zmina's --settings carries skipDangerousModePermissionPrompt.
 	Bypasses bool `json:"bypasses,omitempty"`
-	// Applied says whether a start passes the kit: it does, unless a name is in no folder, a hooks, MCP server or
-	// settings file is not well formed (Broken), or a Codex role's kit names a kind not applied to it yet (Unbuilt),
-	// each of which refuses the start.
+	// Applied says whether a start passes the kit: it does, unless a name is in no folder, a hooks, MCP server,
+	// settings or Codex agent file is not well formed (Broken), or a Codex role's kit names a kind not applied to it
+	// yet (Unbuilt), each of which refuses the start.
 	Applied bool `json:"applied"`
 	// Unbuilt are the kinds a Codex role's kit names that its start does not apply yet; with any, it is not started.
 	Unbuilt []string `json:"unbuilt,omitempty"`
-	// Broken says what is wrong with the kit's hooks, MCP server or settings files; with it the role is not started.
+	// Broken says what is wrong with the kit's hooks, MCP server, settings or Codex agent files; with it the role is
+	// not started.
 	Broken string `json:"broken,omitempty"`
 }
 
@@ -86,6 +87,11 @@ func (a *app) kitShowCommand() *cobra.Command {
 				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": " + v.Broken}
 			}
 
+			if len(v.Unbuilt) > 0 {
+				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": kit " +
+					strings.Join(v.Unbuilt, ", ") + ": not applied to a Codex role by this zmina yet"}
+			}
+
 			return nil
 		},
 	}
@@ -124,9 +130,10 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 	} else {
 		v.Flags = k.Flags(v.Dir)
 		v.Bypasses = r.Bypasses()
-		if err := k.Check(); err != nil {
-			v.Broken = err.Error()
-		}
+	}
+
+	if err := k.Check(); err != nil {
+		v.Broken = err.Error()
 	}
 
 	v.Unbuilt = k.Unbuilt()

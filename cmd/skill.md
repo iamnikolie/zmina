@@ -256,7 +256,10 @@ start builds its dir afresh: `agents/<name>.toml` copied from the agent files th
 `codex-config.json`, a thread config of nested JSON objects (never dotted keys) that its bridge is passed
 (`--kit-config <kit>/codex-config.json`, after `--profile`) and lays over the profile in every `thread/start` and
 `thread/resume`: every skill of `<codex_home>/skills` and `~/.agents/skills` off by name (`skills.config`, read afresh
-at each start; a skill's name is its `SKILL.md`'s `name:`, else its folder's), Codex's bundled skills off
+at each start, found and named as Codex finds and names them: every `SKILL.md` up to six folders below either, through
+linked folders, never into a dot folder, within Codex's own bounds on the walk; a skill's name is its front matter's
+`name:` read as YAML and put on one line, else its folder's, `<plugin>:<name>` below a folder with a plugin
+manifest), Codex's bundled skills off
 (`skills.bundled.enabled=false`), every plugin `<codex_home>/config.toml` enables off by name and the rest by
 `plugins._default`, `features.apps=false` (no ChatGPT apps block, connector tools or recommended plugins), the rules
 as `developer_instructions` and each subagent as `agents.<name>` (`config_file` its copy, `description` its file's).
@@ -268,10 +271,13 @@ does not start.
 
 A Codex role's kit applies its `agents` and `rules` only; one that names `skills`, `hooks`, `mcp` or `settings` is
 refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names skills, which
-this zmina does not apply to a Codex role yet: its start is refused`).
+this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
+too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
+(TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
-`broken` in JSON, or a Codex kit's kind not applied yet: `unbuilt` in JSON). A role with no `kit:` starts exactly as
+`broken` in JSON, or a Codex kit's kind not applied yet: `unbuilt` in JSON), and exits 1 when not started, with
+`--json` too. A role with no `kit:` starts exactly as
 before: a Codex one's bridge line and thread config are as they were. Folder trust is not answered for a kit role
 yet: in a dir Claude Code has not trusted, its question waits on the screen.
 
@@ -908,7 +914,7 @@ line behind a fact read from the screen.
 
 | Command | Does |
 |---|---|
-| `zmina kit show <role> [--json]` | what the role's kit resolves to, kind by kind, each with the folder of `kit_from` that gives it, the dir it is built in and the start flags that go with it; exit 1 while a name is in no folder (see Kits). |
+| `zmina kit show <role> [--json]` | what the role's kit resolves to, kind by kind, each with the folder of `kit_from` that gives it, the dir it is built in and the start flags that go with it; exit 1 while its start is refused (see Kits). |
 | `zmina stop` | the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. |
 | `zmina start` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. |
 | `zmina retire [--moved-to <node>/<crew>] [--clear]` / `retire --off` | the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
