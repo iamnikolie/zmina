@@ -169,11 +169,11 @@ func (a *app) diagnose() []check {
 		}
 
 		if attention > 0 {
-			add("state", "warn", "%d queued lines need attention, they may have reached their role: zmina queue ls", attention)
+			add("state", "warn", "%d queued lines need attention, they may have reached their role: zmina lines ls", attention)
 		}
 
 		if failed > 0 {
-			add("state", "warn", "%d queued lines could not be typed: zmina queue ls", failed)
+			add("state", "warn", "%d queued lines could not be typed: zmina lines ls", failed)
 		}
 	}
 

@@ -358,7 +358,7 @@ func (s *Shift) AckLines(ids []string, all bool, role, caller string) ([]string,
 
 		switch {
 		case a == nil:
-			warn = append(warn, id+" waits for no ack: acked already, or dropped (zmina pending lists the ones that do)")
+			warn = append(warn, id+" waits for no ack: acked already, or dropped (zmina lines lists the ones that do)")
 		case caller != "hand" && caller != "" && a.Role != caller:
 			warn = append(warn, id+" is "+a.Role+"'s line, not "+caller+"'s: left for "+a.Role+" to ack")
 		case !slices.Contains(acked, id):

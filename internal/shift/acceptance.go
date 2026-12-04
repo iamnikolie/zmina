@@ -131,7 +131,7 @@ func (s *Shift) acceptanceAlerts() {
 		if s.acceptanceAlertCommitted(t) {
 			continue
 		}
-		text := fmt.Sprintf("%s: %s has no acceptance after 5 min: submitted to live idle seat, worker has not accepted the task; inspect task show and queue ls", t.Role, t.ID)
+		text := fmt.Sprintf("%s: %s has no acceptance after 5 min: submitted to live idle seat, worker has not accepted the task; inspect task show and lines ls", t.Role, t.ID)
 		s.addNotes([]string{text})
 		meta := s.State.NoticeMeta[text]
 		meta.Kind, meta.Role, meta.Task, meta.Handoff = "acceptance", t.Role, t.ID, d.ID
