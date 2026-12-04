@@ -93,9 +93,9 @@ func TestResolveNames(t *testing.T) {
 		{line: "lss", no: true},
 		{line: "acme-office", no: true},
 		{line: "acme ofice", err: `acme has no crew or role "ofice", and zmina no command of that name (crews: lab, log, office; roles of acme: dispatcher, dev, office, review, files)`},
-		{line: "acme office nobody", err: `acme-office has no crew or role "nobody", and zmina no command of that name (roles of acme-office: dispatcher, alex, ls)`},
-		{line: "solo nobody", err: `solo has no crew or role "nobody"`},
-		{line: "solo dev#x", err: `solo has no crew or role "dev#x"`},
+		{line: "acme office nobody", err: `acme-office has no role "nobody", and zmina no command of that name (roles of acme-office: dispatcher, alex, ls)`},
+		{line: "solo nobody", err: `solo has no role "nobody"`},
+		{line: "solo dev#x", err: `solo has no role "dev#x"`},
 	}
 
 	n := entryNames()
