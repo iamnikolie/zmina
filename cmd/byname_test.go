@@ -11,6 +11,8 @@ import (
 	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // nameWorld is node alpha with organization acme (its main crew acme and acme-office here, acme-lab on beta), a lone
@@ -329,4 +331,93 @@ func TestAttachDispatcherIsTheCrewsOwn(t *testing.T) {
 	_, _, err = zm(t, file, "attach", "alex", "--dispatcher")
 	require.ErrorContains(t, err, "attach --dispatcher takes no role")
 
+}
+
+// The main crew's call word names it as default does: zmina hq ls is zmina --crew ~/.zmina/crew.yaml ls, default still
+// works, and the help's names line shows hq, not default. A crew ~/.zmina/hq/ beside it makes hq name two crews; a call
+// word that is a command, and another node's crew of that name, are doctor's lines.
+func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
+	nameWorld(t)
+
+	home := os.Getenv("HOME")
+	primary := filepath.Join(home, ".zmina", "crew.yaml")
+	body := func(call string) []byte {
+		return []byte("call: " + call + "\nnamespace: " + filepath.Join(home, "ns") + "\ndir: " + home +
+			"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n  sam: {}\n")
+	}
+	require.NoError(t, os.WriteFile(primary, body("hq"), 0o600))
+
+	_, _, err := zmLine("hq", "todo", "add", "check the invoices", "--title", "invoices")
+	require.NoError(t, err)
+
+	want, _, err := zmLine("--crew", primary, "todo", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, want, "invoices")
+
+	for _, line := range [][]string{{"hq", "todo", "ls"}, {"default", "todo", "ls"}} {
+		out, _, err := zmLine(line...)
+		require.NoError(t, err, "%v", line)
+		assert.Equal(t, want, out, "%v", line)
+	}
+
+	for _, c := range []struct{ line, want []string }{
+		{[]string{"hq", "ls"}, []string{"--crew", primary, "ls"}},
+		{[]string{"default", "ls"}, []string{"--crew", primary, "ls"}},
+		{[]string{"hq"}, []string{"org", "overview", "hq"}},
+		{[]string{"hq", "dispatcher"}, []string{"--crew", primary, "attach", "dispatcher"}},
+		{[]string{"hq", "sam"}, []string{"--crew", primary, "attach", "sam"}},
+	} {
+		line, err := byName(NewRoot(io.Discard, io.Discard), c.line)
+		require.NoError(t, err, "%v", c.line)
+		assert.Equal(t, c.want, line, "%v", c.line)
+	}
+
+	out, _, err := zmLine("hq")
+	require.NoError(t, err)
+	assert.Contains(t, out, "crew hq, in no organization\n")
+
+	out, _, err = zmLine("--help")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\n\nNames to type, zmina <name> [<crew>] [<role> | <command>]: acme (lab, office) · hq · solo\n\n")
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.NotContains(t, out, "zmina default")
+	assert.NotContains(t, out, "here is the main crew")
+
+	// Another node runs a crew hq: one line, no warning.
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "node1", Crews: []mesh.CrewHealth{{Crew: "hq"}}})
+	}))
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "ok    names     hq here is the main crew; node1's is node1/hq\n")
+
+	// A crew ~/.zmina/hq/ beside the call word: hq names two crews and runs in neither.
+	second := filepath.Join(home, ".zmina", "hq", "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(second), 0o700))
+	require.NoError(t, os.WriteFile(second, []byte("name: hq\nnamespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
+		"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+
+	_, _, err = zmLine("hq", "ls")
+	require.ErrorContains(t, err, "two crews are named hq here, "+second+" and "+primary+": name one with --crew <file>")
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "warn  names     two crews are named hq, "+second+" and "+primary+": zmina hq runs in neither\n")
+
+	_, _, err = zmLine("default", "ls")
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(filepath.Dir(second)))
+
+	// A call word that is a command: the command wins, doctor warns.
+	require.NoError(t, os.WriteFile(primary, body("log"), 0o600))
+
+	line, err := byName(NewRoot(io.Discard, io.Discard), []string{"log"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"log"}, line)
+
+	out, _, _ = zmLine("--crew", primary, "doctor")
+	assert.Contains(t, out, "warn  names     call word log of the main crew is a command: zmina log runs the command; zmina default names the crew\n")
 }
