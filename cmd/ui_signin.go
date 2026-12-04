@@ -35,7 +35,7 @@ const (
 var (
 	errSigninWait = errors.New("wait before asking for another code")
 	// errSigninNoSend is a code asked from the page of a cockpit with no notifier: its codes come from zmina connect.
-	errSigninNoSend = errors.New("no code command: run zmina connect on the machine where zmina ui runs")
+	errSigninNoSend = errors.New("no code command: run zmina ui connect on the machine where zmina ui runs")
 )
 
 // uiSignin signs a new device in with a one-time code, for a browser that has neither the ?token= link nor its
@@ -124,12 +124,12 @@ func (s *uiSignin) request(ctx context.Context) (time.Duration, error) {
 // connect makes the code zmina connect prints; wait is how long until the next one when refused. It replaces an
 // earlier connect code, never the notifier's.
 func (s *uiSignin) connect() (string, time.Duration, error) {
-	code, wait, err := s.reserve(&s.term, "sign-in: zmina connect")
+	code, wait, err := s.reserve(&s.term, "sign-in: zmina ui connect")
 	if err != nil {
 		return "", wait, err
 	}
 
-	s.log("sign-in: code made for zmina connect")
+	s.log("sign-in: code made for zmina ui connect")
 
 	return code, 0, nil
 }
@@ -278,7 +278,7 @@ func serveSignin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts [
 		switch {
 		case errors.Is(err, errSigninNoSend):
 			w.WriteHeader(http.StatusNotFound)
-			writeJSON(w, map[string]any{"error": "no code command: run zmina connect"})
+			writeJSON(w, map[string]any{"error": "no code command: run zmina ui connect"})
 		case errors.Is(err, errSigninWait):
 			w.WriteHeader(http.StatusTooManyRequests)
 			writeJSON(w, map[string]any{"wait": int(wait.Round(time.Second) / time.Second)})

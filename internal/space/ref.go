@@ -67,7 +67,7 @@ func ParseRefs(text string) ([]Ref, error) {
 		case !org.ValidName(r.Org):
 			return nil, &RefError{Ref: word, Why: fmt.Sprintf("%q is not an organization's name", r.Org)}
 		case !revPrefix.MatchString(r.Rev) || len(r.Rev) > 64:
-			return nil, &RefError{Ref: word, Why: fmt.Sprintf("%q is not a revision: hex digits, as zmina space log shows them", r.Rev)}
+			return nil, &RefError{Ref: word, Why: fmt.Sprintf("%q is not a revision: hex digits, as zmina org space log shows them", r.Rev)}
 		case len(r.Rev) < MinRevPrefix:
 			return nil, &RefError{Ref: word, Why: fmt.Sprintf("revision %q is too short to name one: at least %d hex digits",
 				r.Rev, MinRevPrefix)}

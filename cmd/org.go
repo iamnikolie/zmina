@@ -22,11 +22,12 @@ func orgStore() org.Store { return org.Store{Dir: crew.ExpandHome("~/.zmina/orgs
 func (a *app) orgCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "org",
-		Short: "Organizations: crews whose roles write each other, by the owner's signed declaration (set and push on the owner's node, show anywhere)",
+		Short: "Organizations: crews whose roles write each other, by the owner's signed declaration (set and push on the owner's node, show anywhere), and their shared space",
 	}
 
 	c.AddCommand(a.orgSetCommand(), a.orgShowCommand(), a.orgPushCommand(), a.orgOverviewCommand())
 	c.AddCommand(a.orgListCommands()...)
+	c.AddCommand(a.spaceCommand())
 
 	return c
 }

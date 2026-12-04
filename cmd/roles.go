@@ -1013,6 +1013,7 @@ func (a *app) awaitOwnTurn(name string, own shift.Own, deadline time.Time) error
 	for ; ; time.Sleep(ownRestartPoll) {
 		if st, err := shift.Read(s.Crew.StateDir()); err == nil {
 			s.State = st
+			s.State.FoldWas(s.Crew.Was())
 
 			over, gone := s.OwnTurnOver(name, own)
 			if gone {
@@ -1211,7 +1212,8 @@ func (a *app) sendCommand() *cobra.Command {
 					return nil
 				}
 
-				args[0] = role
+				// A role's old name (was:) is the role.
+				args[0] = s.Crew.Canonical(role)
 
 				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
 				// role, and waits for it as a queued line, with or without --when-idle (whether it is idle there is not
@@ -1703,13 +1705,18 @@ func pick(s *shift.Shift, args []string, all bool, filter func(shift.View) bool)
 		return nil, fmt.Errorf("name roles or pass --all (roles: %s)", strings.Join(s.Crew.Names(), ", "))
 	}
 
+	names := make([]string, 0, len(args))
+
 	for _, n := range args {
 		if _, err := s.Role(n); err != nil {
 			return nil, err
 		}
+
+		// A role's old name (was:) is the role.
+		names = append(names, s.Crew.Canonical(n))
 	}
 
-	return args, nil
+	return names, nil
 }
 
 func stateCell(v shift.View) string {

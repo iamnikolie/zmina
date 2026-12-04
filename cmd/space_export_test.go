@@ -90,12 +90,12 @@ func TestSpaceExportTwoNodesSameTaskNumber(t *testing.T) {
 		State: task.Open}, now)
 	require.NoError(t, err)
 
-	out, _, err := zm(t, web, "space", "export")
+	out, _, err := zm(t, web, "org", "space", "export")
 	require.NoError(t, err)
 	assert.Contains(t, out, "2 cards of web/tasks/alpha written, 0 taken away; waits for alpha")
 	assert.Contains(t, out, "unavailable (the scan blocked the card; T-<n>.unavailable names the rule): T-2")
 
-	out, _, err = zm(t, web, "space", "export")
+	out, _, err = zm(t, web, "org", "space", "export")
 	require.NoError(t, err)
 	assert.Contains(t, out, "no new export: export ")
 
@@ -110,7 +110,7 @@ func TestSpaceExportTwoNodesSameTaskNumber(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, s.Landed, 1, "%+v", s)
 
-	out, _, err = zm(t, web, "space", "refresh")
+	out, _, err = zm(t, web, "org", "space", "refresh")
 	require.NoError(t, err)
 	assert.Contains(t, out, "landed ")
 
@@ -133,14 +133,14 @@ func TestSpaceExportTwoNodesSameTaskNumber(t *testing.T) {
 		assert.NotContains(t, string(mark), "b3BlbnNzaC1rZXktdjEAAAAA")
 	}
 
-	out, _, err = zm(t, web, "space", "log", "web/tasks")
+	out, _, err = zm(t, web, "org", "space", "log", "web/tasks")
 	require.NoError(t, err)
 	assert.Contains(t, out, "export@alpha/web")
 
-	out, _, err = zm(t, web, "space", "export")
+	out, _, err = zm(t, web, "org", "space", "export")
 	require.NoError(t, err)
 	assert.Contains(t, out, "the copy holds every card of web/tasks/alpha as the ledger has it")
 
-	_, _, err = zm(t, web, "space", "put", draft(t, "T-1.md", "forged\n"), "web/tasks/alpha/T-1.md")
+	_, _, err = zm(t, web, "org", "space", "put", draft(t, "T-1.md", "forged\n"), "web/tasks/alpha/T-1.md")
 	require.ErrorContains(t, err, "task export")
 }

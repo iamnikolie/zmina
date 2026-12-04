@@ -147,6 +147,9 @@ type Role struct {
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
 	// ordinary role.
 	Instances int `yaml:"instances"`
+	// Was lists the role's old names (was.go): tasks, lines, state, delivery and rotations kept under one are the role's,
+	// and a line or task sent to one reaches the role. Empty: the role has no old name.
+	Was []string `yaml:"was"`
 
 	schedule    *cron.Schedule
 	expiresAt   time.Time
@@ -477,7 +480,9 @@ type Crew struct {
 	notifyOff bool
 	loc       *time.Location
 	routes    route.Table
-	kitRoots  []kit.Root
+	// was is every role's old names, old name to role (was.go).
+	was      map[string]string
+	kitRoots []kit.Root
 	// Roles are keyed by role name.
 	Roles map[string]*Role `yaml:"roles"`
 	// Watches are periodic detectors the ticker runs, keyed by name; each queues notes for the dispatcher.
@@ -597,6 +602,10 @@ func load(path string, strict bool, node func() (name, why string)) (*Crew, erro
 	c.checkCall()
 
 	if err := c.check(); err != nil {
+		return nil, fmt.Errorf("crew: %s: %w", path, err)
+	}
+
+	if err := c.checkWas(); err != nil {
 		return nil, fmt.Errorf("crew: %s: %w", path, err)
 	}
 

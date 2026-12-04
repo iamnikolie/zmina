@@ -58,6 +58,9 @@ func (s *Shift) CopyAt(word string) (role, node string, err error) {
 		return "", "", err
 	}
 
+	// A role's old name (was:) is the role.
+	role = s.Crew.Canonical(role)
+
 	switch {
 	case !s.Crew.Spread():
 		return "", "", fmt.Errorf("%s: this crew file declares no nodes:, so a role has no copy on a node; say %s", word, role)
@@ -235,7 +238,7 @@ func (s *Shift) awayWork(name string, r *crew.Role) []string {
 	}
 
 	text := fmt.Sprintf("%s holds %s on this node (%s), but the crew file places it on %s, so nothing here works on it: park what it "+
-		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina move takes its "+
+		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina seat move takes its "+
 		"work along; that runs while the file still places the role on the node that holds it", name, strings.Join(what, " and "),
 		s.Crew.Here, s.Crew.WhereIs(r), s.Crew.WhereIs(r), s.Crew.RoleTell(r))
 

@@ -178,7 +178,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&window, "window", "", "how long after the merge (or the deploy) it runs: 24h (the default), 90m, 2d; at most 30d")
-	c.Flags().StringVar(&deploy, "deploy", "", "the window starts at the first zmina deployed <name> marked after the merge, not at the merge")
+	c.Flags().StringVar(&deploy, "deploy", "", "the window starts at the first zmina task deployed <name> marked after the merge, not at the merge")
 	c.Flags().StringVar(&timeout, "timeout", "", "how long it may run (default 2m, at most 5m)")
 	c.Flags().IntVar(&envRC, "env-rc", 0, "an exit status (3-255) that says the check could not run (a tool missing, a service "+
 		"down): no new task is made for it")

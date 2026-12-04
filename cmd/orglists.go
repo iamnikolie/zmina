@@ -223,6 +223,7 @@ func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
 		if err == nil {
 			var ask func(any, ...string) error
 			if ask, err = farAsk(o.me, o.places[i]); err == nil {
+				// The old word, which a far zmina from before org space knows too.
 				err = ask(&revs, "space", "log", "--limit", "0", "--json")
 			}
 		}

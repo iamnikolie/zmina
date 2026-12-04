@@ -121,14 +121,15 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.CompletionOptions.HiddenDefaultCmd = true
 
 	root.AddCommand(a.roleCommands()...)
-	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle"), a.inboxAliases(), a.watchCommand(),
-		a.aliasCommand("stop", "down", "--shift"), a.aliasCommand("start", "up", "--shift"), a.retireCommand(), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
-		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
+	root.AddCommand(a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle"), a.inboxAliases(), a.watchCommand(),
+		a.aliasCommand("stop", "down", "--shift"), a.aliasCommand("start", "up", "--shift"), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
+		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalAliases(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
+		a.courierCommand(), a.loopCommand(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	root.AddCommand(a.sysCommands()...)
+	root.AddCommand(movedCommands(a)...)
 	groupCommands(root)
 	a.ownerHelp(root)
 
@@ -147,10 +148,10 @@ var commandGroups = []struct {
 }{
 	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart",
-		"retire", "seat", "lines", "move"}},
+		"seat", "lines"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack",
-		"keys", "read", "grep", "watch", "lesson", "space"}},
-	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
+		"keys", "read", "grep", "watch", "lesson"}},
+	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "skill", "version"}},
 }
 
 // groupCommands puts every top-level command in its help group; one in none is listed under Setup.
@@ -316,7 +317,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Events:            eventLog(c),
 		Now:               time.Now,
 		Path:              os.Getenv("PATH"),
-		By:                by(),
+		By:                c.Canonical(by()),
 		Entered:           a.entered(),
 		Warn:              func(err error) { fmt.Fprintln(a.err, "zmina: warning:", err) },
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
@@ -359,6 +360,7 @@ func (a *app) readState(fn func(s *shift.Shift) error) error {
 	}
 
 	s.State = st
+	s.State.FoldWas(s.Crew.Was())
 	a.actAs(s)
 
 	return codexThreadHint(s, fn(s))
@@ -387,6 +389,8 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	}()
 
 	s.State = l.State
+	// What the state, the queues and the rotations keep under a role's old name (was:) is the role's, saved so with this command.
+	s.FoldWas()
 	a.actAs(s)
 	s.Flush = l.Flush
 	s.Mark = l.Mark
@@ -448,7 +452,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 }
 
 func taskStore(c *crew.Crew) *task.Store {
-	return &task.Store{Dir: c.Layout().Tasks()}
+	return &task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}
 }
 
 func eventLog(c *crew.Crew) *events.Log {
@@ -705,6 +709,8 @@ func (a *app) sharedSeatsAt(path, thread string) []string {
 	if err != nil {
 		return nil
 	}
+
+	st.FoldWas(c.Was())
 
 	s := &shift.Shift{
 		Crew:  c,
