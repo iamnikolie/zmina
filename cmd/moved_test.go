@@ -42,11 +42,11 @@ func sameRun(t *testing.T, fresh func() string, clean func(string) string, old s
 	assert.Equal(t, clean(wantErrOut), clean(strings.Replace(gotErrOut, notice, "", 1)), "%s %v", old, args)
 
 	// What the command wrote to its crew file is alike, but for the crew's own name and paths.
-	assert.Equal(t, clean(crewKeys(t, newFile)), clean(crewKeys(t, oldFile)), "%s %v: the crew file", old, args)
+	assert.Equal(t, clean(crewFileKeys(t, newFile)), clean(crewFileKeys(t, oldFile)), "%s %v: the crew file", old, args)
 }
 
-// crewKeys is a crew file without the lines that name the test crew itself (name, namespace, dir, claude).
-func crewKeys(t *testing.T, file string) string {
+// crewFileKeys is a crew file without the lines that name the test crew itself (name, namespace, dir, claude).
+func crewFileKeys(t *testing.T, file string) string {
 	t.Helper()
 
 	raw, err := os.ReadFile(file)
