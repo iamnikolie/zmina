@@ -45,6 +45,32 @@ type rule struct {
 	// glued: a short word (three letters at most) joined by a hyphen to a letter or digit before it is part of a
 	// longer word, not the name (n-th, 4-th); a hyphen after it still counts (a crew "ab" in "ab-dev" is named).
 	glued bool
+	// hint: a word's ASCII spelling in lower case, which every match holds in some case. A line without it is not
+	// given to re: hundreds of names over every added line of hundreds of commits took minutes. Empty: re sees all.
+	hint string
+}
+
+// hintOf is the hint of the rule of word w: none when w is not all ASCII, as (?i) folds other letters too.
+func hintOf(w string) string {
+	for i := range len(w) {
+		if w[i] >= 0x80 {
+			return ""
+		}
+	}
+
+	return strings.ToLower(w)
+}
+
+// folded is line with its ASCII capitals in lower case, as a hint is looked for in it. odd: line holds the long s
+// (U+017F) or the Kelvin sign (U+212A), which (?i) takes for an s and a k, so no hint says it holds no name.
+func folded(line string) (fold string, odd bool) {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+
+		return r
+	}, line), strings.ContainsAny(line, "\u017f\u212a")
 }
 
 var (
@@ -199,7 +225,8 @@ func banned(home, base string) ([]rule, error) {
 
 	for _, w := range keys {
 		re := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_-])(` + regexp.QuoteMeta(w) + `)(?:$|[^A-Za-z0-9_])`)
-		rules = append(rules, rule{what: words[w] + " " + w, re: re, lower: len(w) <= 3 && w == strings.ToLower(w) && w != strings.ToUpper(w)})
+		rules = append(rules, rule{what: words[w] + " " + w, re: re, lower: len(w) <= 3 && w == strings.ToLower(w) && w != strings.ToUpper(w),
+			hint: hintOf(w)})
 	}
 
 	deny := os.Getenv("ZMINA_PUBLIC_DENYLIST")
@@ -236,7 +263,7 @@ func banned(home, base string) ([]rule, error) {
 			}
 
 			re := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_])(` + regexp.QuoteMeta(w) + `)(?:$|[^A-Za-z0-9_])`)
-			rules = append(rules, rule{what: "push denylist word " + w, re: re, glued: len(w) <= 3})
+			rules = append(rules, rule{what: "push denylist word " + w, re: re, glued: len(w) <= 3, hint: hintOf(w)})
 		}
 	}
 
@@ -419,7 +446,13 @@ func scan(base string, rules []rule) ([]string, error) {
 func check(rules []rule, where, line string) []string {
 	var out []string
 
+	fold, odd := folded(line)
+
 	for _, r := range rules {
+		if r.hint != "" && !odd && !strings.Contains(fold, r.hint) {
+			continue
+		}
+
 		if r.matches(line) {
 			out = append(out, where+": "+r.what)
 		}

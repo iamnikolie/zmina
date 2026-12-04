@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,6 +71,12 @@ func TestTurnEndHookReadsALongInput(t *testing.T) {
 // The detached copy gives up silently when the role's session is not the one the hook ran for.
 func TestTurnEndWaitForAnotherSessionPostsNothing(t *testing.T) {
 	crewFile := testCrew(t, "")
+
+	// The wait ends empty however long it is: a short one proves the same.
+	keep := turnEndWait
+	turnEndWait = 600 * time.Millisecond
+
+	t.Cleanup(func() { turnEndWait = keep })
 
 	out, errOut, err := zm(t, crewFile, "_turn-end", "--role", "dev", "--session", "s-1", "--wait")
 	require.NoError(t, err)

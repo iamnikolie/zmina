@@ -17,28 +17,39 @@ func (f Finding) String() string { return fmt.Sprintf("line %d: %s", f.Line, f.R
 
 // The rules. The space's own, not the lessons' scanner: a shared file may hold emails, addresses and long hashes (a
 // CSV of hosts, a list of checksums); what it may not hold is a key, a token or a password. Patterns cannot promise
-// that none slips through.
+// that none slips through. Each rule names the text every match of its pattern holds one of (hints): a line with none
+// of them is not given to the pattern, which on a file of binary noise is where the time went, line by line.
 var tokenRules = []struct {
-	name string
-	re   *regexp.Regexp
+	name  string
+	re    *regexp.Regexp
+	hints []string
 }{
-	{"private key", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|PuTTY-User-Key-File-\d+:`)},
-	{"aws key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
-	{"github token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{20,}`)},
-	{"gitlab token", regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`)},
-	{"anthropic key", regexp.MustCompile(`(?:^|[^A-Za-z0-9-])sk-ant-[A-Za-z0-9_-]{20,}`)},
-	{"openai key", regexp.MustCompile(`(?:^|[^A-Za-z0-9-])sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}`)},
-	{"slack token", regexp.MustCompile(`\bxox[abeprs]-[A-Za-z0-9-]{10,}`)},
-	{"stripe key", regexp.MustCompile(`\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}`)},
-	{"telegram bot token", regexp.MustCompile(`\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b`)},
-	{"google key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`)},
-	{"npm token", regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`)},
-	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
-	{"url credentials", regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@`)},
+	{"private key", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|PuTTY-User-Key-File-\d+:`),
+		[]string{"-----BEGIN ", "PuTTY-User-Key-File-"}},
+	{"aws key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), []string{"AKIA", "ASIA"}},
+	{"github token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{20,}`),
+		[]string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"}},
+	{"gitlab token", regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`), []string{"glpat-"}},
+	{"anthropic key", regexp.MustCompile(`(?:^|[^A-Za-z0-9-])sk-ant-[A-Za-z0-9_-]{20,}`), []string{"sk-ant-"}},
+	{"openai key", regexp.MustCompile(`(?:^|[^A-Za-z0-9-])sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}`), []string{"sk-"}},
+	{"slack token", regexp.MustCompile(`\bxox[abeprs]-[A-Za-z0-9-]{10,}`), []string{"xox"}},
+	{"stripe key", regexp.MustCompile(`\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}`), []string{"k_live_", "k_test_"}},
+	{"telegram bot token", regexp.MustCompile(`\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b`), []string{":AA"}},
+	{"google key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`), []string{"AIza"}},
+	{"npm token", regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`), []string{"npm_"}},
+	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`), []string{"eyJ"}},
+	{"url credentials", regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@`), []string{"://"}},
 }
 
 // assignRe is a name that says it holds a secret, then '=' or ':' (or ':=' or '=>'), then where its value starts.
 var assignRe = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_])[A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_-]*["']?[ \t]*(?::=|=>|=|:)[ \t]*`)
+
+// assignHints are assignRe's hints, in lower case: every match holds one of them in any case. Its (?i) also takes the
+// long s (U+017F) for an s and the Kelvin sign (U+212A) for a k, so a line with either goes to the pattern as well.
+var (
+	assignHints = []string{"passw", "secret", "token", "api"}
+	foldRunes   = []string{"\u017f", "\u212a"}
+)
 
 // minValue is the shortest value an assignment's secret is taken to be.
 const minValue = 8
@@ -60,9 +71,13 @@ func Scan(data []byte) []Finding {
 
 func scanLine(line []byte) string {
 	for _, r := range tokenRules {
-		if r.re.Match(line) {
+		if containsAny(line, r.hints) && r.re.Match(line) {
 			return r.name
 		}
+	}
+
+	if !containsAnyFold(line, assignHints) && !containsAny(line, foldRunes) {
+		return ""
 	}
 
 	for _, m := range assignRe.FindAllIndex(line, -1) {
@@ -72,6 +87,44 @@ func scanLine(line []byte) string {
 	}
 
 	return ""
+}
+
+func containsAny(line []byte, words []string) bool {
+	for _, w := range words {
+		if bytes.Contains(line, []byte(w)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// containsAnyFold is containsAny with ASCII letters in any case; words are in lower case.
+func containsAnyFold(line []byte, words []string) bool {
+	for i := range line {
+		for _, w := range words {
+			if len(line)-i >= len(w) && foldedAt(line[i:], w) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func foldedAt(b []byte, w string) bool {
+	for j := range len(w) {
+		c := b[j]
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+
+		if c != w[j] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // secretValue reports whether rest starts with a value that looks like a secret's: at least minValue characters; not
