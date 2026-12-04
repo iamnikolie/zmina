@@ -179,7 +179,7 @@ func TestRotationAbortOfAFreshConversationThatDidWorkNeedsForce(t *testing.T) {
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")
 	require.ErrorContains(t, err, "its fresh conversation sid-fresh did work (it accepted T-1)")
-	assert.ErrorContains(t, err, "zmina rotation abort dev --force")
+	assert.ErrorContains(t, err, "zmina sys rotation abort dev --force")
 	assert.ErrorContains(t, err, "up 'dev' --resume='sid-fresh'")
 
 	out, _, perr := zm(t, file, "peek", "dev")
