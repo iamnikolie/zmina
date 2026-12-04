@@ -20,7 +20,13 @@ func (a *app) ownerHelp(root *cobra.Command) {
 		}
 
 		w := c.OutOrStdout()
-		fmt.Fprintf(w, "%s\n\nUsage:\n  zmina <command> [flags]\n\nFor the owner:\n", root.Short)
+		fmt.Fprintf(w, "%s\n\n", root.Short)
+
+		if line := nameLine(root); line != "" {
+			fmt.Fprintf(w, "%s\n\n", line)
+		}
+
+		fmt.Fprint(w, "Usage:\n  zmina <command> [flags]\n  zmina <name> [<crew>] <command> [flags]\n\nFor the owner:\n")
 
 		width := 0
 		for _, n := range ownerCommands {
