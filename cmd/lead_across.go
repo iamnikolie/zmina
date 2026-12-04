@@ -270,7 +270,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 			return refusedf("%s on %s is %s already", ask.ID, here, ask.State)
 		case to == "":
 			return refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
-		case to != baseRole(b.FromRole):
+		case to != baseRole(s.Crew.Canonical(b.FromRole)):
 			return refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
 				to, to, by)
 		}

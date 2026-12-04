@@ -150,3 +150,79 @@ func TestOldNameReachesTheRole(t *testing.T) {
 	assert.Contains(t, f.tm.argv["dev"], "conv-old")
 	assert.NotContains(t, f.tm.argv, "dev-beta")
 }
+
+// The conversation a fold carried to the role is resumed by its next start, with no resume asked and no resume: always;
+// that start takes the mark. A conversation of the role's own, carried by nothing, follows the role's policy.
+func TestFoldWasCarriedConversationIsResumedByPlainUp(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+
+	for _, own := range []bool{false, true} {
+		f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
+		if own {
+			f.s.State.Roles["dev"] = &RoleState{Started: at, LastSession: "conv-own", LastRuntime: "claude"}
+		}
+
+		f.s.State.Roles["dev-beta"] = &RoleState{Started: at.Add(time.Hour), LastSession: "conv-old", LastRuntime: "claude"}
+		f.s.FoldWas()
+		require.FileExists(t, f.s.Crew.Layout().DeliveryCarried("dev"))
+
+		require.NoError(t, f.s.Up("dev"))
+		assert.Contains(t, f.tm.argv["dev"], "--resume", "own entry: %v", own)
+		assert.Contains(t, f.tm.argv["dev"], "conv-old", "own entry: %v", own)
+		assert.NoFileExists(t, f.s.Crew.Layout().DeliveryCarried("dev"), "the start took it")
+	}
+
+	f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
+	f.s.State.Roles["dev"] = &RoleState{Started: at.Add(time.Hour), LastSession: "conv-own", LastRuntime: "claude"}
+	f.s.State.Roles["dev-beta"] = &RoleState{Started: at, LastSession: "conv-old", LastRuntime: "claude"}
+	f.s.FoldWas()
+	assert.NoFileExists(t, f.s.Crew.Layout().DeliveryCarried("dev"), "the role ran last: nothing was carried")
+
+	require.NoError(t, f.s.Up("dev"))
+	assert.NotContains(t, f.tm.argv["dev"], "--resume", "the role's own conversation: its policy starts fresh")
+}
+
+// What an old name had in flight is not lost when the role has an entry of its own: with the old name's session gone, a
+// post its conversation never showed comes back to the role's queue and a typed line that may have landed is kept as
+// failed, needing attention, as for any session that ended.
+func TestFoldWasSettlesWhatTheOldNameHadInFlight(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		f, _ := nativeFixture(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
+		if own {
+			f.s.State.Roles["dev"] = &RoleState{LastSession: "conv-own", LastRuntime: "claude"}
+		}
+
+		f.s.State.Roles["dev-beta"] = &RoleState{LastSession: "conv-old", LastRuntime: "claude",
+			Sent:   &Sent{Line: "[ops] check the build", At: *f.now},
+			Posted: []Posted{{Line: "[ops] look at T-2", MsgID: "m-1", Session: "conv-old", At: *f.now}}}
+		*f.now = f.now.Add(time.Minute)
+
+		f.s.FoldWas()
+
+		require.NotContains(t, f.s.State.Roles, "dev-beta")
+		rs := f.s.State.Role("dev")
+		assert.Contains(t, rs.Inbox, "[ops] look at T-2", "own entry: %v", own)
+		require.Len(t, rs.Failed, 1, "own entry: %v", own)
+		assert.Equal(t, "[ops] check the build", rs.Failed[0].Line)
+		assert.Equal(t, UnclearEnded, rs.Failed[0].Error)
+		assert.Nil(t, rs.Sent)
+		assert.Empty(t, rs.Posted)
+	}
+}
+
+// A fold that settles nothing (the old name's session still runs) keeps what the old name had in flight in the role's
+// entry: its posts, followed by their own session, and its typed line as failed, needing attention.
+func TestFoldWasKeepsWhatItDoesNotSettle(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	st := NewState()
+	st.Roles["dev"] = &RoleState{Sent: &Sent{Line: "own", At: at}, Posted: []Posted{{Line: "p-own", MsgID: "m-0", Session: "conv-own"}}}
+	st.Roles["dev-beta"] = &RoleState{Sent: &Sent{Line: "typed", At: at, IDs: []string{"S-1"}},
+		Posted: []Posted{{Line: "p-old", MsgID: "m-1", Session: "conv-old"}}}
+
+	st.FoldWas(map[string]string{"dev-beta": "dev"})
+
+	got := st.Roles["dev"]
+	assert.Equal(t, "own", got.Sent.Line, "the role's own typed line stays its")
+	assert.Equal(t, []Posted{{Line: "p-own", MsgID: "m-0", Session: "conv-own"}, {Line: "p-old", MsgID: "m-1", Session: "conv-old"}}, got.Posted)
+	assert.Equal(t, []Failed{{Line: "typed", Error: UnclearEnded, At: at, IDs: []string{"S-1"}}}, got.Failed)
+}

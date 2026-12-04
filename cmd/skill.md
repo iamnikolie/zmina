@@ -4480,15 +4480,22 @@ task was added; an older zmina warns of the key and runs the role as an ordinary
 **Old names.** A role with `was: [<old>, …]` keeps the names it had: a role that took another's place (two seats made one)
 carries what was kept under them. Each old name is written as a role name is, is no role of the crew, no other role's old
 name and not the role's own; any other is a load error naming it. Then, on every node: a task whose role is an old name
-(or an instance of one, `old#2`) shows and counts as the role's (`role#2`) and is saved so the next time it is written;
-`zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
+(or an instance of one, `old#2`) shows and counts as the role's (`role#2`) and is saved so the next time it is written,
+and so is a conversation of a task kept under an old name (`up --task` continues it); a question addressed to an old name
+or asked by one is the role's (its list, `todo ls --to` by either name, its answer and lift, the asker told), saved so too,
+who recorded it kept as it was; `zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
 what the state keeps under an old name (its failed lines, its last conversation, the acks it waits on) is read as the
 role's and saved so by the next command that takes the lock; that command queues the old name's queued lines for the role,
 behind its own, each with the writer and task its old card had, and renames its rotation records to the role's (joined
-after the role's own when it has some), said in the log as `was`. The old name's other delivery files are not moved (a
+after the role's own when it has some), said in the log as `was`. What the old name had in flight is settled first, while
+its session is gone, as an ended session's is: a post it never showed goes back to its queue (so to the role's), a typed
+line that may have landed is kept failed, needing attention; with its session still up, its posts join the role's and its
+typed line is kept failed. The old name's other delivery files are not moved (a
 card is made for one name) and go with retention, as a removed role's do; a look before that command shows the old
-name's queued lines nowhere. So `up <role>`
+name's queued lines nowhere. So the role's next start on no task's conversation (`up <role>`, whatever `resume` says)
 resumes the old name's last conversation; when the role has one of its own here too, the one started last is resumed.
+The conversation so carried is marked in `delivery/<role>.carried`, which that start removes; the starts after it follow
+`resume`.
 A session still running under the old name is not stopped: stop it before the file says `was:`. A crew file without the
 key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key;
 `zmina seat merge` does.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -215,4 +216,48 @@ func TestAskWithoutALeadIsTheOwners(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	assert.Equal(t, []string{id}, ownerList(t, file))
+}
+
+// Questions kept under old names (was:) are the renamed roles': one addressed to a lead's old name is on the lead's list, by
+// either name, not on the owner's; the lead answers it or lifts it, and the asker known by an old name is told by its role.
+func TestQuestionsUnderOldNamesReachTheRenamedLead(t *testing.T) {
+	file := testCrew(t, "  dev:\n  research-lead:\n    was: [lead-old]\n  researcher:\n    lead: research-lead\n    was: [researcher-old]\n")
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	raw := &asks.Store{Dir: c.Layout().Asks()}
+	for _, text := range []string{"Which source?", "Buy the dataset?"} {
+		_, err := raw.Add(asks.Ask{Kind: asks.Decision, Text: text, Rec: "the archive", Role: "researcher-old", To: "lead-old",
+			By: "researcher-old"}, time.Now())
+		require.NoError(t, err)
+	}
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	assert.Empty(t, ownerList(t, file), "not on the owner's list")
+	assert.Equal(t, []string{"A-1", "A-2"}, ownerList(t, file, "--to", "research-lead"))
+	assert.Equal(t, []string{"A-1", "A-2"}, ownerList(t, file, "--to", "lead-old"))
+
+	t.Setenv("ZMINA_ROLE", "research-lead")
+
+	out, err := leadUp(t, file, "todo", "yes", "A-1")
+	require.NoError(t, err)
+	assert.Equal(t, "A-1 · yes · told researcher\n", out)
+
+	line, _ := askerLine(t, file, "researcher", "Which source?")
+	assert.True(t, strings.HasPrefix(line, "[zmina] Your lead research-lead answered your A-1 («Which source?»)"), line)
+
+	out, err = leadUp(t, file, "todo", "lift", "A-2")
+	require.NoError(t, err)
+	assert.Equal(t, "A-2 · lifted to the owner · told researcher\n", out)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	assert.Equal(t, []string{"A-2"}, ownerList(t, file))
+
+	a, err := raw.Get("A-2")
+	require.NoError(t, err)
+	assert.Equal(t, "researcher", a.Role, "written again, it is saved under the role")
+	assert.Equal(t, "researcher-old", a.By, "who asked is kept as it was")
 }

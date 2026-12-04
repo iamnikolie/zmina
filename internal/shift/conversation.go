@@ -107,7 +107,8 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 	if fresh {
 		return opts, "fresh (requested)", nil
 	}
-	base := func(v string) string { v, _, _ = strings.Cut(v, "#"); return v }
+	// A conversation kept under an old name of the role (was:) is the role's.
+	base := func(v string) string { v, _, _ = strings.Cut(s.Crew.Canonical(v), "#"); return v }
 	// A conversation another instance of the role runs now (its next task, after this one closed) is that instance's: a
 	// second process resumed on it would write the one transcript in turn and take its lines.
 	runs := map[string]string{}

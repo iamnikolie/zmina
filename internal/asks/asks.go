@@ -243,6 +243,10 @@ var (
 // Store keeps one crew's asks. Callers hold zmina's state lock while they write.
 type Store struct {
 	Dir string
+	// Rename, when set, is the name a role's old name stands for now (crew.Crew.Canonical): an ask read is addressed to
+	// (To) and asked by (Role) the role an old name stands for, and saved so the next time it is written. By, who
+	// recorded it, is kept as it was.
+	Rename func(string) string
 }
 
 // Add gives the ask the next id — above every A-<n>.json in the directory, readable or not — and writes it. It
@@ -314,7 +318,26 @@ func (s *Store) Get(id string) (Ask, error) {
 		return it, fmt.Errorf("no ask %s", id)
 	}
 
-	return it, err
+	return s.renamed(it), err
+}
+
+// renamed is it with its addressee and its asker under Rename.
+func (s *Store) renamed(it Ask) Ask {
+	if s.Rename == nil {
+		return it
+	}
+
+	if to := strings.TrimSpace(it.To); to != "" {
+		if now := s.Rename(to); now != to {
+			it.To = now
+		}
+	}
+
+	if it.Role != "" {
+		it.Role = s.Rename(it.Role)
+	}
+
+	return it
 }
 
 func read(path string) (Ask, error) {
@@ -383,7 +406,7 @@ func (s *Store) scan() (items []Ask, unreadable map[string]string, err error) {
 			continue
 		}
 
-		items = append(items, it)
+		items = append(items, s.renamed(it))
 	}
 
 	sort.Slice(items, func(i, j int) bool { return num(items[i].ID) < num(items[j].ID) })

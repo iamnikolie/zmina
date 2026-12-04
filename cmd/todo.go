@@ -289,7 +289,7 @@ func sortTodo(items []todoItem) {
 }
 
 func askStore(c *crew.Crew) *asks.Store {
-	return &asks.Store{Dir: c.Layout().Asks()}
+	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
 }
 
 // recommendIsRec lets --recommend stand for --rec.
@@ -1605,7 +1605,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		}
 
 		// A question addressed to a role (a worker's, to its lead) is that role's to answer, or the owner's own.
-		lead, err := addressedAnswer(ask, from, via)
+		lead, err := addressedAnswer(ask, s.Crew.Canonical(from), via)
 		if err != nil {
 			return "", err
 		}
@@ -1888,6 +1888,9 @@ func askerOf(s *shift.Shift, ask asks.Ask, from string) string {
 	if asker == "" {
 		asker = ask.By
 	}
+
+	// An asker known by an old name (was:) is the role it stands for now: the one running, to be told.
+	asker = s.Crew.Canonical(asker)
 
 	base, _, _ := strings.Cut(asker, "#")
 	if asker == "" || asker == "hand" || asker == "ui" || base == s.Crew.Dispatcher || asker == from {

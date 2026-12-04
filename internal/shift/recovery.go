@@ -27,7 +27,7 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 			add("tasks", t.ID, t.Headline()+"\n"+t.Note, "zmina task show "+t.ID, t)
 		}
 	}
-	for _, a := range (&asks.Store{Dir: s.Crew.Layout().Asks()}).Pending() {
+	for _, a := range (&asks.Store{Dir: s.Crew.Layout().Asks(), Rename: s.Crew.Canonical}).Pending() {
 		// A decided item is for the owner to read: nothing is open on it for the dispatcher.
 		if a.Kind != asks.Decided {
 			ref := "zmina todo ls"

@@ -545,7 +545,8 @@ type Store struct {
 	Rename func(role string) string
 }
 
-// renamed is t with its role, and its hand-out's, under Rename.
+// renamed is t with its role, its hand-out's and its conversations' under Rename: a conversation kept under an old name
+// is the role's, for a start to continue it.
 func (s *Store) renamed(t Task) Task {
 	if s.Rename == nil {
 		return t
@@ -557,6 +558,15 @@ func (s *Store) renamed(t Task) Task {
 		d := *t.Delivery
 		d.Role = s.Rename(d.Role)
 		t.Delivery = &d
+	}
+
+	if slices.ContainsFunc(t.Conversations, func(c Conversation) bool { return s.Rename(c.Role) != c.Role }) {
+		convs := slices.Clone(t.Conversations)
+		for i := range convs {
+			convs[i].Role = s.Rename(convs[i].Role)
+		}
+
+		t.Conversations = convs
 	}
 
 	return t

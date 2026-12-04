@@ -192,6 +192,13 @@ func (l Layout) DeliveryOwnerTries(role string) string {
 	return filepath.Join(l.Delivery(), role+".owner-tries")
 }
 
+// DeliveryCarried is the conversation an old name's state carried to the role when it was folded into the role's (was:),
+// for the role's next start to resume (delivery/<role>.carried, the session id): written and read under the state lock,
+// apart from state.json, and removed by the start.
+func (l Layout) DeliveryCarried(role string) string {
+	return filepath.Join(l.Delivery(), role+".carried")
+}
+
 // RotationsDir is the directory of the rotation records: one append-only file a role (Rotations), the report of each
 // restart of the role into a fresh conversation. A record is read by looks and never decides a restart.
 func (l Layout) RotationsDir() string { return filepath.Join(l.Dir, "rotations") }
