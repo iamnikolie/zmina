@@ -34,7 +34,7 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand())
+		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand())
 
 	return c
 }

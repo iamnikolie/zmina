@@ -157,7 +157,7 @@ func (a *app) uiCommand() *cobra.Command {
 
 			fmt.Fprintln(a.out, "zmina ui on", url, "(Ctrl-C stops it)")
 			if made {
-				fmt.Fprintln(a.out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina connect")
+				fmt.Fprintln(a.out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
 			}
 
 			if !noOpen {
@@ -193,7 +193,7 @@ func (a *app) uiCommand() *cobra.Command {
 	c.Flags().StringVar(&codeCommand, "code-command", "", "shell command that sends a sign-in code to the owner (the "+
 		"message on its stdin), so a new device signs in with a code; requires a token; default $ZMINA_UI_CODE_COMMAND")
 
-	c.AddCommand(a.uiSessionsCommand())
+	c.AddCommand(a.uiSessionsCommand(), a.connectCommand())
 
 	return c
 }

@@ -183,7 +183,7 @@ func (s *Shift) awayWork(name string, r *crew.Role) []string {
 	}
 
 	text := fmt.Sprintf("%s holds %s on this node (%s), but the crew file places it on %s, so nothing here works on it: park what it "+
-		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina move takes its "+
+		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina seat move takes its "+
 		"work along; that runs while the file still places the role on the node that holds it", name, strings.Join(what, " and "),
 		s.Crew.Here, s.Crew.WhereIs(r), s.Crew.WhereIs(r), s.Crew.RoleTell(r))
 

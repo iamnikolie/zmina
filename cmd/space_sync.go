@@ -256,7 +256,7 @@ func (a *app) spaceLogCommand() *cobra.Command {
 			}
 
 			if len(out) == 0 {
-				fmt.Fprintln(a.out, "no revision in this node's copy of the log (zmina space refresh brings it from home)")
+				fmt.Fprintln(a.out, "no revision in this node's copy of the log (zmina org space refresh brings it from home)")
 
 				return nil
 			}

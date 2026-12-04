@@ -18,7 +18,7 @@ var ownerOnly = []struct {
 }{
 	{"zmina crew push", []string{"crew", "push", "beta"}},
 	{"zmina crew pull", []string{"crew", "pull", "beta"}},
-	{"zmina move", []string{"move", "dev", "beta"}},
+	{"zmina seat move", []string{"seat", "move", "dev", "beta"}},
 	{"zmina lesson revert", []string{"lesson", "revert", "L-1"}},
 	{"zmina plugin deliver", []string{"plugin", "deliver"}},
 }

@@ -68,7 +68,7 @@ func RefuseWhileMoving(path string) error {
 	to := orWord(m.To, "<node>")
 
 	return fmt.Errorf("%s: the crew file is not changed until it is over, because the move writes it at its end and compares it on both nodes; "+
-		"zmina move %s %s --resume %s finishes it, --abort %s calls it off; then change the file again", who, m.Role, to, orWord(m.ID, "<id>"),
+		"zmina seat move %s %s --resume %s finishes it, --abort %s calls it off; then change the file again", who, m.Role, to, orWord(m.ID, "<id>"),
 		orWord(m.ID, "<id>"))
 }
 

@@ -121,14 +121,15 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.CompletionOptions.HiddenDefaultCmd = true
 
 	root.AddCommand(a.roleCommands()...)
-	root.AddCommand(a.connectCommand(), a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.noteCommand(), a.inboxAliases(), a.watchCommand(),
-		a.stopCommand(), a.startCommand(), a.retireCommand(), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
-		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
+	root.AddCommand(a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.noteCommand(), a.inboxAliases(), a.watchCommand(),
+		a.stopCommand(), a.startCommand(), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
+		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
+		a.courierCommand(), a.loopCommand(), a.explainCommand(), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	root.AddCommand(a.sysCommands()...)
+	root.AddCommand(movedCommands(a)...)
 	groupCommands(root)
 	a.ownerHelp(root)
 
@@ -147,10 +148,10 @@ var commandGroups = []struct {
 }{
 	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart", "sleep", "stop", "start",
-		"retire", "seat", "note", "lines", "choose", "explain", "move"}},
+		"seat", "note", "lines", "choose", "explain"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack", "report",
-		"keys", "read", "grep", "watch", "lesson", "terminal", "space"}},
-	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "connect", "skill", "version"}},
+		"keys", "read", "grep", "watch", "lesson", "terminal"}},
+	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "skill", "version"}},
 }
 
 // groupCommands puts every top-level command in its help group; one in none is listed under Setup.

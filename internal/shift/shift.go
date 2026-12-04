@@ -2364,7 +2364,7 @@ func (s *Shift) Stop() {
 // second copy of a crew that went on elsewhere is what the mark is there to prevent.
 func (s *Shift) Start() error {
 	if s.Crew.IsRetired() {
-		return errors.New(s.Crew.RetiredLine() + "; to run this one again: zmina retire --off, then zmina start")
+		return errors.New(s.Crew.RetiredLine() + "; to run this one again: zmina crew retire --off, then zmina start")
 	}
 
 	s.lastStop = s.State.Stopped

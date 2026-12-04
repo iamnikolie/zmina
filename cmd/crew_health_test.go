@@ -41,10 +41,10 @@ func stopped(t *testing.T, file string, at time.Time) {
 func TestRetireSaysWhereTheLiveCrewIs(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 
-	_, _, err := zm(t, file, "retire", "--moved-to", "nonsense")
+	_, _, err := zm(t, file, "crew", "retire", "--moved-to", "nonsense")
 	require.Error(t, err)
 
-	out, _, err := zm(t, file, "retire", "--moved-to", "box/ops")
+	out, _, err := zm(t, file, "crew", "retire", "--moved-to", "box/ops")
 	require.NoError(t, err)
 	assert.Contains(t, out, "retired: its live crew is box/ops")
 
@@ -69,9 +69,9 @@ func TestRetireSaysWhereTheLiveCrewIs(t *testing.T) {
 
 	_, _, err = zm(t, file, "start")
 	require.ErrorContains(t, err, "its live crew is box/ops")
-	require.ErrorContains(t, err, "zmina retire --off")
+	require.ErrorContains(t, err, "zmina crew retire --off")
 
-	out, _, err = zm(t, file, "retire", "--off")
+	out, _, err = zm(t, file, "crew", "retire", "--off")
 	require.NoError(t, err)
 	assert.Contains(t, out, "stays stopped")
 	assert.NotContains(t, readString(t, file), "moved_to")
@@ -89,11 +89,11 @@ func TestRetireWithARoleDirGone(t *testing.T) {
 	file := testCrew(t, "  dev:\n    dir: "+gone+"\n")
 	require.NoError(t, os.Remove(gone))
 
-	_, _, err := zm(t, file, "retire", "--moved-to", "box/ops")
+	_, _, err := zm(t, file, "crew", "retire", "--moved-to", "box/ops")
 	require.NoError(t, err)
 	assert.Contains(t, readString(t, file), "moved_to: box/ops")
 
-	_, _, err = zm(t, file, "retire", "--off")
+	_, _, err = zm(t, file, "crew", "retire", "--off")
 	require.NoError(t, err)
 	assert.NotContains(t, readString(t, file), "moved_to")
 
@@ -171,7 +171,7 @@ func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {
 	assert.NotContains(t, out, "not running")
 
 	// The owner's mark says more than the ticker does.
-	_, _, err = zm(t, ops, "retire", "--moved-to", "box/ops")
+	_, _, err = zm(t, ops, "crew", "retire", "--moved-to", "box/ops")
 	require.NoError(t, err)
 	_, _, err = zm(t, from, "tell", "laptop/ops", "hi")
 	require.ErrorContains(t, err, "retired, moved to box/ops")

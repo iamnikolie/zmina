@@ -677,12 +677,12 @@ func orgSpaceText(name, text string) (string, []space.Ref, error) {
 
 		rev, at, err := sp.Find(r.Rev, r.Path)
 		if err != nil {
-			return "", nil, fmt.Errorf("it names %s: %w (zmina space log %s shows the revisions this node's copy has; zmina space "+
+			return "", nil, fmt.Errorf("it names %s: %w (zmina org space log %s shows the revisions this node's copy has; zmina org space "+
 				"refresh brings new ones)", r, err, r.Path)
 		}
 
 		if !at {
-			return "", nil, fmt.Errorf("it names %s: there is no file %s at revision %s (zmina space log %s)", r, r.Path,
+			return "", nil, fmt.Errorf("it names %s: there is no file %s at revision %s (zmina org space log %s)", r, r.Path,
 				shortID(rev.Rev), r.Path)
 		}
 
@@ -765,7 +765,7 @@ func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 
 		if held, _, _ := sp.Holds(r.Rev); !held {
 			return fmt.Sprintf("it names %s, and this node's copy of organization %s's space does not have revision %s yet: it "+
-				"waits until a refresh brings it (the beat refreshes the copy; zmina space refresh does it now, zmina space "+
+				"waits until a refresh brings it (the beat refreshes the copy; zmina org space refresh does it now, zmina org space "+
 				"status says where the copy is)", r, r.Org, shortID(r.Rev)), true
 		}
 
@@ -776,7 +776,7 @@ func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 
 		return fmt.Sprintf("it names %s: this node's copy of organization %s's space has revision %s, and not yet %s as it "+
 			"was at it (a later revision changed or removed it): it waits until a refresh reads it from home (the beat "+
-			"refreshes the copy; zmina space refresh does it now)", r, r.Org, shortID(r.Rev), r.Path), true
+			"refreshes the copy; zmina org space refresh does it now)", r, r.Org, shortID(r.Rev), r.Path), true
 	}
 
 	return "", false

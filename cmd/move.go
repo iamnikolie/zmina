@@ -164,7 +164,7 @@ func compareFacts(role, target string, src, dst move.Facts, force bool) error {
 	case !src.Known:
 		return fmt.Errorf("no role %q in the crew file on %s", role, src.Node)
 	case src.Moving != "":
-		return fmt.Errorf("%s already has a move open on %s (%s): zmina move %s %s --resume %s finishes it, --abort %s calls it off",
+		return fmt.Errorf("%s already has a move open on %s (%s): zmina seat move %s %s --resume %s finishes it, --abort %s calls it off",
 			role, src.Node, src.Moving, role, target, src.Moving, src.Moving)
 	case src.Placed != src.Node:
 		return fmt.Errorf("placed: the file on %s places %s on %s, not on %s: a move starts where the role runs", src.Node, role, src.Placed, src.Node)
@@ -182,7 +182,7 @@ func compareFacts(role, target string, src, dst move.Facts, force bool) error {
 	case dst.Moving != "":
 		return fmt.Errorf("%s has a move open on %s (%s)", role, dst.Node, dst.Moving)
 	case dst.Taking != "":
-		return fmt.Errorf("%s holds a take of %s (%s) that was not finished: zmina move %s %s --abort %s takes away what it made", dst.Node, role, dst.Taking,
+		return fmt.Errorf("%s holds a take of %s (%s) that was not finished: zmina seat move %s %s --abort %s takes away what it made", dst.Node, role, dst.Taking,
 			role, src.Node, dst.Taking)
 	case src.Dir != dst.Dir:
 		return fmt.Errorf("crew dir differs: %s on %s, %s on %s (a crew's directory is the same place on both nodes)", src.Dir, src.Node, dst.Dir, dst.Node)
@@ -241,7 +241,7 @@ func (a *app) moveCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A move puts a role down and changes where it runs on two nodes: the owner's hand, never a role's (ownerHand).
-			if err := a.ownerHand("zmina move"); err != nil {
+			if err := a.ownerHand("zmina seat move"); err != nil {
 				return err
 			}
 
@@ -251,7 +251,7 @@ func (a *app) moveCommand() *cobra.Command {
 
 			for _, id := range []string{resume, abort} {
 				if id != "" && !move.ValidID(id) {
-					return fmt.Errorf("%q is no move's id (mv- and twelve hex digits, as zmina move printed it)", id)
+					return fmt.Errorf("%q is no move's id (mv- and twelve hex digits, as zmina seat move printed it)", id)
 				}
 			}
 
@@ -295,7 +295,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 
 	// The move is signed with the owner's key: only the owner's node holds it.
 	if !me.HoldsOwnerKey() {
-		return errors.New("zmina move is the owner's: it is signed with owner.key, which only the owner's node holds")
+		return errors.New("zmina seat move is the owner's: it is signed with owner.key, which only the owner's node holds")
 	}
 
 	switch {
@@ -432,7 +432,7 @@ func (r *moveRun) start(ctx context.Context, wait time.Duration, force bool) err
 	if err != nil {
 		_ = move.CloseDrive(layout, r.role)
 
-		return fmt.Errorf("%s: %w (a refusal begins nothing; a connection that broke mid-way may have: zmina move %s %s --resume %s says, and "+
+		return fmt.Errorf("%s: %w (a refusal begins nothing; a connection that broke mid-way may have: zmina seat move %s %s --resume %s says, and "+
 			"--abort %s calls it off)", r.src.node, err, r.role, r.target, r.id, r.id)
 	}
 
@@ -485,7 +485,7 @@ func (r *moveRun) resume(ctx context.Context, wait time.Duration) error {
 		}
 
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the move is not done in %s: it stays open (%s); zmina move %s %s --resume %s goes on with it, --abort %s calls it off; "+
+			return fmt.Errorf("the move is not done in %s: it stays open (%s); zmina seat move %s %s --resume %s goes on with it, --abort %s calls it off; "+
 				"the ticker of each node also takes it on", wait, r.id, r.role, r.target, r.id, r.id)
 		}
 
@@ -595,7 +595,7 @@ func (r *moveRun) finish(ctx context.Context, bundle []byte) error {
 	}
 
 	if err := checkBundle(d, b); err != nil {
-		return fmt.Errorf("%s handed over work that is not what the move was begun for, so nothing is taken: %w (zmina move %s %s --abort %s calls the move off)",
+		return fmt.Errorf("%s handed over work that is not what the move was begun for, so nothing is taken: %w (zmina seat move %s %s --abort %s calls the move off)",
 			r.src.node, err, r.role, r.target, r.id)
 	}
 
@@ -627,7 +627,7 @@ func (r *moveRun) finish(ctx context.Context, bundle []byte) error {
 
 	raw, err := r.dst.take(tctx, q)
 	if err != nil {
-		return fmt.Errorf("%s did not take the work: %w (the move stays open on %s; zmina move %s %s --resume %s tries again, --abort %s calls it off)",
+		return fmt.Errorf("%s did not take the work: %w (the move stays open on %s; zmina seat move %s %s --resume %s tries again, --abort %s calls it off)",
 			r.target, err, r.src.node, r.role, r.target, r.id, r.id)
 	}
 
@@ -667,7 +667,7 @@ func (r *moveRun) finish(ctx context.Context, bundle []byte) error {
 	}
 
 	if _, err := r.src.step(ctx, cq); err != nil {
-		return fmt.Errorf("%s took the work, but its end could not be made on %s: %w (zmina move %s %s --resume %s makes it)", r.target, r.src.node, err,
+		return fmt.Errorf("%s took the work, but its end could not be made on %s: %w (zmina seat move %s %s --resume %s makes it)", r.target, r.src.node, err,
 			r.role, r.target, r.id)
 	}
 
@@ -819,9 +819,9 @@ func (r *moveRun) abort(ctx context.Context, force bool) error {
 
 		switch ans.State {
 		case move.StateTaken:
-			return fmt.Errorf("%s took the work already (%s): the role runs there; zmina move %s %s --resume %s ends the move", r.target, r.id, r.role, r.target, r.id)
+			return fmt.Errorf("%s took the work already (%s): the role runs there; zmina seat move %s %s --resume %s ends the move", r.target, r.id, r.role, r.target, r.id)
 		case move.StateTaking:
-			return fmt.Errorf("%s is taking the work now (%s): the role may run there in a moment; wait for it, then zmina move %s %s --resume %s ends the move "+
+			return fmt.Errorf("%s is taking the work now (%s): the role may run there in a moment; wait for it, then zmina seat move %s %s --resume %s ends the move "+
 				"(or --abort again if the take was cut short)", r.target, or(ans.Why, r.id), r.role, r.target, r.id)
 		case move.StateAborted:
 			r.out("  %s: %s", r.target, ans.Why)
@@ -1045,7 +1045,7 @@ func (a *app) countDriveBeat(layout crew.Layout, d move.Drive, step string, cut 
 // each beat, so it does not end by the beat, and zmina move --resume, which has no such limit, does.
 func beatCutLine(id, role, what, to string) string {
 	return fmt.Sprintf("move %s of %s: %s takes longer than the ticker's beat gives a step (%s, for all the moves of the crew): the beat stops it and "+
-		"starts it again each time, so it will not end that way; zmina move %s %s --resume %s on the owner's node finishes it (it has no such limit)",
+		"starts it again each time, so it will not end that way; zmina seat move %s %s --resume %s on the owner's node finishes it (it has no such limit)",
 		id, role, what, moveBeatBudget, role, to, id)
 }
 

@@ -308,7 +308,7 @@ func (w *moveWorld) move(args ...string) (string, string, error) {
 	var out, errb bytes.Buffer
 
 	root := newRoot(w.ownerApp(&out, &errb))
-	root.SetArgs(append([]string{"--crew", w.file(w.owner), "move"}, args...))
+	root.SetArgs(append([]string{"--crew", w.file(w.owner), "seat", "move"}, args...))
 
 	var err error
 
@@ -976,7 +976,7 @@ func TestMovePreflightRefusalsNameTheField(t *testing.T) {
 		"a dirty directory":             {func(s, d *move.Facts) { s.Dirty = []string{"~/work/acme (the role's directory)"} }, false, "holds uncommitted work that a move does not carry: ~/work/acme (the role's directory)"},
 		"a worktree that cannot travel": {func(s, d *move.Facts) { s.Unfit = []string{"T-2: the worktree has a merge in progress"} }, false, "dev holds work a move cannot carry: T-2: the worktree has a merge in progress"},
 		"the same, with --force":        {func(s, d *move.Facts) { s.Unfit = []string{"T-2: conflicts"} }, true, "holds work a move cannot carry: T-2: conflicts"},
-		"an unfinished take there":      {func(s, d *move.Facts) { d.Taking = "mv-0123456789ab" }, false, "beta holds a take of dev (mv-0123456789ab) that was not finished: zmina move dev alpha --abort mv-0123456789ab"},
+		"an unfinished take there":      {func(s, d *move.Facts) { d.Taking = "mv-0123456789ab" }, false, "beta holds a take of dev (mv-0123456789ab) that was not finished: zmina seat move dev alpha --abort mv-0123456789ab"},
 		"the push URL differs": {func(s, d *move.Facts) {
 			s.Repos[0].Push, d.Repos[0].Push = "git@example.com:acme/app.git", "git@example.com:fork/app.git"
 		}, false,
@@ -1239,7 +1239,7 @@ func TestMoveAndCrewPushAreTheOwnersHandNotARoles(t *testing.T) {
 
 	_, _, err := w.move("dev", "beta")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "zmina move is the owner's; a role (dev) does not run it")
+	assert.Contains(t, err.Error(), "zmina seat move is the owner's; a role (dev) does not run it")
 	assert.False(t, w.journal("alpha", "dev"))
 
 	var out, errb bytes.Buffer
@@ -1284,7 +1284,7 @@ func TestSeatSetPlaceRefusalNamesMove(t *testing.T) {
 
 	_, err := w.on("alpha", "seat", "set", "dev", "place=beta")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "use zmina move")
+	assert.Contains(t, err.Error(), "use zmina seat move")
 }
 
 // A role that went away comes back: the same move the other way round, with the work the role did there. The branch goes forward on the
