@@ -181,15 +181,17 @@ func (n names) isRole(c, w string) bool {
 // unknown is the error for a word after a name that is none of the words that may stand there.
 func (n names) unknown(name string, members []string, w string) error {
 	var known []string
+
+	what := "role"
 	if crews := shorts(name, members); len(crews) > 0 {
-		known = append(known, "crews: "+strings.Join(crews, ", "))
+		what, known = "crew or role", append(known, "crews: "+strings.Join(crews, ", "))
 	}
 
 	if roles, read := n.Roles[name]; read && (members == nil || slices.Contains(members, name)) {
 		known = append(known, "roles of "+name+": "+strings.Join(roles, ", "))
 	}
 
-	return fmt.Errorf("%s has no crew or role %q, and zmina no command of that name (%s)", name, w, strings.Join(known, "; "))
+	return fmt.Errorf("%s has no %s %q, and zmina no command of that name (%s)", name, what, w, strings.Join(known, "; "))
 }
 
 // memberNamed is the member crew of organization o that word w names, by its short or its whole name, "" for none.

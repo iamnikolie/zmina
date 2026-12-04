@@ -199,7 +199,7 @@ func (e *exitError) Error() string { return e.msg }
 
 // Execute runs the command line.
 func Execute() {
-	if err := NewRoot(os.Stdout, os.Stderr).Execute(); err != nil {
+	if err := runLine(NewRoot(os.Stdout, os.Stderr), os.Args[1:]); err != nil {
 		var ee *exitError
 		if errors.As(err, &ee) {
 			os.Exit(ee.code)
@@ -207,6 +207,20 @@ func Execute() {
 
 		os.Exit(1)
 	}
+}
+
+// runLine runs args on root, a line that starts with a name as the command it names in that crew (byName).
+func runLine(root *cobra.Command, args []string) error {
+	line, err := byName(root, args)
+	if err != nil {
+		root.PrintErrln("Error:", err.Error())
+
+		return err
+	}
+
+	root.SetArgs(line)
+
+	return root.Execute()
 }
 
 func (a *app) crewPath() string {
