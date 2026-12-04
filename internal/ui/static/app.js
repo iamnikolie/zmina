@@ -1355,9 +1355,19 @@ async function chooseDialog(c, r, o) {
 
 // asked holds the questions on a role's screen that are over for this page: answered from here, or found gone when a
 // choice was pressed (the role went on, or was answered in its terminal, before the next snapshot said so). Now does
-// not show them again; a new question of the same role has another id and is shown.
+// not show one while the snapshots still carry it, which is how a snapshot taken before the answer landed looks. A
+// dialog's id is made of its words, so the same question asked again has the same id: the first snapshot in which
+// the role no longer shows it releases it (releaseAsked), and the question is shown when it comes back.
 const asked = new Set();
 const askKey = (c, r) => c.key + "/" + r.role + ":" + ((r.dialog && r.dialog.id) || "");
+
+// releaseAsked runs on every snapshot: a question the snapshot no longer carries is not held back any more.
+function releaseAsked() {
+  if (!asked.size) return;
+  const shown = new Set();
+  for (const c of snap.crews || []) for (const r of c.roles || []) if (r.state === "up" && r.prompt) shown.add(askKey(c, r));
+  for (const k of [...asked]) if (!shown.has(k)) asked.delete(k);
+}
 
 // chooseFailed is what the page says when a choice did not reach a role's question. A question that is no longer on
 // the role's screen is said as that, with what to do, and its card goes.
@@ -3206,6 +3216,7 @@ function connect() {
     if (!built) built = snap.version || "";
     else if (snap.version && snap.version !== built && !rebuilt) { rebuilt = true; if (document.hidden) location.reload(); else newVersion(); }
     snap.tints = snap.tints || {};
+    releaseAsked();
     $("mark").classList.remove("lost");
     document.body.classList.remove("lost");
     // While a reply is being typed the page holds still: the snapshot is drawn when the field is left.

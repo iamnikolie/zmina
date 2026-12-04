@@ -320,9 +320,30 @@ if (process.argv[3] === "now") {
     res.over = chooseFailed(lab, writer, new Error("peer: no question on its screen now"));
     render();
     res.afterOver = text(byId.now.children[0]);
-    writer.dialog = Object.assign({}, writer.dialog, { id: "d2" });
-    render();
-    res.nextAsk = text(byId.now.children[0]);
+    // A dialog's id is made of its words. A snapshot that still carries the question keeps it away (it may have been
+    // taken before the answer landed); one without it releases it, and the same question asked again is shown. Both
+    // ways a question ends here (the stale error, a choice that went through), for a local crew and a remote one.
+    const nowSays = () => text(byId.now.children[0]);
+    const again = (crew, role, mark) => {
+      const d = role.dialog, out = [];
+      mark();
+      releaseAsked(); render(); out.push(nowSays());
+      role.prompt = false; role.dialog = null;
+      releaseAsked(); render(); out.push(nowSays());
+      role.prompt = true; role.dialog = d;
+      releaseAsked(); render(); out.push(nowSays());
+      return out;
+    };
+    res.sameStale = again(lab, writer, () => {});
+    res.sameSent = again(lab, writer, () => asked.add(askKey(lab, writer)));
+    writer.prompt = false; writer.dialog = null;
+    const far = { key: "node-b/far", name: "far", node: "node-b", remote: true, dispatcher: "dispatcher", last_tick: at(0), roles: [r("dispatcher")] };
+    snap.crews.push(far);
+    far.roles.push(r("clerk", { prompt: true, since: at(2), dialog: { id: "d1", question: "Send the letter?", options: [{ n: 1, label: "Yes" }] } }));
+    const clerk = far.roles[far.roles.length - 1];
+    res.farStale = again(far, clerk, () => chooseFailed(far, clerk, new Error("peer: no question on its screen now")));
+    res.farSent = again(far, clerk, () => asked.add(askKey(far, clerk)));
+    snap.crews.pop();
     snap.todo = keep;
     setHome(false);
     render();
