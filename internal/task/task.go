@@ -181,6 +181,87 @@ type Task struct {
 	AfterMergeOf string `json:"after_merge_of,omitempty"`
 	// Loop is what the crew's merge loop did with the task (see Loop); nil: it never took it.
 	Loop *Loop `json:"loop,omitempty"`
+	// StateAt is when the task's state last changed (ledger.Set); zero on a task whose state has not changed since it was kept.
+	// A close its filer asked for from another node and wrote before then is late, and refused (FarClose).
+	StateAt time.Time `json:"state_at,omitzero"`
+	// FarCloses are the closes, drops and reopens the task's filer asked for from another node (zmina task done <node>/T-n), the
+	// last FarClosesMax of them, oldest first: each is taken once, by its request, and a copy of one taken comes to what it came
+	// to the first time. A close as done that waits on the task's check is kept here until the ticker has run it.
+	FarCloses []FarClose `json:"far_closes,omitempty"`
+}
+
+// FarClosesMax is how many closes asked from another node a task keeps; the event log has them all.
+const FarClosesMax = 20
+
+// Outcomes of a close asked from another node (FarClose.Outcome).
+const (
+	// FarPending is a close as done taken and waiting for the task's check, which the ticker runs.
+	FarPending = "pending"
+	// FarApplied is a close the ledger took: the task was changed by it.
+	FarApplied = "applied"
+	// FarRefused is a close taken and then refused (Why): its check failed, or the task changed while it waited.
+	FarRefused = "refused"
+)
+
+// FarClose is a close, drop or reopen of a task asked by its filer on another node: the request (its id is the same on every copy
+// the writer's node sends), who asked (role@node), as what, with which note, when it was written there (the signed envelope's
+// time) and taken here, and what came of it. The envelope it came in, its writer's crew and the role it was written to (To) are
+// what the ticker answers a refusal with.
+type FarClose struct {
+	Request  string    `json:"request"`
+	Envelope string    `json:"envelope,omitempty"`
+	By       string    `json:"by"`
+	Crew     string    `json:"crew,omitempty"`
+	To       string    `json:"to,omitempty"`
+	State    State     `json:"state"`
+	Note     string    `json:"note,omitempty"`
+	Sent     time.Time `json:"sent"`
+	At       time.Time `json:"at"`
+	Outcome  string    `json:"outcome"`
+	Why      string    `json:"why,omitempty"`
+}
+
+// FarClose is the close asked from another node under request id, and whether the task has it.
+func (t Task) FarClose(id string) (FarClose, bool) {
+	for _, f := range t.FarCloses {
+		if f.Request == id {
+			return f, true
+		}
+	}
+
+	return FarClose{}, false
+}
+
+// PendingFarClose is the close as done that waits on the task's check, if one does: only the newest close can.
+func (t Task) PendingFarClose() (FarClose, bool) {
+	if n := len(t.FarCloses); n > 0 && t.FarCloses[n-1].Outcome == FarPending {
+		return t.FarCloses[n-1], true
+	}
+
+	return FarClose{}, false
+}
+
+// KeepFarClose puts f in the task's closes asked from another node: in the place of the one of its request, else last, where it
+// overtakes a close as done that still waits on its check (the newest request holds); the oldest go past FarClosesMax.
+func (t *Task) KeepFarClose(f FarClose) {
+	for i := range t.FarCloses {
+		if t.FarCloses[i].Request == f.Request {
+			t.FarCloses[i] = f
+
+			return
+		}
+	}
+
+	for i := range t.FarCloses {
+		if old := &t.FarCloses[i]; old.Outcome == FarPending {
+			old.Outcome, old.Why = FarRefused, "overtaken by "+f.Request+", which came after it"
+		}
+	}
+
+	t.FarCloses = append(t.FarCloses, f)
+	if n := len(t.FarCloses); n > FarClosesMax {
+		t.FarCloses = slices.Clone(t.FarCloses[n-FarClosesMax:])
+	}
 }
 
 // CheckEnvToldMax is how many causes of an environment fault a task remembers having told.

@@ -324,7 +324,7 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 		case b.Kind == mesh.KindTaskOutcome:
 			return a.takeTaskOutcome(key, from, b, sent)
 		case b.Kind == mesh.KindTaskClose:
-			return a.takeTaskClose(key, from, id, b)
+			return a.takeTaskClose(key, from, id, b, sent)
 		case b.Kind == mesh.KindAskReply:
 			return a.takeAskReply(key, from, id, b)
 		}

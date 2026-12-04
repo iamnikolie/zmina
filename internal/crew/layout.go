@@ -111,6 +111,14 @@ func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.j
 // overlap do not run a check twice.
 func (l Layout) AfterMergeLock() string { return filepath.Join(l.Dir, "after-merge.lock") }
 
+// FarClose is the mark that a close as done asked from another node waits on its task's check (see cmd's farCloseBeat): while it
+// is there the ticker looks for such closes; a pass that finds none takes it away. Empty.
+func (l Layout) FarClose() string { return filepath.Join(l.Dir, "far-close.pending") }
+
+// FarCloseLock is the lock a pass of those checks holds from its read of the ledger to its record: two beats that overlap do not
+// run a check twice.
+func (l Layout) FarCloseLock() string { return filepath.Join(l.Dir, "far-close.lock") }
+
 // Loop is the merge loop's own file (see internal/loop): since when it runs, and the merge it has in hand.
 func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
 

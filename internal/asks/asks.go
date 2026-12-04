@@ -138,8 +138,9 @@ type Ask struct {
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 	// Lapse is what a look that lapsed still owes once it is closed: its task settled, the dispatcher told. It is written
-	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. Absent on
-	// every other ask, and on an ask closed before this was kept.
+	// with the close, in the same file, and cleared when both are done; until then each beat tries what is left. An answer a
+	// worker's lead gave from another node owes the worker its line the same way (CloseOwing). Absent on every other ask, and
+	// on an ask closed before this was kept.
 	Lapse *Lapse `json:"lapse,omitempty"`
 	// Action is what zmina itself runs on the owner's yes to this ask, bound to the content it showed (zmina todo add
 	// --action); absent on every other ask.
@@ -429,6 +430,27 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 	}
 
 	it.State, it.Updated, it.ClosedBy = st, now, by
+	if answer != "" {
+		it.Answer = answer
+	}
+
+	return it, s.Put(it)
+}
+
+// CloseOwing is CloseBy for a close that owes its asker a line (l: Asker, Line), written in the same write as the close: an
+// answer a lead gave from another node to a worker that may be down, or whose queue may be full, reaches it by the beats that
+// follow (cmd's settleLapses), though the ask is closed.
+func (s *Store) CloseOwing(id string, st State, answer, by string, l Lapse, now time.Time) (Ask, error) {
+	it, err := s.Get(id)
+	if err != nil {
+		return it, err
+	}
+
+	if !it.Open() {
+		return it, fmt.Errorf("%s is already %s (an ask takes its first answer)", it.ID, it.State)
+	}
+
+	it.State, it.Updated, it.ClosedBy, it.Lapse = st, now, by, &l
 	if answer != "" {
 		it.Answer = answer
 	}
