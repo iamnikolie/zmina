@@ -2974,7 +2974,7 @@ open ask.
 | `zmina todo park <id>` | put it on the parked list (an ask becomes `L-n`, "from A-3"); for a waiting task the dispatcher hears `T-62 · later`. |
 | `zmina todo done L-3` / `todo park L-3` | a parked item its alarm brought back (`later add --until`): done closes it (the dispatcher hears `L-3 · done`); park puts it back on the list, off the todo, quietly. |
 | `zmina todo ignore <id>` | set it aside for good: an ask closes with no parked entry; a waiting task only leaves the todo (until it changes), the task stays as it is. The dispatcher hears `A-3 · ignored`. |
-| `zmina todo lift <id>` | a question addressed to you (a worker's, asked of its lead) goes on the owner's list: `to` cleared, the worker told; the addressee or the owner's own hand only (A worker asks its lead, below). |
+| `zmina todo lift <id>` | a question addressed to you (a worker's, asked of its lead) goes on the owner's list: `to` cleared, the worker told; the addressee or the owner's own hand only (see A worker asks its lead). |
 
 **The role that asked hears the answer too.** When the owner answers an ask (yes, done, answer, park or ignore; in a
 terminal, on the ui page or through a plugin), and the ask's role (`--from`, else who ran `todo add`) is a role of the
@@ -2997,23 +2997,6 @@ lead). An ask with none, every ask written before it was kept among them, is the
 as before. `zmina show A-3` names the addressee in its first line (`decision for lead · …` in place of `decision for the
 owner · …`); a decided item with one has a `to:` line; the page's item carries it as `to`.
 
-**A worker asks its lead.** `todo add` by a worker (a role with `lead:`, or a copy of it) writes `to: <lead>`: the question
-is on the lead's list, not the owner's. It is on none of his views (`todo ls`, the page, pushes, plugins, the digest,
-doctor's count of old asks); `zmina todo ls --to <lead>` lists it, and a lead that runs `todo ls` is told how many wait on
-it (`research-lead: 1 of your workers' questions wait on you: …`). The id alone is printed, as before; stderr says where it
-went. A lead that is up is given a line that waits for its ack: `[zmina] researcher asks you A-3 «…» · recommended: «…»:
-answer it with zmina todo yes|done|answer A-3, or lift it to the owner with zmina todo lift A-3 …`; one that is not up is
-named to the dispatcher (`researcher's question A-3 waits on its lead research-lead, which is not up: send it the
-question …`), whose send starts it. The lead answers it with `todo yes|done|answer|ignore`: closed by `role <lead>`, the
-worker told `[zmina] Your lead research-lead answered your A-3 («…»): …` (when it is up; when not, the lead's output says
-so and the lead sends it), the dispatcher told nothing. `todo park` is refused: the parked list is the owner's, the lead
-lifts instead. `zmina todo lift A-3` (the lead, or the owner's own hand) puts it on the owner's list: `to` is cleared, a
-look's shelf starts again from the lift, the worker is told when up, and from there it is any ask of his (his answer goes to
-the worker). Any other role's answer or lift of it is refused naming the lead; the owner may answer it on his own without a
-lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
-of it. A lead this node does not run (placed elsewhere, or moving there) is not asked: the question is the owner's, as
-before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
-to a lead's question as to any ask. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
@@ -3070,6 +3053,26 @@ thread no crew's seat on the shared daemon runs) and a session of the crew itsel
 owner's own answer and one an agent entered for the owner are told apart. The mark says where a command ran, not that the
 owner said it; who acts is unchanged, but for the owner's own answer on the todo: a Codex session any crew of the node could
 own answers as `codex-thread` (`role codex-thread, entered by dev of crew default`), never as the owner (see Todo).
+
+### A worker asks its lead
+
+`todo add` by a worker (a role with `lead:`, or a copy of it) writes `to: <lead>`: the question
+is on the lead's list, not the owner's. It is on none of his views (`todo ls`, the page, pushes, plugins, the digest,
+doctor's count of old asks); `zmina todo ls --to <lead>` lists it, and a lead that runs `todo ls` is told how many wait on
+it (`research-lead: 1 of your workers' questions wait on you: …`). The id alone is printed, as before; stderr says where it
+went. A lead that is up is given a line that waits for its ack: `[zmina] researcher asks you A-3 «…» · recommended: «…»:
+answer it with zmina todo yes|done|answer A-3, or lift it to the owner with zmina todo lift A-3 …`; one that is not up is
+named to the dispatcher (`researcher's question A-3 waits on its lead research-lead, which is not up: send it the
+question …`), whose send starts it. The lead answers it with `todo yes|done|answer|ignore`: closed by `role <lead>`, the
+worker told `[zmina] Your lead research-lead answered your A-3 («…»): …` (when it is up; when not, the lead's output says
+so and the lead sends it), the dispatcher told nothing. `todo park` is refused: the parked list is the owner's, the lead
+lifts instead. `zmina todo lift A-3` (the lead, or the owner's own hand) puts it on the owner's list: `to` is cleared, a
+look's shelf starts again from the lift, the worker is told when up, and from there it is any ask of his (his answer goes to
+the worker). Any other role's answer or lift of it is refused naming the lead; the owner may answer it on his own without a
+lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
+of it. A lead this node does not run (placed elsewhere, or moving there) is not asked: the question is the owner's, as
+before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
+to a lead's question as to any ask. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
 ### A crew push asked of the owner
 
