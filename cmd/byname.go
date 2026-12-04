@@ -35,9 +35,8 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 		return args, nil
 	case hit.Crew == "" && (len(hit.Rest) == 0 || isFlagWord(hit.Rest[0])):
 		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
-	case hit.Crew == "":
-		return nil, fmt.Errorf("zmina %s: an organization's lists are not here yet; zmina %s shows it at a glance, zmina %s [<crew>] [<role>] attaches, zmina %s [<crew>] <command> runs it in that crew",
-			strings.Join(args, " "), hit.Org, hit.Org, hit.Org)
+	case hit.Crew == "": // one of the organization's own lists, orgViews
+		return append([]string{"org", hit.Rest[0], hit.Org}, hit.Rest[1:]...), nil
 	case len(hit.Rest) == 0 || hit.Role != "" && slices.Equal(hit.Rest, []string{"attach"}):
 		return n.attachLine(paths, hit)
 	case hit.Role != "":

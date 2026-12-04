@@ -98,10 +98,6 @@ func TestNameLineRefusals(t *testing.T) {
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 
-	_, errOut, err = zmLine("acme", "tasks")
-	require.ErrorContains(t, err, "not here yet")
-	assert.Contains(t, errOut, "Error: zmina ")
-
 	_, _, err = zmLine("acme", "office", "nobody")
 	require.ErrorContains(t, err, "acme-office has no role \"nobody\"")
 }
