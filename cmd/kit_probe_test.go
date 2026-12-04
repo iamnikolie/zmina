@@ -96,7 +96,7 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Contains(t, argv, "-p Reply with the single word OK. --output-format stream-json --verbose --model haiku "+
 		"--no-session-persistence --setting-sources project,local --plugin-dir "+filepath.Join(filepath.Dir(cwd), "kit"))
 	assert.Contains(t, argv, `"disableAllHooks":true`)
-	assert.Contains(t, argv, `"theme":"dark"`, "the kit's settings go with the probe")
+	assert.Contains(t, argv, `"effortLevel":"high"`, "the kit's settings go with the probe")
 	assert.NoDirExists(t, filepath.Join(dir, "kits", "alex"), "the role's own kit dir is not the probe's")
 
 	left, err := os.ReadDir(filepath.Join(dir, "ns", "projects"))

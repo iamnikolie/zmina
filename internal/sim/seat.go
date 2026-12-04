@@ -36,7 +36,7 @@ type work struct {
 var (
 	acceptRe = regexp.MustCompile(`task accept (T-\d+) --handoff ([0-9a-f]+)`)
 	ackRe    = regexp.MustCompile(`\bS-\d+\b`)
-	bellRe   = regexp.MustCompile(`zmina inbox show (\S+)`)
+	bellRe   = regexp.MustCompile(`zmina (?:lines|inbox) show (\S+)`)
 	upRe     = regexp.MustCompile(`\bup (\S+ (?:--as \d+ )?--task T-\d+)`)
 	goOnRe   = regexp.MustCompile(`\[zmina\] go on: .*go on with (T-\d+)`)
 )

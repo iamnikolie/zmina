@@ -232,6 +232,11 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 		return nil, "", err
 	}
 
+	// Build checked the files before; the rule is held to this read too, the one the probe passes on.
+	if refused := kit.RefusedSettings(settings); len(refused) > 0 {
+		return nil, "", fmt.Errorf("its kit settings set %s, which the kit rule refuses", strings.Join(refused, ", "))
+	}
+
 	if settings == nil {
 		settings = map[string]any{}
 	}

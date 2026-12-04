@@ -100,13 +100,17 @@ func place(e Entry, to string) error {
 		return os.Symlink(e.Path, to)
 	}
 
-	raw, err := os.ReadFile(e.Path)
+	raw, err := readAgentFile(e.Path)
 	if err != nil {
 		return fmt.Errorf("kit agents %s: %w", e.Name, err)
 	}
 
 	return os.WriteFile(to, raw, 0o600)
 }
+
+// readAgentFile reads an agent file to copy into a kit dir; a test replaces it to give the copy other contents than
+// the file had when Check read it.
+var readAgentFile = os.ReadFile
 
 // fill writes the kit into dir, an empty folder.
 func fill(dir string, k Kit) error {

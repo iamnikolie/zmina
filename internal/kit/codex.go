@@ -239,8 +239,13 @@ func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, er
 		for _, e := range entries {
 			file := filepath.Base(e.Path)
 
+			// The copy is what the thread reads: the rule is held to it, not to the read Check made before it.
 			def, err := codexAgent(e, filepath.Join(at, Agents, file))
 			if err != nil {
+				return nil, err
+			}
+
+			if err := errors.Join(refusedAgent(e, def)...); err != nil {
 				return nil, err
 			}
 

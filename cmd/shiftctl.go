@@ -326,7 +326,7 @@ func (a *app) linesCommand() *cobra.Command {
 	c.Flags().BoolVar(&every, "all", false, "every role's lines")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(&full, "full", false, "every line whole")
-	c.AddCommand(ls, retry, drop, a.unackedCommand())
+	c.AddCommand(ls, retry, drop, a.unackedCommand(), a.linesShowCommand(), a.receiptsCommand())
 
 	return c
 }

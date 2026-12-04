@@ -36,9 +36,10 @@ func kitTestCrew(t *testing.T, roles string) string {
 		"library/hooks/recall.json":     `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo recall"}]}]}}`,
 		"library/hooks/broken.json":     `{"SessionStart": []}`,
 		"library/mcp/tracker.json":      `{"mcpServers": {"tracker": {"command": "tracker-mcp"}}}`,
-		"library/settings/quiet.json":   `{"spinnerTipsEnabled": false, "theme": "dark"}`,
-		"library/settings/loud.json":    `{"theme": "light", "crossSessionInbound": "off"}`,
+		"library/settings/quiet.json":   `{"effortLevel": "high", "alwaysThinkingEnabled": true}`,
+		"library/settings/loud.json":    `{"effortLevel": "low", "bashOutputMaxChars": 9000}`,
 		"library/settings/plugins.json": `{"enabledPlugins": {"expo@official": true}}`,
+		"library/settings/off.json":     `{"disableAllHooks": true, "env": {"CLAUDE_CONFIG_DIR": "/elsewhere"}}`,
 		"ns/skills/review/SKILL.md":     "x", "ns/agents/scout.md": "x",
 	} {
 		p := filepath.Join(dir, rel)
@@ -234,11 +235,12 @@ func TestDoctorChecksAKitsHooksAndSettings(t *testing.T) {
   sam:
     kit: {hooks: [broken]}
 kit_from: [library]
+output_cap: {bash: 12k}
 `)
 
 	dir := filepath.Dir(crewFile)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "settings.json"),
-		[]byte(`{"theme": "dark", "env": {"A": "1"}, "hooks": {}, "statusLine": {"type": "command", "command": "line"}}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "settings.json"), []byte(`{"theme": "dark", "effortLevel": "medium", `+
+		`"env": {"A": "1"}, "hooks": {}, "statusLine": {"type": "command", "command": "line"}}`), 0o600))
 
 	out, _, err := zm(t, crewFile, "kit", "show", "sam")
 	require.Error(t, err)
@@ -247,12 +249,12 @@ kit_from: [library]
 	out, _, err = zm(t, crewFile, "doctor")
 	require.Error(t, err)
 	assert.Regexp(t, `fail +kit +role sam: kit hooks broken: .* names no hook: .*: its start is refused`, out)
-	assert.Regexp(t, `warn +kit +role alex: kit settings quiet, loud all set theme; loud gives it \(the last in the kit\)`, out)
-	assert.Regexp(t, `warn +kit +role alex: kit settings loud sets crossSessionInbound, which zmina sets itself: zmina's is the one it starts with`, out)
-	assert.Regexp(t, `ok +kit +role\(s\) alex no longer get these keys of .*settings.json, as they start on their kit: env, hooks \(`, out)
-	assert.Regexp(t, `ok +kit +role\(s\) sam no longer get these keys of .*settings.json, as they start on their kit: env, hooks, theme \(`, out)
+	assert.Regexp(t, `warn +kit +role alex: kit settings quiet, loud all set effortLevel; loud gives it \(the last in the kit\)`, out)
+	assert.Regexp(t, `warn +kit +role alex: kit settings loud sets bashOutputMaxChars, which zmina sets itself: zmina's is the one it starts with`, out)
+	assert.Regexp(t, `ok +kit +role\(s\) alex no longer get these keys of .*settings.json, as they start on their kit: env, hooks, theme \(`, out)
+	assert.Regexp(t, `ok +kit +role\(s\) sam no longer get these keys of .*settings.json, as they start on their kit: effortLevel, env, hooks, theme \(`, out)
 	assert.NotRegexp(t, `no longer get these keys .*statusLine`, out, "the tap keeps the owner's status line")
-	assert.Regexp(t, `ok +kit +role\(s\) alex get these keys of .*settings.json with another value, their kit's or zmina's: theme\n`, out)
+	assert.Regexp(t, `ok +kit +role\(s\) alex get these keys of .*settings.json with another value, their kit's or zmina's: effortLevel\n`, out)
 	assert.NotRegexp(t, `role\(s\) sam get these keys`, out)
 }
 
@@ -271,6 +273,32 @@ kit_from: [library]
 	out, _, err = zm(t, crewFile, "doctor")
 	require.Error(t, err)
 	assert.Regexp(t, `fail +kit +role alex: kit settings plugins: sets enabledPlugins, which would load plugins of the namespace into a kit role: a kit names no plugin: its start is refused`, out)
+}
+
+// A kit settings entry that would switch zmina's hooks off, or redirect what zmina relies on, refuses the start: kit
+// show says not started and exits 1, doctor fails it naming the role, the entry and each key; the crew still loads
+// and its other roles are as they were.
+func TestAKitSettingsEntryMayNotSwitchOffZminasHooks(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {settings: [quiet, off]}
+  sam:
+    kit: {settings: [quiet]}
+kit_from: [library]
+`)
+
+	out, _, err := zm(t, crewFile, "kit", "show", "alex")
+	require.Error(t, err)
+	assert.Contains(t, out, "not started: kit settings off: sets disableAllHooks, which would switch off zmina's hooks and status line")
+
+	out, _, err = zm(t, crewFile, "kit", "show", "sam")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "applied")
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role alex: kit settings off: sets disableAllHooks, which would switch off zmina's hooks and status line: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role alex: kit settings off: sets env.CLAUDE_CONFIG_DIR, which a kit's settings may not set \(only .*\): its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role sam`, out)
 }
 
 // A Claude role with a kit cannot pass in its args a flag zmina passes for the kit itself: the crew does not load.

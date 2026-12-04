@@ -14,7 +14,8 @@ import (
 )
 
 // byName is the command line a line that starts with a name runs: zmina acme office todo is zmina --config acme-office
-// todo, and zmina acme office alex attaches to alex where the crew places it (attachLine). A line whose first word is a
+// todo, zmina acme office alex peek is zmina --config acme-office peek alex (roleLine), and zmina acme office alex
+// attaches to alex where the crew places it (attachLine). A line whose first word is a
 // command or names nothing is itself, so cobra runs it or suggests the command meant.
 func byName(root *cobra.Command, args []string) ([]string, error) {
 	n := names{Commands: commandWords(root)}
@@ -36,11 +37,12 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
 	case hit.Crew == "": // one of the organization's own lists, orgViews
 		return append([]string{"org", hit.Rest[0], hit.Org}, hit.Rest[1:]...), nil
-	case hit.Role != "" && len(hit.Rest) > 0:
-		return nil, fmt.Errorf("zmina %s: a role after a name attaches to it, so nothing goes after it; a command goes right after the crew: zmina %s",
-			strings.Join(args, " "), strings.Join(nameWords(hit.Org, hit.Crew, strings.Join(hit.Rest, " ")), " "))
-	case len(hit.Rest) == 0:
+	case len(hit.Rest) == 0 || hit.Role != "" && slices.Equal(hit.Rest, []string{"attach"}):
 		return n.attachLine(paths, hit)
+	case hit.Role != "":
+		if hit.Rest, err = roleLine(root, hit); err != nil {
+			return nil, err
+		}
 	}
 
 	switch files := paths[hit.Crew]; {
@@ -51,6 +53,87 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 	}
 
 	return append(crewWords(paths[hit.Crew][0], hit.Crew), hit.Rest...), nil
+}
+
+// roleTakers are the commands a role after a name goes to, by their path under zmina: as the first argument after the
+// command's words (roleArg) or as --role at the end (roleFlag). Any other command after a role is refused, naming the
+// line without it. TestRoleTakersTakeARole pins each to a command that takes a role so.
+var roleTakers = map[string]roleTake{
+	"attach": roleArg, "peek": roleArg, "send": roleArg, "keys": roleArg, "restart": roleArg, "up": roleArg,
+	"down": roleArg, "explain": roleArg, "choose": roleArg, "sleep": roleArg, "task new": roleArg,
+	"log": roleFlag, "usage": roleFlag, "lines": roleFlag,
+}
+
+// roleTake is where a command takes the role a name line puts before it.
+type roleTake int
+
+const (
+	roleArg roleTake = iota + 1
+	roleFlag
+)
+
+// roleLine is hit's command line with its role where the command takes one: zmina acme office alex peek is peek alex,
+// zmina acme office alex log is log --role alex. A flag before the command is refused; a first word that is no command
+// is left as it is, for cobra to name the command meant (it runs nothing then).
+func roleLine(root *cobra.Command, hit nameHit) ([]string, error) {
+	rest := hit.Rest
+
+	c, n := root, 0
+	for ; n < len(rest); n++ {
+		sub := subcommand(c, rest[n])
+		if sub == nil {
+			break
+		}
+
+		c = sub
+	}
+
+	switch {
+	case n == 0 && isFlagWord(rest[0]):
+		// Cobra would find the command after the flag and run it without the role, a whole crew's stop among them.
+		return nil, fmt.Errorf("zmina %s: the command goes right after the role, its flags after the command: zmina %s <command> %s",
+			strings.Join(slices.Concat(nameWords(hit.Org, hit.Crew, hit.Role), rest), " "),
+			strings.Join(nameWords(hit.Org, hit.Crew, hit.Role), " "), rest[0])
+	case n == 0:
+		return rest, nil
+	}
+
+	path := commandPath(c)
+
+	switch roleTakers[path] {
+	case roleArg:
+		return slices.Concat(rest[:n], []string{hit.Role}, rest[n:]), nil
+	case roleFlag:
+		end := slices.Index(rest, "--")
+		if end < 0 {
+			end = len(rest)
+		}
+
+		return slices.Concat(rest[:end], []string{"--role", hit.Role}, rest[end:]), nil
+	}
+
+	return nil, fmt.Errorf("%s takes no role: zmina %s", path, strings.Join(nameWords(hit.Org, hit.Crew, strings.Join(rest, " ")), " "))
+}
+
+// subcommand is c's command that word w names, by its name or an alias; nil for none.
+func subcommand(c *cobra.Command, w string) *cobra.Command {
+	for _, s := range c.Commands() {
+		if s.Name() == w || s.HasAlias(w) {
+			return s
+		}
+	}
+
+	return nil
+}
+
+// commandPath is c's path under the root, its names joined by spaces: "task new".
+func commandPath(c *cobra.Command) string {
+	var words []string
+	for ; c.HasParent(); c = c.Parent() {
+		words = append([]string{c.Name()}, words...)
+	}
+
+	return strings.Join(words, " ")
 }
 
 // twoCrews is the refusal of a name two crew files here carry.

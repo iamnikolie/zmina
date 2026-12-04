@@ -139,25 +139,20 @@ func (k Kit) Settings() (values map[string]any, by map[string]string, overlaps [
 
 // Check reads the kit's files as a start would, and changes nothing: a Claude kit's hooks, MCP server and settings
 // files, a Codex kit's agent and hooks files (the kinds it does not apply yet are Unbuilt's). Nil when each is well formed and
-// no settings entry sets enabledPlugins, else what is wrong with them, each naming its kind and name. Build, kit show
+// sets no key the rule refuses (Refused), else what is wrong with them, each naming its kind and name. Build, kit show
 // and doctor all go by it.
 func (k Kit) Check() error {
 	if k.Codex {
-		return k.checkCodex()
+		return errors.Join(k.checkCodex(), k.Refused())
 	}
 
 	_, herr := k.Hooks()
 	_, merr := k.MCP()
+	_, _, _, serr := k.Settings()
 
-	values, by, _, serr := k.Settings()
-	if _, ok := values[PluginsKey]; ok && serr == nil {
-		serr = fmt.Errorf("kit settings %s: sets %s, which would load plugins of the namespace into a kit role: a kit "+
-			"names no plugin", by[PluginsKey], PluginsKey)
-	}
-
-	return errors.Join(herr, merr, serr)
+	return errors.Join(herr, merr, serr, k.Refused())
 }
 
-// PluginsKey is the settings key that turns plugins on by name: a kit's settings may not set it, as a kit role gets
-// the plugin kit and Claude Code's own, no other.
+// PluginsKey is the settings key that turns plugins on by name: a kit's settings may not set it (Refused), as a kit
+// role gets the plugin kit and Claude Code's own, no other.
 const PluginsKey = "enabledPlugins"

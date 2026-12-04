@@ -51,6 +51,7 @@ var deliveryShapes = []struct {
 	// A doorbell stands for lines that wait in the inbox: what they are is not in its words.
 	{"tagged doorbell", testTag + testBell, TriggerDelivery},
 	{"tagged doorbell for one line", testTag + "[zmina] 1 line waits for you: zmina inbox show in-0123456789ab", TriggerDelivery},
+	{"tagged doorbell under its new name", testTag + "[zmina] 1 line waits for you: zmina lines show in-0123456789ab", TriggerDelivery},
 	{"tagged doorbell, crossed lines", testTag + "[zmina] 2 lines wait for you (dev on T-1 · 1 crossed): zmina inbox show in-0123456789ab", TriggerDelivery},
 	{"typed doorbell", testBell, TriggerDelivery},
 	// Without the tag, a line is zmina's only by how it opens.
