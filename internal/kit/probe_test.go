@@ -165,12 +165,14 @@ func TestReadNamespaceFindsNestedSubagents(t *testing.T) {
 
 // Commands are found as Claude Code finds them and named as it lists them: a .md file under commands/ at any depth,
 // its folders joined by ':' (sub/deeper/x.md is sub:deeper:x), hidden ones too, through a link to a folder (named by
-// the link) or a file; a link back up is read once. A command's name is its path, whatever its front matter says.
+// the link) or a file; a link back up is read once. A folder a link beside it names too is listed by both paths, the
+// link's first in the folder's order, as Claude Code may list either. A command's name is its path, whatever its front
+// matter says.
 func TestReadNamespaceFindsNestedCommands(t *testing.T) {
 	ns, elsewhere := t.TempDir(), t.TempDir()
 
 	for _, rel := range []string{"commands/top.md", "commands/sub/nested.md", "commands/sub/deeper/deep.md",
-		"commands/.hid/h.md", "commands/.dot.md", "commands/a/x.y.md", "commands/notes.txt"} {
+		"commands/.hid/h.md", "commands/.dot.md", "commands/a/x.y.md", "commands/notes.txt", "commands/z-real/marker.md"} {
 		put(t, ns, rel)
 	}
 
@@ -180,12 +182,13 @@ func TestReadNamespaceFindsNestedCommands(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "shared"), filepath.Join(ns, "commands", "lnk")))
 	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "one.md"), filepath.Join(ns, "commands", "filelink.md")))
 	require.NoError(t, os.Symlink(filepath.Join(ns, "commands"), filepath.Join(ns, "commands", "a", "loop")))
+	require.NoError(t, os.Symlink(filepath.Join(ns, "commands", "z-real"), filepath.Join(ns, "commands", "a-alias")))
 
 	held, err := ReadNamespace(ns)
 	require.NoError(t, err)
 	assert.Empty(t, held.Skills)
 	assert.ElementsMatch(t, []string{"top", "sub:nested", "sub:deeper:deep", ".hid:h", ".dot", "a:x.y", "front", "lnk:s",
-		"filelink"}, held.Commands)
+		"filelink", "a-alias:marker", "z-real:marker"}, held.Commands)
 }
 
 // A record reads back as saved; one that is not there is nil with no error.

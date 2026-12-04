@@ -184,28 +184,32 @@ func TestKitProbeFailsOnANestedNamespaceSubagent(t *testing.T) {
 }
 
 // A command the namespace holds, at the top of commands/ or in a subfolder, is the namespace's own when a session lists
-// it among its slash commands, under the name Claude Code gives it (sub/nested.md is sub:nested): the probe fails, exits
-// 1 and records the failure. A namespace command named as a built-in command the baseline lists is Claude Code's own.
+// it among its slash commands, under the name Claude Code gives it (sub/nested.md is sub:nested; a folder a link beside
+// it names too, by its own path): the probe fails, exits 1 and records the failure. A namespace command named as a
+// built-in command the baseline lists is Claude Code's own.
 func TestKitProbeFailsOnANamespaceCommand(t *testing.T) {
 	crewFile := probeCrew(t, probeTestRoles)
 	dir := filepath.Dir(crewFile)
 
-	for _, rel := range []string{"top.md", "sub/nested.md", "compact.md"} {
+	for _, rel := range []string{"top.md", "sub/nested.md", "compact.md", "z-real/marker.md"} {
 		p := filepath.Join(dir, "ns", "commands", rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 		require.NoError(t, os.WriteFile(p, []byte("Say hi.\n"), 0o600))
 	}
 
+	// The link sorts first: the folder is still known by its own name, the one Claude Code lists.
+	require.NoError(t, os.Symlink(filepath.Join(dir, "ns", "commands", "z-real"), filepath.Join(dir, "ns", "commands", "a-alias")))
+
 	out, _, err := zm(t, crewFile, "kit", "probe", "alex")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "  built-in, though the namespace holds one of the name too: command:compact\n")
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "cmdleak"), []byte(`,"top","sub:nested"`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cmdleak"), []byte(`,"top","sub:nested","z-real:marker"`), 0o600))
 
 	out, _, err = zm(t, crewFile, "kit", "probe", "alex")
 	require.ErrorContains(t, err, "zmina kit probe: failed: alex")
 	assert.Contains(t, out, "alex · Claude Code 2.1.336 · failed:\n  command top: the namespace's own\n"+
-		"  command sub:nested: the namespace's own\n")
+		"  command sub:nested: the namespace's own\n  command z-real:marker: the namespace's own\n")
 
 	rec, err := kit.ReadRecord(filepath.Join(dir, "kits", "claude-2.1.336.probe.json"))
 	require.NoError(t, err)
@@ -214,7 +218,8 @@ func TestKitProbeFailsOnANamespaceCommand(t *testing.T) {
 	got := rec.Roles["alex"]
 	assert.False(t, got.OK)
 	assert.True(t, got.Baseline)
-	assert.Equal(t, []string{"command top: the namespace's own", "command sub:nested: the namespace's own"}, got.Problems)
+	assert.Equal(t, []string{"command top: the namespace's own", "command sub:nested: the namespace's own",
+		"command z-real:marker: the namespace's own"}, got.Problems)
 	assert.Equal(t, []string{"command:compact"}, got.Builtins.Shadowed)
 }
 

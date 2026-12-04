@@ -152,7 +152,8 @@ func ExpectOf(k Kit, dir string, ns Held, base *Seen) Expect {
 
 // Held is the skills, subagents and commands a namespace (CLAUDE_CONFIG_DIR) holds itself, by the names a session
 // lists them under: a skill's folder and the name its SKILL.md gives; a subagent's file and its name, in agents/ or
-// any folder under it; a command's path under commands/ without .md, its folders joined by ':' (sub/x.md is sub:x).
+// any folder under it; a command's path under commands/ without .md, its folders joined by ':' (sub/x.md is sub:x),
+// each path a link gives it.
 type Held struct {
 	Skills   []string `json:"skills,omitempty"`
 	Agents   []string `json:"agents,omitempty"`
@@ -209,9 +210,11 @@ func ReadNamespace(dir string) (Held, error) {
 }
 
 // mdFiles lists the .md files under dir at any depth, as Claude Code finds subagents and commands: in subfolders,
-// hidden ones too, through links to folders and files, each by the path through dir it was found at. Each real folder is read once (seen), so a link back up ends there. A
-// folder or link that is not there holds nothing.
-func mdFiles(dir string, seen map[string]bool) ([]string, error) {
+// hidden ones too, through links to folders and files, each by every path through dir it is found at. A folder two
+// paths reach (a link beside the folder it names) is read on each, as which of its names Claude Code lists is its own
+// choice; a link to a folder above it (above holds the real folders of the path read now) ends there. A folder or
+// link that is not there holds nothing.
+func mdFiles(dir string, above map[string]bool) ([]string, error) {
 	resolved, err := filepath.EvalSymlinks(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -221,11 +224,12 @@ func mdFiles(dir string, seen map[string]bool) ([]string, error) {
 		return nil, err
 	}
 
-	if seen[resolved] {
+	if above[resolved] {
 		return nil, nil
 	}
 
-	seen[resolved] = true
+	above[resolved] = true
+	defer delete(above, resolved)
 
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -248,7 +252,7 @@ func mdFiles(dir string, seen map[string]bool) ([]string, error) {
 
 		switch {
 		case st.IsDir():
-			sub, err := mdFiles(path, seen)
+			sub, err := mdFiles(path, above)
 			if err != nil {
 				return nil, err
 			}

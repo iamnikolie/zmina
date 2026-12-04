@@ -281,7 +281,8 @@ subagent of another plugin, no skill or subagent the namespace holds itself (`sk
 in `agents/` or any folder under it, hidden ones and links followed, as Claude Code finds them, or the name their
 front matter gives), no command of the namespace among the init's `slash_commands`, the only place Claude Code lists
 one (`commands/<name>.md` at any depth, hidden ones and links followed, named by its path with its folders joined by
-`:`, so `commands/sub/x.md` is `sub:x`; a command's front matter does not rename it), and no MCP server the kit's
+`:`, so `commands/sub/x.md` is `sub:x`, and by each path when a link names a folder too, as Claude Code lists either;
+a command's front matter does not rename it), and no MCP server the kit's
 `mcp` files do not name. Built-in commands, the skills `slash_commands` lists too (the kit's as `kit:<name>`) and a
 command of the project folder are no failure. A namespace entry named as a built-in the baseline lists too (a
 `skills/simplify/`, a `commands/compact.md`) is Claude Code's own and named as such (`skill:simplify`,
