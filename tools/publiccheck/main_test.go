@@ -197,6 +197,52 @@ func TestPushDenylist(t *testing.T) {
 	}
 }
 
+// A rule's hint only skips lines its pattern does not take: the check says the same with hints and without, a word
+// written with the long s or the Kelvin sign is still found, and a word not all ASCII has no hint and is found in any
+// case.
+func TestHintsSkipOnlyWhatNoRuleTakes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ZMINA_PUBLIC_DENYLIST", filepath.Join(home, "missing"))
+
+	list := filepath.Join(home, "push-denylist")
+	if err := os.WriteFile(list, []byte("Kask\nsesame\nqq\n\u043a\u043b\u044e\u0447\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ZMINA_PUSH_DENYLIST", list)
+
+	rules, err := banned(home, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	whole := make([]rule, len(rules))
+	for i, r := range rules {
+		r.hint = ""
+		whole[i] = r
+	}
+
+	for line, want := range map[string]int{
+		"a kask here":           1,
+		"a \u212aas\u212a here": 1,
+		"open \u017fe\u017fame": 1,
+		"QQ and n-qq":           1,
+		"the \u041a\u041b\u042e\u0427 in capitals": 1,
+		"nothing named, \u2014 a dash":             0,
+		"kas k, sesam e, q q":                      0,
+		"invalid \xff\xfe utf-8 then sesame":       1,
+	} {
+		got, all := check(rules, "fixture:1", line), check(whole, "fixture:1", line)
+		if strings.Join(got, ";") != strings.Join(all, ";") {
+			t.Errorf("%q: %v with hints, %v without", line, got, all)
+		}
+
+		if len(got) != want {
+			t.Errorf("%q: %d hits, want %d: %v", line, len(got), want, got)
+		}
+	}
+}
+
 // A git that does not answer fails the call at its deadline instead of holding the check.
 func TestGitEndsWhenItDoesNotAnswer(t *testing.T) {
 	dir := t.TempDir()
