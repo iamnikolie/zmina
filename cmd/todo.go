@@ -780,7 +780,7 @@ func lapseAsks(s *shift.Shift) {
 			note = a.ID + " · lapsed after " + span + ", recommendation taken: " + a.Rec
 		}
 
-		note += " — " + clip(a.Text, 120)
+		note += " — " + clip(a.Text, 120) + leadsAsk(a)
 
 		l := asks.Lapse{Note: note, Task: a.Task, Yes: st == asks.Yes, At: s.Now()}
 		if _, err := store.CloseLapsed(a.ID, st, answer, l, s.Now()); err != nil {
@@ -793,6 +793,16 @@ func lapseAsks(s *shift.Shift) {
 	}
 
 	settleLapses(s)
+}
+
+// leadsAsk is what a lapse's note for the dispatcher adds for a worker's question to its lead (To): whose it was, so the note
+// reaches the lead through the dispatcher; nothing for the owner's.
+func leadsAsk(a asks.Ask) string {
+	if to := a.Addressee(); to != "" {
+		return " (" + or(a.Role, "a worker") + "'s question to its lead " + to + ", which left it unanswered)"
+	}
+
+	return ""
 }
 
 // lapseOwed reports whether a closed ask still owes what its lapse did: a task to settle or a note to tell.
@@ -937,11 +947,16 @@ func passUntil(s *shift.Shift) {
 			"the owner can still change (on his decided list). It is recorded in the ledger (zmina log)."
 
 		if a.Rec == "" {
-			note = a.ID + " · unanswered " + when + ", and it has no recommendation to take: it stays open for the owner"
-			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for the owner."
+			waits := "the owner"
+			if to := a.Addressee(); to != "" {
+				waits = "its lead " + to
+			}
+
+			note = a.ID + " · unanswered " + when + ", and it has no recommendation to take: it stays open for " + waits
+			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for " + waits + "."
 		}
 
-		note += " — " + clip(a.Text, 120)
+		note += " — " + clip(a.Text, 120) + leadsAsk(a)
 
 		asker := askerOf(s, a, "zmina")
 		if asker != "" && !askerUp(s, asker) {
