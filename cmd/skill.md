@@ -2787,7 +2787,8 @@ close would be (closed by `research-lead@alpha`; refused with why when the ledge
 no result). A close as done of a task with a check (its own, or the crew's `done_check` for a worktree) is taken and waits on
 it: the ticker of the worker's node runs it on its next beat as `task done` would, with no lock held, then closes the task as
 the lead, with the check in its closure; a check that fails or cannot run, or a task that changed while it ran, is refused
-then. A close that waits is bound to the task as it was when taken: a later change of its state (a drop, a reopen, back to
+then (one that cannot run is the environment's too, as for `task done` there: kept on the task as `check_env`, the dispatcher
+of the worker's node told once for the task and cause). A close that waits is bound to the task as it was when taken: a later change of its state (a drop, a reopen, back to
 open too), its role or its hand-out on the worker's node supersedes it, and the beat refuses it before its check runs and
 again before it closes the task (`refused: … the task became open here at …, after this close was taken (it was open then)
 …`); a note, a new check or criteria, a commit does not: the beat runs the check the task has then. Each close is taken once, by its request, kept in the task (`far_closes`): a copy of it taken again (a lost receipt, a

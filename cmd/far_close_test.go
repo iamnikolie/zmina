@@ -537,3 +537,44 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 	assert.Equal(t, task.FarRefused, got.Outcome)
 	assert.Contains(t, got.Why, "became open")
 }
+
+// TestFarCloseWhoseCheckCannotRunIsTheEnvironments: a check of a far close that could not run (the shell did not find it) is
+// refused to the lead as before, and kept on the task as check_env, the dispatcher told once for it, as task done here does.
+func TestFarCloseWhoseCheckCannotRunIsTheEnvironments(t *testing.T) {
+	body := linesCrew("%s", linesNodes, acrossLeadRoles)
+	w := newLinesWorld(t, body, body)
+	id := w.filedOnBeta("research-lead", "researcher", "pull", "the", "numbers")
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+
+	w.as("beta", func(file string) {
+		c, err := crew.Load(file)
+		require.NoError(t, err)
+
+		store := taskStore(c)
+		tk, err := store.Get(id)
+		require.NoError(t, err)
+
+		tk.Repo, tk.Worktree, tk.Branch, tk.Base = repo, repo, "main", "main"
+		tk.Check, tk.CheckBy = &donecheck.Spec{Run: "no-such-check-anywhere"}, "hand"
+		require.NoError(t, store.Put(tk))
+	})
+
+	_, err := w.on("alpha", "research-lead", "task", "done", "beta/"+id)
+	require.NoError(t, err)
+
+	w.farBeat("beta")
+
+	tk := w.taskOn("beta", id)
+	assert.Equal(t, task.Open, tk.State)
+	require.Len(t, tk.FarCloses, 1)
+	assert.Equal(t, task.FarRefused, tk.FarCloses[0].Outcome)
+
+	require.NotNil(t, tk.CheckEnv, "kept on the task as the environment's")
+	assert.Equal(t, "no-such-check-anywhere", tk.CheckEnv.Run)
+	assert.Len(t, tk.CheckEnvTold, 1, "the dispatcher is told, once")
+}
