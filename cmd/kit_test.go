@@ -22,12 +22,13 @@ func kitTestCrew(t *testing.T, roles string) string {
 
 	for rel, text := range map[string]string{
 		"library/skills/review/SKILL.md": "x", "library/rules/house.md": "x",
-		"library/hooks/recall.json":   `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo recall"}]}]}}`,
-		"library/hooks/broken.json":   `{"SessionStart": []}`,
-		"library/mcp/tracker.json":    `{"mcpServers": {"tracker": {"command": "tracker-mcp"}}}`,
-		"library/settings/quiet.json": `{"spinnerTipsEnabled": false, "theme": "dark"}`,
-		"library/settings/loud.json":  `{"theme": "light", "crossSessionInbound": "off"}`,
-		"ns/skills/review/SKILL.md":   "x", "ns/agents/scout.md": "x",
+		"library/hooks/recall.json":     `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo recall"}]}]}}`,
+		"library/hooks/broken.json":     `{"SessionStart": []}`,
+		"library/mcp/tracker.json":      `{"mcpServers": {"tracker": {"command": "tracker-mcp"}}}`,
+		"library/settings/quiet.json":   `{"spinnerTipsEnabled": false, "theme": "dark"}`,
+		"library/settings/loud.json":    `{"theme": "light", "crossSessionInbound": "off"}`,
+		"library/settings/plugins.json": `{"enabledPlugins": {"expo@official": true}}`,
+		"ns/skills/review/SKILL.md":     "x", "ns/agents/scout.md": "x",
 	} {
 		p := filepath.Join(dir, rel)
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
@@ -240,6 +241,25 @@ kit_from: [library]
 	assert.Regexp(t, `ok +kit +role\(s\) alex no longer get these keys of .*settings.json, as they start on their kit: env, hooks \(`, out)
 	assert.Regexp(t, `ok +kit +role\(s\) sam no longer get these keys of .*settings.json, as they start on their kit: env, hooks, theme \(`, out)
 	assert.NotRegexp(t, `no longer get these keys .*statusLine`, out, "the tap keeps the owner's status line")
+	assert.Regexp(t, `ok +kit +role\(s\) alex get these keys of .*settings.json with another value, their kit's or zmina's: theme\n`, out)
+	assert.NotRegexp(t, `role\(s\) sam get these keys`, out)
+}
+
+// A kit settings entry that sets enabledPlugins would load the namespace's plugins into the role: its start is refused,
+// kit show says not started, doctor fails it naming the role and the entry.
+func TestAKitSettingsEntryMayNotEnablePlugins(t *testing.T) {
+	crewFile := kitTestCrew(t, `  alex:
+    kit: {settings: [quiet, plugins]}
+kit_from: [library]
+`)
+
+	out, _, err := zm(t, crewFile, "kit", "show", "alex")
+	require.Error(t, err)
+	assert.Contains(t, out, "not started: kit settings plugins: sets enabledPlugins")
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role alex: kit settings plugins: sets enabledPlugins, which would load plugins of the namespace into a kit role: a kit names no plugin: its start is refused`, out)
 }
 
 // A Claude role with a kit cannot pass in its args a flag zmina passes for the kit itself: the crew does not load.

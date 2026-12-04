@@ -61,3 +61,17 @@ func TestHooksAreJoinedEventByEvent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, hooks)
 }
+
+// A settings entry that sets enabledPlugins fails the check, naming it: a kit role gets no plugin by name.
+func TestCheckRefusesSettingsThatEnablePlugins(t *testing.T) {
+	a := t.TempDir()
+	put(t, a, "settings/quiet.json")
+	require.NoError(t, os.WriteFile(filepath.Join(a, "settings", "quiet.json"), []byte(`{"theme": "dark"}`), 0o600))
+	put(t, a, "settings/plugins.json")
+	require.NoError(t, os.WriteFile(filepath.Join(a, "settings", "plugins.json"), []byte(`{"enabledPlugins": {"x@y": true}}`), 0o600))
+
+	roots := []Root{{As: "a", Dir: a}}
+	require.NoError(t, Resolve(roots, Names{Settings: []string{"quiet"}}).Check())
+	require.EqualError(t, Resolve(roots, Names{Settings: []string{"quiet", "plugins"}}).Check(),
+		"kit settings plugins: sets enabledPlugins, which would load plugins of the namespace into a kit role: a kit names no plugin")
+}

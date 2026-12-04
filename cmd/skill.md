@@ -241,13 +241,16 @@ A kit hook runs beside zmina's own hooks and the status line tap, which stay in 
 the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
 sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
 `skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
-MCP config that names no server, two `mcp` entries naming the same server, or a settings entry that is not an object
-refuses the start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
+MCP config that names no server, two `mcp` entries naming the same server, a settings entry that is not an object, or
+one that sets `enabledPlugins` (it would load the namespace's plugins into the role: a kit names no plugin) refuses the
+start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
 (`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
 exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
 role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
 every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
-line counts as kept, as the tap runs it. A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+line counts as kept, as the tap runs it. A second `ok` line names the keys it gets with another value than the
+namespace's, as the kit or zmina sets them (`role(s) alex get these keys of .../settings.json with another value, their
+kit's or zmina's: theme`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
 with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
 
 `kit show` says `applied` (each start passes the kit), `not started` (a name in no folder, or a file not well formed:

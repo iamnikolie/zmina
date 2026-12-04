@@ -137,12 +137,21 @@ func (k Kit) Settings() (values map[string]any, by map[string]string, overlaps [
 	return values, by, overlaps, nil
 }
 
-// Check reads the kit's hooks, MCP server and settings files as a start would: nil when each is well formed, else
-// what is wrong with them, each naming its kind and name.
+// Check reads the kit's hooks, MCP server and settings files as a start would: nil when each is well formed and no
+// settings entry sets enabledPlugins, else what is wrong with them, each naming its kind and name.
 func (k Kit) Check() error {
 	_, herr := k.Hooks()
 	_, merr := k.MCP()
-	_, _, _, serr := k.Settings()
+
+	values, by, _, serr := k.Settings()
+	if _, ok := values[PluginsKey]; ok && serr == nil {
+		serr = fmt.Errorf("kit settings %s: sets %s, which would load plugins of the namespace into a kit role: a kit "+
+			"names no plugin", by[PluginsKey], PluginsKey)
+	}
 
 	return errors.Join(herr, merr, serr)
 }
+
+// PluginsKey is the settings key that turns plugins on by name: a kit's settings may not set it, as a kit role gets
+// the plugin kit and Claude Code's own, no other.
+const PluginsKey = "enabledPlugins"

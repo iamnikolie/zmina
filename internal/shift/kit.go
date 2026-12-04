@@ -127,36 +127,40 @@ func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
 	return out
 }
 
-// KitDroppedUserKeys are the keys of the namespace's user settings (settings.json) a Claude role with a kit no longer
-// gets, in order: its start reads no user settings, so every key its --settings does not set (startSettings) is gone,
-// and hooks always (the namespace's own hook commands never run in it; zmina's and the kit's are others). The status
-// line counts as kept when zmina's tap runs it. None without a kit here, or without a settings.json to read.
-func (s *Shift) KitDroppedUserKeys(r *crew.Role) ([]string, error) {
+// KitUserKeys are the keys of the namespace's user settings (settings.json) a Claude role with a kit no longer gets as
+// they are there, in order. Dropped: its start reads no user settings, so every key its --settings does not set
+// (startSettings) is gone, and hooks always (the namespace's own hook commands never run in it; zmina's and the kit's
+// are others). Replaced: a key its --settings sets, from the kit or zmina, to another value. The status line counts as
+// kept when zmina's tap runs it, as the tap runs the owner's. None without a kit here, or without a settings.json to read.
+func (s *Shift) KitUserKeys(r *crew.Role) (dropped, replaced []string, err error) {
 	if r.IsCodex() || !s.Crew.KitHere(r) {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	raw, err := os.ReadFile(filepath.Join(s.Crew.Namespace, "settings.json"))
 	if os.IsNotExist(err) {
-		return nil, nil
+		return nil, nil, nil
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var user map[string]any
 	if err := json.Unmarshal(raw, &user); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Join(s.Crew.Namespace, "settings.json"), err)
+		return nil, nil, fmt.Errorf("%s: %w", filepath.Join(s.Crew.Namespace, "settings.json"), err)
 	}
 
 	set := s.startSettings(r, "")
 
-	var out []string
-
 	for _, key := range slices.Sorted(maps.Keys(user)) {
-		if _, kept := set[key]; !kept || key == "hooks" {
-			out = append(out, key)
+		v, kept := set[key]
+
+		switch {
+		case !kept || key == "hooks":
+			dropped = append(dropped, key)
+		case key != "statusLine" && !reflect.DeepEqual(v, user[key]):
+			replaced = append(replaced, key)
 		}
 	}
 
-	return out, nil
+	return dropped, replaced, nil
 }

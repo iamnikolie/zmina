@@ -30,7 +30,8 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	}
 
 	roles, failed := 0, false
-	dropped := map[string][]string{} // the user settings keys a kit role no longer gets, joined: the roles
+	dropped := map[string][]string{}  // the user settings keys a kit role no longer gets, joined: the roles
+	replaced := map[string][]string{} // the user settings keys a kit role gets with another value, joined: the roles
 
 	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, Self: self(), State: shift.NewState()}
 
@@ -81,16 +82,27 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 				n, c.Fragment, c.Key)
 		}
 
-		if keys, err := s.KitDroppedUserKeys(r); err != nil {
+		if gone, other, err := s.KitUserKeys(r); err != nil {
 			add("kit", "warn", "role %s: the namespace's user settings could not be read: %v", n, err)
-		} else if len(keys) > 0 {
-			dropped[strings.Join(keys, ", ")] = append(dropped[strings.Join(keys, ", ")], n)
+		} else {
+			if len(gone) > 0 {
+				dropped[strings.Join(gone, ", ")] = append(dropped[strings.Join(gone, ", ")], n)
+			}
+
+			if len(other) > 0 {
+				replaced[strings.Join(other, ", ")] = append(replaced[strings.Join(other, ", ")], n)
+			}
 		}
 	}
 
 	for _, keys := range slices.Sorted(maps.Keys(dropped)) {
 		add("kit", "ok", "role(s) %s no longer get these keys of %s, as they start on their kit: %s (a kit settings "+
 			"entry gives one back)", strings.Join(dropped[keys], ", "), filepath.Join(c.Namespace, "settings.json"), keys)
+	}
+
+	for _, keys := range slices.Sorted(maps.Keys(replaced)) {
+		add("kit", "ok", "role(s) %s get these keys of %s with another value, their kit's or zmina's: %s",
+			strings.Join(replaced[keys], ", "), filepath.Join(c.Namespace, "settings.json"), keys)
 	}
 
 	switch {
