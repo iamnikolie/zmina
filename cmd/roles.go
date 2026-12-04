@@ -1222,14 +1222,35 @@ func (a *app) sendCommand() *cobra.Command {
 					return nil
 				}
 
+				// role@node: one node's copy of a role. Another node's goes there as below; this node's is the bare name.
+				role, at, aterr := s.CopyAt(args[0])
+				if aterr != nil {
+					return aterr
+				}
+
+				if at != "" {
+					x, err := a.lineAcross(s, role, at, text, taskID)
+					if err != nil {
+						return err
+					}
+
+					if x == nil {
+						return errors.New(s.AwayCopy(role, at))
+					}
+
+					across = x
+
+					return nil
+				}
+
 				// A role's old name (was:) is the role.
-				args[0] = s.Crew.Canonical(args[0])
+				args[0] = s.Crew.Canonical(role)
 
 				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
 				// role, and waits for it as a queued line, with or without --when-idle (whether it is idle there is not
 				// known here). Any other role placed away is not written to from here.
 				if line := s.PlacedAway(args[0]); line != "" {
-					x, err := a.lineAcross(s, args[0], text, taskID)
+					x, err := a.lineAcross(s, args[0], "", text, taskID)
 					if err != nil {
 						return err
 					}

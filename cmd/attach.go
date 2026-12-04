@@ -20,8 +20,8 @@ func (a *app) attachCommand() *cobra.Command {
 	var raw, dispatcher, asJSON bool
 	var node, crewKey string
 	c := &cobra.Command{
-		Use:   "attach [<node>/<crew>] [<role>]",
-		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t; no role: list the terminals",
+		Use:   "attach [<node>/<crew>] [<role>[@<node>]]",
+		Short: "Open a role's terminal (shared Codex: native TUI; --raw: tmux bridge); <node>/<crew>: another crew's, over ssh -t; <role>@<node>: that node's copy; no role: list the terminals",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if dispatcher {
 				return cobra.MaximumNArgs(1)(cmd, args)
@@ -29,6 +29,29 @@ func (a *app) attachCommand() *cobra.Command {
 			return cobra.RangeArgs(0, 2)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// role@node: this node's copy is attached here, another node's over that node's address, as attach
+			// <node>/<crew> <role> does.
+			if !dispatcher && len(args) == 1 && strings.Contains(args[0], "@") {
+				if node != "" || crewKey != "" {
+					return fmt.Errorf("%s names its node: attach it without --node and --crew-key", args[0])
+				}
+
+				var role, at string
+				if err := a.readState(func(s *shift.Shift) error {
+					var err error
+					role, at, err = s.CopyAt(args[0])
+
+					return err
+				}); err != nil {
+					return err
+				}
+
+				args = []string{role}
+				if at != "" {
+					args = []string{at + "/" + a.crewKey(), role}
+				}
+			}
+
 			done, args, err := a.remote(cmd, args, true)
 			if done || err != nil {
 				return err
