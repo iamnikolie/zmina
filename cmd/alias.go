@@ -79,9 +79,9 @@ func aliasQuiet(verb string, hook bool) bool {
 }
 
 // aliasNoticeDue reports whether the old name was not told within aliasNoticeEvery in this crew, and marks it told now: a
-// file per name under the crew's noise directory, its time the last notice, checked and set under a lock beside it. A crew
-// file that is not there keeps no mark (nothing is made where there is no crew) and tells each time, as does a directory
-// that cannot keep one.
+// file per name under the crew's noise directory, its time the last notice, checked and set under a lock on the file
+// itself, so one file stays per name. A crew file that is not there keeps no mark (nothing is made where there is no crew)
+// and tells each time, as does a directory that cannot keep one.
 func (a *app) aliasNoticeDue(old string, now time.Time) bool {
 	path := a.crewPath()
 	if _, err := os.Stat(path); err != nil {
@@ -95,26 +95,32 @@ func (a *app) aliasNoticeDue(old string, now time.Time) bool {
 		return true
 	}
 
-	// Runs side by side claim it under one lock beside the mark: the check and the new time are one step.
-	lock, err := os.OpenFile(mark+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	// The lock file an earlier build kept beside the mark.
+	_ = os.Remove(mark + ".lock")
+
+	// Runs side by side claim it under the mark's lock: the check and the new time are one step.
+	f, err := os.OpenFile(mark, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return true
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = f.Close() }()
 
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX) != nil {
 		return true
 	}
 
 	// A mark within a day of now, before or after it, was told: a run beside this one may have read a later clock and taken
-	// the lock first. One further off either way is old, or a clock gone wrong, and is told again.
-	if fi, err := os.Stat(mark); err == nil && now.Sub(fi.ModTime()).Abs() < aliasNoticeEvery {
+	// the lock first. One further off either way is old, or a clock gone wrong, and is told again; an empty one was just
+	// made and never told.
+	if fi, err := f.Stat(); err == nil && fi.Size() > 0 && now.Sub(fi.ModTime()).Abs() < aliasNoticeEvery {
 		return false
 	}
 
-	if fsx.WriteFile(mark, []byte("told\n"), 0o600) == nil {
-		_ = os.Chtimes(mark, now, now)
+	if f.Truncate(0) == nil {
+		if _, err := f.WriteAt([]byte("told\n"), 0); err == nil {
+			_ = os.Chtimes(mark, now, now)
+		}
 	}
 
 	return true
