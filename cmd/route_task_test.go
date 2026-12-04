@@ -211,7 +211,7 @@ func TestTaskNewRouteThatCannotPickMakesNoTask(t *testing.T) {
 	_, _, err = zm(t, file, "task", "new", "--route", "--repo", repo, "add a settle button")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "tell box/acme · rule 0 other crew: repo under acme-lg")
-	assert.Contains(t, err.Error(), "another crew's work, not a seat of this one: zmina tell box/acme 'add a settle button'")
+	assert.Contains(t, err.Error(), "another crew's work, not a seat of this one: zmina send box/acme 'add a settle button'")
 
 	_, _, err = zm(t, file, "task", "new", "--route", "--because", "x", "--kind", "design", "a logo")
 	require.Error(t, err)

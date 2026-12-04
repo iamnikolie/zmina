@@ -57,7 +57,7 @@ func TestUpStartsOnlyRolesPlacedHere(t *testing.T) {
 
 	_, _, err := zm(t, file, "up", "dev")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha): run it there, or zmina tell beta/")
+	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha): run it there, or zmina send beta/")
 	assert.False(t, isUp(t, file, "dev"))
 
 	_, _, err = zm(t, file, "up", "--all")
@@ -79,7 +79,7 @@ func TestTaskNewAndSendRefuseARolePlacedElsewhere(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "fix the form")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha)")
-	assert.Contains(t, err.Error(), "zmina tell beta/")
+	assert.Contains(t, err.Error(), "zmina send beta/")
 	assert.Zero(t, taskCount(t, file), "no task on this node's ledger")
 
 	_, _, err = zm(t, file, "send", "dev", "hello")

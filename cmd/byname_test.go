@@ -95,7 +95,7 @@ func TestNameLineRefusals(t *testing.T) {
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 
-	_, errOut, err = zmLine("acme")
+	_, errOut, err = zmLine("acme", "tasks")
 	require.ErrorContains(t, err, "not here yet")
 	assert.Contains(t, errOut, "Error: zmina ")
 

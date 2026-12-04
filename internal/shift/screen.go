@@ -590,7 +590,7 @@ func (s *Shift) deliveryFailure(name, line, reason string) {
 	if len(ids) > 0 {
 		note += " (" + strings.Join(ids, ", ") + ")"
 	}
-	text := note + ": " + reason + "; inspect zmina queue ls"
+	text := note + ": " + reason + "; inspect zmina lines ls"
 	s.addNotes([]string{text})
 	meta := s.State.NoticeMeta[text]
 	meta.Kind, meta.Role, meta.Line = "delivery", name, line

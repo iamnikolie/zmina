@@ -72,7 +72,7 @@ func TestStartRefusesARolePlacedOnAnotherNode(t *testing.T) {
 	} {
 		err := c.start(c.role)
 		require.Error(t, err, c.name)
-		assert.Equal(t, c.role+` is placed on beta, not on this node (alpha): run it there, or zmina tell beta "<text>" to its dispatcher`,
+		assert.Equal(t, c.role+` is placed on beta, not on this node (alpha): run it there, or zmina send beta "<text>" to its dispatcher`,
 			err.Error(), c.name)
 		assert.NotContains(t, err.Error(), "\n", c.name)
 	}
@@ -581,7 +581,7 @@ func TestARolePlacedElsewhereThatHoldsWorkIsNotedOnce(t *testing.T) {
 
 	text := eventDetails(f, "placed-elsewhere-work")
 	assert.Contains(t, text, "dev holds T-14 and 1 queued line on this node (alpha), but the crew file places it on beta, so nothing here works on it: "+
-		"park what it holds (zmina task park <id>) and give the work to beta (zmina tell beta")
+		"park what it holds (zmina task park <id>) and give the work to beta (zmina send beta")
 	assert.Contains(t, text, "qa holds 2 queued lines on this node (alpha)")
 	assert.Contains(t, text, "A role moved with zmina move takes its work along")
 	assert.NotContains(t, text, "docs holds")

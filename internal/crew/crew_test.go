@@ -1113,3 +1113,86 @@ func TestOrgChange(t *testing.T) {
 	assert.Equal(t, "it changes org: acme to globex", OrgChange(acme, globex))
 	assert.Contains(t, OrgChange(none, []byte("org: [\n")), "may change org:")
 }
+
+// call: names the main crew for typing; a file without it reads as before, and a seat edit leaves it byte for byte.
+func TestCallNamesTheMainCrew(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	dir := t.TempDir()
+	old := "dir: " + dir + "\n" +
+		"prefix: acme- # session names\n" +
+		"roles:\n" +
+		"  dispatcher:\n" +
+		"    keep: always\n" +
+		"  dev:\n" +
+		"    model: opus\n"
+
+	path := write(t, old)
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Empty(t, c.Call)
+	assert.Empty(t, c.Warnings)
+
+	e, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e.Set("dev", map[string]string{"model": "opus"}))
+	require.NoError(t, e.Save())
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, old, string(raw), "a file without call is byte for byte the same after a seat edit")
+
+	path = write(t, "call: acme\n"+old)
+
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, "acme", c.Call)
+	assert.Empty(t, c.Warnings)
+	assert.Empty(t, c.Name, "a call word names no tmux server, ticker or session")
+	assert.Equal(t, "zmina", c.Socket())
+
+	e, err = Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e.Set("dev", map[string]string{"model": "sonnet"}))
+	require.NoError(t, e.Save())
+
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, "acme", c.Call, "a seat edit keeps it")
+}
+
+func TestCallIsWarnedOfWhereItCannotBeTyped(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	dir := t.TempDir()
+	roles := "dir: " + dir + "\nroles:\n  dispatcher:\n"
+
+	for _, bad := range []string{"acme office", "Acme", "acme/office", "-acme"} {
+		c, err := Load(write(t, "call: \""+bad+"\"\n"+roles))
+		require.NoError(t, err, "a bad call word does not stop the crew")
+		assert.Empty(t, c.Call, bad)
+		require.Len(t, c.Warnings, 1, bad)
+		assert.Contains(t, c.Warnings[0], "one word", bad)
+	}
+
+	c, err := Load(write(t, "name: office\ncall: acme\n"+roles))
+	require.NoError(t, err)
+	assert.Empty(t, c.Call)
+	require.Len(t, c.Warnings, 1)
+	assert.Equal(t, "call is for the main crew; this crew is called office, ignored", c.Warnings[0])
+
+	// A crew of its own directory is named after it, so its call is warned of the same way.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	own := filepath.Join(home, ".zmina", "acme-office")
+	require.NoError(t, os.MkdirAll(own, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(own, "crew.yaml"), []byte("call: acme\n"+roles), 0o600))
+
+	c, err = Load(filepath.Join(own, "crew.yaml"))
+	require.NoError(t, err)
+	assert.Empty(t, c.Call)
+	require.Len(t, c.Warnings, 1)
+	assert.Contains(t, c.Warnings[0], "this crew is called acme-office")
+}
