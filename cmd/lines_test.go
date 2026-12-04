@@ -183,3 +183,35 @@ func TestPendingBriefStaysAHookRun(t *testing.T) {
 	require.NoError(t, c.ParseFlags([]string{"--role", "dev", "--brief"}))
 	assert.True(t, isHookRun(c))
 }
+
+// lines --full gives an unacked line whole; without it the line is clipped, as lines unacked clips it.
+func TestLinesFullGivesUnackedLinesWhole(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	long := strings.Repeat("x", 140) + " the end of it"
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	l, err := shift.Lock(c.StateDir())
+	require.NoError(t, err)
+
+	if l.Acks == nil {
+		l.Acks = map[string]*shift.Ack{}
+	}
+
+	l.Acks["S-1"] = &shift.Ack{ID: "S-1", Role: "dev", Text: long, First: time.Now(), Last: time.Now()}
+	require.NoError(t, l.Save())
+
+	out, _, code := zmCode(t, file, "", "lines", "--role", "dev", "--full")
+	require.Zero(t, code)
+	assert.Contains(t, out, long)
+
+	out, _, code = zmCode(t, file, "", "lines", "--role", "dev")
+	require.Zero(t, code)
+	assert.Contains(t, out, "S-1")
+	assert.NotContains(t, out, "the end of it")
+
+	out, _, code = zmCode(t, file, "", "lines", "unacked", "--role", "dev")
+	require.Zero(t, code)
+	assert.NotContains(t, out, "the end of it")
+}

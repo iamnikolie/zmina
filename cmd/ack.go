@@ -71,8 +71,9 @@ func linesRole(s *shift.Shift, role string, every bool) string {
 	return role
 }
 
-// printUnacked prints the lines delivered and not acked, one row each: id, role, since when, the text clipped.
-func (a *app) printUnacked(list []shift.Ack, indent string) {
+// printUnacked prints the lines delivered and not acked, one row each: id, role, since when, the text in one clipped line
+// (full: whole, as it was given).
+func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 	for _, p := range list {
 		when := "queued"
 		if !p.First.IsZero() {
@@ -82,7 +83,12 @@ func (a *app) printUnacked(list []shift.Ack, indent string) {
 			}
 		}
 
-		fmt.Fprintf(a.out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, clip(oneLine(p.Text), 120))
+		text := p.Text
+		if !full {
+			text = clip(oneLine(text), 120)
+		}
+
+		fmt.Fprintf(a.out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
 	}
 }
 
@@ -147,7 +153,7 @@ func (a *app) unackedCommand() *cobra.Command {
 					return nil
 				}
 
-				a.printUnacked(list, "")
+				a.printUnacked(list, "", false)
 
 				return nil
 			})

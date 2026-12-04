@@ -120,7 +120,7 @@ func (a *app) linesCommand() *cobra.Command {
 
 					if len(unacked) > 0 {
 						fmt.Fprintln(a.out, "unacked (zmina ack <ids> once handled):")
-						a.printUnacked(unacked, "  ")
+						a.printUnacked(unacked, "  ", full)
 					}
 				}
 
