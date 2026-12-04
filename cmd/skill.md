@@ -1373,7 +1373,8 @@ roles:
   `zmina seat move <role>@<node> <to>` moves the copy on one node (a bare name is refused for a list), and
   `zmina seat place add|rm <role> <node>` adds a node or drops one. A `place` (or an
   item of the list) that is no node of the file is a load warning; a role none of whose places is a node runs on no node,
-  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy. `home` that is no node of the file, or missing once
+  and `zmina doctor` and `zmina node ls` say `held by no node`. A node named twice in the list is warned of and runs one copy; an empty list (`place: []`) runs on home as no
+  `place` does, and is warned of (`role dev: place: [] lists no node, so it runs on home (alpha) …`). `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
 - **The dispatcher is replicated**: it runs on `home` and on every node that holds at least one role of the crew. A
   node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina tell

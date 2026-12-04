@@ -133,6 +133,16 @@ func TestPlaceThatIsNoNodeRunsNowhereWithAWarning(t *testing.T) {
 	}
 }
 
+// place: [] lists no node: the role runs on home as with no place:, and the file says so instead of meaning it silently.
+func TestAnEmptyPlaceListRunsOnHomeWithAWarning(t *testing.T) {
+	c := loadFor(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {}\n  dev: {place: []}\n  ops: {}\n", "alpha")
+
+	require.Len(t, c.Warnings, 1)
+	assert.Contains(t, c.Warnings[0], "role dev: place: [] lists no node, so it runs on home (alpha) as with no place:")
+	assert.True(t, c.PlacedHere(c.Roles["dev"]))
+	assert.Empty(t, c.Unplaced())
+}
+
 func TestThePlaceOfTheDispatcherIsIgnored(t *testing.T) {
 	c := loadFor(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {place: beta}\n  dev: {}\n", "alpha")
 
