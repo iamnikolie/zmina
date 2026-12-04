@@ -191,12 +191,12 @@ func TestOwnKeyHoldsAnAnchorForARole(t *testing.T) {
 	assert.Equal(t, "notes", c.Roles["scribe"].About)
 }
 
-func TestRelativePathsFollowTheCrewFile(t *testing.T) {
+func TestRelativePathsFollowTheCrewFileAndRoleDirFollowsCrewDir(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "work", "api"), 0o700))
 
 	crewFile := filepath.Join(root, "crew.yaml")
-	require.NoError(t, os.WriteFile(crewFile, []byte("dir: work\nroles:\n  dispatcher:\n  dev:\n    dir: work/api\n"),
+	require.NoError(t, os.WriteFile(crewFile, []byte("dir: work\nroles:\n  dispatcher:\n  dev:\n    dir: api\n"),
 		0o600))
 
 	t.Chdir(t.TempDir())
