@@ -283,8 +283,9 @@ touched: a folder, file or link of the dir's own with a kit skill's name wins ov
 log, a `kit` warning in `zmina doctor` for the role's own dir). In a git checkout each link's path
 (`/<path below the top>/.agents/skills/<name>`) goes first into one marked block of the repo's `info/exclude`, in its
 common dir and so shared by every worktree of the repo: zmina adds a line only when the block lacks it, never removes
-one (another worktree may need it) and never touches a line outside the block, so `git status` of the worktree and of
-the main checkout stays clean. zmina reads and writes that file under a lock of its own beside it
+one (another worktree may need it) and never touches a line outside the block (each stays byte for byte; the file
+keeps its mode, its CRLF lines, and, when it is a link, stays one), so `git status` of the worktree and of the main
+checkout stays clean. zmina reads and writes that file under a lock of its own beside it
 (`info/zmina-exclude.lock`, made once and left there), so starts at once in worktrees of one repo, by crews with state
 of their own, keep each other's lines. A dir outside git gets the links without exclude lines. A dir whose `.agents` or
 `.agents/skills` is a link (to a global skills folder, say) or no folder is refused its start before anything is

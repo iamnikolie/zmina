@@ -1,7 +1,6 @@
 package worktree
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -198,8 +197,9 @@ func ForeignSkills(dir, owned string, names []string) []string {
 // all its worktrees, so zmina keeps its lines in one marked block, adds a line only when the block lacks it, never
 // removes one (another worktree may need it) and never touches a line outside the block. The file is read and written
 // under the repo's lock (lockExclude), so two starts at once, in crews with their own state, keep each other's lines;
-// it is written only when a line is added, whole, beside it and moved in place. It gives the file; empty, with nothing
-// written, for a dir outside git.
+// it is written only when a line is added, whole, beside it and moved in place, with the mode it had. An info/exclude
+// that is a link stays one: the file it points to is written. It gives the file; empty, with nothing written, for a dir
+// outside git.
 func ExcludeSkills(dir string, names []string) (string, error) {
 	out, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix")
 	if err != nil {
@@ -235,7 +235,15 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 
 	defer unlock()
 
-	raw, err := os.ReadFile(file)
+	// A link stays a link: the file it points to is the one read and written over.
+	real := file
+	if st, err := os.Lstat(file); err == nil && st.Mode()&fs.ModeSymlink != 0 {
+		if real, err = filepath.EvalSymlinks(file); err != nil {
+			return "", fmt.Errorf("%s: %w", file, err)
+		}
+	}
+
+	raw, err := os.ReadFile(real)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("%s: %w", file, err)
 	}
@@ -245,7 +253,12 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 		return file, nil
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(file), ".exclude.zmina-")
+	mode := fs.FileMode(0o644)
+	if st, err := os.Stat(real); err == nil {
+		mode = st.Mode().Perm()
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(real), ".exclude.zmina-")
 	if err != nil {
 		return "", err
 	}
@@ -254,7 +267,7 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 		return "", errors.Join(err, tmp.Close(), os.Remove(tmp.Name()))
 	}
 
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		return "", errors.Join(err, tmp.Close(), os.Remove(tmp.Name()))
 	}
 
@@ -262,7 +275,7 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 		return "", errors.Join(err, os.Remove(tmp.Name()))
 	}
 
-	if err := os.Rename(tmp.Name(), file); err != nil {
+	if err := os.Rename(tmp.Name(), real); err != nil {
 		return "", errors.Join(err, os.Remove(tmp.Name()))
 	}
 
@@ -308,20 +321,24 @@ func excludeEscape(path string) string {
 }
 
 // withBlock is text with every line of want in zmina's block, added before its end in want's order (the block
-// appended, with no block yet), and whether it added any. Lines outside the block stay as they are.
+// appended, with no block yet), and whether it added any. Every line there stays byte for byte, however long; a file of
+// CRLF lines gets zmina's lines with CRLF too.
 func withBlock(text string, want []string) (string, bool) {
-	var lines []string
+	lines := strings.Split(text, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1] // the piece after the last newline: no line
+	}
 
-	sc := bufio.NewScanner(strings.NewReader(text))
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-
-	for sc.Scan() {
-		lines = append(lines, sc.Text())
+	// A file of CRLF lines keeps them, and gets zmina's lines so too.
+	eol := ""
+	if strings.Contains(text, "\r\n") {
+		eol = "\r"
 	}
 
 	begin, end := -1, -1
 
 	for i, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
 		if begin < 0 && line == excludeBegin {
 			begin = i
 		} else if begin >= 0 && line == excludeEnd {
@@ -332,15 +349,18 @@ func withBlock(text string, want []string) (string, bool) {
 	}
 
 	var held []string
+
 	if begin >= 0 && end > begin {
-		held = lines[begin+1 : end]
+		for _, line := range lines[begin+1 : end] {
+			held = append(held, strings.TrimSuffix(line, "\r"))
+		}
 	}
 
 	var add []string
 
 	for _, w := range want {
-		if !slices.Contains(held, w) && !slices.Contains(add, w) {
-			add = append(add, w)
+		if !slices.Contains(held, w) && !slices.Contains(add, w+eol) {
+			add = append(add, w+eol)
 		}
 	}
 
@@ -353,7 +373,7 @@ func withBlock(text string, want []string) (string, bool) {
 	if begin >= 0 && end > begin {
 		out = slices.Concat(lines[:end], add, lines[end:])
 	} else {
-		out = slices.Concat(lines, []string{excludeBegin}, add, []string{excludeEnd})
+		out = slices.Concat(lines, []string{excludeBegin + eol}, add, []string{excludeEnd + eol})
 	}
 
 	return strings.Join(out, "\n") + "\n", true

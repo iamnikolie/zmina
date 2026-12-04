@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -343,4 +344,52 @@ func TestWithBlock(t *testing.T) {
 
 	text, _ = withBlock("*.log", []string{"/a"})
 	assert.Equal(t, "*.log\n"+excludeBegin+"\n/a\n"+excludeEnd+"\n", text)
+
+	// A line over any scanner's buffer, and the lines after it, stay.
+	long := strings.Repeat("x", 2<<20)
+	text, changed = withBlock(long+"\n*.tmp\n", []string{"/a"})
+	assert.True(t, changed)
+	assert.Equal(t, long+"\n*.tmp\n"+excludeBegin+"\n/a\n"+excludeEnd+"\n", text)
+
+	// CRLF lines stay CRLF; zmina's block is found in them and its lines get CRLF too.
+	text, changed = withBlock("*.log\r\n", []string{"/a"})
+	assert.True(t, changed)
+	assert.Equal(t, "*.log\r\n"+excludeBegin+"\r\n/a\r\n"+excludeEnd+"\r\n", text)
+
+	_, changed = withBlock(text, []string{"/a"})
+	assert.False(t, changed)
+
+	text, _ = withBlock(text, []string{"/b"})
+	assert.Equal(t, "*.log\r\n"+excludeBegin+"\r\n/a\r\n/b\r\n"+excludeEnd+"\r\n", text)
+}
+
+// An info/exclude that is a link stays one, the file it points to written, and the mode it had stays.
+func TestExcludeSkillsKeepsALinkAndTheMode(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "init", "-q", "-b", "main")
+
+	shared := filepath.Join(t.TempDir(), "exclude")
+	require.NoError(t, os.WriteFile(shared, []byte("*.log\n"), 0o600))
+	require.NoError(t, os.Chmod(shared, 0o600))
+
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	require.NoError(t, os.MkdirAll(filepath.Dir(exclude), 0o755))
+	require.NoError(t, os.RemoveAll(exclude))
+	require.NoError(t, os.Symlink(shared, exclude))
+
+	file, err := ExcludeSkills(repo, []string{"alpha"})
+	require.NoError(t, err)
+	assert.Equal(t, exclude, file)
+
+	link, err := os.Readlink(exclude)
+	require.NoError(t, err, "still a link")
+	assert.Equal(t, shared, link)
+
+	raw, err := os.ReadFile(shared)
+	require.NoError(t, err)
+	assert.Equal(t, "*.log\n"+excludeBegin+"\n/.agents/skills/alpha\n"+excludeEnd+"\n", string(raw))
+
+	st, err := os.Stat(shared)
+	require.NoError(t, err)
+	assert.Equal(t, fs.FileMode(0o600), st.Mode().Perm())
 }
