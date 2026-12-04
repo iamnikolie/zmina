@@ -319,6 +319,27 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 	}
 
+	if resume == "" && abort == "" {
+		// Which copy moves, and where to, is a thing of the file: refused before any node is asked.
+		source, places := cmp.Or(from, cr.PlacementOf(cr.Roles[role])), cr.PlacesOf(cr.Roles[role])
+
+		switch {
+		case from == "" && len(places) > 1:
+			return fmt.Errorf("%s is placed on %s, one copy on each: name the copy that moves, zmina seat move %s@%s %s", role,
+				cr.WhereIs(cr.Roles[role]), role, places[0], target)
+		case from != "" && !slices.Contains(places, from):
+			return fmt.Errorf("%s has no copy on %s (it is placed on %s)", role, from, cr.WhereIs(cr.Roles[role]))
+		case source == target:
+			return fmt.Errorf("%s is placed on %s already", role, target)
+		case slices.Contains(places, target):
+			return fmt.Errorf("%s has a copy on %s already (placed on %s): zmina seat place rm %s %s drops the one on %s", role, target,
+				cr.WhereIs(cr.Roles[role]), role, source, source)
+		case !cr.HasNode(source):
+			return fmt.Errorf("%s is placed on %q, which is no node of nodes: (%s): fix its place in the file first", role, source,
+				strings.Join(cr.NodeNames(), ", "))
+		}
+	}
+
 	key, err := a.pushKey()
 	if err != nil {
 		return err
@@ -342,25 +363,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return r.resume(ctx, wait)
 	}
 
-	source, places := cmp.Or(from, cr.PlacementOf(cr.Roles[role])), cr.PlacesOf(cr.Roles[role])
-
-	switch {
-	case from == "" && len(places) > 1:
-		return fmt.Errorf("%s is placed on %s, one copy on each: name the copy that moves, zmina seat move %s@%s %s", role,
-			cr.WhereIs(cr.Roles[role]), role, places[0], target)
-	case from != "" && !slices.Contains(places, from):
-		return fmt.Errorf("%s has no copy on %s (it is placed on %s)", role, from, cr.WhereIs(cr.Roles[role]))
-	case source == target:
-		return fmt.Errorf("%s is placed on %s already", role, target)
-	case slices.Contains(places, target):
-		return fmt.Errorf("%s has a copy on %s already (placed on %s): zmina seat place rm %s %s drops the one on %s", role, target,
-			cr.WhereIs(cr.Roles[role]), role, source, source)
-	case !cr.HasNode(source):
-		return fmt.Errorf("%s is placed on %q, which is no node of nodes: (%s): fix its place in the file first", role, source,
-			strings.Join(cr.NodeNames(), ", "))
-	}
-
-	if r.src, err = a.moveEndOf(me, source); err != nil {
+	if r.src, err = a.moveEndOf(me, cmp.Or(from, cr.PlacementOf(cr.Roles[role]))); err != nil {
 		return err
 	}
 
