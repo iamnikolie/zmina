@@ -274,14 +274,15 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 // errFarPending is a close as done kept to wait on its check: taken, and the read receipt goes back.
 var errFarPending = errors.New("its check runs on the next beat")
 
-// keepFarClose keeps far in task t as a close as done that waits on its check, and the mark that has the ticker look for it
-// (farCloseBeat): the mark first, so a kept close is never without it.
+// keepFarClose keeps far in task t as a close as done that waits on its check, bound to the task as it is now (Task.Bound: a
+// newer change of its state, role or hand-out supersedes it), and the mark that has the ticker look for it (farCloseBeat): the
+// mark first, so a kept close is never without it.
 func (a *app) keepFarClose(s *shift.Shift, t task.Task, far task.FarClose) error {
 	if err := os.WriteFile(s.Crew.Layout().FarClose(), nil, 0o600); err != nil {
 		return err
 	}
 
-	far.At, far.Outcome = s.Now(), task.FarPending
+	far.At, far.Outcome, far.Taken = s.Now(), task.FarPending, t.Bound()
 	t.KeepFarClose(far)
 
 	if err := s.Tasks.Put(t); err != nil {

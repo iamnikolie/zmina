@@ -340,3 +340,200 @@ func TestLeadsAnswerFromAnotherNodeReachesADownWorker(t *testing.T) {
 	assert.Equal(t, 1, n, "queued once")
 	assert.Nil(t, w.askOn("beta", "A-2").Lapse)
 }
+
+// TestPendingFarCloseIsSupersededByANewerChange: a close as done from the lead, taken and waiting on its check, is bound to the
+// task as it was then. A newer change of the task's state (even back to open), its role or its hand-out supersedes it: the next
+// beat refuses it without running its check, the task stays as the newer change left it, and the lead hears why. A note or a
+// new check does not: the beat runs the check the task has then and closes it.
+func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(w *linesWorld, id string)
+		state  task.State
+		why    string
+	}{
+		{"dropped and opened again", func(w *linesWorld, id string) {
+			_, err := w.on("beta", "", "task", "drop", id, "--note", "not now")
+			require.NoError(t, err)
+			_, err = w.on("beta", "", "task", "set", id, "open", "--note", "more work")
+			require.NoError(t, err)
+		}, task.Open, "became open"},
+		{"dropped", func(w *linesWorld, id string) {
+			_, err := w.on("beta", "", "task", "drop", id, "--note", "not now")
+			require.NoError(t, err)
+		}, task.Dropped, "became dropped"},
+		{"given to another role", func(w *linesWorld, id string) {
+			_, err := w.on("beta", "", "task", "set", id, "--role", "analyst")
+			require.NoError(t, err)
+		}, task.Open, "given to analyst"},
+		{"handed out again", func(w *linesWorld, id string) {
+			w.as("beta", func(file string) {
+				c, err := crew.Load(file)
+				require.NoError(t, err)
+
+				store := taskStore(c)
+				tk, err := store.Get(id)
+				require.NoError(t, err)
+
+				tk.Delivery = &task.Delivery{ID: "packet-2", Role: tk.Role, Gen: tk.NextGen(), QueuedAt: time.Now().UTC()}
+				require.NoError(t, store.Put(tk))
+			})
+		}, task.Open, "handed out again"},
+		{"a note", func(w *linesWorld, id string) {
+			_, err := w.on("beta", "", "task", "set", id, "--note", "one more thing")
+			require.NoError(t, err)
+		}, task.Done, ""},
+		{"a new check", func(w *linesWorld, id string) {
+			w.as("beta", func(file string) {
+				c, err := crew.Load(file)
+				require.NoError(t, err)
+
+				store := taskStore(c)
+				tk, err := store.Get(id)
+				require.NoError(t, err)
+
+				tk.Check = &donecheck.Spec{Run: tk.Check.Run + " && true"}
+				require.NoError(t, store.Put(tk))
+			})
+		}, task.Done, ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := linesCrew("%s", linesNodes, acrossLeadRoles)
+			w := newLinesWorld(t, body, body)
+			id := w.filedOnBeta("research-lead", "researcher", "read", "the", "sources")
+
+			repo := t.TempDir()
+			gitIn(t, repo, "init", "-q", "-b", "main")
+			require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
+			gitIn(t, repo, "add", ".")
+			gitIn(t, repo, "commit", "-q", "-m", "a")
+
+			ran := filepath.Join(t.TempDir(), "ran")
+
+			w.as("beta", func(file string) {
+				c, err := crew.Load(file)
+				require.NoError(t, err)
+
+				store := taskStore(c)
+				tk, err := store.Get(id)
+				require.NoError(t, err)
+
+				tk.Repo, tk.Worktree, tk.Branch, tk.Base = repo, repo, "main", "main"
+				tk.Check, tk.CheckBy = &donecheck.Spec{Run: "touch " + ran}, "hand"
+				require.NoError(t, store.Put(tk))
+			})
+
+			out, err := w.on("alpha", "research-lead", "task", "done", "beta/"+id)
+			require.NoError(t, err)
+
+			rid := farRequestOf(t, out, "close")
+
+			f, ok := w.taskOn("beta", id).PendingFarClose()
+			require.True(t, ok)
+			require.NotNil(t, f.Taken)
+
+			tc.change(w, id)
+			w.farBeat("beta")
+
+			tk := w.taskOn("beta", id)
+			assert.Equal(t, tc.state, tk.State)
+
+			got, ok := tk.FarClose(rid)
+			require.True(t, ok)
+
+			if tc.why == "" {
+				assert.Equal(t, task.FarApplied, got.Outcome)
+				assert.FileExists(t, ran)
+
+				return
+			}
+
+			assert.Equal(t, task.FarRefused, got.Outcome)
+			assert.Contains(t, got.Why, tc.why)
+			assert.NoFileExists(t, ran, "a superseded close runs no check")
+
+			_, err = w.on("alpha", "", "node", "sync")
+			require.NoError(t, err)
+
+			out, err = w.on("alpha", "", "message", "show", rid)
+			require.NoError(t, err)
+			assert.Contains(t, out, rid+" · close · refused: ")
+			assert.Contains(t, out, tc.why)
+		})
+	}
+}
+
+// TestSupersededFarCloseIsRefusedBeforeItIsApplied: a change that lands while the check runs, after the beat read the task, is
+// refused when the beat records it, for what superseded it, though the check passed.
+func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
+	body := linesCrew("%s", linesNodes, acrossLeadRoles)
+	w := newLinesWorld(t, body, body)
+	id := w.filedOnBeta("research-lead", "researcher", "read", "the", "sources")
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+
+	w.as("beta", func(file string) {
+		c, err := crew.Load(file)
+		require.NoError(t, err)
+
+		store := taskStore(c)
+		tk, err := store.Get(id)
+		require.NoError(t, err)
+
+		tk.Repo, tk.Worktree, tk.Branch, tk.Base = repo, repo, "main", "main"
+		tk.Check, tk.CheckBy = &donecheck.Spec{Run: "true"}, "hand"
+		require.NoError(t, store.Put(tk))
+	})
+
+	_, err := w.on("alpha", "research-lead", "task", "done", "beta/"+id)
+	require.NoError(t, err)
+
+	f, ok := w.taskOn("beta", id).PendingFarClose()
+	require.True(t, ok)
+
+	// The beat's read and run, then the owner's drop and reopen, then its record.
+	var checked *ledger.Checked
+
+	w.as("beta", func(file string) {
+		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		require.NoError(t, a.readState(func(s *shift.Shift) error {
+			l := a.ledger(s)
+
+			plan, err := l.PlanCheck(id, ledger.Change{State: task.Done, By: f.By})
+			require.NoError(t, err)
+			require.NotNil(t, plan)
+
+			checked, err = l.RunCheck(context.Background(), plan)
+
+			return err
+		}))
+	})
+
+	_, err = w.on("beta", "", "task", "drop", id, "--note", "not now")
+	require.NoError(t, err)
+	_, err = w.on("beta", "", "task", "set", id, "open", "--note", "more work")
+	require.NoError(t, err)
+
+	w.as("beta", func(file string) {
+		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			a.farCloseRecord(s, id, f, checked, nil)
+
+			return nil
+		}))
+	})
+
+	tk := w.taskOn("beta", id)
+	assert.Equal(t, task.Open, tk.State)
+
+	got, ok := tk.FarClose(f.Request)
+	require.True(t, ok)
+	assert.Equal(t, task.FarRefused, got.Outcome)
+	assert.Contains(t, got.Why, "became open")
+}

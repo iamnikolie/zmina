@@ -219,7 +219,67 @@ type FarClose struct {
 	At       time.Time `json:"at"`
 	Outcome  string    `json:"outcome"`
 	Why      string    `json:"why,omitempty"`
+	// Taken is the task as a close as done found it when it was kept to wait on its check (Bound): a change of its state, its
+	// role or its hand-out since supersedes the close (Superseded). nil on a close that never waited, or kept before it was.
+	Taken *FarTaken `json:"taken,omitempty"`
 }
+
+// FarTaken is what a close as done that waits on its check is bound to: the task's state and when it last changed, its role and
+// its hand-out (Delivery.Gen, 0 for none) when the close was kept.
+type FarTaken struct {
+	State   State     `json:"state"`
+	StateAt time.Time `json:"state_at,omitzero"`
+	Role    string    `json:"role"`
+	Gen     int       `json:"gen,omitempty"`
+}
+
+// Bound is what a close as done kept now to wait on the task's check is bound to (FarClose.Taken).
+func (t Task) Bound() *FarTaken {
+	return &FarTaken{State: t.State, StateAt: t.StateAt, Role: t.Role, Gen: t.handOut()}
+}
+
+// handOut is the task's hand-out, 0 for a task never handed out.
+func (t Task) handOut() int {
+	if t.Delivery == nil {
+		return 0
+	}
+
+	return t.Delivery.Gen
+}
+
+// Superseded says why close f, kept to wait on the task's check, no longer holds, "" when it still does: the task's state
+// changed since it was kept (closed, dropped, set waiting or open again, even back to what it was), it was given to another
+// role, or handed out again. Nothing else supersedes it: a note, a title, the check or the criteria changed, a commit in its
+// worktree, an answer on the todo; the check the ticker runs and the close itself judge the task as it is then. A close kept
+// before it was bound (no Taken) is superseded only by a change of state after it was kept.
+func (t Task) Superseded(f FarClose) string {
+	b := f.Taken
+	if b == nil {
+		if !f.At.IsZero() && t.StateAt.After(f.At) {
+			return fmt.Sprintf("the task became %s here at %s, after this close was taken: nothing changed; look at the task again",
+				t.State, stampOf(t.StateAt))
+		}
+
+		return ""
+	}
+
+	switch {
+	case t.State != b.State || !t.StateAt.Equal(b.StateAt):
+		return fmt.Sprintf("the task became %s here at %s, after this close was taken (it was %s then): nothing changed; look at "+
+			"the task again", t.State, stampOf(t.StateAt), b.State)
+	case t.Role != b.Role:
+		return fmt.Sprintf("the task was given to %s here after this close was taken (it was %s's then): nothing changed; look at "+
+			"the task again", t.Role, b.Role)
+	case t.handOut() != b.Gen:
+		return fmt.Sprintf("the task was handed out again here after this close was taken (hand-out %d, it was %d then): nothing "+
+			"changed; look at the task again", t.handOut(), b.Gen)
+	}
+
+	return ""
+}
+
+// stampOf is a time as a refusal says it.
+func stampOf(at time.Time) string { return at.UTC().Format(time.RFC3339) }
 
 // FarClose is the close asked from another node under request id, and whether the task has it.
 func (t Task) FarClose(id string) (FarClose, bool) {

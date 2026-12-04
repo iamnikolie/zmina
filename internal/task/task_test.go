@@ -577,3 +577,21 @@ func TestStoreRenamesOldRoleNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "dev", raw.Role, "written again, it is saved under the role")
 }
+
+// TestFarCloseSupersededUnbound: a close kept before closes were bound is superseded only by a change of state after it was kept.
+func TestFarCloseSupersededUnbound(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	f := FarClose{Request: "r", At: at, Outcome: FarPending}
+
+	tk := Task{State: Open, StateAt: at.Add(-time.Hour), Role: "alex"}
+	assert.Empty(t, tk.Superseded(f))
+
+	tk.Role, tk.Delivery = "sam", &Delivery{Gen: 3}
+	assert.Empty(t, tk.Superseded(f))
+
+	tk.StateAt = at.Add(time.Minute)
+	assert.Contains(t, tk.Superseded(f), "became open")
+
+	f.Taken = Task{State: Open, StateAt: tk.StateAt, Role: "sam", Delivery: &Delivery{Gen: 3}}.Bound()
+	assert.Empty(t, tk.Superseded(f))
+}

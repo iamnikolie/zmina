@@ -107,15 +107,25 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 	quiet.err = io.Discard
 
 	var (
-		l        *ledger.Ledger
-		plan     *ledger.CheckPlan
-		crewPath string
-		checked  *ledger.Checked
-		sig      os.Signal
+		l          *ledger.Ledger
+		plan       *ledger.CheckPlan
+		crewPath   string
+		checked    *ledger.Checked
+		sig        os.Signal
+		superseded error
 	)
 
 	err := quiet.readState(func(s *shift.Shift) error {
 		l, crewPath = a.ledger(s), s.Crew.Path
+
+		// Superseded by a newer change of the task: refused with no check run.
+		if t, err := s.Tasks.Get(id); err == nil {
+			if why := t.Superseded(f); why != "" {
+				superseded = errors.New(why)
+
+				return nil
+			}
+		}
 
 		var err error
 
@@ -143,6 +153,10 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 		return sig
 	}
 
+	if superseded != nil {
+		err = superseded
+	}
+
 	_ = a.withState(func(s *shift.Shift) error {
 		a.farCloseRecord(s, id, f, checked, err)
 
@@ -153,7 +167,8 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 }
 
 // farCloseRecord closes task id as done for close f, on the check that passed (checked; nil when it had none to run), when f is
-// still the close that waits on it: the ledger refuses a task, a commit or a hand-out that changed since the check was planned.
+// still the close that waits on it and nothing superseded it since it was kept (Task.Superseded): the ledger refuses a task, a
+// commit or a hand-out that changed since the check was planned.
 // A check that failed or could not run, and a close the ledger refuses, are kept as refused and told to the filer
 // (refuseFarClose). The caller holds the state lock.
 func (a *app) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checked *ledger.Checked, ran error) {
@@ -166,6 +181,13 @@ func (a *app) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checked
 
 	// Overtaken by a newer close of its filer, or settled by a beat that overlapped: nothing more to do for it.
 	if cur, ok := t.PendingFarClose(); !ok || cur.Request != f.Request {
+		return
+	}
+
+	// A newer change of the task's state, role or hand-out than the close is refused, whatever its check came to.
+	if why := t.Superseded(f); why != "" {
+		a.refuseFarClose(s, t, f, why)
+
 		return
 	}
 
