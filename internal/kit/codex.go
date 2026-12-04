@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,12 +31,19 @@ type CodexHome struct {
 	// Skills are in name order, then by file; a SKILL.md two roots reach is one skill.
 	Skills  []CodexSkill
 	Plugins []string
+	// Hooks are the state keys of the hooks its hooks.json and config.toml give every thread (readGlobalHooks), each
+	// switched off in the kit's thread.
+	Hooks []string
+	// Profile counts, by event, the hook groups the role's profile gives its thread before the kit's: the kit's own
+	// hooks are keyed after them.
+	Profile map[string]int
 }
 
 // ReadCodexHome reads what home (a Codex home), agents (the user's ~/.agents/skills) and admin (CodexAdminSkills) give
 // a thread outside its kit: every skill Codex finds below home/skills, agents and admin, named as Codex names it
-// (codexSkills; the dot folders, Codex's bundled .system among them, left to skills.bundled), and each plugin home's
-// config.toml enables. A folder or file that is not there gives nothing.
+// (codexSkills; the dot folders, Codex's bundled .system among them, left to skills.bundled), each plugin home's
+// config.toml enables, and every hook its hooks.json and config.toml give (readGlobalHooks). A folder or file that is
+// not there gives nothing; a config.toml or hooks.json that cannot be read is an error.
 func ReadCodexHome(home, agents, admin string) (CodexHome, error) {
 	var h CodexHome
 
@@ -63,18 +71,24 @@ func ReadCodexHome(home, agents, admin string) (CodexHome, error) {
 		return strings.Compare(a.File, b.File)
 	})
 
-	plugins, err := enabledPlugins(filepath.Join(home, "config.toml"))
+	cfg, err := readCodexConfig(filepath.Join(home, "config.toml"))
 	if err != nil {
 		return CodexHome{}, err
 	}
 
-	h.Plugins = plugins
+	if h.Plugins, err = enabledPlugins(filepath.Join(home, "config.toml"), cfg); err != nil {
+		return CodexHome{}, err
+	}
+
+	if h.Hooks, err = readGlobalHooks(home, cfg); err != nil {
+		return CodexHome{}, err
+	}
 
 	return h, nil
 }
 
-// enabledPlugins are the plugins a Codex config.toml enables by name ([plugins."<name>"] enabled = true), sorted.
-func enabledPlugins(path string) ([]string, error) {
+// readCodexConfig is a Codex config.toml as a table, nil when it is not there.
+func readCodexConfig(path string) (map[string]any, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -84,20 +98,31 @@ func enabledPlugins(path string) ([]string, error) {
 		return nil, fmt.Errorf("codex config %s: %w", path, err)
 	}
 
-	var cfg struct {
-		Plugins map[string]struct {
-			Enabled bool `toml:"enabled"`
-		} `toml:"plugins"`
-	}
-
+	var cfg map[string]any
 	if err := toml.Unmarshal(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("codex config %s: invalid TOML: %w", path, err)
 	}
 
+	return cfg, nil
+}
+
+// enabledPlugins are the plugins a Codex config.toml (cfg, read from path) enables by name ([plugins."<name>"]
+// enabled = true), sorted.
+func enabledPlugins(path string, cfg map[string]any) ([]string, error) {
+	raw, ok := cfg["plugins"]
+	if !ok {
+		return nil, nil
+	}
+
+	plugins, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("codex config %s: plugins is not a table", path)
+	}
+
 	var names []string
 
-	for name, p := range cfg.Plugins {
-		if p.Enabled {
+	for name, p := range plugins {
+		if t, ok := p.(map[string]any); ok && t["enabled"] == true {
 			names = append(names, name)
 		}
 	}
@@ -161,7 +186,8 @@ func BuildCodex(dir string, k Kit, h CodexHome) error {
 // nested JSON objects (never dotted keys: a plugin's marketplace name may hold a dot): every skill of h off (codexDeny),
 // Codex's bundled skills off, every plugin h enables off by name and the rest by _default, the ChatGPT apps off (with
 // them their tools and the recommended plugins), the rules as developer_instructions (after the profile's, laid over by
-// the bridge), and each subagent as agents.<name>.
+// the bridge), each subagent as agents.<name>, and under hooks the kit's hooks by event, each trusted by its hash, and
+// every hook of h switched off (hooks.state).
 func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, error) {
 	own, err := codexSkills(filepath.Join(at, Skills))
 	if err != nil {
@@ -186,6 +212,25 @@ func (k Kit) codexConfig(dir, at, rules string, h CodexHome) (map[string]any, er
 
 	if text := strings.TrimSpace(rules); text != "" {
 		cfg["developer_instructions"] = text
+	}
+
+	events, state, err := k.codexHooks(h.Profile)
+	if err != nil {
+		return nil, err
+	}
+
+	if state == nil {
+		state = map[string]any{}
+	}
+
+	for _, key := range h.Hooks {
+		state[key] = map[string]any{"enabled": false}
+	}
+
+	if len(state) > 0 {
+		hooks := map[string]any{"state": state}
+		maps.Copy(hooks, events)
+		cfg["hooks"] = hooks
 	}
 
 	if entries := k.Of(Agents); len(entries) > 0 {
@@ -242,10 +287,12 @@ func codexDeny(home, own []CodexSkill) []any {
 	return deny
 }
 
-// checkCodexAgents reads each agent file of a Codex kit where it is found, as its build does: nil when each is TOML,
-// else each that is not, by name.
-func (k Kit) checkCodexAgents() error {
-	var errs []error
+// checkCodex reads each agent and hooks file of a Codex kit where it is found, as its build does: nil when each agent
+// file is TOML and each hook is one Codex runs and zmina can trust, else each that is not, by name.
+func (k Kit) checkCodex() error {
+	_, _, herr := k.codexHooks(nil)
+
+	errs := []error{herr}
 
 	for _, e := range k.Of(Agents) {
 		if _, err := codexAgent(e, e.Path); err != nil {

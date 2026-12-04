@@ -401,3 +401,53 @@ kit_from: [library]
 	assert.NotRegexp(t, `fail +kit +role lee`, out, "lee's kit has no skills")
 	assert.NotContains(t, out, "every name found")
 }
+
+// A Codex role's kit applies its hooks, and its thread switches off the hooks its Codex home gives every thread: kit
+// show lists their keys. A Codex home whose hooks.json does not read would leave them running: kit show says the role
+// is not started and exits 1, and doctor fails it; so does a kit hook Codex would not run.
+func TestKitShowOfACodexRoleWithHooks(t *testing.T) {
+	crewFile := kitTestCrew(t, `  pat:
+    runtime: codex
+    codex_home: cx
+    kit: {hooks: [recall]}
+  lee:
+    runtime: codex
+    codex_home: bad
+    kit: {rules: [house]}
+  kim:
+    runtime: codex
+    codex_home: cx
+    kit: {hooks: [tool]}
+kit_from: [library]
+`)
+	dir := filepath.Dir(crewFile)
+
+	for rel, text := range map[string]string{
+		"cx/hooks.json":           `{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "picks"}]}]}}`,
+		"bad/hooks.json":          `{"hooks": `,
+		"library/hooks/tool.json": `{"hooks": {"PreToolUse": [{"hooks": [{"type": "mcp_tool", "server": "s", "tool": "t"}]}]}}`,
+	} {
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte(text), 0o600))
+	}
+
+	cx, err := filepath.EvalSymlinks(filepath.Join(dir, "cx"))
+	require.NoError(t, err)
+
+	out, _, err := zm(t, crewFile, "kit", "show", "pat")
+	require.NoError(t, err, out)
+	assert.Regexp(t, `(?m)^hooks\n +recall +library +`, out)
+	assert.Contains(t, out, cx+"/hooks.json:user_prompt_submit:0:0")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
+
+	out, _, err = zm(t, crewFile, "kit", "show", "lee")
+	assert.Contains(t, out, "not started: codex hooks "+filepath.Join(dir, "bad", "hooks.json")+": not a hooks file")
+	assertExitCode(t, err, 1)
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role lee: codex hooks .*bad/hooks.json: not a hooks file.*: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role kim: kit hooks tool: .*tool.json: PreToolUse: group 0 hook 0: a hook of type mcp_tool.*: its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role pat`, out)
+}

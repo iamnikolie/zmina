@@ -36,11 +36,11 @@ func TestACodexKitTakesCodexAgentFiles(t *testing.T) {
 	assert.False(t, Resolve(roots, Names{Agents: []string{"scout"}}).Codex)
 }
 
-// A Codex kit applies its skills, subagents and rules; its hooks, MCP servers and settings are not applied yet. A Claude
-// kit applies every kind.
-func TestACodexKitAppliesSkillsAgentsAndRulesOnly(t *testing.T) {
-	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: MCP}, {Kind: Hooks}, {Kind: MCP}}}
-	assert.Equal(t, []string{MCP, Hooks}, k.Unbuilt())
+// A Codex kit applies its skills, subagents, rules and hooks; its MCP servers and settings are not applied yet. A
+// Claude kit applies every kind.
+func TestACodexKitAppliesSkillsAgentsRulesAndHooksOnly(t *testing.T) {
+	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: MCP}, {Kind: Settings}, {Kind: MCP}}}
+	assert.Equal(t, []string{MCP, Settings}, k.Unbuilt())
 
 	k.Codex = false
 	assert.Empty(t, k.Unbuilt())

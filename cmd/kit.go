@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -45,9 +47,11 @@ type kitShow struct {
 	Applied bool `json:"applied"`
 	// Unbuilt are the kinds a Codex role's kit names that its start does not apply yet; with any, it is not started.
 	Unbuilt []string `json:"unbuilt,omitempty"`
-	// Broken says what is wrong with the kit's hooks, MCP server, settings or Codex agent files; with it the role is
-	// not started.
+	// Broken says what is wrong with the kit's hooks, MCP server, settings or Codex agent files, or with a Codex role's
+	// Codex home (a hooks.json or config.toml that does not read); with it the role is not started.
 	Broken string `json:"broken,omitempty"`
+	// HooksOff are the keys of the Codex home's own hooks a Codex role's thread switches off.
+	HooksOff []string `json:"hooks_off,omitempty"`
 }
 
 func (a *app) kitShowCommand() *cobra.Command {
@@ -133,7 +137,15 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 		v.Bypasses = r.Bypasses()
 	}
 
-	if err := k.Check(); err != nil {
+	err := k.Check()
+
+	if r.IsCodex() {
+		h, herr := (&shift.Shift{Crew: c}).CodexKitHome(r)
+		v.HooksOff = h.Hooks
+		err = errors.Join(err, herr)
+	}
+
+	if err != nil {
 		v.Broken = err.Error()
 	}
 
@@ -223,6 +235,10 @@ func writeKit(w io.Writer, v kitShow) {
 		if slices.ContainsFunc(v.Entries, func(e kit.Entry) bool { return e.Kind == kit.Skills }) {
 			fmt.Fprintf(w, "skills: linked at each start into %s of the dir it starts in, their paths in the repo's "+
 				"info/exclude\n", worktree.AgentSkills)
+		}
+
+		if len(v.HooksOff) > 0 {
+			fmt.Fprintf(w, "hooks off: %s\n", strings.Join(v.HooksOff, ", "))
 		}
 	} else {
 		settings := "  and zmina's own --settings"

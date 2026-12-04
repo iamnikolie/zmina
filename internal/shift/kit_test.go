@@ -215,10 +215,11 @@ func TestAKitThatCannotBeAppliedRefusesTheStart(t *testing.T) {
 	assert.NotContains(t, settingsOf(t, f.tm.argv["kim"]), "skipDangerousModePermissionPrompt")
 }
 
-// A Codex role with a kit starts on it: its kit dir holds the thread config built from its Codex home (whose skills and
-// enabled plugins it switches off) and the user's ~/.agents/skills, and its bridge is told of it (--kit-config) right
-// after its profile; the rest of its bridge's line is as it was. A Codex kit naming MCP servers, not applied yet,
-// refuses the start; a Codex role without a kit is not told of one.
+// A Codex role with a kit starts on it: its kit dir holds the thread config built from its Codex home (whose skills,
+// enabled plugins and hooks it switches off), its profile (whose hooks its own follow) and the user's
+// ~/.agents/skills, and its bridge is told of it (--kit-config) right after its profile; the rest of its bridge's line
+// is as it was. A Codex kit naming MCP servers, not applied yet, refuses the start; a Codex role without a kit is not
+// told of one.
 func TestACodexKitRoleStartsOnItsThreadConfig(t *testing.T) {
 	lib := kitLibrary(t)
 	require.NoError(t, os.WriteFile(filepath.Join(lib, "agents", "scout.toml"), []byte("description = \"Scouts.\"\n"), 0o600))
@@ -232,7 +233,10 @@ func TestACodexKitRoleStartsOnItsThreadConfig(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(cx, "skills", "notes"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(cx, "skills", "notes", "SKILL.md"), []byte("x"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(cx, "config.toml"), []byte("[plugins.\"docs@acme.market\"]\nenabled = true\n"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(cx, "review.config.toml"), []byte("model = \"gpt-5\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "review.config.toml"), []byte("model = \"gpt-5\"\n"+
+		"[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"profile-hook\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "hooks.json"),
+		[]byte(`{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "picks"}]}]}}`), 0o600))
 
 	f, _ := nativeFixture(t, `namespace: /ns
 claude: claude
@@ -245,7 +249,7 @@ roles:
     codex_home: `+cx+`
     profile: review
     model: gpt-5
-    kit: {agents: [scout], rules: [house]}
+    kit: {agents: [scout], rules: [house], hooks: [recall]}
   lee:
     runtime: codex
     kit: {mcp: [tracker]}
@@ -281,6 +285,15 @@ roles:
 	assert.Equal(t, "House rule.", cfg["developer_instructions"])
 	assert.Equal(t, map[string]any{"scout": map[string]any{"config_file": filepath.Join(dir, "agents", "scout.toml"), "description": "Scouts."}},
 		cfg["agents"])
+
+	// Its kit hook comes after the profile's own SessionStart group and is trusted by its hash; the Codex home's
+	// hooks.json hook is switched off.
+	hooks := cfg["hooks"].(map[string]any)
+	assert.Equal(t, []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "echo recall"}}}},
+		hooks["SessionStart"])
+	state := hooks["state"].(map[string]any)
+	assert.Contains(t, state, "/<session-flags>/config.toml:session_start:1:0")
+	assert.Equal(t, map[string]any{"enabled": false}, state[filepath.Join(cx, "hooks.json")+":user_prompt_submit:0:0"])
 
 	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names mcp, which this zmina does not apply to a Codex role yet")
 	assert.NotContains(t, f.tm.argv, "lee")
