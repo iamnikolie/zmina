@@ -3184,7 +3184,7 @@ under `~/.zmina` (`crew.yaml` and each `<name>/crew.yaml`, looked up again on ev
 without a restart) and, on the owner's node (the one with `owner.key`), every crew of every peer in `zmina node ls`.
 A machine without peers is a mesh of one. It opens the page in the browser.
 
-- **Now** is what a wide screen opens on (the phone keeps its tabs): one sentence names what will wait least, up to
+- **Now** is what a wide screen opens on, every time (the phone keeps its tabs; a look into Everything lasts for that visit and is not kept): one sentence names what will wait least, up to
   four cards under it are answered in place (the recommended answer on a button, another answer or a talk with the
   role on hover), the rest is folded, and each organization stands beside them with one word of its state. The order:
   what runs out within two days, a role stopped at a question on its screen (its choices on the card's buttons,
