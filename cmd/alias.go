@@ -1,0 +1,96 @@
+package cmd
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/fsx"
+)
+
+// aliasNoticeEvery is how often an old name says what it is now, per crew and name.
+const aliasNoticeEvery = 24 * time.Hour
+
+// aliasCommand is an old name kept for a command that moved: hidden, it runs the new command (to: its words, and any flags
+// it is given) on the same command tree with the arguments it was given, so its output, errors and exit code are the new
+// command's. Then it says `zmina <old> is now zmina <new>` on the error stream, at most once a day for each crew and name
+// (aliasNoticeDue) and never when the run was a hook's or the ticker's (aliasQuiet). Its parent is the caller's: an old name
+// may sit under any command.
+func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
+	return &cobra.Command{
+		Use:    old,
+		Short:  "Old name of zmina " + strings.Join(to, " "),
+		Hidden: true,
+		// The new command parses every flag, --help, --crew and --config among them.
+		DisableFlagParsing: true,
+		// The new command's run has printed its error already.
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root := cmd.Root()
+			root.SetArgs(append(append([]string{}, to...), args...))
+			err := root.ExecuteContext(cmd.Context())
+
+			oldPath := strings.TrimPrefix(cmd.CommandPath(), root.Name()+" ")
+			if !aliasQuiet(a.verb, a.hook) && a.aliasNoticeDue(oldPath, time.Now()) {
+				fmt.Fprintf(a.err, "zmina %s is now zmina %s\n", oldPath, strings.Join(to, " "))
+			}
+
+			return err
+		},
+	}
+}
+
+// aliasQuiet reports whether the run an old name made says nothing of the new name: a role's hooks and its bridge (isHookRun,
+// as the new command's run set it) and the ticker read no notice.
+func aliasQuiet(verb string, hook bool) bool {
+	return hook || verb == "tick" || strings.HasSuffix(verb, " tick")
+}
+
+// aliasNoticeDue reports whether the old name was not told within aliasNoticeEvery in this crew, and marks it told now: a
+// file per name under the crew's noise directory, its time the last notice, checked and set under a lock beside it. A crew
+// file that is not there keeps no mark (nothing is made where there is no crew) and tells each time, as does a directory
+// that cannot keep one.
+func (a *app) aliasNoticeDue(old string, now time.Time) bool {
+	path := a.crewPath()
+	if _, err := os.Stat(path); err != nil {
+		return true
+	}
+
+	sum := sha256.Sum256([]byte(old))
+	mark := filepath.Join(filepath.Dir(path), "noise", "alias", hex.EncodeToString(sum[:8]))
+
+	if fsx.MkdirAll(filepath.Dir(mark), 0o700) != nil {
+		return true
+	}
+
+	// Runs side by side claim it under one lock beside the mark: the check and the new time are one step.
+	lock, err := os.OpenFile(mark+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return true
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
+		return true
+	}
+
+	// A mark within a day of now, before or after it, was told: a run beside this one may have read a later clock and taken
+	// the lock first. One further off either way is old, or a clock gone wrong, and is told again.
+	if fi, err := os.Stat(mark); err == nil && now.Sub(fi.ModTime()).Abs() < aliasNoticeEvery {
+		return false
+	}
+
+	if fsx.WriteFile(mark, []byte("told\n"), 0o600) == nil {
+		_ = os.Chtimes(mark, now, now)
+	}
+
+	return true
+}

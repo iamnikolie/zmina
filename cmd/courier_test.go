@@ -865,7 +865,7 @@ func TestCourierIsHidden(t *testing.T) {
 	var out bytes.Buffer
 
 	root := NewRoot(&out, &out)
-	root.SetArgs([]string{"--help"})
+	root.SetArgs([]string{"help", "all"})
 	require.NoError(t, root.Execute())
 	assert.NotContains(t, out.String(), "_courier")
 
