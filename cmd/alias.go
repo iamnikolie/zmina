@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -52,6 +53,14 @@ func (a *app) oldNameNotice(cmd *cobra.Command, to string) {
 		fmt.Fprintf(a.err, "zmina %s is now zmina %s\n", oldPath, to)
 	}
 }
+
+// oldNameNoticeLine is a line oldNameNotice writes.
+var oldNameNoticeLine = regexp.MustCompile(`(?m)^zmina [^\n]+ is now zmina [^\n]+(\n|$)`)
+
+// dropOldNameNotices takes out of what a far zmina wrote on its error stream the lines of its old-name notice: this zmina
+// asks a far node with an old word on purpose, so that an older zmina there answers too, and a newer one's notice is no
+// news for the owner here, nor the far side's reason when the run failed.
+func dropOldNameNotices(s string) string { return oldNameNoticeLine.ReplaceAllString(s, "") }
 
 // aliasTo is the annotation an old name keeps its new command's words in, for findCommand.
 const aliasTo = "zmina-alias-to"

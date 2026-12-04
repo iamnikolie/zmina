@@ -666,7 +666,7 @@ func (s *Shift) addNotes(notes []string) {
 // ended handles a role that was up and is gone: keeps its last screen, counts ends soon after a start, and marks a
 // keep: always role that keeps dying on boot as broken. With reconcile: restart a seat that holds an open task is marked
 // broken the same way, after the crew file's tries, and a seat that is not keep: always whose session ended with a terminal attached is
-// left down: whoever sat there most likely ended it (zmina down and zmina sleep are the ways to keep a seat down on purpose).
+// left down: whoever sat there most likely ended it (zmina down and zmina down --until are the ways to keep a seat down on purpose).
 func (s *Shift) ended(name string, r *crew.Role, now time.Time, tasks []string, p tmux.Pane) []string {
 	rs := s.State.Role(name)
 

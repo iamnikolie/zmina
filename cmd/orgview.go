@@ -252,7 +252,7 @@ func (a *app) orgOverview(name string) error {
 	}
 
 	if o.decl != nil {
-		a.printRecentShared(space.Open(orgStore().Dir, name))
+		a.printRecentShared(o)
 	}
 
 	return nil
@@ -346,7 +346,7 @@ func farJSON(addr mesh.Addr, words []string, v any) error {
 
 	out, err := c.Output()
 	if err != nil {
-		if lines := strings.Split(strings.TrimSpace(errb.String()), "\n"); lines[len(lines)-1] != "" {
+		if lines := strings.Split(strings.TrimSpace(dropOldNameNotices(errb.String())), "\n"); lines[len(lines)-1] != "" {
 			last := lines[len(lines)-1]
 			if strings.Contains(last, "unknown flag") || strings.Contains(last, "unknown command") {
 				last += " (a zmina there older than this one?)"
@@ -391,25 +391,20 @@ func openAsks(items []todoItem) []todoItem {
 	return out
 }
 
-// printRecentShared names the newest files of the space's copy on this node, newest first, with how long ago they
-// changed and who changed them: from the log of revisions the copy holds, so "recent" is by age, never by what anyone
-// saw. A crew's task export is one line, its tasks/ folder with how many cards it holds, at the age of the newest card
-// it still holds, and does not count among the files, so the files the roles share are always there.
-func (a *app) printRecentShared(sp space.Org) {
-	files, err := sp.Files()
+// printRecentShared names the newest files of the space, newest first, with how long ago they changed and who changed
+// them: from the space's log where zmina <org> files reads it (this node's copy when a member crew is read here, else a
+// far member crew's), so "recent" is by age, never by what anyone saw. A crew's task export is one line, its tasks/
+// folder with how many cards it holds, at the age of the newest card it still holds, and does not count among the
+// files, so the files the roles share are always there.
+func (a *app) printRecentShared(o orgAt) {
+	revs, notes, err := o.spaceLog()
 	if err != nil {
-		fmt.Fprintf(a.out, "shared files: %s\n", err)
+		fmt.Fprintf(a.out, "shared files not read: %s\n", clip(printableLine(err.Error()), 300))
 
 		return
 	}
 
-	revs, err := sp.Log()
-	if err != nil {
-		fmt.Fprintf(a.out, "shared files: %s\n", err)
-
-		return
-	}
-
+	files := liveFiles(revs)
 	cards := map[string]int{}
 
 	for p := range files {
@@ -447,7 +442,8 @@ func (a *app) printRecentShared(sp space.Org) {
 			}
 
 			lines++
-			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", age(time.Since(revs[i].At)), name, revs[i].Crew, revs[i].Role)
+			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", age(time.Since(revs[i].At)), name, printableLine(revs[i].Crew),
+				printableLine(revs[i].Role))
 		}
 	}
 
@@ -456,4 +452,8 @@ func (a *app) printRecentShared(sp space.Org) {
 	}
 
 	_ = w.Flush()
+
+	for _, n := range notes {
+		fmt.Fprintln(a.out, n)
+	}
 }

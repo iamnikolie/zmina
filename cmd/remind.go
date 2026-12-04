@@ -335,7 +335,7 @@ func alarmOff(s *shift.Shift, id string) (string, error) {
 }
 
 // sleepCommand is the old name of zmina down <role> --until: it keeps its own run, for without --until it refuses what down
-// would do, put the role down.
+// would do, put the role down. Its help is down's, as an old name's is.
 func (a *app) sleepCommand() *cobra.Command {
 	var (
 		until, note string
@@ -343,10 +343,11 @@ func (a *app) sleepCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:    "sleep <role> --until <when>",
-		Short:  "Old name of zmina down <role> --until",
-		Hidden: true,
-		Args:   cobra.ExactArgs(1),
+		Use:         "sleep <role> --until <when>",
+		Short:       "Old name of zmina down <role> --until",
+		Hidden:      true,
+		Annotations: map[string]string{aliasTo: "down"},
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			defer a.oldNameNotice(cmd, "down <role> --until")
 
@@ -361,6 +362,12 @@ func (a *app) sleepCommand() *cobra.Command {
 	c.Flags().StringVar(&until, "until", "", "when it wakes: "+whenHelp)
 	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin)")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
+	c.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
+		if down, err := findCommand(cmd.Root(), []string{"sleep"}); err == nil && down != cmd {
+			down.InitDefaultHelpFlag()
+			_ = down.Help()
+		}
+	})
 
 	return c
 }

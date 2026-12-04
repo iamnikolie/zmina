@@ -68,15 +68,18 @@ the first two columns (a far node asked over `task ls --json` and `todo ls --jso
 `tasks`: the active tasks (id, role, state, age, headline). `asks`: the open asks, decisions and checks, the ones the
 overview counts (`decision!` is a decide). `files`: the shared space's files as the log has them, newest first, each
 with the crew and role that changed it last and its age, no node column; a node with a member crew reads its own copy,
-one with none reads the first member crew on another node that answers (`space log --limit 0 --json` there); a lone
-crew has no shared space and is refused. A row not read (its node does not answer, its zmina does not know the verb or
+one with none reads the first member crew on another node that answers (`space log --limit 0 --json` there), and the
+overview's newest shared files are read the same way; a lone crew has no shared space and is refused. A row not read (its node does not answer, its zmina does not know the verb or
 flag) is a line under the table, `lab not read: beta: …` (`<crew> on <node>` when the crew has several rows); one not
-read whole (`tasks` or `asks` it could not load) is `lab not all read: …`; the list still prints and exits 0. Far text
+read whole (`tasks` or `asks` it could not load) is `lab not all read: …`; the list still prints and exits 0. A far
+crew's task files that do not load are not said: `task ls --json` there lists only the ones that do. Far text
 is data, printed as one line without control characters.
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
 the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina
-<new>` on stderr at most once a day per crew and name, never on a hook's or the ticker's run.
+<new>` on stderr at most once a day per crew and name, never on a hook's or the ticker's run. zmina itself asks a far
+node with old words (`connect`, `space log`) so that an older zmina there answers too, and drops a newer one's notice
+from what that node wrote on stderr.
 
 **Output is compact by default**: one line per item, only what an agent needs to act — every output read stays
 in the reader's context for every turn after it. Ask for detail only when the compact view does not answer:
@@ -1114,14 +1117,14 @@ line behind a fact read from the screen.
 | `zmina kit probe [role] [--json] [--timeout 3m]` | one print-mode turn of Claude Code (haiku, no session kept) on the role's kit, built in a temp dir, for every Claude kit role here when none is named; checks that its session lists the kit, Claude Code's built-ins and nothing of the namespace, and records it for the installed release in `kits/claude-<release>.probe.json`; exit 1 on a failed probe, one that came to no verdict, or nothing probed (see Kits). |
 | `zmina down --shift [--clear]` | stops the shift: the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. Old name `zmina stop`. |
 | `zmina up --shift` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. Old name `zmina start`. A role, `--all` or any other flag beside `--shift` is refused with the line to type, on `up` and on `down`. |
-| `zmina crew retire [--moved-to <node>/<crew>] [--clear]` / `crew retire --off` | (old name `zmina retire`, which runs it) the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina stop`. `--off` takes the mark off; the shift stays stopped until `zmina start`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
+| `zmina crew retire [--moved-to <node>/<crew>] [--clear]` / `crew retire --off` | (old name `zmina retire`, which runs it) the owner's word that this crew is no longer the live one: `retired:` and `moved_to:` in the crew file (a state file recovered or a stop lifted does not lose them), then as `zmina down --shift`. `--off` takes the mark off; the shift stays stopped until `zmina up --shift`. Only this mark says one crew went on as another: two crews with one name are never taken for one. |
 | `zmina doctor [--json]` | checks crew file, tmux (3.2 or newer), claude as roles find it (their PATH; a binary in a temp dir fails) and the flags zmina passes, the installed Claude Code (and Codex when a role runs on it) with a warning when its version is outside the range this zmina was tried with (`claude`, `codex`; a version it cannot read, within a 5 s deadline, is a warning too, never a fail), Claude Code's session registry (zmina reads it to tell idle from busy; it is not a public interface — doctor says when its shape changed; a session file that is empty or does not parse is named for that with the role to restart, a fail while its claude runs, a warning for the leftover of one that is gone), the free space of the filesystem under the crew's directory and of the one under the Claude Code config (`disk`: a warning under 5 GiB or 10% free, whichever is smaller, a fail under 1 GiB or 2%; a full disk leaves Claude Code's session files empty or cut short and its roles "up unknown"), ticker beat, the courier (`courier`: off in the crew file; its unit missing beside the ticker, with the command that adds it; its unit installed and a courier running, with its pid and age; its unit installed and nobody running one, with where its output goes; one running by hand), state, lock (the holder now with its age and phase, and the holds over 20 s and waits over 5 s of the last 24 h from the log), task files, crews sharing a tmux server, versions (this zmina's; a cockpit, a Codex bridge or Claude roles that another zmina started); a rotation open for over an hour (`rotations`, a warning with the role, the id, what it is (the fresh conversation was not confirmed to have its context, and the role may be at work in it) and `zmina sys rotation show <role>`; it hints at no abort: the dispatcher was told at 15 min, and an hour on the role is at work all that time, or the ticker does not run, or the record and the state disagree; a compact or a clear is not one); on a mesh node `node`: its certificate (warn from 30 days before it expires or while it has no expiry, fail once expired or when its key was revoked), the revocation list it holds, and on the owner's node the peers' certificates near their end; what zmina's own rules add to a fresh role's prefix (`boot`: characters on average and the role with most, by what read_guard, lessons, delivery and Codex seats turn on) and whether `skills:` trims the skill list; whether `context_max`, `restart_at` and `restart_done` are at or below the recommended context sizes (`context`, advice only: The crew file); roles that name no model (`models`, a warning: `model:`, `--model` in `args:` or a Codex `profile:` names one; without it a role runs on its CLI's default, which can change its price unseen), and a Claude role that is up and answered its last turn with another model than its file names (`models`, a warning: `dispatcher runs claude-opus-5-5, the file says sonnet`; an alias such as `sonnet` is any id of its family; a model change takes at the role's next start); whether the crew's namespace is logged in (`login`, from `claude auth status`: not logged in fails, a login expiring within 7 days warns); the roles' kits (`kit`: a fail for each name in no folder of `kit_from`, with the role, the kind and the name; a warning for a name two folders hold and for a folder that is not there, for a Codex kit role's own dir whose `.agents/skills` holds an entry of its own with a kit skill's name, and for two Codex kit roles that start in one dir; a fail for a Codex kit role with skills whose own dir's `.agents` or `.agents/skills` is a link or no folder; a fail while the installed Claude Code has no passing `zmina kit probe` recorded, or a role's probe failed on it; nothing for a crew with no kit); the crew's `screen-rules.yaml` when it has one (`screens`: how many rows it lists, added, replaced and disabled; a warning, and the file ignored whole, when it does not read: see Screen rules); what piles up: owner asks open over 7 days (naming `notify:` / `plugins:` when the crew has neither and no `notify: off`), parked items over 14 days (naming `later_sweep:` when it is not set), copies of the crew file beside it (`crew.yaml.bak`, `.bak-old`: zmina keeps versions in `zmina crew history` now), closed tasks that keep their worktree (`worktrees`); report records that do not read, or whose work fails, each named by its file (`messages`, a warning for as long as it lasts); the retention pass (`retention`: its span, the last pass and what it moved, a warning when none ran for 3 days); each place a role judges its own case (`self-judged`, a line each with what stands in it now, a warning at most: see Self-judged); the names of this node's organizations, crews and roles (`names`: a warning for each word a command or another name shadows, the main crew's call word too; with a call word, an ok line naming the other nodes' crews of that name). Exit 1 on a fail. |
 | `zmina sys` | hidden: zmina's plumbing, in neither help: `tick`, `state`, `lock`, `retention`, `sim`, `context`, `rotation` (`zmina sys --help` lists them). Each old top-level name (`zmina tick`, `zmina state show`, `zmina rotation ls`, …) still runs it with the same output and exit code, and says `zmina <old> is now zmina sys <old>` on stderr at most once a day per crew, never on the ticker's run. |
 | `zmina sys retention [--dry-run]` | the ticker's daily retention pass, run now (see Retention): finished work older than the crew's retention span moves to `archive/retention/<yyyy-mm>/`, old lines leave `reads.jsonl`, `tick.log` and `courier.log` are cut to their tails, delivery cards finished over 7 days ago leave `delivery/<role>.json`, a fetches file nothing was written to for 7 days goes, and so does a `rotations/<role>.jsonl` nothing was written to for the span (see Rotations). `--dry-run` lists each thing that would move and moves nothing. Runs whatever `retention:` says (`off` only stops the ticker); prints what it moved, and logs one `retention` event. |
 | `zmina lines ls [--full] [--json]` | (once `zmina queue ls`) what waits to be typed: the dispatcher's signals and health notes, each role's inbox, lines posted to its inbox socket not yet seen in its conversation (a post that joined several lines as one row for each, `2 of 3 in one post`, each with its own facts; the same for a joined post kept as failed, and for a doorbell, `2 of 3 in one bell`, typed or posted; under a line that went in a bell the facts say `bell shown 11-12 14:03, not fetched`, `bell, fetched 11-12 14:07` or `bell, not shown yet`), the line typed into it last while it has not landed (`typed`), and its failed lines in two groups, the posted and the failed ones with their age: `attention required` (the line may have reached the role: look at it before retrying) and `failed` (nothing reached it: a retry is safe); each line its words first (clipped to 160 characters, `--full` whole) and the ids it carries after them (`fix the login · T-12 · S-610`: a head id like `S-12` or `T-12`, and the `(zmina S-610)` ack tail). `--json` has the stored lines as they are, each failed one with `unclear: true` when it needs attention, and `sent` for the line in flight. Under a line that has a delivery card of its own, one indented line says what was seen (`from dev 11-12 14:02 · on T-12 · given back 11-12 14:09 · accepted 11-12 14:03 socket · crossed (newer) · seen 11-12 14:04 transcript · attention 11-12 14:05`, and `closed failed 11-12 14:05` under a failed line; times are local, nothing is printed for a line with none), and `--json` carries those cards as `facts` (Delivery cards). |
 | `zmina lines retry <role> [--unclear]` / `lines drop <role> [--all]` | (once `queue retry` / `queue drop`) put failed lines back at the head of the inbox, except the ones that may have reached the role (`attention required`), which stay failed unless `--unclear`; it says how many it left and why / drop them (`--all`: the inbox too; for the dispatcher its signals and notes). Without `--all`, any retained inbox count and the command needed to drop it are printed. The hint includes the resolved `--crew` path and shell-quotes both path and role, so it still targets this crew when pasted into another shell. |
 | `zmina sys state show` | the state as zmina reads it (JSON). |
-| `zmina sys lock` | who holds the state lock now, for a hang while it happens: `held by pid 4242 (tick), held 4m10s, in roles (dev) for 3m55s`, or `free`. It reads the holder record beside the lock and tries the lock without waiting, so it never queues behind the hang; it writes nothing. A record whose process is gone, or that the lock file does not name, is called stale and never taken for the holder. |
+| `zmina sys lock` | who holds the state lock now, for a hang while it happens: `held by pid 4242 (sys tick), held 4m10s, in roles (dev) for 3m55s`, or `free`. It reads the holder record beside the lock and tries the lock without waiting, so it never queues behind the hang; it writes nothing. A record whose process is gone, or that the lock file does not name, is called stale and never taken for the holder. |
 | `zmina sys state recover` | an unreadable `state.json` (or one from a newer zmina) is never written over: every writing command refuses until this moves it aside as `state.json.broken-<time>`. |
 | `zmina version` / `--version` | `zmina version <v>` on stdout. `version`, `skill` and `help` need no crew file. |
 | `zmina skill planner` | the planner's role text that ships with zmina (`cmd/planner.md`), whole: how the planner picks a mode (alone, owner-first, owner-led), asks the owner one question per phone message, writes a one-screen spec with EARS done-when lines and cuts it into slices. It names no crew, path, project or person; the crew's values (`slice`, the specs directory, the answer time) reach the planner on its start line. Not a topic of this reference: `zmina skill` with no argument, `all` and any topic print as before, and `planner` beside other words is looked up as a topic. |
@@ -1178,7 +1181,7 @@ is box-ops/ops (zmina ls box-ops/ops; zmina task ls box-ops/ops). Its ledger, lo
 report them as the state of the work.` A crew with no mark that has stood still for over an hour (shift stopped, or its
 ticker silent) tells the same places, the boot only to its dispatcher, what is known: since when, that the work may have gone on elsewhere, and any crew of its name
 this node knows of (`Other crews of this name: box-ops/ops (running); one name does not prove one crew.`). It claims
-nothing beyond that. The boot `zmina start` goes on to says so too, of the stop it just lifted, as does the boot of a dispatcher the first beat after a silence restarts. A crew called `default` lists
+nothing beyond that. The boot `zmina up --shift` goes on to says so too, of the stop it just lifted, as does the boot of a dispatcher the first beat after a silence restarts. A crew called `default` lists
 no others: every node's first crew has that name.
 
 ## Notes — signals for the dispatcher
@@ -1400,7 +1403,7 @@ roles:
 - **No secrets in the crew file**: it is copied to every node, and `claude`, `notify` and `plugins` run as commands there.
 - **A per-node `prefix` renames every session of the node** (`zm-dev` becomes `be-dev`): a crew that is running on it keeps the old
   sessions as sessions no role names, and starts its roles again under the new names. Stop the crew on that node first
-  (`zmina stop`: every role goes down), then change the prefix, then `zmina start`. Set it before a node first runs the crew, or not at all.
+  (`zmina down --shift`: every role goes down), then change the prefix, then `zmina up --shift`. Set it before a node first runs the crew, or not at all.
 
 ### What runs on every node that lists the crew
 
@@ -1448,7 +1451,7 @@ and is warned of. The node that runs a watch needs what its source needs (the `g
 - It never starts it, by any road: `zmina up` (one line, naming the node: `dev is placed on beta, not on this node
   (alpha): run it there, or zmina tell beta/acme "<text>" to its dispatcher`), a `keep: always` restart, a
   schedule, an alarm's wake, the review loop, `zmina later take`, and with `reconcile:` neither `assign` nor `restart` (Reconcile).
-  `zmina up --all` skips such roles. `zmina restart` and `zmina sleep` of one that is up here are **refused before anything is put
+  `zmina up --all` skips such roles. `zmina restart` and `zmina down --until` of one that is up here are **refused before anything is put
   down**: the start that ends them would be refused, and the role left down. `zmina down` of it works, and is the way out of a double run.
 - `zmina task new <role>` is **refused**, with the same line: a task is on its node's ledger, and one node never writes
   another's; `task new --route` refuses work the routes give such a seat, naming `zmina tell`.
@@ -3503,7 +3506,7 @@ A machine without peers is a mesh of one. It opens the page in the browser.
   (not one asleep). Nothing else is red. A `spare: true` crew shows the quiet word «spare» and is never red; a crew
   retired into another (`zmina crew retire --moved-to`) leaves the page, the switch and every count; one retired with no
   successor sits in the stopped line as «retired».
-- **Stopped crews**: a crew stopped on purpose (`zmina stop`) with nothing waiting on the owner leaves «All»: one
+- **Stopped crews**: a crew stopped on purpose (`zmina down --shift`) with nothing waiting on the owner leaves «All»: one
   muted line names them, a tap shows one. A crew whose ticker has been silent for an hour without a stop stays,
   its chip marked `silent 1h`; a stopped crew that still holds something waiting on the owner stays too.
 - **One cockpit per machine**: a running `zmina ui` records itself in `~/.zmina/ui.json` (0600: its address, pid and
@@ -4049,7 +4052,7 @@ A time that has passed is refused. Several words are one argument: quote them.
 | Command | Does |
 |---|---|
 | `zmina remind <when> <text...> [--note file\|-]` | a reminder for the owner. At its time it lands on the todo as a check (title = text, the note under it; from the role that set it, else `remind`) and goes through the crew's `notify` command. Prints `R-3 · you · Sun 8 Nov 09:00 (in 6d)`. |
-| `zmina remind <when> <text...> --role <role> [--note …]` | for a role: at its time the role is started if it is down — on the conversation its newest parked work came from (a released role, `task park`), else as `zmina up` would — and `[zmina alarm] <text> — <note>` waits in its queue, typed once it is booted and idle. While the shift is stopped it waits for `zmina start`. |
+| `zmina remind <when> <text...> --role <role> [--note …]` | for a role: at its time the role is started if it is down — on the conversation its newest parked work came from (a released role, `task park`), else as `zmina up` would — and `[zmina alarm] <text> — <note>` waits in its queue, typed once it is booted and idle. While the shift is stopped it waits for `zmina up --shift`. |
 | `zmina remind <when> <text...> --to <node>[/<crew>]` | another crew's dispatcher (set by this crew's dispatcher or the owner's hand only, as `zmina tell`): at its time `[zmina alarm] <text> — <note>` goes to it as `zmina tell` sends a line (this node's crew at once, another node's through the outbox and the round after the beat). |
 | `zmina remind ls [--all] [--full] [--json]` | the alarms still to ring, soonest first: the alarm's words first (72 characters, `--full` whole; a sleep alarm shows its note when set), then its id (`R-3`, and `R-3 · L-9` for a parked item's return), time (and how far), for whom, kind (`remind`, `sleep`, `later`). An alarm whose notify or tell did not go out says so after the kind — `set, not delivered yet (2 tries, last: …)` while it is tried again, `failed, not delivered after 6 tries: …` once given up (listed first, until `remind off` clears it). `--all`: rung and taken off too, with their state after the kind (`rang → A-7`, `off`) and an error when one could not do its part. |
 | `zmina remind move <id> <when>` | another time for an alarm still to ring — a reminder, a role's wake-up, a parked item's return. Ids: `R-3`, `r-3`, `3`. |
@@ -4760,14 +4763,14 @@ file. `message-skipped` is a report record that reconcile skipped (once per file
 why`, zmina doctor names it), `retention` the daily pass's counts.
 
 The state lock leaves two events, crew-wide (no role): `lock-wait` when a command waited 5 s or more for the lock
-(`waited=12.4s holder=sys tick holder_pid=4242 holder_for=11m2s holder_phase=roles/dev`, `gave_up=yes` when it ran out of
-`LockWait` and failed) and `lock-held` when a hold lasted 20 s or more (`held=4m10s verb=sys tick phase=roles phase_for=3m58s
+(`waited=12.4s holder=sys+tick holder_pid=4242 holder_for=11m2s holder_phase=roles/dev`, `gave_up=yes` when it ran out of
+`LockWait` and failed) and `lock-held` when a hold lasted 20 s or more (`held=4m10s verb=sys+tick phase=roles phase_for=3m58s
 step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux_total=47s phases=…`: the phase it spent
 longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux calls the hold made and their
 time in all, then every phase longest first). The beat's phases are `reconcile`,
 `notices`, `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `notes`, `deliver`, `trim`, `reconcile-end`, `finish` and the final
-`save`; what a command does before its first mark is `run`. Verbs are the command (`sys tick`, `task set`), never its
-arguments. `zmina doctor` counts them for the last 24 h.
+`save`; what a command does before its first mark is `run`. Verbs are the command (`sys tick`, `task set`; a space is `+` in the event), never its
+arguments; events from before the move to `sys` say `tick` for the beat. `zmina doctor` counts them for the last 24 h.
 
 ## Sim — the shift under faults
 
@@ -5170,7 +5173,7 @@ newer before it is set: an older one only warns of the unknown key.
 - **A routine down.** The dispatcher puts a seat down after its work as a matter of course, and a seat held for that would never be
   started again by a task. So with `assign` on a `zmina down` run by a seat of the crew (the dispatcher) on a `keep: manual` seat that holds
   no open task leaves it not held (event `down-routine`), and a task given to it later starts it. A down by the owner's hand or the
-  cockpit, of a seat that still holds an open task, of a `keep: always` seat, by a Codex session no seat owns, and `zmina stop`, `sleep` and
+  cockpit, of a seat that still holds an open task, of a `keep: always` seat, by a Codex session no seat owns, and `zmina down --shift`, `down --until` and
   the rest, stay held: down on purpose, only `zmina up` starts the seat. Without the key a down is held, as it always was.
 - **Restart.** The beat starts a seat that is down and holds at least one open task (not one waiting on the owner or another, parked
   or closed), the way it starts a `keep: always` one, with the same guards: not stopped, held, asleep or broken, no session of its
@@ -5191,7 +5194,7 @@ newer before it is set: an older one only warns of the unknown key.
   until zmina up dev`; `zmina up` begins the count afresh (the starts are `reconcile-restart/<seat>/<time>` keys of `record_notified`).
 - **A terminal attached.** With `restart` on, a seat whose session ended while a terminal was attached to it is left down and held,
   with the note `ended with a terminal attached: left down (zmina up dev)`: whoever sat there most likely ended it. A detach in the
-  same minute looks the same as a crash; `zmina down` and `zmina sleep` are the ways to keep a seat down on purpose. The dispatcher
+  same minute looks the same as a crash; `zmina down` and `zmina down --until` are the ways to keep a seat down on purpose. The dispatcher
   and a `keep: always` seat are always started again.
 - **A session outside zmina.** A seat that should be up but whose session name runs outside zmina is not started (as ever) and the
   dispatcher is told once: `dev should be up (holds T-5), but a session named zm-dev already runs outside zmina (pid …): end it,
@@ -5206,7 +5209,7 @@ newer before it is set: an older one only warns of the unknown key.
 - **Where it lives.** No field was added to `state.json`: the count of tries is the role's `quick_ends`, the broken mark its `broken`,
   the terminal rule its `held`, and what was told is in `record_notified` (`reconcile-outside/<seat>`, `orphan/<session>`, cleared
   when the session is gone). The beat has a phase of its own, `orphans`, only with `orphans` on.
-- **What stays down.** After `zmina stop` and `zmina start` the seats stay held until `zmina up`. A task of a dead copy (`dev#2`)
+- **What stays down.** After `zmina down --shift` and `zmina up --shift` the seats stay held until `zmina up`. A task of a dead copy (`dev#2`)
   is not reconciled; the `ended` note lists it. An instance of a role with `instances:` is (Routes, Instances). A role that was removed from the crew file and still holds a task is an orphan that
   is reported, never taken down.
 - **The review loop** goes by the same reasons when `assign` is on: an author seat the owner put down by hand is not started on a

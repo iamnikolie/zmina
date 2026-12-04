@@ -334,7 +334,7 @@ type View struct {
 	NextRun   time.Time `json:"next_run,omitzero"`
 	Expires   time.Time `json:"expires,omitzero"`
 	Broken    bool      `json:"broken,omitempty"`
-	// Asleep is when a role put to sleep (zmina sleep) wakes.
+	// Asleep is when a role put to sleep (zmina down --until) wakes.
 	Asleep time.Time `json:"asleep,omitzero"`
 	// Place is the node or nodes (alpha, beta) the crew file runs the role on, when the crew declares nodes: (the dispatcher's: home, and only when
 	// it is not run here); Away is true when that is not this node, so the role is never started here. Read from the

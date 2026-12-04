@@ -133,3 +133,15 @@ func TestMoveHintsSaySeatMove(t *testing.T) {
 	assert.Contains(t, err.Error(), "zmina seat move is the owner's")
 	assert.NotRegexp(t, `zmina move\b`, err.Error())
 }
+
+// sleep keeps a run of its own as the old name of down <role> --until, and its help is down's, as an old name's is.
+func TestSleepHelpIsDowns(t *testing.T) {
+	want, err := zmHelp(t, "help", "down")
+	require.NoError(t, err)
+
+	for _, args := range [][]string{{"help", "sleep"}, {"sleep", "--help"}} {
+		got, err := zmHelp(t, args...)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, "%v", args)
+	}
+}
