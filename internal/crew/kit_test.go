@@ -136,3 +136,31 @@ roles:
 func loadStrictFor(path, node string) (*Crew, error) {
 	return load(path, true, func() (string, string) { return node, "" })
 }
+
+// A kit settings entry that sets a key the kit rule refuses: the crew still loads, the role says which entry and key
+// (its start, kit show and doctor go by it), and the crew check of an edit refuses it. A crew whose kit sets only keys
+// the rule takes, or a role without a kit, loads as before.
+func TestARefusedKitSettingsKeyIsCheckedAtLoad(t *testing.T) {
+	path := kitCrew(t, `kit_from: [library]
+roles:
+  dispatcher: {}
+  alex:
+    kit: {settings: [off]}
+  sam:
+    kit: {settings: [fine]}
+`)
+	dir := filepath.Dir(path)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "library", "settings"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library", "settings", "off.json"), []byte(`{"disableAllHooks": true}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library", "settings", "fine.json"), []byte(`{"model": "opus"}`), 0o600))
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	require.EqualError(t, c.Roles["alex"].KitErr(), "role alex: kit settings off: sets disableAllHooks, which would switch "+
+		"off zmina's hooks and status line")
+	require.NoError(t, c.Roles["sam"].KitErr())
+	require.NoError(t, c.Roles["dispatcher"].KitErr())
+
+	_, err = LoadStrict(path)
+	require.ErrorContains(t, err, "role alex: kit settings off: sets disableAllHooks")
+}

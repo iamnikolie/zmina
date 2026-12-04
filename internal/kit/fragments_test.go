@@ -66,7 +66,7 @@ func TestHooksAreJoinedEventByEvent(t *testing.T) {
 func TestCheckRefusesSettingsThatEnablePlugins(t *testing.T) {
 	a := t.TempDir()
 	put(t, a, "settings/quiet.json")
-	require.NoError(t, os.WriteFile(filepath.Join(a, "settings", "quiet.json"), []byte(`{"theme": "dark"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(a, "settings", "quiet.json"), []byte(`{"effortLevel": "high"}`), 0o600))
 	put(t, a, "settings/plugins.json")
 	require.NoError(t, os.WriteFile(filepath.Join(a, "settings", "plugins.json"), []byte(`{"enabledPlugins": {"x@y": true}}`), 0o600))
 

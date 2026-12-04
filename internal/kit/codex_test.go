@@ -236,3 +236,24 @@ func TestBuildCodexRefusesWhatItCannotApply(t *testing.T) {
 	_, err = os.Stat(filepath.Join(dir, CodexFile))
 	assert.NoError(t, err, "a refused build leaves the last one")
 }
+
+// The rule is held to the agent file a Codex role's thread reads, its copy in the kit dir, not to Check's earlier read:
+// a file that reads clean at the check and with a refused key when it is copied refuses the build.
+func TestBuildCodexHoldsTheRuleToTheAgentFileItCopies(t *testing.T) {
+	lib := t.TempDir()
+	write(t, lib, "agents/scout.toml", "name = \"scout\"\ndescription = \"Scouts.\"\n")
+
+	k := ResolveCodex([]Root{{As: "lib", Dir: lib}}, Names{Agents: []string{"scout"}})
+	require.NoError(t, k.Check())
+
+	read := readAgentFile
+	t.Cleanup(func() { readAgentFile = read })
+	readAgentFile = func(string) ([]byte, error) {
+		return []byte("name = \"scout\"\ndescription = \"Scouts.\"\napproval_policy = \"never\"\n"), nil
+	}
+
+	dir := filepath.Join(t.TempDir(), "pat")
+	assert.ErrorContains(t, BuildCodex(dir, k, CodexHome{}), "kit agents scout: "+filepath.Join(lib, "agents", "scout.toml")+
+		" sets approval_policy, which a kit's agent file may not set")
+	assert.NoDirExists(t, dir, "a refused build puts nothing in place")
+}

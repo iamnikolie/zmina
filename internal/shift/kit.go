@@ -19,9 +19,9 @@ import (
 // buildKit builds the kit of a role that has one in its dir under the crew's kits/, afresh at each start, for the
 // flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config and skill links (the
 // start links them into its dir: linkKitSkills). A kit with a name no folder holds, a hooks, MCP server or settings
-// file that is not well formed, or a Codex kit naming what its start does not apply yet (MCP servers, settings),
-// refuses the start: a role never starts on part of its
-// kit, nor falls back to the namespace's set.
+// file that is not well formed, a key the kit rule refuses (kit.Kit.Refused), or a Codex kit naming what its start
+// does not apply yet (MCP servers, settings), refuses the start: a role never starts on part of its kit, nor falls
+// back to the namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
 	if !s.Crew.KitHere(r) {
 		return nil
@@ -191,17 +191,28 @@ func kitOwn(r *crew.Role, set map[string]any) {
 }
 
 // withKit is zmina's settings over the role's kit's: a key both set is zmina's (KitSettingsClashes). A settings
-// fragment that is not well formed refused the start (buildKit), so here it only adds nothing.
+// fragment that is not well formed, or sets a key the kit rule refuses (kit.Kit.Refused), refused the start (buildKit),
+// so here it only adds nothing: no refused key ever reaches a start's --settings. The rule is held to the very values
+// copied (kit.RefusedSettings of this read), so a fragment changed after an earlier check cannot slip one in.
 func withKit(r *crew.Role, own map[string]any) map[string]any {
 	out := map[string]any{}
 
-	if frag, _, _, err := r.ResolvedKit().Settings(); err == nil {
+	k := r.ResolvedKit()
+	if frag, err := kitSettings(k); err == nil && len(kit.RefusedSettings(frag)) == 0 && k.Refused() == nil {
 		maps.Copy(out, frag)
 	}
 
 	maps.Copy(out, own)
 
 	return out
+}
+
+// kitSettings reads a kit's settings fragments merged, for a start to copy; a test replaces it to give that read other
+// contents than the files had at an earlier check.
+var kitSettings = func(k kit.Kit) (map[string]any, error) {
+	values, _, _, err := k.Settings()
+
+	return values, err
 }
 
 // KitClash is a key a role's kit settings set that zmina's own --settings sets to another value: zmina's is the one

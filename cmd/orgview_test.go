@@ -14,8 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeBeta is node beta's command line: acme-lab's file is there; it answers ls and todo ls for it as JSON, with a
-// role name that carries a terminal escape (a far crew's text is data). It fails as ssh does when down is next to it.
+// fakeBeta is node beta's command line: acme-lab's file is there, and acme-office's second one; it answers ls and todo ls
+// for them as JSON, with a role name that carries a terminal escape (a far crew's text is data). It fails as ssh does
+// when down is next to it.
 const fakeBeta = `#!/bin/sh
 dir=$(dirname "$0")
 if [ -f "$dir/down" ]; then
@@ -24,7 +25,11 @@ if [ -f "$dir/down" ]; then
 fi
 case "$*" in
 "node ls --json")
-  echo '{"name":"beta","crews":["acme-lab"],"crew_files":{"acme-lab":"/srv/beta/.zmina/acme-lab/crew.yaml"}}' ;;
+  echo '{"name":"beta","crews":["acme-lab","acme-office"],"crew_files":{"acme-lab":"/srv/beta/.zmina/acme-lab/crew.yaml","acme-office":"/srv/beta/.zmina/acme-office/crew.yaml"}}' ;;
+"--crew /srv/beta/.zmina/acme-office/crew.yaml ls --json")
+  echo '[{"role":"dispatcher","state":"up"},{"role":"alex","state":"up"},{"role":"qa","state":"up"}]' ;;
+"--crew /srv/beta/.zmina/acme-office/crew.yaml todo ls --json")
+  echo '{"items":[{"id":"A-7","kind":"check"}],"later":[],"complete":true}' ;;
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml ls --json")
   printf '%s\n' '[{"role":"dispatcher","state":"up"},{"role":"alex\u001b]0;owned\u0007","state":"up"},{"role":"qa","state":"down"}]' ;;
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml todo ls --json")
@@ -34,6 +39,17 @@ case "$*" in
   echo '{"items":[{"id":"A-1","kind":"decision"},{"id":"A-2","kind":"check"},{"id":"A-3","kind":"decided"},{"id":"T-4","kind":"waiting"}],"later":[],"complete":true}' ;;
 *)
   echo "beta: unexpected $*" >&2; exit 2 ;;
+esac
+`
+
+// fakeGamma is node gamma's command line, a zmina from before ls --json: it names its crews, then knows no flag it is
+// asked for.
+const fakeGamma = `#!/bin/sh
+case "$*" in
+"node ls --json")
+  echo '{"name":"gamma","crews":["acme"],"crew_files":{"acme":"/srv/gamma/.zmina/acme/crew.yaml"}}' ;;
+*)
+  echo "Error: unknown flag: --json" >&2; exit 1 ;;
 esac
 `
 
@@ -79,24 +95,32 @@ func sharedWorld(t *testing.T, now time.Time) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "log.jsonl"), []byte(log.String()), 0o600))
 }
 
-// betaWorld is nameWorld with node beta reached through fakeBeta; it returns the folder of beta's command line.
+// betaWorld is nameWorld with node beta reached through fakeBeta and node gamma through fakeGamma: acme-lab runs on beta
+// only, acme-office here and on beta, acme here and on gamma. It returns the folder of the nodes' command lines.
 func betaWorld(t *testing.T) string {
 	t.Helper()
 	nameWorld(t)
 
 	bin := t.TempDir()
-	beta := filepath.Join(bin, "beta")
-	require.NoError(t, os.WriteFile(beta, []byte(fakeBeta), 0o700))
+	first := filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml")
 
-	_, _, err := zm(t, filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml"), "node", "peer", "add", "beta", "--cmd", beta)
+	for node, script := range map[string]string{"beta": fakeBeta, "gamma": fakeGamma} {
+		require.NoError(t, os.WriteFile(filepath.Join(bin, node), []byte(script), 0o700))
+
+		_, _, err := zm(t, first, "node", "peer", "add", node, "--cmd", filepath.Join(bin, node))
+		require.NoError(t, err)
+	}
+
+	_, _, err := zm(t, first, "org", "set", "acme", "--member", "acme-office=alpha,beta", "--member", "acme=alpha,gamma")
 	require.NoError(t, err)
 
 	return bin
 }
 
-// zmina acme is the organization at a glance: each crew with its node, its roles up and its open asks, the one on beta
-// asked over the owner's command line to beta; then the newest five shared files with their age. A crew whose node
-// does not answer is a row saying why, and the page still prints.
+// zmina acme is the organization at a glance: each crew with a row per node it runs on, its roles up and its open asks
+// there, the ones on beta and gamma asked over the owner's command line to that node; then the newest five shared files
+// with their age. A node that does not answer, or whose zmina does not know what it is asked, is a row saying why, and
+// the page still prints.
 func TestOrgOverview(t *testing.T) {
 	bin := betaWorld(t)
 
@@ -111,11 +135,15 @@ func TestOrgOverview(t *testing.T) {
 
 	out, errOut, err := zmLine("acme")
 	require.NoError(t, err, errOut)
-	assert.Equal(t, "organization acme · rev 1 · home alpha\n"+
+	assert.Equal(t, "organization acme · rev 2 · home alpha\n"+
 		"CREW    NODE   UP                           ASKS\n"+
 		"acme    alpha  0                            0\n"+
+		"acme    gamma  not read                     -\n"+
 		"lab     beta   2: dispatcher, alex]0;owned  2\n"+
 		"office  alpha  0                            2\n"+
+		"office  beta   3: dispatcher, alex, qa      1\n"+
+		"acme on gamma not read: gamma: zmina --crew /srv/gamma/.zmina/acme/crew.yaml ls --json: "+
+		"Error: unknown flag: --json (a zmina there older than this one?)\n"+
 		"shared files, newest first:\n"+
 		"  20m  office/plan.md   acme-office/alex\n"+
 		"  1h   common/brief.md  acme-office/dispatcher\n"+
@@ -134,9 +162,14 @@ func TestOrgOverview(t *testing.T) {
 	require.NoError(t, err, "a crew that does not answer is named, never the end of the page")
 	assert.Contains(t, out, "CREW    NODE   UP        ASKS\n"+
 		"acme    alpha  0         0\n"+
+		"acme    gamma  not read  -\n"+
 		"lab     beta   not read  -\n"+
 		"office  alpha  0         2\n"+
+		"office  beta   not read  -\n"+
+		"acme on gamma not read: gamma: zmina --crew /srv/gamma/.zmina/acme/crew.yaml ls --json: "+
+		"Error: unknown flag: --json (a zmina there older than this one?)\n"+
 		"lab not read: beta: ssh: connect to host beta port 22: Operation timed out\n"+
+		"office on beta not read: beta: ssh: connect to host beta port 22: Operation timed out\n"+
 		"shared files, newest first:\n")
 
 	out, _, err = zmLine("solo")
@@ -170,5 +203,61 @@ func TestOrgOverviewPartialAsks(t *testing.T) {
 	assert.Contains(t, out, "lab     beta   2: dispatcher, alex]0;owned  0+?\n")
 	assert.Contains(t, out, "office  alpha  0                            0+?\n")
 	assert.Contains(t, out, "lab asks not all read: ask A-9: unexpected end of JSON input\n")
-	assert.Contains(t, out, "office asks not all read: ask A-1: ")
+	assert.Contains(t, out, "office on alpha asks not all read: ask A-1: ", "a crew on several nodes names the node")
+}
+
+// A crew's task export is one line of the shared files, its tasks/ folder at the age of the newest card it still holds
+// (a card removed since does not date it), and never takes a place of the five files the roles share.
+func TestOrgOverviewTaskExports(t *testing.T) {
+	betaWorld(t)
+
+	now := time.Now()
+	sharedWorld(t, now)
+
+	dir := filepath.Join(os.Getenv("HOME"), ".zmina", "orgs", "acme")
+	cards := []struct {
+		ago          time.Duration
+		crew, node   string
+		action, path string
+	}{
+		{15 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-1.md"},
+		{10 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-2.md"},
+		{8 * time.Minute, "acme-office", "alpha", "put", "acme-office/tasks/alpha/T-1.md"},
+		{5 * time.Minute, "acme-office", "beta", "put", "acme-office/tasks/beta/T-3.unavailable"},
+		{2 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-1.md"},
+		{time.Minute, "acme-office", "alpha", "rm", "acme-office/tasks/alpha/T-1.md"},
+	}
+
+	f, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+
+	for i, c := range cards {
+		path := filepath.Join(dir, "shared", filepath.FromSlash(c.path))
+		if c.action == "rm" {
+			require.NoError(t, os.Remove(path))
+		} else {
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte(c.path), 0o600))
+		}
+
+		raw, err := json.Marshal(map[string]any{"rev": fmt.Sprintf("%040x", 100+i), "op_id": fmt.Sprintf("%032x", 100+i),
+			"role": "export", "node": c.node, "crew": c.crew, "at": now.Add(-c.ago),
+			"items": []map[string]string{{"action": c.action, "path": c.path}}})
+		require.NoError(t, err)
+		_, err = f.Write(append(raw, '\n'))
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, f.Close())
+
+	out, _, err := zmLine("acme")
+	require.NoError(t, err)
+	assert.Contains(t, out, "shared files, newest first:\n"+
+		"  2m   acme-lab/tasks/, 2 task cards    acme-lab/export\n"+
+		"  5m   acme-office/tasks/, 1 task card  acme-office/export\n"+
+		"  20m  office/plan.md                   acme-office/alex\n"+
+		"  1h   common/brief.md                  acme-office/dispatcher\n"+
+		"  3h   lab/c.md                         acme-lab/qa\n"+
+		"  30h  acme/b.md                        acme/alex\n"+
+		"  2d   acme/a.md                        acme/dispatcher\n")
 }

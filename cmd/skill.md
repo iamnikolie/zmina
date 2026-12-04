@@ -35,15 +35,17 @@ is refused, naming them. Nothing goes after a role (`zmina acme office alex ls` 
 and `zmina doctor` warns of each word read otherwise than it looks (`names`).
 
 **A name alone is the organization at a glance**: `zmina <org>` is `zmina org overview <org>` (a lone crew too, as an
-organization of one): a row per member crew with its short, the node it was read on, its roles up and its open asks
-(decisions and checks); then the five newest files of the shared space, each with its age and the crew/role that
-changed it, read from the log of the copy on this node (by age; nothing marks a file seen). A crew is read here when its
-file is here and the declaration binds it to this node, else from the first other node the declaration binds it to,
-over the owner's command line to that node (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls --json`); what
-that node answers is data, printed without control characters and never run. A crew not read (its node does not answer,
-no node to ask) is a `not read` row and a line under the table saying why; a crew whose asks did not all read (an ask's
-file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line saying why;
-the page still prints and exits 0.
+organization of one): a row per member crew and node the declaration binds it to (a crew bound to none, here), with its
+short, the node, its roles up there and its open asks there (decisions and checks); then the five newest files of the
+shared space, each with its age and the crew/role that changed it, read from the log of the copy on this node (by age;
+nothing marks a file seen). A crew's task export is one more line, not one of the five: `<crew>/tasks/` with how many
+cards it holds, at the age of the newest card it still holds (a card removed since does not date it). A crew's row for
+this node reads its file here; a row for another node asks that node over the owner's command line to it (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls
+--json`), all such nodes at once; what a node answers is data, printed without control characters and never run. A row
+not read (its node does not answer, its zmina does not know the verb or flag, no node to ask) is a `not read` row and a
+line under the table saying why (`<crew> on <node>` when the crew has several rows); a crew whose asks did not all read
+(an ask's file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line
+saying why; the page still prints and exits 0.
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
 the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina
@@ -153,6 +155,7 @@ planner:                                 # the values the built-in planner works
   answer_by: "18:00"                     # local time HH:MM (8:05 too, kept as written) by which the owner answers its questions (default 18:00); not a time of day: a load error
                                          # a planner: block with no builtin: planner role loads with a warning (doctor: warn crew)
 # x-defaults: &d {model: opus}           # a key of your own: x- and a name; zmina never reads or warns of it; an anchor here merges into a role with <<: *d
+# call: acme                             # a name for the main crew on this node, in place of default; it moves no tmux server, ticker or session name; one word; on a named crew a warning, ignored
 # name: ops                              # a second crew: tmux -L zmina-ops, its own ticker
 # prefix: ops-                           # default session names (default zm-); no '/': it reads as <node>/<crew>
 # retired: "2026-11-05"                  # zmina retire writes these two: this crew is no longer the live one
@@ -275,19 +278,44 @@ Kit `hooks`, `mcp` and `settings` are applied too, each a JSON file:
 A kit hook runs beside zmina's own hooks and the status line tap, which stay in zmina's `--settings`; in its command
 `${CLAUDE_PLUGIN_ROOT}` is the role's built kit dir, so a hook names its script by an absolute path. Settings are set in
 the kit's order, a key a later entry sets too being the later one's (the role's own after `kit_base`'s); a key zmina
-sets itself (its hooks, the status line, `crossSessionInbound`, the crew file's settings for the role,
-`skipDangerousModePermissionPrompt`) is zmina's. A hooks file that names no hook (or whose event is not a list), an
-MCP config that names no server, two `mcp` entries naming the same server, a settings entry that is not an object, or
-one that sets `enabledPlugins` (it would load the namespace's plugins into the role: a kit names no plugin) refuses the
-start, as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it
-(`role alex: kit hooks guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and
-exits 1. `zmina doctor` warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the
-role starts with), and lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
+sets itself (the crew file's settings for the role: `bashOutputMaxChars` of `output_cap`) is zmina's. A hooks file that
+names no hook (or whose event is not a list), an MCP config that names no server, two `mcp` entries naming the same
+server, a settings entry that is not an object, or one that sets a key the kit rule refuses (below) refuses the start,
+as a name in no folder does, rather than starting the role without it; `zmina doctor` fails it (`role alex: kit hooks
+guard: <file> names no hook: ...: its start is refused`) and `kit show` says `not started` and exits 1. `zmina doctor`
+warns of a key two settings entries set and of one zmina sets itself (zmina's is the one the role starts with), and
+lists, in an `ok` line, the keys of the namespace's `settings.json` a kit role no longer gets:
 every key its `--settings` does not set, and `hooks` always (the namespace's own hooks never run in it); the status
 line counts as kept, as the tap runs it. A second `ok` line names the keys it gets with another value than the
 namespace's, as the kit or zmina sets them (`role(s) alex get these keys of .../settings.json with another value, their
-kit's or zmina's: theme`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
+kit's or zmina's: effortLevel`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
 with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
+
+The kit rule: what a kit may set is one rule, fail closed. A kit's settings shape the model's work in its turns (which
+model, how it thinks, what it is told and writes, which tools it may use) and nothing else: what runs around a turn
+(hooks, the status line), what zmina reads on the screen or in the session's files, where settings, plugins and
+servers come from, login and updates, and the permission mode and dialogs zmina relies on stay zmina's. Only these
+keys are taken: `$schema`, `model`, `fallbackModel`, `effortLevel`, `alwaysThinkingEnabled`, `outputStyle`,
+`language`, `attribution`, `includeCoAuthoredBy`, `includeGitInstructions`, `respectGitignore`, `bashOutputMaxChars`,
+`autoMemoryEnabled`; `permissions` with only `allow`, `deny`, `ask` and `additionalDirectories`; `env` with only `TZ`,
+`LANG`, `LANGUAGE`, `LC_*`, `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT`. Every other key is
+refused, one a later Claude Code release adds among them: `disableAllHooks` (it would switch off zmina's hooks and
+status line), `hooks` (a kit's hooks are its `hooks` entries, beside zmina's), `statusLine`, `enabledPlugins` (it
+would load the namespace's plugins into the role: a kit names no plugin), `crossSessionInbound`,
+`skipDangerousModePermissionPrompt`, `allowManagedHooksOnly`, `parentSettingsBehavior`, `cleanupPeriodDays`,
+`permissions.defaultMode`, `permissions.disableBypassPermissionsMode`, `env.CLAUDE_CONFIG_DIR`, `env.PATH`,
+`env.ZMINA_ROLE`, `theme` and the rest; a `permissions` or `env` that is not an object is refused whole. The crew loads
+with such an entry and the role is marked, as with a name in no folder: its start is refused, `kit show` says `not
+started` and exits 1, `zmina doctor` fails it naming the entry and each key (`role alex: kit settings quiet: sets
+disableAllHooks, which would switch off zmina's hooks and status line: its start is refused`), and the crew check of an
+edit (`zmina seat`) refuses the file. No start carries a refused key in its `--settings`; the crew's other roles start
+as before. A Codex kit's agent file, which Codex reads as a config layer of its subagent's thread, is held to the same
+rule: only `name`, `description`, `developer_instructions`, `nickname_candidates`, `model`, `model_reasoning_effort`,
+`model_reasoning_summary` and `model_verbosity`; any other key (`approval_policy`, `sandbox_mode`, `hooks` and their
+trust state, `features`, `skills`, `plugins`, `mcp_servers`, `profile`, ...) refuses the start alike (`kit agents
+scout: <file> sets approval_policy, which a kit's agent file may not set (...)`). A Codex kit's hooks files reach only
+`hooks.<event>` of the events Codex knows, and its `settings` and `mcp` are not applied (below).
 
 A Codex role with a kit starts on it too, on the same Codex home and login (read in place), stdio or shared alike. Each
 start builds its dir afresh: `skills/<name>` linking to the skill folders that won, `agents/<name>.toml` copied from
@@ -363,9 +391,9 @@ of its own in a Codex role (its bridge sends the boot and the lines over the App
 
 A Codex role's kit applies its `skills`, `agents`, `rules` and `hooks`; one that names `mcp` or `settings` is
 refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names mcp, which
-this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
-too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
-(TOML): ...: its start is refused`).
+this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML, or that sets a
+key past the kit rule (above), refuses the start too: the build, `kit show` and doctor read it alike (`role pat: kit
+agents critic: <file> is not a Codex agent file (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
 `broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in
@@ -1739,7 +1767,7 @@ that share the files and keys.
 |---|---|
 | `zmina org set <org> --home <node> --member <crew>=<node>[,<node>...]... [--drop <crew>]... [--space-max <size>]` | owner's hand, owner's node: declare an organization, or write its next rev over the one held (members added or their nodes replaced, crews dropped, a new home, the shared space's budget — `--space-max 5G`, at least 64 MiB, `default` for 2 GiB; what is not named stays). Says each crew of this node it lists or that names it: `open`, or why not (`nothing opens until its crew file says org: acme`). A node this one never met is warned of (a mistyped name binds a crew to no machine). A set that changes nothing is refused. |
 | `zmina org push [<node>...] [--org <org>]` | owner's hand, owner's node: send the declaration this node holds to each node named, or, naming none, to every node of its crews but this one, every node it was ever sent to from this node, and every peer that told an older rev of it (the node of a crew a newer rev dropped, which must hear of the drop). The owner's node keeps where it went in `~/.zmina/orgs/<org>/sent.json`: each node, noted before anything is sent to it, with the rev its signed answer said it holds, or the rev of a push it did not answer (it may hold it); a file that does not read stops the push, since a revocation could miss a node. `--org` says which when this node holds more than one. The file goes as it is on disk; the target checks the owner's signature, the name and the rev and keeps it only when its rev is above the one it holds: `pushed organization acme rev 2 to beta: it held rev 1`, `beta already holds organization acme rev 2: nothing written`; a node that holds a higher rev, or the same rev with other content, writes nothing and is an error (a rev only goes up: `org set` the next rev and push that). A node that did not say `org_v1` in its last session is not sent it (`zmina node sync` first, or update it). Each crew of the target the declaration lists or whose file names it gets an `org-changed` event in its log, naming who sent it. A node that did not take it is named, and the command fails. |
-| `zmina org overview <org>` | what `zmina <org>` prints: each member crew, its node, roles up, open asks, and the five newest shared files with age; a crew whose node does not answer is named, not fatal. Any role may run it. |
+| `zmina org overview <org>` | what `zmina <org>` prints: each member crew on each of its nodes, roles up and open asks there, and the five newest shared files with age (a crew's task export one line more); a node that does not answer is named, not fatal. Any role may run it. |
 | `zmina org show [<org>] [--json]` | the organizations this node holds a declaration of, and those a crew file here names: rev, home, crews and their nodes, or why the declaration does not count; under each, every crew of this node it lists or that names it, `open` or why not (a crew whose file does not load stays listed, with why). Any role may run it. |
 
 **Every node of every member crew holds the same rev.** A node tells the revs it holds in each hello (`org_v1`, signed over
