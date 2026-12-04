@@ -300,16 +300,47 @@ func cleanOptions(in []string) ([]string, error) {
 }
 
 func (a *app) todoCommand() *cobra.Command {
+	var asJSON, full bool
+
 	c := &cobra.Command{
 		Use:   "todo",
-		Short: "What waits on the owner: the dispatcher's asks (decisions, checks) and tasks in state waiting",
+		Short: "What waits on the owner: the dispatcher's asks (decisions, checks) and tasks in state waiting; without a command: the list, as todo ls",
+		Args:  noSubcommand,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.todoList(asJSON, full)
+		},
 	}
+
+	todoListFlags(c, &asJSON, &full)
 
 	c.AddCommand(a.todoAddCommand(), a.todoDecidedCommand(), a.todoLsCommand(), a.todoEditCommand(), a.todoAnswerCommand("yes"),
 		a.todoAnswerCommand("done"), a.todoAnswerCommand("answer"), a.todoAnswerCommand("park"),
 		a.todoAnswerCommand("ignore"))
 
 	return c
+}
+
+// noSubcommand is the Args of a command that runs on its own and has commands under it: a word after it is no
+// command of its, refused as cobra refuses one at the top, with the commands meant (cobra checks only the root so).
+func noSubcommand(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+
+	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
+
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2 // cobra's default, which it sets only on the way to the root's suggestions
+	}
+
+	if meant := cmd.SuggestionsFor(args[0]); len(meant) > 0 {
+		msg += "\n\nDid you mean this?\n"
+		for _, m := range meant {
+			msg += "\t" + m + "\n"
+		}
+	}
+
+	return errors.New(msg)
 }
 
 func (a *app) todoAddCommand() *cobra.Command {
@@ -1136,126 +1167,136 @@ func (a *app) todoLsCommand() *cobra.Command {
 		Short: "What waits on the owner: blocking first, then overdue, oldest first; then what roles decided, newest first; the parked list's count last",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
-				items, problems := todo(s.Crew, s.Now(), s.Views())
-				withPushed(items, s.State)
-				for _, p := range problems {
-					fmt.Fprintln(a.err, "zmina: warning:", p)
-				}
-
-				parked := laterStore(s.Crew).Parked()
-
-				if asJSON {
-					if items == nil {
-						items = []todoItem{}
-					}
-
-					if parked == nil {
-						parked = []later.Item{}
-					}
-
-					// Complete says the list is all there is: every ask, task and parked item read. A reader that
-					// compares lists (a digest saying what closed) takes nothing from one that is not.
-					return a.printJSON(struct {
-						Items    []todoItem   `json:"items"`
-						Later    []later.Item `json:"later"`
-						Complete bool         `json:"complete"`
-						Problems []string     `json:"problems,omitempty"`
-					}{items, parked, len(problems) == 0, problems})
-				}
-
-				// A decided item waits on nobody: it is no reason to say something does.
-				if !slices.ContainsFunc(items, func(it todoItem) bool { return !it.decided() }) {
-					fmt.Fprintln(a.out, "nothing waits on you")
-				}
-
-				w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-
-				for _, it := range items {
-					meta := it.Role
-					if it.Task != "" && it.Task != it.ID {
-						meta += " · " + it.Task
-					}
-
-					if it.Blocks != "" {
-						meta += " · blocks " + it.Blocks
-					}
-
-					if it.Entered != "" {
-						meta += " · entered by " + it.Entered
-					}
-
-					if !it.Until.IsZero() {
-						meta += " · " + untilClause(it.Until, s.Now(), s.Crew.Location())
-					}
-
-					if !it.Pushed.IsZero() {
-						meta += " · pushed " + it.Pushed.In(s.Crew.Location()).Format("Mon 15:04")
-					}
-
-					line := it.Text
-					if !full && it.Title != "" {
-						line = it.Title
-					}
-					switch {
-					case it.Rec != "":
-						line += " · recommended: " + it.Rec
-						if it.Reason != "" {
-							line += " (" + it.Reason + ")"
-						}
-					case it.Note != "":
-						line += " · " + it.Note
-					}
-
-					if it.action != nil {
-						line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
-							it.action.Crew, it.action.Node, short12(it.action.Target), short12(it.action.Source), it.action.Node)
-					}
-
-					if full && len(it.Options) > 0 {
-						line += " · options: " + optionsLine(it.Options)
-					}
-
-					if full && it.decided() {
-						line += " · reason: " + it.Reason
-						if it.Instead != "" {
-							line += " · instead: " + it.Instead
-						}
-					}
-
-					if !full {
-						line = clip(oneLine(line), 160)
-					}
-
-					kind := it.Kind
-					if it.Decide {
-						kind += "!"
-					}
-
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, age(s.Now().Sub(it.Created)), meta, line)
-
-					if full && it.action != nil {
-						fmt.Fprint(w, it.action.Diff)
-					}
-				}
-
-				if err := w.Flush(); err != nil {
-					return err
-				}
-
-				if len(parked) > 0 {
-					fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", len(parked))
-				}
-
-				return nil
-			})
+			return a.todoList(asJSON, full)
 		},
 	}
 
-	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
-	c.Flags().BoolVar(&full, "full", false, "each item's whole text (default: its title, one line)")
+	todoListFlags(c, &asJSON, &full)
 
 	return c
+}
+
+// todoListFlags are todo ls's flags, which the bare todo takes too.
+func todoListFlags(c *cobra.Command, asJSON, full *bool) {
+	c.Flags().BoolVar(asJSON, "json", false, "JSON output")
+	c.Flags().BoolVar(full, "full", false, "each item's whole text (default: its title, one line)")
+}
+
+// todoList prints what waits on the owner: todo ls, and todo with no command.
+func (a *app) todoList(asJSON, full bool) error {
+	return a.readState(func(s *shift.Shift) error {
+		items, problems := todo(s.Crew, s.Now(), s.Views())
+		withPushed(items, s.State)
+		for _, p := range problems {
+			fmt.Fprintln(a.err, "zmina: warning:", p)
+		}
+
+		parked := laterStore(s.Crew).Parked()
+
+		if asJSON {
+			if items == nil {
+				items = []todoItem{}
+			}
+
+			if parked == nil {
+				parked = []later.Item{}
+			}
+
+			// Complete says the list is all there is: every ask, task and parked item read. A reader that
+			// compares lists (a digest saying what closed) takes nothing from one that is not.
+			return a.printJSON(struct {
+				Items    []todoItem   `json:"items"`
+				Later    []later.Item `json:"later"`
+				Complete bool         `json:"complete"`
+				Problems []string     `json:"problems,omitempty"`
+			}{items, parked, len(problems) == 0, problems})
+		}
+
+		// A decided item waits on nobody: it is no reason to say something does.
+		if !slices.ContainsFunc(items, func(it todoItem) bool { return !it.decided() }) {
+			fmt.Fprintln(a.out, "nothing waits on you")
+		}
+
+		w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+
+		for _, it := range items {
+			meta := it.Role
+			if it.Task != "" && it.Task != it.ID {
+				meta += " · " + it.Task
+			}
+
+			if it.Blocks != "" {
+				meta += " · blocks " + it.Blocks
+			}
+
+			if it.Entered != "" {
+				meta += " · entered by " + it.Entered
+			}
+
+			if !it.Until.IsZero() {
+				meta += " · " + untilClause(it.Until, s.Now(), s.Crew.Location())
+			}
+
+			if !it.Pushed.IsZero() {
+				meta += " · pushed " + it.Pushed.In(s.Crew.Location()).Format("Mon 15:04")
+			}
+
+			line := it.Text
+			if !full && it.Title != "" {
+				line = it.Title
+			}
+			switch {
+			case it.Rec != "":
+				line += " · recommended: " + it.Rec
+				if it.Reason != "" {
+					line += " (" + it.Reason + ")"
+				}
+			case it.Note != "":
+				line += " · " + it.Note
+			}
+
+			if it.action != nil {
+				line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
+					it.action.Crew, it.action.Node, short12(it.action.Target), short12(it.action.Source), it.action.Node)
+			}
+
+			if full && len(it.Options) > 0 {
+				line += " · options: " + optionsLine(it.Options)
+			}
+
+			if full && it.decided() {
+				line += " · reason: " + it.Reason
+				if it.Instead != "" {
+					line += " · instead: " + it.Instead
+				}
+			}
+
+			if !full {
+				line = clip(oneLine(line), 160)
+			}
+
+			kind := it.Kind
+			if it.Decide {
+				kind += "!"
+			}
+
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, age(s.Now().Sub(it.Created)), meta, line)
+
+			if full && it.action != nil {
+				fmt.Fprint(w, it.action.Diff)
+			}
+		}
+
+		if err := w.Flush(); err != nil {
+			return err
+		}
+
+		if len(parked) > 0 {
+			fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", len(parked))
+		}
+
+		return nil
+	})
 }
 
 // optionsLine is an ask's options for a line: 1) yes  2) no.

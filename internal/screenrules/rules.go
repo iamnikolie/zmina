@@ -410,7 +410,7 @@ func compile(r Rule) (*compiled, error) {
 	}
 
 	if r.Region.LastLines > MaxLastLines {
-		return fail("region.last_lines %d is more than the %d rows the ticker and zmina explain both capture", r.Region.LastLines,
+		return fail("region.last_lines %d is more than the %d rows the ticker and zmina peek --why both capture", r.Region.LastLines,
 			MaxLastLines)
 	}
 
