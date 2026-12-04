@@ -367,6 +367,8 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 			return fmt.Errorf("no role %q in the crew (roles: %s)", role, strings.Join(cr.Names(), ", "))
 		case role == cr.Dispatcher:
 			return fmt.Errorf("%s is the dispatcher: it runs on home and on every node that holds a role, and is not moved", role)
+		case len(cr.PlacesOf(r)) > 1:
+			return fmt.Errorf("%s is placed on %s, one copy on each: a move moves a role placed on one node", role, cr.WhereIs(r))
 		case cr.PlacementOf(r) != cr.Here:
 			return fmt.Errorf("%s is placed on %s, not on %s: a move starts where the role runs", role, cr.PlacementOf(r), cr.Here)
 		case body.To == cr.Here || !cr.HasNode(body.To):

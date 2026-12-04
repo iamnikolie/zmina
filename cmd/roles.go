@@ -1106,13 +1106,27 @@ func (a *app) sendCommand() *cobra.Command {
 		whenIdle, onPurpose bool
 		taskID              string
 		dialog, via         string
+		ifUp                bool
+		from, key           string
 	)
 
 	c := &cobra.Command{
 		Use:   "send <role> <text>",
-		Short: "Type one line into a role's prompt and press Enter (<node>/<crew>, a node or another crew's name, when no role has it: that crew's dispatcher, as data with receipts, --queue for one not running; <crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
+		Short: "Type one line into a role's prompt and press Enter (dispatcher: this crew's dispatcher, --when-idle a signal as note queued it, --key a report; <node>/<crew>, a node or another crew's name, when no role has it: that crew's dispatcher, as data with receipts, --queue for one not running; <crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// This crew's dispatcher by the word: a signal as note queued it, a report as report recorded it, else a line to its key.
+			if args[0] == dispatcherWord && via == "" {
+				to, handled, err := a.sendDispatcher(args[1:], dispatcherLine{whenIdle: whenIdle, ifUp: ifUp, from: from, key: key, task: taskID})
+				if handled || err != nil {
+					return err
+				}
+
+				args[0] = to
+			} else if ifUp || from != "" || key != "" {
+				return errors.New("--if-up, --from and --key are for zmina send dispatcher: a signal or a report for this crew's dispatcher")
+			}
+
 			// Another crew's dispatcher (<node>/<crew>, a node, a crew by name; never a role of this crew): one line as tell sent it.
 			if via == "" {
 				to, ok, err := a.sendCrew(args[0])
@@ -1253,6 +1267,9 @@ func (a *app) sendCommand() *cobra.Command {
 	c.Flags().BoolVar(&whenIdle, "when-idle", false, "queue the line: it goes at once when the role is up and can take it, else the ticker types it once the role is idle")
 	c.Flags().StringVar(&taskID, "task", "", "the task the line is about (T-n, must exist; needs --when-idle): the line says so on its card, and when it was written before its reader's last line to you on that task, or before you were handed or had fetched it, it reaches the reader behind a [written …] mark")
 	c.Flags().BoolVar(&onPurpose, "queue", false, "to another crew's dispatcher: queue the line even though that crew is not running")
+	c.Flags().BoolVar(&ifUp, "if-up", false, "to dispatcher with --when-idle: queue nothing and exit 3 when the dispatcher is not up")
+	c.Flags().StringVar(&from, "from", "", "to dispatcher with --when-idle: who the signal is from (default $ZMINA_ROLE, else hand)")
+	c.Flags().StringVar(&key, "key", "", "to dispatcher: a report under this stable key from the calling role; an identical repeat counts instead of notifying again")
 	c.Flags().StringVar(&via, "by", "", "a plugin giving the owner's answer to the question a role's turn ended on: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
 	c.Flags().StringVar(&dialog, "dialog", "", "the id of the dialog event the plugin was told the question in (role:fingerprint:mark): refused unless the role is waiting on that very question; needs --by")
 

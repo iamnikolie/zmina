@@ -35,7 +35,7 @@ func (s *Shift) PlacedAway(name string) string {
 	}
 
 	return fmt.Sprintf("%s is placed on %s, not on this node (%s): run it there, or zmina send %s \"<text>\" to its dispatcher",
-		name, s.Crew.PlacementOf(r), s.Crew.Here, s.Crew.RoleTell(r))
+		name, s.Crew.WhereIs(r), s.Crew.Here, s.Crew.RoleTell(r))
 }
 
 // errPlacedAway is the refusal of a start of a role the crew file places on another node.
@@ -62,7 +62,7 @@ func (s *Shift) placedAwayShort(name string) string {
 		return "it runs on " + strings.Join(s.Crew.DispatcherNodes(), ", ") + ", not on this node"
 	}
 
-	return "it is placed on " + s.Crew.PlacementOf(r) + ", not on this node"
+	return "it is placed on " + s.Crew.WhereIs(r) + ", not on this node"
 }
 
 // notRunningWhy says why this machine runs nothing of a crew over nodes: its node name cannot be read, or the file does not
@@ -237,7 +237,8 @@ func (s *Shift) sweepAway(now time.Time) {
 // such role is an event (role-twice) and one note to the dispatcher, once a day for each set of nodes it is up on; nothing is taken down:
 // which of the two goes is the owner's to say. It asks tmux only for the roles a peer says it holds. Only the nodes the crew file lists
 // are witnesses: a peer of the mesh that is no node of it is not believed, so that what it claims neither makes a note nor uses up the
-// day's key for a real duplicate. A node that says nothing (it is down, or runs a zmina that tells no roles) cannot be seen at all.
+// day's key for a real duplicate. A node that says nothing (it is down, or runs a zmina that tells no roles) cannot be seen at all. A
+// role whose place lists this node and the other runs a copy on each: that is no duplicate.
 func (s *Shift) roleTwice(now time.Time) (did []string) {
 	if s.PeerHeld == nil || !s.Crew.Spread() {
 		return nil
@@ -251,7 +252,11 @@ func (s *Shift) roleTwice(now time.Time) (did []string) {
 	day := now.In(s.Crew.Location()).Format(time.DateOnly)
 
 	for _, name := range s.Crew.Names() {
-		nodes := s.listedNodes(held[name])
+		r := s.Crew.Roles[name]
+		nodes := slices.DeleteFunc(s.listedNodes(held[name]), func(n string) bool {
+			return s.Crew.PlacedHere(r) && s.Crew.PlacedOn(r, n)
+		})
+
 		if name == s.Crew.Dispatcher || len(nodes) == 0 {
 			continue
 		}

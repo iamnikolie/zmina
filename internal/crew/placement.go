@@ -81,20 +81,95 @@ func (c *Crew) HasNode(node string) bool {
 	return ok
 }
 
-// PlacementOf is the node that runs the role: its place, else the crew's home. Empty for a crew that is not spread, and
-// for the dispatcher, which runs on every node that holds a role and on home (DispatcherNodes).
-func (c *Crew) PlacementOf(r *Role) string {
-	if !c.Spread() || r == nil || r.Name == c.Dispatcher {
-		return ""
+// Places is what a role's place: says: one node (place: alpha) or a list of them (place: [alpha, beta]), in the file's
+// order. Each node it lists runs its own copy of the role.
+type Places []string
+
+// UnmarshalYAML reads one node's name or a list of names.
+func (p *Places) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if n.Tag == "!!null" || n.Value == "" {
+			*p = nil
+
+			return nil
+		}
+
+		*p = Places{n.Value}
+
+		return nil
+	case yaml.SequenceNode:
+		out := make(Places, 0, len(n.Content))
+
+		for _, e := range n.Content {
+			if e.Kind != yaml.ScalarNode || e.Tag == "!!null" || e.Value == "" {
+				return fmt.Errorf("line %d: place: is a node's name or a list of names, and an item of the list is neither", e.Line)
+			}
+
+			out = append(out, e.Value)
+		}
+
+		*p = out
+
+		return nil
 	}
 
-	return or(r.Place, c.Home)
+	return fmt.Errorf("line %d: place: is a node's name or a list of names", n.Line)
+}
+
+// MarshalYAML writes one node as its name, as a file said it before a place could list more, and more as a list.
+func (p Places) MarshalYAML() (any, error) {
+	switch len(p) {
+	case 0:
+		return nil, nil
+	case 1:
+		return p[0], nil
+	}
+
+	return []string(p), nil
+}
+
+// PlacesOf are the nodes that run a copy of the role, in the file's order: its place, else the crew's home. None for a
+// crew that is not spread, and for the dispatcher, which runs on every node that holds a role and on home
+// (DispatcherNodes).
+func (c *Crew) PlacesOf(r *Role) []string {
+	if !c.Spread() || r == nil || r.Name == c.Dispatcher {
+		return nil
+	}
+
+	if len(r.Place) == 0 {
+		return []string{c.Home}
+	}
+
+	return r.Place
+}
+
+// PlacedOn reports whether the node runs a copy of the role. No node does for a crew that is not spread, or for the
+// dispatcher (DispatcherNodes).
+func (c *Crew) PlacedOn(r *Role, node string) bool {
+	return node != "" && slices.Contains(c.PlacesOf(r), node)
+}
+
+// PlacementOf is the node that runs the role as its bare name means it: this node when the role's place lists it, else
+// the first node the place lists, else the crew's home. Empty for a crew that is not spread, and for the dispatcher,
+// which runs on every node that holds a role and on home (DispatcherNodes).
+func (c *Crew) PlacementOf(r *Role) string {
+	places := c.PlacesOf(r)
+
+	switch {
+	case len(places) == 0:
+		return ""
+	case c.PlacedOn(r, c.Here):
+		return c.Here
+	}
+
+	return places[0]
 }
 
 // Holds reports whether the node runs at least one role of the crew other than the dispatcher.
 func (c *Crew) Holds(node string) bool {
 	for _, name := range c.Names() {
-		if name != c.Dispatcher && c.PlacementOf(c.Roles[name]) == node {
+		if name != c.Dispatcher && c.PlacedOn(c.Roles[name], node) {
 			return true
 		}
 	}
@@ -124,7 +199,7 @@ func (c *Crew) Runs() bool { return !c.Spread() || (c.Here != "" && c.HasNode(c.
 // PlacedHere reports whether this node runs the role. A crew that is not spread runs every role, as before the file could say
 // otherwise. A crew that is, on a machine whose node name is not known, runs none: guessing that a machine is a node that
 // runs everything would start every role twice. The dispatcher is replicated: it is placed on home and on every node that
-// holds a role. A copy (dev#2) is placed where its role is.
+// holds a role. A copy (dev#2) is placed where its role is. A role whose place lists several nodes runs on each of them.
 func (c *Crew) PlacedHere(r *Role) bool {
 	if !c.Spread() || r == nil {
 		return true
@@ -138,7 +213,7 @@ func (c *Crew) PlacedHere(r *Role) bool {
 		return c.Here == c.Home || c.Holds(c.Here)
 	}
 
-	return c.PlacementOf(r) == c.Here
+	return c.PlacedOn(r, c.Here)
 }
 
 // placedElsewhere reports whether the role is another node's to run: this machine is a node of the file, and the role is not placed on
@@ -181,18 +256,18 @@ func (c *Crew) WatchAway(w *Watch) bool {
 	return c.Spread() && w != nil && c.Runs() && c.WatchPlace(w) != c.Here && c.WatchHeard(w)
 }
 
-// WhereIs says where the role runs, for a line that refuses to start it here: the node it is placed on, or for the
-// dispatcher home and the nodes that hold a role.
+// WhereIs says where the role runs, for a line that refuses to start it here: the node or nodes it is placed on, or for
+// the dispatcher home and the nodes that hold a role.
 func (c *Crew) WhereIs(r *Role) string {
 	if r != nil && r.Name == c.Dispatcher {
 		return strings.Join(c.DispatcherNodes(), ", ")
 	}
 
-	return c.PlacementOf(r)
+	return strings.Join(c.PlacesOf(r), ", ")
 }
 
-// Unplaced lists the roles whose place is no node of the crew file: they run nowhere. The dispatcher is never among
-// them.
+// Unplaced lists the roles whose place names no node of the crew file: they run nowhere. A role whose list names at
+// least one node runs there and is not among them. The dispatcher is never among them.
 func (c *Crew) Unplaced() []string {
 	var out []string
 
@@ -201,7 +276,7 @@ func (c *Crew) Unplaced() []string {
 			continue
 		}
 
-		if !c.HasNode(c.PlacementOf(c.Roles[name])) {
+		if !slices.ContainsFunc(c.PlacesOf(c.Roles[name]), c.HasNode) {
 			out = append(out, name)
 		}
 	}
@@ -263,7 +338,7 @@ func (c *Crew) placement(here, why string, warn func(string)) error {
 		}
 
 		for _, name := range c.roleNames() {
-			if c.Roles[name] != nil && c.Roles[name].Place != "" {
+			if c.Roles[name] != nil && len(c.Roles[name].Place) > 0 {
 				warn(fmt.Sprintf("role %s: place: has no meaning without nodes:, ignored", name))
 			}
 		}
@@ -321,18 +396,18 @@ func (c *Crew) placement(here, why string, warn func(string)) error {
 
 	for _, name := range c.roleNames() {
 		r := c.Roles[name]
-		if r == nil || r.Place == "" {
+		if r == nil || len(r.Place) == 0 {
 			continue
 		}
 
-		switch {
-		case name == dispatcher:
+		if name == dispatcher {
 			warn(fmt.Sprintf("role %s is the dispatcher: it runs on home (%s) and on every node that holds a role; "+
 				"place is ignored", name, c.Home))
-		case !c.HasNode(r.Place):
-			warn(fmt.Sprintf("role %s: place %q is not one of nodes: (%s); the role runs on no node", name, r.Place,
-				strings.Join(names, ", ")))
+
+			continue
 		}
+
+		c.checkPlaces(name, r.Place, names, warn)
 	}
 
 	for _, name := range c.WatchNames() {
@@ -365,6 +440,33 @@ func (c *Crew) placement(here, why string, warn func(string)) error {
 	}
 
 	return c.overlay(c.Nodes[here], here)
+}
+
+// checkPlaces warns of what a role's place names that runs nothing: a name that is no node of the file, and a node named
+// twice (it runs one copy there all the same).
+func (c *Crew) checkPlaces(name string, place Places, names []string, warn func(string)) {
+	if len(place) == 1 {
+		if !c.HasNode(place[0]) {
+			warn(fmt.Sprintf("role %s: place %q is not one of nodes: (%s); the role runs on no node", name, place[0],
+				strings.Join(names, ", ")))
+		}
+
+		return
+	}
+
+	seen := map[string]bool{}
+
+	for _, n := range place {
+		switch {
+		case seen[n]:
+			warn(fmt.Sprintf("role %s: place lists %s twice; it runs one copy there", name, n))
+		case !c.HasNode(n):
+			warn(fmt.Sprintf("role %s: place lists %q, which is not one of nodes: (%s); no copy of the role runs there", name, n,
+				strings.Join(names, ", ")))
+		}
+
+		seen[n] = true
+	}
 }
 
 func (c *Crew) roleNames() []string {

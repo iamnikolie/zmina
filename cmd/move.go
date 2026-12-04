@@ -337,6 +337,9 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 	source := cr.PlacementOf(cr.Roles[role])
 
 	switch {
+	case len(cr.PlacesOf(cr.Roles[role])) > 1:
+		return fmt.Errorf("%s is placed on %s, one copy on each: zmina seat move moves a role placed on one node", role,
+			cr.WhereIs(cr.Roles[role]))
 	case source == target:
 		return fmt.Errorf("%s is placed on %s already", role, target)
 	case !cr.HasNode(source):
