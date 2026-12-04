@@ -39,6 +39,9 @@ func (a *app) doctorCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := a.diagnose()
+			checkNames(cmd.Root(), func(name, level, format string, args ...any) {
+				checks = append(checks, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+			})
 
 			if asJSON {
 				if err := a.printJSON(checks); err != nil {
