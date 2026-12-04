@@ -1019,8 +1019,6 @@ body.fv-on { overflow: hidden; }
   .ncard.hero .nl2 { margin-left: 0; font-size: 14px; }
   .ncard.hero .nact, .ncard.hero .nalso, .ncard.hero > .panel { margin-left: 0; }
   .nt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  /* A card's further actions show on hover and as soon as the keyboard enters the card: out of sight they take no
-     room but stay in the tab order. */
   /* A card's actions are all there from the start, in one row (a role's own choices may wrap): nothing appears under the pointer,
      so a card keeps its height; a long answer is cut with an ellipsis and read whole in its title. */
   .nact { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 18px; min-width: 0; }
