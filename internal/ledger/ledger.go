@@ -432,6 +432,9 @@ type Change struct {
 	// Caller, when set, is held to the task's current hand-out: a change from a session that does not hold it is refused
 	// as a late report (ErrLate) before anything is read or run. nil: the change is zmina's own, or is not made by a session.
 	Caller *Caller
+	// Far is the close its filer asked for from another node that this change applies: kept in the task (Task.FarCloses) in the
+	// same write, as applied, so that a copy of the request taken again is known as taken. nil: none.
+	Far *task.FarClose
 
 	// unbound is what Current said of Caller, for the closing to keep.
 	unbound bool
@@ -688,6 +691,16 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	}
 
 	t.Updated = l.Now()
+
+	if t.State != was.State {
+		t.StateAt = t.Updated
+	}
+
+	if c.Far != nil {
+		far := *c.Far
+		far.At, far.Outcome, far.Why = t.Updated, task.FarApplied, ""
+		t.KeepFarClose(far)
+	}
 
 	if keepsCheckpoint(was, t, c) {
 		t.CheckpointTaskUpdated = t.Updated

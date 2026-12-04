@@ -2784,15 +2784,23 @@ there` or `refused: <why>`. The worker's node takes it only for a task of a role
 whole: another copy of the lead did not file it): `T-1 on beta was filed by research-lead@alpha: only who filed a worker's task closes or reopens it from another
 node, and dev@alpha did not`; a task of a role with no lead is closed on its own node. It is applied there as the lead's own
 close would be (closed by `research-lead@alpha`; refused with why when the ledger refuses it: a dirty worktree, criteria with
-no result). A refusal comes back to its writer as a line: `your close <id> of T-1 on beta was refused there, nothing changed:
-…`.
+no result). A close as done of a task with a check (its own, or the crew's `done_check` for a worktree) is taken and waits on
+it: the ticker of the worker's node runs it on its next beat as `task done` would, with no lock held, then closes the task as
+the lead, with the check in its closure; a check that fails or cannot run, or a task that changed while it ran, is refused
+then. Each close is taken once, by its request, kept in the task (`far_closes`): a copy of it taken again (a lost receipt, a
+crash) changes nothing and comes to what it came to the first time; one written before a later close of the same writer was
+taken, or before the task's state last changed there, is late: `refused: … the task became open here at …, after it: nothing
+changed; look at the task again`. A refusal comes back to its writer as a line: `your close <id> of T-1 on beta was refused
+there, nothing changed: …`.
 
 A worker's `todo add` whose lead runs on another node is kept on the worker's node, `to: <lead>`, and the lead is sent it as a
 line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «…» · recommended: «…»: answer it with zmina todo
 yes|done|answer beta/A-3, or lift it to the owner with zmina todo lift beta/A-3 (it is kept there).` The lead answers it by that
 name, `todo yes|done|answer|ignore beta/A-3` or `todo lift beta/A-3`: a signed `ask-reply`, its receipts as a close's. The
-worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`, the worker
-told as by a lead beside it; a lift puts it on the owner's list of that node. `--from`, `--by` and `--rec-sum` are refused with
+worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`; a lift puts
+it on the owner's list of that node. The worker's line of the answer is kept in the ask's file with its close and queued
+whether the worker is up or not (it reads it when it is next up); a full queue leaves it owed, and each beat tries again until
+it is queued, once. `--from`, `--by` and `--rec-sum` are refused with
 a far id, and so is `todo park`. A line that cannot be queued leaves the question on the owner's list there; `--security` is
 the owner's at once, the lead sent a line of it.
 

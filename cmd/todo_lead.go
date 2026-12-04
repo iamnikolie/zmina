@@ -98,6 +98,18 @@ func cmpTitle(a asks.Ask) string {
 // as the owner's answer tells it, the dispatcher is not (the question was never on the owner's list). A park is the owner's list's,
 // so a lead lifts what it cannot settle instead. The caller holds the state lock. It returns the line to print.
 func leadAnswer(s *shift.Shift, from, action string, ask asks.Ask, words, recSum string) (string, error) {
+	return answerAsLead(s, from, action, ask, words, recSum, false)
+}
+
+// farLeadAnswer is leadAnswer for a lead on another node, who reads no line printed here: the worker's line is owed in the same
+// write as the close (asks.Store.CloseOwing) and queued whether the worker is up or not, so it reads it when it is next up; a full
+// queue, or a state that does not save, leaves it owed, and each beat tries again (settleLapses).
+func farLeadAnswer(s *shift.Shift, from, action string, ask asks.Ask, words string) (string, error) {
+	return answerAsLead(s, from, action, ask, words, "", true)
+}
+
+// answerAsLead is leadAnswer, and farLeadAnswer when owe is set.
+func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recSum string, owe bool) (string, error) {
 	st, ok := map[string]asks.State{"yes": asks.Yes, "done": asks.Done, "answer": asks.Answered, "ignore": asks.Ignored}[action]
 	if !ok {
 		return "", fmt.Errorf("%s waits on you, not on the owner: answer it, or lift it to him (zmina todo lift %s)", ask.ID, ask.ID)
@@ -108,11 +120,6 @@ func leadAnswer(s *shift.Shift, from, action string, ask asks.Ask, words, recSum
 	}
 
 	if err := yesShown(ask, action, "", recSum); err != nil {
-		return "", err
-	}
-
-	ask, err := askStore(s.Crew).CloseBy(ask.ID, st, words, answeredBy(s, from, ""), s.Now())
-	if err != nil {
 		return "", err
 	}
 
@@ -137,10 +144,32 @@ func leadAnswer(s *shift.Shift, from, action string, ask asks.Ask, words, recSum
 	note += " — " + clip(ask.Text, 120) + " (answered by " + baseRole(from) + ", the asker's lead)"
 
 	out := ask.ID + " · " + action
+	asker := askerOf(s, ask, from)
+	line := "[zmina] Your lead " + baseRole(from) + " answered your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) + "»): " +
+		chose + ". It is recorded in the ledger (zmina log)."
 
-	if asker := askerOf(s, ask, from); asker != "" {
-		line := "[zmina] Your lead " + baseRole(from) + " answered your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) + "»): " +
-			chose + ". It is recorded in the ledger (zmina log)."
+	var err error
+
+	switch {
+	case owe && asker != "":
+		l := asks.Lapse{Task: ask.Task, At: s.Now(), TaskDone: true, NoteDone: true, Asker: asker, Line: line}
+		if ask, err = askStore(s.Crew).CloseOwing(ask.ID, st, words, answeredBy(s, from, ""), l, s.Now()); err != nil {
+			return "", err
+		}
+
+		if settleAsker(s, ask) {
+			out += " · told " + asker
+		} else {
+			out += " · " + asker + " is told by the next beat"
+		}
+	default:
+		if ask, err = askStore(s.Crew).CloseBy(ask.ID, st, words, answeredBy(s, from, ""), s.Now()); err != nil {
+			return "", err
+		}
+
+		if asker == "" {
+			break
+		}
 
 		switch {
 		case !askerUp(s, asker):
@@ -159,6 +188,28 @@ func leadAnswer(s *shift.Shift, from, action string, ask asks.Ask, words, recSum
 	s.Log(from, "answered", ask.Task, note)
 
 	return out, nil
+}
+
+// settleAsker queues the line closed ask still owes its asker (CloseOwing) and, once state.json holds it, takes the debt off the
+// ask; what could not be queued or saved stays owed for the next beat (settleLapses). It reports whether the asker is told.
+func settleAsker(s *shift.Shift, ask asks.Ask) bool {
+	if ask.Lapse == nil {
+		return true
+	}
+
+	l := *ask.Lapse
+	if !tellLapsedAsker(s, ask, l) {
+		return false
+	}
+
+	s.Deliver()
+
+	ask.Lapse = nil
+	if err := askStore(s.Crew).Put(ask); err != nil {
+		s.Log("zmina", "lapse-failed", l.Task, ask.ID+": "+err.Error())
+	}
+
+	return true
 }
 
 // addressedAnswer is the check an answer to an ask addressed to a role passes: that role answers it (leadAnswer), and so does the

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,10 +150,14 @@ func filedBy(by, role, node string) bool {
 }
 
 // takeTaskClose takes a close, drop or reopen of a task here from a role on another node of the crew: refused for good unless the
-// writer is placed there, the task is of a role that works under a lead, and the writer filed it (its By); a change the ledger
-// refuses (a dirty worktree, criteria with no result, a check not run) is refused with why. Applied as it is taken, as the filer
-// here would; a read receipt goes back.
-func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.CrewBody) error {
+// writer is placed there, the task is of a role that works under a lead, and the writer filed it (its By, whole); a change the
+// ledger refuses (a dirty worktree, criteria with no result) is refused with why. Each request is taken once and kept in the task
+// (Task.FarCloses) in the same write as what it changed: a copy of it taken again, after a crash or a lost receipt, changes nothing
+// and comes to what it came to the first time; one written before a newer request of its filer was taken, or before the task's
+// state last changed here, is late and refused (lateFarClose). A close as done that needs the task's check is kept as pending and
+// the ticker runs the check with no lock held (farCloseBeat): its closure comes back as the task's outcome, a refusal as a rejected
+// receipt. A read receipt goes back for what is taken.
+func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
 	c, err := localCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
@@ -191,6 +197,21 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 				"and %s did not", t.ID, here, or(t.By, "the owner"), by)
 		}
 
+		// A copy of a request taken before comes to what it came to then.
+		if f, ok := t.FarClose(b.RequestID); ok {
+			if f.Outcome == task.FarRefused {
+				return refusedf("%s on %s: %s", t.ID, here, f.Why)
+			}
+
+			taken = true
+
+			return nil
+		}
+
+		if why := lateFarClose(t, by, sent); why != "" {
+			return refusedf("%s on %s: %s", t.ID, here, why)
+		}
+
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
 		if line := s.MovingLine(t.Role); line != "" {
 			return fmt.Errorf("%s; it waits on %s until the move ends", line, from.Node)
@@ -201,7 +222,24 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 		defer func() { s.By = prev }()
 
-		t, err = a.ledger(s).Set(t.ID, ledger.Change{State: st, Note: p.Note, By: by})
+		far := task.FarClose{Request: b.RequestID, Envelope: id, By: by, Crew: from.Crew, To: b.ToRole, State: st, Note: p.Note,
+			Sent: sent.UTC()}
+
+		l := a.ledger(s)
+		change := ledger.Change{State: st, Note: p.Note, By: by, Far: &far}
+
+		// A close as done that has a check to run waits for the ticker, which runs it with no lock held: kept now, so that it is
+		// taken once whatever comes after.
+		plan, err := l.PlanCheck(t.ID, change)
+		if err != nil {
+			return refusedf("%s on %s: %v", p.TaskID, here, err)
+		}
+
+		if plan != nil {
+			return a.keepFarClose(s, t, far)
+		}
+
+		t, err = l.Set(t.ID, change)
 
 		switch {
 		case errors.Is(err, ledger.ErrAlreadyDone):
@@ -223,17 +261,77 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 		return nil
 	})
-	if err != nil || !taken {
+
+	switch {
+	case errors.Is(err, errFarPending):
+	case err != nil || !taken:
 		return err
 	}
 
 	return takenReceipt(key, from, id, b)
 }
 
+// errFarPending is a close as done kept to wait on its check: taken, and the read receipt goes back.
+var errFarPending = errors.New("its check runs on the next beat")
+
+// keepFarClose keeps far in task t as a close as done that waits on its check, and the mark that has the ticker look for it
+// (farCloseBeat): the mark first, so a kept close is never without it.
+func (a *app) keepFarClose(s *shift.Shift, t task.Task, far task.FarClose) error {
+	if err := os.WriteFile(s.Crew.Layout().FarClose(), nil, 0o600); err != nil {
+		return err
+	}
+
+	far.At, far.Outcome = s.Now(), task.FarPending
+	t.KeepFarClose(far)
+
+	if err := s.Tasks.Put(t); err != nil {
+		return err
+	}
+
+	s.Log(t.Role, "task-close-across", t.ID, fmt.Sprintf("%s from %s: done, once its check passes (the next beat runs it)",
+		far.Request, far.By))
+
+	return errFarPending
+}
+
+// lateFarClose says why a close of task t from its filer by, written at sent on the filer's node, is late, "" when it is not: a
+// newer request of by's was taken already (both times are by's node's), or the task's state changed here after sent by anything
+// but a close of by's (the two nodes' clocks are compared then).
+func lateFarClose(t task.Task, by string, sent time.Time) string {
+	if sent.IsZero() {
+		return ""
+	}
+
+	for _, f := range t.FarCloses {
+		if f.By == by && f.Sent.After(sent) {
+			return fmt.Sprintf("this close was written at %s, before %s (%s, written at %s), which was taken already: nothing "+
+				"changed; look at the task again", stamp(sent), f.Request, f.State, stamp(f.Sent))
+		}
+	}
+
+	if t.StateAt.IsZero() || !sent.Before(t.StateAt) {
+		return ""
+	}
+
+	own := slices.ContainsFunc(t.FarCloses, func(f task.FarClose) bool {
+		return f.By == by && f.Outcome == task.FarApplied && f.At.Equal(t.StateAt)
+	})
+	if own {
+		return ""
+	}
+
+	return fmt.Sprintf("this close was written at %s, and the task became %s here at %s, after it: nothing changed; look at "+
+		"the task again", stamp(sent), t.State, stamp(t.StateAt))
+}
+
+// stamp is a time as a close's refusal says it.
+func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
 // takeAskReply takes an answer to, or a lift of, an ask here from a role on another node of the crew: refused for good unless the
 // writer is placed there and the ask is open and addressed to its role (a worker's question to its lead). Applied as the lead here
-// would (leadAnswer, liftAsk): the worker is told; a read receipt goes back. A copy of an answer already taken is taken again
-// with nothing done.
+// would (liftAsk), but an answer owes the worker its line in the ask's own file (farLeadAnswer): one that is down reads it when it
+// is next up, one whose queue is full is told by a later beat; a read receipt goes back. A copy of an answer already taken is
+// taken again with nothing done.
 func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.CrewBody) error {
 	c, err := localCrew(key)
 	if err != nil {
@@ -284,7 +382,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		if p.Action == "lift" {
 			_, err = a.liftAsk(s, ask.ID)
 		} else {
-			_, err = leadAnswer(s, by, p.Action, ask, p.Answer, "")
+			_, err = farLeadAnswer(s, by, p.Action, ask, p.Answer)
 		}
 
 		if err != nil {
