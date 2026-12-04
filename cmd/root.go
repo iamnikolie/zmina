@@ -126,7 +126,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.deployedCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalCommand(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.aliasCommand("explain", "peek", "--why"), a.aliasCommand("why", "peek", "--why"), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
+		a.courierCommand(), a.loopCommand(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.moveCommand(), a.docCommand(), a.orgCommand(), a.spaceCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand())
 	root.AddCommand(a.sysCommands()...)
 	groupCommands(root)
