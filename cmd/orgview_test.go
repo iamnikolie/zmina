@@ -216,8 +216,8 @@ func TestOrgOverviewPartialAsks(t *testing.T) {
 	assert.Contains(t, out, "office on alpha asks not all read: ask A-1: ", "a crew on several nodes names the node")
 }
 
-// A crew's task export is one line of the shared files, its tasks/ folder at the age of its newest card, and never
-// takes a place of the five files the roles share.
+// A crew's task export is one line of the shared files, its tasks/ folder at the age of the newest card it still holds
+// (a card removed since does not date it), and never takes a place of the five files the roles share.
 func TestOrgOverviewTaskExports(t *testing.T) {
 	betaWorld(t)
 
@@ -226,15 +226,16 @@ func TestOrgOverviewTaskExports(t *testing.T) {
 
 	dir := filepath.Join(os.Getenv("HOME"), ".zmina", "orgs", "acme")
 	cards := []struct {
-		ago        time.Duration
-		crew, node string
-		path       string
+		ago          time.Duration
+		crew, node   string
+		action, path string
 	}{
-		{15 * time.Minute, "acme-lab", "beta", "acme-lab/tasks/beta/T-1.md"},
-		{10 * time.Minute, "acme-lab", "beta", "acme-lab/tasks/beta/T-2.md"},
-		{8 * time.Minute, "acme-office", "alpha", "acme-office/tasks/alpha/T-1.md"},
-		{5 * time.Minute, "acme-office", "beta", "acme-office/tasks/beta/T-3.unavailable"},
-		{2 * time.Minute, "acme-lab", "beta", "acme-lab/tasks/beta/T-1.md"},
+		{15 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-1.md"},
+		{10 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-2.md"},
+		{8 * time.Minute, "acme-office", "alpha", "put", "acme-office/tasks/alpha/T-1.md"},
+		{5 * time.Minute, "acme-office", "beta", "put", "acme-office/tasks/beta/T-3.unavailable"},
+		{2 * time.Minute, "acme-lab", "beta", "put", "acme-lab/tasks/beta/T-1.md"},
+		{time.Minute, "acme-office", "alpha", "rm", "acme-office/tasks/alpha/T-1.md"},
 	}
 
 	f, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
@@ -242,12 +243,16 @@ func TestOrgOverviewTaskExports(t *testing.T) {
 
 	for i, c := range cards {
 		path := filepath.Join(dir, "shared", filepath.FromSlash(c.path))
-		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-		require.NoError(t, os.WriteFile(path, []byte(c.path), 0o600))
+		if c.action == "rm" {
+			require.NoError(t, os.Remove(path))
+		} else {
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte(c.path), 0o600))
+		}
 
 		raw, err := json.Marshal(map[string]any{"rev": fmt.Sprintf("%040x", 100+i), "op_id": fmt.Sprintf("%032x", 100+i),
 			"role": "export", "node": c.node, "crew": c.crew, "at": now.Add(-c.ago),
-			"items": []map[string]string{{"action": "put", "path": c.path}}})
+			"items": []map[string]string{{"action": c.action, "path": c.path}}})
 		require.NoError(t, err)
 		_, err = f.Write(append(raw, '\n'))
 		require.NoError(t, err)
@@ -258,11 +263,11 @@ func TestOrgOverviewTaskExports(t *testing.T) {
 	out, _, err := zmLine("acme")
 	require.NoError(t, err)
 	assert.Contains(t, out, "shared files, newest first:\n"+
-		"  2m   acme-lab/tasks/, 2 task cards     acme-lab/export\n"+
-		"  5m   acme-office/tasks/, 2 task cards  acme-office/export\n"+
-		"  20m  office/plan.md                    acme-office/alex\n"+
-		"  1h   common/brief.md                   acme-office/dispatcher\n"+
-		"  3h   lab/c.md                          acme-lab/qa\n"+
-		"  30h  acme/b.md                         acme/alex\n"+
-		"  2d   acme/a.md                         acme/dispatcher\n")
+		"  2m   acme-lab/tasks/, 2 task cards    acme-lab/export\n"+
+		"  5m   acme-office/tasks/, 1 task card  acme-office/export\n"+
+		"  20m  office/plan.md                   acme-office/alex\n"+
+		"  1h   common/brief.md                  acme-office/dispatcher\n"+
+		"  3h   lab/c.md                         acme-lab/qa\n"+
+		"  30h  acme/b.md                        acme/alex\n"+
+		"  2d   acme/a.md                        acme/dispatcher\n")
 }
