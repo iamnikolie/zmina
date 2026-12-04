@@ -219,6 +219,7 @@ roles:
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead
     place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
+    was: [dev-beta]                      # its old names (Old names): what was kept under one is the role's, a line or task to one reaches it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
     prompt: write today's summary        # one line typed at each run
@@ -4385,6 +4386,21 @@ built that survives a refused queue, a later start and the generic down, has-not
 on it, in the task's conversation (the one it was working, else the oldest queued), one task handed; it is forgotten once it
 holds none. Without the key a role, its copies (`--as N`) and the busy policy are as before. No field of `state.json` or of a
 task was added; an older zmina warns of the key and runs the role as an ordinary one.
+
+**Old names.** A role with `was: [<old>, …]` keeps the names it had: a role that took another's place (two seats made one)
+carries what was kept under them. Each old name is written as a role name is, is no role of the crew, no other role's old
+name and not the role's own; any other is a load error naming it. Then, on every node: a task whose role is an old name
+(or an instance of one, `old#2`) shows and counts as the role's (`role#2`) and is saved so the next time it is written;
+`zmina send <old>`, `zmina task new <old> …`, `zmina up <old>` and a line from another node to the old name reach the role;
+what the state keeps under an old name (its failed lines, its last conversation, the acks it waits on) is read as the
+role's and saved so by the next command that takes the lock; that command queues the old name's queued lines for the role,
+behind its own, each with the writer and task its old card had, and renames its rotation records to the role's (joined
+after the role's own when it has some), said in the log as `was`. The old name's other delivery files are not moved (a
+card is made for one name) and go with retention, as a removed role's do; a look before that command shows the old
+name's queued lines nowhere. So `up <role>`
+resumes the old name's last conversation; when the role has one of its own here too, the one started last is resumed.
+A session still running under the old name is not stopped: stop it before the file says `was:`. A crew file without the
+key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key.
 
 **`route_override`** is `optional` (the default) or `required`: whether a role picked by hand against the routes has to say
 why, with `--because` (below).

@@ -317,7 +317,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Events:            eventLog(c),
 		Now:               time.Now,
 		Path:              os.Getenv("PATH"),
-		By:                by(),
+		By:                c.Canonical(by()),
 		Entered:           a.entered(),
 		Warn:              func(err error) { fmt.Fprintln(a.err, "zmina: warning:", err) },
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
@@ -360,6 +360,7 @@ func (a *app) readState(fn func(s *shift.Shift) error) error {
 	}
 
 	s.State = st
+	s.State.FoldWas(s.Crew.Was())
 	a.actAs(s)
 
 	return codexThreadHint(s, fn(s))
@@ -388,6 +389,8 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	}()
 
 	s.State = l.State
+	// What the state, the queues and the rotations keep under a role's old name (was:) is the role's, saved so with this command.
+	s.FoldWas()
 	a.actAs(s)
 	s.Flush = l.Flush
 	s.Mark = l.Mark
@@ -449,7 +452,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 }
 
 func taskStore(c *crew.Crew) *task.Store {
-	return &task.Store{Dir: c.Layout().Tasks()}
+	return &task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}
 }
 
 func eventLog(c *crew.Crew) *events.Log {
@@ -706,6 +709,8 @@ func (a *app) sharedSeatsAt(path, thread string) []string {
 	if err != nil {
 		return nil
 	}
+
+	st.FoldWas(c.Was())
 
 	s := &shift.Shift{
 		Crew:  c,

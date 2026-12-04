@@ -540,6 +540,26 @@ var ErrExists = errors.New("task file already exists")
 // Store keeps the tasks of one crew. Callers hold zmina's state lock while they write.
 type Store struct {
 	Dir string
+	// Rename, when set, is the name a task's role is now (a role's old name, was:, is the role): a task of an old name
+	// is read as the role's, and saved so when it is written next. Nil: every task reads as it is.
+	Rename func(role string) string
+}
+
+// renamed is t with its role, and its hand-out's, under Rename.
+func (s *Store) renamed(t Task) Task {
+	if s.Rename == nil {
+		return t
+	}
+
+	t.Role = s.Rename(t.Role)
+
+	if t.Delivery != nil && t.Delivery.Role != "" {
+		d := *t.Delivery
+		d.Role = s.Rename(d.Role)
+		t.Delivery = &d
+	}
+
+	return t
 }
 
 // Add gives t the next id — above every T-<n>.json in the directory, readable or not, so a damaged file is never
@@ -609,6 +629,7 @@ func (s *Store) After(n int) (tasks []Task, unreadable map[string]string, err er
 		}
 
 		t, err := readTask(filepath.Join(s.Dir, e.Name()))
+		t = s.renamed(t)
 		if err != nil {
 			if unreadable == nil {
 				unreadable = map[string]string{}
@@ -722,6 +743,7 @@ func (s *Store) Get(id string) (Task, error) {
 	}
 
 	t, err := readTask(filepath.Join(s.Dir, id+".json"))
+	t = s.renamed(t)
 	if errors.Is(err, os.ErrNotExist) {
 		return t, notFound(id)
 	}
@@ -784,6 +806,7 @@ func (s *Store) scan() (tasks []Task, problems []string, unreadable map[string]s
 		}
 
 		t, err := readTask(filepath.Join(s.Dir, e.Name()))
+		t = s.renamed(t)
 		if err != nil {
 			problems = append(problems, err.Error())
 
