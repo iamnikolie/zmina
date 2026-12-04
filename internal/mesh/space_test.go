@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -339,14 +340,19 @@ func TestSpaceHeadAndLogComeInPages(t *testing.T) {
 
 	home.heads, home.revs = 0, nil
 
-	s, err := member.OpenSpace(putCtx(t), transport, "hub")
+	// The session lives as long as the context it was dialed with: a head of 50000 files and 200 full revisions take
+	// longer than putCtx's 5s under the race detector, so this test's session and calls get a minute.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	s, err := member.OpenSpace(ctx, transport, "hub")
 	require.NoError(t, err)
 
 	defer func() { _ = s.Close() }()
 
 	r := SpaceRemote{S: s, Org: "acme", Crew: "web"}
 
-	info, err := r.Head(putCtx(t))
+	info, err := r.Head(ctx)
 	require.NoError(t, err)
 	require.Len(t, info.Files, 50000)
 	assert.Equal(t, bigRev('a', 1), info.Rev)
@@ -363,7 +369,7 @@ func TestSpaceHeadAndLogComeInPages(t *testing.T) {
 	var got []space.Revision
 
 	for since := ""; ; {
-		revs, more, err := r.Log(putCtx(t), since)
+		revs, more, err := r.Log(ctx, since)
 		require.NoError(t, err)
 
 		got = append(got, revs...)
