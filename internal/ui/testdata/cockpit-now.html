@@ -7,8 +7,8 @@
 <script>
 // The real cockpit page in a frame 1500 px wide, where the body is the cockpit's grid one window high: with twelve
 // questions that stop a role, one deadline later in the week and the fold opened, Now scrolls on its own and the last card's answer comes into
-// view, also with a card's panel open; a card's further actions take no room out of sight, stay in the tab order
-// and show once the keyboard enters the card.
+// view, also with a card's panel open; a card's further actions are shown from the start in one row and stay in the tab
+// order, so a card never changes its height under the pointer.
 (async () => {
   const results = [];
   const assert = (condition, name) => { if (!condition) throw new Error(name); results.push(name); };
@@ -69,17 +69,17 @@
     box.scrollTop = box.scrollHeight;
     assert(inView(field), "the opened card's reply field is in view after scrolling");
 
-    // Keyboard: the hidden actions of a card with an answer take no room, are focusable, and show on focus.
+    // A card's further actions are there from the start, in the row of its answer, in the tab order: pointing at a
+    // card or entering it by keyboard changes nothing about its size.
     box.scrollTop = 0;
     const card = $$("#now .ncard")[1];
-    const hidden = card.querySelector(".nbtn.o");
-    const cs = () => frame.contentWindow.getComputedStyle(hidden);
-    assert(cs().opacity === "0" && cs().position === "absolute", "out of sight and out of the row's flow");
-    assert(cs().display !== "none" && cs().visibility !== "hidden" && hidden.tabIndex === 0, "still in the tab order");
-    card.querySelector(".nbtn").focus();
-    assert(cs().opacity === "1" && cs().position === "static", "the keyboard entering the card shows its further actions");
-    hidden.focus();
-    assert(doc.activeElement === hidden && inView(hidden), "and reaches them");
+    const acts = [...card.querySelectorAll(".nact .nbtn")];
+    const seen = (b) => { const c = frame.contentWindow.getComputedStyle(b); return c.opacity === "1" && c.display !== "none" && c.visibility !== "hidden" && b.getBoundingClientRect().width > 0; };
+    assert(acts.length === 3 && acts.every(seen) && acts.every((b) => b.tabIndex === 0), "answer, «Answer differently» and Talk are all shown and reachable");
+    assert(new Set(acts.map((b) => Math.round(b.getBoundingClientRect().top))).size === 1, "in one row");
+    const tall = card.getBoundingClientRect().height;
+    acts[1].focus();
+    assert(doc.activeElement === acts[1] && card.getBoundingClientRect().height === tall, "entering the card does not change its height");
     assert(!fixture.err, "the page ran without an error: " + fixture.err);
     window.cockpitNowResults = {passed: true, results};
   } catch (e) {
