@@ -16,7 +16,7 @@ import (
 )
 
 // A role whose entry says was: [<old>] is its old name too: a task of the old name shows as the role's, a line to the old
-// name waits in the role's queue, and the old name's last conversation is the role's, saved so.
+// name, queued before or after, waits in the role's queue, and the old name's last conversation is the role's, saved so.
 func TestOldNameIsTheRole(t *testing.T) {
 	file := testCrew(t, "  analyst: {}\n  analyst-beta: {}\n")
 
@@ -31,6 +31,9 @@ func TestOldNameIsTheRole(t *testing.T) {
 
 		return nil
 	}))
+
+	_, _, err = zm(t, file, "send", "--when-idle", "analyst-beta", "early")
+	require.NoError(t, err)
 
 	// The pair merges: the old entry goes, its name stays as was:.
 	body := string(mustRead(t, file))
@@ -51,7 +54,10 @@ func TestOldNameIsTheRole(t *testing.T) {
 
 	st := stateOf(t, file)
 	require.NotContains(t, st.Roles, "analyst-beta", "saved under the role by the command that took the lock")
-	assert.Equal(t, []string{"hi"}, st.Roles["analyst"].Inbox)
+	inbox := st.Roles["analyst"].Inbox
+	require.Len(t, inbox, 2, "the old name's queued line and the new one")
+	assert.True(t, strings.HasPrefix(inbox[0], "early"), inbox[0])
+	assert.True(t, strings.HasPrefix(inbox[1], "hi"), inbox[1])
 	assert.Equal(t, "conv-old", st.Roles["analyst"].LastSession, "up analyst resumes the old name's conversation")
 
 	_, _, err = zm(t, file, "task", "new", "analyst-beta", "one more")

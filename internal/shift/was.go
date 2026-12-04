@@ -2,6 +2,7 @@ package shift
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,17 +12,23 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
+// WasLines are the queued lines an old name's entry held, for the shift to queue for the role (Shift.FoldWas): a line
+// goes into a queue with its card, and a card is made for one role's name.
+type WasLines struct {
+	Old, Role string
+	Lines     []string
+}
+
 // FoldWas reads what the state keeps under a role's old name (was:, old name to role) as the role's: the entry of an
 // old name, or of an instance of one (old#2), becomes the role's (role#2), and an ack that waits on an old name waits on
-// the role. When the role has an entry of its own, the old name's queued and failed lines join it after the role's own,
-// and the last conversation is the one of the entry started last (the old name's on a tie, the one the role was known by
-// on this node), so up resumes it. It reports whether anything changed; with no old names nothing does.
-func (s *State) FoldWas(was map[string]string) bool {
+// the role. When the role has an entry of its own it stays, the old name's failed lines and unstarted tasks join it, and
+// the last conversation is the one of the entry started last (the old name's on a tie: the one the role was known by on
+// this node), so up resumes it. The old name's queued lines leave its entry and come back as WasLines, oldest first, for
+// the caller to queue; a look that only reads leaves them out. With no old names nothing changes.
+func (s *State) FoldWas(was map[string]string) []WasLines {
 	if len(was) == 0 {
-		return false
+		return nil
 	}
-
-	changed := false
 
 	olds := make([]string, 0, len(s.Roles))
 	for name := range s.Roles {
@@ -32,12 +39,17 @@ func (s *State) FoldWas(was map[string]string) bool {
 
 	slices.Sort(olds)
 
+	var lines []WasLines
+
 	for _, old := range olds {
 		to := crew.Rename(was, old)
 		from := s.Roles[old]
 		delete(s.Roles, old)
 
-		changed = true
+		if len(from.Inbox) > 0 {
+			lines = append(lines, WasLines{Old: old, Role: to, Lines: from.Inbox})
+			from.Inbox = nil
+		}
 
 		into := s.Roles[to]
 		if into == nil {
@@ -46,8 +58,7 @@ func (s *State) FoldWas(was map[string]string) bool {
 			continue
 		}
 
-		into.Inbox = append(into.Inbox, from.Inbox...)
-		into.Failed = append(into.Failed, from.Failed...)
+		into.Failed = slices.Concat(into.Failed, from.Failed)
 
 		for _, id := range from.Unstarted {
 			if !slices.Contains(into.Unstarted, id) {
@@ -62,27 +73,52 @@ func (s *State) FoldWas(was map[string]string) bool {
 
 	for _, a := range s.Acks {
 		if a != nil {
-			if to := crew.Rename(was, a.Role); to != a.Role {
-				a.Role, changed = to, true
-			}
+			a.Role = crew.Rename(was, a.Role)
 		}
 	}
 
-	return changed
+	return lines
 }
 
-// wasFiles are the per-role files of the delivery and the rotations, by directory and the suffix after the role's name.
-func wasFiles(l crew.Layout) map[string][]string {
-	return map[string][]string{
-		l.Delivery():     {".fetched.jsonl", ".owner-tries", ".bell", ".json"},
-		l.RotationsDir(): {".jsonl"},
+// FoldWas reads the state under the crew's old names as the roles' (State.FoldWas) and moves their rotation records
+// (FoldWasFiles), under the state lock: the old names' queued lines are queued for the role, behind its own, each with
+// the writer and task its old card had. The old name's other delivery files are left to the retention pass, as a role's
+// gone from the crew are. A crew without old names reads nothing.
+func (s *Shift) FoldWas() {
+	was := s.Crew.Was()
+	if len(was) == 0 {
+		return
 	}
+
+	for _, w := range s.State.FoldWas(was) {
+		cards := ReadCards(s.Crew.Layout(), w.Old)
+		seen := map[string]int{}
+
+		for _, line := range w.Lines {
+			f := Facts{From: "zmina"}
+			if of := CardsOf(cards, w.Old, line); seen[line] < len(of) {
+				f = Facts{From: of[seen[line]].From, Task: of[seen[line]].Task}
+			}
+
+			seen[line]++
+
+			s.enqueue(w.Role, line, f)
+		}
+
+		s.log(w.Role, "was", "", fmt.Sprintf("%d queued lines of old name %s queued for it", len(w.Lines), w.Old))
+	}
+
+	s.FoldWasFiles()
 }
 
-// FoldWasFiles moves the delivery and rotation files of a role's old name (or an instance of one) to the role's name,
-// under the state lock: a file the role has none of is renamed; an append-only record (the rotations, the fetches) the
-// role has too gets the old one's lines after its own; any other file the role has stays its own, and the old one is
-// left where it is, named in the events. With no old names nothing is read.
+// wasFiles are the per-role files moved to the role, by directory and the suffix after the role's name: the rotation
+// records. The delivery's files are not: a card is made for one role's name (CardID).
+func wasFiles(l crew.Layout) map[string][]string {
+	return map[string][]string{l.RotationsDir(): {".jsonl"}}
+}
+
+// FoldWasFiles moves the rotation records of a role's old name (or an instance of one) to the role's name, under the
+// state lock: renamed when the role has none, else its lines go after the role's own. What it did is in the events.
 func (s *Shift) FoldWasFiles() {
 	was := s.Crew.Was()
 	if len(was) == 0 {

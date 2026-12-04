@@ -18,9 +18,10 @@ func TestFoldWasMovesTheOldNamesState(t *testing.T) {
 	st.Roles["ops"] = &RoleState{LastSession: "conv-ops"}
 	st.Acks = map[string]*Ack{"S-1": {ID: "S-1", Role: "dev-beta", Text: "x"}, "S-2": {ID: "S-2", Role: "ops", Text: "y"}}
 
-	assert.True(t, st.FoldWas(map[string]string{"dev-beta": "dev"}))
+	assert.Equal(t, []WasLines{{Old: "dev-beta", Role: "dev", Lines: []string{"queued"}}}, st.FoldWas(map[string]string{"dev-beta": "dev"}),
+		"the queued lines come back for the shift to queue with their cards")
 
-	assert.Equal(t, &RoleState{LastSession: "conv-1", LastRuntime: "claude", Inbox: []string{"queued"}}, st.Roles["dev"])
+	assert.Equal(t, &RoleState{LastSession: "conv-1", LastRuntime: "claude"}, st.Roles["dev"])
 	assert.Equal(t, "conv-2", st.Roles["dev#2"].LastSession)
 	assert.NotContains(t, st.Roles, "dev-beta")
 	assert.NotContains(t, st.Roles, "dev-beta#2")
@@ -28,11 +29,12 @@ func TestFoldWasMovesTheOldNamesState(t *testing.T) {
 	assert.Equal(t, "dev", st.Acks["S-1"].Role)
 	assert.Equal(t, "ops", st.Acks["S-2"].Role)
 
-	assert.False(t, st.FoldWas(map[string]string{"dev-beta": "dev"}), "once folded, nothing is left to fold")
+	assert.Empty(t, st.FoldWas(map[string]string{"dev-beta": "dev"}), "once folded, nothing is left to fold")
+	assert.Equal(t, "dev", st.Acks["S-1"].Role)
 }
 
-// With an entry of its own, the role keeps it; the old name's lines join after its own, and the conversation started last
-// is the one resumed.
+// With an entry of its own, the role keeps it; the old name's failed lines and tasks join it, its queued lines come back
+// to be queued, and the conversation started last is the one resumed.
 func TestFoldWasJoinsAnEntryOfTheRole(t *testing.T) {
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	fold := func(own, old time.Time) *RoleState {
@@ -40,14 +42,14 @@ func TestFoldWasJoinsAnEntryOfTheRole(t *testing.T) {
 		st.Roles["dev"] = &RoleState{Started: own, LastSession: "conv-own", Inbox: []string{"a"}, Unstarted: []string{"T-1"}, Held: true}
 		st.Roles["dev-beta"] = &RoleState{Started: old, LastSession: "conv-old", LastDir: "/w", Inbox: []string{"b"},
 			Failed: []Failed{{Line: "f"}}, Unstarted: []string{"T-1", "T-2"}}
-		require.True(t, st.FoldWas(map[string]string{"dev-beta": "dev"}))
+		require.Equal(t, []WasLines{{Old: "dev-beta", Role: "dev", Lines: []string{"b"}}}, st.FoldWas(map[string]string{"dev-beta": "dev"}))
 		require.NotContains(t, st.Roles, "dev-beta")
 
 		return st.Roles["dev"]
 	}
 
 	got := fold(at, at.Add(time.Hour))
-	assert.Equal(t, []string{"a", "b"}, got.Inbox)
+	assert.Equal(t, []string{"a"}, got.Inbox, "the old name's line is not in the queue without its card")
 	assert.Equal(t, []Failed{{Line: "f"}}, got.Failed)
 	assert.Equal(t, []string{"T-1", "T-2"}, got.Unstarted)
 	assert.True(t, got.Held, "the role's own entry stays")
@@ -63,13 +65,13 @@ func TestFoldWasWithoutOldNames(t *testing.T) {
 	st := NewState()
 	st.Roles["dev-beta"] = &RoleState{LastSession: "conv-1"}
 
-	assert.False(t, st.FoldWas(nil))
-	assert.False(t, st.FoldWas(map[string]string{"other": "dev"}))
+	assert.Nil(t, st.FoldWas(nil))
+	assert.Nil(t, st.FoldWas(map[string]string{"other": "dev"}))
 	assert.Equal(t, "conv-1", st.Roles["dev-beta"].LastSession)
 }
 
-// The delivery cards and rotation records of an old name become the role's: renamed when the role has none, an
-// append-only record joined, any other file of the role's own left as it is.
+// The rotation records of an old name become the role's: renamed when the role has none, joined after the role's own
+// when it has. The delivery's files stay where they are: a card is made for one role's name.
 func TestFoldWasFiles(t *testing.T) {
 	f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
 	l := f.s.Crew.Layout()
@@ -86,24 +88,47 @@ func TestFoldWasFiles(t *testing.T) {
 	}
 
 	put(l.DeliveryCards("dev-beta"), `{"old":1}`)
-	put(l.DeliveryBell("dev-beta"), "old bell")
-	put(l.DeliveryBell("dev"), "own bell")
-	put(l.DeliveryFetched("dev-beta#2"), "{\"n\":1}\n")
 	put(l.Rotations("dev-beta"), "{\"old\":1}\n")
 	put(l.Rotations("dev"), "{\"own\":1}")
-	put(l.DeliveryCards("designer"), `{"other":1}`)
+	put(l.Rotations("dev-beta#2"), "{\"n\":2}\n")
+	put(l.Rotations("designer"), "{\"other\":1}\n")
 
 	f.s.FoldWasFiles()
 
-	assert.Equal(t, `{"old":1}`, read(l.DeliveryCards("dev")))
-	assert.NoFileExists(t, l.DeliveryCards("dev-beta"))
-	assert.Equal(t, "own bell", read(l.DeliveryBell("dev")), "the role's own stays")
-	assert.Equal(t, "old bell", read(l.DeliveryBell("dev-beta")), "and the old one is left")
-	assert.Equal(t, "{\"n\":1}\n", read(l.DeliveryFetched("dev#2")))
 	assert.Equal(t, "{\"own\":1}\n{\"old\":1}\n", read(l.Rotations("dev")), "joined after the role's own, a line each")
 	assert.NoFileExists(t, l.Rotations("dev-beta"))
-	assert.Equal(t, `{"other":1}`, read(l.DeliveryCards("designer")))
-	assert.True(t, f.ev.has("dev", "was"), "what was moved and left is in the log")
+	assert.Equal(t, "{\"n\":2}\n", read(l.Rotations("dev#2")))
+	assert.NoFileExists(t, l.Rotations("dev-beta#2"))
+	assert.Equal(t, "{\"other\":1}\n", read(l.Rotations("designer")))
+	assert.Equal(t, `{"old":1}`, read(l.DeliveryCards("dev-beta")), "the delivery is left to retention")
+	assert.NoFileExists(t, l.DeliveryCards("dev"))
+	assert.True(t, f.ev.has("dev", "was"), "what was moved is in the log")
+}
+
+// The old name's queued lines are queued for the role behind its own, each with a card that keeps who wrote it and its
+// task; a line without a card of the old name's is zmina's.
+func TestFoldWasQueuesTheOldNamesLines(t *testing.T) {
+	f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
+
+	f.s.cardNew("dev-beta", "from ops", Facts{From: "ops", Task: "T-9"})
+	f.s.FlushCards()
+	f.s.cards = nil
+
+	f.s.State.Roles["dev"] = &RoleState{}
+	require.NoError(t, f.s.Queue("dev", "own"))
+	f.s.State.Roles["dev-beta"] = &RoleState{Inbox: []string{"from ops", "bare"}}
+
+	f.s.FoldWas()
+	f.s.FlushCards()
+
+	assert.Equal(t, []string{"own", "from ops", "bare"}, f.s.State.Role("dev").Inbox)
+	assert.NotContains(t, f.s.State.Roles, "dev-beta")
+
+	c := cardOn(t, f, "dev", "from ops")
+	assert.Equal(t, "ops", c.From)
+	assert.Equal(t, "T-9", c.Task)
+	assert.Equal(t, "zmina", cardOn(t, f, "dev", "bare").From)
+	assert.True(t, f.ev.has("dev", "was"))
 }
 
 // Old names reach the role: a line queued to one waits in the role's queue, and up by the old name resumes the
@@ -111,7 +136,7 @@ func TestFoldWasFiles(t *testing.T) {
 func TestOldNameReachesTheRole(t *testing.T) {
 	f := fixtureWith(t, crewYAML+"  dev:\n    was: [dev-beta]\n")
 	f.s.State.Roles["dev-beta"] = &RoleState{LastSession: "conv-old", LastRuntime: "claude"}
-	f.s.State.FoldWas(f.s.Crew.Was())
+	f.s.FoldWas()
 
 	require.NoError(t, f.s.Queue("dev-beta", "hello"))
 	assert.Equal(t, []string{"hello"}, f.s.State.Role("dev").Inbox)

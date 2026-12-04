@@ -388,9 +388,8 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	}()
 
 	s.State = l.State
-	// What the state and the delivery keep under a role's old name (was:) is the role's, saved so with this command.
-	s.State.FoldWas(s.Crew.Was())
-	s.FoldWasFiles()
+	// What the state, the queues and the rotations keep under a role's old name (was:) is the role's, saved so with this command.
+	s.FoldWas()
 	a.actAs(s)
 	s.Flush = l.Flush
 	s.Mark = l.Mark
