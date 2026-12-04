@@ -51,7 +51,9 @@ type Creation struct {
 type CrewLineOut struct {
 	Version   int    `json:"version"`
 	RequestID string `json:"request_id"`
-	// Kind is mesh.KindTaskRequest for a request for a task; empty for a line (the records before task requests had none).
+	// Kind is mesh.KindTaskRequest for a request for a task, mesh.KindTaskClose or mesh.KindAskReply for a lead's close of a
+	// task or reply to an ask kept on that node (Task names it there); empty for a line (the records before task requests had
+	// none).
 	Kind     string `json:"kind,omitempty"`
 	Envelope string `json:"envelope"`
 	From     string `json:"from"`
@@ -111,6 +113,10 @@ func (t *CrewLineOut) SetOutcome(track string, o OutcomeSeen) {
 
 // IsTask reports whether the record is of a request for a task, not a line.
 func (t CrewLineOut) IsTask() bool { return t.Kind == mesh.KindTaskRequest }
+
+// IsFar reports whether the record is of a lead's close of a task or reply to an ask on that node: no role there reads it, it
+// is taken (a read receipt) or refused.
+func (t CrewLineOut) IsFar() bool { return t.Kind == mesh.KindTaskClose || t.Kind == mesh.KindAskReply }
 
 // CrewLineIn is a crew line this crew took and queued for its role, kept to send the receipts of its delivery back to
 // Origin: Ack is the id it waits under in the role's queue, Receipts when each stage's receipt was queued. Done is

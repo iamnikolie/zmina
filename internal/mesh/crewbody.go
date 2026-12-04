@@ -38,6 +38,11 @@ const (
 	KindTaskRequest = "task-request"
 	KindTaskOutcome = "task-outcome"
 	KindReceipt     = "receipt"
+	// KindTaskClose is a lead's close, drop or reopen of a task it filed for its worker on another node; KindAskReply is a
+	// lead's answer to, or lift of, a question its worker on another node asked it. Each names only the task or the ask:
+	// the node that holds it checks who may (the task's filer, the ask's addressee) and the role it is of.
+	KindTaskClose = "task-close"
+	KindAskReply  = "ask-reply"
 )
 
 // The two receipt tracks: what became of a line on its way to the role (delivery), and what became of a request
@@ -134,6 +139,30 @@ type Receipt struct {
 	TaskID   string    `json:"task_id,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
 }
+
+// CloseStates are what a task close may set: closed as done or dropped, or open again (sent back).
+var CloseStates = []string{"done", "dropped", "open"}
+
+// TaskClose is the payload of a task close: the task on the destination's ledger, the state it is set to and its note.
+type TaskClose struct {
+	TaskID string `json:"task_id"`
+	State  string `json:"state"`
+	Note   string `json:"note,omitempty"`
+}
+
+// ReplyActions are what a reply to an ask does: the todo answers an addressee gives, or lift (to the owner's list).
+var ReplyActions = []string{"yes", "done", "answer", "ignore", "lift"}
+
+// AskReply is the payload of a reply to an ask on the destination: its id there, what is done with it, and the words of an
+// answer (answer only).
+type AskReply struct {
+	AskID  string `json:"ask_id"`
+	Action string `json:"action"`
+	Answer string `json:"answer,omitempty"`
+}
+
+// askIDRe is an ask's id on its node.
+var askIDRe = regexp.MustCompile(`^A-[0-9]{1,9}$`)
 
 // requestIDRe is what a request id may be: a word that names a file and reads in a log line.
 var requestIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -306,6 +335,44 @@ func (b CrewBody) Validate() error {
 
 		if len(p.Gist) > GistMax {
 			return fmt.Errorf("task-outcome: a gist of %d bytes, at most %d", len(p.Gist), GistMax)
+		}
+	case KindTaskClose:
+		var p TaskClose
+		if b.FromRole == "" {
+			return errors.New("task-close: needs from_role")
+		}
+
+		if err := strictJSON(b.Payload, &p); err != nil {
+			return fmt.Errorf("task-close payload: %w", err)
+		}
+
+		if !taskIDRe.MatchString(p.TaskID) {
+			return fmt.Errorf("task-close: invalid task id %q", p.TaskID)
+		}
+
+		if !slices.Contains(CloseStates, p.State) {
+			return fmt.Errorf("task-close: state %q, want one of %s", p.State, strings.Join(CloseStates, ", "))
+		}
+	case KindAskReply:
+		var p AskReply
+		if b.FromRole == "" {
+			return errors.New("ask-reply: needs from_role")
+		}
+
+		if err := strictJSON(b.Payload, &p); err != nil {
+			return fmt.Errorf("ask-reply payload: %w", err)
+		}
+
+		if !askIDRe.MatchString(p.AskID) {
+			return fmt.Errorf("ask-reply: invalid ask id %q", p.AskID)
+		}
+
+		if !slices.Contains(ReplyActions, p.Action) {
+			return fmt.Errorf("ask-reply: action %q, want one of %s", p.Action, strings.Join(ReplyActions, ", "))
+		}
+
+		if (p.Action == "answer") != (strings.TrimSpace(p.Answer) != "") {
+			return errors.New("ask-reply: an answer carries words, and only an answer does")
 		}
 	case KindReceipt:
 		var p Receipt

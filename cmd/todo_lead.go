@@ -27,9 +27,11 @@ func leadOf(s *shift.Shift, role string) string {
 	return r.Lead
 }
 
-// baseRole is a role's name without its copy's number: researcher#2 is researcher.
+// baseRole is a role's name without its copy's number or its node: researcher#2 and lead@alpha (a role on another node, as a
+// close or a reply from there names it) are researcher and lead.
 func baseRole(name string) string {
 	base, _, _ := strings.Cut(name, "#")
+	base, _, _ = strings.Cut(base, "@")
 
 	return base
 }
@@ -183,6 +185,18 @@ func (a *app) todoLiftCommand() *cobra.Command {
 		Short: "Put a question addressed to you (a worker's, asked of its lead) on the owner's list",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A worker's question kept on another node is lifted there, to the owner's list of that node (lead_across.go).
+			ref, far, err := a.farID(args[0], "A-")
+
+			switch {
+			case err != nil:
+				return err
+			case far && !ref.here:
+				return a.replyAcross(ref, "lift", "")
+			case far:
+				args[0] = ref.id
+			}
+
 			return a.withState(func(s *shift.Shift) error {
 				out, err := a.liftAsk(s, args[0])
 				if err != nil {

@@ -2758,9 +2758,39 @@ accepts it with task done or sends it back`; the lead closes it with `task done`
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
 result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result; a closure by any role but the
 lead (one the lead made is told to no one); the beat's health notes of the worker (busy too long, ended, dies on boot, not
-started). A lead the crew file places on another node is told nothing here: those notices go to the dispatcher, as before. The
+started). A lead on another node: see A lead on another node. The
 review loop makes no review of a worker's task (auto_review stamps none): the lead is its reviewer. A crew file without
 `lead:` files, closes, routes and tells as before; no task file or `state.json` field is added.
+
+### A lead on another node
+
+A worker the crew file places on another node than its lead works under it as one placed beside it. The lead files its task
+as any task for a role on another node (`task new researcher`, or `researcher@beta`; see Tasks asked from another node): it is
+made on the worker's node, `by: research-lead@alpha`, and its result and closure come back to the lead as that task's outcomes
+(`beta T-1 result ready: …`, `beta T-1 done: …`). The lead closes it from its own node by naming it there: `zmina task done
+beta/T-1 [--note …]`, `task drop beta/T-1`, `task set beta/T-1 open --note "…"` (sent back). Only the note goes with it
+(`--result`, `--force`, `--title`, another state and the rest are refused here: they are the task node's); it goes from a role
+placed here, as itself (the owner closes it on the worker's node). It is a signed close (`task-close`), queued and handed over
+as a line is (`queued <id>: a close for T-1 on beta`, then `handed over to beta: …`); `zmina message show <id>` says `taken
+there` or `refused: <why>`. The worker's node takes it only for a task of a role with `lead:` whose `by` is the writer (a copy
+of it too): `T-1 on beta was filed by research-lead@alpha: only who filed a worker's task closes or reopens it from another
+node, and dev@alpha did not`; a task of a role with no lead is closed on its own node. It is applied there as the lead's own
+close would be (closed by `research-lead@alpha`; refused with why when the ledger refuses it: a dirty worktree, criteria with
+no result). A refusal comes back to its writer as a line: `your close <id> of T-1 on beta was refused there, nothing changed:
+…`.
+
+A worker's `todo add` whose lead runs on another node is kept on the worker's node, `to: <lead>`, and the lead is sent it as a
+line that goes with the next sync: `from researcher@beta: asks you beta/A-3 «…» · recommended: «…»: answer it with zmina todo
+yes|done|answer beta/A-3, or lift it to the owner with zmina todo lift beta/A-3 (it is kept there).` The lead answers it by that
+name, `todo yes|done|answer|ignore beta/A-3` or `todo lift beta/A-3`: a signed `ask-reply`, its receipts as a close's. The
+worker's node takes it only for an open ask addressed to the writer's role: closed by `role research-lead@alpha`, the worker
+told as by a lead beside it; a lift puts it on the owner's list of that node. `--from`, `--by` and `--rec-sum` are refused with
+a far id, and so is `todo park`. A line that cannot be queued leaves the question on the owner's list there; `--security` is
+the owner's at once, the lead sent a line of it.
+
+Not carried across: the worker's health notes (busy too long, ended, dies on boot, not started) go to the dispatcher of the
+worker's node, as before. A crew file without `lead:`, or with every lead beside its workers, works as before; `<node>/T-n` and
+`<node>/A-n` are refused in a crew file that declares no `nodes:`, and for a node it does not list.
 
 ### Files written whole
 
@@ -3106,8 +3136,8 @@ lifts instead. `zmina todo lift A-3` (the lead, or the owner's own hand) puts it
 look's shelf starts again from the lift, the worker is told when up, and from there it is any ask of his (his answer goes to
 the worker). Any other role's answer or lift of it is refused naming the lead; the owner may answer it on his own without a
 lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
-of it. A lead this node does not run (placed elsewhere, or moving there) is not asked: the question is the owner's, as
-before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
+of it. A lead placed on another node is asked over the mesh (A lead on another node, under Tasks); one moving is not asked:
+the question is the owner's, as before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
 to a lead's question as to any ask. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
 ### A crew push asked of the owner

@@ -958,6 +958,9 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 
 				o.findings = raw
 			}
+			if resultFile != "" && strings.Contains(args[0], "/") {
+				return fmt.Errorf("%s: a result is saved on the task's own node, by its role (zmina task result there)", args[0])
+			}
 			if resultFile != "" {
 				if err := a.saveRecordFile(args[0], "result", resultFile, o.handoff, cmd); err != nil {
 					return err
@@ -1210,6 +1213,15 @@ func (a *app) alreadyDone(id string) error {
 }
 
 func (a *app) setTask(id string, st task.State, o taskChange) error {
+	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
+	if ref, far, err := a.farID(id, "T-"); err != nil {
+		return err
+	} else if far && !ref.here {
+		return a.closeAcross(ref, st, o)
+	} else if far {
+		id = ref.id
+	}
+
 	var (
 		closed *task.Task
 		late   *ledger.LateError

@@ -431,8 +431,14 @@ func (a *app) todoAddCommand() *cobra.Command {
 				}
 
 				// A worker asks its lead, who answers or lifts it to the owner; a question about security goes to the owner at once,
-				// the lead told.
+				// the lead told. A lead on another node is sent the question as a line; it stays here, addressed to it.
 				lead := leadOf(s, ask.Role)
+
+				var far *acrossFrom
+				if lead == "" {
+					lead, far = a.farLead(s, ask.Role)
+				}
+
 				if lead != "" && !ask.Security {
 					ask.To = lead
 				}
@@ -445,7 +451,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 				s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
 				fmt.Fprintln(a.out, added.ID)
 
-				if lead != "" {
+				switch {
+				case far != nil:
+					fmt.Fprintln(a.err, "zmina:", a.tellFarLead(s, far, lead, added))
+				case lead != "":
 					if said := tellLead(s, lead, added); said != "" {
 						fmt.Fprintln(a.err, "zmina:", said)
 					}
@@ -1398,6 +1407,21 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if actionSum != "" {
 				return a.actionYes(cmd.Context(), args[0], voice, actionSum)
+			}
+
+			// A worker's question kept on another node is answered there, by the lead it is addressed to (lead_across.go).
+			ref, far, err := a.farID(args[0], "A-")
+
+			switch {
+			case err != nil:
+				return err
+			case far && !ref.here && (voice != "" || recSum != "" || from != ""):
+				return fmt.Errorf("%s is kept on %s: its lead answers it from here as itself, with no --from, --by or --rec-sum",
+					args[0], ref.node)
+			case far && !ref.here:
+				return a.replyAcross(ref, action, strings.Join(args[1:], " "))
+			case far:
+				args[0] = ref.id
 			}
 
 			return a.withState(func(s *shift.Shift) error {
