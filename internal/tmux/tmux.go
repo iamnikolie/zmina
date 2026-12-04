@@ -165,10 +165,11 @@ func (c *Client) Probe(name string) (Pane, error) {
 	var first, tagged *Pane
 
 	// Only newlines are trimmed: a dead pane has no pid, and a path tmux cannot tell is empty, so a line may end in a tab
-	// that is a field separator. The path comes last and is taken whole.
+	// that is a field separator. The path comes last and is taken whole; a line without it (a tmux stand-in that answers
+	// the first five) is a pane whose path is not known.
 	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
 		f := strings.SplitN(line, "\t", 6)
-		if len(f) != 6 || f[0] == "" {
+		if len(f) < 5 || f[0] == "" {
 			continue
 		}
 
@@ -177,7 +178,9 @@ func (c *Client) Probe(name string) (Pane, error) {
 			p.State = Dead
 		} else {
 			p.PID, _ = strconv.Atoi(f[4])
-			p.Cwd = f[5]
+			if len(f) == 6 {
+				p.Cwd = f[5]
+			}
 		}
 
 		if first == nil {
