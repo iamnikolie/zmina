@@ -34,7 +34,9 @@ changed it, read from the log of the copy on this node (by age; nothing marks a 
 file is here and the declaration binds it to this node, else from the first other node the declaration binds it to,
 over the owner's command line to that node (`zmina ls <node>/<crew>`'s path: its `ls --json` and `todo ls --json`); what
 that node answers is data, printed without control characters and never run. A crew not read (its node does not answer,
-no node to ask) is a `not read` row and a line under the table saying why; the page still prints and exits 0.
+no node to ask) is a `not read` row and a line under the table saying why; a crew whose asks did not all read (an ask's
+file here that does not load, a far list that says `complete: false`) shows its count as `2+?` and a line saying why;
+the page still prints and exits 0.
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
 the same arguments, so its output, `--json` and exit code are the new command's. It says `zmina <old> is now zmina

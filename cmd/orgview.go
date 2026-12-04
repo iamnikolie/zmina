@@ -34,12 +34,13 @@ func (a *app) orgOverviewCommand() *cobra.Command {
 }
 
 // glance is how one member crew stands: the node it was read on, its roles up and its open asks; err says why it was
-// not read, and the rest is then empty.
+// not read, and the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
 type glance struct {
-	node string
-	up   []string
-	asks int
-	err  error
+	node    string
+	up      []string
+	asks    int
+	partial []string
+	err     error
 }
 
 // orgOverview prints the organization name names: a crew in none is an organization of one. A crew that does not
@@ -87,7 +88,14 @@ func (a *app) orgOverview(name string) error {
 			up += ": " + clip(printableLine(strings.Join(g.up, ", ")), 60)
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\n", shortOf(name, c), g.node, up, g.asks)
+		asks := fmt.Sprint(g.asks)
+		if len(g.partial) > 0 {
+			asks += "+?"
+			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", shortOf(name, c),
+				clip(printableLine(strings.Join(g.partial, "; ")), 200)))
+		}
+
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", shortOf(name, c), g.node, up, asks)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -121,9 +129,9 @@ func (a *app) glanceAt(c string, files, nodes []string, me *mesh.Node) glance {
 		g := glance{node: here}
 		g.err = sub.readState(func(s *shift.Shift) error {
 			views := s.Views()
-			items, _ := todo(s.Crew, s.Now(), views)
+			items, problems := todo(s.Crew, s.Now(), views)
 
-			g.up = rolesUp(views)
+			g.up, g.partial = rolesUp(views), problems
 			g.asks = openAsks(items)
 
 			return nil
@@ -162,14 +170,23 @@ func (a *app) glanceAt(c string, files, nodes []string, me *mesh.Node) glance {
 		return g
 	}
 
+	// Complete is false when the far side did not read every ask; a zmina from before it says nothing of it.
 	var list struct {
-		Items []todoItem `json:"items"`
+		Items    []todoItem `json:"items"`
+		Complete *bool      `json:"complete"`
+		Problems []string   `json:"problems"`
 	}
 	if g.err = farJSON(addr, append(slices.Clone(sel), "todo", "ls", "--json"), &list); g.err != nil {
 		return g
 	}
 
 	g.up, g.asks = rolesUp(views), openAsks(list.Items)
+	if list.Complete != nil && !*list.Complete {
+		g.partial = list.Problems
+		if len(g.partial) == 0 {
+			g.partial = []string{"its list says it is not complete"}
+		}
+	}
 
 	return g
 }

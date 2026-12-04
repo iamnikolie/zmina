@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,9 @@ case "$*" in
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml ls --json")
   printf '%s\n' '[{"role":"dispatcher","state":"up"},{"role":"alex\u001b]0;owned\u0007","state":"up"},{"role":"qa","state":"down"}]' ;;
 "--crew /srv/beta/.zmina/acme-lab/crew.yaml todo ls --json")
+  if [ -f "$dir/partial" ]; then
+    echo '{"items":[],"later":[],"complete":false,"problems":["ask A-9: unexpected end of JSON input"]}'; exit 0
+  fi
   echo '{"items":[{"id":"A-1","kind":"decision"},{"id":"A-2","kind":"check"},{"id":"A-3","kind":"decided"},{"id":"T-4","kind":"waiting"}],"later":[],"complete":true}' ;;
 *)
   echo "beta: unexpected $*" >&2; exit 2 ;;
@@ -75,22 +79,28 @@ func sharedWorld(t *testing.T, now time.Time) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "log.jsonl"), []byte(log.String()), 0o600))
 }
 
-// zmina acme is the organization at a glance: each crew with its node, its roles up and its open asks, the one on beta
-// asked over the owner's command line to beta; then the newest five shared files with their age. A crew whose node
-// does not answer is a row saying why, and the page still prints.
-func TestOrgOverview(t *testing.T) {
+// betaWorld is nameWorld with node beta reached through fakeBeta; it returns the folder of beta's command line.
+func betaWorld(t *testing.T) string {
+	t.Helper()
 	nameWorld(t)
 
-	home := os.Getenv("HOME")
-	first := filepath.Join(home, ".zmina", "acme", "crew.yaml")
 	bin := t.TempDir()
 	beta := filepath.Join(bin, "beta")
 	require.NoError(t, os.WriteFile(beta, []byte(fakeBeta), 0o700))
 
-	_, _, err := zm(t, first, "node", "peer", "add", "beta", "--cmd", beta)
+	_, _, err := zm(t, filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml"), "node", "peer", "add", "beta", "--cmd", beta)
 	require.NoError(t, err)
 
-	_, _, err = zmLine("acme", "office", "todo", "add", "check the invoices", "--title", "invoices")
+	return bin
+}
+
+// zmina acme is the organization at a glance: each crew with its node, its roles up and its open asks, the one on beta
+// asked over the owner's command line to beta; then the newest five shared files with their age. A crew whose node
+// does not answer is a row saying why, and the page still prints.
+func TestOrgOverview(t *testing.T) {
+	bin := betaWorld(t)
+
+	_, _, err := zmLine("acme", "office", "todo", "add", "check the invoices", "--title", "invoices")
 	require.NoError(t, err)
 	_, _, err = zmLine("acme", "office", "todo", "add", "which supplier", "--rec", "the first", "--reason", "cheaper")
 	require.NoError(t, err)
@@ -132,4 +142,33 @@ func TestOrgOverview(t *testing.T) {
 	out, _, err = zmLine("solo")
 	require.NoError(t, err)
 	assert.Equal(t, "crew solo, in no organization\nCREW  NODE   UP  ASKS\nsolo  alpha  0   0\n", out, "a lone crew is an organization of one, with no shared space")
+}
+
+// An ask that does not read here, or a far list that says it is not complete, is never a quiet count: the row's asks
+// say +? and a line under the table says why.
+func TestOrgOverviewPartialAsks(t *testing.T) {
+	bin := betaWorld(t)
+
+	_, _, err := zmLine("acme", "office", "todo", "add", "check the invoices", "--title", "invoices")
+	require.NoError(t, err)
+
+	var broken []string
+
+	require.NoError(t, filepath.WalkDir(os.Getenv("HOME"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Name() == "A-1.json" && strings.Contains(p, "acme-office") {
+			broken = append(broken, p)
+		}
+
+		return err
+	}))
+	require.Len(t, broken, 1, "the ask's file")
+	require.NoError(t, os.WriteFile(broken[0], []byte("{"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "partial"), nil, 0o600))
+
+	out, _, err := zmLine("acme")
+	require.NoError(t, err)
+	assert.Contains(t, out, "lab     beta   2: dispatcher, alex]0;owned  0+?\n")
+	assert.Contains(t, out, "office  alpha  0                            0+?\n")
+	assert.Contains(t, out, "lab asks not all read: ask A-9: unexpected end of JSON input\n")
+	assert.Contains(t, out, "office asks not all read: ask A-1: ")
 }
