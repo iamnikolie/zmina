@@ -806,7 +806,34 @@ const recordTimeout = 5
 func (s *Shift) roleSettings(name string) string { return s.roleSettingsIn(name, "") }
 
 // roleSettingsIn is roleSettings for a session that starts in dir (a task's worktree); empty is the role's own dir.
+// A role with a kit has its kit's settings under zmina's own (withKit).
 func (s *Shift) roleSettingsIn(name, dir string) string {
+	settings := s.inboundSettings(name, dir)
+
+	role, _, _ := strings.Cut(name, "#")
+	if r, ok := s.Crew.Roles[role]; ok && !r.IsCodex() && s.Crew.KitHere(r) {
+		settings = withKit(r, settings)
+	}
+
+	raw, _ := json.Marshal(settings)
+
+	return string(raw)
+}
+
+// hookBase is the zmina executable and the crew, as every hook and the status line of a role name them; empty when
+// this zmina does not know its own path.
+func (s *Shift) hookBase() string {
+	if s.Self == "" {
+		return ""
+	}
+
+	return shellWord(s.Self) + " --crew " + shellWord(s.Crew.Path)
+}
+
+// inboundSettings is zmina's own --settings of a role whose lines go to its own channel, started in dir: its hooks,
+// the status line tap and the crew file's settings for it, and for a role with a kit what zmina relies on that the
+// namespace's user settings no longer give (kitOwn).
+func (s *Shift) inboundSettings(name, dir string) map[string]any {
 	settings := map[string]any{"crossSessionInbound": "accept"}
 
 	// skills: the skill list trimmed (description cap, skills by name only or left out); output_cap.bash
@@ -815,12 +842,11 @@ func (s *Shift) roleSettingsIn(name, dir string) string {
 		maps.Copy(settings, r.Settings())
 
 		if s.Crew.KitHere(r) {
-			settings = kitSettings(r, settings)
+			kitOwn(r, settings)
 		}
 	}
 
-	if s.Self != "" {
-		base := shellWord(s.Self) + " --crew " + shellWord(s.Crew.Path)
+	if base := s.hookBase(); base != "" {
 		start := []any{map[string]any{"type": "command", "command": base + " pending --role " + shellWord(name) + " --brief"}}
 		stop := []any{map[string]any{"type": "command", "timeout": turnEndTimeout,
 			"command": base + " _turn-end --role " + shellWord(name) + " >/dev/null 2>&1 || true"}}
@@ -860,9 +886,7 @@ func (s *Shift) roleSettingsIn(name, dir string) string {
 		settings["statusLine"] = s.tapStatusLine(name, base, dir)
 	}
 
-	raw, _ := json.Marshal(settings)
-
-	return string(raw)
+	return settings
 }
 
 // latest is the later of two times.

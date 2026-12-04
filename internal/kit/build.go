@@ -6,42 +6,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
 // PluginName is the name of the plugin a role's kit dir is: its skills and agents read kit:<name>, in every crew.
 const PluginName = "kit"
 
-// Built are the kinds a start builds into the kit dir and passes. The rest (hooks, MCP servers, settings) are not
-// applied yet: a start refuses a kit that names one (Unbuilt), rather than start the role without it.
-var Built = []string{Skills, Agents, Rules}
-
-// Unbuilt are the kinds the kit names that a start does not apply yet, in the order they are listed.
-func (k Kit) Unbuilt() []string {
-	var out []string
-
-	for _, e := range k.Entries {
-		if !slices.Contains(Built, e.Kind) && !slices.Contains(out, e.Kind) {
-			out = append(out, e.Kind)
-		}
-	}
-
-	return out
-}
-
 // Build makes dir the kit's plugin dir, afresh: .claude-plugin/plugin.json naming the plugin kit, skills/<name>
-// linking to the skill folders that won, agents/<name>.md copied from the subagent files that won (place), and
-// rules.md, the rules' text joined in their order (empty with none). It is built beside dir and put in its place, so
-// what dir held before goes whole: an entry dropped from the kit is gone at the next build, and a subagent's copy is
-// as its file reads at that build. dir must be zmina's own: the build removes it.
+// linking to the skill folders that won, agents/<name>.md copied from the subagent files that won (place), rules.md,
+// the rules' text joined in their order (empty with none), hooks/hooks.json, the hooks files joined (Hooks), and
+// mcp.json, the MCP servers joined (MCP), the last two only with any. A hooks, MCP or settings file that is not well
+// formed (Check) refuses the build. It is built beside dir and put in its place, so what dir held before goes whole: an
+// entry dropped from the kit is gone at the next build, and a subagent's copy is as its file reads at that build. dir
+// must be zmina's own: the build removes it.
 func Build(dir string, k Kit) error {
 	if len(k.Missing) > 0 {
 		return fmt.Errorf("kit %s %s: in no folder of kit_from", k.Missing[0].Kind, k.Missing[0].Name)
 	}
 
-	if kinds := k.Unbuilt(); len(kinds) > 0 {
-		return fmt.Errorf("kit %s: not applied by this zmina yet", strings.Join(kinds, ", "))
+	if err := k.Check(); err != nil {
+		return err
 	}
 
 	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
@@ -137,5 +121,40 @@ func fill(dir string, k Kit) error {
 		joined += "\n"
 	}
 
-	return os.WriteFile(filepath.Join(dir, RulesFile), []byte(joined), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, RulesFile), []byte(joined), 0o600); err != nil {
+		return err
+	}
+
+	if hooks, err := k.Hooks(); err != nil {
+		return err
+	} else if hooks != nil {
+		if err := os.MkdirAll(filepath.Join(dir, HooksDir), 0o700); err != nil {
+			return err
+		}
+
+		if err := writeJSON(filepath.Join(dir, HooksDir, HooksFile), map[string]any{
+			"description": "The hooks this role's crew file gives it (built by zmina at each start)",
+			"hooks":       hooks,
+		}); err != nil {
+			return err
+		}
+	}
+
+	if servers, err := k.MCP(); err != nil {
+		return err
+	} else if servers != nil {
+		return writeJSON(filepath.Join(dir, MCPFile), map[string]any{"mcpServers": servers})
+	}
+
+	return nil
+}
+
+// writeJSON writes v to path, indented.
+func writeJSON(path string, v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(path, append(raw, '\n'), 0o600)
 }
