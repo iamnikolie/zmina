@@ -135,12 +135,18 @@ type Root struct {
 // Holds says whether entries of kind are looked up in the root.
 func (r Root) Holds(kind string) bool { return !r.Namespace || slices.Contains(namespaceKinds, kind) }
 
-// Path is where an entry of kind named name sits in the root: a skill is its folder, every other kind one file.
-func (r Root) Path(kind, name string) string {
-	switch kind {
-	case Skills:
+// Path is where an entry of kind named name sits in the root for a Claude role: a skill is its folder, every other
+// kind one file.
+func (r Root) Path(kind, name string) string { return r.path(kind, name, false) }
+
+// path is Path for a Claude role or, with codex, a Codex one: its subagent is a Codex agent file, agents/<name>.toml.
+func (r Root) path(kind, name string, codex bool) string {
+	switch {
+	case kind == Skills:
 		return filepath.Join(r.Dir, Skills, name)
-	case Agents, Rules:
+	case kind == Agents && codex:
+		return filepath.Join(r.Dir, kind, name+".toml")
+	case kind == Agents, kind == Rules:
 		return filepath.Join(r.Dir, kind, name+".md")
 	default:
 		return filepath.Join(r.Dir, kind, name+".json")
@@ -148,12 +154,12 @@ func (r Root) Path(kind, name string) string {
 }
 
 // has says whether the root holds the entry: a skill's folder with its SKILL.md, a regular file for the rest.
-func (r Root) has(kind, name string) bool {
+func (r Root) has(kind, name string, codex bool) bool {
 	if !r.Holds(kind) {
 		return false
 	}
 
-	p := r.Path(kind, name)
+	p := r.path(kind, name, codex)
 	if kind == Skills {
 		p = filepath.Join(p, "SKILL.md")
 	}
@@ -185,24 +191,31 @@ type Missing struct {
 type Kit struct {
 	Entries []Entry   `json:"entries"`
 	Missing []Missing `json:"missing,omitempty"`
+	// Codex marks a Codex role's kit: its subagents are agents/<name>.toml, and it goes into the thread config.
+	Codex bool `json:"codex,omitempty"`
 }
 
 // Resolve looks every name up in roots, in their order: the first root that holds a name gives it, and the later ones
 // that hold it too are kept in Also. A name no root holds is Missing.
-func Resolve(roots []Root, want Names) Kit {
-	var k Kit
+func Resolve(roots []Root, want Names) Kit { return resolve(roots, want, false) }
+
+// ResolveCodex is Resolve for a Codex role: a subagent is looked up as agents/<name>.toml, Codex's own agent file.
+func ResolveCodex(roots []Root, want Names) Kit { return resolve(roots, want, true) }
+
+func resolve(roots []Root, want Names, codex bool) Kit {
+	k := Kit{Codex: codex}
 
 	for _, kind := range Kinds {
 		for _, name := range want.Of(kind) {
 			var e *Entry
 
 			for _, r := range roots {
-				if !r.has(kind, name) {
+				if !r.has(kind, name, codex) {
 					continue
 				}
 
 				if e == nil {
-					e = &Entry{Kind: kind, Name: name, Path: r.Path(kind, name), From: r.As}
+					e = &Entry{Kind: kind, Name: name, Path: r.path(kind, name, codex), From: r.As}
 				} else {
 					e.Also = append(e.Also, r.As)
 				}

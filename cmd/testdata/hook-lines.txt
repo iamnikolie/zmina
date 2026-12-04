@@ -14,3 +14,4 @@ v0.12.0 --crew /crew/crew.yaml _permission-request --role dev
 v0.12.0 --crew /crew/crew.yaml _stop-failure --role dev
 v0.14.0 --crew /crew/crew.yaml _context-check --role dev
 v0.14.0 _codex --bin codex --session zm-rev --role rev --state-dir /crew/state/codex --transport stdio --profile p --resume thread-1 --boot-file /crew/state/codex/boot/zm-rev --model m --effort high --service-tier priority --sandbox read-only --approval on-request -- --flag
+v0.14.0 _codex --bin codex --session zm-rev --role rev --state-dir /crew/state/codex --transport shared --profile p --kit-config /crew/kits/rev/codex-config.json --resume thread-1 --boot-file /crew/state/codex/boot/zm-rev --model m --effort high --service-tier priority --sandbox read-only --approval on-request -- --flag

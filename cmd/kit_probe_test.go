@@ -81,7 +81,7 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Contains(t, out, "alex · Claude Code 2.1.336 · passed: kit skills review; subagents scout, 1 built-in skill(s) "+
 		"and 1 subagent(s), nothing of the namespace\n")
 	assert.Contains(t, out, "  recorded in "+filepath.Join(dir, "kits", "claude-2.1.336.probe.json")+"\n")
-	assert.Contains(t, out, "sam · not probed: a Codex role: its kit is not applied yet\n")
+	assert.Contains(t, out, "sam · not probed: a Codex role: the probe runs Claude Code only\n")
 
 	raw, err := os.ReadFile(filepath.Join(dir, "probe.args"))
 	require.NoError(t, err)

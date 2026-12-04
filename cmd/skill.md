@@ -189,7 +189,7 @@ folder each kind has its place:
 | Kind | In a folder |
 |---|---|
 | `skills` | `skills/<name>/SKILL.md` (the skill is the folder) |
-| `agents` | `agents/<name>.md` |
+| `agents` | `agents/<name>.md`; a Codex role's: `agents/<name>.toml`, a Codex agent file |
 | `rules` | `rules/<name>.md` |
 | `hooks` | `hooks/<name>.json` |
 | `mcp` | `mcp/<name>.json` |
@@ -213,7 +213,8 @@ checks and starts exactly as before.
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
 <kit>/rules.md --strict-mcp-config` (and `--mcp-config <kit>/mcp.json` with `mcp` entries), beside zmina's own
-`--settings`. It exits 1 while its start is refused: a name in no folder, or a file not well formed.
+`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge. It exits 1 while its start is
+refused: a name in no folder, a file not well formed, or a Codex kit naming a kind not applied to it yet.
 
 A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
 Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
@@ -253,9 +254,34 @@ namespace's, as the kit or zmina sets them (`role(s) alex get these keys of .../
 kit's or zmina's: theme`). A role whose lines are typed (`delivery: tmux`) gets no hooks of zmina's, but
 with a kit its `--settings` carries the status line tap, so the owner's own status line still draws there.
 
-`kit show` says `applied` (each start passes the kit), `not started` (a name in no folder, or a file not well formed:
-`broken` in JSON) or, for a Codex role, `not applied yet`: a Codex role starts as before, without its kit. A role with
-no `kit:` starts exactly as before.
+A Codex role with a kit starts on it too, on the same Codex home and login (read in place), stdio or shared alike. Each
+start builds its dir afresh: `agents/<name>.toml` copied from the agent files that won, `rules.md`, and
+`codex-config.json`, a thread config of nested JSON objects (never dotted keys) that its bridge is passed
+(`--kit-config <kit>/codex-config.json`, after `--profile`) and lays over the profile in every `thread/start` and
+`thread/resume`: every skill of `<codex_home>/skills` and `~/.agents/skills` off by name (`skills.config`, read afresh
+at each start, found and named as Codex finds and names them: every `SKILL.md` up to six folders below either, through
+linked folders, never into a dot folder, within Codex's own bounds on the walk; a skill's name is its front matter's
+`name:` read as YAML and put on one line, else its folder's, `<plugin>:<name>` below a folder with a plugin
+manifest), Codex's bundled skills off
+(`skills.bundled.enabled=false`), every plugin `<codex_home>/config.toml` enables off by name and the rest by
+`plugins._default`, `features.apps=false` (no ChatGPT apps block, connector tools or recommended plugins), the rules
+as `developer_instructions` and each subagent as `agents.<name>` (`config_file` its copy, `description` its file's).
+Over the profile, a table is merged key by key, a list is the profile's then the kit's, the kit's
+`developer_instructions` follow the profile's, and the role's own `model`, `reasoning_effort`, `sandbox`,
+`approval_policy` and `service_tier` still win. The `<codex_home>` is the role's (`codex_home`, else `~/.codex`), the
+shared daemon's too. The global Codex `AGENTS.md` is still read. A bridge whose kit config is not there or does not read
+does not start.
+
+A Codex role's kit applies its `agents` and `rules` only; one that names `skills`, `hooks`, `mcp` or `settings` is
+refused its start rather than started without them, and `zmina doctor` fails it (`role pat: kit names skills, which
+this zmina does not apply to a Codex role yet: its start is refused`). An agent file that is not TOML refuses the start
+too: the build, `kit show` and doctor read it alike (`role pat: kit agents critic: <file> is not a Codex agent file
+(TOML): ...: its start is refused`).
+
+`kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
+`broken` in JSON, or a Codex kit's kind not applied yet: `unbuilt` in JSON), and exits 1 when not started, with
+`--json` too. A role with no `kit:` starts exactly as before: a Codex one's bridge line and thread config are as they
+were.
 
 Folder trust: a Claude role with a kit that starts in its own dir, the one its `dir:` key names in the crew file, gets
 Claude Code's trust question answered yes by the ticker, once per start, as a task worktree zmina made is (`trusted` in
@@ -357,7 +383,8 @@ TOML keys as in current Codex CLI profiles (letters, digits, hyphens and undersc
 invalid profiles fail before starting the role. Profile contents go over stdio rather than in process
 arguments; TOML parser errors do not quote configuration values.
 The adapter supplies the profile through App Server's per-thread `config` overrides, also on resume:
-explicit role settings > profile > the server's base/project configuration. This differs from native CLI's
+explicit role settings > kit (a role with `kit:`, laid over the profile: Kits above) > profile > the server's
+base/project configuration. This differs from native CLI's
 project-over-profile precedence. Use absolute paths in profile settings that name files. Profile-specific
 settings apply to the thread; global server/account setup still uses `codex_home`. Existing Claude roles
 keep their configuration and flags.
@@ -933,7 +960,7 @@ line behind a fact read from the screen.
 
 | Command | Does |
 |---|---|
-| `zmina kit show <role> [--json]` | what the role's kit resolves to, kind by kind, each with the folder of `kit_from` that gives it, the dir it is built in and the start flags that go with it; exit 1 while a name is in no folder (see Kits). |
+| `zmina kit show <role> [--json]` | what the role's kit resolves to, kind by kind, each with the folder of `kit_from` that gives it, the dir it is built in and the start flags that go with it; exit 1 while its start is refused (see Kits). |
 | `zmina kit probe [role] [--json] [--timeout 3m]` | one print-mode turn of Claude Code (haiku, no session kept) on the role's kit, built in a temp dir, for every Claude kit role here when none is named; checks that its session lists the kit, Claude Code's built-ins and nothing of the namespace, and records it for the installed release in `kits/claude-<release>.probe.json`; exit 1 on a failed probe, one that came to no verdict, or nothing probed (see Kits). |
 | `zmina stop` | the ticker starts nothing any more (no keep: always role, no scheduled run), then every role goes down, the dispatcher too; a role with a draft or a dialog stays up and is named (`--clear` as with `down`). `ls` shows `STOPPED`. |
 | `zmina start` | lifts the stop and starts the dispatcher. A retired crew refuses it, naming the live one. |

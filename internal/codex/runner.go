@@ -27,6 +27,8 @@ type Options struct {
 	Config      map[string]any
 	Args        []string
 	Registry    Registry
+	// Kit is the thread config of the role's kit (--kit-config), laid over the profile's (Config); nil without one.
+	Kit map[string]any
 }
 
 type message struct {

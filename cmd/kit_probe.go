@@ -189,7 +189,7 @@ func unprobable(c *crew.Crew, r *crew.Role) string {
 	case !c.KitHere(r):
 		return "it is placed on " + c.WhereIs(r) + ": its kit is probed there"
 	case r.IsCodex():
-		return "a Codex role: its kit is not applied yet"
+		return "a Codex role: the probe runs Claude Code only"
 	case r.KitErr() != nil:
 		return r.KitErr().Error()
 	}

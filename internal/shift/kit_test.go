@@ -212,6 +212,82 @@ func TestAKitThatCannotBeAppliedRefusesTheStart(t *testing.T) {
 	assert.NotContains(t, settingsOf(t, f.tm.argv["kim"]), "skipDangerousModePermissionPrompt")
 }
 
+// A Codex role with a kit starts on it: its kit dir holds the thread config built from its Codex home (whose skills and
+// enabled plugins it switches off) and the user's ~/.agents/skills, and its bridge is told of it (--kit-config) right
+// after its profile; the rest of its bridge's line is as it was. A Codex kit naming skills, not applied yet, refuses
+// the start; a Codex role without a kit is not told of one.
+func TestACodexKitRoleStartsOnItsThreadConfig(t *testing.T) {
+	lib := kitLibrary(t)
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "agents", "scout.toml"), []byte("description = \"Scouts.\"\n"), 0o600))
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".agents", "skills", "atlas"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".agents", "skills", "atlas", "SKILL.md"), []byte("x"), 0o600))
+
+	cx := filepath.Join(t.TempDir(), "cx")
+	require.NoError(t, os.MkdirAll(filepath.Join(cx, "skills", "notes"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "skills", "notes", "SKILL.md"), []byte("x"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "config.toml"), []byte("[plugins.\"docs@acme.market\"]\nenabled = true\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cx, "review.config.toml"), []byte("model = \"gpt-5\"\n"), 0o600))
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: codex
+    codex_home: `+cx+`
+    profile: review
+    model: gpt-5
+    kit: {agents: [scout], rules: [house]}
+  lee:
+    runtime: codex
+    kit: {skills: [review]}
+  kim:
+    runtime: codex
+    codex_home: `+cx+`
+    profile: review
+`)
+
+	require.NoError(t, f.s.Up("pat"))
+
+	dir := f.s.Crew.Layout().Kit("pat")
+	argv := f.tm.argv["pat"]
+	i := slices.Index(argv, "--kit-config")
+	require.GreaterOrEqual(t, i, 0, "%q", argv)
+	assert.Equal(t, []string{"--profile", "review", "--kit-config", filepath.Join(dir, "codex-config.json")}, argv[i-2:i+2])
+
+	pat := f.s.Crew.Roles["pat"]
+	pat.Kit = nil
+	assert.Equal(t, slices.Delete(slices.Clone(argv), i, i+2), f.s.Command(pat, ""), "the kit adds its flag and nothing else")
+
+	assert.Equal(t, []string{"agents", "codex-config.json", "rules.md"}, names(t, dir))
+
+	raw, err := os.ReadFile(filepath.Join(dir, "codex-config.json"))
+	require.NoError(t, err)
+
+	var cfg map[string]any
+	require.NoError(t, json.Unmarshal(raw, &cfg))
+	assert.Equal(t, []any{map[string]any{"name": "atlas", "enabled": false}, map[string]any{"name": "notes", "enabled": false}},
+		cfg["skills"].(map[string]any)["config"])
+	assert.Equal(t, map[string]any{"_default": map[string]any{"enabled": false}, "docs@acme.market": map[string]any{"enabled": false}},
+		cfg["plugins"])
+	assert.Equal(t, "House rule.", cfg["developer_instructions"])
+	assert.Equal(t, map[string]any{"scout": map[string]any{"config_file": filepath.Join(dir, "agents", "scout.toml"), "description": "Scouts."}},
+		cfg["agents"])
+
+	require.ErrorContains(t, f.s.Up("lee"), "lee: not started: its kit names skills, which this zmina does not apply to a Codex role yet")
+	assert.NotContains(t, f.tm.argv, "lee")
+	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
+
+	require.NoError(t, f.s.Up("kim"))
+	assert.NotContains(t, f.tm.argv["kim"], "--kit-config")
+	assert.NoDirExists(t, f.s.Crew.Layout().Kit("kim"))
+}
+
 // A kit's hooks (kit_base's first), MCP servers and settings are applied: the hooks files joined event by event into
 // the plugin's hooks/hooks.json, the servers into mcp.json passed with --mcp-config, the settings under zmina's own in
 // its --settings, where zmina's hooks and status line tap stay and a key zmina sets is zmina's.

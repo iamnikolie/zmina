@@ -6,11 +6,34 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 // PluginName is the name of the plugin a role's kit dir is: its skills and agents read kit:<name>, in every crew.
 const PluginName = "kit"
+
+// CodexBuilt are the kinds a Codex role's start puts into its thread config. Its skills, hooks, MCP servers and
+// settings are not applied yet: a start refuses a Codex kit that names one (Unbuilt), rather than start it without it.
+var CodexBuilt = []string{Agents, Rules}
+
+// Unbuilt are the kinds the kit names that a start does not apply yet, in the order they are listed: none for a Claude
+// role's kit.
+func (k Kit) Unbuilt() []string {
+	if !k.Codex {
+		return nil
+	}
+
+	var out []string
+
+	for _, e := range k.Entries {
+		if !slices.Contains(CodexBuilt, e.Kind) && !slices.Contains(out, e.Kind) {
+			out = append(out, e.Kind)
+		}
+	}
+
+	return out
+}
 
 // Build makes dir the kit's plugin dir, afresh: .claude-plugin/plugin.json naming the plugin kit, skills/<name>
 // linking to the skill folders that won, agents/<name>.md copied from the subagent files that won (place), rules.md,
@@ -20,8 +43,21 @@ const PluginName = "kit"
 // entry dropped from the kit is gone at the next build, and a subagent's copy is as its file reads at that build. dir
 // must be zmina's own: the build removes it.
 func Build(dir string, k Kit) error {
+	if k.Codex {
+		return errors.New("kit: a Codex role's kit is built by BuildCodex")
+	}
+
+	return build(dir, k, func(tmp string) error { return fill(tmp, k) })
+}
+
+// build checks the kit whole, fills a fresh folder beside dir with it and puts that in dir's place.
+func build(dir string, k Kit, fill func(tmp string) error) error {
 	if len(k.Missing) > 0 {
 		return fmt.Errorf("kit %s %s: in no folder of kit_from", k.Missing[0].Kind, k.Missing[0].Name)
+	}
+
+	if kinds := k.Unbuilt(); len(kinds) > 0 {
+		return fmt.Errorf("kit %s: not applied by this zmina yet", strings.Join(kinds, ", "))
 	}
 
 	if err := k.Check(); err != nil {
@@ -41,7 +77,7 @@ func Build(dir string, k Kit) error {
 		return err
 	}
 
-	if err := fill(tmp, k); err != nil {
+	if err := fill(tmp); err != nil {
 		return errors.Join(err, os.RemoveAll(tmp))
 	}
 
@@ -103,22 +139,9 @@ func fill(dir string, k Kit) error {
 		}
 	}
 
-	var rules []string
-
-	for _, e := range k.Of(Rules) {
-		raw, err := os.ReadFile(e.Path)
-		if err != nil {
-			return fmt.Errorf("kit rules %s: %w", e.Name, err)
-		}
-
-		if text := strings.TrimSpace(string(raw)); text != "" {
-			rules = append(rules, text)
-		}
-	}
-
-	joined := strings.Join(rules, "\n\n")
-	if joined != "" {
-		joined += "\n"
+	joined, err := k.rulesText()
+	if err != nil {
+		return err
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, RulesFile), []byte(joined), 0o600); err != nil {
@@ -147,6 +170,29 @@ func fill(dir string, k Kit) error {
 	}
 
 	return nil
+}
+
+// rulesText is the kit's rules' text joined in their order, read now; empty with none.
+func (k Kit) rulesText() (string, error) {
+	var rules []string
+
+	for _, e := range k.Of(Rules) {
+		raw, err := os.ReadFile(e.Path)
+		if err != nil {
+			return "", fmt.Errorf("kit rules %s: %w", e.Name, err)
+		}
+
+		if text := strings.TrimSpace(string(raw)); text != "" {
+			rules = append(rules, text)
+		}
+	}
+
+	joined := strings.Join(rules, "\n\n")
+	if joined != "" {
+		joined += "\n"
+	}
+
+	return joined, nil
 }
 
 // writeJSON writes v to path, indented.

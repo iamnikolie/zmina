@@ -15,7 +15,7 @@ import (
 )
 
 // checkKits is doctor's kit line: a name no folder of kit_from holds fails, naming the role, the kind and the name, as
-// does a hooks, MCP server or settings file that is not well formed; a name more than one folder holds, a folder that
+// does a hooks, MCP server, settings or Codex agent file that is not well formed; a name more than one folder holds, a folder that
 // is not there, a settings key two of a kit's settings set and one zmina sets itself (zmina's wins) are warnings; the
 // keys of the namespace's user settings a Claude kit role no longer gets are listed. Silent for a crew with no kit.
 func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) {
@@ -53,13 +53,16 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 
 		k := r.ResolvedKit()
 
+		if kinds := k.Unbuilt(); len(kinds) > 0 {
+			failed = true
+
+			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply to a Codex role yet: its start is "+
+				"refused", n, strings.Join(kinds, ", "))
+		}
+
 		for _, e := range k.Clashes() {
 			add("kit", "warn", "role %s: kit %s %s is in %s and %s; %s gives it (the first in kit_from)", n, e.Kind, e.Name,
 				e.From, strings.Join(e.Also, ", "), e.From)
-		}
-
-		if r.IsCodex() {
-			continue
 		}
 
 		if err := k.Check(); err != nil {
@@ -68,6 +71,10 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			for _, line := range strings.Split(err.Error(), "\n") {
 				add("kit", "fail", "role %s: %s: its start is refused", n, line)
 			}
+		}
+
+		if r.IsCodex() {
+			continue
 		}
 
 		if _, _, overlaps, err := k.Settings(); err == nil {
