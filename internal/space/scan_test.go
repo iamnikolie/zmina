@@ -1,6 +1,7 @@
 package space
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -71,6 +72,79 @@ func TestScanLetsOrdinaryTextBe(t *testing.T) {
 		`api_key = "xxxx xxxx xxxx"`,
 	} {
 		assert.Empty(t, Scan([]byte(line)), line)
+	}
+}
+
+// scanLineWhole is scanLine without its hints: every line goes to every pattern.
+func scanLineWhole(line []byte) string {
+	for _, r := range tokenRules {
+		if r.re.Match(line) {
+			return r.name
+		}
+	}
+
+	for _, m := range assignRe.FindAllIndex(line, -1) {
+		if secretValue(line[m[1]:]) {
+			return "password, secret or token assignment"
+		}
+	}
+
+	return ""
+}
+
+// The hints only skip lines no pattern takes: on each rule's secrets, on every one-byte change of them (a byte gone, a
+// case turned, the long s or the Kelvin sign for an s or a k), and on lines of binary noise, the scan with them says
+// what the scan of every line by every pattern says.
+func TestScanHintsSkipOnlyWhatNoPatternTakes(t *testing.T) {
+	// Built from parts, as above.
+	lines := []string{
+		"-----BEGIN " + "RSA PRIVATE KEY-----", "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----", "PuTTY-User-" + "Key-File-3: x",
+		"key = AKIA" + "ABCDEFGHIJKLMNOP", "ASIA" + "ABCDEFGHIJKLMNOP", "gh" + "s_" + strings.Repeat("a", 36),
+		"github" + "_pat_" + strings.Repeat("a", 22), "glpat" + "-" + strings.Repeat("b", 20), "sk-" + "ant-" + strings.Repeat("c", 30),
+		"x sk-" + "svcacct-" + strings.Repeat("d", 30), "xo" + "xp-1234567890-abcdef", "rk_" + "test_" + strings.Repeat("e", 24),
+		"123456789:" + "AA" + strings.Repeat("f", 33), "AI" + "za" + strings.Repeat("g", 35), "np" + "m_" + strings.Repeat("h", 36),
+		"ey" + "J" + strings.Repeat("i", 12) + ".eyJ" + strings.Repeat("j", 12) + "." + strings.Repeat("k", 12),
+		"https://alex:" + "hunter2@example.com/", "DB_PASSWORD=" + "s3cr3tValue", "db_passwd=" + "s3cr3tValue",
+		`"api_key": "` + "q8w7e6r5t4y3" + `"`, "API-KEY: " + "q8w7e6r5t4y3", "apikey=" + "q8w7e6r5t4y3",
+		"client_secret: " + "Zx9Yw8Vu7T", `token := "` + "abcd1234efgh" + `"`, "password = ${DB_PASSWORD}", "secret: ********",
+	}
+
+	same := func(line []byte) {
+		t.Helper()
+		assert.Equal(t, scanLineWhole(line), scanLine(line), "%q", line)
+	}
+
+	for _, l := range lines {
+		same([]byte(l))
+
+		for i := range len(l) {
+			same([]byte(l[:i] + l[i+1:]))
+
+			for _, c := range []string{strings.ToUpper(l[i : i+1]), strings.ToLower(l[i : i+1])} {
+				same([]byte(l[:i] + c + l[i+1:]))
+			}
+
+			switch l[i] {
+			case 's', 'S':
+				same([]byte(l[:i] + "\u017f" + l[i+1:]))
+			case 'k', 'K':
+				same([]byte(l[:i] + "\u212a" + l[i+1:]))
+			}
+		}
+	}
+
+	// The pattern takes a long s and a Kelvin sign for a letter; so does the scan.
+	assert.NotEmpty(t, Scan([]byte("client_\u017fecret: "+"Zx9Yw8Vu7T")))
+	assert.NotEmpty(t, Scan([]byte("to\u212aen = "+"abcd1234efgh")))
+
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		b := make([]byte, r.IntN(300))
+		for i := range b {
+			b[i] = byte(r.UintN(256))
+		}
+
+		same(b)
 	}
 }
 

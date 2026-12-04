@@ -857,11 +857,12 @@ func TestMoveBeatTellsOnceThatAStepNeverFitsTheBeat(t *testing.T) {
 
 	id := w.idOf(out)
 
-	// The remote takes eight seconds to refuse a push, and the beat gives a step much less: the push is stopped, again and again, and
-	// never lands (one that was let through at last would end the step, and the count with it).
+	// The remote takes a second to refuse a push, and the beat gives a step less: the push is stopped, again and again, and never
+	// lands (one that was let through at last would end the step, and the count with it). The hook starts after the beat does, so it
+	// always outlasts the beat's 600ms; no longer, as each stopped beat waits for the hook to let go of the push's pipes.
 	hook := filepath.Join(w.remote, "hooks", "pre-receive")
 	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o700))
-	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\nsleep 8\nexit 1\n"), 0o700))
+	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\nsleep 1\nexit 1\n"), 0o700))
 
 	keep := moveBeatBudget
 	moveBeatBudget = 600 * time.Millisecond

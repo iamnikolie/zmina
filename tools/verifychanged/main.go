@@ -572,7 +572,7 @@ func git(args ...string) (string, error) {
 	return string(out), nil
 }
 
-// shardCount is the line testshard ends the split package on.
+// shardCount is testshard's count line of the split package, after its shard lines and before its slowest tests.
 var shardCount = regexp.MustCompile(`(?m)^testshard: \S+: (\d+) tests listed, (\d+) ran in \d+ shards$`)
 
 // testPackages runs the packages whole under the test turn with test-fast's flags: through testshard when the split
