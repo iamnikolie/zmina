@@ -94,7 +94,9 @@ When you name an id to the owner, name what it is too.
 crew is named `<name>` unless it says otherwise, so it gets its own tmux
 server, ticker and session prefix), or any file with `--crew` / `$ZMINA_CREW`. A crew file that is not there is
 refused naming the crews that are: `crew: … does not exist; the crews here: ops (--config ops)`. Relative paths in
-the file are relative to the file. Keys zmina does not know are warnings with their line (a typo
+the file are relative to the file, except a role's `dir:`, which is relative to the crew's resolved `dir:`
+(after this node's overrides). An absolute or `~/` role dir keeps its own location; an absent role dir inherits
+the crew's dir. Keys zmina does not know are warnings with their line (a typo
 shows), not errors; a top-level key of your own is named `x-<name>` (notes, anchors for `<<`): never read, never warned of. `zmina init` writes a starter with
 every role that has `<agents>/<role>/AGENT.md` (`--agents`, default `agents/` next to the crew
 file), and says what to set next: `notify:` (or `plugins:`), so what waits on the owner reaches him, and `later_sweep:`,
