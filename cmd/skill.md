@@ -2761,7 +2761,9 @@ from any session: its close is no late report), or sends it back with `task set 
 cockpit may close it too, and work the owner filed is the lead's (any copy) to close as well. Anyone else, the dispatcher,
 another role and another copy of the lead included, is refused, `--force` too: `T-1 is research-lead's to close (researcher
 works under research-lead), and dispatcher is not who filed it: only research-lead or the owner closes it: zmina send
-research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. What the dispatcher
+research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. Work zmina makes itself for a worker (the task of a failed check
+after merge, a scout's news whose `task:` names a worker) is filed for its lead instead, its text ending `(This is work for
+researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. What the dispatcher
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
 result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result (a lead's full queue holds
 only its own results back, for a later beat; the rest go on, and the dispatcher is told once per result, `research-lead's

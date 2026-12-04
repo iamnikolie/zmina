@@ -36,7 +36,8 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	args, byRoute := []string{asked}, wt.Role == ""
 	if !byRoute {
-		args = []string{wt.Role, asked}
+		role, through := throughLead(s, wt.Role, asked)
+		args = []string{role, through}
 	}
 
 	pick, err := a.pickRole(s, routeAsk{repo: wt.Repo, project: wt.Project, kind: wt.Kind}, byRoute, "", args)

@@ -533,3 +533,31 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
 	require.NoError(t, err, "the owner")
 }
+
+// A failed check after merge of a worker's task (a role with lead:) makes its task for the lead, which hands it on: zmina's own
+// machinery files no work past the lead.
+func TestAfterMergeFailedForAWorkerGoesToItsLead(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "exit 1", "--window", "1h")
+	require.NoError(t, err)
+
+	body := string(mustRead(t, file))
+	require.Contains(t, body, "  dev:\n")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(body, "  dev:\n", "  dev:\n    lead: designer\n", 1)), 0o600))
+
+	first := afterMergeTask(t, file, "T-1")
+	git(repo, "merge", "-q", "--no-ff", "-m", "merge", first.Branch)
+
+	now := time.Now()
+	afterMergeBeatAt(t, file, now)
+
+	line := afterMergeBeatAt(t, file, now.Add(61*time.Minute))
+	assert.Contains(t, line, "T-2 for designer")
+
+	follow := afterMergeTask(t, file, "T-2")
+	assert.Equal(t, "designer", follow.Role)
+	assert.Contains(t, follow.Asked, "(This is work for dev, which works under you: hand it on with zmina task new dev, or do it "+
+		"yourself.)")
+}
