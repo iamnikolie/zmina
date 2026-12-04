@@ -169,10 +169,11 @@ func pinsModel(r *crew.Role) bool {
 // screen of a Claude Code session (its input line, dialogs, usage-limit notice), its session registry and transcript
 // markers, and Codex's rollout files. A release outside the range is not known to break them, and is not known to work.
 //
-// To move the range: after a release has run a live crew for a day with zmina doctor clean and the tests of
-// internal/tmux and internal/shift green against screens captured from it, raise max to its version; raise min only
-// when zmina starts to need something a release added (the native delivery of Claude Code needed 2.1.224). An empty
-// bound is no bound.
+// To move the range: after a release has run a live crew for a day with zmina doctor clean, the tests of
+// internal/tmux and internal/shift green against screens captured from it, and `zmina kit probe` passed on it in a
+// throwaway crew with a kit role (doctor fails a kit crew on a release no probe passed on), raise max to its version;
+// raise min only when zmina starts to need something a release added (the native delivery of Claude Code needed
+// 2.1.224). An empty bound is no bound.
 var (
 	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.336"}
 	codexTested      = versionRange{max: "0.167.0"}
@@ -217,23 +218,30 @@ func releaseOf(text string) ([3]int, bool) {
 
 // checkToolVersions prints the installed Claude Code (and Codex, when a role runs on it) and warns when it is outside
 // the range this build was tested with. A version it cannot read is a warning too, never a failure: the binary's
-// presence and flags are what the claude and codex checks fail on.
-func checkToolVersions(c *crew.Crew, hasClaude, hasCodex bool, add func(name, level, format string, args ...any)) {
+// presence and flags are what the claude and codex checks fail on. It returns the Claude Code release it read, empty
+// when it read none.
+func checkToolVersions(c *crew.Crew, hasClaude, hasCodex bool, add func(name, level, format string, args ...any)) string {
 	path := shift.RolePath(os.Getenv("PATH"))
 
+	var claude string
+
 	if hasClaude {
-		checkRelease("claude", "Claude Code", c.Claude, path, claudeCodeTested, add)
+		claude = checkRelease("claude", "Claude Code", c.Claude, path, claudeCodeTested, add)
 	}
 
 	if hasCodex {
 		checkRelease("codex", "Codex", c.Codex, path, codexTested, add)
 	}
+
+	return claude
 }
 
-func checkRelease(name, title, command, path string, tested versionRange, add func(name, level, format string, args ...any)) {
+// checkRelease says the installed release against the range tested and returns it (2.1.336), empty when it could not
+// be read.
+func checkRelease(name, title, command, path string, tested versionRange, add func(name, level, format string, args ...any)) string {
 	bin, err := lookIn(path, command)
 	if err != nil {
-		return
+		return ""
 	}
 
 	text, err := runVersion(bin)
@@ -247,7 +255,7 @@ func checkRelease(name, title, command, path string, tested versionRange, add fu
 
 		add(name, "warn", "%s: could not read the version (%s --version: %s); zmina was tried with %s", title, bin, why, tested)
 
-		return
+		return ""
 	}
 
 	shown := fmt.Sprintf("%d.%d.%d", got[0], got[1], got[2])
@@ -262,6 +270,8 @@ func checkRelease(name, title, command, path string, tested versionRange, add fu
 	default:
 		add(name, "ok", "%s %s (this zmina was tried with %s)", title, shown, tested)
 	}
+
+	return shown
 }
 
 // boundOf is one end of the range as a release, nil when it is not set.
