@@ -102,8 +102,8 @@ func TestReadStreamFindsTheInitAndTheResult(t *testing.T) {
 	require.EqualError(t, err, "no init message in its output")
 }
 
-// The namespace's own set is its skill folders (and the names their SKILL.md gives), its commands and its subagents
-// (and their front-matter names); a folder that is not there holds nothing.
+// The namespace's own set is its skill folders (and the names their SKILL.md gives), its subagents (and their
+// front-matter names) and its commands; a folder that is not there holds nothing.
 func TestReadNamespaceListsItsOwnSet(t *testing.T) {
 	ns := t.TempDir()
 
@@ -117,7 +117,8 @@ func TestReadNamespaceListsItsOwnSet(t *testing.T) {
 
 	held, err := ReadNamespace(ns)
 	require.NoError(t, err)
-	assert.Equal(t, Held{Skills: []string{"fibery-cli", "work-with-fibery", "q"}, Agents: []string{"helper", "named", "reviewer"}}, held)
+	assert.Equal(t, Held{Skills: []string{"fibery-cli", "work-with-fibery"}, Agents: []string{"helper", "named", "reviewer"},
+		Commands: []string{"q"}}, held)
 
 	held, err = ReadNamespace(filepath.Join(ns, "gone"))
 	require.NoError(t, err)
@@ -162,6 +163,31 @@ func TestReadNamespaceFindsNestedSubagents(t *testing.T) {
 	assert.Contains(t, held.Agents, "hidden-marker")
 }
 
+// Commands are found as Claude Code finds them and named as it lists them: a .md file under commands/ at any depth,
+// its folders joined by ':' (sub/deeper/x.md is sub:deeper:x), hidden ones too, through a link to a folder (named by
+// the link) or a file; a link back up is read once. A command's name is its path, whatever its front matter says.
+func TestReadNamespaceFindsNestedCommands(t *testing.T) {
+	ns, elsewhere := t.TempDir(), t.TempDir()
+
+	for _, rel := range []string{"commands/top.md", "commands/sub/nested.md", "commands/sub/deeper/deep.md",
+		"commands/.hid/h.md", "commands/.dot.md", "commands/a/x.y.md", "commands/notes.txt"} {
+		put(t, ns, rel)
+	}
+
+	require.NoError(t, os.WriteFile(filepath.Join(ns, "commands", "front.md"), []byte("---\nname: other\n---\n"), 0o600))
+	put(t, elsewhere, "shared/s.md")
+	put(t, elsewhere, "one.md")
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "shared"), filepath.Join(ns, "commands", "lnk")))
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "one.md"), filepath.Join(ns, "commands", "filelink.md")))
+	require.NoError(t, os.Symlink(filepath.Join(ns, "commands"), filepath.Join(ns, "commands", "a", "loop")))
+
+	held, err := ReadNamespace(ns)
+	require.NoError(t, err)
+	assert.Empty(t, held.Skills)
+	assert.ElementsMatch(t, []string{"top", "sub:nested", "sub:deeper:deep", ".hid:h", ".dot", "a:x.y", "front", "lnk:s",
+		"filelink"}, held.Commands)
+}
+
 // A record reads back as saved; one that is not there is nil with no error.
 func TestRecordReadsBackAsSaved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "kits", "claude-2.1.336.probe.json")
@@ -201,6 +227,37 @@ func TestCompareTellsABuiltinFromANamespaceEntryByTheBaseline(t *testing.T) {
 	want.Baseline = nil
 	problems, _ = Compare(initOf(want.Dir, []string{"simplify", "kit:review"}, []string{"kit:scout"}), want)
 	assert.Equal(t, []string{"skill simplify: the namespace's own (or a built-in of its name: no baseline to tell)"}, problems)
+}
+
+// A command of the namespace, nested ones too, fails the probe when the session lists it among its slash commands, the
+// only place Claude Code lists it. Built-in commands, the skills listed there too (the kit's as kit:<name>, a nested
+// namespace command of that name included), a command of the project's and a namespace command named as a built-in the
+// baseline lists cause no failure; with no baseline that shared name fails.
+func TestCompareFailsANamespaceCommand(t *testing.T) {
+	want := probeWant
+	want.Namespace = Held{Skills: []string{"fibery-cli"}, Commands: []string{"q", "sub:x", "compact", "kit:review",
+		"simplify"}}
+	want.Baseline = &Seen{Skills: []string{"simplify"}, Agents: []string{"Explore"}, Commands: []string{"compact", "init"}}
+
+	got := initOf(want.Dir, []string{"simplify", "kit:review"}, []string{"Explore", "kit:scout"})
+	got.SlashCommands = []string{"simplify", "kit:review", "compact", "init", "project-cmd"}
+
+	problems, seen := Compare(got, want)
+	assert.Empty(t, problems)
+	assert.Equal(t, []string{"compact", "init", "project-cmd"}, seen.Commands)
+	assert.Equal(t, []string{"command:simplify", "command:compact"}, seen.Shadowed)
+
+	got.SlashCommands = append(got.SlashCommands, "q", "sub:x")
+	problems, _ = Compare(got, want)
+	assert.Equal(t, []string{"command q: the namespace's own", "command sub:x: the namespace's own"}, problems)
+
+	want.Baseline = nil
+	got.SlashCommands = []string{"simplify", "kit:review", "compact", "init"}
+	problems, _ = Compare(got, want)
+	assert.Equal(t, []string{
+		"command simplify: the namespace's own (or a built-in of its name: no baseline to tell)",
+		"command compact: the namespace's own (or a built-in of its name: no baseline to tell)",
+	}, problems)
 }
 
 // Probes that end at once each keep their role's verdict: the record is read and written under its lock.

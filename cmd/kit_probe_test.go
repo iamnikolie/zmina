@@ -14,9 +14,10 @@ import (
 )
 
 // probeClaude is a claude for the kit probe: logged in, release 2.1.336, and on -p a stream-json run whose init lists
-// the kit plugin from the --plugin-dir it was given, its skill and subagent, the MCP server tracker, built-ins, and
-// whatever the files leak and agentleak beside it add to the skills and the subagents (a namespace entry, for a probe
-// that must fail). In a config dir
+// the kit plugin from the --plugin-dir it was given, its skill and subagent, the MCP server tracker, built-ins (the
+// skill simplify and the command compact among the slash commands), and whatever the files leak, agentleak and
+// cmdleak beside it add to the skills, the subagents and the slash commands (a namespace entry, for a probe that must
+// fail). In a config dir
 // named config (the probe's baseline) it lists the built-ins only and is not logged in, or prints nothing when the
 // file nobaseline is beside it. It writes its cwd, CLAUDE_CONFIG_DIR and arguments to probe.args beside it (the run in
 // the namespace, after the baseline's), and makes the empty project folder Claude Code makes in its config dir.
@@ -27,7 +28,7 @@ if [ "$1" = --version ]; then echo '2.1.336 (Claude Code)'; exit 0; fi
 if [ "$1" = -p ]; then
   case $CLAUDE_CONFIG_DIR in */config)
     [ -e "$here/nobaseline" ] && exit 1
-    echo '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify"],"agents":["Explore"],"plugins":[],"mcp_servers":[]}'
+    echo '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify"],"agents":["Explore"],"slash_commands":["simplify","compact"],"plugins":[],"mcp_servers":[]}'
     echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}'
     exit 1;;
   esac
@@ -37,7 +38,8 @@ if [ "$1" = -p ]; then
   for a in "$@"; do [ "$prev" = --plugin-dir ] && dir=$a; prev=$a; done
   extra=$(cat "$here/leak" 2>/dev/null)
   agents=$(cat "$here/agentleak" 2>/dev/null)
-  printf '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify","kit:review"%s],"agents":["Explore","kit:scout"%s],"plugins":[{"name":"kit","path":"%s","source":"kit@inline"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"mcp_servers":[{"name":"tracker","status":"failed"}]}\n' "$extra" "$agents" "$dir"
+  cmds=$(cat "$here/cmdleak" 2>/dev/null)
+  printf '{"type":"system","subtype":"init","claude_code_version":"2.1.336","skills":["simplify","kit:review"%s],"agents":["Explore","kit:scout"%s],"slash_commands":["simplify","kit:review","compact"%s],"plugins":[{"name":"kit","path":"%s","source":"kit@inline"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"mcp_servers":[{"name":"tracker","status":"failed"}]}\n' "$extra" "$agents" "$cmds" "$dir"
   echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
   exit 0
 fi
@@ -107,6 +109,7 @@ func TestKitProbePassesAndIsRecorded(t *testing.T) {
 	assert.Equal(t, "2.1.336", rec.Release)
 	assert.True(t, rec.Roles["alex"].OK)
 	assert.Equal(t, []string{"simplify"}, rec.Roles["alex"].Builtins.Skills)
+	assert.Equal(t, []string{"compact"}, rec.Roles["alex"].Builtins.Commands)
 	assert.NotContains(t, rec.Roles, "sam")
 
 	out, _, _ = zm(t, crewFile, "doctor")
@@ -178,6 +181,41 @@ func TestKitProbeFailsOnANestedNamespaceSubagent(t *testing.T) {
 	assert.True(t, got.Baseline)
 	assert.Equal(t, []string{"agent hidden-marker: the namespace's own"}, got.Problems)
 	assert.NotContains(t, got.Builtins.Agents, "hidden-marker")
+}
+
+// A command the namespace holds, at the top of commands/ or in a subfolder, is the namespace's own when a session lists
+// it among its slash commands, under the name Claude Code gives it (sub/nested.md is sub:nested): the probe fails, exits
+// 1 and records the failure. A namespace command named as a built-in command the baseline lists is Claude Code's own.
+func TestKitProbeFailsOnANamespaceCommand(t *testing.T) {
+	crewFile := probeCrew(t, probeTestRoles)
+	dir := filepath.Dir(crewFile)
+
+	for _, rel := range []string{"top.md", "sub/nested.md", "compact.md"} {
+		p := filepath.Join(dir, "ns", "commands", rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte("Say hi.\n"), 0o600))
+	}
+
+	out, _, err := zm(t, crewFile, "kit", "probe", "alex")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "  built-in, though the namespace holds one of the name too: command:compact\n")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cmdleak"), []byte(`,"top","sub:nested"`), 0o600))
+
+	out, _, err = zm(t, crewFile, "kit", "probe", "alex")
+	require.ErrorContains(t, err, "zmina kit probe: failed: alex")
+	assert.Contains(t, out, "alex · Claude Code 2.1.336 · failed:\n  command top: the namespace's own\n"+
+		"  command sub:nested: the namespace's own\n")
+
+	rec, err := kit.ReadRecord(filepath.Join(dir, "kits", "claude-2.1.336.probe.json"))
+	require.NoError(t, err)
+	require.NotNil(t, rec)
+
+	got := rec.Roles["alex"]
+	assert.False(t, got.OK)
+	assert.True(t, got.Baseline)
+	assert.Equal(t, []string{"command top: the namespace's own", "command sub:nested: the namespace's own"}, got.Problems)
+	assert.Equal(t, []string{"command:compact"}, got.Builtins.Shadowed)
 }
 
 // A run that prints no init message comes to no verdict: nothing is recorded and the probe exits 1; a role named that

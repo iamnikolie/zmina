@@ -19,19 +19,22 @@ import (
 )
 
 // The release probe: one print-mode turn of Claude Code (claude -p --output-format stream-json) with a role's kit,
-// whose init message lists the skills, subagents, plugins and MCP servers the session was given. A kit role must see
+// whose init message lists the skills, subagents, slash commands, plugins and MCP servers the session was given. A kit role must see
 // its kit, Claude Code's built-ins and nothing of the namespace's own set. That --setting-sources project,local keeps
-// the namespace's skills, subagents and plugins out is Claude Code's behaviour, not its documented interface, so each
+// the namespace's skills, subagents, commands and plugins out is Claude Code's behaviour, not its documented interface, so each
 // release is probed before a kit crew is called healthy on it.
 
 // Init is what the init message of a stream-json run lists.
 type Init struct {
 	// Version is the Claude Code release that ran (claude_code_version).
-	Version    string      `json:"claude_code_version"`
-	Skills     []string    `json:"skills"`
-	Agents     []string    `json:"agents"`
-	Plugins    []Plugin    `json:"plugins"`
-	MCPServers []MCPServer `json:"mcp_servers"`
+	Version string   `json:"claude_code_version"`
+	Skills  []string `json:"skills"`
+	Agents  []string `json:"agents"`
+	// SlashCommands are every name the session answers to after a slash: built-in commands, skills, and the commands
+	// of the config dir (commands/<name>.md, a nested one as <folder>:<name>), which it lists here only.
+	SlashCommands []string    `json:"slash_commands"`
+	Plugins       []Plugin    `json:"plugins"`
+	MCPServers    []MCPServer `json:"mcp_servers"`
 }
 
 // Plugin is one plugin the session loaded: a built-in one has the path builtin and a source ending in @builtin.
@@ -121,8 +124,8 @@ type Expect struct {
 	MCPServers []string
 	// Namespace is what the crew's namespace holds itself, none of which a kit role may list unless its kit gives it.
 	Namespace Held
-	// Baseline is what a session of the release lists in an empty config dir, with no login: Claude Code's own skills
-	// and subagents, which a namespace entry of the same name does not prove leaked. Nil when it could not be read: a
+	// Baseline is what a session of the release lists in an empty config dir, with no login: Claude Code's own skills,
+	// subagents and commands, which a namespace entry of the same name does not prove leaked. Nil when it could not be read: a
 	// name the namespace and Claude Code share is then a failure, as nothing tells the two apart.
 	Baseline *Seen
 }
@@ -147,17 +150,18 @@ func ExpectOf(k Kit, dir string, ns Held, base *Seen) Expect {
 	return e
 }
 
-// Held is the skills and subagents a namespace (CLAUDE_CONFIG_DIR) holds itself, by the names a session lists
-// them under: a skill's folder and the name its SKILL.md gives, a command's file, a subagent's file and its name,
-// in agents/ or any folder under it.
+// Held is the skills, subagents and commands a namespace (CLAUDE_CONFIG_DIR) holds itself, by the names a session
+// lists them under: a skill's folder and the name its SKILL.md gives; a subagent's file and its name, in agents/ or
+// any folder under it; a command's path under commands/ without .md, its folders joined by ':' (sub/x.md is sub:x).
 type Held struct {
-	Skills []string `json:"skills,omitempty"`
-	Agents []string `json:"agents,omitempty"`
+	Skills   []string `json:"skills,omitempty"`
+	Agents   []string `json:"agents,omitempty"`
+	Commands []string `json:"commands,omitempty"`
 }
 
-// ReadNamespace lists what the namespace dir holds in skills/, commands/ and agents/ (at any depth: Claude Code finds
-// subagents in subfolders, while a skill is only a folder right under skills/). A folder that is not there holds
-// nothing.
+// ReadNamespace lists what the namespace dir holds in skills/, commands/ and agents/ (commands and subagents at any
+// depth, as Claude Code finds them, while a skill is only a folder right under skills/). A folder that is not there
+// holds nothing.
 func ReadNamespace(dir string) (Held, error) {
 	var ns Held
 
@@ -175,18 +179,23 @@ func ReadNamespace(dir string) (Held, error) {
 		ns.Skills = addName(ns.Skills, d.Name(), frontName(file))
 	}
 
-	commands, err := os.ReadDir(filepath.Join(dir, "commands"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	commandDir := filepath.Join(dir, "commands")
+
+	commands, err := mdFiles(commandDir, map[string]bool{})
+	if err != nil {
 		return ns, err
 	}
 
-	for _, d := range commands {
-		if name, ok := strings.CutSuffix(d.Name(), ".md"); ok && !d.IsDir() {
-			ns.Skills = addName(ns.Skills, name)
+	for _, file := range commands {
+		rel, err := filepath.Rel(commandDir, file)
+		if err != nil {
+			continue
 		}
+
+		ns.Commands = addName(ns.Commands, strings.ReplaceAll(strings.TrimSuffix(rel, ".md"), string(filepath.Separator), ":"))
 	}
 
-	agents, err := agentFiles(filepath.Join(dir, Agents), map[string]bool{})
+	agents, err := mdFiles(filepath.Join(dir, Agents), map[string]bool{})
 	if err != nil {
 		return ns, err
 	}
@@ -199,10 +208,10 @@ func ReadNamespace(dir string) (Held, error) {
 	return ns, nil
 }
 
-// agentFiles lists the .md files under dir at any depth, as Claude Code finds subagents: in subfolders, hidden ones
-// too, through links to folders and files. Each real folder is read once (seen), so a link back up ends there. A
+// mdFiles lists the .md files under dir at any depth, as Claude Code finds subagents and commands: in subfolders,
+// hidden ones too, through links to folders and files, each by the path through dir it was found at. Each real folder is read once (seen), so a link back up ends there. A
 // folder or link that is not there holds nothing.
-func agentFiles(dir string, seen map[string]bool) ([]string, error) {
+func mdFiles(dir string, seen map[string]bool) ([]string, error) {
 	resolved, err := filepath.EvalSymlinks(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -239,7 +248,7 @@ func agentFiles(dir string, seen map[string]bool) ([]string, error) {
 
 		switch {
 		case st.IsDir():
-			sub, err := agentFiles(path, seen)
+			sub, err := mdFiles(path, seen)
 			if err != nil {
 				return nil, err
 			}
@@ -293,17 +302,19 @@ func frontName(path string) string {
 // Seen is what a probe found besides the kit: the built-ins of the release, kept so that a later release's can be
 // compared with them.
 type Seen struct {
-	Skills  []string `json:"skills,omitempty"`
-	Agents  []string `json:"agents,omitempty"`
-	Plugins []string `json:"plugins,omitempty"`
+	Skills []string `json:"skills,omitempty"`
+	Agents []string `json:"agents,omitempty"`
+	// Commands are the slash commands listed that are not skills too: the built-in commands.
+	Commands []string `json:"commands,omitempty"`
+	Plugins  []string `json:"plugins,omitempty"`
 	// Shadowed are the built-ins listed that the namespace holds an entry of the same name for too: the baseline
 	// shows Claude Code lists them itself, so they prove nothing leaked (kind:name).
 	Shadowed []string `json:"shadowed,omitempty"`
 }
 
 // Compare lists what is wrong with a kit role's session: an entry of the kit it lacks, and anything it lists that
-// neither the kit nor Claude Code itself gives (another plugin, a skill or subagent of the namespace, an MCP server
-// the kit does not name). A name the namespace holds that the baseline lists too is Claude Code's own, kept in
+// neither the kit nor Claude Code itself gives (another plugin, a skill, subagent or command of the namespace, an MCP
+// server the kit does not name). A name the namespace holds that the baseline lists too is Claude Code's own, kept in
 // Seen.Shadowed. Seen are the built-ins it listed.
 func Compare(got Init, want Expect) ([]string, Seen) {
 	var (
@@ -374,6 +385,31 @@ func Compare(got Init, want Expect) ([]string, Seen) {
 
 	seen.Skills = check("skill", got.Skills, want.Skills, want.Namespace.Skills, base.Skills)
 	seen.Agents = check("agent", got.Agents, want.Agents, want.Namespace.Agents, base.Agents)
+
+	// A command of the namespace is listed only among the slash commands, a nested one as <folder>:<name>: kit:<name>
+	// of a kit skill is the kit's. Skills are listed there too, and are checked above.
+	for _, s := range got.SlashCommands {
+		prefix, name, prefixed := strings.Cut(s, ":")
+
+		switch {
+		case prefixed && prefix == PluginName && slices.Contains(want.Skills, name):
+		case slices.Contains(want.Namespace.Commands, s) && want.Baseline != nil &&
+			(slices.Contains(base.Commands, s) || slices.Contains(base.Skills, s)):
+			if !slices.Contains(got.Skills, s) {
+				seen.Commands = append(seen.Commands, s)
+			}
+
+			seen.Shadowed = append(seen.Shadowed, "command:"+s)
+		case slices.Contains(want.Namespace.Commands, s) && want.Baseline == nil:
+			problems = append(problems, fmt.Sprintf("command %s: the namespace's own (or a built-in of its name: no "+
+				"baseline to tell)", s))
+		case slices.Contains(want.Namespace.Commands, s):
+			problems = append(problems, fmt.Sprintf("command %s: the namespace's own", s))
+		case slices.Contains(got.Skills, s):
+		default:
+			seen.Commands = append(seen.Commands, s)
+		}
+	}
 
 	for _, m := range got.MCPServers {
 		if !slices.Contains(want.MCPServers, m.Name) {

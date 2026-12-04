@@ -267,7 +267,7 @@ other folder: not the crew's `dir:` a role inherits, not a dir the role was star
 a dir that holds it, also through a link (trusting one trusts every folder under it), and no role without a kit. A path
 that cannot be resolved is not answered. Any other dialog is left to a person.
 
-That `--setting-sources project,local` keeps the namespace's skills, subagents and plugins out is Claude Code's
+That `--setting-sources project,local` keeps the namespace's skills, subagents, commands and plugins out is Claude Code's
 behaviour, not its documented interface, so each release is probed. `zmina kit probe [role]` builds the role's kit in a
 temp dir of its own (never the role's `kits/<role>/`) and runs `claude -p --output-format stream-json --verbose --model
 haiku --no-session-persistence` with the kit's flags and its settings in an empty folder beside it, on the crew's
@@ -277,15 +277,20 @@ own, so with no login and no cost: its init lists what the release gives itself.
 the project folder Claude Code makes for it under the namespace's `projects/` while that holds no file. The probe
 passes when the plugin `kit` is loaded from that dir, every skill and subagent of the kit is listed as `kit:<name>`,
 and nothing else is listed but Claude Code's own: no other plugin (a built-in one has the path `builtin`), no skill or
-subagent of another plugin, none the namespace holds itself (`skills/<name>/`, `commands/<name>.md`,
-`agents/<name>.md` in `agents/` or any folder under it, hidden ones and links followed, as Claude Code finds them, or
-the name their front matter gives), and no MCP server the kit's `mcp` files do not name. A
-namespace entry named as a built-in the baseline lists too (a `skills/simplify/`) is Claude Code's own and named as
-such; with no baseline (its run printed no init message) such a shared name fails, as nothing tells the two apart. A
-failed probe names each entry (`skill fibery-cli: the namespace's own`, `plugin expo (...): not the kit's`); the turn
+subagent of another plugin, no skill or subagent the namespace holds itself (`skills/<name>/`, or `agents/<name>.md`
+in `agents/` or any folder under it, hidden ones and links followed, as Claude Code finds them, or the name their
+front matter gives), no command of the namespace among the init's `slash_commands`, the only place Claude Code lists
+one (`commands/<name>.md` at any depth, hidden ones and links followed, named by its path with its folders joined by
+`:`, so `commands/sub/x.md` is `sub:x`; a command's front matter does not rename it), and no MCP server the kit's
+`mcp` files do not name. Built-in commands, the skills `slash_commands` lists too (the kit's as `kit:<name>`) and a
+command of the project folder are no failure. A namespace entry named as a built-in the baseline lists too (a
+`skills/simplify/`, a `commands/compact.md`) is Claude Code's own and named as such (`skill:simplify`,
+`command:compact`); with no baseline (its run printed no init message) such a shared name fails, as nothing tells the
+two apart. A failed probe names each entry (`skill fibery-cli: the namespace's own`, `command sub:x: the namespace's
+own`, `plugin expo (...): not the kit's`); the turn
 after a passing list must answer, else the probe comes to no verdict and records nothing, as when the session reports
 another release than `claude --version` or the kit does not build. Every probe that reaches a verdict is recorded, role
-by role, in `kits/claude-<release>.probe.json` with the built-ins it saw, under a lock (`.lock` beside it) from its
+by role, in `kits/claude-<release>.probe.json` with the built-ins it saw (skills, subagents, commands, plugins), under a lock (`.lock` beside it) from its
 read to its write, so probes run at once each keep their verdict. With no role named it probes every Claude role whose
 kit this node resolves, and says why a Codex role or a role placed elsewhere is not probed. A role named that cannot
 be probed, a failed probe, one with no verdict, or nothing probed exits 1.

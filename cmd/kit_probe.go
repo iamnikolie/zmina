@@ -260,6 +260,12 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 
 	if bi, _, err := kit.ReadStream(base.out); err == nil && ctx.Err() == nil {
 		baseline = &kit.Seen{Skills: bi.Skills, Agents: bi.Agents}
+
+		for _, s := range bi.SlashCommands {
+			if !slices.Contains(bi.Skills, s) {
+				baseline.Commands = append(baseline.Commands, s)
+			}
+		}
 	}
 
 	run := runProbe(ctx, bin, work, slices.Concat(env, []string{"CLAUDE_CONFIG_DIR=" + c.Namespace}),
