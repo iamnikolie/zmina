@@ -2977,6 +2977,12 @@ dispatcher, the role recording the answer, a role the crew file no longer has, o
 there, or a decided item (`todo decided`: the dispatcher acts on a redo). A queue too full to take the line leaves the
 answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse at `ask_shelf` tell no asker; one at its `until` does (see Until).
 
+**Addressed to.** An ask's file may say whom it is addressed to: `to`, a role of the crew (a worker's question for its
+lead). An ask with none, every ask written before it was kept among them, is the owner's and reads, shows and is written back
+as before. `zmina show A-3` names the addressee in its first line (`decision for lead · …` in place of `decision for the
+owner · …`); a decided item with one has a `to:` line. Nothing yet writes it or routes by it: lists, pushes and lapses treat
+every ask as they did.
+
 **Pushes.** With a `notify` command in the crew file the ticker pushes what waits on the owner, so it reaches his
 phone without anyone remembering to (a crew whose plugin carries the same — reminders, what holds a role up and a role
 waiting on its screen reach a plugin as events too — sets

@@ -169,13 +169,19 @@ func itemText(c itemCard, now time.Time) string {
 				ifSet("decided: ", asks),
 				ifSet("reason: ", q.Reason),
 				ifSet("instead: ", q.Instead),
+				ifSet("to: ", q.Addressee()),
 				ifSet("entered by: ", q.Entered),
 				ifSet("closed by: ", closedBy(q)),
 			}, act)
 		}
 
+		forWhom := "the owner"
+		if r := q.Addressee(); r != "" {
+			forWhom = r
+		}
+
 		return cardText(q.ID+" · "+title, []string{
-			string(q.Kind) + " for the owner · " + state + " · " + age(now.Sub(c.Since)) + " · " + who,
+			string(q.Kind) + " for " + forWhom + " · " + state + " · " + age(now.Sub(c.Since)) + " · " + who,
 			ifSet("asks: ", asks),
 			ifSet("recommends: ", q.Rec),
 			ifSet("entered by: ", q.Entered),
