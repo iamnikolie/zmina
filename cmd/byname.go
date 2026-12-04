@@ -60,7 +60,7 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 // line without it. TestRoleTakersTakeARole pins each to a command that takes a role so.
 var roleTakers = map[string]roleTake{
 	"attach": roleArg, "peek": roleArg, "send": roleArg, "keys": roleArg, "restart": roleArg, "up": roleArg,
-	"down": roleArg, "explain": roleArg, "choose": roleArg, "sleep": roleArg, "task new": roleArg,
+	"down": roleArg, "explain": roleArg, "why": roleArg, "choose": roleArg, "sleep": roleArg, "task new": roleArg,
 	"log": roleFlag, "usage": roleFlag, "lines": roleFlag,
 }
 

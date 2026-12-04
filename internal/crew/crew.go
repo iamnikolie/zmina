@@ -921,7 +921,7 @@ func (c *Crew) complete() {
 		}
 		r.Session = or(r.Session, c.Prefix+name)
 		r.ownDir = r.Dir != ""
-		r.Dir = anchor(home, ExpandHome(or(r.Dir, c.Dir)))
+		r.Dir = anchor(c.Dir, ExpandHome(or(r.Dir, c.Dir)))
 		r.Keep = Keep(or(string(r.Keep), string(KeepManual)))
 		r.ContextAction = or(r.ContextAction, c.ContextAction)
 
@@ -1534,7 +1534,7 @@ func ParseTime(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q: a date (2026-11-01), date and time (2026-11-01 18:00) or RFC 3339", s)
 }
 
-// anchor makes a relative path relative to dir (the crew file's directory), so it means the same from any caller.
+// anchor makes a relative path relative to dir, so it means the same from any caller.
 func anchor(dir, p string) string {
 	if p == "" || filepath.IsAbs(p) {
 		return p
