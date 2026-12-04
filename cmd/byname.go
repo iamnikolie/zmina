@@ -72,8 +72,8 @@ const (
 )
 
 // roleLine is hit's command line with its role where the command takes one: zmina acme office alex peek is peek alex,
-// zmina acme office alex log is log --role alex. A first word that is no command is left as it is, for cobra to name
-// the command meant.
+// zmina acme office alex log is log --role alex. A flag before the command is refused; a first word that is no command
+// is left as it is, for cobra to name the command meant (it runs nothing then).
 func roleLine(root *cobra.Command, hit nameHit) ([]string, error) {
 	rest := hit.Rest
 
@@ -87,7 +87,13 @@ func roleLine(root *cobra.Command, hit nameHit) ([]string, error) {
 		c = sub
 	}
 
-	if n == 0 {
+	switch {
+	case n == 0 && isFlagWord(rest[0]):
+		// Cobra would find the command after the flag and run it without the role, a whole crew's stop among them.
+		return nil, fmt.Errorf("zmina %s: the command goes right after the role, its flags after the command: zmina %s <command> %s",
+			strings.Join(slices.Concat(nameWords(hit.Org, hit.Crew, hit.Role), rest), " "),
+			strings.Join(nameWords(hit.Org, hit.Crew, hit.Role), " "), rest[0])
+	case n == 0:
 		return rest, nil
 	}
 

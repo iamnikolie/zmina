@@ -139,6 +139,25 @@ func TestNameRoleThenCommand(t *testing.T) {
 	_, _, err = zmLine("acme", "alex", "todo", "ls", "--json")
 	require.EqualError(t, err, "todo ls takes no role: zmina acme todo ls --json")
 
+	// A flag before the command never runs it without the role: not the role's log as everyone's, not a crew-wide stop.
+	for _, c := range []struct {
+		line []string
+		want string
+	}{
+		{[]string{"acme", "office", "alex", "--json=true", "log"}, "zmina acme office alex <command> --json=true"},
+		{[]string{"acme", "office", "alex", "--clear=true", "stop"}, "zmina acme office alex <command> --clear=true"},
+		{[]string{"acme", "office", "alex", "--json", "todo", "ls"}, "zmina acme office alex <command> --json"},
+		{[]string{"acme", "alex", "-h", "peek"}, "zmina acme alex <command> -h"},
+	} {
+		_, _, err = zmLine(c.line...)
+		require.EqualError(t, err, "zmina "+strings.Join(c.line, " ")+": the command goes right after the role, its flags after the command: "+c.want, "%v", c.line)
+	}
+
+	// The shift was not stopped by any of them.
+	out, _, err = zmLine("--config", "acme-office", "state", "show")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"stopped"`)
+
 	_, errOut, err = zmLine("acme", "office", "alex", "lss")
 	require.Error(t, err)
 	assert.Contains(t, errOut, "unknown command \"lss\"")

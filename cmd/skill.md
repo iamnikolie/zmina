@@ -35,7 +35,8 @@ that role: a command that takes the role as its first argument gets it there (at
 down, explain, choose, sleep, task new: `zmina acme office alex peek` = `zmina --config acme-office peek alex`), one
 that takes `--role` gets `--role <role>` at the end, before a `--` (log, usage: `zmina acme office alex log` = `zmina
 --config acme-office log --role alex`); any other command is refused with the line to type (`todo takes no role: zmina
-acme office todo`), and a crew not on this node runs nothing. The organization alone is not read yet. `zmina --help` begins with the names this node has,
+acme office todo`), and so is a flag between the role and its command (it would run the command without the role);
+a crew not on this node runs nothing. The organization alone is not read yet. `zmina --help` begins with the names this node has,
 and `zmina doctor` warns of each word read otherwise than it looks (`names`).
 
 **Old names keep working**: a command that moved keeps its old name as a hidden alias that runs the new command with
