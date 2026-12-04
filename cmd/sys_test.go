@@ -90,3 +90,25 @@ func TestSysTickIsTick(t *testing.T) {
 	assert.Equal(t, clock.ReplaceAllString(wantErrOut, ""), clock.ReplaceAllString(gotErrOut, ""))
 	assert.NotContains(t, gotErrOut, "is now")
 }
+
+// zmina help <old name> [words] is the help of the command the old name runs, its subcommands and flags included, as
+// zmina <old name> [words] --help is.
+func TestSysHelpOfAnOldNameIsTheNewCommands(t *testing.T) {
+	for _, words := range [][]string{{"rotation", "abort"}, {"state", "recover"}, {"rotation"}, {"context", "followup", "add"}, {"tick"}} {
+		want, err := zmHelp(t, append([]string{"help", "sys"}, words...)...)
+		require.NoError(t, err)
+
+		got, err := zmHelp(t, append([]string{"help"}, words...)...)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, "help %v", words)
+
+		flag, err := zmHelp(t, append(words, "--help")...)
+		require.NoError(t, err)
+		assert.Equal(t, want, flag, "%v --help", words)
+	}
+
+	abort, err := zmHelp(t, "help", "rotation", "abort")
+	require.NoError(t, err)
+	assert.Contains(t, abort, "--force")
+	assert.Contains(t, abort, "--clear")
+}
