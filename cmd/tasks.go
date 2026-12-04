@@ -94,8 +94,31 @@ func (a *app) taskNewCommand() *cobra.Command {
 				// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
 				// from the calling role, and made there by its ticker; its id comes back as a receipt.
 				if !routed {
+					// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
+					role, at, err := s.CopyAt(args[0])
+					if err != nil {
+						return err
+					}
+
+					if at != "" {
+						x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), n)
+						if err != nil {
+							return err
+						}
+
+						if x == nil {
+							return errors.New(s.AwayCopy(role, at))
+						}
+
+						across = x
+
+						return nil
+					}
+
+					args[0] = role
+
 					if line := s.PlacedAway(args[0]); line != "" {
-						x, err := a.taskAcross(s, cmd, args[0], strings.Join(args[1:], " "), line, n)
+						x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, n)
 						if err != nil {
 							return err
 						}

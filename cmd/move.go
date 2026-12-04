@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -99,6 +100,8 @@ type moveRun struct {
 	key      string
 	role, id string
 	target   string
+	// from is the node the copy leaves, as role@node named it: "" for a bare role.
+	from     string
 	src, dst moveEnd
 	// said is the last waiting line said, so that a wait is told when it changes; quiet says no wait at all (the ticker's beat comes back a
 	// minute later and would say it again).
@@ -166,8 +169,10 @@ func compareFacts(role, target string, src, dst move.Facts, force bool) error {
 	case src.Moving != "":
 		return fmt.Errorf("%s already has a move open on %s (%s): zmina seat move %s %s --resume %s finishes it, --abort %s calls it off",
 			role, src.Node, src.Moving, role, target, src.Moving, src.Moving)
-	case src.Placed != src.Node:
-		return fmt.Errorf("placed: the file on %s places %s on %s, not on %s: a move starts where the role runs", src.Node, role, src.Placed, src.Node)
+	case !placedOn(src, src.Node):
+		return fmt.Errorf("placed: the file on %s places %s on %s, not on %s: a move starts where the role runs", src.Node, role, placesSaid(src), src.Node)
+	case placedOn(src, target):
+		return fmt.Errorf("placed: the file on %s places a copy of %s on %s already", src.Node, role, target)
 	case !dst.Spread:
 		return fmt.Errorf("nodes: the crew file on %s declares no nodes:: zmina crew push %s", dst.Node, dst.Node)
 	case !dst.Listed:
@@ -177,8 +182,8 @@ func compareFacts(role, target string, src, dst move.Facts, force bool) error {
 	case src.Sum != dst.Sum:
 		return fmt.Errorf("crew file differs: %s holds %s, %s holds %s: zmina crew push %s, then move", src.Node, short12(src.Sum), dst.Node,
 			short12(dst.Sum), dst.Node)
-	case dst.Placed != src.Node:
-		return fmt.Errorf("placed: the file on %s places %s on %s", dst.Node, role, dst.Placed)
+	case !placedOn(dst, src.Node) || placedOn(dst, dst.Node):
+		return fmt.Errorf("placed: the file on %s places %s on %s", dst.Node, role, placesSaid(dst))
 	case dst.Moving != "":
 		return fmt.Errorf("%s has a move open on %s (%s)", role, dst.Node, dst.Moving)
 	case dst.Taking != "":
@@ -236,8 +241,8 @@ func (a *app) moveCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:   "move <role> <node> [--wait 10m] [--resume <id> | --abort <id>] [--force]",
-		Short: "Move a role, with its tasks, to another node of the crew (owner's hand, on the owner's node): park, hand the branch over by origin, place the role there",
+		Use:   "move <role>[@<node>] <node> [--wait 10m] [--resume <id> | --abort <id>] [--force]",
+		Short: "Move a role, or its copy on one node (role@node), with its tasks, to another node of the crew (owner's hand, on the owner's node): park, hand the branch over by origin, place it there",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A move puts a role down and changes where it runs on two nodes: the owner's hand, never a role's (ownerHand).
@@ -277,6 +282,9 @@ func (a *app) moveLine(format string, args ...any) {
 }
 
 func (a *app) runMove(ctx context.Context, role, target string, wait time.Duration, resume, abort string, force bool) error {
+	// role@node names the copy on that node of a role placed on several.
+	role, from, _ := strings.Cut(role, "@")
+
 	cr, err := a.loadCrew()
 	if err != nil {
 		return err
@@ -311,12 +319,33 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 	}
 
+	if resume == "" && abort == "" {
+		// Which copy moves, and where to, is a thing of the file: refused before any node is asked.
+		source, places := cmp.Or(from, cr.PlacementOf(cr.Roles[role])), cr.PlacesOf(cr.Roles[role])
+
+		switch {
+		case from == "" && len(places) > 1:
+			return fmt.Errorf("%s is placed on %s, one copy on each: name the copy that moves, zmina seat move %s@%s %s", role,
+				cr.WhereIs(cr.Roles[role]), role, places[0], target)
+		case from != "" && !slices.Contains(places, from):
+			return fmt.Errorf("%s has no copy on %s (it is placed on %s)", role, from, cr.WhereIs(cr.Roles[role]))
+		case source == target:
+			return fmt.Errorf("%s is placed on %s already", role, target)
+		case slices.Contains(places, target):
+			return fmt.Errorf("%s has a copy on %s already (placed on %s): zmina seat place rm %s %s drops the one on %s", role, target,
+				cr.WhereIs(cr.Roles[role]), role, source, source)
+		case !cr.HasNode(source):
+			return fmt.Errorf("%s is placed on %q, which is no node of nodes: (%s): fix its place in the file first", role, source,
+				strings.Join(cr.NodeNames(), ", "))
+		}
+	}
+
 	key, err := a.pushKey()
 	if err != nil {
 		return err
 	}
 
-	r := &moveRun{a: a, out: a.moveLine, cr: cr, me: me, key: key, role: role, target: target, id: or(resume, abort)}
+	r := &moveRun{a: a, out: a.moveLine, cr: cr, me: me, key: key, role: role, target: target, from: from, id: or(resume, abort)}
 
 	if r.dst, err = a.moveEndOf(me, target); err != nil {
 		return err
@@ -334,20 +363,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return r.resume(ctx, wait)
 	}
 
-	source := cr.PlacementOf(cr.Roles[role])
-
-	switch {
-	case len(cr.PlacesOf(cr.Roles[role])) > 1:
-		return fmt.Errorf("%s is placed on %s, one copy on each: zmina seat move moves a role placed on one node", role,
-			cr.WhereIs(cr.Roles[role]))
-	case source == target:
-		return fmt.Errorf("%s is placed on %s already", role, target)
-	case !cr.HasNode(source):
-		return fmt.Errorf("%s is placed on %q, which is no node of nodes: (%s): fix its place in the file first", role, source,
-			strings.Join(cr.NodeNames(), ", "))
-	}
-
-	if r.src, err = a.moveEndOf(me, source); err != nil {
+	if r.src, err = a.moveEndOf(me, cmp.Or(from, cr.PlacementOf(cr.Roles[role]))); err != nil {
 		return err
 	}
 
@@ -739,10 +755,29 @@ func (r *moveRun) verify(ctx context.Context) {
 	}
 }
 
+// placedOn is whether what a node says of itself places a copy of the role on node: one of its places, or, from a node that says only
+// one, that one.
+func placedOn(f move.Facts, node string) bool {
+	if len(f.Places) > 0 {
+		return slices.Contains(f.Places, node)
+	}
+
+	return f.Placed == node
+}
+
+// placesSaid is where a node says the role runs, for a refusal.
+func placesSaid(f move.Facts) string {
+	if len(f.Places) > 0 {
+		return strings.Join(f.Places, ", ")
+	}
+
+	return f.Placed
+}
+
 // findSource is the node that holds the journal of the move: where the file places the role, or, when the take already put it on the node it
 // goes to, the node of nodes: that says it holds the move.
 func (r *moveRun) findSource(ctx context.Context) (moveEnd, error) {
-	place := r.cr.PlacementOf(r.cr.Roles[r.role])
+	place := cmp.Or(r.from, r.cr.PlacementOf(r.cr.Roles[r.role]))
 
 	candidates := []string{}
 	if place != "" && place != r.target {

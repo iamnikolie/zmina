@@ -360,7 +360,8 @@ func turnAsked(c *crew.Crew, role string, rec *shift.TurnRecord) bool {
 
 	for _, a := range asked {
 		// A decided item asks nothing of the owner: it is no card a plugin was told of.
-		if a.Role == role && a.Kind != asks.Decided && a.Created.After(since) {
+		// One addressed to a role (a worker's question to its lead) is not on the owner's todo either.
+		if a.Role == role && a.Kind != asks.Decided && a.ForOwner() && a.Created.After(since) {
 			return true
 		}
 	}

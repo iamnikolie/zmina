@@ -513,9 +513,11 @@ func scalar(v string) *yaml.Node {
 
 func known(key string) bool { return slices.Contains(SeatKeys, key) }
 
-// SetPlace is the edit zmina move makes to where a role runs: place: <node> in the role's mapping, written even when the node is
-// home, so that the same edit on two files that are one file leaves them one file. It is no seat key: Set and Add refuse it.
-func (e *Edit) SetPlace(role, node string) error {
+// SetPlace is the edit zmina move makes to where a role runs: the copy on from goes to node. A place that lists nodes keeps its list with
+// from replaced by node (a list the move made already, node in it and from not, is left as it is); any other place becomes place: <node>,
+// written even when the node is home, so that the same edit on two files that are one file leaves them one file. It is no seat key: Set
+// and Add refuse it.
+func (e *Edit) SetPlace(role, from, node string) error {
 	roles := e.roles(false)
 
 	body := lookup(roles, role)
@@ -526,6 +528,26 @@ func (e *Edit) SetPlace(role, node string) error {
 	if body.Kind != yaml.MappingNode {
 		// "dev:" with nothing under it.
 		*body = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	}
+
+	if list := lookup(body, "place"); list != nil && list.Kind == yaml.SequenceNode {
+		names := make([]string, 0, len(list.Content))
+		for _, it := range list.Content {
+			names = append(names, it.Value)
+		}
+
+		switch at := slices.Index(names, from); {
+		case at >= 0 && !slices.Contains(names, node):
+			list.Content[at].Value = node
+
+			return nil
+		case at < 0 && slices.Contains(names, node):
+			return nil
+		case at >= 0:
+			return fmt.Errorf("role %s: place lists %s already", role, node)
+		}
+
+		return fmt.Errorf("role %s: place lists no %s", role, from)
 	}
 
 	return setPlain(body, "place", scalar(node))
@@ -545,9 +567,9 @@ func (e *Edit) Bytes() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// PlaceAfter is the crew file raw as it is after a move of role to node: the bytes the move writes, made in memory, so that the
-// two ends of a move can say beforehand which sum they will both hold afterwards.
-func PlaceAfter(raw []byte, role, node string) ([]byte, error) {
+// PlaceAfter is the crew file raw as it is after a move of role's copy on from to node (SetPlace): the bytes the move writes, made in
+// memory, so that the two ends of a move can say beforehand which sum they will both hold afterwards.
+func PlaceAfter(raw []byte, role, from, node string) ([]byte, error) {
 	e := &Edit{path: "crew.yaml"}
 
 	if err := yaml.Unmarshal(raw, &e.doc); err != nil {
@@ -558,24 +580,24 @@ func PlaceAfter(raw []byte, role, node string) ([]byte, error) {
 		return nil, errors.New("crew: the file is not a mapping")
 	}
 
-	if err := e.SetPlace(role, node); err != nil {
+	if err := e.SetPlace(role, from, node); err != nil {
 		return nil, err
 	}
 
 	return e.Bytes()
 }
 
-// MovePlace writes the move of role to node into the crew file at path (place: <node> in the role's mapping, PlaceAfter), keeping the
+// MovePlace writes the move of role's copy on from to node into the crew file at path (PlaceAfter), keeping the
 // old file in its history by by and how. It replaces only the file whose hash is base (compare and swap under the history's
 // lock; a *BaseError says otherwise), and the result must load. A file that is the result already is left alone (wrote is false):
 // the same move made twice. sum is the hash of the file there afterwards.
-func MovePlace(path, role, node, base, by, how string) (saved Saved, sum string, wrote bool, err error) {
+func MovePlace(path, role, from, node, base, by, how string) (saved Saved, sum string, wrote bool, err error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return saved, "", false, fmt.Errorf("crew: %w", err)
 	}
 
-	after, err := PlaceAfter(raw, role, node)
+	after, err := PlaceAfter(raw, role, from, node)
 	if err != nil {
 		return saved, "", false, err
 	}

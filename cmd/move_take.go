@@ -132,12 +132,15 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 	// The file: the one the move was made from, with the role placed on the node it leaves, or already the one the move makes.
 	switch cr.Sum() {
 	case b.Base:
-		if cr.PlacementOf(r) != b.From {
-			return move.TakeAnswer{}, fmt.Errorf("the file here places %s on %s, not on %s where the move found it", role, cr.PlacementOf(r), b.From)
+		switch {
+		case !cr.PlacedOn(r, b.From):
+			return move.TakeAnswer{}, fmt.Errorf("the file here places %s on %s, not on %s where the move found it", role, cr.WhereIs(r), b.From)
+		case cr.PlacedOn(r, me.Name):
+			return move.TakeAnswer{}, fmt.Errorf("the file here places a copy of %s on %s already", role, me.Name)
 		}
 	case b.After:
-		if cr.PlacementOf(r) != me.Name {
-			return move.TakeAnswer{}, fmt.Errorf("the file here is the one the move makes, but it places %s on %s", role, cr.PlacementOf(r))
+		if !cr.PlacedOn(r, me.Name) || cr.PlacedOn(r, b.From) {
+			return move.TakeAnswer{}, fmt.Errorf("the file here is the one the move makes, but it places %s on %s", role, cr.WhereIs(r))
 		}
 	default:
 		return move.TakeAnswer{}, fmt.Errorf("crew file differs: %s holds %s, the move was made from %s: zmina crew push %s", me.Name,
@@ -344,7 +347,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 		}
 
 		// What can be refused about the place is refused before the receipt: after it only a race with another writer of the file is left.
-		if _, _, err := placeCheck(s.Crew, b.Role, ans.Node, b.Base, b.After); err != nil {
+		if _, _, err := placeCheck(s.Crew, b.Role, b.From, ans.Node, b.Base, b.After); err != nil {
 			return err
 		}
 
@@ -358,7 +361,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 			return err
 		}
 
-		sum, err := a.placeRole(s.Crew, b.Role, ans.Node, b.Base, b.After, by)
+		sum, err := a.placeRole(s.Crew, b.Role, b.From, ans.Node, b.Base, b.After, by)
 		if err != nil {
 			return err
 		}
@@ -406,7 +409,7 @@ func (a *app) moveTaken(ctx context.Context, cr *crew.Crew, call mesh.MoveCall, 
 
 	if b, err := move.ParseBundle(call.Payload); err == nil && b.Move == call.Move && b.Role == call.Role {
 		err := a.withState(func(s *shift.Shift) error {
-			sum, err := a.placeRole(s.Crew, b.Role, rec.Node, b.Base, b.After, call.By)
+			sum, err := a.placeRole(s.Crew, b.Role, b.From, rec.Node, b.Base, b.After, call.By)
 			if err != nil {
 				return err
 			}

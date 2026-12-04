@@ -311,9 +311,11 @@ type Facts struct {
 	// Listed is that the crew file lists this node in nodes:; Spread that it declares nodes: at all.
 	Listed bool `json:"listed"`
 	Spread bool `json:"spread"`
-	// Known is that the crew file has the role; Placed where it places it.
-	Known  bool   `json:"known"`
-	Placed string `json:"placed,omitempty"`
+	// Known is that the crew file has the role; Placed where it places it; Places every node it places a copy on, when it places
+	// one on more than one (an older node leaves it out: it places a role on one node).
+	Known  bool     `json:"known"`
+	Placed string   `json:"placed,omitempty"`
+	Places []string `json:"places,omitempty"`
 	// Moving is the id of an open move of the role off this node, "" when none.
 	Moving string `json:"moving,omitempty"`
 	// Holds are the ids of the tasks the role holds here; Queued the lines waiting for it; Up that it is up.

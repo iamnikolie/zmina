@@ -61,7 +61,7 @@ func TestCrewFileIsNotChangedWhileAMoveIsOpen(t *testing.T) {
 	assert.Equal(t, pushedFile, string(got), "nothing was written")
 
 	// The move's own edit is not refused.
-	_, _, wrote, err := MovePlace(path, "dev", "alpha", SumOf([]byte(pushedFile)), "move", "zmina move")
+	_, _, wrote, err := MovePlace(path, "dev", "beta", "alpha", SumOf([]byte(pushedFile)), "move", "zmina move")
 	require.NoError(t, err)
 	assert.True(t, wrote)
 

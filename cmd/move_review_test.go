@@ -525,7 +525,7 @@ func TestTakeRefusesAPlaceEditThatMakesAnotherFileThanTheMoveSays(t *testing.T) 
 
 		cr := mustCrew(t, w.file("beta"))
 
-		sum, err := a.placeRole(cr, "dev", "beta", cr.Sum(), strings.Repeat("f", 64), "test")
+		sum, err := a.placeRole(cr, "dev", "alpha", "beta", cr.Sum(), strings.Repeat("f", 64), "test")
 		require.Error(t, err)
 		assert.Empty(t, sum)
 		assert.Equal(t, betaBefore, cr.Sum(), "nothing was written")
