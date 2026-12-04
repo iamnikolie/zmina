@@ -74,6 +74,14 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		}
 
 		if r.IsCodex() {
+			// What the kit switches off is read at each start: a Codex home whose hooks.json or config.toml does not
+			// read would leave hooks running that the kit cannot switch off, so the start is refused.
+			if _, err := s.CodexKitHome(r); err != nil {
+				failed = true
+
+				add("kit", "fail", "role %s: %v: its start is refused", n, err)
+			}
+
 			continue
 		}
 

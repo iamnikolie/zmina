@@ -138,12 +138,12 @@ func (k Kit) Settings() (values map[string]any, by map[string]string, overlaps [
 }
 
 // Check reads the kit's files as a start would, and changes nothing: a Claude kit's hooks, MCP server and settings
-// files, a Codex kit's agent files (the kinds it does not apply yet are Unbuilt's). Nil when each is well formed and
+// files, a Codex kit's agent and hooks files (the kinds it does not apply yet are Unbuilt's). Nil when each is well formed and
 // no settings entry sets enabledPlugins, else what is wrong with them, each naming its kind and name. Build, kit show
 // and doctor all go by it.
 func (k Kit) Check() error {
 	if k.Codex {
-		return k.checkCodexAgents()
+		return k.checkCodex()
 	}
 
 	_, herr := k.Hooks()
