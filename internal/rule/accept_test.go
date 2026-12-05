@@ -108,8 +108,8 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"crew yaml tag", "stored format", "internal/crew/crew.go (stored field)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/crew/crew.go", Lines: []string{"\tRank int `yaml:\"rank\"`"}})
 		}},
-		{"untagged field", "stored format", "internal/asks/asks.go (stored field)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "internal/asks/asks.go", Lines: []string{"\tLabel, Note string // kept"}})
+		{"untagged field", "stored format", "internal/shift/state.go (stored field)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/shift/state.go", Lines: []string{"\tLabel, Note string // kept"}})
 		}},
 		{"renamed out of a store", "stored format", "internal/task/task.go (stored field)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/other/task.go", OldPath: "internal/task/task.go",
