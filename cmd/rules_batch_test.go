@@ -249,6 +249,76 @@ func TestRuleAcceptBatchUnreadableLedger(t *testing.T) {
 	}
 }
 
+// A landing that moved next and failed to record, with another task landed on top of it: the gather holds the batch at owner
+// naming the unrecorded landing (its author is on no member), and the land run again from that landing's HEAD records it, the
+// reflog showing the move, while another task or a landing the reflog does not show stays refused.
+func TestRuleAcceptBatchHoldsAnUnrecordedLanding(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a directory without write permission")
+	}
+
+	f := newBatchFixture(t)
+	f.git(f.next, "checkout", "-q", "--detach")
+	prev := f.git(f.repo, "rev-parse", "next")
+	first := f.commit("first.go")
+	store := taskStore(mustCrew(t, f.file))
+
+	for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
+		tk.Repo, tk.Asked, tk.State = f.repo, "slice "+tk.ID, task.Done
+		tk.Closed = &task.Closure{By: tk.Role, State: task.Done, At: time.Now()}
+		_, err := store.Add(tk, time.Now())
+		require.NoError(t, err)
+	}
+
+	t.Chdir(f.next)
+	t.Cleanup(func() { landMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
+
+	landMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
+	_, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "landing is not recorded")
+
+	landMoved = func() {}
+	require.NoError(t, os.Chmod(store.Dir, 0o700))
+	f.commit("second.go")
+	_, _, err = zm(t, f.file, "task", "land", "T-2", "--into", "next")
+	require.NoError(t, err)
+
+	f.review("T-3", "designer", task.VerdictAccept)
+	id := f.decided()
+	rulesPassFake(t, f.file)
+
+	r := ruleAskOf(t, f.file, id).Rule
+	assert.Equal(t, asks.AnswerOwner, r.Answer)
+	i := slices.IndexFunc(r.Facts, func(x asks.Fact) bool { return x.Name == "landings" })
+	require.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, "not recorded: T-1 "+first[:12], r.Facts[i].Got)
+
+	f.git(f.next, "checkout", "-q", "--detach", first)
+
+	_, _, err = zm(t, f.file, "task", "land", "T-2", "--into", "next")
+	require.ErrorContains(t, err, "not in HEAD", "another task's land does not take T-1's landing")
+
+	tk := afterMergeTask(t, f.file, "T-1")
+	under := *tk.Landing
+	tk.Landing.Prev = first
+	require.NoError(t, store.Put(tk))
+
+	_, _, err = zm(t, f.file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "reflog", "a move the reflog does not show is not taken")
+
+	tk.Landing = &under
+	require.NoError(t, store.Put(tk))
+
+	out, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 landed: next "+first[:7]+" (was "+prev[:7]+"), recorded on a retry\n", out)
+
+	tk = afterMergeTask(t, f.file, "T-1")
+	assert.Nil(t, tk.Landing)
+	require.NotNil(t, tk.Landed)
+	assert.Equal(t, first, tk.Landed.Commit)
+}
+
 // The item keeps the base it was filed on: gathered after main moved to next's head, it still sees base..head and its diff, and
 // says yes. Filed when main already holds the head, the merge brings nothing and the rule never says yes on an empty diff.
 func TestRuleAcceptBatchStoredBase(t *testing.T) {

@@ -110,6 +110,34 @@ func (l Landing) Move(ctx context.Context) error {
 	return fmt.Errorf("git update-ref %s did not move it from %s", l.Into, short(l.Prev))
 }
 
+// MovedFrom says whether the branch into holds commit and its reflog has it set to commit straight from prev: proof that a landing
+// planned from prev moved it, also after the branch went on. A branch without such a log entry (none kept, or expired) proves nothing.
+func MovedFrom(ctx context.Context, dir, into, prev, commit string) (bool, error) {
+	head, err := BranchHead(ctx, dir, into)
+	if err != nil || head == "" {
+		return false, err
+	}
+
+	if in, err := isAncestor(ctx, dir, commit, head); err != nil || !in {
+		return false, err
+	}
+
+	out, err := gitCtx(ctx, dir, "log", "--walk-reflogs", "--format=%H", "refs/heads/"+into, "--")
+	if err != nil {
+		return false, nil //nolint:nilerr // no reflog to read proves nothing
+	}
+
+	// Newest first: an entry's old value is the next entry's new one.
+	values := strings.Fields(out)
+	for i := 0; i+1 < len(values); i++ {
+		if values[i] == commit && values[i+1] == prev {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 // checkedOut is the worktree branch is checked out in, empty when none.
 func checkedOut(ctx context.Context, dir, branch string) (string, error) {
 	out, err := gitCtx(ctx, dir, "worktree", "list", "--porcelain")

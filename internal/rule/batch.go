@@ -26,6 +26,9 @@ type BatchFacts struct {
 	// Landed is every task landed into a branch the caller found; the rule takes as members those landed into Branch at a
 	// commit in Commits, and ignores the rest.
 	Landed []BatchMember
+	// Landing is every task's landing under way: written before its branch moved and not recorded since. One into Branch at a
+	// commit in Commits may have put work there whose author no member names: it holds the batch until it is recorded.
+	Landing []BatchMember
 
 	// Review is the last review of the whole branch; nil when it has none. Reviews is the head of every review of the
 	// branch: those in base..head are its rounds. MaxRounds is the crew file's auto_review rounds; 0 bounds nothing, and
@@ -128,6 +131,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 			Held: f.Branch != "" && f.Head != "" && f.Base != "",
 		},
 		ledgerFact(f.Unreadable),
+		landingFact(f.Branch, f.Landing, in),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
 		batchStateFact(members),
@@ -198,6 +202,25 @@ func ledgerFact(unreadable []string) Fact {
 	f := Fact{Name: "ledger", Want: "every task and ask file read", Got: "all read", Held: len(unreadable) == 0}
 	if !f.Held {
 		f.Got = "not read: " + hits(unreadable)
+	}
+
+	return f
+}
+
+// landingFact is the fact that no landing into the branch at a commit within base..head is left unrecorded: its move may have
+// happened, and its task is then a member the ledger does not name.
+func landingFact(branch string, landing []BatchMember, in map[string]bool) Fact {
+	var open []string
+
+	for _, m := range landing {
+		if branch != "" && m.Into == branch && in[m.Commit] {
+			open = append(open, orNone(m.Task)+" "+short(m.Commit))
+		}
+	}
+
+	f := Fact{Name: "landings", Want: "every landing within base..head recorded", Got: "all recorded", Held: len(open) == 0}
+	if !f.Held {
+		f.Got = "not recorded: " + hits(open)
 	}
 
 	return f

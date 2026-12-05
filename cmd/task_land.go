@@ -75,20 +75,26 @@ func (a *app) taskLandCommand() *cobra.Command {
 					return a.landedAtHead(s, t, l, err)
 				}
 
+				if errors.Is(err, worktree.ErrNotIn) {
+					return a.landedBelow(ctx, s, t, l, err)
+				}
+
 				if err != nil {
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
 				}
 
 				// The landing is written down before the branch moves: a record that fails after the move is finished by a retry.
+				prior := t.Landing
 				t.Landing = &task.Landed{Into: l.Into, Commit: l.Commit, Prev: l.Prev}
 				if err := s.Tasks.Put(t); err != nil {
 					return fmt.Errorf("%s not landed: its landing is not written, %s is not moved: %w", t.ID, l.Into, err)
 				}
 
 				if err := l.Move(ctx); err != nil {
-					if now, herr := worktree.BranchHead(ctx, dir, l.Into); herr == nil && now != l.Commit {
-						t.Landing = nil
-						_ = s.Tasks.Put(t) // one left behind is ignored: its branch is not at its commit
+					// Only a branch still where it was read proves this move did not happen; one under way before it stands.
+					if now, herr := worktree.BranchHead(ctx, dir, l.Into); herr == nil && now == l.Prev {
+						t.Landing = prior
+						_ = s.Tasks.Put(t) // one left behind holds only a batch that holds its commit, until a land replaces it
 					}
 
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
@@ -141,6 +147,23 @@ func (a *app) landedAtHead(s *shift.Shift, t task.Task, l worktree.Landing, refu
 	}
 
 	return fmt.Errorf("%s not landed: %w", t.ID, refused)
+}
+
+// landedBelow answers a landing refused because the branch is not in HEAD (refused, with l read): this task's landing under way to
+// this very commit moved the branch, was not recorded, and the branch went on since; it is recorded now when the branch holds the
+// commit and its reflog shows it set there from the landing's prev. Anything else keeps the refusal.
+func (a *app) landedBelow(ctx context.Context, s *shift.Shift, t task.Task, l worktree.Landing, refused error) error {
+	w := t.Landing
+	if w == nil || w.Into != l.Into || w.Commit != l.Commit {
+		return fmt.Errorf("%s not landed: %w", t.ID, refused)
+	}
+
+	if moved, err := worktree.MovedFrom(ctx, l.Dir, w.Into, w.Prev, w.Commit); err != nil || !moved {
+		return fmt.Errorf("%s not landed: %w; its landing under way (%s) is not shown moved in %s's reflog: a land of %s from a "+
+			"new commit on top of %s replaces it", t.ID, refused, landedWords(*w), l.Into, t.ID, l.Into)
+	}
+
+	return a.recordLanding(s, t, *w, ", recorded on a retry")
 }
 
 // landedWords is a landing in words: `next 1234567 (was 89abcde)`.

@@ -91,6 +91,10 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 		}},
 		// A ledger file that did not load fails on its own, whatever the facts read from the rest say.
 		{"ledger not read whole", "ledger", "not read: task T-2.json", func(f *BatchFacts) { f.Unreadable = []string{"task T-2.json"} }},
+		// A landing whose move happened and whose record failed, under a later member: its author is on no member.
+		{"landing not recorded", "landings", "not recorded: T-5 l20000000000", func(f *BatchFacts) {
+			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("l2")}}
+		}},
 		{"member not done", "task state", "T-2 open", func(f *BatchFacts) { f.Landed[1].Status = "open" }},
 		{"member without seat", "author side", "T-1 has no seat", func(f *BatchFacts) { f.Landed[0].Seat = "" }},
 		{"reviewer built a slice", "reviewer", "reviewer", func(f *BatchFacts) { f.Landed[2].Seat = "reviewer#2" }},
@@ -161,13 +165,14 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 }
 
 // A task landed into another branch, or into next before base (already in main), is no member of this batch: its seat is not on
-// the author side and it counts for nothing.
+// the author side and it counts for nothing; nor does a landing under way into either.
 func TestAcceptBatchMembersAreLandingsWithinTheRange(t *testing.T) {
 	f := goodBatch()
 	f.Landed = append(f.Landed,
 		BatchMember{Task: "T-4", Status: "open", Seat: "reviewer", Into: "other", Commit: sha("l2")},
 		BatchMember{Task: "T-5", Status: "open", Seat: "reviewer", Into: "next", Commit: sha("old")},
 	)
+	f.Landing = []BatchMember{{Task: "T-6", Into: "other", Commit: sha("l2")}, {Task: "T-7", Into: "next", Commit: sha("old")}}
 
 	if v := AcceptBatch(f); v.Answer != Yes {
 		t.Fatalf("answer %q, failed %+v", v.Answer, v.Failed())

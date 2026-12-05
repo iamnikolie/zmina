@@ -76,13 +76,13 @@ func acceptBatchText(ask *asks.Ask, noText bool) {
 	}
 }
 
-// batchLedger is what a pass reads of the ledger for a batch item, under the state's lock: the tasks landed into the branch, the
-// branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member. unreadable names each task or
+// batchLedger is what a pass reads of the ledger for a batch item, under the state's lock: the tasks landed into the branch, those
+// with a landing into it under way, the branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member. unreadable names each task or
 // ask file that did not load: a member, a review or a decided item may be among them, so such a ledger is read no further.
 type batchLedger struct {
-	landed, reviews []task.Task
-	items           []asks.Ask
-	unreadable      []string
+	landed, landing, reviews []task.Task
+	items                    []asks.Ask
+	unreadable               []string
 }
 
 func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreadable []string) batchLedger {
@@ -95,6 +95,10 @@ func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreada
 	for _, t := range tasks {
 		if t.Landed != nil && t.Landed.Into == branch {
 			l.landed = append(l.landed, t)
+		}
+
+		if t.Landing != nil && t.Landing.Into == branch {
+			l.landing = append(l.landing, t)
 		}
 
 		if t.Review != nil && t.Review.Branch == branch && t.State != task.Dropped {
@@ -137,6 +141,10 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 
 	for _, t := range l.landed {
 		f.Landed = append(f.Landed, batchMember(t, l.items))
+	}
+
+	for _, t := range l.landing {
+		f.Landing = append(f.Landing, rule.BatchMember{Task: t.ID, Into: t.Landing.Into, Commit: t.Landing.Commit})
 	}
 
 	repo := batchRepo(ctx, c, env, r, l)
