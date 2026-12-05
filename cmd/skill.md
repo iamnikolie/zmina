@@ -3277,7 +3277,32 @@ the answer took it); only a yes takes it, an answer in words does not. The ask k
 `rule-shadow`, and `zmina show` then says `rule: accept v1: yes · agree`. When a role or a lead decided and the rule did
 not agree, the owner gets exactly one look (`Look: T-n into local main?`, event `rule-look`), the verdict hidden on it
 too; his answer to it becomes that item's baseline. An agreement adds none. A typed ask whose kind is set back to off
-before the pass is left with no verdict.
+before the pass is left with no verdict. How each kind did in shadow: `zmina rules report` (Rules).
+
+## Rules — how a kind did in shadow
+
+`zmina rules report [--kind <kind>] [--since 7d] [--json]` reads the typed asks (Todo, Typed asks in shadow) and
+prints, per kind the crew file sets or that has shadow asks, one line of counts and one of the verdict:
+
+```
+accept (shadow): 12 asks, 11 answered: 10 agree, 0 false-yes, 1 missed; 1 open · baselines: 4 the owner's, 7 a role's · since 2026-06-01 (9 days)
+  ready: the owner may set it on in the crew file
+```
+
+`asks` are the kind's typed asks that ran in shadow (`--since`: made that recently; default all); a look zmina put to
+the owner on a disagreement is not one, its answer is its item's. `answered` were compared with the answer of whoever
+decides today (`agree`, `false-yes`, `missed`); `open` wait for that answer or for the rule's pass; `closed
+unanswered` (shown when there are some) were closed by zmina, a lapse or an until, and compare with nothing.
+`baselines` say whose answer each was: the owner's (he answered it, redid the decided item, or answered its look) or
+a role's (a role took it, a lead answered). A look left open after the owner redid its item counts for nothing.
+
+**Ready** when every gate holds: 7 days or more since the kind's first counted ask, at least 10 answered, no
+false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
+ready:` names each gate it misses; fewer than 10 answered 21 days after the first ask reads `not enough: <n> answered
+in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`; with no kind set and none run, one
+line says so. The report only reads: it never turns a kind on (the owner sets `on` in the crew file), writes no ask
+and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
+by_owner, by_role, looks_open, first, days, ready, why}]}`.
 
 ## Plugins — programs told of what reaches the owner
 
