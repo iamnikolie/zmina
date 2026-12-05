@@ -115,7 +115,10 @@ func (a *app) meshTransport() mesh.Transport {
 // todoAddAction makes an action ask (todo add --action crew-push <node>): nothing of it is the asker's words but the node, and the
 // task it is about. The file there is read first, outside the state lock; an ask is made only when there is a file there to
 // replace, it differs from this node's, and it came whole.
-func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask asks.Ask, changed func(string) bool) error {
+//
+// typed (--rule crew-sync) puts the crew-sync rule on it, in the mode the crew file gives the kind: the rules pass reads the same two
+// files and keeps its verdict on the ask, hidden until the owner answered (see rules_crewsync.go).
+func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask asks.Ask, typed bool, changed func(string) bool) error {
 	if kind != asks.ActionCrewPush {
 		return fmt.Errorf("--action %q: the one action is %s", kind, asks.ActionCrewPush)
 	}
@@ -185,6 +188,11 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 			"%s gets; a yes runs the push once.", act.Crew, target, short12(act.Target), short12(act.Source), target)
 		ask.Action = &act
 
+		var ruleSaid string
+		if typed {
+			ruleSaid = ruleCrewSyncAsk(s.Crew, &ask)
+		}
+
 		store := askStore(s.Crew)
 
 		ask.Entered = s.Entered
@@ -206,6 +214,10 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 		s.Log(added.Role, "crew-push", added.Task, fmt.Sprintf("%s asked: %s to %s, source %s, target %s, action %s", added.ID, act.Crew,
 			target, short12(act.Source), short12(act.Target), short12(act.Sum)))
 		fmt.Fprintln(a.out, added.ID)
+
+		if ruleSaid != "" {
+			fmt.Fprintln(a.err, "zmina:", ruleSaid)
+		}
 
 		return nil
 	})
@@ -317,7 +329,14 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		}
 
 		ask.Action.Result = state
-		if _, err := closeAction(store, ask, state, by, s); err != nil {
+
+		closed, err := closeAction(store, ask, state, by, s)
+		if err != nil {
+			return err
+		}
+
+		// The owner's yes is what a crew-sync rule in shadow is compared with.
+		if err := ruleSettled(s, closed, true); err != nil {
 			return err
 		}
 

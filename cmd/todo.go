@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -393,7 +394,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:   "add <text...> | add --action crew-push <node> | add --rule accept --task T-n [<text...>]",
+		Use:   "add <text...> | add [--rule crew-sync] --action crew-push <node> | add --rule accept --task T-n [<text...>]",
 		Short: "Ask the owner: a decision (--rec, --reason) or a check; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// A typed question has words of its own when it is given none.
@@ -412,11 +413,11 @@ func (a *app) todoAddCommand() *cobra.Command {
 			ask.Options = opts
 
 			if action != "" {
-				if ruleKind != "" {
-					return errors.New("--rule and --action are two kinds of ask: give one")
+				if ruleKind != "" && ruleKind != rule.KindCrewSync {
+					return fmt.Errorf("--rule %s is not a crew push: --action takes --rule crew-sync alone", ruleKind)
 				}
 
-				return a.todoAddAction(cmd.Context(), action, args, ask, cmd.Flags().Changed)
+				return a.todoAddAction(cmd.Context(), action, args, ask, ruleKind != "", cmd.Flags().Changed)
 			}
 
 			if ruleKind != "" && ask.Task != "" {
@@ -538,7 +539,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed question about --task (its reviewed work into local main); zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed question about --task (its reviewed work into local main); crew-sync, with --action crew-push: the push; zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
 
 	return c
 }

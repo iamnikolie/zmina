@@ -3293,8 +3293,8 @@ has the role redo it. Event `answered` in the log (the owner's done, yes, ignore
 `zmina todo add --rule accept --task T-n [<text>]` asks whether T-n's reviewed work goes into local main as a typed
 question: a decision (words and the recommendation `merge it into local main` are zmina's when none are given), routed
 as any ask (the owner, or the asker's lead). `zmina todo decided --rule accept --task T-n --reason "<why>"` records that
-a role took it itself (`decide: on`). The task must exist; a kind other than accept, or `--rule` with `--action`, is
-refused. With the kind off in the crew file's `rules:` (the default) the ask is an ordinary one and no rule runs (zmina
+a role took it itself (`decide: on`). The task must exist; a kind other than accept and crew-sync (below) is refused,
+and so is `--rule accept` with `--action`. With the kind off in the crew file's `rules:` (the default) the ask is an ordinary one and no rule runs (zmina
 says so); `on` runs as shadow in this build: nothing is merged, pushed or installed by a rule.
 
 The ticker gathers the facts itself, never from the role's words: a pass, `zmina _rules`, spawned when the crew file
@@ -3304,6 +3304,20 @@ the head of its worktree, then runs the merge loop's gate on that head merged wi
 verify`, on the machine that runs the crew) and reads the merge's diff (the headings of each Markdown section it
 touches). The accept rule says yes or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule`
 (no verdict in it).
+
+**crew-sync.** `zmina todo add --rule crew-sync --action crew-push <node>` is the crew push ask (A crew push asked of
+the owner) with the crew-sync rule on it: the ask, its card and the owner's yes through a plugin are as without it, and
+only that yes pushes. crew-sync goes with `--action` alone (`todo decided --rule crew-sync` is refused: a push is the
+owner's). The pass reads the ask's two files itself, this node's and the node's file the ask kept, each loaded as that
+node reads it (the one sent on it and on every node it lists, as a push checks), and asks the node for the sum of its
+file now (as `crew pull` does: nothing is written there; once a yes pushed, the ask's target is taken). Yes only when the
+ask is not marked `--decide` or `--security`; both files load; every role the node runs now, the dispatcher too, is
+still in the file, placed on that node, with no fewer instances; `nodes:`, `home:`, `org:`, `owner:` and `rules:` are as
+they were (comments and layout aside); no key that gives access is set, taken away or changed (a role's `sandbox`,
+`approval_policy`, `args`, `builtin`, `profile`, `codex_home`; the crew's `notify`, `namespace`, `claude`, `codex`; a
+plugin's `actions` and `run`); and neither file changed since the ask. A role added, or one placed on another node
+changed, takes nothing from the node. A crew push is always the owner's own ask: his answer is the baseline, and no look
+is added.
 
 The verdict is hidden while the ask is open: `todo ls`, `--json`, plugins, the page, `zmina show` and the log leave it
 out. It is compared with the answer of whoever decides today: the owner's answer, a lead's, or a decided item (the role
