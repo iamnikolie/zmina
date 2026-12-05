@@ -3465,13 +3465,16 @@ check that fails before the close leaves the ask open for the owner.
 seat set dev instances=3 (rule seat v1, A-1)`). The ask closes by the rule, a decided item lands (`Set dev's instances
 to 3 (from 2) for T-2`), and `rules.json` keeps `{kind: seat, what: seat-added, item, role, from, to}`. The ticker then
 looks at it on every beat: once nothing has queued at the role and its newest instance (`dev#3`) has held no task for
-2h (`empty`, since when), the rule sets `instances:` back to `from`, with a decided item of its own (`Took back the
-instance of dev by rule`, `rule.of` the ask; his redo of it demotes seat too) and `seat-back` in the journal. It takes
+2h (`empty`, since the first beat that saw it idle), the rule sets `instances:` back to `from`, with a decided item of
+its own (`Took back the instance of dev by rule`, `rule.of` the ask, `task` and the event's task the one the ask named;
+his redo of it demotes seat too) and `seat-back` in the journal. It takes
 it back only while seat still reads on: otherwise, or when `instances:` is no longer the `to` it set, the instance stays,
 the journal says `seat-left` with why, event `rule-not-taken`, and the dispatcher's note names the `seat set` to take it
 back by hand. Additions in a row on one role (2 -> 3 on 1 -> 2) unwind newest first: the older waits under the newer
 (its `empty` clock runs meanwhile, its `to` is not compared), and once the newer is back at its `from` the older is
-taken back to its own on a later beat. `todo decided --rule seat` stays compared in shadow.
+taken back to its own on a later beat. On a crew that declares `nodes:` each edit is made on this node's file only, as
+`zmina seat set`'s: the dispatcher's note says so and that `zmina crew push <node>` sends it. `todo decided --rule seat`
+stays compared in shadow.
 
 **Demotion.** The owner's redo of an item a rule took (`todo answer` on it, any channel) demotes the kind to shadow at
 once: `rules.json` in the crew directory (a journal, beside `loop.json`) gets `{kind, what: demoted, at, item, by,
@@ -3535,8 +3538,7 @@ The asker is told, the dispatcher gets a note, event `rule-taken`. What lands fo
   `rule.sample: true`, recommendation `fine`, its text the check (each criterion with the checker's quote), how to answer,
   then the draft whole as the checker read it (up to the 256 KiB a checker reads; the item keeps it whatever becomes of the
   file; a file whose sum is no longer the checked one is said and not shown). `todo ls` shows its title, `todo ls --full`
-  the text. His yes (or its lapse, which takes
-  the recommendation) leaves it; his answer in words demotes the kind, as a redo does. It reaches him at once (class
+  the text. His yes (or its lapse, which takes the recommendation) leaves it; his answer in words demotes the kind, as a redo does. It reaches him at once (class
   decide) while fewer than `rules.pings` samples did so in the last 24 hours, every kind read by meaning together;
   otherwise it is a look, for his digest. With no `pings`, or a `pings` not last written by his hand, every sample is a look.
 A yes that can no longer be taken (the check is stale, a newer criteria version, `rules.json` does not read) leaves the ask

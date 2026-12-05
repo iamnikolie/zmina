@@ -205,7 +205,9 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 	back := ruleAskOf(t, file, "A-3")
 	assert.Equal(t, asks.Decided, back.Kind)
 	assert.Equal(t, "A-1", back.Rule.Of)
+	assert.Equal(t, "T-2", back.Task, "the task the instance was added for")
 	assert.Contains(t, back.Text, "back to 2 (from 3)")
+	assert.Regexp(t, `"event":"rule-taken"[^\n]*"task":"T-2"[^\n]*took back`, loopEvents(t, file))
 
 	// The owner's redo of the take-back demotes the kind as any item a rule took.
 	_, _, err = zm(t, file, "todo", "answer", "A-3", "keep three")
@@ -292,6 +294,30 @@ func TestRuleSeatTakesBackStackedAdditionsNewestFirst(t *testing.T) {
 	for _, e := range readRulesJournal(mustCrew(t, file)).Entries {
 		assert.NotEqual(t, seatLeft, e.What, "%+v", e)
 	}
+}
+
+// On a crew over nodes the seat rule's edit is made on this node's file only, as zmina seat set's: the dispatcher is told so, and
+// what sends it to the others.
+func TestRuleSeatOnASpreadCrewSaysItIsHereOnly(t *testing.T) {
+	file := spreadCrew(t, "alpha")
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), "  ops: {}\n", "  ops:\n    instances: 2\n", 1)), 0o600))
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		why, err := seatInstances(s, "ops", 3, "rule seat v1, A-1")
+		assert.Empty(t, why)
+
+		return err
+	}))
+
+	assert.Equal(t, 3, mustCrew(t, file).Roles["ops"].Instances)
+
+	notes := dispatcherNotes(t, file)
+	assert.Contains(t, notes, "instances=3 in the crew file on this node only")
+	assert.Contains(t, notes, "zmina crew push <node>")
 }
 
 // An unreadable rules.json demotes crew-sync and seat too.

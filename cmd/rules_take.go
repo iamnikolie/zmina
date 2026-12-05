@@ -231,6 +231,13 @@ func seatInstances(s *shift.Shift, role string, n int, why string) (string, erro
 	logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
 	s.Log(role, "seat", "", fmt.Sprintf("changed instances=%d (%s)", n, why))
 
+	// A crew over nodes is one file on every node: the rule's edit, as zmina seat set's, is made on this node only. The edit is made
+	// whatever becomes of the note.
+	if s.Crew.Spread() {
+		_, _ = s.Note("zmina", fmt.Sprintf("the seat rule set %s's instances=%d in the crew file on this node only (%s): this crew "+
+			"declares nodes:, so zmina node ls says «differs from …» until zmina crew push <node> sends it", role, n, why), false)
+	}
+
 	return "", nil
 }
 
@@ -359,13 +366,19 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 	now, by := s.Now(), fmt.Sprintf("rule %s v%d", rule.KindSeat, rule.SeatVersion)
 	since := e.Empty.Local().Format("2006-01-02 15:04")
 
+	// The task the instance was added for, as the ask it answered names it: the event and the item carry it too.
+	tk := ""
+	if a, err := askStore(s.Crew).Get(e.Item); err == nil {
+		tk = a.Task
+	}
+
 	if r := readRule(s.Crew, rule.KindSeat); r.Mode != crew.RuleOn {
 		why := "seat reads as " + string(r.Mode)
 		if r.Why != "" {
 			why += ": " + r.Why
 		}
 
-		s.Log("zmina", "rule-not-taken", "", fmt.Sprintf("%s · nothing waits at %s since %s, but %s; the instance it added stays", e.Item,
+		s.Log("zmina", "rule-not-taken", tk, fmt.Sprintf("%s · nothing waits at %s since %s, but %s; the instance it added stays", e.Item,
 			e.Role, since, why))
 
 		_, err := s.Note("zmina", fmt.Sprintf("%s · the instance of %s the seat rule added stays: %s. Nothing waits at it since %s: "+
@@ -379,7 +392,7 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 			return rulesEntry{}, err
 		}
 
-		s.Log("zmina", "rule-not-taken", "", fmt.Sprintf("%s · %s not taken back: %s", e.Item, e.Role, why))
+		s.Log("zmina", "rule-not-taken", tk, fmt.Sprintf("%s · %s not taken back: %s", e.Item, e.Role, why))
 
 		_, err := s.Note("zmina", fmt.Sprintf("%s · the instance of %s the seat rule added was not taken back: %s; zmina seat set %s "+
 			"instances=%d takes it back", e.Item, e.Role, why, e.Role, e.From), false)
@@ -399,7 +412,8 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 				since, Held: true},
 		}}
 
-	item, err := s.Asks.Add(asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Title: "Took back the instance of " + e.Role + " by rule",
+	item, err := s.Asks.Add(asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: tk, Title: "Took back the instance of " + e.Role +
+		" by rule",
 		Text: fmt.Sprintf("Set %s's instances back to %d (from %d): nothing waited at it and %s held no task since %s, %s taking back "+
 			"what %s added", e.Role, e.From, e.To, top, since, by, e.Item),
 		Reason: "the seat rule takes back what it added once its role is idle for " + age(seatBackAfter) + ". Redo it to say it was " +
@@ -409,7 +423,7 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 		return rulesEntry{}, err
 	}
 
-	s.Log("zmina", "rule-taken", "", fmt.Sprintf("%s · %s took back %s's instance %d (idle since %s); %s for the owner's digest", e.Item,
+	s.Log("zmina", "rule-taken", tk, fmt.Sprintf("%s · %s took back %s's instance %d (idle since %s); %s for the owner's digest", e.Item,
 		by, e.Role, e.To, since, item.ID))
 
 	_, err = s.Note("zmina", fmt.Sprintf("%s · %s took back the instance of %s it added (%d -> %d, idle since %s); %s records it for the "+
