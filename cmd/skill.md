@@ -3529,9 +3529,13 @@ against its files (the version file and the draft still the texts it read, the v
 the checker bounded, `rules.json` readable) and only then closes the ask `yes`, `closed_by: rule criteria:card v1`: the draft is accepted, its mark gone.
 The asker is told, the dispatcher gets a note, event `rule-taken`. What lands for the owner:
 - **A decided item** (one line in his digest), `Accepted the card draft <file> by rule`; his redo of it demotes the kind.
-- **A sample instead**, for the first 10 drafts the kind accepted since it was first on or last resumed and every 5th after
-  (the 15th, 20th, ...): a decision of role `zmina`, `rule.sample: true`, recommendation `fine`, its text the check (each
-  criterion with the checker's quote) and the draft in full (its first 4000 characters). His yes (or its lapse, which takes
+- **A sample instead**, for the first 10 drafts the kind accepted since it was first on or last resumed and one of each 5
+  after (11th-15th, 16th-20th, ...), which one drawn at random as they come (one chance in the drafts left in the five,
+  the last sure when none was drawn), so the count tells no role which draft he reads: a decision of role `zmina`,
+  `rule.sample: true`, recommendation `fine`, its text the check (each criterion with the checker's quote), how to answer,
+  then the draft whole as the checker read it (up to the 256 KiB a checker reads; the item keeps it whatever becomes of the
+  file; a file whose sum is no longer the checked one is said and not shown). `todo ls` shows its title, `todo ls --full`
+  the text. His yes (or its lapse, which takes
   the recommendation) leaves it; his answer in words demotes the kind, as a redo does. It reaches him at once (class
   decide) while fewer than `rules.pings` samples did so in the last 24 hours, every kind read by meaning together;
   otherwise it is a look, for his digest. With no `pings`, or a `pings` not last written by his hand, every sample is a look.

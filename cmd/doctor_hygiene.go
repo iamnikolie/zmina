@@ -195,7 +195,7 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 
 	add("rules", "ok", "rules: %s%s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+
 		"asked, signed with owner.key; seat: one more instance, taken back after %s idle; criteria:<kind>: the draft accepted, "+
-		"the first ten and every fifth after to the owner as a look); shadow only measures; zmina rules report",
+		"the first ten and one of each five after to the owner as a look); shadow only measures; zmina rules report",
 		strings.Join(acts, ", "), pings, age(seatBackAfter))
 }
 

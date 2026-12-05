@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,18 +26,16 @@ import (
 // (zmina criteria drafts). The rules' pass runs zmina's checker on it (the other model family than the author's, the owner's
 // latest criteria and the draft alone) and reads the check as the rule's facts. In shadow it is measured as any typed ask. On, by
 // the owner's hand, a yes accepts the draft: the ask closes by the rule (the mark goes), and a decided item lands for his digest;
-// the first ten accepted since the kind was last resumed, and every fifth after, go to him in full as a look instead, at once (a
-// decide) while rules.pings allows that day. His answer in words to a sample, or his redo of the decided item, demotes the kind.
+// the first ten accepted since the kind was last resumed, and one of each five after (drawn at random), go to him in full as a look
+// instead, at once (a decide) while rules.pings allows that day. His answer in words to a sample, or his redo of the decided item,
+// demotes the kind.
 
 // sampleFirst is how many drafts a rule accepts, from the kind's start or its last resume, that all go to the owner as samples;
-// after them, every sampleEvery-th does.
+// after them, one of every sampleEvery does, which one drawn as they come.
 const (
 	sampleFirst = 10
 	sampleEvery = 5
 )
-
-// sampleDraftMax is how much of a draft a sample shows the owner.
-const sampleDraftMax = 4000
 
 // meaningAsk is what todo add --rule criteria:<k> (and todo decided) makes of an ask about a draft: the draft's absolute path and
 // the sum of its text now, and its default words and recommendation.
@@ -218,8 +217,8 @@ func criteriaAuthor(c *crew.Crew, held asks.Ask) (criteria.Ask, string) {
 // takeCriteria is a meaning rule's yes, on, while the ask waits: with the ledger held, the check is read again against the files (the
 // version file still the text it read, the draft still the text it read), the kind's latest version is still the one it read, and
 // rules.json reads; only then is the ask closed by the rule, the draft accepted. A decided item lands for the owner's digest, or, for
-// the first ten accepted since the kind's start or last resume and every fifth after, a look that shows him the draft in full, at
-// once while rules.pings allows that day. It says why it took nothing, "" when it took it. The caller holds the state lock.
+// the first ten accepted since the kind's start or last resume and one of each five after, a look that shows him the draft in full,
+// at once while rules.pings allows that day. It says why it took nothing, "" when it took it. The caller holds the state lock.
 func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(string) error) (string, error) {
 	if ch == nil {
 		return "no check ran", nil
@@ -263,7 +262,8 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 		return "", err
 	}
 
-	n := acceptedSince(items, ask.Rule.Kind, resumedAt(j, ask.Rule.Kind)) + 1
+	n, _ := acceptedSince(items, ask.Rule.Kind, resumedAt(j, ask.Rule.Kind))
+	n++
 
 	if err := ruleIntent(s, ask, rulesEntry{N: n}); err != nil {
 		return "", err
@@ -286,7 +286,8 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 }
 
 // criteriaRecorded is the trail of the n-th draft a meaning rule accepted, closed: the owner's item (a sample, the first ones and
-// every fifth after, at once while rules.pings allows that day; else a decided item for his digest), unless it is there already.
+// one of each five after, at once while rules.pings allows that day; else a decided item for his digest), unless it is there
+// already.
 // The caller holds the state lock.
 func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int) error {
 	items, _, err := s.Asks.Scan()
@@ -307,7 +308,9 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 		Told:  "your draft " + draft + " is accepted: " + met + ".",
 	}
 
-	if sampled(n) {
+	_, samples := acceptedSince(items, closed.Rule.Kind, resumedAt(readRulesJournal(s.Crew), closed.Rule.Kind))
+
+	if sampled(n, sampleTaken(n, samples), rand.IntN) {
 		tk.Sample = true
 		tk.Class = asks.Look
 
@@ -323,12 +326,31 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 	return ruleRecordedOnce(s, closed, tk)
 }
 
-// sampled reports whether the n-th draft a rule accepted goes to the owner as a sample: the first ten, then every fifth.
-func sampled(n int) bool { return n <= sampleFirst || n%sampleEvery == 0 }
+// sampled reports whether the n-th draft a rule accepted goes to the owner as a sample: each of the first ten, then one of each
+// five after (11-15, 16-20, ...), drawn as they come so that the count tells no role which draft he reads: none when taken (one
+// of n's five was a sample already), else one chance in the drafts left in the five, the last of them sure. draw(k) is a random
+// number in [0, k).
+func sampled(n int, taken bool, draw func(int) int) bool {
+	switch {
+	case n <= sampleFirst:
+		return true
+	case taken:
+		return false
+	}
 
-// acceptedSince is how many drafts the rule of kind accepted at or after since: the decided items and the samples it added.
-func acceptedSince(items []asks.Ask, kind string, since time.Time) int {
-	n := 0
+	return draw(sampleEvery-(n-sampleFirst-1)%sampleEvery) == 0
+}
+
+// sampleTaken reports whether one of the five the n-th accepted draft is in was a sample already, out of the samples the rule
+// added since the kind's start or last resume: one a five after the first ten.
+func sampleTaken(n, samples int) bool {
+	return n > sampleFirst && samples > sampleFirst+(n-sampleFirst-1)/sampleEvery
+}
+
+// acceptedSince is how many drafts the rule of kind accepted at or after since (the decided items and the samples it added), and
+// how many of them were samples.
+func acceptedSince(items []asks.Ask, kind string, since time.Time) (int, int) {
+	n, samples := 0, 0
 
 	for _, it := range items {
 		r := it.Rule
@@ -339,9 +361,13 @@ func acceptedSince(items []asks.Ask, kind string, since time.Time) int {
 		if it.Kind == asks.Decided || r.Sampled() {
 			n++
 		}
+
+		if r.Sampled() {
+			samples++
+		}
 	}
 
-	return n
+	return n, samples
 }
 
 // resumedAt is when kind was last resumed (zero: never): the count of accepted drafts starts again there, the first ten sampled
@@ -371,12 +397,12 @@ func samplesAtOnce(items []asks.Ask, now time.Time) int {
 }
 
 // sampleText is a sample as the owner reads it: what was accepted and by which check, each criterion the checker answered with
-// its quote, and the draft itself (its start, when long).
+// its quote, how to answer, and the draft whole as the checker read it.
 func sampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "%s accepted the %s draft %s answering %s (accepted no. %d; the first %d and every %dth after come to you). "+
-		"Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, sampleFirst, sampleEvery,
+	fmt.Fprintf(&b, "%s accepted the %s draft %s answering %s (accepted no. %d; the first %d come to you, then one of each %d, "+
+		"drawn at random). Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, sampleFirst, sampleEvery,
 		ch.Version, short12(ch.Sum), ch.N, ch.Family, ch.Author, ch.AuthorFamily)
 
 	for _, r := range ch.Results {
@@ -389,11 +415,21 @@ func sampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
 		b.WriteString("\n")
 	}
 
-	if text, err := os.ReadFile(ch.Draft); err == nil {
-		fmt.Fprintf(&b, "\nThe draft:\n%s\n", clip(string(text), sampleDraftMax))
-	}
+	// The answer before the draft: a view that clips the text (a phone, a plugin) still says what a yes and words do.
+	b.WriteString("\nYes: it is fine. Answer in words if it should not have been accepted: " + ch.Kind + " goes back to shadow.\n")
 
-	b.WriteString("\nYes: it is fine. Answer in words if it should not have been accepted: " + ch.Kind + " goes back to shadow.")
+	// The draft whole, as the checker read it: the item keeps it, whatever becomes of the file.
+	text, err := os.ReadFile(ch.Draft)
+
+	switch {
+	case err != nil:
+		fmt.Fprintf(&b, "\nThe draft does not read now (%v); the checker read the text of sum %s.\n", err, short12(ch.DraftSum))
+	case criteria.Sum(text) != ch.DraftSum:
+		fmt.Fprintf(&b, "\nThe draft changed since the check: the checker read the text of sum %s, the file is %s now.\n",
+			short12(ch.DraftSum), short12(criteria.Sum(text)))
+	default:
+		fmt.Fprintf(&b, "\nThe draft, whole, as the checker read it (%d bytes, sum %s):\n%s\n", len(text), short12(ch.DraftSum), text)
+	}
 
 	return b.String()
 }

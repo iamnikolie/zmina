@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,17 +165,47 @@ func TestCriteriaRuleOnAcceptsSamplesAndDemotes(t *testing.T) {
 	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "criteria:card").Mode)
 }
 
-// The first ten accepted since the kind's start or its last resume are samples, then every fifth.
+// The first ten accepted since the kind's start or its last resume are samples, then one of each five, drawn as they come: the
+// count alone tells no role which draft goes to the owner.
 func TestCriteriaRuleSamples(t *testing.T) {
-	var got []int
+	// The draw picks the given place in each five (1 to 5); the samples follow it, one a five.
+	for _, at := range []int{1, 3, 5} {
+		var got []int
 
-	for n := 1; n <= 25; n++ {
-		if sampled(n) {
-			got = append(got, n)
+		samples := 0
+
+		for n := 1; n <= 25; n++ {
+			place := (n-sampleFirst-1)%sampleEvery + 1
+			draw := func(k int) int {
+				assert.Equal(t, sampleEvery-place+1, k, "n %d: one chance in the drafts left in its five", n)
+
+				if place == at {
+					return 0
+				}
+
+				return 1 % k
+			}
+
+			if sampled(n, sampleTaken(n, samples), draw) {
+				got = append(got, n)
+				samples++
+			}
 		}
+
+		want := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+		for first := sampleFirst + 1; first <= 25; first += sampleEvery {
+			want = append(want, first+at-1)
+		}
+
+		assert.Equal(t, want, got, "drawn at place %d", at)
 	}
 
-	assert.Equal(t, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25}, got)
+	// The last of a five with none drawn yet is sure; a five that had its sample takes no other.
+	never := func(k int) int { return k - 1 }
+	assert.True(t, sampled(15, sampleTaken(15, 10), never))
+	assert.False(t, sampled(15, sampleTaken(15, 11), func(int) int { return 0 }))
+	assert.False(t, sampleTaken(16, 11), "a new five")
+	assert.True(t, sampleTaken(16, 12))
 
 	now := time.Now()
 	item := func(kind string, k asks.Kind, sample bool, at time.Time) asks.Ask {
@@ -189,12 +220,47 @@ func TestCriteriaRuleSamples(t *testing.T) {
 		item("criteria:card", asks.Decided, false, now),
 	}
 
-	assert.Equal(t, 3, acceptedSince(items, "criteria:card", time.Time{}))
-	assert.Equal(t, 1, acceptedSince(items, "criteria:card", now.Add(-90*time.Minute)), "counted again from the resume")
+	n, samples := acceptedSince(items, "criteria:card", time.Time{})
+	assert.Equal(t, 3, n)
+	assert.Equal(t, 1, samples)
+
+	n, samples = acceptedSince(items, "criteria:card", now.Add(-90*time.Minute))
+	assert.Equal(t, 1, n, "counted again from the resume")
+	assert.Zero(t, samples)
 
 	items[1].Class = asks.Decide
 	assert.Equal(t, 1, samplesAtOnce(items, now))
 	assert.Equal(t, 0, samplesAtOnce(items, now.Add(25*time.Hour)), "a day later the cap starts again")
+}
+
+// A sample keeps the draft whole as the checker read it, however long (within what a checker reads), the answer said before it; a
+// draft changed since the check is not shown as though it were the one checked.
+func TestCriteriaRuleSampleKeepsTheWholeDraft(t *testing.T) {
+	file := cardsCrew(t, "on")
+
+	text := "A card about acme, from the acme wiki.\n" + strings.Repeat("More about acme, one idea. ", 400) + "The end of the acme card.\n"
+	require.Greater(t, len(text), 10000)
+
+	draft := cardDraft(t, "acme.md", text)
+
+	_, _, err := zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassCheck(t, file, cardsPass, nil)
+	require.Equal(t, asks.Yes, ruleAskOf(t, file, "A-1").State)
+
+	sample := ruleAskOf(t, file, "A-2")
+	require.True(t, sample.Rule.Sampled())
+	assert.Contains(t, sample.Text, text, "the whole draft")
+	assert.Less(t, strings.Index(sample.Text, "Yes: it is fine"), strings.Index(sample.Text, "The draft, whole"))
+
+	// The file changed after the check: the sample says so and shows none of it.
+	ch := criteria.Check{Kind: "card", Draft: draft, DraftSum: criteria.Sum([]byte(text))}
+	require.NoError(t, os.WriteFile(draft, []byte("Another text.\n"), 0o600))
+
+	got := sampleText(ch, asks.Ask{ID: "A-1"}, 1, "rule criteria:card v1")
+	assert.Contains(t, got, "The draft changed since the check")
+	assert.NotContains(t, got, "Another text.")
 }
 
 // In shadow the check runs and the verdict is kept from every view until the ask is answered, the check's outcome too; then it
