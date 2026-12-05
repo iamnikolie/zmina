@@ -194,7 +194,7 @@ func (a *app) seatBackBeat() {
 		return
 	}
 
-	if err := a.withState(seatBack); err != nil {
+	if err := a.withState(seatBackPass); err != nil {
 		a.printTick([]string{"rules: seat: " + err.Error()})
 	}
 }
@@ -220,8 +220,8 @@ func (j rulesJournal) seatsOut() []int {
 	return out
 }
 
-// seatBack is one look at each instance the seat rule added, under the state lock (seatBackBeat).
-func seatBack(s *shift.Shift) error {
+// seatBackPass is one look at each instance the seat rule added, under the state lock (seatBackBeat).
+func seatBackPass(s *shift.Shift) error {
 	j := readRulesJournal(s.Crew)
 	if j.unread {
 		return nil
