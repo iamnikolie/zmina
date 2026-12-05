@@ -190,6 +190,13 @@ type Rule struct {
 	DraftSum string `json:"draft_sum,omitempty"`
 	Check    int    `json:"check,omitempty"`
 	Sample   bool   `json:"sample,omitempty"`
+	// Branch and Head are set on a typed ask about a branch rather than a task (an integration branch into main): the branch, and
+	// its commit when the ask was made. Base is the commit the work goes onto, read then too. zmina reads all three itself, never
+	// from the role's words, and the rule gathers on them, so a pass after the merge still sees the work's own changes. Absent
+	// on an older ask, which reads as before.
+	Branch string `json:"branch,omitempty"`
+	Head   string `json:"head,omitempty"`
+	Base   string `json:"base,omitempty"`
 }
 
 // Fact is one fact a rule read: its name, what the rule wants, what zmina found, and whether it held.

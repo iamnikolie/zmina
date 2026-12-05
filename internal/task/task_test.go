@@ -595,3 +595,40 @@ func TestFarCloseSupersededUnbound(t *testing.T) {
 	f.Taken = Task{State: Open, StateAt: tk.StateAt, Role: "sam", Delivery: &Delivery{Gen: 3}}.Bound()
 	assert.Empty(t, tk.Superseded(f))
 }
+
+// A task file from before landings and branch reviews reads with neither and is written back without their keys; a landed task
+// and a review of a branch read back whole.
+func TestLandedAndBranchReviewAreOptionalInTheFile(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+
+	old := `{"id": "T-1", "role": "reviewer", "asked": "x", "state": "done", "created": "2026-10-26T12:00:00Z",
+  "updated": "2026-10-26T12:00:00Z", "review": {"of": "T-2", "round": 1, "verdict": "accept", "head": "abc1234"}}`
+	require.NoError(t, os.WriteFile(filepath.Join(s.Dir, "T-1.json"), []byte(old), 0o600))
+
+	got, err := s.Get("T-1")
+	require.NoError(t, err)
+	assert.Nil(t, got.Landed)
+	require.NotNil(t, got.Review)
+	assert.Equal(t, Review{Of: "T-2", Round: 1, Verdict: VerdictAccept, Head: "abc1234"}, *got.Review)
+
+	require.NoError(t, s.Put(got))
+
+	raw, err := os.ReadFile(filepath.Join(s.Dir, "T-1.json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"landed"`)
+	assert.NotContains(t, string(raw), `"branch"`)
+
+	at := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+	landed := Task{ID: "T-3", Role: "dev", Asked: "x", State: Done, Created: at, Updated: at,
+		Landed: &Landed{Into: "next", Commit: "3333333", Prev: "2222222", At: at}}
+	review := Task{ID: "T-4", Role: "reviewer", Asked: "x", State: Open, Created: at, Updated: at,
+		Review: &Review{Round: 1, Branch: "next", Head: "3333333"}}
+
+	for _, want := range []Task{landed, review} {
+		require.NoError(t, s.Put(want))
+
+		again, err := s.Get(want.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, again)
+	}
+}

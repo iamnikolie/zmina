@@ -190,3 +190,39 @@ func TestAskRule(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"held": false`, "a fact that fails says so")
 }
+
+// A typed ask from before an ask could be about a branch reads and is written back without branch, head or base; one about a
+// branch keeps all three through a write and a read.
+func TestAskRuleBranchFieldsAreOptional(t *testing.T) {
+	s := &Store{Dir: filepath.Join(t.TempDir(), "asks")}
+	now := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+
+	old := []byte(`{"id":"A-3","kind":"decision","text":"merge T-1?","rec":"yes","task":"T-1","state":"open",` +
+		`"created":"2026-10-29T14:00:00Z","updated":"2026-10-29T14:00:00Z","rule":{"kind":"accept","mode":"shadow"}}`)
+	require.NoError(t, os.MkdirAll(s.Dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(s.Dir, "A-3.json"), old, 0o600))
+
+	got, err := s.Get("A-3")
+	require.NoError(t, err)
+	require.NotNil(t, got.Rule)
+	assert.Equal(t, Rule{Kind: "accept", Mode: "shadow"}, *got.Rule, "an older typed ask reads as it was")
+
+	require.NoError(t, s.Put(got))
+
+	raw, err := os.ReadFile(filepath.Join(s.Dir, "A-3.json"))
+	require.NoError(t, err)
+
+	for _, key := range []string{`"branch"`, `"head"`, `"base"`} {
+		assert.NotContains(t, string(raw), key, "an older typed ask is written back as before")
+	}
+
+	batch, err := s.Add(Ask{Kind: Decision, Text: "next into local main", Rec: "yes", Rule: &Rule{
+		Kind: "accept", Mode: "shadow", Branch: "next", Head: "1111111", Base: "2222222",
+	}}, now)
+	require.NoError(t, err)
+
+	again, err := s.Get(batch.ID)
+	require.NoError(t, err)
+	require.NotNil(t, again.Rule)
+	assert.Equal(t, *batch.Rule, *again.Rule)
+}

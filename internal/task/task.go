@@ -188,6 +188,18 @@ type Task struct {
 	// last FarClosesMax of them, oldest first: each is taken once, by its request, and a copy of one taken comes to what it came
 	// to the first time. A close as done that waits on the task's check is kept here until the ticker has run it.
 	FarCloses []FarClose `json:"far_closes,omitempty"`
+	// Landed is the task's work put into an integration branch (a batch of work that reaches main as one); nil: never landed so.
+	// It is what tells zmina which tasks a batch is made of; the role's words (a note, a commit message) never do.
+	Landed *Landed `json:"landed,omitempty"`
+}
+
+// Landed is a landing of a task's work into an integration branch: the branch (Into), the commit the branch was set to (Commit) and
+// the commit it pointed at before (Prev), with when. An older zmina drops it from a task file it rewrites.
+type Landed struct {
+	Into   string    `json:"into"`
+	Commit string    `json:"commit"`
+	Prev   string    `json:"prev,omitempty"`
+	At     time.Time `json:"at,omitzero"`
 }
 
 // FarClosesMax is how many closes asked from another node a task keeps; the event log has them all.
@@ -516,6 +528,9 @@ type Review struct {
 	Verdict string `json:"verdict,omitempty"`
 	// Head is the commit of the work's worktree this review is of, when it was known: an accepted head is not reviewed again.
 	Head string `json:"head,omitempty"`
+	// Branch is set on a review of a whole branch (an integration branch of landed tasks) rather than of one task: the branch's
+	// name. Head is then that branch's head when the review was filed; the review is of that head only.
+	Branch string `json:"branch,omitempty"`
 	// Verify is what became of the findings of a reject under auto_review's verify; nil without it.
 	Verify *ReviewVerify `json:"verify,omitempty"`
 }

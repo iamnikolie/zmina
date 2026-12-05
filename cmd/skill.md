@@ -3346,6 +3346,15 @@ stored format and nothing of the rules: the rules engine and what it stands on (
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 
+**What a batch is made of.** Work that reaches main as a batch (an integration branch such as `next`, many tasks merged into
+it, main takes it whole) is kept in three optional fields; nothing in this build writes them yet, and a file without them
+reads, and is written back, as before (an older zmina drops them from a file it rewrites). A task keeps `landed: {into,
+commit, prev, at}`, its work put into the branch `into`: the commit the branch was set to and the one it pointed at before.
+These records, never a note or a commit message, say which tasks a batch holds. A review of a whole branch keeps
+`review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
+head only. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
+goes onto: all three read by zmina when the ask is made, never taken from the role's words.
+
 **crew-sync.** `zmina todo add --rule crew-sync --action crew-push <node>` is the crew push ask (A crew push asked of
 the owner) with the crew-sync rule on it: the ask, its card and the owner's yes through a plugin are as without it; in
 shadow only that yes pushes. crew-sync goes with `--action` alone (`todo decided --rule crew-sync` is refused: a push is the
@@ -5084,7 +5093,8 @@ its lines is held back any more.
   makes no second one by itself). A review reopened after that (`zmina task set T-15 open`) has its verdict acted on as any. A
   parked review taken from the later list (`later take L-n <role>`) is the same review again, same round, with its text for its new id,
   and the task it is of follows it; taken by the author's own seat, or with the key off, it is a plain task.
-- **Where it lives.** The round and what is due are in the task files: the review task has `review: {of, round, verdict}`, and the
+- **Where it lives.** The round and what is due are in the task files: the review task has `review: {of, round, verdict}` (a review
+  of a whole branch `review: {branch, head, round, verdict}`, see the accept rule), and the
   author's closing `review: {round, task}`; the round is one over the highest round made of the task. What the loop has already told
   the dispatcher is kept in `state.json`'s `record_notified` (an existing map: `review/<id>`, `review-noverdict/<id>`,
   `review-stalled/<task>/<round>`, `review-reopened/<task>/<round>`, `review-giveup/<task>/<round>`), so no line is told twice and no
