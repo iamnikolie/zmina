@@ -1,0 +1,219 @@
+package rule
+
+import (
+	"strings"
+	"testing"
+)
+
+// sha is a fake forty-character commit made of one name, so the twelve the facts show still read as that name.
+func sha(name string) string {
+	return name + strings.Repeat("0", 40-len(name))
+}
+
+// goodBatch is three tasks landed into next, one after another (each landing a merge that reaches the slice and every landing
+// before it), the branch reviewed once at its head by a seat that built none of them, and a green gate on base and head.
+func goodBatch() BatchFacts {
+	var (
+		base    = sha("base")
+		commits = []string{sha("c1"), sha("l1"), sha("c2"), sha("l2"), sha("c3"), sha("l3")}
+		head    = sha("l3")
+	)
+
+	member := func(task, seat, landed string, reaches int) BatchMember {
+		return BatchMember{
+			Task: task, Status: "done", Seat: seat, Closer: "lead", Into: "next", Commit: landed,
+			Reaches: commits[:reaches], Criteria: true, CriteriaBy: "dispatcher",
+		}
+	}
+
+	return BatchFacts{
+		Branch:  "next",
+		Head:    head,
+		Base:    base,
+		Commits: commits,
+		Landed: []BatchMember{
+			member("T-1", "dev", sha("l1"), 2),
+			member("T-2", "dev#2", sha("l2"), 4),
+			member("T-3", "ops", sha("l3"), 6),
+		},
+		Review:    &BatchReview{Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head},
+		Reviews:   []string{head},
+		MaxRounds: 2,
+		Gate:      &BatchGate{Base: base, Head: head, Clean: true, By: "make check", Verify: &CheckRun{Head: "m1", Pass: true}},
+		Diff: []Change{
+			{Path: "internal/route/route.go", Lines: []string{"\treturn b", "\treturn a"}},
+			{Path: "cmd/skill.md", Lines: []string{"A line."}, Headings: []string{"zmina — agent reference", "Routes"}},
+		},
+	}
+}
+
+func TestAcceptBatchYes(t *testing.T) {
+	v := AcceptBatch(goodBatch())
+	if v.Answer != Yes {
+		t.Fatalf("answer %q, failed %+v", v.Answer, v.Failed())
+	}
+
+	if v.By() != "rule accept v1" {
+		t.Fatalf("by %q", v.By())
+	}
+
+	for _, f := range v.Facts {
+		if !f.Held || f.Name == "" || f.Want == "" || f.Got == "" {
+			t.Errorf("fact %+v: want held, with name, want and got", f)
+		}
+	}
+
+	if got := factGot(v, "members"); got != "T-1, T-2, T-3" {
+		t.Errorf("members got %q", got)
+	}
+
+	if got := factGot(v, "author side"); got != "dev, lead, ops" {
+		t.Errorf("author side got %q: copies count as their role, the closer is on it", got)
+	}
+}
+
+// TestAcceptBatchOneFactFails changes one fact of a good batch at a time: the answer is owner and the only failed fact is the
+// one that changed.
+func TestAcceptBatchOneFactFails(t *testing.T) {
+	cases := []struct {
+		name string
+		fact string
+		got  string
+		edit func(*BatchFacts)
+	}{
+		{"decide", "ask marks", "--decide", func(f *BatchFacts) { f.Decide = true }},
+		// A commit put on top of the last landing by hand: reviewed and gated at that head, but no member's landing reaches it.
+		{"stray commit", "covered", "not reached: s1" + strings.Repeat("0", 10), func(f *BatchFacts) {
+			s := sha("s1")
+			f.Commits = append(f.Commits, s)
+			f.Head, f.Review.Head, f.Reviews, f.Gate.Head = s, s, []string{s}, s
+		}},
+		{"member not done", "task state", "T-2 open", func(f *BatchFacts) { f.Landed[1].Status = "open" }},
+		{"member without seat", "author side", "T-1 has no seat", func(f *BatchFacts) { f.Landed[0].Seat = "" }},
+		{"reviewer built a slice", "reviewer", "reviewer", func(f *BatchFacts) { f.Landed[2].Seat = "reviewer#2" }},
+		{"lead reviews", "reviewer", "lead", func(f *BatchFacts) { f.Review.Reviewer, f.Review.Assignee = "lead", "lead" }},
+		{"unbound close", "reviewer", "reviewer, closed on its name alone", func(f *BatchFacts) { f.Review.Bound = false }},
+		{"review rejected", "review", "not accepted", func(f *BatchFacts) { f.Review.Passes = false }},
+		// next moved after the review was filed: the review is of an older head.
+		{"review of an older head", "review", "accepted l20000000000", func(f *BatchFacts) { f.Review.Head = sha("l2") }},
+		{"three rounds", "review rounds", "3", func(f *BatchFacts) {
+			f.Reviews = []string{sha("l1"), sha("l2"), f.Head}
+		}},
+		{"auto_review off", "review rounds", "1", func(f *BatchFacts) { f.MaxRounds = 0 }},
+		{"criteria by a builder", "criteria set by", "T-2 dev#3", func(f *BatchFacts) { f.Landed[1].CriteriaBy = "dev#3" }},
+		{"criteria by nobody known", "criteria set by", "T-1 unknown", func(f *BatchFacts) { f.Landed[0].CriteriaBy = "" }},
+		{"check by the closer", "check set by", "T-3 lead", func(f *BatchFacts) {
+			f.Landed[2].Check, f.Landed[2].CheckBy = true, "lead"
+		}},
+		{"open decided by a builder", "open decided", "1: T-1 ops", func(f *BatchFacts) {
+			f.Landed[0].OpenDecided = []string{"ops", "dispatcher"}
+		}},
+		{"gate not run", "merge with main", "not tried", nil},
+		{"gate on another head", "merge with main", "l20000000000 onto base00000000", func(f *BatchFacts) { f.Gate.Head = sha("l2") }},
+		{"gate conflict", "merge with main", "conflict", func(f *BatchFacts) { f.Gate.Clean = false }},
+		{"verify red", "verify", "failed", func(f *BatchFacts) { f.Gate.Verify.Pass = false }},
+		{"no done_check", "verify", "no done_check in the crew file", func(f *BatchFacts) { f.Gate.By = "" }},
+		{"member touches the rules", "rules", "internal/rule/accept.go (rules engine)", func(f *BatchFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/rule/accept.go", Lines: []string{"\treturn Yes"}})
+		}},
+		{"member touches a stored format", "stored format", "internal/task/task.go (stored field)", func(f *BatchFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/task/task.go", Lines: []string{"\tLabel string `json:\"label\"`"}})
+		}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := goodBatch()
+			if tc.edit != nil {
+				tc.edit(&f)
+			} else {
+				f.Gate = nil
+			}
+
+			v := AcceptBatch(f)
+			if v.Answer != Owner {
+				t.Fatalf("answer %q, want owner", v.Answer)
+			}
+
+			failed := v.Failed()
+			if tc.name == "gate not run" {
+				// No gate run fails both of its facts.
+				if len(failed) != 2 || failed[0].Name != "merge with main" || failed[1].Name != "verify" || failed[1].Got != "did not run" {
+					t.Fatalf("failed %+v", failed)
+				}
+
+				return
+			}
+
+			if len(failed) != 1 || failed[0].Name != tc.fact || failed[0].Got != tc.got {
+				t.Fatalf("failed %+v, want only %q got %q", failed, tc.fact, tc.got)
+			}
+		})
+	}
+}
+
+// A task landed into another branch, or into next before base (already in main), is no member of this batch: its seat is not on
+// the author side and it counts for nothing.
+func TestAcceptBatchMembersAreLandingsWithinTheRange(t *testing.T) {
+	f := goodBatch()
+	f.Landed = append(f.Landed,
+		BatchMember{Task: "T-4", Status: "open", Seat: "reviewer", Into: "other", Commit: sha("l2")},
+		BatchMember{Task: "T-5", Status: "open", Seat: "reviewer", Into: "next", Commit: sha("old")},
+	)
+
+	if v := AcceptBatch(f); v.Answer != Yes {
+		t.Fatalf("answer %q, failed %+v", v.Answer, v.Failed())
+	}
+}
+
+// Nothing landed: no members, nothing reached, and the rule says owner on every fact that stands on members.
+func TestAcceptBatchNoMembers(t *testing.T) {
+	f := goodBatch()
+	f.Landed = nil
+
+	v := AcceptBatch(f)
+	if v.Answer != Owner {
+		t.Fatalf("answer %q, want owner", v.Answer)
+	}
+
+	for _, name := range []string{"members", "covered", "task state", "author side", "criteria set by", "check set by"} {
+		if held(v, name) {
+			t.Errorf("fact %q held with no members", name)
+		}
+	}
+}
+
+// The branch, head or base not known: the ask cannot be judged.
+func TestAcceptBatchUnknownBranch(t *testing.T) {
+	for _, edit := range []func(*BatchFacts){
+		func(f *BatchFacts) { f.Branch = "" },
+		func(f *BatchFacts) { f.Base = "" },
+	} {
+		f := goodBatch()
+		edit(&f)
+
+		if v := AcceptBatch(f); v.Answer != Owner || held(v, "branch") {
+			t.Errorf("answer %q, branch held %v", v.Answer, held(v, "branch"))
+		}
+	}
+}
+
+func factGot(v Verdict, name string) string {
+	for _, f := range v.Facts {
+		if f.Name == name {
+			return f.Got
+		}
+	}
+
+	return ""
+}
+
+func held(v Verdict, name string) bool {
+	for _, f := range v.Facts {
+		if f.Name == name {
+			return f.Held
+		}
+	}
+
+	return false
+}

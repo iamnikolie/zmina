@@ -1,0 +1,385 @@
+package rule
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// BatchFacts is what the accept rule's batch form is given: an integration branch of landed tasks into local main, as one
+// question about the branch rather than about a task. The caller gathers each fact from the ask (branch, head and base, read
+// when it was made), the ledger (the tasks landed into the branch, their states, criteria, checks and decided items, the
+// branch's reviews), git (the commits between base and head, what each member's landing reaches) and one gate run on base
+// and head; a fact it could not gather stays at its zero value, which never holds.
+type BatchFacts struct {
+	// Decide and Security are the role's own marks on the ask: such an ask is always the owner's.
+	Decide   bool
+	Security bool
+
+	// Branch is the integration branch, Head its commit and Base the commit it goes onto, all as the ask stored them.
+	Branch string
+	Head   string
+	Base   string
+	// Commits is every commit in base..head.
+	Commits []string
+
+	// Landed is every task landed into a branch the caller found; the rule takes as members those landed into Branch at a
+	// commit in Commits, and ignores the rest.
+	Landed []BatchMember
+
+	// Review is the last review of the whole branch; nil when it has none. Reviews is the head of every review of the
+	// branch: those in base..head are its rounds. MaxRounds is the crew file's auto_review rounds; 0 bounds nothing, and
+	// so does not pass.
+	Review    *BatchReview
+	Reviews   []string
+	MaxRounds int
+
+	// Gate is the one run of the merge of head onto base and the crew's done_check on it; nil when it did not run. It stands
+	// for both the check at the head and the verify: a batch has no check per slice.
+	Gate *BatchGate
+
+	// Diff is every file the merge of head onto base changes.
+	Diff []Change
+}
+
+// BatchMember is one task landed into an integration branch.
+type BatchMember struct {
+	// Task is its id, Status its state ("done" is the only one that passes).
+	Task   string
+	Status string
+	// Seat is the seat the task is given to, Closer the seat that closed it when that is another one ("" for the owner or
+	// zmina): both are the batch's author side.
+	Seat   string
+	Closer string
+	// Into is the branch the task landed into, Commit the commit it set that branch to.
+	Into   string
+	Commit string
+	// Reaches is every commit of base..head its landing commit reaches (itself and its ancestors there).
+	Reaches []string
+	// Criteria and Check are whether the task has criteria and a check of its own, CriteriaBy and CheckBy who set them.
+	Criteria   bool
+	CriteriaBy string
+	Check      bool
+	CheckBy    string
+	// OpenDecided is the seat of every decided item on the task still open in the owner's list (typed accept items left out).
+	OpenDecided []string
+}
+
+// BatchReview is the facts of the branch's last review: who closed it and whether bound to its hand-out (as AcceptReview),
+// whether it passes, and the branch head it was of.
+type BatchReview struct {
+	Reviewer string
+	Assignee string
+	Bound    bool
+	Passes   bool
+	Head     string
+}
+
+// BatchGate is one gate run: the base and head it merged, whether that merge was clean, the crew's done_check command line
+// ("" when the crew has none) and its run on the merge, nil when it did not run.
+type BatchGate struct {
+	Base   string
+	Head   string
+	Clean  bool
+	By     string
+	Verify *CheckRun
+}
+
+// AcceptBatch decides whether an integration branch may go into local main without the owner. Yes only when every fact
+// holds: the ask is not marked --decide or --security; branch, head and base are known; at least one task landed into the
+// branch within base..head; every commit there is reached by a member's landing; every member is done and has a seat; the
+// branch's last review passed exactly the head, by its own seat, bound, none of the author side (every member's seat and
+// closer, copies counting as their role); its rounds are within auto_review; no member's criteria or check were set by the
+// author side; the author side has no decided item open on a member; the gate merged that head onto that base cleanly and
+// the crew's done_check passed on it; and the diff touches no stored format and nothing of the rules.
+func AcceptBatch(f BatchFacts) Verdict {
+	in := make(map[string]bool, len(f.Commits))
+	for _, c := range f.Commits {
+		in[c] = true
+	}
+
+	var members []BatchMember
+
+	for _, m := range f.Landed {
+		if f.Branch != "" && m.Into == f.Branch && in[m.Commit] {
+			members = append(members, m)
+		}
+	}
+
+	side := authorSide(members)
+
+	facts := []Fact{
+		{
+			Name: "ask marks", Want: "neither --decide nor --security", Got: askMarks(f.Decide, f.Security),
+			Held: !f.Decide && !f.Security,
+		},
+		{
+			Name: "branch", Want: "branch, head and base known", Got: branchGot(f.Branch, f.Head, f.Base),
+			Held: f.Branch != "" && f.Head != "" && f.Base != "",
+		},
+		membersFact(f.Branch, members),
+		coveredFact(f.Commits, members),
+		batchStateFact(members),
+		{Name: "author side", Want: "a seat for every member", Got: authorGot(side, members), Held: sideKnown(members)},
+	}
+
+	facts = append(facts, batchReviewFacts(f, in, strings.Join(side, ", "))...)
+	facts = append(facts,
+		batchSetBy("criteria", members, side, func(m BatchMember) (bool, string) { return m.Criteria, m.CriteriaBy }),
+		batchSetBy("check", members, side, func(m BatchMember) (bool, string) { return m.Check, m.CheckBy }),
+		batchDecidedFact(members, side),
+	)
+	facts = append(facts, gateFacts(f.Gate, f.Base, f.Head)...)
+	facts = append(facts, diffFacts(f.Diff)...)
+
+	return verdict(KindAccept, AcceptVersion, facts)
+}
+
+// authorSide is every member's seat and closer as roles (a copy counts as its role), sorted, each once.
+func authorSide(members []BatchMember) []string {
+	var side []string
+
+	for _, m := range members {
+		for _, s := range []string{seat(m.Seat), seat(m.Closer)} {
+			if s != "" && !slices.Contains(side, s) {
+				side = append(side, s)
+			}
+		}
+	}
+
+	slices.Sort(side)
+
+	return side
+}
+
+func sideKnown(members []BatchMember) bool {
+	if len(members) == 0 {
+		return false
+	}
+
+	for _, m := range members {
+		if seat(m.Seat) == "" {
+			return false
+		}
+	}
+
+	return true
+}
+
+func authorGot(side []string, members []BatchMember) string {
+	var none []string
+
+	for _, m := range members {
+		if seat(m.Seat) == "" {
+			none = append(none, orNone(m.Task)+" has no seat")
+		}
+	}
+
+	if len(none) > 0 {
+		return hits(none)
+	}
+
+	return orNone(strings.Join(side, ", "))
+}
+
+func membersFact(branch string, members []BatchMember) Fact {
+	f := Fact{Name: "members", Want: "at least one task landed into " + orNone(branch) + " within base..head", Got: "none"}
+
+	if len(members) > 0 {
+		ids := make([]string, 0, len(members))
+		for _, m := range members {
+			ids = append(ids, orNone(m.Task))
+		}
+
+		f.Got, f.Held = strings.Join(ids, ", "), true
+	}
+
+	return f
+}
+
+// coveredFact is the fact that every commit in base..head is reached by a member's landing: a commit no landing reaches came
+// into the branch some other way (a stray commit), and the rule cannot say whose it is.
+func coveredFact(commits []string, members []BatchMember) Fact {
+	f := Fact{Name: "covered", Want: "every commit in base..head reached by a member's landing"}
+
+	reached := map[string]bool{}
+
+	for _, m := range members {
+		for _, c := range m.Reaches {
+			reached[c] = true
+		}
+	}
+
+	var stray []string
+
+	for _, c := range commits {
+		if !reached[c] {
+			stray = append(stray, short(c))
+		}
+	}
+
+	switch {
+	case len(commits) == 0:
+		f.Got = "no commits"
+	case len(stray) > 0:
+		f.Got = "not reached: " + hits(stray)
+	default:
+		f.Got, f.Held = fmt.Sprintf("all %d", len(commits)), true
+	}
+
+	return f
+}
+
+func batchStateFact(members []BatchMember) Fact {
+	f := Fact{Name: "task state", Want: "every member done", Got: "no members"}
+
+	if len(members) == 0 {
+		return f
+	}
+
+	var open []string
+
+	for _, m := range members {
+		if m.Status != "done" {
+			open = append(open, orNone(m.Task)+" "+orNone(m.Status))
+		}
+	}
+
+	if len(open) > 0 {
+		f.Got = hits(open)
+
+		return f
+	}
+
+	f.Got, f.Held = fmt.Sprintf("all %d done", len(members)), true
+
+	return f
+}
+
+// batchReviewFacts is the branch review's three facts: it passed exactly the head, its verdict came from its own seat, bound,
+// none of the author side, and the branch's reviews within base..head are within auto_review's rounds.
+func batchReviewFacts(f BatchFacts, in map[string]bool, author string) []Fact {
+	rounds := 0
+
+	for _, h := range f.Reviews {
+		if in[h] {
+			rounds++
+		}
+	}
+
+	roundsFact := Fact{
+		Name: "review rounds", Want: roundsWant(f.MaxRounds), Got: fmt.Sprint(rounds),
+		Held: f.MaxRounds > 0 && rounds >= 1 && rounds <= f.MaxRounds,
+	}
+
+	r := f.Review
+	if r == nil {
+		return []Fact{
+			{Name: "review", Want: "a review of " + orNone(f.Branch) + " accepted the head", Got: "none"},
+			{Name: "reviewer", Want: "not the author side", Got: "none"},
+			roundsFact,
+		}
+	}
+
+	accepted := Fact{Name: "review", Want: "a review of " + orNone(f.Branch) + " accepted the head " + orNone(short(f.Head))}
+
+	switch {
+	case !r.Passes:
+		accepted.Got = "not accepted"
+	case r.Head == "":
+		accepted.Got = "accepted, head unknown"
+	default:
+		accepted.Got = "accepted " + short(r.Head)
+		accepted.Held = f.Head != "" && r.Head == f.Head
+	}
+
+	reviewer := reviewerFact(&AcceptReview{Reviewer: r.Reviewer, Assignee: r.Assignee, Bound: r.Bound}, author)
+
+	return []Fact{accepted, reviewer, roundsFact}
+}
+
+// batchSetBy is the fact that no member's criteria (or check) was set by the author side. A member with none set holds; one
+// set by nobody known does not.
+func batchSetBy(what string, members []BatchMember, side []string, get func(BatchMember) (bool, string)) Fact {
+	f := Fact{Name: what + " set by", Want: "not the author side"}
+
+	if len(members) == 0 {
+		f.Got = "no members"
+
+		return f
+	}
+
+	var bad []string
+
+	for _, m := range members {
+		set, by := get(m)
+
+		switch {
+		case !set:
+		case strings.TrimSpace(by) == "":
+			bad = append(bad, orNone(m.Task)+" unknown")
+		case slices.Contains(side, seat(by)):
+			bad = append(bad, orNone(m.Task)+" "+by)
+		}
+	}
+
+	if len(bad) > 0 {
+		f.Got = hits(bad)
+
+		return f
+	}
+
+	f.Got, f.Held = "none by the author side", true
+
+	return f
+}
+
+func batchDecidedFact(members []BatchMember, side []string) Fact {
+	f := Fact{Name: "open decided", Want: "none of the author side's on a member"}
+
+	var open []string
+
+	for _, m := range members {
+		for _, by := range m.OpenDecided {
+			if slices.Contains(side, seat(by)) {
+				open = append(open, orNone(m.Task)+" "+by)
+			}
+		}
+	}
+
+	f.Got, f.Held = fmt.Sprint(len(open)), len(open) == 0
+	if len(open) > 0 {
+		f.Got += ": " + hits(open)
+	}
+
+	return f
+}
+
+// gateFacts is the gate run's two facts: it merged exactly this head onto this base, cleanly, and the crew's done_check passed
+// on that merge.
+func gateFacts(g *BatchGate, base, head string) []Fact {
+	merge := Fact{Name: "merge with main", Want: "clean, " + orNone(short(head)) + " onto " + orNone(short(base))}
+
+	if g == nil {
+		merge.Got = "not tried"
+		v := verifyFact(nil, "")
+		v.Got = "did not run"
+
+		return []Fact{merge, v}
+	}
+
+	switch {
+	case g.Head != head || g.Base != base:
+		merge.Got = orNone(short(g.Head)) + " onto " + orNone(short(g.Base))
+	case !g.Clean:
+		merge.Got = "conflict"
+	default:
+		merge.Got, merge.Held = "clean", head != "" && base != ""
+	}
+
+	return []Fact{merge, verifyFact(g.Verify, g.By)}
+}
+
+func branchGot(branch, head, base string) string {
+	return orNone(branch) + " at " + orNone(short(head)) + " onto " + orNone(short(base))
+}
