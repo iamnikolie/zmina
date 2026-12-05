@@ -18,6 +18,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/inbox"
@@ -76,6 +77,8 @@ type app struct {
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
+	// checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
+	checker criteria.Runner
 }
 
 // NewRoot builds the whole command tree writing to out and errw.

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -8,8 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // criteriaCommand is the owner's criteria for kinds of work read by meaning: he writes them, a checker will hold a draft to
@@ -17,10 +20,10 @@ import (
 func (a *app) criteriaCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "criteria",
-		Short: "The owner's criteria for a kind of work read by meaning: set a new version (his hand only), list them, show one",
+		Short: "The owner's criteria for a kind of work read by meaning: set a new version (his hand only), list, show, check a draft",
 	}
 
-	c.AddCommand(a.criteriaSetCommand(), a.criteriaLsCommand(), a.criteriaShowCommand())
+	c.AddCommand(a.criteriaSetCommand(), a.criteriaLsCommand(), a.criteriaShowCommand(), a.criteriaCheckCommand())
 
 	return c
 }
@@ -180,4 +183,184 @@ func (a *app) criteriaShowCommand() *cobra.Command {
 	c.Flags().IntVar(&version, "version", 0, "the version to print (default: the latest)")
 
 	return c
+}
+
+func (a *app) criteriaCheckCommand() *cobra.Command {
+	var (
+		taskID, author, model string
+		budget                float64
+		asJSON                bool
+	)
+
+	c := &cobra.Command{
+		Use: "check <kind> <draft> [--task T-n] [--author <role>] [--model m] [--budget usd] [--json]",
+		Short: "Hold a draft to the kind's latest criteria: a checker of the other model family than the author's answers each " +
+			"criterion, zmina keeps the check",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kind, draft := args[0], args[1]
+			if err := criteria.CheckKind(kind); err != nil {
+				return err
+			}
+
+			return a.readState(func(s *shift.Shift) error {
+				ask, err := a.criteriaCheckAsk(s, cmd.Flags().Changed("model") || cmd.Flags().Changed("budget"), taskID, author)
+				if err != nil {
+					return err
+				}
+
+				ask.Kind, ask.Draft, ask.Model, ask.Budget, ask.At = kind, draft, model, budget, s.Now()
+
+				run := a.checker
+				if run == nil {
+					run = criteria.Exec
+				}
+
+				ch, err := a.criteriaStore(s).Hold(cmd.Context(), ask, run)
+				if errors.Is(err, criteria.ErrNone) {
+					return fmt.Errorf("%s has no criteria (the owner writes them with zmina criteria set %s --file <md>)", kind, kind)
+				}
+
+				if err != nil {
+					return err
+				}
+
+				s.Log(roleOf(s.By), "criteria-check", ch.Task, criteriaCheckLine(ch))
+
+				if asJSON {
+					data, err := json.MarshalIndent(ch, "", "  ")
+					if err != nil {
+						return err
+					}
+
+					fmt.Fprintln(a.out, string(data))
+				} else {
+					printCriteriaCheck(a, ch)
+				}
+
+				if ch.Outcome == criteria.Error {
+					return fmt.Errorf("criteria check %s %d: no answer: %s", ch.Kind, ch.N, ch.Problem)
+				}
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&taskID, "task", "", "the task the draft is for")
+	c.Flags().StringVar(&author, "author", "", "the role that wrote the draft (the owner's hand; a role checks its own drafts)")
+	c.Flags().StringVar(&model, "model", "", "the checker's model (the owner's hand; default: sonnet for Claude, Codex's own for Codex)")
+	c.Flags().Float64Var(&budget, "budget", criteria.DefaultBudget, fmt.Sprintf("what the check may spend, USD (the owner's hand; at most %.2f)", criteria.MaxBudget))
+	c.Flags().BoolVar(&asJSON, "json", false, "print the kept check as JSON")
+
+	return c
+}
+
+// criteriaCheckAsk is who a check is for: the draft's author and its model family, who runs it, the task. A role checks its
+// own drafts at the default model and budget: naming another author, a model or a budget would let it pick its own
+// checker, so those are the owner's hand. The owner names the author, or the task's role is.
+func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string) (criteria.Ask, error) {
+	by := s.By
+	role := roleOf(by)
+
+	if tuned || (author != "" && author != role) {
+		if err := a.ownerHandIn(s, "naming a check's author, model or budget"); err != nil {
+			return criteria.Ask{}, err
+		}
+	}
+
+	ask := criteria.Ask{By: by, Namespace: crew.ExpandHome(s.Crew.Namespace)}
+
+	var t task.Task
+
+	if taskID != "" {
+		var err error
+
+		t, err = taskStore(s.Crew).Get(taskID)
+		if err != nil {
+			return criteria.Ask{}, err
+		}
+
+		ask.Task = t.ID
+	}
+
+	switch {
+	case author != "":
+		ask.Author = author
+	case role != "":
+		ask.Author = role
+	case t.Role != "":
+		ask.Author = t.Role
+	default:
+		return criteria.Ask{}, errors.New("name the draft's author: --author <role>, or --task T-n of the role that wrote it")
+	}
+
+	r, err := s.Crew.Role(seatBase(ask.Author))
+	if err != nil {
+		return criteria.Ask{}, err
+	}
+
+	ask.AuthorFamily = criteria.Claude
+	if r.IsCodex() {
+		ask.AuthorFamily = criteria.Codex
+	}
+
+	return ask, nil
+}
+
+// roleOf is the role an actor is, "" for the owner's hand and for a Codex thread that is no seat's.
+func roleOf(by string) string {
+	if by == "" || by == "hand" || by == shift.ActorCodexThread {
+		return ""
+	}
+
+	return by
+}
+
+// seatBase is a role name without its copy number: dev#2 runs as dev's copy, on dev's settings.
+func seatBase(name string) string {
+	b, _, _ := strings.Cut(name, "#")
+
+	return b
+}
+
+// criteriaCheckLine is a check in one line, as the log keeps it.
+func criteriaCheckLine(c criteria.Check) string {
+	head := fmt.Sprintf("%s %d v%d %s: %s", c.Kind, c.N, c.Version, short12(c.Sum), c.Outcome)
+
+	switch c.Outcome {
+	case criteria.Error:
+		return head + " (" + c.Problem + ")"
+	default:
+		return fmt.Sprintf("%s, %d of %d met, checker %s for %s", head, len(c.Results)-len(c.Failed()), len(c.Results), c.Family, c.Author)
+	}
+}
+
+func printCriteriaCheck(a *app, c criteria.Check) {
+	checker := string(c.Family)
+	if c.Model != "" {
+		checker += " " + c.Model
+	}
+
+	cost := ""
+	if c.Cost > 0 {
+		cost = fmt.Sprintf(" · $%.2f", c.Cost)
+	}
+
+	fmt.Fprintf(a.out, "criteria check %s %d: %s · criteria v%d %s · checker %s for %s (%s)%s\n", c.Kind, c.N, c.Outcome, c.Version,
+		short12(c.Sum), checker, c.Author, c.AuthorFamily, cost)
+
+	for _, r := range c.Results {
+		mark := "pass"
+		if !r.Pass {
+			mark = "fail"
+		}
+
+		line := fmt.Sprintf("  %s  %d  %s", mark, r.N, r.Text)
+		if r.Quote != "" {
+			line += fmt.Sprintf("  · %q", r.Quote)
+		}
+
+		fmt.Fprintln(a.out, line)
+	}
 }

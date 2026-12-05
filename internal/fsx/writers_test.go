@@ -52,6 +52,10 @@ func TestStoresWriteThroughFsx(t *testing.T) {
 			_, _, err := criteria.Store{Dir: dir}.Set("cards", []byte("names its source"))
 			return err
 		},
+		"criteria check": func(dir string) error {
+			_, err := criteria.Store{Dir: dir}.AddCheck(criteria.Check{Kind: "cards", Outcome: criteria.Pass})
+			return err
+		},
 		"chat upload": func(dir string) error {
 			_, err := chat.FileStore{Dir: dir, Role: "dev"}.Put(chat.Upload{ID: "abcdefab-1234-1234-1234-123456789abc",
 				Name: "image.png", Data: []byte{0, 255, 1, 2}})
