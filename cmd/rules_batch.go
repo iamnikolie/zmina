@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -76,13 +77,19 @@ func acceptBatchText(ask *asks.Ask, noText bool) {
 }
 
 // batchLedger is what a pass reads of the ledger for a batch item, under the state's lock: the tasks landed into the branch, the
-// branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member.
+// branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member. unreadable names each task or
+// ask file that did not load: a member, a review or a decided item may be among them, so such a ledger is read no further.
 type batchLedger struct {
 	landed, reviews []task.Task
 	items           []asks.Ask
+	unreadable      []string
 }
 
-func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask) batchLedger {
+func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreadable []string) batchLedger {
+	if len(unreadable) > 0 {
+		return batchLedger{unreadable: unreadable}
+	}
+
 	var l batchLedger
 
 	for _, t := range tasks {
@@ -100,12 +107,33 @@ func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask) batchLe
 	return l
 }
 
+// unreadableLedger names each task file (by its file name) and each ask file (by the head of what the scan said of it) that did not
+// load, tasks first.
+func unreadableLedger(tasks map[string]string, askProblems []string) []string {
+	var out []string
+
+	for _, name := range slices.Sorted(maps.Keys(tasks)) {
+		out = append(out, "task "+name)
+	}
+
+	for _, p := range askProblems {
+		head, _, _ := strings.Cut(p, ": ")
+		out = append(out, head)
+	}
+
+	return out
+}
+
 // batchFacts gathers the batch form's facts on the branch, head and base the ask stored (never main or the checkout now): the
 // commits of base..head and what each member's landing reaches, the branch's reviews within them, one gate run of head onto base
 // with the crew's done_check, and that merge's diff. The repository is the one of the landed tasks and reviews that holds both
-// commits. A fact it cannot gather stays unset, and an unset fact never holds.
+// commits. A fact it cannot gather stays unset, and an unset fact never holds. A ledger with a file that did not load gathers
+// nothing more: no member, author or review is derived from part of it.
 func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) rule.BatchFacts {
-	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds}
+	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds, Unreadable: l.unreadable}
+	if len(l.unreadable) > 0 {
+		return f
+	}
 
 	for _, t := range l.landed {
 		f.Landed = append(f.Landed, batchMember(t, l.items))

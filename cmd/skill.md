@@ -3362,7 +3362,8 @@ that the lander takes an integration branch into local main: one item about the 
 is refused, so is `--branch` without `--rule accept`; no words: `Took <branch> into local main`). zmina reads the branch's
 head and `main` in the repository (`--repo`, else the current directory's) when it is filed; file it before the merge.
 The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
-landed tasks that holds both. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
+landed tasks that holds both. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
+or a review) is named and nothing more is gathered: owner. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
 `author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
 base..head passed exactly the head; `reviewer`: its own seat, bound, none of the author side; `review rounds`: the

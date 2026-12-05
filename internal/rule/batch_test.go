@@ -88,6 +88,8 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 			f.Commits = append(f.Commits, s)
 			f.Head, f.Review.Head, f.Reviews, f.Gate.Head = s, s, []string{s}, s
 		}},
+		// A ledger file that did not load fails on its own, whatever the facts read from the rest say.
+		{"ledger not read whole", "ledger", "not read: task T-2.json", func(f *BatchFacts) { f.Unreadable = []string{"task T-2.json"} }},
 		{"member not done", "task state", "T-2 open", func(f *BatchFacts) { f.Landed[1].Status = "open" }},
 		{"member without seat", "author side", "T-1 has no seat", func(f *BatchFacts) { f.Landed[0].Seat = "" }},
 		{"reviewer built a slice", "reviewer", "reviewer", func(f *BatchFacts) { f.Landed[2].Seat = "reviewer#2" }},

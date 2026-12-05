@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -192,6 +193,52 @@ func TestRuleAcceptBatchOneFactFails(t *testing.T) {
 			assert.True(t, look.RuleHidden())
 			assert.Contains(t, look.Title, "next (")
 			assert.NotContains(t, look.Text, tc.fact)
+		})
+	}
+}
+
+// A task or ask file that does not load fails the batch closed: the gather derives no member, author or review from part of the
+// ledger, and the rule says owner naming the file. A member's record lost would otherwise drop its seat from the author side and
+// let that seat's review of the branch pass (a later member's landing still reaches its commit).
+func TestRuleAcceptBatchUnreadableLedger(t *testing.T) {
+	cases := []struct {
+		name   string
+		damage func(f *batchFixture)
+		got    string
+	}{
+		{"member", func(f *batchFixture) {
+			require.NoError(t, os.WriteFile(filepath.Join(taskStore(mustCrew(t, f.file)).Dir, "T-2.json"), []byte("{"), 0o600))
+		}, "not read: task T-2.json"},
+		{"ask", func(f *batchFixture) {
+			dir := askStore(mustCrew(t, f.file)).Dir
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "A-90.json"), []byte("{"), 0o600))
+		}, "not read: ask A-90"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newBatchFixture(t)
+			f.land("T-1", "dev", "a.go")
+			f.land("T-2", "designer", "b.go")
+			f.land("T-3", "dev", "c.go")
+			f.review("T-4", "designer", task.VerdictAccept)
+
+			id := f.decided()
+			tc.damage(f)
+
+			env := &testLoopEnv{}
+			rulesPassWith(t, f.file, env)
+
+			item := ruleAskOf(t, f.file, id)
+			require.True(t, item.Rule.Gathered())
+			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+			assert.Contains(t, failed(item.Rule), "members", "no member derived from part of the ledger")
+			assert.Empty(t, env.checked, "no gate run on part of the ledger")
+
+			i := slices.IndexFunc(item.Rule.Facts, func(x asks.Fact) bool { return x.Name == "ledger" })
+			require.GreaterOrEqual(t, i, 0)
+			assert.False(t, item.Rule.Facts[i].Held)
+			assert.Equal(t, tc.got, item.Rule.Facts[i].Got)
 		})
 	}
 }

@@ -40,6 +40,10 @@ type BatchFacts struct {
 
 	// Diff is every file the merge of head onto base changes.
 	Diff []Change
+
+	// Unreadable names each task or ask file of the ledger that did not load: a member, its author or a review may be one of
+	// them, so the rest of the facts cannot be trusted and this one never holds.
+	Unreadable []string
 }
 
 // BatchMember is one task landed into an integration branch.
@@ -119,6 +123,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 			Name: "branch", Want: "branch, head and base known", Got: branchGot(f.Branch, f.Head, f.Base),
 			Held: f.Branch != "" && f.Head != "" && f.Base != "",
 		},
+		ledgerFact(f.Unreadable),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
 		batchStateFact(members),
@@ -182,6 +187,16 @@ func authorGot(side []string, members []BatchMember) string {
 	}
 
 	return orNone(strings.Join(side, ", "))
+}
+
+// ledgerFact is the fact that the ledger read whole: a task or ask file that did not load may be a member, its author or a review.
+func ledgerFact(unreadable []string) Fact {
+	f := Fact{Name: "ledger", Want: "every task and ask file read", Got: "all read", Held: len(unreadable) == 0}
+	if !f.Held {
+		f.Got = "not read: " + hits(unreadable)
+	}
+
+	return f
 }
 
 func membersFact(branch string, members []BatchMember) Fact {

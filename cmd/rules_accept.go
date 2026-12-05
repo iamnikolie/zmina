@@ -514,18 +514,18 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return nil
 		}
 
-		tasks, _, err := taskStore(s.Crew).ScanFiles()
+		tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
 		if err != nil {
 			return err
 		}
 
 		if r := ask.Rule; kind == rule.KindAccept && r.Branch != "" {
-			items, _, err := s.Asks.Scan()
+			items, badAsks, err := s.Asks.Scan()
 			if err != nil {
 				return err
 			}
 
-			l := readBatchLedger(r.Branch, tasks, items)
+			l := readBatchLedger(r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
 			bl = &l
 
 			return nil
