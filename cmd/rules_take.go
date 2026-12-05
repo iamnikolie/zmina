@@ -283,12 +283,17 @@ func seatBackPass(s *shift.Shift) error {
 	}
 
 	now, wrote := s.Now(), false
+	out := j.seatsOut()
 
-	for _, i := range j.seatsOut() {
+	for n, i := range out {
 		e := &j.Entries[i]
 
+		// An addition the rule stacked a newer one on (its To is the newer one's From) waits under it: only the newest of a role is
+		// taken back, so they unwind newest first; its idle clock runs meanwhile.
+		stacked := slices.ContainsFunc(out[n+1:], func(k int) bool { return j.Entries[k].Role == e.Role && j.Entries[k].From == e.To })
+
 		r, ok := s.Crew.Roles[e.Role]
-		if !ok || r.Instances != e.To {
+		if !stacked && (!ok || r.Instances != e.To) {
 			got := "gone"
 			if ok {
 				got = strconv.Itoa(r.Instances)
@@ -314,7 +319,7 @@ func seatBackPass(s *shift.Shift) error {
 			e.Empty, wrote = now, true
 
 			continue
-		case now.Sub(e.Empty) < seatBackAfter:
+		case stacked, now.Sub(e.Empty) < seatBackAfter:
 			continue
 		}
 

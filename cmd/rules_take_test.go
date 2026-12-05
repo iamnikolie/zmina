@@ -250,6 +250,50 @@ func TestRuleSeatOnLeavesTheInstance(t *testing.T) {
 	})
 }
 
+// Two additions in a row (2 -> 3 on 1 -> 2) unwind newest first, each back to what it was before it: the older one waits under the
+// newer and is not left as though a person had changed instances:.
+func TestRuleSeatTakesBackStackedAdditionsNewestFirst(t *testing.T) {
+	file := seatOnCrew(t)
+	require.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)
+
+	c := mustCrew(t, file)
+	j := readRulesJournal(c)
+	j.Entries = append([]rulesEntry{{Kind: rule.KindSeat, What: seatAdded, Item: "A-9", By: "rule seat v1", Role: "dev", From: 1,
+		To: 2}}, j.Entries...)
+	require.NoError(t, j.write(c))
+
+	aged := func() {
+		c := mustCrew(t, file)
+		j := readRulesJournal(c)
+
+		for _, i := range j.seatsOut() {
+			require.False(t, j.Entries[i].Empty.IsZero(), "the beat saw %s idle", j.Entries[i].Item)
+			j.Entries[i].Empty = time.Now().Add(-3 * time.Hour)
+		}
+
+		require.NoError(t, j.write(c))
+	}
+
+	queueEmpty(t, file)
+	seatBackNow(t, file)
+	aged()
+
+	seatBackNow(t, file)
+	assert.Equal(t, 2, mustCrew(t, file).Roles["dev"].Instances, "the newer addition taken back")
+
+	j = readRulesJournal(mustCrew(t, file))
+	require.Len(t, j.seatsOut(), 1, "the older one still waits")
+	assert.Equal(t, "A-9", j.Entries[j.seatsOut()[0]].Item)
+
+	seatBackNow(t, file)
+	assert.Equal(t, 1, mustCrew(t, file).Roles["dev"].Instances, "the older one taken back")
+	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut())
+
+	for _, e := range readRulesJournal(mustCrew(t, file)).Entries {
+		assert.NotEqual(t, seatLeft, e.What, "%+v", e)
+	}
+}
+
 // An unreadable rules.json demotes crew-sync and seat too.
 func TestRulesJournalUnreadDemotesEveryActingKind(t *testing.T) {
 	file := seatOnCrew(t)

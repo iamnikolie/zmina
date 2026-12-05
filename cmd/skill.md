@@ -3469,7 +3469,9 @@ looks at it on every beat: once nothing has queued at the role and its newest in
 instance of dev by rule`, `rule.of` the ask; his redo of it demotes seat too) and `seat-back` in the journal. It takes
 it back only while seat still reads on: otherwise, or when `instances:` is no longer the `to` it set, the instance stays,
 the journal says `seat-left` with why, event `rule-not-taken`, and the dispatcher's note names the `seat set` to take it
-back by hand. `todo decided --rule seat` stays compared in shadow.
+back by hand. Additions in a row on one role (2 -> 3 on 1 -> 2) unwind newest first: the older waits under the newer
+(its `empty` clock runs meanwhile, its `to` is not compared), and once the newer is back at its `from` the older is
+taken back to its own on a later beat. `todo decided --rule seat` stays compared in shadow.
 
 **Demotion.** The owner's redo of an item a rule took (`todo answer` on it, any channel) demotes the kind to shadow at
 once: `rules.json` in the crew directory (a journal, beside `loop.json`) gets `{kind, what: demoted, at, item, by,
