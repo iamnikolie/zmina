@@ -145,6 +145,47 @@ type Ask struct {
 	// Action is what zmina itself runs on the owner's yes to this ask, bound to the content it showed (zmina todo add
 	// --action); absent on every other ask.
 	Action *Action `json:"action,omitempty"`
+	// Rule is a typed ask's kind and the rule's verdict on it (see Rule); absent on every other ask, and on an older one, which
+	// read and behave as before.
+	Rule *Rule `json:"rule,omitempty"`
+}
+
+// The answers a rule gives: yes (every fact holds, nothing dangerous) or owner (the owner decides, the failed facts named). A rule
+// never says no.
+const (
+	AnswerYes   = "yes"
+	AnswerOwner = "owner"
+)
+
+// How the owner's answer to a shadow ask compared with the rule's verdict: agree, false-yes (the rule said yes, the owner otherwise)
+// or missed (the rule said owner, the owner took the recommendation).
+const (
+	RuleAgree    = "agree"
+	RuleFalseYes = "false-yes"
+	RuleMissed   = "missed"
+)
+
+// Rule is what a typed ask (zmina todo add --rule <kind>) holds of its rule: the kind, the rule's version and its answer with every
+// fact it read (each with what it wants and what zmina found, never the role's words), as the rule engine gives them (kind, version,
+// answer, facts are its verdict's names); then the crew's mode for the kind when the ask was made, when the rule ran, and, once the
+// owner answered a shadow ask, how his answer compared with it. In shadow the answer is kept from every view of the owner's until he
+// answered: whatever shows an ask to him leaves it out.
+type Rule struct {
+	Kind    string    `json:"kind"`
+	Version int       `json:"version,omitempty"`
+	Answer  string    `json:"answer,omitempty"`
+	Facts   []Fact    `json:"facts,omitempty"`
+	Mode    string    `json:"mode,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+	Agreed  string    `json:"agreed,omitempty"`
+}
+
+// Fact is one fact a rule read: its name, what the rule wants, what zmina found, and whether it held.
+type Fact struct {
+	Name string `json:"name"`
+	Want string `json:"want,omitempty"`
+	Got  string `json:"got,omitempty"`
+	Held bool   `json:"held"`
 }
 
 // Lapse is a lapsed ask's effects that are not done yet: Note for the dispatcher, Task to settle (Yes: as answered, else

@@ -445,6 +445,9 @@ type Crew struct {
 	// Loop is the merge loop on one repository: an accepted task merged into local main by the ticker with no model (see
 	// Loop); install is by hand. Absent or off: none.
 	Loop *Loop `yaml:"loop"`
+	// Rules is which kinds of typed question a rule decides in the owner's place, and how: {<kind>: off|shadow|on} (see Rules). The
+	// owner's key. Absent: every kind off, and nothing changes.
+	Rules Rules `yaml:"rules"`
 	// Reconcile is the rule that a seat holding an open task should be up: on, off or a block naming the parts (see
 	// Reconcile). Absent: off, and nothing changes.
 	Reconcile Reconcile `yaml:"reconcile"`

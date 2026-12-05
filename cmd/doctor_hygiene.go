@@ -136,6 +136,17 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	checkWorktrees(c, st, add)
 	checkReview(c, add)
 	checkReconcile(c, add)
+	checkRules(c, add)
+}
+
+// checkRules is the crew file's rules: each kind a rule decides and how. Nothing when every kind is off. This build reads the key and
+// acts on none of it: every question still goes to the owner, and the line says so.
+func checkRules(c *crew.Crew, add func(name, level, format string, args ...any)) {
+	if len(c.Rules.Set()) == 0 {
+		return
+	}
+
+	add("rules", "ok", "rules: %s · read only: this build has no rule that decides, every question goes to the owner", c.Rules)
 }
 
 // checkReview is the crew file's auto_review: on, with who reviews, or on and doing nothing since the routes name no reviewer.

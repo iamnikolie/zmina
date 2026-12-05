@@ -211,6 +211,14 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 		}
 	}
 
+	// Which decisions a rule takes in the owner's place is his to say: a restore that changes rules: is his hand's alone, as org: is.
+	if change := crew.RulesChange(now, raw); change != "" {
+		if err := a.ownerHand("a restore that changes rules:"); err != nil {
+			return fmt.Errorf("version %d is not restored: %s, and which decisions a rule takes is the owner's: %w. Ask the owner to "+
+				"run zmina crew history --restore %d", n, change, err, n)
+		}
+	}
+
 	l, err := shift.Lock(filepath.Dir(abs))
 	if err != nil {
 		return err

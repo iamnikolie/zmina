@@ -150,3 +150,43 @@ func TestAskTo(t *testing.T) {
 
 	assert.True(t, Ask{To: "  "}.ForOwner(), "blanks are no role")
 }
+
+// An ask with no rule reads and is written as before; a typed one keeps its kind, answer and facts through a write and a read.
+func TestAskRule(t *testing.T) {
+	s := &Store{Dir: filepath.Join(t.TempDir(), "asks")}
+	now := time.Date(2026, 10, 29, 14, 0, 0, 0, time.UTC)
+
+	old := []byte(`{"id":"A-3","kind":"decision","text":"merge it?","rec":"yes","state":"open","created":"2026-10-29T14:00:00Z","updated":"2026-10-29T14:00:00Z"}`)
+	require.NoError(t, os.MkdirAll(s.Dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(s.Dir, "A-3.json"), old, 0o600))
+
+	got, err := s.Get("A-3")
+	require.NoError(t, err)
+	assert.Nil(t, got.Rule, "an ask from before the field has no rule")
+
+	plain, err := s.Add(Ask{Kind: Check, Text: "sign in"}, now)
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(filepath.Join(s.Dir, plain.ID+".json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"rule"`, "an ask with no rule is written as before")
+
+	typed, err := s.Add(Ask{Kind: Decision, Text: "merge T-1?", Rec: "yes", Task: "T-1", Rule: &Rule{
+		Kind: "accept", Version: 1, Answer: AnswerOwner, Mode: "shadow", At: now,
+		Facts: []Fact{{Name: "review", Want: "accepted at abc123", Got: "accepted at abc123", Held: true},
+			{Name: "verify", Want: "green", Got: "red", Held: false}},
+	}}, now)
+	require.NoError(t, err)
+
+	got, err = s.Get(typed.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.Rule)
+	assert.Equal(t, "accept", got.Rule.Kind)
+	assert.Equal(t, AnswerOwner, got.Rule.Answer)
+	assert.Equal(t, typed.Rule.Facts, got.Rule.Facts)
+	assert.Empty(t, got.Rule.Agreed)
+
+	raw, err = os.ReadFile(filepath.Join(s.Dir, typed.ID+".json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"held": false`, "a fact that fails says so")
+}
