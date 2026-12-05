@@ -258,6 +258,11 @@ type Shift struct {
 	// MemoryLow is why the host was short of memory when this beat began (host.MemoryLow, read by the caller outside the state
 	// lock); empty when it was not, or it is not known. The beat starts no role again meanwhile (memoryHeld).
 	MemoryLow string
+	// Priority is the priority rule on held starts as the command layer reads it (nil: off): once memory is enough again, a crew
+	// another one goes before by the owner's rank: lets it start first (priorityHeld).
+	Priority *Priority
+	// priority is what this beat knows of the rule (priorityRearm).
+	priority priorityBeat
 	// Woke is when the machine last woke from sleep (host.Woke, read by the caller); zero when not known. A gap between beats the
 	// machine slept through is not told to the dispatcher (beatGap).
 	Woke time.Time

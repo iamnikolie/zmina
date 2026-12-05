@@ -140,13 +140,22 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	checkRank(c, add)
 }
 
-// checkRank is the crew file's rank:, when it writes one. This build reads it and acts on none of it, and the line says so.
+// checkRank is the crew file's rank:, when it writes one, and what orders starts by it: the priority rule, off by default, and in
+// this build judged in shadow alone, never holding a start back.
 func checkRank(c *crew.Crew, add func(name, level, format string, args ...any)) {
 	if c.Rank == 0 {
 		return
 	}
 
-	add("rank", "ok", "rank: %s · read only: this build orders no start by it", c.Rank)
+	switch priorityMode(c) {
+	case crew.RuleOff:
+		add("rank", "ok", "rank: %s · orders no start: rules: priority is off", c.Rank)
+	case crew.RuleOn:
+		add("rank", "ok", "rank: %s · rules: priority on: the start after a memory shortage waits for a crew ranked before", c.Rank)
+	default:
+		add("rank", "ok", "rank: %s · rules: priority %s, judged in shadow: the start after a memory shortage is logged "+
+			"(rule-shadow), never held back", c.Rank, c.Rules.Mode("priority"))
+	}
 }
 
 // checkRules is the crew file's rules: each kind a rule decides and how it acts. Nothing when every kind is off. A kind the file sets on

@@ -10,7 +10,7 @@ import (
 
 // Rank is the crew file's rank:, the owner's order of his crews for the one thing they may want at once: the next seat start while
 // memory is short. The lower starts first: rank: 1 before rank: 2. Zero: the file writes none. The owner's key, written by his hand in
-// each crew file; this build reads it and nothing acts on it yet.
+// each crew file; the priority rule (rules: priority) orders the start after a memory shortage by it.
 type Rank int
 
 // UnmarshalYAML reads a whole number from 1. Anything else fails the load: a rank misread would put a crew where the owner did not.

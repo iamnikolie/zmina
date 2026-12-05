@@ -94,6 +94,7 @@ func (s *Shift) Tick() []string {
 	if d := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
 		gap = d
 	}
+	s.priorityRearm()
 	s.memoryRearm()
 	s.pruneAbsent(now)
 

@@ -144,6 +144,10 @@ func (s *Shift) reopen(name string, r *crew.Role, rs *RoleState, why string, now
 		return false, nil, notes
 	}
 
+	if held, notes := s.priorityHeld(name, now); held {
+		return false, nil, notes
+	}
+
 	if rc && (!rs.Downing.IsZero() || !rs.Releasing.IsZero() || name != s.Crew.Dispatcher && *restarts >= reconcileBeatMax) {
 		return false, nil, nil
 	}
