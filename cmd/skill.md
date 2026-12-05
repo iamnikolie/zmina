@@ -164,7 +164,7 @@ later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker ha
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
-rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: set it with zmina rules set (your shell only); a restore of the file that changes it is refused to a role; on acts only when your hand last set it (accept, crew-sync, seat; priority reads as shadow) (Rules; Todo, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
+rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); criteria: {card: shadow} names the kinds read by meaning, each criteria:<kind> (a draft accepted by your criteria); pings: 2 is how many samples of accepted drafts a day reach you at once (0 to 50; absent 0: every sample waits for your digest); a kind, a mode or a key it does not know fails the load; your key: set it with zmina rules set (your shell only); a restore of the file that changes it is refused to a role; on acts only when your hand last set it (accept, crew-sync, seat, criteria:<kind>; priority reads as shadow) (Rules; drafts: Rules, A kind read by meaning; Todo, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
 rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build before it is set (an older one warns of the unknown key)
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -2899,9 +2899,11 @@ role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the ow
 ## Criteria — what the owner writes for work read by meaning
 
 Some work is judged by what it says, not by facts zmina gathers (a knowledge card, a proposal). For such a kind the owner
-writes the criteria once, and a checker holds a draft to them and to nothing else, when someone runs `criteria check`. This
-build runs and keeps checks and nothing acts on them yet: no draft is marked or accepted, no ask changes, nothing reaches the
-owner; without criteria and without a `criteria check` nothing runs.
+writes the criteria once, and a checker holds a draft to them and to nothing else, when someone runs `criteria check` or
+when a role asks a typed question about its draft (`todo add --rule criteria:<kind> --draft <path>`; Rules, A kind read by
+meaning: the draft marked, accepted by the rule, sampled to the owner). Nothing is accepted by itself unless the owner set
+the kind on (`rules: {criteria: {<kind>: on}}`, by his hand); without criteria, a typed ask and a `criteria check` nothing
+runs.
 
 - `zmina criteria set <kind> --file <md>` (`--file -` reads stdin) writes the text as the kind's next version and prints
   `criteria <kind> v<n> <sum> · <bytes>`, the sum the first 12 characters of its sha256 (a verdict will keep the whole sum
@@ -2912,6 +2914,16 @@ owner; without criteria and without a `criteria check` nothing runs.
 - `zmina criteria ls`: a line a kind, its latest version, sum, age and how many versions.
 - `zmina criteria show <kind> [--version <n>]`: the head line (version, whole sum, age) and the text, the latest version
   unless `--version` names one.
+- `zmina criteria drafts [<path>] [--kind <kind>] [--all]`: the drafts typed asks are about, newest first, a line each:
+  the ask, its kind, the mark, the path, its age. The mark: `draft` while the ask is open (the draft is not accepted yet:
+  its readers wait or read it as a draft), `accepted by rule criteria:card v1` (or by whoever answered yes, or `by <role>`
+  for a role's own decided item, or `(its recommendation, unanswered)` after a lapse), `not accepted` otherwise, `not
+  accepted (the owner on A-7)` when his answer in words to its sample or his redo of its decided item said the rule was
+  wrong; `· changed since` when the file is no longer the text asked about, `· gone` when it is not there. Open ones by
+  default; `--all` every one; a path lists every ask about that file.
+- `zmina criteria checks <kind>`: the kind's checks, newest first: number, age, criteria version, outcome and criteria met
+  (or the error), author (family) by the checker's family, the ask and task it ran for, the draft. A check run for a typed
+  ask still open in shadow says `outcome kept until A-n is answered`: the verdict it leads to is hidden until then.
 
 - `zmina criteria check <kind> <draft> [--task T-n] [--author <role>] [--model m] [--budget usd] [--json]` holds the draft
   (a UTF-8 file, at most 256 KiB) to the kind's latest criteria:
@@ -2948,8 +2960,8 @@ owner; without criteria and without a `criteria check` nothing runs.
 Kept beside the crew file in `criteria/<kind>/v<n>.md`, a file a version, written once, read-only, never rewritten or
 removed by zmina, so a sum a verdict names is text still there; checks in `criteria/<kind>/checks/<n>.json`, a file a
 check, written once, read-only. A crew with no criteria has no such directory and behaves as before. A change to the
-criteria store or its checker (`internal/criteria/`, `cmd/criteria.go`) counts as a change to the rules for the accept
-rule: such work is always the owner's to take.
+criteria store, its checker or the flow that accepts by them (`internal/criteria/`, `cmd/criteria*.go`) counts as a change
+to the rules for the accept rule: such work is always the owner's to take.
 
 ## Retention — what the ticker moves to the archive
 
@@ -3375,7 +3387,9 @@ by_owner, by_role, looks_open, first, days, ready, why}]}`.
 hand last wrote it: the newest crew history version that changed the kind's mode has `by: hand`. A mode last changed
 by a role's command, by an edit zmina only noticed (`edited by hand`: owner and role cannot be told apart), by an edit
 not recorded yet, or older than the history keeps, reads as shadow; so does `on` for a kind this build does not act on
-(accept, crew-sync and seat act; priority reads as shadow). `rules set <kind> on` over an `on` he did not write
+(accept, crew-sync, seat and every `criteria:<kind>` act; priority reads as shadow). `zmina rules set criteria:card on`
+writes `rules: {criteria: {card: on}}`; `zmina rules set pings <n>` writes `rules.pings` (0 to 50, 0 takes it out), the
+owner's shell only too. `rules set <kind> on` over an `on` he did not write
 records it as his (through shadow, two versions). Doctor's `rules` line says the mode each kind acts in; a warning
 line each `on` read as shadow: `rules: accept on in the file, read as shadow: last changed by dev (zmina crew pull
 node1) 2026-06-01 10:00, not by the owner's hand`.
@@ -3414,10 +3428,50 @@ back by hand. `todo decided --rule seat` stays compared in shadow.
 
 **Demotion.** The owner's redo of an item a rule took (`todo answer` on it, any channel) demotes the kind to shadow at
 once: `rules.json` in the crew directory (a journal, beside `loop.json`) gets `{kind, what: demoted, at, item, by,
-why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatcher's note says so. The next ask of the
-kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
-again (event `rule-resumed`). A `rules.json` that does not read demotes every kind that acts, and no instance is taken
-back while it does not read.
+why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatcher's note says so; so does his answer in
+words to a sample of a draft a rule accepted (below). The next ask of the kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
+again (event `rule-resumed`). A `rules.json` that does not read demotes every kind that acts (each `criteria:<kind>` the
+crew file names too), and no instance is taken back while it does not read.
+
+### A kind read by meaning: drafts accepted by criteria
+
+A role that wrote a draft of a kind the owner wrote criteria for (Criteria) asks `zmina todo add --rule criteria:<kind>
+--draft <path> [--task T-n] [<text>]`: a decision, its words `Accept the card draft <path>: does it meet the owner's
+criteria?` and recommendation `accept it` when it gives none. zmina keeps on the ask the draft's absolute path and the
+sha256 of its text then (`rule.draft`, `rule.draft_sum`); the draft must read as one (UTF-8, not empty, at most 256 KiB).
+`--draft` with no `--rule criteria:<kind>` is refused. With the kind off (`rules:` names it not, or `criteria: {card: off}`)
+the ask is an ordinary one, no check runs. `todo decided --rule criteria:<kind> --draft <path>` records a draft the role
+accepted itself (`decide: on`), compared in shadow.
+
+**The mark.** The ask open is the draft's mark: `zmina criteria drafts` lists it as `draft`, so its readers know it is not
+accepted yet; closing the ask takes the mark away (accepted or not, as Criteria says).
+
+**The check and the rule.** The rules' pass runs zmina's checker on the draft as `criteria check` does (Criteria): the
+author is the role that asked (its copy's role sets the family), the checker of the other family, the default model and
+budget, `by: zmina rules`, the check keeping the ask (`ask`). A draft the owner's hand asked about has no author: no check
+runs, the verdict is owner. The ask keeps the check's number (`rule.check`). Rule `criteria:<kind> v1`: yes only when every
+fact holds: `ask marks` (neither `--decide` nor `--security`), `criteria` (the owner wrote some), `check` (one ran and
+answered: pass or fail), `checker` (of another family than the author's), `version` (the latest), `criteria sum` (the
+version file still the text the checker read), `draft` (the text the ask named, the checker read and the file holds now),
+`met` (every criterion), `first try` (no earlier check of the same text under the same version failed: a pass after a fail
+may be the checker's noise). A Codex checker (the draft of a Claude role) is held to the same facts: zmina asks nothing
+more of it and gives it nothing more; its CLI has no spend cap (a deadline of 10 minutes bounds it) and its read-only
+sandbox can read outside the two-file directory, as Criteria says. In shadow it is measured as any typed ask (`rules
+report --kind criteria:card`); the disagreement look asks `Should the card draft <path> be accepted?`.
+
+**On.** Set by the owner's hand (`zmina rules set criteria:card on`), a yes while the ask is open reads the check again
+against its files (the version file and the draft still the texts it read, the version still the latest, `rules.json`
+readable) and only then closes the ask `yes`, `closed_by: rule criteria:card v1`: the draft is accepted, its mark gone.
+The asker is told, the dispatcher gets a note, event `rule-taken`. What lands for the owner:
+- **A decided item** (one line in his digest), `Accepted the card draft <file> by rule`; his redo of it demotes the kind.
+- **A sample instead**, for the first 10 drafts the kind accepted since it was first on or last resumed and every 5th after
+  (the 15th, 20th, ...): a decision of role `zmina`, `rule.sample: true`, recommendation `fine`, its text the check (each
+  criterion with the checker's quote) and the draft in full (its first 4000 characters). His yes (or its lapse, which takes
+  the recommendation) leaves it; his answer in words demotes the kind, as a redo does. It reaches him at once (class
+  decide) while fewer than `rules.pings` samples did so in the last 24 hours, every kind read by meaning together;
+  otherwise it is a look, for his digest. With no `pings` every sample is a look.
+A yes that can no longer be taken (the check is stale, a newer criteria version, `rules.json` does not read) leaves the ask
+open for its answer (event `rule-not-taken`). The counts are in the asks themselves: no state is kept for them.
 
 ### The priority rule
 

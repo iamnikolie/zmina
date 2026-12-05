@@ -266,6 +266,8 @@ type Check struct {
 	// By is who ran the check (a role, or the owner's hand); Task the task the draft is for, when named.
 	By   string `json:"by"`
 	Task string `json:"task,omitempty"`
+	// Ask is the typed ask zmina ran the check for (todo add --rule criteria:<kind>), when it did.
+	Ask string `json:"ask,omitempty"`
 	// Author is the role that wrote the draft and AuthorFamily its model family; Family is the checker's, never the same.
 	Author       string `json:"author"`
 	AuthorFamily Family `json:"author_family"`
@@ -442,6 +444,8 @@ type Ask struct {
 	Draft string // the draft's path
 	By    string
 	Task  string
+	// AskID is the typed ask the check is run for, when zmina runs it for one.
+	AskID string
 	// Author is the role that wrote the draft, AuthorFamily its model family: the checker is of the other one.
 	Author       string
 	AuthorFamily Family
@@ -507,7 +511,7 @@ func (s Store) Hold(ctx context.Context, a Ask, run Runner) (Check, error) {
 		model = DefaultModel(family)
 	}
 
-	c := Check{Kind: a.Kind, At: a.At, By: a.By, Task: a.Task, Author: a.Author, AuthorFamily: a.AuthorFamily, Family: family,
+	c := Check{Kind: a.Kind, At: a.At, By: a.By, Task: a.Task, Ask: a.AskID, Author: a.Author, AuthorFamily: a.AuthorFamily, Family: family,
 		Model: model, Budget: a.Budget, Draft: draftPath, DraftSum: Sum(draft), Version: v.N, Sum: v.Sum}
 
 	// The checker's directory holds the two texts and nothing else: a Claude checker's Read is confined to it.

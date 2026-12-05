@@ -98,3 +98,43 @@ func TestRulesChangeSeatMax(t *testing.T) {
 	assert.Contains(t, RulesChange([]byte("rules: {seat: {mode: off, max: 2}}\n"+loopRoles),
 		[]byte("rules: {seat: {mode: off, max: 5}}\n"+loopRoles)), "seat off max 2")
 }
+
+// rules.criteria names the kinds read by meaning, criteria:<kind>, and rules.pings caps their samples a day.
+func TestRulesCriteriaAndPings(t *testing.T) {
+	c, err := Load(write(t, "rules: {accept: shadow, criteria: {card: on, spec: shadow, old: off}, pings: 3}\n"+loopRoles))
+	require.NoError(t, err)
+	assert.Equal(t, RuleOn, c.Rules.Mode("criteria:card"))
+	assert.Equal(t, RuleShadow, c.Rules.Mode("criteria:spec"))
+	assert.Equal(t, RuleOff, c.Rules.Mode("criteria:old"))
+	assert.Equal(t, RuleOff, c.Rules.Mode("criteria:other"), "a kind the block does not name is off")
+	assert.Equal(t, RuleOff, c.Rules.Mode("card"), "a criteria kind is named criteria:<kind>")
+	assert.Equal(t, 3, c.Rules.Pings())
+	assert.Equal(t, []string{"accept shadow", "criteria:card on", "criteria:spec shadow"}, c.Rules.Set())
+	assert.Equal(t, []string{"accept", "crew-sync", "seat", "priority", "criteria:card", "criteria:old", "criteria:spec"}, c.Rules.Kinds())
+
+	c, err = Load(write(t, "rules: {accept: shadow}\n"+loopRoles))
+	require.NoError(t, err)
+	assert.Equal(t, 0, c.Rules.Pings(), "no pings: none")
+
+	for body, says := range map[string]string{
+		"rules: {criteria: on}\n":                     "rules criteria: want {<kind>: off|shadow|on}",
+		"rules: {criteria: {Card: on}}\n":             `rules criteria: "Card" is no kind's name`,
+		"rules: {criteria: {card: yes}}\n":            `rules criteria card: "yes" is no mode`,
+		"rules: {criteria: {card: on, card: off}}\n":  "rules criteria names card twice",
+		"rules: {pings: -1}\n":                        `rules pings: "-1": a whole number of pings a day, 0 to 50`,
+		"rules: {pings: 51}\n":                        `rules pings: "51"`,
+		"rules: {pings: many}\n":                      `rules pings: "many"`,
+		"rules:\n  pings: 1\n  pings: 2\n":            "rules names pings twice",
+		"rules: {criteria: {a: on}, criteria: {}}\n":  "rules names criteria twice",
+		"rules: {criteria:card: on}\n":                `rules has no kind "criteria:card"`,
+	} {
+		_, err := Load(write(t, body+"\n"+loopRoles))
+		assert.ErrorContains(t, err, says, body)
+	}
+
+	was := []byte("rules: {criteria: {card: shadow}}\n" + loopRoles)
+	assert.Equal(t, "it changes rules: criteria:card shadow to criteria:card on",
+		RulesChange(was, []byte("rules: {criteria: {card: on}}\n"+loopRoles)))
+	assert.Contains(t, RulesChange(was, []byte("rules: {criteria: {card: shadow}, pings: 2}\n"+loopRoles)), "pings 2",
+		"a change of pings is a change of rules:")
+}

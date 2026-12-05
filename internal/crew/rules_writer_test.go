@@ -114,3 +114,35 @@ func TestEditSetRule(t *testing.T) {
 	assert.Error(t, e.SetRule("deploy", RuleOn))
 	assert.Error(t, e.SetRule("accept", "maybe"))
 }
+
+// SetRule writes a kind read by meaning into rules.criteria, SetPings rules.pings; off and 0 take them out, and what is left
+// empty goes.
+func TestEditSetRuleCriteriaAndPings(t *testing.T) {
+	path := write(t, "rules: {accept: shadow}\n"+loopRoles)
+
+	e, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e.SetRule("criteria:card", RuleOn))
+	require.NoError(t, e.SetPings(2))
+	require.NoError(t, e.SaveCrewKeys())
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, RuleOn, c.Rules.Mode("criteria:card"))
+	assert.Equal(t, 2, c.Rules.Pings())
+	assert.Equal(t, RuleShadow, c.Rules.Mode("accept"))
+
+	raw, _ := os.ReadFile(path)
+	assert.Contains(t, string(raw), "pings: 2", "pings is a number, not a quoted word")
+
+	require.NoError(t, e.SetRule("criteria:card", RuleOff))
+	require.NoError(t, e.SetPings(0))
+	require.NoError(t, e.SetRule("accept", RuleOff))
+	require.NoError(t, e.SaveCrewKeys())
+
+	raw, _ = os.ReadFile(path)
+	assert.NotContains(t, string(raw), "rules:")
+
+	assert.ErrorContains(t, e.SetRule("criteria:Card", RuleOn), `rules has no kind "criteria:Card"`)
+	assert.ErrorContains(t, e.SetPings(51), "0 to 50")
+}

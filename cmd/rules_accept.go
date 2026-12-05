@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -32,34 +33,26 @@ var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSe
 // ruleAsk is what todo add --rule <kind> (and todo decided --rule <kind>, ask.Kind decided) makes of an ask before it is added:
 // its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when
 // the kind does not run (off: an ordinary ask). accept is about the task's reviewed work; seat about one more instance of the
-// task's role, which must have instances:.
-func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, error) {
+// task's role, which must have instances:; criteria:<kind> about the draft at draft (its task optional).
+func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool, draft string) (string, error) {
+	var path, sum string
+
+	k, meaning := rule.MeaningOf(kind)
+
 	switch {
-	case !slices.Contains(crew.RuleKinds, kind):
-		return "", fmt.Errorf("--rule %s: no such kind (%s)", kind, strings.Join(crew.RuleKinds, ", "))
-	case !slices.Contains(ruleKindsGathered, kind):
-		return "", fmt.Errorf("--rule %s: this build gathers the facts of %s only", kind, strings.Join(ruleKindsGathered, ", "))
-	case kind == rule.KindCrewSync:
-		return "", errors.New("--rule crew-sync is a crew push the owner is asked: zmina todo add --rule crew-sync --action crew-push <node>")
-	case ask.Task == "":
-		return "", fmt.Errorf("--rule %s is about a task: --task T-n", kind)
-	}
-
-	t, err := taskStore(c).Get(ask.Task)
-	if err != nil {
-		return "", fmt.Errorf("--rule %s: %w", kind, err)
-	}
-
-	switch kind {
-	case rule.KindSeat:
-		role, err := seatAskRole(c, t)
-		if err != nil {
+	case !crew.ValidKind(kind):
+		return "", fmt.Errorf("--rule %s: no such kind (%s)", kind, crew.KindsWord())
+	case meaning:
+		var err error
+		if path, sum, err = meaningAsk(c, k, ask, noText, draft); err != nil {
 			return "", err
 		}
-
-		seatRuleText(ask, role, noText)
+	case draft != "":
+		return "", fmt.Errorf("--draft is the draft of a kind read by meaning: --rule criteria:<kind>, not %s", kind)
 	default:
-		acceptRuleText(ask, noText)
+		if err := typedTaskAsk(c, kind, ask, noText); err != nil {
+			return "", err
+		}
 	}
 
 	var said string
@@ -79,9 +72,41 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, err
 		said = "rules: " + kind + " is on in the crew file, read as shadow: " + r.Why
 	}
 
-	ask.Rule = &asks.Rule{Kind: kind, Mode: mode}
+	ask.Rule = &asks.Rule{Kind: kind, Mode: mode, Draft: path, DraftSum: sum}
 
 	return said, nil
+}
+
+// typedTaskAsk is ruleAsk for the kinds about a task (accept, seat): its words and recommendation.
+func typedTaskAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) error {
+	switch {
+	case !slices.Contains(ruleKindsGathered, kind):
+		return fmt.Errorf("--rule %s: this build gathers the facts of %s and criteria:<kind> only", kind,
+			strings.Join(ruleKindsGathered, ", "))
+	case kind == rule.KindCrewSync:
+		return errors.New("--rule crew-sync is a crew push the owner is asked: zmina todo add --rule crew-sync --action crew-push <node>")
+	case ask.Task == "":
+		return fmt.Errorf("--rule %s is about a task: --task T-n", kind)
+	}
+
+	t, err := taskStore(c).Get(ask.Task)
+	if err != nil {
+		return fmt.Errorf("--rule %s: %w", kind, err)
+	}
+
+	switch kind {
+	case rule.KindSeat:
+		role, err := seatAskRole(c, t)
+		if err != nil {
+			return err
+		}
+
+		seatRuleText(ask, role, noText)
+	default:
+		acceptRuleText(ask, noText)
+	}
+
+	return nil
 }
 
 // acceptRuleText is what a typed accept ask says when it is given no words, and its recommendation.
@@ -233,12 +258,15 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 
 	title, question, rec := "Look: "+a.Task+" into local main?", "Should "+a.Task+"'s reviewed work go into local main?",
 		"merge it into local main"
-	switch rr.Kind {
-	case rule.KindSeat:
+	switch {
+	case rr.Kind == rule.KindSeat:
 		role = dash(role)
 		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
 			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
-	case rule.KindCrewSync:
+	case meaningKind(rr.Kind):
+		k, _ := rule.MeaningOf(rr.Kind)
+		title, question, rec = "Look: accept the "+k+" draft?", "Should the "+k+" draft "+dash(rr.Draft)+" be accepted?", "accept it"
+	case rr.Kind == rule.KindCrewSync:
 		node := "the node"
 		if a.Action != nil && a.Action.Node != "" {
 			node = a.Action.Node
@@ -389,6 +417,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	var (
 		f    rule.AcceptFacts
 		sf   rule.SeatFacts
+		cf   rule.CriteriaFacts
+		chk  *criteria.Check
 		pids []int
 		t    task.Task
 		kind string
@@ -451,16 +481,19 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 	var v rule.Verdict
 
-	switch kind {
-	case rule.KindAccept:
+	switch {
+	case meaningKind(kind):
+		cf, chk = a.criteriaGather(ctx, c, held, now)
+		v = rule.Criteria(kind, cf)
+	case kind == rule.KindAccept:
 		if t.ID != "" {
 			gate = acceptGitFacts(ctx, &f, c, env, t)
 		}
 
 		v = rule.Accept(f)
-	case rule.KindCrewSync:
+	case kind == rule.KindCrewSync:
 		v = rule.CrewSync(a.crewSyncFacts(ctx, c, held))
-	case rule.KindSeat:
+	case kind == rule.KindSeat:
 		if t.ID != "" {
 			seatHostFacts(&sf, c, a.hostForRules(), pids, now)
 		}
@@ -493,6 +526,10 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		keepVerdict(ask.Rule, v, s.Now())
 
+		if chk != nil {
+			ask.Rule.Check = chk.N
+		}
+
 		// Asked while the kind was on, and on no more (the owner set it otherwise, or his redo demoted it): shadow, as asked now.
 		if ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode != crew.RuleOn {
 			ask.Rule.Mode = asks.RuleShadow
@@ -521,13 +558,15 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		var why string
 
-		switch kind {
-		case rule.KindAccept:
+		switch {
+		case meaningKind(kind):
+			why, err = takeCriteria(s, ask, chk)
+		case kind == rule.KindAccept:
 			why, err = a.takeAccept(ctx, s, env, ask, f, gate)
-		case rule.KindCrewSync:
+		case kind == rule.KindCrewSync:
 			// Closed by the rule here; the push runs once, outside the lock, below.
 			push, why, err = a.crewSyncTake(s, ask)
-		case rule.KindSeat:
+		case kind == rule.KindSeat:
 			why, err = takeSeat(s, ask, sf)
 		default:
 			why = "this build takes no action of " + kind
@@ -559,6 +598,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	case err != nil:
 	case taken && kind == rule.KindAccept:
 		line = "rules " + id + ": " + v.By() + " took it into local main"
+	case taken && meaningKind(kind):
+		line = "rules " + id + ": " + v.By() + " accepted the draft"
 	case taken:
 		line = "rules " + id + ": " + v.By() + " took it"
 	default:
@@ -689,4 +730,11 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 	})
 
 	return gate
+}
+
+// meaningKind reports whether kind is read by meaning: criteria:<kind>.
+func meaningKind(kind string) bool {
+	_, ok := rule.MeaningOf(kind)
+
+	return ok
 }

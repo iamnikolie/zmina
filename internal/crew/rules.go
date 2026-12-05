@@ -36,6 +36,42 @@ type Rules struct {
 	modes map[string]RuleMode
 	// seatMax is rules.seat.max, the most instances the seat rule may bring a role to (0: not set, and the rule never says yes).
 	seatMax int
+	// meaning is rules.criteria: the mode of each kind read by meaning, by its criteria kind's name (card: on is criteria:card).
+	meaning map[string]RuleMode
+	// pings is rules.pings: the most samples of accepted drafts a day that go to the owner at once, as decides (0: none; every
+	// sample is a look, for his digest).
+	pings int
+}
+
+// MaxPings is the most rules.pings may be.
+const MaxPings = 50
+
+// Pings is rules.pings: the most samples a day that reach the owner at once; 0 when the file sets none.
+func (r Rules) Pings() int { return r.pings }
+
+// ValidKind reports whether kind is one a rule may decide: one of RuleKinds, or a kind read by meaning (criteria:<kind>).
+func ValidKind(kind string) bool { return rule.IsKind(kind) }
+
+// KindsWord is the kinds a rule decides, as an error names them.
+func KindsWord() string { return strings.Join(RuleKinds, ", ") + ", criteria:<kind>" }
+
+// Kinds are the kinds the file can name, in the order they are said: RuleKinds, then each kind read by meaning the file names,
+// by name.
+func (r Rules) Kinds() []string {
+	out := slices.Clone(RuleKinds)
+
+	names := make([]string, 0, len(r.meaning))
+	for k := range r.meaning {
+		names = append(names, k)
+	}
+
+	slices.Sort(names)
+
+	for _, k := range names {
+		out = append(out, rule.Meaning(k))
+	}
+
+	return out
 }
 
 // SeatMax is rules.seat.max: the most instances the seat rule may bring a role to; 0 when the file sets none.
@@ -43,6 +79,14 @@ func (r Rules) SeatMax() int { return r.seatMax }
 
 // Mode is the mode the file gives kind: off when it names none.
 func (r Rules) Mode(kind string) RuleMode {
+	if k, ok := rule.MeaningOf(kind); ok {
+		if m, ok := r.meaning[k]; ok {
+			return m
+		}
+
+		return RuleOff
+	}
+
 	if m, ok := r.modes[kind]; ok {
 		return m
 	}
@@ -55,7 +99,7 @@ func (r Rules) Mode(kind string) RuleMode {
 func (r Rules) Set() []string {
 	var out []string
 
-	for _, k := range RuleKinds {
+	for _, k := range r.Kinds() {
 		if m := r.Mode(k); m != RuleOff {
 			out = append(out, k+" "+string(m)+r.maxWords(k))
 		}
@@ -77,11 +121,11 @@ func (r Rules) String() string {
 func (r Rules) whole() string {
 	var out []string
 
-	for _, k := range RuleKinds {
+	for _, k := range r.Kinds() {
 		out = append(out, k+" "+string(r.Mode(k))+r.maxWords(k))
 	}
 
-	return strings.Join(out, ", ")
+	return strings.Join(append(out, "pings "+strconv.Itoa(r.pings)), ", ")
 }
 
 func (r Rules) maxWords(kind string) string {
@@ -93,8 +137,9 @@ func (r Rules) maxWords(kind string) string {
 }
 
 // UnmarshalYAML reads off, or a block of kind: mode; seat may be a block of its own, {mode: shadow, max: 3} (rules.seat.max: 1
-// to MaxInstance). A kind, a mode or a key it does not know is an error, and so is a kind written twice: a mistyped one would be
-// a rule that decides other than the owner wrote.
+// to MaxInstance); criteria is a block of the kinds read by meaning, {card: on}; pings a number, 0 to MaxPings. A kind, a mode or
+// a key it does not know is an error, and so is a kind written twice: a mistyped one would be a rule that decides other than the
+// owner wrote.
 func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		if v := strings.TrimSpace(n.Value); v == string(RuleOff) || v == "" {
@@ -112,9 +157,32 @@ func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 	}
 
 	out := Rules{modes: map[string]RuleMode{}}
+	seen := map[string]bool{}
 
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, value := n.Content[i], n.Content[i+1]
+
+		switch key.Value {
+		case rulesCriteria, rulesPings:
+			if seen[key.Value] {
+				return fmt.Errorf("line %d: rules names %s twice", key.Line, key.Value)
+			}
+
+			seen[key.Value] = true
+
+			var err error
+			if key.Value == rulesPings {
+				out.pings, err = pingsValue(value)
+			} else {
+				out.meaning, err = meaningBlock(value)
+			}
+
+			if err != nil {
+				return err
+			}
+
+			continue
+		}
 
 		if !slices.Contains(RuleKinds, key.Value) {
 			return fmt.Errorf("line %d: rules has no kind %q (%s)", key.Line, key.Value, strings.Join(RuleKinds, ", "))
@@ -146,6 +214,54 @@ func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 	*r = out
 
 	return nil
+}
+
+// The keys of rules: that are no kind: the kinds read by meaning, and the cap on their pings.
+const (
+	rulesCriteria = "criteria"
+	rulesPings    = "pings"
+)
+
+// pingsValue reads rules.pings: a whole number, 0 to MaxPings.
+func pingsValue(n *yaml.Node) (int, error) {
+	v, err := strconv.Atoi(strings.TrimSpace(n.Value))
+	if n.Kind != yaml.ScalarNode || err != nil || v < 0 || v > MaxPings {
+		return 0, fmt.Errorf("line %d: rules pings: %q: a whole number of pings a day, 0 to %d", n.Line, n.Value, MaxPings)
+	}
+
+	return v, nil
+}
+
+// meaningBlock reads rules.criteria: a block of criteria kind: mode, {card: on}. A name that is no criteria kind's, a kind named
+// twice or a mode it does not know is an error.
+func meaningBlock(n *yaml.Node) (map[string]RuleMode, error) {
+	if n.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("line %d: rules criteria: want {<kind>: off|shadow|on}, a kind of the owner's criteria each", n.Line)
+	}
+
+	out := map[string]RuleMode{}
+
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+
+		if _, ok := rule.MeaningOf(rule.Meaning(key.Value)); !ok {
+			return nil, fmt.Errorf("line %d: rules criteria: %q is no kind's name (a lowercase word of letters and digits, dashes "+
+				"inside)", key.Line, key.Value)
+		}
+
+		if _, twice := out[key.Value]; twice {
+			return nil, fmt.Errorf("line %d: rules criteria names %s twice", key.Line, key.Value)
+		}
+
+		mode := RuleMode(strings.TrimSpace(value.Value))
+		if value.Kind != yaml.ScalarNode || !slices.Contains(ruleModes, mode) {
+			return nil, fmt.Errorf("line %d: rules criteria %s: %q is no mode: off, shadow or on", value.Line, key.Value, value.Value)
+		}
+
+		out[key.Value] = mode
+	}
+
+	return out, nil
 }
 
 // seatBlock reads rules: seat: written as a block, {mode: shadow, max: 3}: its mode's node, and max (1 to MaxInstance).
@@ -309,8 +425,8 @@ func (h *History) RuleWriter(raw []byte, kind string) (RuleWriter, error) {
 // written as a block of its own (seat with its max) keeps it and has its mode changed. A rules: written as one word (off) becomes a
 // block.
 func (e *Edit) SetRule(kind string, mode RuleMode) error {
-	if !slices.Contains(RuleKinds, kind) {
-		return fmt.Errorf("rules has no kind %q (%s)", kind, strings.Join(RuleKinds, ", "))
+	if !ValidKind(kind) {
+		return fmt.Errorf("rules has no kind %q (%s)", kind, KindsWord())
 	}
 
 	if !slices.Contains(ruleModes, mode) {
@@ -318,6 +434,10 @@ func (e *Edit) SetRule(kind string, mode RuleMode) error {
 	}
 
 	top := e.doc.Content[0]
+
+	if k, ok := rule.MeaningOf(kind); ok {
+		return e.setMeaning(top, k, mode)
+	}
 
 	block := lookup(top, "rules")
 	if block == nil || block.Kind != yaml.MappingNode {
@@ -349,4 +469,89 @@ func (e *Edit) SetRule(kind string, mode RuleMode) error {
 	}
 
 	return setPlain(block, kind, scalar(string(mode)))
+}
+
+// setMeaning writes a kind read by meaning in rules: criteria: {<k>: mode}; off takes it out, a criteria block left empty goes,
+// and a rules: left empty goes.
+func (e *Edit) setMeaning(top *yaml.Node, k string, mode RuleMode) error {
+	block := lookup(top, "rules")
+	if block == nil || block.Kind != yaml.MappingNode {
+		if mode == RuleOff {
+			return nil
+		}
+
+		block = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+		if err := setPlain(top, "rules", block); err != nil {
+			return err
+		}
+	}
+
+	inner := lookup(block, rulesCriteria)
+	if inner == nil || inner.Kind != yaml.MappingNode {
+		if mode == RuleOff {
+			return nil
+		}
+
+		inner = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+		if err := setPlain(block, rulesCriteria, inner); err != nil {
+			return err
+		}
+	}
+
+	if mode != RuleOff {
+		return setPlain(inner, k, scalar(string(mode)))
+	}
+
+	if err := setPlain(inner, k, nil); err != nil {
+		return err
+	}
+
+	if len(inner.Content) > 0 {
+		return nil
+	}
+
+	if err := setPlain(block, rulesCriteria, nil); err != nil {
+		return err
+	}
+
+	if len(block.Content) == 0 {
+		return setPlain(top, "rules", nil)
+	}
+
+	return nil
+}
+
+// SetPings writes rules.pings; 0 takes it out (none is 0), and a rules: left empty goes.
+func (e *Edit) SetPings(n int) error {
+	if n < 0 || n > MaxPings {
+		return fmt.Errorf("rules pings: %d: a whole number of pings a day, 0 to %d", n, MaxPings)
+	}
+
+	top := e.doc.Content[0]
+
+	block := lookup(top, "rules")
+	if block == nil || block.Kind != yaml.MappingNode {
+		if n == 0 {
+			return nil
+		}
+
+		block = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+		if err := setPlain(top, "rules", block); err != nil {
+			return err
+		}
+	}
+
+	if n > 0 {
+		return setPlain(block, rulesPings, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(n)})
+	}
+
+	if err := setPlain(block, rulesPings, nil); err != nil {
+		return err
+	}
+
+	if len(block.Content) == 0 {
+		return setPlain(top, "rules", nil)
+	}
+
+	return nil
 }

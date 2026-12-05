@@ -182,6 +182,14 @@ type Rule struct {
 	// look, is the item it is about: the owner's answer to it is the baseline for that item.
 	Look string `json:"look,omitempty"`
 	Of   string `json:"of,omitempty"`
+	// Draft and DraftSum are the draft a typed ask of a kind read by meaning (criteria:<kind>) is about, its path and the sha256 of
+	// its text when the ask was made: the ask open is the draft's mark, its readers' sign that it is not accepted yet. Check is
+	// the number of the check zmina ran on it (criteria/<kind>/checks/<n>.json). Sample marks a look zmina put to the owner on a
+	// draft a rule accepted (the first ten, then every fifth): his answer other than yes demotes the kind.
+	Draft    string `json:"draft,omitempty"`
+	DraftSum string `json:"draft_sum,omitempty"`
+	Check    int    `json:"check,omitempty"`
+	Sample   bool   `json:"sample,omitempty"`
 }
 
 // Fact is one fact a rule read: its name, what the rule wants, what zmina found, and whether it held.

@@ -208,8 +208,8 @@ func (a *app) rulesReportCommand() *cobra.Command {
 		Short: "Per kind, how the rule's verdicts compared with today's answers in shadow, and ready or not (it turns nothing on)",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			if kind != "" && !slices.Contains(crew.RuleKinds, kind) {
-				return fmt.Errorf("--kind %s: no such kind (%s)", kind, strings.Join(crew.RuleKinds, ", "))
+			if kind != "" && !crew.ValidKind(kind) {
+				return fmt.Errorf("--kind %s: no such kind (%s)", kind, crew.KindsWord())
 			}
 
 			now := time.Now()
@@ -239,18 +239,31 @@ func (a *app) rulesReportCommand() *cobra.Command {
 		},
 	}
 
-	c.Flags().StringVar(&kind, "kind", "", "one kind ("+strings.Join(crew.RuleKinds, ", ")+")")
+	c.Flags().StringVar(&kind, "kind", "", "one kind ("+crew.KindsWord()+")")
 	c.Flags().StringVar(&since, "since", "", "only typed asks this recent: 12h, 7d (default: all)")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
 }
 
-// ruleReports is the tally of kind, or with none of every kind the crew file sets or that has shadow data.
+// ruleReports is the tally of kind, or with none of every kind the crew file sets or that has shadow data (a kind read by meaning the
+// file no longer names too).
 func ruleReports(items []asks.Ask, rules crew.Rules, kind string, since, now time.Time) []ruleTally {
 	var out []ruleTally
 
-	for _, k := range crew.RuleKinds {
+	kinds := rules.Kinds()
+
+	for _, it := range items {
+		if it.Rule != nil && crew.ValidKind(it.Rule.Kind) && !slices.Contains(kinds, it.Rule.Kind) {
+			kinds = append(kinds, it.Rule.Kind)
+		}
+	}
+
+	if kind != "" && !slices.Contains(kinds, kind) {
+		kinds = append(kinds, kind)
+	}
+
+	for _, k := range kinds {
 		if kind != "" && k != kind {
 			continue
 		}

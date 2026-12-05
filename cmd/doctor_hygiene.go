@@ -168,7 +168,7 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 
 	var acts []string
 
-	for _, k := range crew.RuleKinds {
+	for _, k := range c.Rules.Kinds() {
 		r := readRule(c, k)
 		if r.File == crew.RuleOff {
 			continue
@@ -181,9 +181,15 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 		}
 	}
 
-	add("rules", "ok", "rules: %s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+
-		"asked, signed with owner.key; seat: one more instance, taken back after %s idle); shadow only measures; zmina rules report",
-		strings.Join(acts, ", "), age(seatBackAfter))
+	pings := ""
+	if n := c.Rules.Pings(); n > 0 {
+		pings = fmt.Sprintf(" · pings %d a day", n)
+	}
+
+	add("rules", "ok", "rules: %s%s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+
+		"asked, signed with owner.key; seat: one more instance, taken back after %s idle; criteria:<kind>: the draft accepted, "+
+		"the first ten and every fifth after to the owner as a look); shadow only measures; zmina rules report",
+		strings.Join(acts, ", "), pings, age(seatBackAfter))
 }
 
 // checkReview is the crew file's auto_review: on, with who reviews, or on and doing nothing since the routes name no reviewer.

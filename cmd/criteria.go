@@ -23,7 +23,8 @@ func (a *app) criteriaCommand() *cobra.Command {
 		Short: "The owner's criteria for a kind of work read by meaning: set a new version (his hand only), list, show, check a draft",
 	}
 
-	c.AddCommand(a.criteriaSetCommand(), a.criteriaLsCommand(), a.criteriaShowCommand(), a.criteriaCheckCommand())
+	c.AddCommand(a.criteriaSetCommand(), a.criteriaLsCommand(), a.criteriaShowCommand(), a.criteriaCheckCommand(),
+		a.criteriaDraftsCommand(), a.criteriaChecksCommand())
 
 	return c
 }

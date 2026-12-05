@@ -310,8 +310,9 @@ func rulesPart(c Change) string {
 		switch {
 		case strings.HasPrefix(p, "internal/rule/"):
 			return p + " (rules engine)"
-		case strings.HasPrefix(p, "internal/criteria/") || p == "cmd/criteria.go":
-			// The owner's criteria and the checker that holds drafts to them decide as the rules do.
+		case strings.HasPrefix(p, "internal/criteria/") || (strings.HasPrefix(p, "cmd/criteria") && strings.HasSuffix(p, ".go")):
+			// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them (cmd/criteria*.go)
+			// decide as the rules do.
 			return p + " (criteria and checker)"
 		case p == skillFile:
 			if len(c.Headings) == 0 {

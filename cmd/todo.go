@@ -389,12 +389,13 @@ func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
-		kind, action, until, ruleKind string
-		decide                        bool
+		kind, action, until, ruleKind, draft string
+		decide                               bool
 	)
 
 	c := &cobra.Command{
-		Use:   "add <text...> | add [--rule crew-sync] --action crew-push <node> | add --rule accept|seat --task T-n [<text...>]",
+		Use: "add <text...> | add [--rule crew-sync] --action crew-push <node> | add --rule accept|seat --task T-n [<text...>] | " +
+			"add --rule criteria:<kind> --draft <path> [--task T-n] [<text...>]",
 		Short: "Ask the owner: a decision (--rec, --reason) or a check; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// A typed question has words of its own when it is given none.
@@ -411,6 +412,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 			}
 
 			ask.Options = opts
+
+			if draft != "" && (ruleKind == "" || action != "") {
+				return errors.New("--draft goes with --rule criteria:<kind>")
+			}
 
 			if action != "" {
 				if ruleKind != "" && ruleKind != rule.KindCrewSync {
@@ -439,7 +444,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 					return err
 				}
 
-				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0); err != nil {
+				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
 					return err
 				}
 
@@ -539,7 +544,8 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed question about --task (accept: its reviewed work into local main; seat: one more instance of its role, queued at a busy one); crew-sync, with --action crew-push: the push; zmina gathers the facts and runs the rule as the crew file's rules: says (shadow: measured only; on, set by the owner's hand: a yes takes it)")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed question about --task (accept: its reviewed work into local main; seat: one more instance of its role, queued at a busy one); crew-sync, with --action crew-push: the push; criteria:<kind>, with --draft: accept the draft by the owner's criteria; zmina gathers the facts and runs the rule as the crew file's rules: says (shadow: measured only; on, set by the owner's hand: a yes takes it)")
+	c.Flags().StringVar(&draft, "draft", "", "with --rule criteria:<kind>: the draft you wrote, held to the kind's criteria by a checker of the other model family; the ask open marks it a draft")
 
 	return c
 }
@@ -633,10 +639,11 @@ func untilClause(until, now time.Time, loc *time.Location) string {
 func (a *app) todoDecidedCommand() *cobra.Command {
 	var ask asks.Ask
 
-	var ruleKind string
+	var ruleKind, draft string
 
 	c := &cobra.Command{
-		Use:   "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept|seat --task T-n]",
+		Use: "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept|seat --task T-n] " +
+			"[--rule criteria:<kind> --draft <path>]",
 		Short: "Record what you decided instead of waiting, for the owner to review afterwards; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("rule") {
@@ -665,9 +672,11 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 					return err
 				}
 
-				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0); err != nil {
+				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
 					return err
 				}
+			} else if draft != "" {
+				return errors.New("--draft goes with --rule criteria:<kind>")
 			}
 
 			return a.withState(func(s *shift.Shift) error {
@@ -698,7 +707,8 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Reason, "reason", "", "why you took it, in one line (required)")
 	c.Flags().StringVar(&ask.Instead, "instead", "", "what you did not do")
 	c.Flags().StringVar(&ask.Title, "title", "", "the decision in a few plain words (the page shows it, the text on expand)")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed decision about --task (you took its reviewed work into local main; you added an instance of its role); zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed decision about --task (you took its reviewed work into local main; you added an instance of its role); criteria:<kind>, with --draft: you accepted the draft; zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&draft, "draft", "", "with --rule criteria:<kind>: the draft you accepted")
 	c.Flags().StringVar(&ask.Role, "from", "", "the role that decided (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&ask.Task, "task", "", "the task it is about")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")

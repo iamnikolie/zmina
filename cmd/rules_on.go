@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +30,12 @@ import (
 // seatBackAfter) and a decided item lands for the owner's digest. His redo of that item demotes the kind to shadow (rules.json) until
 // zmina rules resume <kind>, by his hand.
 
-// ruleKindsActing are the kinds whose action this build takes on a yes: every other kind set on reads as shadow.
+// ruleKindsActing are the kinds whose action this build takes on a yes, with every kind read by meaning (criteria:<kind>: the
+// draft accepted, ruleActs): every other kind set on reads as shadow.
 var ruleKindsActing = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat}
+
+// ruleActs reports whether this build takes kind's action on a yes.
+func ruleActs(kind string) bool { return meaningKind(kind) || slices.Contains(ruleKindsActing, kind) }
 
 // ruleRead is how a kind is run now: the mode the crew file writes, the mode it acts in, and, when that is shadow for a kind the
 // file sets on, why.
@@ -52,8 +57,8 @@ func readRule(c *crew.Crew, kind string) ruleRead {
 
 	r.Mode = crew.RuleShadow
 
-	if !slices.Contains(ruleKindsActing, kind) {
-		r.Why = "this build acts on " + strings.Join(ruleKindsActing, ", ") + " only"
+	if !ruleActs(kind) {
+		r.Why = "this build acts on " + strings.Join(ruleKindsActing, ", ") + " and criteria:<kind> only"
 
 		return r
 	}
@@ -136,8 +141,8 @@ const (
 	seatLeft    = "seat-left"
 )
 
-// readRulesJournal reads rules.json; empty when it is missing. A journal that does not read demotes every kind that can act: a lost
-// demotion must not let a rule act again.
+// readRulesJournal reads rules.json; empty when it is missing. A journal that does not read demotes every kind that can act, the
+// kinds read by meaning the crew file names too: a lost demotion must not let a rule act again.
 func readRulesJournal(c *crew.Crew) rulesJournal {
 	var j rulesJournal
 
@@ -152,8 +157,10 @@ func readRulesJournal(c *crew.Crew) rulesJournal {
 
 	j.unread = true
 
-	for _, k := range ruleKindsActing {
-		j.Entries = append(j.Entries, rulesEntry{Kind: k, What: ruleDemoted, Item: "rules.json (it does not read)"})
+	for _, k := range c.Rules.Kinds() {
+		if ruleActs(k) {
+			j.Entries = append(j.Entries, rulesEntry{Kind: k, What: ruleDemoted, Item: "rules.json (it does not read)"})
+		}
 	}
 
 	return j
@@ -187,12 +194,13 @@ func (j rulesJournal) write(c *crew.Crew) error {
 	return fsx.WriteFile(c.Layout().RulesJournal(), append(raw, '\n'), 0o600)
 }
 
-// ruleRedone is the owner's redo of an item a rule took (a decided item zmina added when a rule in on closed an ask): the kind is
-// demoted to shadow at once, in rules.json, and the item keeps that its rule's yes was wrong. It says what to add to the dispatcher's
-// note, "" when the item is no such one. The caller holds the state lock.
+// ruleRedone is the owner's redo of an item a rule took (a decided item zmina added when a rule in on closed an ask), or his answer
+// in words to a sample of a draft a rule accepted (a look, criteria:<kind>): the kind is demoted to shadow at once, in rules.json,
+// and the item keeps that its rule's yes was wrong. It says what to add to the dispatcher's note, "" when the item is no such one.
+// The caller holds the state lock.
 func ruleRedone(s *shift.Shift, item asks.Ask, words string) (string, error) {
 	r := item.Rule
-	if item.Kind != asks.Decided || item.State != asks.Answered || r == nil || r.Mode != asks.RuleOn || r.Of == "" {
+	if (item.Kind != asks.Decided && !r.Sampled()) || item.State != asks.Answered || r == nil || r.Mode != asks.RuleOn || r.Of == "" {
 		return "", nil
 	}
 
@@ -294,9 +302,14 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 }
 
 // ruleTake is what a rule in on took, in words: the decided item's title, what was done, what was not (or how to undo it), the gist
-// for the log and the dispatcher, and what the role that asked is told.
+// for the log and the dispatcher, and what the role that asked is told. Sample: a draft a rule accepted goes to the owner as a look
+// of class Class, its text Full, instead of the decided item.
 type ruleTake struct {
 	Title, Did, Why, Short, Told string
+
+	Sample bool
+	Class  asks.Class
+	Full   string
 }
 
 // ruleRecorded is the trail of an ask its rule closed with a yes and took: a decided item for the owner's digest (his redo of it
@@ -307,17 +320,32 @@ func ruleRecorded(s *shift.Shift, closed asks.Ask, tk ruleTake) error {
 	rr := *closed.Rule
 	rr.Of, rr.Look, rr.Agreed, rr.Facts = closed.ID, "", "", slices.Clone(closed.Rule.Facts)
 
-	item, err := s.Asks.Add(asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: closed.Task, Project: closed.Project,
+	add := asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: closed.Task, Project: closed.Project,
 		Title:  tk.Title,
 		Text:   fmt.Sprintf("%s, %s answering %s", tk.Did, by, closed.ID),
 		Reason: fmt.Sprintf("every fact of %s held (%d facts); %s. Redo it to say it was wrong: the kind goes back to shadow", by, len(rr.Facts), tk.Why),
-		Rule:   &rr}, s.Now())
+		Rule:   &rr}
+
+	where := "for the owner's digest"
+
+	if tk.Sample {
+		rr.Sample = true
+		add.Kind, add.Class, add.Text, add.Rec = asks.Decision, tk.Class, tk.Full, "fine"
+		add.Reason = fmt.Sprintf("every fact of %s held (%d facts); %s. Answer in words to say it was wrong: the kind goes back to "+
+			"shadow", by, len(rr.Facts), tk.Why)
+
+		where = "a sample for the owner"
+		if tk.Class == asks.Decide {
+			where += ", at once"
+		}
+	}
+
+	item, err := s.Asks.Add(add, s.Now())
 	if err != nil {
 		return err
 	}
 
-	s.Log("zmina", "rule-taken", closed.Task, fmt.Sprintf("%s · closed by %s: %s; %s for the owner's digest", closed.ID, by, tk.Short,
-		item.ID))
+	s.Log("zmina", "rule-taken", closed.Task, fmt.Sprintf("%s · closed by %s: %s; %s %s", closed.ID, by, tk.Short, item.ID, where))
 
 	if asker := askerOf(s, closed, "zmina"); asker != "" && askerUp(s, asker) {
 		queueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s It is recorded in the ledger (zmina log).",
@@ -332,14 +360,19 @@ func ruleRecorded(s *shift.Shift, closed asks.Ask, tk ruleTake) error {
 // rulesSetCommand writes a kind's mode in the crew file, by the owner's hand only: the one way a kind counts as on.
 func (a *app) rulesSetCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <kind> <off|shadow|on>",
-		Short: "Set how a kind of typed question is decided, in the crew file (the owner's hand only; on acts only when he set it)",
-		Args:  cobra.ExactArgs(2),
+		Use: "set <kind> <off|shadow|on> | set pings <n>",
+		Short: "Set how a kind of typed question is decided, in the crew file (the owner's hand only; on acts only when he set it); " +
+			"pings: how many samples of accepted drafts a day reach him at once",
+		Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			kind, mode := args[0], crew.RuleMode(args[1])
 
 			if err := a.ownerHand("zmina rules set"); err != nil {
 				return err
+			}
+
+			if kind == "pings" {
+				return a.rulesSetPings(args[1])
 			}
 
 			return a.withState(func(s *shift.Shift) error {
@@ -413,8 +446,8 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			kind := args[0]
-			if !slices.Contains(crew.RuleKinds, kind) {
-				return fmt.Errorf("%s: no such kind (%s)", kind, strings.Join(crew.RuleKinds, ", "))
+			if !crew.ValidKind(kind) {
+				return fmt.Errorf("%s: no such kind (%s)", kind, crew.KindsWord())
 			}
 
 			if err := a.ownerHand("zmina rules resume"); err != nil {
@@ -451,4 +484,44 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 			})
 		},
 	}
+}
+
+// rulesSetPings writes rules.pings, by the owner's hand (the caller checked it): how many samples of drafts a rule accepted reach
+// him at once a day, as decides; the rest are looks for his digest.
+func (a *app) rulesSetPings(word string) error {
+	n, err := strconv.Atoi(word)
+	if err != nil {
+		return fmt.Errorf("rules pings: %q: a whole number of pings a day, 0 to %d", word, crew.MaxPings)
+	}
+
+	return a.withState(func(s *shift.Shift) error {
+		e, err := crew.Open(s.Crew.Path)
+		if err != nil {
+			return err
+		}
+
+		if err := e.SetPings(n); err != nil {
+			return err
+		}
+
+		e.Note(s.By, "zmina rules set pings "+strconv.Itoa(n))
+
+		if err := e.SaveCrewKeys(); err != nil {
+			return err
+		}
+
+		logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+		a.warnCrewHistory(e.Saved)
+
+		if len(e.Saved.Versions) == 0 {
+			fmt.Fprintf(a.out, "rules: pings is %d already\n", n)
+
+			return nil
+		}
+
+		fmt.Fprintf(a.out, "rules: pings %d in %s: up to %d samples a day reach the owner at once, the rest wait for his digest "+
+			"(the version it replaced is kept: zmina crew history)\n", n, s.Crew.Path, n)
+
+		return nil
+	})
 }

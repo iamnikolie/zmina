@@ -12,6 +12,10 @@ const (
 // gathered (the ticker does it, the merge and make verify take minutes) has none yet.
 func (r *Rule) Gathered() bool { return r != nil && r.Answer != "" }
 
+// Sampled reports whether the ask is a sample zmina put to the owner of a draft a rule accepted (criteria:<kind>, on): his answer in
+// words says the rule's yes was wrong.
+func (r *Rule) Sampled() bool { return r != nil && r.Sample }
+
 // RuleHidden reports whether the rule's verdict on the ask is kept from whoever answers it: in shadow, until the ask is answered (no
 // anchoring). Every view of an ask for the owner or a lead (todo, its JSON, a plugin, the page, zmina show, the log) leaves
 // the verdict out while it is.
