@@ -117,16 +117,16 @@ func TestRulesCriteriaAndPings(t *testing.T) {
 	assert.Equal(t, 0, c.Rules.Pings(), "no pings: none")
 
 	for body, says := range map[string]string{
-		"rules: {criteria: on}\n":                     "rules criteria: want {<kind>: off|shadow|on}",
-		"rules: {criteria: {Card: on}}\n":             `rules criteria: "Card" is no kind's name`,
-		"rules: {criteria: {card: yes}}\n":            `rules criteria card: "yes" is no mode`,
-		"rules: {criteria: {card: on, card: off}}\n":  "rules criteria names card twice",
-		"rules: {pings: -1}\n":                        `rules pings: "-1": a whole number of pings a day, 0 to 50`,
-		"rules: {pings: 51}\n":                        `rules pings: "51"`,
-		"rules: {pings: many}\n":                      `rules pings: "many"`,
-		"rules:\n  pings: 1\n  pings: 2\n":            "rules names pings twice",
-		"rules: {criteria: {a: on}, criteria: {}}\n":  "rules names criteria twice",
-		"rules: {criteria:card: on}\n":                `rules has no kind "criteria:card"`,
+		"rules: {criteria: on}\n":                    "rules criteria: want {<kind>: off|shadow|on}",
+		"rules: {criteria: {Card: on}}\n":            `rules criteria: "Card" is no kind's name`,
+		"rules: {criteria: {card: yes}}\n":           `rules criteria card: "yes" is no mode`,
+		"rules: {criteria: {card: on, card: off}}\n": "rules criteria names card twice",
+		"rules: {pings: -1}\n":                       `rules pings: "-1": a whole number of pings a day, 0 to 50`,
+		"rules: {pings: 51}\n":                       `rules pings: "51"`,
+		"rules: {pings: many}\n":                     `rules pings: "many"`,
+		"rules:\n  pings: 1\n  pings: 2\n":           "rules names pings twice",
+		"rules: {criteria: {a: on}, criteria: {}}\n": "rules names criteria twice",
+		"rules: {criteria:card: on}\n":               `rules has no kind "criteria:card"`,
 	} {
 		_, err := Load(write(t, body+"\n"+loopRoles))
 		assert.ErrorContains(t, err, says, body)
