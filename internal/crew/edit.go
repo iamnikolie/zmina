@@ -104,6 +104,10 @@ func (e *Edit) Add(name string, set map[string]string) error {
 
 // Set changes keys of a role; an empty value removes the key.
 func (e *Edit) Set(name string, set map[string]string) error {
+	if err := refuseOwnerKeys(set); err != nil {
+		return err
+	}
+
 	if err := e.refusePlace(set); err != nil {
 		return err
 	}

@@ -448,6 +448,9 @@ type Crew struct {
 	// Rules is which kinds of typed question a rule decides in the owner's place, and how: {<kind>: off|shadow|on} (see Rules). The
 	// owner's key. Absent: every kind off, and nothing changes.
 	Rules Rules `yaml:"rules"`
+	// Rank is the owner's order of his crews for the next seat start while memory is short: the lower first (see Rank). The owner's
+	// key. Absent: no rank, and nothing changes.
+	Rank Rank `yaml:"rank"`
 	// Reconcile is the rule that a seat holding an open task should be up: on, off or a block naming the parts (see
 	// Reconcile). Absent: off, and nothing changes.
 	Reconcile Reconcile `yaml:"reconcile"`
