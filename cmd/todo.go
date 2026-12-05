@@ -393,7 +393,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:   "add <text...> | add --action crew-push <node> | add --rule accept --task T-n [<text...>]",
+		Use:   "add <text...> | add --action crew-push <node> | add --rule accept|seat --task T-n [<text...>]",
 		Short: "Ask the owner: a decision (--rec, --reason) or a check; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// A typed question has words of its own when it is given none.
@@ -538,7 +538,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed question about --task (its reviewed work into local main); zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed question about --task (accept: its reviewed work into local main; seat: one more instance of its role, queued at a busy one); zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
 
 	return c
 }
@@ -635,7 +635,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	var ruleKind string
 
 	c := &cobra.Command{
-		Use:   "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept --task T-n]",
+		Use:   "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept|seat --task T-n]",
 		Short: "Record what you decided instead of waiting, for the owner to review afterwards; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("rule") {
@@ -697,7 +697,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Reason, "reason", "", "why you took it, in one line (required)")
 	c.Flags().StringVar(&ask.Instead, "instead", "", "what you did not do")
 	c.Flags().StringVar(&ask.Title, "title", "", "the decision in a few plain words (the page shows it, the text on expand)")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed decision about --task (you took its reviewed work into local main); zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed decision about --task (you took its reviewed work into local main; you added an instance of its role); zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
 	c.Flags().StringVar(&ask.Role, "from", "", "the role that decided (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&ask.Task, "task", "", "the task it is about")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")

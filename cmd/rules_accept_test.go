@@ -196,6 +196,7 @@ func TestRuleAcceptOffAndRefusals(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"todo", "add", "--rule", "merge", "--task", "T-1"},
+		{"todo", "add", "--rule", "crew-sync", "--task", "T-1"},
 		{"todo", "add", "--rule", "seat", "--task", "T-1"},
 		{"todo", "add", "--rule", "accept"},
 		{"todo", "add", "--rule", "accept", "--task", "T-9"},

@@ -64,6 +64,8 @@ type app struct {
 	loopNew   func(c *crew.Crew) *loop.Loop
 	// ruleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
 	ruleEnvFor func(c *crew.Crew) loop.Env
+	// ruleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
+	ruleHost *ruleHost
 	// parent reads a process's parent pid (nil: procParent; tests set a fake).
 	parent func(pid int) (int, error)
 	// crewOnce is a crew the beat loaded to read the limits by: the next shift is built over it instead of parsing the crew file again (takeCrew).

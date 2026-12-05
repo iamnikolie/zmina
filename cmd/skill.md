@@ -164,7 +164,7 @@ later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker ha
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
-rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); a kind or a mode it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs accept in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
+rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs accept and seat in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow, The seat rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
 rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; this build only reads it (doctor: a rank line) and orders no start by it; every zmina must be this build before it is set (an older one warns of the unknown key)
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -3313,6 +3313,21 @@ the answer took it); only a yes takes it, an answer in words does not. The ask k
 not agree, the owner gets exactly one look (`Look: T-n into local main?`, event `rule-look`), the verdict hidden on it
 too; his answer to it becomes that item's baseline. An agreement adds none. A typed ask whose kind is set back to off
 before the pass is left with no verdict.
+
+### The seat rule
+
+`zmina todo add --rule seat --task T-n` asks for one more instance of T-n's role (it must have `instances:`), for T-n
+queued at a busy one (default recommendation `add one instance of <role>`); `todo decided --rule seat` records that a
+role added one. It runs in shadow as accept does: hidden verdict, comparison, one look per disagreement (`Look: one
+more <role> for T-n?`). Nothing is started and `instances:` is not changed.
+
+The facts, each read by zmina: no `--decide`/`--security` mark; the role has `instances:`; a task queued 30m or more at
+a busy instance (open, held behind the one its session works; waited since its creation or last reopen); one more
+within `rules.seat.max` and 9. Memory on Linux: MemAvailable less the median resident memory of the crew's live seats
+(each seat's process and all under it, `/proc`) at least 2 GiB and three times that median, and full memory pressure
+avg10 under 1%; on macOS (no per-seat figure): pressure level normal and no `start-held` in the log for 24h; any other
+host fails. The role's plan under its pace line (a stale reading fails) and every window of it read fresh and under the
+checkpoint share. A figure the host does not give never holds.
 
 ## Plugins — programs told of what reaches the owner
 

@@ -376,3 +376,27 @@ func TestAResumedOlderTaskKeepsItsSessionWithClosedHistory(t *testing.T) {
 	require.Equal(t, "sid-after-clear", f.s.State.Role("dev#2").LastSession)
 	assert.Equal(t, "T-1", f.s.heldTasks("dev#2")[0].ID, "a clear does not hand the session the queued task")
 }
+
+// Queued is every open task waiting at a busy instance behind the one its session works, oldest first; the task a session works,
+// another role's task and an instance with only one task are not queued.
+func TestQueuedAtBusyInstances(t *testing.T) {
+	f := busyWithOverflow(t)
+
+	third := openTask("T-3", "dev#2")
+	third.Created = f.now.Add(-time.Hour)
+	third.StateAt = f.now.Add(-10 * time.Minute)
+	alone := openTask("T-4", "dev#3")
+	f.holds("dev#2", third)
+	f.holds("dev#3", alone)
+	f.holds("ops", openTask("T-5", "ops"), openTask("T-6", "ops"))
+
+	got := f.s.Queued("dev")
+	require.Len(t, got, 2)
+	assert.Equal(t, "T-2", got[0].Task.ID)
+	assert.Equal(t, "dev#2", got[0].Instance)
+	assert.Equal(t, "T-3", got[1].Task.ID)
+	assert.Equal(t, f.now.Add(-10*time.Minute), got[1].Since, "a reopen restarts its wait")
+
+	assert.Empty(t, f.s.Queued("ops"), "a role with no instances: queues nothing here")
+	assert.Empty(t, f.s.Queued("nobody"))
+}

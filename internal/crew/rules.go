@@ -3,6 +3,7 @@ package crew
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -33,7 +34,12 @@ var ruleModes = []RuleMode{RuleOff, RuleShadow, RuleOn}
 // writes it: a rule that decides in his place is his to allow.
 type Rules struct {
 	modes map[string]RuleMode
+	// seatMax is rules.seat.max, the most instances the seat rule may bring a role to (0: not set, and the rule never says yes).
+	seatMax int
 }
+
+// SeatMax is rules.seat.max: the most instances the seat rule may bring a role to; 0 when the file sets none.
+func (r Rules) SeatMax() int { return r.seatMax }
 
 // Mode is the mode the file gives kind: off when it names none.
 func (r Rules) Mode(kind string) RuleMode {
@@ -44,13 +50,14 @@ func (r Rules) Mode(kind string) RuleMode {
 	return RuleOff
 }
 
-// Set is each kind the file does not leave off, as "kind mode", in RuleKinds' order: empty when every kind is off.
+// Set is each kind the file does not leave off, as "kind mode", in RuleKinds' order, seat with its max ("seat shadow max 3"):
+// empty when every kind is off.
 func (r Rules) Set() []string {
 	var out []string
 
 	for _, k := range RuleKinds {
 		if m := r.Mode(k); m != RuleOff {
-			out = append(out, k+" "+string(m))
+			out = append(out, k+" "+string(m)+r.maxWords(k))
 		}
 	}
 
@@ -66,8 +73,28 @@ func (r Rules) String() string {
 	return "none"
 }
 
-// UnmarshalYAML reads off, or a block of kind: mode. A kind or a mode it does not know is an error, and so is a kind written twice:
-// a mistyped one would be a rule that decides other than the owner wrote.
+// whole is every value the block holds, an off kind's max too: what RulesChange compares.
+func (r Rules) whole() string {
+	var out []string
+
+	for _, k := range RuleKinds {
+		out = append(out, k+" "+string(r.Mode(k))+r.maxWords(k))
+	}
+
+	return strings.Join(out, ", ")
+}
+
+func (r Rules) maxWords(kind string) string {
+	if kind == rule.KindSeat && r.seatMax > 0 {
+		return " max " + strconv.Itoa(r.seatMax)
+	}
+
+	return ""
+}
+
+// UnmarshalYAML reads off, or a block of kind: mode; seat may be a block of its own, {mode: shadow, max: 3} (rules.seat.max: 1
+// to MaxInstance). A kind, a mode or a key it does not know is an error, and so is a kind written twice: a mistyped one would be
+// a rule that decides other than the owner wrote.
 func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		if v := strings.TrimSpace(n.Value); v == string(RuleOff) || v == "" {
@@ -97,6 +124,13 @@ func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 			return fmt.Errorf("line %d: rules names %s twice", key.Line, key.Value)
 		}
 
+		if key.Value == rule.KindSeat && value.Kind == yaml.MappingNode {
+			var err error
+			if value, out.seatMax, err = seatBlock(value); err != nil {
+				return err
+			}
+		}
+
 		if value.Kind != yaml.ScalarNode {
 			return fmt.Errorf("line %d: rules %s is one mode: off, shadow or on", value.Line, key.Value)
 		}
@@ -114,6 +148,47 @@ func (r *Rules) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// seatBlock reads rules: seat: written as a block, {mode: shadow, max: 3}: its mode's node, and max (1 to MaxInstance).
+func seatBlock(n *yaml.Node) (*yaml.Node, int, error) {
+	var (
+		mode *yaml.Node
+		maxN int
+	)
+
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+
+		switch key.Value {
+		case "mode":
+			if mode != nil {
+				return nil, 0, fmt.Errorf("line %d: rules seat names mode twice", key.Line)
+			}
+
+			mode = value
+		case "max":
+			if maxN != 0 {
+				return nil, 0, fmt.Errorf("line %d: rules seat names max twice", key.Line)
+			}
+
+			v, err := strconv.Atoi(strings.TrimSpace(value.Value))
+			if value.Kind != yaml.ScalarNode || err != nil || v < 1 || v > MaxInstance {
+				return nil, 0, fmt.Errorf("line %d: rules seat max: %q: a whole number of instances, 1 to %d", value.Line,
+					value.Value, MaxInstance)
+			}
+
+			maxN = v
+		default:
+			return nil, 0, fmt.Errorf("line %d: rules seat has no key %q (mode, max)", key.Line, key.Value)
+		}
+	}
+
+	if mode == nil {
+		return nil, 0, fmt.Errorf("line %d: rules seat: {mode: off|shadow|on, max: <n>}: no mode", n.Line)
+	}
+
+	return mode, maxN, nil
+}
+
 // RulesChange says how putting next in place of was changes the crew's rules: ("" when it does not): which decisions a rule takes in
 // the owner's place is his to say, so a change of the crew file that makes one by any other path is refused. A file whose rules:
 // cannot be read counts as a change.
@@ -124,22 +199,25 @@ func RulesChange(was, next []byte) string {
 	switch {
 	case errA != nil || errB != nil:
 		return "it may change rules: (one of the files does not read)"
-	case a == b:
+	case a.whole() == b.whole():
 		return ""
+	case a.String() == b.String():
+		// Only a value of an off kind changed (its max).
+		return "it changes rules: " + a.whole() + " to " + b.whole()
 	}
 
-	return "it changes rules: " + a + " to " + b
+	return "it changes rules: " + a.String() + " to " + b.String()
 }
 
-// rulesOf is the rules: a crew file says, read alone (the rest of the file need not load), as Rules.String says it.
-func rulesOf(raw []byte) (string, error) {
+// rulesOf is the rules: a crew file says, read alone (the rest of the file need not load).
+func rulesOf(raw []byte) (Rules, error) {
 	var top struct {
 		Rules Rules `yaml:"rules"`
 	}
 
 	if err := yaml.Unmarshal(raw, &top); err != nil {
-		return "", err
+		return Rules{}, err
 	}
 
-	return top.Rules.String(), nil
+	return top.Rules, nil
 }
