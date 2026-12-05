@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -184,6 +185,7 @@ func TestRuleAcceptShadowDecidedDisagrees(t *testing.T) {
 	out, _, err = zm(t, file, "todo", "ls", "--json")
 	require.NoError(t, err)
 	assert.Contains(t, out, `"A-2"`)
+	assert.Contains(t, out, `"A-1"`, "a take the rule disagreed with is on the owner's list again")
 	assert.NotContains(t, out, "review rounds")
 
 	_, _, err = zm(t, file, "todo", "answer", "A-2", "not before a review")
@@ -201,6 +203,10 @@ func TestRuleAcceptShadowDecidedAgrees(t *testing.T) {
 	_, _, err := zm(t, file, "todo", "decided", "--rule", "accept", "--task", "T-1", "--reason", "it was reviewed", "--from", "dev")
 	require.NoError(t, err)
 
+	out, _, err := zm(t, file, "todo", "ls", "--json")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"A-1"`, "off the owner's list while the rule has not judged it")
+
 	rulesPassFake(t, file)
 
 	item := ruleAskOf(t, file, "A-1")
@@ -208,6 +214,56 @@ func TestRuleAcceptShadowDecidedAgrees(t *testing.T) {
 	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "facts: %+v", item.Rule.Facts)
 	assert.Equal(t, asks.RuleAgree, item.Rule.Agreed)
 	assert.Equal(t, 1, askCount(t, file), "no look")
+
+	out, _, err = zm(t, file, "todo", "ls")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "A-1", "an agreement stays off his list")
+
+	out, _, err = zm(t, file, "todo", "ls", "--all")
+	require.NoError(t, err)
+	assert.Contains(t, out, "A-1", "--all shows it")
+
+	// His redo of a hidden take still counts: his answer replaces the role's, compared with the rule.
+	_, _, err = zm(t, file, "todo", "answer", "A-1", "not before the release")
+	require.NoError(t, err)
+	assert.Equal(t, asks.RuleFalseYes, ruleAskOf(t, file, "A-1").Rule.Agreed)
+}
+
+// shadowHidden keeps off the owner's list only a role's typed accept take that the rule agreed with or has not judged yet, for a
+// day at most, while the crew file sets accept; every other item shows as before.
+func TestShadowHidden(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	off := mustCrew(t, file)
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, append(raw, []byte("rules: {accept: shadow}\n")...), 0o600))
+
+	shadow := mustCrew(t, file)
+	now := time.Now()
+	take := func(r *asks.Rule, age time.Duration) asks.Ask {
+		return asks.Ask{ID: "A-1", Kind: asks.Decided, State: asks.Open, Role: "dev", Task: "T-1", Created: now.Add(-age), Rule: r}
+	}
+	accept := func(agreed, answer, of string) *asks.Rule {
+		return &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleShadow, Agreed: agreed, Answer: answer, Of: of}
+	}
+
+	assert.True(t, shadowHidden(shadow, take(accept("", "", ""), time.Hour), now), "no verdict yet")
+	assert.True(t, shadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, ""), 3*24*time.Hour), now), "agreed")
+	assert.False(t, shadowHidden(shadow, take(accept("", "", ""), verdictWait+time.Minute), now), "no verdict in a day: shown")
+	assert.False(t, shadowHidden(shadow, take(accept(asks.RuleMissed, asks.AnswerOwner, ""), time.Hour), now), "disagreed")
+	assert.False(t, shadowHidden(off, take(accept("", "", ""), time.Hour), now), "the kind set off: shown")
+	assert.False(t, shadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, "A-0"), time.Hour), now), "a rule's own take")
+	assert.False(t, shadowHidden(shadow, take(&asks.Rule{Kind: rule.KindSeat, Mode: asks.RuleShadow}, time.Hour), now), "seat")
+	assert.False(t, shadowHidden(shadow, take(nil, time.Hour), now), "an untyped decided item")
+
+	closed := take(accept(asks.RuleAgree, asks.AnswerYes, ""), time.Hour)
+	closed.State = asks.Answered
+	assert.False(t, shadowHidden(shadow, closed, now))
+
+	ask := take(accept("", "", ""), time.Hour)
+	ask.Kind = asks.Decision
+	assert.False(t, shadowHidden(shadow, ask, now), "an ask is never hidden")
 }
 
 // With the kind off a typed ask is an ordinary one and no rule runs; an unknown kind, or one this build does not gather, is
