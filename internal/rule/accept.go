@@ -52,6 +52,9 @@ type AcceptFacts struct {
 	MergeClean bool
 	Verify     *CheckRun
 	VerifyBy   string
+	// MergeEmpty is whether the merge brought nothing: the head is in the base already (a pass after the merge, on a base read
+	// then). The merge fact then fails: an empty diff says nothing of the work.
+	MergeEmpty bool
 
 	// Diff is every file the merge would change against main.
 	Diff []Change
@@ -122,7 +125,8 @@ func Accept(f AcceptFacts) Verdict {
 			Name: "open decided", Want: "none of the author's on the task", Got: fmt.Sprint(f.OpenDecided),
 			Held: f.OpenDecided == 0,
 		},
-		Fact{Name: "merge with main", Want: "clean", Got: cleanGot(f.MergeClean), Held: f.MergeClean},
+		Fact{Name: "merge with main", Want: "clean", Got: mergeGot(f.MergeClean, f.MergeEmpty),
+			Held: f.MergeClean && !f.MergeEmpty},
 		verifyFact(f.Verify, f.VerifyBy),
 	)
 	facts = append(facts, diffFacts(f.Diff)...)
@@ -258,8 +262,8 @@ func verifyFact(r *CheckRun, by string) Fact {
 
 // diffFacts is the two facts on what the diff touches: no stored format and nothing of the rules.
 func diffFacts(diff []Change) []Fact {
-	stored := Fact{Name: "stored format", Want: "untouched", Got: "untouched", Held: true}
-	rules := Fact{Name: "rules", Want: "untouched", Got: "untouched", Held: true}
+	stored := Fact{Name: FactStoredFormat, Want: "untouched", Got: "untouched", Held: true}
+	rules := Fact{Name: FactRules, Want: "untouched", Got: "untouched", Held: true}
 
 	if len(diff) == 0 {
 		stored.Got, stored.Held = "no diff", false
@@ -512,13 +516,26 @@ func worktreeGot(has bool, head string) string {
 	return "at " + short(head)
 }
 
-func cleanGot(clean bool) string {
-	if clean {
+func mergeGot(clean, empty bool) string {
+	switch {
+	case clean && empty:
+		return nothingToMerge
+	case clean:
 		return "clean"
 	}
 
 	return "conflict or not tried"
 }
+
+// FactStoredFormat and FactRules are the names of the diff's two facts, the ones accept never says yes on: a change to a stored
+// format or to the rules themselves is always the owner's (by design, as the shadow report counts it).
+const (
+	FactStoredFormat = "stored format"
+	FactRules        = "rules"
+)
+
+// nothingToMerge is the merge fact's got when the head is in the base already: the diff is empty and says nothing of the work.
+const nothingToMerge = "nothing to merge: the head is in the base already"
 
 func orNone(s string) string {
 	if strings.TrimSpace(s) == "" {

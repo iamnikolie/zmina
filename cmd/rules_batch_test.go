@@ -1,0 +1,347 @@
+package cmd
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// batchFixture is a crew with rules: {accept: shadow}, auto_review and a done_check (the tests' fake runs it), a repository api
+// with main and an integration branch next checked out in a worktree of its own.
+type batchFixture struct {
+	t    *testing.T
+	file string
+	repo string
+	next string
+	n    int
+}
+
+func newBatchFixture(t *testing.T) *batchFixture {
+	t.Helper()
+
+	file := testCrew(t, "  dev:\n  designer:\n")
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, append(raw, []byte("auto_review: on\ndone_check: \"make check\"\nrules: {accept: shadow}\n")...),
+		0o600))
+
+	f := &batchFixture{t: t, file: file, repo: filepath.Join(filepath.Dir(file), "api"), next: filepath.Join(t.TempDir(), "next")}
+
+	require.NoError(t, os.MkdirAll(f.repo, 0o700))
+	f.git(f.repo, "init", "-q", "-b", "main")
+	f.git(f.repo, "commit", "-q", "--allow-empty", "-m", "a")
+	f.git(f.repo, "worktree", "add", "-q", "-b", "next", f.next)
+
+	return f
+}
+
+func (f *batchFixture) git(dir string, args ...string) string {
+	f.t.Helper()
+
+	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+	require.NoError(f.t, err, string(out))
+
+	return strings.TrimSpace(string(out))
+}
+
+// commit puts a file on next and returns next's head.
+func (f *batchFixture) commit(path string) string {
+	f.t.Helper()
+
+	f.n++
+	full := filepath.Join(f.next, path)
+	require.NoError(f.t, os.MkdirAll(filepath.Dir(full), 0o700))
+	require.NoError(f.t, os.WriteFile(full, []byte(path), 0o600))
+	f.git(f.next, "add", ".")
+	f.git(f.next, "commit", "-q", "-m", "change "+path)
+
+	return f.git(f.next, "rev-parse", "HEAD")
+}
+
+// land is a task of role, done, whose work (a commit of path) landed into next.
+func (f *batchFixture) land(id, role, path string) {
+	f.t.Helper()
+
+	head := f.commit(path)
+	_, err := taskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: role, Asked: "slice " + id, Repo: "api", State: task.Done,
+		Closed: &task.Closure{By: role, At: time.Now(), State: task.Done}, Landed: &task.Landed{Into: "next", Commit: head}}, time.Now())
+	require.NoError(f.t, err)
+}
+
+// review is a review of next at its head now, closed by reviewer with verdict.
+func (f *batchFixture) review(id, reviewer, verdict string) {
+	f.t.Helper()
+
+	head := f.git(f.next, "rev-parse", "HEAD")
+	_, err := taskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: reviewer, Asked: "review next", Repo: "api",
+		State: task.Done, Closed: &task.Closure{By: reviewer, At: time.Now(), State: task.Done},
+		Review: &task.Review{Branch: "next", Head: head, Round: 1, Verdict: verdict}}, time.Now())
+	require.NoError(f.t, err)
+}
+
+// decided files the lander's typed item about next and returns its id.
+func (f *batchFixture) decided() string {
+	f.t.Helper()
+
+	out, _, err := zm(f.t, f.file, "todo", "decided", "--rule", "accept", "--branch", "next", "--repo", f.repo, "--title",
+		"next into local main", "--reason", "its review passed", "--from", "dev")
+	require.NoError(f.t, err)
+
+	return strings.TrimSpace(out)
+}
+
+// failed is the names of the facts that did not hold.
+func failed(r *asks.Rule) []string {
+	var names []string
+
+	for _, x := range r.Facts {
+		if !x.Held {
+			names = append(names, x.Name)
+		}
+	}
+
+	return names
+}
+
+// Three landed tasks (one by a copy of its role), a review of next at its head by another seat and a green gate: the rule says yes,
+// and the item, filed by zmina with next's head and main as they were, agrees with it and stays off the owner's list.
+func TestRuleAcceptBatchYes(t *testing.T) {
+	f := newBatchFixture(t)
+	f.land("T-1", "dev", "a.go")
+	f.land("T-2", "dev#2", "b.go")
+	f.land("T-3", "dev", "c.go")
+	f.review("T-4", "designer", task.VerdictAccept)
+
+	id := f.decided()
+	item := ruleAskOf(t, f.file, id)
+	require.NotNil(t, item.Rule)
+	assert.Equal(t, "next", item.Rule.Branch)
+	assert.Equal(t, f.git(f.repo, "rev-parse", "next"), item.Rule.Head)
+	assert.Equal(t, f.git(f.repo, "rev-parse", "main"), item.Rule.Base)
+	assert.Empty(t, item.Task)
+	assert.Equal(t, "Took next into local main", item.Text)
+
+	rulesPassFake(t, f.file)
+
+	item = ruleAskOf(t, f.file, id)
+	require.True(t, item.Rule.Gathered())
+	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+	assert.Equal(t, asks.RuleAgree, item.Rule.Agreed)
+	assert.Equal(t, 1, askCount(t, f.file), "an agreement puts no look to the owner")
+
+	out, _, err := zm(t, f.file, "todo", "ls", "--json")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"`+id+`"`, "a batch take the rule agreed with stays off the owner's list")
+}
+
+// One fact fails at a time: a commit no landing reaches, a reviewer who built a slice, a member touching the rules' code.
+func TestRuleAcceptBatchOneFactFails(t *testing.T) {
+	cases := []struct {
+		name  string
+		build func(f *batchFixture)
+		fact  string
+	}{
+		{"stray commit", func(f *batchFixture) {
+			f.land("T-1", "dev", "a.go")
+			f.commit("stray.go")
+			f.review("T-4", "designer", task.VerdictAccept)
+		}, "covered"},
+		{"reviewer built a slice", func(f *batchFixture) {
+			f.land("T-1", "dev", "a.go")
+			f.land("T-2", "designer", "b.go")
+			f.review("T-4", "designer", task.VerdictAccept)
+		}, "reviewer"},
+		{"rules touched", func(f *batchFixture) {
+			f.land("T-1", "dev", "a.go")
+			f.land("T-2", "dev", "internal/rule/x.go")
+			f.review("T-4", "designer", task.VerdictAccept)
+		}, rule.FactRules},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newBatchFixture(t)
+			tc.build(f)
+
+			id := f.decided()
+			rulesPassFake(t, f.file)
+
+			item := ruleAskOf(t, f.file, id)
+			require.True(t, item.Rule.Gathered())
+			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+			assert.Equal(t, []string{tc.fact}, failed(item.Rule))
+
+			// The lander took it, the rule did not agree: one look, about the batch, its verdict hidden.
+			assert.Equal(t, asks.RuleMissed, item.Rule.Agreed)
+			require.NotEmpty(t, item.Rule.Look)
+
+			look := ruleAskOf(t, f.file, item.Rule.Look)
+			assert.True(t, look.RuleHidden())
+			assert.Contains(t, look.Title, "next (")
+			assert.NotContains(t, look.Text, tc.fact)
+		})
+	}
+}
+
+// The item keeps the base it was filed on: gathered after main moved to next's head, it still sees base..head and its diff, and
+// says yes. Filed when main already holds the head, the merge brings nothing and the rule never says yes on an empty diff.
+func TestRuleAcceptBatchStoredBase(t *testing.T) {
+	f := newBatchFixture(t)
+	f.land("T-1", "dev", "internal/rule/x.go")
+	f.review("T-4", "designer", task.VerdictAccept)
+
+	id := f.decided()
+	f.git(f.repo, "merge", "-q", "--ff-only", "next")
+
+	rulesPassFake(t, f.file)
+
+	item := ruleAskOf(t, f.file, id)
+	assert.Equal(t, []string{rule.FactRules}, failed(item.Rule), "the diff of base..head is still seen after the merge")
+
+	late := f.decided()
+	rulesPassFake(t, f.file)
+
+	item = ruleAskOf(t, f.file, late)
+	assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+	assert.Contains(t, failed(item.Rule), "members", "main at the head: base..head is empty")
+}
+
+// The task form keeps main as it was filed too: a pass after the task's branch went into main still sees its change.
+func TestRuleAcceptTaskStoredBase(t *testing.T) {
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+	tk := afterMergeTask(t, file, "T-1")
+
+	_, _, err := zm(t, file, "todo", "decided", "--rule", "accept", "--task", "T-1", "--reason", "it was reviewed", "--from", "dev")
+	require.NoError(t, err)
+
+	repo := filepath.Join(filepath.Dir(file), "api")
+	base := gitOut(t, repo, "rev-parse", "main")
+	assert.Equal(t, base, ruleAskOf(t, file, "A-1").Rule.Base)
+
+	gitOut(t, repo, "merge", "-q", "--ff-only", tk.Branch)
+
+	rulesPassFake(t, file)
+
+	item := ruleAskOf(t, file, "A-1")
+	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+
+	// Filed after the merge: the gate's merge brings nothing, and nothing empty says yes.
+	_, _, err = zm(t, file, "todo", "decided", "--rule", "accept", "--task", "T-1", "--reason", "it was reviewed", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+
+	item = ruleAskOf(t, file, "A-2")
+	assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+	assert.Contains(t, failed(item.Rule), "merge with main")
+
+	for _, x := range item.Rule.Facts {
+		if x.Name == "merge with main" {
+			assert.Contains(t, x.Got, "nothing to merge")
+		}
+	}
+}
+
+// The batch form's flags: --branch only with --rule accept, never with --task.
+func TestRuleAcceptBatchFlags(t *testing.T) {
+	f := newBatchFixture(t)
+
+	for _, args := range [][]string{
+		{"--branch", "next"},
+		{"--rule", "seat", "--branch", "next"},
+		{"--rule", "accept", "--branch", "next", "--task", "T-1"},
+		{"--rule", "accept", "--repo", f.repo, "--task", "T-1"},
+		{"--rule", "accept", "--branch", "nope", "--repo", f.repo},
+	} {
+		_, _, err := zm(t, f.file, append([]string{"todo", "decided", "--reason", "r", "--from", "dev"}, args...)...)
+		require.Error(t, err, "%v", args)
+	}
+
+	assert.Equal(t, 0, askCount(t, f.file))
+}
+
+// rules wait blocks until the pass ran on the item and never says its verdict; with no pass in its time it ends with its own code.
+func TestRulesWait(t *testing.T) {
+	old := rulesWaitEvery
+	rulesWaitEvery = time.Millisecond
+
+	t.Cleanup(func() { rulesWaitEvery = old })
+
+	f := newBatchFixture(t)
+	f.land("T-1", "dev", "a.go")
+	f.review("T-4", "designer", task.VerdictAccept)
+
+	id := f.decided()
+
+	_, _, err := zm(t, f.file, "rules", "wait", id, "--timeout", "10ms")
+
+	var ee *exitError
+	require.True(t, errors.As(err, &ee), "%v", err)
+	assert.Equal(t, rulesWaitTimedOut, ee.code)
+
+	rulesPassFake(t, f.file)
+
+	out, _, err := zm(t, f.file, "rules", "wait", strings.ToLower(id))
+	require.NoError(t, err)
+	assert.Equal(t, id+": the rule's pass is done\n", out)
+	assert.NotContains(t, out, "yes")
+
+	_, _, err = zm(t, f.file, "todo", "decided", "plain", "--reason", "r", "--from", "dev")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, f.file, "rules", "wait", "A-2")
+	require.Error(t, err, "an item with no rule has no pass to wait for")
+}
+
+// The report counts accept's two forms apart; readiness reads the task form only (O1 at today's value), and an item the rule sent
+// to the owner by design counts as missed (O2 at today's value) and is shown apart.
+func TestRuleReportBatchSplit(t *testing.T) {
+	now := time.Now()
+	at := now.Add(-8 * 24 * time.Hour)
+
+	item := func(id, branch, agreed string, design bool) asks.Ask {
+		r := &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleShadow, Branch: branch, At: at, Agreed: agreed, Version: 1,
+			Answer: asks.AnswerYes, Facts: []asks.Fact{{Name: rule.FactRules, Held: !design}}}
+		if design {
+			r.Answer = asks.AnswerOwner
+		}
+
+		return asks.Ask{ID: id, Kind: asks.Decided, State: asks.Answered, Role: "dev", Created: at, Rule: r}
+	}
+
+	items := []asks.Ask{
+		item("A-1", "", asks.RuleAgree, false),
+		item("A-2", "", asks.RuleMissed, true),
+		item("A-3", "next", asks.RuleAgree, false),
+		item("A-4", "next", asks.RuleMissed, true),
+		item("A-5", "next", asks.RuleAgree, false),
+	}
+
+	r := ruleReport(items, rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	assert.Equal(t, 2, r.Asks, "readiness reads the task form only")
+	assert.Equal(t, 1, r.Missed, "held by design counts as missed")
+	assert.Equal(t, 1, r.Held)
+	require.NotNil(t, r.Task)
+	require.NotNil(t, r.Batch)
+	assert.Equal(t, ruleForm{Asks: 2, Answered: 2, Agree: 1, Missed: 1, Held: 1}, *r.Task)
+	assert.Equal(t, ruleForm{Asks: 3, Answered: 3, Agree: 2, Missed: 1, Held: 1}, *r.Batch)
+	assert.Contains(t, r.line(), "batch 3 answered of 3")
+	assert.Contains(t, r.line(), "held by design 2 (counted as missed)")
+
+	// With no batch item and none held, the report prints as before.
+	plain := ruleReport(items[:1], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	assert.NotContains(t, plain.line(), "batch")
+}

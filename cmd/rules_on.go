@@ -382,7 +382,7 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 
 	// The ledger's facts again, fresh; git's as the gather found them, on the head the worktree is at now.
 	now := rule.AcceptFacts{Decide: f.Decide, Security: f.Security, Head: strings.TrimSpace(head), MergeClean: f.MergeClean,
-		Verify: f.Verify, VerifyBy: f.VerifyBy, Diff: f.Diff}
+		MergeEmpty: f.MergeEmpty, Verify: f.Verify, VerifyBy: f.VerifyBy, Diff: f.Diff}
 	acceptLedgerFacts(&now, s.Crew, t, tasks, items)
 
 	if v := rule.Accept(now); v.Answer != rule.Yes || now.Head != g.Head {

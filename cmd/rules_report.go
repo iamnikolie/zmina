@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/rule"
 )
 
 // The shadow report (see Typed asks in shadow, The shadow report, in skill.md): per kind, how the rule's verdicts compared with the
@@ -26,31 +27,82 @@ const (
 	ruleThinDays      = 21
 )
 
+// The owner's two open choices on accept's batch form, each kept here alone, at today's behaviour; nothing else reads them.
+const (
+	// batchVerdictsReady (O1): whether the batch form's verdicts count toward readiness together with the task form's. Today
+	// they do not: the gate the owner approved reads task verdicts only, and the batch form is shown apart.
+	batchVerdictsReady = false
+	// heldByDesignMissed (O2): whether a typed accept item the rule sent to the owner by design (a stored format, the rules'
+	// own code or skill.md's Rules section touched) that its decider took counts as missed. Today it does; false would
+	// show such items as held by design, outside the missed share.
+	heldByDesignMissed = true
+)
+
 // ruleTally is one kind's shadow measure: its typed asks (a look zmina put to the owner on a disagreement is not one: its answer
 // is the item's), how many were answered and compared (agree, false-yes, missed), how many wait for an answer or for the rule,
 // how many zmina closed with no answer, whose answer each baseline is, the disagreements whose look the owner has not answered,
 // and from when.
 type ruleTally struct {
-	Kind       string    `json:"kind"`
-	Mode       string    `json:"mode"`
-	Asks       int       `json:"asks"`
-	Answered   int       `json:"answered"`
-	Agree      int       `json:"agree"`
-	FalseYes   int       `json:"false_yes"`
-	Missed     int       `json:"missed"`
-	Open       int       `json:"open"`
-	Unanswered int       `json:"unanswered"`
-	ByOwner    int       `json:"by_owner"`
-	ByRole     int       `json:"by_role"`
-	LooksOpen  int       `json:"looks_open"`
-	First      time.Time `json:"first,omitzero"`
-	Days       int       `json:"days"`
-	Ready      bool      `json:"ready"`
-	Why        []string  `json:"why,omitempty"`
+	Kind       string `json:"kind"`
+	Mode       string `json:"mode"`
+	Asks       int    `json:"asks"`
+	Answered   int    `json:"answered"`
+	Agree      int    `json:"agree"`
+	FalseYes   int    `json:"false_yes"`
+	Missed     int    `json:"missed"`
+	Open       int    `json:"open"`
+	Unanswered int    `json:"unanswered"`
+	ByOwner    int    `json:"by_owner"`
+	ByRole     int    `json:"by_role"`
+	LooksOpen  int    `json:"looks_open"`
+	// Held is how many answered items the rule sent to the owner by design (heldByDesignMissed: counted in Missed too, or not).
+	Held int `json:"held_by_design"`
+	// Task and Batch are accept's two forms apart, each counted whole (nil for any other kind): the counts above are those of the
+	// forms readiness reads (batchVerdictsReady).
+	Task  *ruleForm `json:"task,omitempty"`
+	Batch *ruleForm `json:"batch,omitempty"`
+	First time.Time `json:"first,omitzero"`
+	Days  int       `json:"days"`
+	Ready bool      `json:"ready"`
+	Why   []string  `json:"why,omitempty"`
 }
 
-// ruleReport counts the shadow asks of kind created at or after since (zero: all) out of items, as of now.
+// ruleForm is one form of accept's counts in the report: about a task, or about a batch (an integration branch).
+type ruleForm struct {
+	Asks     int `json:"asks"`
+	Answered int `json:"answered"`
+	Agree    int `json:"agree"`
+	FalseYes int `json:"false_yes"`
+	Missed   int `json:"missed"`
+	Held     int `json:"held_by_design"`
+	Open     int `json:"open"`
+}
+
+// ruleReport counts the shadow asks of kind created at or after since (zero: all) out of items, as of now. For accept it counts
+// both forms apart too, and only the forms readiness reads in the tally itself.
 func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now time.Time) ruleTally {
+	r := ruleTallyOf(items, kind, mode, since, func(it asks.Ask) bool { return !batchItem(it) || batchVerdictsReady })
+
+	if kind == rule.KindAccept {
+		r.Task = ruleTallyOf(items, kind, mode, since, func(it asks.Ask) bool { return !batchItem(it) }).form()
+		r.Batch = ruleTallyOf(items, kind, mode, since, batchItem).form()
+	}
+
+	r.judge(now)
+
+	return r
+}
+
+// batchItem reports whether a typed item is about a batch (an integration branch) rather than a task.
+func batchItem(it asks.Ask) bool { return it.Rule != nil && it.Rule.Branch != "" }
+
+func (r ruleTally) form() *ruleForm {
+	return &ruleForm{Asks: r.Asks, Answered: r.Answered, Agree: r.Agree, FalseYes: r.FalseYes, Missed: r.Missed, Held: r.Held,
+		Open: r.Open}
+}
+
+// ruleTallyOf counts the shadow asks of kind that counted says count.
+func ruleTallyOf(items []asks.Ask, kind string, mode crew.RuleMode, since time.Time, counted func(asks.Ask) bool) ruleTally {
 	r := ruleTally{Kind: kind, Mode: string(mode)}
 
 	byID := make(map[string]asks.Ask, len(items))
@@ -60,7 +112,7 @@ func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now ti
 
 	for _, it := range items {
 		rr := it.Rule
-		if rr == nil || rr.Kind != kind || rr.Mode != asks.RuleShadow || rr.Of != "" || it.Created.Before(since) {
+		if rr == nil || rr.Kind != kind || rr.Mode != asks.RuleShadow || rr.Of != "" || it.Created.Before(since) || !counted(it) {
 			continue
 		}
 
@@ -82,8 +134,6 @@ func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now ti
 		}
 	}
 
-	r.judge(now)
-
 	return r
 }
 
@@ -98,7 +148,13 @@ func (r *ruleTally) count(it asks.Ask, byID map[string]asks.Ask) {
 	case asks.RuleFalseYes:
 		r.FalseYes++
 	case asks.RuleMissed:
-		r.Missed++
+		if byDesign(it.Rule.Facts) {
+			r.Held++
+		}
+
+		if !byDesign(it.Rule.Facts) || heldByDesignMissed {
+			r.Missed++
+		}
 	}
 
 	look, hasLook := byID[it.Rule.Look]
@@ -114,6 +170,18 @@ func (r *ruleTally) count(it asks.Ask, byID map[string]asks.Ask) {
 			r.LooksOpen++
 		}
 	}
+}
+
+// byDesign reports whether a verdict sent the item to the owner by design: a fact of the diff the rule never says yes on failed (a
+// stored format, the rules' own code or skill.md's Rules section).
+func byDesign(facts []asks.Fact) bool {
+	for _, f := range facts {
+		if !f.Held && (f.Name == rule.FactStoredFormat || f.Name == rule.FactRules) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // judge says whether the kind is ready, and why not: every gate it misses, or, with too few answers this long after its first
@@ -175,6 +243,8 @@ func (r ruleTally) line() string {
 	fmt.Fprintf(&b, " · baselines: %d the owner's, %d a role's · since %s (%d days)\n", r.ByOwner, r.ByRole,
 		r.First.Local().Format("2006-01-02"), r.Days)
 
+	b.WriteString(r.formsLine())
+
 	if r.Ready {
 		b.WriteString("  ready: the owner may set it on in the crew file\n")
 	} else {
@@ -182,6 +252,32 @@ func (r ruleTally) line() string {
 	}
 
 	return b.String()
+}
+
+// formsLine is accept's two forms apart, and the items held by design, as the report prints them under the counts; "" for a kind
+// with no forms or with no batch item and none held.
+func (r ruleTally) formsLine() string {
+	if r.Task == nil || r.Batch == nil || (r.Batch.Asks == 0 && r.Task.Held == 0) {
+		return ""
+	}
+
+	form := func(name string, f *ruleForm) string {
+		return fmt.Sprintf("%s %d answered of %d (%d agree, %d false-yes, %d missed)", name, f.Answered, f.Asks, f.Agree, f.FalseYes,
+			f.Missed)
+	}
+
+	held, how := r.Task.Held+r.Batch.Held, "counted as missed"
+	if !heldByDesignMissed {
+		how = "outside missed"
+	}
+
+	reads := "task form only"
+	if batchVerdictsReady {
+		reads = "both forms"
+	}
+
+	return fmt.Sprintf("  %s · %s · held by design %d (%s) · readiness reads the %s\n", form("task", r.Task), form("batch", r.Batch),
+		held, how, reads)
 }
 
 // rulesGroup is zmina rules: what the crew's rules did. Its pass, _rules, is the ticker's and stays a command of its own.
@@ -192,7 +288,7 @@ func (a *app) rulesGroup() *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 
-	c.AddCommand(a.rulesReportCommand(), a.rulesSetCommand(), a.rulesResumeCommand())
+	c.AddCommand(a.rulesReportCommand(), a.rulesWaitCommand(), a.rulesSetCommand(), a.rulesResumeCommand())
 
 	return c
 }

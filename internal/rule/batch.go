@@ -75,12 +75,14 @@ type BatchReview struct {
 	Head     string
 }
 
-// BatchGate is one gate run: the base and head it merged, whether that merge was clean, the crew's done_check command line
-// ("" when the crew has none) and its run on the merge, nil when it did not run.
+// BatchGate is one gate run: the base and head it merged, whether that merge was clean, whether it brought nothing (Empty: the
+// head is in the base already), the crew's done_check command line ("" when the crew has none) and its run on the merge, nil
+// when it did not run.
 type BatchGate struct {
 	Base   string
 	Head   string
 	Clean  bool
+	Empty  bool
 	By     string
 	Verify *CheckRun
 }
@@ -373,6 +375,8 @@ func gateFacts(g *BatchGate, base, head string) []Fact {
 		merge.Got = orNone(short(g.Head)) + " onto " + orNone(short(g.Base))
 	case !g.Clean:
 		merge.Got = "conflict"
+	case g.Empty:
+		merge.Got = nothingToMerge
 	default:
 		merge.Got, merge.Held = "clean", head != "" && base != ""
 	}

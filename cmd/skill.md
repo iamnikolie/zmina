@@ -3351,11 +3351,33 @@ or owner, with each fact's want and got; it is kept on the ask (`rule`), event `
 it, main takes it whole) is kept in three optional fields, and a file without them reads, and is written back, as before (an older zmina drops
 them from a file it rewrites). A task keeps `landed: {into, commit, prev, at}`, its work put into the branch `into` by `zmina
 task land` (Tasks): the commit the branch was set to and the one it pointed at before. The review field is written by `zmina
-task new --kind review --branch` (Review); the ask fields are not written by this build yet.
+task new --kind review --branch` (Review); the ask fields by `zmina todo decided --rule accept --branch` (A batch, below).
 These records, never a note or a commit message, say which tasks a batch holds. A review of a whole branch keeps
 `review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
 head only, and a branch that moved before its close is a head it does not count for. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
 goes onto: all three read by zmina when the ask is made, never taken from the role's words.
+
+**A batch.** `zmina todo decided --rule accept --branch <branch> [--repo <dir>] --title "..." --reason "<why>"` records
+that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`
+is refused, so is `--branch` without `--rule accept`; no words: `Took <branch> into local main`). zmina reads the branch's
+head and `main` in the repository (`--repo`, else the current directory's) when it is filed; file it before the merge.
+The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
+landed tasks that holds both. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
+`covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
+`author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
+base..head passed exactly the head; `reviewer`: its own seat, bound, none of the author side; `review rounds`: the
+branch's reviews within base..head within `auto_review`'s; no member's criteria or check set by the author side; no decided
+item of the author side open on a member (typed accept items aside); one gate run of the head onto the base with the
+crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Shadow
+only: a batch goes into main by its lander's merge, never by the rule. Hidden and compared as a task's take; the look on a
+disagreement reads `Look: next (3 tasks) into local main?`. `zmina rules wait A-n [--timeout 2h]` blocks until the pass
+gathered A-n (either form) and prints `A-n: the rule's pass is done`, never the verdict; no pass in time exits 124, an
+item with no rule or of a kind set off fails at once. The lander's order: the branch review passes at the head, file the
+item, `rules wait`, then `git merge --ff-only <head>` into main.
+
+**Base kept.** Both forms keep `rule.base`, main when filed (a task's: of its repository), and the gate merges onto it: a
+pass after the merge still sees the work's own diff. A merge that brings nothing (filed after the merge) fails `merge with
+main` (`nothing to merge`): an empty diff never says yes. An older ask with no base reads main at its pass, as before.
 
 **crew-sync.** `zmina todo add --rule crew-sync --action crew-push <node>` is the crew push ask (A crew push asked of
 the owner) with the crew-sync rule on it: the ask, its card and the owner's yes through a plugin are as without it; in
@@ -3434,6 +3456,13 @@ in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`;
 line says so. The report only reads: it never turns a kind on (the owner does, below), writes no ask
 and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
 by_owner, by_role, looks_open, first, days, ready, why}]}`.
+
+accept counts its two forms apart in a line under its counts, when a batch item or one held by design exists: `task 9
+answered of 10 (…) · batch 2 answered of 2 (…) · held by design 1 (counted as missed) · readiness reads the task form
+only`. Held by design: answered items the rule sent to the owner by design (`stored format` or `rules` failed) that their
+decider took. The counts above it and the gate read the task form only, and a held item counts as missed: the owner's two
+open choices, each one constant at this value. `--json` adds `held_by_design` and, for accept, `task` and `batch`
+objects of `asks, answered, agree, false_yes, missed, held_by_design, open`.
 
 ### A kind on: a rule that takes a yes
 

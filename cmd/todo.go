@@ -640,11 +640,11 @@ func untilClause(until, now time.Time, loc *time.Location) string {
 func (a *app) todoDecidedCommand() *cobra.Command {
 	var ask asks.Ask
 
-	var ruleKind, draft string
+	var ruleKind, draft, branch, repo string
 
 	c := &cobra.Command{
 		Use: "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept|seat --task T-n] " +
-			"[--rule criteria:<kind> --draft <path>]",
+			"[--rule accept --branch <branch> [--repo <dir>]] [--rule criteria:<kind> --draft <path>]",
 		Short: "Record what you decided instead of waiting, for the owner to review afterwards; prints its id (A-3)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("rule") {
@@ -667,10 +667,26 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 			// A typed decision: the role took it, and the kind's rule is compared with it in shadow.
 			var ruleSaid string
 
+			switch {
+			case branch != "" && ruleKind != rule.KindAccept:
+				return errBranchForm
+			case branch != "" && ask.Task != "":
+				return errors.New("--branch is about a branch, not a task: --task names nothing for it, give one or the other")
+			case repo != "" && branch == "":
+				return errors.New("--repo goes with --branch")
+			}
+
 			if ruleKind != "" {
 				cf, err := crew.Load(a.crewPath())
 				if err != nil {
 					return err
+				}
+
+				if branch != "" {
+					// The branch's head and main, read now by zmina: never the role's words.
+					if ask.Rule, err = batchRule(cf, repo, branch); err != nil {
+						return err
+					}
 				}
 
 				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
@@ -710,6 +726,9 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Title, "title", "", "the decision in a few plain words (the page shows it, the text on expand)")
 	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed decision about --task (you took its reviewed work into local main; you added an instance of its role); criteria:<kind>, with --draft: you accepted the draft; zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
 	c.Flags().StringVar(&draft, "draft", "", "with --rule criteria:<kind>: the draft you accepted")
+	c.Flags().StringVar(&branch, "branch", "", "with --rule accept: you take this integration branch into local main, a batch "+
+		"(zmina reads its head and main now; file it before the merge)")
+	c.Flags().StringVar(&repo, "repo", "", "with --branch: its repository (default: the current directory's)")
 	c.Flags().StringVar(&ask.Role, "from", "", "the role that decided (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&ask.Task, "task", "", "the task it is about")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")

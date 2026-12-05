@@ -62,6 +62,10 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool, draft string
 	// shadow whatever the mode.
 	mode := asks.RuleShadow
 
+	// The batch form's branch, head and base, read when it was filed (todo decided --branch), stay on the rule.
+	where := ask.Rule
+	ask.Rule = nil
+
 	switch r := readRule(c, kind); {
 	case r.Mode == crew.RuleOff:
 		return "rules: " + kind + " is off in the crew file: asked as any question, no rule ran", nil
@@ -75,6 +79,13 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool, draft string
 
 	ask.Rule = &asks.Rule{Kind: kind, Mode: mode, Draft: path, DraftSum: sum}
 
+	switch {
+	case where != nil:
+		ask.Rule.Branch, ask.Rule.Head, ask.Rule.Base = where.Branch, where.Head, where.Base
+	case kind == rule.KindAccept:
+		ask.Rule.Base = taskBase(c, ask.Task)
+	}
+
 	return said, nil
 }
 
@@ -86,6 +97,10 @@ func typedTaskAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) error {
 			strings.Join(ruleKindsGathered, ", "))
 	case kind == rule.KindCrewSync:
 		return errors.New("--rule crew-sync is a crew push the owner is asked: zmina todo add --rule crew-sync --action crew-push <node>")
+	case ask.Rule != nil && ask.Rule.Branch != "":
+		acceptBatchText(ask, noText)
+
+		return nil
 	case ask.Task == "":
 		return fmt.Errorf("--rule %s is about a task: --task T-n", kind)
 	}
@@ -285,6 +300,11 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 	title, question, rec := "Look: "+a.Task+" into local main?", "Should "+a.Task+"'s reviewed work go into local main?",
 		"merge it into local main"
 	switch {
+	case rr.Branch != "":
+		// A batch: how many tasks only; which, and the facts that failed, he sees after he answers.
+		n := batchMembers(rr.Facts)
+		batch := fmt.Sprintf("%s (%d %s)", rr.Branch, n, plural(n, "task", "tasks"))
+		title, question = "Look: "+batch+" into local main?", "Should "+batch+" go into local main?"
 	case rr.Kind == rule.KindSeat:
 		role = dash(role)
 		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
@@ -456,6 +476,8 @@ var errNotTyped = errors.New("not waiting for its facts")
 func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id string) (string, error) {
 	var (
 		f    rule.AcceptFacts
+		bf   rule.BatchFacts
+		bl   *batchLedger
 		sf   rule.SeatFacts
 		cf   rule.CriteriaFacts
 		chk  *criteria.Check
@@ -497,6 +519,18 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return err
 		}
 
+		if r := ask.Rule; kind == rule.KindAccept && r.Branch != "" {
+			items, _, err := s.Asks.Scan()
+			if err != nil {
+				return err
+			}
+
+			l := readBatchLedger(r.Branch, tasks, items)
+			bl = &l
+
+			return nil
+		}
+
 		i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task })
 		if i < 0 {
 			return nil
@@ -532,9 +566,13 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	case meaningKind(kind):
 		cf, chk = a.criteriaGather(ctx, c, held, now)
 		v = rule.Criteria(kind, cf)
+	case kind == rule.KindAccept && bl != nil:
+		bf = batchFacts(ctx, c, env, *held.Rule, *bl)
+		bf.Decide, bf.Security = f.Decide, f.Security
+		v = rule.AcceptBatch(bf)
 	case kind == rule.KindAccept:
 		if t.ID != "" {
-			gate = acceptGitFacts(ctx, &f, c, env, t)
+			gate = acceptGitFacts(ctx, &f, c, env, t, held.Rule.Base)
 		}
 
 		v = rule.Accept(f)
@@ -615,6 +653,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		switch {
 		case meaningKind(kind):
 			why, err = takeCriteria(s, ask, chk, a.ruleStop)
+		case bl != nil:
+			why = "a batch goes into local main by its lander's merge, never by the rule"
 		case kind == rule.KindAccept:
 			why, err = a.takeAccept(ctx, s, env, ask, f, gate)
 		case kind == rule.KindCrewSync:
@@ -741,8 +781,9 @@ func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
 
 // acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
 // head merged with main (clean, the crew's done_check), and the diff the merge makes against main, with the heading of every Markdown
-// section it touches.
-func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task) acceptGate {
+// section it touches. stored is main as the ask read it when filed: the gate merges onto it, so a pass after the merge still sees the
+// work's own changes; "" (an older ask) reads main now.
+func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task, stored string) acceptGate {
 	git := func(dir string, args ...string) (string, bool) {
 		out, err := env.Git(ctx, dir, args...)
 
@@ -766,14 +807,18 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 
 	repo := crew.ResolvePath(c.Dir, t.Repo)
 
-	base, ok := git(repo, "rev-parse", "--verify", loop.Main)
-	if base = strings.TrimSpace(base); !ok || base == "" {
-		return acceptGate{}
+	base := stored
+	if base == "" {
+		now, ok := git(repo, "rev-parse", "--verify", loop.Main)
+		if base = strings.TrimSpace(now); !ok || base == "" {
+			return acceptGate{}
+		}
 	}
 
 	check := acceptCheck(c, env)
 	g := loop.GateWith(ctx, env, repo, base, f.Head, loop.MergeMessage(t), check)
-	f.MergeClean = g.Merge != ""
+	// An older ask (no stored base) is judged as before; on a stored base a merge that brings nothing says nothing of the work.
+	f.MergeClean, f.MergeEmpty = g.Merge != "", stored != "" && g.Merge == base
 
 	if check.Run != nil {
 		f.VerifyBy = check.Name
@@ -790,23 +835,9 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 		return acceptGate{}
 	}
 
-	gate := acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head}
+	f.Diff = mergeDiff(ctx, env, repo, base, g.Merge)
 
-	diff, ok := git(repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0", "-M", base, g.Merge)
-	if !ok {
-		return gate
-	}
-
-	f.Diff = rule.Changes(diff, func(side rule.Side, path string) (string, bool) {
-		rev := g.Merge
-		if side == rule.Old {
-			rev = base
-		}
-
-		return git(repo, "show", rev+":"+path)
-	})
-
-	return gate
+	return acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head}
 }
 
 // doneChecker runs a crew's done_check in a directory, as closing a task runs it: the loop's env on this machine does.

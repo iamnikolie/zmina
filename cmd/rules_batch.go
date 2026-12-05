@@ -1,0 +1,357 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/worktree"
+)
+
+// The accept rule's batch form (see Typed asks in shadow, A batch, in skill.md): one typed decided item about an integration branch
+// rather than a task, filed by its lander before the merge. zmina reads the branch's head and main at filing and gathers every fact
+// on those two commits later, whatever the repository's checkout or main say by then.
+
+// batchRule is the branch, its head and the base it goes onto, read now for todo decided --rule accept --branch: the repository is
+// repo (--repo), else the main checkout of the current directory's, as a branch review is filed.
+func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, error) {
+	if repo == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+
+		if repo, err = worktree.MainCheckout(wd); err != nil {
+			return nil, fmt.Errorf("--branch %s: the current directory is in no repository: give --repo", branch)
+		}
+	}
+
+	repo = routeRepo(c, repo)
+
+	head, err := worktree.Branch(repo, branch)
+	if err != nil || head == "" {
+		return nil, fmt.Errorf("--branch %s: %s has no such branch", branch, repo)
+	}
+
+	base, err := worktree.Branch(repo, loop.Main)
+	if err != nil || base == "" {
+		return nil, fmt.Errorf("--branch %s: %s has no %s to go onto", branch, repo, loop.Main)
+	}
+
+	return &asks.Rule{Kind: rule.KindAccept, Branch: branch, Head: head, Base: base}, nil
+}
+
+// taskBase is main of the task's repository, read when a typed accept ask about the task is filed: the base its gate merges onto,
+// so that a pass after the merge still sees the work's own changes. "" when it cannot be read: the gate then reads main as before.
+func taskBase(c *crew.Crew, id string) string {
+	t, err := taskStore(c).Get(id)
+	if err != nil || t.Repo == "" {
+		return ""
+	}
+
+	base, err := worktree.Branch(crew.ResolvePath(c.Dir, t.Repo), loop.Main)
+	if err != nil {
+		return ""
+	}
+
+	return base
+}
+
+// acceptBatchText is what a typed batch item says when it is given no words.
+func acceptBatchText(ask *asks.Ask, noText bool) {
+	if noText {
+		ask.Text = "Took " + ask.Rule.Branch + " into local main"
+	}
+}
+
+// batchLedger is what a pass reads of the ledger for a batch item, under the state's lock: the tasks landed into the branch, the
+// branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member.
+type batchLedger struct {
+	landed, reviews []task.Task
+	items           []asks.Ask
+}
+
+func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask) batchLedger {
+	var l batchLedger
+
+	for _, t := range tasks {
+		if t.Landed != nil && t.Landed.Into == branch {
+			l.landed = append(l.landed, t)
+		}
+
+		if t.Review != nil && t.Review.Branch == branch && t.State != task.Dropped {
+			l.reviews = append(l.reviews, t)
+		}
+	}
+
+	l.items = items
+
+	return l
+}
+
+// batchFacts gathers the batch form's facts on the branch, head and base the ask stored (never main or the checkout now): the
+// commits of base..head and what each member's landing reaches, the branch's reviews within them, one gate run of head onto base
+// with the crew's done_check, and that merge's diff. The repository is the one of the landed tasks and reviews that holds both
+// commits. A fact it cannot gather stays unset, and an unset fact never holds.
+func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) rule.BatchFacts {
+	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds}
+
+	for _, t := range l.landed {
+		f.Landed = append(f.Landed, batchMember(t, l.items))
+	}
+
+	repo := batchRepo(ctx, c, env, r, l)
+	if repo == "" {
+		return f
+	}
+
+	revs := func(from, to string) []string {
+		out, err := env.Git(ctx, repo, "rev-list", from+".."+to)
+		if err != nil {
+			return nil
+		}
+
+		return strings.Fields(out)
+	}
+
+	f.Commits = revs(r.Base, r.Head)
+
+	for i := range f.Landed {
+		if m := &f.Landed[i]; slices.Contains(f.Commits, m.Commit) {
+			m.Reaches = revs(r.Base, m.Commit)
+		}
+	}
+
+	f.Review, f.Reviews = batchReviews(l.reviews, f.Commits)
+
+	check := acceptCheck(c, env)
+	g := loop.GateWith(ctx, env, repo, r.Base, r.Head, "Merge "+r.Branch, check)
+	f.Gate = &rule.BatchGate{Base: r.Base, Head: r.Head, Clean: g.Merge != "", Empty: g.Merge == r.Base, By: check.Name}
+
+	if check.Run != nil {
+		switch g.Gate {
+		case task.GateGreen:
+			f.Gate.Verify = &rule.CheckRun{Head: g.Merge, Pass: true}
+		case task.GateRed:
+			f.Gate.Verify = &rule.CheckRun{Head: g.Merge}
+		}
+	}
+
+	if g.Merge != "" {
+		f.Diff = mergeDiff(ctx, env, repo, r.Base, g.Merge)
+	}
+
+	return f
+}
+
+// batchMember is a landed task as the batch rule sees it: its seat and closer, its landing, who set its criteria and check, and the
+// seat of every decided item still open on it (typed accept items aside: the merge decided is the very thing judged).
+func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
+	m := rule.BatchMember{Task: t.ID, Status: string(t.State), Seat: t.Role, Into: t.Landed.Into, Commit: t.Landed.Commit,
+		Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy}
+
+	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {
+		m.Closer = cl.By
+	}
+
+	if cl := t.Closed; cl != nil && cl.State == task.Done && cl.CheckBy != "" {
+		m.CheckBy = cl.CheckBy
+	}
+
+	for _, it := range items {
+		if it.Rule != nil && it.Rule.Kind == rule.KindAccept {
+			continue
+		}
+
+		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID {
+			m.OpenDecided = append(m.OpenDecided, it.Role)
+		}
+	}
+
+	return m
+}
+
+// batchReviews is the branch's last review within commits (the highest round, the newest of a round) and the head of every review
+// of the branch, which the rule counts as rounds where they fall within commits: the stored base..head, never the checkout's branch.
+func batchReviews(reviews []task.Task, commits []string) (*rule.BatchReview, []string) {
+	var (
+		last  task.Task
+		found bool
+		heads []string
+	)
+
+	for _, t := range reviews {
+		heads = append(heads, t.Review.Head)
+
+		if !slices.Contains(commits, t.Review.Head) {
+			continue
+		}
+
+		if !found || t.Review.Round > last.Review.Round || t.Review.Round == last.Review.Round && t.Created.After(last.Created) {
+			last, found = t, true
+		}
+	}
+
+	if !found {
+		return nil, heads
+	}
+
+	r := &rule.BatchReview{Assignee: last.Role, Passes: last.State == task.Done && last.Review.Passes(), Head: last.Review.Head}
+	if cl := last.Closed; cl != nil {
+		r.Reviewer, r.Bound = cl.By, !cl.Unbound
+	}
+
+	return r, heads
+}
+
+// batchRepo is the repository of the batch: of the landed tasks' and the reviews' repositories, the first that holds both the
+// stored head and base. "" when none does.
+func batchRepo(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) string {
+	if r.Head == "" || r.Base == "" {
+		return ""
+	}
+
+	var repos []string
+
+	for _, t := range slices.Concat(l.landed, l.reviews) {
+		if p := crew.ResolvePath(c.Dir, t.Repo); t.Repo != "" && !slices.Contains(repos, p) {
+			repos = append(repos, p)
+		}
+	}
+
+	slices.Sort(repos)
+
+	for _, repo := range repos {
+		if _, err := env.Git(ctx, repo, "cat-file", "-e", r.Head+"^{commit}"); err != nil {
+			continue
+		}
+
+		if _, err := env.Git(ctx, repo, "cat-file", "-e", r.Base+"^{commit}"); err == nil {
+			return repo
+		}
+	}
+
+	return ""
+}
+
+// mergeDiff is every file the merge changes against base, with the heading of every Markdown section it touches.
+func mergeDiff(ctx context.Context, env loop.Env, repo, base, merge string) []rule.Change {
+	git := func(args ...string) (string, bool) {
+		out, err := env.Git(ctx, repo, args...)
+
+		return out, err == nil
+	}
+
+	diff, ok := git("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0", "-M", base, merge)
+	if !ok {
+		return nil
+	}
+
+	return rule.Changes(diff, func(side rule.Side, path string) (string, bool) {
+		rev := merge
+		if side == rule.Old {
+			rev = base
+		}
+
+		return git("show", rev+":"+path)
+	})
+}
+
+// rulesWaitTimeout is how long zmina rules wait waits by default: a pass runs one done_check (30m) after its turn on the machine.
+const rulesWaitTimeout = 2 * time.Hour
+
+// rulesWaitTimedOut is zmina rules wait's exit code when the pass did not come in time, apart from 1 (an error).
+const rulesWaitTimedOut = 124
+
+// rulesWaitEvery is how often zmina rules wait reads the item again.
+var rulesWaitEvery = 5 * time.Second
+
+func (a *app) rulesWaitCommand() *cobra.Command {
+	var timeout time.Duration
+
+	c := &cobra.Command{
+		Use:   "wait <A-n>",
+		Short: "Wait until the rule's pass on a typed item is done; it never says the verdict (exit 124: timed out)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id := asks.Normalize(args[0])
+			deadline := time.Now().Add(timeout)
+
+			for {
+				done, err := a.rulePassDone(id)
+				if err != nil {
+					return err
+				}
+
+				if done {
+					fmt.Fprintln(a.out, id+": the rule's pass is done")
+
+					return nil
+				}
+
+				if !time.Now().Before(deadline) {
+					return &exitError{code: rulesWaitTimedOut, msg: fmt.Sprintf("zmina rules wait: %s: no pass in %s", id, timeout)}
+				}
+
+				select {
+				case <-cmd.Context().Done():
+					return cmd.Context().Err()
+				case <-time.After(rulesWaitEvery):
+				}
+			}
+		},
+	}
+
+	c.Flags().DurationVar(&timeout, "timeout", rulesWaitTimeout, "how long to wait")
+
+	return c
+}
+
+// rulePassDone reports whether the rule's pass on typed item id is done (its verdict kept, never said here). An item with no rule,
+// or of a kind the crew file sets off (no pass runs for it), is an error: nothing would come.
+func (a *app) rulePassDone(id string) (bool, error) {
+	c, err := a.loadCrew()
+	if err != nil {
+		return false, err
+	}
+
+	it, err := askStore(c).Get(id)
+	if err != nil {
+		return false, err
+	}
+
+	switch r := it.Rule; {
+	case r == nil:
+		return false, fmt.Errorf("%s is no typed item: no rule runs on it", id)
+	case r.Gathered():
+		return true, nil
+	case c.Rules.Mode(r.Kind) == crew.RuleOff:
+		return false, fmt.Errorf("%s: rules: %s is off in the crew file: no pass runs on it", id, r.Kind)
+	}
+
+	return false, nil
+}
+
+var errBranchForm = errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")
+
+// batchMembers is how many tasks a batch item's rule took as members, from its members fact; 0 before the rule ran or with none.
+func batchMembers(facts []asks.Fact) int {
+	for _, f := range facts {
+		if f.Name == "members" && f.Held {
+			return len(strings.Split(f.Got, ", "))
+		}
+	}
+
+	return 0
+}
