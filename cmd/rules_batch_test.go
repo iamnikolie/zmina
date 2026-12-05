@@ -165,6 +165,12 @@ func TestRuleAcceptBatchOneFactFails(t *testing.T) {
 			f.land("T-2", "designer", "b.go")
 			f.review("T-4", "designer", task.VerdictAccept)
 		}, "reviewer"},
+		// Two seats review the same head: the reject filed first stands, whatever the accept filed after it says.
+		{"reject at head, later accept of the same head", func(f *batchFixture) {
+			f.land("T-1", "dev", "a.go")
+			f.review("T-4", "designer", task.VerdictReject)
+			f.review("T-5", "designer#2", task.VerdictAccept)
+		}, "review"},
 		{"rules touched", func(f *batchFixture) {
 			f.land("T-1", "dev", "a.go")
 			f.land("T-2", "dev", "internal/rule/x.go")

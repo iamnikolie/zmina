@@ -161,7 +161,7 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 		}
 	}
 
-	f.Review, f.Reviews = batchReviews(l.reviews, f.Commits)
+	f.Review, f.Reviews, f.HeadReviews = batchReviews(l.reviews, f.Commits, r.Head)
 
 	check := acceptCheck(c, env)
 	g := loop.GateWith(ctx, env, repo, r.Base, r.Head, "Merge "+r.Branch, check)
@@ -210,13 +210,15 @@ func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
 	return m
 }
 
-// batchReviews is the branch's last review within commits (the highest round, the newest of a round) and the head of every review
-// of the branch, which the rule counts as rounds where they fall within commits: the stored base..head, never the checkout's branch.
-func batchReviews(reviews []task.Task, commits []string) (*rule.BatchReview, []string) {
+// batchReviews is the branch's last review within commits (the highest round, the newest of a round), every review of exactly
+// head (the last among them when it is of head) and the head of every review of the branch, which the rule counts as rounds where
+// they fall within commits: the stored base..head, never the checkout's branch.
+func batchReviews(reviews []task.Task, commits []string, head string) (*rule.BatchReview, []string, []rule.BatchReview) {
 	var (
-		last  task.Task
-		found bool
-		heads []string
+		last   task.Task
+		found  bool
+		heads  []string
+		atHead []rule.BatchReview
 	)
 
 	for _, t := range reviews {
@@ -226,21 +228,32 @@ func batchReviews(reviews []task.Task, commits []string) (*rule.BatchReview, []s
 			continue
 		}
 
+		if head != "" && t.Review.Head == head {
+			atHead = append(atHead, batchReview(t))
+		}
+
 		if !found || t.Review.Round > last.Review.Round || t.Review.Round == last.Review.Round && t.Created.After(last.Created) {
 			last, found = t, true
 		}
 	}
 
 	if !found {
-		return nil, heads
+		return nil, heads, atHead
 	}
 
-	r := &rule.BatchReview{Assignee: last.Role, Passes: last.State == task.Done && last.Review.Passes(), Head: last.Review.Head}
-	if cl := last.Closed; cl != nil {
+	r := batchReview(last)
+
+	return &r, heads, atHead
+}
+
+// batchReview is one review task as the batch rule sees it: passed only when done with an accept.
+func batchReview(t task.Task) rule.BatchReview {
+	r := rule.BatchReview{Task: t.ID, Assignee: t.Role, Passes: t.State == task.Done && t.Review.Passes(), Head: t.Review.Head}
+	if cl := t.Closed; cl != nil {
 		r.Reviewer, r.Bound = cl.By, !cl.Unbound
 	}
 
-	return r, heads
+	return r
 }
 
 // batchRepo is the repository of the batch: of the landed tasks' and the reviews' repositories, the first that holds both the

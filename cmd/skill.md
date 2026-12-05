@@ -3366,7 +3366,8 @@ landed tasks that holds both. `ledger`: every task and ask file read; one that d
 or a review) is named and nothing more is gathered: owner. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
 `author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
-base..head passed exactly the head; `reviewer`: its own seat, bound, none of the author side; `review rounds`: the
+base..head passed exactly the head, and no other review of that head is a reject, open or unfinished (two seats on one
+head: the later accept does not outvote the reject); `reviewer`: its own seat, bound, none of the author side; `review rounds`: the
 branch's reviews within base..head within `auto_review`'s; no member's criteria or check set by the author side; no decided
 item of the author side open on a member (typed accept items aside); one gate run of the head onto the base with the
 crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Shadow

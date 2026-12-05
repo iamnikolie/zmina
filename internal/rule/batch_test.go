@@ -36,10 +36,11 @@ func goodBatch() BatchFacts {
 			member("T-2", "dev#2", sha("l2"), 4),
 			member("T-3", "ops", sha("l3"), 6),
 		},
-		Review:    &BatchReview{Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head},
-		Reviews:   []string{head},
-		MaxRounds: 2,
-		Gate:      &BatchGate{Base: base, Head: head, Clean: true, By: "make check", Verify: &CheckRun{Head: "m1", Pass: true}},
+		Review:      &BatchReview{Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head},
+		Reviews:     []string{head},
+		MaxRounds:   2,
+		HeadReviews: []BatchReview{{Task: "T-4", Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head}},
+		Gate:        &BatchGate{Base: base, Head: head, Clean: true, By: "make check", Verify: &CheckRun{Head: "m1", Pass: true}},
 		Diff: []Change{
 			{Path: "internal/route/route.go", Lines: []string{"\treturn b", "\treturn a"}},
 			{Path: "cmd/skill.md", Lines: []string{"A line."}, Headings: []string{"zmina — agent reference", "Routes"}},
@@ -98,6 +99,11 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 		{"review rejected", "review", "not accepted", func(f *BatchFacts) { f.Review.Passes = false }},
 		// next moved after the review was filed: the review is of an older head.
 		{"review of an older head", "review", "accepted l20000000000", func(f *BatchFacts) { f.Review.Head = sha("l2") }},
+		// Two seats review one head: a reject filed first is not outvoted by the accept filed after it, nor is an open review.
+		{"reject at head, later accept of the same head", "review", "not accepted at the head by T-5 reviewer#2", func(f *BatchFacts) {
+			f.HeadReviews = append([]BatchReview{{Task: "T-5", Assignee: "reviewer#2", Passes: false, Head: f.Head}}, f.HeadReviews...)
+			f.Reviews = []string{f.Head, f.Head}
+		}},
 		{"three rounds", "review rounds", "3", func(f *BatchFacts) {
 			f.Reviews = []string{sha("l1"), sha("l2"), f.Head}
 		}},

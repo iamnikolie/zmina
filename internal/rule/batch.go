@@ -33,6 +33,9 @@ type BatchFacts struct {
 	Review    *BatchReview
 	Reviews   []string
 	MaxRounds int
+	// HeadReviews is every review of the branch of exactly Head, Review among them: with two seats reviewing one head, the one
+	// filed last does not outvote a reject (or an open review) of the other.
+	HeadReviews []BatchReview
 
 	// Gate is the one run of the merge of head onto base and the crew's done_check on it; nil when it did not run. It stands
 	// for both the check at the head and the verify: a batch has no check per slice.
@@ -69,9 +72,10 @@ type BatchMember struct {
 	OpenDecided []string
 }
 
-// BatchReview is the facts of the branch's last review: who closed it and whether bound to its hand-out (as AcceptReview),
-// whether it passes, and the branch head it was of.
+// BatchReview is the facts of a review of the branch: its task, who closed it and whether bound to its hand-out (as
+// AcceptReview), whether it passes, and the branch head it was of.
 type BatchReview struct {
+	Task     string
 	Reviewer string
 	Assignee string
 	Bound    bool
@@ -298,7 +302,8 @@ func batchReviewFacts(f BatchFacts, in map[string]bool, author string) []Fact {
 		}
 	}
 
-	accepted := Fact{Name: "review", Want: "a review of " + orNone(f.Branch) + " accepted the head " + orNone(short(f.Head))}
+	accepted := Fact{Name: "review", Want: "a review of " + orNone(f.Branch) + " accepted the head " + orNone(short(f.Head)) +
+		", none of it not accepted"}
 
 	switch {
 	case !r.Passes:
@@ -308,6 +313,20 @@ func batchReviewFacts(f BatchFacts, in map[string]bool, author string) []Fact {
 	default:
 		accepted.Got = "accepted " + short(r.Head)
 		accepted.Held = f.Head != "" && r.Head == f.Head
+	}
+
+	if accepted.Held {
+		var not []string
+
+		for _, x := range f.HeadReviews {
+			if !x.Passes {
+				not = append(not, orNone(x.Task)+" "+orNone(x.Assignee))
+			}
+		}
+
+		if len(not) > 0 {
+			accepted.Got, accepted.Held = "not accepted at the head by "+hits(not), false
+		}
 	}
 
 	reviewer := reviewerFact(&AcceptReview{Reviewer: r.Reviewer, Assignee: r.Assignee, Bound: r.Bound}, author)
