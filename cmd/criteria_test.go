@@ -160,7 +160,7 @@ func TestCriteriaCheck(t *testing.T) {
 	require.ErrorContains(t, err, "criteria check cards 2: no answer: not run: codex exec has no spend cap")
 	require.Len(t, runs, 1, "a codex checker is never started")
 
-	out, err = zmCheck(t, crewFile, &runs, `{"criteria":[{"n":1,"pass":true,"quote":""},{"n":2,"pass":false,"quote":"two ideas"}]}`, nil,
+	out, err = zmCheck(t, crewFile, &runs, `{"criteria":[{"n":1,"pass":true,"quote":"from the acme wiki"},{"n":2,"pass":false,"quote":"two ideas"}]}`, nil,
 		"criteria", "check", "cards", draft, "--author", "dev", "--model", "opus", "--json")
 	require.NoError(t, err)
 	require.Len(t, runs, 2)

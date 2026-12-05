@@ -314,15 +314,21 @@ func TestRuleAcceptOnTakesNoDoneCheckTheOwnerDidNotSet(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), `done_check: "make check"`, `done_check: "true"`, 1)),
 		0o600))
 
+	// zmina notices the edit (the ticker's next beat would).
+	_, _, err = zm(t, file, "ls")
+	require.NoError(t, err)
+
 	before := mainOf(t, file)
 
-	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	_, errOut, err := zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
 	require.NoError(t, err)
+	assert.Empty(t, errOut)
 
 	rulesPassFake(t, file)
 
 	a := ruleAskOf(t, file, "A-1")
 	require.True(t, a.Rule.Gathered())
+	assert.Equal(t, asks.RuleOn, a.Rule.Mode)
 	assert.True(t, a.Open(), "nothing taken")
 	assert.Equal(t, before, mainOf(t, file))
 	assert.Contains(t, loopEvents(t, file), "done_check changed since the owner's hand set accept on")
