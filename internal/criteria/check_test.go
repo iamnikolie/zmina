@@ -36,16 +36,25 @@ func TestItems(t *testing.T) {
 // An answer counts only when it answers every criterion once, by its number.
 func TestJudge(t *testing.T) {
 	items := []string{"names its source", "one idea a card"}
+	draft := []byte("A card about acme,\nfrom the acme wiki.\n")
 
-	results, outcome, err := Judge(items, []byte(`{"criteria":[{"n":2,"pass":true,"quote":"one"},{"n":1,"pass":true,"quote":""}]}`))
+	results, outcome, err := Judge(items, draft, []byte(`{"criteria":[{"n":2,"pass":true,"quote":"A card"},{"n":1,"pass":true,"quote":"acme, from the acme"}]}`))
 	require.NoError(t, err)
 	assert.Equal(t, Pass, outcome)
-	assert.Equal(t, []Result{{N: 1, Text: "names its source", Pass: true}, {N: 2, Text: "one idea a card", Pass: true, Quote: "one"}}, results)
+	assert.Equal(t, []Result{{N: 1, Text: "names its source", Pass: true, Quote: "acme, from the acme"},
+		{N: 2, Text: "one idea a card", Pass: true, Quote: "A card"}}, results)
 
-	results, outcome, err = Judge(items, []byte(`{"criteria":[{"n":1,"pass":false,"quote":"`+strings.Repeat("x", 300)+`"},{"n":2,"pass":true,"quote":""}]}`))
+	results, outcome, err = Judge(items, draft, []byte(`{"criteria":[{"n":1,"pass":false,"quote":"`+strings.Repeat("x", 300)+`"},{"n":2,"pass":true,"quote":"A card"}]}`))
 	require.NoError(t, err)
 	assert.Equal(t, Fail, outcome)
 	assert.Len(t, []rune(results[0].Quote), maxQuote, "a long quote is clipped")
+
+	// A pass that shows nothing of the draft, or quotes what it does not say, is a fail.
+	results, outcome, err = Judge(items, draft, []byte(`{"criteria":[{"n":1,"pass":true,"quote":""},{"n":2,"pass":true,"quote":"one idea, cited"}]}`))
+	require.NoError(t, err)
+	assert.Equal(t, Fail, outcome)
+	assert.Equal(t, []Result{{N: 1, Text: "names its source", Why: "a pass with no quote from the draft"},
+		{N: 2, Text: "one idea a card", Quote: "one idea, cited", Why: "a pass whose quote is not in the draft"}}, results)
 
 	for name, answer := range map[string]string{
 		"missing":   `{"criteria":[{"n":1,"pass":true,"quote":""}]}`,
@@ -58,7 +67,7 @@ func TestJudge(t *testing.T) {
 		"pass text": `{"criteria":[{"n":1,"pass":"yes","quote":""},{"n":2,"pass":true,"quote":""}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := Judge(items, []byte(answer))
+			_, _, err := Judge(items, draft, []byte(answer))
 			assert.Error(t, err)
 		})
 	}
@@ -117,7 +126,8 @@ func TestHoldRunsTheOtherFamilyOnTheTwoTexts(t *testing.T) {
 	assert.Equal(t, Schema, got.Schema)
 	assert.Equal(t, DefaultBudget, got.Budget)
 	assert.Contains(t, got.Prompt, "1. names its source\n2. one idea a card\n")
-	assert.Contains(t, got.Prompt, "<draft>\nA card about acme, from the acme wiki.\n")
+	tag := "draft-" + Sum([]byte("A card about acme, from the acme wiki.\n"))[:16]
+	assert.Contains(t, got.Prompt, "<"+tag+">\nA card about acme, from the acme wiki.\n\n</"+tag+">\n")
 	assert.Contains(t, got.Prompt, "# Cards", "the criteria's headings go along")
 
 	assert.Equal(t, 1, c.N)
@@ -203,7 +213,7 @@ func TestHoldKeepsAFailedRunAsAnError(t *testing.T) {
 // while the checker read them leaves an error, and one changed after the check makes it stale.
 func TestHoldComparesTheSums(t *testing.T) {
 	st, draft := checkFixture(t)
-	pass := []byte(`{"criteria":[{"n":1,"pass":true,"quote":""},{"n":2,"pass":true,"quote":""}]}`)
+	pass := []byte(`{"criteria":[{"n":1,"pass":true,"quote":"from the acme wiki"},{"n":2,"pass":true,"quote":"A card about acme"}]}`)
 	v1 := filepath.Join(st.Dir, "cards", "v1.md")
 
 	c, err := st.Hold(context.Background(), ask(draft), func(context.Context, Run) (Reply, error) {

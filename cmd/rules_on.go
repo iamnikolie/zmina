@@ -387,6 +387,10 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 		return "the task changed since the facts were gathered", nil
 	}
 
+	if why := doneCheckWhy(s.Crew); why != "" {
+		return why, nil
+	}
+
 	if err := ruleIntent(s, ask, rulesEntry{Repo: g.Repo, Base: g.Base, Merge: g.Merge, Head: g.Head}); err != nil {
 		return "", err
 	}
@@ -408,6 +412,45 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 	}
 
 	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
+}
+
+// doneCheckWhy says why the crew's done_check is not one the accept rule may take a yes on, "" when it is: the gate's check must be
+// the one the crew file said when the owner's hand last wrote accept's mode. A done_check put in or changed since (by a role's
+// command, or an edit of the file zmina only noticed) is his to take: zmina rules set accept on, again.
+func doneCheckWhy(c *crew.Crew) string {
+	raw, err := os.ReadFile(c.Path)
+	if err != nil {
+		return "the crew file does not read: " + err.Error()
+	}
+
+	h := c.History()
+
+	w, err := h.RuleWriter(raw, rule.KindAccept)
+
+	switch {
+	case err != nil:
+		return "the crew history does not read: " + err.Error()
+	case !w.ByOwner():
+		return "accept was last changed " + w.Says() + ", not by the owner's hand"
+	}
+
+	then, err := h.Bytes(w.Version)
+	if err != nil {
+		return "the crew history does not read: " + err.Error()
+	}
+
+	was, errWas := crew.DoneCheckIn(then)
+	now, errNow := crew.DoneCheckIn(raw)
+
+	switch {
+	case errWas != nil || errNow != nil:
+		return "done_check does not read"
+	case was != now:
+		return fmt.Sprintf("done_check changed since the owner's hand set accept on (%s): zmina rules set accept on takes it",
+			w.At.Local().Format("2006-01-02 15:04"))
+	}
+
+	return ""
 }
 
 // ruleTake is what a rule in on took, in words: the decided item's title, what was done, what was not (or how to undo it), the gist
@@ -494,12 +537,14 @@ func (a *app) rulesSetCommand() *cobra.Command {
 
 				// The file says on already, but not by his hand: the same bytes would keep no version, so his command passes through
 				// shadow first and the history has him write on.
-				if mode == crew.RuleOn && readRule(s.Crew, kind).File == crew.RuleOn && !ruleOwnerWrote(s.Crew, kind) {
+				// So does his on over a done_check changed since he wrote accept's: his command is what takes it.
+				if mode == crew.RuleOn && readRule(s.Crew, kind).File == crew.RuleOn && (!ruleOwnerWrote(s.Crew, kind) ||
+					kind == rule.KindAccept && doneCheckWhy(s.Crew) != "") {
 					if err := e.SetRule(kind, crew.RuleShadow); err != nil {
 						return err
 					}
 
-					e.Note(s.By, how+" (from on not set by the owner's hand)")
+					e.Note(s.By, how+" (from on not set by the owner's hand, or over a done_check he did not)")
 
 					if err := e.SaveCrewKeys(); err != nil {
 						return err
@@ -570,6 +615,13 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 
 			return a.withState(func(s *shift.Shift) error {
 				j := readRulesJournal(s.Crew)
+
+				// A journal that does not read is not written over: it may hold other kinds' demotions, seats the rule added and
+				// takes under way, all of which a resume would lose.
+				if j.unread {
+					return fmt.Errorf("rules resume %s: %s does not read; mend or move it first, nothing written over it", kind,
+						s.Crew.Layout().RulesJournal())
+				}
 
 				d, ok := ruleDemotion(s.Crew, kind)
 				if !ok {

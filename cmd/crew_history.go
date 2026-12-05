@@ -212,11 +212,16 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	}
 
 	// Which decisions a rule takes in the owner's place is his to say: a restore that changes rules: is his hand's alone, as org: is.
-	if change := crew.RulesChange(now, raw); change != "" {
+	// The values it brings back were written by whoever wrote that version: kept as carried, a kind it sets on reads as shadow until
+	// he writes it himself (zmina rules set).
+	rulesChange := crew.RulesChange(now, raw)
+	if rulesChange != "" {
 		if err := a.ownerHand("a restore that changes rules:"); err != nil {
 			return fmt.Errorf("version %d is not restored: %s, and which decisions a rule takes is the owner's: %w. Ask the owner to "+
-				"run zmina crew history --restore %d", n, change, err, n)
+				"run zmina crew history --restore %d", n, rulesChange, err, n)
 		}
+
+		who = crew.ByCarried
 	}
 
 	// The order of the owner's crews is his to say: a restore that changes rank: is his hand's alone, as rules: is.
@@ -247,6 +252,10 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	}
 
 	fmt.Fprintf(a.out, "restored version %d (%s) as %s; the file it replaced is version 1\n", n, whenLocal(v), path)
+
+	if rulesChange != "" {
+		fmt.Fprintf(a.out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rulesChange)
+	}
 
 	return nil
 }

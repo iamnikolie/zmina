@@ -180,6 +180,14 @@ func TestRuleRedoKeptWhateverTheJournalSays(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, asks.Answered, ruleAskOf(t, file, "A-2").State)
 
+	// A resume while the journal does not read writes nothing over it.
+	_, _, err = zm(t, file, "rules", "resume", "accept")
+	require.ErrorContains(t, err, "does not read")
+
+	raw, err := os.ReadFile(journal)
+	require.NoError(t, err)
+	assert.Equal(t, "{", string(raw))
+
 	require.NoError(t, os.WriteFile(journal, []byte(`{"entries": []}`), 0o600))
 
 	r := readRule(mustCrew(t, file), "accept")
@@ -289,4 +297,44 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 	r = readRule(mustCrew(t, file), "priority")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "acts on accept, crew-sync, seat and criteria:<kind> only")
+}
+
+// The gate's check is the done_check the owner's on stood on: one changed since by an edit he did not make takes nothing, the ask
+// waits for him; his rules set accept on, again, takes it.
+func TestRuleAcceptOnTakesNoDoneCheckTheOwnerDidNotSet(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), `done_check: "make check"`, `done_check: "true"`, 1)),
+		0o600))
+
+	before := mainOf(t, file)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+
+	a := ruleAskOf(t, file, "A-1")
+	require.True(t, a.Rule.Gathered())
+	assert.True(t, a.Open(), "nothing taken")
+	assert.Equal(t, before, mainOf(t, file))
+	assert.Contains(t, loopEvents(t, file), "done_check changed since the owner's hand set accept on")
+
+	out, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+	assert.Contains(t, out, "rules: accept on in")
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+	assert.Equal(t, asks.Yes, ruleAskOf(t, file, "A-2").State)
+	assert.NotEqual(t, before, mainOf(t, file))
 }

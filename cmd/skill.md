@@ -2952,7 +2952,9 @@ runs.
     naming another role, `--model` and `--budget` are the owner's hand (a role is refused, as for `criteria set`): a role
     that picked them would pick its own checker.
   - **The outcome.** `pass` (every criterion met), `fail` (at least one not met; one the draft alone does not show counts
-    as not met) or `error` (the run failed, hit its budget or deadline, or answered outside the schema: missed a number,
+    as not met, and so does a pass with no quote or a quote that is not the draft's own words, spacing aside: kept with
+    `why`, printed after the quote; the draft goes to the checker fenced in a tag named by its own sum, which nothing in
+    it can close) or `error` (the run failed, hit its budget or deadline, or answered outside the schema: missed a number,
     named one twice or one not there). An error is never a pass. The command prints `criteria check <kind> <n>: <outcome> ·
     criteria v<k> <sum> · checker <family> [<model>] for <author> (<family>) [· $cost]` and a line a criterion (`pass` or
     `fail`, the number, the text, the quote); `--json` prints the kept check. Exit 0 on pass and fail, 1 on error (the check
@@ -3330,6 +3332,9 @@ the head of its worktree, then builds the merge loop's gate merge of that head w
 the crew's own `done_check` there, as closing a task runs it (in the machine's test turn when it asks for one): where the
 crew sends its checks, never a `make verify` of the machine that runs the crew. A crew with no `done_check` has no check
 a rule may trust: the merge is still built for its diff, and the `verify` fact fails (`no done_check in the crew file`).
+In `on` the take also wants the `done_check` the owner's on stood on: one put in or changed since the newest version his hand
+wrote accept's mode in takes nothing (`rule-not-taken`, `done_check changed since the owner's hand set accept on`), the ask
+waits for him; `zmina rules set accept on` again takes it.
 Then it reads the merge's diff (the headings of each Markdown section it touches). The author's side is the seat the task
 is given to and, when another closed it as done (its lead), that one too; the review counts only from the seat that
 closed it with its verdict, that seat the review's own (its assignee), bound to its hand-out, and none of the author's
@@ -3418,7 +3423,9 @@ by_owner, by_role, looks_open, first, days, ready, why}]}`.
 `zmina rules set <kind> <off|shadow|on>` writes the kind's mode in the crew file's `rules:`, from the owner's shell only
 (a role, or a Codex seat, is refused; `zmina seat set` refuses `rules:` to everyone). `on` counts only when the owner's
 hand last wrote it: the newest crew history version that changed the kind's mode has `by: hand`. A mode last changed
-by a role's command, by an edit zmina only noticed (`edited by hand`: owner and role cannot be told apart), by an edit
+by a role's command, by an edit zmina only noticed (`edited by hand`: owner and role cannot be told apart), by a whole
+file the owner put in place that changed `rules:` (`crew pull --write`, `crew history --restore`: kept as `by: hand,
+carried`, its values written elsewhere; both commands say so), by an edit
 not recorded yet, or older than the history keeps, reads as shadow; so does `on` for a kind this build does not act on
 (accept, crew-sync, seat and every `criteria:<kind>` act; priority reads as shadow). `zmina rules set criteria:card on`
 writes `rules: {criteria: {card: on}}`; `zmina rules set pings <n>` writes `rules.pings` (0 to 50, 0 takes it out), the
@@ -3470,7 +3477,7 @@ why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatch
 words to a sample of a draft a rule accepted (below). The demotion is written before the item closes: a close that fails or
 stops halfway leaves the kind demoted and the item open to answer again, never his answer kept with the kind still on. The next ask of the kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
 again (event `rule-resumed`). A `rules.json` that does not read demotes every kind that acts (each `criteria:<kind>` the
-crew file names too), and no instance is taken back while it does not read. The item he answered keeps his redo as well:
+crew file names too), no instance is taken back and `rules resume` is refused, writing nothing over it, while it does not read. The item he answered keeps his redo as well:
 an item a rule took, answered in words after the kind's last `resumed`, demotes the kind whatever `rules.json` says, so a
 journal that did not read when he answered, reads again later or is gone never lets the kind act before his resume; asks
 that do not read demote every kind that acts the same way.

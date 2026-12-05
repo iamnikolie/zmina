@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	cardsPass = `{"criteria":[{"n":1,"pass":true,"quote":"from the acme wiki"},{"n":2,"pass":true,"quote":""}]}`
-	cardsFail = `{"criteria":[{"n":1,"pass":false,"quote":""},{"n":2,"pass":true,"quote":""}]}`
+	cardsPass = `{"criteria":[{"n":1,"pass":true,"quote":"from the acme wiki"},{"n":2,"pass":true,"quote":"A card about"}]}`
+	cardsFail = `{"criteria":[{"n":1,"pass":false,"quote":""},{"n":2,"pass":true,"quote":"A card about"}]}`
 )
 
 // cardsCrew is a crew with dev (Codex, so its checker is Claude, the one held to a spend cap and the two texts) and the owner's criteria for card, the kind set to mode by his hand ("" leaves it out).
@@ -262,7 +262,7 @@ func TestCriteriaRuleOnTakesNothingItCannotStandBy(t *testing.T) {
 
 	_, _, err = zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "dev")
 	require.NoError(t, err)
-	rulesPassCheck(t, file, cardsPass, nil)
+	rulesPassCheck(t, file, `{"criteria":[{"n":1,"pass":true,"quote":"from somewhere else"},{"n":2,"pass":true,"quote":"A card about"}]}`, nil)
 
 	a = ruleAskOf(t, file, "A-3")
 	assert.True(t, a.Open())

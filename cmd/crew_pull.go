@@ -155,7 +155,14 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return nil
 			}
 
-			put, err := crew.Put(cr.Path, there, crew.PutOptions{Node: me.Name, Base: crew.SumOf(local), By: "hand", How: "crew pull " + target})
+			// A rules: value the file brings was written on that node, by whoever wrote it there: kept as carried, it reads as shadow
+			// here until the owner writes it himself.
+			by, rules := crew.ByHand, crew.RulesChange(local, there)
+			if rules != "" {
+				by = crew.ByCarried
+			}
+
+			put, err := crew.Put(cr.Path, there, crew.PutOptions{Node: me.Name, Base: crew.SumOf(local), By: by, How: "crew pull " + target})
 			if err != nil {
 				return fmt.Errorf("%s's file is not taken here: %w", target, err)
 			}
@@ -171,6 +178,10 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 			}
 
 			fmt.Fprintf(a.out, "took %s's file here (%s), the one before kept in crew.d/history: zmina crew history\n", target, short12(conflict.Have))
+
+			if rules != "" {
+				fmt.Fprintf(a.out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rules)
+			}
 
 			return nil
 		},

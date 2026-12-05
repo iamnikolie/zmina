@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/rule"
 )
 
@@ -363,6 +364,11 @@ func ruleValueIn(raw []byte, kind string) (string, error) {
 // ByHand is who a change of the crew file was made by when a zmina command ran from the owner's own shell (no $ZMINA_ROLE).
 const ByHand = "hand"
 
+// ByCarried is who a change of the crew file was made by when the owner's hand put a whole file in place (crew pull --write, a
+// restore) that changes rules:: the values it brings were written elsewhere, by whoever wrote them there, so a kind it sets on is
+// not his on until he writes it himself (zmina rules set).
+const ByCarried = "hand, carried"
+
 // RuleWriter is the version of the crew file that last changed a kind's value (its mode, and a bound beside it: seat's max) to
 // what the file says now, as its history has it.
 // Found is false when the history names none: the file as it is now is not recorded yet (an edit zmina was not told of), or every
@@ -387,8 +393,12 @@ func (w RuleWriter) Says() string {
 	}
 
 	who := w.By
-	if who == "" {
+
+	switch who {
+	case "":
 		who = "nobody zmina can name"
+	case ByCarried:
+		who = "the owner's hand carrying in a whole file"
 	}
 
 	return fmt.Sprintf("by %s (%s) %s", who, w.How, w.At.Local().Format("2006-01-02 15:04"))
@@ -566,4 +576,24 @@ func (e *Edit) SetPings(n int) error {
 	}
 
 	return nil
+}
+
+// DoneCheckIn is the done_check a crew file says, in words fit to compare two files by (its fields, written out alike however the
+// file wrote them; "" when there is none or it is off), read alone: the rest of the file need not load.
+func DoneCheckIn(raw []byte) (string, error) {
+	var top struct {
+		DoneCheck *donecheck.Spec `yaml:"done_check"`
+	}
+
+	if err := yaml.Unmarshal(raw, &top); err != nil {
+		return "", err
+	}
+
+	if top.DoneCheck == nil || top.DoneCheck.Off() {
+		return "", nil
+	}
+
+	b, err := yaml.Marshal(top.DoneCheck)
+
+	return string(b), err
 }

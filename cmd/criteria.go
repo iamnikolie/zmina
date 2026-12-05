@@ -362,6 +362,10 @@ func printCriteriaCheck(a *app, c criteria.Check) {
 			line += fmt.Sprintf("  · %q", r.Quote)
 		}
 
+		if r.Why != "" {
+			line += "  (" + r.Why + ")"
+		}
+
 		fmt.Fprintln(a.out, line)
 	}
 }

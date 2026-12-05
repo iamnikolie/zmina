@@ -791,6 +791,22 @@ func TestCrewPullSaysWhatDiffersAndTakesTheFileWithWrite(t *testing.T) {
 	assert.Contains(t, out, "beta already holds this file")
 }
 
+// A pulled file that sets a kind on brings a value written on that node: it reads as shadow here until the owner writes it.
+func TestCrewPullOfRulesReadsAsShadow(t *testing.T) {
+	w := newPushWorld(t)
+
+	w.setBeta("rules: {accept: on}\n" + pushCrewBody + "roles:\n  dispatcher: {}\n  dev: {}\n")
+
+	out, errOut, err := w.pull("beta", "--write")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, out, "reads as shadow until zmina rules set <kind> on")
+
+	r := readRule(mustCrew(t, w.file), "accept")
+	assert.Equal(t, crew.RuleOn, r.File)
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "carrying in a whole file")
+}
+
 func TestCrewPullIsNotARolesCommand(t *testing.T) {
 	w := newPushWorld(t)
 	t.Setenv("ZMINA_ROLE", "dev")

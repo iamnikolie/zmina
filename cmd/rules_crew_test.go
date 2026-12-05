@@ -3,7 +3,10 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/iamnikolie/zmina/internal/crew"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,4 +84,56 @@ func TestCrewHistoryRestoreOfRulesIsTheOwnersHand(t *testing.T) {
 	raw, err = os.ReadFile(crewFile)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "rules:")
+}
+
+// A restore by the owner's hand that brings back a kind set on by someone else does not make it his on: the version is kept as
+// carried, the kind reads as shadow until he writes it himself.
+func TestCrewHistoryRestoreOfOnIsNotTheOwnersOn(t *testing.T) {
+	crewFile := testCrew(t, "  dev: {}\n")
+	t.Setenv("CODEX_THREAD_ID", "")
+	t.Setenv("ZMINA_ROLE", "")
+
+	_, _, err := zm(t, crewFile, "ls")
+	require.NoError(t, err)
+
+	// An edit zmina only notices sets accept on; the owner then sets it off.
+	sayRules(t, crewFile, "{accept: on}")
+	_, _, err = zm(t, crewFile, "ls")
+	require.NoError(t, err)
+	require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, crewFile), "accept").Mode)
+
+	_, _, err = zm(t, crewFile, "rules", "set", "accept", "off")
+	require.NoError(t, err)
+
+	vs, err := crew.HistoryOf(crewFile).List()
+	require.NoError(t, err)
+
+	n := -1
+
+	for i, v := range vs {
+		raw, err := crew.HistoryOf(crewFile).Bytes(v)
+		require.NoError(t, err)
+
+		if strings.Contains(string(raw), "accept: on") {
+			n = i
+
+			break
+		}
+	}
+
+	require.Positive(t, n)
+
+	out, _, err := zm(t, crewFile, "crew", "history", "--restore", fmt.Sprint(n))
+	require.NoError(t, err)
+	assert.Contains(t, out, "reads as shadow until zmina rules set <kind> on")
+
+	r := readRule(mustCrew(t, crewFile), "accept")
+	assert.Equal(t, crew.RuleOn, r.File)
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "carrying in a whole file")
+
+	// His own write makes it his.
+	_, _, err = zm(t, crewFile, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, crewFile), "accept").Mode)
 }
