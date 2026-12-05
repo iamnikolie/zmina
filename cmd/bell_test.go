@@ -19,8 +19,16 @@ import (
 func putBell(t *testing.T, c *crew.Crew, role, body string) string {
 	t.Helper()
 
+	return putBellAt(t, c, role, body, time.Time{})
+}
+
+// putBellAt is putBell with the text stored at at (zero: now).
+func putBellAt(t *testing.T, c *crew.Crew, role, body string, at time.Time) string {
+	t.Helper()
+
 	id := inbox.IDOf("bell " + role + "\x00" + body)
-	require.NoError(t, (&inbox.Store{Dir: c.Layout().Inbox()}).Put(inbox.Entry{ID: id, From: "queue " + role, Role: role, Body: body}))
+	require.NoError(t, (&inbox.Store{Dir: c.Layout().Inbox()}).Put(inbox.Entry{ID: id, From: "queue " + role, At: at, Role: role,
+		Body: body}))
 
 	return id
 }

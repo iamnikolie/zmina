@@ -12,7 +12,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
-// linesShowFixture is linesFixture with a doorbell's text stored for dev; it gives the crew file and the text's id.
+// linesShowFixture is linesFixture with a doorbell's text stored for dev at now (two fixtures of one now print the same time, whatever
+// second each was made in); it gives the crew file and the text's id.
 func linesShowFixture(t *testing.T, now time.Time) (string, string) {
 	t.Helper()
 
@@ -21,16 +22,17 @@ func linesShowFixture(t *testing.T, now time.Time) (string, string) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	return file, putBell(t, c, "dev", "1. look at the acme form (zmina S-3)\n2. then the login page (zmina S-4)")
+	return file, putBellAt(t, c, "dev", "1. look at the acme form (zmina S-3)\n2. then the login page (zmina S-4)", now)
 }
 
 // lines show takes a stored text's id or the S-n of a line that waits for its ack; with no id it lists the stored texts.
 func TestLinesShowTakesAnInboxIDOrAnAckID(t *testing.T) {
-	file, id := linesShowFixture(t, time.Now())
+	now := time.Now().Add(-time.Hour)
+	file, id := linesShowFixture(t, now)
 
 	out, _, code := zmCode(t, file, "", "lines", "show", id)
 	require.Zero(t, code)
-	assert.Contains(t, out, id+" · queue dev · ")
+	assert.Contains(t, out, id+" · queue dev · "+now.Local().Format(time.DateTime)+" · ", "stored at the fixture's now")
 	assert.Contains(t, out, "| 1. look at the acme form (zmina S-3)\n| 2. then the login page (zmina S-4)\n")
 
 	c, err := crew.Load(file)
