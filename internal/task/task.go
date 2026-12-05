@@ -191,6 +191,10 @@ type Task struct {
 	// Landed is the task's work put into an integration branch (a batch of work that reaches main as one); nil: never landed so.
 	// It is what tells zmina which tasks a batch is made of; the role's words (a note, a commit message) never do.
 	Landed *Landed `json:"landed,omitempty"`
+	// Landing is a landing under way: written before the branch moves and cleared once Landed records it. One left behind (the
+	// record failed after the move) is finished by the next zmina task land from the same HEAD when the branch is at its Commit;
+	// one whose branch never moved there is ignored and written over.
+	Landing *Landed `json:"landing,omitempty"`
 }
 
 // Landed is a landing of a task's work into an integration branch: the branch (Into), the commit the branch was set to (Commit) and
