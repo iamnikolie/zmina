@@ -539,7 +539,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
-	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed question about --task (accept: its reviewed work into local main; seat: one more instance of its role, queued at a busy one); crew-sync, with --action crew-push: the push; zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept or seat: a typed question about --task (accept: its reviewed work into local main; seat: one more instance of its role, queued at a busy one); crew-sync, with --action crew-push: the push; zmina gathers the facts and runs the rule as the crew file's rules: says (shadow: measured only; on, set by the owner's hand: a yes takes it)")
 
 	return c
 }

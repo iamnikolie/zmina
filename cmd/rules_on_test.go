@@ -204,10 +204,10 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 	assert.Contains(t, out, "is on already")
 
 	// A kind this build does not act on reads as shadow, whoever set it.
-	_, _, err = zm(t, file, "rules", "set", "seat", "on")
+	_, _, err = zm(t, file, "rules", "set", "priority", "on")
 	require.NoError(t, err)
 
-	r = readRule(mustCrew(t, file), "seat")
+	r = readRule(mustCrew(t, file), "priority")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
-	assert.Contains(t, r.Why, "acts on accept only")
+	assert.Contains(t, r.Why, "acts on accept, crew-sync, seat only")
 }

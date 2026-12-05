@@ -299,28 +299,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		act := *ask.Action
 		run = &actionRun{id: ask.ID, via: via, task: ask.Task, act: act}
 
-		why := ""
-
-		set, err := a.actionSetup(act.Node)
-		switch {
-		case err != nil:
-			why = err.Error()
-		case set.key != act.Crew:
-			why = fmt.Sprintf("the ask is for crew %s, this is %s", act.Crew, set.key)
-		case crew.SumOf(set.raw) != act.Source:
-			why = fmt.Sprintf("drift: this node's file is %s now, not %s the yes was given to", short12(crew.SumOf(set.raw)), short12(act.Source))
-		case crew.SumOf(act.TargetFile) != act.Target:
-			why = "the ask does not hold together: its target file is not the one of its sum"
-		default:
-			switch diff, whole := actionDiff(act.Node, act.Crew, act.TargetFile, set.raw); {
-			case diff != act.Diff:
-				why = "the ask does not hold together: its diff is not the one of its files"
-			case !whole:
-				why = "the diff of its files is not whole (too different to show line by line, a character it could not show, or too long): " +
-					"zmina crew push " + act.Node + " in a terminal"
-			}
-		}
-
+		set, why := a.actionWhy(act)
 		run.set = set
 
 		state, by := actionPushing, "plugin "+via
@@ -401,6 +380,35 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	fmt.Fprintln(a.out, run.id+" · yes · "+result)
 
 	return nil
+}
+
+// actionWhy is what a yes to the crew push act is run with, and why it cannot be run ("" when it can): what crew push checks before
+// it sends (actionSetup), then the ask's files against this node's now: the crew, this node's file the one the yes was given to, the
+// target file the one of its sum, the diff the one of the files and whole.
+func (a *app) actionWhy(act asks.Action) (pushSetup, string) {
+	set, err := a.actionSetup(act.Node)
+
+	switch {
+	case err != nil:
+		return set, err.Error()
+	case set.key != act.Crew:
+		return set, fmt.Sprintf("the ask is for crew %s, this is %s", act.Crew, set.key)
+	case crew.SumOf(set.raw) != act.Source:
+		return set, fmt.Sprintf("drift: this node's file is %s now, not %s the yes was given to", short12(crew.SumOf(set.raw)),
+			short12(act.Source))
+	case crew.SumOf(act.TargetFile) != act.Target:
+		return set, "the ask does not hold together: its target file is not the one of its sum"
+	}
+
+	switch diff, whole := actionDiff(act.Node, act.Crew, act.TargetFile, set.raw); {
+	case diff != act.Diff:
+		return set, "the ask does not hold together: its diff is not the one of its files"
+	case !whole:
+		return set, "the diff of its files is not whole (too different to show line by line, a character it could not show, or too " +
+			"long): zmina crew push " + act.Node + " in a terminal"
+	}
+
+	return set, ""
 }
 
 // closeAction closes an action ask as yes, with what came of it.

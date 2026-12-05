@@ -212,7 +212,7 @@ func lookRole(s *shift.Shift, a asks.Ask) string {
 
 // ruleLook is the look put to the owner on an item a role decided otherwise than the rule: the same question, put to him, with
 // what the decider did, and the verdict kept on it hidden until he answers. On accept a yes takes the work into local main; on
-// seat (role: the task's role) it is one more instance of the role.
+// seat (role: the task's role) it is one more instance of the role; on crew-sync the push to the ask's node.
 func ruleLook(a asks.Ask, role string) asks.Ask {
 	took, _ := a.Baseline()
 
@@ -233,10 +233,18 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 
 	title, question, rec := "Look: "+a.Task+" into local main?", "Should "+a.Task+"'s reviewed work go into local main?",
 		"merge it into local main"
-	if rr.Kind == rule.KindSeat {
+	switch rr.Kind {
+	case rule.KindSeat:
 		role = dash(role)
 		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
 			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
+	case rule.KindCrewSync:
+		node := "the node"
+		if a.Action != nil && a.Action.Node != "" {
+			node = a.Action.Node
+		}
+
+		title, question, rec = "Look: crew push "+node+"?", "Should this crew's file have been pushed to "+node+"?", "push it"
 	}
 
 	return asks.Ask{Kind: asks.Decision, Class: asks.Look, Role: "zmina", By: "zmina rules", Task: a.Task, Project: a.Project,
@@ -470,6 +478,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	var (
 		line  string
 		taken bool
+		push  *actionRun
 	)
 
 	err = a.withState(func(s *shift.Shift) error {
@@ -506,11 +515,24 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts: %s", ask.ID, v.By(), len(v.Facts), v.Answer))
 
 		// On: a yes takes it while the ask still waits; an owner verdict leaves it to whoever decides it today, shown.
-		if !ask.Open() || v.Answer != rule.Yes || kind != rule.KindAccept {
+		if !ask.Open() || v.Answer != rule.Yes {
 			return nil
 		}
 
-		why, err := a.takeAccept(ctx, s, env, ask, f, gate)
+		var why string
+
+		switch kind {
+		case rule.KindAccept:
+			why, err = a.takeAccept(ctx, s, env, ask, f, gate)
+		case rule.KindCrewSync:
+			// Closed by the rule here; the push runs once, outside the lock, below.
+			push, why, err = a.crewSyncTake(s, ask)
+		case rule.KindSeat:
+			why, err = takeSeat(s, ask, sf)
+		default:
+			why = "this build takes no action of " + kind
+		}
+
 		if err != nil || why == "" {
 			taken = err == nil
 
@@ -523,10 +545,22 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		return nil
 	})
 
+	if err == nil && push != nil {
+		// The one try, outside the lock, as the owner's yes runs it.
+		result, _ := a.actionPush(ctx, push)
+
+		err = a.withState(func(s *shift.Shift) error { return crewSyncTaken(s, push, result) })
+		line = "rules " + id + ": " + v.By() + " ran the push: " + result
+
+		return line, err
+	}
+
 	switch {
 	case err != nil:
-	case taken:
+	case taken && kind == rule.KindAccept:
 		line = "rules " + id + ": " + v.By() + " took it into local main"
+	case taken:
+		line = "rules " + id + ": " + v.By() + " took it"
 	default:
 		line = "rules " + id + ": " + v.By() + " ran"
 	}

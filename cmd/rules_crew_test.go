@@ -36,11 +36,12 @@ func TestDoctorSaysTheRules(t *testing.T) {
 	assert.Empty(t, got, "every kind off says nothing")
 
 	crewFile = testCrew(t, "  dev: {}\n")
-	sayRules(t, crewFile, "{seat: on, accept: shadow}")
+	sayRules(t, crewFile, "{priority: on, accept: shadow}")
 	checkRules(mustCrew(t, crewFile), add)
-	assert.Equal(t, []string{"rules warn rules: seat on in the file, read as shadow: this build acts on accept only",
-		"rules ok rules: accept shadow, seat shadow · on takes a yes itself (accept: into local main, never pushed or installed); " +
-			"shadow only measures; zmina rules report"}, got)
+	assert.Equal(t, []string{"rules warn rules: priority on in the file, read as shadow: this build acts on accept, crew-sync, seat only",
+		"rules ok rules: accept shadow, priority shadow · on takes a yes itself (accept: into local main, never pushed or installed; " +
+			"crew-sync: the push asked, signed with owner.key; seat: one more instance, taken back after 2h idle); shadow only measures; " +
+			"zmina rules report"}, got)
 }
 
 // A restore that changes rules: is the owner's hand alone, as org: is; any other restore stays a role's.

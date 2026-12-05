@@ -25,11 +25,12 @@ import (
 // version of the crew file that changed the kind's mode was made by a zmina command from his own shell (crew history, by hand). Any
 // other change, an edit zmina only noticed, or one older than the history reads as shadow, and doctor says so. On, a yes of the rule
 // closes the ask by the rule, zmina takes what was asked (accept: the merge loop's merge into local main, nothing pushed or
-// installed) and a decided item lands for the owner's digest. His redo of that item demotes the kind to shadow (rules.json) until
+// installed; crew-sync: the asked push, signed with owner.key; seat: one more instance, taken back when nothing queued for
+// seatBackAfter) and a decided item lands for the owner's digest. His redo of that item demotes the kind to shadow (rules.json) until
 // zmina rules resume <kind>, by his hand.
 
 // ruleKindsActing are the kinds whose action this build takes on a yes: every other kind set on reads as shadow.
-var ruleKindsActing = []string{rule.KindAccept}
+var ruleKindsActing = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat}
 
 // ruleRead is how a kind is run now: the mode the crew file writes, the mode it acts in, and, when that is shadow for a kind the
 // file sets on, why.
@@ -101,25 +102,38 @@ func ruleOwnerWrote(c *crew.Crew, kind string) bool {
 	return err == nil && w.ByOwner()
 }
 
-// rulesJournal is rules.json: each demotion of a kind by the owner's redo of an item a rule took, and each resume, oldest first. A
-// kind is demoted while its last entry is a demotion.
+// rulesJournal is rules.json: each demotion of a kind by the owner's redo of an item a rule took, and each resume, oldest first; and
+// each instance the seat rule added, until it is taken back or left. A kind is demoted while its last demotion or resume is a
+// demotion.
 type rulesJournal struct {
 	Entries []rulesEntry `json:"entries"`
+
+	// unread: the file is there and does not read; the journal holds a demotion of every kind that can act, and nothing of seats.
+	unread bool
 }
 
-// rulesEntry is one line of the journal: a kind demoted (the item the owner redid, his words) or resumed (by whom).
+// rulesEntry is one line of the journal: a kind demoted (the item the owner redid, his words) or resumed (by whom); an instance the
+// seat rule added (the decided item that records it, the role, its instances: before and after, and since when nothing waits at it)
+// and how that ended (back: taken back by the rule; left: left as it is, why).
 type rulesEntry struct {
-	Kind string    `json:"kind"`
-	What string    `json:"what"`
-	At   time.Time `json:"at"`
-	Item string    `json:"item,omitempty"`
-	By   string    `json:"by,omitempty"`
-	Why  string    `json:"why,omitempty"`
+	Kind  string    `json:"kind"`
+	What  string    `json:"what"`
+	At    time.Time `json:"at"`
+	Item  string    `json:"item,omitempty"`
+	By    string    `json:"by,omitempty"`
+	Why   string    `json:"why,omitempty"`
+	Role  string    `json:"role,omitempty"`
+	From  int       `json:"from,omitempty"`
+	To    int       `json:"to,omitempty"`
+	Empty time.Time `json:"empty,omitzero"`
 }
 
 const (
 	ruleDemoted = "demoted"
 	ruleResumed = "resumed"
+	seatAdded   = "seat-added"
+	seatBack    = "seat-back"
+	seatLeft    = "seat-left"
 )
 
 // readRulesJournal reads rules.json; empty when it is missing. A journal that does not read demotes every kind that can act: a lost
@@ -136,6 +150,8 @@ func readRulesJournal(c *crew.Crew) rulesJournal {
 		return j
 	}
 
+	j.unread = true
+
 	for _, k := range ruleKindsActing {
 		j.Entries = append(j.Entries, rulesEntry{Kind: k, What: ruleDemoted, Item: "rules.json (it does not read)"})
 	}
@@ -146,7 +162,7 @@ func readRulesJournal(c *crew.Crew) rulesJournal {
 // demoted is the demotion kind is under, when it is.
 func (j rulesJournal) demoted(kind string) (rulesEntry, bool) {
 	for _, e := range slices.Backward(j.Entries) {
-		if e.Kind == kind {
+		if e.Kind == kind && (e.What == ruleDemoted || e.What == ruleResumed) {
 			return e, e.What == ruleDemoted
 		}
 	}
@@ -158,6 +174,11 @@ func (j rulesJournal) demoted(kind string) (rulesEntry, bool) {
 func (j rulesJournal) add(c *crew.Crew, e rulesEntry) error {
 	j.Entries = append(j.Entries, e)
 
+	return j.write(c)
+}
+
+// write writes the journal as it is. The caller holds the state lock.
+func (j rulesJournal) write(c *crew.Crew) error {
 	raw, err := json.MarshalIndent(j, "", "  ")
 	if err != nil {
 		return err
@@ -254,43 +275,58 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 		return "", err
 	}
 
-	by := ruleVersion(ask.Rule)
 	merged := fmt.Sprintf("main %s -> %s", shortSHA(g.Base), shortSHA(g.Merge))
 
-	s.Log(t.Role, "loop-merged", t.ID, merged+" (make verify green, "+by+")")
+	s.Log(t.Role, "loop-merged", t.ID, merged+" (make verify green, "+ruleVersion(ask.Rule)+")")
 
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", by, at)
+	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", ruleVersion(ask.Rule), at)
 	if err != nil {
 		return "", err
 	}
+
+	return "", ruleRecorded(s, closed, ruleTake{
+		Title: "Took " + t.ID + " into local main by rule",
+		Did:   fmt.Sprintf("Took %s's reviewed work into local main (%s)", t.ID, merged),
+		Why:   "nothing pushed or installed",
+		Short: fmt.Sprintf("%s merged into local main (%s)", t.ID, merged),
+		Told:  fmt.Sprintf("%s's reviewed work is in local main (%s). Nothing was pushed or installed.", t.ID, merged),
+	})
+}
+
+// ruleTake is what a rule in on took, in words: the decided item's title, what was done, what was not (or how to undo it), the gist
+// for the log and the dispatcher, and what the role that asked is told.
+type ruleTake struct {
+	Title, Did, Why, Short, Told string
+}
+
+// ruleRecorded is the trail of an ask its rule closed with a yes and took: a decided item for the owner's digest (his redo of it
+// demotes the kind), the event, the dispatcher's note and a line to the role that asked. The caller holds the state lock.
+func ruleRecorded(s *shift.Shift, closed asks.Ask, tk ruleTake) error {
+	by := ruleVersion(closed.Rule)
 
 	rr := *closed.Rule
 	rr.Of, rr.Look, rr.Agreed, rr.Facts = closed.ID, "", "", slices.Clone(closed.Rule.Facts)
 
-	item, err := s.Asks.Add(asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: t.ID, Project: closed.Project,
-		Title: "Took " + t.ID + " into local main by rule",
-		Text:  fmt.Sprintf("Took %s's reviewed work into local main (%s), %s answering %s", t.ID, merged, by, closed.ID),
-		Reason: fmt.Sprintf("every fact of %s held (%d facts); nothing pushed or installed. Redo it to say it was wrong: the kind "+
-			"goes back to shadow", by, len(rr.Facts)),
-		Rule: &rr}, at)
+	item, err := s.Asks.Add(asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: closed.Task, Project: closed.Project,
+		Title:  tk.Title,
+		Text:   fmt.Sprintf("%s, %s answering %s", tk.Did, by, closed.ID),
+		Reason: fmt.Sprintf("every fact of %s held (%d facts); %s. Redo it to say it was wrong: the kind goes back to shadow", by, len(rr.Facts), tk.Why),
+		Rule:   &rr}, s.Now())
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	s.Log("zmina", "rule-taken", t.ID, fmt.Sprintf("%s · closed by %s: %s; %s for the owner's digest", closed.ID, by, merged, item.ID))
+	s.Log("zmina", "rule-taken", closed.Task, fmt.Sprintf("%s · closed by %s: %s; %s for the owner's digest", closed.ID, by, tk.Short,
+		item.ID))
 
 	if asker := askerOf(s, closed, "zmina"); asker != "" && askerUp(s, asker) {
-		queueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s's reviewed work is in local main (%s). "+
-			"Nothing was pushed or installed. It is recorded in the ledger (zmina log).", closed.ID, quoted(closed.Text, turnHeadMax),
-			by, t.ID, merged))
+		queueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s It is recorded in the ledger (zmina log).",
+			closed.ID, quoted(closed.Text, turnHeadMax), by, tk.Told))
 	}
 
-	if _, err := s.Note("zmina", fmt.Sprintf("%s · taken by %s: %s merged into local main (%s); %s records it for the owner", closed.ID,
-		by, t.ID, merged, item.ID), false); err != nil {
-		return "", err
-	}
+	_, err = s.Note("zmina", fmt.Sprintf("%s · taken by %s: %s; %s records it for the owner", closed.ID, by, tk.Short, item.ID), false)
 
-	return "", nil
+	return err
 }
 
 // rulesSetCommand writes a kind's mode in the crew file, by the owner's hand only: the one way a kind counts as on.

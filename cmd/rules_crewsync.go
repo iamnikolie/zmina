@@ -19,23 +19,30 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 )
 
-// The crew-sync rule, in shadow (see Typed asks in shadow in skill.md): a crew push asked of the owner (todo add --rule crew-sync
+// The crew-sync rule (see Typed asks in shadow and A kind on in skill.md): a crew push asked of the owner (todo add --rule crew-sync
 // --action crew-push <node>) carries a rule; the rules pass reads the ask's two files, the one this node sends and the one the node
-// holds as the ask kept it, and asks the node for the sum of its file now. Nothing is signed or pushed by the rule: the owner's yes
-// through a plugin is still the only one that pushes.
+// holds as the ask kept it, and asks the node for the sum of its file now. In shadow nothing is signed or pushed by the rule: the
+// owner's yes through a plugin is the only one that pushes. On, a yes of the rule runs the push the ask holds, once, signed with
+// owner.key, as his yes would (crewSyncTake).
 
-// ruleCrewSyncAsk puts the crew-sync rule on a crew push ask, in the mode the crew file gives the kind, and says what to tell the
-// asker when the kind does not run (off: an ordinary crew push ask).
+// ruleCrewSyncAsk puts the crew-sync rule on a crew push ask, in the mode the crew file gives the kind as it reads now (readRule), and
+// says what to tell the asker: the kind is off (an ordinary crew push ask) or set on and read as shadow.
 func ruleCrewSyncAsk(c *crew.Crew, ask *asks.Ask) string {
-	mode := c.Rules.Mode(rule.KindCrewSync)
-	if mode == crew.RuleOff {
+	r := readRule(c, rule.KindCrewSync)
+
+	switch {
+	case r.Mode == crew.RuleOff:
 		return "rules: crew-sync is off in the crew file: asked as any crew push, no rule ran"
+	case r.Mode == crew.RuleOn:
+		ask.Rule = &asks.Rule{Kind: rule.KindCrewSync, Mode: asks.RuleOn}
+
+		return ""
 	}
 
 	ask.Rule = &asks.Rule{Kind: rule.KindCrewSync, Mode: asks.RuleShadow}
 
-	if mode == crew.RuleOn {
-		return "rules: crew-sync is on, but this build runs a rule in shadow only: it decides nothing"
+	if r.File == crew.RuleOn {
+		return "rules: crew-sync is on in the crew file, read as shadow: " + r.Why
 	}
 
 	return ""

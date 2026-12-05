@@ -172,8 +172,9 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 		}
 	}
 
-	add("rules", "ok", "rules: %s · on takes a yes itself (accept: into local main, never pushed or installed); shadow only "+
-		"measures; zmina rules report", strings.Join(acts, ", "))
+	add("rules", "ok", "rules: %s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+
+		"asked, signed with owner.key; seat: one more instance, taken back after %s idle); shadow only measures; zmina rules report",
+		strings.Join(acts, ", "), age(seatBackAfter))
 }
 
 // checkReview is the crew file's auto_review: on, with who reviews, or on and doing nothing since the routes name no reviewer.
