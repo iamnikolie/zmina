@@ -157,6 +157,44 @@ func TestRuleRedoDemotesBeforeTheItemCloses(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(string(raw), `"demoted"`))
 }
 
+// His redo is kept by the item he answered too: when rules.json does not read as he answers, once it reads again, or once it is
+// gone, the kind stays demoted until his resume.
+func TestRuleRedoKeptWhateverTheJournalSays(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+	require.Equal(t, asks.Decided, ruleAskOf(t, file, "A-2").Kind)
+
+	journal := mustCrew(t, file).Layout().RulesJournal()
+	require.NoError(t, os.WriteFile(journal, []byte("{"), 0o600))
+
+	_, _, err = zm(t, file, "todo", "answer", "A-2", "not without asking me")
+	require.NoError(t, err)
+	require.Equal(t, asks.Answered, ruleAskOf(t, file, "A-2").State)
+
+	require.NoError(t, os.WriteFile(journal, []byte(`{"entries": []}`), 0o600))
+
+	r := readRule(mustCrew(t, file), "accept")
+	assert.Equal(t, crew.RuleShadow, r.Mode, "the journal reads again")
+	assert.Contains(t, r.Why, "A-2")
+
+	require.NoError(t, os.Remove(journal))
+	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode, "the journal is gone")
+
+	out, _, err := zm(t, file, "rules", "resume", "accept")
+	require.NoError(t, err)
+	assert.Contains(t, out, "resumed: on")
+	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+}
+
 // On, an owner verdict leaves the ask to him, its verdict shown; nothing is merged.
 func TestRuleAcceptOnOwnerVerdictWaits(t *testing.T) {
 	t.Setenv("CODEX_THREAD_ID", "")

@@ -137,6 +137,18 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"hidden verdict", "rules", "internal/asks/rule.go (verdict on the ask)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/asks/rule.go", Lines: []string{"	return nil"}})
 		}},
+		{"redo demotion call", "rules", "cmd/todo.go (answers: a redo's demotion, a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/todo.go", Lines: []string{"\t\t\tif err := ruleDemote(s, ask, by, words); err != nil {"}})
+		}},
+		{"lead's answer", "rules", "cmd/todo_lead.go (a lead's answers: a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/todo_lead.go", Lines: []string{"\treturn nil"}})
+		}},
+		{"close by the rule", "rules", "internal/asks/asks.go (asks: closed by the rule, a verdict hidden)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/asks/asks.go", Lines: []string{"\treturn it, nil"}})
+		}},
+		{"who closed", "rules", "internal/ledger/ledger.go (ledger: who closed a task, bound or not)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/ledger/ledger.go", Lines: []string{"\t\t\t\tUnbound: false}"}})
+		}},
 		{"owner hand", "rules", "cmd/owner_hand.go (the owner's hand)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/owner_hand.go", Lines: []string{"	return nil"}})
 		}},

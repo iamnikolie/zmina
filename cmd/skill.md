@@ -3336,7 +3336,8 @@ closed it with its verdict, that seat the review's own (its assignee), bound to 
 side (`reviewer` fails `dev, the review is designer's`, `designer, closed on its name alone`). The diff touches no
 stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `cmd/rules_*`,
 `internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `cmd/owner_hand.go`, `cmd/crew_history.go`,
-`cmd/todo_action.go`, the criteria store and its checker, `internal/loop/`, `cmd/loop.go`, `internal/donecheck/`, the
+`cmd/todo_action.go`, where it hooks into answers and the ledger: `cmd/todo.go`, `cmd/todo_lead.go`, `internal/asks/`,
+`internal/ledger/`; the criteria store and its checker, `internal/loop/`, `cmd/loop.go`, `internal/donecheck/`, the
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 
@@ -3350,13 +3351,15 @@ ask is not marked `--decide` or `--security`; both files load; every role the no
 still in the file, placed on that node, with no fewer instances; `nodes:`, `home:`, `org:`, `owner:` and `rules:` are as
 they were (comments and layout aside); no other key is set, taken away or changed but the harmless ones (`other keys`,
 each by its path: `roles.qa.model`, `done_check`); and neither file changed since the ask. Harmless for a role: `about`,
-`place`, `instances`, `lead`, `was`, `session`, `resume`, `expires`, `delivery`, `output_cap`, `context_max`,
-`context_action`, `restart_at`, `restart_idle`, `restart_done`, `release_idle_minutes`; for the crew: when it nudges,
-restarts and tells the owner (`stuck_minutes`, `idle_minutes`, `release_idle_minutes`, `renotify`, `morning`, `delivery`,
-`delivery_mid_turn`, `info_lines`, `doorbell`, `crossing`, `boot_grace`, `context_max`, `context_action`, `restart_at`,
-`restart_idle`, `restart_done`, `notify_on`, `quiet_hours`, `notify_again`, `ask_shelf`, `owner_lang`, `day_start`,
-`timezone`, `output_cap`). Every other key (a model, `service_tier`, `budget`, `limits`, a kit, hooks, `remote_control`,
-`done_check`, `watch`, routes, plugins, a key zmina gained after this rule) is the owner's: the files' words are
+`place`, `instances`, `session`, `resume`, `expires`, `delivery`, `output_cap`, `context_max`, `context_action`,
+`restart_at`, `restart_idle`, `restart_done`, `release_idle_minutes`; for the crew: when it nudges and restarts a role, how
+lines reach the roles, how the owner's questions are worded (`stuck_minutes`, `idle_minutes`, `release_idle_minutes`,
+`renotify`, `morning`, `delivery`, `delivery_mid_turn`, `info_lines`, `doorbell`, `crossing`, `boot_grace`, `context_max`,
+`context_action`, `restart_at`, `restart_idle`, `restart_done`, `owner_lang`, `output_cap`). Every other key (a model,
+`service_tier`, `budget`, `limits`, a kit, hooks, `remote_control`, `done_check`, `watch`, routes, plugins, a role's `lead`
+and `was`, which change who may close its tasks and whose records are its own, a key that changes when the owner is reached
+or when his question lapses: `notify_on`, `quiet_hours`, `notify_again`, `ask_shelf`, `timezone`, `day_start`, a key zmina
+gained after this rule) is the owner's: the files' words are
 compared, not the crew zmina makes of them. A role added with harmless keys only, or one placed on another node changed,
 takes nothing from the node. A crew push is always the owner's own ask: his answer is the baseline, and no look
 is added.
@@ -3467,7 +3470,10 @@ why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatch
 words to a sample of a draft a rule accepted (below). The demotion is written before the item closes: a close that fails or
 stops halfway leaves the kind demoted and the item open to answer again, never his answer kept with the kind still on. The next ask of the kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
 again (event `rule-resumed`). A `rules.json` that does not read demotes every kind that acts (each `criteria:<kind>` the
-crew file names too), and no instance is taken back while it does not read.
+crew file names too), and no instance is taken back while it does not read. The item he answered keeps his redo as well:
+an item a rule took, answered in words after the kind's last `resumed`, demotes the kind whatever `rules.json` says, so a
+journal that did not read when he answered, reads again later or is gone never lets the kind act before his resume; asks
+that do not read demote every kind that acts the same way.
 
 **A take that stopped.** Each take is kept in `rules.json` as an intent before its effect (`{kind, what: taking, item,
 by}` and what tells afterwards whether it happened: accept's `repo`, `base`, `merge`, `head`; seat's `role`, `from`, `to`;

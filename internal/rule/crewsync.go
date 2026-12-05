@@ -13,18 +13,20 @@ const CrewSyncVersion = 1
 // owner, and which decisions rules take in his place (a change of the rules is always his).
 var CrewSyncKeys = []string{"nodes", "home", "org", "owner", "rules"}
 
-// CrewSyncHarmless are the crew's keys a push may change: when to nudge, restart, tell the owner, and how lines reach the roles.
-// Every other key (a model, a tier, a budget, limits, a kit, hooks, remote control, a command the node runs, routes, plugins)
-// must be as it was; a key added to zmina is the owner's until it is put here.
+// CrewSyncHarmless are the crew's keys a push may change: when to nudge or restart a role, how lines reach the roles, how the
+// owner's questions are worded. Every other key (a model, a tier, a budget, limits, a kit, hooks, remote control, a command the
+// node runs, routes, plugins) must be as it was; so must a key that changes who is asked, when the owner is reached or when his
+// question lapses (notify_on, quiet_hours, notify_again, ask_shelf, the timezone and day_start they are read on). A key added to
+// zmina is the owner's until it is put here.
 var CrewSyncHarmless = []string{"stuck_minutes", "idle_minutes", "release_idle_minutes", "renotify", "morning", "delivery",
 	"delivery_mid_turn", "info_lines", "doorbell", "crossing", "boot_grace", "context_max", "context_action", "restart_at",
-	"restart_idle", "restart_done", "notify_on", "quiet_hours", "notify_again", "ask_shelf", "owner_lang", "day_start", "timezone",
-	"output_cap"}
+	"restart_idle", "restart_done", "owner_lang", "output_cap"}
 
 // CrewSyncHarmlessRole are a role's keys a push may change, the role added or not: what it is about, where it is placed and how
-// many copies (the roles facts hold what the node runs now), its lead, and when it restarts. Every other key of a role must be as
-// it was, and a role added sets none of them.
-var CrewSyncHarmlessRole = []string{"about", "place", "instances", "lead", "was", "session", "resume", "expires", "delivery",
+// many copies (the roles facts hold what the node runs now), and when it restarts. Every other key of a role must be as it was,
+// its lead and its old names too (they change who may close its tasks and whose records are its own), and a role added sets
+// none of them.
+var CrewSyncHarmlessRole = []string{"about", "place", "instances", "session", "resume", "expires", "delivery",
 	"output_cap", "context_max", "context_action", "restart_at", "restart_idle", "restart_done", "release_idle_minutes"}
 
 // CrewSyncFacts is what the crew-sync rule (this crew's file pushed to one node, in place of the file there) is given. The caller

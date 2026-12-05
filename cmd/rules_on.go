@@ -90,9 +90,12 @@ func readRule(c *crew.Crew, kind string) ruleRead {
 		return r
 	}
 
-	if d, ok := readRulesJournal(c).demoted(kind); ok {
+	if d, ok := ruleDemotion(c, kind); ok {
 		r.Why = fmt.Sprintf("demoted %s by the owner's redo of %s: zmina rules resume %s", d.At.Local().Format("2006-01-02 15:04"),
 			d.Item, kind)
+		if d.At.IsZero() {
+			r.Why = fmt.Sprintf("demoted: %s: zmina rules resume %s", d.Item, kind)
+		}
 
 		return r
 	}
@@ -234,6 +237,32 @@ func (j rulesJournal) demoted(kind string) (rulesEntry, bool) {
 	for _, e := range slices.Backward(j.Entries) {
 		if e.Kind == kind && (e.What == ruleDemoted || e.What == ruleResumed) {
 			return e, e.What == ruleDemoted
+		}
+	}
+
+	return rulesEntry{}, false
+}
+
+// ruleDemotion is the demotion kind is under now, when it is: the journal's, or the owner's redo an item keeps. His answer in words
+// to an item a rule took demotes its kind whatever rules.json says: such an item closed after the kind's last resume demotes it as
+// well, so a journal that did not read when he answered, or one lost since, never lets the rule act again on its own. Asks that do
+// not read may hold such a redo: they demote it too.
+func ruleDemotion(c *crew.Crew, kind string) (rulesEntry, bool) {
+	j := readRulesJournal(c)
+	if d, ok := j.demoted(kind); ok {
+		return d, true
+	}
+
+	items, problems, err := askStore(c).Scan()
+	if err != nil || len(problems) > 0 {
+		return rulesEntry{Kind: kind, What: ruleDemoted, Item: "the asks (not all of them read)"}, true
+	}
+
+	since := resumedAt(j, kind)
+
+	for _, it := range slices.Backward(items) {
+		if ruleRedoable(it) && it.State == asks.Answered && it.Rule.Kind == kind && it.Updated.After(since) {
+			return rulesEntry{Kind: kind, What: ruleDemoted, At: it.Updated, Item: it.ID, By: it.ClosedBy}, true
 		}
 	}
 
@@ -542,7 +571,7 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 			return a.withState(func(s *shift.Shift) error {
 				j := readRulesJournal(s.Crew)
 
-				d, ok := j.demoted(kind)
+				d, ok := ruleDemotion(s.Crew, kind)
 				if !ok {
 					fmt.Fprintf(a.out, "rules: %s is not demoted; it is %s\n", kind, readRule(s.Crew, kind).Mode)
 

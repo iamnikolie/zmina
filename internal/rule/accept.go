@@ -359,6 +359,12 @@ var protected = []struct{ path, why string }{
 	{"cmd/owner_hand.go", "the owner's hand"},
 	{"cmd/crew_history.go", "crew history restore"},
 	{"cmd/todo_action.go", "crew push checks"},
+	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
+	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
+	{"cmd/todo.go", "answers: a redo's demotion, a verdict compared"},
+	{"cmd/todo_lead.go", "a lead's answers: a verdict compared"},
+	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},
+	{"internal/ledger/", "ledger: who closed a task, bound or not"},
 	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.
 	{"internal/criteria/", "criteria and checker"},
 	{"cmd/criteria*", "criteria and checker"},

@@ -179,8 +179,9 @@ func TestRuleCrewSyncOffAndRefusals(t *testing.T) {
 	}
 }
 
-// Every key a push may not change unless it is on the short harmless list: a model, a tier, a budget, the check the node runs. A role's
-// about and copies are harmless, and the rule still says yes.
+// Every key a push may not change unless it is on the short harmless list: a model, a tier, a budget, the check the node runs, a
+// role's lead or old names, when the owner is reached and when his question lapses. A role's about and copies are harmless, and the
+// rule still says yes.
 func TestRuleCrewSyncOwnerOnAnyKeyButTheHarmlessOnes(t *testing.T) {
 	qa := devOnBeta + "  qa:\n    runtime: codex\n    place: beta\n"
 	both := func(s string) string { return strings.Replace(s, devOnBeta, qa, 1) }
@@ -197,6 +198,14 @@ func TestRuleCrewSyncOwnerOnAnyKeyButTheHarmlessOnes(t *testing.T) {
 		{"service tier", more("    service_tier: priority\n"), "changed: roles.qa.service_tier set"},
 		{"budget", more("    budget: 50\n"), "changed: roles.qa.budget set"},
 		{"done check", func(s string) string { return both(s) + "done_check: {run: \"true\"}\n" }, "changed: done_check set"},
+		{"lead", more("    lead: dev\n"), "changed: roles.qa.lead set"},
+		{"old names", more("    was: [tester]\n"), "changed: roles.qa.was set"},
+		{"ask shelf", func(s string) string { return both(s) + "ask_shelf: 1h\n" }, "changed: ask_shelf set"},
+		{"quiet hours", func(s string) string { return both(s) + "quiet_hours: 00:00-23:59\n" }, "changed: quiet_hours set"},
+		{"notify on", func(s string) string { return both(s) + "notify_on: [version]\n" }, "changed: notify_on set"},
+		{"notify again", func(s string) string { return both(s) + "notify_again: 1h\n" }, "changed: notify_again set"},
+		{"timezone", func(s string) string { return both(s) + "timezone: UTC\n" }, "changed: timezone set"},
+		{"day start", func(s string) string { return both(s) + "day_start: \"10:00\"\n" }, "changed: day_start set"},
 		{"harmless", more("    about: tests\n    instances: 2\n"), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
