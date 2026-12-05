@@ -25,8 +25,8 @@ const exitNoRoute = 2
 
 // routeAsk is what the work is, as the flags of zmina route and zmina task new say it.
 type routeAsk struct {
-	repo, project, kind, after, of string
-	rereview                       bool
+	repo, project, kind, after, of, branch string
+	rereview                               bool
 }
 
 // flags adds the flags that say what the work is and are not the task's own (--repo and --project are).
@@ -35,6 +35,24 @@ func (r *routeAsk) flags(c *cobra.Command) {
 	c.Flags().StringVar(&r.after, "after", "", "the work goes on from this task: the seat that did it, a fresh copy when its context is full")
 	c.Flags().StringVar(&r.of, "of", "", "with --kind review: the task under review; its seat never reviews it")
 	c.Flags().BoolVar(&r.rereview, "rereview", false, "with --kind review: a review after the first one")
+	c.Flags().StringVar(&r.branch, "branch", "", "with --kind review: a review of a whole branch (an integration branch) at its head "+
+		"when filed, instead of one task (--of)")
+}
+
+// checkBranch is the error that says --branch does not fit the rest of the ask: it is a review of a branch, of no task.
+func (r routeAsk) checkBranch() error {
+	switch {
+	case r.branch == "":
+		return nil
+	case strings.TrimSpace(r.kind) != route.ReviewKind:
+		return errors.New("--branch is for --kind review: a review of a whole branch")
+	case r.of != "":
+		return errors.New("--branch and --of: a review is of a branch or of one task, not both")
+	case r.rereview:
+		return errors.New("--rereview is for a review of a task: zmina counts a branch's rounds itself")
+	}
+
+	return worktree.CheckBranch(r.branch)
 }
 
 func (a *app) routeCommand() *cobra.Command {
@@ -133,8 +151,13 @@ func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
 		return in, errors.New("--rereview is for --kind review: a review after the first one")
 	case ask.of != "" && in.Kind != route.ReviewKind:
 		return in, errors.New("--of is for --kind review: the task under review")
-	case in.Kind == route.ReviewKind && ask.of == "":
-		return in, errors.New("--kind review needs --of T-n: the seat that did that task may not review it")
+	case in.Kind == route.ReviewKind && ask.of == "" && ask.branch == "":
+		return in, errors.New("--kind review needs --of T-n (the seat that did that task may not review it) or --branch <name> " +
+			"(a review of a whole branch)")
+	}
+
+	if err := ask.checkBranch(); err != nil {
+		return in, err
 	}
 
 	if ask.repo != "" {
@@ -385,7 +408,7 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 	if ask.repo != "" {
 		line += " --repo " + shellWord(ask.repo)
 		// Work in a repo goes in its own worktree, unless it goes on from or reviews a task.
-		if ask.after == "" && ask.of == "" {
+		if ask.after == "" && ask.of == "" && ask.branch == "" {
 			line += " --worktree"
 		}
 	}
@@ -400,6 +423,10 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 		if ask.rereview {
 			line += " --rereview"
 		}
+	}
+
+	if strings.TrimSpace(ask.kind) == route.ReviewKind && ask.branch != "" {
+		line += " --kind review --branch " + shellWord(ask.branch)
 	}
 
 	line += " --title " + quoteCommandArg("…") + " " + text

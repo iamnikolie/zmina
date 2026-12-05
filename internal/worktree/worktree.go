@@ -66,6 +66,21 @@ func TopLevel(dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// MainCheckout is the top of the main checkout of the repository dir is in, from a linked worktree of it too: where the
+// repository's branches are kept, which outlives any worktree. A repository with no main checkout answers with dir's own top.
+func MainCheckout(dir string) (string, error) {
+	out, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", fmt.Errorf("%s is not in a git repository", dir)
+	}
+
+	if common := filepath.Clean(strings.TrimSpace(out)); filepath.Base(common) == ".git" {
+		return filepath.Dir(common), nil
+	}
+
+	return TopLevel(dir)
+}
+
 // ResolveBase is the base a new branch starts from: base as given, else the repo's current branch, else (a detached
 // checkout) its commit.
 func ResolveBase(repo, base string) (string, error) {

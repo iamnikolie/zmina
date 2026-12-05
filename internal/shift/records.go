@@ -245,8 +245,10 @@ func (s *Shift) NotifyClosed() {
 		}
 
 		// A review the crew's auto_review runs, and the task it is of, have lines of the loop's own (NoteOnce): not this one. With
-		// the key off a review still on the ledger closes as any task does, and its line says the verdict.
-		if (t.Review != nil || t.Verify != nil || c.Review != nil) && s.Crew.AutoReviewRounds() > 0 {
+		// the key off a review still on the ledger closes as any task does, and its line says the verdict; so does a review of a
+		// whole branch, which the loop has nothing to do with.
+		taskReview := t.Review != nil && t.Review.Branch == ""
+		if (taskReview || t.Verify != nil || c.Review != nil) && s.Crew.AutoReviewRounds() > 0 {
 			s.State.RecordNotified[key] = true
 
 			continue

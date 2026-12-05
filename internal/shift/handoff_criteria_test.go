@@ -42,3 +42,20 @@ func TestTaskPacketCarriesCriteria(t *testing.T) {
 		"2. the flag is in skill.md\n"+tail, with.Instructions)
 	assert.Equal(t, []string{"tests pass", "the flag is in skill.md"}, with.Task.Criteria)
 }
+
+// The seat of a review of a whole branch is told what it reviews, the head the branch had when filed, and how it closes it; a
+// review of a task gets no such line.
+func TestTaskPacketSaysWhatABranchReviewIsOf(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	path := shellWord(f.s.Crew.Path)
+
+	of, err := f.s.TaskPacket("designer", task.Task{ID: "T-2", Role: "designer", Asked: "x", Review: &task.Review{Of: "T-1", Round: 1}})
+	require.NoError(t, err)
+	assert.NotContains(t, of.Instructions, "whole branch")
+
+	branch, err := f.s.TaskPacket("designer", task.Task{ID: "T-3", Role: "designer", Asked: "x",
+		Review: &task.Review{Branch: "next", Head: "3333333333333333333333333333333333333333", Round: 1}})
+	require.NoError(t, err)
+	assert.Contains(t, branch.Instructions, "This is a review of the whole branch next at 3333333333333333333333333333333333333333")
+	assert.Contains(t, branch.Instructions, fmt.Sprintf("zmina --crew %s task done T-3 --verdict accept|reject", path))
+}

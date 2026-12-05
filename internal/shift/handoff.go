@@ -22,6 +22,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	if s.reviewApplies(t) {
 		instructions += fmt.Sprintf(ReviewCloseRule, shellWord(s.Crew.Path), t.ID)
 	}
+	instructions += branchReviewRule(s.Crew.Path, t)
 	instructions += s.scoutRule(t)
 	return handoff.Packet{Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
 }
@@ -43,6 +44,23 @@ func criteriaRule(t task.Task) string {
 
 	return b.String()
 }
+
+// branchReviewRule tells the seat of a review of a whole branch what it reviews and how it closes it; any other task gets nothing,
+// so its packet is the one it always had.
+func branchReviewRule(crewPath string, t task.Task) string {
+	r := t.Review
+	if r == nil || r.Branch == "" {
+		return ""
+	}
+
+	return fmt.Sprintf(BranchReviewRule, r.Branch, r.Head, shellWord(crewPath), t.ID)
+}
+
+// BranchReviewRule is what the seat of a review of a whole branch is told: the review is of the head zmina read when it was filed,
+// and it is closed with a verdict like any review.
+const BranchReviewRule = "This is a review of the whole branch %s at %s, the head it had when the review was filed: review that " +
+	"commit, nothing after it. Close it with zmina --crew %s task done %s --verdict accept|reject (a reject says what is wrong: " +
+	"--note or a saved result). If the branch moves before the close, the review does not count for the head it has then.\n"
 
 // ReviewCloseRule is what a worker is told on top of ReportRule when the crew has its finished work reviewed (auto_review): the
 // review starts when the task is closed, and the dispatcher hears of the result then.

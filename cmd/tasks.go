@@ -64,6 +64,10 @@ func (a *app) taskNewCommand() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := ask.checkBranch(); err != nil {
+				return err
+			}
+
 			if !routed {
 				if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
 					cmd.SilenceUsage = true
@@ -100,6 +104,10 @@ func (a *app) taskNewCommand() *cobra.Command {
 						return err
 					}
 
+					if at != "" && ask.branch != "" {
+						return fmt.Errorf("a review of a branch is filed on the node that has the branch, not asked of %s", args[0])
+					}
+
 					if at != "" {
 						x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), n)
 						if err != nil {
@@ -118,6 +126,10 @@ func (a *app) taskNewCommand() *cobra.Command {
 					args[0] = role
 
 					if line := s.PlacedAway(args[0]); line != "" {
+						if ask.branch != "" {
+							return fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
+						}
+
 						x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, n)
 						if err != nil {
 							return err
@@ -137,6 +149,15 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 				if err := a.refuseHandReview(s, ask); err != nil {
 					return err
+				}
+
+				// A review of a whole branch is of its head now, read by zmina, never named by the filer.
+				if ask.branch != "" {
+					if err := branchReview(s, &n, ask.branch); err != nil {
+						return err
+					}
+
+					ask.repo = n.Repo
 				}
 
 				pick, err := a.pickRole(s, ask, routed, because, args)
@@ -1386,6 +1407,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 			// The review of a task a role closed is made, and the verdict of one is acted on, before the dispatcher is told.
 			a.reviewLoop(s, t.ID)
+			a.branchReviewClosed(s, t)
 
 			// A role that closes a task tells the dispatcher, with its note, like a result does.
 			s.NotifyClosed()

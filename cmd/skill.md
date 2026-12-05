@@ -2628,7 +2628,8 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | Command | Does |
 |---|---|
 | `zmina task new <role> <asked...>` | a role placed on another node (or `<role>@<node>`, one node's copy): asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--json`. With `routes:` in the crew file the routes can pick the role (`--route`) and every task made records where it went against them (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
-| `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview]] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
+| `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview] \| --branch b] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
+| `zmina task new [--route \| <role>] --kind review --branch <b> [--repo r] <asked...>` | a review of a whole branch (an integration branch such as `next`, many tasks landed in it), not of one task: zmina reads the branch's head in the repo itself, now, and the task keeps `review: {branch, head, round}`; the review is of that head only. `--repo` names the repository, else the one the current directory is in (its main checkout, so that a review filed from a worktree names the repository). `round` is one over the reviews of the branch filed before (dropped ones aside) whose head the branch still has and the repository's current branch has not: the reviews of this batch; once main has the batch, the next starts at 1. The title, unless given: `Review of next at <head>`. The seat's packet says what it reviews and that it closes it with `zmina task done T-n --verdict accept\|reject`, as any review. A branch that moved before the close has a head the review never read: the close says so (`review: next moved from <filed> to <now> since T-n was filed: … does not count for <now>`), the review keeps the head it read, and a new review of the head the branch has now is filed. Event `review-verdict` keeps the verdict, the branch, the head and, moved, the head the branch had at the close. It is no part of the review loop (`auto_review`): the close tells the dispatcher with its verdict, like any task, and nothing is done with it but that. The routes do not keep the seats that built the batch off it (they know only one task's author, `--of`): the accept rule's `reviewer` fact checks it. Refused with `--of`, `--rereview`, a kind other than review, a branch the repo lacks, or a role placed on another node (a branch review is filed on the node that has the branch). A parked branch review taken from the later list is the same review: the branch, the head it was filed at, its round. |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
@@ -3347,12 +3348,13 @@ stored format and nothing of the rules: the rules engine and what it stands on (
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 
 **What a batch is made of.** Work that reaches main as a batch (an integration branch such as `next`, many tasks merged into
-it, main takes it whole) is kept in three optional fields; nothing in this build writes them yet, and a file without them
+it, main takes it whole) is kept in three optional fields; of them this build writes the branch review (`zmina task new --kind
+review --branch`, Tasks), and a file without them
 reads, and is written back, as before (an older zmina drops them from a file it rewrites). A task keeps `landed: {into,
 commit, prev, at}`, its work put into the branch `into`: the commit the branch was set to and the one it pointed at before.
 These records, never a note or a commit message, say which tasks a batch holds. A review of a whole branch keeps
 `review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
-head only. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
+head only, and a branch that moved before its close is a head it does not count for. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
 goes onto: all three read by zmina when the ask is made, never taken from the role's words.
 
 **crew-sync.** `zmina todo add --rule crew-sync --action crew-push <node>` is the crew push ask (A crew push asked of
@@ -4909,8 +4911,9 @@ the owner's words:
 | `--project <name>` | The project it is for (rule 3). |
 | `--kind <kind>` | Design, film, code, review ... a name the `kind:` rule knows (rule 4); `review` is rule 5's. |
 | `--after T-n` | It goes on from that task (rule 2). |
-| `--of T-n` | With `--kind review`: the task under review; `--kind review` needs it, and no other kind takes it. |
+| `--of T-n` | With `--kind review`: the task under review; `--kind review` needs it or `--branch`, and no other kind takes it. |
 | `--rereview` | With `--kind review`: a review after the first. |
+| `--branch <b>` | With `--kind review`: a review of a whole branch at its head now, instead of one task (Tasks, `task new --kind review --branch`). No author is known: rule 5 is not asked, and the kind, project and pool rules answer it. |
 | `--explain` | Every rule asked, in order, a row each (number, name, `yes` or `no`, why), then the answer. |
 | `--json` | The answer as JSON (below); with `--explain` also the rules asked as `explain`. |
 
@@ -4948,12 +4951,13 @@ no rule matched: kind movie has no seat in routes (design, film): pick by hand
 - **Same inputs, same answer.** Ties are broken by the order of the lists in the crew file, never by chance.
 - **The printed commands** carry `--crew` or `--config` when this run was given one. A `--repo` gets `--worktree`
   unless the work goes on from a task or reviews one; a review's gets `--kind review --of T-n` (and `--rereview`), so that
-  `task new` asks rule 5 as `route` did and agrees, whatever `--project` says; the title is yours to write.
+  `task new` asks rule 5 as `route` did and agrees, whatever `--project` says, and a branch review's `--kind review --branch
+  <b>`; the title is yours to write.
 
 **Tasks and the routes.** `zmina task new --route …` leaves the role out and lets the routes pick it; the line it prints
 says the rule (`T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`), so the dispatcher does not have to name it in
 its reply. `zmina task new <role> …` picks by hand, and while the crew file has routes the routes are asked all the
-same, with the same flags (`--repo`, `--project`, `--kind`, `--after`, `--of`, `--rereview`):
+same, with the same flags (`--repo`, `--project`, `--kind`, `--after`, `--of`, `--rereview`, `--branch`):
 
 ```
 $ zmina task new dev3 --because "alex named it" --kind code --repo ~/work/site "fix the login form"
@@ -5864,7 +5868,7 @@ any time. It is not a field of `state.json`.
   call for the batch. `still pending since …` is one you did not ack: handle it now or ack it. `zmina lines` lists
   them; the recovery pack has them as `unacked`.
 - Which seat takes a piece of work, when the crew file has `routes:`: `zmina task new --route [--kind k] [--repo r]
-  [--project p] [--after T-n] [--of T-n [--rereview]] --title "…" "<asked>"` records the task for the seat the routes pick
+  [--project p] [--after T-n] [--of T-n [--rereview] | --branch b] --title "…" "<asked>"` records the task for the seat the routes pick
   and prints the rule; `zmina route …` (`--explain`, `--json`) only asks. Say the kind and the project yourself: they are
   your judgment, the table is not. When the owner named a seat or the table is wrong for this case, pick by hand and say
   why: `zmina task new <role> --because "<why>" …`. Exit 2 of `zmina route`, or `task new --route` refusing: no rule

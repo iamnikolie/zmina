@@ -151,7 +151,8 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 	}
 
 	t, ok := byID[task.Normalize(id)]
-	if !ok {
+	if !ok || branchReviewOf(t) {
+		// A review of a whole branch is of no task: its verdict is the lander's to read (branchReviewClosed).
 		return nil, nil
 	}
 
@@ -226,7 +227,12 @@ func printReview(w io.Writer, t task.Task) {
 			verdict = "closed without a verdict"
 		}
 
-		fmt.Fprintf(w, "review: round %d of %s · %s\n", r.Round, r.Of, verdict)
+		of := r.Of
+		if r.Branch != "" {
+			of = r.Branch + " at " + short12(r.Head)
+		}
+
+		fmt.Fprintf(w, "review: round %d of %s · %s\n", r.Round, of, verdict)
 
 		if r.Verify != nil {
 			fmt.Fprintln(w, "verify:", verifyLine(*r.Verify))
@@ -376,15 +382,33 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 // continueReview makes the task a parked review becomes a review again (later take): the same round of the same task, its text
 // built afresh for the new task, and, once it is made, the closing of the task it is of names it (reviewLink), so that the loop
 // follows it and its verdict is acted on. It does so only while the task is waiting on that review and the seat is not the author's;
-// any other is taken as the plain task it then is. It returns the task it is a review of.
+// any other is taken as the plain task it then is. It returns the task it is a review of. A review of a whole branch is taken up as
+// the same review of the branch and returns no task.
 func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role string) (task.Task, bool) {
-	rounds := s.Crew.AutoReviewRounds()
-	if rounds == 0 || it.From == "" {
+	if it.From == "" {
 		return task.Task{}, false
 	}
 
 	from, err := s.Tasks.Get(it.From)
 	if err != nil || from.Review == nil {
+		return task.Task{}, false
+	}
+
+	// A review of a branch is taken up as the same review, auto_review or not: of the head it was filed at, which its close
+	// compares with the branch's. It is of no task: nothing follows it.
+	if branchReviewOf(from) {
+		n.Review = &task.Review{Branch: from.Review.Branch, Head: from.Review.Head, Round: from.Review.Round}
+		n.Title = from.Title
+
+		if n.Repo == "" {
+			n.Repo, n.Project = from.Repo, from.Project
+		}
+
+		return task.Task{}, false
+	}
+
+	rounds := s.Crew.AutoReviewRounds()
+	if rounds == 0 {
 		return task.Task{}, false
 	}
 
