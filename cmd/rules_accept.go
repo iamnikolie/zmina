@@ -180,6 +180,31 @@ func ownerDecided(a asks.Ask) bool {
 	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+baseRole(a.To))
 }
 
+// verdictWait is how long a role's typed accept take stays off the owner's list waiting for the rule's verdict: a pass waits one
+// done_check run (30m) and the machine's test turn (1h at most). Past it with no verdict (the pass could not run, or failed) the
+// item shows as any decided item, for what is left of its week.
+const verdictWait = 24 * time.Hour
+
+// shadowHidden reports whether a decided item is kept off the owner's list (todo ls, its JSON, the page, what plugins and pushes
+// read of it): a role's take recorded with --rule accept, while the crew file does not set accept off, that the rule agreed with or
+// has not judged yet (verdictWait at most). A disagreement shows it, beside its one look; todo ls --all shows them all.
+func shadowHidden(c *crew.Crew, a asks.Ask, now time.Time) bool {
+	r := a.Rule
+	if a.Kind != asks.Decided || !a.Open() || r == nil || r.Kind != rule.KindAccept || r.Of != "" ||
+		c.Rules.Mode(rule.KindAccept) == crew.RuleOff {
+		return false
+	}
+
+	switch r.Agreed {
+	case asks.RuleAgree:
+		return true
+	case "":
+		return !r.Gathered() && now.Sub(a.Created) <= verdictWait
+	}
+
+	return false
+}
+
 // ruleSettled is what follows a shadow rule's comparison: the rule-shadow event; on a look, its answer carried to the item it is
 // about (the owner's answer is that item's baseline); on an item a role or a lead decided and the rule did not agree with, one
 // look for the owner, the verdict kept from it until he answers. An agreement adds none. byOwner: the answer compared is his.

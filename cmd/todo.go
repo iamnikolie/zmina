@@ -94,12 +94,13 @@ func (it todoItem) decided() bool { return it.Kind == string(asks.Decided) }
 // so. A decided item older than decidedKeep is left out. Files that do not read, and a store that does not, are returned
 // as problems: the list is then not all there is. An ask addressed to a role (a worker's question to its lead) is not on it.
 func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string) {
-	return todoFor(c, now, views, "")
+	return todoFor(c, now, views, "", false)
 }
 
 // todoFor is todo for whom the asks are addressed to: "" is the owner (todo), a role is that role's list, which holds only the
-// asks addressed to it (no waiting task, no parked item: those are the owner's).
-func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string) ([]todoItem, []string) {
+// asks addressed to it (no waiting task, no parked item: those are the owner's). withHidden: the decided items a shadow rule keeps off
+// the list too (shadowHidden).
+func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHidden bool) ([]todoItem, []string) {
 	idle := map[string]bool{}
 	for _, v := range views {
 		idle[v.Role] = v.State == shift.PresenceUp && v.Status == "idle"
@@ -128,7 +129,7 @@ func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string) ([]todo
 		}
 
 		if a.Kind == asks.Decided {
-			if a.Open() && now.Sub(a.Created) <= decidedKeep {
+			if a.Open() && now.Sub(a.Created) <= decidedKeep && (withHidden || !shadowHidden(c, a, now)) {
 				if a.Task != "" {
 					decidedAbout[a.Task] = append(decidedAbout[a.Task], len(items))
 				}
@@ -321,8 +322,8 @@ func cleanOptions(in []string) ([]string, error) {
 
 func (a *app) todoCommand() *cobra.Command {
 	var (
-		asJSON, full bool
-		to           string
+		asJSON, full, all bool
+		to                string
 	)
 
 	c := &cobra.Command{
@@ -334,11 +335,11 @@ func (a *app) todoCommand() *cobra.Command {
 				return cmd.Help()
 			}
 
-			return a.todoList(asJSON, full, to)
+			return a.todoList(asJSON, full, all, to)
 		},
 	}
 
-	todoListFlags(c, &asJSON, &full, &to)
+	todoListFlags(c, &asJSON, &full, &all, &to)
 
 	c.AddCommand(a.todoAddCommand(), a.todoDecidedCommand(), a.todoLsCommand(), a.todoEditCommand(), a.todoAnswerCommand("yes"),
 		a.todoAnswerCommand("done"), a.todoAnswerCommand("answer"), a.todoAnswerCommand("park"),
@@ -1318,8 +1319,8 @@ func (a *app) todoEditCommand() *cobra.Command {
 
 func (a *app) todoLsCommand() *cobra.Command {
 	var (
-		asJSON, full bool
-		to           string
+		asJSON, full, all bool
+		to                string
 	)
 
 	c := &cobra.Command{
@@ -1327,24 +1328,26 @@ func (a *app) todoLsCommand() *cobra.Command {
 		Short: "What waits on the owner: blocking first, then overdue, oldest first; then what roles decided, newest first; the parked list's count last",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.todoList(asJSON, full, to)
+			return a.todoList(asJSON, full, all, to)
 		},
 	}
 
-	todoListFlags(c, &asJSON, &full, &to)
+	todoListFlags(c, &asJSON, &full, &all, &to)
 
 	return c
 }
 
 // todoListFlags are todo ls's flags, which the bare todo takes too.
-func todoListFlags(c *cobra.Command, asJSON, full *bool, to *string) {
+func todoListFlags(c *cobra.Command, asJSON, full, all *bool, to *string) {
 	c.Flags().BoolVar(asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(full, "full", false, "each item's whole text (default: its title, one line)")
+	c.Flags().BoolVar(all, "all", false, "also the decided items a shadow rule keeps off the list (it agreed, or its verdict is not in yet)")
 	c.Flags().StringVar(to, "to", "", "a lead's list instead of the owner's: the questions its workers asked it")
 }
 
 // todoList prints what waits on the owner: todo ls, and todo with no command. With to, a role's list: the asks addressed to it.
-func (a *app) todoList(asJSON, full bool, to string) error {
+// all: the decided items a shadow rule keeps off it too.
+func (a *app) todoList(asJSON, full, all bool, to string) error {
 	return a.readState(func(s *shift.Shift) error {
 		if to != "" {
 			r, err := s.Role(to)
@@ -1355,7 +1358,7 @@ func (a *app) todoList(asJSON, full bool, to string) error {
 			to = r.Name
 		}
 
-		items, problems := todoFor(s.Crew, s.Now(), s.Views(), to)
+		items, problems := todoFor(s.Crew, s.Now(), s.Views(), to, all)
 		withPushed(items, s.State)
 		for _, p := range problems {
 			fmt.Fprintln(a.err, "zmina: warning:", p)
