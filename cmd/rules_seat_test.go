@@ -159,5 +159,5 @@ func TestRuleSeatRefusals(t *testing.T) {
 	assert.ErrorContains(t, err, "T-3's role designer has no instances:")
 
 	_, _, err = zm(t, file, "todo", "add", "--rule", "crew-sync", "--task", "T-2")
-	assert.ErrorContains(t, err, "this build gathers the facts of accept, seat only")
+	assert.ErrorContains(t, err, "this build gathers the facts of accept, crew-sync, seat only")
 }

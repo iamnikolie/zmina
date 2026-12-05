@@ -26,7 +26,7 @@ import (
 // the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). Nothing is merged, pushed or installed by a rule.
 
 // ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
-var ruleKindsGathered = []string{rule.KindAccept, rule.KindSeat}
+var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat}
 
 // ruleAsk is what todo add --rule <kind> (and todo decided --rule <kind>, ask.Kind decided) makes of an ask before it is added:
 // its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when
@@ -38,6 +38,8 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, err
 		return "", fmt.Errorf("--rule %s: no such kind (%s)", kind, strings.Join(crew.RuleKinds, ", "))
 	case !slices.Contains(ruleKindsGathered, kind):
 		return "", fmt.Errorf("--rule %s: this build gathers the facts of %s only", kind, strings.Join(ruleKindsGathered, ", "))
+	case kind == rule.KindCrewSync:
+		return "", errors.New("--rule crew-sync is a crew push the owner is asked: zmina todo add --rule crew-sync --action crew-push <node>")
 	case ask.Task == "":
 		return "", fmt.Errorf("--rule %s is about a task: --task T-n", kind)
 	}
@@ -374,6 +376,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		t    task.Task
 		kind string
 		now  time.Time
+		held asks.Ask
 	)
 
 	err := a.readState(func(s *shift.Shift) error {
@@ -386,9 +389,13 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return errNotTyped
 		}
 
-		kind, now = ask.Rule.Kind, s.Now()
+		kind, held, now = ask.Rule.Kind, ask, s.Now()
 		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
 		sf.Decide, sf.Security = f.Decide, f.Security
+
+		if kind != rule.KindAccept && kind != rule.KindSeat {
+			return nil
+		}
 
 		tasks, _, err := taskStore(s.Crew).ScanFiles()
 		if err != nil {
@@ -433,6 +440,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		v = rule.Accept(f)
+	case rule.KindCrewSync:
+		v = rule.CrewSync(a.crewSyncFacts(ctx, c, held))
 	case rule.KindSeat:
 		if t.ID != "" {
 			seatHostFacts(&sf, c, a.hostForRules(), pids, now)
