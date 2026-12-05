@@ -73,6 +73,9 @@ type BatchMember struct {
 	CheckBy    string
 	// OpenDecided is the seat of every decided item on the task still open in the owner's list (typed accept items left out).
 	OpenDecided []string
+	// Resolved is, for a landing under way, that the caller found its commit a full id of a commit in the repository: only such
+	// a commit can be proved outside base..head, and one that is not holds the batch.
+	Resolved bool
 }
 
 // BatchReview is the facts of a review of the branch: its task, who closed it and whether bound to its hand-out (as
@@ -208,17 +211,21 @@ func ledgerFact(unreadable []string) Fact {
 }
 
 // landingFact is the fact that no landing into the branch at a commit within base..head is left unrecorded: its move may have
-// happened, and its task is then a member the ledger does not name.
+// happened, and its task is then a member the ledger does not name. A landing whose commit was not read is not proved outside.
 func landingFact(branch string, landing []BatchMember, in map[string]bool) Fact {
 	var open []string
 
 	for _, m := range landing {
-		if branch != "" && m.Into == branch && in[m.Commit] {
+		switch {
+		case branch == "" || m.Into != branch:
+		case !m.Resolved:
+			open = append(open, orNone(m.Task)+" commit "+orNone(short(m.Commit))+" not read")
+		case in[m.Commit]:
 			open = append(open, orNone(m.Task)+" "+short(m.Commit))
 		}
 	}
 
-	f := Fact{Name: "landings", Want: "every landing within base..head recorded", Got: "all recorded", Held: len(open) == 0}
+	f := Fact{Name: "landings", Want: "every landing into the branch recorded or read outside base..head", Got: "all recorded", Held: len(open) == 0}
 	if !f.Held {
 		f.Got = "not recorded: " + hits(open)
 	}

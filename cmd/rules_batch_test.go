@@ -322,6 +322,80 @@ func TestRuleAcceptBatchHoldsAnUnrecordedLanding(t *testing.T) {
 	}
 }
 
+// An unrecorded landing whose commit in the task file is damaged (a short id, a full id the repository does not hold, none) is
+// not proved outside base..head: the gather holds the batch at owner naming the task, and the task file is not written. One whose
+// commit is read and lies outside the range (here main's head) is harmless: the batch says yes without its author.
+func TestRuleAcceptBatchHoldsAnUnreadLandingCommit(t *testing.T) {
+	for _, damage := range []string{"short", "missing", "empty", "outside"} {
+		t.Run(damage, func(t *testing.T) {
+			if os.Geteuid() == 0 {
+				t.Skip("root writes into a directory without write permission")
+			}
+
+			f := newBatchFixture(t)
+			f.git(f.next, "checkout", "-q", "--detach")
+			first := f.commit("first.go")
+			store := taskStore(mustCrew(t, f.file))
+
+			for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
+				tk.Repo, tk.Asked, tk.State = f.repo, "slice "+tk.ID, task.Done
+				tk.Closed = &task.Closure{By: tk.Role, State: task.Done, At: time.Now()}
+				_, err := store.Add(tk, time.Now())
+				require.NoError(t, err)
+			}
+
+			t.Chdir(f.next)
+			t.Cleanup(func() { landMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
+
+			landMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
+			_, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
+			require.ErrorContains(t, err, "landing is not recorded")
+
+			landMoved = func() {}
+			require.NoError(t, os.Chmod(store.Dir, 0o700))
+			f.commit("second.go")
+			_, _, err = zm(t, f.file, "task", "land", "T-2", "--into", "next")
+			require.NoError(t, err)
+
+			tk, err := store.Get("T-1")
+			require.NoError(t, err)
+			require.NotNil(t, tk.Landing)
+
+			commit := map[string]string{"short": first[:12], "missing": strings.Repeat("a", len(first)), "empty": "",
+				"outside": f.git(f.repo, "rev-parse", "main")}[damage]
+			tk.Landing.Commit = commit
+			require.NoError(t, store.Put(tk))
+
+			f.review("T-3", "designer", task.VerdictAccept)
+			id := f.decided()
+			before, err := os.ReadFile(filepath.Join(store.Dir, "T-1.json"))
+			require.NoError(t, err)
+
+			rulesPassFake(t, f.file)
+
+			after, err := os.ReadFile(filepath.Join(store.Dir, "T-1.json"))
+			require.NoError(t, err)
+			assert.Equal(t, string(before), string(after), "the task file is not written")
+
+			r := ruleAskOf(t, f.file, id).Rule
+			i := slices.IndexFunc(r.Facts, func(x asks.Fact) bool { return x.Name == "landings" })
+			require.GreaterOrEqual(t, i, 0)
+
+			if damage == "outside" {
+				assert.Equal(t, asks.AnswerYes, r.Answer, "failed %v", failed(r))
+				assert.True(t, r.Facts[i].Held)
+
+				return
+			}
+
+			assert.Equal(t, asks.AnswerOwner, r.Answer)
+			assert.False(t, r.Facts[i].Held)
+			assert.Equal(t, "not recorded: T-1 commit "+map[string]string{"short": first[:12], "missing": strings.Repeat("a", 12),
+				"empty": "none"}[damage]+" not read", r.Facts[i].Got)
+		})
+	}
+}
+
 // The item keeps the base it was filed on: gathered after main moved to next's head, it still sees base..head and its diff, and
 // says yes. Filed when main already holds the head, the merge brings nothing and the rule never says yes on an empty diff.
 func TestRuleAcceptBatchStoredBase(t *testing.T) {

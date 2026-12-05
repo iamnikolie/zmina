@@ -93,7 +93,11 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 		{"ledger not read whole", "ledger", "not read: task T-2.json", func(f *BatchFacts) { f.Unreadable = []string{"task T-2.json"} }},
 		// A landing whose move happened and whose record failed, under a later member: its author is on no member.
 		{"landing not recorded", "landings", "not recorded: T-5 l20000000000", func(f *BatchFacts) {
-			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("l2")}}
+			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("l2"), Resolved: true}}
+		}},
+		// A landing whose commit the caller could not read is not proved outside base..head, wherever it would point.
+		{"landing commit not read", "landings", "not recorded: T-5 commit old000000000 not read", func(f *BatchFacts) {
+			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("old")}}
 		}},
 		{"member not done", "task state", "T-2 open", func(f *BatchFacts) { f.Landed[1].Status = "open" }},
 		{"member without seat", "author side", "T-1 has no seat", func(f *BatchFacts) { f.Landed[0].Seat = "" }},
@@ -172,7 +176,7 @@ func TestAcceptBatchMembersAreLandingsWithinTheRange(t *testing.T) {
 		BatchMember{Task: "T-4", Status: "open", Seat: "reviewer", Into: "other", Commit: sha("l2")},
 		BatchMember{Task: "T-5", Status: "open", Seat: "reviewer", Into: "next", Commit: sha("old")},
 	)
-	f.Landing = []BatchMember{{Task: "T-6", Into: "other", Commit: sha("l2")}, {Task: "T-7", Into: "next", Commit: sha("old")}}
+	f.Landing = []BatchMember{{Task: "T-6", Into: "other", Commit: sha("l2")}, {Task: "T-7", Into: "next", Commit: sha("old"), Resolved: true}}
 
 	if v := AcceptBatch(f); v.Answer != Yes {
 		t.Fatalf("answer %q, failed %+v", v.Answer, v.Failed())

@@ -163,6 +163,14 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 
 	f.Commits = revs(r.Base, r.Head)
 
+	// A landing's commit is read only as a full id of a commit here: a short, empty or absent one cannot be proved outside.
+	for i := range f.Landing {
+		if m := &f.Landing[i]; worktree.IsSHA(m.Commit) {
+			out, err := env.Git(ctx, repo, "rev-parse", "--verify", "--quiet", m.Commit+"^{commit}")
+			m.Resolved = err == nil && strings.TrimSpace(out) == m.Commit
+		}
+	}
+
 	for i := range f.Landed {
 		if m := &f.Landed[i]; slices.Contains(f.Commits, m.Commit) {
 			m.Reaches = revs(r.Base, m.Commit)

@@ -3374,7 +3374,8 @@ head and `main` in the repository (`--repo`, else the current directory's) when 
 The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
 landed tasks that holds both. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
 or a review) is named and nothing more is gathered: owner. `landings`: no landing under way (moved, not recorded) into
-the branch at a commit in base..head; one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
+the branch at a commit in base..head, nor one whose commit is no full id of a commit in that repository (short, empty,
+absent: `T-1 commit … not read`); one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
 `author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
 base..head passed exactly the head, and no other review of that head is a reject, open or unfinished (two seats on one
