@@ -26,14 +26,11 @@ func priorityFor(c *crew.Crew) *shift.Priority {
 	}}
 }
 
-// priorityMode is the mode the priority rule acts in. This build acts on no kind's on: until the check that the owner's hand set it
-// is in, on reads as shadow (doctor's rank line says so), and nothing is held back by the rule.
+// priorityMode is the mode the priority rule acts in: the crew file's, with on read as readRule reads it (on only when the owner's
+// hand set it, and only for a kind this build acts on: priority is not one of them yet, so on reads as shadow and nothing is held back
+// by the rule).
 func priorityMode(c *crew.Crew) crew.RuleMode {
-	if m := c.Rules.Mode(rule.KindPriority); m != crew.RuleOn {
-		return m
-	}
-
-	return crew.RuleShadow
+	return readRule(c, rule.KindPriority).Mode
 }
 
 // priorityOthers is every other crew of this machine that holds a seat start now (shift.State.HoldsStart), with its rank and oldest

@@ -1,0 +1,116 @@
+package crew
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Who last set a kind's mode is the newest version that changed it: the owner's hand only when a zmina command from his shell made
+// that version. An edit zmina only noticed, one not recorded yet, a role's command, and a change older than the history are not.
+func TestRuleWriter(t *testing.T) {
+	path, h := historyFixture(t)
+	base, _ := os.ReadFile(path)
+	on := []byte("rules: {accept: on}\n" + string(base))
+
+	writer := func() RuleWriter {
+		t.Helper()
+
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		w, err := h.RuleWriter(raw, "accept")
+		require.NoError(t, err)
+
+		return w
+	}
+
+	// An edit zmina has not recorded yet.
+	require.NoError(t, os.WriteFile(path, on, 0o600))
+	assert.True(t, writer().Unseen)
+	assert.False(t, writer().ByOwner())
+	assert.Contains(t, writer().Says(), "not recorded yet")
+
+	// The first look: the change is older than the history.
+	_, err := h.Notice(on)
+	require.NoError(t, err)
+	assert.False(t, writer().Found)
+	assert.Contains(t, writer().Says(), "before the oldest version")
+
+	// Back to none by the owner's hand, then on by a role's command: a role's.
+	_, err = h.Commit(path, base, ByHand, "zmina rules set accept off")
+	require.NoError(t, err)
+	_, err = h.Commit(path, on, "dev", "zmina crew pull node1")
+	require.NoError(t, err)
+	assert.Equal(t, "dev", writer().By)
+	assert.False(t, writer().ByOwner())
+	assert.Contains(t, writer().Says(), "by dev (zmina crew pull node1)")
+
+	// A later change of something else keeps the writer of the kind's mode.
+	_, err = h.Commit(path, []byte(string(on)+"  dev:\n"), ByHand, "zmina seat add dev")
+	require.NoError(t, err)
+	assert.Equal(t, "dev", writer().By)
+
+	// An edit by hand zmina noticed: nobody it can name.
+	shadow := []byte(strings.Replace(string(on), "accept: on", "accept: shadow", 1) + "  dev:\n")
+	require.NoError(t, os.WriteFile(path, shadow, 0o600))
+	_, err = h.Notice(shadow)
+	require.NoError(t, err)
+	assert.False(t, writer().ByOwner())
+	assert.Contains(t, writer().Says(), "by nobody zmina can name ("+HowHand+")")
+
+	// The owner's command.
+	_, err = h.Commit(path, []byte(string(on)+"  dev:\n"), ByHand, "zmina rules set accept on")
+	require.NoError(t, err)
+	assert.True(t, writer().ByOwner())
+}
+
+// SetRule writes a kind's mode into rules:, keeping the rest of the file; off takes the kind out and an empty block goes.
+func TestEditSetRule(t *testing.T) {
+	path := write(t, "# the crew\nrules: off # none yet\n"+loopRoles)
+
+	e, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e.SetRule("accept", RuleOn))
+	require.NoError(t, e.SaveCrewKeys())
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, RuleOn, c.Rules.Mode("accept"))
+
+	raw, _ := os.ReadFile(path)
+	assert.Contains(t, string(raw), "# the crew")
+	assert.Contains(t, string(raw), "# none yet")
+
+	require.NoError(t, e.SetRule("seat", RuleShadow))
+	require.NoError(t, e.SetRule("accept", RuleOff))
+	require.NoError(t, e.SaveCrewKeys())
+
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"seat shadow"}, c.Rules.Set())
+
+	require.NoError(t, e.SetRule("seat", RuleOff))
+	require.NoError(t, e.SaveCrewKeys())
+
+	raw, _ = os.ReadFile(path)
+	assert.NotContains(t, string(raw), "rules:")
+
+	// seat's block keeps its max.
+	path = write(t, "rules: {seat: {mode: shadow, max: 3}}\n"+loopRoles)
+	e2, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e2.SetRule("seat", RuleOn))
+	require.NoError(t, e2.SaveCrewKeys())
+
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, RuleOn, c.Rules.Mode("seat"))
+	assert.Equal(t, 3, c.Rules.SeatMax())
+
+	assert.Error(t, e.SetRule("deploy", RuleOn))
+	assert.Error(t, e.SetRule("accept", "maybe"))
+}

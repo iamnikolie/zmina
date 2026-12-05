@@ -164,7 +164,7 @@ later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker ha
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
-rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs a kind in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
+rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: set it with zmina rules set (your shell only); a restore of the file that changes it is refused to a role; on acts only when your hand last set it and for accept only, else it reads as shadow (Rules; Todo, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
 rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build before it is set (an older one warns of the unknown key)
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
@@ -3295,7 +3295,7 @@ question: a decision (words and the recommendation `merge it into local main` ar
 as any ask (the owner, or the asker's lead). `zmina todo decided --rule accept --task T-n --reason "<why>"` records that
 a role took it itself (`decide: on`). The task must exist; priority is refused (crew-sync, seat: below),
 and so is `--rule accept` with `--action`. With the kind off in the crew file's `rules:` (the default) the ask is an ordinary one and no rule runs (zmina
-says so); `on` runs as shadow in this build: nothing is merged, pushed or installed by a rule.
+says so); `on`: Rules, A kind on.
 
 The ticker gathers the facts itself, never from the role's words: a pass, `zmina _rules`, spawned when the crew file
 sets a kind and a typed ask has no verdict yet, one at a time (`rules.lock`). It reads the task, its last review,
@@ -3364,10 +3364,38 @@ a role's (a role took it, a lead answered). A look left open after the owner red
 false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
 ready:` names each gate it misses; fewer than 10 answered 21 days after the first ask reads `not enough: <n> answered
 in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`; with no kind set and none run, one
-line says so. The report only reads: it never turns a kind on (the owner sets `on` in the crew file), writes no ask
+line says so. The report only reads: it never turns a kind on (the owner does, below), writes no ask
 and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
 by_owner, by_role, looks_open, first, days, ready, why}]}`.
 
+### A kind on: a rule that takes a yes
+
+`zmina rules set <kind> <off|shadow|on>` writes the kind's mode in the crew file's `rules:`, from the owner's shell only
+(a role, or a Codex seat, is refused; `zmina seat set` refuses `rules:` to everyone). `on` counts only when the owner's
+hand last wrote it: the newest crew history version that changed the kind's mode has `by: hand`. A mode last changed
+by a role's command, by an edit zmina only noticed (`edited by hand`: owner and role cannot be told apart), by an edit
+not recorded yet, or older than the history keeps, reads as shadow; so does `on` for a kind this build does not act on
+(only accept acts; crew-sync, seat and priority read as shadow). `rules set <kind> on` over an `on` he did not write
+records it as his (through shadow, two versions). Doctor's `rules` line says the mode each kind acts in; a warning
+line each `on` read as shadow: `rules: accept on in the file, read as shadow: last changed by dev (zmina crew pull
+node1) 2026-06-01 10:00, not by the owner's hand`.
+
+A typed ask made while accept is on has `rule.mode: on`; its verdict is shown, not hidden. The pass gathers the facts as
+in shadow; on a yes, while the ask is still open, it reads the ledger's facts again with the head the worktree is at
+now, and only a yes still moves local main to the gate's merge as the merge loop does (checkout on main and clean, main
+where the gate found it, a fast-forward). Then the ask closes `yes`, `closed_by: rule accept v1`, the task records the
+merge (`loop`), and a decided item for the owner's digest lands (role `zmina`, `rule.of` the ask): `Took T-1's reviewed
+work into local main (main a1b2c3d -> d4e5f6a)`. The asker is told (when up), the dispatcher gets a note; events
+`loop-merged`, `rule-taken`. Nothing is pushed, tagged or installed. A yes that can no longer be taken (the task or
+main moved, the checkout is not clean) leaves the ask open for its answer (event `rule-not-taken`); an owner verdict
+leaves it to whoever decides it today, as any ask. An ask made on whose kind is no longer on when the pass runs is
+shadow. `todo decided --rule accept` stays compared in shadow: the role took it already.
+
+**Demotion.** The owner's redo of an item a rule took (`todo answer` on it, any channel) demotes the kind to shadow at
+once: `rules.json` in the crew directory (a journal, beside `loop.json`) gets `{kind, what: demoted, at, item, by,
+why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatcher's note says so. The next ask of the
+kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
+again (event `rule-resumed`). A `rules.json` that does not read demotes accept.
 
 ### The priority rule
 
@@ -3391,8 +3419,9 @@ shadow: dev would wait, acme (rank 1, T-3 waiting 12m) before acme-office (rank 
 the rule`), and the start goes on. Acting on it, the crew starts nothing that beat and says it holds a start, so the crew
 ahead starts first and memory is read again before the next: `start-held` once a row, and the dispatcher hears `dev: not
 started yet, rule priority v1 lets another crew start first: acme (rank 1, …) before …; started once it has, or in 10m
-at most`. No field of
-`state.json` is added: the wait is a key of `record_notified`, as the shortage is. Off, or no `rank:` anywhere: starts behave as before.
+at most`. No field of `state.json` is added: the wait is a key of `record_notified`, as the shortage is. Off, or no
+`rank:` anywhere: starts behave as before.
+
 ## Plugins — programs told of what reaches the owner
 
 The owner is reached by one `notify` command (a push), and answers in a terminal. A **plugin** is a program zmina runs with one

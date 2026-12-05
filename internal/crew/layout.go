@@ -132,6 +132,10 @@ func (l Layout) LoopLock() string { return filepath.Join(l.Dir, "loop.lock") }
 // RulesLock is the lock a pass that gathers the facts of typed asks holds while it runs (zmina _rules): one pass at a time.
 func (l Layout) RulesLock() string { return filepath.Join(l.Dir, "rules.lock") }
 
+// RulesJournal is the rules' own journal (see Rules in skill.md): each kind the owner's redo of a rule-taken item demoted to shadow,
+// and each zmina rules resume that put it back on, oldest first.
+func (l Layout) RulesJournal() string { return filepath.Join(l.Dir, "rules.json") }
+
 // Deploys is where zmina deployed marks the named deploys: name to the times it was marked, newest last.
 func (l Layout) Deploys() string { return filepath.Join(l.Dir, "deploys.json") }
 

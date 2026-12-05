@@ -1,8 +1,12 @@
 package asks
 
-// RuleShadow is the mode a typed ask's rule ran in, as the crew file's rules: names it: the ask goes to whoever decides today and
-// the verdict is kept from him until he answered. It is the only mode a rule runs in yet.
-const RuleShadow = "shadow"
+// The modes a typed ask's rule runs in, as the crew file's rules: names them. Shadow: the ask goes to whoever decides today and the
+// verdict is kept from him until he answered. On: a yes of the rule closes the ask and zmina takes what was asked; an owner verdict
+// leaves it to him, shown. A kind is on only when the owner's hand set it so (see the crew history) and no redo of his demoted it.
+const (
+	RuleShadow = "shadow"
+	RuleOn     = "on"
+)
 
 // Gathered reports whether the rule ran: zmina gathered the facts and kept the verdict. A typed ask whose facts are still being
 // gathered (the ticker does it, the merge and make verify take minutes) has none yet.
