@@ -311,7 +311,8 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 		tk.Sample = true
 		tk.Class = asks.Look
 
-		if samplesAtOnce(items, s.Now()) < s.Crew.Rules.Pings() {
+		// rules.pings as the owner's hand last wrote it: a cap raised by anyone else reads as none.
+		if pings, _ := rulePings(s.Crew); samplesAtOnce(items, s.Now()) < pings {
 			tk.Class = asks.Decide
 		}
 

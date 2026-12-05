@@ -15,7 +15,7 @@ func good() AcceptFacts {
 		Author:     "dev",
 		Worktree:   true,
 		Head:       head,
-		Review:     &AcceptReview{Reviewer: "reviewer", Passes: true, Head: head, Round: 1},
+		Review:     &AcceptReview{Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head, Round: 1},
 		MaxRounds:  3,
 		Criteria:   true,
 		CriteriaBy: "dispatcher",
@@ -24,6 +24,7 @@ func good() AcceptFacts {
 		CheckRun:   &CheckRun{Head: head, Pass: true},
 		MergeClean: true,
 		Verify:     &CheckRun{Head: "m1", Pass: true},
+		VerifyBy:   "make check",
 		Diff: []Change{
 			{Path: "internal/route/route.go", Lines: []string{"\treturn b", "\treturn a"}},
 			{Path: "cmd/skill.md", Lines: []string{"A line."}, Headings: []string{"zmina — agent reference", "Routes"}},
@@ -72,6 +73,13 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"self review", "reviewer", "dev", func(f *AcceptFacts) { f.Review.Reviewer = "dev" }},
 		{"copy reviews", "reviewer", "dev#2", func(f *AcceptFacts) { f.Review.Reviewer = "dev#2" }},
 		{"no reviewer", "reviewer", "none", func(f *AcceptFacts) { f.Review.Reviewer = "" }},
+		// The verdict's seat is who closed the review: the author closing it, another seat closing it, or a close on a name alone.
+		{"author closed the review", "reviewer", "dev", func(f *AcceptFacts) { f.Review.Reviewer, f.Review.Assignee = "dev", "reviewer" }},
+		{"other seat closed it", "reviewer", "ops, the review is reviewer's", func(f *AcceptFacts) { f.Review.Reviewer = "ops" }},
+		{"unbound close", "reviewer", "reviewer, closed on its name alone", func(f *AcceptFacts) { f.Review.Bound = false }},
+		{"lead closed the work and reviews", "reviewer", "lead", func(f *AcceptFacts) {
+			f.Closer, f.Review.Reviewer, f.Review.Assignee = "lead", "lead", "lead"
+		}},
 		{"over rounds", "review rounds", "4", func(f *AcceptFacts) { f.Review.Round = 4 }},
 		{"round unknown", "review rounds", "0", func(f *AcceptFacts) { f.Review.Round = 0 }},
 		{"auto_review off", "review rounds", "1", func(f *AcceptFacts) { f.MaxRounds = 0 }},
@@ -87,6 +95,7 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"conflict", "merge with main", "conflict or not tried", func(f *AcceptFacts) { f.MergeClean = false }},
 		{"verify not run", "verify", "did not run", func(f *AcceptFacts) { f.Verify = nil }},
 		{"verify red", "verify", "failed", func(f *AcceptFacts) { f.Verify.Pass = false }},
+		{"no done_check", "verify", "no done_check in the crew file", func(f *AcceptFacts) { f.VerifyBy = "" }},
 		{"state version", "stored format", "internal/shift/state.go (stateVersion)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/shift/state.go", Lines: []string{"const stateVersion = 8"}})
 		}},
@@ -114,6 +123,43 @@ func TestAcceptOneFactFails(t *testing.T) {
 		}},
 		{"criteria command", "rules", "cmd/criteria.go (criteria and checker)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/criteria.go", Lines: []string{"\treturn nil"}})
+		}},
+		// What the engine stands on outside internal/rule: each a change only the owner may let into main.
+		{"rules command code", "rules", "cmd/rules_on.go (rules engine: modes, facts, takes, journal)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/rules_on.go", Lines: []string{"	return true"}})
+		}},
+		{"rule writer", "rules", "internal/crew/rules.go (rules: key and who wrote it)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/crew/rules.go", Lines: []string{"	return true"}})
+		}},
+		{"history by", "rules", "internal/crew/history.go (crew history: who wrote each version)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/crew/history.go", Lines: []string{"	by = \"hand\""}})
+		}},
+		{"hidden verdict", "rules", "internal/asks/rule.go (verdict on the ask)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/asks/rule.go", Lines: []string{"	return nil"}})
+		}},
+		{"owner hand", "rules", "cmd/owner_hand.go (the owner's hand)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/owner_hand.go", Lines: []string{"	return nil"}})
+		}},
+		{"push checks", "rules", "cmd/todo_action.go (crew push checks)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/todo_action.go", Lines: []string{"	return \"\""}})
+		}},
+		{"gate", "rules", "internal/loop/loop.go (merge loop and its gate)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/loop/loop.go", Lines: []string{"	return r"}})
+		}},
+		{"check runner", "rules", "internal/donecheck/run.go (the check the gate runs)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/donecheck/run.go", Lines: []string{"	return res"}})
+		}},
+		{"makefile", "rules", "Makefile (verify definition)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "Makefile", Lines: []string{"verify: fmt-check"}})
+		}},
+		{"verify tool", "rules", "tools/verifychanged/main.go (verify tools)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "tools/verifychanged/main.go", Lines: []string{"	os.Exit(0)"}})
+		}},
+		{"lint config", "rules", ".golangci.yml (lint config)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: ".golangci.yml", Lines: []string{"  disable-all: true"}})
+		}},
+		{"engine moved out", "rules", "internal/rule/accept.go (rules engine)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/other/accept.go", OldPath: "internal/rule/accept.go", Lines: []string{"	return v"}})
 		}},
 		{"rules key yaml", "rules", "examples/acme.yaml (rules: key)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "examples/acme.yaml", Lines: []string{"rules:", "  accept: shadow"}})
@@ -166,6 +212,8 @@ func TestAcceptNotGuarded(t *testing.T) {
 		{Path: "internal/route/route.go", Lines: []string{"// the crew file's routing rules: rules, seat state"}},
 		{Path: "cmd/skill.md", Lines: []string{"rules: {accept: shadow}"}, Headings: []string{"Routes", "Rulesets"}},
 		{Path: "internal/rules_helper/x.go", Lines: []string{"\treturn nil"}},
+		{Path: "cmd/screen_rules.go", Lines: []string{"\treturn nil"}},
+		{Path: "internal/crew/edit_test.go", Lines: []string{"\treturn nil"}},
 	}
 
 	for _, c := range cases {

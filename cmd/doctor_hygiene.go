@@ -185,6 +185,12 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 	pings := ""
 	if n := c.Rules.Pings(); n > 0 {
 		pings = fmt.Sprintf(" · pings %d a day", n)
+
+		if got, why := rulePings(c); why != "" {
+			pings = fmt.Sprintf(" · pings %d a day", got)
+
+			add("rules", "warn", "rules: pings %d in the file, read as 0: %s", n, why)
+		}
 	}
 
 	add("rules", "ok", "rules: %s%s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+

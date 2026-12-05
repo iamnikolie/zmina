@@ -13,6 +13,20 @@ const CrewSyncVersion = 1
 // owner, and which decisions rules take in his place (a change of the rules is always his).
 var CrewSyncKeys = []string{"nodes", "home", "org", "owner", "rules"}
 
+// CrewSyncHarmless are the crew's keys a push may change: when to nudge, restart, tell the owner, and how lines reach the roles.
+// Every other key (a model, a tier, a budget, limits, a kit, hooks, remote control, a command the node runs, routes, plugins)
+// must be as it was; a key added to zmina is the owner's until it is put here.
+var CrewSyncHarmless = []string{"stuck_minutes", "idle_minutes", "release_idle_minutes", "renotify", "morning", "delivery",
+	"delivery_mid_turn", "info_lines", "doorbell", "crossing", "boot_grace", "context_max", "context_action", "restart_at",
+	"restart_idle", "restart_done", "notify_on", "quiet_hours", "notify_again", "ask_shelf", "owner_lang", "day_start", "timezone",
+	"output_cap"}
+
+// CrewSyncHarmlessRole are a role's keys a push may change, the role added or not: what it is about, where it is placed and how
+// many copies (the roles facts hold what the node runs now), its lead, and when it restarts. Every other key of a role must be as
+// it was, and a role added sets none of them.
+var CrewSyncHarmlessRole = []string{"about", "place", "instances", "lead", "was", "session", "resume", "expires", "delivery",
+	"output_cap", "context_max", "context_action", "restart_at", "restart_idle", "restart_done", "release_idle_minutes"}
+
 // CrewSyncFacts is what the crew-sync rule (this crew's file pushed to one node, in place of the file there) is given. The caller
 // reads both files itself, the one this node would send and the one the node holds as the ask kept it, never the asker's words;
 // a fact it could not gather stays at its zero value, which never holds.
@@ -41,9 +55,9 @@ type CrewSide struct {
 	Roles map[string]SideRole
 	// Keys is the value of each of CrewSyncKeys the file sets, in one canonical form; a key it does not set is absent.
 	Keys map[string]string
-	// Access is the value of every key that gives access, by its path (roles.alex.sandbox, notify, plugins.pager.run), in one
-	// canonical form; a key the file does not set is absent.
-	Access map[string]string
+	// Other is the value of every other key, none of CrewSyncKeys nor CrewSyncHarmless(Role), by its path (roles.alex.sandbox,
+	// roles.alex.model, notify, limits), in one canonical form; a key the file does not set is absent.
+	Other map[string]string
 }
 
 // SideRole is one role as a node reads the file: whether the node runs it, where the file places it, how many copies it has.
@@ -56,8 +70,8 @@ type SideRole struct {
 // CrewSync decides whether this crew's file may be pushed to a node without the owner. Yes only when every fact holds: the ask is
 // not marked --decide or --security; both files load (the one sent on the node and on every node it lists, the one there so that
 // what the node runs now is known); every role the node runs now is still in the file, still placed on that node, with no fewer
-// copies; nodes:, home:, org:, owner: and rules: are as they were; no key that gives access changed; and neither file changed since the
-// ask (drift).
+// copies; nodes:, home:, org:, owner: and rules: are as they were; no other key changed but the harmless ones (CrewSyncHarmless,
+// CrewSyncHarmlessRole); and neither file changed since the ask (drift).
 func CrewSync(f CrewSyncFacts) Verdict {
 	node := orNone(f.Node)
 
@@ -77,7 +91,7 @@ func CrewSync(f CrewSyncFacts) Verdict {
 	}
 
 	facts = append(facts,
-		accessFact(f.There, f.Sent),
+		otherFact(f.There, f.Sent),
 		sumFact("this node's file", f.Source, f.SourceNow),
 		sumFact("file there", f.Target, f.TargetNow),
 	)
@@ -157,9 +171,9 @@ func keyFact(key string, there, sent *CrewSide) Fact {
 	return f
 }
 
-// accessFact is the fact that no key that gives access changed: one set, taken away, or set otherwise.
-func accessFact(there, sent *CrewSide) Fact {
-	f := Fact{Name: "access keys", Want: "none changed"}
+// otherFact is the fact that no key changed but the harmless ones: one set, taken away, or set otherwise.
+func otherFact(there, sent *CrewSide) Fact {
+	f := Fact{Name: "other keys", Want: "none changed but places, copies, timers and notices"}
 
 	if there == nil || sent == nil {
 		f.Got = "not known"
@@ -168,19 +182,19 @@ func accessFact(there, sent *CrewSide) Fact {
 	}
 
 	paths := map[string]bool{}
-	for p := range there.Access {
+	for p := range there.Other {
 		paths[p] = true
 	}
 
-	for p := range sent.Access {
+	for p := range sent.Other {
 		paths[p] = true
 	}
 
 	var changed []string
 
 	for _, p := range sortedKeys(paths) {
-		was, wasSet := there.Access[p]
-		now, nowSet := sent.Access[p]
+		was, wasSet := there.Other[p]
+		now, nowSet := sent.Other[p]
 
 		switch {
 		case wasSet != nowSet:

@@ -19,7 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// ruleCrew is a crew with rules: {accept: <mode>} and auto_review, and T-1 for dev done in api with a commit and its check passed at
+// ruleCrew is a crew with rules: {accept: <mode>}, auto_review and a done_check (make check, run by the tests' fake), and T-1 for dev done in api with a commit and its check passed at
 // its head; review is T-2's verdict on that head by designer ("" for no review).
 func ruleCrew(t *testing.T, mode, review string) string {
 	t.Helper()
@@ -29,7 +29,7 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	raw, err := os.ReadFile(file)
 	require.NoError(t, err)
 
-	extra := "auto_review: on\n"
+	extra := "auto_review: on\ndone_check: \"make check\"\n"
 	if mode != "" {
 		extra += "rules: {accept: " + mode + "}\n"
 	}
@@ -59,14 +59,23 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	return file
 }
 
-// rulesPassFake runs a pass of the rules with real git in the test's repository and a make verify that passes.
+// rulesPassFake runs a pass of the rules with real git in the test's repository and a done_check and make verify that pass.
 func rulesPassFake(t *testing.T, file string) {
+	t.Helper()
+
+	rulesPassWith(t, file, &testLoopEnv{})
+}
+
+// rulesPassWith runs a pass of the rules with env's fake checks over real git; env records what ran.
+func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 	t.Helper()
 
 	var out bytes.Buffer
 
 	a := &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ()}}
+		env.loopEnv = &loopEnv{c: c, env: os.Environ()}
+
+		return env
 	}}
 
 	_, err := a.rulesPass(context.Background())

@@ -454,10 +454,28 @@ type GateRun struct {
 // GateEnv is the gate of a run that judged nothing: the machine could not run it.
 const GateEnv = gateEnv
 
-// Gate is the loop's gate, as a rule that judges a merge runs it too: the merge of head into base, message its message, built in a
-// worktree of repo's own in a new temporary directory, then make verify there. The worktree is taken away after; the merge commit
-// stays in the repository's objects, unreferenced, for a diff of it.
+// Check is what a gate runs on its merge: Name is how a why says it, Run runs it in the merge's directory (out the end of what it
+// printed; an error that wraps ErrEnv when the machine could not run it, any other when it failed). A Check with no Run builds the
+// merge and checks nothing: green then says only that the merge built.
+type Check struct {
+	Name string
+	Run  func(ctx context.Context, dir string) (out string, err error)
+}
+
+// Verify is the loop's own check: make verify.
+func Verify(env Env) Check {
+	return Check{Name: "make verify", Run: func(ctx context.Context, dir string) (string, error) { return env.Make(ctx, dir, "verify") }}
+}
+
+// Gate is the loop's gate: the merge of head into base, message its message, built in a worktree of repo's own in a new temporary
+// directory, then make verify there. The worktree is taken away after; the merge commit stays in the repository's objects,
+// unreferenced, for a diff of it.
 func Gate(ctx context.Context, env Env, repo, base, head, message string) GateRun {
+	return GateWith(ctx, env, repo, base, head, message, Verify(env))
+}
+
+// GateWith is the gate with check in place of make verify, as a rule that judges a merge runs it: the crew's own check.
+func GateWith(ctx context.Context, env Env, repo, base, head, message string, check Check) GateRun {
 	dir, err := env.TempDir()
 	if err != nil {
 		return GateRun{Gate: gateEnv, Why: "no directory for the gate: " + err.Error()}
@@ -491,10 +509,14 @@ func Gate(ctx context.Context, env Env, repo, base, head, message string) GateRu
 
 	r := GateRun{Merge: strings.TrimSpace(merge), Gate: task.GateGreen}
 
-	if out, err := env.Make(ctx, dir, "verify"); errors.Is(err, ErrEnv) {
-		r.Gate, r.Why = gateEnv, "make verify could not run: "+err.Error()+tailWords(out)
+	if check.Run == nil {
+		return r
+	}
+
+	if out, err := check.Run(ctx, dir); errors.Is(err, ErrEnv) {
+		r.Gate, r.Why = gateEnv, check.Name+" could not run: "+err.Error()+tailWords(out)
 	} else if err != nil {
-		r.Gate, r.Why = task.GateRed, "make verify on the merge with main failed: "+err.Error()+tailWords(out)
+		r.Gate, r.Why = task.GateRed, check.Name+" on the merge with main failed: "+err.Error()+tailWords(out)
 	}
 
 	return r

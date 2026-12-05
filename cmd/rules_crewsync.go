@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -117,19 +116,20 @@ func (a *app) targetNow(ctx context.Context, act asks.Action, raw []byte) string
 }
 
 // crewSideOf is a crew file as node reads it, for the rule: every role and whether node runs it, the crew's own keys a push leaves
-// as they are, and every key that gives access. Nil and why when the file does not load on node and on every node it lists.
+// as they are, and every other key but the harmless ones. Nil and why when the file does not load on node and on every node it
+// lists.
 func crewSideOf(dir string, raw []byte, node string) (*rule.CrewSide, string) {
 	c, err := crew.CheckPushed(dir, raw, node)
 	if err != nil {
 		return nil, err.Error()
 	}
 
-	keys, err := crewSyncKeys(raw)
+	keys, other, err := crewSyncValues(raw)
 	if err != nil {
 		return nil, err.Error()
 	}
 
-	side := &rule.CrewSide{Roles: map[string]rule.SideRole{}, Keys: keys, Access: map[string]string{}}
+	side := &rule.CrewSide{Roles: map[string]rule.SideRole{}, Keys: keys, Other: other}
 	dispatcherOn := c.DispatcherNodes()
 
 	for name, r := range c.Roles {
@@ -139,63 +139,46 @@ func crewSideOf(dir string, raw []byte, node string) (*rule.CrewSide, string) {
 		}
 
 		side.Roles[name] = sr
-
-		access(side.Access, "roles."+name+".", map[string]any{"sandbox": r.Sandbox, "approval_policy": r.ApprovalPolicy,
-			"args": r.Args, "builtin": r.Builtin, "profile": r.Profile, "codex_home": r.CodexHome})
-	}
-
-	var notify any
-	if len(c.Notify.Argv) > 0 || c.Notify.Shell != "" {
-		notify = c.Notify
-	}
-
-	access(side.Access, "", map[string]any{"notify": notify, "namespace": c.Namespace, "claude": c.Claude, "codex": c.Codex})
-
-	for _, p := range c.Plugins {
-		actions := slices.Clone(p.Actions)
-		slices.Sort(actions)
-		access(side.Access, "plugins."+p.Name+".", map[string]any{"actions": actions, "run": p.Run})
 	}
 
 	return side, ""
 }
 
-// access writes each key that is set, under prefix, in one canonical form: a string quoted, anything else as JSON.
-func access(into map[string]string, prefix string, keys map[string]any) {
-	for k, v := range keys {
-		switch v := v.(type) {
-		case nil:
-		case string:
-			if v != "" {
-				into[prefix+k] = strconv.Quote(v)
-			}
-		case []string:
-			if len(v) > 0 {
-				into[prefix+k] = canonical(v)
-			}
-		default:
-			into[prefix+k] = canonical(v)
-		}
-	}
-}
-
-// crewSyncKeys is the value of each of the crew's own keys a push leaves as they are, as the file writes it (comments and layout
-// aside), read from the top of the file.
-func crewSyncKeys(raw []byte) (map[string]string, error) {
+// crewSyncValues reads the top of the file as written (comments and layout aside): the value of each of the crew's own keys a push
+// leaves as they are, and of every other key but the harmless ones, a role's under roles.<name>.<key>, each in one canonical form.
+// It reads the file's words, not the crew zmina makes of them, so a key zmina gained after this rule is compared too.
+func crewSyncValues(raw []byte) (keys, other map[string]string, err error) {
 	var top map[string]any
 	if err := yaml.Unmarshal(raw, &top); err != nil {
-		return nil, fmt.Errorf("crew: %w", err)
+		return nil, nil, fmt.Errorf("crew: %w", err)
 	}
 
-	out := map[string]string{}
+	keys, other = map[string]string{}, map[string]string{}
 
-	for _, k := range rule.CrewSyncKeys {
-		if v, ok := top[k]; ok {
-			out[k] = canonical(v)
+	for k, v := range top {
+		switch {
+		case slices.Contains(rule.CrewSyncKeys, k):
+			keys[k] = canonical(v)
+		case k == "roles":
+			roles, _ := v.(map[string]any)
+			for name, rv := range roles {
+				role, _ := rv.(map[string]any)
+				for rk, x := range role {
+					if !slices.Contains(rule.CrewSyncHarmlessRole, rk) {
+						other["roles."+name+"."+rk] = canonical(x)
+					}
+				}
+			}
+
+			if roles == nil && v != nil {
+				other["roles"] = canonical(v)
+			}
+		case !slices.Contains(rule.CrewSyncHarmless, k):
+			other[k] = canonical(v)
 		}
 	}
 
-	return out, nil
+	return keys, other, nil
 }
 
 // canonical is a value as JSON (maps with their keys in order), or as Go prints it when it has no JSON form.

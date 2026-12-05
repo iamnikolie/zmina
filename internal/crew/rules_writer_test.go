@@ -146,3 +146,39 @@ func TestEditSetRuleCriteriaAndPings(t *testing.T) {
 	assert.ErrorContains(t, e.SetRule("criteria:Card", RuleOn), `rules has no kind "criteria:Card"`)
 	assert.ErrorContains(t, e.SetPings(51), "0 to 50")
 }
+
+// A bound beside a kind's mode is the owner's too: a seat max or rules.pings raised by a role's command reads as no owner's, though
+// the mode stayed as he wrote it.
+func TestRuleWriterSeesABoundRaised(t *testing.T) {
+	path, h := historyFixture(t)
+	base, _ := os.ReadFile(path)
+
+	writer := func(kind string) RuleWriter {
+		t.Helper()
+
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		w, err := h.RuleWriter(raw, kind)
+		require.NoError(t, err)
+
+		return w
+	}
+
+	_, err := h.Notice(base)
+	require.NoError(t, err)
+	_, err = h.Commit(path, []byte("rules: {seat: {mode: on, max: 3}, pings: 1}\n"+string(base)), ByHand, "zmina rules set seat on")
+	require.NoError(t, err)
+	assert.True(t, writer("seat").ByOwner())
+	assert.True(t, writer(RulePings).ByOwner())
+
+	_, err = h.Commit(path, []byte("rules: {seat: {mode: on, max: 9}, pings: 1}\n"+string(base)), "dev", "zmina crew pull node1")
+	require.NoError(t, err)
+	assert.False(t, writer("seat").ByOwner(), "a max raised by a role")
+	assert.Equal(t, "dev", writer("seat").By)
+	assert.True(t, writer(RulePings).ByOwner(), "pings untouched")
+
+	_, err = h.Commit(path, []byte("rules: {seat: {mode: on, max: 9}, pings: 9}\n"+string(base)), "dev", "zmina crew pull node1")
+	require.NoError(t, err)
+	assert.False(t, writer(RulePings).ByOwner(), "pings raised by a role")
+}

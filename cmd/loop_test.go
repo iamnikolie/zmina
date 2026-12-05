@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -25,6 +26,18 @@ type testLoopEnv struct {
 	verify   error
 	onVerify func()
 	made     []string
+	// checked is every done_check run, its command line; check is what each run gives.
+	checked []string
+	check   error
+}
+
+func (e *testLoopEnv) DoneCheck(_ context.Context, _ string, s donecheck.Spec) (string, error) {
+	e.checked = append(e.checked, s.Run)
+	if e.check != nil {
+		return "FAIL\n", e.check
+	}
+
+	return "ok\n", nil
 }
 
 func (e *testLoopEnv) Make(_ context.Context, dir, target string) (string, error) {

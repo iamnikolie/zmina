@@ -139,7 +139,7 @@ func TestRuleCrewSyncOwnerOnADroppedMovedOrSandboxedRole(t *testing.T) {
 		{"moved", func(s string) string { return strings.Replace(s, devOnBeta, "  dev:\n    place: alpha\n", 1) },
 			func(s string) string { return s }, "roles placed", "moved: dev to alpha, dispatcher to alpha"},
 		{"sandbox", func(s string) string { return strings.Replace(s, devOnBeta, qa("danger-full-access"), 1) },
-			func(s string) string { return strings.Replace(s, devOnBeta, qa("read-only"), 1) }, "access keys",
+			func(s string) string { return strings.Replace(s, devOnBeta, qa("read-only"), 1) }, "other keys",
 			"changed: roles.qa.sandbox"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,5 +176,49 @@ func TestRuleCrewSyncOffAndRefusals(t *testing.T) {
 	} {
 		_, _, err := w.zmAct(args...)
 		assert.Error(t, err, "%v", args)
+	}
+}
+
+// Every key a push may not change unless it is on the short harmless list: a model, a tier, a budget, the check the node runs. A role's
+// about and copies are harmless, and the rule still says yes.
+func TestRuleCrewSyncOwnerOnAnyKeyButTheHarmlessOnes(t *testing.T) {
+	qa := devOnBeta + "  qa:\n    runtime: codex\n    place: beta\n"
+	both := func(s string) string { return strings.Replace(s, devOnBeta, qa, 1) }
+	more := func(add string) func(string) string {
+		return func(s string) string { return strings.Replace(s, devOnBeta, qa+add, 1) }
+	}
+
+	for _, tc := range []struct {
+		name  string
+		local func(string) string
+		got   string
+	}{
+		{"model", more("    model: gpt-5\n"), "changed: roles.qa.model set"},
+		{"service tier", more("    service_tier: priority\n"), "changed: roles.qa.service_tier set"},
+		{"budget", more("    budget: 50\n"), "changed: roles.qa.budget set"},
+		{"done check", func(s string) string { return both(s) + "done_check: {run: \"true\"}\n" }, "changed: done_check set"},
+		{"harmless", more("    about: tests\n    instances: 2\n"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newSyncWorld(t, tc.local, both)
+
+			id := w.syncAsk()
+			w.syncPass()
+
+			r := w.askOf(id).Rule
+			require.True(t, r.Gathered())
+
+			f := factOf(t, r, "other keys")
+			if tc.got == "" {
+				assert.Equal(t, asks.AnswerYes, r.Answer, "%+v", r.Facts)
+				assert.True(t, f.Held)
+
+				return
+			}
+
+			assert.Equal(t, asks.AnswerOwner, r.Answer)
+			assert.False(t, f.Held)
+			assert.Equal(t, tc.got, f.Got)
+		})
 	}
 }

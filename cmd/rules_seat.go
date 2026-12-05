@@ -55,7 +55,7 @@ func seatRuleText(ask *asks.Ask, role string, noText bool) {
 // starts held in the last day. pids are what the host is asked of afterwards, out of the state's lock.
 func seatLedgerFacts(f *rule.SeatFacts, s *shift.Shift, t task.Task) (pids []int) {
 	base, _, _ := shift.SplitInstance(t.Role)
-	f.Role, f.Max = base, s.Crew.Rules.SeatMax()
+	f.Role, f.Max = base, ruleSeatMax(s.Crew)
 
 	r, ok := s.Crew.Roles[base]
 	if !ok {

@@ -18,9 +18,12 @@ type AcceptFacts struct {
 	Decide   bool
 	Security bool
 
-	// Status is the task's state ("done" is the only one that passes); Author the seat that did the work.
+	// Status is the task's state ("done" is the only one that passes); Author the seat the task is given to, Closer the seat
+	// that closed it as done when that is another one (its lead), "" for the owner or zmina. Both are the author's side: no
+	// review of theirs counts.
 	Status string
 	Author string
+	Closer string
 	// Worktree is whether the task has a worktree, Head the commit it stands at now.
 	Worktree bool
 	Head     string
@@ -43,10 +46,12 @@ type AcceptFacts struct {
 	// OpenDecided is how many items the author decided on the task that are still open in the owner's list.
 	OpenDecided int
 
-	// MergeClean is whether merging the head into main on a temporary branch had no conflict; Verify the run of the
-	// loop's gate (make verify) on that merge, nil when it did not run.
+	// MergeClean is whether merging the head into main on a temporary branch had no conflict; Verify the run of the crew's
+	// own done_check on that merge (where the crew runs its checks: the server's, never a make verify of the crew's machine),
+	// nil when it did not run; VerifyBy that check's command line, "" when the crew has none (the fact then fails).
 	MergeClean bool
 	Verify     *CheckRun
+	VerifyBy   string
 
 	// Diff is every file the merge would change against main.
 	Diff []Change
@@ -54,8 +59,12 @@ type AcceptFacts struct {
 
 // AcceptReview is the facts of the task's last review.
 type AcceptReview struct {
-	// Reviewer is the seat that reviewed.
+	// Reviewer is the seat that closed the review with its verdict, Assignee the seat the review was given to; Bound whether
+	// that close was tied to the review's hand-out (a session that showed who it was), not taken on a role's name alone.
+	// A verdict counts only when the review's own seat gave it, bound.
 	Reviewer string
+	Assignee string
+	Bound    bool
 	// Passes is whether the review lets the head through (accepted, or a reject whose verify held back every finding).
 	Passes bool
 	// Head is the commit the review was of; Round its number.
@@ -88,6 +97,9 @@ type Change struct {
 // the rules.
 func Accept(f AcceptFacts) Verdict {
 	author := seat(f.Author)
+	if c := seat(f.Closer); c != "" && c != author {
+		author += ", " + c
+	}
 
 	facts := []Fact{
 		{
@@ -111,7 +123,7 @@ func Accept(f AcceptFacts) Verdict {
 			Held: f.OpenDecided == 0,
 		},
 		Fact{Name: "merge with main", Want: "clean", Got: cleanGot(f.MergeClean), Held: f.MergeClean},
-		runAt("verify", f.Verify),
+		verifyFact(f.Verify, f.VerifyBy),
 	)
 	facts = append(facts, diffFacts(f.Diff)...)
 
@@ -140,11 +152,7 @@ func reviewFacts(f AcceptFacts, author string) []Fact {
 		accepted.Held = f.Head != "" && r.Head == f.Head
 	}
 
-	rv := seat(r.Reviewer)
-	reviewer := Fact{
-		Name: "reviewer", Want: "not the author's seat (" + orNone(author) + ")", Got: orNone(r.Reviewer),
-		Held: rv != "" && author != "" && rv != author,
-	}
+	reviewer := reviewerFact(r, author)
 
 	rounds := Fact{
 		Name: "review rounds", Want: roundsWant(f.MaxRounds), Got: fmt.Sprint(r.Round),
@@ -152,6 +160,37 @@ func reviewFacts(f AcceptFacts, author string) []Fact {
 	}
 
 	return []Fact{accepted, reviewer, rounds}
+}
+
+// reviewerFact is the fact that the review's verdict came from its own seat, bound to its hand-out, and from none of the author's
+// seats (author: the seats, comma-separated).
+func reviewerFact(r *AcceptReview, author string) Fact {
+	f := Fact{Name: "reviewer", Want: "the review's own seat, not the author's (" + orNone(author) + ")", Got: orNone(r.Reviewer)}
+	rv := seat(r.Reviewer)
+
+	switch {
+	case rv == "" || author == "":
+	case isSeatOf(rv, author):
+	case seat(r.Assignee) != rv:
+		f.Got = r.Reviewer + ", the review is " + orNone(r.Assignee) + "'s"
+	case !r.Bound:
+		f.Got = r.Reviewer + ", closed on its name alone"
+	default:
+		f.Held = true
+	}
+
+	return f
+}
+
+// isSeatOf reports whether s is one of seats, comma-separated.
+func isSeatOf(s, seats string) bool {
+	for _, x := range strings.Split(seats, ",") {
+		if strings.TrimSpace(x) == s {
+			return true
+		}
+	}
+
+	return false
 }
 
 func roundsWant(n int) string {
@@ -175,7 +214,7 @@ func setBy(what string, set bool, by, author string) Fact {
 		f.Got = "unknown"
 	default:
 		f.Got = by
-		f.Held = author != "" && seat(by) != author
+		f.Held = author != "" && !isSeatOf(seat(by), author)
 	}
 
 	return f
@@ -197,10 +236,14 @@ func runAtHead(what string, r *CheckRun, head string) Fact {
 	return f
 }
 
-func runAt(what string, r *CheckRun) Fact {
-	f := Fact{Name: what, Want: "passed on the merge"}
+// verifyFact is the fact that the crew's own done_check (by: its command line) passed on the merge with main. A crew with no
+// done_check has no check of its own a rule may trust, and the fact fails: no make verify stands in for it.
+func verifyFact(r *CheckRun, by string) Fact {
+	f := Fact{Name: "verify", Want: "the crew's done_check passed on the merge"}
 
 	switch {
+	case by == "":
+		f.Got = "no done_check in the crew file"
 	case r == nil:
 		f.Got = "did not run"
 	case !r.Pass:
@@ -302,18 +345,65 @@ var (
 // skillFile is the agent reference whose Rules section describes the rules.
 const skillFile = "cmd/skill.md"
 
-// rulesPart says why a change touches the rules, or "" when it does not: the rules engine itself, the criteria store and
-// its checker, the rules: key in a YAML file or in Go code, or the Rules section of the agent reference (any change to it
-// when its sections are not known).
+// protected is every path of the rules engine and of what it stands on, each with why: a change to one is always the owner's,
+// whatever else the diff holds. A path ending in / is a directory and all under it; one ending in * every file whose path
+// starts with what comes before it; any other is that file. The list is here, in the engine's own package, so a change to it is
+// one too.
+var protected = []struct{ path, why string }{
+	{"internal/rule/", "rules engine"},
+	{"cmd/rules_*", "rules engine: modes, facts, takes, journal"},
+	{"internal/crew/rules.go", "rules: key and who wrote it"},
+	{"internal/crew/history.go", "crew history: who wrote each version"},
+	{"internal/crew/rank.go", "rank: key, owner-only keys"},
+	{"internal/asks/rule.go", "verdict on the ask"},
+	{"cmd/owner_hand.go", "the owner's hand"},
+	{"cmd/crew_history.go", "crew history restore"},
+	{"cmd/todo_action.go", "crew push checks"},
+	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.
+	{"internal/criteria/", "criteria and checker"},
+	{"cmd/criteria*", "criteria and checker"},
+	// The gate: the merge it builds and takes, and the check it runs on it.
+	{"internal/loop/", "merge loop and its gate"},
+	{"cmd/loop.go", "merge loop and its gate's check"},
+	{"internal/donecheck/", "the check the gate runs"},
+	// What a check of this repository runs.
+	{"Makefile", "verify definition"},
+	{"tools/", "verify tools"},
+	{".golangci.yml", "lint config"},
+}
+
+// protectedWhy says why p is a protected path, "" when it is none.
+func protectedWhy(p string) string {
+	for _, x := range protected {
+		var hit bool
+
+		switch {
+		case strings.HasSuffix(x.path, "/"):
+			hit = strings.HasPrefix(p, x.path)
+		case strings.HasSuffix(x.path, "*"):
+			hit = strings.HasPrefix(p, strings.TrimSuffix(x.path, "*"))
+		default:
+			hit = p == x.path
+		}
+
+		if hit {
+			return x.why
+		}
+	}
+
+	return ""
+}
+
+// rulesPart says why a change touches the rules, or "" when it does not: a protected path (the rules engine and what it stands
+// on), the rules: key in a YAML file or in Go code, or the Rules section of the agent reference (any change to it when its
+// sections are not known).
 func rulesPart(c Change) string {
 	for _, p := range paths(c) {
+		if why := protectedWhy(p); why != "" {
+			return p + " (" + why + ")"
+		}
+
 		switch {
-		case strings.HasPrefix(p, "internal/rule/"):
-			return p + " (rules engine)"
-		case strings.HasPrefix(p, "internal/criteria/") || (strings.HasPrefix(p, "cmd/criteria") && strings.HasSuffix(p, ".go")):
-			// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them (cmd/criteria*.go)
-			// decide as the rules do.
-			return p + " (criteria and checker)"
 		case p == skillFile:
 			if len(c.Headings) == 0 {
 				return p + " (sections unknown)"

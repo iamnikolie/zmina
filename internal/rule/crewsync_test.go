@@ -15,8 +15,8 @@ func side() *CrewSide {
 			"alex":       {On: true, Places: "node1", Instances: 2},
 			"sam":        {Places: "node2", Instances: 1},
 		},
-		Keys:   map[string]string{"nodes": `{"node1":{},"node2":{}}`, "home": `"node1"`, "owner": `["acme"]`},
-		Access: map[string]string{"roles.alex.sandbox": `"workspace-write"`, "plugins.pager.actions": `["crew-push"]`},
+		Keys:  map[string]string{"nodes": `{"node1":{},"node2":{}}`, "home": `"node1"`, "owner": `["acme"]`},
+		Other: map[string]string{"roles.alex.sandbox": `"workspace-write"`, "plugins.pager.actions": `["crew-push"]`},
 	}
 }
 
@@ -75,11 +75,11 @@ func TestCrewSyncOwnerNamesTheFactThatFailed(t *testing.T) {
 			"roles placed", "moved: dispatcher to none"},
 		{"fewer copies", func(f *CrewSyncFacts) { f.Sent.Roles["alex"] = SideRole{On: true, Places: "node1", Instances: 1} },
 			"instances", "fewer: alex 2 to 1"},
-		{"sandbox changed", func(f *CrewSyncFacts) { f.Sent.Access["roles.alex.sandbox"] = `"danger-full-access"` }, "access keys",
+		{"sandbox changed", func(f *CrewSyncFacts) { f.Sent.Other["roles.alex.sandbox"] = `"danger-full-access"` }, "other keys",
 			"changed: roles.alex.sandbox"},
-		{"sandbox set", func(f *CrewSyncFacts) { f.Sent.Access["roles.sam.sandbox"] = `"danger-full-access"` }, "access keys",
+		{"sandbox set", func(f *CrewSyncFacts) { f.Sent.Other["roles.sam.sandbox"] = `"danger-full-access"` }, "other keys",
 			"changed: roles.sam.sandbox set"},
-		{"a plugin's actions taken away", func(f *CrewSyncFacts) { delete(f.Sent.Access, "plugins.pager.actions") }, "access keys",
+		{"a plugin's actions taken away", func(f *CrewSyncFacts) { delete(f.Sent.Other, "plugins.pager.actions") }, "other keys",
 			"changed: plugins.pager.actions taken away"},
 		{"nodes changed", func(f *CrewSyncFacts) { f.Sent.Keys["nodes"] = `{"node1":{}}` }, "nodes", "changed"},
 		{"home changed", func(f *CrewSyncFacts) { f.Sent.Keys["home"] = `"node2"` }, "home", "changed"},
@@ -117,7 +117,7 @@ func TestCrewSyncUnknownIsNeverYes(t *testing.T) {
 	v := CrewSync(f)
 	assert.Equal(t, Owner, v.Answer)
 	assert.Equal(t, []string{"file there loads", "roles kept", "roles placed", "instances", "nodes", "home", "org", "owner",
-		"rules", "access keys"}, failedNames(v))
+		"rules", "other keys"}, failedNames(v))
 
 	assert.Equal(t, Owner, CrewSync(CrewSyncFacts{}).Answer)
 }

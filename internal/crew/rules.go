@@ -338,23 +338,33 @@ func rulesOf(raw []byte) (Rules, error) {
 	return top.Rules, nil
 }
 
-// ruleModeIn is the mode a crew file gives kind, read alone (the rest of the file need not load).
-func ruleModeIn(raw []byte, kind string) (RuleMode, error) {
-	var top struct {
-		Rules Rules `yaml:"rules"`
+// RulesIn is the rules: a crew file's bytes say, read alone (the rest of the file need not load).
+func RulesIn(raw []byte) (Rules, error) { return rulesOf(raw) }
+
+// RulePings names rules.pings where RuleWriter is asked who wrote a kind: the cap on samples reaches the owner as a kind's mode
+// acts, and only his hand may raise it.
+const RulePings = rulesPings
+
+// ruleValueIn is the whole value a crew file gives kind, read alone (the rest of the file need not load): its mode with every
+// bound written beside it (seat's max), or rules.pings for RulePings.
+func ruleValueIn(raw []byte, kind string) (string, error) {
+	r, err := rulesOf(raw)
+	if err != nil {
+		return "", err
 	}
 
-	if err := yaml.Unmarshal(raw, &top); err != nil {
-		return RuleOff, err
+	if kind == RulePings {
+		return "pings " + strconv.Itoa(r.pings), nil
 	}
 
-	return top.Rules.Mode(kind), nil
+	return string(r.Mode(kind)) + r.maxWords(kind), nil
 }
 
 // ByHand is who a change of the crew file was made by when a zmina command ran from the owner's own shell (no $ZMINA_ROLE).
 const ByHand = "hand"
 
-// RuleWriter is the version of the crew file that last changed a kind's mode to what the file says now, as its history has it.
+// RuleWriter is the version of the crew file that last changed a kind's value (its mode, and a bound beside it: seat's max) to
+// what the file says now, as its history has it.
 // Found is false when the history names none: the file as it is now is not recorded yet (an edit zmina was not told of), or every
 // version it keeps says the same, so the change is older than the history (pruned, or before the first look at the file).
 type RuleWriter struct {
@@ -384,10 +394,12 @@ func (w RuleWriter) Says() string {
 	return fmt.Sprintf("by %s (%s) %s", who, w.How, w.At.Local().Format("2006-01-02 15:04"))
 }
 
-// RuleWriter is who last changed kind's mode to the one raw, the crew file as it is now, says: the newest version whose mode for
-// kind the version before it does not have. A version whose file does not read counts as another mode.
+// RuleWriter is who last changed kind's value to the one raw, the crew file as it is now, says: the newest version whose value for
+// kind the version before it does not have. The value is the mode with every bound beside it, so a raised seat max not written
+// by the owner's hand reads as no owner's even where the mode stayed; kind RulePings asks of rules.pings. A version whose file
+// does not read counts as another value.
 func (h *History) RuleWriter(raw []byte, kind string) (RuleWriter, error) {
-	want, err := ruleModeIn(raw, kind)
+	want, err := ruleValueIn(raw, kind)
 	if err != nil {
 		return RuleWriter{}, err
 	}
@@ -407,7 +419,7 @@ func (h *History) RuleWriter(raw []byte, kind string) (RuleWriter, error) {
 			return RuleWriter{}, err
 		}
 
-		if m, err := ruleModeIn(b, kind); err == nil && m == want {
+		if v, err := ruleValueIn(b, kind); err == nil && v == want {
 			continue
 		}
 
