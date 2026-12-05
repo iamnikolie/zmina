@@ -273,9 +273,12 @@ type Check struct {
 	AuthorFamily Family `json:"author_family"`
 	Family       Family `json:"family"`
 	Model        string `json:"model,omitempty"`
-	// Budget is what the run was allowed to spend, in USD; Cost what it spent, when the CLI says (Claude does, Codex does not).
+	// Budget is what the run was allowed to spend, in USD; Cost what it spent, when the CLI says.
 	Budget float64 `json:"budget"`
 	Cost   float64 `json:"cost,omitempty"`
+	// Bounds is what held the checker to its budget and to the two texts (Bounds); "" when nothing could: such a checker
+	// is not run, and a check without it never leads to a yes.
+	Bounds string `json:"bounds,omitempty"`
 	// Draft is the draft's path and DraftSum the sha256 of the text the checker read.
 	Draft    string `json:"draft"`
 	DraftSum string `json:"draft_sum"`
@@ -468,8 +471,9 @@ func DefaultModel(f Family) string {
 
 // Hold holds a draft to the kind's latest criteria: it numbers the criteria, hands the criteria and the draft (and
 // nothing else) to a checker of the other family than the author's, reads its answer against the numbers, and keeps the
-// check. A run that fails, goes over its budget or answers outside the schema is kept as an Error check, never a pass;
-// so is one during which the criteria version or the draft changed. An error is a check that could not start (no
+// check. A checker Bounds does not hold to a spend cap and the two texts is not run: its check is kept as an Error. A run
+// that fails, goes over its budget or answers outside the schema is kept as an Error check, never a pass; so is one
+// during which the criteria version or the draft changed. An error is a check that could not start (no
 // criteria, no item, no draft) or could not be kept.
 func (s Store) Hold(ctx context.Context, a Ask, run Runner) (Check, error) {
 	if a.AuthorFamily != Claude && a.AuthorFamily != Codex {
@@ -513,6 +517,16 @@ func (s Store) Hold(ctx context.Context, a Ask, run Runner) (Check, error) {
 
 	c := Check{Kind: a.Kind, At: a.At, By: a.By, Task: a.Task, Ask: a.AskID, Author: a.Author, AuthorFamily: a.AuthorFamily, Family: family,
 		Model: model, Budget: a.Budget, Draft: draftPath, DraftSum: Sum(draft), Version: v.N, Sum: v.Sum}
+
+	// A checker that cannot be held to a spend cap and to the two texts is not run at all.
+	bounds, held := Bounds(family, a.Budget)
+	if !held {
+		c.Outcome, c.Problem = Error, "not run: "+bounds
+
+		return s.AddCheck(c)
+	}
+
+	c.Bounds = bounds
 
 	// The checker's directory holds the two texts and nothing else: a Claude checker's Read is confined to it.
 	dir, err := os.MkdirTemp("", "zmina-check-")

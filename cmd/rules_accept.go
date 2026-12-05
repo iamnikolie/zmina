@@ -283,7 +283,7 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 }
 
 // ruleBeat is the ticker's step of the rules: with no model and no wait, it spawns a pass (zmina _rules) when the crew file sets
-// a kind of rules and a typed ask waits for its facts. The pass runs on its own: the merge and make verify it runs take minutes.
+// a kind of rules and a typed ask waits for its facts, or a rule's take stopped before its end. The pass runs on its own: the merge and make verify it runs take minutes.
 func (a *app) ruleBeat() {
 	var (
 		c   *crew.Crew
@@ -292,11 +292,12 @@ func (a *app) ruleBeat() {
 
 	if a.readState(func(s *shift.Shift) error {
 		c = s.Crew
-		if len(c.Rules.Set()) == 0 || !s.State.Stopped.IsZero() || c.IsRetired() {
+		if !s.State.Stopped.IsZero() || c.IsRetired() {
 			return nil
 		}
 
-		due = len(rulePending(askStore(s.Crew))) > 0
+		// A take that stopped before its end is ended by a pass, whatever the crew file says now.
+		due = len(readRulesJournal(c).openIntents()) > 0 || len(c.Rules.Set()) > 0 && len(rulePending(c)) > 0
 
 		return nil
 	}) != nil || !due {
@@ -320,9 +321,10 @@ func (a *app) ruleBeat() {
 	}
 }
 
-// rulePending is the typed asks whose facts are not gathered yet, oldest first.
-func rulePending(store *asks.Store) []string {
-	items, _, err := store.Scan()
+// rulePending is the typed asks of crew c whose facts are not gathered yet and whose kind the crew file does not set off, oldest
+// first: an ask of a kind set off waits for the owner as any other, and nothing is gathered or spent for it.
+func rulePending(c *crew.Crew) []string {
+	items, _, err := askStore(c).Scan()
 	if err != nil {
 		return nil
 	}
@@ -330,7 +332,7 @@ func rulePending(store *asks.Store) []string {
 	var ids []string
 
 	for _, it := range items {
-		if it.Rule != nil && !it.Rule.Gathered() {
+		if it.Rule != nil && !it.Rule.Gathered() && c.Rules.Mode(it.Rule.Kind) != crew.RuleOff {
 			ids = append(ids, it.ID)
 		}
 	}
@@ -361,7 +363,8 @@ func (a *app) rulesCommand() *cobra.Command {
 	}
 }
 
-// rulesPass gathers, under the rules' lock, every typed ask that waits for its facts, one at a time.
+// rulesPass ends, under the rules' lock, every take that stopped before its end, then gathers every typed ask that waits for its
+// facts, one at a time.
 func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 	c, err := crew.Load(a.crewPath())
 	if err != nil {
@@ -379,7 +382,17 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 
 	var lines []string
 
-	for _, id := range rulePending(askStore(c)) {
+	// First the takes that stopped before their end: each is ended by what is there, before any ask is gathered.
+	if err := a.withState(func(s *shift.Shift) error {
+		done, err := ruleRecover(ctx, s, env)
+		lines = append(lines, done...)
+
+		return err
+	}); err != nil {
+		lines = append(lines, "rules: a stopped take was not ended: "+err.Error())
+	}
+
+	for _, id := range rulePending(c) {
 		if ctx.Err() != nil {
 			break
 		}
@@ -408,7 +421,8 @@ func (a *app) ruleEnv(c *crew.Crew) loop.Env {
 	return &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)}
 }
 
-// errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them.
+// errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them, or its kind is off now, or the
+// crew stopped.
 var errNotTyped = errors.New("not waiting for its facts")
 
 // gatherRule gathers the facts of one typed ask, runs its rule and keeps the verdict on the ask, compared with the answer when
@@ -434,6 +448,12 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		if ask.Rule == nil || ask.Rule.Gathered() {
+			return errNotTyped
+		}
+
+		// The crew file as it is now, read under the lock: a kind set off since the pass began, or a crew stopped or retired,
+		// gathers nothing (no checker, no gate, no peer read) and keeps no verdict.
+		if s.Crew.Rules.Mode(ask.Rule.Kind) == crew.RuleOff || !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
 			return errNotTyped
 		}
 
@@ -560,14 +580,14 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		switch {
 		case meaningKind(kind):
-			why, err = takeCriteria(s, ask, chk)
+			why, err = takeCriteria(s, ask, chk, a.ruleStop)
 		case kind == rule.KindAccept:
 			why, err = a.takeAccept(ctx, s, env, ask, f, gate)
 		case kind == rule.KindCrewSync:
 			// Closed by the rule here; the push runs once, outside the lock, below.
 			push, why, err = a.crewSyncTake(s, ask)
 		case kind == rule.KindSeat:
-			why, err = takeSeat(s, ask, sf)
+			why, err = takeSeat(s, ask, sf, a.ruleStop)
 		default:
 			why = "this build takes no action of " + kind
 		}

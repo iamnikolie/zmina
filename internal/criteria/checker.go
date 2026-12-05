@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -26,7 +25,7 @@ type Run struct {
 	Prompt string
 	Schema string
 	// Namespace is the CLAUDE_CONFIG_DIR a Claude checker runs under (the crew's, so it is logged in as the roles are);
-	// "" keeps the environment's. A Codex checker reads CODEX_HOME from the environment.
+	// "" keeps the environment's.
 	Namespace string
 }
 
@@ -39,30 +38,47 @@ type Reply struct {
 // Runner runs a checker. Exec is the real one; tests hand in their own and never start a model.
 type Runner func(ctx context.Context, r Run) (Reply, error)
 
-// Timeout is how long one checker run may take; the budget bounds what a Claude run spends, the deadline a run that
-// hangs, and the only bound on a Codex run, whose CLI has no spend cap.
+// Timeout is how long one checker run may take: the budget bounds what a run spends, the deadline a run that hangs.
 var Timeout = 10 * time.Minute
 
-// Effort is the reasoning effort a checker runs at: the lowest both CLIs take. A check reads two texts it was handed and
+// Effort is the reasoning effort a checker runs at: the lowest the CLI takes. A check reads two texts it was handed and
 // answers a list; it is no task to think at length about.
 const Effort = "low"
 
-// Exec runs the checker's CLI for its family.
-func Exec(ctx context.Context, r Run) (Reply, error) {
-	switch r.Family {
+// Bounds says what holds a checker of family f to a spend cap and to the criteria and the draft alone, and whether both
+// hold. A family whose CLI cannot be held to both is never run: its check is kept as an error, and an error is never a
+// pass.
+//
+// Claude: claude -p stops itself at --max-budget-usd; --restricted confines its file tools to the run's directory (which
+// holds the two texts and nothing else) and drops every tool that runs code, --tools leaves it Read alone, dontAsk refuses
+// the rest; --safe-mode loads no CLAUDE.md, memory, skills, hooks or plugins of the namespace it runs under, and no MCP
+// server is started. Codex: codex exec has no spend cap, and its read-only sandbox still reads the whole disk.
+func Bounds(f Family, budget float64) (string, bool) {
+	switch f {
 	case Claude:
-		return execClaude(ctx, r)
+		return fmt.Sprintf("claude -p: spend capped at $%.2f (--max-budget-usd); Read alone, in a directory of the two texts "+
+			"(--restricted, --tools Read, dontAsk); no CLAUDE.md, memory, hooks or MCP (--safe-mode, --strict-mcp-config)", budget), true
 	case Codex:
-		return execCodex(ctx, r)
+		return "codex exec has no spend cap and its read-only sandbox reads the whole disk: a codex checker is never run", false
 	}
 
-	return Reply{}, fmt.Errorf("no checker of family %q", r.Family)
+	return fmt.Sprintf("no checker of family %q", f), false
+}
+
+// Exec runs the checker's CLI for its family; a family Bounds does not hold is refused.
+func Exec(ctx context.Context, r Run) (Reply, error) {
+	if why, ok := Bounds(r.Family, r.Budget); !ok {
+		return Reply{}, errors.New(why)
+	}
+
+	return execClaude(ctx, r)
 }
 
 // ClaudeArgs is a Claude checker's command line: headless, at low effort, stopped at the budget by the CLI itself, its
-// answer held to the schema. --restricted reads no user, project or local settings (no hooks, no plugins, no bypass mode)
-// and confines the file tools to the working directory; --tools leaves Read alone (and the structured answer); dontAsk
-// refuses anything else instead of asking; no MCP server; no session written.
+// answer held to the schema. --restricted reads no user, project or local settings (no hooks, no plugins, no bypass mode),
+// drops the tools that run code and confines the file tools to the working directory; --tools leaves Read alone (and the
+// structured answer); dontAsk refuses anything else instead of asking; --safe-mode loads none of the namespace's CLAUDE.md,
+// memory, skills or plugins; no MCP server; no session written.
 func ClaudeArgs(model, schema string, budget float64) []string {
 	args := []string{"-p"}
 	if model != "" {
@@ -71,23 +87,8 @@ func ClaudeArgs(model, schema string, budget float64) []string {
 
 	return append(args, "--effort", Effort, "--max-budget-usd", fmt.Sprintf("%.2f", budget),
 		"--output-format", "json", "--json-schema", schema,
-		"--restricted", "--tools", "Read", "--permission-mode", "dontAsk",
+		"--restricted", "--safe-mode", "--tools", "Read", "--permission-mode", "dontAsk",
 		"--strict-mcp-config", "--no-session-persistence")
-}
-
-// CodexArgs is a Codex checker's command line: codex exec in its read-only sandbox, in the run's directory, at low effort,
-// without the user's config or rules, no web search, no session kept, its last message held to the schema file and written
-// to out; the prompt comes on stdin. Codex's CLI takes no tool list: the read-only sandbox and a directory holding only
-// the two texts are what keep it to reading them.
-func CodexArgs(model, dir, schemaFile, out string) []string {
-	args := []string{"exec"}
-	if model != "" {
-		args = append(args, "--model", model)
-	}
-
-	return append(args, "-c", `model_reasoning_effort="`+Effort+`"`, "-c", `web_search="disabled"`,
-		"--sandbox", "read-only", "--cd", dir, "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-		"--output-schema", schemaFile, "--output-last-message", out, "--color", "never", "-")
 }
 
 // claudeResult is the part of claude -p's JSON result a check reads.
@@ -133,41 +134,6 @@ func execClaude(parent context.Context, r Run) (Reply, error) {
 	}
 
 	return reply, nil
-}
-
-func execCodex(parent context.Context, r Run) (Reply, error) {
-	// The schema and the answer live apart from the checker's directory: it reads the two texts and nothing of zmina's.
-	ioDir, err := os.MkdirTemp("", "zmina-check-io-")
-	if err != nil {
-		return Reply{}, err
-	}
-	defer func() { _ = os.RemoveAll(ioDir) }()
-
-	schemaFile, answerFile := filepath.Join(ioDir, "schema.json"), filepath.Join(ioDir, "answer.json")
-	if err := os.WriteFile(schemaFile, []byte(r.Schema), 0o600); err != nil {
-		return Reply{}, err
-	}
-
-	cmd, ctx, cancel := command(parent, r.Dir, "codex", CodexArgs(r.Model, r.Dir, schemaFile, answerFile)...)
-	defer cancel()
-
-	cmd.Stdin = strings.NewReader(r.Prompt)
-
-	_, stderr, err := output(cmd)
-	if err := stopped(parent, ctx, err); err != nil {
-		return Reply{}, fmt.Errorf("codex: %w", err)
-	}
-
-	if err != nil {
-		return Reply{}, fmt.Errorf("codex: %w: %s", err, lastLine(stderr))
-	}
-
-	answer, err := os.ReadFile(answerFile)
-	if err != nil || len(bytes.TrimSpace(answer)) == 0 {
-		return Reply{}, errors.New("codex: no answer written")
-	}
-
-	return Reply{Answer: bytes.TrimSpace(answer)}, nil
 }
 
 // command is the CLI's process under the run's deadline. A run no terminal drives (a role's, a hook's) gets a process

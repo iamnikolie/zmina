@@ -21,11 +21,11 @@ const (
 	cardsFail = `{"criteria":[{"n":1,"pass":false,"quote":""},{"n":2,"pass":true,"quote":""}]}`
 )
 
-// cardsCrew is a crew with dev (Claude) and the owner's criteria for card, the kind set to mode by his hand ("" leaves it out).
+// cardsCrew is a crew with dev (Codex, so its checker is Claude, the one held to a spend cap and the two texts) and the owner's criteria for card, the kind set to mode by his hand ("" leaves it out).
 func cardsCrew(t *testing.T, mode string) string {
 	t.Helper()
 
-	file := testCrew(t, "  dev: {}\n")
+	file := testCrew(t, "  dev:\n    runtime: codex\n")
 	t.Setenv("CODEX_THREAD_ID", "")
 
 	md := filepath.Join(t.TempDir(), "cards.md")
@@ -105,7 +105,7 @@ func TestCriteriaRuleOnAcceptsSamplesAndDemotes(t *testing.T) {
 
 	rulesPassCheck(t, file, cardsPass, &runs)
 	require.Len(t, runs, 1)
-	assert.Equal(t, criteria.Codex, runs[0].Family, "dev's draft goes to the other family")
+	assert.Equal(t, criteria.Claude, runs[0].Family, "dev's draft goes to the other family")
 
 	a = ruleAskOf(t, file, "A-1")
 	require.Equal(t, asks.Yes, a.State, "facts: %+v", a.Rule.Facts)
@@ -267,6 +267,111 @@ func TestCriteriaRuleOnTakesNothingItCannotStandBy(t *testing.T) {
 	a = ruleAskOf(t, file, "A-3")
 	assert.True(t, a.Open())
 	assert.Contains(t, ruleWords(a), "first try")
+}
+
+// Criteria a role wrote by hand (a version file the owner's zmina criteria set did not write) hold no draft: no checker is paid to
+// read them, the ask goes to the owner, and doctor names the kind; the owner's set of the text he means makes it his.
+func TestCriteriaRuleHoldsOnlyTheOwnersCriteria(t *testing.T) {
+	file := cardsCrew(t, "on")
+	dir := filepath.Join(mustCrew(t, file).Layout().Criteria(), "card")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "v2.md"), []byte("# Cards\n\n- anything goes\n"), 0o444))
+
+	draft := cardDraft(t, "acme.md", "A card about acme, from the acme wiki.\n")
+
+	_, _, err := zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "dev")
+	require.NoError(t, err)
+
+	var runs []criteria.Run
+
+	rulesPassCheck(t, file, cardsPass, &runs)
+	assert.Empty(t, runs, "no checker reads criteria that are not the owner's")
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.True(t, a.Open())
+	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
+	assert.Contains(t, ruleWords(a), "criteria by")
+	assert.Equal(t, 1, askCount(t, file), "no sample, no decided item")
+
+	out, _, _ := zm(t, file, "doctor")
+	assert.Contains(t, out, "criteria: card v2 was not written by zmina criteria set")
+
+	// The owner sets that text: it is his now, and doctor is quiet about it.
+	md := cardDraft(t, "cards.md", "# Cards\n\n- anything goes\n")
+	_, _, err = zm(t, file, "criteria", "set", "card", "--file", md)
+	require.NoError(t, err)
+
+	out, _, _ = zm(t, file, "doctor")
+	assert.NotContains(t, out, "criteria: card")
+}
+
+// A draft by a role on Claude would go to a Codex checker, which nothing holds to a spend cap or to the two texts: it is never run
+// and the ask goes to the owner.
+func TestCriteriaRuleNeverRunsAnUnboundedChecker(t *testing.T) {
+	file := cardsCrew(t, "on")
+	_, _, err := zm(t, file, "seat", "add", "writer")
+	require.NoError(t, err)
+
+	draft := cardDraft(t, "acme.md", "A card about acme, from the acme wiki.\n")
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "writer")
+	require.NoError(t, err)
+
+	var runs []criteria.Run
+
+	rulesPassCheck(t, file, cardsPass, &runs)
+	assert.Empty(t, runs, "a codex checker is never started")
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.True(t, a.Open())
+	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
+	assert.Contains(t, ruleWords(a), "checker bounds")
+}
+
+// A kind set off after its ask was made gathers nothing: no checker runs and no verdict is kept, while another kind stays shadow
+// and a pass is started; the ask waits for the owner. A pass that listed it before does the same.
+func TestCriteriaRuleOffGathersNothing(t *testing.T) {
+	file := cardsCrew(t, "shadow")
+	draft := cardDraft(t, "acme.md", "A card about acme, from the acme wiki.\n")
+
+	_, _, err := zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "dev")
+	require.NoError(t, err)
+	require.NotNil(t, ruleAskOf(t, file, "A-1").Rule)
+
+	for _, set := range [][]string{{"accept", "shadow"}, {"criteria:card", "off"}} {
+		_, _, err = zm(t, file, append([]string{"rules", "set"}, set...)...)
+		require.NoError(t, err)
+	}
+
+	assert.Empty(t, rulePending(mustCrew(t, file)), "nothing waits for its facts")
+
+	var runs []criteria.Run
+
+	rulesPassCheck(t, file, cardsPass, &runs)
+	assert.Empty(t, runs, "no checker runs for a kind set off")
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.True(t, a.Open())
+	assert.False(t, a.Rule.Gathered(), "no verdict kept")
+
+	checks, err := criteriaStoreOf(mustCrew(t, file)).Checks("card")
+	require.NoError(t, err)
+	assert.Empty(t, checks)
+
+	// A pass that listed the ask before the kind was set off reads the crew file again before it gathers.
+	var out bytes.Buffer
+
+	pass := &app{out: &out, err: &out, crew: file, checker: func(_ context.Context, r criteria.Run) (criteria.Reply, error) {
+		runs = append(runs, r)
+
+		return criteria.Reply{Answer: []byte(cardsPass)}, nil
+	}}
+
+	c := mustCrew(t, file)
+	line, err := pass.gatherRule(context.Background(), c, pass.ruleEnv(c), "A-1")
+	require.NoError(t, err)
+	assert.Empty(t, line)
+	assert.Empty(t, runs)
+	assert.False(t, ruleAskOf(t, file, "A-1").Rule.Gathered())
 }
 
 // Off, the ask is an ordinary one; --draft goes with --rule criteria:<kind> only, and a draft must read.

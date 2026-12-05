@@ -119,7 +119,8 @@ type rulesJournal struct {
 
 // rulesEntry is one line of the journal: a kind demoted (the item the owner redid, his words) or resumed (by whom); an instance the
 // seat rule added (the decided item that records it, the role, its instances: before and after, and since when nothing waits at it)
-// and how that ended (back: taken back by the rule; left: left as it is, why).
+// and how that ended (back: taken back by the rule; left: left as it is, why); a rule's take of an ask: its intent before the
+// effect and its end (rules_recover.go).
 type rulesEntry struct {
 	Kind  string    `json:"kind"`
 	What  string    `json:"what"`
@@ -131,6 +132,14 @@ type rulesEntry struct {
 	From  int       `json:"from,omitempty"`
 	To    int       `json:"to,omitempty"`
 	Empty time.Time `json:"empty,omitzero"`
+
+	// A take's intent (taking): the accept rule's repository, main before, the merge it moves main to and the head merged; the
+	// number of a draft a meaning rule accepts.
+	Repo  string `json:"repo,omitempty"`
+	Base  string `json:"base,omitempty"`
+	Merge string `json:"merge,omitempty"`
+	Head  string `json:"head,omitempty"`
+	N     int    `json:"n,omitempty"`
 }
 
 const (
@@ -194,27 +203,50 @@ func (j rulesJournal) write(c *crew.Crew) error {
 	return fsx.WriteFile(c.Layout().RulesJournal(), append(raw, '\n'), 0o600)
 }
 
-// ruleRedone is the owner's redo of an item a rule took (a decided item zmina added when a rule in on closed an ask), or his answer
-// in words to a sample of a draft a rule accepted (a look, criteria:<kind>): the kind is demoted to shadow at once, in rules.json,
-// and the item keeps that its rule's yes was wrong. It says what to add to the dispatcher's note, "" when the item is no such one.
-// The caller holds the state lock.
-func ruleRedone(s *shift.Shift, item asks.Ask, words string) (string, error) {
+// ruleRedoable is an item a rule took (a decided item zmina added when a rule in on closed an ask, or a sample of a draft a rule
+// accepted): the owner's answer in words to it says the rule's yes was wrong.
+func ruleRedoable(item asks.Ask) bool {
 	r := item.Rule
-	if (item.Kind != asks.Decided && !r.Sampled()) || item.State != asks.Answered || r == nil || r.Mode != asks.RuleOn || r.Of == "" {
+
+	return r != nil && (item.Kind == asks.Decided || r.Sampled()) && r.Mode == asks.RuleOn && r.Of != ""
+}
+
+// ruleDemote writes the demotion the owner's answer in words to an item a rule took makes, by is who answers: before the item closes,
+// so a close that fails or stops halfway leaves the kind demoted, never the answer kept without its demotion. Nothing when the kind
+// is demoted already. The caller holds the state lock.
+func ruleDemote(s *shift.Shift, item asks.Ask, by, words string) error {
+	if !ruleRedoable(item) {
+		return nil
+	}
+
+	// A journal that does not read demotes every kind already, and is not written over.
+	j := readRulesJournal(s.Crew)
+	if _, ok := j.demoted(item.Rule.Kind); ok {
+		return nil
+	}
+
+	return j.add(s.Crew, rulesEntry{Kind: item.Rule.Kind, What: ruleDemoted, At: s.Now(), Item: item.ID, By: by,
+		Why: clip(oneLine(words), 200)})
+}
+
+// ruleRedone is the owner's redo of an item a rule took, or his answer in words to a sample of a draft a rule accepted (a look,
+// criteria:<kind>), once the item is closed: the kind is demoted to shadow (ruleDemote wrote it before the close; written here
+// too when it is not there), and the item keeps that its rule's yes was wrong. It says what to add to the dispatcher's note, ""
+// when the item is no such one. The caller holds the state lock.
+func ruleRedone(s *shift.Shift, item asks.Ask, words string) (string, error) {
+	if !ruleRedoable(item) || item.State != asks.Answered {
 		return "", nil
+	}
+
+	r := item.Rule
+
+	if err := ruleDemote(s, item, item.ClosedBy, words); err != nil {
+		return "", err
 	}
 
 	r.Agreed = asks.RuleFalseYes
 	if err := askStore(s.Crew).Put(item); err != nil {
 		return "", err
-	}
-
-	j := readRulesJournal(s.Crew)
-	if _, ok := j.demoted(r.Kind); !ok {
-		if err := j.add(s.Crew, rulesEntry{Kind: r.Kind, What: ruleDemoted, At: s.Now(), Item: item.ID, By: item.ClosedBy,
-			Why: clip(oneLine(words), 200)}); err != nil {
-			return "", err
-		}
 	}
 
 	s.Log("zmina", "rule-demoted", item.Task, fmt.Sprintf("%s · %s redone: %s is shadow until zmina rules resume %s", item.ID,
@@ -272,33 +304,27 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 		return "the task changed since the facts were gathered", nil
 	}
 
+	if err := ruleIntent(s, ask, rulesEntry{Repo: g.Repo, Base: g.Base, Merge: g.Merge, Head: g.Head}); err != nil {
+		return "", err
+	}
+
+	if err := a.ruleStop("before"); err != nil {
+		return "", err
+	}
+
 	if why := loop.Advance(ctx, env, g.Repo, g.Base, g.Merge); why != "" {
-		return why, nil
+		return why, ruleEnd(s, ask.Rule.Kind, ask.ID, ruleNotTaken, why)
 	}
 
-	at := s.Now()
-	t.Loop = &task.Loop{Head: g.Head, Gate: task.GateGreen, GateAt: at, Merge: g.Merge, Merged: at}
-
-	if err := s.Tasks.Put(t); err != nil {
+	if err := a.ruleStop("effect"); err != nil {
 		return "", err
 	}
 
-	merged := fmt.Sprintf("main %s -> %s", shortSHA(g.Base), shortSHA(g.Merge))
-
-	s.Log(t.Role, "loop-merged", t.ID, merged+" (make verify green, "+ruleVersion(ask.Rule)+")")
-
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", ruleVersion(ask.Rule), at)
-	if err != nil {
+	if err := acceptRecorded(s, ask, g); err != nil {
 		return "", err
 	}
 
-	return "", ruleRecorded(s, closed, ruleTake{
-		Title: "Took " + t.ID + " into local main by rule",
-		Did:   fmt.Sprintf("Took %s's reviewed work into local main (%s)", t.ID, merged),
-		Why:   "nothing pushed or installed",
-		Short: fmt.Sprintf("%s merged into local main (%s)", t.ID, merged),
-		Told:  fmt.Sprintf("%s's reviewed work is in local main (%s). Nothing was pushed or installed.", t.ID, merged),
-	})
+	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
 }
 
 // ruleTake is what a rule in on took, in words: the decided item's title, what was done, what was not (or how to undo it), the gist

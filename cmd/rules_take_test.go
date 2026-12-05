@@ -183,7 +183,9 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 
 	// While T-2 waits nothing is taken back.
 	seatBackNow(t, file)
-	assert.True(t, readRulesJournal(mustCrew(t, file)).Entries[0].Empty.IsZero())
+	j := readRulesJournal(mustCrew(t, file))
+	require.Len(t, j.seatsOut(), 1)
+	assert.True(t, j.Entries[j.seatsOut()[0]].Empty.IsZero())
 
 	queueEmpty(t, file)
 	seatBackNow(t, file)

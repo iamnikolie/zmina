@@ -79,7 +79,7 @@ func checkFixture(t *testing.T) (Store, string) {
 }
 
 func ask(draft string) Ask {
-	return Ask{Kind: "cards", Draft: draft, By: "dev", Author: "dev", AuthorFamily: Claude, Budget: DefaultBudget,
+	return Ask{Kind: "cards", Draft: draft, By: "dev", Author: "dev", AuthorFamily: Codex, Budget: DefaultBudget,
 		At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 }
 
@@ -112,7 +112,8 @@ func TestHoldRunsTheOtherFamilyOnTheTwoTexts(t *testing.T) {
 	c, err := st.Hold(context.Background(), ask(draft), run)
 	require.NoError(t, err)
 
-	assert.Equal(t, Codex, got.Family, "a Claude author's draft goes to a Codex checker")
+	assert.Equal(t, Claude, got.Family, "a Codex author's draft goes to a Claude checker")
+	assert.Equal(t, "sonnet", got.Model, "at its default model")
 	assert.Equal(t, Schema, got.Schema)
 	assert.Equal(t, DefaultBudget, got.Budget)
 	assert.Contains(t, got.Prompt, "1. names its source\n2. one idea a card\n")
@@ -121,8 +122,9 @@ func TestHoldRunsTheOtherFamilyOnTheTwoTexts(t *testing.T) {
 
 	assert.Equal(t, 1, c.N)
 	assert.Equal(t, Fail, c.Outcome)
-	assert.Equal(t, Codex, c.Family)
-	assert.Equal(t, Claude, c.AuthorFamily)
+	assert.Equal(t, Claude, c.Family)
+	assert.Equal(t, Codex, c.AuthorFamily)
+	assert.Contains(t, c.Bounds, "--max-budget-usd", "the check says what held its checker")
 	assert.Equal(t, 1, c.Version)
 	assert.Equal(t, Sum([]byte("# Cards\n\n- names its source\n- one idea a card\n")), c.Sum)
 	assert.Equal(t, Sum([]byte("A card about acme, from the acme wiki.\n")), c.DraftSum)
@@ -145,15 +147,35 @@ func TestHoldRunsTheOtherFamilyOnTheTwoTexts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, vs, 1, "the checks directory is no version")
 
-	// A Codex author's draft goes to a Claude checker, at its default model.
-	a := ask(draft)
-	a.AuthorFamily = Codex
+}
 
-	c, err = st.Hold(context.Background(), a, run)
+// A Claude author's draft would go to a Codex checker, whose CLI has no spend cap and whose sandbox reads the whole disk:
+// it is never run, and its check is kept as an error, never a pass.
+func TestHoldNeverRunsAnUnboundedChecker(t *testing.T) {
+	st, draft := checkFixture(t)
+	ran := false
+
+	a := ask(draft)
+	a.AuthorFamily = Claude
+
+	c, err := st.Hold(context.Background(), a, func(context.Context, Run) (Reply, error) {
+		ran = true
+
+		return Reply{Answer: []byte(`{"criteria":[{"n":1,"pass":true,"quote":""},{"n":2,"pass":true,"quote":""}]}`)}, nil
+	})
 	require.NoError(t, err)
-	assert.Equal(t, Claude, got.Family)
-	assert.Equal(t, "sonnet", got.Model)
-	assert.Equal(t, 2, c.N)
+	assert.False(t, ran, "a codex checker is never started")
+	assert.Equal(t, Error, c.Outcome)
+	assert.Equal(t, Codex, c.Family)
+	assert.Contains(t, c.Problem, "not run: codex exec has no spend cap")
+	assert.Empty(t, c.Bounds)
+
+	kept, err := st.Checks("cards")
+	require.NoError(t, err)
+	require.Len(t, kept, 1, "the refusal is kept, so the rule says why it went to the owner")
+
+	_, err = Exec(context.Background(), Run{Family: Codex, Budget: DefaultBudget})
+	require.ErrorContains(t, err, "never run", "Exec refuses it too")
 }
 
 // A run that fails or answers outside the schema is kept as an error, never a pass.
@@ -277,21 +299,20 @@ func TestHoldRefusesBeforeItRuns(t *testing.T) {
 	}
 }
 
-// The command lines hold a checker to reading, to the schema, at low effort, and a Claude one to its budget.
+// The command line holds a Claude checker to reading the two texts, to the schema, at low effort, and to its budget.
 func TestCheckerArgs(t *testing.T) {
 	claude := strings.Join(ClaudeArgs("sonnet", Schema, 0.5), " ")
 	for _, want := range []string{"-p", "--model sonnet", "--effort low", "--max-budget-usd 0.50", "--json-schema " + Schema,
-		"--restricted", "--tools Read --", "--permission-mode dontAsk", "--strict-mcp-config", "--no-session-persistence"} {
+		"--restricted", "--safe-mode", "--tools Read --", "--permission-mode dontAsk", "--strict-mcp-config", "--no-session-persistence"} {
 		assert.Contains(t, claude+" --", want)
 	}
 
-	codex := strings.Join(CodexArgs("", "/tmp/run", "/tmp/io/schema.json", "/tmp/io/answer.json"), " ")
-	for _, want := range []string{"exec -c", `model_reasoning_effort="low"`, `web_search="disabled"`, "--sandbox read-only",
-		"--cd /tmp/run", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--output-schema /tmp/io/schema.json",
-		"--output-last-message /tmp/io/answer.json"} {
-		assert.Contains(t, codex, want)
-	}
+	why, held := Bounds(Claude, 0.5)
+	assert.True(t, held)
+	assert.Contains(t, why, "$0.50")
 
-	assert.NotContains(t, codex, "--model", "no model named: Codex's own")
-	assert.True(t, strings.HasSuffix(codex, " -"), "the prompt comes on stdin")
+	for _, f := range []Family{Codex, "gemini"} {
+		_, held := Bounds(f, 0.5)
+		assert.False(t, held, f)
+	}
 }

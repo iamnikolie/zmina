@@ -1,13 +1,16 @@
 // Package criteria keeps what the owner wrote for a kind of work read by meaning: the criteria a checker holds a draft to.
 // One directory a kind, one file a version (v1.md, v2.md, ...), each written once and never rewritten, so a verdict that
-// names a version and its sum names text that is still there. Who may write is the caller's check; this package keeps
-// files only: no crew file, no state, no clock.
+// names a version and its sum names text that is still there. Beside each version Set keeps its record (set/v<n>.json: the
+// number and the sum it wrote): a version file no record matches was not written by Set, and Owned says so. Who may call Set
+// is the caller's check (zmina criteria set: the owner's hand); this package keeps files only: no crew file, no state, no
+// clock.
 package criteria
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -78,9 +81,10 @@ func Sum(text []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Set writes text as the kind's next version and gives it, changed true. Text equal to the latest version's writes
-// nothing and gives that version, changed false. Two writers at once never share a number: the one that finds its
-// file taken takes the next.
+// Set writes text as the kind's next version, and its record, and gives it, changed true. Text equal to the latest
+// version's writes no version and gives that one, changed false; its record is written when it has none (a set that
+// stopped between the two files, or a version file Set never wrote: the caller vouches for the text now). Two writers at
+// once never share a number: the one that finds its file taken takes the next.
 func (s Store) Set(kind string, text []byte) (v Version, changed bool, err error) {
 	if err := CheckKind(kind); err != nil {
 		return Version{}, false, err
@@ -104,7 +108,11 @@ func (s Store) Set(kind string, text []byte) (v Version, changed bool, err error
 		}
 
 		if err == nil && bytes.Equal(latest.Text, text) {
-			return latest, false, nil
+			if s.Owned(latest) == "" {
+				return latest, false, nil
+			}
+
+			return latest, false, s.record(latest)
 		}
 
 		n := latest.N + 1
@@ -119,11 +127,70 @@ func (s Store) Set(kind string, text []byte) (v Version, changed bool, err error
 		}
 
 		v, err := s.Get(kind, n)
+		if err != nil {
+			return Version{}, false, err
+		}
 
-		return v, err == nil, err
+		return v, true, s.record(v)
 	}
 
 	return Version{}, false, fmt.Errorf("%s: no free version number in %s", kind, dir)
+}
+
+// Record is what Set kept of a version it wrote: its number and the sum of its text.
+type Record struct {
+	N   int    `json:"n"`
+	Sum string `json:"sum"`
+}
+
+// record keeps v's record, written once. A record of v's number already there with v's sum is kept as it is; one with
+// another sum is an error: the number's text is not the one Set was given.
+func (s Store) record(v Version) error {
+	dir := filepath.Join(s.Dir, v.Kind, "set")
+	if err := fsx.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(Record{N: v.N, Sum: v.Sum})
+	if err != nil {
+		return err
+	}
+
+	err = fsx.CreateFile(recordPath(s.Dir, v.Kind, v.N), append(data, '\n'), 0o444)
+	if !errors.Is(err, os.ErrExist) {
+		return err
+	}
+
+	if why := s.Owned(v); why != "" {
+		return fmt.Errorf("%s v%d: %s", v.Kind, v.N, why)
+	}
+
+	return nil
+}
+
+// Owned says why v is not a version Set wrote, "" when it is: Set's record of its number must be there and name the sum
+// of the text the file holds. A version file written by any other hand (a role's edit, a copy) has no record, and one
+// rewritten since has another sum.
+func (s Store) Owned(v Version) string {
+	raw, err := os.ReadFile(recordPath(s.Dir, v.Kind, v.N))
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Sprintf("v%d was not written by zmina criteria set (no record of it)", v.N)
+	}
+
+	if err != nil {
+		return fmt.Sprintf("v%d's record does not read: %v", v.N, err)
+	}
+
+	var r Record
+	if err := json.Unmarshal(raw, &r); err != nil || r.N != v.N {
+		return fmt.Sprintf("v%d's record does not read", v.N)
+	}
+
+	if r.Sum != v.Sum {
+		return fmt.Sprintf("v%d is not the text zmina criteria set wrote (sum %s, written %s)", v.N, v.Short(), short(r.Sum))
+	}
+
+	return ""
 }
 
 // Latest is the kind's newest version; ErrNone when it has none.
@@ -255,3 +322,7 @@ func (s Store) numbers(kind string) ([]int, error) {
 }
 
 func versionPath(dir string, n int) string { return filepath.Join(dir, fmt.Sprintf("v%d.md", n)) }
+
+func recordPath(dir, kind string, n int) string {
+	return filepath.Join(dir, kind, "set", fmt.Sprintf("v%d.json", n))
+}

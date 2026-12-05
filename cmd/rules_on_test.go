@@ -116,6 +116,47 @@ func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
 	assert.Contains(t, loopEvents(t, file), "rule-resumed")
 }
 
+// His redo is kept as a demotion before the item closes: a close that fails leaves the kind demoted and the item open to answer
+// again, never his answer kept with the kind still on.
+func TestRuleRedoDemotesBeforeTheItemCloses(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+	require.Equal(t, asks.Yes, ruleAskOf(t, file, "A-1").State)
+	require.Equal(t, asks.Decided, ruleAskOf(t, file, "A-2").Kind)
+
+	dir := mustCrew(t, file).Layout().Asks()
+	require.NoError(t, os.Chmod(dir, 0o500))
+
+	_, _, err = zm(t, file, "todo", "answer", "A-2", "not without asking me")
+	require.NoError(t, os.Chmod(dir, 0o700))
+	require.Error(t, err, "the item does not close")
+
+	assert.True(t, ruleAskOf(t, file, "A-2").Open())
+	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode, "the kind is demoted all the same")
+
+	// Answered again, it closes; the demotion is kept once.
+	_, _, err = zm(t, file, "todo", "answer", "A-2", "not without asking me")
+	require.NoError(t, err)
+	assert.Equal(t, asks.RuleFalseYes, ruleAskOf(t, file, "A-2").Rule.Agreed)
+
+	raw, err := os.ReadFile(mustCrew(t, file).Layout().RulesJournal())
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(raw), `"demoted"`))
+}
+
 // On, an owner verdict leaves the ask to him, its verdict shown; nothing is merged.
 func TestRuleAcceptOnOwnerVerdictWaits(t *testing.T) {
 	t.Setenv("CODEX_THREAD_ID", "")

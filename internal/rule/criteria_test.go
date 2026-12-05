@@ -17,7 +17,7 @@ func goodCriteria() CriteriaFacts {
 		Asked:  draftSum,
 		Now:    draftSum,
 		Check: &CriteriaCheck{N: 4, Version: 2, Sum: critSum, VersionSum: critSum, DraftSum: draftSum, Outcome: "pass", Items: 3,
-			Family: "codex", AuthorFamily: "claude", Author: "alex"},
+			Family: "claude", AuthorFamily: "codex", Author: "alex", Bounds: "claude -p: spend capped at $0.50"},
 	}
 }
 
@@ -31,7 +31,7 @@ func TestCriteriaYes(t *testing.T) {
 		t.Fatalf("by %q", v.By())
 	}
 
-	if len(v.Facts) != 9 {
+	if len(v.Facts) != 11 {
 		t.Fatalf("facts %d, want every fact kept: %+v", len(v.Facts), v.Facts)
 	}
 }
@@ -47,7 +47,10 @@ func TestCriteriaOwner(t *testing.T) {
 		{"no check", "check", "none ran: the draft is empty", func(f *CriteriaFacts) { f.Check, f.NoCheck = nil, "the draft is empty" }},
 		{"error", "check", "check 4: error", func(f *CriteriaFacts) { f.Check.Outcome, f.Check.Problem = "error", "deadline" }},
 		{"error met", "met", "no answer: deadline", func(f *CriteriaFacts) { f.Check.Outcome, f.Check.Problem = "error", "deadline" }},
-		{"same family", "checker", "claude for alex (claude)", func(f *CriteriaFacts) { f.Check.Family = "claude" }},
+		{"same family", "checker", "codex for alex (codex)", func(f *CriteriaFacts) { f.Check.Family = "codex" }},
+		{"unbounded checker", "checker bounds", "-", func(f *CriteriaFacts) { f.Check.Bounds = "" }},
+		{"criteria not the owner's", "criteria by", "v2 was not written by zmina criteria set",
+			func(f *CriteriaFacts) { f.NotOwners = "v2 was not written by zmina criteria set (no record of it)" }},
 		{"older version", "version", "v1", func(f *CriteriaFacts) { f.Check.Version = 1 }},
 		{"rewritten", "criteria sum", "0badbadbadba", func(f *CriteriaFacts) { f.Check.VersionSum = "0badbadbadbad" }},
 		{"version gone", "criteria sum", "-", func(f *CriteriaFacts) { f.Check.VersionSum = "" }},

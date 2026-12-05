@@ -2909,7 +2909,7 @@ runs.
   `criteria <kind> v<n> <sum> · <bytes>`, the sum the first 12 characters of its sha256 (a verdict will keep the whole sum
   and the version). The owner's hand only: a role (`$ZMINA_ROLE`, or a Codex session that cannot be told from a seat's) is
   refused, as `crew push` is, since a role that wrote the criteria would judge its own case. Text equal to the latest
-  version's writes nothing (`unchanged`). The text is UTF-8, not empty, at most 64 KiB; a kind's name is a lowercase word of
+  version's writes nothing (`unchanged`), except the version's record when it has none (below). The text is UTF-8, not empty, at most 64 KiB; a kind's name is a lowercase word of
   letters and digits with dashes inside, at most 40 characters. A new version is a `criteria-set` event.
 - `zmina criteria ls`: a line a kind, its latest version, sum, age and how many versions.
 - `zmina criteria show <kind> [--version <n>]`: the head line (version, whole sum, age) and the text, the latest version
@@ -2932,18 +2932,23 @@ runs.
     paragraphs are context, handed over whole but answered by no number; a fenced block is never an item. Criteria with no
     such item, or more than 64, are refused before anything runs.
   - **The checker is of the other model family than the author's.** The author is the role that runs the check (a role
-    checks its own drafts), or the one the owner names with `--author`, or the role of `--task`; a Claude role's draft goes
-    to Codex (`codex exec`), a Codex role's (`runtime: codex`) to Claude (`claude -p`). Never the author's own family: no
-    fallback when that CLI is missing; the check is kept as `error`.
+    checks its own drafts), or the one the owner names with `--author`, or the role of `--task`; a Codex role's
+    (`runtime: codex`) draft goes to Claude (`claude -p`), a Claude role's would go to Codex. Never the author's own family:
+    no fallback when that CLI is missing; the check is kept as `error`.
+  - **Only a checker held to a spend cap and to the two texts runs.** Claude is: `claude -p` stops itself at
+    `--max-budget-usd`, and `--restricted --tools Read --permission-mode dontAsk --safe-mode --strict-mcp-config` leave it
+    Read alone, confined to the run's directory, with none of the namespace's CLAUDE.md, memory, skills, hooks, plugins or
+    MCP servers. Codex is not: `codex exec` has no spend cap and its read-only sandbox reads the whole disk. So a Codex
+    checker is never started: the check of a Claude role's draft is kept as `error` (`not run: codex exec has no spend cap
+    …`), and such a draft's typed ask always goes to the owner. The check keeps what held its checker (`bounds`); a check
+    without it never leads to a yes.
   - **Given only the two texts.** The prompt holds the numbered criteria, the criteria's text and the draft, marked as data;
     the checker's working directory is a fresh one holding `criteria.md` and `draft.md` alone, removed after. Never the task,
-    its conversation, its result or the crew. Claude runs with `--restricted --tools Read`, no MCP server, no session kept,
-    under the crew's namespace; Codex in its `read-only` sandbox without the user's config or rules, web search off, no
-    session kept (its CLI takes no tool list: the sandbox and the two-file directory are what keep it to reading).
+    its conversation, its result or the crew. Claude runs as above, no session kept, under the crew's namespace (its login).
   - **Schema, low effort, budget.** The answer is JSON held to a schema: for each number `pass` and `quote` (the draft's
-    words that decide it, at most 200 characters), no field for reasons. Both run at effort `low`. Claude stops at the budget
-    by itself (`--max-budget-usd`, default $0.50, at most $5) at model `sonnet` unless `--model`; Codex has no spend cap in
-    its CLI, so a deadline of 10 minutes bounds both, and Codex runs its own default model unless `--model`. `--author`
+    words that decide it, at most 200 characters), no field for reasons. It runs at effort `low`, stops at the budget by
+    itself (`--max-budget-usd`, default $0.50, at most $5) at model `sonnet` unless `--model`; a deadline of 10 minutes
+    bounds a run that hangs. `--author`
     naming another role, `--model` and `--budget` are the owner's hand (a role is refused, as for `criteria set`): a role
     that picked them would pick its own checker.
   - **The outcome.** `pass` (every criterion met), `fail` (at least one not met; one the draft alone does not show counts
@@ -2958,7 +2963,12 @@ runs.
     same way (a version file is read-only, but a role can still chmod it).
 
 Kept beside the crew file in `criteria/<kind>/v<n>.md`, a file a version, written once, read-only, never rewritten or
-removed by zmina, so a sum a verdict names is text still there; checks in `criteria/<kind>/checks/<n>.json`, a file a
+removed by zmina, so a sum a verdict names is text still there; beside each, `criteria/<kind>/set/v<n>.json`, the record
+`criteria set` keeps of it (`{n, sum}`, written once, read-only). A version file no record matches (a role wrote it by hand)
+or whose text is no longer the sum its record names (rewritten since) is not the owner's: no checker reads it, the rule's
+fact `criteria by` fails, every ask of the kind goes to the owner, and `zmina doctor` warns (`criteria: card v2 was not
+written by zmina criteria set …`) with the `criteria set` that makes the text his (the same text set again records it).
+Checks in `criteria/<kind>/checks/<n>.json`, a file a
 check, written once, read-only. A crew with no criteria has no such directory and behaves as before. A change to the
 criteria store, its checker or the flow that accepts by them (`internal/criteria/`, `cmd/criteria*.go`) counts as a change
 to the rules for the accept rule: such work is always the owner's to take.
@@ -3310,7 +3320,10 @@ and so is `--rule accept` with `--action`. With the kind off in the crew file's 
 says so); `on`: Rules, A kind on.
 
 The ticker gathers the facts itself, never from the role's words: a pass, `zmina _rules`, spawned when the crew file
-sets a kind and a typed ask has no verdict yet, one at a time (`rules.lock`). It reads the task, its last review,
+sets a kind and a typed ask has no verdict yet, one at a time (`rules.lock`). An ask whose kind the crew file sets off
+is no work of a pass: nothing is gathered for it, no checker, gate or peer read runs, no verdict is kept, and it waits for
+its answer as any ask; the pass reads the crew file again just before it gathers each ask, so a kind set off (or a crew
+stopped or retired) after the pass began gathers nothing either. It reads the task, its last review,
 `auto_review`'s rounds, who set its criteria and check, the check that closed it, the author's open decided items on it,
 the head of its worktree, then runs the merge loop's gate on that head merged with main (a temporary worktree, `make
 verify`, on the machine that runs the crew) and reads the merge's diff (the headings of each Markdown section it
@@ -3429,9 +3442,24 @@ back by hand. `todo decided --rule seat` stays compared in shadow.
 **Demotion.** The owner's redo of an item a rule took (`todo answer` on it, any channel) demotes the kind to shadow at
 once: `rules.json` in the crew directory (a journal, beside `loop.json`) gets `{kind, what: demoted, at, item, by,
 why}`, the item `rule.agreed: false-yes`, event `rule-demoted`, and the dispatcher's note says so; so does his answer in
-words to a sample of a draft a rule accepted (below). The next ask of the kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
+words to a sample of a draft a rule accepted (below). The demotion is written before the item closes: a close that fails or
+stops halfway leaves the kind demoted and the item open to answer again, never his answer kept with the kind still on. The next ask of the kind is shadow. `zmina rules resume <kind>` (owner's shell only) appends `resumed` and the kind acts as the file says
 again (event `rule-resumed`). A `rules.json` that does not read demotes every kind that acts (each `criteria:<kind>` the
 crew file names too), and no instance is taken back while it does not read.
+
+**A take that stopped.** Each take is kept in `rules.json` as an intent before its effect (`{kind, what: taking, item,
+by}` and what tells afterwards whether it happened: accept's `repo`, `base`, `merge`, `head`; seat's `role`, `from`, `to`;
+a meaning kind's draft number `n`) and an end once its record is whole (`taken`, or `not-taken` with why). A take that
+stopped between the two (the process died, a write failed) leaves its intent open, and the next pass of the rules, before
+it gathers anything, reads the effect where it lives: accept, whether main holds the merge; seat, whether `instances:` is
+`to`; a meaning kind, whether the ask is closed by the rule. When it is there the record is completed, each part only when
+it is missing (the task's merge, the ask closed by the rule, the owner's one item, `seat-added`), event `rule-recovered`;
+when it is not, the take ends `not-taken` (event `rule-not-taken`) and the ask waits for its answer. A crew push is never
+sent again: an ask still open sent nothing; one closed whose result never came back gets `result unknown …` and a decided
+item `A crew push to node1 by rule: whether it went is unknown` (`zmina crew pull node1` shows whether it did). A take
+whose effect cannot be read now (main does not read) stays open for a later pass; the ticker starts a pass while one is
+open, whatever the crew file sets. An ask whose verdict was kept but whose take never began (the process died between)
+waits for its answer as any ask.
 
 ### A kind read by meaning: drafts accepted by criteria
 
@@ -3454,14 +3482,14 @@ fact holds: `ask marks` (neither `--decide` nor `--security`), `criteria` (the o
 answered: pass or fail), `checker` (of another family than the author's), `version` (the latest), `criteria sum` (the
 version file still the text the checker read), `draft` (the text the ask named, the checker read and the file holds now),
 `met` (every criterion), `first try` (no earlier check of the same text under the same version failed: a pass after a fail
-may be the checker's noise). A Codex checker (the draft of a Claude role) is held to the same facts: zmina asks nothing
-more of it and gives it nothing more; its CLI has no spend cap (a deadline of 10 minutes bounds it) and its read-only
-sandbox can read outside the two-file directory, as Criteria says. In shadow it is measured as any typed ask (`rules
+may be the checker's noise), `checker bounds` (the checker was held to a spend cap and to the two texts: a Claude one; a
+Codex one is never run, as Criteria says), `criteria by` (the latest version is one the owner's `criteria set` wrote: its
+record there, with the file's sum). When the latest version is not the owner's no checker runs at all. In shadow it is measured as any typed ask (`rules
 report --kind criteria:card`); the disagreement look asks `Should the card draft <path> be accepted?`.
 
 **On.** Set by the owner's hand (`zmina rules set criteria:card on`), a yes while the ask is open reads the check again
-against its files (the version file and the draft still the texts it read, the version still the latest, `rules.json`
-readable) and only then closes the ask `yes`, `closed_by: rule criteria:card v1`: the draft is accepted, its mark gone.
+against its files (the version file and the draft still the texts it read, the version still the latest and the owner's,
+the checker bounded, `rules.json` readable) and only then closes the ask `yes`, `closed_by: rule criteria:card v1`: the draft is accepted, its mark gone.
 The asker is told, the dispatcher gets a note, event `rule-taken`. What lands for the owner:
 - **A decided item** (one line in his digest), `Accepted the card draft <file> by rule`; his redo of it demotes the kind.
 - **A sample instead**, for the first 10 drafts the kind accepted since it was first on or last resumed and every 5th after

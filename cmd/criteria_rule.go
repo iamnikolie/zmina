@@ -83,6 +83,34 @@ func meaningAsk(c *crew.Crew, k string, ask *asks.Ask, noText bool, draft string
 // criteriaStoreOf is the crew's criteria and their checks.
 func criteriaStoreOf(c *crew.Crew) criteria.Store { return criteria.Store{Dir: c.Layout().Criteria()} }
 
+// checkCriteria warns of each kind whose latest criteria version the owner's zmina criteria set did not write (a file written
+// or rewritten by another hand): no rule holds a draft to it, every ask of the kind goes to the owner. Nothing when every kind's
+// latest is his, or none is written.
+func checkCriteria(c *crew.Crew, add func(name, level, format string, args ...any)) {
+	store := criteriaStoreOf(c)
+
+	kinds, err := store.Kinds()
+	if err != nil {
+		add("criteria", "warn", "criteria: %s does not read: %v", c.Layout().Criteria(), err)
+
+		return
+	}
+
+	for _, k := range kinds {
+		v, err := store.Latest(k)
+		if err != nil {
+			add("criteria", "warn", "criteria: %s does not read: %v", k, err)
+
+			continue
+		}
+
+		if why := store.Owned(v); why != "" {
+			add("criteria", "warn", "criteria: %s %s; no rule holds a draft to it, its asks go to the owner: zmina criteria set %s "+
+				"--file <the text> from his shell writes the text he means", k, why, k)
+		}
+	}
+}
+
 // criteriaGather runs zmina's checker on the draft a typed ask of a kind read by meaning names, and reads what the rule needs: the
 // check (nil when none ran), the kind's latest version, the version file's sum now, the draft's sum now, and the earlier checks of
 // the same text under the same version that failed. It runs with no lock but the rules' own: the checker may take minutes.
@@ -92,11 +120,18 @@ func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, n
 	store := criteriaStoreOf(c)
 
 	if v, err := store.Latest(k); err == nil {
-		f.Latest = v.N
+		f.Latest, f.NotOwners = v.N, store.Owned(v)
 	}
 
 	if text, err := os.ReadFile(held.Rule.Draft); err == nil {
 		f.Now = criteria.Sum(text)
+	}
+
+	// Criteria the owner's set did not write are no one's to hold a draft to: no checker is paid to read them.
+	if f.NotOwners != "" {
+		f.NoCheck = k + " v" + strconv.Itoa(f.Latest) + " is not the owner's: " + f.NotOwners
+
+		return f, nil
 	}
 
 	ask, why := criteriaAuthor(c, held)
@@ -132,11 +167,11 @@ func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, n
 	}
 
 	if v, err := store.Latest(k); err == nil {
-		f.Latest = v.N
+		f.Latest, f.NotOwners = v.N, store.Owned(v)
 	}
 
 	cc := &rule.CriteriaCheck{N: ch.N, Version: ch.Version, Sum: ch.Sum, DraftSum: ch.DraftSum, Outcome: ch.Outcome, Problem: ch.Problem,
-		Items: len(ch.Results), Family: string(ch.Family), AuthorFamily: string(ch.AuthorFamily), Author: ch.Author}
+		Items: len(ch.Results), Family: string(ch.Family), AuthorFamily: string(ch.AuthorFamily), Author: ch.Author, Bounds: ch.Bounds}
 
 	if v, err := store.Get(k, ch.Version); err == nil {
 		cc.VersionSum = v.Sum
@@ -185,7 +220,7 @@ func criteriaAuthor(c *crew.Crew, held asks.Ask) (criteria.Ask, string) {
 // rules.json reads; only then is the ask closed by the rule, the draft accepted. A decided item lands for the owner's digest, or, for
 // the first ten accepted since the kind's start or last resume and every fifth after, a look that shows him the draft in full, at
 // once while rules.pings allows that day. It says why it took nothing, "" when it took it. The caller holds the state lock.
-func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check) (string, error) {
+func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(string) error) (string, error) {
 	if ch == nil {
 		return "no check ran", nil
 	}
@@ -201,8 +236,17 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check) (string, err
 		return why, nil
 	}
 
-	if v, err := store.Latest(ch.Kind); err != nil || v.N != ch.Version {
+	v, err := store.Latest(ch.Kind)
+	if err != nil || v.N != ch.Version {
 		return fmt.Sprintf("criteria %s v%d is no longer the latest", ch.Kind, ch.Version), nil //nolint:nilerr // a reason to take nothing
+	}
+
+	if why := store.Owned(v); why != "" {
+		return "criteria " + ch.Kind + " " + why, nil
+	}
+
+	if ch.Bounds == "" {
+		return "the checker was held to no spend cap and to no two texts", nil
 	}
 
 	if ch.DraftSum != ask.Rule.DraftSum {
@@ -220,15 +264,37 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check) (string, err
 	}
 
 	n := acceptedSince(items, ask.Rule.Kind, resumedAt(j, ask.Rule.Kind)) + 1
-	sample := sampled(n)
 
-	by := ruleVersion(ask.Rule)
+	if err := ruleIntent(s, ask, rulesEntry{N: n}); err != nil {
+		return "", err
+	}
 
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", by, s.Now())
+	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", ruleVersion(ask.Rule), s.Now())
 	if err != nil {
 		return "", err
 	}
 
+	if err := stop("effect"); err != nil {
+		return "", err
+	}
+
+	if err := criteriaRecorded(s, closed, ch, n); err != nil {
+		return "", err
+	}
+
+	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
+}
+
+// criteriaRecorded is the trail of the n-th draft a meaning rule accepted, closed: the owner's item (a sample, the first ones and
+// every fifth after, at once while rules.pings allows that day; else a decided item for his digest), unless it is there already.
+// The caller holds the state lock.
+func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int) error {
+	items, _, err := s.Asks.Scan()
+	if err != nil {
+		return err
+	}
+
+	by := ruleVersion(closed.Rule)
 	draft := ch.Draft
 	met := fmt.Sprintf("%d of %d criteria of %s v%d met (check %d, checker %s for %s, %s)", len(ch.Results), len(ch.Results), ch.Kind,
 		ch.Version, ch.N, ch.Family, ch.Author, ch.AuthorFamily)
@@ -241,7 +307,7 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check) (string, err
 		Told:  "your draft " + draft + " is accepted: " + met + ".",
 	}
 
-	if sample {
+	if sampled(n) {
 		tk.Sample = true
 		tk.Class = asks.Look
 
@@ -253,7 +319,7 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check) (string, err
 		tk.Full = sampleText(*ch, closed, n, by)
 	}
 
-	return "", ruleRecorded(s, closed, tk)
+	return ruleRecordedOnce(s, closed, tk)
 }
 
 // sampled reports whether the n-th draft a rule accepted goes to the owner as a sample: the first ten, then every fifth.

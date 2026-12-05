@@ -45,6 +45,10 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 	run := &actionRun{id: ask.ID, via: by, task: ask.Task, act: *act, set: set}
 	run.act.Result = actionPushing
 
+	if err := ruleIntent(s, ask, rulesEntry{}); err != nil {
+		return nil, "", err
+	}
+
 	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
 	if err != nil {
 		return nil, "", err
@@ -52,6 +56,10 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 
 	closed.Action = &run.act
 	if err := askStore(s.Crew).Put(closed); err != nil {
+		return nil, "", err
+	}
+
+	if err := a.ruleStop("effect"); err != nil {
 		return nil, "", err
 	}
 
@@ -87,20 +95,31 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 	if !strings.HasPrefix(result, "pushed") {
 		s.Log("zmina", "rule-not-taken", run.task, fmt.Sprintf("%s · %s said yes, the push %s", run.id, run.via, result))
 
-		_, err := s.Note("zmina", fmt.Sprintf("%s · crew push %s by %s: %s; a new ask shows the diff as it is now: zmina todo add "+
-			"--rule crew-sync --action crew-push %s", run.id, act.Node, run.via, result, act.Node), false)
+		if _, err := s.Note("zmina", fmt.Sprintf("%s · crew push %s by %s: %s; a new ask shows the diff as it is now: zmina todo add "+
+			"--rule crew-sync --action crew-push %s", run.id, act.Node, run.via, result, act.Node), false); err != nil {
+			return err
+		}
 
+		return ruleEnd(s, rule.KindCrewSync, run.id, ruleNotTaken, "the push "+result)
+	}
+
+	if err := ruleRecordedOnce(s, ask, crewSyncRecord(act, result)); err != nil {
 		return err
 	}
 
-	return ruleRecorded(s, ask, ruleTake{
+	return ruleEnd(s, rule.KindCrewSync, run.id, ruleTaken, "")
+}
+
+// crewSyncRecord is how a crew push the rule ran is told to the owner.
+func crewSyncRecord(act asks.Action, result string) ruleTake {
+	return ruleTake{
 		Title: "Pushed the crew file to " + act.Node + " by rule",
 		Did:   fmt.Sprintf("Pushed this crew's file (%s) to %s: %s replaced by %s", act.Crew, act.Node, short12(act.Target), short12(act.Source)),
 		Why: "signed with owner.key for the diff the rule checked; to undo, push " + act.Node + "'s file before (" + short12(act.Target) +
 			") from zmina crew history",
 		Short: fmt.Sprintf("crew push %s: %s", act.Node, result),
 		Told:  fmt.Sprintf("this crew's file is on %s (%s).", act.Node, result),
-	})
+	}
 }
 
 // takeSeat is the seat rule's yes, on, while the ask waits: with the ledger held, the facts zmina keeps are read again and the rule
@@ -108,7 +127,7 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 // still sets instances: one up in the crew file (its history keeps the file before). Then the ask is closed by the rule, the
 // journal keeps the instance to take back, and a decided item lands for the owner's digest. It says why it took nothing, "" when
 // it took it. The caller holds the state lock.
-func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts) (string, error) {
+func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) error) (string, error) {
 	t, err := taskStore(s.Crew).Get(ask.Task)
 	if err != nil {
 		return "the task is gone", nil //nolint:nilerr // a task gone is a reason to take nothing
@@ -129,30 +148,58 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts) (string, error) {
 
 	by, to := ruleVersion(ask.Rule), now.Instances+1
 
+	if err := ruleIntent(s, ask, rulesEntry{Role: now.Role, From: now.Instances, To: to}); err != nil {
+		return "", err
+	}
+
 	if why, err := seatInstances(s, now.Role, to, fmt.Sprintf("%s, %s", by, ask.ID)); why != "" || err != nil {
-		return why, err
+		if err != nil {
+			return "", err
+		}
+
+		return why, ruleEnd(s, ask.Rule.Kind, ask.ID, ruleNotTaken, why)
 	}
 
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", by, s.Now())
+	if err := stop("effect"); err != nil {
+		return "", err
+	}
+
+	if err := seatRecorded(s, ask, now.Role, now.Instances, to); err != nil {
+		return "", err
+	}
+
+	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
+}
+
+// seatRecorded is the trail of the instance the seat rule added, each part written when it is not there yet: the ask closed by the
+// rule, the owner's item, and the journal's seat-added that the rule takes it back by. The caller holds the state lock.
+func seatRecorded(s *shift.Shift, ask asks.Ask, role string, from, to int) error {
+	closed, err := ruleClosed(s, ask.ID)
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	item := fmt.Sprintf("%s instances %d -> %d", now.Role, now.Instances, to)
+	t := closed.Task
+	item := fmt.Sprintf("%s instances %d -> %d", role, from, to)
 
-	if err := ruleRecorded(s, closed, ruleTake{
-		Title: "One more " + now.Role + " for " + t.ID + " by rule",
-		Did:   fmt.Sprintf("Set %s's instances to %d (from %d) for %s, queued at a busy one", now.Role, to, now.Instances, t.ID),
+	if err := ruleRecordedOnce(s, closed, ruleTake{
+		Title: "One more " + role + " for " + t + " by rule",
+		Did:   fmt.Sprintf("Set %s's instances to %d (from %d) for %s, queued at a busy one", role, to, from, t),
 		Why: fmt.Sprintf("the rule takes it back once nothing waits at %s for %s; zmina seat set %s instances=%d takes it back now",
-			now.Role, age(seatBackAfter), now.Role, now.Instances),
+			role, age(seatBackAfter), role, from),
 		Short: item,
-		Told:  fmt.Sprintf("%s has %d instances now (it had %d).", now.Role, to, now.Instances),
+		Told:  fmt.Sprintf("%s has %d instances now (it had %d).", role, to, from),
 	}); err != nil {
-		return "", err
+		return err
 	}
 
-	return "", j.add(s.Crew, rulesEntry{Kind: rule.KindSeat, What: seatAdded, At: s.Now(), Item: closed.ID, By: by, Role: now.Role,
-		From: now.Instances, To: to})
+	j := readRulesJournal(s.Crew)
+	if slices.ContainsFunc(j.Entries, func(e rulesEntry) bool { return e.What == seatAdded && e.Item == closed.ID }) {
+		return nil
+	}
+
+	return ruleJournalAdd(s, rulesEntry{Kind: rule.KindSeat, What: seatAdded, Item: closed.ID, By: ruleVersion(closed.Rule),
+		Role: role, From: from, To: to})
 }
 
 // seatInstances writes instances: n for role in the crew file, as zmina seat set does, with the history saying the seat rule did it

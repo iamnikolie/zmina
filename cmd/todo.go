@@ -1752,6 +1752,14 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			wasAgreed = ask.Rule.Agreed
 		}
 
+		// His answer in words to an item a rule took demotes its kind before the item closes: a close that stops halfway leaves
+		// the kind demoted, never his answer without it.
+		if st == asks.Answered {
+			if err := ruleDemote(s, ask, answeredBy(s, from, via), words); err != nil {
+				return "", err
+			}
+		}
+
 		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(s, from, via), s.Now()); err != nil {
 			return "", err
 		}

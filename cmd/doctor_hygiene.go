@@ -137,6 +137,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	checkReview(c, add)
 	checkReconcile(c, add)
 	checkRules(c, add)
+	checkCriteria(c, add)
 	checkRank(c, add)
 }
 

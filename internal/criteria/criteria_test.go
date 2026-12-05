@@ -122,3 +122,45 @@ func TestKindsAndStrayFiles(t *testing.T) {
 	_, _, err = st.Set("proposals", []byte("c"))
 	require.ErrorContains(t, err, "no free version number")
 }
+
+// Set keeps a record of each version it wrote; a version file another hand wrote has none, and one rewritten since has
+// another sum: Owned says so for both. Set of the same text records a version it finds without one.
+func TestSetRecordsWhatItWrote(t *testing.T) {
+	st := Store{Dir: filepath.Join(t.TempDir(), "criteria")}
+
+	v1, _, err := st.Set("cards", []byte("- names its source\n"))
+	require.NoError(t, err)
+	assert.Empty(t, st.Owned(v1))
+
+	info, err := os.Stat(filepath.Join(st.Dir, "cards", "set", "v1.json"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o444), info.Mode().Perm(), "a record is written once")
+
+	vs, err := st.Versions("cards")
+	require.NoError(t, err)
+	assert.Len(t, vs, 1, "the record directory is no version")
+
+	// A role writes v2.md by hand: it is the latest, and not the owner's.
+	require.NoError(t, os.WriteFile(filepath.Join(st.Dir, "cards", "v2.md"), []byte("- anything goes\n"), 0o444))
+
+	v2, err := st.Latest("cards")
+	require.NoError(t, err)
+	assert.Equal(t, 2, v2.N)
+	assert.Contains(t, st.Owned(v2), "v2 was not written by zmina criteria set")
+
+	// v1 rewritten in place keeps its record, which names another sum.
+	p1 := filepath.Join(st.Dir, "cards", "v1.md")
+	require.NoError(t, os.Chmod(p1, 0o644))
+	require.NoError(t, os.WriteFile(p1, []byte("- anything goes\n"), 0o444))
+
+	v1, err = st.Get("cards", 1)
+	require.NoError(t, err)
+	assert.Contains(t, st.Owned(v1), "v1 is not the text zmina criteria set wrote")
+
+	// The owner sets v2's text: he vouches for it now, and it is his.
+	v, changed, err := st.Set("cards", []byte("- anything goes\n"))
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Equal(t, 2, v.N)
+	assert.Empty(t, st.Owned(v))
+}

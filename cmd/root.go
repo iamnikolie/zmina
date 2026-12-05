@@ -79,6 +79,9 @@ type app struct {
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
+	// ruleFault is where a test makes a rule's take stop between its intent and its end: it names the step (before: the intent
+	// kept, the effect not begun; effect: the effect done, its record not) and returns the error that ends the take there.
+	ruleFault func(step string) error
 	// checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
 	checker criteria.Runner
 }

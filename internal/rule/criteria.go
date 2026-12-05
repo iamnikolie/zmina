@@ -59,6 +59,8 @@ type CriteriaCheck struct {
 	Family       string
 	AuthorFamily string
 	Author       string
+	// Bounds is what held the checker to a spend cap and to the criteria and the draft alone; "" when nothing did.
+	Bounds string
 }
 
 // CriteriaFacts are what zmina read for a draft of a kind read by meaning: the ask's marks, the kind's latest criteria version,
@@ -68,6 +70,8 @@ type CriteriaFacts struct {
 	Decide, Security bool
 	// Latest is the kind's newest criteria version (0: none written).
 	Latest int
+	// NotOwners says why the latest version is not one the owner's zmina criteria set wrote, "" when it is.
+	NotOwners string
 	// Asked is the draft's sum when the ask was made, Now its sum as read now ("" when the draft does not read).
 	Asked, Now string
 	// Check is the check zmina ran for the ask (nil: none ran: no criteria, no item, no draft, or the check was not kept).
@@ -83,13 +87,14 @@ type CriteriaFacts struct {
 const CriteriaVersion = 1
 
 // Criteria is the meaning rule for kind (criteria:<k>): yes only when the ask is not marked decide or security, the kind has
-// criteria, zmina's checker of the other model family than the author's held the draft to the latest version and found every
-// criterion met, the version's file is still the text it read, the draft is still the text the ask named and the checker read,
+// criteria and the latest version is one the owner's zmina criteria set wrote, zmina's checker of the other model family than
+// the author's, held to a spend cap and to the two texts, held the draft to the latest version and found every criterion met, the version's file is still the text it read, the draft is still the text the ask named and the checker read,
 // and no earlier check of that text failed.
 func Criteria(kind string, f CriteriaFacts) Verdict {
 	facts := []Fact{
 		{Name: "ask marks", Want: "neither --decide nor --security", Got: askMarks(f.Decide, f.Security), Held: !f.Decide && !f.Security},
 		criteriaFact(f),
+		ownersFact(f),
 	}
 
 	c := f.Check
@@ -109,6 +114,8 @@ func Criteria(kind string, f CriteriaFacts) Verdict {
 			Held: c.Outcome == "pass" || c.Outcome == "fail"},
 		Fact{Name: "checker", Want: "of another model family than the author's", Got: fmt.Sprintf("%s for %s (%s)", dash(c.Family),
 			dash(c.Author), dash(c.AuthorFamily)), Held: c.Family != "" && c.AuthorFamily != "" && c.Family != c.AuthorFamily},
+		Fact{Name: "checker bounds", Want: "held to a spend cap and to the criteria and the draft alone", Got: dash(c.Bounds),
+			Held: c.Bounds != ""},
 		Fact{Name: "version", Want: "the latest, v" + strconv.Itoa(f.Latest), Got: "v" + strconv.Itoa(c.Version),
 			Held: f.Latest > 0 && c.Version == f.Latest},
 		Fact{Name: "criteria sum", Want: "the text the checker read, " + short(c.Sum), Got: dash(short(c.VersionSum)),
@@ -120,6 +127,20 @@ func Criteria(kind string, f CriteriaFacts) Verdict {
 	)
 
 	return verdict(kind, CriteriaVersion, facts)
+}
+
+// ownersFact holds when the latest version is one the owner's zmina criteria set wrote: its record there, with the file's sum.
+func ownersFact(f CriteriaFacts) Fact {
+	want := "written by the owner's zmina criteria set"
+
+	switch {
+	case f.Latest == 0:
+		return Fact{Name: "criteria by", Want: want, Got: "none written"}
+	case f.NotOwners != "":
+		return Fact{Name: "criteria by", Want: want, Got: f.NotOwners}
+	}
+
+	return Fact{Name: "criteria by", Want: want, Got: "v" + strconv.Itoa(f.Latest) + " by zmina criteria set", Held: true}
 }
 
 func criteriaFact(f CriteriaFacts) Fact {
