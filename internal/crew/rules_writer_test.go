@@ -99,6 +99,18 @@ func TestEditSetRule(t *testing.T) {
 	raw, _ = os.ReadFile(path)
 	assert.NotContains(t, string(raw), "rules:")
 
+	// seat's block keeps its max.
+	path = write(t, "rules: {seat: {mode: shadow, max: 3}}\n"+loopRoles)
+	e2, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, e2.SetRule("seat", RuleOn))
+	require.NoError(t, e2.SaveCrewKeys())
+
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, RuleOn, c.Rules.Mode("seat"))
+	assert.Equal(t, 3, c.Rules.SeatMax())
+
 	assert.Error(t, e.SetRule("deploy", RuleOn))
 	assert.Error(t, e.SetRule("accept", "maybe"))
 }

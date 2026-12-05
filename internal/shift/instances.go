@@ -285,3 +285,54 @@ func (s *Shift) startNext(name string) string {
 func (s *Shift) holds(name, id string) bool {
 	return slices.ContainsFunc(s.allHeld(name), func(t task.Task) bool { return t.ID == id })
 }
+
+// QueuedTask is an open task queued at an instance of a role with instances: behind another task that instance holds, and
+// since when it waits there: its creation, or its last change of state (a reopen) when later.
+type QueuedTask struct {
+	Task     task.Task
+	Instance string
+	Since    time.Time
+}
+
+// Queued is every open task queued at a busy instance of the role base (one with instances:): an instance that holds more
+// than one active task works one in its session (sessionTask) and the rest wait for sessions of their own. Oldest first.
+func (s *Shift) Queued(base string) []QueuedTask {
+	if r, ok := s.Crew.Roles[base]; !ok || r.Instances == 0 || s.Tasks == nil {
+		return nil
+	}
+
+	held := map[string][]task.Task{}
+
+	for _, t := range s.Tasks.Active() {
+		if b, _, _ := SplitInstance(t.Role); b == base {
+			held[t.Role] = append(held[t.Role], t)
+		}
+	}
+
+	var out []QueuedTask
+
+	for name, all := range held {
+		if len(all) < 2 {
+			continue
+		}
+
+		session := s.sessionHeld(name, all, nil)
+
+		for _, t := range all {
+			if t.State != task.Open || slices.ContainsFunc(session, func(x task.Task) bool { return x.ID == t.ID }) {
+				continue
+			}
+
+			since := t.Created
+			if t.StateAt.After(since) {
+				since = t.StateAt
+			}
+
+			out = append(out, QueuedTask{Task: t, Instance: name, Since: since})
+		}
+	}
+
+	slices.SortFunc(out, func(a, b QueuedTask) int { return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Task.ID, b.Task.ID)) })
+
+	return out
+}

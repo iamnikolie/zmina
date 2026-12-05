@@ -27,10 +27,12 @@ import (
 // accept's yes merges into local main as the merge loop does; nothing is pushed or installed by a rule.
 
 // ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
-var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync}
+var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat}
 
-// ruleAsk is what todo add --rule accept (and todo decided --rule accept, ask.Kind decided) makes of an ask before it is added:
-// its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when the kind does not run (off: an ordinary ask).
+// ruleAsk is what todo add --rule <kind> (and todo decided --rule <kind>, ask.Kind decided) makes of an ask before it is added:
+// its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when
+// the kind does not run (off: an ordinary ask). accept is about the task's reviewed work; seat about one more instance of the
+// task's role, which must have instances:.
 func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, error) {
 	switch {
 	case !slices.Contains(crew.RuleKinds, kind):
@@ -43,20 +45,21 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, err
 		return "", fmt.Errorf("--rule %s is about a task: --task T-n", kind)
 	}
 
-	if _, err := taskStore(c).Get(ask.Task); err != nil {
+	t, err := taskStore(c).Get(ask.Task)
+	if err != nil {
 		return "", fmt.Errorf("--rule %s: %w", kind, err)
 	}
 
-	switch {
-	case ask.Kind == asks.Decided && noText:
-		ask.Text = "Took " + ask.Task + "'s reviewed work into local main"
-	case ask.Kind == asks.Decided:
-	case noText:
-		ask.Text = "Accept " + ask.Task + ": merge its reviewed work into local main?"
-	}
+	switch kind {
+	case rule.KindSeat:
+		role, err := seatAskRole(c, t)
+		if err != nil {
+			return "", err
+		}
 
-	if ask.Rec == "" && ask.Kind != asks.Decided {
-		ask.Rec = "merge it into local main"
+		seatRuleText(ask, role, noText)
+	default:
+		acceptRuleText(ask, noText)
 	}
 
 	var said string
@@ -79,6 +82,21 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, err
 	ask.Rule = &asks.Rule{Kind: kind, Mode: mode}
 
 	return said, nil
+}
+
+// acceptRuleText is what a typed accept ask says when it is given no words, and its recommendation.
+func acceptRuleText(ask *asks.Ask, noText bool) {
+	switch {
+	case ask.Kind == asks.Decided && noText:
+		ask.Text = "Took " + ask.Task + "'s reviewed work into local main"
+	case ask.Kind == asks.Decided:
+	case noText:
+		ask.Text = "Accept " + ask.Task + ": merge its reviewed work into local main?"
+	}
+
+	if ask.Rec == "" && ask.Kind != asks.Decided {
+		ask.Rec = "merge it into local main"
+	}
 }
 
 // ruleWords is a typed ask's verdict as a card says it, "accept v1: owner (review, verify) · agree"; empty while it may not be
@@ -161,7 +179,7 @@ func ruleSettled(s *shift.Shift, a asks.Ask, byOwner bool) error {
 		return nil
 	}
 
-	look, err := s.Asks.Add(ruleLook(a), s.Now())
+	look, err := s.Asks.Add(ruleLook(a, lookRole(s, a)), s.Now())
 	if err != nil {
 		return err
 	}
@@ -176,9 +194,26 @@ func ruleSettled(s *shift.Shift, a asks.Ask, byOwner bool) error {
 	return nil
 }
 
+// lookRole is the role a seat item is about (its task's role, without the copy number); "" for any other kind or a task gone.
+func lookRole(s *shift.Shift, a asks.Ask) string {
+	if a.Rule == nil || a.Rule.Kind != rule.KindSeat {
+		return ""
+	}
+
+	t, err := taskStore(s.Crew).Get(a.Task)
+	if err != nil {
+		return ""
+	}
+
+	base, _, _ := shift.SplitInstance(t.Role)
+
+	return base
+}
+
 // ruleLook is the look put to the owner on an item a role decided otherwise than the rule: the same question, put to him, with
-// what the decider did, and the verdict kept on it hidden until he answers. A yes takes the work into local main.
-func ruleLook(a asks.Ask) asks.Ask {
+// what the decider did, and the verdict kept on it hidden until he answers. On accept a yes takes the work into local main; on
+// seat (role: the task's role) it is one more instance of the role.
+func ruleLook(a asks.Ask, role string) asks.Ask {
 	took, _ := a.Baseline()
 
 	decider, did := baseRole(a.Role), "took it"
@@ -196,11 +231,19 @@ func ruleLook(a asks.Ask) asks.Ask {
 	rr := *a.Rule
 	rr.Agreed, rr.Look, rr.Of, rr.Facts = "", "", a.ID, slices.Clone(a.Rule.Facts)
 
+	title, question, rec := "Look: "+a.Task+" into local main?", "Should "+a.Task+"'s reviewed work go into local main?",
+		"merge it into local main"
+	if rr.Kind == rule.KindSeat {
+		role = dash(role)
+		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
+			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
+	}
+
 	return asks.Ask{Kind: asks.Decision, Class: asks.Look, Role: "zmina", By: "zmina rules", Task: a.Task, Project: a.Project,
-		Title: "Look: " + a.Task + " into local main?",
-		Text: fmt.Sprintf("%s (%s) decided by %s, who %s. Should %s's reviewed work go into local main? Your answer is the "+
-			"one the rule is measured by.", a.ID, clip(oneLine(a.Text), 160), dash(decider), did, a.Task),
-		Rec: "merge it into local main", Rule: &rr}
+		Title: title,
+		Text: fmt.Sprintf("%s (%s) decided by %s, who %s. %s Your answer is the one the rule is measured by.", a.ID,
+			clip(oneLine(a.Text), 160), dash(decider), did, question),
+		Rec: rec, Rule: &rr}
 }
 
 // ruleBeat is the ticker's step of the rules: with no model and no wait, it spawns a pass (zmina _rules) when the crew file sets
@@ -337,8 +380,11 @@ var errNotTyped = errors.New("not waiting for its facts")
 func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id string) (string, error) {
 	var (
 		f    rule.AcceptFacts
+		sf   rule.SeatFacts
+		pids []int
 		t    task.Task
 		kind string
+		now  time.Time
 		held asks.Ask
 		gate acceptGate
 	)
@@ -353,10 +399,11 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return errNotTyped
 		}
 
-		kind, held = ask.Rule.Kind, ask
+		kind, held, now = ask.Rule.Kind, ask, s.Now()
 		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
+		sf.Decide, sf.Security = f.Decide, f.Security
 
-		if kind != rule.KindAccept {
+		if kind != rule.KindAccept && kind != rule.KindSeat {
 			return nil
 		}
 
@@ -365,14 +412,23 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return err
 		}
 
-		items, _, err := s.Asks.Scan()
-		if err != nil {
-			return err
+		i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task })
+		if i < 0 {
+			return nil
 		}
 
-		if i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task }); i >= 0 {
-			t = tasks[i]
+		t = tasks[i]
+
+		switch kind {
+		case rule.KindAccept:
+			items, _, err := s.Asks.Scan()
+			if err != nil {
+				return err
+			}
+
 			acceptLedgerFacts(&f, s.Crew, t, tasks, items)
+		case rule.KindSeat:
+			pids = seatLedgerFacts(&sf, s, t)
 		}
 
 		return nil
@@ -396,6 +452,12 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		v = rule.Accept(f)
 	case rule.KindCrewSync:
 		v = rule.CrewSync(a.crewSyncFacts(ctx, c, held))
+	case rule.KindSeat:
+		if t.ID != "" {
+			seatHostFacts(&sf, c, a.hostForRules(), pids, now)
+		}
+
+		v = rule.Seat(sf)
 	default:
 		v = rule.Verdict{Kind: kind, Version: 1, Answer: rule.Owner, Facts: []rule.Fact{{Name: "kind", Want: "a kind this build gathers",
 			Got: kind}}}
