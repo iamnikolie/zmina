@@ -295,7 +295,8 @@ type QueuedTask struct {
 }
 
 // Queued is every open task queued at a busy instance of the role base (one with instances:): an instance that holds more
-// than one active task works one in its session (sessionTask) and the rest wait for sessions of their own. Oldest first.
+// than one active task works one in its session (sessionTask) and the rest wait for sessions of their own, each Since it came
+// to its instance. Oldest first.
 func (s *Shift) Queued(base string) []QueuedTask {
 	if r, ok := s.Crew.Roles[base]; !ok || r.Instances == 0 || s.Tasks == nil {
 		return nil
@@ -323,9 +324,15 @@ func (s *Shift) Queued(base string) []QueuedTask {
 				continue
 			}
 
+			// It waits at this instance since it came to it: made, its state last changed, or handed to this instance (a task
+			// moved here from another role waits since then, not since it was made).
 			since := t.Created
 			if t.StateAt.After(since) {
 				since = t.StateAt
+			}
+
+			if d := t.Delivery; d != nil && d.Role == t.Role && d.QueuedAt.After(since) {
+				since = d.QueuedAt
 			}
 
 			out = append(out, QueuedTask{Task: t, Instance: name, Since: since})

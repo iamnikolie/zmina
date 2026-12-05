@@ -400,3 +400,25 @@ func TestQueuedAtBusyInstances(t *testing.T) {
 	assert.Empty(t, f.s.Queued("ops"), "a role with no instances: queues nothing here")
 	assert.Empty(t, f.s.Queued("nobody"))
 }
+
+// A task moved to a busy instance waits there since it was handed to it, not since it was made; a hand-out to another role, from
+// before the move, says nothing of this wait.
+func TestQueuedWaitsSinceTheHandOutToItsInstance(t *testing.T) {
+	f := busyWithOverflow(t)
+
+	moved := openTask("T-3", "dev#2")
+	moved.Created = f.now.Add(-2 * time.Hour)
+	moved.Delivery = &task.Delivery{Role: "dev#2", QueuedAt: f.now.Add(-5 * time.Minute)}
+	stale := openTask("T-4", "dev#2")
+	stale.Created = f.now.Add(-3 * time.Hour)
+	stale.Delivery = &task.Delivery{Role: "ops", QueuedAt: f.now.Add(-time.Minute)}
+	f.holds("dev#2", moved, stale)
+
+	since := map[string]time.Time{}
+	for _, q := range f.s.Queued("dev") {
+		since[q.Task.ID] = q.Since
+	}
+
+	assert.Equal(t, f.now.Add(-5*time.Minute), since["T-3"])
+	assert.Equal(t, f.now.Add(-3*time.Hour), since["T-4"])
+}

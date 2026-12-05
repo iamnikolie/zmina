@@ -3386,7 +3386,7 @@ role added one. It runs in shadow as accept does: hidden verdict, comparison, on
 more <role> for T-n?`). In shadow `instances:` is not changed (on: Rules).
 
 The facts, each read by zmina: no `--decide`/`--security` mark; the role has `instances:`; a task queued 30m or more at
-a busy instance (open, held behind the one its session works; waited since its creation or last reopen); one more
+a busy instance (open, held behind the one its session works; waited since its creation, last reopen or hand-out to that instance, the latest); one more
 within `rules.seat.max` and 9. Memory on Linux: MemAvailable less the median resident memory of the crew's live seats
 (each seat's process and all under it, `/proc`) at least 2 GiB and three times that median, and full memory pressure
 avg10 under 1%; on macOS (no per-seat figure): pressure level normal and no `start-held` in the log for 24h; any other
