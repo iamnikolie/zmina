@@ -45,10 +45,18 @@ type ruleRead struct {
 	Why  string
 }
 
-// readRule is the mode kind acts in now, in crew c: on only when the file says on, this build acts on the kind, the owner's hand
-// last wrote it (crew history) and no redo of his demoted it (rules.json).
+// readRule is the mode kind acts in now, in crew c: on only when the crew file as it is now says on, this build acts on the kind,
+// the owner's hand last wrote its value (crew history) and no redo of his demoted it (rules.json). The mode is read from the same
+// bytes the history is asked about, never from c alone: c may have been loaded before the state lock was got, and an off the
+// owner wrote meanwhile must not pass for his on.
 func readRule(c *crew.Crew, kind string) ruleRead {
+	raw, fresh, rerr := freshRules(c)
+
 	r := ruleRead{File: c.Rules.Mode(kind)}
+	if rerr == nil {
+		r.File = fresh.Mode(kind)
+	}
+
 	r.Mode = r.File
 
 	if r.File != crew.RuleOn {
@@ -63,9 +71,8 @@ func readRule(c *crew.Crew, kind string) ruleRead {
 		return r
 	}
 
-	raw, err := os.ReadFile(c.Path)
-	if err != nil {
-		r.Why = "the crew file does not read: " + err.Error()
+	if rerr != nil {
+		r.Why = "the crew file does not read: " + rerr.Error()
 
 		return r
 	}
@@ -95,7 +102,54 @@ func readRule(c *crew.Crew, kind string) ruleRead {
 	return r
 }
 
-// ruleOwnerWrote reports whether the newest change of kind's mode in the crew file was the owner's hand's.
+// freshRules is the crew file's bytes as they are now and the rules: they say.
+func freshRules(c *crew.Crew) ([]byte, crew.Rules, error) {
+	raw, err := os.ReadFile(c.Path)
+	if err != nil {
+		return nil, crew.Rules{}, err
+	}
+
+	r, err := crew.RulesIn(raw)
+
+	return raw, r, err
+}
+
+// ruleSeatMax is rules.seat.max as the crew file says it now (c's when the file does not read): a bound is read fresh, as the mode
+// beside it is.
+func ruleSeatMax(c *crew.Crew) int {
+	if _, r, err := freshRules(c); err == nil {
+		return r.SeatMax()
+	}
+
+	return c.Rules.SeatMax()
+}
+
+// rulePings is rules.pings as it acts: the file's value now when the owner's hand last wrote it, else 0 (every sample a look for
+// his digest), with why when the file's value is not taken.
+func rulePings(c *crew.Crew) (int, string) {
+	raw, r, err := freshRules(c)
+	if err != nil {
+		return 0, "the crew file does not read: " + err.Error()
+	}
+
+	if r.Pings() == 0 {
+		return 0, ""
+	}
+
+	w, err := c.History().RuleWriter(raw, crew.RulePings)
+
+	switch {
+	case err != nil:
+		return 0, "the crew history does not read: " + err.Error()
+	case !w.ByOwner():
+		return 0, "last changed " + w.Says() + ", not by the owner's hand (zmina rules set pings " + fmt.Sprint(r.Pings()) +
+			", from his shell)"
+	}
+
+	return r.Pings(), ""
+}
+
+// ruleOwnerWrote reports whether the newest change of kind's value in the crew file was the owner's hand's.
 func ruleOwnerWrote(c *crew.Crew, kind string) bool {
 	raw, err := os.ReadFile(c.Path)
 	if err != nil {
@@ -265,7 +319,7 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 
 	// The ledger's facts again, fresh; git's as the gather found them, on the head the worktree is at now.
 	now := rule.AcceptFacts{Decide: f.Decide, Security: f.Security, Head: strings.TrimSpace(head), MergeClean: f.MergeClean,
-		Verify: f.Verify, Diff: f.Diff}
+		Verify: f.Verify, VerifyBy: f.VerifyBy, Diff: f.Diff}
 	acceptLedgerFacts(&now, s.Crew, t, tasks, items)
 
 	if v := rule.Accept(now); v.Answer != rule.Yes || now.Head != g.Head {
@@ -385,7 +439,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 
 				// The file says on already, but not by his hand: the same bytes would keep no version, so his command passes through
 				// shadow first and the history has him write on.
-				if mode == crew.RuleOn && s.Crew.Rules.Mode(kind) == crew.RuleOn && !ruleOwnerWrote(s.Crew, kind) {
+				if mode == crew.RuleOn && readRule(s.Crew, kind).File == crew.RuleOn && !ruleOwnerWrote(s.Crew, kind) {
 					if err := e.SetRule(kind, crew.RuleShadow); err != nil {
 						return err
 					}
@@ -425,6 +479,11 @@ func (a *app) rulesSetCommand() *cobra.Command {
 
 				r := readRule(c, kind)
 				line := fmt.Sprintf("rules: %s %s in %s (the version it replaced is kept: zmina crew history)", kind, mode, s.Crew.Path)
+
+				// The max beside the mode is his now too: say it, so a bound he did not write is not taken unseen.
+				if n := c.Rules.SeatMax(); kind == rule.KindSeat && n > 0 {
+					line += fmt.Sprintf("; seat max %d", n)
+				}
 
 				if r.Mode != r.File {
 					line += "; it reads as " + string(r.Mode) + ": " + r.Why
@@ -500,11 +559,29 @@ func (a *app) rulesSetPings(word string) error {
 			return err
 		}
 
+		how := "zmina rules set pings " + strconv.Itoa(n)
+
+		// The file says n already, but not by his hand: the same bytes would keep no version, so his command passes through none
+		// first and the history has him write n.
+		if _, r, err := freshRules(s.Crew); err == nil && n > 0 && r.Pings() == n && !ruleOwnerWrote(s.Crew, crew.RulePings) {
+			if err := e.SetPings(0); err != nil {
+				return err
+			}
+
+			e.Note(s.By, how+" (from pings not set by the owner's hand)")
+
+			if err := e.SaveCrewKeys(); err != nil {
+				return err
+			}
+
+			logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+		}
+
 		if err := e.SetPings(n); err != nil {
 			return err
 		}
 
-		e.Note(s.By, "zmina rules set pings "+strconv.Itoa(n))
+		e.Note(s.By, how)
 
 		if err := e.SaveCrewKeys(); err != nil {
 			return err

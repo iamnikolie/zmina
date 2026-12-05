@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -626,9 +627,19 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 	f.Worktree = t.Worktree != ""
 	f.MaxRounds = c.AutoReview.Rounds
 
+	// Who closed the work and who closed its review, not only whom each was given to: a role with no lead may close another's
+	// task, so the author could close its own review with an accept.
+	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {
+		f.Closer = cl.By
+	}
+
 	if rev, ok := lastReviewOf(t.ID, tasks); ok {
-		f.Review = &rule.AcceptReview{Reviewer: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
+		f.Review = &rule.AcceptReview{Assignee: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
 			Head: rev.Review.Head, Round: rev.Review.Round}
+
+		if cl := rev.Closed; cl != nil {
+			f.Review.Reviewer, f.Review.Bound = cl.By, !cl.Unbound
+		}
 	}
 
 	f.Criteria, f.CriteriaBy = len(t.Criteria) > 0, t.CriteriaBy
@@ -651,6 +662,9 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 	}
 }
 
+// ownerOrZmina reports whether by is the owner (his hand, his cockpit) or zmina's own machinery: no seat.
+func ownerOrZmina(by string) bool { return by == "" || by == "hand" || by == "ui" || by == "zmina" }
+
 // lastReviewOf is the review task of id in the highest round, as the merge loop takes it.
 func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
 	var (
@@ -668,7 +682,7 @@ func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
 }
 
 // acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
-// head merged with main (clean, make verify), and the diff the merge makes against main, with the heading of every Markdown
+// head merged with main (clean, the crew's done_check), and the diff the merge makes against main, with the heading of every Markdown
 // section it touches.
 func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task) acceptGate {
 	git := func(dir string, args ...string) (string, bool) {
@@ -699,14 +713,19 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 		return acceptGate{}
 	}
 
-	g := loop.Gate(ctx, env, repo, base, f.Head, loop.MergeMessage(t))
+	check := acceptCheck(c, env)
+	g := loop.GateWith(ctx, env, repo, base, f.Head, loop.MergeMessage(t), check)
 	f.MergeClean = g.Merge != ""
 
-	switch g.Gate {
-	case task.GateGreen:
-		f.Verify = &rule.CheckRun{Head: g.Merge, Pass: true}
-	case task.GateRed:
-		f.Verify = &rule.CheckRun{Head: g.Merge}
+	if check.Run != nil {
+		f.VerifyBy = check.Name
+
+		switch g.Gate {
+		case task.GateGreen:
+			f.Verify = &rule.CheckRun{Head: g.Merge, Pass: true}
+		case task.GateRed:
+			f.Verify = &rule.CheckRun{Head: g.Merge}
+		}
 	}
 
 	if g.Merge == "" {
@@ -730,6 +749,32 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 	})
 
 	return gate
+}
+
+// doneChecker runs a crew's done_check in a directory, as closing a task runs it: the loop's env on this machine does.
+type doneChecker interface {
+	DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (out string, err error)
+}
+
+// acceptCheck is the check the accept rule's gate runs on its merge: the crew's own done_check, where the crew sends its checks
+// (a server's run, never a make verify of the crew's machine). None, no Run, when the crew has no done_check or env cannot run
+// one: the merge is still built for its diff, and the verify fact fails to the owner.
+func acceptCheck(c *crew.Crew, env loop.Env) loop.Check {
+	s := c.DoneCheck
+	if s == nil || s.Off() || strings.TrimSpace(s.Run) == "" {
+		return loop.Check{}
+	}
+
+	dc, ok := env.(doneChecker)
+	if !ok {
+		return loop.Check{}
+	}
+
+	spec := *s
+
+	return loop.Check{Name: donecheck.Line(spec.Run), Run: func(ctx context.Context, dir string) (string, error) {
+		return dc.DoneCheck(ctx, dir, spec)
+	}}
 }
 
 // meaningKind reports whether kind is read by meaning: criteria:<kind>.

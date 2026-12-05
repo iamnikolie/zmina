@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/turn"
 )
 
 // How long the loop's commands may run: make verify on the merge (the Makefile keeps it within 25m), and the git calls.
@@ -195,6 +196,45 @@ func (e *loopEnv) Make(ctx context.Context, dir, target string) (string, error) 
 	}
 
 	return r.Tail(), errors.New(r.Failure(spec.Limit()))
+}
+
+// DoneCheck runs the crew's done_check s in dir, as closing a task runs it: in the machine's test turn when s asks for one (and
+// this run does not hold it already), passed down in ZMINA_TEST_TURN. A turn not got, or a check that could not run, is the
+// machine's fault (loop.ErrEnv), not a failed check.
+func (e *loopEnv) DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (string, error) {
+	env := e.env
+
+	if held := os.Getenv(turn.EnvTurn); s.Turn && (held == "" || !turn.Held(held)) {
+		m, err := turn.FromEnv(os.Getenv)
+		if err != nil {
+			return "", fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
+		}
+
+		var crewPath string
+		if e.c != nil {
+			crewPath = e.c.Path
+		}
+
+		t, err := m.Take(ctx, turn.Who{Crew: crewPath, Dir: dir, Cmd: donecheck.Line(s.Run)}, s.WaitLimit(), func(turn.Status) {})
+		if err != nil {
+			return "", fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
+		}
+
+		defer func() { _ = t.Release() }()
+
+		env = turn.Env(env, t.Path)
+	}
+
+	r := donecheck.Run(ctx, s, dir, env)
+
+	switch {
+	case r.Passed():
+		return r.Tail(), nil
+	case r.Environment():
+		return r.Tail(), fmt.Errorf("%w: %s", loop.ErrEnv, r.Fault())
+	}
+
+	return r.Tail(), errors.New(r.Failure(s.Limit()))
 }
 
 func (e *loopEnv) TempDir() (string, error) { return os.MkdirTemp("", "zmina-loop-") }
