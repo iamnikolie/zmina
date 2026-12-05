@@ -34,7 +34,7 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand())
+		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand(), a.taskLandCommand())
 
 	return c
 }
@@ -720,6 +720,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 						note = clip(oneLine(note), 300)
 					}
 					fmt.Fprintln(a.out, "note:", note)
+				}
+
+				if l := t.Landed; l != nil {
+					fmt.Fprintf(a.out, "landed: %s at %s\n", landedWords(*l), l.At.In(s.Crew.Location()).Format("2006-01-02 15:04"))
 				}
 
 				if t.Delivery != nil {
