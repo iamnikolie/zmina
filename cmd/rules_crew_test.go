@@ -38,9 +38,9 @@ func TestDoctorSaysTheRules(t *testing.T) {
 	crewFile = testCrew(t, "  dev: {}\n")
 	sayRules(t, crewFile, "{priority: on, accept: shadow}")
 	checkRules(mustCrew(t, crewFile), add)
-	assert.Equal(t, []string{"rules warn rules: priority on in the file, read as shadow: this build acts on accept, crew-sync, seat only",
+	assert.Equal(t, []string{"rules warn rules: priority on in the file, read as shadow: this build acts on accept, crew-sync, seat and criteria:<kind> only",
 		"rules ok rules: accept shadow, priority shadow · on takes a yes itself (accept: into local main, never pushed or installed; " +
-			"crew-sync: the push asked, signed with owner.key; seat: one more instance, taken back after 2h idle); shadow only measures; " +
+			"crew-sync: the push asked, signed with owner.key; seat: one more instance, taken back after 2h idle; criteria:<kind>: the draft accepted, the first ten and every fifth after to the owner as a look); shadow only measures; " +
 			"zmina rules report"}, got)
 }
 

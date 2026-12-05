@@ -209,5 +209,5 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 
 	r = readRule(mustCrew(t, file), "priority")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
-	assert.Contains(t, r.Why, "acts on accept, crew-sync, seat only")
+	assert.Contains(t, r.Why, "acts on accept, crew-sync, seat and criteria:<kind> only")
 }

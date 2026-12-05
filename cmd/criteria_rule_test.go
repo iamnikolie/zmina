@@ -229,7 +229,7 @@ func TestCriteriaRuleShadowHidesTheCheck(t *testing.T) {
 
 	out, _, err = zm(t, file, "rules", "report", "--kind", "criteria:card")
 	require.NoError(t, err)
-	assert.Contains(t, out, "criteria:card (shadow): 1 asks, 1 answered")
+	assert.Contains(t, out, "criteria:card (shadow): 1 ask, 1 answered")
 }
 
 // On, a draft changed after the ask is no yes: the ask waits for its answer, its verdict shown; a second check of the same text
