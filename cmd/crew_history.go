@@ -219,6 +219,14 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 		}
 	}
 
+	// The order of the owner's crews is his to say: a restore that changes rank: is his hand's alone, as rules: is.
+	if change := crew.RankChange(now, raw); change != "" {
+		if err := a.ownerHand("a restore that changes rank:"); err != nil {
+			return fmt.Errorf("version %d is not restored: %s, and the order of the owner's crews is his: %w. Ask the owner to "+
+				"run zmina crew history --restore %d", n, change, err, n)
+		}
+	}
+
 	l, err := shift.Lock(filepath.Dir(abs))
 	if err != nil {
 		return err

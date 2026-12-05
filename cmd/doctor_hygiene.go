@@ -137,6 +137,16 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	checkReview(c, add)
 	checkReconcile(c, add)
 	checkRules(c, add)
+	checkRank(c, add)
+}
+
+// checkRank is the crew file's rank:, when it writes one. This build reads it and acts on none of it, and the line says so.
+func checkRank(c *crew.Crew, add func(name, level, format string, args ...any)) {
+	if c.Rank == 0 {
+		return
+	}
+
+	add("rank", "ok", "rank: %s · read only: this build orders no start by it", c.Rank)
 }
 
 // checkRules is the crew file's rules: each kind a rule decides and how. Nothing when every kind is off. This build reads the key and
