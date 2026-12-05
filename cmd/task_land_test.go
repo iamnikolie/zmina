@@ -151,7 +151,8 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(string(raw), `"landed"`), "recorded once")
 }
 
-// A landing under way whose branch never moved there (the run stopped before the move) does not stand in the way of a land.
+// A landing under way whose branch never moved there (the run stopped before the move) does not stand in the way of a land, and a
+// land whose own move fails puts it back.
 func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	file, git := afterMergeCrew(t)
 	repo := filepath.Join(filepath.Dir(file), "api")
@@ -159,12 +160,21 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	git(repo, "branch", "next", "main")
 	old := gitOut(t, repo, "rev-parse", "next")
 	head := gitOut(t, tk.Worktree, "rev-parse", "HEAD")
+	aside := gitOut(t, repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit-tree", old+"^{tree}", "-p", old, "-m", "aside")
 
-	tk.Landing = &task.Landed{Into: "next", Commit: head, Prev: old}
+	prior := &task.Landed{Into: "next", Commit: aside, Prev: old}
+	tk.Landing = prior
 	require.NoError(t, taskStore(mustCrew(t, file)).Put(tk))
 
 	t.Chdir(tk.Worktree)
 	t.Setenv("ZMINA_ROLE", "dev")
+
+	path := os.Getenv("PATH")
+	gitBeforeUpdateRef(t, "exit 1")
+	_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "did not move")
+	t.Setenv("PATH", path)
+	assert.Equal(t, prior, afterMergeTask(t, file, "T-1").Landing, "the landing before the failed move is put back")
 
 	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
@@ -175,4 +185,19 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	assert.Nil(t, tk.Landing)
 	require.NotNil(t, tk.Landed)
 	assert.Equal(t, old, tk.Landed.Prev)
+}
+
+// gitBeforeUpdateRef puts a git on PATH that runs before (shell, with $REAL_GIT the real git) ahead of each update-ref zmina asks
+// for, then the real git: another writer at the compare-and-swap.
+func gitBeforeUpdateRef(t *testing.T, before string) {
+	t.Helper()
+
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	t.Setenv("REAL_GIT", real)
+	script := "#!/bin/sh\nif [ \"$3\" = update-ref ]; then\n" + before + "\nfi\nexec \"$REAL_GIT\" \"$@\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o700))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

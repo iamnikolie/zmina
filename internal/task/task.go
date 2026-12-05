@@ -192,9 +192,9 @@ type Task struct {
 	// It is what tells zmina which tasks a batch is made of; the role's words (a note, a commit message) never do.
 	Landed *Landed `json:"landed,omitempty"`
 	// Landing is a landing under way: written before the branch moves and cleared once Landed records it. One left behind (the
-	// record failed after the move) is finished by the next zmina task land from the same HEAD when the branch is at its Commit,
-	// or holds it and its reflog shows the move from Prev; until then it holds a batch whose base..head holds its Commit. The
-	// task's next land writes over it.
+	// record failed after the move) is finished by the next zmina task land from the same HEAD while the branch is at its Commit.
+	// While the branch holds its Commit it holds a batch whose base..head holds it, and no land writes over it; one whose branch
+	// does not hold it never moved, and the task's next land writes over it.
 	Landing *Landed `json:"landing,omitempty"`
 }
 

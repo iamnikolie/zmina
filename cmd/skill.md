@@ -2857,10 +2857,11 @@ which edit files in a repository checkout.
 `zmina task land` writes the landing to the task as `landing: {into, commit, prev}` before the branch moves (a write
 that fails refuses, nothing moved) and clears it once `landed` records it. When the record fails after the move, the
 same land run again from the same HEAD records it (`T-4 landed: …, recorded on a retry`), only while the branch is at
-that landing's commit, or holds it and its reflog shows the move from the landing's prev (another task landed on top
-since). A failed move with the branch still where it was read puts back the landing under way before it; any other is
-kept until the task's next land writes over it. Run again once recorded, it
-says `T-4 already landed: …; nothing to do` and exits 0; another task or another commit onto a branch already at HEAD
+that landing's commit. Once the branch went on (another task landed on top), zmina never records it and never writes
+over it: every land of that task is refused, nothing changed, and the landing holds each batch of the branch whose
+base..head holds its commit (`landings`, owner): the batch's lander answers that item by hand. A landing whose commit
+the branch does not hold never moved it: the task's next land writes over it, and puts it back when its own move fails with the branch where it was read.
+Run again once recorded, it says `T-4 already landed: …; nothing to do` and exits 0; another task or another commit onto a branch already at HEAD
 is still refused.
 
 ## Self-judged — where a role judges its own case
@@ -3373,7 +3374,7 @@ head and `main` in the repository (`--repo`, else the current directory's) when 
 The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
 landed tasks that holds both. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
 or a review) is named and nothing more is gathered: owner. `landings`: no landing under way (moved, not recorded) into
-the branch at a commit in base..head; one is named, owner, until `zmina task land` records it. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
+the branch at a commit in base..head; one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
 `author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
 base..head passed exactly the head, and no other review of that head is a reject, open or unfinished (two seats on one
