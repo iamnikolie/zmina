@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -263,4 +265,50 @@ func TestRulesJournalUnreadDemotesEveryActingKind(t *testing.T) {
 
 	seatBackNow(t, file)
 	assert.Equal(t, "{", string(must(os.ReadFile(mustCrew(t, file).Layout().RulesJournal()))), "nothing written over it")
+}
+
+// The take reads the seat mode and its max from one read of the file: a max a role raised by hand after the ask was made on is no
+// owner's, and nothing is added, however the facts were gathered.
+func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := seatRuleCrew(t)
+
+	_, _, err := zm(t, file, "rules", "set", "seat", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "seat", "--task", "T-2", "--from", "dev")
+	require.NoError(t, err)
+
+	// dev is at the owner's max already; a role raises the max by hand.
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	edited := strings.Replace(strings.Replace(string(raw), "instances: 2", "instances: 3", 1), "max: 3", "max: 9", 1)
+	require.NoError(t, os.WriteFile(file, []byte(edited), 0o600))
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file, ruleHost: &ruleHost{
+		figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
+		rss:     func(int) (int64, bool) { return 0, false },
+	}}
+
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		tk, err := taskStore(s.Crew).Get("T-2")
+		require.NoError(t, err)
+
+		var f rule.SeatFacts
+
+		pids := seatLedgerFacts(&f, s, tk)
+		seatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
+
+		ask, err := askStore(s.Crew).Get("A-1")
+		require.NoError(t, err)
+
+		why, err := takeSeat(s, ask, f, func(string) error { return nil })
+		require.NoError(t, err)
+		assert.Contains(t, why, "seat reads as shadow")
+
+		return nil
+	}))
+
+	assert.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances, "nothing added")
 }

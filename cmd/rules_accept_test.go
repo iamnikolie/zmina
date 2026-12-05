@@ -193,6 +193,23 @@ func TestRuleAcceptShadowDecidedDisagrees(t *testing.T) {
 	assert.Equal(t, asks.RuleAgree, ruleAskOf(t, file, "A-1").Rule.Agreed, "the owner's answer is the item's baseline")
 }
 
+// The author's own typed decided item of accept is the merge decided, not an open decision of the task: with every fact green the
+// rule says yes and the two agree, no look.
+func TestRuleAcceptShadowDecidedAgrees(t *testing.T) {
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "todo", "decided", "--rule", "accept", "--task", "T-1", "--reason", "it was reviewed", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+
+	item := ruleAskOf(t, file, "A-1")
+	require.True(t, item.Rule.Gathered())
+	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "facts: %+v", item.Rule.Facts)
+	assert.Equal(t, asks.RuleAgree, item.Rule.Agreed)
+	assert.Equal(t, 1, askCount(t, file), "no look")
+}
+
 // With the kind off a typed ask is an ordinary one and no rule runs; an unknown kind, or one this build does not gather, is
 // refused, and so is one with no task.
 func TestRuleAcceptOffAndRefusals(t *testing.T) {

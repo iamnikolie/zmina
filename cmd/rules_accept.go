@@ -452,8 +452,9 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return errNotTyped
 		}
 
-		// The crew file as it is now, read under the lock: a kind set off since the pass began, or a crew stopped or retired,
-		// gathers nothing (no checker, no gate, no peer read) and keeps no verdict.
+		// The crew file as it is now (read fresh, the state read without its lock): a kind set off since the pass began, or a crew
+		// stopped or retired, gathers nothing (no checker, no gate, no peer read) and keeps no verdict. An off set while the facts
+		// are gathered is read again under the lock, before the verdict is kept.
 		if s.Crew.Rules.Mode(ask.Rule.Kind) == crew.RuleOff || !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
 			return errNotTyped
 		}
@@ -542,6 +543,13 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		if ask.Rule == nil || ask.Rule.Gathered() {
+			return nil
+		}
+
+		// Set off while its facts were gathered (a checker run is minutes): the ask is an ordinary one now, no verdict kept.
+		if readRule(s.Crew, kind).File == crew.RuleOff {
+			s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s is off now: its facts gathered, no verdict kept", ask.ID, kind))
+
 			return nil
 		}
 
@@ -676,6 +684,11 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 	}
 
 	for _, it := range items {
+		// A typed decided item of accept is the merge decided, the very thing judged, not a decision the work still waits on.
+		if it.Rule != nil && it.Rule.Kind == rule.KindAccept {
+			continue
+		}
+
 		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && baseRole(it.Role) == baseRole(t.Role) {
 			f.OpenDecided++
 		}

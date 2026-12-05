@@ -142,6 +142,14 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) 
 		Level: f.Level, Pace: f.Pace, Windows: f.Windows, Checkpoint: f.Checkpoint}
 	seatLedgerFacts(&now, s, t)
 
+	// The mode and the max from one read of the file: a max a role raised after the mode was read never passes for the owner's.
+	r := readRule(s.Crew, rule.KindSeat)
+	if r.Mode != crew.RuleOn {
+		return "seat reads as " + string(r.Mode) + ": " + r.Why, nil
+	}
+
+	now.Max = r.Max
+
 	if v := rule.Seat(now); v.Answer != rule.Yes || now.Role != f.Role || now.Instances != f.Instances || now.Plan != f.Plan {
 		return "the role or its queue changed since the facts were gathered", nil
 	}

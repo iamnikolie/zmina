@@ -416,3 +416,30 @@ func TestRulesJournalUnreadDemotesMeaningKinds(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "criteria:card").Mode)
 }
+
+// A kind the owner sets off while its checker runs keeps no verdict: the ask is an ordinary one by the time the verdict would land.
+func TestCriteriaRuleOffDuringTheCheckKeepsNoVerdict(t *testing.T) {
+	file := cardsCrew(t, "shadow")
+	draft := cardDraft(t, "acme.md", "A card about acme, from the acme wiki.\n")
+
+	_, _, err := zm(t, file, "todo", "add", "--rule", "criteria:card", "--draft", draft, "--from", "dev")
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+
+	pass := &app{out: &out, err: &out, crew: file, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
+		_, _, err := zm(t, file, "rules", "set", "criteria:card", "off")
+		require.NoError(t, err)
+
+		return criteria.Reply{Answer: []byte(cardsPass)}, nil
+	}}
+
+	c := mustCrew(t, file)
+	_, err = pass.gatherRule(context.Background(), c, pass.ruleEnv(c), "A-1")
+	require.NoError(t, err)
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.True(t, a.Open())
+	assert.False(t, a.Rule.Gathered(), "no verdict kept")
+	assert.Contains(t, loopEvents(t, file), "criteria:card is off now")
+}

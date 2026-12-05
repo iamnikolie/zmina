@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -190,6 +193,11 @@ func ruleRecoverOne(ctx context.Context, s *shift.Shift, env loop.Env, e rulesEn
 			return false, fmt.Sprintf("%s's instances are not %d", e.Role, e.To), nil
 		}
 
+		// The number is the rule's only when the rule's own edit wrote it: one a person set meanwhile is his, never taken back.
+		if !seatSetByRule(s.Crew, e, ruleVersion(ask.Rule)) {
+			return false, fmt.Sprintf("%s's instances: %d was not written by %s for %s", e.Role, e.To, ruleVersion(ask.Rule), e.Item), nil
+		}
+
 		return true, "", seatRecorded(s, ask, e.Role, e.From, e.To)
 	case meaningKind(e.Kind):
 		if ask.Open() || ask.ClosedBy != ruleVersion(ask.Rule) {
@@ -211,6 +219,53 @@ func ruleRecoverOne(ctx context.Context, s *shift.Shift, env loop.Env, e rulesEn
 	}
 
 	return false, "this build takes no action of " + e.Kind, nil
+}
+
+// seatSetByRule reports whether the crew history's newest change of e's role's instances: is the seat rule's edit for e's ask (by
+// zmina, the note seatInstances writes), to e.To. A history that does not read tells nothing, and nothing is the rule's then.
+func seatSetByRule(c *crew.Crew, e rulesEntry, by string) bool {
+	h := c.History()
+
+	vs, err := h.List()
+	if err != nil {
+		return false
+	}
+
+	at := func(i int) (int, bool) {
+		raw, err := h.Bytes(vs[i])
+		if err != nil {
+			return 0, false
+		}
+
+		var top struct {
+			Roles map[string]struct {
+				Instances int `yaml:"instances"`
+			} `yaml:"roles"`
+		}
+
+		if yaml.Unmarshal(raw, &top) != nil {
+			return 0, false
+		}
+
+		return top.Roles[e.Role].Instances, true
+	}
+
+	for i := range vs {
+		n, ok := at(i)
+		if !ok || n != e.To {
+			return false
+		}
+
+		if i+1 < len(vs) {
+			if before, ok := at(i + 1); ok && before == e.To {
+				continue
+			}
+		}
+
+		return vs[i].By == "zmina" && strings.Contains(vs[i].How, fmt.Sprintf("instances=%d (%s, %s)", e.To, by, e.Item))
+	}
+
+	return false
 }
 
 // criteriaCheckOf is the check the ask's rule read, nil when it is not kept.
@@ -286,7 +341,7 @@ func acceptRecorded(s *shift.Shift, ask asks.Ask, g acceptGate) error {
 			return err
 		}
 
-		s.Log(t.Role, "loop-merged", t.ID, merged+" (make verify green, "+ruleVersion(ask.Rule)+")")
+		s.Log(t.Role, "loop-merged", t.ID, merged+" (the crew's done_check green on the merge, "+ruleVersion(ask.Rule)+")")
 	}
 
 	closed, err := ruleClosed(s, ask.ID)

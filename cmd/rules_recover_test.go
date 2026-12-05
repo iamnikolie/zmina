@@ -230,3 +230,40 @@ func TestRuleCrewSyncStoppedBeforeItsResultIsNotSentAgain(t *testing.T) {
 	w.syncPass()
 	assert.Equal(t, 2, askCount(t, w.file))
 }
+
+// A seat take that stopped after its effect, with the number set again by a person meanwhile: the number is his, not the rule's.
+// The take ends not taken, the ask waits for its answer, and no instance is kept to take back.
+func TestRuleSeatRecoveryLeavesANumberAPersonSet(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := seatRuleCrew(t)
+
+	_, _, err := zm(t, file, "rules", "set", "seat", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "seat", "--task", "T-2", "--from", "dev")
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+
+	a := &app{out: &out, err: &out, crew: file, ruleHost: &ruleHost{
+		figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
+		rss:     func(int) (int64, bool) { return 0, false },
+	}}
+
+	passStopped(t, a, "effect")
+	require.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)
+
+	for _, n := range []string{"2", "3"} {
+		_, _, err = zm(t, file, "seat", "set", "dev", "instances="+n)
+		require.NoError(t, err)
+	}
+
+	seatRulePass(t, file, host.Memory{OS: "darwin", Level: 1})
+
+	assert.True(t, ruleAskOf(t, file, "A-1").Open(), "the ask waits for its answer")
+	assert.Equal(t, 1, askCount(t, file), "no item of the rule's")
+	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut(), "nothing to take back")
+	assert.Zero(t, openIntents(t, file))
+	assert.Contains(t, loopEvents(t, file), "was not written by rule seat v1 for A-1")
+}

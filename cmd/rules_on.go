@@ -43,6 +43,8 @@ type ruleRead struct {
 	File crew.RuleMode
 	Mode crew.RuleMode
 	Why  string
+	// Max is rules.seat.max as the same bytes say it: a bound acts only as read with the mode beside it.
+	Max int
 }
 
 // readRule is the mode kind acts in now, in crew c: on only when the crew file as it is now says on, this build acts on the kind,
@@ -52,9 +54,9 @@ type ruleRead struct {
 func readRule(c *crew.Crew, kind string) ruleRead {
 	raw, fresh, rerr := freshRules(c)
 
-	r := ruleRead{File: c.Rules.Mode(kind)}
+	r := ruleRead{File: c.Rules.Mode(kind), Max: c.Rules.SeatMax()}
 	if rerr == nil {
-		r.File = fresh.Mode(kind)
+		r.File, r.Max = fresh.Mode(kind), fresh.SeatMax()
 	}
 
 	r.Mode = r.File

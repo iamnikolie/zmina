@@ -58,6 +58,7 @@ func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
 
 	after := mainOf(t, file)
 	assert.NotEqual(t, before, after, "main moved to the gate's merge")
+	assert.Contains(t, loopEvents(t, file), "the crew's done_check green on the merge, rule accept v1")
 
 	tk := afterMergeTask(t, file, "T-1")
 	require.NotNil(t, tk.Loop)
