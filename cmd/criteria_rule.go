@@ -466,7 +466,7 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 				}
 
 				for _, ch := range slices.Backward(checks) {
-					fmt.Fprintln(a.out, checkLine(s, ch))
+					fmt.Fprintln(a.out, criteriaCheckRow(s, ch))
 				}
 
 				return nil
@@ -475,8 +475,8 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 	}
 }
 
-// checkLine is one check as criteria checks prints it.
-func checkLine(s *shift.Shift, ch criteria.Check) string {
+// criteriaCheckRow is one check as criteria checks prints it.
+func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 	outcome := fmt.Sprintf("%s, %d of %d met", ch.Outcome, len(ch.Results)-len(ch.Failed()), len(ch.Results))
 	if ch.Outcome == criteria.Error {
 		outcome = "error: " + clip(oneLine(ch.Problem), 80)
