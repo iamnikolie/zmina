@@ -1,0 +1,540 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
+)
+
+// Decisions by rules, in shadow (see Rules in skill.md). A role asks a typed question (zmina todo add --rule accept --task T-n);
+// the ask goes to whoever decides it today, as any ask does (the owner, or the asker's lead). The ticker gathers the facts
+// itself, never from the role's words, and keeps the rule's verdict on the ask, out of every view until the ask is answered;
+// the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). Nothing is merged, pushed or installed by a rule.
+
+// ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
+var ruleKindsGathered = []string{rule.KindAccept}
+
+// ruleAsk is what todo add --rule accept (and todo decided --rule accept, ask.Kind decided) makes of an ask before it is added:
+// its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when the kind does not run (off: an ordinary ask).
+func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, error) {
+	switch {
+	case !slices.Contains(crew.RuleKinds, kind):
+		return "", fmt.Errorf("--rule %s: no such kind (%s)", kind, strings.Join(crew.RuleKinds, ", "))
+	case !slices.Contains(ruleKindsGathered, kind):
+		return "", fmt.Errorf("--rule %s: this build gathers the facts of %s only", kind, strings.Join(ruleKindsGathered, ", "))
+	case ask.Task == "":
+		return "", fmt.Errorf("--rule %s is about a task: --task T-n", kind)
+	}
+
+	if _, err := taskStore(c).Get(ask.Task); err != nil {
+		return "", fmt.Errorf("--rule %s: %w", kind, err)
+	}
+
+	switch {
+	case ask.Kind == asks.Decided && noText:
+		ask.Text = "Took " + ask.Task + "'s reviewed work into local main"
+	case ask.Kind == asks.Decided:
+	case noText:
+		ask.Text = "Accept " + ask.Task + ": merge its reviewed work into local main?"
+	}
+
+	if ask.Rec == "" && ask.Kind != asks.Decided {
+		ask.Rec = "merge it into local main"
+	}
+
+	var said string
+
+	switch c.Rules.Mode(kind) {
+	case crew.RuleOff:
+		return "rules: " + kind + " is off in the crew file: asked as any question, no rule ran", nil
+	case crew.RuleOn:
+		said = "rules: " + kind + " is on, but this build runs a rule in shadow only: it decides nothing"
+	}
+
+	ask.Rule = &asks.Rule{Kind: kind, Mode: asks.RuleShadow}
+
+	return said, nil
+}
+
+// ruleWords is a typed ask's verdict as a card says it, "accept v1: owner (review, verify) · agree"; empty while it may not be
+// shown (a shadow ask still open) or before the rule ran.
+func ruleWords(a asks.Ask) string {
+	r := a.Rule
+	if r == nil || a.RuleHidden() || !r.Gathered() {
+		return ""
+	}
+
+	w := fmt.Sprintf("%s v%d: %s", r.Kind, r.Version, r.Answer)
+
+	var failed []string
+
+	for _, f := range r.Facts {
+		if !f.Held {
+			failed = append(failed, f.Name)
+		}
+	}
+
+	if len(failed) > 0 {
+		w += " (" + strings.Join(failed, ", ") + ")"
+	}
+
+	if r.Agreed != "" {
+		w += " · " + r.Agreed
+	}
+
+	return w
+}
+
+// ruleShadowLog writes the event that an answer was compared with the rule's verdict: what the rule said, who answered and how,
+// and whether they agree. Nothing when it was not compared.
+func ruleShadowLog(s *shift.Shift, a asks.Ask) {
+	r := a.Rule
+	if r == nil || r.Agreed == "" {
+		return
+	}
+
+	answered := map[asks.State]string{asks.Yes: "yes", asks.Answered: "in words", asks.Done: "done", asks.Parked: "later",
+		asks.Ignored: "set aside"}[a.State]
+
+	s.Log("zmina", "rule-shadow", a.Task, fmt.Sprintf("%s · rule %s v%d said %s, %s answered %s: %s", a.ID, r.Kind, r.Version,
+		r.Answer, dash(a.ClosedBy), dash(answered), r.Agreed))
+}
+
+// ownerDecided reports whether the answer an ask's rule is compared with is the owner's: his own ask answered (by him, through
+// a plugin or the page, or a role recording what he said), or his redo of a decided item. A decided item a role took, and a
+// worker's ask its lead answered, are a role's.
+func ownerDecided(a asks.Ask) bool {
+	if a.Kind == asks.Decided {
+		return a.State == asks.Answered
+	}
+
+	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+baseRole(a.To))
+}
+
+// ruleSettled is what follows a shadow rule's comparison: the rule-shadow event; on a look, its answer carried to the item it is
+// about (the owner's answer is that item's baseline); on an item a role or a lead decided and the rule did not agree with, one
+// look for the owner, the verdict kept from it until he answers. An agreement adds none. byOwner: the answer compared is his.
+func ruleSettled(s *shift.Shift, a asks.Ask, byOwner bool) error {
+	r := a.Rule
+	if r == nil || r.Agreed == "" {
+		return nil
+	}
+
+	ruleShadowLog(s, a)
+
+	switch {
+	case r.Of != "":
+		item, err := askStore(s.Crew).Get(r.Of)
+		if err != nil || item.Rule == nil {
+			return nil //nolint:nilerr // the item is gone: nothing to carry the answer to
+		}
+
+		item.Rule.Agreed = r.Agreed
+
+		return askStore(s.Crew).Put(item)
+	case byOwner || r.Agreed == asks.RuleAgree || r.Look != "":
+		return nil
+	}
+
+	look, err := s.Asks.Add(ruleLook(a), s.Now())
+	if err != nil {
+		return err
+	}
+
+	a.Rule.Look = look.ID
+	if err := askStore(s.Crew).Put(a); err != nil {
+		return err
+	}
+
+	s.Log("zmina", "rule-look", a.Task, look.ID+" · a look for the owner on "+a.ID)
+
+	return nil
+}
+
+// ruleLook is the look put to the owner on an item a role decided otherwise than the rule: the same question, put to him, with
+// what the decider did, and the verdict kept on it hidden until he answers. A yes takes the work into local main.
+func ruleLook(a asks.Ask) asks.Ask {
+	took, _ := a.Baseline()
+
+	decider, did := baseRole(a.Role), "took it"
+	if a.Kind != asks.Decided {
+		decider = strings.TrimPrefix(a.ClosedBy, "role ")
+	}
+
+	if !took {
+		did = "did not take it"
+		if a.Answer != "" {
+			did = "answered «" + clip(a.Answer, 120) + "»"
+		}
+	}
+
+	rr := *a.Rule
+	rr.Agreed, rr.Look, rr.Of, rr.Facts = "", "", a.ID, slices.Clone(a.Rule.Facts)
+
+	return asks.Ask{Kind: asks.Decision, Class: asks.Look, Role: "zmina", By: "zmina rules", Task: a.Task, Project: a.Project,
+		Title: "Look: " + a.Task + " into local main?",
+		Text: fmt.Sprintf("%s (%s) decided by %s, who %s. Should %s's reviewed work go into local main? Your answer is the "+
+			"one the rule is measured by.", a.ID, clip(oneLine(a.Text), 160), dash(decider), did, a.Task),
+		Rec: "merge it into local main", Rule: &rr}
+}
+
+// ruleBeat is the ticker's step of the rules: with no model and no wait, it spawns a pass (zmina _rules) when the crew file sets
+// a kind of rules and a typed ask waits for its facts. The pass runs on its own: the merge and make verify it runs take minutes.
+func (a *app) ruleBeat() {
+	var (
+		c   *crew.Crew
+		due bool
+	)
+
+	if a.readState(func(s *shift.Shift) error {
+		c = s.Crew
+		if len(c.Rules.Set()) == 0 || !s.State.Stopped.IsZero() || c.IsRetired() {
+			return nil
+		}
+
+		due = len(rulePending(askStore(s.Crew))) > 0
+
+		return nil
+	}) != nil || !due {
+		return
+	}
+
+	unlock, err := tryLockFile(c.Layout().RulesLock())
+	if err != nil {
+		return
+	}
+
+	unlock()
+
+	spawn := a.spawn
+	if spawn == nil {
+		spawn = spawnDetached
+	}
+
+	if err := spawn([]string{"--crew", c.Path, "_rules"}); err != nil {
+		a.printTick([]string{"rules: no pass started: " + err.Error()})
+	}
+}
+
+// rulePending is the typed asks whose facts are not gathered yet, oldest first.
+func rulePending(store *asks.Store) []string {
+	items, _, err := store.Scan()
+	if err != nil {
+		return nil
+	}
+
+	var ids []string
+
+	for _, it := range items {
+		if it.Rule != nil && !it.Rule.Gathered() {
+			ids = append(ids, it.ID)
+		}
+	}
+
+	return ids
+}
+
+// rulesCommand is one pass that gathers the facts of the typed asks waiting for them, as the ticker spawns it.
+func (a *app) rulesCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:    "_rules",
+		Short:  "Gather the facts of the typed asks and keep each rule's verdict (the ticker starts it)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			ctx, stop := signalContext(checkSignals...)
+			lines, err := a.rulesPass(ctx)
+			sig := stop()
+
+			a.printTick(lines)
+
+			if sig != nil {
+				raise(sig)
+			}
+
+			return err
+		},
+	}
+}
+
+// rulesPass gathers, under the rules' lock, every typed ask that waits for its facts, one at a time.
+func (a *app) rulesPass(ctx context.Context) ([]string, error) {
+	c, err := crew.Load(a.crewPath())
+	if err != nil {
+		return nil, err
+	}
+
+	unlock, err := tryLockFile(c.Layout().RulesLock())
+	if err != nil {
+		return nil, nil //nolint:nilerr // busy: the pass that runs gathers them
+	}
+
+	defer unlock()
+
+	env := a.ruleEnv(c)
+
+	var lines []string
+
+	for _, id := range rulePending(askStore(c)) {
+		if ctx.Err() != nil {
+			break
+		}
+
+		line, err := a.gatherRule(ctx, c, env, id)
+		if err != nil {
+			lines = append(lines, "rules "+id+": "+err.Error())
+
+			continue
+		}
+
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+
+	return lines, nil
+}
+
+// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's).
+func (a *app) ruleEnv(c *crew.Crew) loop.Env {
+	if a.ruleEnvFor != nil {
+		return a.ruleEnvFor(c)
+	}
+
+	return &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)}
+}
+
+// errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them.
+var errNotTyped = errors.New("not waiting for its facts")
+
+// gatherRule gathers the facts of one typed ask, runs its rule and keeps the verdict on the ask, compared with the answer when
+// the ask was answered meanwhile. Facts it cannot gather stay unset, and an unset fact never holds.
+func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id string) (string, error) {
+	var (
+		f    rule.AcceptFacts
+		t    task.Task
+		kind string
+	)
+
+	err := a.readState(func(s *shift.Shift) error {
+		ask, err := askStore(s.Crew).Get(id)
+		if err != nil {
+			return err
+		}
+
+		if ask.Rule == nil || ask.Rule.Gathered() {
+			return errNotTyped
+		}
+
+		kind = ask.Rule.Kind
+		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
+
+		tasks, _, err := taskStore(s.Crew).ScanFiles()
+		if err != nil {
+			return err
+		}
+
+		items, _, err := s.Asks.Scan()
+		if err != nil {
+			return err
+		}
+
+		if i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task }); i >= 0 {
+			t = tasks[i]
+			acceptLedgerFacts(&f, s.Crew, t, tasks, items)
+		}
+
+		return nil
+	})
+
+	switch {
+	case errors.Is(err, errNotTyped):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+
+	var v rule.Verdict
+
+	switch kind {
+	case rule.KindAccept:
+		if t.ID != "" {
+			acceptGitFacts(ctx, &f, c, env, t)
+		}
+
+		v = rule.Accept(f)
+	default:
+		v = rule.Verdict{Kind: kind, Version: 1, Answer: rule.Owner, Facts: []rule.Fact{{Name: "kind", Want: "a kind this build gathers",
+			Got: kind}}}
+	}
+
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+
+	var line string
+
+	err = a.withState(func(s *shift.Shift) error {
+		ask, err := askStore(s.Crew).Get(id)
+		if err != nil {
+			return err
+		}
+
+		if ask.Rule == nil || ask.Rule.Gathered() {
+			return nil
+		}
+
+		keepVerdict(ask.Rule, v, s.Now())
+		ask.Settle()
+
+		if err := askStore(s.Crew).Put(ask); err != nil {
+			return err
+		}
+
+		// What the rule said stays out of the log until the ask is answered: the log is one of the owner's views.
+		s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts, its verdict kept until answered", ask.ID,
+			v.By(), len(v.Facts)))
+
+		return ruleSettled(s, ask, ownerDecided(ask))
+
+	})
+
+	if err == nil {
+		line = "rules " + id + ": " + v.By() + " ran"
+	}
+
+	return line, err
+}
+
+// keepVerdict writes the rule's verdict on the ask's rule, when it ran.
+func keepVerdict(r *asks.Rule, v rule.Verdict, now time.Time) {
+	r.Kind, r.Version, r.Answer, r.At = v.Kind, v.Version, string(v.Answer), now
+	r.Facts = make([]asks.Fact, 0, len(v.Facts))
+
+	for _, f := range v.Facts {
+		r.Facts = append(r.Facts, asks.Fact{Name: f.Name, Want: f.Want, Got: f.Got, Held: f.Held})
+	}
+}
+
+// acceptLedgerFacts are the accept rule's facts zmina keeps itself: the task's state and author, its last review, auto_review's
+// rounds, who set its criteria and check, the check that closed it, and the author's decided items still open on it.
+func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []task.Task, items []asks.Ask) {
+	f.Status, f.Author = string(t.State), t.Role
+	f.Worktree = t.Worktree != ""
+	f.MaxRounds = c.AutoReview.Rounds
+
+	if rev, ok := lastReviewOf(t.ID, tasks); ok {
+		f.Review = &rule.AcceptReview{Reviewer: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
+			Head: rev.Review.Head, Round: rev.Review.Round}
+	}
+
+	f.Criteria, f.CriteriaBy = len(t.Criteria) > 0, t.CriteriaBy
+	f.Check, f.CheckBy = t.Check != nil, t.CheckBy
+
+	if cl := t.Closed; cl != nil && cl.State == task.Done {
+		if cl.CheckBy != "" {
+			f.CheckBy = cl.CheckBy
+		}
+
+		if r := cl.Check; r != nil {
+			f.CheckRun = &rule.CheckRun{Head: r.Commit, Pass: r.Passed()}
+		}
+	}
+
+	for _, it := range items {
+		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && baseRole(it.Role) == baseRole(t.Role) {
+			f.OpenDecided++
+		}
+	}
+}
+
+// lastReviewOf is the review task of id in the highest round, as the merge loop takes it.
+func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
+	var (
+		last  task.Task
+		found bool
+	)
+
+	for _, t := range tasks {
+		if r := t.Review; r != nil && r.Of == id && (!found || r.Round > last.Review.Round) {
+			last, found = t, true
+		}
+	}
+
+	return last, found
+}
+
+// acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
+// head merged with main (clean, make verify), and the diff the merge makes against main, with the heading of every Markdown
+// section it touches.
+func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task) {
+	git := func(dir string, args ...string) (string, bool) {
+		out, err := env.Git(ctx, dir, args...)
+
+		return out, err == nil
+	}
+
+	if t.Worktree == "" {
+		return
+	}
+
+	head, ok := git(t.Worktree, "rev-parse", "--verify", "HEAD")
+	if f.Head = strings.TrimSpace(head); !ok {
+		f.Head = ""
+
+		return
+	}
+
+	if t.Repo == "" {
+		return
+	}
+
+	repo := crew.ResolvePath(c.Dir, t.Repo)
+
+	base, ok := git(repo, "rev-parse", "--verify", loop.Main)
+	if base = strings.TrimSpace(base); !ok || base == "" {
+		return
+	}
+
+	g := loop.Gate(ctx, env, repo, base, f.Head, loop.MergeMessage(t))
+	f.MergeClean = g.Merge != ""
+
+	switch g.Gate {
+	case task.GateGreen:
+		f.Verify = &rule.CheckRun{Head: g.Merge, Pass: true}
+	case task.GateRed:
+		f.Verify = &rule.CheckRun{Head: g.Merge}
+	}
+
+	if g.Merge == "" {
+		return
+	}
+
+	diff, ok := git(repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0", "-M", base, g.Merge)
+	if !ok {
+		return
+	}
+
+	f.Diff = rule.Changes(diff, func(side rule.Side, path string) (string, bool) {
+		rev := g.Merge
+		if side == rule.Old {
+			rev = base
+		}
+
+		return git(repo, "show", rev+":"+path)
+	})
+}

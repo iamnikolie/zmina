@@ -191,6 +191,7 @@ func itemText(c itemCard, now time.Time) string {
 			ifSet("recommends: ", q.Rec),
 			ifSet("entered by: ", q.Entered),
 			ifSet("closed by: ", closedBy(q)),
+			ifSet("rule: ", q.Rule),
 		}, act)
 	}
 

@@ -415,44 +415,67 @@ func (l *Loop) waits(rec *Record, t task.Task, why string) ([]string, error) {
 // gate builds the merge of the candidate's head with main at base in a worktree of its own, and runs make verify there. It
 // says the merge commit and green, or red or conflict with why.
 func (l *Loop) gate(ctx context.Context, c candidate, base string) (merge, gate, why string) {
-	dir, err := l.Env.TempDir()
-	if err != nil {
-		return "", gateEnv, "no directory for the gate: " + err.Error()
+	r := Gate(ctx, l.Env, l.Repo, base, c.head, MergeMessage(c.t))
+	if r.Gate != task.GateGreen {
+		return "", r.Gate, r.Why
 	}
 
-	defer func() { _ = l.Env.Remove(dir) }()
+	return r.Merge, r.Gate, ""
+}
 
-	if out, err := l.Env.Git(ctx, l.Repo, "worktree", "add", "--detach", dir, base); err != nil {
-		return "", gateEnv, "git worktree add for the gate: " + lastLine(out)
+// GateRun is what the gate came to: the merge commit it built (set whenever the merge built, green or red), the gate (green,
+// red, conflict, or env when the machine could not run it and it judged nothing), and why when it is not green.
+type GateRun struct {
+	Merge, Gate, Why string
+}
+
+// GateEnv is the gate of a run that judged nothing: the machine could not run it.
+const GateEnv = gateEnv
+
+// Gate is the loop's gate, as a rule that judges a merge runs it too: the merge of head into base, message its message, built in a
+// worktree of repo's own in a new temporary directory, then make verify there. The worktree is taken away after; the merge commit
+// stays in the repository's objects, unreferenced, for a diff of it.
+func Gate(ctx context.Context, env Env, repo, base, head, message string) GateRun {
+	dir, err := env.TempDir()
+	if err != nil {
+		return GateRun{Gate: gateEnv, Why: "no directory for the gate: " + err.Error()}
+	}
+
+	defer func() { _ = env.Remove(dir) }()
+
+	if out, err := env.Git(ctx, repo, "worktree", "add", "--detach", dir, base); err != nil {
+		return GateRun{Gate: gateEnv, Why: "git worktree add for the gate: " + lastLine(out)}
 	}
 
 	defer func() {
-		_, _ = l.Env.Git(context.WithoutCancel(ctx), l.Repo, "worktree", "remove", "--force", dir)
+		_, _ = env.Git(context.WithoutCancel(ctx), repo, "worktree", "remove", "--force", dir)
 	}()
 
-	if out, err := l.Env.Git(ctx, dir, "merge", "--no-ff", "-m", MergeMessage(c.t), c.head); err != nil {
-		files, _ := l.Env.Git(ctx, dir, "diff", "--name-only", "--diff-filter=U")
-		_, _ = l.Env.Git(ctx, dir, "merge", "--abort")
+	if out, err := env.Git(ctx, dir, "merge", "--no-ff", "-m", message, head); err != nil {
+		files, _ := env.Git(ctx, dir, "diff", "--name-only", "--diff-filter=U")
+		_, _ = env.Git(ctx, dir, "merge", "--abort")
 
 		if files = strings.Join(strings.Fields(files), ", "); files != "" {
-			return "", task.GateConflict, "the merge with main conflicts in " + files
+			return GateRun{Gate: task.GateConflict, Why: "the merge with main conflicts in " + files}
 		}
 
-		return "", task.GateConflict, "the merge with main did not build: " + lastLine(out)
+		return GateRun{Gate: task.GateConflict, Why: "the merge with main did not build: " + lastLine(out)}
 	}
 
-	if out, err := l.Env.Make(ctx, dir, "verify"); errors.Is(err, ErrEnv) {
-		return "", gateEnv, "make verify could not run: " + err.Error() + tailWords(out)
-	} else if err != nil {
-		return "", task.GateRed, "make verify on the merge with main failed: " + err.Error() + tailWords(out)
-	}
-
-	head, err := l.Env.Git(ctx, dir, "rev-parse", "--verify", "HEAD")
+	merge, err := env.Git(ctx, dir, "rev-parse", "--verify", "HEAD")
 	if err != nil {
-		return "", gateEnv, "git rev-parse of the gate's merge: " + lastLine(head)
+		return GateRun{Gate: gateEnv, Why: "git rev-parse of the gate's merge: " + lastLine(merge)}
 	}
 
-	return strings.TrimSpace(head), task.GateGreen, ""
+	r := GateRun{Merge: strings.TrimSpace(merge), Gate: task.GateGreen}
+
+	if out, err := env.Make(ctx, dir, "verify"); errors.Is(err, ErrEnv) {
+		r.Gate, r.Why = gateEnv, "make verify could not run: "+err.Error()+tailWords(out)
+	} else if err != nil {
+		r.Gate, r.Why = task.GateRed, "make verify on the merge with main failed: "+err.Error()+tailWords(out)
+	}
+
+	return r
 }
 
 // MergeMessage is the merge's message: Merge and the task's title on one line, nothing of the crew's own (its ids, its roles).

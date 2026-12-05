@@ -29,7 +29,16 @@ const (
 const (
 	// KindAccept is reviewed work into local main.
 	KindAccept = "accept"
+	// KindCrewSync is a crew push to a node.
+	KindCrewSync = "crew-sync"
+	// KindSeat is one more instance of a role.
+	KindSeat = "seat"
+	// KindPriority is which crew's held seat start goes first.
+	KindPriority = "priority"
 )
+
+// Kinds is every kind, in the order they are said: the one list the crew file's rules: key and the rules read.
+var Kinds = []string{KindAccept, KindCrewSync, KindSeat, KindPriority}
 
 // Fact is one condition a rule checked: its name, what the rule wanted, what it got, and whether it held.
 type Fact struct {

@@ -62,6 +62,8 @@ type app struct {
 	// machine; tests set fakes).
 	loopSpawn func(c *crew.Crew) error
 	loopNew   func(c *crew.Crew) *loop.Loop
+	// ruleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
+	ruleEnvFor func(c *crew.Crew) loop.Env
 	// parent reads a process's parent pid (nil: procParent; tests set a fake).
 	parent func(pid int) (int, error)
 	// crewOnce is a crew the beat loaded to read the limits by: the next shift is built over it instead of parsing the crew file again (takeCrew).
@@ -129,7 +131,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalAliases(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand())
+		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand(), a.criteriaCommand())
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
