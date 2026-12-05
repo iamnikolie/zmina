@@ -30,10 +30,10 @@ import (
 func ruleCrewSyncAsk(c *crew.Crew, ask *asks.Ask) string {
 	r := readRule(c, rule.KindCrewSync)
 
-	switch {
-	case r.Mode == crew.RuleOff:
+	switch r.Mode {
+	case crew.RuleOff:
 		return "rules: crew-sync is off in the crew file: asked as any crew push, no rule ran"
-	case r.Mode == crew.RuleOn:
+	case crew.RuleOn:
 		ask.Rule = &asks.Rule{Kind: rule.KindCrewSync, Mode: asks.RuleOn}
 
 		return ""
