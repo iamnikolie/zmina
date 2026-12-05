@@ -122,7 +122,7 @@ func TestCriteriaCheck(t *testing.T) {
 
 	pass := `{"criteria":[{"n":1,"pass":true,"quote":"from the acme wiki"},{"n":2,"pass":true,"quote":""}]}`
 
-	_, err := zmCheck(t, crewFile, &runs, pass, nil, "criteria", "check", "cards", draft)
+	_, err := zmCheck(t, crewFile, &runs, pass, nil, "criteria", "check", "cards", draft, "--author", "dev")
 	require.ErrorContains(t, err, "cards has no criteria")
 	assert.Empty(t, runs)
 
