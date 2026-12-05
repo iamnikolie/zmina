@@ -75,9 +75,9 @@ func TestTaskLandMovesTheBranchOnlyOverItsOwnHead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "landed: next "+head[:7]+" (was "+old[:7]+") at ")
 
-	out, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
-	require.NoError(t, err, "a land run again after it was recorded changes nothing")
-	assert.Equal(t, "T-1 already landed: next "+head[:7]+" (was "+old[:7]+"); nothing to do\n", out)
+	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "T-1 not landed: it landed already (next "+head[:7]+" (was "+old[:7]+"))",
+		"a land run again after it was recorded is refused")
 	assert.Equal(t, l, afterMergeTask(t, file, "T-1").Landed)
 }
 
@@ -142,9 +142,8 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 	assert.Equal(t, head, tk.Landed.Commit)
 	assert.Equal(t, old, tk.Landed.Prev)
 
-	out, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
-	require.NoError(t, err)
-	assert.Equal(t, "T-1 already landed: next "+head[:7]+" (was "+old[:7]+"); nothing to do\n", out)
+	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "it landed already")
 
 	raw, err := os.ReadFile(mustCrew(t, file).Layout().Events())
 	require.NoError(t, err)

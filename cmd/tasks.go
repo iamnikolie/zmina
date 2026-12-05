@@ -1265,6 +1265,18 @@ func (a *app) alreadyDone(id string) error {
 	})
 }
 
+// landedRole refuses to hand a done task with a recorded landing to another role: a batch filed on its branch reads its role as
+// the seat that did its work.
+func landedRole(s *shift.Shift, id, role string) error {
+	t, err := s.Tasks.Get(id)
+	if err != nil || t.State != task.Done || t.Landed == nil || s.Crew.Canonical(t.Role) == role {
+		return nil
+	}
+
+	return fmt.Errorf("%s stays with %s: it is done and landed (%s), and a batch of %s reads its role as the seat that did its "+
+		"work", t.ID, t.Role, landedWords(*t.Landed), t.Landed.Into)
+}
+
 func (a *app) setTask(id string, st task.State, o taskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
 	if ref, far, err := a.farID(id, "T-"); err != nil {
@@ -1307,6 +1319,10 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 			// A role's old name (was:) is the role.
 			o.role = s.Crew.Canonical(o.role)
+
+			if err := landedRole(s, id, o.role); err != nil {
+				return err
+			}
 		}
 
 		// A closed task reopened for an instance of a role with instances: that is busy with another task goes to a free one.

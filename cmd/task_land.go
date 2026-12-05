@@ -58,6 +58,12 @@ func (a *app) taskLandCommand() *cobra.Command {
 					return fmt.Errorf("%s is %s: its work does not land", t.ID, t.State)
 				}
 
+				// A task holds one landing, and a batch filed on its branch reads it: a land again would move it off.
+				if w := t.Landed; w != nil {
+					return fmt.Errorf("%s not landed: it landed already (%s) and holds one landing; a batch that holds it is "+
+						"answered by its lander by hand, and more work lands as a new task", t.ID, landedWords(*w))
+				}
+
 				t, st, err := a.hold(s, t, handoff, true)
 				if err != nil {
 					return err
@@ -135,17 +141,10 @@ func (a *app) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how stri
 }
 
 // landedAtHead answers a landing refused because the branch is already at HEAD (refused, with l read): this task's landing
-// under way to this very commit moved the branch and was not recorded, so it is recorded now; one recorded already is said and
-// nothing changes; anything else keeps the refusal.
+// under way to this very commit moved the branch and was not recorded, so it is recorded now; anything else keeps the refusal.
 func (a *app) landedAtHead(s *shift.Shift, t task.Task, l worktree.Landing, refused error) error {
 	if w := t.Landing; w != nil && w.Into == l.Into && w.Commit == l.Commit && l.Prev == l.Commit {
 		return a.recordLanding(s, t, *w, ", recorded on a retry")
-	}
-
-	if w := t.Landed; w != nil && w.Into == l.Into && w.Commit == l.Commit {
-		fmt.Fprintf(a.out, "%s already landed: %s; nothing to do\n", t.ID, landedWords(*w))
-
-		return nil
 	}
 
 	return fmt.Errorf("%s not landed: %w", t.ID, refused)
