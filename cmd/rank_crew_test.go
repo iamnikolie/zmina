@@ -18,7 +18,7 @@ func sayRank(t *testing.T, crewFile, rank string) {
 	require.NoError(t, os.WriteFile(crewFile, []byte("rank: "+rank+"\n"+string(raw)), 0o600))
 }
 
-// doctor's rank line says the rank and that this build orders nothing by it; a file with no rank says nothing.
+// doctor's rank line says the rank and how the priority rule orders starts by it; a file with no rank says nothing.
 func TestDoctorSaysTheRank(t *testing.T) {
 	var got []string
 
@@ -32,7 +32,15 @@ func TestDoctorSaysTheRank(t *testing.T) {
 
 	sayRank(t, crewFile, "2")
 	checkRank(mustCrew(t, crewFile), add)
-	assert.Equal(t, []string{"rank ok rank: 2 · read only: this build orders no start by it"}, got)
+	assert.Equal(t, []string{"rank ok rank: 2 · orders no start: rules: priority is off"}, got)
+
+	got = nil
+	raw, err := os.ReadFile(crewFile)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(crewFile, []byte("rules: {priority: on}\n"+string(raw)), 0o600))
+	checkRank(mustCrew(t, crewFile), add)
+	assert.Equal(t, []string{"rank ok rank: 2 · rules: priority on, judged in shadow: the start after a memory shortage is logged " +
+		"(rule-shadow), never held back"}, got)
 }
 
 // A role's zmina seat set naming rank: is refused, whatever it names as the role, and so is the owner's: he writes rank: by hand.

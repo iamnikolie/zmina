@@ -164,8 +164,8 @@ later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker ha
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
-rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs a kind in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow, The seat rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
-rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; this build only reads it (doctor: a rank line) and orders no start by it; every zmina must be this build before it is set (an older one warns of the unknown key)
+rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); a kind, a mode or a key it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs a kind in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
+rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build before it is set (an older one warns of the unknown key)
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
@@ -3368,6 +3368,31 @@ line says so. The report only reads: it never turns a kind on (the owner sets `o
 and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
 by_owner, by_role, looks_open, first, days, ready, why}]}`.
 
+
+### The priority rule
+
+`rules: {priority: shadow}` and the owner's `rank:` in each crew file order the crews of this machine for one thing: the
+seat start after a memory shortage. While the host is short of memory every crew's ticker starts nothing (The ticker, item
+2); the first beat memory is enough again, a crew that came into it holding its starts judges whether another crew goes
+first. No role asks it (`todo add --rule priority` is refused); nothing is kept on an ask, and `rules report` has no data
+for it.
+
+The facts, each read by zmina: every other crew under `~/.zmina` of this user whose ticker beat in the last 3 minutes, is
+not stopped or retired, and holds a start (it holds its starts for memory, or waits by this rule); its `rank:` and its
+oldest waiting task (open, its role not up, waiting since its creation or last state change). A crew another user runs on
+the machine is not read, and is not ranked against. The order: a ranked crew before an unranked one, the lower rank first;
+a tie, and the unranked crews among themselves, by the older waiting task (a crew with none waiting last); then the name.
+Yes (this crew waits) only when every crew holding a start was read (a state that does not read: owner), a `rank:` is
+written in this crew or one holding a start (with no rank anywhere starts go as before), another crew holding a start goes
+first, and this crew has waited under 10 minutes in a row. Owner is the start as without the rule.
+
+In shadow (and `on`, which this build reads as shadow) a yes is logged once, `rule-shadow` (`rule priority v1 said yes, in
+shadow: dev would wait, acme (rank 1, T-3 waiting 12m) before acme-office (rank 2, T-9 waiting 40m); started as without
+the rule`), and the start goes on. Acting on it, the crew starts nothing that beat and says it holds a start, so the crew
+ahead starts first and memory is read again before the next: `start-held` once a row, and the dispatcher hears `dev: not
+started yet, rule priority v1 lets another crew start first: acme (rank 1, …) before …; started once it has, or in 10m
+at most`. No field of
+`state.json` is added: the wait is a key of `record_notified`, as the shortage is. Off, or no `rank:` anywhere: starts behave as before.
 ## Plugins — programs told of what reaches the owner
 
 The owner is reached by one `notify` command (a push), and answers in a terminal. A **plugin** is a program zmina runs with one
@@ -4910,7 +4935,7 @@ before: the machine slept or the ticker stood still, for how long, and `ended me
 the dispatcher hears `the ticker was silent 85h (since 11-22 07:04); ended meanwhile: dispatcher, dev` unless the machine
 slept through it (macOS: it woke after the last beat, and this beat came within 5 min of the wake; a longer silence after
 the wake is told however briefly it slept) and no seat ended), `start-held` (the host short of memory: the
-ticker starts no role again; The ticker, item 2), the review loop's `review`, `review-verdict`, `review-reopened`, `review-stalled`,
+ticker starts no role again; The ticker, item 2; or another crew's start going first: Rules, The priority rule), the review loop's `review`, `review-verdict`, `review-reopened`, `review-stalled`,
 and with its verify `review-verify`, `review-held`, `review-unverified` (Review),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,
@@ -5103,7 +5128,7 @@ until it can go.
    pressure level critical), read before each beat, the ticker starts no role again (this item and
    reconcile's restarts): the dispatcher hears `<role>: not started, the host is short of memory
    (MemAvailable 380 MiB of 7.8 GiB); …` once (`start-held` in the log), until a beat finds memory
-   enough (any beat, one with no role to start too): the next shortage is told again. A start by hand, a schedule's or an alarm's is not held.
+   enough (any beat, one with no role to start too): the next shortage is told again (priority: Rules). A start by hand, a schedule's or an alarm's is not held.
 3. Schedules: at each time the ticker records a task (`by: schedule`), queues
    `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
    while the role holds an active task; the dispatcher hears `<role>: scheduled run skipped,
