@@ -18,7 +18,8 @@ func sayRules(t *testing.T, crewFile, rules string) {
 	require.NoError(t, os.WriteFile(crewFile, []byte("rules: "+rules+"\n"+string(raw)), 0o600))
 }
 
-// doctor's rules line names each kind not left off, and says this build decides none of them; with every kind off it says nothing.
+// doctor's rules line names each kind not left off and the mode it acts in, with a warning for an on read as shadow; with every kind
+// off it says nothing.
 func TestDoctorSaysTheRules(t *testing.T) {
 	var got []string
 
@@ -37,8 +38,9 @@ func TestDoctorSaysTheRules(t *testing.T) {
 	crewFile = testCrew(t, "  dev: {}\n")
 	sayRules(t, crewFile, "{seat: on, accept: shadow}")
 	checkRules(mustCrew(t, crewFile), add)
-	assert.Equal(t, []string{"rules ok rules: accept shadow, seat on · read only: this build has no rule that decides, " +
-		"every question goes to the owner"}, got)
+	assert.Equal(t, []string{"rules warn rules: seat on in the file, read as shadow: this build acts on accept only",
+		"rules ok rules: accept shadow, seat shadow · on takes a yes itself (accept: into local main, never pushed or installed); " +
+			"shadow only measures; zmina rules report"}, got)
 }
 
 // A restore that changes rules: is the owner's hand alone, as org: is; any other restore stays a role's.

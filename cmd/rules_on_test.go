@@ -1,0 +1,213 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/task"
+)
+
+// mainOf is where local main stands in the crew's repository api.
+func mainOf(t *testing.T, file string) string {
+	t.Helper()
+
+	env := &loopEnv{env: os.Environ()}
+	out, err := env.Git(context.Background(), filepath.Join(filepath.Dir(file), "api"), "rev-parse", "main")
+	require.NoError(t, err)
+
+	return strings.TrimSpace(out)
+}
+
+// On by the owner's hand, a yes of the accept rule closes the ask by the rule, merges into local main as the loop does and adds a
+// decided item for his digest; his redo of that item demotes the kind to shadow (rules.json), the next ask is shadow, and his resume
+// puts it back on.
+func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	out, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+	assert.Contains(t, out, "rules: accept on in")
+	assert.NotContains(t, out, "reads as")
+	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+
+	before := mainOf(t, file)
+
+	out, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+	assert.Equal(t, "A-1\n", out)
+	assert.Equal(t, asks.RuleOn, ruleAskOf(t, file, "A-1").Rule.Mode)
+
+	rulesPassFake(t, file)
+
+	a := ruleAskOf(t, file, "A-1")
+	require.True(t, a.Rule.Gathered())
+	require.Equal(t, asks.Yes, a.State, "facts: %+v", a.Rule.Facts)
+	assert.Equal(t, "rule accept v1", a.ClosedBy)
+	assert.False(t, a.RuleHidden())
+
+	after := mainOf(t, file)
+	assert.NotEqual(t, before, after, "main moved to the gate's merge")
+
+	tk := afterMergeTask(t, file, "T-1")
+	require.NotNil(t, tk.Loop)
+	assert.Equal(t, after, tk.Loop.Merge)
+
+	item := ruleAskOf(t, file, "A-2")
+	assert.Equal(t, asks.Decided, item.Kind)
+	assert.True(t, item.Open(), "it waits in his digest")
+	require.NotNil(t, item.Rule)
+	assert.Equal(t, asks.RuleOn, item.Rule.Mode)
+	assert.Equal(t, "A-1", item.Rule.Of)
+	assert.Contains(t, item.Text, "into local main")
+
+	events := loopEvents(t, file)
+	assert.Contains(t, events, "rule-taken")
+	assert.Contains(t, events, "loop-merged")
+
+	// A second pass takes nothing again.
+	rulesPassFake(t, file)
+	assert.Equal(t, after, mainOf(t, file))
+	assert.Equal(t, 2, askCount(t, file))
+
+	// His redo demotes the kind.
+	_, _, err = zm(t, file, "todo", "answer", "A-2", "not without asking me")
+	require.NoError(t, err)
+
+	assert.Equal(t, asks.RuleFalseYes, ruleAskOf(t, file, "A-2").Rule.Agreed)
+	assert.Contains(t, loopEvents(t, file), "rule-demoted")
+
+	raw, err := os.ReadFile(mustCrew(t, file).Layout().RulesJournal())
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"demoted"`)
+
+	r := readRule(mustCrew(t, file), "accept")
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "demoted")
+	assert.Contains(t, r.Why, "A-2")
+
+	_, errOut, err := zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+	assert.Contains(t, errOut, "read as shadow")
+	assert.Equal(t, asks.RuleShadow, ruleAskOf(t, file, "A-3").Rule.Mode, "the next ask of the kind is shadow")
+
+	// Resume is the owner's hand alone.
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err = zm(t, file, "rules", "resume", "accept")
+	require.ErrorContains(t, err, "the owner's")
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	out, _, err = zm(t, file, "rules", "resume", "accept")
+	require.NoError(t, err)
+	assert.Contains(t, out, "rules: accept resumed: on")
+	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+	assert.Contains(t, loopEvents(t, file), "rule-resumed")
+}
+
+// On, an owner verdict leaves the ask to him, its verdict shown; nothing is merged.
+func TestRuleAcceptOnOwnerVerdictWaits(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", "")
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	before := mainOf(t, file)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	rulesPassFake(t, file)
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
+	assert.True(t, a.Open())
+	assert.False(t, a.RuleHidden(), "on shows the verdict")
+	assert.Equal(t, before, mainOf(t, file))
+	assert.Equal(t, 1, askCount(t, file), "no decided item")
+
+	out, _, err := zm(t, file, "show", "A-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "rule: accept v1: owner")
+}
+
+// on counts only when the owner's hand last wrote it: an edit of the file, or a role's command, reads as shadow and doctor says so,
+// naming who and how; the owner's rules set makes it on, even over an on he did not write. A role may not run rules set.
+func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "on", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "ls")
+	require.NoError(t, err)
+
+	r := readRule(mustCrew(t, file), "accept")
+	assert.Equal(t, crew.RuleOn, r.File)
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "nobody zmina can name ("+crew.HowHand+")")
+
+	var got []string
+
+	checkRules(mustCrew(t, file), func(name, level, format string, args ...any) {
+		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
+	})
+	require.Len(t, got, 2)
+	assert.Contains(t, got[0], "rules warn rules: accept on in the file, read as shadow: last changed by nobody zmina can name")
+	assert.Contains(t, got[1], "rules: accept shadow")
+
+	_, errOut, err := zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+	assert.Contains(t, errOut, "read as shadow")
+	assert.Equal(t, asks.RuleShadow, ruleAskOf(t, file, "A-1").Rule.Mode)
+
+	// A role's command that wrote it: shadow, naming the role.
+	c := mustCrew(t, file)
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+
+	off := strings.Replace(string(raw), "rules: {accept: on}", "rules: {accept: shadow}", 1)
+	_, err = c.History().Commit(file, []byte(off), "dev", "zmina crew pull node1")
+	require.NoError(t, err)
+	_, err = c.History().Commit(file, raw, "dev", "zmina crew pull node1")
+	require.NoError(t, err)
+
+	r = readRule(mustCrew(t, file), "accept")
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "by dev (zmina crew pull node1)")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err = zm(t, file, "rules", "set", "accept", "on")
+	require.ErrorContains(t, err, "a role (dev) does not run it")
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	_, _, err = zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+
+	out, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+	assert.Contains(t, out, "is on already")
+
+	// A kind this build does not act on reads as shadow, whoever set it.
+	_, _, err = zm(t, file, "rules", "set", "seat", "on")
+	require.NoError(t, err)
+
+	r = readRule(mustCrew(t, file), "seat")
+	assert.Equal(t, crew.RuleShadow, r.Mode)
+	assert.Contains(t, r.Why, "acts on accept only")
+}

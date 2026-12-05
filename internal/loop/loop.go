@@ -393,6 +393,28 @@ func (l *Loop) mainReady(ctx context.Context) (string, string) {
 	return strings.TrimSpace(base), ""
 }
 
+// Advance moves local main in repo to merge, the commit a gate built on base, as the loop's merge does: only when the checkout is on
+// main and clean, main is still at base, and it fast-forwards. It says why it did not, "" when main is at merge now. Nothing else is
+// touched: no push, no install.
+func Advance(ctx context.Context, env Env, repo, base, merge string) string {
+	l := &Loop{Config: Config{Repo: repo}, Env: env}
+
+	now, why := l.mainReady(ctx)
+
+	switch {
+	case why != "":
+		return why
+	case now != base:
+		return "main moved since the gate (" + short(base) + " then, " + short(now) + " now)"
+	}
+
+	if out, err := env.Git(ctx, repo, "merge", "--ff-only", merge); err != nil {
+		return "main does not fast-forward to the merge: " + lastLine(out)
+	}
+
+	return ""
+}
+
 // inMain reports whether main has the commit.
 func (l *Loop) inMain(ctx context.Context, sha string) bool {
 	_, err := l.Env.Git(ctx, l.Repo, "merge-base", "--is-ancestor", sha, Main)

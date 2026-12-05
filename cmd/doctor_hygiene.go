@@ -149,14 +149,31 @@ func checkRank(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	add("rank", "ok", "rank: %s · read only: this build orders no start by it", c.Rank)
 }
 
-// checkRules is the crew file's rules: each kind a rule decides and how. Nothing when every kind is off. This build reads the key and
-// acts on none of it: every question still goes to the owner, and the line says so.
+// checkRules is the crew file's rules: each kind a rule decides and how it acts. Nothing when every kind is off. A kind the file sets on
+// that reads as shadow (not set so by the owner's hand, demoted by his redo, or one this build does not act on) has a warning of its
+// own saying why.
 func checkRules(c *crew.Crew, add func(name, level, format string, args ...any)) {
 	if len(c.Rules.Set()) == 0 {
 		return
 	}
 
-	add("rules", "ok", "rules: %s · read only: this build has no rule that decides, every question goes to the owner", c.Rules)
+	var acts []string
+
+	for _, k := range crew.RuleKinds {
+		r := readRule(c, k)
+		if r.File == crew.RuleOff {
+			continue
+		}
+
+		acts = append(acts, k+" "+string(r.Mode))
+
+		if r.Mode != r.File {
+			add("rules", "warn", "rules: %s on in the file, read as shadow: %s", k, r.Why)
+		}
+	}
+
+	add("rules", "ok", "rules: %s · on takes a yes itself (accept: into local main, never pushed or installed); shadow only "+
+		"measures; zmina rules report", strings.Join(acts, ", "))
 }
 
 // checkReview is the crew file's auto_review: on, with who reviews, or on and doing nothing since the routes name no reviewer.

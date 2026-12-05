@@ -1781,6 +1781,14 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			chosen = it.ID
 		}
 
+		// A redo of an item a rule took demotes its kind to shadow at once.
+		demoted, err := ruleRedone(s, ask, words)
+		if err != nil {
+			return "", err
+		}
+
+		note += demoted
+
 		if decided {
 			note += " — decided: " + clip(ask.Text, 120)
 		} else {

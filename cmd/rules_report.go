@@ -188,11 +188,11 @@ func (r ruleTally) line() string {
 func (a *app) rulesGroup() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "rules",
-		Short: "Decisions by rules: how each kind did in shadow (report)",
+		Short: "Decisions by rules: how each kind did in shadow (report), and the owner's set and resume",
 		Args:  cobra.NoArgs,
 	}
 
-	c.AddCommand(a.rulesReportCommand())
+	c.AddCommand(a.rulesReportCommand(), a.rulesSetCommand(), a.rulesResumeCommand())
 
 	return c
 }

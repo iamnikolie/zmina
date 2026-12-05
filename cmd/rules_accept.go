@@ -23,7 +23,8 @@ import (
 // Decisions by rules, in shadow (see Rules in skill.md). A role asks a typed question (zmina todo add --rule accept --task T-n);
 // the ask goes to whoever decides it today, as any ask does (the owner, or the asker's lead). The ticker gathers the facts
 // itself, never from the role's words, and keeps the rule's verdict on the ask, out of every view until the ask is answered;
-// the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). Nothing is merged, pushed or installed by a rule.
+// the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). A kind on by the owner's hand acts instead (rules_on.go):
+// accept's yes merges into local main as the merge loop does; nothing is pushed or installed by a rule.
 
 // ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
 var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync}
@@ -60,14 +61,22 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) (string, err
 
 	var said string
 
-	switch c.Rules.Mode(kind) {
-	case crew.RuleOff:
+	// On only where the owner's hand set it and nothing demoted it (readRule); a decided item is the role's own take, compared in
+	// shadow whatever the mode.
+	mode := asks.RuleShadow
+
+	switch r := readRule(c, kind); {
+	case r.Mode == crew.RuleOff:
 		return "rules: " + kind + " is off in the crew file: asked as any question, no rule ran", nil
-	case crew.RuleOn:
-		said = "rules: " + kind + " is on, but this build runs a rule in shadow only: it decides nothing"
+	case r.Mode == crew.RuleOn && ask.Kind != asks.Decided:
+		mode = asks.RuleOn
+	case r.Mode == crew.RuleOn:
+		said = "rules: " + kind + " is on: a decided item is compared with the rule in shadow, as before"
+	case r.File == crew.RuleOn:
+		said = "rules: " + kind + " is on in the crew file, read as shadow: " + r.Why
 	}
 
-	ask.Rule = &asks.Rule{Kind: kind, Mode: asks.RuleShadow}
+	ask.Rule = &asks.Rule{Kind: kind, Mode: mode}
 
 	return said, nil
 }
@@ -331,6 +340,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		t    task.Task
 		kind string
 		held asks.Ask
+		gate acceptGate
 	)
 
 	err := a.readState(func(s *shift.Shift) error {
@@ -380,7 +390,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	switch kind {
 	case rule.KindAccept:
 		if t.ID != "" {
-			acceptGitFacts(ctx, &f, c, env, t)
+			gate = acceptGitFacts(ctx, &f, c, env, t)
 		}
 
 		v = rule.Accept(f)
@@ -395,7 +405,10 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		return "", ctx.Err()
 	}
 
-	var line string
+	var (
+		line  string
+		taken bool
+	)
 
 	err = a.withState(func(s *shift.Shift) error {
 		ask, err := askStore(s.Crew).Get(id)
@@ -408,21 +421,51 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		keepVerdict(ask.Rule, v, s.Now())
+
+		// Asked while the kind was on, and on no more (the owner set it otherwise, or his redo demoted it): shadow, as asked now.
+		if ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode != crew.RuleOn {
+			ask.Rule.Mode = asks.RuleShadow
+		}
+
 		ask.Settle()
 
 		if err := askStore(s.Crew).Put(ask); err != nil {
 			return err
 		}
 
-		// What the rule said stays out of the log until the ask is answered: the log is one of the owner's views.
-		s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts, its verdict kept until answered", ask.ID,
-			v.By(), len(v.Facts)))
+		if ask.Rule.Mode != asks.RuleOn {
+			// What the rule said stays out of the log until the ask is answered: the log is one of the owner's views.
+			s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts, its verdict kept until answered", ask.ID,
+				v.By(), len(v.Facts)))
 
-		return ruleSettled(s, ask, ownerDecided(ask))
+			return ruleSettled(s, ask, ownerDecided(ask))
+		}
 
+		s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts: %s", ask.ID, v.By(), len(v.Facts), v.Answer))
+
+		// On: a yes takes it while the ask still waits; an owner verdict leaves it to whoever decides it today, shown.
+		if !ask.Open() || v.Answer != rule.Yes || kind != rule.KindAccept {
+			return nil
+		}
+
+		why, err := a.takeAccept(ctx, s, env, ask, f, gate)
+		if err != nil || why == "" {
+			taken = err == nil
+
+			return err
+		}
+
+		s.Log(ask.Role, "rule-not-taken", ask.Task, fmt.Sprintf("%s · %s said yes, nothing taken: %s; it waits for its answer as any ask",
+			ask.ID, v.By(), why))
+
+		return nil
 	})
 
-	if err == nil {
+	switch {
+	case err != nil:
+	case taken:
+		line = "rules " + id + ": " + v.By() + " took it into local main"
+	default:
 		line = "rules " + id + ": " + v.By() + " ran"
 	}
 
@@ -490,7 +533,7 @@ func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
 // acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
 // head merged with main (clean, make verify), and the diff the merge makes against main, with the heading of every Markdown
 // section it touches.
-func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task) {
+func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task) acceptGate {
 	git := func(dir string, args ...string) (string, bool) {
 		out, err := env.Git(ctx, dir, args...)
 
@@ -498,25 +541,25 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 	}
 
 	if t.Worktree == "" {
-		return
+		return acceptGate{}
 	}
 
 	head, ok := git(t.Worktree, "rev-parse", "--verify", "HEAD")
 	if f.Head = strings.TrimSpace(head); !ok {
 		f.Head = ""
 
-		return
+		return acceptGate{}
 	}
 
 	if t.Repo == "" {
-		return
+		return acceptGate{}
 	}
 
 	repo := crew.ResolvePath(c.Dir, t.Repo)
 
 	base, ok := git(repo, "rev-parse", "--verify", loop.Main)
 	if base = strings.TrimSpace(base); !ok || base == "" {
-		return
+		return acceptGate{}
 	}
 
 	g := loop.Gate(ctx, env, repo, base, f.Head, loop.MergeMessage(t))
@@ -530,12 +573,14 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 	}
 
 	if g.Merge == "" {
-		return
+		return acceptGate{}
 	}
+
+	gate := acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head}
 
 	diff, ok := git(repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0", "-M", base, g.Merge)
 	if !ok {
-		return
+		return gate
 	}
 
 	f.Diff = rule.Changes(diff, func(side rule.Side, path string) (string, bool) {
@@ -546,4 +591,6 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 
 		return git(repo, "show", rev+":"+path)
 	})
+
+	return gate
 }
