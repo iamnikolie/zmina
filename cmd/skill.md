@@ -2896,6 +2896,26 @@ is zmina's own words (the state, `role <name>`, a budget, a field cleared, the c
 where it could be free text makes the setter unknown from there on (`nobody known (not kept)`), until a sure change after it. The
 role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the owner.
 
+## Criteria — what the owner writes for work read by meaning
+
+Some work is judged by what it says, not by facts zmina gathers (a knowledge card, a proposal). For such a kind the owner
+writes the criteria once, and a checker will hold each draft to them and to nothing else. This build keeps them and nothing
+reads them yet: no checker runs, no draft is marked, no ask changes.
+
+- `zmina criteria set <kind> --file <md>` (`--file -` reads stdin) writes the text as the kind's next version and prints
+  `criteria <kind> v<n> <sum> · <bytes>`, the sum the first 12 characters of its sha256 (a verdict will keep the whole sum
+  and the version). The owner's hand only: a role (`$ZMINA_ROLE`, or a Codex session that cannot be told from a seat's) is
+  refused, as `crew push` is, since a role that wrote the criteria would judge its own case. Text equal to the latest
+  version's writes nothing (`unchanged`). The text is UTF-8, not empty, at most 64 KiB; a kind's name is a lowercase word of
+  letters and digits with dashes inside, at most 40 characters. A new version is a `criteria-set` event.
+- `zmina criteria ls`: a line a kind, its latest version, sum, age and how many versions.
+- `zmina criteria show <kind> [--version <n>]`: the head line (version, whole sum, age) and the text, the latest version
+  unless `--version` names one.
+
+Kept beside the crew file in `criteria/<kind>/v<n>.md`, a file a version, written once, read-only, never rewritten or
+removed by zmina, so a sum a verdict names is text still there. A crew with no criteria has no such directory and behaves
+as before.
+
 ## Retention — what the ticker moves to the archive
 
 Stores that only grow are kept down by a pass the ticker runs once every 24 h (`retention: 30d`, or

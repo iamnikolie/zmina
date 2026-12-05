@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/handoff"
 	"github.com/iamnikolie/zmina/internal/inbox"
@@ -45,6 +46,10 @@ func TestStoresWriteThroughFsx(t *testing.T) {
 		"lessons state": func(dir string) error { return lesson.SaveState(dir, lesson.RunState{}) },
 		"handoff": func(dir string) error {
 			_, err := handoff.Write(dir, handoff.Packet{Task: task.Task{ID: "T-1"}})
+			return err
+		},
+		"criteria": func(dir string) error {
+			_, _, err := criteria.Store{Dir: dir}.Set("cards", []byte("names its source"))
 			return err
 		},
 		"chat upload": func(dir string) error {

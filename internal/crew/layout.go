@@ -119,6 +119,10 @@ func (l Layout) FarClose() string { return filepath.Join(l.Dir, "far-close.pendi
 // run a check twice.
 func (l Layout) FarCloseLock() string { return filepath.Join(l.Dir, "far-close.lock") }
 
+// Criteria is where the owner's criteria for kinds read by meaning are kept: a directory a kind, a file a version (see
+// internal/criteria).
+func (l Layout) Criteria() string { return filepath.Join(l.Dir, "criteria") }
+
 // Loop is the merge loop's own file (see internal/loop): since when it runs, and the merge it has in hand.
 func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
 
