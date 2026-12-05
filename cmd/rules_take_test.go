@@ -171,7 +171,7 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 
 	vs, err := mustCrew(t, file).History().List()
 	require.NoError(t, err)
-	newest := vs[len(vs)-1]
+	newest := vs[0]
 	assert.Equal(t, "zmina", newest.By)
 	assert.Contains(t, newest.How, "instances=3 (rule seat v1, A-1)")
 
