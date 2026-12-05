@@ -109,6 +109,12 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"engine", "rules", "internal/rule/accept.go (rules engine)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/rule/accept.go", Lines: []string{"\treturn v"}})
 		}},
+		{"criteria store", "rules", "internal/criteria/check.go (criteria and checker)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/criteria/check.go", Lines: []string{"\treturn c"}})
+		}},
+		{"criteria command", "rules", "cmd/criteria.go (criteria and checker)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/criteria.go", Lines: []string{"\treturn nil"}})
+		}},
 		{"rules key yaml", "rules", "examples/acme.yaml (rules: key)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "examples/acme.yaml", Lines: []string{"rules:", "  accept: shadow"}})
 		}},

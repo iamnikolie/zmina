@@ -302,14 +302,17 @@ var (
 // skillFile is the agent reference whose Rules section describes the rules.
 const skillFile = "cmd/skill.md"
 
-// rulesPart says why a change touches the rules, or "" when it does not: the rules engine itself, the rules: key in a
-// YAML file or in Go code, or the Rules section of the agent reference (any change to it when its sections are not
-// known).
+// rulesPart says why a change touches the rules, or "" when it does not: the rules engine itself, the criteria store and
+// its checker, the rules: key in a YAML file or in Go code, or the Rules section of the agent reference (any change to it
+// when its sections are not known).
 func rulesPart(c Change) string {
 	for _, p := range paths(c) {
 		switch {
 		case strings.HasPrefix(p, "internal/rule/"):
 			return p + " (rules engine)"
+		case strings.HasPrefix(p, "internal/criteria/") || p == "cmd/criteria.go":
+			// The owner's criteria and the checker that holds drafts to them decide as the rules do.
+			return p + " (criteria and checker)"
 		case p == skillFile:
 			if len(c.Headings) == 0 {
 				return p + " (sections unknown)"

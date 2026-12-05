@@ -2899,8 +2899,9 @@ role is `$ZMINA_ROLE`, as everywhere: a process that names none passes as the ow
 ## Criteria — what the owner writes for work read by meaning
 
 Some work is judged by what it says, not by facts zmina gathers (a knowledge card, a proposal). For such a kind the owner
-writes the criteria once, and a checker will hold each draft to them and to nothing else. This build keeps them and nothing
-reads them yet: no checker runs, no draft is marked, no ask changes.
+writes the criteria once, and a checker holds a draft to them and to nothing else, when someone runs `criteria check`. This
+build runs and keeps checks and nothing acts on them yet: no draft is marked or accepted, no ask changes, nothing reaches the
+owner; without criteria and without a `criteria check` nothing runs.
 
 - `zmina criteria set <kind> --file <md>` (`--file -` reads stdin) writes the text as the kind's next version and prints
   `criteria <kind> v<n> <sum> · <bytes>`, the sum the first 12 characters of its sha256 (a verdict will keep the whole sum
@@ -2912,9 +2913,43 @@ reads them yet: no checker runs, no draft is marked, no ask changes.
 - `zmina criteria show <kind> [--version <n>]`: the head line (version, whole sum, age) and the text, the latest version
   unless `--version` names one.
 
+- `zmina criteria check <kind> <draft> [--task T-n] [--author <role>] [--model m] [--budget usd] [--json]` holds the draft
+  (a UTF-8 file, at most 256 KiB) to the kind's latest criteria:
+  - **The criteria, numbered by zmina.** Every list item that starts at a line's first column (`- `, `* `, `+ `, `1. `,
+    `1) `) is one criterion, numbered from 1 in the order written; lines indented under an item are part of it; headings and
+    paragraphs are context, handed over whole but answered by no number; a fenced block is never an item. Criteria with no
+    such item, or more than 64, are refused before anything runs.
+  - **The checker is of the other model family than the author's.** The author is the role that runs the check (a role
+    checks its own drafts), or the one the owner names with `--author`, or the role of `--task`; a Claude role's draft goes
+    to Codex (`codex exec`), a Codex role's (`runtime: codex`) to Claude (`claude -p`). Never the author's own family: no
+    fallback when that CLI is missing; the check is kept as `error`.
+  - **Given only the two texts.** The prompt holds the numbered criteria, the criteria's text and the draft, marked as data;
+    the checker's working directory is a fresh one holding `criteria.md` and `draft.md` alone, removed after. Never the task,
+    its conversation, its result or the crew. Claude runs with `--restricted --tools Read`, no MCP server, no session kept,
+    under the crew's namespace; Codex in its `read-only` sandbox without the user's config or rules, web search off, no
+    session kept (its CLI takes no tool list: the sandbox and the two-file directory are what keep it to reading).
+  - **Schema, low effort, budget.** The answer is JSON held to a schema: for each number `pass` and `quote` (the draft's
+    words that decide it, at most 200 characters), no field for reasons. Both run at effort `low`. Claude stops at the budget
+    by itself (`--max-budget-usd`, default $0.50, at most $5) at model `sonnet` unless `--model`; Codex has no spend cap in
+    its CLI, so a deadline of 10 minutes bounds both, and Codex runs its own default model unless `--model`. `--author`
+    naming another role, `--model` and `--budget` are the owner's hand (a role is refused, as for `criteria set`): a role
+    that picked them would pick its own checker.
+  - **The outcome.** `pass` (every criterion met), `fail` (at least one not met; one the draft alone does not show counts
+    as not met) or `error` (the run failed, hit its budget or deadline, or answered outside the schema: missed a number,
+    named one twice or one not there). An error is never a pass. The command prints `criteria check <kind> <n>: <outcome> ·
+    criteria v<k> <sum> · checker <family> [<model>] for <author> (<family>) [· $cost]` and a line a criterion (`pass` or
+    `fail`, the number, the text, the quote); `--json` prints the kept check. Exit 0 on pass and fail, 1 on error (the check
+    is kept all the same). Each check is a `criteria-check` event.
+  - **The sums are compared, never trusted.** A check keeps the criteria version and the sha256 of the text the checker
+    read, and the draft's path and sha256. Read back after the run: a version file or a draft that changed while the
+    checker read them makes the check `error` (`changed during the check: …`). A later reader holds a check to the files the
+    same way (a version file is read-only, but a role can still chmod it).
+
 Kept beside the crew file in `criteria/<kind>/v<n>.md`, a file a version, written once, read-only, never rewritten or
-removed by zmina, so a sum a verdict names is text still there. A crew with no criteria has no such directory and behaves
-as before.
+removed by zmina, so a sum a verdict names is text still there; checks in `criteria/<kind>/checks/<n>.json`, a file a
+check, written once, read-only. A crew with no criteria has no such directory and behaves as before. A change to the
+criteria store or its checker (`internal/criteria/`, `cmd/criteria.go`) counts as a change to the rules for the accept
+rule: such work is always the owner's to take.
 
 ## Retention — what the ticker moves to the archive
 
