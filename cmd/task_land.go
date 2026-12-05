@@ -71,23 +71,32 @@ func (a *app) taskLandCommand() *cobra.Command {
 				defer cancel()
 
 				l, err := worktree.PlanLand(ctx, dir, into, t.Repo)
+				if errors.Is(err, worktree.ErrAtHead) {
+					return a.landedAtHead(s, t, l, err)
+				}
+
 				if err != nil {
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
 				}
 
+				// The landing is written down before the branch moves: a record that fails after the move is finished by a retry.
+				t.Landing = &task.Landed{Into: l.Into, Commit: l.Commit, Prev: l.Prev}
+				if err := s.Tasks.Put(t); err != nil {
+					return fmt.Errorf("%s not landed: its landing is not written, %s is not moved: %w", t.ID, l.Into, err)
+				}
+
 				if err := l.Move(ctx); err != nil {
+					if now, herr := worktree.BranchHead(ctx, dir, l.Into); herr == nil && now != l.Commit {
+						t.Landing = nil
+						_ = s.Tasks.Put(t) // one left behind is ignored: its branch is not at its commit
+					}
+
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
 				}
 
-				t.Landed = &task.Landed{Into: l.Into, Commit: l.Commit, Prev: l.Prev, At: s.Now()}
-				if err := s.Tasks.Put(t); err != nil {
-					return fmt.Errorf("%s moved to %s, but %s's landing is not recorded: %w", l.Into, l.Commit, t.ID, err)
-				}
+				landMoved()
 
-				s.Log(t.Role, "landed", t.ID, landedWords(*t.Landed))
-				fmt.Fprintf(a.out, "%s landed: %s\n", t.ID, landedWords(*t.Landed))
-
-				return nil
+				return a.recordLanding(s, t, *t.Landing, "")
 			})
 		},
 	}
@@ -96,6 +105,42 @@ func (a *app) taskLandCommand() *cobra.Command {
 	handoffFlag(c, &handoff)
 
 	return c
+}
+
+// landMoved runs after the branch moved and before the landing is recorded; a test makes the record fail there.
+var landMoved = func() {}
+
+// recordLanding records the landing l on the task in place of the landing under way, and logs and prints it with how it came.
+func (a *app) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how string) error {
+	l.At = s.Now()
+	t.Landed, t.Landing = &l, nil
+
+	if err := s.Tasks.Put(t); err != nil {
+		return fmt.Errorf("%s moved to %s, but %s's landing is not recorded: %w; zmina task land %s --into %s again from this HEAD "+
+			"records it", l.Into, l.Commit, t.ID, err, t.ID, l.Into)
+	}
+
+	s.Log(t.Role, "landed", t.ID, landedWords(l)+how)
+	fmt.Fprintf(a.out, "%s landed: %s%s\n", t.ID, landedWords(l), how)
+
+	return nil
+}
+
+// landedAtHead answers a landing refused because the branch is already at HEAD (refused, with l read): this task's landing
+// under way to this very commit moved the branch and was not recorded, so it is recorded now; one recorded already is said and
+// nothing changes; anything else keeps the refusal.
+func (a *app) landedAtHead(s *shift.Shift, t task.Task, l worktree.Landing, refused error) error {
+	if w := t.Landing; w != nil && w.Into == l.Into && w.Commit == l.Commit && l.Prev == l.Commit {
+		return a.recordLanding(s, t, *w, ", recorded on a retry")
+	}
+
+	if w := t.Landed; w != nil && w.Into == l.Into && w.Commit == l.Commit {
+		fmt.Fprintf(a.out, "%s already landed: %s; nothing to do\n", t.ID, landedWords(*w))
+
+		return nil
+	}
+
+	return fmt.Errorf("%s not landed: %w", t.ID, refused)
 }
 
 // landedWords is a landing in words: `next 1234567 (was 89abcde)`.

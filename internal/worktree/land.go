@@ -21,13 +21,16 @@ type Landing struct {
 // merge is still under way (a conflicted merge has not made its commit).
 var ErrNotIn = errors.New("not in HEAD")
 
+// ErrAtHead is a landing refused because the branch already points at the worktree's HEAD: there is nothing to move.
+var ErrAtHead = errors.New("already at HEAD")
+
 // ErrMoved is a landing refused because the branch moved after it was read: nothing changed.
 var ErrMoved = errors.New("moved")
 
 // PlanLand reads what landing dir's HEAD into the branch into would do and refuses what must not land: a branch that is not
 // there, one checked out in a worktree (moving it would leave that checkout behind its branch), a HEAD the branch already
-// points at, and a HEAD that does not hold the branch's commit (ErrNotIn). repo, when set, is the repository the worktree must
-// belong to. It changes nothing.
+// points at (ErrAtHead, with Commit and Prev read), and a HEAD that does not hold the branch's commit (ErrNotIn). repo, when set,
+// is the repository the worktree must belong to. It changes nothing.
 func PlanLand(ctx context.Context, dir, into, repo string) (Landing, error) {
 	l := Landing{Dir: dir, Into: into}
 
@@ -72,7 +75,7 @@ func PlanLand(ctx context.Context, dir, into, repo string) (Landing, error) {
 	}
 
 	if l.Commit == l.Prev {
-		return l, fmt.Errorf("%s is already at HEAD %s: nothing to land", into, short(l.Commit))
+		return l, fmt.Errorf("%s is %w %s: nothing to land", into, ErrAtHead, short(l.Commit))
 	}
 
 	in, err := isAncestor(ctx, dir, l.Prev, l.Commit)
