@@ -73,6 +73,8 @@ type itemAsk struct {
 	Entered string `json:"entered,omitempty"`
 	// To: the role the ask is addressed to, absent when it is the owner's (asks.Ask.To).
 	To string `json:"to,omitempty"`
+	// Rule is a typed ask's verdict in words (ruleWords), once it may be shown: absent while a shadow ask waits on its answer.
+	Rule string `json:"rule,omitempty"`
 }
 
 func (q itemAsk) decided() bool { return q.Kind == string(asks.Decided) }
@@ -260,7 +262,7 @@ func (x *itemIndex) card(id string) itemCard {
 		c.Ask = &itemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
 			Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
 			State: string(a.State), ClosedBy: a.ClosedBy, Entered: a.Entered,
-			To: a.Addressee()}
+			To: a.Addressee(), Rule: ruleWords(a)}
 		if c.Ask.Project == "" && a.Task != "" {
 			c.Ask.Project = x.tasks[a.Task].Where()
 		}

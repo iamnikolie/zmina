@@ -186,6 +186,9 @@ func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recS
 	}
 
 	s.Log(from, "answered", ask.Task, note)
+	if err := ruleSettled(s, ask, false); err != nil {
+		return "", err
+	}
 
 	return out, nil
 }

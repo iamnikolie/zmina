@@ -178,6 +178,10 @@ type Rule struct {
 	Mode    string    `json:"mode,omitempty"`
 	At      time.Time `json:"at,omitzero"`
 	Agreed  string    `json:"agreed,omitempty"`
+	// Look is the look zmina put to the owner when today's decider (a role, a lead) and the rule disagreed, once; Of, on that
+	// look, is the item it is about: the owner's answer to it is the baseline for that item.
+	Look string `json:"look,omitempty"`
+	Of   string `json:"of,omitempty"`
 }
 
 // Fact is one fact a rule read: its name, what the rule wants, what zmina found, and whether it held.
@@ -498,6 +502,8 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 		it.Answer = answer
 	}
 
+	it.Settle()
+
 	return it, s.Put(it)
 }
 
@@ -518,6 +524,8 @@ func (s *Store) CloseOwing(id string, st State, answer, by string, l Lapse, now 
 	if answer != "" {
 		it.Answer = answer
 	}
+
+	it.Settle()
 
 	return it, s.Put(it)
 }

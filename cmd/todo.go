@@ -388,14 +388,21 @@ func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
-		kind, action, until string
-		decide              bool
+		kind, action, until, ruleKind string
+		decide                        bool
 	)
 
 	c := &cobra.Command{
-		Use:   "add <text...> | add --action crew-push <node>",
+		Use:   "add <text...> | add --action crew-push <node> | add --rule accept --task T-n [<text...>]",
 		Short: "Ask the owner: a decision (--rec, --reason) or a check; prints its id (A-3)",
-		Args:  cobra.MinimumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			// A typed question has words of its own when it is given none.
+			if cmd.Flags().Changed("rule") {
+				return nil
+			}
+
+			return cobra.MinimumNArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := cleanOptions(ask.Options)
 			if err != nil {
@@ -405,11 +412,40 @@ func (a *app) todoAddCommand() *cobra.Command {
 			ask.Options = opts
 
 			if action != "" {
+				if ruleKind != "" {
+					return errors.New("--rule and --action are two kinds of ask: give one")
+				}
+
 				return a.todoAddAction(cmd.Context(), action, args, ask, cmd.Flags().Changed)
+			}
+
+			if ruleKind != "" && ask.Task != "" {
+				ask.Task = task.Normalize(ask.Task)
 			}
 
 			// A question with answers to pick from is a decision, with or without a recommendation among them.
 			if kind == "" && len(opts) > 0 {
+				kind = string(asks.Decision)
+			}
+
+			// A typed question is a decision with a recommendation, its words and recommendation zmina's when it is given none; the
+			// kind's rule runs in the mode the crew file gives it (ruleAsk), or not at all when off.
+			var ruleSaid string
+
+			if ruleKind != "" {
+				cf, err := crew.Load(a.crewPath())
+				if err != nil {
+					return err
+				}
+
+				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0); err != nil {
+					return err
+				}
+
+				if len(args) == 0 {
+					args = []string{ask.Text}
+				}
+
 				kind = string(asks.Decision)
 			}
 
@@ -470,6 +506,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 				s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
 				fmt.Fprintln(a.out, added.ID)
 
+				if ruleSaid != "" {
+					fmt.Fprintln(a.err, "zmina:", ruleSaid)
+				}
+
 				switch {
 				case far != nil:
 					fmt.Fprintln(a.err, "zmina:", a.tellFarLead(s, far, lead, added))
@@ -498,6 +538,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed question about --task (its reviewed work into local main); zmina gathers the facts and runs the rule in shadow, as the crew file's rules: says")
 
 	return c
 }
@@ -591,10 +632,18 @@ func untilClause(until, now time.Time, loc *time.Location) string {
 func (a *app) todoDecidedCommand() *cobra.Command {
 	var ask asks.Ask
 
+	var ruleKind string
+
 	c := &cobra.Command{
-		Use:   "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"]",
+		Use:   "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept --task T-n]",
 		Short: "Record what you decided instead of waiting, for the owner to review afterwards; prints its id (A-3)",
-		Args:  cobra.MinimumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("rule") {
+				return nil
+			}
+
+			return cobra.MinimumNArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(ask.Reason) == "" {
 				return errors.New("a decision needs its reason: --reason \"<why>\"")
@@ -604,6 +653,20 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 			if ask.Task != "" {
 				ask.Task = task.Normalize(ask.Task)
+			}
+
+			// A typed decision: the role took it, and the kind's rule is compared with it in shadow.
+			var ruleSaid string
+
+			if ruleKind != "" {
+				cf, err := crew.Load(a.crewPath())
+				if err != nil {
+					return err
+				}
+
+				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0); err != nil {
+					return err
+				}
 			}
 
 			return a.withState(func(s *shift.Shift) error {
@@ -622,6 +685,10 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 				s.Log(added.Role, "decided", added.Task, added.ID+": "+added.Text)
 				fmt.Fprintln(a.out, added.ID)
 
+				if ruleSaid != "" {
+					fmt.Fprintln(a.err, "zmina:", ruleSaid)
+				}
+
 				return nil
 			})
 		},
@@ -630,6 +697,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 	c.Flags().StringVar(&ask.Reason, "reason", "", "why you took it, in one line (required)")
 	c.Flags().StringVar(&ask.Instead, "instead", "", "what you did not do")
 	c.Flags().StringVar(&ask.Title, "title", "", "the decision in a few plain words (the page shows it, the text on expand)")
+	c.Flags().StringVar(&ruleKind, "rule", "", "accept: a typed decision about --task (you took its reviewed work into local main); zmina gathers the facts and compares the rule with it in shadow, as the crew file's rules: says")
 	c.Flags().StringVar(&ask.Role, "from", "", "the role that decided (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&ask.Task, "task", "", "the task it is about")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
@@ -1668,8 +1736,20 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			return "", err
 		}
 
+		wasAgreed := ""
+		if ask.Rule != nil {
+			wasAgreed = ask.Rule.Agreed
+		}
+
 		if ask, err = store.CloseBy(ask.ID, st, words, answeredBy(s, from, via), s.Now()); err != nil {
 			return "", err
+		}
+
+		// His answer is compared with a shadow rule's verdict; a decided item he found fine was compared already.
+		if ask.Rule != nil && ask.Rule.Agreed != wasAgreed {
+			if err := ruleSettled(s, ask, true); err != nil {
+				return "", err
+			}
 		}
 
 		// What the role that asked is told the owner chose: his words, or where a park put it.

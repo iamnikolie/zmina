@@ -125,6 +125,9 @@ func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
 // LoopLock is the lock a pass of the merge loop holds while it runs: one pass at a time.
 func (l Layout) LoopLock() string { return filepath.Join(l.Dir, "loop.lock") }
 
+// RulesLock is the lock a pass that gathers the facts of typed asks holds while it runs (zmina _rules): one pass at a time.
+func (l Layout) RulesLock() string { return filepath.Join(l.Dir, "rules.lock") }
+
 // Deploys is where zmina deployed marks the named deploys: name to the times it was marked, newest last.
 func (l Layout) Deploys() string { return filepath.Join(l.Dir, "deploys.json") }
 

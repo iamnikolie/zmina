@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/iamnikolie/zmina/internal/rule"
 )
 
 // RuleMode is how a kind of typed question is decided: off (the owner, as before), shadow (the owner still, the rule's verdict
@@ -19,8 +21,9 @@ const (
 )
 
 // RuleKinds are the kinds of typed question a rule can decide, in the order they are said: accept (reviewed work into local
-// main), crew-sync (a crew push), seat (one more instance of a role), priority (which crew's held start goes first).
-var RuleKinds = []string{"accept", "crew-sync", "seat", "priority"}
+// main), crew-sync (a crew push), seat (one more instance of a role), priority (which crew's held start goes first). They are the
+// rules engine's own list.
+var RuleKinds = rule.Kinds
 
 // ruleModes are the modes a kind may be written with.
 var ruleModes = []RuleMode{RuleOff, RuleShadow, RuleOn}

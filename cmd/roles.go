@@ -1684,6 +1684,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.afterMergeBeat(time.Now())
 				a.farCloseBeat()
 				a.loopBeat(time.Now())
+				a.ruleBeat()
 				a.todoBeat(time.Now())
 				a.reviewBeat()
 			}

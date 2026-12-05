@@ -164,7 +164,7 @@ later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker ha
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
-rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); a kind or a mode it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build only reads it (doctor: a rules line) and every question still goes to you; every zmina must be this build before it is set (an older one warns of the unknown key)
+rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); a kind or a mode it does not know fails the load; your key: a restore of the file that changes it is refused to a role; this build runs accept in shadow only, on (read as shadow) decides nothing, and every question still goes to whoever decides it today (Todo, Typed asks in shadow; doctor: a rules line); every zmina must be this build before it is set (an older one warns of the unknown key)
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
@@ -2995,8 +2995,7 @@ jobs that cannot be listed for certain) are parked, not shipped.
 ## Todo — what waits on the owner
 
 One list of what only the owner can answer: the dispatcher's **asks** — a `decision` (a question with its
-recommendation and a one-line reason) or a `check` (something only the owner can do: "sign in and publish the test
-board") — and every task in state `waiting`, with its note (one that waits `--on` a name: only when the crew
+recommendation and a one-line reason) or a `check` (something only the owner can do) — and every task in state `waiting`, with its note (one that waits `--on` a name: only when the crew
 file's `owner:` lists that name as the owner's, any case, with or without `@`). One file per ask in `~/.zmina/asks/A-<n>.json`, written
 alone like tasks; a typed ask also holds `rule` (kind, `answer` yes or owner, its facts; crew file `rules:`), one without reads as before. An ask file that does not read is on no list: `doctor` names it (`asks` line) and the ticker tells
 the dispatcher once, as for tasks. An ask with `--task T-n` about a waiting task is that task's question: the two show as one item
@@ -3232,6 +3231,32 @@ note for the dispatcher like `zmina send dispatcher --when-idle --signal`: `hand
 `ui: A-4 · later (L-5) — <text>`. **The dispatcher acts on it**: does what was decided, hands the answer to the
 role that asked, moves a waiting task on; for a decided item that is `ui: A-5 · redo: <words> — decided: <text>`: it
 has the role redo it. Event `answered` in the log (the owner's done, yes, ignore and park on a decided item log it and queue nothing).
+
+### Typed asks in shadow
+
+`zmina todo add --rule accept --task T-n [<text>]` asks whether T-n's reviewed work goes into local main as a typed
+question: a decision (words and the recommendation `merge it into local main` are zmina's when none are given), routed
+as any ask (the owner, or the asker's lead). `zmina todo decided --rule accept --task T-n --reason "<why>"` records that
+a role took it itself (`decide: on`). The task must exist; a kind other than accept, or `--rule` with `--action`, is
+refused. With the kind off in the crew file's `rules:` (the default) the ask is an ordinary one and no rule runs (zmina
+says so); `on` runs as shadow in this build: nothing is merged, pushed or installed by a rule.
+
+The ticker gathers the facts itself, never from the role's words: a pass, `zmina _rules`, spawned when the crew file
+sets a kind and a typed ask has no verdict yet, one at a time (`rules.lock`). It reads the task, its last review,
+`auto_review`'s rounds, who set its criteria and check, the check that closed it, the author's open decided items on it,
+the head of its worktree, then runs the merge loop's gate on that head merged with main (a temporary worktree, `make
+verify`, on the machine that runs the crew) and reads the merge's diff (the headings of each Markdown section it
+touches). The accept rule says yes or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule`
+(no verdict in it).
+
+The verdict is hidden while the ask is open: `todo ls`, `--json`, plugins, the page, `zmina show` and the log leave it
+out. It is compared with the answer of whoever decides today: the owner's answer, a lead's, or a decided item (the role
+took it; the owner's redo replaces that): `agree`, `false-yes` (rule yes, the answer otherwise) or `missed` (rule owner,
+the answer took it); only a yes takes it, an answer in words does not. The ask keeps it (`rule.agreed`), event
+`rule-shadow`, and `zmina show` then says `rule: accept v1: yes · agree`. When a role or a lead decided and the rule did
+not agree, the owner gets exactly one look (`Look: T-n into local main?`, event `rule-look`), the verdict hidden on it
+too; his answer to it becomes that item's baseline. An agreement adds none. A typed ask whose kind is set back to off
+before the pass is left with no verdict.
 
 ## Plugins — programs told of what reaches the owner
 
