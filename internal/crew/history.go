@@ -21,7 +21,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
-// HistoryKeep is how many versions of the crew file its history holds; past it the oldest go.
+// HistoryKeep is how many versions of the crew file its history holds; past it the oldest go, but for the owner's newest write
+// of each kind's value the file has now (pinned).
 const HistoryKeep = 30
 
 // What a version says made it, when no command did: the first time zmina looked at the file, and an edit it was not
@@ -326,12 +327,16 @@ func (h *History) setHead(sum string) error {
 	return nil
 }
 
-// prune drops the oldest versions past the keep count; stems is every version, oldest first.
+// prune drops the oldest versions past the keep count; stems is every version, oldest first. The pinned ones stay, outside the
+// count.
 func (h *History) prune(stems []string) {
-	for len(stems) > h.keep() {
-		_ = os.Remove(h.file(stems[0], ".yaml"))
-		_ = os.Remove(h.file(stems[0], ".json"))
-		stems = stems[1:]
+	pins := h.pinned(stems)
+	ring := slices.DeleteFunc(stems, func(stem string) bool { return pins[stem] })
+
+	for len(ring) > h.keep() {
+		_ = os.Remove(h.file(ring[0], ".yaml"))
+		_ = os.Remove(h.file(ring[0], ".json"))
+		ring = ring[1:]
 	}
 }
 

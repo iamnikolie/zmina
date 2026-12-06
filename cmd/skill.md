@@ -25,8 +25,9 @@ with the commands meant (`zmina later lss`).
 lists is an organization of one (`zmina ops ls`); the crew named as its organization is its main crew (`zmina acme
 ls`), another member is named by its short, its name minus `<org>-`, or its whole name, after the organization's
 (`zmina acme-office ls` is refused, naming `zmina acme office ls`). A command name beats a name, an organization beats
-a lone crew of its name, a crew short beats a role of the main crew; a first word that names nothing still gets the
-commands meant (`zmina lss`), the new ones of old names too (`zmina tock`: `sys lock`, `sys tick`). A command for a crew of the organization not on this node is
+a lone crew of its name, the organization's own words (`tasks`, `files`, `asks`) beat a crew short and a role of the main
+crew of that word (doctor's `names` line says so), a crew short beats a role of the main crew; a first word that names
+nothing still gets the commands meant (`zmina lss`), the new ones of old names too (`zmina tock`: `sys lock`, `sys tick`). A command for a crew of the organization not on this node is
 refused, and so is `default` while both `~/.zmina/crew.yaml` and `~/.zmina/default/crew.yaml` are there. **The main
 crew's call word**: with `call: acme` in `~/.zmina/crew.yaml`, `acme` names that crew as `~/.zmina/acme/` would (`zmina
 acme ls` is `zmina --crew ~/.zmina/crew.yaml ls`, `zmina acme` its glance), the help's names line shows `acme` in place
@@ -271,7 +272,7 @@ folder each kind has its place:
 A relative folder is relative to the crew file; one in `kits/` next to it, where zmina builds the roles' kits, is
 refused. The word `namespace` is the crew's namespace (`CLAUDE_CONFIG_DIR`): only its `skills/` and `agents/` are looked
 up there, read as files, so a skill already rendered for the namespace is reused without a copy. A name is a plain word
-(letters, digits, `.`, `_`, `-`; no path), listed once in its kind.
+(a letter or digit, then letters, digits, `.`, `_`, `-`; no path), listed once in its kind.
 
 What the file states wrongly is a load error: a role with `kit` and no `kit_from`, a name that is not plain or is listed
 twice, an empty or twice-listed folder, a folder in `kits/`. An unknown kind under `kit:` is a warning with its line, as
@@ -2779,7 +2780,10 @@ another role and another copy of the lead included, is refused, `--force` too: `
 works under research-lead), and dispatcher is not who filed it: only research-lead or the owner closes it: zmina send
 research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. Work zmina makes itself for a worker (the task of a failed check
 after merge, a scout's news whose `task:` names a worker) is filed for its lead instead, its text ending `(This is work for
-researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. What the dispatcher
+researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. Only for a lead placed on
+the node that found the work: one placed elsewhere gets no such task (it would be made on this node, which does not run
+the lead), and the dispatcher is told instead (`T-1: the check after merge failed (…), and no task was made for it: …`; a scout's `no task
+made`). What the dispatcher
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
 result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result (a lead's full queue holds
 only its own results back, for a later beat; the rest go on, and the dispatcher is told once per result, `research-lead's
@@ -2943,7 +2947,8 @@ runs.
   - **The criteria, numbered by zmina.** Every list item that starts at a line's first column (`- `, `* `, `+ `, `1. `,
     `1) `) is one criterion, numbered from 1 in the order written; lines indented under an item are part of it; headings and
     paragraphs are context, handed over whole but answered by no number; a fenced block is never an item. Criteria with no
-    such item, or more than 64, are refused before anything runs.
+    such item, or more than 64, are refused before anything runs, and so are criteria the owner's `criteria set` did not
+    write (a version file it has no record of, or rewritten since): no checker is run on them, nothing is kept.
   - **The checker is of the other model family than the author's.** The author is the role that runs the check (a role
     checks its own drafts), or the one the owner names with `--author`, or the role of `--task`; a Codex role's
     (`runtime: codex`) draft goes to Claude (`claude -p`), a Claude role's would go to Codex. Never the author's own family:
@@ -2959,13 +2964,13 @@ runs.
     the checker's working directory is a fresh one holding `criteria.md` and `draft.md` alone, removed after. Never the task,
     its conversation, its result or the crew. Claude runs as above, no session kept, under the crew's namespace (its login).
   - **Schema, low effort, budget.** The answer is JSON held to a schema: for each number `pass` and `quote` (the draft's
-    words that decide it, at most 200 characters), no field for reasons. It runs at effort `low`, stops at the budget by
+    words that decide it, 3 words or more, at most 200 characters), no field for reasons. It runs at effort `low`, stops at the budget by
     itself (`--max-budget-usd`, default $0.50, at most $5) at model `sonnet` unless `--model`; a deadline of 10 minutes
     bounds a run that hangs. `--author`
     naming another role, `--model` and `--budget` are the owner's hand (a role is refused, as for `criteria set`): a role
     that picked them would pick its own checker.
   - **The outcome.** `pass` (every criterion met), `fail` (at least one not met; one the draft alone does not show counts
-    as not met, and so does a pass with no quote or a quote that is not the draft's own words, spacing aside: kept with
+    as not met, and so does a pass with no quote, one under 3 words or one that is not the draft's own words, spacing aside: kept with
     `why`, printed after the quote; the draft goes to the checker fenced in a tag named by its own sum, which nothing in
     it can close) or `error` (the run failed, hit its budget or deadline, or answered outside the schema: missed a number,
     named one twice or one not there). An error is never a pass. The command prints `criteria check <kind> <n>: <outcome> ·
@@ -3487,7 +3492,8 @@ unanswered` (shown when there are some) were closed by zmina, a lapse or an unti
 `baselines` say whose answer each was: the owner's (he answered it, redid the decided item, or answered its look) or
 a role's (a role took it, a lead answered). A look left open after the owner redid its item counts for nothing.
 
-**Ready** when every gate holds: 7 days or more since the kind's first counted ask, at least 10 answered, no
+**Ready** when every gate holds: 7 days or more since the kind's first counted ask (a demotion since does not restart
+the count: the owner's open choice, one constant at this value), at least 10 answered, no
 false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
 ready:` names each gate it misses; fewer than 10 answered 21 days after the first ask reads `not enough: <n> answered
 in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data` (accept with batch items only: `no task-form ask in shadow` and its forms line); with no kind set and none run, one
@@ -3571,7 +3577,8 @@ again (event `rule-resumed`). A `rules.json` that does not read demotes every ki
 crew file names too), no instance is taken back and `rules resume` is refused, writing nothing over it, while it does not read. The item he answered keeps his redo as well:
 an item a rule took, answered in words after the kind's last `resumed`, demotes the kind whatever `rules.json` says, so a
 journal that did not read when he answered, reads again later or is gone never lets the kind act before his resume; asks
-that do not read demote every kind that acts the same way.
+that do not read demote every kind that acts the same way, until they read again: the why names each file to mend, and
+`rules resume` is refused naming it, writing nothing.
 
 **A take that stopped.** Each take is kept in `rules.json` as an intent before its effect (`{kind, what: taking, item,
 by}` and what tells afterwards whether it happened: accept's `repo`, `base`, `merge`, `head`; seat's `role`, `from`, `to`;
@@ -4576,7 +4583,9 @@ would not load is never saved), and keeps the previous file in the crew file's h
 ### The crew file's history
 
 Every change of the crew file keeps the version it replaced in `crew.d/history/` beside it, one file per version
-(`<UTC time>-<hash>.yaml`, with a `.json` of who and how), the newest 30. Each is also one `crew-changed` event in
+(`<UTC time>-<hash>.yaml`, with a `.json` of who and how), the newest 30, and past them, for each kind of `rules:`, the
+version in which the owner's hand wrote the value the file has now, with the one before it: a rule stays his on however
+many edits came since (Rules). Each is also one `crew-changed` event in
 `zmina log`: the role it is about when it is one, what changed (`dev: model, args`, `added scribe`, `crew: notify`)
 and by which command (`zmina seat set`, `zmina crew retire`, `zmina crew history --restore 2`). An edit made outside
 zmina (an editor, a role writing `crew.yaml` itself) is seen by the next command that loads the file, which keeps it

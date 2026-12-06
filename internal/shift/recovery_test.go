@@ -2,6 +2,7 @@ package shift
 
 import (
 	"fmt"
+	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/recovery"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/assert"
@@ -120,4 +121,19 @@ func TestManagedTrimQueuesRecoveryOnce(t *testing.T) {
 	f.s.Tick()
 	require.Equal(t, 1, compactCount(f.tm.typed["dispatcher"]), "no second trim: the next line is observeRecovery's")
 	assert.Equal(t, 2, recoveries(), "a native compaction after it still queues its own")
+}
+
+// An unread line to another crew is listed with the command that shows it today, not its old name.
+func TestRecoveryNamesTheReceiptsCommand(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	r := message.Report{Version: 1, Key: "status", From: "local/default", To: "local/ops", Body: "status", Sequence: 1, At: time.Now()}
+	r.ID = message.Identity(r.From, r.To, r.Key)
+	r.Revision = message.Content(r)
+	_, _, err := (message.Store{Dir: filepath.Join(f.s.Crew.StateDir(), "messages")}).Add(r)
+	require.NoError(t, err)
+
+	_, p, err := f.s.RecoveryPack()
+	require.NoError(t, err)
+	require.Len(t, p.Entries["messages"], 1)
+	assert.Equal(t, "zmina lines receipts show "+r.ID+" --revision "+r.Revision, p.Entries["messages"][0].Ref)
 }

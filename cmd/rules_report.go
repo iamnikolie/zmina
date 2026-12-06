@@ -38,6 +38,13 @@ const (
 	heldByDesignMissed = true
 )
 
+// The owner's open choice on the days in shadow, kept here alone, at today's behaviour; nothing else reads it.
+const (
+	// shadowDaysRestart (D1): whether a kind's days in shadow count again from its last demotion (his answer in words to an
+	// item its rule took). Today they do not: they count from its first typed ask.
+	shadowDaysRestart = false
+)
+
 // ruleTally is one kind's shadow measure: its typed asks (a look zmina put to the owner on a disagreement is not one: its answer
 // is the item's), how many were answered and compared (agree, false-yes, missed), how many wait for an answer or for the rule,
 // how many zmina closed with no answer, whose answer each baseline is, the disagreements whose look the owner has not answered,
@@ -88,9 +95,26 @@ func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now ti
 		r.Batch = ruleTallyOf(items, kind, mode, since, batchItem).form()
 	}
 
+	r.First = shadowFrom(items, kind, r.First, shadowDaysRestart)
 	r.judge(now)
 
 	return r
+}
+
+// shadowFrom is when kind's days in shadow count from: its first typed ask (first), or, with restart, its last demotion (the
+// owner's answer in words to an item its rule took) when that came later.
+func shadowFrom(items []asks.Ask, kind string, first time.Time, restart bool) time.Time {
+	if !restart || first.IsZero() {
+		return first
+	}
+
+	for _, it := range items {
+		if ruleRedoable(it) && it.State == asks.Answered && it.Rule.Kind == kind && it.Updated.After(first) {
+			first = it.Updated
+		}
+	}
+
+	return first
 }
 
 // batchItem reports whether a typed item is about a batch (an integration branch) rather than a task.

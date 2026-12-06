@@ -93,10 +93,20 @@ func TestMergePutsTheBaseFirstAndEachNameOnce(t *testing.T) {
 func TestCheckRefusesAPathAndATwiceListedName(t *testing.T) {
 	require.NoError(t, Names{Skills: []string{"review", "anthropic.docx", "a_b-2"}}.Check("kit"))
 	require.EqualError(t, Names{Skills: []string{"../review"}}.Check("kit"),
-		`kit.skills "../review": a plain name (letters, digits, '.', '_', '-'), no path`)
+		`kit.skills "../review": a plain name (a letter or digit, then letters, digits, '.', '_', '-'), no path`)
 	require.EqualError(t, Names{Agents: []string{".hidden"}}.Check("kit_base"),
-		`kit_base.agents ".hidden": a plain name (letters, digits, '.', '_', '-'), no path`)
+		`kit_base.agents ".hidden": a plain name (a letter or digit, then letters, digits, '.', '_', '-'), no path`)
 	require.EqualError(t, Names{Rules: []string{"house", "house"}}.Check("kit"), "kit.rules: house is listed twice")
+}
+
+// A name of the right characters that starts with '.', '_' or '-' is refused, and the message says why.
+func TestCheckSaysTheFirstCharacterRule(t *testing.T) {
+	require.NoError(t, Names{Skills: []string{"2fa", "Review"}}.Check("kit"))
+
+	for _, name := range []string{".hidden", "_draft", "-x"} {
+		require.EqualError(t, Names{Agents: []string{name}}.Check("kit_base"),
+			`kit_base.agents "`+name+`": a plain name (a letter or digit, then letters, digits, '.', '_', '-'), no path`)
+	}
 }
 
 // The flags of a Claude role's kit: no user settings, the kit as a plugin, its rules on the system prompt, its own MCP

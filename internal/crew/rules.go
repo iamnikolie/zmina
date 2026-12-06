@@ -1,7 +1,9 @@
 package crew
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -354,11 +356,64 @@ func ruleValueIn(raw []byte, kind string) (string, error) {
 		return "", err
 	}
 
+	return r.value(kind), nil
+}
+
+func (r Rules) value(kind string) string {
 	if kind == RulePings {
-		return "pings " + strconv.Itoa(r.pings), nil
+		return "pings " + strconv.Itoa(r.pings)
 	}
 
-	return string(r.Mode(kind)) + r.maxWords(kind), nil
+	return string(r.Mode(kind)) + r.maxWords(kind)
+}
+
+// pinned are the versions of stems (every version, oldest first) the history keeps past its count: for each kind the newest gives
+// a value, the version that wrote that value when the owner's hand did, and the version before it, so RuleWriter finds his hand
+// however many versions came since. A version that does not read counts as another value, as in RuleWriter.
+func (h *History) pinned(stems []string) map[string]bool {
+	values := make([]*Rules, len(stems))
+
+	for i, stem := range stems {
+		if raw, err := os.ReadFile(h.file(stem, ".yaml")); err == nil {
+			if r, err := rulesOf(raw); err == nil {
+				values[i] = &r
+			}
+		}
+	}
+
+	if len(values) < 2 || values[len(values)-1] == nil {
+		return nil
+	}
+
+	newest := values[len(values)-1]
+	pins := map[string]bool{}
+
+	for _, kind := range append(newest.Kinds(), RulePings) {
+		want := newest.value(kind)
+
+		i := len(values) - 1
+		for i > 0 && values[i-1] != nil && values[i-1].value(kind) == want {
+			i--
+		}
+
+		if i > 0 && h.by(stems[i]) == ByHand {
+			pins[stems[i]], pins[stems[i-1]] = true, true
+		}
+	}
+
+	return pins
+}
+
+// by is who made the version stem, as its record says; empty when it does not read.
+func (h *History) by(stem string) string {
+	var v Version
+
+	raw, err := os.ReadFile(h.file(stem, ".json"))
+	if err != nil || json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+
+	return v.By
 }
 
 // ByHand is who a change of the crew file was made by when a zmina command ran from the owner's own shell (no $ZMINA_ROLE).
