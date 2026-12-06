@@ -3384,13 +3384,15 @@ read it stores none and says `nothing stored: the rule will say owner`. The pass
 
 **A batch.** `zmina todo decided --rule accept --branch <branch> [--repo <dir>] --title "..." --reason "<why>"` records
 that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`
-is refused, so is `--branch` without `--rule accept`; no words: `Took <branch> into local main`). zmina reads the branch's
+is refused, so is `--branch` without `--rule accept` or with no plain branch name; no words: `Took <branch> into local main`). zmina reads the branch's
 head and `main` in the repository (`--repo`, else the current directory's) when it is filed; file it before the merge.
 The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository the item stored
 (the one it was filed from), never one found now; the rules' git runs with `--no-replace-objects` (`GIT_NO_REPLACE_OBJECTS=1`),
-so a replace ref changes nothing they read. `repo`: that repository opens and holds both commits, else it is named: owner. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
-or a review) is named and nothing more is gathered: owner. `since filing`: members, landings and reviews are the ones the item
-stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, criteria or a
+so a replace ref changes nothing they read. Only tasks of that repository are read (one naming none counts as of it): a branch of
+the same name elsewhere, its reviews and landings, is not. `repo`: that repository opens and holds both commits, else it is named
+(the one fact for it: `since filing` is then left out), and no member's task names another one (`T-1 of <dir>`): owner. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
+or a review) is named and nothing more is gathered: owner. `since filing`: members (landed at a commit in base..head: an earlier
+batch's landing is not stored), landings and reviews are the ones the item stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, criteria or a
 check set anew or replaced by the same setter, a review come or gone): the first field that moved is named (`T-1 criteria
 changed`), owner; an item that stored none, or a member's criteria and check as presence only (`T-1 criteria/check not stored
 at filing`, filed by an older build), is owner too. `landings`: no landing under way (moved, not recorded) into
@@ -3488,12 +3490,12 @@ a role's (a role took it, a lead answered). A look left open after the owner red
 **Ready** when every gate holds: 7 days or more since the kind's first counted ask, at least 10 answered, no
 false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
 ready:` names each gate it misses; fewer than 10 answered 21 days after the first ask reads `not enough: <n> answered
-in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`; with no kind set and none run, one
+in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data` (accept with batch items only: `no task-form ask in shadow` and its forms line); with no kind set and none run, one
 line says so. The report only reads: it never turns a kind on (the owner does, below), writes no ask
 and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
 by_owner, by_role, looks_open, first, days, ready, why}]}`.
 
-accept counts its two forms apart in a line under its counts, when a batch item or one held by design exists: `task 9
+accept counts its two forms apart in a line under its counts, when a batch item exists: `task 9
 answered of 10 (…) · batch 2 answered of 2 (…) · held by design 1 (counted as missed) · readiness reads the task form
 only`. Held by design: answered items the rule sent to the owner by design (`stored format` or `rules` failed) that their
 decider took. The counts above it and the gate read the task form only, and a held item counts as missed: the owner's two

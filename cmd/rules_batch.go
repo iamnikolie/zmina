@@ -31,6 +31,10 @@ import (
 // batchRule is the branch, its head and the base it goes onto, read now for todo decided --rule accept --branch, and the repository
 // they were read in: repo (--repo), else the main checkout of the current directory's, as a branch review is filed.
 func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, string, error) {
+	if err := worktree.CheckBranch(branch); err != nil {
+		return nil, "", fmt.Errorf("--branch: %w", err)
+	}
+
 	if repo == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -72,7 +76,7 @@ func snapshotBatch(ctx context.Context, s *shift.Shift, env loop.Env, r asks.Rul
 		return nil, err.Error()
 	}
 
-	l := readBatchLedger(r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
+	l := readBatchLedger(s.Crew, filedFrom, r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
 	if len(l.unreadable) > 0 {
 		return nil, "not read: " + strings.Join(l.unreadable, ", ")
 	}
@@ -85,17 +89,22 @@ func snapshotBatch(ctx context.Context, s *shift.Shift, env loop.Env, r asks.Rul
 	return batchSnapshot(filedFrom, strings.Fields(out), l), ""
 }
 
-// batchSnapshot is a read ledger of the batch as its item stores it: every member as batchMember reads it, every review whose head
-// is among commits (base..head) as batchReview reads it with its round, in round order and the newest of a round last, every
-// landing still under way, and the repository. The repository is always kept, so a filed snapshot is never empty.
+// batchSnapshot is a read ledger of the batch as its item stores it: every member landed at a commit among commits (base..head) as
+// batchMember reads it, every review whose head is among them as batchReview reads it with its round, in round order and the
+// newest of a round last, every landing still under way, and the repository. A landing of an earlier batch is not this one's.
+// The repository is always kept, so a filed snapshot is never empty.
 func batchSnapshot(repo string, commits []string, l batchLedger) *asks.Snapshot {
 	s := &asks.Snapshot{Repo: repo}
 
 	for _, t := range l.landed {
+		if !slices.Contains(commits, t.Landed.Commit) {
+			continue
+		}
+
 		m := batchMember(t, l.items)
 		s.Landed = append(s.Landed, asks.LandedTask{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Commit: m.Commit,
 			Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum,
-			CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided})
+			CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided, Repo: m.Repo})
 	}
 
 	reviews := slices.DeleteFunc(slices.Clone(l.reviews), func(t task.Task) bool { return !slices.Contains(commits, t.Review.Head) })
@@ -139,32 +148,42 @@ func acceptBatchText(ask *asks.Ask, noText bool) {
 	}
 }
 
-// batchLedger is what a pass reads of the ledger for a batch item, under the state's lock: the tasks landed into the branch, those
-// with a landing into it under way, the branch's reviews (dropped ones aside) and every ask, for the decided items still open on a member. unreadable names each task or
-// ask file that did not load: a member, a review or a decided item may be among them, so such a ledger is read no further.
+// batchLedger is what a pass reads of the ledger for a batch item in repo, under the state's lock: the tasks landed into the branch
+// (each with its Repo cleared unless it names another repository than repo), those with a landing into it under way unless they
+// name another repository, the branch's reviews in repo (dropped ones aside) and every ask, for the decided items still open on a
+// member. A branch of the same name elsewhere is not read. unreadable names each task or ask file that did not load: a member, a
+// review or a decided item may be among them, so such a ledger is read no further.
 type batchLedger struct {
 	landed, landing, reviews []task.Task
 	items                    []asks.Ask
 	unreadable               []string
 }
 
-func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreadable []string) batchLedger {
+func readBatchLedger(c *crew.Crew, repo, branch string, tasks []task.Task, items []asks.Ask, unreadable []string) batchLedger {
 	if len(unreadable) > 0 {
 		return batchLedger{unreadable: unreadable}
 	}
 
 	var l batchLedger
 
+	elsewhere := func(t task.Task) bool { return t.Repo != "" && routeRepo(c, t.Repo) != repo }
+
 	for _, t := range tasks {
 		if t.Landed != nil && t.Landed.Into == branch {
+			if !elsewhere(t) {
+				t.Repo = ""
+			} else {
+				t.Repo = routeRepo(c, t.Repo)
+			}
+
 			l.landed = append(l.landed, t)
 		}
 
-		if t.Landing != nil && t.Landing.Into == branch {
+		if t.Landing != nil && t.Landing.Into == branch && !elsewhere(t) {
 			l.landing = append(l.landing, t)
 		}
 
-		if t.Review != nil && t.Review.Branch == branch && t.State != task.Dropped {
+		if t.Review != nil && t.Review.Branch == branch && t.State != task.Dropped && t.Repo != "" && !elsewhere(t) {
 			l.reviews = append(l.reviews, t)
 		}
 	}
@@ -265,7 +284,7 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 	for _, m := range s.Landed {
 		rec.Members = append(rec.Members, rule.BatchMember{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Into: branch,
 			Commit: m.Commit, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy,
-			CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum, CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided})
+			CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum, CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided, Repo: m.Repo})
 	}
 
 	for _, x := range s.Reviews {
@@ -280,12 +299,13 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 	return rec
 }
 
-// batchMember is a landed task as the batch rule sees it: its seat and closer, its landing, who set its criteria and check, and the
-// seat of every decided item still open on it (typed accept items aside: the merge decided is the very thing judged).
+// batchMember is a landed task as the batch rule sees it: its seat and closer, its landing, who set its criteria and check, the
+// seat of every decided item still open on it (typed accept items aside: the merge decided is the very thing judged), and the
+// repository its task names when that is not the batch's (as readBatchLedger leaves it).
 func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
 	m := rule.BatchMember{Task: t.ID, Status: string(t.State), Seat: t.Role, Into: t.Landed.Into, Commit: t.Landed.Commit,
 		Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy,
-		CriteriaSum: valueSum(t.Criteria), CheckSum: valueSum(t.Check), CheckSetBy: t.CheckBy}
+		CriteriaSum: valueSum(t.Criteria), CheckSum: valueSum(t.Check), CheckSetBy: t.CheckBy, Repo: t.Repo}
 
 	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {
 		m.Closer = cl.By
@@ -438,7 +458,6 @@ func (a *app) rulePassDone(id string) (bool, error) {
 
 var errBranchForm = errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")
 
-// batchMembers is how many tasks a batch item's rule took as members, from its members fact; 0 before the rule ran or with none.
 // valueSum is a digest of a task's criteria or check as its JSON reads (none is "null"): a value replaced by its own setter moves it.
 func valueSum(v any) string {
 	b, err := json.Marshal(v)
@@ -451,6 +470,7 @@ func valueSum(v any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// batchMembers is how many tasks a batch item's rule took as members, from its members fact; 0 before the rule ran or with none.
 func batchMembers(facts []asks.Fact) int {
 	for _, f := range facts {
 		if f.Name == "members" && f.Held {

@@ -286,6 +286,8 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 		{"commit not in repo", "repo", "/src/api: no commit l300000", func(f *BatchFacts) { f.Repo, f.RepoUnread = "", "no commit l300000" }},
 		{"repo not read", "repo", "not read", func(f *BatchFacts) { f.Repo = "" }},
 		{"another repo read", "repo", "not read", func(f *BatchFacts) { f.Repo = "/src/web" }},
+		// A member whose task names another repository than the stored one: its landing there is not this batch's to judge.
+		{"member of another repo", "repo", "T-2 of /src/web", func(f *BatchFacts) { f.Landed[1].Repo = "/src/web" }},
 		// A landing whose move happened and whose record failed, under a later member: its author is on no member.
 		{"landing not recorded", "landings", "not recorded: T-5 l20000000000", func(f *BatchFacts) {
 			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("l2"), Resolved: true}}
