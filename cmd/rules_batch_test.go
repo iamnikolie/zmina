@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,6 +147,74 @@ func TestRuleAcceptBatchYes(t *testing.T) {
 	out, _, err := zm(t, f.file, "todo", "ls", "--json")
 	require.NoError(t, err)
 	assert.NotContains(t, out, `"`+id+`"`, "a batch take the rule agreed with stays off the owner's list")
+}
+
+// With accept on by the owner's hand, a batch item is still judged in shadow: filed as shadow, and one a file holds as on (an older
+// build, a hand edit) read as shadow by the pass: its yes is kept and counted as a batch verdict, nothing is taken, the item stays
+// open and main does not move. The task form reads on as before; doctor says it.
+func TestRuleAcceptBatchOnJudgedInShadow(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	f := newBatchFixture(t)
+	f.land("T-1", "dev", "a.go")
+	f.land("T-2", "dev#2", "b.go")
+	f.review("T-3", "designer", task.VerdictAccept)
+
+	doctor := func() string {
+		var got []string
+
+		checkRules(mustCrew(t, f.file), func(name, level, format string, args ...any) {
+			got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
+		})
+
+		return strings.Join(got, "\n")
+	}
+
+	assert.NotContains(t, doctor(), batchShadowWhy, "in shadow nothing is said of it")
+
+	_, _, err := zm(t, f.file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	c := mustCrew(t, f.file)
+	require.Equal(t, crew.RuleOn, readRule(c, rule.KindAccept).Mode)
+	assert.Equal(t, crew.RuleOn, readItemRule(c, rule.KindAccept, &asks.Rule{Kind: rule.KindAccept}).Mode, "the task form acts")
+	assert.Equal(t, crew.RuleOn, readItemRule(c, rule.KindAccept, nil).Mode)
+	assert.Contains(t, doctor(), "rules ok rules: accept on: "+batchShadowWhy)
+
+	before := f.git(f.repo, "rev-parse", "main")
+
+	_, errOut, err := zm(t, f.file, "todo", "decided", "--rule", "accept", "--branch", "next", "--repo", f.repo, "--title",
+		"next into local main", "--reason", "its review passed", "--from", "dev")
+	require.NoError(t, err)
+	assert.Contains(t, errOut, batchShadowWhy)
+
+	item := ruleAskOf(t, f.file, "A-1")
+	require.NotNil(t, item.Rule)
+	assert.Equal(t, asks.RuleShadow, item.Rule.Mode)
+
+	item.Rule.Mode = asks.RuleOn
+	require.NoError(t, askStore(c).Put(item))
+
+	rulesPassFake(t, f.file)
+
+	item = ruleAskOf(t, f.file, "A-1")
+	require.True(t, item.Rule.Gathered())
+	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+	assert.Equal(t, asks.RuleShadow, item.Rule.Mode)
+	assert.Equal(t, asks.RuleAgree, item.Rule.Agreed)
+	assert.True(t, item.Open(), "nothing closes it")
+	assert.Empty(t, item.ClosedBy)
+	assert.Equal(t, before, f.git(f.repo, "rev-parse", "main"), "main does not move")
+	assert.Equal(t, 1, askCount(t, f.file))
+	assert.NotContains(t, loopEvents(t, f.file), "rule-taken")
+	assert.NotContains(t, loopEvents(t, f.file), "rule-not-taken")
+
+	items, _, err := askStore(c).Scan()
+	require.NoError(t, err)
+
+	r := ruleReport(items, rule.KindAccept, crew.RuleOn, time.Time{}, time.Now())
+	require.NotNil(t, r.Batch)
+	assert.Equal(t, 1, r.Batch.Asks, "counted as a batch verdict")
 }
 
 // One fact fails at a time: a commit no landing reaches, a reviewer who built a slice, a member touching the rules' code.

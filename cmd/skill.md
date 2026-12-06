@@ -3510,6 +3510,8 @@ work into local main (main a1b2c3d -> d4e5f6a)`. The asker is told (when up), th
 main moved, the checkout is not clean) leaves the ask open for its answer (event `rule-not-taken`); an owner verdict
 leaves it to whoever decides it today, as any ask. An ask made on whose kind is no longer on when the pass runs is
 shadow. `todo decided --rule accept` stays compared in shadow: the role took it already.
+A batch item (`todo decided --branch`) is judged in shadow whatever the mode, one held as on too: nothing taken or closed, main not
+moved; doctor says so while accept is on.
 
 **crew-sync on.** A crew push ask made with `--rule crew-sync` while the kind is on has `rule.mode: on`. On a yes, while
 the ask is open, the pass runs the checks the owner's yes through a plugin passes, on the files as they are now (this
