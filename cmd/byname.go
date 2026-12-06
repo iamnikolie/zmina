@@ -20,6 +20,13 @@ import (
 func byName(root *cobra.Command, args []string) ([]string, error) {
 	n := names{Commands: commandWords(root)}
 	if len(args) == 0 || n.command(args[0]) {
+		// After the crew flags, a word close to an old name is told the command it is now, as a first word is below.
+		if w := firstWord(root, args); w != "" && !n.command(w) {
+			if meant := oldNamesMeant(root, w); len(meant) > 0 {
+				return nil, unknownFirst(root, w, meant)
+			}
+		}
+
 		return args, nil
 	}
 
@@ -83,6 +90,24 @@ func oldNamesMeant(root *cobra.Command, w string) []string {
 	}
 
 	return out
+}
+
+// firstWord is the word cobra takes as the command: the first of args past the root's own flags and their values
+// (zmina --crew f tock is tock); "" when there is none.
+func firstWord(root *cobra.Command, args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			return a
+		}
+
+		f := root.PersistentFlags().Lookup(strings.TrimLeft(a, "-"))
+		if f != nil && !strings.Contains(a, "=") && f.Value.Type() != "bool" {
+			i++
+		}
+	}
+
+	return ""
 }
 
 // unknownFirst is cobra's refusal of a first word that is no command, the old names' new commands among the ones meant.

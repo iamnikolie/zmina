@@ -17,7 +17,7 @@ import (
 // by its short, its name minus "<org>-" (or by its whole name). The clashes, in the order they are settled:
 //
 //   - a command name beats an organization, a crew or a role word, wherever it stands;
-//   - an organization's own words (tasks, files, asks) come right after its name, before its crews;
+//   - an organization's own words (tasks, files, asks) come right after its name, before its crews' shorts and roles;
 //   - a crew short beats a role of the main crew;
 //   - an organization beats a crew of its name that it does not list.
 //
@@ -132,8 +132,11 @@ func (n names) clashes() []string {
 		members := orgs[o]
 		for _, c := range members {
 			short := shortOf(o, c)
-			if c != o && (n.command(short) || slices.Contains(orgViews, short)) {
+			switch {
+			case c != o && n.command(short):
 				out = append(out, fmt.Sprintf("zmina %s %s is the command %s, never crew %s", o, short, short, c))
+			case c != o && slices.Contains(orgViews, short):
+				out = append(out, fmt.Sprintf("zmina %s %s is the organization's %s, never crew %s", o, short, short, c))
 			}
 		}
 

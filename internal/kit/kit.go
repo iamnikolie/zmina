@@ -101,8 +101,8 @@ func Merge(base, own Names) Names {
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// Check refuses a name that is not a plain one (letters, digits, '.', '_', '-', no path) and one listed twice in its
-// kind. Where says where the names stand (kit, kit_base) for the message.
+// Check refuses a name that is not a plain one (a letter or digit, then letters, digits, '.', '_', '-'; no path) and one
+// listed twice in its kind. Where says where the names stand (kit, kit_base) for the message.
 func (n Names) Check(where string) error {
 	for _, kind := range Kinds {
 		seen := map[string]bool{}
@@ -110,7 +110,7 @@ func (n Names) Check(where string) error {
 		for _, name := range n.Of(kind) {
 			switch {
 			case !nameRe.MatchString(name):
-				return fmt.Errorf("%s.%s %q: a plain name (letters, digits, '.', '_', '-'), no path", where, kind, name)
+				return fmt.Errorf("%s.%s %q: a plain name (a letter or digit, then letters, digits, '.', '_', '-'), no path", where, kind, name)
 			case seen[name]:
 				return fmt.Errorf("%s.%s: %s is listed twice", where, kind, name)
 			}

@@ -25,8 +25,9 @@ with the commands meant (`zmina later lss`).
 lists is an organization of one (`zmina ops ls`); the crew named as its organization is its main crew (`zmina acme
 ls`), another member is named by its short, its name minus `<org>-`, or its whole name, after the organization's
 (`zmina acme-office ls` is refused, naming `zmina acme office ls`). A command name beats a name, an organization beats
-a lone crew of its name, a crew short beats a role of the main crew; a first word that names nothing still gets the
-commands meant (`zmina lss`), the new ones of old names too (`zmina tock`: `sys lock`, `sys tick`). A command for a crew of the organization not on this node is
+a lone crew of its name, the organization's own words (`tasks`, `files`, `asks`) beat a crew short and a role of the main
+crew of that word (doctor's `names` line says so), a crew short beats a role of the main crew; a first word that names
+nothing still gets the commands meant (`zmina lss`), the new ones of old names too (`zmina tock`: `sys lock`, `sys tick`). A command for a crew of the organization not on this node is
 refused, and so is `default` while both `~/.zmina/crew.yaml` and `~/.zmina/default/crew.yaml` are there. **The main
 crew's call word**: with `call: acme` in `~/.zmina/crew.yaml`, `acme` names that crew as `~/.zmina/acme/` would (`zmina
 acme ls` is `zmina --crew ~/.zmina/crew.yaml ls`, `zmina acme` its glance), the help's names line shows `acme` in place
@@ -271,7 +272,7 @@ folder each kind has its place:
 A relative folder is relative to the crew file; one in `kits/` next to it, where zmina builds the roles' kits, is
 refused. The word `namespace` is the crew's namespace (`CLAUDE_CONFIG_DIR`): only its `skills/` and `agents/` are looked
 up there, read as files, so a skill already rendered for the namespace is reused without a copy. A name is a plain word
-(letters, digits, `.`, `_`, `-`; no path), listed once in its kind.
+(a letter or digit, then letters, digits, `.`, `_`, `-`; no path), listed once in its kind.
 
 What the file states wrongly is a load error: a role with `kit` and no `kit_from`, a name that is not plain or is listed
 twice, an empty or twice-listed folder, a folder in `kits/`. An unknown kind under `kit:` is a warning with its line, as
@@ -2779,7 +2780,10 @@ another role and another copy of the lead included, is refused, `--force` too: `
 works under research-lead), and dispatcher is not who filed it: only research-lead or the owner closes it: zmina send
 research-lead "<what you want of T-1>"`. Moving a task between a worker's copies is not filing. Work zmina makes itself for a worker (the task of a failed check
 after merge, a scout's news whose `task:` names a worker) is filed for its lead instead, its text ending `(This is work for
-researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. What the dispatcher
+researcher, which works under you: hand it on with zmina task new researcher, or do it yourself.)`. Only for a lead placed on
+the node that found the work: one placed elsewhere gets no such task (it would be made on this node, which does not run
+the lead), and the dispatcher is told instead (`T-1: the check after merge failed (…), and no task was made for it: …`; a scout's `no task
+made`). What the dispatcher
 hears of an ordinary role's tasks goes to the lead for a worker, as a line on the lead's queue, `[zmina] researcher#2: T-1
 result ready (worker-reported): … (zmina task result T-1 --revision …)` (one it acks): the result (a lead's full queue holds
 only its own results back, for a later beat; the rest go on, and the dispatcher is told once per result, `research-lead's

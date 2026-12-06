@@ -376,7 +376,7 @@ func (s *Shift) AckLines(ids []string, all bool, role, caller string) ([]string,
 		s.cardsAckedBy(a.Role, id, ClosedAcked, "its reader acked it", s.cardNow())
 
 		// A plain tell is read once its line is acked; a report only when the dispatcher says it consumed the
-		// report itself (zmina message read), never by acking the notice that points to it.
+		// report itself (zmina lines receipts read), never by acking the notice that points to it.
 		if a.Role == s.Crew.Dispatcher {
 			s.stageIDs([]string{id}, "read", TellPrefix)
 		}

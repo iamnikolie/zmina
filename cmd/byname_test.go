@@ -104,6 +104,18 @@ func TestNameLineRefusals(t *testing.T) {
 	assert.Contains(t, errOut, "\tsys tick\n")
 	assert.True(t, strings.HasSuffix(errOut, "\n\nRun 'zmina --help' for usage.\n"), errOut)
 
+	// The same word after the crew flags gets the same hint; an old name there still runs.
+	for _, line := range [][]string{{"--crew", "f", "tock"}, {"--crew=f", "tock"}, {"--config", "acme-office", "tock"}} {
+		_, errOut, err = zmLine(line...)
+		require.Error(t, err)
+		assert.Contains(t, errOut, "\tsys lock\n", line)
+		assert.Contains(t, errOut, "\tsys tick\n", line)
+	}
+
+	_, errOut, err = zmLine("--config", "acme-office", "lock", "--help")
+	require.NoError(t, err)
+	assert.NotContains(t, errOut, "unknown command")
+
 	_, _, err = zmLine("acme", "lab", "todo")
 	require.ErrorContains(t, err, "crew acme-lab of organization acme is not on this node")
 

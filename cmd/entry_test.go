@@ -135,3 +135,22 @@ func TestNameClashes(t *testing.T) {
 		"crew beta is in no organization but has organization beta's name: zmina beta is the organization",
 	}, entryNames().clashes())
 }
+
+// An organization's own word beats a member crew's short of that word: the line is the organization's list, and the
+// clash names it so, not as a command.
+func TestOrgWordBeatsCrewShort(t *testing.T) {
+	n := names{
+		Crews: []string{"acme", "acme-tasks"},
+		Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{
+			"acme": {Nodes: []string{"node1"}}, "acme-tasks": {Nodes: []string{"node1"}},
+		}}},
+		Roles:    map[string][]string{"acme": {"dispatcher"}, "acme-tasks": {"dispatcher"}},
+		Commands: []string{"ls"},
+	}
+
+	got, ok, err := n.resolve([]string{"acme", "tasks", "--json"})
+	require.True(t, ok)
+	require.NoError(t, err)
+	assert.Equal(t, nameHit{Org: "acme", Rest: []string{"tasks", "--json"}}, got)
+	assert.Equal(t, []string{"zmina acme tasks is the organization's tasks, never crew acme-tasks"}, n.clashes())
+}

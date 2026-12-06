@@ -117,7 +117,7 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 			if v.Superseded || message.StageRank(v.Stage) >= message.StageRank("read") {
 				continue
 			}
-			add("messages", m.ID+"/"+revision, v.Report.From+" → "+v.Report.To+": "+v.Stage+" "+v.LastError, "zmina message show "+m.ID+" --revision "+revision, v)
+			add("messages", m.ID+"/"+revision, v.Report.From+" → "+v.Report.To+": "+v.Stage+" "+v.LastError, "zmina lines receipts show "+m.ID+" --revision "+revision, v)
 		}
 	}
 	size := 0
