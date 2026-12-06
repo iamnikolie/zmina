@@ -238,5 +238,99 @@ func TestRuleWriterOwnersSetOutlivesTheRing(t *testing.T) {
 	}
 
 	assert.False(t, writer().ByOwner())
-	assert.Equal(t, 5, kept(), "a set that is no longer the value is pruned")
+	assert.Equal(t, "dev", writer().By, "the change to shadow is kept past the ring too")
+	assert.Equal(t, 5+2, kept(), "his set, no longer the value, is pruned; the change to the value now and the one before stay")
+}
+
+// A carried value keeps its writer however many edits come after it: pruning never drops it and walks over the gap to an older set
+// on by the owner's hand.
+func TestRuleWriterCarriedValueStaysCarriedPastTheRing(t *testing.T) {
+	path, h := historyFixture(t)
+	base, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	commit := func(rules, by, how string) {
+		t.Helper()
+
+		saved, err := h.Commit(path, []byte("rules: {"+rules+"}\n"+string(base)), by, how)
+		require.NoError(t, err)
+		require.NoError(t, saved.HistoryErr)
+	}
+
+	writer := func() RuleWriter {
+		t.Helper()
+
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		w, err := h.RuleWriter(raw, "accept")
+		require.NoError(t, err)
+
+		return w
+	}
+
+	commit("seat: on", ByHand, "zmina rules set seat on")
+	commit("seat: on, accept: on", ByHand, "zmina rules set accept on")
+	commit("seat: on, accept: on, crew-sync: on", ByHand, "zmina rules set crew-sync on")
+	commit("seat: on, accept: off, crew-sync: on", ByHand, "zmina rules set accept off")
+	commit("seat: on, accept: on, crew-sync: on", ByCarried, "zmina crew history --restore 2")
+	require.False(t, writer().ByOwner(), "a carried on is no owner's until he sets it")
+
+	for i := range HistoryKeep + 10 {
+		raw := []byte("rules: {seat: on, accept: on, crew-sync: on}\n# edit " + strconv.Itoa(i) + "\n" + string(base))
+		saved, err := h.Commit(path, raw, "dev", "zmina seat set dev about")
+		require.NoError(t, err)
+		require.NoError(t, saved.HistoryErr)
+		require.False(t, writer().ByOwner(), "edit %d: %+v", i, writer())
+	}
+}
+
+// With several kinds, a restore and a seat's edits past the ring, each kind's value keeps its own writer: the owner's hand where he
+// wrote it, carried where a restore brought it, the seat where it changed it; and the pins stay bounded by the kinds, not the edits.
+func TestRuleWriterEachKindKeepsItsWriterPastTheRing(t *testing.T) {
+	path, h := historyFixture(t)
+	base, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	file := func(rules string, edit int) []byte {
+		return []byte("rules: {" + rules + "}\n# edit " + strconv.Itoa(edit) + "\n" + string(base))
+	}
+
+	commit := func(raw []byte, by, how string) {
+		t.Helper()
+
+		saved, err := h.Commit(path, raw, by, how)
+		require.NoError(t, err)
+		require.NoError(t, saved.HistoryErr)
+	}
+
+	commit(file("seat: on", 0), ByHand, "zmina rules set seat on")
+	commit(file("seat: on, accept: on", 0), ByHand, "zmina rules set accept on")
+	commit(file("seat: on, accept: on, crew-sync: on", 0), ByHand, "zmina rules set crew-sync on")
+	commit(file("seat: on, accept: on, crew-sync: on, pings: 2", 0), ByHand, "zmina rules set pings 2")
+	commit(file("seat: on, accept: off, crew-sync: shadow, pings: 2", 0), ByHand, "zmina rules set accept off")
+	commit(file("seat: on, accept: on, crew-sync: on, pings: 2", 0), ByCarried, "zmina crew history --restore 1")
+
+	now := "seat: on, accept: on, crew-sync: on, pings: 2"
+	for i := range HistoryKeep + 10 {
+		if i == 5 {
+			now = "seat: on, accept: on, crew-sync: on, pings: 3"
+		}
+
+		commit(file(now, i+1), "dev", "zmina seat set dev about")
+	}
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	for kind, want := range map[string]string{"seat": ByHand, "accept": ByCarried, "crew-sync": ByCarried, RulePings: "dev"} {
+		w, err := h.RuleWriter(raw, kind)
+		require.NoError(t, err)
+		assert.True(t, w.Found, kind)
+		assert.Equal(t, want, w.By, kind)
+	}
+
+	versions, err := h.List()
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(versions), HistoryKeep+2*(len(RuleKinds)+1))
 }

@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -350,4 +351,43 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 
 	out, err := check.Run(context.Background(), t.TempDir())
 	require.NoError(t, err, out)
+}
+
+// A restore that carries accept back on, and a seat's edits past the history's ring after it, never make accept the owner's: it
+// stays shadow, and the rules pass leaves main and the ask as they are until he sets it on himself.
+func TestRuleAcceptCarriedStaysShadowPastTheRing(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+	as(t, "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+	for _, args := range [][]string{
+		{"rules", "set", "seat", "on"},
+		{"rules", "set", "accept", "on"},
+		{"rules", "set", "crew-sync", "on"},
+		{"rules", "set", "accept", "off"},
+		{"crew", "history", "--restore", "1"},
+	} {
+		_, _, err := zm(t, file, args...)
+		require.NoError(t, err, "%v", args)
+	}
+
+	require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+
+	as(t, "dev")
+
+	for i := range crew.HistoryKeep + 10 {
+		_, _, err := zm(t, file, "seat", "set", "dev", fmt.Sprintf("about=edit %d", i))
+		require.NoError(t, err)
+	}
+
+	r := readRule(mustCrew(t, file), "accept")
+	assert.Equal(t, crew.RuleShadow, r.Mode, "seat edits must not turn a carried accept on: %+v", r)
+
+	_, _, err := zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	before := mainOf(t, file)
+	rulesPassFake(t, file)
+	assert.Equal(t, before, mainOf(t, file), "main must not move without a set on after the restore")
+	assert.True(t, ruleAskOf(t, file, "A-1").Open(), "the rule must leave the ask open")
 }

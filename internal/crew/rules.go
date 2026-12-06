@@ -1,7 +1,6 @@
 package crew
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -368,8 +367,9 @@ func (r Rules) value(kind string) string {
 }
 
 // pinned are the versions of stems (every version, oldest first) the history keeps past its count: for each kind the newest gives
-// a value, the version that wrote that value when the owner's hand did, and the version before it, so RuleWriter finds his hand
-// however many versions came since. A version that does not read counts as another value, as in RuleWriter.
+// a value, the version that wrote that value, whoever wrote it, and the version before it, so RuleWriter finds who wrote it
+// however many versions came since, and never walks over a dropped version to an older writer. A version that does not read
+// counts as another value, as in RuleWriter.
 func (h *History) pinned(stems []string) map[string]bool {
 	values := make([]*Rules, len(stems))
 
@@ -396,24 +396,12 @@ func (h *History) pinned(stems []string) map[string]bool {
 			i--
 		}
 
-		if i > 0 && h.by(stems[i]) == ByHand {
+		if i > 0 {
 			pins[stems[i]], pins[stems[i-1]] = true, true
 		}
 	}
 
 	return pins
-}
-
-// by is who made the version stem, as its record says; empty when it does not read.
-func (h *History) by(stem string) string {
-	var v Version
-
-	raw, err := os.ReadFile(h.file(stem, ".json"))
-	if err != nil || json.Unmarshal(raw, &v) != nil {
-		return ""
-	}
-
-	return v.By
 }
 
 // ByHand is who a change of the crew file was made by when a zmina command ran from the owner's own shell (no $ZMINA_ROLE).

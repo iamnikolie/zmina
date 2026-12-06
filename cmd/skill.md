@@ -4584,8 +4584,8 @@ would not load is never saved), and keeps the previous file in the crew file's h
 
 Every change of the crew file keeps the version it replaced in `crew.d/history/` beside it, one file per version
 (`<UTC time>-<hash>.yaml`, with a `.json` of who and how), the newest 30, and past them, for each kind of `rules:`, the
-version in which the owner's hand wrote the value the file has now, with the one before it: a rule stays his on however
-many edits came since (Rules). Each is also one `crew-changed` event in
+version that wrote the value the file has now, whoever wrote it, with the one before it: a rule the owner's hand set on
+stays his however many edits came since, and one another hand wrote never passes for his (Rules). Each is also one `crew-changed` event in
 `zmina log`: the role it is about when it is one, what changed (`dev: model, args`, `added scribe`, `crew: notify`)
 and by which command (`zmina seat set`, `zmina crew retire`, `zmina crew history --restore 2`). An edit made outside
 zmina (an editor, a role writing `crew.yaml` itself) is seen by the next command that loads the file, which keeps it
