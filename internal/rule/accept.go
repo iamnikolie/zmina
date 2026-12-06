@@ -58,6 +58,10 @@ type AcceptFacts struct {
 
 	// Diff is every file the merge would change against main.
 	Diff []Change
+
+	// Unreadable names each task or ask file of the ledger that did not load: a later review, the task's own or a decided item
+	// of the author may be one of them.
+	Unreadable []string
 }
 
 // AcceptReview is the facts of the task's last review.
@@ -93,7 +97,7 @@ type Change struct {
 }
 
 // Accept decides whether reviewed work may go into local main without the owner. Yes only when every fact holds:
-// the ask is not marked --decide or --security; the task is done with a worktree; its last review passed exactly the
+// every task and ask file of the ledger read; the ask is not marked --decide or --security; the task is done with a worktree; its last review passed exactly the
 // current head, by a seat other than the author's (nor a copy of it), within auto_review's rounds; neither its criteria
 // nor its own check were set by the author; the check passed at that head; the author has no decided item open on it;
 // the temporary merge with main is clean and verify passed on it; and the diff touches no stored format and nothing of
@@ -105,6 +109,7 @@ func Accept(f AcceptFacts) Verdict {
 	}
 
 	facts := []Fact{
+		ledgerFact(f.Unreadable),
 		{
 			Name: "ask marks", Want: "neither --decide nor --security", Got: askMarks(f.Decide, f.Security),
 			Held: !f.Decide && !f.Security,
@@ -132,6 +137,17 @@ func Accept(f AcceptFacts) Verdict {
 	facts = append(facts, diffFacts(f.Diff)...)
 
 	return verdict(KindAccept, AcceptVersion, facts)
+}
+
+// ledgerFact is the fact that the ledger read whole: a task or ask file that did not load may be the task, a review of it, a
+// decided item of its author or, for a batch, a member.
+func ledgerFact(unreadable []string) Fact {
+	f := Fact{Name: "ledger", Want: "every task and ask file read", Got: "all read", Held: len(unreadable) == 0}
+	if !f.Held {
+		f.Got = "not read: " + hits(unreadable)
+	}
+
+	return f
 }
 
 func reviewFacts(f AcceptFacts, author string) []Fact {

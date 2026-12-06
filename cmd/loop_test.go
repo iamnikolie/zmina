@@ -26,13 +26,18 @@ type testLoopEnv struct {
 	verify   error
 	onVerify func()
 	made     []string
-	// checked is every done_check run, its command line; check is what each run gives.
+	// checked is every done_check run, its command line; check is what each run gives; onCheck runs at each.
 	checked []string
 	check   error
+	onCheck func()
 }
 
 func (e *testLoopEnv) DoneCheck(_ context.Context, _ string, s donecheck.Spec) (string, error) {
 	e.checked = append(e.checked, s.Run)
+	if e.onCheck != nil {
+		e.onCheck()
+	}
+
 	if e.check != nil {
 		return "FAIL\n", e.check
 	}

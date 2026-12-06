@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -124,23 +123,6 @@ func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreada
 	l.items = items
 
 	return l
-}
-
-// unreadableLedger names each task file (by its file name) and each ask file (by the head of what the scan said of it) that did not
-// load, tasks first.
-func unreadableLedger(tasks map[string]string, askProblems []string) []string {
-	var out []string
-
-	for _, name := range slices.Sorted(maps.Keys(tasks)) {
-		out = append(out, "task "+name)
-	}
-
-	for _, p := range askProblems {
-		head, _, _ := strings.Cut(p, ": ")
-		out = append(out, head)
-	}
-
-	return out
 }
 
 // batchFacts gathers the batch form's facts on the branch, head and base the ask stored (never main or the checkout now): the

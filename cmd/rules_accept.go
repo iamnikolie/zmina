@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -533,21 +534,24 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task })
-		if i < 0 {
-			return nil
-		}
 
-		t = tasks[i]
-
-		switch kind {
-		case rule.KindAccept:
-			items, _, err := s.Asks.Scan()
+		if kind == rule.KindAccept {
+			// A file that did not load may be the task, a later review or a decided item of its author: the rule is told.
+			items, badAsks, err := s.Asks.Scan()
 			if err != nil {
 				return err
 			}
 
-			acceptLedgerFacts(&f, s.Crew, t, tasks, items)
-		case rule.KindSeat:
+			if f.Unreadable = unreadableLedger(badTasks, badAsks); i >= 0 {
+				t = tasks[i]
+				acceptLedgerFacts(&f, s.Crew, t, tasks, items)
+			}
+
+			return nil
+		}
+
+		if i >= 0 {
+			t = tasks[i]
 			pids = seatLedgerFacts(&sf, s, t)
 		}
 
@@ -572,7 +576,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		bf.Decide, bf.Security = f.Decide, f.Security
 		v = rule.AcceptBatch(bf)
 	case kind == rule.KindAccept:
-		if t.ID != "" {
+		// No gate runs on a ledger read in part: the rule says owner on it whatever git says.
+		if t.ID != "" && len(f.Unreadable) == 0 {
 			gate = acceptGitFacts(ctx, &f, c, env, t, held.Rule.Base)
 		}
 
@@ -760,6 +765,23 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 			f.OpenDecided++
 		}
 	}
+}
+
+// unreadableLedger names each task file (by its file name) and each ask file (by the head of what the scan said of it) that did not
+// load, tasks first.
+func unreadableLedger(tasks map[string]string, askProblems []string) []string {
+	var out []string
+
+	for _, name := range slices.Sorted(maps.Keys(tasks)) {
+		out = append(out, "task "+name)
+	}
+
+	for _, p := range askProblems {
+		head, _, _ := strings.Cut(p, ": ")
+		out = append(out, head)
+	}
+
+	return out
 }
 
 // ownerOrZmina reports whether by is the owner (his hand, his cockpit) or zmina's own machinery: no seat.

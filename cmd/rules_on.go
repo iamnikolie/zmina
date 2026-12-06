@@ -355,14 +355,18 @@ type acceptGate struct {
 // took nothing, "" when it took it. The caller holds the state lock.
 func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask asks.Ask, f rule.AcceptFacts, g acceptGate) (string,
 	error) {
-	tasks, _, err := taskStore(s.Crew).ScanFiles()
+	tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
 	if err != nil {
 		return "", err
 	}
 
-	items, _, err := s.Asks.Scan()
+	items, badAsks, err := s.Asks.Scan()
 	if err != nil {
 		return "", err
+	}
+
+	if len(badTasks) > 0 || len(badAsks) > 0 {
+		return "the ledger does not all read", nil
 	}
 
 	i := slices.IndexFunc(tasks, func(x task.Task) bool { return x.ID == ask.Task })

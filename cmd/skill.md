@@ -3344,6 +3344,9 @@ the head of its worktree, then builds the merge loop's gate merge of that head w
 the crew's own `done_check` there, as closing a task runs it (in the machine's test turn when it asks for one): where the
 crew sends its checks, never a `make verify` of the machine that runs the crew. A crew with no `done_check` has no check
 a rule may trust: the merge is still built for its diff, and the `verify` fact fails (`no done_check in the crew file`).
+`ledger`, the first fact: every task and ask file read; one that does not load (it may be the task, a later review or a
+decided item of the author) is named, no gate runs: owner. In `on` the take reads the ledger again under the lock and takes
+nothing on one that does not load (`rule-not-taken`, `the ledger does not all read`).
 In `on` the take also wants the `done_check` the owner's on stood on: one put in or changed since the newest version his hand
 wrote accept's mode in takes nothing (`rule-not-taken`, `done_check changed since the owner's hand set accept on`), the ask
 waits for him; `zmina rules set accept on` again takes it.

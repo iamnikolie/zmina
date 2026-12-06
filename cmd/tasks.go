@@ -1266,10 +1266,14 @@ func (a *app) alreadyDone(id string) error {
 }
 
 // landedRole refuses to hand a done task with a recorded landing to another role: a batch filed on its branch reads its role as
-// the seat that did its work.
+// the seat that did its work. A task file that does not read is refused with its error: it may hold a landing.
 func landedRole(s *shift.Shift, id, role string) error {
 	t, err := s.Tasks.Get(id)
-	if err != nil || t.State != task.Done || t.Landed == nil || s.Crew.Canonical(t.Role) == role {
+	if err != nil {
+		return err
+	}
+
+	if t.State != task.Done || t.Landed == nil || s.Crew.Canonical(t.Role) == role {
 		return nil
 	}
 

@@ -62,6 +62,7 @@ func TestAcceptOneFactFails(t *testing.T) {
 		got  string
 		edit func(*AcceptFacts)
 	}{
+		{"ledger", "ledger", "not read: task T-3.json; ask A-2", func(f *AcceptFacts) { f.Unreadable = []string{"task T-3.json", "ask A-2"} }},
 		{"decide", "ask marks", "--decide", func(f *AcceptFacts) { f.Decide = true }},
 		{"security", "ask marks", "--security", func(f *AcceptFacts) { f.Security = true }},
 		{"open", "task state", "open", func(f *AcceptFacts) { f.Status = "open" }},

@@ -200,16 +200,6 @@ func authorGot(side []string, members []BatchMember) string {
 	return orNone(strings.Join(side, ", "))
 }
 
-// ledgerFact is the fact that the ledger read whole: a task or ask file that did not load may be a member, its author or a review.
-func ledgerFact(unreadable []string) Fact {
-	f := Fact{Name: "ledger", Want: "every task and ask file read", Got: "all read", Held: len(unreadable) == 0}
-	if !f.Held {
-		f.Got = "not read: " + hits(unreadable)
-	}
-
-	return f
-}
-
 // landingFact is the fact that no landing into the branch at a commit within base..head is left unrecorded: its move may have
 // happened, and its task is then a member the ledger does not name. A landing whose commit was not read is not proved outside.
 func landingFact(branch string, landing []BatchMember, in map[string]bool) Fact {
