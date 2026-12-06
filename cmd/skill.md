@@ -3384,8 +3384,8 @@ head: the later accept does not outvote the reject); `reviewer`: its own seat, b
 branch's reviews within base..head within `auto_review`'s; no member's criteria or check set by the author side; no decided
 item of the author side open on a member (typed accept items aside); one gate run of the head onto the base with the
 crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Shadow
-only: a batch goes into main by its lander's merge, never by the rule. Hidden and compared as a task's take; the look on a
-disagreement reads `Look: next (3 tasks) into local main?`. `zmina rules wait A-n [--timeout 2h]` blocks until the pass
+only: a batch goes into main by its lander's merge, never by the rule. Compared as a task's take, but never hidden: the
+item stays on the owner's list whatever the verdict; the look on a disagreement reads `Look: next (3 tasks) into local main?`. `zmina rules wait A-n [--timeout 2h]` blocks until the pass
 gathered A-n (either form) and prints `A-n: the rule's pass is done`, never the verdict; no pass in time exits 124, an
 item with no rule or of a kind set off fails at once. The lander's order: the branch review passes at the head, file the
 item, `rules wait`, then `git merge --ff-only <head>` into main.
@@ -3426,7 +3426,7 @@ not agree, the owner gets exactly one look (`Look: T-n into local main?`, event 
 too; his answer to it becomes that item's baseline. An agreement adds none. A typed ask whose kind is set back to off
 before the pass is left with no verdict.
 
-A role's take recorded with `todo decided --rule accept` is off the owner's list (`todo ls`, `--json`, the page,
+A role's take on a task recorded with `todo decided --rule accept` is off the owner's list (`todo ls`, `--json`, the page,
 plugins, pushes) while accept is not off and the rule agreed with it or has not judged it yet: he sees only
 disagreements, the take beside its look. With no verdict a day after it was recorded (the pass could not run) it shows
 as any decided item, for the rest of its week; so does every take once accept is off. `todo ls --all` shows the hidden

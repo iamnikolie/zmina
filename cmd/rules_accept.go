@@ -202,10 +202,11 @@ const verdictWait = 24 * time.Hour
 
 // shadowHidden reports whether a decided item is kept off the owner's list (todo ls, its JSON, the page, what plugins and pushes
 // read of it): a role's take recorded with --rule accept, while the crew file does not set accept off, that the rule agreed with or
-// has not judged yet (verdictWait at most). A disagreement shows it, beside its one look; todo ls --all shows them all.
+// has not judged yet (verdictWait at most). A disagreement shows it, beside its one look; todo ls --all shows them all. A batch
+// item (a branch into main) always shows, whatever the verdict: his list is the one place a shadow yes on a merge reaches him.
 func shadowHidden(c *crew.Crew, a asks.Ask, now time.Time) bool {
 	r := a.Rule
-	if a.Kind != asks.Decided || !a.Open() || r == nil || r.Kind != rule.KindAccept || r.Of != "" ||
+	if a.Kind != asks.Decided || !a.Open() || r == nil || r.Kind != rule.KindAccept || r.Of != "" || r.Branch != "" ||
 		c.Rules.Mode(rule.KindAccept) == crew.RuleOff {
 		return false
 	}

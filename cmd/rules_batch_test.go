@@ -119,7 +119,7 @@ func failed(r *asks.Rule) []string {
 }
 
 // Three landed tasks (one by a copy of its role), a review of next at its head by another seat and a green gate: the rule says yes,
-// and the item, filed by zmina with next's head and main as they were, agrees with it and stays off the owner's list.
+// and the item, filed by zmina with next's head and main as they were, agrees with it and still stays on the owner's list.
 func TestRuleAcceptBatchYes(t *testing.T) {
 	f := newBatchFixture(t)
 	f.land("T-1", "dev", "a.go")
@@ -146,7 +146,7 @@ func TestRuleAcceptBatchYes(t *testing.T) {
 
 	out, _, err := zm(t, f.file, "todo", "ls", "--json")
 	require.NoError(t, err)
-	assert.NotContains(t, out, `"`+id+`"`, "a batch take the rule agreed with stays off the owner's list")
+	assert.Contains(t, out, `"`+id+`"`, "a batch item shows on the owner's list whatever the verdict")
 }
 
 // With accept on by the owner's hand, a batch item is still judged in shadow: filed as shadow, and one a file holds as on (an older

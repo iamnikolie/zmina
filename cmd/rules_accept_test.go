@@ -266,6 +266,30 @@ func TestShadowHidden(t *testing.T) {
 	assert.False(t, shadowHidden(shadow, ask, now), "an ask is never hidden")
 }
 
+// A batch item (a branch into main) stays on the owner's list whatever the verdict, while a task's take the rule agreed with is
+// still kept off it.
+func TestShadowHiddenBatchShown(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, append(raw, []byte("rules: {accept: shadow}\n")...), 0o600))
+
+	c := mustCrew(t, file)
+	now := time.Now()
+	take := func(task, branch, agreed, answer string) asks.Ask {
+		return asks.Ask{ID: "A-1", Kind: asks.Decided, State: asks.Open, Role: "dev", Task: task, Created: now.Add(-time.Hour),
+			Rule: &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleShadow, Agreed: agreed, Answer: answer, Branch: branch}}
+	}
+
+	assert.True(t, shadowHidden(c, take("T-1", "", asks.RuleAgree, asks.AnswerYes), now), "a task's agreed take: hidden")
+
+	for _, v := range [][2]string{{"", ""}, {asks.RuleAgree, asks.AnswerYes}, {asks.RuleAgree, asks.AnswerOwner},
+		{asks.RuleMissed, asks.AnswerOwner}, {asks.RuleFalseYes, asks.AnswerYes}} {
+		assert.False(t, shadowHidden(c, take("", "next", v[0], v[1]), now), "a batch item is never hidden: %v", v)
+	}
+}
+
 // With the kind off a typed ask is an ordinary one and no rule runs; an unknown kind, or one this build does not gather, is
 // refused, and so is one with no task.
 func TestRuleAcceptOffAndRefusals(t *testing.T) {
