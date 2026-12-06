@@ -3492,9 +3492,10 @@ unanswered` (shown when there are some) were closed by zmina, a lapse or an unti
 `baselines` say whose answer each was: the owner's (he answered it, redid the decided item, or answered its look) or
 a role's (a role took it, a lead answered). A look left open after the owner redid its item counts for nothing.
 
-**Ready** when every gate holds: 7 days or more since the kind's first counted ask, or since its last demotion when
-there was one (his answer in words to an item its rule took restarts the count; `since` and `first` say from when), at least 10 answered, no
-false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
+**Ready** when every gate holds: 7 days or more since whichever came later, the kind's first counted ask or its last
+demotion (his answer in words to an item its rule took, as the rules journal or the item keeps it; `since`
+and `first` say from when), at least 10 answered, no false-yes, at most 20% missed, and no look on a role's
+disagreement still waiting for the owner. Otherwise `not
 ready:` names each gate it misses; fewer than 10 answered 21 days after that start reads `not enough: <n> answered
 in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`; with no kind set and none run, one
 line says so. The report only reads: it never turns a kind on (the owner does, below), writes no ask

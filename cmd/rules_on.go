@@ -258,6 +258,19 @@ func (j rulesJournal) demoted(kind string) (rulesEntry, bool) {
 	return rulesEntry{}, false
 }
 
+// lastDemoted is when the journal's latest demotion of kind was written, whether resumed since or not; zero when it keeps none.
+func (j rulesJournal) lastDemoted(kind string) time.Time {
+	var at time.Time
+
+	for _, e := range j.Entries {
+		if e.Kind == kind && e.What == ruleDemoted && e.At.After(at) {
+			at = e.At
+		}
+	}
+
+	return at
+}
+
 // ruleDemotion is the demotion kind is under now, when it is: the journal's, or the owner's redo an item keeps. His answer in words
 // to an item a rule took demotes its kind whatever rules.json says: such an item closed after the kind's last resume demotes it as
 // well, so a journal that did not read when he answered, or one lost since, never lets the rule act again on its own. Asks that do

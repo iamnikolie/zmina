@@ -84,9 +84,10 @@ type ruleForm struct {
 	Open     int `json:"open"`
 }
 
-// ruleReport counts the shadow asks of kind created at or after since (zero: all) out of items, as of now. For accept it counts
-// both forms apart too, and only the forms readiness reads in the tally itself.
-func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now time.Time) ruleTally {
+// ruleReport counts the shadow asks of kind created at or after since (zero: all) out of items, as of now; demoted is the latest
+// demotion of kind the rules journal keeps (zero: none). For accept it counts both forms apart too, and only the forms readiness
+// reads in the tally itself.
+func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now, demoted time.Time) ruleTally {
 	r := ruleTallyOf(items, kind, mode, since, func(it asks.Ask) bool { return !batchItem(it) || batchVerdictsReady })
 
 	if kind == rule.KindAccept {
@@ -94,17 +95,22 @@ func ruleReport(items []asks.Ask, kind string, mode crew.RuleMode, since, now ti
 		r.Batch = ruleTallyOf(items, kind, mode, since, batchItem).form()
 	}
 
-	r.First = shadowFrom(items, kind, r.First, shadowDaysRestart)
+	r.First = shadowFrom(items, kind, r.First, demoted, shadowDaysRestart)
 	r.judge(now)
 
 	return r
 }
 
-// shadowFrom is when kind's days in shadow count from: its first typed ask (first), or, with restart, its last demotion (the
-// owner's answer in words to an item its rule took) when that came later.
-func shadowFrom(items []asks.Ask, kind string, first time.Time, restart bool) time.Time {
+// shadowFrom is when kind's days in shadow count from: its first typed ask (first), or, with restart, its last demotion when that
+// came later: the journal's (demoted), or the owner's answer in words to an item its rule took, so a demotion only one of them
+// keeps still counts.
+func shadowFrom(items []asks.Ask, kind string, first, demoted time.Time, restart bool) time.Time {
 	if !restart || first.IsZero() {
 		return first
+	}
+
+	if demoted.After(first) {
+		first = demoted
 	}
 
 	for _, it := range items {
@@ -364,7 +370,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 				return err
 			}
 
-			return a.printRuleReport(ruleReports(items, c.Rules, kind, from, now), asJSON)
+			return a.printRuleReport(ruleReports(items, c.Rules, readRulesJournal(c), kind, from, now), asJSON)
 		},
 	}
 
@@ -377,7 +383,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 
 // ruleReports is the tally of kind, or with none of every kind the crew file sets or that has shadow data (a kind read by meaning the
 // file no longer names too).
-func ruleReports(items []asks.Ask, rules crew.Rules, kind string, since, now time.Time) []ruleTally {
+func ruleReports(items []asks.Ask, rules crew.Rules, j rulesJournal, kind string, since, now time.Time) []ruleTally {
 	var out []ruleTally
 
 	kinds := rules.Kinds()
@@ -397,7 +403,7 @@ func ruleReports(items []asks.Ask, rules crew.Rules, kind string, since, now tim
 			continue
 		}
 
-		t := ruleReport(items, k, rules.Mode(k), since, now)
+		t := ruleReport(items, k, rules.Mode(k), since, now, j.lastDemoted(k))
 		if kind == "" && t.Asks == 0 && rules.Mode(k) == crew.RuleOff {
 			continue
 		}

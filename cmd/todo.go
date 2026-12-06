@@ -1786,6 +1786,11 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 			wasAgreed = ask.Rule.Agreed
 		}
 
+		// The first answer wins: an item closed already is refused before anything is written, its kind's demotion too.
+		if err := ask.Answerable(); err != nil {
+			return "", err
+		}
+
 		// His answer in words to an item a rule took demotes its kind before the item closes: a close that stops halfway leaves
 		// the kind demoted, never his answer without it.
 		if st == asks.Answered {

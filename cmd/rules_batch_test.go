@@ -202,7 +202,7 @@ func TestRuleAcceptBatchOnNeverTaken(t *testing.T) {
 	items, _, err := askStore(c).Scan()
 	require.NoError(t, err)
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleOn, time.Time{}, time.Now())
+	r := ruleReport(items, rule.KindAccept, crew.RuleOn, time.Time{}, time.Now(), time.Time{})
 	require.NotNil(t, r.Batch)
 	assert.Zero(t, r.Batch.Asks, "the report counts shadow verdicts: an item read as on is none, as in the task form")
 }
@@ -596,7 +596,7 @@ func TestRuleReportBatchSplit(t *testing.T) {
 		readyItem("A-5", "next", asks.RuleAgree, false, at),
 	}
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	r := ruleReport(items, rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now, time.Time{})
 	assert.Equal(t, 5, r.Asks, "readiness reads both forms")
 	assert.Equal(t, 0, r.Missed, "held by design is no miss")
 	assert.Equal(t, 2, r.Held)
@@ -608,18 +608,18 @@ func TestRuleReportBatchSplit(t *testing.T) {
 	assert.Contains(t, r.line(), "held by design 2 (outside missed) · readiness reads both forms")
 
 	// With no batch item, no forms line: an item held by design is said in the counts.
-	plain := ruleReport(items[:1], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	plain := ruleReport(items[:1], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now, time.Time{})
 	assert.NotContains(t, plain.line(), "batch")
 	assert.NotContains(t, plain.line(), "held by design")
 
-	held := ruleReport(items[:2], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	held := ruleReport(items[:2], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now, time.Time{})
 	assert.Equal(t, 0, held.Missed)
 	assert.Equal(t, 1, held.Held)
 	assert.Contains(t, held.line(), "0 missed, 1 held by design; 0 open")
 	assert.NotContains(t, held.line(), "batch")
 
 	// Batch items alone: readiness reads them, as any.
-	only := ruleReport(items[2:], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	only := ruleReport(items[2:], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now, time.Time{})
 	assert.Equal(t, 3, only.Asks)
 	assert.Contains(t, only.line(), "accept (shadow): 3 asks, 3 answered")
 	assert.Contains(t, only.line(), "batch 3 answered of 3")
@@ -636,7 +636,7 @@ func TestRuleReadinessReadsBatchVerdicts(t *testing.T) {
 		readyItem("A-2", "next", asks.RuleMissed, false, at),
 	}
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now)
+	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	assert.Equal(t, 2, r.Answered)
 	assert.Equal(t, 1, r.Missed)
 	assert.Contains(t, r.Why, "1 of 2 missed, needs at most 20%")
@@ -660,7 +660,7 @@ func TestRuleHeldByDesignIsNoMiss(t *testing.T) {
 		items = append(items, readyItem(fmt.Sprintf("A-%d", i+11), "", asks.RuleMissed, true, at))
 	}
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now)
+	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	assert.Equal(t, 13, r.Answered)
 	assert.Equal(t, 0, r.Missed)
 	assert.Equal(t, 3, r.Held)
@@ -668,7 +668,7 @@ func TestRuleHeldByDesignIsNoMiss(t *testing.T) {
 	assert.Contains(t, r.line(), "0 missed, 3 held by design")
 
 	items = append(items, readyItem("A-14", "", asks.RuleMissed, false, at))
-	r = ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now)
+	r = ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	assert.Equal(t, 1, r.Missed, "a miss not by design")
 	assert.Equal(t, 3, r.Held)
 }

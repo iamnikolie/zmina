@@ -299,6 +299,20 @@ func (a Ask) Open() bool {
 	return a.State != Done && a.State != Yes && a.State != Answered && a.State != Parked && a.State != Ignored
 }
 
+// Answerable is nil when the ask takes an answer, else why not: the first answer wins, whoever answers, and an ask closed already
+// is refused with how it was closed.
+func (a Ask) Answerable() error {
+	switch {
+	case a.Open():
+		return nil
+	case !a.Passed.IsZero():
+		return fmt.Errorf("%s is already %s, its recommendation taken unanswered at its time: answer the decided item "+
+			"that records it to change it", a.ID, a.State)
+	default:
+		return fmt.Errorf("%s is already %s (an ask takes its first answer)", a.ID, a.State)
+	}
+}
+
 var (
 	idRe   = regexp.MustCompile(`^A-([0-9]+)$`)
 	fileRe = regexp.MustCompile(`^A-([0-9]+)\.json$`)
@@ -506,13 +520,8 @@ func (s *Store) CloseBy(id string, st State, answer, by string, now time.Time) (
 		return it, err
 	}
 
-	if !it.Open() && !it.Passed.IsZero() {
-		return it, fmt.Errorf("%s is already %s, its recommendation taken unanswered at its time: answer the decided item "+
-			"that records it to change it", it.ID, it.State)
-	}
-
-	if !it.Open() {
-		return it, fmt.Errorf("%s is already %s (an ask takes its first answer)", it.ID, it.State)
+	if err := it.Answerable(); err != nil {
+		return it, err
 	}
 
 	it.State, it.Updated, it.ClosedBy = st, now, by
