@@ -197,6 +197,9 @@ type Rule struct {
 	Branch string `json:"branch,omitempty"`
 	Head   string `json:"head,omitempty"`
 	Base   string `json:"base,omitempty"`
+	// Snapshot is what zmina read of the ledger and git for a typed ask about a branch when it was made (see Snapshot); absent
+	// on an older ask, on one whose ledger did not read whole then, and on every other ask.
+	Snapshot *Snapshot `json:"snapshot,omitzero"`
 }
 
 // Fact is one fact a rule read: its name, what the rule wants, what zmina found, and whether it held.
