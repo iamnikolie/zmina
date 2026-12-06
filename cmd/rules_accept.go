@@ -489,6 +489,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		now  time.Time
 		held asks.Ask
 		gate acceptGate
+		// acts: an item the rule acts on if it says yes: on as asked and as the crew reads it now, still open.
+		acts bool
 	)
 
 	err := a.readState(func(s *shift.Shift) error {
@@ -509,6 +511,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		kind, held, now = ask.Rule.Kind, ask, s.Now()
+		acts = ask.Open() && ask.Rule.Mode == asks.RuleOn && readItemRule(s.Crew, kind, ask.Rule).Mode == crew.RuleOn
 		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
 		sf.Decide, sf.Security = f.Decide, f.Security
 
@@ -576,9 +579,10 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		bf.Decide, bf.Security = f.Decide, f.Security
 		v = rule.AcceptBatch(bf)
 	case kind == rule.KindAccept:
-		// No gate runs on a ledger read in part: the rule says owner on it whatever git says.
+		// No gate runs on a ledger read in part: the rule says owner on it whatever git says. An item the rule takes gates on main
+		// as it is now, the merge the take makes; one it only judges keeps the base it was filed on.
 		if t.ID != "" && len(f.Unreadable) == 0 {
-			gate = acceptGitFacts(ctx, &f, c, env, t, held.Rule.Base)
+			gate = acceptGitFacts(ctx, &f, c, env, t, held.Rule.Base, acts)
 		}
 
 		v = rule.Accept(f)
@@ -806,8 +810,10 @@ func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
 // acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
 // head merged with main (clean, the crew's done_check), and the diff the merge makes against main, with the heading of every Markdown
 // section it touches. stored is main as the ask read it when filed: the gate merges onto it, so a pass after the merge still sees the
-// work's own changes; "" (an older ask) reads main now.
-func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task, stored string) acceptGate {
+// work's own changes; "" (an older ask) reads main now, and so does current (an item the rule takes: main moved by another landing
+// since the filing would refuse the take, so the gate and its check run on the merge the take makes).
+func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task, stored string,
+	current bool) acceptGate {
 	git := func(dir string, args ...string) (string, bool) {
 		out, err := env.Git(ctx, dir, args...)
 
@@ -832,7 +838,7 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 	repo := crew.ResolvePath(c.Dir, t.Repo)
 
 	base := stored
-	if base == "" {
+	if current || base == "" {
 		now, ok := git(repo, "rev-parse", "--verify", loop.Main)
 		if base = strings.TrimSpace(now); !ok || base == "" {
 			return acceptGate{}
@@ -841,7 +847,8 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 
 	check := acceptCheck(c, env)
 	g := loop.GateWith(ctx, env, repo, base, f.Head, loop.MergeMessage(t), check)
-	// An older ask (no stored base) is judged as before; on a stored base a merge that brings nothing says nothing of the work.
+	// An older ask (no stored base) is judged as before; on a stored base, or main now for an ask that has one, a merge that brings
+	// nothing says nothing of the work.
 	f.MergeClean, f.MergeEmpty = g.Merge != "", stored != "" && g.Merge == base
 
 	if check.Run != nil {

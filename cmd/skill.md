@@ -3395,7 +3395,9 @@ item, `rules wait`, then `git merge --ff-only <head>` into main.
 
 **Base kept.** Both forms keep `rule.base`, main when filed (a task's: of its repository), and the gate merges onto it: a
 pass after the merge still sees the work's own diff. A merge that brings nothing (filed after the merge) fails `merge with
-main` (`nothing to merge`): an empty diff never says yes. An older ask with no base reads main at its pass, as before.
+main` (`nothing to merge`): an empty diff never says yes. An older ask with no base reads main at its pass, as before, and
+so does an open task-form ask the rule would take (on): its gate and check run on the merge the take makes, onto main as
+another landing left it.
 
 **crew-sync.** `zmina todo add --rule crew-sync --action crew-push <node>` is the crew push ask (A crew push asked of
 the owner) with the crew-sync rule on it: the ask, its card and the owner's yes through a plugin are as without it; in

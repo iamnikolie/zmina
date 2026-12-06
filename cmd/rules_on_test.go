@@ -345,3 +345,74 @@ func TestRuleAcceptOnTakesNoDoneCheckTheOwnerDidNotSet(t *testing.T) {
 	assert.Equal(t, asks.Yes, ruleAskOf(t, file, "A-2").State)
 	assert.NotEqual(t, before, mainOf(t, file))
 }
+
+// On, another landing moved local main after the ask was filed: the item the rule takes gates on main as it is now, so the yes takes
+// it onto that main and the check ran on the merge it made; a gate on the base filed would only find main moved and wait.
+func TestRuleAcceptOnMainMovedAfterFiling(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	repo := filepath.Join(filepath.Dir(file), "api")
+	filed := mainOf(t, file)
+	require.Equal(t, filed, ruleAskOf(t, file, "A-1").Rule.Base)
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "other"), []byte("other"), 0o600))
+	gitOut(t, repo, "add", "other")
+	gitOut(t, repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "another landing")
+
+	moved := mainOf(t, file)
+
+	rulesPassFake(t, file)
+
+	a := ruleAskOf(t, file, "A-1")
+	require.Equal(t, asks.Yes, a.State, "facts: %+v", a.Rule.Facts)
+	assert.Equal(t, "rule accept v1", a.ClosedBy)
+
+	events := loopEvents(t, file)
+	assert.Contains(t, events, "rule-taken")
+	assert.NotContains(t, events, "rule-not-taken")
+
+	now := mainOf(t, file)
+	assert.NotEqual(t, moved, now, "main moved on to the gate's merge")
+	assert.Equal(t, moved, gitOut(t, repo, "rev-parse", "main^1"), "the merge is onto main as it is, the other landing kept")
+
+	tk := afterMergeTask(t, file, "T-1")
+	require.NotNil(t, tk.Loop)
+	assert.Equal(t, now, tk.Loop.Merge)
+	assert.Equal(t, "fix\nother", gitOut(t, repo, "ls-tree", "--name-only", "main"))
+}
+
+// On, the task's own branch went into main after the filing: on main now the merge brings nothing, and an empty merge never says yes,
+// so nothing is taken and main stays.
+func TestRuleAcceptOnWorkInMainAfterFiling(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	repo := filepath.Join(filepath.Dir(file), "api")
+	gitOut(t, repo, "merge", "-q", "--ff-only", afterMergeTask(t, file, "T-1").Branch)
+
+	moved := mainOf(t, file)
+
+	rulesPassFake(t, file)
+
+	a := ruleAskOf(t, file, "A-1")
+	assert.True(t, a.Open())
+	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
+	assert.Contains(t, failed(a.Rule), "merge with main")
+	assert.Equal(t, moved, mainOf(t, file))
+	assert.NotContains(t, loopEvents(t, file), "rule-taken")
+}
