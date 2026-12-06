@@ -40,9 +40,11 @@ func filedBatch(t *testing.T, closer string, closedAt time.Time) (*batchFixture,
 	t.Chdir(f.next)
 
 	f.commit("first.go")
+	checkedAtHead(t, f.file, "T-1")
 	_, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
 	f.commit("second.go")
+	checkedAtHead(t, f.file, "T-2")
 	_, _, err = zm(t, f.file, "task", "land", "T-2", "--into", "next")
 	require.NoError(t, err)
 

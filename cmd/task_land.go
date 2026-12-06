@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/worktree"
@@ -33,6 +35,12 @@ func (a *app) taskLandCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if into == "" {
 				return errors.New("--into names the branch to land on: zmina task land T-n --into next")
+			}
+
+			// main moves only by the lander's hand, after the batch rule measured the branch (zmina todo decided --rule accept).
+			if strings.EqualFold(into, loop.Main) {
+				return fmt.Errorf("%s is not landed on: a task lands on the integration branch (--into next), and its lander merges "+
+					"%s by hand after the batch rule", loop.Main, loop.Main)
 			}
 
 			if os.Getenv(donecheck.InCheckEnv) != "" {
@@ -91,6 +99,10 @@ func (a *app) taskLandCommand() *cobra.Command {
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
 				}
 
+				if err := landState(t, l.Commit); err != nil {
+					return err
+				}
+
 				// The landing is written down before the branch moves: a record that fails after the move is finished by a retry.
 				prior := t.Landing
 				t.Landing = &task.Landed{Into: l.Into, Commit: l.Commit, Prev: l.Prev}
@@ -119,6 +131,22 @@ func (a *app) taskLandCommand() *cobra.Command {
 	handoffFlag(c, &handoff)
 
 	return c
+}
+
+// landState refuses a land of t at head unless t is still in work, or done with its closing check run at head: a task closed
+// long ago does not join a batch with a commit its check never saw.
+func landState(t task.Task, head string) error {
+	switch {
+	case t.State == task.Open || t.State == task.Waiting:
+		return nil
+	case t.State == task.Done && t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Commit == head:
+		return nil
+	case t.State == task.Done:
+		return fmt.Errorf("%s not landed: it is done and its closing check did not run at %s; more work lands as a new task", t.ID,
+			shortSHA(head))
+	}
+
+	return fmt.Errorf("%s is %s: its work does not land", t.ID, t.State)
 }
 
 // landMoved runs after the branch moved and before the landing is recorded; a test makes the record fail there.
@@ -176,6 +204,22 @@ func heldLanding(ctx context.Context, dir string, t task.Task) error {
 	return fmt.Errorf("%s not landed: its landing under way (%s) is not recorded and %s holds %s, so it may have moved %s; it "+
 		"stays as it is, and a batch of %s that holds it stays with the owner: its lander answers it by hand", t.ID,
 		landedWords(*w), w.Into, shortSHA(w.Commit), w.Into, w.Into)
+}
+
+// landedRole refuses to hand a done task with a recorded landing to another role: a batch filed on its branch reads its role as
+// the seat that did its work. A task file that does not read is refused with its error: it may hold a landing.
+func landedRole(s *shift.Shift, id, role string) error {
+	t, err := s.Tasks.Get(id)
+	if err != nil {
+		return err
+	}
+
+	if t.State != task.Done || t.Landed == nil || s.Crew.Canonical(t.Role) == role {
+		return nil
+	}
+
+	return fmt.Errorf("%s stays with %s: it is done and landed (%s), and a batch of %s reads its role as the seat that did its "+
+		"work", t.ID, t.Role, landedWords(*t.Landed), t.Landed.Into)
 }
 
 // landedWords is a landing in words: `next 1234567 (was 89abcde)`.

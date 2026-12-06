@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -50,7 +52,7 @@ func TestTaskLandMovesTheBranchOnlyOverItsOwnHead(t *testing.T) {
 	assert.Nil(t, afterMergeTask(t, file, "T-1").Landed)
 
 	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "main")
-	require.ErrorContains(t, err, "main is checked out in")
+	require.ErrorContains(t, err, "main is not landed on: a task lands on the integration branch")
 
 	git(wt, "merge", "--no-edit", "-q", "next")
 	head := rev(wt, "HEAD")
@@ -184,6 +186,84 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	assert.Nil(t, tk.Landing)
 	require.NotNil(t, tk.Landed)
 	assert.Equal(t, old, tk.Landed.Prev)
+}
+
+// main is never landed on, checked out or not, by any spelling git takes for it on a case-blind disk: nothing moves, and the
+// refusal names the way main does move.
+func TestTaskLandIntoMainIsRefused(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	wt := afterMergeTask(t, file, "T-1").Worktree
+	git(repo, "branch", "next", "main")
+	git(repo, "checkout", "-q", "--detach")
+	mainWas, nextWas := gitOut(t, repo, "rev-parse", "main"), gitOut(t, repo, "rev-parse", "next")
+
+	t.Chdir(wt)
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	for _, into := range []string{"main", "MAIN"} {
+		_, _, err := zm(t, file, "task", "land", "T-1", "--into", into)
+		require.ErrorContains(t, err, "main is not landed on: a task lands on the integration branch (--into next), and its "+
+			"lander merges main by hand after the batch rule", into)
+	}
+
+	assert.Equal(t, mainWas, gitOut(t, repo, "rev-parse", "main"), "main stays where it was")
+	assert.Equal(t, nextWas, gitOut(t, repo, "rev-parse", "next"), "next stays where it was")
+
+	tk := afterMergeTask(t, file, "T-1")
+	assert.Nil(t, tk.Landed)
+	assert.Nil(t, tk.Landing)
+}
+
+// A done task lands only at the commit its closing check ran at: closed at another head (or with no check), the land is refused
+// before any write and next stays; at that very head it lands. An open task lands with no check (the test above).
+func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	tk := afterMergeTask(t, file, "T-1")
+	git(repo, "branch", "next", "main")
+	old := gitOut(t, repo, "rev-parse", "next")
+	head := gitOut(t, tk.Worktree, "rev-parse", "HEAD")
+	store := taskStore(mustCrew(t, file))
+
+	t.Chdir(tk.Worktree)
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	tk.State = task.Done
+	tk.Closed = &task.Closure{By: "dev", State: task.Done, At: time.Now().Add(-30 * 24 * time.Hour)}
+
+	for _, check := range []*donecheck.Result{nil, {Run: "true", Commit: old}} {
+		tk.Closed.Check = check
+		require.NoError(t, store.Put(tk))
+
+		_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
+		require.ErrorContains(t, err, "T-1 not landed: it is done and its closing check did not run at "+head[:7])
+		assert.Equal(t, old, gitOut(t, repo, "rev-parse", "next"), "next stays where it was")
+
+		got := afterMergeTask(t, file, "T-1")
+		assert.Nil(t, got.Landing, "nothing is written")
+		assert.Nil(t, got.Landed)
+	}
+
+	checkedAtHead(t, file, "T-1")
+
+	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 landed: next "+head[:7]+" (was "+old[:7]+")\n", out)
+	assert.Equal(t, head, gitOut(t, repo, "rev-parse", "next"))
+}
+
+// checkedAtHead gives done task id the closing check a close at this directory's HEAD writes, so that it may land there.
+func checkedAtHead(t *testing.T, file, id string) {
+	t.Helper()
+
+	store := taskStore(mustCrew(t, file))
+	tk, err := store.Get(id)
+	require.NoError(t, err)
+	require.NotNil(t, tk.Closed)
+
+	tk.Closed.Check = &donecheck.Result{Run: "true", Commit: gitOut(t, ".", "rev-parse", "HEAD")}
+	require.NoError(t, store.Put(tk))
 }
 
 // gitBeforeUpdateRef puts a git on PATH that runs before (shell, with $REAL_GIT the real git) ahead of each update-ref zmina asks
