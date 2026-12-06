@@ -253,9 +253,9 @@ func TestAcceptNothingGathered(t *testing.T) {
 		}
 	}
 
-	// Only the absences hold on zero facts: no ask marks, criteria and check set by none, no decided item open.
-	if held != 4 {
-		t.Errorf("%d facts held on zero facts, want 4: %+v", held, v.Facts)
+	// Only the absences hold on zero facts: no file unread, no ask marks, criteria and check set by none, no decided item open.
+	if held != 5 {
+		t.Errorf("%d facts held on zero facts, want 5: %+v", held, v.Facts)
 	}
 
 	if failed := v.Failed(); len(failed) == 0 || failed[0].Name != "task state" {
