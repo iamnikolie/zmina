@@ -3371,7 +3371,8 @@ task new --kind review --branch` (Review); the ask fields by `zmina todo decided
 These records, never a note or a commit message, say which tasks a batch holds. A review of a whole branch keeps
 `review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
 head only, and a branch that moved before its close is a head it does not count for. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
-goes onto: all three read by zmina when the ask is made, never taken from the role's words.
+goes onto: all three read by zmina when the ask is made, never taken from the role's words. Its `rule.snapshot` (`landed`,
+`reviews`, `landings`, `repo`) is the format for what the branch held when filed; nothing writes or reads it yet, and an ask without one reads as before.
 
 **A batch.** `zmina todo decided --rule accept --branch <branch> [--repo <dir>] --title "..." --reason "<why>"` records
 that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`
