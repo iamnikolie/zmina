@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,6 +51,23 @@ type BatchFacts struct {
 	// Unreadable names each task or ask file of the ledger that did not load: a member, its author or a review may be one of
 	// them, so the rest of the facts cannot be trusted and this one never holds.
 	Unreadable []string
+
+	// Filed is what the item stored of the ledger when it was filed, nil when it stored nothing (an item older than that, or a
+	// ledger that did not read whole then): the caller takes Landed, Landing and the reviews from it. Now is the same read again
+	// from the ledger at the pass, nil when it could not be. Any difference between the two holds the batch.
+	Filed, Now *BatchRecord
+	// Was is the crew's old names now, old name to role (was:): every name on the author side and the reviewer's count as stored
+	// and as the role they stand for now, and a match either way holds the batch.
+	Was map[string]string
+}
+
+// BatchRecord is the ledger of a batch as its item keeps it: the repository, the members, the branch's reviews within base..head
+// in round order (the newest of a round last) and the landings into the branch still under way.
+type BatchRecord struct {
+	Repo     string
+	Members  []BatchMember
+	Reviews  []BatchReview
+	Landings []BatchMember
 }
 
 // BatchMember is one task landed into an integration branch.
@@ -87,6 +105,7 @@ type BatchReview struct {
 	Bound    bool
 	Passes   bool
 	Head     string
+	Round    int
 }
 
 // BatchGate is one gate run: the base and head it merged, whether that merge was clean, whether it brought nothing (Empty: the
@@ -122,7 +141,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 		}
 	}
 
-	side := authorSide(members)
+	side := authorSide(members, f.Was)
 
 	facts := []Fact{
 		{
@@ -134,6 +153,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 			Held: f.Branch != "" && f.Head != "" && f.Base != "",
 		},
 		ledgerFact(f.Unreadable),
+		sinceFilingFact(f.Filed, f.Now),
 		landingFact(f.Branch, f.Landing, in),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
@@ -141,11 +161,11 @@ func AcceptBatch(f BatchFacts) Verdict {
 		{Name: "author side", Want: "a seat for every member", Got: authorGot(side, members), Held: sideKnown(members)},
 	}
 
-	facts = append(facts, batchReviewFacts(f, in, strings.Join(side, ", "))...)
+	facts = append(facts, batchReviewFacts(f, in, side)...)
 	facts = append(facts,
-		batchSetBy("criteria", members, side, func(m BatchMember) (bool, string) { return m.Criteria, m.CriteriaBy }),
-		batchSetBy("check", members, side, func(m BatchMember) (bool, string) { return m.Check, m.CheckBy }),
-		batchDecidedFact(members, side),
+		batchSetBy("criteria", members, side, f.Was, func(m BatchMember) (bool, string) { return m.Criteria, m.CriteriaBy }),
+		batchSetBy("check", members, side, f.Was, func(m BatchMember) (bool, string) { return m.Check, m.CheckBy }),
+		batchDecidedFact(members, side, f.Was),
 	)
 	facts = append(facts, gateFacts(f.Gate, f.Base, f.Head)...)
 	facts = append(facts, diffFacts(f.Diff)...)
@@ -153,12 +173,13 @@ func AcceptBatch(f BatchFacts) Verdict {
 	return verdict(KindAccept, AcceptVersion, facts)
 }
 
-// authorSide is every member's seat and closer as roles (a copy counts as its role), sorted, each once.
-func authorSide(members []BatchMember) []string {
+// authorSide is every member's seat and closer as roles (a copy counts as its role), as stored and as the role each stands for now
+// under was, sorted, each once.
+func authorSide(members []BatchMember, was map[string]string) []string {
 	var side []string
 
 	for _, m := range members {
-		for _, s := range []string{seat(m.Seat), seat(m.Closer)} {
+		for _, s := range []string{seat(m.Seat), seat(m.Closer), renamed(was, m.Seat), renamed(was, m.Closer)} {
 			if s != "" && !slices.Contains(side, s) {
 				side = append(side, s)
 			}
@@ -168,6 +189,90 @@ func authorSide(members []BatchMember) []string {
 	slices.Sort(side)
 
 	return side
+}
+
+// renamed is the role name stands for now under was (old name to role): an old name's role, any other name's own seat.
+func renamed(was map[string]string, name string) string {
+	if r, ok := was[seat(name)]; ok {
+		return seat(r)
+	}
+
+	return seat(name)
+}
+
+// onSide reports whether name, as stored or as the role it stands for now, is on the author side.
+func onSide(side []string, was map[string]string, name string) bool {
+	return slices.Contains(side, seat(name)) || slices.Contains(side, renamed(was, name))
+}
+
+// sinceFilingFact is the fact that the ledger reads at the pass as the item stored it when it was filed: a member reopened, given
+// to another seat and closed again, a criteria or check set anew, a review or landing come or gone, all move what the rule judges.
+// An item that stored nothing, or a ledger not read again, never holds.
+func sinceFilingFact(filed, now *BatchRecord) Fact {
+	f := Fact{Name: "since filing", Want: "members, seats, reviews as filed"}
+
+	switch {
+	case filed == nil:
+		f.Got = "nothing stored at filing"
+	case now == nil:
+		f.Got = "not read again"
+	case filed.Repo != now.Repo:
+		f.Got = "repo " + orNone(filed.Repo) + " now " + orNone(now.Repo)
+	default:
+		f.Got = cmp.Or(listMoved("member", filed.Members, now.Members, memberFields),
+			listMoved("review", filed.Reviews, now.Reviews, reviewFields),
+			listMoved("landing", filed.Landings, now.Landings, landingFields))
+		if f.Got == "" {
+			f.Got, f.Held = "unchanged", true
+		}
+	}
+
+	return f
+}
+
+// field is one named value of a stored record, as text.
+type field struct{ name, value string }
+
+// listMoved is the first field of filed that reads otherwise in now, matched by the first field (the task): "T-1 seat designer
+// now dev", one gone or one added; "" when the two lists read alike.
+func listMoved[T any](what string, filed, now []T, fields func(T) []field) string {
+	key := func(x T) string { return fields(x)[0].value }
+
+	for _, a := range filed {
+		i := slices.IndexFunc(now, func(b T) bool { return key(b) == key(a) })
+		if i < 0 {
+			return what + " " + orNone(key(a)) + " gone"
+		}
+
+		for j, fb := range fields(now[i]) {
+			if fa := fields(a)[j]; fa.value != fb.value {
+				return orNone(key(a)) + " " + fa.name + " " + orNone(fa.value) + " now " + orNone(fb.value)
+			}
+		}
+	}
+
+	for _, b := range now {
+		if !slices.ContainsFunc(filed, func(a T) bool { return key(a) == key(b) }) {
+			return what + " " + orNone(key(b)) + " added"
+		}
+	}
+
+	return ""
+}
+
+func memberFields(m BatchMember) []field {
+	return []field{{"task", m.Task}, {"status", m.Status}, {"seat", m.Seat}, {"closer", m.Closer}, {"commit", short(m.Commit)},
+		{"criteria", fmt.Sprint(m.Criteria)}, {"criteria by", m.CriteriaBy}, {"check", fmt.Sprint(m.Check)}, {"check by", m.CheckBy},
+		{"open decided", strings.Join(m.OpenDecided, ", ")}}
+}
+
+func reviewFields(r BatchReview) []field {
+	return []field{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", r.Assignee},
+		{"closer", r.Reviewer}, {"bound", fmt.Sprint(r.Bound)}, {"passes", fmt.Sprint(r.Passes)}}
+}
+
+func landingFields(m BatchMember) []field {
+	return []field{{"task", m.Task}, {"commit", short(m.Commit)}}
 }
 
 func sideKnown(members []BatchMember) bool {
@@ -299,7 +404,7 @@ func batchStateFact(members []BatchMember) Fact {
 
 // batchReviewFacts is the branch review's three facts: it passed exactly the head, its verdict came from its own seat, bound,
 // none of the author side, and the branch's reviews within base..head are within auto_review's rounds.
-func batchReviewFacts(f BatchFacts, in map[string]bool, author string) []Fact {
+func batchReviewFacts(f BatchFacts, in map[string]bool, side []string) []Fact {
 	rounds := 0
 
 	for _, h := range f.Reviews {
@@ -349,14 +454,19 @@ func batchReviewFacts(f BatchFacts, in map[string]bool, author string) []Fact {
 		}
 	}
 
-	reviewer := reviewerFact(&AcceptReview{Reviewer: r.Reviewer, Assignee: r.Assignee, Bound: r.Bound}, author)
+	reviewer := reviewerFact(&AcceptReview{Reviewer: r.Reviewer, Assignee: r.Assignee, Bound: r.Bound}, strings.Join(side, ", "))
+	if now := renamed(f.Was, r.Reviewer); reviewer.Held && onSide(side, f.Was, r.Reviewer) {
+		reviewer.Got, reviewer.Held = r.Reviewer+", now "+now, false
+	}
 
 	return []Fact{accepted, reviewer, roundsFact}
 }
 
 // batchSetBy is the fact that no member's criteria (or check) was set by the author side. A member with none set holds; one
 // set by nobody known does not.
-func batchSetBy(what string, members []BatchMember, side []string, get func(BatchMember) (bool, string)) Fact {
+func batchSetBy(what string, members []BatchMember, side []string, was map[string]string,
+	get func(BatchMember) (bool, string),
+) Fact {
 	f := Fact{Name: what + " set by", Want: "not the author side"}
 
 	if len(members) == 0 {
@@ -374,7 +484,7 @@ func batchSetBy(what string, members []BatchMember, side []string, get func(Batc
 		case !set:
 		case strings.TrimSpace(by) == "":
 			bad = append(bad, orNone(m.Task)+" unknown")
-		case slices.Contains(side, seat(by)):
+		case onSide(side, was, by):
 			bad = append(bad, orNone(m.Task)+" "+by)
 		}
 	}
@@ -390,14 +500,14 @@ func batchSetBy(what string, members []BatchMember, side []string, get func(Batc
 	return f
 }
 
-func batchDecidedFact(members []BatchMember, side []string) Fact {
+func batchDecidedFact(members []BatchMember, side []string, was map[string]string) Fact {
 	f := Fact{Name: "open decided", Want: "none of the author side's on a member"}
 
 	var open []string
 
 	for _, m := range members {
 		for _, by := range m.OpenDecided {
-			if slices.Contains(side, seat(by)) {
+			if onSide(side, was, by) {
 				open = append(open, orNone(m.Task)+" "+by)
 			}
 		}

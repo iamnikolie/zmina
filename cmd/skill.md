@@ -3377,7 +3377,7 @@ head only, and a branch that moved before its close is a head it does not count 
 goes onto: all three read by zmina when the ask is made, never taken from the role's words. Its `rule.snapshot` (`landed`,
 `reviews`, `landings`, `repo`) is what the branch held when filed: `todo decided --branch` reads it under the state lock from the
 ledger and git (members, reviews within base..head, landings under way, the repository); when a task or ask file does not
-read it stores none and says `nothing stored: the rule will say owner`. Nothing reads it yet; an ask without one reads as before.
+read it stores none and says `nothing stored: the rule will say owner`. The pass judges what it stored (below).
 
 **A batch.** `zmina todo decided --rule accept --branch <branch> [--repo <dir>] --title "..." --reason "<why>"` records
 that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`
@@ -3385,13 +3385,15 @@ is refused, so is `--branch` without `--rule accept`; no words: `Took <branch> i
 head and `main` in the repository (`--repo`, else the current directory's) when it is filed; file it before the merge.
 The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
 landed tasks that holds both. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
-or a review) is named and nothing more is gathered: owner. `landings`: no landing under way (moved, not recorded) into
+or a review) is named and nothing more is gathered: owner. `since filing`: members, landings and reviews are the ones the item
+stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, a criteria
+reset, a review come or gone): the first field that moved is named, owner; an item that stored none is owner too. `landings`: no landing under way (moved, not recorded) into
 the branch at a commit in base..head, nor one whose commit is no full id of a commit in that repository (short, empty,
 absent: `T-1 commit … not read`); one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
-`author side`: every member's seat and closer, a copy counting as its role; `review`: the branch's last review within
+`author side`: every member's seat and closer, a copy counting as its role, each also as the role it stands for now (`was:`); `review`: the branch's last review within
 base..head passed exactly the head, and no other review of that head is a reject, open or unfinished (two seats on one
-head: the later accept does not outvote the reject); `reviewer`: its own seat, bound, none of the author side; `review rounds`: the
+head: the later accept does not outvote the reject); `reviewer`: its own seat, bound, none of the author side, as stored or as its role now; `review rounds`: the
 branch's reviews within base..head within `auto_review`'s; no member's criteria or check set by the author side; no decided
 item of the author side open on a member (typed accept items aside); one gate run of the head onto the base with the
 crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Shadow

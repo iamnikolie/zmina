@@ -98,8 +98,9 @@ func TestBatchFilingUnreadableLedgerStoresNone(t *testing.T) {
 	assert.Equal(t, asks.AnswerOwner, ruleAskOf(t, f.file, item.ID).Rule.Answer)
 }
 
-// An item filed before snapshots (none on its rule) loads and is judged as before: three members, a review and a green gate say yes.
-func TestBatchItemWithoutSnapshotJudgedAsBefore(t *testing.T) {
+// An item filed before snapshots (none on its rule) loads, and the rule says owner naming it: there is nothing stored to judge, and
+// no gate runs for it. Its three members, review and green gate would have said yes before.
+func TestBatchItemWithoutSnapshotSaysOwner(t *testing.T) {
 	f := newBatchFixture(t)
 	f.land("T-1", "dev", "a.go")
 	f.land("T-2", "dev#2", "b.go")
@@ -119,11 +120,17 @@ func TestBatchItemWithoutSnapshotJudgedAsBefore(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "snapshot")
 
-	rulesPassFake(t, f.file)
+	env := &testLoopEnv{}
+	rulesPassWith(t, f.file, env)
 
 	item = ruleAskOf(t, f.file, id)
-	assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+	assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
 	assert.Nil(t, item.Rule.Snapshot)
+	assert.Empty(t, env.checked, "no gate run on nothing stored")
+
+	since := sinceFiling(t, item.Rule)
+	assert.False(t, since.Held)
+	assert.Equal(t, "nothing stored at filing", since.Got)
 }
 
 // The task form of accept stores no snapshot.

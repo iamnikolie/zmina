@@ -188,22 +188,16 @@ func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreada
 }
 
 // batchFacts gathers the batch form's facts on the branch, head and base the ask stored (never main or the checkout now): the
-// commits of base..head and what each member's landing reaches, the branch's reviews within them, one gate run of head onto base
-// with the crew's done_check, and that merge's diff. The repository is the one of the landed tasks and reviews that holds both
-// commits. A fact it cannot gather stays unset, and an unset fact never holds. A ledger with a file that did not load gathers
-// nothing more: no member, author or review is derived from part of it.
+// members, landings and reviews the item stored when it was filed, the same read again from the ledger now, the commits of
+// base..head and what each member's landing reaches, one gate run of head onto base with the crew's done_check, and that merge's
+// diff. The repository is the one of the landed tasks and reviews that holds both commits. A fact it cannot gather stays unset,
+// and an unset fact never holds. A ledger with a file that did not load gathers nothing more: no member, author or review is
+// derived from part of it; nor does an item that stored nothing at filing run a gate.
 func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) rule.BatchFacts {
-	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds, Unreadable: l.unreadable}
+	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds, Unreadable: l.unreadable,
+		Filed: batchRecord(r.Snapshot, r.Branch), Was: c.Was()}
 	if len(l.unreadable) > 0 {
 		return f
-	}
-
-	for _, t := range l.landed {
-		f.Landed = append(f.Landed, batchMember(t, l.items))
-	}
-
-	for _, t := range l.landing {
-		f.Landing = append(f.Landing, rule.BatchMember{Task: t.ID, Into: t.Landing.Into, Commit: t.Landing.Commit})
 	}
 
 	repo := batchRepo(ctx, c, env, r, l)
@@ -221,6 +215,13 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 	}
 
 	f.Commits = revs(r.Base, r.Head)
+	f.Now = batchRecord(batchSnapshot(repo, f.Commits, l), r.Branch)
+
+	if f.Filed == nil {
+		return f
+	}
+
+	f.Landed, f.Landing = slices.Clone(f.Filed.Members), slices.Clone(f.Filed.Landings)
 
 	// A landing's commit is read only as a full id of a commit here: a short, empty or absent one cannot be proved outside.
 	for i := range f.Landing {
@@ -236,7 +237,18 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 		}
 	}
 
-	f.Review, f.Reviews, f.HeadReviews = batchReviews(l.reviews, f.Commits, r.Head)
+	// The stored reviews are those within base..head, in round order and the newest of a round last: the last is the branch's.
+	for _, x := range f.Filed.Reviews {
+		f.Reviews = append(f.Reviews, x.Head)
+
+		if x.Head == r.Head {
+			f.HeadReviews = append(f.HeadReviews, x)
+		}
+	}
+
+	if n := len(f.Filed.Reviews); n > 0 {
+		f.Review = &f.Filed.Reviews[n-1]
+	}
 
 	check := acceptCheck(c, env)
 	g := loop.GateWith(ctx, env, repo, r.Base, r.Head, "Merge "+r.Branch, check)
@@ -256,6 +268,32 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 	}
 
 	return f
+}
+
+// batchRecord is a batch item's snapshot as the rule reads it, each member and landing into branch; nil for none.
+func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
+	if s.IsZero() {
+		return nil
+	}
+
+	rec := &rule.BatchRecord{Repo: s.Repo}
+
+	for _, m := range s.Landed {
+		rec.Members = append(rec.Members, rule.BatchMember{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Into: branch,
+			Commit: m.Commit, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy,
+			OpenDecided: m.OpenDecided})
+	}
+
+	for _, x := range s.Reviews {
+		rec.Reviews = append(rec.Reviews, rule.BatchReview{Task: x.Task, Reviewer: x.Closer, Assignee: x.Seat, Bound: x.Bound,
+			Passes: x.Passes, Head: x.Head, Round: x.Round})
+	}
+
+	for _, x := range s.Landings {
+		rec.Landings = append(rec.Landings, rule.BatchMember{Task: x.Task, Into: branch, Commit: x.Commit})
+	}
+
+	return rec
 }
 
 // batchMember is a landed task as the batch rule sees it: its seat and closer, its landing, who set its criteria and check, and the
@@ -283,42 +321,6 @@ func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
 	}
 
 	return m
-}
-
-// batchReviews is the branch's last review within commits (the highest round, the newest of a round), every review of exactly
-// head (the last among them when it is of head) and the head of every review of the branch, which the rule counts as rounds where
-// they fall within commits: the stored base..head, never the checkout's branch.
-func batchReviews(reviews []task.Task, commits []string, head string) (*rule.BatchReview, []string, []rule.BatchReview) {
-	var (
-		last   task.Task
-		found  bool
-		heads  []string
-		atHead []rule.BatchReview
-	)
-
-	for _, t := range reviews {
-		heads = append(heads, t.Review.Head)
-
-		if !slices.Contains(commits, t.Review.Head) {
-			continue
-		}
-
-		if head != "" && t.Review.Head == head {
-			atHead = append(atHead, batchReview(t))
-		}
-
-		if !found || t.Review.Round > last.Review.Round || t.Review.Round == last.Review.Round && t.Created.After(last.Created) {
-			last, found = t, true
-		}
-	}
-
-	if !found {
-		return nil, heads, atHead
-	}
-
-	r := batchReview(last)
-
-	return &r, heads, atHead
 }
 
 // batchReview is one review task as the batch rule sees it: passed only when done with an accept.

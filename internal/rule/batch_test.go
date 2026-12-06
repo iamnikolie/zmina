@@ -45,6 +45,155 @@ func goodBatch() BatchFacts {
 			{Path: "internal/route/route.go", Lines: []string{"\treturn b", "\treturn a"}},
 			{Path: "cmd/skill.md", Lines: []string{"A line."}, Headings: []string{"zmina — agent reference", "Routes"}},
 		},
+		Filed: record(),
+		Now:   record(),
+	}
+}
+
+// record is a stored batch: two members, one review, one landing under way, the repository.
+func record() *BatchRecord {
+	return &BatchRecord{
+		Repo: "/src/api",
+		Members: []BatchMember{
+			{Task: "T-1", Status: "done", Seat: "dev", Closer: "lead", Commit: sha("l1"), Criteria: true, CriteriaBy: "dispatcher"},
+			{Task: "T-2", Status: "done", Seat: "ops", Commit: sha("l2"), OpenDecided: []string{"reviewer"}},
+		},
+		Reviews:  []BatchReview{{Task: "T-4", Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: sha("l2"), Round: 1}},
+		Landings: []BatchMember{{Task: "T-5", Commit: sha("old")}},
+	}
+}
+
+// The ledger read again at the pass must give what the item stored: each change names the first field that moved; nothing stored,
+// or nothing read again, never holds.
+func TestSinceFilingFact(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord)
+		got  string
+	}{
+		{"unchanged", nil, "unchanged"},
+		{"nothing stored", func(_, now *BatchRecord) (*BatchRecord, *BatchRecord) { return nil, now }, "nothing stored at filing"},
+		{"not read again", func(filed, _ *BatchRecord) (*BatchRecord, *BatchRecord) { return filed, nil }, "not read again"},
+		{"repo", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Repo = "/src/other"
+			return filed, now
+		}, "repo /src/api now /src/other"},
+		{"seat", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[0].Seat = "designer"
+			return filed, now
+		}, "T-1 seat dev now designer"},
+		{"closer", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[1].Closer = "dev"
+			return filed, now
+		}, "T-2 closer none now dev"},
+		{"reopened", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[1].Status = "open"
+			return filed, now
+		}, "T-2 status done now open"},
+		{"criteria set anew", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[0].CriteriaBy = "dev"
+			return filed, now
+		}, "T-1 criteria by dispatcher now dev"},
+		{"check set", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[1].Check, now.Members[1].CheckBy = true, "ops"
+			return filed, now
+		}, "T-2 check false now true"},
+		{"decided closed", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[1].OpenDecided = nil
+			return filed, now
+		}, "T-2 open decided reviewer now none"},
+		{"member gone", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members = now.Members[1:]
+			return filed, now
+		}, "member T-1 gone"},
+		{"member added", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members = append(now.Members, BatchMember{Task: "T-6", Status: "done", Seat: "dev"})
+			return filed, now
+		}, "member T-6 added"},
+		{"review verdict", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Reviews[0].Passes = false
+			return filed, now
+		}, "T-4 passes true now false"},
+		{"review added", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Reviews = append(now.Reviews, BatchReview{Task: "T-7", Head: sha("l2"), Round: 2})
+			return filed, now
+		}, "review T-7 added"},
+		{"landing recorded", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Landings = nil
+			return filed, now
+		}, "landing T-5 gone"},
+		// Members are matched by task, not by place: the same members read in another order are unchanged.
+		{"order", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[0], now.Members[1] = now.Members[1], now.Members[0]
+			return filed, now
+		}, "unchanged"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			filed, now := record(), record()
+			if tc.edit != nil {
+				filed, now = tc.edit(filed, now)
+			}
+
+			f := sinceFilingFact(filed, now)
+			if f.Name != "since filing" || f.Want != "members, seats, reviews as filed" || f.Got != tc.got || f.Held != (tc.got == "unchanged") {
+				t.Fatalf("fact %+v, want got %q", f, tc.got)
+			}
+
+			b := goodBatch()
+			b.Filed, b.Now = filed, now
+
+			if v := AcceptBatch(b); (v.Answer == Yes) != f.Held {
+				t.Fatalf("answer %q with since filing held %v", v.Answer, f.Held)
+			}
+		})
+	}
+}
+
+// Names as they stand now under the crew's old names (was:): a reviewer or a criteria setter that is the author side either way,
+// as stored or as its role now, holds the batch; a rename that keeps them apart does not.
+func TestAcceptBatchOldNames(t *testing.T) {
+	cases := []struct {
+		name string
+		was  map[string]string
+		edit func(*BatchFacts)
+		fact string
+		got  string
+	}{
+		{"a builder's seat is the reviewer's role now", map[string]string{"ops": "reviewer"}, nil, "reviewer", "reviewer"},
+		{"the reviewer's seat is a builder's role now", map[string]string{"reviewer": "dev"}, nil, "reviewer", "reviewer, now dev"},
+		{"a copy of an old name", map[string]string{"reviewer": "ops"}, func(f *BatchFacts) {
+			f.Review.Reviewer, f.Review.Assignee = "reviewer#2", "reviewer#2"
+		}, "reviewer", "reviewer#2, now ops"},
+		{"criteria by an old name of a builder", map[string]string{"qa": "dev"}, func(f *BatchFacts) { f.Landed[1].CriteriaBy = "qa" },
+			"criteria set by", "T-2 qa"},
+		{"open decided by an old name of the closer", map[string]string{"pm": "lead"}, func(f *BatchFacts) {
+			f.Landed[0].OpenDecided = []string{"pm"}
+		}, "open decided", "1: T-1 pm"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := goodBatch()
+			f.Was = tc.was
+
+			if tc.edit != nil {
+				tc.edit(&f)
+			}
+
+			v := AcceptBatch(f)
+			if failed := v.Failed(); v.Answer != Owner || len(failed) != 1 || failed[0].Name != tc.fact || failed[0].Got != tc.got {
+				t.Fatalf("answer %q, failed %+v, want only %q got %q", v.Answer, failed, tc.fact, tc.got)
+			}
+		})
+	}
+
+	f := goodBatch()
+	f.Was = map[string]string{"designer": "reviewer", "old": "dev"}
+
+	if v := AcceptBatch(f); v.Answer != Yes {
+		t.Fatalf("a rename that keeps them apart: answer %q, failed %+v", v.Answer, v.Failed())
 	}
 }
 
