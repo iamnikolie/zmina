@@ -561,3 +561,27 @@ func TestAfterMergeFailedForAWorkerGoesToItsLead(t *testing.T) {
 	assert.Contains(t, follow.Asked, "(This is work for dev, which works under you: hand it on with zmina task new dev, or do it "+
 		"yourself.)")
 }
+
+// A task file that does not read may hold a check after merge: the deploy is marked all the same and names the file, and the
+// beat's pass names it once in its lines. A ledger that reads whole adds no line to either.
+func TestAfterMergeSaysWhatItDidNotRead(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "test -f fix", "--deploy", "web")
+	require.NoError(t, err)
+
+	out, _, err := zm(t, file, "task", "deployed", "web")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "not read")
+	assert.NotContains(t, afterMergeBeatAt(t, file, time.Now()), "not read")
+
+	damageTask(t, file, "T-5")
+
+	out, _, err = zm(t, file, "task", "deployed", "web")
+	require.NoError(t, err, "the deploy happened")
+	assert.Contains(t, out, "deployed web at ")
+	assert.Contains(t, out, "not read, so their checks after merge are not in this deploy: task T-5.json\n")
+
+	line := afterMergeBeatAt(t, file, time.Now())
+	assert.Equal(t, 1, strings.Count(line, "after merge: not read, their checks not looked at: task T-5.json"), line)
+}

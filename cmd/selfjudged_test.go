@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -304,6 +305,33 @@ func TestDoctorSaysTheSelfJudgedPlaces(t *testing.T) {
 	}
 
 	assert.Equal(t, 2, warned, "handed itself, and done on its word")
+}
+
+// A task file that does not read is in none of the counts: doctor says the counts are partial and names it. A ledger that reads
+// whole has no such line.
+func TestDoctorSaysTheSelfJudgedCountsArePartial(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "tidy up")
+	require.NoError(t, err)
+
+	partial := func() []string {
+		var lines []string
+
+		checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
+			if detail := fmt.Sprintf(format, args...); strings.HasPrefix(detail, "counts partial") {
+				lines = append(lines, level+" "+detail)
+			}
+		})
+
+		return lines
+	}
+
+	assert.Empty(t, partial())
+
+	damageTask(t, file, "T-5")
+
+	assert.Equal(t, []string{"warn counts partial: 1 file did not read (task T-5.json)"}, partial())
 }
 
 // The check a closed task ran is shown with whoever had set it then: a check set, cleared or a role changed after the close says

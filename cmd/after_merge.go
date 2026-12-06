@@ -255,10 +255,15 @@ func (a *app) deployedCommand() *cobra.Command {
 			}
 
 			// What is merged now is in this deploy: looked up in git before the lock, which it does not hold that long.
-			var waiting []task.Task
+			var (
+				waiting []task.Task
+				unread  []string
+			)
 
 			if err := a.readState(func(s *shift.Shift) error {
-				tasks, _, err := taskStore(s.Crew).ScanFiles()
+				tasks, bad, err := taskStore(s.Crew).ScanFiles()
+				unread = unreadableLedger(bad, nil)
+
 				for _, t := range tasks {
 					if am := t.AfterMerge; am.Pending() && am.Deploy == name && am.Deployed.IsZero() && t.State != task.Dropped {
 						waiting = append(waiting, t)
@@ -294,6 +299,11 @@ func (a *app) deployedCommand() *cobra.Command {
 				_ = os.Remove(s.Crew.Layout().AfterMerge())
 
 				fmt.Fprintf(a.out, "deployed %s at %s\n", name, now.In(s.Crew.Location()).Format("15:04"))
+
+				// The deploy is out all the same; a check in a file that did not read is not started by it, and is said.
+				if len(unread) > 0 {
+					fmt.Fprintf(a.out, "not read, so their checks after merge are not in this deploy: %s\n", strings.Join(unread, ", "))
+				}
 
 				for _, w := range merged {
 					a.afterMergeDeployed(s, w, looked, now)
@@ -389,6 +399,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 	var (
 		c       *crew.Crew
 		pending []task.Task
+		unread  []string
 		unlock  func()
 	)
 
@@ -409,10 +420,12 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		c = s.Crew
 
-		tasks, _, err := taskStore(c).ScanFiles()
+		tasks, bad, err := taskStore(c).ScanFiles()
 		if err != nil {
 			return err
 		}
+
+		unread = unreadableLedger(bad, nil)
 
 		for _, t := range tasks {
 			if t.AfterMerge.Pending() {
@@ -439,9 +452,13 @@ func (a *app) afterMergeBeat(now time.Time) {
 	m.NotBefore = next
 	m.write(c.Layout().AfterMerge())
 
-	if len(found) > 0 {
-		var lines []string
+	// A task file that did not read may hold a check: it is not looked at this pass, said once in the pass's lines.
+	var lines []string
+	if len(unread) > 0 {
+		lines = append(lines, "after merge: not read, their checks not looked at: "+strings.Join(unread, ", "))
+	}
 
+	if len(found) > 0 {
 		_ = a.withState(func(s *shift.Shift) error {
 			s.By = "ticker"
 
@@ -453,9 +470,9 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 			return nil
 		})
-
-		a.printTick(lines)
 	}
+
+	a.printTick(lines)
 
 	if sig != nil {
 		unlock()
