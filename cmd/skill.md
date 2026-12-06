@@ -3387,8 +3387,10 @@ The pass gathers on those two commits only, never the checkout or main as they a
 (the one it was filed from), never one found now; the rules' git runs with `--no-replace-objects` (`GIT_NO_REPLACE_OBJECTS=1`),
 so a replace ref changes nothing they read. `repo`: that repository opens and holds both commits, else it is named: owner. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
 or a review) is named and nothing more is gathered: owner. `since filing`: members, landings and reviews are the ones the item
-stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, a criteria
-reset, a review come or gone): the first field that moved is named, owner; an item that stored none is owner too. `landings`: no landing under way (moved, not recorded) into
+stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, criteria or a
+check set anew or replaced by the same setter, a review come or gone): the first field that moved is named (`T-1 criteria
+changed`), owner; an item that stored none, or a member's criteria and check as presence only (`T-1 criteria/check not stored
+at filing`, filed by an older build), is owner too. `landings`: no landing under way (moved, not recorded) into
 the branch at a commit in base..head, nor one whose commit is no full id of a commit in that repository (short, empty,
 absent: `T-1 commit … not read`); one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
 `covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;

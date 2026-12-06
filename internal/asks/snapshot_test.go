@@ -18,7 +18,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	snap := &Snapshot{
 		Landed: []LandedTask{
 			{Task: "T-1", Status: "done", Seat: "alex", Closer: "alex-2", Commit: "c1", Criteria: true, CriteriaBy: "lead",
-				Check: true, CheckBy: "alex", OpenDecided: []string{"alex"}},
+				Check: true, CheckBy: "alex", CriteriaSum: "a1", CheckSum: "b2", CheckSetBy: "lead", OpenDecided: []string{"alex"}},
 			{Task: "T-2", Status: "done", Seat: "sam", Commit: "c2"},
 		},
 		Reviews:  []BranchReview{{Task: "T-3", Head: "c2", Round: 2, Seat: "rev", Closer: "rev", Bound: true, Passes: true}},
@@ -39,6 +39,8 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"open_decided": [`)
 	assert.Contains(t, string(raw), `"criteria_by": "lead"`)
+	assert.Contains(t, string(raw), `"criteria_sum": "a1"`)
+	assert.Contains(t, string(raw), `"check_set_by": "lead"`)
 }
 
 // An ask written before the snapshot was kept loads with none and is written back exactly as it was.

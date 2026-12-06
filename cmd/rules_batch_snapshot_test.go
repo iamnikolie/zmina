@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -52,11 +53,13 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 	assert.Equal(t, c3, item.Rule.Head)
 	assert.Equal(t, base, item.Rule.Base)
 
+	none := valueSum(nil) // no criteria and no check of its own: the digest of none, never empty
 	want := &asks.Snapshot{
 		Landed: []asks.LandedTask{
-			{Task: "T-1", Status: "done", Seat: "dev", Closer: "dev", Commit: c1, OpenDecided: []string{"designer"}},
-			{Task: "T-2", Status: "done", Seat: "dev#2", Closer: "dev#2", Commit: c2},
-			{Task: "T-3", Status: "done", Seat: "dev", Closer: "dev", Commit: c3},
+			{Task: "T-1", Status: "done", Seat: "dev", Closer: "dev", Commit: c1, CriteriaSum: none, CheckSum: none,
+				OpenDecided: []string{"designer"}},
+			{Task: "T-2", Status: "done", Seat: "dev#2", Closer: "dev#2", Commit: c2, CriteriaSum: none, CheckSum: none},
+			{Task: "T-3", Status: "done", Seat: "dev", Closer: "dev", Commit: c3, CriteriaSum: none, CheckSum: none},
 		},
 		Reviews:  []asks.BranchReview{{Task: "T-4", Head: c3, Round: 1, Seat: "designer", Closer: "designer", Bound: true, Passes: true}},
 		Landings: []asks.Landing{{Task: "T-5", Commit: c3}},
@@ -131,6 +134,33 @@ func TestBatchItemWithoutSnapshotSaysOwner(t *testing.T) {
 	since := sinceFiling(t, item.Rule)
 	assert.False(t, since.Held)
 	assert.Equal(t, "nothing stored at filing", since.Got)
+}
+
+// An item filed by a build that kept a member's criteria and check as presence only loads, and the rule says owner naming the
+// member: a value replaced since then could not be told.
+func TestBatchItemPresenceOnlySaysOwner(t *testing.T) {
+	f := newBatchFixture(t)
+	f.land("T-1", "dev", "a.go")
+	f.land("T-2", "dev#2", "b.go")
+	f.review("T-4", "designer", task.VerdictAccept)
+
+	id := f.decided()
+	store := askStore(mustCrew(t, f.file))
+	path := filepath.Join(store.Dir, id+".json")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"criteria_sum"`)
+
+	old := regexp.MustCompile(`,\s*"(criteria_sum|check_sum)": "[0-9a-f]+"`).ReplaceAllString(string(raw), "")
+	require.NotContains(t, old, "_sum")
+	require.NoError(t, os.WriteFile(path, []byte(old), 0o600))
+
+	rulesPassFake(t, f.file)
+
+	item := ruleAskOf(t, f.file, id)
+	assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+	assert.Equal(t, []string{"since filing"}, failed(item.Rule))
+	assert.Equal(t, "T-1 criteria/check not stored at filing", sinceFiling(t, item.Rule).Got)
 }
 
 // The task form of accept stores no snapshot.

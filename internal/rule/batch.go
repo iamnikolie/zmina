@@ -93,6 +93,11 @@ type BatchMember struct {
 	CriteriaBy string
 	Check      bool
 	CheckBy    string
+	// CriteriaSum and CheckSum are digests of the criteria's text and the check's spec ("" in an item filed before they were kept),
+	// CheckSetBy who set the check as it stands now (CheckBy is the setter of the check that ran at the close, when one did).
+	CriteriaSum string
+	CheckSum    string
+	CheckSetBy  string
 	// OpenDecided is the seat of every decided item on the task still open in the owner's list (typed accept items left out).
 	OpenDecided []string
 	// Resolved is, for a landing under way, that the caller found its commit a full id of a commit in the repository: only such
@@ -219,15 +224,22 @@ func onSide(side []string, was map[string]string, name string) bool {
 // sinceFilingFact is the fact that the ledger reads at the pass as the item stored it when it was filed: a member reopened, given
 // to another seat and closed again, a criteria or check set anew, a review or landing come or gone, all move what the rule judges.
 // Names are compared as they stand now under was: a rename alone moves nothing (the author side and the reviewer are judged under
-// it). An item that stored nothing, or a ledger not read again, never holds.
+// it). An item that stored nothing, one filed before the criteria's text and the check's spec were kept, or a ledger not read
+// again, never holds.
 func sinceFilingFact(filed, now *BatchRecord, was map[string]string) Fact {
 	f := Fact{Name: "since filing", Want: "members, seats, reviews as filed"}
+	unstored := -1
+	if filed != nil {
+		unstored = slices.IndexFunc(filed.Members, func(m BatchMember) bool { return m.CriteriaSum == "" || m.CheckSum == "" })
+	}
 
 	switch {
 	case filed == nil:
 		f.Got = "nothing stored at filing"
 	case now == nil:
 		f.Got = "not read again"
+	case unstored >= 0:
+		f.Got = orNone(filed.Members[unstored].Task) + " criteria/check not stored at filing"
 	default:
 		members := func(m BatchMember) []recField { return memberFields(m, was) }
 		reviews := func(r BatchReview) []recField { return reviewFields(r, was) }
@@ -259,8 +271,11 @@ func repoFact(filed *BatchRecord, repo, unread string) Fact {
 	return f
 }
 
-// recField is one named value of a stored record, as text.
-type recField struct{ name, value string }
+// recField is one named value of a stored record, as text; a digest is said changed, not shown.
+type recField struct {
+	name, value string
+	digest      bool
+}
 
 // listMoved is the first field of filed that reads otherwise in now, matched by the first field (the task): "T-1 seat designer
 // now dev", one gone or one added; "" when the two lists read alike.
@@ -274,9 +289,16 @@ func listMoved[T any](what string, filed, now []T, fields func(T) []recField) st
 		}
 
 		for j, fb := range fields(now[i]) {
-			if fa := fields(a)[j]; fa.value != fb.value {
-				return orNone(key(a)) + " " + fa.name + " " + orNone(fa.value) + " now " + orNone(fb.value)
+			fa := fields(a)[j]
+			if fa.value == fb.value {
+				continue
 			}
+
+			if fa.digest {
+				return orNone(key(a)) + " " + fa.name + " changed"
+			}
+
+			return orNone(key(a)) + " " + fa.name + " " + orNone(fa.value) + " now " + orNone(fb.value)
 		}
 	}
 
@@ -295,18 +317,21 @@ func memberFields(m BatchMember, was map[string]string) []recField {
 		decided = append(decided, nameNow(was, by))
 	}
 
-	return []recField{{"task", m.Task}, {"status", m.Status}, {"seat", nameNow(was, m.Seat)}, {"closer", nameNow(was, m.Closer)},
-		{"commit", short(m.Commit)}, {"criteria", fmt.Sprint(m.Criteria)}, {"criteria by", nameNow(was, m.CriteriaBy)},
-		{"check", fmt.Sprint(m.Check)}, {"check by", nameNow(was, m.CheckBy)}, {"open decided", strings.Join(decided, ", ")}}
+	return []recField{{"task", m.Task, false}, {"status", m.Status, false}, {"seat", nameNow(was, m.Seat), false},
+		{"closer", nameNow(was, m.Closer), false}, {"commit", short(m.Commit), false}, {"criteria", fmt.Sprint(m.Criteria), false},
+		{"criteria by", nameNow(was, m.CriteriaBy), false}, {"criteria", m.CriteriaSum, true}, {"check", fmt.Sprint(m.Check), false},
+		{"check by", nameNow(was, m.CheckBy), false}, {"check", m.CheckSum, true}, {"check set by", nameNow(was, m.CheckSetBy), false},
+		{"open decided", strings.Join(decided, ", "), false}}
 }
 
 func reviewFields(r BatchReview, was map[string]string) []recField {
-	return []recField{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", nameNow(was, r.Assignee)},
-		{"closer", nameNow(was, r.Reviewer)}, {"bound", fmt.Sprint(r.Bound)}, {"passes", fmt.Sprint(r.Passes)}}
+	return []recField{{"task", r.Task, false}, {"head", short(r.Head), false}, {"round", fmt.Sprint(r.Round), false},
+		{"seat", nameNow(was, r.Assignee), false}, {"closer", nameNow(was, r.Reviewer), false}, {"bound", fmt.Sprint(r.Bound), false},
+		{"passes", fmt.Sprint(r.Passes), false}}
 }
 
 func landingFields(m BatchMember) []recField {
-	return []recField{{"task", m.Task}, {"commit", short(m.Commit)}}
+	return []recField{{"task", m.Task, false}, {"commit", short(m.Commit), false}}
 }
 
 func sideKnown(members []BatchMember) bool {

@@ -3,6 +3,9 @@ package cmd
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -91,7 +94,8 @@ func batchSnapshot(repo string, commits []string, l batchLedger) *asks.Snapshot 
 	for _, t := range l.landed {
 		m := batchMember(t, l.items)
 		s.Landed = append(s.Landed, asks.LandedTask{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Commit: m.Commit,
-			Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, OpenDecided: m.OpenDecided})
+			Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum,
+			CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided})
 	}
 
 	reviews := slices.DeleteFunc(slices.Clone(l.reviews), func(t task.Task) bool { return !slices.Contains(commits, t.Review.Head) })
@@ -261,7 +265,7 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 	for _, m := range s.Landed {
 		rec.Members = append(rec.Members, rule.BatchMember{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Into: branch,
 			Commit: m.Commit, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy,
-			OpenDecided: m.OpenDecided})
+			CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum, CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided})
 	}
 
 	for _, x := range s.Reviews {
@@ -280,7 +284,8 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 // seat of every decided item still open on it (typed accept items aside: the merge decided is the very thing judged).
 func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
 	m := rule.BatchMember{Task: t.ID, Status: string(t.State), Seat: t.Role, Into: t.Landed.Into, Commit: t.Landed.Commit,
-		Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy}
+		Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy,
+		CriteriaSum: valueSum(t.Criteria), CheckSum: valueSum(t.Check), CheckSetBy: t.CheckBy}
 
 	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {
 		m.Closer = cl.By
@@ -434,6 +439,18 @@ func (a *app) rulePassDone(id string) (bool, error) {
 var errBranchForm = errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")
 
 // batchMembers is how many tasks a batch item's rule took as members, from its members fact; 0 before the rule ran or with none.
+// valueSum is a digest of a task's criteria or check as its JSON reads (none is "null"): a value replaced by its own setter moves it.
+func valueSum(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "unread"
+	}
+
+	sum := sha256.Sum256(b)
+
+	return hex.EncodeToString(sum[:8])
+}
+
 func batchMembers(facts []asks.Fact) int {
 	for _, f := range facts {
 		if f.Name == "members" && f.Held {

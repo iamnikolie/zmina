@@ -56,8 +56,10 @@ func record() *BatchRecord {
 	return &BatchRecord{
 		Repo: "/src/api",
 		Members: []BatchMember{
-			{Task: "T-1", Status: "done", Seat: "dev", Closer: "lead", Commit: sha("l1"), Criteria: true, CriteriaBy: "dispatcher"},
-			{Task: "T-2", Status: "done", Seat: "ops", Commit: sha("l2"), OpenDecided: []string{"reviewer"}},
+			{Task: "T-1", Status: "done", Seat: "dev", Closer: "lead", Commit: sha("l1"), Criteria: true, CriteriaBy: "dispatcher",
+				CriteriaSum: "c1", CheckSum: "none"},
+			{Task: "T-2", Status: "done", Seat: "ops", Commit: sha("l2"), CriteriaSum: "none", CheckSum: "none",
+				OpenDecided: []string{"reviewer"}},
 		},
 		Reviews:  []BatchReview{{Task: "T-4", Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: sha("l2"), Round: 1}},
 		Landings: []BatchMember{{Task: "T-5", Commit: sha("old")}},
@@ -95,6 +97,26 @@ func TestSinceFilingFact(t *testing.T) {
 			now.Members[1].Check, now.Members[1].CheckBy = true, "ops"
 			return filed, now
 		}, "T-2 check false now true"},
+		// A value replaced by the same setter moves only its digest: the member and the field are named, the digests are not.
+		{"criteria replaced", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[0].CriteriaSum = "c2"
+			return filed, now
+		}, "T-1 criteria changed"},
+		{"check replaced", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			filed.Members[1].Check, filed.Members[1].CheckBy, filed.Members[1].CheckSum = true, "ops", "k1"
+			now.Members[1].Check, now.Members[1].CheckBy, now.Members[1].CheckSum = true, "ops", "k2"
+			return filed, now
+		}, "T-2 check changed"},
+		// Who set the check as it stands is kept apart from the setter of the check that ran at the close.
+		{"check setter now", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			now.Members[1].CheckSetBy = "dev"
+			return filed, now
+		}, "T-2 check set by none now dev"},
+		// An item filed before the values were kept stored presence only: it never holds, whatever the ledger reads now.
+		{"presence only", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
+			filed.Members[1].CriteriaSum, filed.Members[1].CheckSum = "", ""
+			return filed, now
+		}, "T-2 criteria/check not stored at filing"},
 		{"decided closed", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
 			now.Members[1].OpenDecided = nil
 			return filed, now

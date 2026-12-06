@@ -124,6 +124,45 @@ func TestRuleAcceptBatchCriteriaResetAfterFiling(t *testing.T) {
 	assert.Equal(t, "T-2 criteria false now true", sinceFiling(t, item.Rule).Got)
 }
 
+// A member's criteria or check of its own replaced after filing by the same setter (the owner), the member keeping its worktree for
+// the check: presence and setter read as filed, the value does not. Owner, the member and the field named.
+func TestRuleAcceptBatchValueReplacedAfterFiling(t *testing.T) {
+	for _, tc := range []struct{ flag, before, after, got string }{
+		{"--criteria", "old requirement", "new requirement", "T-1 criteria changed"},
+		{"--check", "true", "false", "T-1 check changed"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			t.Setenv("CODEX_THREAD_ID", "")
+			t.Setenv("ZMINA_ROLE", "")
+
+			f := newBatchFixture(t)
+			f.land("T-1", "dev", "a.go")
+			f.review("T-2", "designer", task.VerdictAccept)
+
+			store := taskStore(mustCrew(t, f.file))
+			member, err := store.Get("T-1")
+			require.NoError(t, err)
+			member.Worktree = f.next
+			require.NoError(t, store.Put(member))
+
+			_, _, err = zm(t, f.file, "task", "set", "T-1", tc.flag, tc.before)
+			require.NoError(t, err)
+
+			id := f.decided()
+
+			_, _, err = zm(t, f.file, "task", "set", "T-1", tc.flag, tc.after)
+			require.NoError(t, err)
+
+			rulesPassFake(t, f.file)
+
+			item := ruleAskOf(t, f.file, id)
+			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+			assert.Equal(t, []string{"since filing"}, failed(item.Rule))
+			assert.Equal(t, tc.got, sinceFiling(t, item.Rule).Got)
+		})
+	}
+}
+
 // A crew-file rename after filing that makes the reviewer one of the author side, either way round: the slices' seat folded into
 // the reviewer's role, or the reviewer's into the slices'. The ledger reads the old names as their roles now, which is no move since
 // filing; the names as they stand now hold the batch. A rename that keeps them apart still says yes.
