@@ -451,3 +451,64 @@ func TestRuleAcceptOnWorkInMainAfterFiling(t *testing.T) {
 	assert.Equal(t, moved, mainOf(t, file))
 	assert.NotContains(t, loopEvents(t, file), "rule-taken")
 }
+
+// A version of the crew history that does not read is no proof a value changed after it: a carried on stays shadow through the
+// seat's edits, inside the ring and past it, and the rule moves nothing; the owner's fresh set makes it his again.
+func TestRuleAcceptDamagedHistoryStaysShadow(t *testing.T) {
+	for _, edits := range []int{2, 45} {
+		t.Run(fmt.Sprint(edits), func(t *testing.T) {
+			t.Setenv("CODEX_THREAD_ID", "")
+			as(t, "")
+
+			file := ruleCrew(t, "shadow", task.VerdictAccept)
+			for _, args := range [][]string{
+				{"rules", "set", "seat", "on"},
+				{"rules", "set", "accept", "on"},
+				{"rules", "set", "crew-sync", "on"},
+				{"rules", "set", "accept", "off"},
+				{"crew", "history", "--restore", "1"},
+			} {
+				_, _, err := zm(t, file, args...)
+				require.NoError(t, err, "%v", args)
+			}
+
+			require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+
+			h := crew.HistoryOf(file)
+			vs, err := h.List()
+			require.NoError(t, err)
+
+			restored := vs[0]
+
+			_, _, err = zm(t, file, "seat", "set", "dev", "about=owner edit")
+			require.NoError(t, err)
+			require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+			require.NoError(t, os.WriteFile(filepath.Join(h.Dir, restored.Stem+".yaml"), []byte("rules: ["), 0o600))
+
+			as(t, "dev")
+
+			for i := range edits {
+				_, _, err = zm(t, file, "seat", "set", "dev", fmt.Sprintf("about=seat edit %d", i))
+				require.NoError(t, err)
+			}
+
+			r := readRule(mustCrew(t, file), "accept")
+			assert.Equal(t, crew.RuleShadow, r.Mode, "%+v", r)
+			assert.Contains(t, r.Why, "does not read")
+
+			_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+			require.NoError(t, err)
+
+			before := mainOf(t, file)
+			rulesPassFake(t, file)
+			assert.Equal(t, before, mainOf(t, file))
+			assert.True(t, ruleAskOf(t, file, "A-1").Open())
+
+			as(t, "")
+
+			_, _, err = zm(t, file, "rules", "set", "accept", "on")
+			require.NoError(t, err)
+			assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+		})
+	}
+}

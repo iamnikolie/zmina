@@ -368,8 +368,8 @@ func (r Rules) value(kind string) string {
 
 // pinned are the versions of stems (every version, oldest first) the history keeps past its count: for each kind the newest gives
 // a value, the version that wrote that value, whoever wrote it, and the version before it, so RuleWriter finds who wrote it
-// however many versions came since, and never walks over a dropped version to an older writer. A version that does not read
-// counts as another value, as in RuleWriter.
+// however many versions came since, and never walks over a dropped version to an older writer. A version that does not read ends
+// the walk as in RuleWriter, and is kept: it is no proof of a change, and with it gone RuleWriter would walk on to an older writer.
 func (h *History) pinned(stems []string) map[string]bool {
 	values := make([]*Rules, len(stems))
 
@@ -450,7 +450,8 @@ func (w RuleWriter) Says() string {
 // RuleWriter is who last changed kind's value to the one raw, the crew file as it is now, says: the newest version whose value for
 // kind the version before it does not have. The value is the mode with every bound beside it, so a raised seat max not written
 // by the owner's hand reads as no owner's even where the mode stayed; kind RulePings asks of rules.pings. A version whose file
-// does not read counts as another value.
+// does not read, reached before any change, is an error: the writer is not known, and only a change between two versions that
+// read names one.
 func (h *History) RuleWriter(raw []byte, kind string) (RuleWriter, error) {
 	want, err := ruleValueIn(raw, kind)
 	if err != nil {
@@ -472,12 +473,18 @@ func (h *History) RuleWriter(raw []byte, kind string) (RuleWriter, error) {
 			return RuleWriter{}, err
 		}
 
-		if v, err := ruleValueIn(b, kind); err == nil && v == want {
+		was, err := ruleValueIn(b, kind)
+		if err == nil && was == want {
 			continue
 		}
 
 		if i == 0 {
 			return RuleWriter{Unseen: true}, nil
+		}
+
+		// A version that does not read is no proof the value changed after it: who wrote it is not known.
+		if err != nil {
+			return RuleWriter{}, fmt.Errorf("version %s does not read, so who wrote %s is not known: %w", v.Stem, kind, err)
 		}
 
 		return RuleWriter{Found: true, Version: versions[i-1]}, nil

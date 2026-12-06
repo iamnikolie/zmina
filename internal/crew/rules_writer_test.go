@@ -334,3 +334,114 @@ func TestRuleWriterEachKindKeepsItsWriterPastTheRing(t *testing.T) {
 	require.NoError(t, err)
 	assert.LessOrEqual(t, len(versions), HistoryKeep+2*(len(RuleKinds)+1))
 }
+
+// A version that does not read is no proof the value changed after it: reached before any change, the writer is not known (an
+// error, so the kind reads as shadow), inside the ring and past it; it stays pinned so the walk never goes over it to an older
+// writer; a change between two versions that read still names its writer, and the owner's fresh set names him again.
+func TestRuleWriterUnreadableVersionNamesNoWriter(t *testing.T) {
+	type fixture struct {
+		path string
+		h    *History
+		base string
+	}
+
+	setup := func(t *testing.T) fixture {
+		t.Helper()
+
+		path, h := historyFixture(t)
+		base, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		return fixture{path, h, string(base)}
+	}
+
+	commit := func(t *testing.T, f fixture, rules, by string) Version {
+		t.Helper()
+
+		saved, err := f.h.Commit(f.path, []byte("rules: {"+rules+"}\n"+f.base), by, "zmina rules set")
+		require.NoError(t, err)
+		require.NoError(t, saved.HistoryErr)
+
+		return saved.Versions[len(saved.Versions)-1].Version
+	}
+
+	damage := func(t *testing.T, f fixture, stem string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(f.h.file(stem, ".yaml"), []byte("rules: ["), 0o600))
+	}
+
+	writer := func(t *testing.T, f fixture) (RuleWriter, error) {
+		t.Helper()
+
+		raw, err := os.ReadFile(f.path)
+		require.NoError(t, err)
+
+		return f.h.RuleWriter(raw, "accept")
+	}
+
+	for _, edits := range []int{5, HistoryKeep + 50} {
+		t.Run("middle/"+strconv.Itoa(edits), func(t *testing.T) {
+			f := setup(t)
+			commit(t, f, "accept: on", ByHand)
+			commit(t, f, "accept: off", ByHand)
+			damage(t, f, commit(t, f, "accept: on", ByCarried).Stem)
+
+			for i := range edits {
+				saved, err := f.h.Commit(f.path, []byte("rules: {accept: on}\n# edit "+strconv.Itoa(i)+"\n"+f.base), "dev", "zmina seat set")
+				require.NoError(t, err)
+				require.NoError(t, saved.HistoryErr)
+
+				w, err := writer(t, f)
+				require.ErrorContains(t, err, "does not read", "edit %d: %+v", i, w)
+				require.False(t, w.ByOwner())
+			}
+
+			vs, err := f.h.List()
+			require.NoError(t, err)
+			require.LessOrEqual(t, len(vs), HistoryKeep+2*(len(RuleKinds)+1))
+
+			// His fresh set writes a change between two versions that read.
+			commit(t, f, "accept: shadow", ByHand)
+			commit(t, f, "accept: on", ByHand)
+
+			w, err := writer(t, f)
+			require.NoError(t, err)
+			assert.True(t, w.ByOwner(), "%+v", w)
+		})
+	}
+
+	t.Run("oldest", func(t *testing.T) {
+		f := setup(t)
+		commit(t, f, "accept: on", ByHand)
+
+		vs, err := f.h.List()
+		require.NoError(t, err)
+		damage(t, f, vs[len(vs)-1].Stem)
+
+		w, err := writer(t, f)
+		require.ErrorContains(t, err, "does not read", "%+v", w)
+
+		// Older than the change, it does not matter.
+		commit(t, f, "accept: off", ByHand)
+		commit(t, f, "accept: on", ByHand)
+
+		w, err = writer(t, f)
+		require.NoError(t, err)
+		assert.True(t, w.ByOwner(), "%+v", w)
+	})
+
+	t.Run("newest", func(t *testing.T) {
+		f := setup(t)
+		commit(t, f, "accept: off", ByHand)
+		damage(t, f, commit(t, f, "accept: on", ByHand).Stem)
+
+		stems, err := f.h.stems()
+		require.NoError(t, err)
+		require.Empty(t, f.h.pinned(stems))
+
+		w, err := writer(t, f)
+		require.NoError(t, err)
+		assert.True(t, w.Unseen, "%+v", w)
+		assert.False(t, w.ByOwner())
+	})
+}
