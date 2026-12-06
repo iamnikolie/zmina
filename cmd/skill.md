@@ -2871,7 +2871,8 @@ zmina keeps the author, the reviewer and the verifier apart, and a role cannot s
 Some places still let a role judge, authorize or measure its own work. zmina shows them and refuses none of them. A role is
 its own judge when it, or another copy of its seat (`dev#2` for `dev`), sets what its work is measured by or records the word on it.
 `zmina doctor` has a `self-judged` line for each place, with what stands in it now (`none now` when nothing does). It warns when
-something stands in a place, except a guarded one, and it never fails:
+something stands in a place, except a guarded one, and it never fails. A task or ask file that does not read is in no count: a
+warning `counts partial: 2 files did not read (task T-5.json, ask A-9)` says so.
 
 - **check after merge the task's own role set**: `task after-merge` by the task's role. It still runs and its pass shows
   self-set (After merge). Counted: tasks, closed ones too, whose check waits to run.
@@ -3023,7 +3024,9 @@ again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; def
   still known as merged; `task gc` leaves the branch of a check that has not yet seen its merge. A dropped task's check ends unrun.
 - **A named deploy.** With `--deploy web` the window starts at the first `zmina task deployed web` marked once the branch is merged, not
   at the merge: the mark looks in git itself, so a merge the beat has not yet seen is in it. `zmina task deployed <name>` (old name `zmina deployed`, which runs it) is a deploy script's word that the deploy is out (a name of letters, digits, `.`, `-`, `_`); the
-  marks are kept in `deploys.json` (the last 20 of each name) and logged as `deployed`.
+  marks are kept in `deploys.json` (the last 20 of each name) and logged as `deployed`. A task file that does not read is named
+  (`not read, so their checks after merge are not in this deploy: task T-5.json`, exit 0: the deploy is marked), and the beat's
+  pass names it once in its lines (`after merge: not read, their checks not looked at: …`).
 - **The run.** Once the window has passed, the beat runs the command with `/bin/sh -c` in the task's repository (its checkout, not
   the worktree, which may be gone), with the environment a done check has (secrets scrubbed, `ZMINA_IN_CHECK` set), for `--timeout`
   (default 2m, at most 5m), three checks a beat at most. It runs once: a pass holds `after-merge.lock` until it has recorded, so

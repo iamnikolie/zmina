@@ -52,7 +52,7 @@ func (p selfJudgedPlace) detail() string {
 // checkSelfJudged is zmina doctor's self-judged section: each place this crew's file and ledger let a role judge its own case, with
 // the count of open tasks it applies to. It shows and refuses nothing: a place something stands in is a warning, never a failure.
 func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	tasks, _, err := taskStore(c).ScanFiles()
+	tasks, badTasks, err := taskStore(c).ScanFiles()
 	if err != nil {
 		return
 	}
@@ -60,7 +60,17 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 	// Who set what on a task written before zmina kept it is read from the log.
 	withSetByFromLog(c, tasks)
 
-	items, _, _ := askStore(c).Scan()
+	items, badAsks, _ := askStore(c).Scan()
+
+	// The counts below leave out what did not read: said, so that none of them reads as the whole.
+	if unread := unreadableLedger(badTasks, badAsks); len(unread) > 0 {
+		files := "files"
+		if len(unread) == 1 {
+			files = "file"
+		}
+
+		add("self-judged", "warn", "counts partial: %d %s did not read (%s)", len(unread), files, clipList(unread))
+	}
 	lessons, _ := lessonStore(c).All()
 
 	for _, p := range selfJudged(c, tasks, items, lessons) {
