@@ -304,12 +304,12 @@ func (r ruleTally) formsLine() string {
 		how = "outside missed"
 	}
 
-	reads := "task form only"
+	reads := "the task form only"
 	if batchVerdictsReady {
 		reads = "both forms"
 	}
 
-	return fmt.Sprintf("  %s · %s · held by design %d (%s) · readiness reads the %s\n", form("task", r.Task), form("batch", r.Batch),
+	return fmt.Sprintf("  %s · %s · held by design %d (%s) · readiness reads %s\n", form("task", r.Task), form("batch", r.Batch),
 		held, how, reads)
 }
 
