@@ -128,21 +128,6 @@ func taskBase(c *crew.Crew, id string) string {
 	return base
 }
 
-// batchShadowWhy is why the batch form of accept reads as shadow where the kind is on: its members, their seats and landings are read
-// from the ledger at the pass, not kept on the item when it was filed, so a command run in between could move what the rule judges.
-const batchShadowWhy = "a batch item (todo decided --branch) is judged in shadow whatever the mode"
-
-// readItemRule is readRule for one item of kind whose rule is r: the batch form of accept (r names a branch) reads as shadow where
-// the kind is on, so no path takes it, closes it or moves main by it; the task form and every other kind read as readRule says.
-func readItemRule(c *crew.Crew, kind string, r *asks.Rule) ruleRead {
-	rr := readRule(c, kind)
-	if kind == rule.KindAccept && r != nil && r.Branch != "" && rr.Mode == crew.RuleOn {
-		rr.Mode, rr.Why = crew.RuleShadow, batchShadowWhy
-	}
-
-	return rr
-}
-
 // acceptBatchText is what a typed batch item says when it is given no words.
 func acceptBatchText(ask *asks.Ask, noText bool) {
 	if noText {

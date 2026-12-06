@@ -75,10 +75,6 @@ func TestSinceFilingFact(t *testing.T) {
 		{"unchanged", nil, "unchanged"},
 		{"nothing stored", func(_, now *BatchRecord) (*BatchRecord, *BatchRecord) { return nil, now }, "nothing stored at filing"},
 		{"not read again", func(filed, _ *BatchRecord) (*BatchRecord, *BatchRecord) { return filed, nil }, "not read again"},
-		{"repo", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
-			now.Repo = "/src/other"
-			return filed, now
-		}, "repo /src/api now /src/other"},
 		{"seat", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
 			now.Members[0].Seat = "designer"
 			return filed, now

@@ -67,7 +67,7 @@ func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool, draft string
 	where := ask.Rule
 	ask.Rule = nil
 
-	switch r := readItemRule(c, kind, where); {
+	switch r := readRule(c, kind); {
 	case r.Mode == crew.RuleOff:
 		return "rules: " + kind + " is off in the crew file: asked as any question, no rule ran", nil
 	case r.Mode == crew.RuleOn && ask.Kind != asks.Decided:
@@ -527,7 +527,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		kind, held, now = ask.Rule.Kind, ask, s.Now()
-		acts = ask.Open() && ask.Rule.Mode == asks.RuleOn && readItemRule(s.Crew, kind, ask.Rule).Mode == crew.RuleOn
+		acts = ask.Open() && ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode == crew.RuleOn
 		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
 		sf.Decide, sf.Security = f.Decide, f.Security
 
@@ -648,9 +648,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			ask.Rule.Check = chk.N
 		}
 
-		// Asked while the kind was on, and on no more (the owner set it otherwise, or his redo demoted it), or a batch item: shadow,
-		// as asked now.
-		if ask.Rule.Mode == asks.RuleOn && readItemRule(s.Crew, kind, ask.Rule).Mode != crew.RuleOn {
+		// Asked while the kind was on, and on no more (the owner set it otherwise, or his redo demoted it): shadow, as asked now.
+		if ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode != crew.RuleOn {
 			ask.Rule.Mode = asks.RuleShadow
 		}
 

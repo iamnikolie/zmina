@@ -228,8 +228,6 @@ func sinceFilingFact(filed, now *BatchRecord, was map[string]string) Fact {
 		f.Got = "nothing stored at filing"
 	case now == nil:
 		f.Got = "not read again"
-	case filed.Repo != now.Repo:
-		f.Got = "repo " + orNone(filed.Repo) + " now " + orNone(now.Repo)
 	default:
 		members := func(m BatchMember) []recField { return memberFields(m, was) }
 		reviews := func(r BatchReview) []recField { return reviewFields(r, was) }

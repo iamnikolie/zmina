@@ -3397,8 +3397,8 @@ base..head passed exactly the head, and no other review of that head is a reject
 head: the later accept does not outvote the reject); `reviewer`: its own seat, bound, none of the author side, as stored or as its role now; `review rounds`: the
 branch's reviews within base..head within `auto_review`'s; no member's criteria or check set by the author side; no decided
 item of the author side open on a member (typed accept items aside); one gate run of the head onto the base with the
-crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Shadow
-only: a batch goes into main by its lander's merge, never by the rule. Compared as a task's take, but never hidden: the
+crew's `done_check` (`merge with main`, `verify`; it stands for the check at the head too); its diff as a task's. Never
+taken: a batch goes into main by its lander's merge, never by the rule. Compared as a task's take, but never hidden: the
 item stays on the owner's list whatever the verdict; the look on a disagreement reads `Look: next (3 tasks) into local main?`. `zmina rules wait A-n [--timeout 2h]` blocks until the pass
 gathered A-n (either form) and prints `A-n: the rule's pass is done`, never the verdict; no pass in time exits 124, an
 item with no rule or of a kind set off fails at once. The lander's order: the branch review passes at the head, file the
@@ -3526,8 +3526,8 @@ work into local main (main a1b2c3d -> d4e5f6a)`. The asker is told (when up), th
 main moved, the checkout is not clean) leaves the ask open for its answer (event `rule-not-taken`); an owner verdict
 leaves it to whoever decides it today, as any ask. An ask made on whose kind is no longer on when the pass runs is
 shadow. `todo decided --rule accept` stays compared in shadow: the role took it already.
-A batch item (`todo decided --branch`) is judged in shadow whatever the mode, one held as on too: nothing taken or closed, main not
-moved; doctor says so while accept is on.
+A batch item (`todo decided --branch`) is a decided item, so compared in shadow; one held as on is judged on what it stored and
+never taken (event `rule-not-taken`): a batch goes into local main by its lander's merge, the item stays open.
 
 **crew-sync on.** A crew push ask made with `--rule crew-sync` while the kind is on has `rule.mode: on`. On a yes, while
 the ask is open, the pass runs the checks the owner's yes through a plugin passes, on the files as they are now (this

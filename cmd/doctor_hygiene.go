@@ -14,7 +14,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/route"
-	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -180,10 +179,6 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 
 		if r.Mode != r.File {
 			add("rules", "warn", "rules: %s on in the file, read as shadow: %s", k, r.Why)
-		}
-
-		if k == rule.KindAccept && r.Mode == crew.RuleOn {
-			add("rules", "ok", "rules: accept on: %s", batchShadowWhy)
 		}
 	}
 
