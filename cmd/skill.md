@@ -3060,7 +3060,9 @@ jobs that cannot be listed for certain) are parked, not shipped.
   accepted exactly the worktree's current head; the head is not in main already, and the loop has not taken that head. Only
   what a review accepted after the loop's first pass (`since` in `loop.json`): work accepted before is the owner's to merge. One
   at a time, in the order the tasks were closed: while one is in hand (merging, a failed gate being sent back, held for the
-  owner), nothing more is merged.
+  owner), nothing more is merged. A ledger with a task file that does not read gives nothing (a review that did not load may be
+  the one that rejects): the pass gates and merges nothing and says once in the ticker's log `loop: nothing taken: the ledger
+  does not all read: task T-3.json`; a merge in hand waits for a pass that reads it whole.
 - **The journal.** `loop.json` is the loop's journal: the task in hand, its phase (`failing`, `merging`, `held`) and each step
   done of it (the failed gate recorded, the task sent back). A step that changes anything outside it is written there first, so a
   pass that died half way (a signal, a crash, a ledger that could not be written) is finished by the next one from the step it

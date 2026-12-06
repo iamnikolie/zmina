@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -134,6 +135,12 @@ func (a *app) loopPass() error {
 	lines, err := l.Pass(ctx)
 	sig := stop()
 
+	// A ledger that does not read whole: nothing taken, said once in the pass's lines.
+	var partial errLedgerPartial
+	if errors.As(err, &partial) {
+		lines, err = append(lines, "loop: nothing taken: "+partial.Error()), nil
+	}
+
 	a.printTick(lines)
 
 	if sig != nil {
@@ -248,8 +255,24 @@ type loopCrew struct {
 	c *crew.Crew
 }
 
+// Tasks is every task of the ledger, or an error naming the files that do not read: a review that did not load may be the
+// one that rejects, so the loop takes nothing from a ledger it cannot read whole.
 func (lc *loopCrew) Tasks() ([]task.Task, error) {
-	tasks, _, err := taskStore(lc.c).ScanFiles()
+	return wholeLedger(taskStore(lc.c).ScanFiles())
+}
+
+// errLedgerPartial is a ledger with task files that do not read; the pass takes nothing and says so.
+type errLedgerPartial []string
+
+func (e errLedgerPartial) Error() string {
+	return "the ledger does not all read: " + strings.Join(e, ", ")
+}
+
+// wholeLedger is what ScanFiles read, or errLedgerPartial when a file did not.
+func wholeLedger(tasks []task.Task, bad map[string]string, err error) ([]task.Task, error) {
+	if err == nil && len(bad) > 0 {
+		return nil, errLedgerPartial(unreadableLedger(bad, nil))
+	}
 
 	return tasks, err
 }
@@ -275,7 +298,7 @@ func (lc *loopCrew) Put(t task.Task) error {
 // crew as its file says now still runs this loop.
 func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error {
 	return lc.a.withState(func(s *shift.Shift) error {
-		tasks, _, err := taskStore(s.Crew).ScanFiles()
+		tasks, err := wholeLedger(taskStore(s.Crew).ScanFiles())
 		if err != nil {
 			return err
 		}

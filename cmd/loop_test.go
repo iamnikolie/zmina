@@ -269,3 +269,58 @@ func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 	a.loopBeat(time.Now())
 	assert.Equal(t, 2, spawned)
 }
+
+// damageTask writes a task file that does not load: a later review the scan cannot read.
+func damageTask(t *testing.T, file, id string) string {
+	t.Helper()
+
+	path := filepath.Join(taskStore(mustCrew(t, file)).Dir, id+".json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"id": "`+id+`", "review": {"of": "T-1", "round": 2, "verdict": "reject"`), 0o600))
+
+	return path
+}
+
+// A later review that does not read may be the one that rejects: the pass takes nothing and says so once, naming the file;
+// main stays where it was. Once the file reads again (here: gone), the accepted task is merged as before.
+func TestLoopTakesNothingFromAPartlyReadLedger(t *testing.T) {
+	file, git := loopCrewFile(t, "")
+	repo := filepath.Join(filepath.Dir(file), "api")
+	before := git(repo, "rev-parse", "main")
+	damaged := damageTask(t, file, "T-3")
+
+	a, env, out := testLoop(t, file)
+
+	require.NoError(t, a.loopPass())
+	assert.Equal(t, 1, strings.Count(out.String(), "\n"), "one line: %s", out)
+	assert.Contains(t, out.String(), "loop: nothing taken: the ledger does not all read: task T-3.json")
+	assert.Equal(t, before, git(repo, "rev-parse", "main"), "nothing merged")
+	assert.Empty(t, env.made, "no gate run")
+	assert.Nil(t, afterMergeTask(t, file, "T-1").Loop)
+	assert.NotContains(t, loopEvents(t, file), `"loop-merged"`)
+
+	require.NoError(t, os.Remove(damaged))
+	out.Reset()
+
+	require.NoError(t, a.loopPass())
+	assert.Contains(t, out.String(), "loop T-1: merged into main at ")
+	assert.NotContains(t, out.String(), "nothing taken")
+	assert.NotEqual(t, before, git(repo, "rev-parse", "main"))
+}
+
+// The merge reads the ledger again holding it: a file that stops reading while the gate ran keeps main where it was, and the
+// merge stays in hand for the next pass.
+func TestLoopMergeTakesNothingFromAPartlyReadLedger(t *testing.T) {
+	file, git := loopCrewFile(t, "")
+	repo := filepath.Join(filepath.Dir(file), "api")
+	before := git(repo, "rev-parse", "main")
+
+	a, env, out := testLoop(t, file)
+	env.onVerify = func() { damageTask(t, file, "T-3") }
+
+	require.NoError(t, a.loopPass())
+	assert.Equal(t, 1, strings.Count(out.String(), "\n"), "one line: %s", out)
+	assert.Contains(t, out.String(), "loop: nothing taken: the ledger does not all read: task T-3.json")
+	assert.Equal(t, before, git(repo, "rev-parse", "main"), "nothing merged")
+	assert.Nil(t, afterMergeTask(t, file, "T-1").Loop)
+	assert.Equal(t, loop.Merging, loop.ReadRecord(mustCrew(t, file).Layout().Loop()).Phase, "the merge waits in hand")
+}
