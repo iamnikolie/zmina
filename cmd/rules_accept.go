@@ -547,7 +547,12 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 				return err
 			}
 
-			l := readBatchLedger(r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
+			repo := ""
+			if r.Snapshot != nil {
+				repo = r.Snapshot.Repo
+			}
+
+			l := readBatchLedger(s.Crew, repo, r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
 			bl = &l
 
 			return nil

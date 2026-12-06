@@ -57,15 +57,17 @@ func TestRuleAcceptBatchReplaceRefSeesRealObjects(t *testing.T) {
 }
 
 // The pass reads the repository the item stored at filing, never one found now: another repository a member names (a clone,
-// first by name) holds both commits too. Kept, the stored one says yes; gone, or emptied of the commits, it is named: owner,
-// and no gate runs.
+// first by name) holds both commits too. Kept, the stored one is read and the member of the other one is named: owner; gone, or
+// emptied of the commits, the stored one is named, the one fact that fails for it, and no gate runs.
 func TestRuleAcceptBatchReadsTheStoredRepo(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		edit func(f *batchFixture)
 		got  func(stored, head string) string
 	}{
-		{"kept", func(*batchFixture) {}, func(stored, _ string) string { return stored }},
+		{"kept", func(*batchFixture) {}, func(stored, _ string) string {
+			return "T-1 of " + filepath.Join(filepath.Dir(stored), "aaa")
+		}},
 		{"gone", func(f *batchFixture) {
 			require.NoError(f.t, os.Rename(f.repo, f.repo+"-gone"))
 		}, func(stored, _ string) string { return stored + ": does not open" }},
@@ -106,15 +108,17 @@ func TestRuleAcceptBatchReadsTheStoredRepo(t *testing.T) {
 			repo := ruleFact(t, item.Rule, "repo")
 			assert.Equal(t, tc.got(stored, item.Rule.Head), repo.Got)
 
+			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
+			assert.False(t, repo.Held)
+
 			if tc.name == "kept" {
-				assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+				assert.Equal(t, []string{"repo"}, failed(item.Rule))
 
 				return
 			}
 
-			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
-			assert.False(t, repo.Held)
 			assert.Contains(t, failed(item.Rule), "repo")
+			assert.NotContains(t, failed(item.Rule), "since filing", "the repository not read is one cause: one fact says it")
 			assert.Empty(t, env.checked, "no gate run in a repository that does not hold the commits")
 		})
 	}

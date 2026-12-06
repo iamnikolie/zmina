@@ -249,9 +249,12 @@ func (r *ruleTally) judge(now time.Time) {
 	r.Ready, r.Why = len(why) == 0, why
 }
 
-// line is the tally as the report prints it: the counts, then ready or not ready with every reason.
+// line is the tally as the report prints it: the counts, then ready or not ready with every reason. With none of the asks readiness
+// reads, it is no shadow data, or, with batch items only, the forms apart.
 func (r ruleTally) line() string {
-	if r.Asks == 0 {
+	if forms := r.formsLine(); r.Asks == 0 && forms != "" {
+		return fmt.Sprintf("%s (%s): no task-form ask in shadow\n", r.Kind, r.Mode) + forms
+	} else if r.Asks == 0 {
 		return fmt.Sprintf("%s (%s): no shadow data\n", r.Kind, r.Mode)
 	}
 
@@ -279,9 +282,9 @@ func (r ruleTally) line() string {
 }
 
 // formsLine is accept's two forms apart, and the items held by design, as the report prints them under the counts; "" for a kind
-// with no forms or with no batch item and none held.
+// with no forms or with no batch item.
 func (r ruleTally) formsLine() string {
-	if r.Task == nil || r.Batch == nil || (r.Batch.Asks == 0 && r.Task.Held == 0) {
+	if r.Task == nil || r.Batch == nil || r.Batch.Asks == 0 {
 		return ""
 	}
 

@@ -517,7 +517,7 @@ func TestRuleAcceptTaskStoredBase(t *testing.T) {
 	}
 }
 
-// The batch form's flags: --branch only with --rule accept, never with --task.
+// The batch form's flags: --branch only with --rule accept, never with --task, and only a plain branch name.
 func TestRuleAcceptBatchFlags(t *testing.T) {
 	f := newBatchFixture(t)
 
@@ -527,6 +527,7 @@ func TestRuleAcceptBatchFlags(t *testing.T) {
 		{"--rule", "accept", "--branch", "next", "--task", "T-1"},
 		{"--rule", "accept", "--repo", f.repo, "--task", "T-1"},
 		{"--rule", "accept", "--branch", "nope", "--repo", f.repo},
+		{"--rule", "accept", "--branch", "next~1", "--repo", f.repo},
 	} {
 		_, _, err := zm(t, f.file, append([]string{"todo", "decided", "--reason", "r", "--from", "dev"}, args...)...)
 		require.Error(t, err, "%v", args)
@@ -603,7 +604,18 @@ func TestRuleReportBatchSplit(t *testing.T) {
 	assert.Contains(t, r.line(), "batch 3 answered of 3")
 	assert.Contains(t, r.line(), "held by design 2 (counted as missed)")
 
-	// With no batch item and none held, the report prints as before.
+	// With no batch item, the report prints as before, an item held by design too: no forms line, the numbers as they were.
 	plain := ruleReport(items[:1], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
 	assert.NotContains(t, plain.line(), "batch")
+
+	held := ruleReport(items[:2], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	assert.Equal(t, 1, held.Missed)
+	assert.Equal(t, 1, held.Held)
+	assert.NotContains(t, held.line(), "held by design")
+
+	// Batch items alone: readiness has no data, and the line shows the batch split rather than no shadow data.
+	only := ruleReport(items[2:], rule.KindAccept, crew.RuleMode("shadow"), time.Time{}, now)
+	assert.Equal(t, 0, only.Asks)
+	assert.Contains(t, only.line(), "batch 3 answered of 3")
+	assert.NotContains(t, only.line(), "no shadow data")
 }

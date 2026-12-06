@@ -100,6 +100,9 @@ type BatchMember struct {
 	CheckSetBy  string
 	// OpenDecided is the seat of every decided item on the task still open in the owner's list (typed accept items left out).
 	OpenDecided []string
+	// Repo is the repository the task names when it is not the batch's ("" for the batch's own, or none named): its landing is
+	// not this batch's to judge.
+	Repo string
 	// Resolved is, for a landing under way, that the caller found its commit a full id of a commit in the repository: only such
 	// a commit can be proved outside base..head, and one that is not holds the batch.
 	Resolved bool
@@ -162,14 +165,21 @@ func AcceptBatch(f BatchFacts) Verdict {
 			Held: f.Branch != "" && f.Head != "" && f.Base != "",
 		},
 		ledgerFact(f.Unreadable),
-		sinceFilingFact(f.Filed, f.Now, f.Was),
-		repoFact(f.Filed, f.Repo, f.RepoUnread),
+	}
+
+	// A repository that was not read leaves nothing read again to compare: the repo fact alone says it.
+	if f.RepoUnread == "" {
+		facts = append(facts, sinceFilingFact(f.Filed, f.Now, f.Was))
+	}
+
+	facts = append(facts,
+		repoFact(f.Filed, f.Repo, f.RepoUnread, members),
 		landingFact(f.Branch, f.Landing, in),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
 		batchStateFact(members),
-		{Name: "author side", Want: "a seat for every member", Got: authorGot(side, members), Held: sideKnown(members)},
-	}
+		Fact{Name: "author side", Want: "a seat for every member", Got: authorGot(side, members), Held: sideKnown(members)},
+	)
 
 	facts = append(facts, batchReviewFacts(f, in, side)...)
 	facts = append(facts,
@@ -253,9 +263,18 @@ func sinceFilingFact(filed, now *BatchRecord, was map[string]string) Fact {
 	return f
 }
 
-// repoFact is the fact that the git facts were read in the repository the item stored at filing, and that it held head and base.
-func repoFact(filed *BatchRecord, repo, unread string) Fact {
-	f := Fact{Name: "repo", Want: "the repository stored at filing, holding head and base"}
+// repoFact is the fact that the git facts were read in the repository the item stored at filing, that it held head and base, and
+// that no member's task names another one.
+func repoFact(filed *BatchRecord, repo, unread string, members []BatchMember) Fact {
+	f := Fact{Name: "repo", Want: "the repository stored at filing, holding head and base, every member's"}
+
+	var elsewhere []string
+
+	for _, m := range members {
+		if m.Repo != "" {
+			elsewhere = append(elsewhere, orNone(m.Task)+" of "+m.Repo)
+		}
+	}
 
 	switch {
 	case filed == nil || filed.Repo == "":
@@ -264,6 +283,8 @@ func repoFact(filed *BatchRecord, repo, unread string) Fact {
 		f.Got = filed.Repo + ": " + unread
 	case repo != filed.Repo:
 		f.Got = "not read"
+	case len(elsewhere) > 0:
+		f.Got = hits(elsewhere)
 	default:
 		f.Got, f.Held = repo, true
 	}
@@ -321,7 +342,7 @@ func memberFields(m BatchMember, was map[string]string) []recField {
 		{"closer", nameNow(was, m.Closer), false}, {"commit", short(m.Commit), false}, {"criteria", fmt.Sprint(m.Criteria), false},
 		{"criteria by", nameNow(was, m.CriteriaBy), false}, {"criteria", m.CriteriaSum, true}, {"check", fmt.Sprint(m.Check), false},
 		{"check by", nameNow(was, m.CheckBy), false}, {"check", m.CheckSum, true}, {"check set by", nameNow(was, m.CheckSetBy), false},
-		{"open decided", strings.Join(decided, ", "), false}}
+		{"open decided", strings.Join(decided, ", "), false}, {"repo", m.Repo, false}}
 }
 
 func reviewFields(r BatchReview, was map[string]string) []recField {

@@ -35,6 +35,8 @@ type LandedTask struct {
 	CheckSum    string   `json:"check_sum,omitempty"`
 	CheckSetBy  string   `json:"check_set_by,omitempty"`
 	OpenDecided []string `json:"open_decided,omitempty"`
+	// Repo is the repository the task names when it is not the snapshot's ("" for that one, or none named).
+	Repo string `json:"repo,omitempty"`
 }
 
 // BranchReview is one review of the branch at a head within base..head: its task, the head and round it reviewed, the seat
