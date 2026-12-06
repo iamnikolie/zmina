@@ -122,6 +122,7 @@ func TestSinceFilingFact(t *testing.T) {
 			now.Landings = nil
 			return filed, now
 		}, "landing T-5 gone"},
+		// The ledger reads the old name as its role now: a rename alone moves nothing (see TestSinceFilingRename).
 		// Members are matched by task, not by place: the same members read in another order are unchanged.
 		{"order", func(filed, now *BatchRecord) (*BatchRecord, *BatchRecord) {
 			now.Members[0], now.Members[1] = now.Members[1], now.Members[0]
@@ -136,7 +137,7 @@ func TestSinceFilingFact(t *testing.T) {
 				filed, now = tc.edit(filed, now)
 			}
 
-			f := sinceFilingFact(filed, now)
+			f := sinceFilingFact(filed, now, nil)
 			if f.Name != "since filing" || f.Want != "members, seats, reviews as filed" || f.Got != tc.got || f.Held != (tc.got == "unchanged") {
 				t.Fatalf("fact %+v, want got %q", f, tc.got)
 			}
@@ -148,6 +149,27 @@ func TestSinceFilingFact(t *testing.T) {
 				t.Fatalf("answer %q with since filing held %v", v.Answer, f.Held)
 			}
 		})
+	}
+}
+
+// A seat renamed after filing (was:) reads in the ledger as its role now: compared under the rename, nothing moved; a seat that
+// really moved still does, and a copy keeps its number.
+func TestSinceFilingRename(t *testing.T) {
+	was := map[string]string{"dev": "builder", "reviewer": "qa"}
+	filed, now := record(), record()
+	now.Members[0].Seat, now.Reviews[0].Reviewer, now.Reviews[0].Assignee = "builder", "qa", "qa"
+
+	if f := sinceFilingFact(filed, now, was); !f.Held {
+		t.Fatalf("rename alone: %+v", f)
+	}
+
+	if f := sinceFilingFact(filed, now, nil); f.Held || f.Got != "T-1 seat dev now builder" {
+		t.Fatalf("without the rename: %+v", f)
+	}
+
+	filed.Members[1].Seat, now.Members[1].Seat = "dev#2", "builder#3"
+	if f := sinceFilingFact(filed, now, was); f.Held || f.Got != "T-2 seat builder#2 now builder#3" {
+		t.Fatalf("a copy that moved: %+v", f)
 	}
 }
 

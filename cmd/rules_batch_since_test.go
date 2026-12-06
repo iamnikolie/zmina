@@ -125,11 +125,13 @@ func TestRuleAcceptBatchCriteriaResetAfterFiling(t *testing.T) {
 }
 
 // A crew-file rename after filing that makes the reviewer one of the author side, either way round: the slices' seat folded into
-// the reviewer's role, or the reviewer's into the slices'. The ledger reads as filed; the names as they stand now hold the batch.
+// the reviewer's role, or the reviewer's into the slices'. The ledger reads the old names as their roles now, which is no move since
+// filing; the names as they stand now hold the batch. A rename that keeps them apart still says yes.
 func TestRuleAcceptBatchRenameMakesReviewerAnAuthor(t *testing.T) {
 	for _, c := range []struct{ name, roles, got string }{
 		{"dev into designer", "  designer:\n    was: [dev]\n", "designer"},
 		{"designer into dev", "  dev:\n    was: [designer]\n", "designer, now dev"},
+		{"designer into qa", "  dev:\n  qa:\n    was: [designer]\n", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newBatchFixture(t)
@@ -147,6 +149,12 @@ func TestRuleAcceptBatchRenameMakesReviewerAnAuthor(t *testing.T) {
 			rulesPassFake(t, f.file)
 
 			item := ruleAskOf(t, f.file, id)
+			if c.got == "" {
+				assert.Equal(t, asks.AnswerYes, item.Rule.Answer, "failed: %v", failed(item.Rule))
+
+				return
+			}
+
 			assert.Equal(t, asks.AnswerOwner, item.Rule.Answer)
 			assert.Equal(t, []string{"reviewer"}, failed(item.Rule))
 

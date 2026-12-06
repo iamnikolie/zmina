@@ -153,7 +153,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 			Held: f.Branch != "" && f.Head != "" && f.Base != "",
 		},
 		ledgerFact(f.Unreadable),
-		sinceFilingFact(f.Filed, f.Now),
+		sinceFilingFact(f.Filed, f.Now, f.Was),
 		landingFact(f.Branch, f.Landing, in),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
@@ -192,12 +192,18 @@ func authorSide(members []BatchMember, was map[string]string) []string {
 }
 
 // renamed is the role name stands for now under was (old name to role): an old name's role, any other name's own seat.
-func renamed(was map[string]string, name string) string {
-	if r, ok := was[seat(name)]; ok {
-		return seat(r)
+func renamed(was map[string]string, name string) string { return seat(nameNow(was, name)) }
+
+// nameNow is name as it stands now under was: an old name is its role, an instance of one (old#2) the role's instance.
+func nameNow(was map[string]string, name string) string {
+	b, n, copied := strings.Cut(strings.TrimSpace(name), "#")
+	if r, ok := was[b]; ok && copied {
+		return r + "#" + n
+	} else if ok {
+		return r
 	}
 
-	return seat(name)
+	return name
 }
 
 // onSide reports whether name, as stored or as the role it stands for now, is on the author side.
@@ -207,8 +213,9 @@ func onSide(side []string, was map[string]string, name string) bool {
 
 // sinceFilingFact is the fact that the ledger reads at the pass as the item stored it when it was filed: a member reopened, given
 // to another seat and closed again, a criteria or check set anew, a review or landing come or gone, all move what the rule judges.
-// An item that stored nothing, or a ledger not read again, never holds.
-func sinceFilingFact(filed, now *BatchRecord) Fact {
+// Names are compared as they stand now under was: a rename alone moves nothing (the author side and the reviewer are judged under
+// it). An item that stored nothing, or a ledger not read again, never holds.
+func sinceFilingFact(filed, now *BatchRecord, was map[string]string) Fact {
 	f := Fact{Name: "since filing", Want: "members, seats, reviews as filed"}
 
 	switch {
@@ -219,8 +226,9 @@ func sinceFilingFact(filed, now *BatchRecord) Fact {
 	case filed.Repo != now.Repo:
 		f.Got = "repo " + orNone(filed.Repo) + " now " + orNone(now.Repo)
 	default:
-		f.Got = cmp.Or(listMoved("member", filed.Members, now.Members, memberFields),
-			listMoved("review", filed.Reviews, now.Reviews, reviewFields),
+		members := func(m BatchMember) []recField { return memberFields(m, was) }
+		reviews := func(r BatchReview) []recField { return reviewFields(r, was) }
+		f.Got = cmp.Or(listMoved("member", filed.Members, now.Members, members), listMoved("review", filed.Reviews, now.Reviews, reviews),
 			listMoved("landing", filed.Landings, now.Landings, landingFields))
 		if f.Got == "" {
 			f.Got, f.Held = "unchanged", true
@@ -260,15 +268,20 @@ func listMoved[T any](what string, filed, now []T, fields func(T) []recField) st
 	return ""
 }
 
-func memberFields(m BatchMember) []recField {
-	return []recField{{"task", m.Task}, {"status", m.Status}, {"seat", m.Seat}, {"closer", m.Closer}, {"commit", short(m.Commit)},
-		{"criteria", fmt.Sprint(m.Criteria)}, {"criteria by", m.CriteriaBy}, {"check", fmt.Sprint(m.Check)}, {"check by", m.CheckBy},
-		{"open decided", strings.Join(m.OpenDecided, ", ")}}
+func memberFields(m BatchMember, was map[string]string) []recField {
+	decided := make([]string, 0, len(m.OpenDecided))
+	for _, by := range m.OpenDecided {
+		decided = append(decided, nameNow(was, by))
+	}
+
+	return []recField{{"task", m.Task}, {"status", m.Status}, {"seat", nameNow(was, m.Seat)}, {"closer", nameNow(was, m.Closer)},
+		{"commit", short(m.Commit)}, {"criteria", fmt.Sprint(m.Criteria)}, {"criteria by", nameNow(was, m.CriteriaBy)},
+		{"check", fmt.Sprint(m.Check)}, {"check by", nameNow(was, m.CheckBy)}, {"open decided", strings.Join(decided, ", ")}}
 }
 
-func reviewFields(r BatchReview) []recField {
-	return []recField{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", r.Assignee},
-		{"closer", r.Reviewer}, {"bound", fmt.Sprint(r.Bound)}, {"passes", fmt.Sprint(r.Passes)}}
+func reviewFields(r BatchReview, was map[string]string) []recField {
+	return []recField{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", nameNow(was, r.Assignee)},
+		{"closer", nameNow(was, r.Reviewer)}, {"bound", fmt.Sprint(r.Bound)}, {"passes", fmt.Sprint(r.Passes)}}
 }
 
 func landingFields(m BatchMember) []recField {
