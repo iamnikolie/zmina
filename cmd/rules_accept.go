@@ -460,13 +460,29 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 	return lines, nil
 }
 
-// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's).
+// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's), git on the objects alone.
 func (a *app) ruleEnv(c *crew.Crew) loop.Env {
+	var env loop.Env = &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)}
 	if a.ruleEnvFor != nil {
-		return a.ruleEnvFor(c)
+		env = a.ruleEnvFor(c)
 	}
 
-	return &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)}
+	if dc, ok := env.(doneChecker); ok {
+		return struct {
+			noReplace
+			doneChecker
+		}{noReplace{env}, dc}
+	}
+
+	return noReplace{env}
+}
+
+// noReplace is env whose every git command reads a repository's own objects: git --no-replace-objects, which also passes
+// GIT_NO_REPLACE_OBJECTS=1 to what it runs. A replace ref over a commit never changes what a rule reads of it.
+type noReplace struct{ loop.Env }
+
+func (e noReplace) Git(ctx context.Context, dir string, args ...string) (string, error) {
+	return e.Env.Git(ctx, dir, append([]string{"--no-replace-objects"}, args...)...)
 }
 
 // errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them, or its kind is off now, or the

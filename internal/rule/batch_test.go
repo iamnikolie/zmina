@@ -47,6 +47,7 @@ func goodBatch() BatchFacts {
 		},
 		Filed: record(),
 		Now:   record(),
+		Repo:  "/src/api",
 	}
 }
 
@@ -262,6 +263,11 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 		}},
 		// A ledger file that did not load fails on its own, whatever the facts read from the rest say.
 		{"ledger not read whole", "ledger", "not read: task T-2.json", func(f *BatchFacts) { f.Unreadable = []string{"task T-2.json"} }},
+		// The repository stored at filing is the only one read: gone, or no longer holding a commit, it is named; none read is unset.
+		{"repo gone", "repo", "/src/api: does not open", func(f *BatchFacts) { f.Repo, f.RepoUnread = "", "does not open" }},
+		{"commit not in repo", "repo", "/src/api: no commit l300000", func(f *BatchFacts) { f.Repo, f.RepoUnread = "", "no commit l300000" }},
+		{"repo not read", "repo", "not read", func(f *BatchFacts) { f.Repo = "" }},
+		{"another repo read", "repo", "not read", func(f *BatchFacts) { f.Repo = "/src/web" }},
 		// A landing whose move happened and whose record failed, under a later member: its author is on no member.
 		{"landing not recorded", "landings", "not recorded: T-5 l20000000000", func(f *BatchFacts) {
 			f.Landing = []BatchMember{{Task: "T-5", Into: "next", Commit: sha("l2"), Resolved: true}}

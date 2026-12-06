@@ -55,9 +55,9 @@ func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, string, error) {
 }
 
 // snapshotBatch is what a batch item about r keeps when it is filed, read by zmina under the state's lock from the ledger and git,
-// never from the lander's words: the repository the gather reads (the one it was filed from when no member or review names one
-// holding both commits), base..head in it and batchSnapshot of the ledger. nil and why when the ledger does not read whole or git
-// does not run: nothing is stored, and the rule says owner.
+// never from the lander's words: the repository it was filed from (where head and base were read), base..head in it and
+// batchSnapshot of the ledger. nil and why when the ledger does not read whole or git does not run: nothing is stored, and the
+// rule says owner.
 func snapshotBatch(ctx context.Context, s *shift.Shift, env loop.Env, r asks.Rule, filedFrom string) (*asks.Snapshot, string) {
 	tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
 	if err != nil {
@@ -74,14 +74,12 @@ func snapshotBatch(ctx context.Context, s *shift.Shift, env loop.Env, r asks.Rul
 		return nil, "not read: " + strings.Join(l.unreadable, ", ")
 	}
 
-	repo := cmp.Or(batchRepo(ctx, s.Crew, env, r, l), filedFrom)
-
-	out, err := env.Git(ctx, repo, "rev-list", r.Base+".."+r.Head)
+	out, err := env.Git(ctx, filedFrom, "rev-list", r.Base+".."+r.Head)
 	if err != nil {
-		return nil, "git rev-list " + r.Base + ".." + r.Head + " failed in " + repo
+		return nil, "git rev-list " + r.Base + ".." + r.Head + " failed in " + filedFrom
 	}
 
-	return batchSnapshot(repo, strings.Fields(out), l), ""
+	return batchSnapshot(filedFrom, strings.Fields(out), l), ""
 }
 
 // batchSnapshot is a read ledger of the batch as its item stores it: every member as batchMember reads it, every review whose head
@@ -190,20 +188,22 @@ func readBatchLedger(branch string, tasks []task.Task, items []asks.Ask, unreada
 // batchFacts gathers the batch form's facts on the branch, head and base the ask stored (never main or the checkout now): the
 // members, landings and reviews the item stored when it was filed, the same read again from the ledger now, the commits of
 // base..head and what each member's landing reaches, one gate run of head onto base with the crew's done_check, and that merge's
-// diff. The repository is the one of the landed tasks and reviews that holds both commits. A fact it cannot gather stays unset,
+// diff. Every git read is in the repository the item stored at filing, never one found now. A fact it cannot gather stays unset,
 // and an unset fact never holds. A ledger with a file that did not load gathers nothing more: no member, author or review is
-// derived from part of it; nor does an item that stored nothing at filing run a gate.
+// derived from part of it; nor does an item that stored nothing at filing, or whose repository does not hold head and base now.
 func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) rule.BatchFacts {
 	f := rule.BatchFacts{Branch: r.Branch, Head: r.Head, Base: r.Base, MaxRounds: c.AutoReview.Rounds, Unreadable: l.unreadable,
 		Filed: batchRecord(r.Snapshot, r.Branch), Was: c.Was()}
-	if len(l.unreadable) > 0 {
+	if len(l.unreadable) > 0 || f.Filed == nil {
 		return f
 	}
 
-	repo := batchRepo(ctx, c, env, r, l)
-	if repo == "" {
+	repo := f.Filed.Repo
+	if f.RepoUnread = repoUnread(ctx, env, repo, r.Head, r.Base); f.RepoUnread != "" {
 		return f
 	}
+
+	f.Repo = repo
 
 	revs := func(from, to string) []string {
 		out, err := env.Git(ctx, repo, "rev-list", from+".."+to)
@@ -216,11 +216,6 @@ func batchFacts(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l 
 
 	f.Commits = revs(r.Base, r.Head)
 	f.Now = batchRecord(batchSnapshot(repo, f.Commits, l), r.Branch)
-
-	if f.Filed == nil {
-		return f
-	}
-
 	f.Landed, f.Landing = slices.Clone(f.Filed.Members), slices.Clone(f.Filed.Landings)
 
 	// A landing's commit is read only as a full id of a commit here: a short, empty or absent one cannot be proved outside.
@@ -333,30 +328,20 @@ func batchReview(t task.Task) rule.BatchReview {
 	return r
 }
 
-// batchRepo is the repository of the batch: of the landed tasks' and the reviews' repositories, the first that holds both the
-// stored head and base. "" when none does.
-func batchRepo(ctx context.Context, c *crew.Crew, env loop.Env, r asks.Rule, l batchLedger) string {
-	if r.Head == "" || r.Base == "" {
-		return ""
+// repoUnread is why repo cannot be read for a batch: it is not the top of a repository (gone, or a directory inside another one),
+// or it holds no commit head or base. "" when it can.
+func repoUnread(ctx context.Context, env loop.Env, repo, head, base string) string {
+	if repo == "" {
+		return "does not open"
 	}
 
-	var repos []string
-
-	for _, t := range slices.Concat(l.landed, l.reviews) {
-		if p := crew.ResolvePath(c.Dir, t.Repo); t.Repo != "" && !slices.Contains(repos, p) {
-			repos = append(repos, p)
-		}
+	if top, err := env.Git(ctx, repo, "rev-parse", "--show-toplevel"); err != nil || crew.ResolvePath("", strings.TrimSpace(top)) != repo {
+		return "does not open"
 	}
 
-	slices.Sort(repos)
-
-	for _, repo := range repos {
-		if _, err := env.Git(ctx, repo, "cat-file", "-e", r.Head+"^{commit}"); err != nil {
-			continue
-		}
-
-		if _, err := env.Git(ctx, repo, "cat-file", "-e", r.Base+"^{commit}"); err == nil {
-			return repo
+	for _, c := range []string{head, base} {
+		if _, err := env.Git(ctx, repo, "cat-file", "-e", c+"^{commit}"); err != nil {
+			return "no commit " + shortSHA(c)
 		}
 	}
 

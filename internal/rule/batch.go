@@ -56,6 +56,10 @@ type BatchFacts struct {
 	// ledger that did not read whole then): the caller takes Landed, Landing and the reviews from it. Now is the same read again
 	// from the ledger at the pass, nil when it could not be. Any difference between the two holds the batch.
 	Filed, Now *BatchRecord
+	// Repo is the repository every git fact was read in: the one Filed names, once it opened and held head and base. RepoUnread is
+	// why it was not read (it does not open, a commit is not in it): a replace ref, another repository holding the same commits or
+	// a search for one never stands in for it.
+	Repo, RepoUnread string
 	// Was is the crew's old names now, old name to role (was:): every name on the author side and the reviewer's count as stored
 	// and as the role they stand for now, and a match either way holds the batch.
 	Was map[string]string
@@ -154,6 +158,7 @@ func AcceptBatch(f BatchFacts) Verdict {
 		},
 		ledgerFact(f.Unreadable),
 		sinceFilingFact(f.Filed, f.Now, f.Was),
+		repoFact(f.Filed, f.Repo, f.RepoUnread),
 		landingFact(f.Branch, f.Landing, in),
 		membersFact(f.Branch, members),
 		coveredFact(f.Commits, members),
@@ -233,6 +238,24 @@ func sinceFilingFact(filed, now *BatchRecord, was map[string]string) Fact {
 		if f.Got == "" {
 			f.Got, f.Held = "unchanged", true
 		}
+	}
+
+	return f
+}
+
+// repoFact is the fact that the git facts were read in the repository the item stored at filing, and that it held head and base.
+func repoFact(filed *BatchRecord, repo, unread string) Fact {
+	f := Fact{Name: "repo", Want: "the repository stored at filing, holding head and base"}
+
+	switch {
+	case filed == nil || filed.Repo == "":
+		f.Got = "none stored"
+	case unread != "":
+		f.Got = filed.Repo + ": " + unread
+	case repo != filed.Repo:
+		f.Got = "not read"
+	default:
+		f.Got, f.Held = repo, true
 	}
 
 	return f

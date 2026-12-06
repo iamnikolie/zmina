@@ -3383,8 +3383,9 @@ read it stores none and says `nothing stored: the rule will say owner`. The pass
 that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`
 is refused, so is `--branch` without `--rule accept`; no words: `Took <branch> into local main`). zmina reads the branch's
 head and `main` in the repository (`--repo`, else the current directory's) when it is filed; file it before the merge.
-The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository of the
-landed tasks that holds both. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
+The pass gathers on those two commits only, never the checkout or main as they are by then, in the repository the item stored
+(the one it was filed from), never one found now; the rules' git runs with `--no-replace-objects` (`GIT_NO_REPLACE_OBJECTS=1`),
+so a replace ref changes nothing they read. `repo`: that repository opens and holds both commits, else it is named: owner. `ledger`: every task and ask file read; one that does not load (it may be a member, its author
 or a review) is named and nothing more is gathered: owner. `since filing`: members, landings and reviews are the ones the item
 stored, and the ledger read again now must give the same (a member reopened, given to another seat and closed again, a criteria
 reset, a review come or gone): the first field that moved is named, owner; an item that stored none is owner too. `landings`: no landing under way (moved, not recorded) into
