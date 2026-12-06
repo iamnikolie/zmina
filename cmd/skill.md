@@ -3372,7 +3372,9 @@ These records, never a note or a commit message, say which tasks a batch holds. 
 `review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
 head only, and a branch that moved before its close is a head it does not count for. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
 goes onto: all three read by zmina when the ask is made, never taken from the role's words. Its `rule.snapshot` (`landed`,
-`reviews`, `landings`, `repo`) is the format for what the branch held when filed; nothing writes or reads it yet, and an ask without one reads as before.
+`reviews`, `landings`, `repo`) is what the branch held when filed: `todo decided --branch` reads it under the state lock from the
+ledger and git (members, reviews within base..head, landings under way, the repository); when a task or ask file does not
+read it stores none and says `nothing stored: the rule will say owner`. Nothing reads it yet; an ask without one reads as before.
 
 **A batch.** `zmina todo decided --rule accept --branch <branch> [--repo <dir>] --title "..." --reason "<why>"` records
 that the lander takes an integration branch into local main: one item about the branch, no task (`--task` with `--branch`

@@ -640,7 +640,7 @@ func untilClause(until, now time.Time, loc *time.Location) string {
 func (a *app) todoDecidedCommand() *cobra.Command {
 	var ask asks.Ask
 
-	var ruleKind, draft, branch, repo string
+	var ruleKind, draft, branch, repo, filedFrom string
 
 	c := &cobra.Command{
 		Use: "decided <text...> --reason \"<why>\" [--instead \"<what was not done>\"] [--rule accept|seat --task T-n] " +
@@ -684,7 +684,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 				if branch != "" {
 					// The branch's head and main, read now by zmina: never the role's words.
-					if ask.Rule, err = batchRule(cf, repo, branch); err != nil {
+					if ask.Rule, filedFrom, err = batchRule(cf, repo, branch); err != nil {
 						return err
 					}
 				}
@@ -704,6 +704,16 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 				expireDecided(s)
 
+				// A batch item keeps what it is about as zmina reads it now, under the lock: what the rule will judge.
+				var unstored string
+
+				if r := ask.Rule; r != nil && r.Branch != "" {
+					var why string
+					if r.Snapshot, why = snapshotBatch(cmd.Context(), s, a.ruleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
+						unstored = "nothing stored: the rule will say owner (" + why + ")"
+					}
+				}
+
 				added, err := askStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
@@ -712,8 +722,10 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 				s.Log(added.Role, "decided", added.Task, added.ID+": "+added.Text)
 				fmt.Fprintln(a.out, added.ID)
 
-				if ruleSaid != "" {
-					fmt.Fprintln(a.err, "zmina:", ruleSaid)
+				for _, line := range []string{ruleSaid, unstored} {
+					if line != "" {
+						fmt.Fprintln(a.err, "zmina:", line)
+					}
 				}
 
 				return nil

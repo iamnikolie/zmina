@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
@@ -23,17 +25,17 @@ import (
 // rather than a task, filed by its lander before the merge. zmina reads the branch's head and main at filing and gathers every fact
 // on those two commits later, whatever the repository's checkout or main say by then.
 
-// batchRule is the branch, its head and the base it goes onto, read now for todo decided --rule accept --branch: the repository is
-// repo (--repo), else the main checkout of the current directory's, as a branch review is filed.
-func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, error) {
+// batchRule is the branch, its head and the base it goes onto, read now for todo decided --rule accept --branch, and the repository
+// they were read in: repo (--repo), else the main checkout of the current directory's, as a branch review is filed.
+func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, string, error) {
 	if repo == "" {
 		wd, err := os.Getwd()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 
 		if repo, err = worktree.MainCheckout(wd); err != nil {
-			return nil, fmt.Errorf("--branch %s: the current directory is in no repository: give --repo", branch)
+			return nil, "", fmt.Errorf("--branch %s: the current directory is in no repository: give --repo", branch)
 		}
 	}
 
@@ -41,15 +43,75 @@ func batchRule(c *crew.Crew, repo, branch string) (*asks.Rule, error) {
 
 	head, err := worktree.Branch(repo, branch)
 	if err != nil || head == "" {
-		return nil, fmt.Errorf("--branch %s: %s has no such branch", branch, repo)
+		return nil, "", fmt.Errorf("--branch %s: %s has no such branch", branch, repo)
 	}
 
 	base, err := worktree.Branch(repo, loop.Main)
 	if err != nil || base == "" {
-		return nil, fmt.Errorf("--branch %s: %s has no %s to go onto", branch, repo, loop.Main)
+		return nil, "", fmt.Errorf("--branch %s: %s has no %s to go onto", branch, repo, loop.Main)
 	}
 
-	return &asks.Rule{Kind: rule.KindAccept, Branch: branch, Head: head, Base: base}, nil
+	return &asks.Rule{Kind: rule.KindAccept, Branch: branch, Head: head, Base: base}, repo, nil
+}
+
+// snapshotBatch is what a batch item about r keeps when it is filed, read by zmina under the state's lock from the ledger and git,
+// never from the lander's words: the repository the gather reads (the one it was filed from when no member or review names one
+// holding both commits), base..head in it and batchSnapshot of the ledger. nil and why when the ledger does not read whole or git
+// does not run: nothing is stored, and the rule says owner.
+func snapshotBatch(ctx context.Context, s *shift.Shift, env loop.Env, r asks.Rule, filedFrom string) (*asks.Snapshot, string) {
+	tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
+	if err != nil {
+		return nil, err.Error()
+	}
+
+	items, badAsks, err := askStore(s.Crew).Scan()
+	if err != nil {
+		return nil, err.Error()
+	}
+
+	l := readBatchLedger(r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
+	if len(l.unreadable) > 0 {
+		return nil, "not read: " + strings.Join(l.unreadable, ", ")
+	}
+
+	repo := cmp.Or(batchRepo(ctx, s.Crew, env, r, l), filedFrom)
+
+	out, err := env.Git(ctx, repo, "rev-list", r.Base+".."+r.Head)
+	if err != nil {
+		return nil, "git rev-list " + r.Base + ".." + r.Head + " failed in " + repo
+	}
+
+	return batchSnapshot(repo, strings.Fields(out), l), ""
+}
+
+// batchSnapshot is a read ledger of the batch as its item stores it: every member as batchMember reads it, every review whose head
+// is among commits (base..head) as batchReview reads it with its round, in round order and the newest of a round last, every
+// landing still under way, and the repository. The repository is always kept, so a filed snapshot is never empty.
+func batchSnapshot(repo string, commits []string, l batchLedger) *asks.Snapshot {
+	s := &asks.Snapshot{Repo: repo}
+
+	for _, t := range l.landed {
+		m := batchMember(t, l.items)
+		s.Landed = append(s.Landed, asks.LandedTask{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Commit: m.Commit,
+			Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, OpenDecided: m.OpenDecided})
+	}
+
+	reviews := slices.DeleteFunc(slices.Clone(l.reviews), func(t task.Task) bool { return !slices.Contains(commits, t.Review.Head) })
+	slices.SortStableFunc(reviews, func(a, b task.Task) int {
+		return cmp.Or(cmp.Compare(a.Review.Round, b.Review.Round), a.Created.Compare(b.Created))
+	})
+
+	for _, t := range reviews {
+		r := batchReview(t)
+		s.Reviews = append(s.Reviews, asks.BranchReview{Task: r.Task, Head: r.Head, Round: t.Review.Round, Seat: r.Assignee,
+			Closer: r.Reviewer, Bound: r.Bound, Passes: r.Passes})
+	}
+
+	for _, t := range l.landing {
+		s.Landings = append(s.Landings, asks.Landing{Task: t.ID, Commit: t.Landing.Commit})
+	}
+
+	return s
 }
 
 // taskBase is main of the task's repository, read when a typed accept ask about the task is filed: the base its gate merges onto,
