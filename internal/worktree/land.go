@@ -28,9 +28,10 @@ var ErrAtHead = errors.New("already at HEAD")
 var ErrMoved = errors.New("moved")
 
 // PlanLand reads what landing dir's HEAD into the branch into would do and refuses what must not land: a branch that is not
-// there, one checked out in a worktree (moving it would leave that checkout behind its branch), a HEAD the branch already
-// points at (ErrAtHead, with Commit and Prev read), and a HEAD that does not hold the branch's commit (ErrNotIn). repo, when set,
-// is the repository the worktree must belong to. It changes nothing.
+// there, a symbolic ref (the move would go through it to the branch it names), one checked out in a worktree (moving it would
+// leave that checkout behind its branch), a HEAD the branch already points at (ErrAtHead, with Commit and Prev read), and a HEAD
+// that does not hold the branch's commit (ErrNotIn). repo, when set, is the repository the worktree must belong to. It changes
+// nothing.
 func PlanLand(ctx context.Context, dir, into, repo string) (Landing, error) {
 	l := Landing{Dir: dir, Into: into}
 
@@ -68,6 +69,11 @@ func PlanLand(ctx context.Context, dir, into, repo string) (Landing, error) {
 		return l, fmt.Errorf("there is no branch %s: a landing moves a branch that is there", into)
 	}
 
+	if to, err := gitCtx(ctx, dir, "symbolic-ref", "-q", "refs/heads/"+into); err == nil {
+		return l, fmt.Errorf("%s is a symbolic ref to %s: a landing moves a branch of its own, never one it names",
+			into, strings.TrimSpace(to))
+	}
+
 	if at, err := checkedOut(ctx, dir, into); err != nil {
 		return l, err
 	} else if at != "" {
@@ -92,9 +98,10 @@ func PlanLand(ctx context.Context, dir, into, repo string) (Landing, error) {
 }
 
 // Move sets the branch to Commit if it still points at Prev (git update-ref with the old value): a branch that moved since the
-// plan is left where it is, and the error is ErrMoved, naming where it is now.
+// plan is left where it is, and the error is ErrMoved, naming where it is now. It sets the ref itself (--no-deref): one made a
+// symbolic ref since the plan is replaced, never followed to the branch it names.
 func (l Landing) Move(ctx context.Context) error {
-	if _, err := gitCtx(ctx, l.Dir, "update-ref", "-m", "zmina task land", "refs/heads/"+l.Into, l.Commit, l.Prev); err == nil {
+	if _, err := gitCtx(ctx, l.Dir, "update-ref", "--no-deref", "-m", "zmina task land", "refs/heads/"+l.Into, l.Commit, l.Prev); err == nil {
 		return nil
 	}
 

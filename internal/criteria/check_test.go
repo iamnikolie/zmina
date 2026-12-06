@@ -38,13 +38,13 @@ func TestJudge(t *testing.T) {
 	items := []string{"names its source", "one idea a card"}
 	draft := []byte("A card about acme,\nfrom the acme wiki.\n")
 
-	results, outcome, err := Judge(items, draft, []byte(`{"criteria":[{"n":2,"pass":true,"quote":"A card"},{"n":1,"pass":true,"quote":"acme, from the acme"}]}`))
+	results, outcome, err := Judge(items, draft, []byte(`{"criteria":[{"n":2,"pass":true,"quote":"A card about"},{"n":1,"pass":true,"quote":"acme, from the acme"}]}`))
 	require.NoError(t, err)
 	assert.Equal(t, Pass, outcome)
 	assert.Equal(t, []Result{{N: 1, Text: "names its source", Pass: true, Quote: "acme, from the acme"},
-		{N: 2, Text: "one idea a card", Pass: true, Quote: "A card"}}, results)
+		{N: 2, Text: "one idea a card", Pass: true, Quote: "A card about"}}, results)
 
-	results, outcome, err = Judge(items, draft, []byte(`{"criteria":[{"n":1,"pass":false,"quote":"`+strings.Repeat("x", 300)+`"},{"n":2,"pass":true,"quote":"A card"}]}`))
+	results, outcome, err = Judge(items, draft, []byte(`{"criteria":[{"n":1,"pass":false,"quote":"`+strings.Repeat("x", 300)+`"},{"n":2,"pass":true,"quote":"A card about"}]}`))
 	require.NoError(t, err)
 	assert.Equal(t, Fail, outcome)
 	assert.Len(t, []rune(results[0].Quote), maxQuote, "a long quote is clipped")
@@ -55,6 +55,13 @@ func TestJudge(t *testing.T) {
 	assert.Equal(t, Fail, outcome)
 	assert.Equal(t, []Result{{N: 1, Text: "names its source", Why: "a pass with no quote from the draft"},
 		{N: 2, Text: "one idea a card", Quote: "one idea, cited", Why: "a pass whose quote is not in the draft"}}, results)
+
+	// A quote of a word or two is in almost any draft: it grounds nothing.
+	results, outcome, err = Judge(items, draft, []byte(`{"criteria":[{"n":1,"pass":true,"quote":"acme"},{"n":2,"pass":true,"quote":"A card"}]}`))
+	require.NoError(t, err)
+	assert.Equal(t, Fail, outcome)
+	assert.Equal(t, []Result{{N: 1, Text: "names its source", Quote: "acme", Why: "a pass whose quote is under 3 words of the draft"},
+		{N: 2, Text: "one idea a card", Quote: "A card", Why: "a pass whose quote is under 3 words of the draft"}}, results)
 
 	for name, answer := range map[string]string{
 		"missing":   `{"criteria":[{"n":1,"pass":true,"quote":""}]}`,
@@ -281,18 +288,24 @@ func TestHoldRefusesBeforeItRuns(t *testing.T) {
 	_, _, err := bare.Set("cards", []byte("A card names its source.\n"))
 	require.NoError(t, err)
 
+	// Criteria a role wrote into the directory, with no record of the owner's set.
+	notOwners := Store{Dir: filepath.Join(t.TempDir(), "criteria")}
+	require.NoError(t, os.MkdirAll(filepath.Join(notOwners.Dir, "cards"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(notOwners.Dir, "cards", "v1.md"), []byte("- anything goes\n"), 0o444))
+
 	for name, c := range map[string]struct {
 		st   Store
 		edit func(a *Ask)
 		want string
 	}{
-		"no criteria":    {Store{Dir: filepath.Join(t.TempDir(), "none")}, func(*Ask) {}, "no criteria"},
-		"no item":        {bare, func(*Ask) {}, "list no item"},
-		"no draft":       {st, func(a *Ask) { a.Draft = filepath.Join(t.TempDir(), "missing.md") }, "no such file"},
-		"empty draft":    {st, func(a *Ask) { a.Draft = empty }, "the draft is empty"},
-		"no budget":      {st, func(a *Ask) { a.Budget = 0 }, "budget"},
-		"over budget":    {st, func(a *Ask) { a.Budget = MaxBudget + 1 }, "budget"},
-		"unknown family": {st, func(a *Ask) { a.AuthorFamily = "gemini" }, "neither"},
+		"no criteria":     {Store{Dir: filepath.Join(t.TempDir(), "none")}, func(*Ask) {}, "no criteria"},
+		"not the owner's": {notOwners, func(*Ask) {}, "cards v1 is not the owner's: v1 was not written by zmina criteria set"},
+		"no item":         {bare, func(*Ask) {}, "list no item"},
+		"no draft":        {st, func(a *Ask) { a.Draft = filepath.Join(t.TempDir(), "missing.md") }, "no such file"},
+		"empty draft":     {st, func(a *Ask) { a.Draft = empty }, "the draft is empty"},
+		"no budget":       {st, func(a *Ask) { a.Budget = 0 }, "budget"},
+		"over budget":     {st, func(a *Ask) { a.Budget = MaxBudget + 1 }, "budget"},
+		"unknown family":  {st, func(a *Ask) { a.AuthorFamily = "gemini" }, "neither"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := ask(draft)

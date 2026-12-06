@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,6 +95,12 @@ func readRule(c *crew.Crew, kind string) ruleRead {
 	}
 
 	if d, ok := ruleDemotion(c, kind); ok {
+		if d.mend != "" {
+			r.Why = fmt.Sprintf("demoted: %s: mend or move %s; the demotion ends once it reads", d.Item, d.mend)
+
+			return r
+		}
+
 		r.Why = fmt.Sprintf("demoted %s by the owner's redo of %s: zmina rules resume %s", d.At.Local().Format("2006-01-02 15:04"),
 			d.Item, kind)
 		if d.At.IsZero() {
@@ -199,6 +207,10 @@ type rulesEntry struct {
 	Merge string `json:"merge,omitempty"`
 	Head  string `json:"head,omitempty"`
 	N     int    `json:"n,omitempty"`
+
+	// mend is what a demotion that a file which does not read holds the kind under waits for: that file read again. No resume
+	// ends it; it is never written.
+	mend string
 }
 
 const (
@@ -227,7 +239,8 @@ func readRulesJournal(c *crew.Crew) rulesJournal {
 
 	for _, k := range c.Rules.Kinds() {
 		if ruleActs(k) {
-			j.Entries = append(j.Entries, rulesEntry{Kind: k, What: ruleDemoted, Item: "rules.json (it does not read)"})
+			j.Entries = append(j.Entries, rulesEntry{Kind: k, What: ruleDemoted, Item: "rules.json (it does not read)",
+				mend: c.Layout().RulesJournal()})
 		}
 	}
 
@@ -257,7 +270,7 @@ func ruleDemotion(c *crew.Crew, kind string) (rulesEntry, bool) {
 
 	items, problems, err := askStore(c).Scan()
 	if err != nil || len(problems) > 0 {
-		return rulesEntry{Kind: kind, What: ruleDemoted, Item: "the asks (not all of them read)"}, true
+		return unreadAsks(c, kind, err), true
 	}
 
 	since := resumedAt(j, kind)
@@ -269,6 +282,24 @@ func ruleDemotion(c *crew.Crew, kind string) (rulesEntry, bool) {
 	}
 
 	return rulesEntry{}, false
+}
+
+// unreadAsks is the demotion asks that do not read hold kind under: they may hold the owner's redo, so it lasts until they read
+// again. It names the files to mend, or the asks' directory when that does not read.
+func unreadAsks(c *crew.Crew, kind string, err error) rulesEntry {
+	st := askStore(c)
+	e := rulesEntry{Kind: kind, What: ruleDemoted, Item: "the asks (not all of them read)", mend: st.Dir}
+
+	if bad, uerr := st.Unreadable(); err == nil && uerr == nil && len(bad) > 0 {
+		paths := make([]string, 0, len(bad))
+		for _, name := range slices.Sorted(maps.Keys(bad)) {
+			paths = append(paths, filepath.Join(st.Dir, name))
+		}
+
+		e.mend = strings.Join(paths, ", ")
+	}
+
+	return e
 }
 
 // add appends e to the crew's journal. The caller holds the state lock.
@@ -647,6 +678,11 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "rules: %s is not demoted; it is %s\n", kind, readRule(s.Crew, kind).Mode)
 
 					return nil
+				}
+
+				if d.mend != "" {
+					return fmt.Errorf("rules resume %s: %s: mend or move %s first; nothing written, the demotion ends once it reads",
+						kind, d.Item, d.mend)
 				}
 
 				if err := j.add(s.Crew, rulesEntry{Kind: kind, What: ruleResumed, At: s.Now(), By: s.By}); err != nil {

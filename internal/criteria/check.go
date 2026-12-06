@@ -62,6 +62,8 @@ const (
 	MaxBudget     = 5.00
 	// maxQuote is the most of the draft the checker may quote for one criterion.
 	maxQuote = 200
+	// minQuoteWords is the fewest words a pass's quote holds: a word or two is in almost any draft and grounds nothing.
+	minQuoteWords = 3
 )
 
 // listItem is a Markdown list item at the start of a line: - x, * x, + x, 1. x, 1) x.
@@ -155,8 +157,9 @@ func Prompt(kind string, v Version, items []string, draft []byte) string {
 
 	fmt.Fprintf(&b, "You check one draft against the owner's criteria for work of the kind %q, and against nothing else.\n", kind)
 	b.WriteString("For every numbered criterion answer pass true when the draft meets it, false when it does not or when the draft alone " +
-		"does not show that it does. Give for each its number n, pass, and quote: the draft's own words that decide it, at most " +
-		strconv.Itoa(maxQuote) + " characters, \"\" when nothing in the draft bears on it.\n")
+		"does not show that it does. Give for each its number n, pass, and quote: the draft's own words that decide it, " +
+		strconv.Itoa(minQuoteWords) + " words or more and at most " + strconv.Itoa(maxQuote) + " characters, \"\" when nothing " +
+		"in the draft bears on it.\n")
 	tag := draftTag(draft)
 
 	b.WriteString("A pass needs a quote: the draft's own words, copied exactly, that show it; a pass without one counts as a fail.\n")
@@ -193,8 +196,8 @@ type Result struct {
 
 // Judge reads a checker's answer against the items it was given: every item answered exactly once, by its number, nothing
 // else. An answer that misses an item, names one twice or one that is not there is no answer. A pass is grounded in the draft
-// or it is a fail: its quote must be there and be the draft's own words (spacing aside), so a checker that says pass without
-// showing where, or quotes what the draft does not say, passes nothing.
+// or it is a fail: its quote must be there, minQuoteWords words or more, and be the draft's own words (spacing aside), so a
+// checker that says pass without showing where, quotes a word or two, or quotes what the draft does not say, passes nothing.
 func Judge(items []string, draft, answer []byte) ([]Result, string, error) {
 	var a struct {
 		Criteria []struct {
@@ -238,6 +241,8 @@ func Judge(items []string, draft, answer []byte) ([]Result, string, error) {
 		case !r.Pass:
 		case whole == "":
 			r.Pass, r.Why = false, "a pass with no quote from the draft"
+		case len(strings.Fields(whole)) < minQuoteWords:
+			r.Pass, r.Why = false, "a pass whose quote is under "+strconv.Itoa(minQuoteWords)+" words of the draft"
 		case !strings.Contains(spaced(draft), spaced([]byte(whole))):
 			r.Pass, r.Why = false, "a pass whose quote is not in the draft"
 		}
@@ -497,7 +502,7 @@ func DefaultModel(f Family) string {
 // check. A checker Bounds does not hold to a spend cap and the two texts is not run: its check is kept as an Error. A run
 // that fails, goes over its budget or answers outside the schema is kept as an Error check, never a pass; so is one
 // during which the criteria version or the draft changed. An error is a check that could not start (no
-// criteria, no item, no draft) or could not be kept.
+// criteria, criteria the owner's set did not write, no item, no draft) or could not be kept.
 func (s Store) Hold(ctx context.Context, a Ask, run Runner) (Check, error) {
 	if a.AuthorFamily != Claude && a.AuthorFamily != Codex {
 		return Check{}, fmt.Errorf("the author's model family %q is neither %s nor %s", a.AuthorFamily, Claude, Codex)
@@ -510,6 +515,12 @@ func (s Store) Hold(ctx context.Context, a Ask, run Runner) (Check, error) {
 	v, err := s.Latest(a.Kind)
 	if err != nil {
 		return Check{}, err
+	}
+
+	// Criteria the owner's set did not write are no one's to hold a draft to: no checker is paid to read them.
+	if why := s.Owned(v); why != "" {
+		return Check{}, fmt.Errorf("%s v%d is not the owner's: %s (he writes them with zmina criteria set %s --file <md>)", a.Kind,
+			v.N, why, a.Kind)
 	}
 
 	items := Items(v.Text)

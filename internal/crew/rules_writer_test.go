@@ -2,6 +2,7 @@ package crew
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -181,4 +182,61 @@ func TestRuleWriterSeesABoundRaised(t *testing.T) {
 	_, err = h.Commit(path, []byte("rules: {seat: {mode: on, max: 9}, pings: 9}\n"+string(base)), "dev", "zmina crew pull node1")
 	require.NoError(t, err)
 	assert.False(t, writer(RulePings).ByOwner(), "pings raised by a role")
+}
+
+// The owner's newest write of a kind's value outlives the ring: however many versions come after it, it stays (with the version
+// before it) and RuleWriter still finds his hand. Once it is no longer the kind's value it goes as any other.
+func TestRuleWriterOwnersSetOutlivesTheRing(t *testing.T) {
+	path, h := historyFixture(t)
+	h.Keep = 5
+	base, _ := os.ReadFile(path)
+	on := "rules: {accept: on}\n" + string(base)
+
+	commit := func(raw, by, how string) {
+		t.Helper()
+
+		_, err := h.Commit(path, []byte(raw), by, how)
+		require.NoError(t, err)
+	}
+
+	writer := func() RuleWriter {
+		t.Helper()
+
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		w, err := h.RuleWriter(raw, "accept")
+		require.NoError(t, err)
+
+		return w
+	}
+
+	kept := func() int {
+		t.Helper()
+
+		v, err := h.List()
+		require.NoError(t, err)
+
+		return len(v)
+	}
+
+	_, err := h.Notice(base)
+	require.NoError(t, err)
+	commit(on, ByHand, "zmina rules set accept on")
+
+	for i := range 12 {
+		commit(on+"  dev"+strconv.Itoa(i)+":\n", "dev", "zmina seat add dev")
+	}
+
+	assert.True(t, writer().ByOwner())
+	assert.Equal(t, "zmina rules set accept on", writer().How)
+	assert.Equal(t, 5+2, kept(), "the ring, and his set with the version before it")
+
+	shadow := strings.Replace(on, "accept: on", "accept: shadow", 1)
+	for i := range 8 {
+		commit(shadow+"  dev"+strconv.Itoa(i)+":\n", "dev", "zmina seat add dev")
+	}
+
+	assert.False(t, writer().ByOwner())
+	assert.Equal(t, 5, kept(), "a set that is no longer the value is pruned")
 }
