@@ -331,3 +331,23 @@ func itemCardOf(t *testing.T, file, id string) itemCard {
 
 	return card
 }
+
+// The gate's done_check reads a repository's own objects, as the rule's git does: GIT_NO_REPLACE_OBJECTS=1 is in its environment,
+// whatever the machine's says.
+func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
+	t.Setenv("GIT_NO_REPLACE_OBJECTS", "0")
+
+	file := ruleCrew(t, "shadow", "")
+
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), `done_check: "make check"`,
+		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
+
+	c := mustCrew(t, file)
+	check := acceptCheck(c, (&app{}).ruleEnv(c))
+	require.NotNil(t, check.Run)
+
+	out, err := check.Run(context.Background(), t.TempDir())
+	require.NoError(t, err, out)
+}

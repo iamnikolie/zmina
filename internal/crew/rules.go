@@ -589,11 +589,16 @@ func DoneCheckIn(raw []byte) (string, error) {
 		return "", err
 	}
 
-	if top.DoneCheck == nil || top.DoneCheck.Off() {
+	return DoneCheckWords(top.DoneCheck)
+}
+
+// DoneCheckWords is a done_check in the words DoneCheckIn compares by: "" when there is none or it is off.
+func DoneCheckWords(s *donecheck.Spec) (string, error) {
+	if s == nil || s.Off() {
 		return "", nil
 	}
 
-	b, err := yaml.Marshal(top.DoneCheck)
+	b, err := yaml.Marshal(s)
 
 	return string(b), err
 }

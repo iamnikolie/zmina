@@ -385,6 +385,15 @@ var protected = []struct{ path, why string }{
 	{"cmd/todo_lead.go", "a lead's answers: a verdict compared"},
 	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},
 	{"internal/ledger/", "ledger: who closed a task, bound or not"},
+	// What writes the facts a batch is read by (its landings and the review bound to its branch), and where a crew file comes in
+	// from another node or a role's command, with who wrote it.
+	{"cmd/task_land.go", "batch facts: a landing"},
+	{"cmd/review_branch.go", "batch facts: a review bound to a branch"},
+	{"internal/worktree/land.go", "batch facts: a landing"},
+	{"cmd/crew_pull.go", "crew file in from a node: rules carried"},
+	{"cmd/crew_push.go", "crew file in from a node: a push put"},
+	{"internal/crew/put.go", "crew file put, with who wrote it"},
+	{"internal/crew/edit.go", "crew file edited by a command, with who"},
 	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.
 	{"internal/criteria/", "criteria and checker"},
 	{"cmd/criteria*", "criteria and checker"},

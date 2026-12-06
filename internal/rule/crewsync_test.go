@@ -121,3 +121,19 @@ func TestCrewSyncUnknownIsNeverYes(t *testing.T) {
 
 	assert.Equal(t, Owner, CrewSync(CrewSyncFacts{}).Answer)
 }
+
+// Each list is a copy of its own: what a caller does to one never reaches the rule or the next call.
+func TestCrewSyncListsAreCopies(t *testing.T) {
+	for name, list := range map[string]func() []string{"keys": CrewSyncKeys, "harmless": CrewSyncHarmless,
+		"harmless role": CrewSyncHarmlessRole} {
+		t.Run(name, func(t *testing.T) {
+			first := list()
+			want := append([]string(nil), first...)
+
+			first[0] = "sandbox"
+			_ = append(first[:1], "model")
+
+			assert.Equal(t, want, list())
+		})
+	}
+}

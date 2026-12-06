@@ -324,3 +324,30 @@ func TestVerdictNoFacts(t *testing.T) {
 		t.Errorf("answer %q with no facts", v.Answer)
 	}
 }
+
+// The batch facts' writers and the crew file's ways in are protected, each file alone: a neighbour beside one is not.
+func TestProtectedHoldsTheBatchWritersAndCrewHooks(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"cmd/task_land.go", true},
+		{"cmd/review_branch.go", true},
+		{"internal/worktree/land.go", true},
+		{"cmd/crew_pull.go", true},
+		{"cmd/crew_push.go", true},
+		{"internal/crew/put.go", true},
+		{"internal/crew/edit.go", true},
+		{"cmd/task_land_test.go", false},
+		{"cmd/review.go", false},
+		{"internal/worktree/worktree.go", false},
+		{"cmd/crew.go", false},
+		{"internal/crew/crew.go", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			if got := protectedWhy(tc.path); (got != "") != tc.want {
+				t.Errorf("protectedWhy(%q) = %q, want protected %v", tc.path, got, tc.want)
+			}
+		})
+	}
+}

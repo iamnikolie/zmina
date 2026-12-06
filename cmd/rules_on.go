@@ -343,9 +343,9 @@ func ruleRedone(s *shift.Shift, item asks.Ask, words string) (string, error) {
 func ruleVersion(r *asks.Rule) string { return fmt.Sprintf("rule %s v%d", r.Kind, r.Version) }
 
 // acceptGate is what the accept rule's gather built and the take moves main to: the repository, main when the gate ran, the merge
-// commit it built and the head it merged.
+// commit it built and the head it merged; Check is the done_check the gate ran, in crew.DoneCheckWords ("" none).
 type acceptGate struct {
-	Repo, Base, Merge, Head string
+	Repo, Base, Merge, Head, Check string
 }
 
 // takeAccept is the accept rule's yes, on: with the ledger held, the facts zmina keeps are read again and the rule run again on them
@@ -393,7 +393,12 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 		return "the task changed since the facts were gathered", nil
 	}
 
-	if why := doneCheckWhy(s.Crew); why != "" {
+	owners, why := doneCheckWhy(s.Crew)
+	if why == "" && g.Check != owners {
+		why = "the gate ran a done_check other than the one the owner's hand set accept on with"
+	}
+
+	if why != "" {
 		return why, nil
 	}
 
@@ -422,11 +427,12 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 
 // doneCheckWhy says why the crew's done_check is not one the accept rule may take a yes on, "" when it is: the gate's check must be
 // the one the crew file said when the owner's hand last wrote accept's mode. A done_check put in or changed since (by a role's
-// command, or an edit of the file zmina only noticed) is his to take: zmina rules set accept on, again.
-func doneCheckWhy(c *crew.Crew) string {
+// command, or an edit of the file zmina only noticed) is his to take: zmina rules set accept on, again. owners is that check, in
+// crew.DoneCheckWords, when why is "".
+func doneCheckWhy(c *crew.Crew) (owners, why string) {
 	raw, err := os.ReadFile(c.Path)
 	if err != nil {
-		return "the crew file does not read: " + err.Error()
+		return "", "the crew file does not read: " + err.Error()
 	}
 
 	h := c.History()
@@ -435,14 +441,14 @@ func doneCheckWhy(c *crew.Crew) string {
 
 	switch {
 	case err != nil:
-		return "the crew history does not read: " + err.Error()
+		return "", "the crew history does not read: " + err.Error()
 	case !w.ByOwner():
-		return "accept was last changed " + w.Says() + ", not by the owner's hand"
+		return "", "accept was last changed " + w.Says() + ", not by the owner's hand"
 	}
 
 	then, err := h.Bytes(w.Version)
 	if err != nil {
-		return "the crew history does not read: " + err.Error()
+		return "", "the crew history does not read: " + err.Error()
 	}
 
 	was, errWas := crew.DoneCheckIn(then)
@@ -450,13 +456,20 @@ func doneCheckWhy(c *crew.Crew) string {
 
 	switch {
 	case errWas != nil || errNow != nil:
-		return "done_check does not read"
+		return "", "done_check does not read"
 	case was != now:
-		return fmt.Sprintf("done_check changed since the owner's hand set accept on (%s): zmina rules set accept on takes it",
+		return "", fmt.Sprintf("done_check changed since the owner's hand set accept on (%s): zmina rules set accept on takes it",
 			w.At.Local().Format("2006-01-02 15:04"))
 	}
 
-	return ""
+	return was, ""
+}
+
+// doneCheckOwners reports whether the crew's done_check is the one the owner's hand set accept on with (doneCheckWhy says none).
+func doneCheckOwners(c *crew.Crew) bool {
+	_, why := doneCheckWhy(c)
+
+	return why == ""
 }
 
 // ruleTake is what a rule in on took, in words: the decided item's title, what was done, what was not (or how to undo it), the gist
@@ -545,7 +558,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 				// shadow first and the history has him write on.
 				// So does his on over a done_check changed since he wrote accept's: his command is what takes it.
 				if mode == crew.RuleOn && readRule(s.Crew, kind).File == crew.RuleOn && (!ruleOwnerWrote(s.Crew, kind) ||
-					kind == rule.KindAccept && doneCheckWhy(s.Crew) != "") {
+					kind == rule.KindAccept && !doneCheckOwners(s.Crew)) {
 					if err := e.SetRule(kind, crew.RuleShadow); err != nil {
 						return err
 					}
