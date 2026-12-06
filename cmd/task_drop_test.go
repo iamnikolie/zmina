@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -267,4 +270,133 @@ func TestALeadsDropFromAnotherNodeTellsTheSeat(t *testing.T) {
 	assert.Equal(t, task.Open, w.taskOn("beta", id).State)
 	assert.Equal(t, 1, countIn(w.inbox("beta", "researcher"), "["+"zmina "+id+"] Read handoff packet"))
 	assert.Equal(t, 1, countIn(w.inbox("beta", "researcher"), told), "told once")
+}
+
+// A seat whose queue is full when its task is dropped is told all the same: the line goes past the bound of the queue (20 lines),
+// since nothing would say it again once the queue had room.
+func TestADropIsToldPastAFullQueue(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "up", "dev")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "new", "dev", "Review the change")
+	require.NoError(t, err)
+
+	full := make([]string, 20)
+	for i := range full {
+		full[i] = "a line the seat has not read yet " + strconv.Itoa(i)
+	}
+
+	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Inbox = full })
+
+	store := taskStore(mustCrew(t, file))
+	tk, err := store.Get("T-1")
+	require.NoError(t, err)
+
+	now := time.Now().UTC()
+	tk.Delivery.SentAt, tk.Delivery.AcceptedAt = now, now
+	require.NoError(t, store.Put(tk))
+
+	as(t, "dispatcher")
+
+	_, errOut, err := zm(t, file, "task", "drop", "1", "--note", "not now")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, errOut, "dev is told T-1 is dropped")
+	assert.NotContains(t, errOut, "was not told")
+
+	inbox := inboxOf(t, file, "dev")
+	assert.Equal(t, 1, countIn(inbox, "T-1 is dropped by dispatcher: not now. Stop work on it"), inbox)
+	assert.Len(t, inbox, len(full)+1, "the lines that waited stay")
+}
+
+// The seat that was working a dropped task does not set it open or waiting again: its work was called off over it. The
+// dispatcher and the owner's hand reopen it.
+func TestASeatDoesNotReopenItsOwnDroppedTask(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "Fix the form")
+	require.NoError(t, err)
+
+	as(t, "dispatcher")
+
+	_, _, err = zm(t, file, "task", "drop", "1", "--note", "not now")
+	require.NoError(t, err)
+
+	as(t, "dev")
+
+	for _, state := range []string{"open", "waiting"} {
+		_, _, err = zm(t, file, "task", "set", "1", state, "--note", "I want it back")
+		require.ErrorContains(t, err, "T-1 is dropped: dev does not reopen a task it was working; the owner or dispatcher does")
+		assert.Equal(t, task.Dropped, readTask(t, file, "T-1").State, state)
+	}
+
+	as(t, "dispatcher")
+
+	_, _, err = zm(t, file, "task", "set", "1", "open", "--note", "needed after all")
+	require.NoError(t, err)
+	assert.Equal(t, task.Open, readTask(t, file, "T-1").State)
+
+	_, _, err = zm(t, file, "task", "drop", "1", "--note", "not now again")
+	require.NoError(t, err)
+
+	as(t, "")
+
+	_, _, err = zm(t, file, "task", "set", "1", "open")
+	require.NoError(t, err)
+	assert.Equal(t, task.Open, readTask(t, file, "T-1").State)
+}
+
+// A drop zmina makes itself does what task drop does to the seat: a verify task past its wait, held by its seat, is told to it.
+func TestAVerifyDroppedForItsWaitTellsItsSeat(t *testing.T) {
+	file := verifyCrew(t, "auto_review: {verify: on}\n")
+
+	id := workTask(t, file, "dev")
+	closeAs(t, file, "dev", id)
+	rejectWithFindings(t, file, "reviewer", "T-2")
+
+	v := readTask(t, file, "T-3")
+	require.NotNil(t, v.Verify)
+
+	// Its seat is up (the verify started it) and has it.
+	now := time.Now().UTC()
+	v.Created = now.Add(-verifyWait - time.Minute)
+	v.Delivery = &task.Delivery{ID: "pkt-v", Role: v.Role, Gen: 1, Line: "[zmina T-3] Read handoff packet \"x\"", QueuedAt: now,
+		SentAt: now, AcceptedAt: now}
+	require.NoError(t, taskStore(mustCrew(t, file)).Put(v))
+	withRole(t, file, v.Role, func(rs *shift.RoleState) { rs.Up, rs.Inbox = true, nil })
+
+	reviewBeatOutput(t, file)
+
+	assert.Equal(t, task.Dropped, readTask(t, file, "T-3").State)
+	assert.Equal(t, 1, countIn(inboxOf(t, file, v.Role), "T-3 is dropped by zmina: no verdicts in"), inboxOf(t, file, v.Role))
+}
+
+// The tasks a cut-short take of a move made are dropped as task drop drops one: the packet that still waits for the seat is
+// taken out.
+func TestACutShortTakeWithdrawsThePacketsOfItsTasks(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "up", "dev")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "new", "dev", "Fix the form")
+	require.NoError(t, err)
+	require.Equal(t, 1, countIn(inboxOf(t, file, "dev"), "[zmina T-1] Read handoff packet"))
+
+	store := taskStore(mustCrew(t, file))
+	tk, err := store.Get("T-1")
+	require.NoError(t, err)
+
+	tk.Origin, tk.Note = "node1/T-7", "carried here (move m-1)"
+	require.NoError(t, store.Put(tk))
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		return a.cleanupTake(s, move.Taking{ID: "m-1", Role: "dev", From: "node1", Origins: []string{"node1/T-7"}})
+	}))
+
+	assert.Equal(t, task.Dropped, readTask(t, file, "T-1").State)
+	assert.Zero(t, countIn(inboxOf(t, file, "dev"), "Read handoff packet"), "the packet is taken out")
+	assert.Len(t, eventsNamed(t, file, "withdrawn"), 1)
 }

@@ -4454,11 +4454,12 @@ L-n --note "<why>"`; real work, `later take L-n <role>` (the dispatcher's own sw
 plus `later keep L-n --note "proposed to the dispatcher: …"` (any other role: handing out is the dispatcher's); the owner's
 call, `zmina todo add …` then `later keep L-n --note "asked: A-n"`; otherwise `later keep L-n --note "<why>"`. No stale item:
 it says so, makes nothing, exit 0. An open sweep refuses another. A task file that does not read is warned of on stderr by
-hand and goes on. `later ls` ends with `sweep T-14 open: 5 of 12 without a verdict`; `task show` has a `check:` line for it. A
+hand and goes on; so is a parked file that does not read (no sweep covers it). `later ls` ends with `sweep T-14 open: 5 of 12 without a verdict`; `task show` has a `check:` line for it. A
 sweep task is never taken for the work of a watch's note, whatever urls its rows hold.
 
 Closing the sweep: a sweep has no worktree to run a check in, so `task done`/`task set <id> done` itself asks
-`later swept` and is refused (`has parked items without a verdict`) while an item has none; the owner and the dispatcher
+`later swept` and is refused (`has parked items without a verdict`) while an item has none, or while a file of the parked
+list does not read (it may be a stale item the sweep missed; mend or remove it); the owner and the dispatcher
 `--force` it, recorded as `unchecked`. Dropping a sweep is not asked anything. `later_sweep: {role, every, older, max}`
 in the crew file (role must be one of the roles; every default 7d, older 14d, max 1-25, 0 or absent 12; off when absent)
 has the ticker make one after the beat's locked steps, when none is open, the newest sweep task is over `every` old (the
@@ -4969,7 +4970,7 @@ The conversation so carried is marked in `delivery/<role>.carried`, which that s
 `resume`.
 A session still running under the old name is not stopped: stop it before the file says `was:`; `zmina doctor` warns of one it
 finds on the crew's tmux server (`<session>: a session of <old>, now an old name of <role> (was:), still runs: … stop it by
-hand`), and the in-turn context check reads a task kept under an old name as the role's. A crew file without the
+hand (tmux -L <socket> attach -t '=<session>', end it there)`: `zmina attach` takes a role, and the old name is none), and the in-turn context check reads a task kept under an old name as the role's. A crew file without the
 key is read as before; no field of `state.json` or of a task was added. `zmina seat set` does not write the key;
 `zmina seat merge` does.
 
@@ -6064,7 +6065,10 @@ reads `zmina: dev is told T-1 is dropped` on stderr. A drop of a dropped task, o
 While it is dropped, `task done`, `task set <id> done` and `task result` are refused with who dropped it, when and why, from
 anyone, `--force` too: no check runs and no review is made; `task accept` of its packet says it is dropped, and `task handoff
 --queue` refuses it. Reopened (`task set <id> open`, here or by the lead from another node), it is handed to its seat again as a
-task given to it is, and work goes on as before.
+task given to it is, and work goes on as before; the seat that was working it (any copy of its role) does not reopen it: the
+owner, the dispatcher or whoever filed it does. The line to the seat goes past a full queue: nothing would say it again once
+the queue had room. A drop zmina makes itself (a verify task past its wait, the tasks of a move's take cut short) does the
+same.
 
 **Late reports.** Each hand-out of a task is numbered: its delivery has a `gen`, 1 the first time it is handed to a role
 and one more for every new delivery (a packet that changed, a role started since, another role, the hand-out of a

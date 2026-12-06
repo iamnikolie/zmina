@@ -680,3 +680,16 @@ func TestLaterSweepByHandWarnsOfAnUnreadableTaskFile(t *testing.T) {
 	assert.Equal(t, "T-6 · dev · sweep of 2 parked items (L-1, L-2)\n", out)
 	assert.Contains(t, errOut, "zmina: warning: T-5.json does not read, so a sweep in it is not seen")
 }
+
+// By hand, a parked file that does not read is said on stderr: no sweep covers it, and the sweep goes on.
+func TestLaterSweepByHandWarnsOfAnUnreadableParkedFile(t *testing.T) {
+	file := staleCrew(t, "")
+
+	require.NoError(t, os.WriteFile(filepath.Join(laterStore(mustCrew(t, file)).Dir, "L-9.json"), []byte(`{"id": "L-9", `), 0o600))
+
+	out, errOut, err := zm(t, file, "later", "sweep", "dev")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 · dev · sweep of 2 parked items (L-1, L-2)\n", out)
+	assert.Contains(t, errOut, "zmina: warning: a parked file does not read (later L-9: ")
+	assert.Contains(t, errOut, "no sweep covers it")
+}

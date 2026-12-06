@@ -213,7 +213,7 @@ func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 		}
 	}
 
-	items := laterStale(c.crew, c.view.tasks, now, c.cfg.OlderSpan())
+	items, _ := laterStale(c.crew, c.view.tasks, now, c.cfg.OlderSpan())
 	if len(items) < sweepMin {
 		c.hold = now.Add(sweepRecheck)
 

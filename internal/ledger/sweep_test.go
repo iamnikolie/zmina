@@ -206,3 +206,32 @@ func TestSweepThatCannotBeReadIsRefusedNotClosed(t *testing.T) {
 }
 
 func writeFile(path, body string) error { return os.WriteFile(path, []byte(body), 0o600) }
+
+// A parked file that does not read may be a stale item the sweep missed when it was made: nothing says it has its verdict, so
+// the sweep's close as done is refused, naming it. Mended, the same close goes through as before.
+func TestSweepDoesNotCloseOverAParkedFileThatDoesNotRead(t *testing.T) {
+	l, tk := sweepFixture(t)
+
+	for _, id := range tk.Sweep {
+		_, err := l.Later.Close(id, later.Done, "fixed", l.Now())
+		require.NoError(t, err)
+	}
+
+	bad := filepath.Join(l.Later.Dir, "L-9.json")
+	require.NoError(t, os.WriteFile(bad, []byte(`{"id": "L-9", `), 0o600))
+
+	_, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.ErrorIs(t, err, ErrUnswept)
+	assert.ErrorContains(t, err, "a parked file does not read (later L-9: ")
+
+	got, err := l.Store.Get(tk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, task.Open, got.State, "the task stays open")
+
+	require.NoError(t, os.Remove(bad))
+
+	closed, err := l.Set(tk.ID, Change{State: task.Done, By: "dev"})
+	require.NoError(t, err)
+	assert.Equal(t, task.Done, closed.State)
+	assert.Nil(t, closed.Closed.Unchecked, "nothing was forced")
+}

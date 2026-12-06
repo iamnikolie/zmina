@@ -200,7 +200,11 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 			return openSweepError(s.Crew, open)
 		}
 
-		stale = laterStale(s.Crew, view.tasks, s.Now(), older)
+		var unread []string
+		if stale, unread = laterStale(s.Crew, view.tasks, s.Now(), older); len(unread) > 0 {
+			fmt.Fprintf(a.err, "zmina: warning: a parked file does not read (%s): no sweep covers it, and a sweep's close as done "+
+				"waits until it is mended or removed\n", strings.Join(unread, "; "))
+		}
 
 		return nil
 	})
@@ -359,11 +363,12 @@ func sweepRange(ids []string) string {
 	return fmt.Sprintf("%s … %s", ids[0], ids[len(ids)-1])
 }
 
-// laterStale is the parked items a sweep is about (later.Stale): it reads the list and the alarms and takes no lock.
-func laterStale(c *crew.Crew, tasks []task.Task, now time.Time, older time.Duration) []later.Item {
-	items, _, _ := laterStore(c).Scan()
+// laterStale is the parked items a sweep is about (later.Stale), and the list's files that do not read, which none covers: it
+// reads the list and the alarms and takes no lock.
+func laterStale(c *crew.Crew, tasks []task.Task, now time.Time, older time.Duration) ([]later.Item, []string) {
+	items, unread, _ := laterStore(c).Scan()
 
-	return later.Stale(items, tasks, laterBack(c), now, older)
+	return later.Stale(items, tasks, laterBack(c), now, older), unread
 }
 
 // sweepText is what a sweep task's text is made of.

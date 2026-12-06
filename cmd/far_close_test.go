@@ -578,3 +578,48 @@ func TestFarCloseWhoseCheckCannotRunIsTheEnvironments(t *testing.T) {
 	assert.Equal(t, "no-such-check-anywhere", tk.CheckEnv.Run)
 	assert.Len(t, tk.CheckEnvTold, 1, "the dispatcher is told, once")
 }
+
+// A far close whose check could not run, on a node whose state does not save: the fault is kept on the task, but the note to the
+// dispatcher was lost with the state, so the cause is not marked told and the next run of the check tells it.
+func TestFarCloseFaultIsNotMarkedToldWhenItsNoteWasNotSaved(t *testing.T) {
+	body := linesCrew("%s", linesNodes, acrossLeadRoles)
+	w := newLinesWorld(t, body, body)
+	id := w.filedOnBeta("research-lead", "researcher", "pull", "the", "numbers")
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+
+	var state string
+
+	w.as("beta", func(file string) {
+		c, err := crew.Load(file)
+		require.NoError(t, err)
+
+		store := taskStore(c)
+		tk, err := store.Get(id)
+		require.NoError(t, err)
+
+		tk.Repo, tk.Worktree, tk.Branch, tk.Base = repo, repo, "main", "main"
+		tk.Check, tk.CheckBy = &donecheck.Spec{Run: "no-such-check-anywhere"}, "hand"
+		require.NoError(t, store.Put(tk))
+
+		state = filepath.Join(c.StateDir(), "state.json")
+	})
+
+	_, err := w.on("alpha", "research-lead", "task", "done", "beta/"+id)
+	require.NoError(t, err)
+
+	// The state's save keeps the one before it as state.json.prev: a folder there that holds a file fails every save.
+	require.FileExists(t, state)
+	require.NoError(t, os.RemoveAll(state+".prev"))
+	require.NoError(t, os.MkdirAll(filepath.Join(state+".prev", "x"), 0o700))
+
+	w.farBeat("beta")
+
+	tk := w.taskOn("beta", id)
+	require.NotNil(t, tk.CheckEnv, "kept on the task as the environment's")
+	assert.Empty(t, tk.CheckEnvTold, "the dispatcher's note was not saved: not told")
+}

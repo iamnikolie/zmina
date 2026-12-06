@@ -1287,6 +1287,7 @@ func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
 			}
 		}
 
+		was := t
 		note := "a take of move " + m.ID + " was cut short and taken away: the work is still where it came from"
 		t.State, t.Updated, t.Note = task.Dropped, now, strings.TrimSpace(t.Note+" · "+note)
 		t.Closed = &task.Closure{By: "zmina move", At: now, State: task.Dropped, Note: note}
@@ -1296,6 +1297,7 @@ func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
 		}
 
 		s.Log(m.Role, "move", t.ID, "dropped: "+note)
+		a.afterDrop(s, was, t)
 	}
 
 	for _, repo := range m.Repos {

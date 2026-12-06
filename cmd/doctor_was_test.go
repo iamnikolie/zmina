@@ -30,14 +30,22 @@ func TestDoctorWarnsOfASessionUnderAnOldName(t *testing.T) {
 	st.Role("analyst-beta").Title = "custom-old"
 
 	checkOldSessions(c, st, list, add)
+
+	// The way given reaches the session itself on the crew's tmux server: zmina attach takes a role, and the old name is none.
+	reach := func(session string) string { return "tmux -L " + c.Socket() + " attach -t '=" + session + "'" }
+
 	assert.Equal(t, []string{
 		"was warn " + p + "analyst-beta: a session of analyst-beta, now an old name of analyst (was:), still runs: what reaches " +
-			"analyst-beta goes to analyst, so stop it by hand (zmina attach " + p + "analyst-beta, end it there)",
+			"analyst-beta goes to analyst, so stop it by hand (" + reach(p+"analyst-beta") + ", end it there)",
 		"was warn " + p + "analyst-beta-2: a session of analyst-beta, now an old name of analyst (was:), still runs: what reaches " +
-			"analyst-beta goes to analyst, so stop it by hand (zmina attach " + p + "analyst-beta-2, end it there)",
+			"analyst-beta goes to analyst, so stop it by hand (" + reach(p+"analyst-beta-2") + ", end it there)",
 		"was warn custom-old: a session of analyst-beta, now an old name of analyst (was:), still runs: what reaches " +
-			"analyst-beta goes to analyst, so stop it by hand (zmina attach custom-old, end it there)",
+			"analyst-beta goes to analyst, so stop it by hand (" + reach("custom-old") + ", end it there)",
 	}, got)
+
+	for _, line := range got {
+		assert.NotContains(t, line, "zmina attach", "no role answers to an old session's name")
+	}
 
 	got = nil
 

@@ -164,7 +164,7 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 
 	envFault := errors.As(err, &fault)
 
-	_ = a.withState(func(s *shift.Shift) error {
+	saved := a.withState(func(s *shift.Shift) error {
 		a.farCloseRecord(s, id, f, checked, err)
 
 		// A check that could not run is the environment's, as for task done here: kept on the task as check_env and the
@@ -174,6 +174,8 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 				var rerr error
 				if tell, rerr = s.RecordCheckEnv(t, f.By, fault.Result); rerr != nil {
 					s.Log(t.Role, "task-close-across", id, f.Request+": the fault could not be kept on the task: "+rerr.Error())
+				} else if tell.Err != nil {
+					s.Log(t.Role, "task-close-across", id, f.Request+": the dispatcher could not be told of the fault: "+tell.Err.Error())
 				}
 			}
 		}
@@ -181,7 +183,8 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 		return nil
 	})
 
-	if envFault && tell.Queued {
+	// Told only once the state that holds the note is saved: a save that failed lost it, and the next run of the check tells.
+	if envFault && tell.Queued && saved == nil {
 		_ = a.withState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(id, fault.Result) })
 	}
 

@@ -317,10 +317,15 @@ func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
 		return "", nil
 	}
 
-	_, err = s.QueueTrackedFrom(d.Role, DroppedLine(t), Facts{From: "zmina", Task: t.ID})
-	if err != nil {
+	if _, err := s.Role(d.Role); err != nil {
 		return "", fmt.Errorf("%s was not told %s is dropped: %w", d.Role, t.ID, err)
 	}
+
+	// Past a full queue too (inboxMax): it is the one line that stops work called off, one for each drop, and nothing would
+	// tell it again once the queue has room.
+	line, _ := s.trackLine(d.Role, DroppedLine(t))
+	s.enqueue(d.Role, line, Facts{From: "zmina", Task: t.ID})
+	s.log(d.Role, "queued", "", line)
 
 	return d.Role, nil
 }

@@ -479,6 +479,23 @@ func RefuseDropped(t task.Task, what string) error {
 		"reopens it first: zmina task set %s open", t.ID, ErrDropped, said, what, t.ID)
 }
 
+// refuseOwnReopen refuses, with ErrDropped, the seat that was working a dropped task (any copy of its role) setting it active
+// again: its work was called off over it, and the owner's hand, the dispatcher or whoever filed it reopens it.
+func (l *Ledger) refuseOwnReopen(t task.Task, c Change) error {
+	if t.State != task.Dropped || c.State == "" || !c.State.Active() || c.By == Hand || c.By == l.Dispatcher ||
+		baseOf(c.By) != baseOf(t.Role) {
+		return nil
+	}
+
+	who := l.Dispatcher
+	if who == "" {
+		who = "the dispatcher"
+	}
+
+	return fmt.Errorf("%s is %w: %s does not reopen a task it was working; the owner or %s does: zmina send %s \"<why %s "+
+		"should go on>\"", t.ID, ErrDropped, c.By, who, who, t.ID)
+}
+
 // Set changes a task. Closing one (done, dropped) whose worktree has uncommitted changes is refused without Force;
 // the worktree stays either way until GC. So is closing as done a task that has criteria and no saved result, and one
 // that has a check and no passed run of it (see PlanCheck).
@@ -533,6 +550,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		if err := RefuseDropped(t, "it is not closed as done"); err != nil {
 			return t, nil, err
 		}
+	}
+
+	if err := l.refuseOwnReopen(t, c); err != nil {
+		return t, nil, err
 	}
 
 	if c.Verdict != "" && c.State != task.Done {

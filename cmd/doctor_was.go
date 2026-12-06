@@ -34,8 +34,10 @@ func checkOldSessions(c *crew.Crew, st *shift.State, list []tmux.SessionInfo, ad
 				continue
 			}
 
+			// zmina attach takes a role, and the old name is none now: the session is reached on the crew's tmux server.
 			add("was", "warn", "%s: a session of %s, now an old name of %s (was:), still runs: what reaches %s goes to %s, so stop "+
-				"it by hand (zmina attach %s, end it there)", o.Name, old, was[old], old, was[old], o.Name)
+				"it by hand (tmux -L %s attach -t %s, end it there)", o.Name, old, was[old], old, was[old], c.Socket(),
+				quoteCommandArg("="+o.Name))
 		}
 	}
 }

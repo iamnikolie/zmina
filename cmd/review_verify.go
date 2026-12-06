@@ -92,10 +92,13 @@ func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]
 		return nil, nil
 	case v.State.Active():
 		why := "no verdicts in " + verifyWait.String()
-		if _, err := a.ledger(s).Set(v.ID, ledger.Change{State: task.Dropped, By: "zmina",
-			Note: why + ": the findings went to the author unverified; nothing more is to be done on this task"}); err != nil {
+		dropped, err := a.ledger(s).Set(v.ID, ledger.Change{State: task.Dropped, By: "zmina",
+			Note: why + ": the findings went to the author unverified; nothing more is to be done on this task"})
+		if err != nil {
 			return nil, err
 		}
+
+		a.afterDrop(s, v, dropped)
 
 		return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Task: v.ID, Outcome: task.VerifyUnverified, Why: why, Findings: n,
 			Family: v.Verify.Family})

@@ -390,20 +390,20 @@ func (l *Ledger) closeCheck(t task.Task, c Change, preflight bool) (*donecheck.R
 }
 
 // closeSweep is what closing a sweep task as done asks of the parked list: every item it covers is closed, taken or kept
-// for this sweep (later.Unswept, the answer of zmina later swept), or the owner or the dispatcher closes it past
-// that (c.Force), which comes back as the Unchecked the closing keeps. nil, nil: a task that is no sweep, or no list to ask.
+// for this sweep (later.Unswept, the answer of zmina later swept), and no file of the list fails to read, or the owner or the
+// dispatcher closes it past that (c.Force), which comes back as the Unchecked the closing keeps. nil, nil: a task that is no sweep, or no list to ask.
 func (l *Ledger) closeSweep(t task.Task, c Change) (*task.Unchecked, error) {
 	if len(t.Sweep) == 0 || l.Later == nil {
 		return nil, nil //nolint:nilnil // nothing to wait for is not an error
 	}
 
-	items, _, err := l.Later.Scan()
+	items, unread, err := l.Later.Scan()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", t.ID, err)
 	}
 
 	open := later.Unswept(items, t.Sweep, t.ID)
-	if len(open) == 0 {
+	if len(open) == 0 && len(unread) == 0 {
 		return nil, nil //nolint:nilnil // every item has its verdict
 	}
 
@@ -415,6 +415,12 @@ func (l *Ledger) closeSweep(t task.Task, c Change) (*task.Unchecked, error) {
 		}
 
 		return &task.Unchecked{By: c.By, Run: run}, nil
+	}
+
+	// A parked file that does not read may be a stale item the sweep missed when it was made: nothing says it has its verdict.
+	if len(open) == 0 {
+		return nil, fmt.Errorf("%s: %w: a parked file does not read (%s); mend or remove it, then close (--force closes it "+
+			"anyway, for the owner and the dispatcher)", t.ID, ErrUnswept, strings.Join(unread, "; "))
 	}
 
 	return nil, fmt.Errorf("%s: %w: %d of %d (%s); give each a verdict, %s says which are left (--force closes it anyway, for "+
