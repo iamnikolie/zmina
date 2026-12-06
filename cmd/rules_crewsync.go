@@ -154,17 +154,18 @@ func crewSyncValues(raw []byte) (keys, other map[string]string, err error) {
 	}
 
 	keys, other = map[string]string{}, map[string]string{}
+	own, harmless, harmlessRole := rule.CrewSyncKeys(), rule.CrewSyncHarmless(), rule.CrewSyncHarmlessRole()
 
 	for k, v := range top {
 		switch {
-		case slices.Contains(rule.CrewSyncKeys, k):
+		case slices.Contains(own, k):
 			keys[k] = canonical(v)
 		case k == "roles":
 			roles, _ := v.(map[string]any)
 			for name, rv := range roles {
 				role, _ := rv.(map[string]any)
 				for rk, x := range role {
-					if !slices.Contains(rule.CrewSyncHarmlessRole, rk) {
+					if !slices.Contains(harmlessRole, rk) {
 						other["roles."+name+"."+rk] = canonical(x)
 					}
 				}
@@ -173,7 +174,7 @@ func crewSyncValues(raw []byte) (keys, other map[string]string, err error) {
 			if roles == nil && v != nil {
 				other["roles"] = canonical(v)
 			}
-		case !slices.Contains(rule.CrewSyncHarmless, k):
+		case !slices.Contains(harmless, k):
 			other[k] = canonical(v)
 		}
 	}

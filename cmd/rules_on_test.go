@@ -346,6 +346,41 @@ func TestRuleAcceptOnTakesNoDoneCheckTheOwnerDidNotSet(t *testing.T) {
 	assert.NotEqual(t, before, mainOf(t, file))
 }
 
+// The take stands on the check the gate ran, not on the file as the take finds it: a done_check made weak before the pass and put
+// back while the gate runs it leaves the live file the owner's, yet the green came from the weak one. Nothing is taken.
+func TestRuleAcceptOnTakesNoGateRunOnAnotherDoneCheck(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	file := ruleCrew(t, "shadow", task.VerdictAccept)
+
+	_, _, err := zm(t, file, "rules", "set", "accept", "on")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
+	require.NoError(t, err)
+
+	owners, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(owners), `done_check: "make check"`, `done_check: "true"`, 1)),
+		0o600))
+
+	before := mainOf(t, file)
+	env := &testLoopEnv{onCheck: func() { require.NoError(t, os.WriteFile(file, owners, 0o600)) }}
+
+	rulesPassWith(t, file, env)
+
+	assert.Equal(t, []string{"true"}, env.checked, "the gate ran the weak check")
+
+	a := ruleAskOf(t, file, "A-1")
+	require.True(t, a.Rule.Gathered())
+	assert.True(t, a.Open(), "nothing taken")
+	assert.Equal(t, before, mainOf(t, file), "main unmoved")
+
+	events := loopEvents(t, file)
+	assert.Contains(t, events, "rule-not-taken")
+	assert.Contains(t, events, "the gate ran a done_check other than the one the owner's hand set accept on with")
+}
+
 // On, another landing moved local main after the ask was filed: the item the rule takes gates on main as it is now, so the yes takes
 // it onto that main and the check ran on the merge it made; a gate on the base filed would only find main moved and wait.
 func TestRuleAcceptOnMainMovedAfterFiling(t *testing.T) {

@@ -460,9 +460,10 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 	return lines, nil
 }
 
-// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's), git on the objects alone.
+// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's), git on the objects alone. The
+// gate's done_check is told so too (GIT_NO_REPLACE_OBJECTS=1): a git it runs reads the objects as the rule's own git does.
 func (a *app) ruleEnv(c *crew.Crew) loop.Env {
-	var env loop.Env = &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)}
+	var env loop.Env = &loopEnv{c: c, env: append(tmux.CleanEnv(os.Environ(), c.DropEnv), "GIT_NO_REPLACE_OBJECTS=1")}
 	if a.ruleEnvFor != nil {
 		env = a.ruleEnvFor(c)
 	}
@@ -883,7 +884,12 @@ func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env 
 
 	f.Diff = mergeDiff(ctx, env, repo, base, g.Merge)
 
-	return acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head}
+	ran, _ := crew.DoneCheckWords(c.DoneCheck)
+	if check.Run == nil {
+		ran = ""
+	}
+
+	return acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head, Check: ran}
 }
 
 // doneChecker runs a crew's done_check in a directory, as closing a task runs it: the loop's env on this machine does.

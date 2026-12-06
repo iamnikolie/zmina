@@ -3354,7 +3354,9 @@ decided item of the author) is named, no gate runs: owner. In `on` the take read
 nothing on one that does not load (`rule-not-taken`, `the ledger does not all read`).
 In `on` the take also wants the `done_check` the owner's on stood on: one put in or changed since the newest version his hand
 wrote accept's mode in takes nothing (`rule-not-taken`, `done_check changed since the owner's hand set accept on`), the ask
-waits for him; `zmina rules set accept on` again takes it.
+waits for him; `zmina rules set accept on` again takes it. The gate keeps the check it ran: one other than his (the file changed
+before the pass and put back while it ran) takes nothing (`the gate ran a done_check other than the one the owner's hand set
+accept on with`). The gate's check runs with `GIT_NO_REPLACE_OBJECTS=1`, so a git it runs reads what the rule's git reads.
 Then it reads the merge's diff (the headings of each Markdown section it touches). The author's side is the seat the task
 is given to and, when another closed it as done (its lead), that one too; the review counts only from the seat that
 closed it with its verdict, that seat the review's own (its assignee), bound to its hand-out, and none of the author's
@@ -3362,7 +3364,8 @@ side (`reviewer` fails `dev, the review is designer's`, `designer, closed on its
 stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `cmd/rules_*`,
 `internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `cmd/owner_hand.go`, `cmd/crew_history.go`,
 `cmd/todo_action.go`, where it hooks into answers and the ledger: `cmd/todo.go`, `cmd/todo_lead.go`, `internal/asks/`,
-`internal/ledger/`; the criteria store and its checker, `internal/loop/`, `cmd/loop.go`, `internal/donecheck/`, the
+`internal/ledger/`; what writes a batch's facts and where a crew file comes in, `cmd/task_land.go`, `cmd/review_branch.go`,
+`internal/worktree/land.go`, `cmd/crew_pull.go`, `cmd/crew_push.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `cmd/loop.go`, `internal/donecheck/`, the
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 
