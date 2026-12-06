@@ -1265,22 +1265,6 @@ func (a *app) alreadyDone(id string) error {
 	})
 }
 
-// landedRole refuses to hand a done task with a recorded landing to another role: a batch filed on its branch reads its role as
-// the seat that did its work. A task file that does not read is refused with its error: it may hold a landing.
-func landedRole(s *shift.Shift, id, role string) error {
-	t, err := s.Tasks.Get(id)
-	if err != nil {
-		return err
-	}
-
-	if t.State != task.Done || t.Landed == nil || s.Crew.Canonical(t.Role) == role {
-		return nil
-	}
-
-	return fmt.Errorf("%s stays with %s: it is done and landed (%s), and a batch of %s reads its role as the seat that did its "+
-		"work", t.ID, t.Role, landedWords(*t.Landed), t.Landed.Into)
-}
-
 func (a *app) setTask(id string, st task.State, o taskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
 	if ref, far, err := a.farID(id, "T-"); err != nil {
