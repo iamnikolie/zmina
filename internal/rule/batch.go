@@ -230,12 +230,12 @@ func sinceFilingFact(filed, now *BatchRecord) Fact {
 	return f
 }
 
-// field is one named value of a stored record, as text.
-type field struct{ name, value string }
+// recField is one named value of a stored record, as text.
+type recField struct{ name, value string }
 
 // listMoved is the first field of filed that reads otherwise in now, matched by the first field (the task): "T-1 seat designer
 // now dev", one gone or one added; "" when the two lists read alike.
-func listMoved[T any](what string, filed, now []T, fields func(T) []field) string {
+func listMoved[T any](what string, filed, now []T, fields func(T) []recField) string {
 	key := func(x T) string { return fields(x)[0].value }
 
 	for _, a := range filed {
@@ -260,19 +260,19 @@ func listMoved[T any](what string, filed, now []T, fields func(T) []field) strin
 	return ""
 }
 
-func memberFields(m BatchMember) []field {
-	return []field{{"task", m.Task}, {"status", m.Status}, {"seat", m.Seat}, {"closer", m.Closer}, {"commit", short(m.Commit)},
+func memberFields(m BatchMember) []recField {
+	return []recField{{"task", m.Task}, {"status", m.Status}, {"seat", m.Seat}, {"closer", m.Closer}, {"commit", short(m.Commit)},
 		{"criteria", fmt.Sprint(m.Criteria)}, {"criteria by", m.CriteriaBy}, {"check", fmt.Sprint(m.Check)}, {"check by", m.CheckBy},
 		{"open decided", strings.Join(m.OpenDecided, ", ")}}
 }
 
-func reviewFields(r BatchReview) []field {
-	return []field{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", r.Assignee},
+func reviewFields(r BatchReview) []recField {
+	return []recField{{"task", r.Task}, {"head", short(r.Head)}, {"round", fmt.Sprint(r.Round)}, {"seat", r.Assignee},
 		{"closer", r.Reviewer}, {"bound", fmt.Sprint(r.Bound)}, {"passes", fmt.Sprint(r.Passes)}}
 }
 
-func landingFields(m BatchMember) []field {
-	return []field{{"task", m.Task}, {"commit", short(m.Commit)}}
+func landingFields(m BatchMember) []recField {
+	return []recField{{"task", m.Task}, {"commit", short(m.Commit)}}
 }
 
 func sideKnown(members []BatchMember) bool {
