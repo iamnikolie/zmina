@@ -3492,20 +3492,20 @@ unanswered` (shown when there are some) were closed by zmina, a lapse or an unti
 `baselines` say whose answer each was: the owner's (he answered it, redid the decided item, or answered its look) or
 a role's (a role took it, a lead answered). A look left open after the owner redid its item counts for nothing.
 
-**Ready** when every gate holds: 7 days or more since the kind's first counted ask (a demotion since does not restart
-the count: the owner's open choice, one constant at this value), at least 10 answered, no
+**Ready** when every gate holds: 7 days or more since the kind's first counted ask, or since its last demotion when
+there was one (his answer in words to an item its rule took restarts the count; `since` and `first` say from when), at least 10 answered, no
 false-yes, at most 20% missed, and no look on a role's disagreement still waiting for the owner. Otherwise `not
-ready:` names each gate it misses; fewer than 10 answered 21 days after the first ask reads `not enough: <n> answered
-in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data` (accept with batch items only: `no task-form ask in shadow` and its forms line); with no kind set and none run, one
+ready:` names each gate it misses; fewer than 10 answered 21 days after that start reads `not enough: <n> answered
+in <d> days, stays in shadow`. A kind with no typed asks reads `no shadow data`; with no kind set and none run, one
 line says so. The report only reads: it never turns a kind on (the owner does, below), writes no ask
 and keeps nothing. `--json`: `{"kinds": [{kind, mode, asks, answered, agree, false_yes, missed, open, unanswered,
 by_owner, by_role, looks_open, first, days, ready, why}]}`.
 
 accept counts its two forms apart in a line under its counts, when a batch item exists: `task 9
-answered of 10 (…) · batch 2 answered of 2 (…) · held by design 1 (counted as missed) · readiness reads the task form
-only`. Held by design: answered items the rule sent to the owner by design (`stored format` or `rules` failed) that their
-decider took. The counts above it and the gate read the task form only, and a held item counts as missed: the owner's two
-open choices, each one constant at this value. `--json` adds `held_by_design` and, for accept, `task` and `batch`
+answered of 10 (…) · batch 2 answered of 2 (…) · held by design 1 (outside missed) · readiness reads both forms`.
+Held by design: answered items the rule sent to the owner by design (`stored format` or `rules` failed) that their
+decider took. The counts above it and the gate read both forms, and a held item is no miss: the counts say `, 1 held by
+design` after `missed`, and it stays out of the missed share. `--json` adds `held_by_design` and, for accept, `task` and `batch`
 objects of `asks, answered, agree, false_yes, missed, held_by_design, open`.
 
 ### A kind on: a rule that takes a yes

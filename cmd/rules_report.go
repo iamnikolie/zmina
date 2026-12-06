@@ -17,9 +17,9 @@ import (
 // answers of whoever decides today, and whether the kind is ready to be turned on. It only reads the asks: it never turns a kind
 // on (the crew file is the owner's), never writes an ask and keeps nothing.
 
-// What a kind must show in shadow before the report calls it ready: days since its first typed ask, answers compared, no false
-// yes, and at most a fifth of the answers missed. A kind short of answers this long after its first typed ask is told it has not
-// enough to judge: it stays in shadow.
+// What a kind must show in shadow before the report calls it ready: days in shadow (since its first typed ask or its last
+// demotion, shadowFrom), answers compared, no false yes, and at most a fifth of the answers missed. A kind short of answers this
+// long in shadow is told it has not enough to judge: it stays in shadow.
 const (
 	ruleReadyDays     = 7
 	ruleReadyAnswered = 10
@@ -27,22 +27,21 @@ const (
 	ruleThinDays      = 21
 )
 
-// The owner's two open choices on accept's batch form, each kept here alone, at today's behaviour; nothing else reads them.
+// The owner's two choices on accept's batch form, made: each kept here alone; nothing else reads them.
 const (
-	// batchVerdictsReady (O1): whether the batch form's verdicts count toward readiness together with the task form's. Today
-	// they do not: the gate the owner approved reads task verdicts only, and the batch form is shown apart.
-	batchVerdictsReady = false
-	// heldByDesignMissed (O2): whether a typed accept item the rule sent to the owner by design (a stored format, the rules'
-	// own code or skill.md's Rules section touched) that its decider took counts as missed. Today it does; false would
-	// show such items as held by design, outside the missed share.
-	heldByDesignMissed = true
+	// batchVerdictsReady (O1): the batch form's verdicts count toward readiness together with the task form's; the report still
+	// shows the two forms apart.
+	batchVerdictsReady = true
+	// heldByDesignMissed (O2): a typed accept item the rule sent to the owner by design (a stored format, the rules' own code or
+	// skill.md's Rules section touched) that its decider took is no miss: it shows as held by design, outside the missed share.
+	heldByDesignMissed = false
 )
 
-// The owner's open choice on the days in shadow, kept here alone, at today's behaviour; nothing else reads it.
+// The owner's choice on the days in shadow, made: kept here alone; nothing else reads it.
 const (
-	// shadowDaysRestart (D1): whether a kind's days in shadow count again from its last demotion (his answer in words to an
-	// item its rule took). Today they do not: they count from its first typed ask.
-	shadowDaysRestart = false
+	// shadowDaysRestart (D1): a kind's days in shadow count again from its last demotion (his answer in words to an item its rule
+	// took); before any demotion, from its first typed ask.
+	shadowDaysRestart = true
 )
 
 // ruleTally is one kind's shadow measure: its typed asks (a look zmina put to the owner on a disagreement is not one: its answer
@@ -208,8 +207,8 @@ func byDesign(facts []asks.Fact) bool {
 	return false
 }
 
-// judge says whether the kind is ready, and why not: every gate it misses, or, with too few answers this long after its first
-// typed ask, that there is not enough to judge.
+// judge says whether the kind is ready, and why not: every gate it misses, or, with too few answers this long in shadow (from
+// r.First), that there is not enough to judge.
 func (r *ruleTally) judge(now time.Time) {
 	if r.Asks == 0 {
 		r.Why = []string{"no shadow data"}
@@ -249,8 +248,9 @@ func (r *ruleTally) judge(now time.Time) {
 	r.Ready, r.Why = len(why) == 0, why
 }
 
-// line is the tally as the report prints it: the counts, then ready or not ready with every reason. With none of the asks readiness
-// reads, it is no shadow data, or, with batch items only, the forms apart.
+// line is the tally as the report prints it: the counts (the items held by design apart when they are no miss), then ready or not
+// ready with every reason. With none of the asks readiness reads, it is no shadow data, or, with batch items only (when only the
+// task form is read), the forms apart.
 func (r ruleTally) line() string {
 	if forms := r.formsLine(); r.Asks == 0 && forms != "" {
 		return fmt.Sprintf("%s (%s): no task-form ask in shadow\n", r.Kind, r.Mode) + forms
@@ -260,8 +260,14 @@ func (r ruleTally) line() string {
 
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "%s (%s): %d %s, %d answered: %d agree, %d false-yes, %d missed; %d open", r.Kind, r.Mode, r.Asks,
-		plural(r.Asks, "ask", "asks"), r.Answered, r.Agree, r.FalseYes, r.Missed, r.Open)
+	fmt.Fprintf(&b, "%s (%s): %d %s, %d answered: %d agree, %d false-yes, %d missed", r.Kind, r.Mode, r.Asks,
+		plural(r.Asks, "ask", "asks"), r.Answered, r.Agree, r.FalseYes, r.Missed)
+
+	if r.Held > 0 && !heldByDesignMissed {
+		fmt.Fprintf(&b, ", %d held by design", r.Held)
+	}
+
+	fmt.Fprintf(&b, "; %d open", r.Open)
 
 	if r.Unanswered > 0 {
 		fmt.Fprintf(&b, ", %d closed unanswered", r.Unanswered)

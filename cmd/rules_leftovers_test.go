@@ -55,8 +55,8 @@ func TestRuleUnreadableAskNamesTheFileToMend(t *testing.T) {
 	assert.Contains(t, out, "accept is not demoted; it is on")
 }
 
-// The days a kind has been in shadow count from its first typed ask, a demotion since or not: the owner's choice whether they
-// restart there is kept at today's behaviour. Flipped, they count from the demotion (his redo of an item the rule took).
+// D1: the days a kind has been in shadow count again from its last demotion (the owner's redo of an item the rule took); before
+// any demotion, from its first typed ask.
 func TestRuleShadowDaysRestartAfterADemotion(t *testing.T) {
 	now := time.Now()
 	first, demoted := now.Add(-10*24*time.Hour), now.Add(-2*24*time.Hour)
@@ -68,13 +68,15 @@ func TestRuleShadowDaysRestartAfterADemotion(t *testing.T) {
 			Rule: &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleOn, Of: "A-1"}},
 	}
 
-	assert.False(t, shadowDaysRestart, "the owner has not chosen: today's behaviour")
+	before := ruleReport(items[:1], rule.KindAccept, crew.RuleShadow, time.Time{}, now)
+	assert.Equal(t, 10, before.Days, "no demotion: from the first typed ask")
+	assert.True(t, before.First.Equal(first))
 
 	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now)
-	assert.Equal(t, 10, r.Days)
-	assert.True(t, r.First.Equal(first))
+	assert.Equal(t, 2, r.Days)
+	assert.True(t, r.First.Equal(demoted))
+	assert.Contains(t, r.Why, "2 days in shadow, needs 7")
 
 	assert.True(t, shadowFrom(items, rule.KindAccept, first, false).Equal(first))
-	assert.True(t, shadowFrom(items, rule.KindAccept, first, true).Equal(demoted), "flipped, the count restarts at the demotion")
 	assert.True(t, shadowFrom(items, rule.KindSeat, first, true).Equal(first), "another kind's demotion restarts nothing")
 }
