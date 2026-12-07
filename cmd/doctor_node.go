@@ -62,7 +62,7 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 		var order []string
 
 		for _, e := range out {
-			if why := mesh.Stuck(e, peers, now); why != "" {
+			if why := mesh.Stuck(e, me.Name, peers, now); why != "" {
 				if stuck[why] == 0 {
 					order = append(order, why)
 				}
