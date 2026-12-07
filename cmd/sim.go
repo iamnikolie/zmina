@@ -77,7 +77,7 @@ func (a *app) simCommand() *cobra.Command {
 		Short: "Run the shift against a made-up machine that breaks on purpose, and check what must never happen",
 	}
 
-	c.AddCommand(a.simRunCommand())
+	c.AddCommand(a.simRunCommand(), a.simProfileCommand(), a.simWhatifCommand(), a.simJobCommand())
 
 	return c
 }
@@ -231,6 +231,26 @@ func simBase(seed uint64) string {
 // runSim runs one seed in a crew of its own under base, made anew (what an earlier run of the seed left there is
 // removed). The dir is removed after, unless kept or an invariant broke (then it is returned, for a look).
 func runSim(base string, seed uint64, steps int, faults []string, roles string, keep bool) (sim.Result, string, error) {
+	return runSimWith(simRun{base: base, seed: seed, steps: steps, faults: faults, roles: roles, keep: keep})
+}
+
+// simRun is one run: a fault run (steps, faults) or, with a profile, a what-if or a replay of days.
+type simRun struct {
+	base   string
+	seed   uint64
+	steps  int
+	faults []string
+	roles  string
+	keep   bool
+
+	profile *sim.Profile
+	replay  bool
+	days    float64
+}
+
+func runSimWith(r simRun) (sim.Result, string, error) {
+	base, seed, steps, faults, roles, keep := r.base, r.seed, r.steps, r.faults, r.roles, r.keep
+
 	if err := os.RemoveAll(base); err != nil {
 		return sim.Result{}, "", err
 	}
@@ -280,9 +300,21 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 		}
 	}
 
-	e := sim.New(sim.Config{Seed: seed, Steps: steps, Dir: dir, Crew: file, Dispatcher: c.Dispatcher, Seats: seats,
+	cfg := sim.Config{Seed: seed, Steps: steps, Dir: dir, Crew: file, Dispatcher: c.Dispatcher, Seats: seats,
 		Start: time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), Faults: faults, Routes: len(c.Routes) > 0,
-		Aside: aside, Repo: "app"})
+		Aside: aside, Repo: "app"}
+
+	if r.profile != nil {
+		// A what-if or a replay: the profile's work, no fault, for its days (a replay at the history's own times).
+		cfg.Profile, cfg.Replay, cfg.Faults = r.profile, r.replay, []string{}
+		if r.replay {
+			cfg.Start = r.profile.From
+		}
+
+		cfg.Until = cfg.Start.Add(time.Duration(r.days * float64(24*time.Hour)))
+	}
+
+	e := sim.New(cfg)
 	d := &simDriver{file: file, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
 
 	res := e.Run(d)
