@@ -5419,6 +5419,8 @@ turns), never against what zmina read:
 | `… --replay-check` | runs each seed twice and says at which step the second run left a file different. |
 | `… --trace <file>` | every step as a JSON line: kind, role, detail, output, error, the lines delivered, the hash of the crew's files. |
 | `… --keep` | keeps the crew's directory of a seed that held too (with `--replay-check`, the replay's, in the same place). |
+| `zmina sys sim profile [--since 14d] [--json]` | what this crew's history says of each role's work (rate and kind of tasks, turn length and size, review rejects, the owner's answer time): the seats a what-if runs. Read-only, no model. Work in progress. |
+| `zmina sys sim whatif [--crew-file <file>] [--vs <file>] [--profile <file>] [--since 14d] [--days 7] [--runs 10] [--seed 1] [--parallel n] [--json]` | runs a crew file, and a second one with `--vs`, against that profile on the made-up machine, no fault and no model: `--runs` seeds, `--parallel` at once (a process each, default half the CPUs), and prints each file's mean and spread of tasks done, waits, restarts, tokens and plan. Work in progress. |
 
 **Replays exactly.** Every choice comes from one seeded generator and the made-up clock, the commands run one at a time,
 and the run's directory is the same for a seed (what zmina writes names its paths; a task packet's id is the hash of its

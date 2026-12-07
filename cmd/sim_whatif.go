@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,6 +66,10 @@ func runSimJob(j simJob) (*sim.Metrics, error) {
 	return res.Metrics, nil
 }
 
+// simJobTimeout is how long one child run of sim whatif may take before it is killed: far over a run's minutes, so only
+// a run that never ends hits it.
+const simJobTimeout = time.Hour
+
 // runSimJobs runs the jobs, parallel ones in child processes of this zmina; one at a time in this process when parallel
 // is 1 (or this is a test binary, which is no zmina).
 func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
@@ -98,7 +103,12 @@ func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
 			defer func() { <-sem }()
 
 			in, _ := json.Marshal(j)
-			c := exec.Command(exe, "sim", "_job")
+
+			ctx, cancel := context.WithTimeout(context.Background(), simJobTimeout)
+			defer cancel()
+
+			c := exec.CommandContext(ctx, exe, "sim", "_job")
+			c.WaitDelay = toolWaitDelay
 			c.Stdin = bytes.NewReader(in)
 
 			var stderr bytes.Buffer

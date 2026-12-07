@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -150,14 +151,15 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 // ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
 // help all.
 var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
-	"up", "down", "learn"}
+	"up", "down"}
 
 // commandGroups sorts zmina help all by who types a command: the owner, the dispatcher, the roles' plumbing, setup.
 var commandGroups = []struct {
 	id, title string
 	names     []string
 }{
-	{"owner", "For the owner: what waits, who works, what it costs:", ownerCommands},
+	// learn is the owner's too, read now and then: in his group of help all, not on his short page.
+	{"owner", "For the owner: what waits, who works, what it costs:", append(slices.Clone(ownerCommands), "learn")},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart",
 		"seat", "lines"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack",
