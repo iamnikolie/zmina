@@ -136,7 +136,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalAliases(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.rulesGroup(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand())
+		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.rulesGroup(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand(), a.learnCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand(), a.criteriaCommand())
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
@@ -150,7 +150,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 // ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
 // help all.
 var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
-	"up", "down"}
+	"up", "down", "learn"}
 
 // commandGroups sorts zmina help all by who types a command: the owner, the dispatcher, the roles' plumbing, setup.
 var commandGroups = []struct {
@@ -212,7 +212,17 @@ func (e *exitError) Error() string { return e.msg }
 
 // Execute runs the command line.
 func Execute() {
-	if err := runLine(NewRoot(os.Stdout, os.Stderr), os.Args[1:]); err != nil {
+	a := &app{out: os.Stdout, err: os.Stderr}
+
+	// A panic is recorded in the crew's log (panicked), then goes on as it would: its stack on stderr, exit 2.
+	defer func() {
+		if v := recover(); v != nil {
+			a.panicked(v)
+			panic(v)
+		}
+	}()
+
+	if err := runLine(newRoot(a), os.Args[1:]); err != nil {
 		var ee *exitError
 		if errors.As(err, &ee) {
 			os.Exit(ee.code)

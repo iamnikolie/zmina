@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/inbox"
 )
 
@@ -114,6 +116,10 @@ func TestCrossingMarksALineWrittenBeforeTheReadersLastLine(t *testing.T) {
 	require.NotNil(t, card.Accepted)
 	assert.Equal(t, "ops", card.From)
 	assert.Equal(t, "T-1", card.Task)
+	assert.Equal(t, 1, f.ev.count("dev", CrossedEvent), "the crossing is logged once, for the count")
+	assert.True(t, slices.ContainsFunc(f.ev.list, func(e events.Event) bool {
+		return e.Event == CrossedEvent && e.Task == "T-1" && e.Detail == CrossNewer+" with "+c.ID
+	}))
 
 	// It is seen by the message's id, whatever stands before its words.
 	*f.now = f.now.Add(time.Minute)
@@ -174,6 +180,7 @@ func TestCrossingADirectReplyIsNoCrossing(t *testing.T) {
 
 			assert.Equal(t, []string{tagged(f, "dev", line)}, p.raw)
 			assert.Nil(t, cardOn(t, f, "dev", line).Crossed)
+			assert.False(t, f.ev.has("dev", CrossedEvent))
 		})
 	}
 }
@@ -1067,6 +1074,7 @@ func TestCrossingWithoutTheWritersCardsGoesUnmarkedAndTouchesNothing(t *testing.
 			assert.Equal(t, "posted to dev: "+line, did)
 			assert.Equal(t, []string{tagged(f, "dev", line)}, p.raw)
 			assert.Nil(t, cardOn(t, f, "dev", line).Crossed)
+			assert.False(t, f.ev.has("dev", CrossedEvent))
 			assert.Zero(t, f.eventCount("cards-failed"), "told of nothing")
 
 			aside, err := filepath.Glob(path + ".broken-*")

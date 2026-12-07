@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
@@ -451,4 +452,28 @@ func TestFlushWritesAndKeepsTheLock(t *testing.T) {
 	require.NoError(t, l.Save())
 	raw, _ = os.ReadFile(filepath.Join(dir, "state.json"))
 	assert.Contains(t, string(raw), `"saved"`)
+}
+
+// A save that fails is logged (StateUnsavedEvent) with the command and why, as well as returned; one that goes logs nothing.
+func TestFailedSaveIsLogged(t *testing.T) {
+	dir := t.TempDir()
+
+	var logged []events.Event
+
+	opts := LockOpts{Verb: "tick", Log: func(e events.Event) { logged = append(logged, e) }}
+
+	l, err := LockAs(dir, opts)
+	require.NoError(t, err)
+	require.NoError(t, l.Save())
+	assert.Empty(t, logged)
+
+	l, err = LockAs(dir, opts)
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	require.Error(t, l.Save())
+	require.Len(t, logged, 1)
+	assert.Equal(t, StateUnsavedEvent, logged[0].Event)
+	assert.True(t, strings.HasPrefix(logged[0].Detail, "tick: state"), logged[0].Detail)
 }

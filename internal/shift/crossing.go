@@ -296,11 +296,26 @@ func (s *Shift) cardCrossed(name, line string, m *crossMark, at time.Time) {
 		return
 	}
 
+	task := ""
+
 	if rc := s.cardsOf(name); rc != nil {
-		rc.known(name, line, true).Crossed = &CardCrossed{With: m.with, Kind: m.kind, At: at}
+		c := rc.known(name, line, true)
+		if c.Crossed != nil {
+			// Marked already: a delivery of it tried again is not a second crossing.
+			return
+		}
+
+		c.Crossed = &CardCrossed{With: m.with, Kind: m.kind, At: at}
 		rc.dirty = true
+		task = c.Task
 	}
+
+	s.log(name, CrossedEvent, task, m.kind+" with "+m.with)
 }
+
+// CrossedEvent is the event of a line delivered with a crossing mark (cardCrossed): its detail is the kind and what it
+// crossed. The card keeps the mark only a week; the event is what a count of the shifts reads.
+const CrossedEvent = "crossed"
 
 // cardsCrossed is cardCrossed for each line of a run.
 func (s *Shift) cardsCrossed(name string, run []string, marks []*crossMark, at time.Time) {

@@ -514,6 +514,8 @@ func (l *Ledger) Set(id string, c Change) (task.Task, error) {
 		c.unbound = st.Unbound
 	}
 
+	was := t.State
+
 	t, changes, err := l.apply(t, c, false)
 	if err != nil {
 		return t, err
@@ -525,8 +527,17 @@ func (l *Ledger) Set(id string, c Change) (task.Task, error) {
 
 	l.log(t.Role, "task", t.ID, strings.Join(changes, ", "))
 
+	// A closed task made active again is said apart, with the state it had: a count of the shifts reads a task
+	// reopened after done from it, which the task file no longer shows (its closure is cleared).
+	if !was.Active() && t.State.Active() {
+		l.log(t.Role, ReopenedEvent, t.ID, fmt.Sprintf("%s -> %s", was, t.State))
+	}
+
 	return t, nil
 }
+
+// ReopenedEvent is the event of a closed task made active again (Set): its detail is "<state it had> -> <state now>".
+const ReopenedEvent = "task-reopened"
 
 // ErrAlreadyDone is closing a done task as done with nothing else to say: nothing is written, logged or told.
 var ErrAlreadyDone = errors.New("already done")
