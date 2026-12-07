@@ -627,15 +627,21 @@ func TestStuckAndDrop(t *testing.T) {
 	book, err := a.Peers()
 	require.NoError(t, err)
 
-	assert.Equal(t, "no node nowhere in the address book", Stuck(lost, book, now))
-	assert.Empty(t, Stuck(fresh, book, now))
-	assert.Equal(t, "beta was never reached", Stuck(fresh, book, now.Add(WaitsLong+time.Hour)))
+	assert.Equal(t, "no node nowhere in the address book", Stuck(lost, "alpha", book, now))
+	assert.Empty(t, Stuck(fresh, "alpha", book, now))
+	assert.Equal(t, "beta was never reached", Stuck(fresh, "alpha", book, now.Add(WaitsLong+time.Hour)))
+
+	// A line for this node's own crew waits for a local pass, not for a peer: never an unknown node.
+	local := tell(t, a, "default", "alpha/ops", "to a crew here")
+	assert.Empty(t, Stuck(local, "alpha", book, now.Add(30*24*time.Hour)))
+	assert.Equal(t, "no node alpha in the address book", Stuck(local, "gamma", book, now))
+	a.Unqueue([]string{local.ID})
 
 	book[0].OK = now.Add(WaitsLong)
-	assert.Empty(t, Stuck(fresh, book, now.Add(WaitsLong+time.Hour)), "reached since: only slow")
+	assert.Empty(t, Stuck(fresh, "alpha", book, now.Add(WaitsLong+time.Hour)), "reached since: only slow")
 
 	book[0].OK = now
-	assert.Equal(t, "beta not reached for 5d", Stuck(fresh, book, now.Add(5*24*time.Hour+time.Hour)))
+	assert.Equal(t, "beta not reached for 5d", Stuck(fresh, "alpha", book, now.Add(5*24*time.Hour+time.Hour)))
 
 	require.NoError(t, a.NotePending(lost.ID, "why it waits"))
 

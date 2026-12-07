@@ -96,6 +96,27 @@ func TestLineForAnUnknownNode(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
+	// A Codex session with no role, while the state does not read, cannot be told from a seat: never the owner.
+	statePath := filepath.Join(home, ".zmina", "state.json")
+	saved, readErr := os.ReadFile(statePath)
+	require.NoError(t, os.WriteFile(statePath, []byte(`{"version":999}`), 0o600))
+	t.Setenv("CODEX_THREAD_ID", "thread-fixture")
+
+	_, _, err = zm(t, def, "node", "drop", other.ID)
+	require.ErrorContains(t, err, "zmina node drop of any line is the owner's")
+
+	left, err := me.Outbox()
+	require.NoError(t, err)
+	require.Len(t, left, 2, "nothing dropped on an identity that does not read")
+
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	if readErr == nil {
+		require.NoError(t, os.WriteFile(statePath, saved, 0o600))
+	} else {
+		require.NoError(t, os.Remove(statePath))
+	}
+
 	_, _, err = zm(t, def, "node", "drop", lost.ID)
 	require.ErrorContains(t, err, "no envelope "+lost.ID+" in the outbox")
 	_, _, err = zm(t, def, "node", "drop")

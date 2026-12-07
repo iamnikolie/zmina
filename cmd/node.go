@@ -497,7 +497,7 @@ func (a *app) nodeLs() *cobra.Command {
 			now := time.Now()
 
 			for _, e := range v.Outbox {
-				if why := mesh.Stuck(e, v.Peers, now); why != "" {
+				if why := mesh.Stuck(e, me.Name, v.Peers, now); why != "" {
 					if v.Stuck == nil {
 						v.Stuck = map[string]string{}
 					}
@@ -1055,23 +1055,40 @@ func (a *app) nodeDrop() *cobra.Command {
 				return fmt.Errorf("nothing waits for %s (zmina node ls shows what waits)", to)
 			}
 
-			// The outbox is the node's, every crew's lines in it: the owner drops any, a dispatcher its own crew's.
-			if who := a.actor(); who != "hand" {
+			// The outbox is the node's, every crew's lines in it: the owner drops any, a dispatcher its own crew's. Who
+			// acts is asked as for anything only the owner does (ownerHand fails closed); short of that, only a role the
+			// environment or the state names positively, never a guess where the state does not read.
+			by := "hand"
+
+			if refused := a.ownerHand("zmina node drop of any line"); refused != nil {
+				who := os.Getenv("ZMINA_ROLE")
+				if who == "" {
+					if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
+						cmd.SilenceUsage = true
+
+						return refused
+					}
+				}
+
 				cr, err := crew.Load(a.crewPath())
 				if err != nil {
-					return err
+					cmd.SilenceUsage = true
+
+					return refused
 				}
 
 				own := me.Name + "/" + a.crewKey()
 
 				for _, e := range picked {
-					if who != cr.Dispatcher || e.From != own {
+					if who == "" || who != cr.Dispatcher || e.From != own {
 						cmd.SilenceUsage = true
 
 						return fmt.Errorf("node drop %s: the owner drops any line, a crew's dispatcher the lines its crew wrote; "+
 							"this one is from %s and you are %s", e.ID, e.From, who)
 					}
 				}
+
+				by = who
 			}
 
 			for _, e := range picked {
@@ -1079,11 +1096,12 @@ func (a *app) nodeDrop() *cobra.Command {
 					return err
 				}
 
-				nodeEvent("outbox-dropped", fmt.Sprintf("%s: %s → %s, written %s, by %s", e.ID, e.From, e.To, e.At, a.actor()))
+				nodeEvent("outbox-dropped", fmt.Sprintf("%s: %s → %s, written %s, by %s", e.ID, e.From, e.To, e.At, by))
 				fmt.Fprintf(a.out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), clip(e.Body, 60))
 			}
 
-			fmt.Fprintf(a.out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/\n", filepath.Join(meshDir(), "dropped"))
+			fmt.Fprintf(a.out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/. "+
+				"A round that was running may still have handed one over\n", filepath.Join(meshDir(), "dropped"))
 
 			return nil
 		},
