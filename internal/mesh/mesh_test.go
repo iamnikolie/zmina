@@ -613,3 +613,49 @@ func TestCrewHealthSignatureBindsBytesAndNonce(t *testing.T) {
 	assert.NotEqual(t, crewsMessage("server", []byte{1}, []byte("[]")), crewsMessage("server", []byte{2}, []byte("[]")))
 	assert.NotEqual(t, crewsMessage("server", []byte{1}, []byte("[]")), crewsMessage("server", []byte{1}, []byte("[1]")))
 }
+
+// TestStuckAndDrop: an envelope for a node that is not in the book, or one long out of reach, is said to be stuck;
+// a drop takes it out of the outbox for good and keeps its file.
+func TestStuckAndDrop(t *testing.T) {
+	a := newOwner(t, "alpha")
+	addPeer(t, a, "beta")
+
+	now := time.Now()
+	lost := tell(t, a, "default", "nowhere", "to a node that is none")
+	fresh := tell(t, a, "default", "beta/ops", "to a peer, just now")
+
+	book, err := a.Peers()
+	require.NoError(t, err)
+
+	assert.Equal(t, "no node nowhere in the address book", Stuck(lost, book, now))
+	assert.Empty(t, Stuck(fresh, book, now))
+	assert.Equal(t, "beta was never reached", Stuck(fresh, book, now.Add(WaitsLong+time.Hour)))
+
+	book[0].OK = now.Add(WaitsLong)
+	assert.Empty(t, Stuck(fresh, book, now.Add(WaitsLong+time.Hour)), "reached since: only slow")
+
+	book[0].OK = now
+	assert.Equal(t, "beta not reached for 5d", Stuck(fresh, book, now.Add(5*24*time.Hour+time.Hour)))
+
+	require.NoError(t, a.NotePending(lost.ID, "why it waits"))
+
+	got, err := a.Drop(lost.ID)
+	require.NoError(t, err)
+	assert.Equal(t, lost.ID, got.ID)
+
+	out, err := a.Outbox()
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	assert.Equal(t, fresh.ID, out[0].ID)
+	assert.FileExists(t, a.path("dropped", lost.ID+".json"))
+
+	problem, err := a.PendingError(lost.ID)
+	require.NoError(t, err)
+	assert.Empty(t, problem)
+
+	_, err = a.Drop(lost.ID)
+	require.ErrorContains(t, err, "no envelope "+lost.ID+" in the outbox")
+
+	_, err = a.Drop("../x")
+	require.Error(t, err)
+}

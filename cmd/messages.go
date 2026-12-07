@@ -57,6 +57,10 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	if err != nil {
 		return err
 	}
+	if err := knownNode(me, to, "zmina tell"); err != nil {
+		cmd.SilenceUsage = true
+		return err
+	}
 	if err := a.tellAllowed(me, to, "zmina tell"); err != nil {
 		cmd.SilenceUsage = true
 		return err

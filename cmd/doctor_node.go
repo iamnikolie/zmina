@@ -55,6 +55,28 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 		}
 	}
 
+	// Lines that wait to leave and will not by themselves: for a node that is not in the book, or one long out of reach.
+	if out, err := me.Outbox(); err == nil {
+		stuck := map[string]int{}
+
+		var order []string
+
+		for _, e := range out {
+			if why := mesh.Stuck(e, peers, now); why != "" {
+				if stuck[why] == 0 {
+					order = append(order, why)
+				}
+
+				stuck[why]++
+			}
+		}
+
+		for _, why := range order {
+			add("node", "warn", "%d line(s) wait in the outbox and will not leave: %s (zmina node ls shows them; zmina node drop --to <node> drops them)",
+				stuck[why], why)
+		}
+	}
+
 	if !me.IsOwner() {
 		return
 	}
