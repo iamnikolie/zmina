@@ -66,8 +66,10 @@ var (
 	// status it carries says nothing of the account.
 	pageRe = regexp.MustCompile(`<\s*(?:!doctype|html|head|body)\b|bad gateway|gateway time-?out|\bproxy\b|cloudflare|nginx`)
 
-	// creditRe and loginRe are the words that say an account error outright, whatever the status.
-	creditRe = regexp.MustCompile(`credit balance is too low`)
+	// creditRe and loginRe are the words that say an account error outright, whatever the status. Codex says money with
+	// its own words: an API key, project or organization that "has reached its spend limit" (0.174), and a quota
+	// exceeded that sends to the plan and billing details.
+	creditRe = regexp.MustCompile(`credit balance is too low|has reached its spend limit|quota exceeded\. check your plan`)
 	loginRe  = regexp.MustCompile(`invalid (?:x-)?api[ _-]?key|(?:api key|oauth token|token) (?:has )?(?:expired|been revoked)|` +
 		`expired api key|please run /login|issue with the selected model`)
 
@@ -85,8 +87,8 @@ var accountCodes = map[string]bool{"billing_error": true, "authentication_failed
 // It is strict about what the owner has to mend. Whatever carries a 5xx status or a server, overloaded or api error type is
 // transient, whatever else it says; so is a page (HTML, a gateway or proxy) and a status with no error type that belongs
 // to it. An account error is a pair that belongs together (401 with authentication_error, 402 or billing, 403 with
-// permission_error, 404 with a not_found_error naming a model), or words that say it outright (a credit balance too low, an
-// API key or a token that is invalid or expired, "please run /login"; the API's own 400 for a request it did not like, an
+// permission_error, 404 with a not_found_error naming a model), or words that say it outright (a credit balance too low,
+// Codex's spend limit reached or quota exceeded, an API key or a token that is invalid or expired, "please run /login"; the API's own 400 for a request it did not like, an
 // invalid_request_error, may quote such words and is not one, as it is none for a credit balance, which that 400 is), or one
 // of the codes Claude Code gives for it. Bare words (billing, forbidden, unauthorized) and a status alone are not. A limit is
 // its code, its type or its words; a code that names a kind decides before the words. Whatever is not recognised is

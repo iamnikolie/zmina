@@ -176,7 +176,7 @@ func pinsModel(r *crew.Role) bool {
 // 2.1.224). An empty bound is no bound.
 var (
 	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.337"}
-	codexTested      = versionRange{max: "0.167.0"}
+	codexTested      = versionRange{max: "0.174.0"}
 )
 
 // versionTimeout is how long doctor waits for `<cli> --version`; versionWaitDelay how long after that for the output

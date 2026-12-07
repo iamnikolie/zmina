@@ -880,7 +880,8 @@ m, h, d, w). A clock time with no date that has passed today is tomorrow's, by t
 the record (`resets 2am` recorded at 23:00 is a real reset 3 hours ahead; `resets 11:59am` at noon would be a day off); a date that
 is none (Feb 31) and a time over a month off are no time. `account`: a pair that belongs together (401 with `authentication_error`; 402, `billing_error` or a credit balance too
 low; 403 with `permission_error`; 404 with a `not_found_error` that names a model), or words that say it outright (an
-invalid or expired API key or OAuth token, `please run /login`), or Claude Code's codes `billing_error`,
+invalid or expired API key or OAuth token, `please run /login`, Codex's `has reached its spend limit` and `Quota exceeded.
+Check your plan`), or Claude Code's codes `billing_error`,
 `authentication_failed`, `model_not_found`. Bare words (billing, forbidden, unauthorized) and a status alone are none.
 
 The queue of a held role waits a time, always: a transient error 5 minutes; an account error 30 minutes (a slow probe, not for
