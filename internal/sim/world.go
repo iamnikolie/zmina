@@ -330,8 +330,8 @@ func (w *World) up(role string) (string, bool) {
 	return p.sid, true
 }
 
-// burn spends a percent of the five-hour window (and a tenth of it of the week's), each window started anew when it has ended.
-func (w *World) burn(pct float64) {
+// spend spends percents of the five-hour and the seven-day window, each window started anew when it has ended.
+func (w *World) spend(five, week float64) {
 	w.roll()
 
 	if w.plan.fiveResets.IsZero() {
@@ -342,8 +342,8 @@ func (w *World) burn(pct float64) {
 		w.plan.weekResets = w.now.Add(7 * 24 * time.Hour)
 	}
 
-	w.plan.five = min(100, w.plan.five+pct)
-	w.plan.week = min(100, w.plan.week+pct/10)
+	w.plan.five = min(100, w.plan.five+five)
+	w.plan.week = min(100, w.plan.week+week)
 }
 
 // roll ends the windows whose reset has come.

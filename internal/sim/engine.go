@@ -53,6 +53,12 @@ type Config struct {
 	Repo string
 	// Aside are seats the engine plays that get no task by hand (a reviewer the routes alone give work).
 	Aside []string
+	// Profile, when set, is what the seats do and what work comes, from a crew's history (a what-if, or with Replay its
+	// past arrivals made again at their own times). Such a run ends at Until, checks no invariant, hashes nothing and
+	// keeps no steps: it counts (Metrics).
+	Profile *Profile
+	Replay  bool
+	Until   time.Time
 }
 
 // The kinds of fault.
@@ -93,6 +99,9 @@ type Result struct {
 	Steps []Step
 	// Violation is the first invariant broken, nil when none was.
 	Violation *Violation
+	// Played is how many steps a profile run played (it keeps none); Metrics what it counted.
+	Played  int
+	Metrics *Metrics
 }
 
 // Violation is an invariant broken at a step.
@@ -135,6 +144,9 @@ type Engine struct {
 	// marks counts the marks of the beat in progress; dieAt is the mark the ticker dies at (0: it does not).
 	marks, dieAt int
 	snap         *snapshot
+	// metrics are a profile run's counts; roleOf the seat each task was made for.
+	metrics *Metrics
+	roleOf  map[string]string
 }
 
 // New makes a run over a crew in cfg.Dir. The world is the driver's to wire into the shift (World).
@@ -154,6 +166,12 @@ func New(cfg Config) *Engine {
 		e.seats[r] = &seat{role: r, dispatcher: r == cfg.Dispatcher}
 	}
 
+	e.roleOf = map[string]string{}
+
+	if cfg.Profile != nil {
+		e.metrics = newMetrics()
+	}
+
 	e.world.onLine = e.took
 	e.world.onStart = e.started
 	e.check = newChecker(e)
@@ -170,6 +188,10 @@ func (e *Engine) Peer() *Peer { return &Peer{w: e.world} }
 
 // Run plays the steps. It stops at the first invariant broken.
 func (e *Engine) Run(d Driver) Result {
+	if e.cfg.Profile != nil {
+		return e.runProfile(d)
+	}
+
 	e.at(e.world.now, "beat", "", 0, "")
 	e.at(e.world.now.Add(e.gap(2*time.Minute, 10*time.Minute)), "arrival", "", 0, "")
 	e.at(e.world.now.Add(e.gap(5*time.Minute, 20*time.Minute)), "fault", "", 0, "")
@@ -206,6 +228,12 @@ func (e *Engine) do(d Driver, ev event, st *Step) {
 		e.beat(d, st)
 		e.at(e.world.now.Add(time.Minute), "beat", "", 0, "")
 	case "arrival":
+		if e.cfg.Profile != nil {
+			e.arriveProfile(d, ev, st)
+
+			return
+		}
+
 		e.arrive(d, st)
 		e.at(e.world.now.Add(e.gap(5*time.Minute, 40*time.Minute)), "arrival", "", 0, "")
 	case "fault":
@@ -281,6 +309,11 @@ func (e *Engine) arrive(d Driver, st *Step) {
 		args = append(args, what)
 	}
 
+	e.make(d, args, st)
+}
+
+// make runs a task new and starts the seat it went to when that one is down.
+func (e *Engine) make(d Driver, args []string, st *Step) {
 	out, err := d.Run("", args...)
 	st.Out = out
 	st.Detail = strings.Join(args[2:len(args)-1], " ")
@@ -299,7 +332,12 @@ func (e *Engine) arrive(d Driver, st *Step) {
 
 	id, role := f[0], f[2]
 	e.made = append(e.made, id)
+	e.roleOf[id] = role
 	st.Role = role
+
+	if e.metrics != nil {
+		e.metrics.arrived(id, e.world.now)
+	}
 
 	// A seat that is down is started on the task, as the dispatcher does with the command task new names.
 	if _, up := e.world.up(role); !up {

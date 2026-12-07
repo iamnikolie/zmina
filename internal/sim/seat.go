@@ -26,11 +26,15 @@ type seat struct {
 	pending []string
 	// work are the tasks it accepted, in order, with the turns each still needs.
 	work []work
+	// began is when the turn in progress began.
+	began time.Time
 }
 
 type work struct {
 	id    string
 	turns int
+	// ask is how long the owner takes to answer what the work asked him, waited before the next turn (0: it asks nothing).
+	ask time.Duration
 }
 
 var (
@@ -117,11 +121,11 @@ func (e *Engine) took(role, text string) {
 // works goes on with the first task it holds.
 func (e *Engine) turn(s *seat, lines []string, length time.Duration, works bool) {
 	if length == 0 {
-		length = e.gap(time.Minute, 12*time.Minute)
+		length = e.turnLength(s)
 	}
 
 	e.world.begin(s.role)
-	s.busy = true
+	s.busy, s.began = true, e.world.now
 	now := e.world.now
 	within := func() time.Time { return now.Add(e.gap(5*time.Second, length)) }
 
@@ -183,6 +187,7 @@ func (e *Engine) turnEnd(ev event, st *Step) {
 	}
 
 	s.busy = false
+	e.metrics.busy(s.role, e.world.now.Sub(s.began))
 
 	if s.compacting {
 		s.compacting = false
@@ -193,12 +198,16 @@ func (e *Engine) turnEnd(ev event, st *Step) {
 			e.hookSoon(s.role, sid, "compact")
 		}
 	} else {
-		grow := 8_000 + e.rng.IntN(30_000)
-		e.world.end(s.role, grow, false)
-		// A turn's cost follows what it read: some 0.2 to 1 percent of the five-hour window.
-		e.world.burn(float64(grow) / 40_000)
+		e.turnCost(s)
+
+		wait := e.workGap(s)
 
 		if s.working {
+			if w := &s.work[0]; w.ask > 0 {
+				// What it asked the owner holds the work until he answers.
+				wait, w.ask = w.ask, 0
+			}
+
 			s.work[0].turns--
 			if s.work[0].turns <= 0 {
 				s.work = s.work[1:]
@@ -206,7 +215,7 @@ func (e *Engine) turnEnd(ev event, st *Step) {
 		}
 
 		if len(s.work) > 0 {
-			e.at(e.world.now.Add(e.gap(time.Minute, 15*time.Minute)), "wake", s.role, s.gen, "")
+			e.at(e.world.now.Add(wait), "wake", s.role, s.gen, "")
 		}
 	}
 
@@ -273,15 +282,18 @@ func (e *Engine) act(d Driver, ev event, st *Step) {
 
 	switch {
 	case verb == "accept" && err == nil && !s.holds(args[0]):
-		s.work = append(s.work, work{id: args[0], turns: 1 + e.rng.IntN(4)})
+		s.work = append(s.work, e.newWork(s, args[0]))
+		e.metrics.accepted(args[0], e.world.now)
+	case verb == "done" && err == nil:
+		e.metrics.done(args[0], e.world.now)
 	case verb == "bell" && err == nil:
 		if ids := ackRe.FindAllString(out, -1); len(ids) > 0 {
 			e.at(e.world.now.Add(10*time.Second), "act", s.role, s.gen, "ack "+strings.Join(ids, " "))
 		}
 	case verb == "done" && err != nil && strings.Contains(err.Error(), "has no verdict"):
-		// A review: closed with a verdict, a reject one time in three, as a reviewer's reading would.
+		// A review: closed with a verdict, as a reviewer's reading would.
 		verdict := "--verdict accept"
-		if e.rng.IntN(3) == 0 {
+		if e.rejects(d, args[0]) {
 			verdict = "--verdict reject --note sim-finding"
 		}
 

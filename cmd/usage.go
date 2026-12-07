@@ -250,6 +250,15 @@ func usageReadForMorning(crews []uiCrew, since time.Time, prices cost.Table, fil
 
 func usageReadMatching(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
 	loc *time.Location, workOnly bool) ([]cost.Cell, []usageFill, []usageStretch, []string) {
+	sessions, ledgers, filled, stretches, problems := usageSessions(crews, node, since, fills, loc, workOnly)
+
+	return cost.Cells(sessions, ledgers, prices, loc), filled, stretches, problems
+}
+
+// usageSessions reads the crews' sessions since a time, unpriced, with each crew's task ledger: what usageReadMatching
+// prices and gives to tasks, and what zmina sim profile reads a role's turns from.
+func usageSessions(crews []uiCrew, node string, since time.Time, fills *time.Time, loc *time.Location,
+	workOnly bool) ([]cost.Session, map[string]cost.Ledger, []usageFill, []usageStretch, []string) {
 	var (
 		filled   []usageFill
 		problems []string
@@ -390,7 +399,7 @@ func usageReadMatching(crews []uiCrew, node string, since time.Time, prices cost
 		stretches = append(stretches, usageStretch{Node: node, Crew: k[0], Role: k[1], Stretches: cost.Stretches(ss)})
 	}
 
-	return cost.Cells(sessions, ledgers, prices, loc), filled, stretches, problems
+	return sessions, ledgers, filled, stretches, problems
 }
 
 // noticeReplies resolves doorbells through this crew's stored bodies. Missing or unreadable bodies stay
