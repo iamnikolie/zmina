@@ -110,6 +110,9 @@ func TestClassifyFailure(t *testing.T) {
 			text: `API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to ` +
 				`access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}`},
 		{name: "402", text: "API Error: 402 payment required", kind: KindAccount},
+		{name: "Codex: an API key's spend limit", text: "Your API key has reached its spend limit.", kind: KindAccount},
+		{name: "Codex: an organization's spend limit", text: "Your API organization has reached its spend limit.", kind: KindAccount},
+		{name: "Codex: quota exceeded", text: "Quota exceeded. Check your plan and billing details.", kind: KindAccount},
 		{name: "billing_error type", text: `API Error: 400 {"type":"error","error":{"type":"billing_error","message":"x"}}`, kind: KindAccount},
 		{name: "login by code", code: "authentication_failed", text: "Invalid API key · Please run /login", kind: KindAccount},
 		{name: "401 with authentication_error", kind: KindAccount,
