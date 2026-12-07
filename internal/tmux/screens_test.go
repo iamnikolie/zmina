@@ -92,7 +92,7 @@ var wantInput = map[string]inputRead{
 	"claude-question.ansi":   {"", "", false},
 	"claude-trust.ansi":      {"", "", false},
 	// The cursor on a question's last choice, under the rule Claude Code draws above "Chat about this": no rule closes
-	// that row, so it is the dialog's, not a draft "5. Chat about this" (2.1.332 to 2.1.336).
+	// that row, so it is the dialog's, not a draft "5. Chat about this" (2.1.332 to 2.1.337).
 	"claude-question-ruled-last.ansi": {"", "", false},
 
 	// Codex bridge: an input line only under its idle marker; an older one above a busy or waiting marker is no prompt.
