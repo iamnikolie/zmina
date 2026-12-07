@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -111,6 +112,9 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return err
 	}
+	// What zmina checks of the text asks git and the file system: it is asked before the lock, of the task as it stands now, so
+	// that no other crew command waits on git; under the lock it is taken while the task names the same place, criteria and shape.
+	pre := a.premark(id, kind, values)
 	return a.withState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
@@ -149,11 +153,19 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 			return a.lateReport(s, t, kind, ref.Revision, standing)
 		}
 		ref.Gen = standing.Gen
+		// What zmina can check of the text it checks now, and keeps with the reference: the same text saved again after a
+		// commit it names is marked anew.
+		if pre != nil && pre.basis == marksBasis(t, d.Shape) {
+			ref.Marks = pre.marks
+		} else {
+			ref.Marks = judgeRecord(t, d)
+		}
 		previous := t.Result
 		if kind == "checkpoint" {
 			previous = t.Checkpoint
 		}
-		if previous == nil || previous.Revision != ref.Revision || (kind == "checkpoint" && (!t.CheckpointTaskUpdated.Equal(t.Updated) || t.HandoffIncomplete)) {
+		if previous == nil || previous.Revision != ref.Revision || !slices.Equal(previous.Marks, ref.Marks) ||
+			(kind == "checkpoint" && (!t.CheckpointTaskUpdated.Equal(t.Updated) || t.HandoffIncomplete)) {
 			if kind == "result" {
 				t.Result = &ref
 			} else {
@@ -206,9 +218,11 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 			line += " · " + clip(oneLine(g), 200)
 		}
 		fmt.Fprintln(a.out, line)
+		printMarks(a.out, t, kind, revision, false)
 		return nil
 	}
 	fmt.Fprintf(a.out, "%s: %s · %s · worker-reported\n", kind, revision, d.At.Local().Format("2006-01-02 15:04:05"))
+	printMarks(a.out, t, kind, revision, view == recordFull)
 	if d.Task != t.ID {
 		fmt.Fprintf(a.out, "source task: %s\n", d.Task)
 	}

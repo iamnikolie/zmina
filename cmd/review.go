@@ -375,7 +375,8 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 	crewCmd, verify, held := reviewZmina(s), s.Crew.AutoReviewVerify(), heldBeforeOf(byID, root.ID, round)
 
 	return func(id string) string {
-		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held})
+		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)})
 	}
 }
 
@@ -688,6 +689,8 @@ type reviewText struct {
 	// the findings the reviews before this one had held back by their verify.
 	Verify bool
 	Held   []heldBefore
+	// Marks is what zmina's marks on the author's result say (reviewMarks), "" when it has none.
+	Marks string
 }
 
 // reviewAsked is the text of a review task: what is reviewed and where to read it, then how to give the verdict. What the
@@ -729,6 +732,7 @@ func reviewAsked(x reviewText) string {
 		}
 
 		b.WriteString("\n")
+		b.WriteString(x.Marks)
 	}
 
 	if x.Prev.ID != "" {
