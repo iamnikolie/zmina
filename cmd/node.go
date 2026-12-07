@@ -43,7 +43,7 @@ func (a *app) nodeCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.nodeInit(), a.nodeSign(), a.nodeAccept(), a.nodeEnroll(), a.nodePeer(), a.nodeLs(), a.nodeSync(),
-		a.nodeRenew(), a.nodeRevoke(), a.nodeStrict(), a.nodeServe())
+		a.nodeRenew(), a.nodeRevoke(), a.nodeStrict(), a.nodeServe(), a.nodeDrop())
 
 	return c
 }
@@ -460,6 +460,8 @@ type nodeView struct {
 	Health []mesh.CrewHealth `json:"health,omitempty"`
 	Peers  []mesh.Peer       `json:"peers"`
 	Outbox []mesh.Envelope   `json:"outbox"`
+	// Stuck is why an envelope of Outbox looks like it will not leave by itself, by its id (mesh.Stuck).
+	Stuck map[string]string `json:"stuck,omitempty"`
 	// StrictRequests: this node refuses owner requests that name no node (zmina node strict on).
 	StrictRequests bool `json:"strict_requests,omitempty"`
 	// Cert is where this node's certificate stands; PeerCerts is the same for each peer's the book holds.
@@ -493,6 +495,17 @@ func (a *app) nodeLs() *cobra.Command {
 			}
 
 			now := time.Now()
+
+			for _, e := range v.Outbox {
+				if why := mesh.Stuck(e, v.Peers, now); why != "" {
+					if v.Stuck == nil {
+						v.Stuck = map[string]string{}
+					}
+
+					v.Stuck[e.ID] = why
+				}
+			}
+
 			own := viewCert(me.Cert, now)
 			v.Cert, v.PeerCerts = &own, map[string]certView{}
 
@@ -565,7 +578,12 @@ func (a *app) nodeLs() *cobra.Command {
 			}
 
 			for _, e := range v.Outbox {
-				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s\n", e.From, e.To, ago(e.At, now), clip(e.Body, 60))
+				stuck := ""
+				if why := v.Stuck[e.ID]; why != "" {
+					stuck = fmt.Sprintf(" [stuck: %s; to drop it: zmina node drop %s]", why, e.ID)
+				}
+
+				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s%s\n", e.From, e.To, ago(e.At, now), clip(e.Body, 60), stuck)
 			}
 
 			return nil
@@ -842,6 +860,12 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 		return err
 	}
 
+	if err := knownNode(me, to, what); err != nil {
+		cmd.SilenceUsage = true
+
+		return err
+	}
+
 	if err := a.tellAllowed(me, to, what); err != nil {
 		cmd.SilenceUsage = true
 
@@ -961,6 +985,113 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	a.sayWaits(me, to)
 
 	return nil
+}
+
+// knownNode refuses a line for a node that is neither this one nor in its address book: no round would ever hand it to
+// anyone, so it would wait in the outbox for good. The refusal names the nodes and this node's crews; what names the
+// command.
+func knownNode(me *mesh.Node, to mesh.Address, what string) error {
+	if to.Node == me.Name {
+		return nil
+	}
+
+	book, err := me.Peers()
+	if err != nil {
+		return err
+	}
+
+	nodes := []string{me.Name + " (this node)"}
+
+	for _, p := range book {
+		if p.Name == to.Node {
+			return nil
+		}
+
+		nodes = append(nodes, p.Name)
+	}
+
+	return fmt.Errorf("%s to %s: no node %s in this node's address book, so the line would wait in the outbox and never leave; "+
+		"nothing is queued. Nodes: %s; crews here: %s. A node not met yet is added first: zmina node peer add", what, to, to.Node,
+		strings.Join(nodes, ", "), strings.Join(crewKeys(), ", "))
+}
+
+// nodeDrop takes envelopes out of the outbox by hand: a line for a node that is gone, or was never one.
+func (a *app) nodeDrop() *cobra.Command {
+	var to string
+
+	c := &cobra.Command{
+		Use:   "drop <envelope id>... | --to <node>",
+		Short: "Take lines that wait to leave out of the outbox (ids from zmina node ls; --to: every line for that node); kept under dropped/",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if (len(args) == 0) == (to == "") {
+				return errors.New("name the envelopes (their ids are in zmina node ls) or --to <node>, not both")
+			}
+
+			me, err := openNode()
+			if err != nil {
+				return err
+			}
+
+			out, err := me.Outbox()
+			if err != nil {
+				return err
+			}
+
+			var picked []mesh.Envelope
+
+			for _, e := range out {
+				if slices.Contains(args, e.ID) || (to != "" && e.Dest() == to) {
+					picked = append(picked, e)
+				}
+			}
+
+			for _, id := range args {
+				if !slices.ContainsFunc(picked, func(e mesh.Envelope) bool { return e.ID == id }) {
+					return fmt.Errorf("no envelope %s in the outbox (zmina node ls shows what waits)", id)
+				}
+			}
+
+			if len(picked) == 0 {
+				return fmt.Errorf("nothing waits for %s (zmina node ls shows what waits)", to)
+			}
+
+			// The outbox is the node's, every crew's lines in it: the owner drops any, a dispatcher its own crew's.
+			if who := a.actor(); who != "hand" {
+				cr, err := crew.Load(a.crewPath())
+				if err != nil {
+					return err
+				}
+
+				own := me.Name + "/" + a.crewKey()
+
+				for _, e := range picked {
+					if who != cr.Dispatcher || e.From != own {
+						cmd.SilenceUsage = true
+
+						return fmt.Errorf("node drop %s: the owner drops any line, a crew's dispatcher the lines its crew wrote; "+
+							"this one is from %s and you are %s", e.ID, e.From, who)
+					}
+				}
+			}
+
+			for _, e := range picked {
+				if _, err := me.Drop(e.ID); err != nil {
+					return err
+				}
+
+				nodeEvent("outbox-dropped", fmt.Sprintf("%s: %s → %s, written %s, by %s", e.ID, e.From, e.To, e.At, a.actor()))
+				fmt.Fprintf(a.out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), clip(e.Body, 60))
+			}
+
+			fmt.Fprintf(a.out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/\n", filepath.Join(meshDir(), "dropped"))
+
+			return nil
+		},
+	}
+
+	c.Flags().StringVar(&to, "to", "", "drop every line that waits for this node")
+
+	return c
 }
 
 // sayWaits follows a line queued on purpose for a crew that is not running: what the sender reads last is that nobody

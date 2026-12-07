@@ -110,6 +110,12 @@ func (a *app) remindCommand() *cobra.Command {
 					addr, _ := mesh.ParseAddress(to)
 					me, _ := openNode()
 
+					if me != nil {
+						if err := knownNode(me, addr, "zmina remind --to"); err != nil {
+							return err
+						}
+					}
+
 					if !a.ownCrew(me, addr) {
 						if err := crossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
 							return err
@@ -531,6 +537,10 @@ func (a *app) tellAlarm(to, line string) (string, error) {
 		}
 
 		return "told " + addr.String(), nil
+	}
+
+	if err := knownNode(me, addr, "an alarm's line"); err != nil {
+		return "", err
 	}
 
 	e, err := me.NewEnvelope(from.Crew, addr, line, time.Now())
