@@ -89,3 +89,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: the owner keeps one client crew on the old zmina for now: its server is not rolled and its tasks are not moved (its laptop copy is stopped). Item 30 covers the others.
 - 2026-12-08: the first client crews' server copies moved on the owner's own word (that server only): the new binary rolled with a full copy for the way back, the tasks put into works (13 and 11), the change recorded in the operator's changelog. Left for 30: the last client crew, when the owner says; the crew kept on the old zmina stays so.
 - 2026-12-08: the last client crew to move, moved on the owner's word: server binary rolled with a full copy, 55 works hold its tasks. Item 30 is done for every crew but the one the owner keeps on the old zmina while a client depends on it.
+- 2026-12-08: 31 is set as a reminder to the owner on 15 Dec, 09:00.
