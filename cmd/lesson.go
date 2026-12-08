@@ -472,6 +472,12 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 						"revert; take a lesson merged through an MR back in the repository", l.ID, l.State)
 				}
 
+				// The prune pass works the same repository and pushes to it: one at a time, as the lessons run waits for it.
+				if pst, _ := lesson.LoadPruneState(lessonDir(c)); !pst.Running.IsZero() && s.Now().Sub(pst.Running) < lessonsRunStale {
+					return fmt.Errorf("a prune pass is going since %s: zmina lesson revert %s once it ends",
+						pst.Running.Local().Format(time.TimeOnly), l.ID)
+				}
+
 				repo, err = lessonRepo(c)
 
 				return err

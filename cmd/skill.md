@@ -4376,7 +4376,8 @@ its revert command, `zmina lesson revert LS-n`. That command is the owner's hand
 worktree of zmina's own from `origin/<branch>`, runs `git revert` of the lesson's commit there and pushes that one
 commit as a fast-forward (refused unless it is one commit undoing exactly that commit's files; one that does not apply
 cleanly, a later edit having touched its lines, is refused with a word to revert by hand), brings the checkout up, and
-marks the lesson `reverted`. A revert made by hand (git revert, the forge's Revert button) is noticed by the next run:
+marks the lesson `reverted`. While a prune pass works the repository it refuses (`a prune pass is going since <time>`)
+and is run again once the pass ends. A revert made by hand (git revert, the forge's Revert button) is noticed by the next run:
 any commit on the target whose message says `This reverts commit <sha>` of a landed lesson marks it `reverted` (event
 `lesson-reverted`). A reverted rule stays out: `zmina lesson add` of the same rule (case, spacing and a closing full
 stop aside), by any role, is that lesson (`the owner reverted this rule` on stderr, nothing new); a run drops the same
@@ -4399,7 +4400,11 @@ does), and not while its MR is open or the Claude plan is held.
 
 The rules: every commit on the target branch that names a lesson (`Lesson: LS-n`), per allowed file, the lines it
 added that the file still has (a rule whose lines are all gone is no rule any more), those read longest ago first,
-`max` of them; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
+`max` of them, leaving out a lesson zmina landed while it is on probation (a removal then would leave it merged with
+its lines gone: a relapse counted against a rule no longer there, the same rule free to land again); the pass reads it
+once its probation ends, the counts say how many waited (`(n more on probation, left for later)`), and a verdict on
+another rule whose edits would leave one of its lines fewer times in the file (any part of the line taken or changed)
+is not applied; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
 of the file and the words, the same every week, listed only when they go). The seat gives each a verdict with the
 smallest edit: `keep` (when unsure), `merge` (another rule says the same or more: `with` that rule, copied exactly;
 a second edit may add the point this one has to it), `stale` (`evidence_path` a file of the repository that shows it

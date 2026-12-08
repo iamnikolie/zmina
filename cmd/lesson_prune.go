@@ -191,6 +191,16 @@ func pruneStart(s *shift.Shift, dry, hand, scheduled bool) (pruneRun, error) {
 
 	opt := lesson.PruneOptions{Hand: hand || c.Lessons.Prune.Hand, Max: c.Lessons.Prune.RunMax(), Reviewed: pst.Reviewed}
 
+	// The rules zmina landed that are on probation stay out of the pass until it ends (lesson.Config.Probation).
+	var trial []lesson.Lesson
+
+	items, _ := lessonStore(c).All()
+	for _, l := range items {
+		if l.OnProbation(s.Now(), c.Lessons.ProbationD()) {
+			trial = append(trial, l)
+		}
+	}
+
 	what := "lesson rules"
 	if opt.Hand {
 		what += " and hand-written ones"
@@ -200,7 +210,7 @@ func pruneStart(s *shift.Shift, dry, hand, scheduled bool) (pruneRun, error) {
 
 	return pruneRun{
 		cfg: lesson.Config{Repo: repo, Branch: branch, Agents: c.Agents, Roles: c.Names(), Targets: lessonTargets(c, repo),
-			Work: filepath.Join(dir, "work"), Deny: deny, Budget: budget, Now: s.Now()},
+			Work: filepath.Join(dir, "work"), Deny: deny, Budget: budget, Now: s.Now(), Probation: trial},
 		opt: opt, model: c.Lessons.RunModel(), dir: dir, crew: c,
 	}, nil
 }
@@ -253,8 +263,8 @@ func pruneFinish(s *shift.Shift, run pruneRun, res lesson.PruneResult, runErr er
 	}
 
 	if !res.Pushed {
-		s.Log("ticker", "prune-none", "", fmt.Sprintf("read %d of %d lesson rules, kept %d, held back %d", res.Read,
-			res.Rules, len(res.Kept), len(res.Held)))
+		s.Log("ticker", "prune-none", "", fmt.Sprintf("read %d of %d lesson rules%s, kept %d, held back %d", res.Read,
+			res.Rules, onTrialNote(res), len(res.Kept), len(res.Held)))
 
 		if len(res.Held) > 0 {
 			// Held back is hygiene, not the owner's: the dispatcher sees it, as the lessons run's questions.
@@ -351,7 +361,7 @@ func pruneLines(res lesson.PruneResult, run pruneRun) string {
 		b.WriteString("\nHeld back, not in the MR: " + h)
 	}
 
-	fmt.Fprintf(&b, "\nRead %d of %d lesson rules; kept %d.", res.Read, res.Rules, len(res.Kept))
+	fmt.Fprintf(&b, "\nRead %d of %d lesson rules%s; kept %d.", res.Read, res.Rules, onTrialNote(res), len(res.Kept))
 
 	return b.String()
 }
@@ -410,7 +420,7 @@ func (a *app) printPrune(res lesson.PruneResult, run pruneRun) {
 		fmt.Fprintf(a.out, "%s %d -> %d bytes (%s)\n", f.File, f.Before, f.After, turnSaving(f.Before-f.After, readers(run.cfg, f.File)))
 	}
 
-	fmt.Fprintf(a.out, "read %d of %d lesson rules, kept %d\n", res.Read, res.Rules, len(res.Kept))
+	fmt.Fprintf(a.out, "read %d of %d lesson rules%s, kept %d\n", res.Read, res.Rules, onTrialNote(res), len(res.Kept))
 
 	switch {
 	case res.MRURL != "":
@@ -606,4 +616,13 @@ func pruneDoctor(c *crew.Crew) [][2]string {
 	}
 
 	return out
+}
+
+// onTrialNote says how many lesson rules a pass left out for their probation; empty when none.
+func onTrialNote(res lesson.PruneResult) string {
+	if res.Trial == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf(" (%d more on probation, left for later)", res.Trial)
 }
