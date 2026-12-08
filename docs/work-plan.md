@@ -37,13 +37,13 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 ## 3. Filing work
 
 - [x] 13. CLI commands to file a work, add a part and add a step.
-- [ ] 14. A broad request starts with one step: find what is wrong, or make a plan. Its result is the list of works,
+- [x] 14. A broad request starts with one step: find what is wrong, or make a plan. Its result is the list of works,
       which the owner can trim.
-- [ ] 15. A work can also start from outside or from a schedule: an incoming letter, a monthly invoice.
-- [ ] 16. The old way of filing tasks keeps working. A task without a work gets one.
-- [ ] 17. Dispatch is built into zmina, with rules each crew can set. Remove the duplicate dispatcher seats.
-- [ ] 18. Update role instructions and skills so roles file work in the new shape.
-- [ ] 19. Group existing tasks into works, open ones first. Cases the grouping is unsure about go to the owner.
+- [x] 15. A work can also start from outside or from a schedule: an incoming letter, a monthly invoice.
+- [x] 16. The old way of filing tasks keeps working. A task without a work gets one.
+- [~] 17. Dispatch is built into zmina, with rules each crew can set. Remove the duplicate dispatcher seats.
+- [x] 18. Update role instructions and skills so roles file work in the new shape.
+- [x] 19. Group existing tasks into works, open ones first. Cases the grouping is unsure about go to the owner.
 
 ## 4. The owner in the loop
 
@@ -76,3 +76,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works, clears a date that came, follows up an answer from outside (2 reminders, then the owner), puts a work over budget, a review that did not agree and a 3-day stall before the owner; an ask about a work holds it waiting on the owner (3, 4, 21, 22; 5, 6 in part).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works and puts a done card before the owner, clears a date that came, follows up an answer from outside (2 reminders, then the owner), and puts a work over budget, a review that did not agree and a 3-day stall before the owner; a decision about a work holds it waiting on the owner (3–6, 21, 22). The release, install or send itself is the last step's job, under item 20.
 - 2026-12-08: the board shows top works as cards (steps and parts folded in), the work page in the panel (why, done check, now, the owner's questions answered there, parts as a tree, steps with times, role, cost and handoff, totals), explanation from the work record, works from every node and a remote work's page read from its node (8–12). Checked on a trial crew in a scratch home; screenshots not possible while the display sleeps, checked through the DOM.
+- 2026-12-08: `work new --step <role> --asked` files a work with its first step, `--plan <role>` with a plan step whose parts the owner trims; a role's packet names the work its step is of and that it closes with its handoff; dispatcher and role instructions file works first; `work backfill` groups open tasks into works (unsure ones told to the owner) (14, 15, 18, 19). 16: wrapping every new task in a work broke the old close-with-a-note flow (62 tests), so a task filed with no work stays one and the board shows it as its own card; backfill wraps old ones. 17: dispatch rules exist (routes); removing the duplicate dispatcher seats is a change to live crews, done with item 30.

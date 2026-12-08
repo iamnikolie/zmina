@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -59,16 +60,17 @@ func (a *app) workCommand() *cobra.Command {
 
 	c.AddCommand(a.workNewCommand(), a.workLsCommand(), a.workShowCommand(), a.workAddCommand(), a.workPartCommand(),
 		a.workSetCommand(), a.workWaitCommand(), a.workCloseCommand("done", work.Done), a.workCloseCommand("drop", work.Dropped),
-		a.workReopenCommand())
+		a.workReopenCommand(), a.workBackfillCommand())
 
 	return c
 }
 
 func (a *app) workNewCommand() *cobra.Command {
 	var (
-		w      work.Work
-		asIs   bool
-		asJSON bool
+		w                 work.Work
+		asIs              bool
+		asJSON            bool
+		step, asked, plan string
 	)
 
 	c := &cobra.Command{
@@ -85,6 +87,15 @@ func (a *app) workNewCommand() *cobra.Command {
 				cmd.SilenceUsage = true
 
 				return err
+			}
+
+			switch {
+			case step != "" && plan != "":
+				return errors.New("--step or --plan, not both")
+			case step != "" && strings.TrimSpace(asked) == "":
+				return errors.New("--step needs --asked: what the role is asked to do")
+			case step == "" && plan == "" && asked != "":
+				return errors.New("--asked goes with --step")
 			}
 
 			return a.withState(func(s *shift.Shift) error {
@@ -104,11 +115,26 @@ func (a *app) workNewCommand() *cobra.Command {
 
 				s.Log("", "work", made.ID, "new: "+made.Title)
 
+				first := ""
+
+				if role, text := firstStep(made, step, asked, plan); role != "" {
+					t, err := a.workStep(s, made, role, text)
+					if err != nil {
+						return fmt.Errorf("%s is filed, its first step is not: %w", made.ID, err)
+					}
+
+					first = t.ID + " · " + t.Role
+				}
+
 				if asJSON {
 					return a.printJSON(made)
 				}
 
 				fmt.Fprintf(a.out, "%s · %s\n", made.ID, made.Title)
+
+				if first != "" {
+					fmt.Fprintln(a.out, first)
+				}
 
 				return nil
 			})
@@ -123,6 +149,9 @@ func (a *app) workNewCommand() *cobra.Command {
 	c.Flags().Float64Var(&w.Budget, "budget", 0, "what it may cost, API-equivalent dollars, before it goes to the owner")
 	c.Flags().StringVar(&w.Lang, "lang", "", "the language the owner reads it in (default: the crew file's owner_lang)")
 	c.Flags().BoolVar(&asIs, "as-is", false, "keep a title that names the doing or an id (the owner's own words)")
+	c.Flags().StringVar(&step, "step", "", "the role of its first step, asked with --asked")
+	c.Flags().StringVar(&asked, "asked", "", "what the first step's role is asked to do")
+	c.Flags().StringVar(&plan, "plan", "", "a broad work: its first step is this role's plan, the outcomes it needs filed as its parts for the owner to trim")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
@@ -887,4 +916,92 @@ func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 	}
 
 	return nil
+}
+
+// wrapWork files the work of its own a task of no work is: its title is the task's (as the filer wrote it), why who asked
+// and what, done when its criteria hold or it is done and handed over.
+func (a *app) wrapWork(s *shift.Shift, n task.Task) (*work.Work, error) {
+	title := strings.TrimSpace(n.Headline())
+	if title == "" {
+		title = n.ID
+	}
+
+	by := s.By
+	if by == "" || by == crew.ByHand {
+		by = "the owner"
+	}
+
+	w := work.Work{Title: clipRunes(title, work.TitleMax), Why: clipRunes("asked by "+by+": "+firstLineOf(n.Asked), 300),
+		DoneWhen: "the task is done and handed over", Project: n.Project, By: s.By, Lang: s.Crew.OwnerLang}
+	if len(n.Criteria) > 0 {
+		w.DoneWhen = clipRunes(strings.Join(n.Criteria, "; "), 300)
+	}
+
+	if err := work.Check(w, true); err != nil {
+		return nil, fmt.Errorf("the task's own work: %w", err)
+	}
+
+	made, err := workStore(s.Crew).Add(w, s.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	s.Log("", "work", made.ID, "new, of its own task: "+made.Title)
+
+	return &made, nil
+}
+
+// firstLineOf is the first line of text with words, trimmed.
+func firstLineOf(text string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+
+	return ""
+}
+
+// clipRunes cuts s to at most n runes, an ellipsis marking the cut.
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
+
+// firstStep is the role and the asked text of a new work's first step: --step with --asked, or --plan's plan step.
+func firstStep(w work.Work, step, asked, plan string) (string, string) {
+	if step != "" {
+		return step, strings.TrimSpace(asked)
+	}
+
+	if plan == "" {
+		return "", ""
+	}
+
+	return plan, fmt.Sprintf("The work %s %q is broad: first find what is wrong, or make the plan.\n\nWhy: %s\nDone when: %s\n\n"+
+		"File each outcome it needs as a part of it, what changes for the owner and not the doing: zmina work new --parent %s "+
+		"--title \"<what changes>\" --why \"<why>\" --done-when \"<check>\". Then put the list to the owner to trim: zmina todo add "+
+		"--decide --work %s --rec \"go with the list\" \"<the parts, one a line, the first to do first>\". Close this step with your "+
+		"handoff; the parts get their steps once he says.", w.ID, w.Title, w.Why, w.DoneWhen, w.ID, w.ID)
+}
+
+// workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.
+func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Task, error) {
+	if _, err := s.Crew.Role(role); err != nil {
+		return task.Task{}, err
+	}
+
+	t, pane, err := a.openTask(s, rolePick{role: role, asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
+		Works: []string{w.ID}})
+	if err != nil {
+		return t, err
+	}
+
+	a.assignTo(s, t, pane)
+
+	return t, nil
 }

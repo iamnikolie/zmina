@@ -3040,6 +3040,19 @@ other crews and nodes too; every step in order with when it started and ended, t
 handed over; the totals of the whole tree. "Explain plainly" says it from the work record. Works of every node come with
 the nodes' snapshots; a page of another node's work is read from that node.
 
+A role at work on a step closes it with its handoff (`task result`, then `task done`); a follow-up it files lands in the
+same work; it files a new work only for an outcome the owner did not ask for yet, as a part (`--parent`) when it serves
+this one. A role that reads the outside (a letter, an invoice that comes each month, a schedule's prompt) files what
+comes in as a work with its first step: `work new … --step <role> --asked "<what to do>"`.
+
+`zmina work new … --step <role> --asked "<text>"` files the work with its first step for that role (handed out as `task
+new` does); `--plan <role>` makes the first step a plan: find what is wrong or make the plan, file each outcome as a part,
+and put the list to the owner to trim. `zmina work backfill` puts the open tasks of no work into works (a task with its
+reviews, their verifies and after-merge tasks is one) and prints the plan; `--apply` files it, `--all` takes closed tasks
+too. Tasks that only name one another become works of their own, and a look tells the owner which may be one.
+
+A task filed with no work stays one, as before: the board shows it as its own card.
+
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
 the task a failed check after merge makes are steps of the works of the task they are of.
@@ -6390,6 +6403,12 @@ any time. It is not a field of `state.json`.
 
 ## For the dispatcher
 
+- A request is a **work** first, its tasks are its steps (Works). Say what changes for the owner, why and the check:
+  `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" --step <role> --asked "<the
+  ask>"`; a broad one (an audit, "make it safe", "sort out X") starts with a plan step, `--plan <role>`, whose parts the
+  owner trims. A step of a work that exists: `task new <role> --work W-n …`; one outcome inside another: `--parent W-n`.
+  The title is the outcome ("A new release of the tool is out"), never the doing ("Review the release"). Reviews, their
+  verifies and a role's follow-ups land in the same work by themselves.
 - A `[zmina]` part from `zmina send dispatcher --when-idle --signal` or a watch (`<source>: …`, the source is not a role) is a task
   signal, not a health event: record a task and route it to a seat like any other ask. Only a
   watch's `failing for N runs` / `recovered` are about the watch itself (`zmina watch ls`).

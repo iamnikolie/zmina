@@ -141,6 +141,8 @@ func TestWorkFollowsUpAnAnswerFromOutside(t *testing.T) {
 			if strings.HasPrefix(tk.Title, "Reminder: ") && tk.Role == "dev" {
 				steps++
 
+				assert.Contains(t, tk.Asked, "Draft a short reminder")
+
 				_, _, err = zm(t, file, "task", "done", tk.ID)
 				require.NoError(t, err)
 			}

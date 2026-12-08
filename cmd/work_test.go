@@ -157,7 +157,7 @@ func TestWorkWaitAndClose(t *testing.T) {
 func TestWorkAddTakesExistingTasks(t *testing.T) {
 	crewFile := testCrew(t, workCrewRoles)
 
-	_, _, err := zm(t, crewFile, "task", "new", "dev", "fix the export")
+	_, _, err := zm(t, crewFile, "task", "new", "dev", "--work", "-", "fix the export")
 	require.NoError(t, err)
 
 	_, _, err = zm(t, crewFile, "work", "new", "--title", "The export opens in the bank's tool", "--why", "alex asked",
@@ -246,4 +246,79 @@ func TestWorkStepClosesWithItsHandoff(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "task", "done", "T-2")
 	require.NoError(t, err, "the owner's hand closes a step without a handoff")
+}
+
+// Backfill files a task with its review as one work, prints the plan first, and leaves alone a task of a work.
+func TestWorkBackfill(t *testing.T) {
+	crewFile := testCrew(t, workCrewRoles)
+
+	for _, asked := range []string{"fix the export", "write the notes for T-1"} {
+		_, _, err := zm(t, crewFile, "task", "new", "dev", "--work", "-", asked)
+		require.NoError(t, err)
+	}
+
+	c, err := crew.Load(crewFile)
+	require.NoError(t, err)
+
+	rev, err := taskStore(c).Get("T-2")
+	require.NoError(t, err)
+	rev.Review, rev.Asked = &task.Review{Of: "T-1", Round: 1}, "review T-1"
+	require.NoError(t, taskStore(c).Put(rev))
+
+	_, _, err = zm(t, crewFile, "task", "new", "dev", "--work", "-", "a separate thing, after T-1")
+	require.NoError(t, err)
+
+	out, _, err := zm(t, crewFile, "work", "backfill")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-1 T-2: fix the export")
+	assert.Contains(t, out, "T-3: a separate thing, after T-1  (names T-1: maybe one work)")
+	assert.Contains(t, out, "2 works; --apply files them")
+
+	_, _, err = zm(t, crewFile, "work", "backfill", "--apply")
+	require.NoError(t, err)
+
+	for id, want := range map[string]string{"T-1": "W-1", "T-2": "W-1", "T-3": "W-2"} {
+		tk, err := taskStore(c).Get(id)
+		require.NoError(t, err)
+		assert.Equal(t, []string{want}, tk.Works, id)
+	}
+
+	all, _, err := askStore(c).Scan()
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Contains(t, all[0].Text, "T-3 with T-1")
+
+	out, _, err = zm(t, crewFile, "work", "backfill")
+	require.NoError(t, err)
+	assert.Equal(t, "no task of no work\n", out)
+}
+
+// work new --plan files a broad work with its plan step; --step with --asked any first step.
+func TestWorkNewWithItsFirstStep(t *testing.T) {
+	crewFile := testCrew(t, workCrewRoles)
+
+	out, _, err := zm(t, crewFile, "work", "new", "--title", "The tools are safe to put online", "--why", "alex asked",
+		"--done-when", "every part is done", "--plan", "dev")
+	require.NoError(t, err)
+	assert.Equal(t, "W-1 · The tools are safe to put online\nT-1 · dev\n", out)
+
+	c, err := crew.Load(crewFile)
+	require.NoError(t, err)
+
+	tk, err := taskStore(c).Get("T-1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"W-1"}, tk.Works)
+	assert.Contains(t, tk.Asked, "zmina work new --parent W-1")
+
+	_, _, err = zm(t, crewFile, "work", "new", "--title", "The letter is sent", "--why", "w", "--done-when", "d", "--step", "dev")
+	require.Error(t, err, "--step needs --asked")
+
+	out, _, err = zm(t, crewFile, "work", "new", "--title", "The letter is sent", "--why", "w", "--done-when", "d", "--step", "dev",
+		"--asked", "draft the letter")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-2 · dev")
+
+	_, _, err = zm(t, crewFile, "work", "new", "--title", "Another", "--why", "w", "--done-when", "d", "--step", "nobody", "--asked", "x")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "W-3 is filed, its first step is not")
 }

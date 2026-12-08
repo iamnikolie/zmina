@@ -185,7 +185,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 		"with the owner's yes: put the draft to him with zmina todo add --decide --work %s, then send it once he says yes. Close this "+
 		"step with your handoff.", what, w.Title, w.ID, at(s, wt.Since), w.ID)
 
-	t, pane, err := a.openTask(s, rolePick{role: role}, ledger.NewTask{Role: role, Asked: asked, By: "zmina",
+	t, pane, err := a.openTask(s, rolePick{role: role, asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "reminder step not made: "+err.Error())

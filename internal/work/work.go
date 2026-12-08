@@ -400,3 +400,13 @@ func (s *Store) Close(id string, st State, by, note string, now time.Time) (Work
 
 	return w, s.Put(w)
 }
+
+// Remove takes away work id's file: only for a work filed a moment ago whose first step could not be made.
+func (s *Store) Remove(id string) error {
+	id = Normalize(id)
+	if !ValidID(id) {
+		return fmt.Errorf("%q: %w", id, ErrNotFound)
+	}
+
+	return os.Remove(filepath.Join(s.Dir, id+".json"))
+}

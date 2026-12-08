@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/handoff"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 		instructions += fmt.Sprintf(ReviewCloseRule, shellWord(s.Crew.Path), t.ID)
 	}
 	instructions += branchReviewRule(s.Crew.Path, t)
+	instructions += s.worksRule(t)
 	instructions += s.scoutRule(t)
 	return handoff.Packet{Brief: brief, Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
 }
@@ -60,6 +62,34 @@ func (s *Shift) packetCurrent(t task.Task, d *task.Delivery) bool {
 
 	return err == nil && body == d.Body
 }
+
+// worksRule tells the seat of a step of a work what the work is and how a step ends: with its handoff, the result saved
+// before the close. A task of no work gets nothing, so its packet is the one it always had.
+func (s *Shift) worksRule(t task.Task) string {
+	if len(t.Works) == 0 || t.Review != nil || t.Verify != nil {
+		return ""
+	}
+
+	var named []string
+
+	store := &work.Store{Dir: s.Crew.Layout().Works()}
+
+	for _, ref := range t.Works {
+		if w, err := store.Get(ref); err == nil {
+			named = append(named, fmt.Sprintf("%s %q (done when: %s)", w.ID, w.Title, w.DoneWhen))
+		} else {
+			named = append(named, ref)
+		}
+	}
+
+	return fmt.Sprintf(WorksRule, strings.Join(named, "; "), shellWord(s.Crew.Path), t.ID, t.Works[0])
+}
+
+// WorksRule is what the seat of a step of a work is told: the work, that the step closes with its result, and where a
+// follow-up and a new outcome go.
+const WorksRule = "This task is a step of the work %s. It closes only with your handoff: save the result (zmina --crew %s task " +
+	"result %s --file <json>), then close it. A task you file for this work is a step of it by itself; an outcome the owner " +
+	"did not ask for yet is a work of its own, a part of this one when it serves it (zmina work new --parent %s …).\n"
 
 // criteriaRule is the part of a packet's instructions that says what done means, when the task has criteria; a task
 // without them gets nothing, so its packet is the one it always had.
