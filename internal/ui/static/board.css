@@ -1,7 +1,7 @@
 /* zmina ui — the board. The tokens and the top strip are map.css's; here the filter, the four columns and the cards.
    A card's colour is its column's: you (waits on the owner), work (a role is at it), queued and done in the neutrals. */
 
-.filter { display: flex; flex-wrap: wrap; gap: .4rem; padding: .75rem 1.75rem; border-bottom: 1px solid var(--line); flex: none; }
+.filter { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
 .chip {
   display: inline-flex; align-items: baseline; gap: .45rem; padding: .3rem .75rem; border-radius: 999px;
   border: 1px solid var(--line2); background: none; color: var(--muted); font: inherit; cursor: pointer;
