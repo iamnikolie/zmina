@@ -148,6 +148,41 @@ type Ask struct {
 	// Rule is a typed ask's kind and the rule's verdict on it (see Rule); absent on every other ask, and on an older one, which
 	// read and behave as before.
 	Rule *Rule `json:"rule,omitempty"`
+	// Budgeted marks a question a role put to the owner itself (zmina todo add, not a typed ask, not one to its lead): it
+	// counts against the role's ask_budget for 7 days from Created, whatever becomes of it. Absent on every other ask, and on
+	// one made before it was kept, which counts against nothing.
+	Budgeted bool `json:"budgeted,omitempty"`
+}
+
+// BudgetWeek is how far back a role's questions count against its ask_budget.
+const BudgetWeek = 7 * 24 * time.Hour
+
+// Spent is what role's questions to the owner in the week before now (Budgeted, by role as base names it, an
+// instance's with its role's) came to: how many, and how many of them lapsed unanswered (spent for nothing).
+func Spent(all []Ask, role string, now time.Time, base func(string) string) (asked, lapsed int) {
+	for _, a := range all {
+		if !a.Budgeted || base(a.Role) != role || now.Sub(a.Created) >= BudgetWeek {
+			continue
+		}
+
+		asked++
+
+		if a.LapsedUnanswered() {
+			lapsed++
+		}
+	}
+
+	return asked, lapsed
+}
+
+// LapsedUnanswered reports whether the ask was closed by zmina because nobody answered it: at the crew's ask_shelf, or past
+// its Until with its recommendation taken.
+func (a Ask) LapsedUnanswered() bool {
+	if a.Open() || a.ClosedBy != "" {
+		return false
+	}
+
+	return !a.Passed.IsZero() || strings.HasPrefix(a.Answer, "lapsed after ")
 }
 
 // The answers a rule gives: yes (every fact holds, nothing dangerous) or owner (the owner decides, the failed facts named). A rule

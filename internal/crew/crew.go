@@ -120,6 +120,9 @@ type Role struct {
 	// ContextMax is how full the role's conversation may get (150k, 1m or a number of tokens) before the ticker
 	// types ContextAction into it, once it sits idle; empty: the crew's context_max; off: never.
 	ContextMax string `yaml:"context_max"`
+	// AskBudget is how many questions this role may put to the owner in 7 days (a number, or off); empty: the crew's
+	// ask_budget, which the dispatcher, where a role past its budget takes its question, never has.
+	AskBudget string `yaml:"ask_budget"`
 	// DropTools are Claude Code tools this role starts without, on top of the crew's drop_tools; KeepTools are
 	// tools of the crew's list this role keeps.
 	DropTools []string `yaml:"drop_tools"`
@@ -157,6 +160,7 @@ type Role struct {
 	schedule    *cron.Schedule
 	expiresAt   time.Time
 	contextMax  int
+	askBudget   int
 	releaseIdle time.Duration
 	restartAt   int
 	skills      SkillList
@@ -178,6 +182,9 @@ const (
 // contextFloor is the least context_max: a fresh session already fills tens of thousands of tokens (system prompt,
 // tools, skills), and below that a role would be trimmed every pause.
 const contextFloor = 50_000
+
+// AskBudgetLimit is how many questions the role may put to the owner in 7 days, 0 when it has no ask_budget.
+func (r *Role) AskBudgetLimit() int { return r.askBudget }
 
 // ContextLimit is the parsed context_max in tokens, 0 when the role has none.
 func (r *Role) ContextLimit() int { return r.contextMax }
@@ -424,6 +431,10 @@ type Crew struct {
 	// AskShelf is how long a question of the class look waits unanswered before it lapses: a decision takes its
 	// recommendation, any other closes as lapsed, and the dispatcher hears it (default 7d; off). A decide never lapses.
 	AskShelf string `yaml:"ask_shelf"`
+	// AskBudget is how many questions each role may put to the owner in 7 days, counted from each question's making; past
+	// it a look is refused and the role decides itself or asks the dispatcher. A number, or off (the default). A role's
+	// own ask_budget overrides it; the dispatcher has only its own.
+	AskBudget string `yaml:"ask_budget"`
 	// OwnerLang is the language the owner reads (ru, en, …): every role is told to write the titles, texts and answers
 	// of its questions to him in it. Empty: nothing is said of it.
 	OwnerLang string `yaml:"owner_lang"`
@@ -493,6 +504,7 @@ type Crew struct {
 	bootGrace time.Duration
 	renotify  time.Duration
 	askShelf  time.Duration
+	askBudget int
 	morning   time.Duration // past midnight; -1 off
 	notify    notifyRules
 	notifyOff bool
@@ -725,6 +737,21 @@ const defaultMorning = 8 * time.Hour
 
 // ownerLangRe is what owner_lang takes: a language code (ru, en, pt-BR).
 var ownerLangRe = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,4})?$`)
+
+// parseAskBudget reads an ask_budget: a number of questions, 1 at least; off, 0 or empty is none (0).
+func parseAskBudget(v string) (int, error) {
+	switch v = strings.TrimSpace(v); v {
+	case "", "off", "0":
+		return 0, nil
+	}
+
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("ask_budget %q: a number of questions to the owner in 7 days, such as 5, or off", v)
+	}
+
+	return n, nil
+}
 
 // defaultAskShelf is how long a look waits unanswered before it lapses unless the crew file says otherwise.
 const defaultAskShelf = 7 * 24 * time.Hour
@@ -1337,6 +1364,13 @@ func (c *Crew) resolve(strict bool) error {
 		c.askShelf = d
 	}
 
+	askBudget, err := parseAskBudget(c.AskBudget)
+	if err != nil {
+		return err
+	}
+
+	c.askBudget = askBudget
+
 	if v := strings.TrimSpace(c.OwnerLang); v != "" && !ownerLangRe.MatchString(v) {
 		return fmt.Errorf("owner_lang %q: a language code such as ru or en", c.OwnerLang)
 	}
@@ -1467,6 +1501,18 @@ func (c *Crew) resolve(strict bool) error {
 
 		if r.Budget < 0 {
 			return fmt.Errorf("role %s: budget must be positive", name)
+		}
+
+		// The dispatcher is where a role past its budget takes its question: the crew's ask_budget never limits it.
+		r.askBudget = c.askBudget
+		if name == c.Dispatcher {
+			r.askBudget = 0
+		}
+
+		if strings.TrimSpace(r.AskBudget) != "" {
+			if r.askBudget, err = parseAskBudget(r.AskBudget); err != nil {
+				return fmt.Errorf("role %s: %w", name, err)
+			}
 		}
 
 		r.releaseIdle = crewRelease
