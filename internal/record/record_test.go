@@ -5,6 +5,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -109,4 +110,52 @@ func TestFindRefusesAmbiguityInAnySource(t *testing.T) {
 	assert.ElementsMatch(t, []string{a, b, c}, all)
 	assert.Equal(t, "12345678c", Short([]string{a, b, c}, c)[:9])
 	assert.Len(t, Short(all, c), ShortLen)
+}
+
+// A record is read back only as what was saved under its name: one edited in place is refused for its content, one copied
+// under another task's name for its identity, and a name that is no task's never reaches the file system.
+func TestLoadRefusesAnEditedOrMovedRecord(t *testing.T) {
+	dir := t.TempDir()
+	doc := func(id, summary string) Document {
+		return Document{Version: 1, Kind: "result", Task: id, Role: "dev",
+			Shape: crew.HandoffShape{Sections: []crew.Section{{Name: "summary"}}}, Values: map[string]string{"summary": summary}}
+	}
+
+	one, err := Save(dir, doc("T-1", "the tests pass"))
+	require.NoError(t, err)
+	two, err := Save(dir, doc("T-2", "the tests pass"))
+	require.NoError(t, err)
+
+	got, err := Load(dir, "result", "T-1", one.Revision)
+	require.NoError(t, err)
+	assert.Equal(t, "the tests pass", got.Values["summary"])
+
+	p1, err := path(dir, "result", "T-1", one.Revision)
+	require.NoError(t, err)
+	raw, err := os.ReadFile(p1)
+	require.NoError(t, err)
+	edited := strings.Replace(string(raw), "the tests pass", "the tests fail", 1)
+	require.NotEqual(t, string(raw), edited)
+	require.NoError(t, os.WriteFile(p1, []byte(edited), 0o600))
+
+	_, err = Load(dir, "result", "T-1", one.Revision)
+	require.ErrorContains(t, err, "content hash mismatch")
+
+	p2, err := path(dir, "result", "T-2", two.Revision)
+	require.NoError(t, err)
+	moved, err := os.ReadFile(p2)
+	require.NoError(t, err)
+	there := filepath.Join(filepath.Dir(p1), two.Revision+".json")
+	require.NoError(t, os.WriteFile(there, moved, 0o600))
+
+	_, err = Load(dir, "result", "T-1", two.Revision)
+	require.ErrorContains(t, err, "identity mismatch")
+
+	_, err = Load(dir, "checkpoint", "T-2", two.Revision)
+	require.Error(t, err)
+
+	for _, id := range []string{"../x", "..", "T-1/../T-2"} {
+		_, err = Load(dir, "result", id, one.Revision)
+		require.ErrorContains(t, err, "invalid record identity", id)
+	}
 }
