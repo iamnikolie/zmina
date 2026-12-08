@@ -45,23 +45,17 @@ more. Friction: none.
 
 **2. Claude Code's own sandbox for Bash, plus `dontAsk` mode and an allow list for the file tools.** Claude Code runs
 each Bash command under Seatbelt (macOS) or bubblewrap (Linux) when `sandbox.enabled` is set; zmina already hands each
-seat its own `--settings`, so it can carry the block. Measured with `contrib/seat-isolation.settings.json`:
+seat its own `--settings`, so it can carry the block. This is stage 1: `contrib/seat-isolation.settings.json`.
 
-| What | Today | Stage 1 |
+Stage 1 shuts the file tools (Read, Edit, Write), and only them:
+
+| What, for the file tools | Today | Stage 1 |
 |---|---|---|
-| ssh keys, mesh keys, cloud and forge tokens | read | shut (the files cannot even be listed) |
-| ssh agent | open | shut |
-| tmux servers | open | shut (unix sockets refused) |
-| `~/.zmina/bin`, `hooks/`, `plugins/`, `watches/`, `kits/`, `rollback/`, `crew.yaml`, the mesh trust files, the Claude namespace | write | shut |
-| the main checkout's `.git/hooks` and `.git/config`, `.claude/` and `.mcp.json` of any checkout | write | shut |
-| shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents` | write | shut |
-| for Bash: `~` and the rest outside the worktree, but for temp, `~/.cache` and `~/.zmina` | write | shut |
-| for the file tools: everything outside the worktree and temp | write | shut (not on the allow list) |
-| programs on PATH (`~/.local/bin`, `~/go/bin`, Homebrew) and the dirs their links point into (the zmina binary in its checkout) | write | shut |
-| network | any host | only the listed hosts |
-| the Chrome CDP port on localhost | open | shut |
-| `~/.zmina` (state, inbox, other worktrees) for Bash | read, write | read, write: the zmina CLI needs it |
-| the main checkout's `.git/refs/heads` | write | write: Claude Code lets a worktree reach its git dir |
+| ssh keys, mesh keys, cloud and forge tokens | read | shut (deny rules) |
+| everything outside the worktree and temp: other worktrees (their `.claude/` and `.mcp.json` too), `~/.zmina`, programs on PATH and the zmina binary they link to, the Claude namespace, shell rc files, the rest of `~` | write | shut (not on the allow list; `dontAsk` refuses) |
+| the worktree's own `.git`, `.claude/`, `.mcp.json` | write | shut (deny rules) |
+| the worktree | write | write |
+| temp | write | write, shared by every seat |
 
 Every row holds only for a seat started in its task's worktree. `./` in the allow list and the Bash sandbox's own
 write grant are the dir the session starts in, and zmina starts a seat in its role's `dir` today: the projects tree
@@ -69,12 +63,33 @@ for the dev and reviewer seats, a main checkout for some. Started there, `Edit(.
 under it, the programs `~/.local/bin` links into them (the zmina binary among them) included: a Write into a sibling
 checkout succeeded on a fixture. Stage 1 is therefore a seat started in the worktree, one per task (below).
 
-Bash was measured with the probe run by the Bash tool of a session started in the worktree (the main checkout and its
-zmina binary: shut). The file tools were measured with a Write to fixtures: a 0755 script outside the worktree, a file
-in `~/.zmina` and in another worktree were refused ("Permission to use Write has been denied because Claude Code is
-running in don't ask mode"), `.claude/` and `.mcp.json` in the worktree too ("File is in a directory that is denied";
-a `.git` dir's hooks are also refused by Claude Code's own protection, the `Edit(./.git)` rule covers the worktree's
-`.git` file), a file in the worktree was written, and `git commit` in it worked.
+The file tools were measured with a Write to fixtures: a 0755 script outside the worktree, a file in `~/.zmina` and
+in another worktree were refused ("Permission to use Write has been denied because Claude Code is running in don't
+ask mode"), `.claude/` and `.mcp.json` in the worktree too ("File is in a directory that is denied"; a `.git` dir's
+hooks are also refused by Claude Code's own protection, the `Edit(./.git)` rule covers the worktree's `.git` file), a
+file in the worktree was written, and `git commit` in it worked.
+
+**What stage 1 does not shut: Bash.** The Bash sandbox refuses many direct reads and writes (measured with the probe
+from a session started in the worktree: the key files cannot be listed, the ssh agent, tmux sockets and the Chrome CDP
+port are refused, a write under `~` outside the allowed dirs fails, the network is held to the listed hosts). None of
+that is shut, because Bash still writes places whose content runs as the owner, outside any sandbox:
+
+| What Bash still writes in stage 1 | Measured | What it opens |
+|---|---|---|
+| another worktree's `.claude/settings.json` and `.mcp.json` (under `~/.zmina/worktrees`) | written (review, fixture: `printf` into both files of a sibling worktree succeeded; a control write outside the allowed dirs was refused in the same session, so the sandbox was on) | a hook or MCP server that runs as the owner, unsandboxed, when that worktree's next seat starts: its author on a reject, its reviewer. Kit seats load project settings (`--setting-sources project,local`), and stage 1 starts each seat in its worktree |
+| `~/.zmina`: `state.json`, inboxes, tasks, the mesh outbox, other worktrees, the top-level scripts, other crews' dirs | written (the sandbox's `allowWrite`; a `denyWrite` of the worktrees dir also shut the seat's own, measured) | forged lines to any seat (the channel tags), rewritten tasks, and code the owner or a ticker runs; `denyWrite` names only the code dirs it knows |
+| programs on PATH (`~/.local/bin`, `~/go/bin`, Homebrew) and the zmina binary `~/.local/bin` links to | refused to Bash directly from the worktree; one step away through the planted hook. A Write overwrote a 0755 script outside the worktree and it kept its mode (review, fixture, `bypassPermissions`): an overwritten program stays runnable | code run as the owner by whoever calls it next: the ticker, the merge loop, every seat, the owner |
+| the owner's home: keys, shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents`, the Claude namespace, the main checkout's `.git/hooks` and `.git/config` | refused to Bash directly; one step away through the planted hook | the planted hook has the owner's whole reach, keys and network included |
+
+Also open: moving a ref in the main checkout (a worktree reaches its git dir); file-tool writes in temp, which every
+seat shares; an MCP tool or other tool the allow list names.
+
+Only an OS boundary around the whole seat shuts these: a `sandbox-exec` profile (option 3) or a Unix user per seat
+(option 4), with stage 2's courier taking `~/.zmina` off the seat's write list. Narrowing stage 1 further (a
+`denyWrite` over other worktrees' `.claude/` and `.mcp.json`, or starting isolated seats without project settings)
+would close the one path the last review measured, not the class: `~/.zmina` holds more code the owner runs, and a
+deny list is never complete. Stage 1 is not a safe seat and this note does not offer it as one: it shuts the file
+tools and makes the casual Bash path fail; a seat that means to get out still does, one seat start later.
 
 Traps found while measuring, each now in the file:
 
@@ -100,14 +115,6 @@ Traps found while measuring, each now in the file:
 - The probe never opens a program for writing: on macOS an open for write, even one that writes nothing, makes the
   kernel kill the program's next start (SIGKILL) until the file is copied to a new inode.
 
-What it does not stop: Bash writes in `~/.zmina` (another seat's inbox, tasks, other worktrees, the mesh outbox:
-a `denyWrite` of the worktrees dir also shuts the seat's own, measured, so this waits for stage 2). Not all of it is
-data: other crews' dirs under `~/.zmina` and its top-level scripts hold code the owner or a ticker runs. The file
-denies the code dirs it knows; stage 1 should instead build the write list from the data paths zmina's own layout
-(`internal/crew/layout.go`) names, so a new code dir is shut by default. Also open: file-tool writes
-in temp, which every seat shares; moving a ref in the main checkout; the channel tags in `state.json`; an MCP tool or
-other tool the allow list names.
-
 Friction, in order of cost: `~/.zmina/bin/remote-verify` and the crew's done-check reach the test server over ssh, so
 a sandboxed seat cannot run them (stage 1 below gives them another way); `zmina ls`, `peek` and anything else that
 asks tmux sees no panes; every tool beyond Read, Edit in the worktree and sandboxed Bash (WebFetch, WebSearch, MCP
@@ -122,8 +129,9 @@ Claude Code's own Bash sandbox can still run inside it. Costs: the profile must 
 (its login), its namespace (sessions, history) and the API, and zmina's hooks write `~/.zmina` from inside the seat,
 so the write side cannot be narrowed before stage 2. `sandbox-exec` is marked deprecated, but Seatbelt under it is
 what Chrome, Codex and Claude Code itself use. A denial shows only in
-`log stream --predicate 'sender == "Sandbox"'`: debugging is the main cost. Middle friction; worth it for the read
-side (keys) once option 2 is in.
+`log stream --predicate 'sender == "Sandbox"'`: debugging is the main cost. Middle friction. It and option 4 are the
+only boundaries here that shut what stage 1 leaves open: a hook a seat plants starts inside the next seat's wall too.
+Whether a profile can deny other worktrees while it allows the seat's own is not measured.
 
 **4. A Unix user per seat.** The one boundary that also holds the Keychain, ptrace and signals, and does not depend
 on a profile being complete. Costs: a Claude login per user (`claude setup-token` into its environment), a sudoers
@@ -150,8 +158,9 @@ home) and no `--permission-mode` of its own, so the seat runs in `dontAsk`. The 
 kit cannot loosen it. The done-check and `remote-verify` move out of the seat: the seat asks (`zmina task done`
 already runs the check; it would run it from the ticker's process instead of the seat's shell). `zmina doctor` says
 which seats are isolated and runs the probe in one of them. An isolated seat is started in the task's worktree,
-fresh for each task, never in the role's `dir`. Try it on a reviewer seat first, started per review in the worktree
-it reviews: a reviewer reads, writes little and runs no build.
+fresh for each task, never in the role's `dir`. Stage 1 is not a security boundary (see "What stage 1 does not shut"):
+no seat gets more autonomy or less oversight because it runs isolated. A trial on a reviewer seat, started per review
+in the worktree it reviews, shows the friction; it proves nothing about containment.
 
 **Stage 2, zmina's state behind the courier.** Open the courier socket on macOS too (`LOCAL_PEERPID` names the
 caller there as `SO_PEERCRED` does on Linux), route a seat's `send`, `ack`, `todo add`, `task result` and `task done`
@@ -159,10 +168,11 @@ through it, and take `~/.zmina` off the seat's write list, keeping only its own 
 of the plain `state.json` into a file the seat cannot read. After this a seat cannot forge a line, rewrite another
 task or reach another worktree.
 
-**Stage 3, whole-process walls for the seats that read untrusted input.** A Seatbelt profile (option 3) or a Unix
-user (option 4) on macOS; the namespaces of the courier-socket design on Linux. Codex seats move to
-`workspace-write` with the worktree as `dir` at the latest here.
+**Stage 3, whole-process walls.** A Seatbelt profile (option 3) or a Unix user (option 4) on macOS; the namespaces
+of the courier-socket design on Linux. The first stage after which a seat can be called contained, and the one any
+loss of oversight waits for. Codex seats move to `workspace-write` with the worktree as `dir` at the latest here.
 
 Moving a ref in the main checkout stays open until a seat works in its own clone instead of a worktree of the main
 one; the merge loop's check of what it merges is the guard for a moved ref only. Hooks and config of that git dir
-are shut in stage 1 for both Bash and the file tools.
+are shut in stage 1 for the file tools; Bash is refused them directly and reaches them through a planted hook, like
+the rest of the owner's home.
