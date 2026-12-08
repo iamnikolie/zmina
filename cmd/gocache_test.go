@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -301,13 +302,23 @@ func TestGoCacheBeatWaitsForASlotTheLockToolHolds(t *testing.T) {
 	// Made first: turn.Held takes a name it cannot open on trust, so it says held only once the tool holds it.
 	require.NoError(t, os.WriteFile(slot, nil, 0o600))
 
-	script := exec.Command(tool[0], append(tool[1:], slot, "sleep", "60")...)
+	// The script's own command is a cat on a pipe the test holds: closing the pipe ends it, and the lock tool after it.
+	// Killing the tool would not do: flock(1)'s child keeps the locked descriptor. Its own process group, so a failed
+	// test kills the tool and its child together.
+	script := exec.Command(tool[0], append(tool[1:], slot, "cat")...)
+	script.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := script.StdinPipe()
+	require.NoError(t, err)
 	require.NoError(t, script.Start())
 
 	done := make(chan struct{})
 
 	go func() { _ = script.Wait(); close(done) }()
-	t.Cleanup(func() { _ = script.Process.Kill(); <-done })
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = syscall.Kill(-script.Process.Pid, syscall.SIGKILL)
+		<-done
+	})
 
 	deadline := time.Now().Add(10 * time.Second)
 	for !turn.Held(slot) && time.Now().Before(deadline) {
@@ -320,8 +331,16 @@ func TestGoCacheBeatWaitsForASlotTheLockToolHolds(t *testing.T) {
 	assert.False(t, goCacheEmptied(t, cache))
 	assert.Contains(t, readGoCacheState(filepath.Dir(crewFile)).Waiting, slot+" is held")
 
-	require.NoError(t, script.Process.Kill())
-	<-done
+	// The script ends: its command's input closes, cat and then the lock tool exit, and the slot is free.
+	require.NoError(t, stdin.Close())
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the lock tool did not end when its command did")
+	}
+
+	require.False(t, turn.Held(slot), "the slot is free once the script has ended")
 
 	a.goCacheBeat(now.Add(time.Minute))
 	assert.True(t, goCacheEmptied(t, cache))
