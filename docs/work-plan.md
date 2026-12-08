@@ -2,65 +2,73 @@
 
 Everything lands on one branch. Nothing is released until the owner says so.
 
+Status marks: `[ ]` not started, `[~]` in progress, `[x]` done on the branch. The log at the end says what landed
+when.
+
 A *work* is an outcome the owner receives: a released version, a sent letter, a finished document. It holds steps
 (one role each) and other works. It is going, waiting (on the owner, on an answer from outside, on another work, or
 on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 1. The work record
 
-1. Add the work record: a title that says what changes for the owner, why, a done check, its parents, its state,
-   what it waits on, the "now" line, and when it started and closed. Keep one copy, readable from every crew and
-   node.
-2. A step is today's task with a work id. One task may serve several works.
-3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
-   ends with "ok" or "back", with reasons.
-4. Code moves the states. The model only judges content.
-5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
-   release, install or send.
-6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
-7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
-   done check.
+- [ ] 1. Add the work record: a title that says what changes for the owner, why, a done check, its parents, its state,
+      what it waits on, the "now" line, and when it started and closed. Keep one copy, readable from every crew and
+      node.
+- [ ] 2. A step is today's task with a work id. One task may serve several works.
+- [ ] 3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
+      ends with "ok" or "back", with reasons.
+- [ ] 4. Code moves the states. The model only judges content.
+- [ ] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
+      release, install or send.
+- [ ] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
+- [ ] 7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
+      done check.
 
 ## 2. Work page and board (the first thing the owner sees)
 
-8. Work page. At the top: the title, why, the done check, the "now" line, and what is needed from the owner. Below
-   that: the tree of parts, then every step in order with its start and end, who held it, how long it took, what it
-   cost, and its handoff. Last: totals for the whole tree.
-9. The board shows top-level works. A click opens the page; each level below opens the same way.
-10. A "needs you" list sits on the board. The owner answers there, and the answer goes back to the waiting step.
-11. The plain-language explanation is built from the work record, not from a single task.
-12. Works are read from every node.
+- [ ] 8. Work page. At the top: the title, why, the done check, the "now" line, and what is needed from the owner. Below
+      that: the tree of parts, then every step in order with its start and end, who held it, how long it took, what it
+      cost, and its handoff. Last: totals for the whole tree.
+- [ ] 9. The board shows top-level works. A click opens the page; each level below opens the same way.
+- [ ] 10. A "needs you" list sits on the board. The owner answers there, and the answer goes back to the waiting step.
+- [ ] 11. The plain-language explanation is built from the work record, not from a single task.
+- [ ] 12. Works are read from every node.
 
 ## 3. Filing work
 
-13. CLI commands to file a work, add a part and add a step.
-14. A broad request starts with one step: find what is wrong, or make a plan. Its result is the list of works,
-    which the owner can trim.
-15. A work can also start from outside or from a schedule: an incoming letter, a monthly invoice.
-16. The old way of filing tasks keeps working. A task without a work gets one.
-17. Dispatch is built into zmina, with rules each crew can set. Remove the duplicate dispatcher seats.
-18. Update role instructions and skills so roles file work in the new shape.
-19. Group existing tasks into works, open ones first. Cases the grouping is unsure about go to the owner.
+- [ ] 13. CLI commands to file a work, add a part and add a step.
+- [ ] 14. A broad request starts with one step: find what is wrong, or make a plan. Its result is the list of works,
+      which the owner can trim.
+- [ ] 15. A work can also start from outside or from a schedule: an incoming letter, a monthly invoice.
+- [ ] 16. The old way of filing tasks keeps working. A task without a work gets one.
+- [ ] 17. Dispatch is built into zmina, with rules each crew can set. Remove the duplicate dispatcher seats.
+- [ ] 18. Update role instructions and skills so roles file work in the new shape.
+- [ ] 19. Group existing tasks into works, open ones first. Cases the grouping is unsure about go to the owner.
 
 ## 4. The owner in the loop
 
-20. Nothing goes outside without the owner's yes: send, publish, pay. What went out is recorded: what, to whom,
-    when.
-21. Waiting on outside has a follow-up date. After two reminders with no answer, the work goes to the owner.
-22. A daily sweep puts stuck works on the board.
-23. Decide whether every fix needs two reviewers. Today about half of all tasks are reviews.
+- [ ] 20. Nothing goes outside without the owner's yes: send, publish, pay. What went out is recorded: what, to whom,
+      when.
+- [ ] 21. Waiting on outside has a follow-up date. After two reminders with no answer, the work goes to the owner.
+- [ ] 22. A daily sweep puts stuck works on the board.
+- [ ] 23. The number of reviewers is decided inside each work (owner, 2026-12-08), not fixed by zmina. Today
+      about half of all tasks are reviews.
 
 ## 5. Talking with the owner
 
-24. A talker role in zmina, outside any crew. It explains and files works. Whether it may do more is the owner's
-    decision.
-25. The talker reads the work ledger and is recycled, so its context does not grow.
-26. A docked window on the board for asking about a work, or about anything.
+- [ ] 24. A talker role in zmina, outside any crew. It explains and files works, and on the owner's word it changes a
+      work (trim, reorder, drop, answer what a work waits on). It never drives a role directly.
+- [ ] 25. The talker reads the work ledger and is recycled, so its context does not grow.
+- [ ] 26. A docked window on the board for asking about a work, or about anything.
 
 ## 6. Check and ship
 
-27. Tests for each piece; the public-repo check stays green.
-28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
-29. Release when the owner says so: the verify gate, then main, install, servers.
-30. Move live crews one at a time, with a way back.
-31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
+- [ ] 27. Tests for each piece; the public-repo check stays green.
+- [ ] 28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
+- [ ] 29. Release when the owner says so: the verify gate, then main, install, servers.
+- [ ] 30. Move live crews one at a time, with a way back.
+- [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
+
+## Log
+
+- 2026-12-08: plan rewritten around outcomes; owner decided 23 (reviewers per work) and widened 24.
