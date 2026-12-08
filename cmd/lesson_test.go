@@ -194,6 +194,34 @@ func TestLessonsDue(t *testing.T) {
 	assert.False(t, lessonsDue(off, lesson.RunState{}, 3, morning), "off")
 }
 
+// A spent week skips the day's run once: the ticker's start records the day, so it is not due again at the next beat.
+func TestLessonsSpentWeekSkipsTheDayOnce(t *testing.T) {
+	file := testCrew(t, "  dev:\n")
+	_, checkout := lessonsRepo(t)
+	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons:\n  enabled: true\n  at: \"00:00\"\n  week_budget: 0.4\n")
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err := zm(t, file, "lesson", "add", "Say which file a result is in", "--why", "the owner asked", "--applies", "every")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "lesson", "triage")
+	require.Error(t, err, "by hand the spent week is said")
+	assert.Contains(t, err.Error(), "budget is spent")
+
+	c := mustCrew(t, file)
+	st, err := lesson.LoadState(lessonDir(c))
+	require.NoError(t, err)
+	assert.True(t, st.LastRun.IsZero(), "a run by hand leaves the day's run due")
+
+	_, _, err = zm(t, file, "lesson", "triage", "--scheduled")
+	require.NoError(t, err, "the ticker's start is quiet")
+
+	st, err = lesson.LoadState(lessonDir(c))
+	require.NoError(t, err)
+	assert.False(t, st.LastRun.IsZero(), "the skipped day is recorded")
+	assert.False(t, lessonsDue(c, st, 1, time.Now()), "not due again at the next beat")
+}
+
 // lessonsRepo is an agentic-os with an origin, the crew's agents dir in it.
 func lessonsRepo(t *testing.T) (origin, checkout string) {
 	t.Helper()

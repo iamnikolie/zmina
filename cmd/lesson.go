@@ -706,6 +706,14 @@ func lessonStart(s *shift.Shift, dry, scheduled bool) (lessonRun, error) {
 	if budget < 0.5 {
 		s.Log("ticker", "triage-skipped", "", fmt.Sprintf("week budget spent: $%.2f of $%.2f", spent, c.Lessons.RunWeekBudget()))
 
+		if scheduled {
+			// The week is spent: the day's run is skipped once, not started again at every beat.
+			st.LastRun = s.Now()
+			if err := lesson.SaveState(dir, st); err != nil {
+				return lessonRun{}, err
+			}
+		}
+
 		return lessonRun{}, quiet(scheduled, fmt.Sprintf("this week's lessons budget is spent ($%.2f of $%.2f)", spent,
 			c.Lessons.RunWeekBudget()))
 	}
