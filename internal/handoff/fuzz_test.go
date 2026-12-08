@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -40,8 +39,12 @@ func FuzzWritePacket(f *testing.F) {
 			return
 		}
 
+		if !task.ValidID(id) {
+			t.Fatalf("task id %q is no task id, yet wrote %s", id, path)
+		}
+
 		want := filepath.Join(dir, "handoffs", id)
-		if filepath.Dir(path) != want && !strings.HasPrefix(path, want+string(filepath.Separator)) {
+		if filepath.Dir(path) != want {
 			// The temporary directory may be reached through a link (macOS /var): compare resolved paths.
 			a, _ := filepath.EvalSymlinks(filepath.Dir(path))
 			b, _ := filepath.EvalSymlinks(want)
