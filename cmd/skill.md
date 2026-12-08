@@ -5742,7 +5742,11 @@ until it can go.
    within 10m0s …`), and `context_max` trims it as before; a role that wrote its note and then was not plainly
    idle for those 10 min (a line came as the note's turn ended) is called off, not given up. One left idle with an
    open task by an ask called off is told to go on (Restart, Go on). The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
-   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
+   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role restarted for `restart_at` 5 times on one task within 4 hours
+   (counted from its rotation record as each restart finishes) is told to the owner once for that role and task, as a look on
+   his todo (his digest): `dev2 keeps restarting on T-5`, with how many, how often, the context each came at, and the likely
+   cause (it starts big and reads the same large docs again each time: a smaller start or a higher `restart_at` helps); event
+   `restart-churn`. A role asked for its note is not trimmed or released
    meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
    is lost with it: the fresh session never sees it (zmina's own lines wait in its queue).
    **After a task** (`restart_done`, default 150k, the role's own, else the crew's; `off`): a role that holds no
