@@ -182,7 +182,7 @@ func TestOverrideCannotChangeWhichKeysArePressed(t *testing.T) {
 		refused(t, row(r.ID, r.Engine, r.Sets, `contains: 'x'`), r.ID, "keys")
 	}
 
-	assert.Equal(t, 13, seen, "every embedded row of a protected flag was tried")
+	assert.Equal(t, 14, seen, "every embedded row of a protected flag was tried")
 
 	// Adding a row for such a flag would change the keys as well.
 	for _, f := range protectedFlags {
