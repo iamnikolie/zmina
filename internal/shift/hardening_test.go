@@ -477,3 +477,81 @@ func TestFailedSaveIsLogged(t *testing.T) {
 	assert.Equal(t, StateUnsavedEvent, logged[0].Event)
 	assert.True(t, strings.HasPrefix(logged[0].Detail, "tick: state"), logged[0].Detail)
 }
+
+// Recover moves only a broken state aside, and keeps it whole there: a state that reads fine stays where it is, byte for
+// byte, with nothing put aside.
+func TestRecoverMovesOnlyABrokenStateAsideAndKeepsItWhole(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+
+	l, err := Lock(dir)
+	require.NoError(t, err)
+	l.Role("dev").Held = true
+	require.NoError(t, l.Save())
+
+	good, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	_, err = Recover(dir, time.Now())
+	require.ErrorContains(t, err, "reads fine")
+
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, good, after, "a state that reads fine is left alone")
+
+	aside, _ := filepath.Glob(path + ".broken-*")
+	assert.Empty(t, aside, "nothing put aside")
+
+	broken := []byte(`{"version": 2, "roles": {"dev": {"held": tru`)
+	require.NoError(t, os.WriteFile(path, broken, 0o600))
+
+	name, err := Recover(dir, time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+
+	kept, err := os.ReadFile(name)
+	require.NoError(t, err, "the broken state is kept aside")
+	assert.Equal(t, broken, kept, "as it was")
+	assert.NoFileExists(t, path)
+}
+
+// The state the next zmina writes (one version up) is refused, not read and saved back without what this one does not
+// know, and the file is left as it was.
+func TestTheNextVersionsStateIsRefusedAndLeftAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	next := fmt.Appendf(nil, `{"version": %d, "roles": {"dev": {"held": true}}, "later": {"x": 1}}`, stateVersion+1)
+	require.NoError(t, os.WriteFile(path, next, 0o600))
+
+	_, err := Lock(dir)
+	require.ErrorIs(t, err, ErrStateFuture)
+
+	_, err = Read(dir)
+	require.ErrorIs(t, err, ErrStateFuture)
+
+	_, err = Recover(dir, time.Now())
+	require.ErrorIs(t, err, ErrStateFuture, "nor moved aside")
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, next, raw)
+}
+
+// A state file that cannot be read at all (here a directory) is an error, and the lock taken to read it is let go: the
+// next try is not refused as locked by another zmina.
+func TestAStateThatCannotBeReadLetsTheLockGo(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "state.json"), 0o700))
+
+	_, err := Lock(dir)
+	require.Error(t, err)
+
+	_, err = TryLockAs(dir, LockOpts{Verb: "test"})
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrLockHeld, "the failed read let the lock go")
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "state.json")))
+
+	l, err := TryLockAs(dir, LockOpts{Verb: "test"})
+	require.NoError(t, err, "free once the file reads")
+	l.Release()
+}
