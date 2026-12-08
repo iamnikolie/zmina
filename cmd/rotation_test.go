@@ -33,7 +33,7 @@ const (
 {"id":"aaaa1111","at":"2026-11-01T10:01:30Z","phase":"evidence","what":"session","session":"sid-new"}
 {"id":"aaaa1111","at":"2026-11-01T10:02:00Z","phase":"evidence","what":"boot","by":"dev","session":"sid-new"}
 {"id":"aaaa1111","at":"2026-11-01T10:03:00Z","phase":"evidence","what":"accepted","task":"T-1","by":"dev","session":"sid-new"}
-{"id":"aaaa1111","at":"2026-11-01T10:03:30Z","phase":"closed","outcome":"rebuilt","confirmed":["boot","T-1 packet accepted"]}`
+{"id":"aaaa1111","at":"2026-11-01T10:03:30Z","phase":"closed","outcome":"rebuilt","confirmed":["boot","T-1 packet accepted"],"back":"zmina --crew 'x' down 'dev' --clear && zmina --crew 'x' up 'dev' --resume='sid-old'"}`
 
 	rotLost = `{"id":"bbbb2222","at":"2026-11-02T10:00:00Z","phase":"prepared","role":"dev","kind":"restart_idle","why":"idle 1h at 120k, near restart_idle 1h","from":{"runtime":"claude","session":"sid-new"},"artifacts":[{"task":"T-2","checkpoint":"aabbccddeeff"}]}
 {"id":"bbbb2222","at":"2026-11-02T10:00:01Z","phase":"switching","claim":"2026-11-02T10:00:01Z"}
@@ -123,7 +123,8 @@ func TestRotationShow(t *testing.T) {
 	for _, want := range []string{"aaaa1111 · dev · restart_at · rebuilt", "why: context 262k over restart_at 250k",
 		"from: claude conversation sid-old, 262k in it, in /work/example", "to: sid-new", "handed: T-1, note 7b2b6944f4c7",
 		"asked      ", "prepared   ", "switching  ", "started    ", "line: [zmina] restarted fresh: context 262k",
-		"evidence   ", "boot", "T-1 accepted", "closed     ", "confirmed: boot, T-1 packet accepted"} {
+		"evidence   ", "boot", "T-1 accepted", "closed     ", "confirmed: boot, T-1 packet accepted",
+		"back to its old conversation: zmina --crew 'x' down 'dev' --clear && zmina --crew 'x' up 'dev' --resume='sid-old'"} {
 		assert.Contains(t, out, want)
 	}
 

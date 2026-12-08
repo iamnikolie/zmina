@@ -5707,7 +5707,10 @@ until it can go.
    conversation is that work's, and `context_max` bounds it. No note is
    asked for: the result is in the ledger. It starts in its own dir (the task's worktree may be removed once
    merged); its first line: `[zmina] restarted fresh: task done: T-5, context 180k over restart_done 150k. You hold
-   no task; what it ended with: zmina task show T-5.` Only the ledger tells: a role that closed no task of its own
+   no task; what it ended with: zmina task show T-5. The conversation before: zmina --crew <crew> down <role> --clear &&
+   zmina --crew <crew> up <role> --resume=<old session>` — every fresh start's first line (restart_at, restart_idle, after a
+   task, `zmina restart --fresh`, `up`, keep: always) ends with that way back when the old conversation is known: it stays
+   on disk, and the owner who comes back to the same thread takes it. Only the ledger tells: a role that closed no task of its own
    in this run (one the owner talks to directly) is never restarted by it, whatever its conversation says; a
    dropped or parked task does not count. A task reopened or handed to it in the 10 min makes it hold one again, so
    this no longer applies. Once restarted its start is later than the close: once a task. Logged as `restarted`
@@ -5976,7 +5979,9 @@ any time. It is not a field of `state.json`.
   start failed and the role is back on its old one (the restart's own note, which names the rotation, tells that), or the
   role runs its old conversation again (a command started it on that, after the restart died). `lost`: a fresh
   conversation with nothing confirmed, or no session; it carries the way back to the old conversation, `zmina down <role>
-  --clear && zmina up <role> --resume=<old session>` (the `up` alone when the role is down). A rotation lost whose
+  --clear && zmina up <role> --resume=<old session>` (the `up` alone when the role is down). A rotation closed `rebuilt`
+  by the beat carries it too (`rotation show`: `back to its old conversation: …`); one closed before this was recorded,
+  or a trim's, has none. A rotation lost whose
   conversation then accepts every task it was handed stays lost and shows as `lost → rebuilt (late)`; nobody is told again.
 - **The beat closes it**, once, from what the state and the files show; a role at work (busy) is never timed out. Lost:
   - no boot turn over by `boot_grace` and 5 min after the start (and 5 min after its restart line was shown), the line

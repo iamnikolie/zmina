@@ -184,6 +184,9 @@ func TestRotationRebuiltNamesItsEvidence(t *testing.T) {
 		assert.Contains(t, r.Closed.Confirmed, "T-1 packet accepted")
 		assert.Contains(t, r.Closed.Confirmed, "T-1 note fetched")
 		assert.Equal(t, "sid-new", r.To.Session, "the conversation it started")
+		assert.Contains(t, r.Closed.Back, "down 'designer' --clear && ", "the fresh session runs: put down first")
+		assert.True(t, strings.HasSuffix(r.Closed.Back, "up 'designer' --resume='sid-designer'"),
+			"the way back to the conversation it left: %s", r.Closed.Back)
 		assert.Equal(t, 1, phaseLines(f, "designer", r.ID, PhaseClosed))
 		assert.Equal(t, 1, countEvents(f, "designer", "rotation"))
 		assert.Zero(t, rotationNotes(f), "rebuilt is silent: %v", f.s.State.Notes)

@@ -44,7 +44,7 @@ func noteOf(a RotationArtifact) string {
 // handFresh hands the tasks a role holds to the session just started fresh for it: the line that says why and a packet
 // each, at the head of its queue, as a restart's hand-out does. A role that holds none is handed nothing. A hand-out that
 // fails queues nothing and puts the deliveries it renewed back.
-func (s *Shift) handFresh(name, why string, tasks []task.Task) (handout, error) {
+func (s *Shift) handFresh(name, why, back string, tasks []task.Task) (handout, error) {
 	if len(tasks) == 0 || s.Tasks == nil {
 		return handout{}, nil
 	}
@@ -57,7 +57,7 @@ func (s *Shift) handFresh(name, why string, tasks []task.Task) (handout, error) 
 		notes = append(notes, a.Task+" "+noteOf(a))
 	}
 
-	out, err := s.handOutFit(Restart{Name: name, Tasks: ids, Why: why, Notes: strings.Join(notes, ", ")}, true)
+	out, err := s.handOutFit(Restart{Name: name, Tasks: ids, Why: why, Notes: strings.Join(notes, ", "), Back: back}, true)
 	if err != nil {
 		s.restoreDeliveries(name, out)
 
@@ -84,7 +84,7 @@ func (s *Shift) rotationStartedBy(name, id, why string, told bool) error {
 
 	tasks := s.heldTasks(name)
 
-	out, err := s.handFresh(name, why, tasks)
+	out, err := s.handFresh(name, why, s.rotationOld(name, id, ""), tasks)
 	if err != nil {
 		err = fmt.Errorf("%s: it started fresh, but handing its tasks to it failed: %w; zmina sys rotation retry %s hands them again",
 			name, err, name)
@@ -452,6 +452,20 @@ func (s *Shift) freshWork(rot Rotation, up bool, now time.Time) string {
 	return ""
 }
 
+// rotationOld is the conversation a fresh start took the role from: the one its rotation's record names, else last (what the
+// caller knows of it, may be empty).
+func (s *Shift) rotationOld(name, id, last string) string {
+	if id == "" {
+		return last
+	}
+
+	if r, ok := s.rotationByID(name, id); ok && r.From.Session != "" {
+		return r.From.Session
+	}
+
+	return last
+}
+
 // resumeCommand is the command that puts a role on a conversation: with the role running, down first.
 func (s *Shift) resumeCommand(name, session string, running bool) string {
 	crewArg := shellWord(s.Crew.Path)
@@ -730,7 +744,7 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 	var earlier []string
 
 	if done := doneOf(rot); done != "" || len(held) > 0 {
-		line := restartLineFor(rot.Why, artifactNotes(held), done)
+		line := restartLineFor(rot.Why, artifactNotes(held), done) + s.wayBack(name, rot.From.Session)
 		if !s.restartLineHandled(name, rot, line) {
 			earlier = s.restartLinesWaiting(name)
 			heads = append([]headLine{{line: line, f: Facts{From: "zmina"}}}, heads...)
