@@ -140,6 +140,16 @@ func (s *Shift) reopen(name string, r *crew.Role, rs *RoleState, why string, now
 		return false, nil, nil
 	}
 
+	// A crew file not committed in git starts nothing: the seat waits, no try is counted, and the beat tells why once (sourceBeat).
+	if s.sourceErr() != nil {
+		return false, nil, nil
+	}
+
+	// Nor one another node runs: roleTwice tells of it, and the seat waits here without a try counted.
+	if len(s.heldElsewhere(name)) > 0 {
+		return false, nil, nil
+	}
+
 	if held, notes := s.memoryHeld(name); held {
 		return false, nil, notes
 	}

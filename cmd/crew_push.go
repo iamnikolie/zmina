@@ -52,6 +52,13 @@ func (a *app) crewPushCommand() *cobra.Command {
 				return err
 			}
 
+			// A crew file in git goes to the other nodes through git: a push would write there a file that is no commit, and that
+			// node would start nothing from it.
+			if src := crew.ReadSource(cr.Path); src.Repo != "" {
+				return fmt.Errorf("this crew's file is in git (%s): push the commit, then git pull in the clone on %s; "+
+					"zmina crew pull %s --diff still compares the two", src.Where(), args[0], args[0])
+			}
+
 			me, err := openNode()
 			if err != nil {
 				return err

@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/spf13/cobra"
@@ -49,6 +50,15 @@ func (a *app) attachCommand() *cobra.Command {
 				args = []string{role}
 				if at != "" {
 					args = []string{at + "/" + a.crewKey(), role}
+				}
+			}
+
+			// A role the crew file places on another node is attached there, over that node's address, as
+			// zmina attach <node>/<crew> <role> does: --config <crew> attach <role> finds it wherever it runs.
+			if !dispatcher && !asJSON && len(args) == 1 && node == "" && crewKey == "" && !strings.Contains(args[0], "@") {
+				if at := placedAwayAt(a.crewPath(), args[0]); at != "" {
+					fmt.Fprintf(a.err, "zmina: %s runs on %s: attaching there\n", args[0], at)
+					args = []string{at + "/" + a.crewKey(), args[0]}
 				}
 			}
 
@@ -205,4 +215,23 @@ func attachCommandLine(argv []string) string {
 		args[i] = quoteCommandArg(arg)
 	}
 	return strings.Join(args, " ")
+}
+
+// placedAwayAt is the node a role of the crew at path runs on when the crew file places it on another node than this one, else "".
+func placedAwayAt(path, name string) string {
+	c, err := crew.Load(path)
+	if err != nil || !c.Spread() || c.Here == "" {
+		return ""
+	}
+
+	r, ok := c.Roles[c.Canonical(name)]
+	if !ok || c.PlacedHere(r) {
+		return ""
+	}
+
+	if at := c.PlacementOf(r); at != c.Here {
+		return at
+	}
+
+	return ""
 }

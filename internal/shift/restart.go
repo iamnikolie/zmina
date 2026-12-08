@@ -772,6 +772,11 @@ func (s *Shift) checkpointFile(name string, tasks []task.Task, write func(dir, r
 // first task that has one, else where it runs now. A role restarted after its task is done (done names it) starts
 // in its own dir: the task's worktree may be removed once it is merged.
 func (s *Shift) beginRestart(name string, tasks []task.Task, why, done string) string {
+	// A seat that would not start again is not ended: the restart stays asked, and goes once the crew file is committed.
+	if err := s.sourceErr(); err != nil {
+		return name + ": restart waits, it would not start again: " + err.Error()
+	}
+
 	rs := s.State.Role(name)
 	asked := rs.RestartAsked
 

@@ -217,6 +217,8 @@ type Shift struct {
 	Flush func() error
 	// Mark notes the step the beat has reached, for the lock's holder record (Locked.Mark); nil: not noted.
 	Mark func(phase, detail string)
+	// sourceRead is the crew file's source as this shift read it, once (source).
+	sourceRead *crew.Source
 	// flushErr is the first flush that failed: the beat then types, posts and starts nothing more.
 	flushErr error
 	// cards are the delivery cards this shift has loaded and not yet written (FlushCards); never read to decide a delivery,
@@ -245,6 +247,9 @@ type Shift struct {
 	// PeerHeld says which other nodes lately told this crew's roles up (role -> node names), from the address book (no network);
 	// nil for a crew that declares no nodes. A role up here and on another node is one role twice (roleTwice).
 	PeerHeld func() map[string][]string
+	// SourceOf reads how the crew file stands in its git work tree; nil reads nothing and lets every start go (tests, and
+	// looks that start nothing). The command layer sets it: a crew starts only from a committed crew file.
+	SourceOf func() crew.Source
 	// Admitted says, just before a role's queue is delivered, whether a line taken from a crew line (bound under CrewPrefix
 	// in MessageIDs) may still go: "" when it may, else why not, and the line is dropped then, never typed or posted
 	// (pruneAdmission); with hold, why it cannot be read now, and the line waits in the queue, neither dropped nor
@@ -1070,6 +1075,17 @@ func (s *Shift) start(name string, o UpOptions) error {
 
 	// A role the crew file places on another node is never started here: every start of every kind passes this line.
 	if err := s.errPlacedAway(name); err != nil {
+		return err
+	}
+
+	// Nothing starts from a crew file that is not committed in git as it is: the file is the crew's settings, and git is where
+	// they live.
+	if err := s.errSource(name); err != nil {
+		return err
+	}
+
+	// One seat per role: a role another node of the crew runs is not started here too.
+	if err := s.errHeldElsewhere(name); err != nil {
 		return err
 	}
 

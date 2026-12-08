@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/testtmux"
 )
@@ -30,6 +31,11 @@ func sandboxed(m *testing.M) int {
 	// The tests' files are thrown away and no test loses power: nothing is synced to the disk, in this process and in a
 	// child that runs this binary again. On macOS each sync is a full flush of the drive's cache, the most of a write.
 	fsx.NoSync = true
+
+	// The tests' crew files lie in temp dirs, in no git repository: the gate of the crew file's source (a crew starts only
+	// from a committed file) and the commit of a seat edit are off, and the tests of the source turn them on.
+	sourceOf = nil
+	crew.SourceCommits = false
 
 	if os.Getenv(sandboxMark) != "" {
 		return m.Run()
