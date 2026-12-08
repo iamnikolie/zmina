@@ -66,7 +66,7 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - [x] 27. Tests for each piece; the public-repo check stays green.
 - [x] 28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
 - [x] 29. Release when the owner says so: the verify gate, then main, install, servers.
-- [ ] 30. Move live crews one at a time, with a way back.
+- [x] 30. Move live crews one at a time, with a way back.
 - [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
 
 ## Log
@@ -88,3 +88,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: 17 back to partial: keeping those laptop dispatchers is my finding, not the owner's decision yet. The owner chose the way: dispatch built into zmina, the dispatcher seat asleep until zmina has something it cannot handle; `sleep_idle_minutes` on the dispatcher's entry makes it so.
 - 2026-12-08: the owner keeps one client crew on the old zmina for now: its server is not rolled and its tasks are not moved (its laptop copy is stopped). Item 30 covers the others.
 - 2026-12-08: the first client crews' server copies moved on the owner's own word (that server only): the new binary rolled with a full copy for the way back, the tasks put into works (13 and 11), the change recorded in the operator's changelog. Left for 30: the last client crew, when the owner says; the crew kept on the old zmina stays so.
+- 2026-12-08: the last client crew to move, moved on the owner's word: server binary rolled with a full copy, 55 works hold its tasks. Item 30 is done for every crew but the one the owner keeps on the old zmina while a client depends on it.
