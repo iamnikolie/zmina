@@ -248,6 +248,34 @@ func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 	require.Equal(t, "literal owner message", snapshot.Messages[1].Text)
 }
 
+// Chat shows a seat's conversation to the owner, here or from another node: a session tag in it is masked, the one
+// zmina's lines open with and one the role quotes.
+func TestChatSnapshotMasksSessionTags(t *testing.T) {
+	home := uiHome(t)
+	app := &app{out: io.Discard, err: io.Discard}
+	crew, err := app.crewApp("default")
+	require.NoError(t, err)
+	require.NoError(t, crew.withState(func(s *shift.Shift) error {
+		s.State.Role("dev").LastSession = "session"
+		s.State.Role("dev").LastRuntime = "claude"
+		return nil
+	}))
+	dir := filepath.Join(home, ".zmina", "ns", "projects", "example")
+	require.NoError(t, os.MkdirAll(dir, 0700))
+	body := `{"type":"user","uuid":"line","message":{"role":"user","content":"[zmina:abcdefgh2345] [zmina] S-1 lead: T-1 is yours"}}
+{"type":"assistant","uuid":"reply","message":{"role":"assistant","content":[{"type":"text","text":"My tag is [zmina:abcdefgh2345]."}]}}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "session.jsonl"), []byte(body), 0600))
+	snapshot, err := app.localChatRead("default", "dev")
+	require.NoError(t, err)
+	require.Len(t, snapshot.Messages, 2)
+	raw, err := json.Marshal(snapshot)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "abcdefgh2345")
+	require.Contains(t, string(raw), "[zmina:…] [zmina] S-1 lead: T-1 is yours")
+	require.Equal(t, "My tag is [zmina:…].", snapshot.Messages[1].Text)
+}
+
 // A message whose conversation changed before it showed there can be set aside; one still in play cannot.
 func TestChatDismissesOnlyAnUnconfirmedMessage(t *testing.T) {
 	uiHome(t)

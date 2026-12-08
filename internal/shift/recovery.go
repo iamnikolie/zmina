@@ -20,7 +20,8 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	}
 	full := recovery.Pack{Version: 1, At: s.Now().UTC(), Entries: map[string][]recovery.Entry{}, Counts: map[string]int{}}
 	add := func(kind, id, text, ref string, data any) {
-		full.Entries[kind] = append(full.Entries[kind], recovery.Entry{ID: id, Text: text, Ref: ref, Data: data})
+		// The pack is read by another session: a session tag a role wrote into a text is masked there.
+		full.Entries[kind] = append(full.Entries[kind], recovery.Entry{ID: id, Text: maskTags(text), Ref: ref, Data: data})
 	}
 	if s.Tasks != nil {
 		for _, t := range s.Tasks.Active() {

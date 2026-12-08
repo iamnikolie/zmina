@@ -28,6 +28,18 @@ import (
 
 var chatInboxRef = regexp.MustCompile(`in-[a-f0-9]{12}`)
 
+// maskChatTags is a message as Chat shows it: a session tag in its words (zmina's lines open with the seat's own, and a
+// role may quote one) masked, as on a screen peek shows.
+func maskChatTags(m chat.Message) chat.Message {
+	m.Text = shift.MaskTags(m.Text)
+	if m.Event != nil {
+		e := *m.Event
+		e.Summary, e.Result, e.Detail = shift.MaskTags(e.Summary), shift.MaskTags(e.Result), shift.MaskTags(e.Detail)
+		m.Event = &e
+	}
+	return m
+}
+
 func chatSnapshot(s *shift.Shift, role string) (chat.Snapshot, error) {
 	r, err := s.Role(role)
 	if err != nil {
@@ -126,7 +138,7 @@ func chatSnapshot(s *shift.Shift, role string) (chat.Snapshot, error) {
 		}
 	}
 	for i, m := range out.Messages {
-		out.Messages[i] = chat.PresentInput(chat.Clean(m))
+		out.Messages[i] = maskChatTags(chat.PresentInput(chat.Clean(m)))
 	}
 	for _, receipt := range rs.ChatReceipts {
 		id := "web:" + receipt.ID
