@@ -131,6 +131,12 @@ func (a *app) unpace(s *shift.Shift) error {
 			}
 		}
 
+		// A seat that is down and would be started on it, but may not be started now (its plan held, a restart too recent, broken, put
+		// down by hand), keeps its tasks waiting on the pace: the next beat tries again, and no task is left open with no hand-out.
+		if a.startBlocked(s, t.Role) {
+			continue
+		}
+
 		// A task whose role is gone from the crew file goes too: it is open again, for the dispatcher to hand on as any other.
 		if err := a.letGo(s, t); err != nil {
 			fmt.Fprintln(a.err, "zmina: pace:", t.ID+":", err)
@@ -140,7 +146,19 @@ func (a *app) unpace(s *shift.Shift) error {
 	return nil
 }
 
-// letGo opens a paced task again and hands it to its role.
+// startBlocked reports whether a role is a seat here that is down, would be started on a task given to it (reconcile: assign), and
+// may not be started now (shift.StartBlock).
+func (a *app) startBlocked(s *shift.Shift, role string) bool {
+	pane, err := s.Tmux.Probe(role)
+	if err != nil || pane.State == tmux.Up || !assignStart(s, role) {
+		return false
+	}
+
+	return s.StartBlock(role, s.Now()) != ""
+}
+
+// letGo opens a paced task again and hands it to its role: a seat that is down is started on it with reconcile: assign (the tasks
+// still waiting on the pace do not stand in the way: shift.StartOnTask), and the next one let go in the same beat is handed to it.
 func (a *app) letGo(s *shift.Shift, t task.Task) error {
 	why := t.Paced.Why
 

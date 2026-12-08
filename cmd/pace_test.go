@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -216,4 +218,76 @@ func TestPaceBeatLetsPacedWorkGoByClass(t *testing.T) {
 	out, _, err := zm(t, file, "log")
 	require.NoError(t, err)
 	assert.Contains(t, out, "task-unpaced")
+}
+
+// With reconcile: assign (restart off), paced tasks of a seat that is down start it once their class goes: two paced tasks do not stand in
+// each other's way, the seat starts on the first and is handed the second; a seat that may not be started now keeps its tasks paced for
+// the next beat.
+func TestPaceBeatStartsADownSeatWithReconcileAssign(t *testing.T) {
+	file := testCrew(t, assignSeats+assignOn)
+	c := mustCrew(t, file)
+
+	tapSevenDay(t, c, 60, 4*24*time.Hour)
+
+	for _, asked := range []string{"Tidy the readme", "Sort the issues"} {
+		out, _, err := zm(t, file, "task", "new", "--class", "background", "dev", asked)
+		require.NoError(t, err)
+		require.Contains(t, out, "waits for pace")
+	}
+
+	assert.False(t, isUp(t, file, "dev"), "a paced task starts no seat")
+
+	// Under the line, but the seat was put down by hand: nothing goes, nothing is left open.
+	tapSevenDay(t, c, 30, 4*24*time.Hour+time.Hour)
+	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Held = true })
+
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a.paceBeat()
+	assert.False(t, isUp(t, file, "dev"))
+	assert.True(t, readTask(t, file, "T-1").WaitsForPace())
+	assert.True(t, readTask(t, file, "T-2").WaitsForPace())
+
+	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Held = false })
+	a.paceBeat()
+
+	assert.True(t, isUp(t, file, "dev"), "started on the first")
+	assert.Len(t, eventsNamed(t, file, "assign-started"), 1)
+
+	for _, id := range []string{"T-1", "T-2"} {
+		got := readTask(t, file, id)
+		assert.Equal(t, task.Open, got.State, id)
+		assert.Nil(t, got.Paced, id)
+		require.NotNil(t, got.Delivery, id+" is handed")
+		assert.Equal(t, "dev", got.Delivery.Role, id)
+	}
+
+	inbox := strings.Join(inboxOf(t, file, "dev"), "\n")
+	assert.Contains(t, inbox, "task accept T-1")
+	assert.Contains(t, inbox, "task accept T-2")
+}
+
+// A task whose class goes again starts its seat although a task of a lower class still waits on the pace there.
+func TestPaceBeatStartsTheEligibleTaskPastAPacedOne(t *testing.T) {
+	file := testCrew(t, assignSeats+assignOn+"limits:\n  claude: {pace_normal: 10}\n")
+	c := mustCrew(t, file)
+
+	tapSevenDay(t, c, 60, 4*24*time.Hour) // 18 points ahead: background and normal work wait
+
+	_, _, err := zm(t, file, "task", "new", "--class", "background", "dev", "Tidy the readme")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "new", "dev", "Fix the login")
+	require.NoError(t, err)
+
+	tapSevenDay(t, c, 45, 4*24*time.Hour+time.Hour) // about 3 points ahead: normal work goes, background waits
+
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a.paceBeat()
+
+	assert.True(t, isUp(t, file, "dev"))
+	assert.True(t, readTask(t, file, "T-1").WaitsForPace(), "background still waits")
+
+	got := readTask(t, file, "T-2")
+	assert.Equal(t, task.Open, got.State)
+	require.NotNil(t, got.Delivery)
+	assert.Contains(t, strings.Join(inboxOf(t, file, "dev"), "\n"), "task accept T-2")
 }
