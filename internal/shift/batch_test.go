@@ -2,6 +2,7 @@ package shift
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -319,13 +320,15 @@ func TestBatchKeepsTheWindowOfALineNeverSent(t *testing.T) {
 	assert.Equal(t, "typed into designer: two", f.s.deliverInbox("designer", *f.now))
 }
 
-// A state of the build before the batch window (version 8, a role's last post in it) reads whole and keeps its last post
-// next to the window when written again; one of a later build is refused.
-func TestBatchStateKeepsTheLastPostOfVersion8(t *testing.T) {
-	st, legacy, err := decode([]byte(`{"version":8,"roles":{"dev":{"last_post":{"session":"sid-1","sum":"ab12","n":2}}}}`))
+// A state of the build before the batch window (version 9: a role's last post and how its last session ended in it) reads
+// whole and keeps both next to the window when written again; one of a later build is refused.
+func TestBatchStateKeepsTheFieldsOfVersion9(t *testing.T) {
+	st, legacy, err := decode([]byte(`{"version":9,"roles":{"dev":{"last_post":{"session":"sid-1","sum":"ab12","n":2},` +
+		`"last_end":{"at":"2026-10-24T12:00:00Z","exit":"killed"}}}}`))
 	require.NoError(t, err)
 	require.False(t, legacy)
 	require.NotNil(t, st.Roles["dev"].LastPost)
+	require.NotNil(t, st.Roles["dev"].LastEnd)
 
 	given := time.Date(2026, 10, 24, 12, 3, 0, 0, time.UTC)
 	st.Roles["dev"].BatchedAt = given
@@ -337,8 +340,9 @@ func TestBatchStateKeepsTheLastPostOfVersion8(t *testing.T) {
 	again, _, err := decode(raw)
 	require.NoError(t, err)
 	assert.Equal(t, &LastPost{Session: "sid-1", Sum: "ab12", N: 2}, again.Roles["dev"].LastPost)
+	assert.Equal(t, "killed", again.Roles["dev"].LastEnd.Exit)
 	assert.True(t, given.Equal(again.Roles["dev"].BatchedAt))
 
-	_, _, err = decode([]byte(`{"version":10,"roles":{}}`))
+	_, _, err = decode(fmt.Appendf(nil, `{"version":%d,"roles":{}}`, stateVersion+1))
 	require.ErrorIs(t, err, ErrStateFuture)
 }
