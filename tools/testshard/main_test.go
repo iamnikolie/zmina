@@ -298,6 +298,12 @@ func TestHelperProcess(t *testing.T) {
 		}
 	}
 
+	if f := os.Getenv("TESTSHARD_PID"); f != "" {
+		if err := os.WriteFile(f, fmt.Appendf(nil, "%d\n", os.Getpid()), 0o644); err != nil {
+			panic(err)
+		}
+	}
+
 	os.Exit(run(args, os.Stdout, os.Stderr))
 }
 
@@ -506,4 +512,69 @@ func (b *lockedBuffer) String() string {
 	defer b.mu.Unlock()
 
 	return b.buf.String()
+}
+
+// testshard killed under testturn, before it can end its go commands, leaves their process groups to testturn: none of
+// them outlives testturn, nor the test turn it holds.
+func TestTheGroupsOfAKilledRunAreEndedByTestturn(t *testing.T) {
+	dir := module(t, stubborn)
+	pidFile, selfFile := filepath.Join(dir, "pids"), filepath.Join(dir, "self")
+
+	testturn := filepath.Join(t.TempDir(), "testturn")
+	built, err := exec.Command("go", "build", "-o", testturn, "../testturn").CombinedOutput()
+	require.NoError(t, err, "%s", built)
+
+	// The environment without a turn passed down (the one this suite may run under is not this run's) and without CI,
+	// under which testturn takes no turn.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return strings.HasPrefix(name, "ZMINA_TEST_") || name == "CI"
+	})
+
+	c := exec.Command(testturn, os.Args[0], "-test.run=^TestHelperProcess$", "--", "-split", "./s=2", "--",
+		"-count=1", "./...")
+	c.Dir = dir
+	c.Env = append(env, "TESTSHARD_HELPER=1", "GOFLAGS=-mod=mod", "PIDS="+pidFile, "TESTSHARD_PID="+selfFile,
+		"ZMINA_TEST_LOCK="+filepath.Join(dir, "turn"), "ZMINA_TEST_WAIT=10s")
+
+	// A file, not a pipe: Wait would wait for every process that holds a pipe's end, the ones left running too.
+	out, err := os.Create(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+
+	defer func() { _ = out.Close() }()
+
+	said := func() string {
+		b, _ := os.ReadFile(out.Name())
+		return string(b)
+	}
+
+	c.Stdout, c.Stderr = out, out
+	require.NoError(t, c.Start())
+
+	ended := make(chan struct{})
+
+	go func() { _ = c.Wait(); close(ended) }()
+
+	pids := stubbornPIDs(t, pidFile, ended)
+
+	b, err := os.ReadFile(selfFile)
+	require.NoError(t, err)
+
+	var self int
+
+	_, err = fmt.Sscan(string(b), &self)
+	require.NoError(t, err, "%s", b)
+	require.NoError(t, unix.Kill(self, unix.SIGKILL))
+
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		_ = c.Process.Kill()
+		<-ended
+		assertGone(t, pids, "testturn was killed")
+		require.FailNow(t, "testturn did not end a minute after testshard was killed", "%s", said())
+	}
+
+	assertGone(t, pids, "testturn returned")
+	assert.Contains(t, said(), "started by the command and left running, killed")
 }

@@ -18,6 +18,8 @@
 // A signal (SIGINT, SIGTERM, SIGHUP, SIGQUIT) or the deadline (go test's -timeout and five minutes) ends the run: each go
 // command leads a process group of its own, go and its test binaries, which is sent the signal (SIGINT for the deadline),
 // killed if any of it is left 2 s later, and waited for, so nothing the run started outlives it or the test turn it holds.
+// Under testturn each group is noted in its groups file (ZMINA_TEST_GROUPS) until testshard has seen it end: one left
+// when testshard cannot end it (killed itself, by testturn's own SIGKILL or the kernel's) testturn kills.
 //
 // After its shard lines testshard names the split package's 10 slowest tests, with their seconds and shard: go test
 // -json's per-test times, which the shards' output does not print.
@@ -48,6 +50,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/iamnikolie/zmina/internal/turn"
 )
 
 const exitUsage = 64
@@ -282,34 +286,75 @@ func timeout(flags []string) time.Duration {
 
 // stopGrace is how long a go command's process group has between the interrupt and the kill when runCtx ends it, and
 // then how long its end is waited for. Both together are under testturn's grace (5 s), after which testturn kills this
-// process's group, which the go commands' groups are not part of.
+// process's group, which the go commands' groups are not part of: those testturn kills after that from its groups file.
 const stopGrace = 2 * time.Second
 
 // goCmd is a go command under runCtx. It leads a process group of its own, go and every test binary it starts; when
-// runCtx ends, endGroup ends the whole group, and the func returned waits for that end: call it once the command's Wait
-// is over, so no process of the command outlives the run, nor the test turn it holds.
-func goCmd(args ...string) (*exec.Cmd, func()) {
-	c := exec.CommandContext(runCtx, "go", args...)
-	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-	c.WaitDelay = 2 * stopGrace
+// runCtx ends, endGroup ends the whole group. Start it with start and wait for it with wait, which waits for that end
+// too, so no process of the command outlives the run, nor the test turn it holds. start notes the group in testturn's
+// groups file (turn.EnvGroups) and wait notes its end once it has seen it: a group testshard could not end, because it
+// was killed itself, testturn kills.
+type goCmd struct {
+	*exec.Cmd
+	ended    chan struct{} // closed once endGroup is over
+	gone     atomic.Bool   // endGroup saw the group end
+	stopping atomic.Bool
+}
 
-	ended := make(chan struct{})
+func newGoCmd(args ...string) *goCmd {
+	g := &goCmd{Cmd: exec.CommandContext(runCtx, "go", args...), ended: make(chan struct{})}
+	g.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+	g.WaitDelay = 2 * stopGrace
 
-	var stopping atomic.Bool
+	g.Cancel = func() error {
+		g.stopping.Store(true)
 
-	c.Cancel = func() error {
-		stopping.Store(true)
-
-		go func() { endGroup(c.Process.Pid); close(ended) }()
+		go func() { g.gone.Store(endGroup(g.Process.Pid)); close(g.ended) }()
 
 		return nil
 	}
 
-	return c, func() {
-		if stopping.Load() {
-			<-ended
+	return g
+}
+
+func (g *goCmd) start() error {
+	if err := g.Start(); err != nil {
+		return err
+	}
+
+	if err := turn.Started(g.Process.Pid); err != nil {
+		fmt.Fprintln(os.Stderr, "testshard:", err)
+	}
+
+	return nil
+}
+
+// wait waits for the command, and for endGroup when runCtx ended it. A group endGroup did not see the end of stays in
+// the groups file, for testturn to kill.
+func (g *goCmd) wait() error {
+	err := g.Wait()
+
+	if g.stopping.Load() {
+		<-g.ended
+
+		if !g.gone.Load() {
+			return err
 		}
 	}
+
+	if e := turn.Ended(g.Process.Pid); e != nil {
+		fmt.Fprintln(os.Stderr, "testshard:", e)
+	}
+
+	return err
+}
+
+func (g *goCmd) run() error {
+	if err := g.start(); err != nil {
+		return err
+	}
+
+	return g.wait()
 }
 
 // endedBy is runCtx's cause when a signal ended the run.
@@ -319,8 +364,9 @@ func (e endedBy) Error() string { return e.sig.String() }
 
 // endGroup ends the process group pid leads: it is sent the signal that ended the run, SIGINT when the deadline did
 // (and SIGCONT, so a stopped one gets it), killed if any of it is left stopGrace later, and waited for until none of it
-// is, stopGrace at most after the kill. The group is named by its id, never by a command line.
-func endGroup(pid int) {
+// is, stopGrace at most after the kill. The group is named by its id, never by a command line. It says whether it saw
+// the group end.
+func endGroup(pid int) bool {
 	group, sig := -pid, unix.SIGINT
 
 	if e, ok := errors.AsType[endedBy](context.Cause(runCtx)); ok {
@@ -331,14 +377,17 @@ func endGroup(pid int) {
 	_ = unix.Kill(group, unix.SIGCONT)
 
 	if groupGone(group, stopGrace) {
-		return
+		return true
 	}
 
 	_ = unix.Kill(group, unix.SIGKILL)
 
 	if !groupGone(group, stopGrace) {
 		fmt.Fprintf(os.Stderr, "testshard: process group %d still there %s after SIGKILL\n", pid, stopGrace)
+		return false
 	}
+
+	return true
 }
 
 // groupGone says whether the group has no process left, waiting for that up to within.
@@ -368,27 +417,24 @@ func golist(flags []string, patterns ...string) ([]string, error) {
 		}
 	}
 
-	c, ended := goCmd(append(args, patterns...)...)
-	out, err := c.Output()
+	var out bytes.Buffer
 
-	ended()
+	c := newGoCmd(append(args, patterns...)...)
+	c.Stdout = &out
+	err := c.run()
 
 	if err != nil {
 		return nil, fmt.Errorf("go %s: %w", strings.Join(append(args, patterns...), " "), err)
 	}
 
-	return strings.Fields(string(out)), nil
+	return strings.Fields(out.String()), nil
 }
 
 func gotest(args []string, stdout, stderr io.Writer) int {
-	c, ended := goCmd(append([]string{"test"}, args...)...)
+	c := newGoCmd(append([]string{"test"}, args...)...)
 	c.Stdout, c.Stderr = stdout, stderr
 
-	err := c.Run()
-
-	ended()
-
-	return exitCode(err)
+	return exitCode(c.run())
 }
 
 func exitCode(err error) int {
@@ -414,10 +460,12 @@ var lister = list
 func list(flags []string, pkg string) ([]string, []byte, error) {
 	args := append(append([]string{"test"}, flags...), "-list=.", pkg)
 
-	c, ended := goCmd(args...)
-	out, err := c.CombinedOutput()
+	var buf bytes.Buffer
 
-	ended()
+	c := newGoCmd(args...)
+	c.Stdout, c.Stderr = &buf, &buf
+	err := c.run()
+	out := buf.Bytes()
 
 	if err != nil {
 		return nil, out, err
@@ -530,8 +578,7 @@ func runShard(flags []string, pkg string, names []string) shardRun {
 	}
 
 	args := append(append([]string{"test"}, flags...), "-json", "-run="+runPattern(names), pkg)
-	c, ended := goCmd(args...)
-	defer ended()
+	c := newGoCmd(args...)
 
 	var errb bytes.Buffer
 
@@ -545,13 +592,13 @@ func runShard(flags []string, pkg string, names []string) shardRun {
 
 	start := time.Now()
 
-	if err := c.Start(); err != nil {
+	if err := c.start(); err != nil {
 		r.code, r.stderr = 1, err.Error()
 		return r
 	}
 
 	r.read(stdout)
-	r.code = exitCode(c.Wait())
+	r.code = exitCode(c.wait())
 	r.elapsed = time.Since(start)
 	r.stderr = errb.String()
 

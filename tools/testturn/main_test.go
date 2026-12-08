@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -669,4 +670,72 @@ func TestATerminalStopsResumesAndInterruptsARun(t *testing.T) {
 
 	_ = c.Keys("t", "C-c")
 	within("Ctrl-C ends the test and gives the turn back", func() bool { return gone(test) && gone(gocmd) && !held() })
+}
+
+// A process group the command noted in the groups file and left running (testshard killed before it could end its go
+// commands) is killed before the turn is given back, while its number still names it: a group noted with another start
+// time than its leader's is a later one under the same number, and is left alone.
+func TestAGroupTheCommandLeftIsKilledBeforeTheTurnIsGivenBack(t *testing.T) {
+	// The groups' leaders are this test's children, reaped as they end, so a killed group is gone as soon as it ends.
+	start := func() (*exec.Cmd, <-chan struct{}) {
+		c := exec.Command("sleep", "60")
+		c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+
+		ended := make(chan struct{})
+
+		go func() { _ = c.Wait(); close(ended) }()
+
+		t.Cleanup(func() { _ = c.Process.Kill(); <-ended })
+
+		return c, ended
+	}
+
+	left, leftEnded := start()
+	later, laterEnded := start()
+
+	g, err := turn.GroupOf(left.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := turn.GroupOf(later.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l.Start++
+
+	lock := filepath.Join(t.TempDir(), "turn")
+	note := fmt.Sprintf(`printf '+%d %d\n+%d %d\n' >>"$%s"`, g.ID, g.Start, l.ID, l.Start, turn.EnvGroups)
+
+	var out bytes.Buffer
+
+	c := turnRun(t, lock, nil, "sh", "-c", note)
+	c.Stderr = &out
+
+	if err := c.Run(); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+
+	// testturn saw the group gone once this test reaped its leader: the goroutine that did says so a moment later.
+	select {
+	case <-leftEnded:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("testturn gave the turn back while the group it was left, %d, still runs: %s", g.ID, out.String())
+	}
+
+	select {
+	case <-laterEnded:
+		t.Fatalf("testturn killed group %d, noted with another start time than its leader's: %s", l.ID, out.String())
+	default:
+	}
+
+	want := fmt.Sprintf("process group %d, started by the command and left running, killed", g.ID)
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("testturn did not say %q: %s", want, out.String())
+	}
 }
