@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -27,7 +28,7 @@ var (
 	// LockWaitNote is how long a command waits for the lock before it logs a lock-wait event.
 	LockWaitNote = 5 * time.Second
 	// LockHeldNote is how long a hold lasts before it logs a lock-held event.
-	LockHeldNote = 20 * time.Second
+	LockHeldNote = 10 * time.Second
 )
 
 // The clock and probes the lock code reads; tests replace them.
@@ -36,6 +37,7 @@ var (
 	lockSleep   = time.Sleep
 	slowestTmux = tmux.Slowest
 	spentTmux   = tmux.Spent
+	spentLedger = task.Scans
 	pidAlive    = func(pid int) bool {
 		err := syscall.Kill(pid, 0)
 
@@ -227,6 +229,7 @@ func (w *waiter) took(f *os.File) *hold {
 	}
 
 	tmux.ResetSlowest()
+	task.ResetScans()
 
 	h.rec = Holder{PID: os.Getpid(), Verb: fieldClip(w.opts.Verb), Since: now}
 	h.side, _ = os.OpenFile(holderPath(w.dir), os.O_CREATE|os.O_WRONLY, 0o600)
@@ -406,6 +409,11 @@ func (h *hold) detail(held time.Duration, end time.Time) string {
 	// Every tmux call of the hold, and their time in all: how much of a long hold was spent asking tmux.
 	if n, total := spentTmux(); n > 0 {
 		kv = append(kv, "tmux_calls="+strconv.Itoa(n), "tmux_total="+shortDur(total))
+	}
+
+	// Every whole read of the task files, and their time in all.
+	if n, total := spentLedger(); n > 0 {
+		kv = append(kv, "ledger_reads="+strconv.Itoa(n), "ledger_total="+shortDur(total))
 	}
 
 	var all []string

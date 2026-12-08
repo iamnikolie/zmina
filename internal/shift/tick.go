@@ -57,6 +57,16 @@ const (
 func (s *Shift) Tick() []string {
 	defer s.FlushCards()
 
+	// The beat holds the state lock: tmux and the registry are read from one look, taken before the lock when the caller
+	// could, and the ledger once, rather than each asked again by every role and step that wants it (look.go, beatlook.go).
+	// A role another command changed since the look is read live. All are the shift's own again when the beat ends: what
+	// runs after it, outside the lock, asks tmux itself.
+	tasks := s.Tasks
+	unlook := s.useLook()
+	s.Tasks = newBeatLedger(tasks)
+
+	defer func() { unlook(); s.Tasks = tasks }()
+
 	now := s.Now()
 
 	// The crew file's source is read afresh each beat: a commit made since lets the seats start.

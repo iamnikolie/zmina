@@ -793,6 +793,51 @@ func (l *lazyTmux) KeepScreens(name string) error {
 	return c.KeepScreens(name)
 }
 
+// InputPane reads a pane's input line by its id (shift's paneInput: the beat's look gave the id).
+func (l *lazyTmux) InputPane(id string) (string, string, bool, error) {
+	c, err := l.client()
+	if err != nil {
+		return "", "", false, err
+	}
+
+	return c.InputPane(id)
+}
+
+// takeLook is the beat's look over crew c (shift.TakeLook), taken before the state lock: the state as it reads without
+// the lock, then the crew's tmux server and the registry's sessions of what it runs. nil when there is no crew or tmux
+// cannot be asked, and the beat takes one under the lock. A state that does not read gives no marks: every role is
+// then read live.
+func takeLook(c *crew.Crew) *shift.BeatLook {
+	if c == nil {
+		return nil
+	}
+
+	s := &shift.Shift{Crew: c, Reg: &registry.Registry{Namespace: c.Namespace}}
+
+	if st, err := shift.Read(c.StateDir()); err == nil {
+		// As the beat holds it: its roles under their names now (withState).
+		st.FoldWas(c.Was())
+		s.State = st
+	}
+
+	look, err := s.TakeLook(&lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)})
+	if err != nil {
+		return nil
+	}
+
+	return look
+}
+
+// Look is one look at every session of the crew's server (tmux.Client.Look).
+func (l *lazyTmux) Look() (*tmux.Look, error) {
+	c, err := l.client()
+	if err != nil {
+		return nil, err
+	}
+
+	return c.Look()
+}
+
 // self is this zmina's executable, for the hooks the roles it starts run; empty when it cannot be found.
 // procArgs is a process's command line, as ps shows it.
 func procArgs(pid int) (string, error) {

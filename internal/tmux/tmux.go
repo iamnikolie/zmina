@@ -157,15 +157,17 @@ func (c *Client) tagValue() string {
 	return legacyTag
 }
 
+// paneFields is what Probe and Look read of each pane. A dead pane has no pid: its fifth field is how its process ended
+// instead (exitField). The path comes last and is taken whole.
+const paneFields = "#{pane_id}\t#{" + tag + "}\t#{pane_dead}\t#{remain-on-exit}\t#{?pane_dead,#{pane_dead_status}/#{pane_dead_signal},#{pane_pid}}" +
+	"\t#{pane_current_path}"
+
 // Probe reads a role's session. An error means tmux could not be asked (a timeout, a broken server) — not that the
 // session is gone: callers must not take it as absence.
 func (c *Client) Probe(name string) (Pane, error) {
 	// "=name:" — without the colon tmux 3.8 reads the target as a window too and takes an unambiguous prefix:
 	// "=dev" would find dev3's panes while dev is down.
-	// A dead pane has no pid: its fifth field is how its process ended instead (exitField).
-	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F",
-		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{?pane_dead,#{pane_dead_status}/#{pane_dead_signal},#{pane_pid}}"+
-			"\t#{pane_current_path}")
+	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F", paneFields)
 	if err != nil {
 		if absent(err) {
 			return Pane{State: Absent}, nil
@@ -174,12 +176,17 @@ func (c *Client) Probe(name string) (Pane, error) {
 		return Pane{}, err
 	}
 
+	return c.pickPane(strings.Split(strings.TrimRight(out, "\r\n"), "\n")), nil
+}
+
+// pickPane is the role's pane among a session's panes, each a line of paneFields: the tagged one, else the first.
+func (c *Client) pickPane(lines []string) Pane {
 	var first, tagged *Pane
 
 	// Only newlines are trimmed: a dead pane has no pid, and a path tmux cannot tell is empty, so a line may end in a tab
 	// that is a field separator. The path comes last and is taken whole; a line without it (a tmux stand-in that answers
 	// the first five) is a pane whose path is not known.
-	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
+	for _, line := range lines {
 		f := strings.SplitN(line, "\t", 6)
 		if len(f) < 5 || f[0] == "" {
 			continue
@@ -206,16 +213,14 @@ func (c *Client) Probe(name string) (Pane, error) {
 
 	switch {
 	case tagged != nil:
-		return *tagged, nil
+		return *tagged
 	case first != nil:
-		return *first, nil
+		return *first
 	default:
-		return Pane{State: Absent}, nil
+		return Pane{State: Absent}
 	}
 }
 
-// exitField is how a dead pane's process ended, from Probe's "<status>/<signal>" field: "status 1", "signal 9", or empty
-// when tmux says neither (a tmux older than pane_dead_signal leaves that half empty, one older than both the whole).
 func exitField(f string) string {
 	status, signal, _ := strings.Cut(f, "/")
 
@@ -425,6 +430,11 @@ func (c *Client) Input(name string) (draft, suggestion string, ok bool, err erro
 		return "", "", false, err
 	}
 
+	return c.InputPane(id)
+}
+
+// InputPane is Input of a pane known by its id (Pane.ID), without looking the session up first: one tmux call.
+func (c *Client) InputPane(id string) (draft, suggestion string, ok bool, err error) {
 	out, err := c.run("capture-pane", "-p", "-e", "-t", id)
 	if err != nil {
 		return "", "", false, err
@@ -573,6 +583,12 @@ func (c *Client) Capture(name string, n int) (string, error) {
 		return "", err
 	}
 
+	return trimCapture(out, n), nil
+}
+
+// trimCapture is what Capture makes of capture-pane's text: trailing blanks dropped, a dead pane's status kept under the
+// last output, the last n lines.
+func trimCapture(out string, n int) string {
 	lines := strings.Split(strings.TrimRight(out, "\n "), "\n")
 	for i, l := range lines {
 		lines[i] = strings.TrimRight(l, " ")
@@ -594,7 +610,7 @@ func (c *Client) Capture(name string, n int) (string, error) {
 		lines = lines[len(lines)-n:]
 	}
 
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }
 
 // Keys presses named keys (Enter, Down, Escape, ...) in the role's pane.

@@ -136,7 +136,7 @@ func TestDoctorShowsTheLocksHoldersAndLongHolds(t *testing.T) {
 	checkLockHolds(c, now, collect)
 
 	require.Len(t, lines, 2, "free now: the holds, the waits")
-	assert.Equal(t, "lock warn 2 holds over 20s in the last 24 h, longest 13m2s: tick, mostly in deliver (12m50s)", lines[0])
+	assert.Equal(t, "lock warn 2 holds over 10s in the last 24 h, longest 13m2s: tick, mostly in deliver (12m50s)", lines[0])
 	assert.Equal(t, "lock warn 2 waits over 5s in the last 24 h, longest 30.1s, 1 gave up", lines[1])
 
 	// Held now: the holder first, with its age.
@@ -174,5 +174,5 @@ func TestDoctorLockLineWhenNothingWasLong(t *testing.T) {
 		lines = append(lines, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 
-	assert.Equal(t, []string{"lock ok no hold over 20s and no wait over 5s in the last 24 h"}, lines)
+	assert.Equal(t, []string{"lock ok no hold over 10s and no wait over 5s in the last 24 h"}, lines)
 }

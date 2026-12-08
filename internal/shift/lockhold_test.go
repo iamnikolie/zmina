@@ -26,7 +26,7 @@ func fakeLockClock(t *testing.T) *lockClock {
 	t.Helper()
 
 	c := &lockClock{now: time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)}
-	oldNow, oldSleep, oldSlowest, oldSpent := lockNow, lockSleep, slowestTmux, spentTmux
+	oldNow, oldSleep, oldSlowest, oldSpent, oldLedger := lockNow, lockSleep, slowestTmux, spentTmux, spentLedger
 	lockNow = func() time.Time { return c.now }
 	lockSleep = func(d time.Duration) {
 		c.now = c.now.Add(d)
@@ -37,8 +37,11 @@ func fakeLockClock(t *testing.T) *lockClock {
 	}
 	slowestTmux = func() (string, time.Duration) { return "", 0 }
 	spentTmux = func() (int, time.Duration) { return 0, 0 }
+	spentLedger = func() (int, time.Duration) { return 0, 0 }
 
-	t.Cleanup(func() { lockNow, lockSleep, slowestTmux, spentTmux = oldNow, oldSleep, oldSlowest, oldSpent })
+	t.Cleanup(func() {
+		lockNow, lockSleep, slowestTmux, spentTmux, spentLedger = oldNow, oldSleep, oldSlowest, oldSpent, oldLedger
+	})
 
 	return c
 }
@@ -362,6 +365,7 @@ func TestALongHoldLogsLockHeldWithItsPhases(t *testing.T) {
 	c := fakeLockClock(t)
 	slowestTmux = func() (string, time.Duration) { return "capture-pane", 9 * time.Second }
 	spentTmux = func() (int, time.Duration) { return 212, 47 * time.Second }
+	spentLedger = func() (int, time.Duration) { return 3, 240 * time.Millisecond }
 
 	dir := t.TempDir()
 
@@ -397,6 +401,7 @@ func TestALongHoldLogsLockHeldWithItsPhases(t *testing.T) {
 	assert.Equal(t, 9*time.Second, e.TmuxFor)
 	assert.Equal(t, 212, e.TmuxCalls, "every tmux call of the hold")
 	assert.Equal(t, 47*time.Second, e.TmuxTotal, "and their time in all")
+	assert.Contains(t, log.evs[0].Detail, "ledger_reads=3 ledger_total=240ms", "every whole read of the task files")
 	assert.Contains(t, log.evs[0].Detail, "phases=roles:3m10s,deliver:5s,reconcile:2s,run:200ms,notices:100ms,save:0s")
 }
 
