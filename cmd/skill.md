@@ -5579,16 +5579,9 @@ until it can go.
    A role's alarm waits while the shift is stopped. The notify commands and the tells run after the beat,
    outside the lock.
 1. A role that was up and is gone is noted `<role>: ended (held T-12), status 1, last screen
-   screens/<role>-<time>.txt` — a role's window stays after its process ends (its pane is tagged at
-   start, and only that window keeps), so the ticker saves the last 60 lines before it removes it, with
-   how its process exited as tmux tells it (`status 1`, `signal 9`; left out when tmux does not say).
-   The newest 20 screens per role are kept. A start that finds the role's session dead before a beat
-   collected it does the same first (`…; collected by a start`). The role keeps that end until its next
-   start: `zmina ls` marks it in the down line, `dispatcher (ended 10:20 status 1)`, and `--wide` and
-   `zmina ls <role>` add a line `dispatcher ended 12-08 10:20 on boot, status 1, printed nothing, screen
-   screens/dispatcher-20261208-102052.txt` (or `last line "…"`), when it ended within 10 min of its
-   start or with a status other than 0; `--json` has it as `ended` (`at`, `exit`, `last`, `screen`,
-   `early`).
+   screens/<role>-<time>.txt`: its tagged window stays after its process ends, and the ticker (or a
+   start that finds it dead) saves its last 60 lines and exit status, then removes it; 20 screens per
+   role are kept. `zmina ls` shows the end.
 2. Each `keep: always` role that is down is started again — at most once per 5 min per role, never
    one put down by hand with `zmina down` (until its next `up`), never while a claude outside zmina
    holds its name. Two ends in a row within 10 min of a start mark it **broken**: noted
