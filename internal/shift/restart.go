@@ -1000,6 +1000,16 @@ func (s *Shift) wayBack(name string, old oldRun) string {
 	return " The conversation before: " + s.resumeCommand(name, old.session, old.dir, true)
 }
 
+// acceptNote is acceptFresh as a restart line says it when packets follow (after the notes and the tasks that wait, so that what
+// a card keeps of the line, its head, still names them), empty when none does.
+func acceptNote(packets bool) string {
+	if !packets {
+		return ""
+	}
+
+	return " " + acceptFresh
+}
+
 // restartLineFor is the line a restart queues first for the fresh session: why it was restarted, and where its note is (in each
 // task's packet), or after a task was done which task's result it ended with.
 func restartLineFor(why, notes, done string) string {
@@ -1013,6 +1023,11 @@ func restartLineFor(why, notes, done string) string {
 
 	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows.", why, notes)
 }
+
+// acceptFresh is what a restart line says of the packets that follow: an acceptance is of a session, so the fresh one accepts
+// each, whatever an earlier one did or a checkpoint saved since says (the packet is still current; refused, zmina sends a new one).
+const acceptFresh = "Accept each packet with its own command, even if an earlier session accepted the task or a checkpoint " +
+	"was saved since."
 
 // handOut queues a restart's lines at the head of the role's queue, in order: the line its Talk shows, then each task's
 // packet (HandTask's, in the order the restart holds the tasks). A packet whose line waits in the queue already is left
@@ -1059,7 +1074,8 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 		}
 	}
 
-	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + s.wayBack(job.Name, job.Back)
+	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + acceptNote(len(out.packets) > 0) +
+		s.wayBack(job.Name, job.Back)
 
 	// The restart line: the newest replaces what waits of the earlier ones.
 	rs := s.State.Role(job.Name)

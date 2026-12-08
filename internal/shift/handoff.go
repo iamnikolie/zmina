@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // TaskPacket renders current task state and the assigned role's reporting shape.
@@ -26,6 +27,38 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	instructions += branchReviewRule(s.Crew.Path, t)
 	instructions += s.scoutRule(t)
 	return handoff.Packet{Brief: brief, Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
+}
+
+// packetBody is the id of a task's packet with its checkpoint left out, and the time it changed with it (task.Delivery.Body).
+// The conversations that worked on it are left out too: the beat keeps them as it sees the sessions work, without a change of
+// the task (Updated stays), and the session the packet went to is one of them by the time it accepts.
+func (s *Shift) packetBody(name string, t task.Task) (string, error) {
+	t.Checkpoint, t.CheckpointTaskUpdated, t.HandoffIncomplete, t.Updated = nil, time.Time{}, false, time.Time{}
+	t.Conversations = nil
+
+	p, err := s.TaskPacket(name, t)
+	if err != nil {
+		return "", err
+	}
+
+	return handoff.ID(p)
+}
+
+// packetCurrent reports whether a task's delivery still hands the task as it stands: nothing changed since, or only its
+// checkpoint did. A checkpoint is the worker's own note (the fresh session of a rotation may save one before it accepts the
+// packet it was handed), and makes no packet stale; any other change does, and a refreshed packet is due.
+func (s *Shift) packetCurrent(t task.Task, d *task.Delivery) bool {
+	if t.Updated.Equal(d.TaskUpdated) {
+		return true
+	}
+
+	if d.Body == "" {
+		return false
+	}
+
+	body, err := s.packetBody(d.Role, t)
+
+	return err == nil && body == d.Body
 }
 
 // criteriaRule is the part of a packet's instructions that says what done means, when the task has criteria; a task
@@ -190,8 +223,12 @@ func (s *Shift) prepareHand(name string, t task.Task, fresh bool) (packetHand, e
 		// A new delivery is a new hand-out, one more than the last: whatever session held that one is a late reporter from
 		// here on (ledger.Current). It is the session the line is submitted to that holds this one (submittedTask); until then
 		// the role's live session does.
-		current.Delivery = &task.Delivery{ID: id, Role: name, Runtime: runtime, Home: home, Line: line, TaskUpdated: current.Updated, QueuedAt: s.Now().UTC(),
-			Gen: current.NextGen()}
+		body, err := s.packetBody(name, t)
+		if err != nil {
+			return packetHand{}, err
+		}
+		current.Delivery = &task.Delivery{ID: id, Role: name, Runtime: runtime, Home: home, Line: line, TaskUpdated: current.Updated,
+			Body: body, QueuedAt: s.Now().UTC(), Gen: current.NextGen()}
 		if err := s.Tasks.Put(current); err != nil {
 			return packetHand{}, err
 		}

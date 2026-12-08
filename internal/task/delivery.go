@@ -15,10 +15,14 @@ type Delivery struct {
 	Session     string    `json:"session,omitempty"`
 	Line        string    `json:"line"`
 	TaskUpdated time.Time `json:"task_updated"`
-	QueuedAt    time.Time `json:"queued_at"`
-	SentAt      time.Time `json:"sent_at,omitzero"`
-	AcceptedAt  time.Time `json:"accepted_at,omitzero"`
-	AlertedAt   time.Time `json:"alerted_at,omitzero"`
+	// Body is the id the packet would have without the task's checkpoint (and the time the task changed): a checkpoint saved
+	// after the hand-out (by the session it went to, before it accepted) leaves it the same, and the packet still current.
+	// Empty in a delivery made before it was kept: only TaskUpdated says then.
+	Body       string    `json:"body,omitempty"`
+	QueuedAt   time.Time `json:"queued_at"`
+	SentAt     time.Time `json:"sent_at,omitzero"`
+	AcceptedAt time.Time `json:"accepted_at,omitzero"`
+	AlertedAt  time.Time `json:"alerted_at,omitzero"`
 }
 
 func (d Delivery) Status() string {

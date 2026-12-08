@@ -71,6 +71,15 @@ func Restart(dir, role string, packets []Packet) (string, error) {
 		"Do not park the tasks or start new work. Do not invent missing information."})
 }
 
+// ID is the id a packet's file would have (Write names it so), without writing it.
+func ID(p Packet) (string, error) {
+	raw, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
+
 func publish(dir string, value any) (string, error) {
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {

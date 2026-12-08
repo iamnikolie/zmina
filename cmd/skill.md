@@ -5899,8 +5899,8 @@ until it can go.
    (its own `task set <id> … --note` after it keeps the note: Checkpointed release). Once every note is saved and the role is
    plainly idle again, it goes down (`/exit`) and starts fresh in its first task's worktree, and its first lines say
    why, then hand it each task's packet with the note in it: `[zmina] restarted fresh: context 262k over restart_at
-   250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows.` (what Talk shows as the conversation
-   resets), then `[zmina T-5] Read handoff packet …` to accept as after `up --task` (queued before the start: `zmina skill restart`; each such restart is told as a record, `zmina skill rotations`). A new task, a draft, the
+   250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows. …` (Talk shows it as the conversation resets),
+   then `[zmina T-5] Read handoff packet …` to accept as after `up --task` (queued before the start: `zmina skill restart`; each such restart is told as a record, `zmina skill rotations`). A new task, a draft, the
    owner's line or another conversation calls the ask off (`restart-off`; asked again after 30 min; a role that
    closed or parked its last task instead is not paused: after a task, below, applies to that close); no note within
    10 min gives it up for that conversation (`restart-off`, and the dispatcher hears `<role>: wrote no note
@@ -6610,7 +6610,7 @@ Dispatcher boot includes a recovery locator when there is open data. Zmina-manag
 
 ### Explicit task acceptance
 
-Task packet locator lines include `zmina task accept T-1 --handoff <revision>`. Run it after reading the packet and verifying the current task, before doing work. Acceptance requires the exact current packet, assigned `ZMINA_ROLE`, unchanged task revision and the live runtime session to which that packet was submitted. A missing/superseded/session-mismatched packet gives `task handoff T-1 --queue` as the refresh path. Repeating valid acceptance is idempotent; generic busy status is not acceptance.
+Task packet locator lines include `zmina task accept T-1 --handoff <revision>`. Run it after reading the packet and verifying the current task, before doing work. Acceptance requires the exact current packet, assigned `ZMINA_ROLE`, unchanged task revision and the live runtime session to which that packet was submitted. A checkpoint saved after the hand-out is no change of revision here (the delivery keeps `body`, the packet's id without the checkpoint): the session the packet went to accepts it after saving one. A missing/superseded/session-mismatched packet gives `task handoff T-1 --queue` as the refresh path. A packet a live session was submitted and has not accepted, of an open task that changed since in more than its checkpoint, is handed again by the beat itself (`packet-refreshed`): a new packet queued for the same session, no refresh asked of anyone. Repeating valid acceptance is idempotent; generic busy status is not acceptance.
 
 Optional task `delivery` fields retain queued/sent/accepted/alerted times and session/role/runtime/home binding independently of task state. `task show` and cockpit details show the handoff state. The five-minute acceptance clock starts at successful submission to a live session (`sent_at`), never at queue time. Only an open task with the current packet/session/runtime/home binding and a live idle role can raise an acceptance alert. Down, held, sleeping, stopping, busy or dialog-bound roles, waiting/closed tasks, queued packets and failed submissions raise no acceptance alert. Pending notices bind to the delivery generation and exact submitted session/time and recheck these conditions before delivery.
 
