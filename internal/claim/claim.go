@@ -508,13 +508,12 @@ func rebind(m Mark, criteria []string, taken []bool) Mark {
 // certifies says text says that the check's command passed and nothing more: the command whole (alone or in backticks), then a
 // word of passing, then at most a full stop ("make test passes", "`go test ./...` passed", "true exits 0"). Not a longer
 // command that starts with its words ("make test-fast passed" under make test), not a sentence or criterion that asks more
-// ("make test and golangci-lint run are clean", "make test passes and the audit approved"). The command is its exact text,
-// cut at its ends only of what /bin/sh -c skips there (shellBlanks): whitespace between its arguments or inside its quotes is
-// part of it (test "a  b" = "a  b" is not test "a b" = "a  b"), and so is a Unicode space at an end, a byte of a word to the
-// shell (test "a<NBSP>" = a<NBSP> is not test "a<NBSP>" = a). A text that spaces it otherwise is not certified, even where
-// the shell would run the same.
+// ("make test and golangci-lint run are clean", "make test passes and the audit approved"). The command is its exact text
+// (command): whitespace between its arguments or inside its quotes is part of it (test "a  b" = "a  b" is not test "a b" =
+// "a  b"), and so is a Unicode space at an end, a byte of a word to the shell (test "a<NBSP>" = a<NBSP> is not
+// test "a<NBSP>" = a). A text that spaces it otherwise is not certified, even where the shell would run the same.
 func certifies(text, run string) bool {
-	run = strings.Trim(run, shellBlanks)
+	run = command(run)
 	if len(run) < 4 {
 		return false
 	}
@@ -530,8 +529,23 @@ func certifies(text, run string) bool {
 	return false
 }
 
-// shellBlanks are what /bin/sh -c skips at a command's ends: a blank or a newline. Every other byte, a carriage return or a
-// Unicode space among them, is part of a word.
+// command is the done check's command as /bin/sh -c reads it, cut only of blanks no word can hold. Those before it always go:
+// nothing before them quotes or escapes them. Those after it go only when nothing could make them part of its last word: not
+// after a backslash (test "a " = a\<SP> is not test "a " = a\), and not in a command with a here-document (<<), whose body may
+// run to its end; there they stay, and a sentence, trimmed at its ends, does not name the command. Any other byte, a carriage
+// return or a Unicode space among them, is part of a word and stays.
+func command(run string) string {
+	run = strings.TrimLeft(run, shellBlanks)
+
+	cut := strings.TrimRight(run, shellBlanks)
+	if strings.HasSuffix(cut, `\`) || strings.Contains(run, "<<") {
+		return run
+	}
+
+	return cut
+}
+
+// shellBlanks are what /bin/sh -c can skip at a command's ends: a blank or a newline.
 const shellBlanks = " \t\n"
 
 // passWords are the words after a command that say it passed, and nothing else.

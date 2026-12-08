@@ -456,7 +456,7 @@ func TestReview579AFoldedMarkIsNotBacked(t *testing.T) {
 // without it names the other command and stays claimed; the command byte for byte, plain or in backticks, is still backed,
 // and so is one the check kept with blanks the shell skips at its ends.
 func TestAUnicodeSpaceAtTheCommandsEdgeIsPartOfIt(t *testing.T) {
-	for _, space := range []string{" ", " "} {
+	for _, space := range []string{"\u00a0", "\u2003"} {
 		pairs := [][2]string{
 			{`test "a` + space + `" = a` + space, `test "a` + space + `" = a`},
 			{space + `test a = a`, `test a = a`},
@@ -499,4 +499,48 @@ func TestAUnicodeSpaceAtTheCommandsEdgeIsPartOfIt(t *testing.T) {
 
 	check = &Check{Run: "make test\r", Commit: "abc1234", Passed: true}
 	assert.Equal(t, Claimed, Overlay(tests("make test passed"), nil, check, false)[0].State, "a carriage return is a byte of a word")
+}
+
+// A blank after a backslash at the end of the done check's command is a byte of its last word: test "a " = a\<SP> passes
+// where test "a " = a\ fails. A sentence or criterion that names the command without it names the other command and stays
+// claimed, a tab as a space; the command byte for byte is still backed. A command with a here-document keeps its blanks too,
+// and one whose last backslash is followed by no blank is cut as before.
+func TestABlankAfterABackslashAtTheCommandsEndIsPartOfIt(t *testing.T) {
+	for _, blank := range []string{" ", "\t"} {
+		run, other := `test "a`+blank+`" = a\`+blank, `test "a`+blank+`" = a\`
+
+		require.NoError(t, exec.Command("/bin/sh", "-c", run).Run(), "%q", run)
+		require.Error(t, exec.Command("/bin/sh", "-c", other).Run(), "%q", other)
+
+		check := &Check{Run: run, Commit: "abc1234", Passed: true}
+
+		marks := tests(other + " passed")
+		require.Len(t, marks, 1, other)
+		assert.Equal(t, Claimed, Overlay(marks, nil, check, false)[0].State, "another command: %q under %q", other, run)
+
+		list := []string{other + " passes"}
+		assert.Equal(t, Claimed, Overlay(criteria("1. holds", list), list, check, true)[0].State,
+			"a criterion naming another command: %q under %q", other, run)
+
+		for _, extra := range []string{"\n", " \n"} {
+			marks := tests(other + " passed")
+			check := &Check{Run: run + extra, Commit: "abc1234", Passed: true}
+			assert.Equal(t, Claimed, Overlay(marks, nil, check, false)[0].State, "%q under %q", other, run+extra)
+		}
+
+		marks = tests("`" + run + "` passed")
+		require.Len(t, marks, 1)
+		assert.Equal(t, Checked, Overlay(marks, nil, check, false)[0].State, "the very command: %q", run)
+	}
+
+	heredoc := "test \"$(cat <<E\na\nE\n)\" = a \n"
+	require.NoError(t, exec.Command("/bin/sh", "-c", heredoc).Run())
+	assert.False(t, certifies(strings.TrimSpace(heredoc)+" passed", heredoc), "a here-document keeps its blanks")
+
+	check := &Check{Run: `test "a\\" = a\\` + " \n", Commit: "abc1234", Passed: true}
+	require.NoError(t, exec.Command("/bin/sh", "-c", check.Run).Run())
+	assert.Equal(t, Claimed, Overlay(tests(`test "a\\" = a\\ passed`), nil, check, false)[0].State,
+		"a backslash before the end blanks keeps them, even where the shell would not")
+	assert.Equal(t, Checked, Overlay(tests(`make test\ passed`), nil, &Check{Run: `make test\`, Passed: true}, false)[0].State,
+		"a backslash with no blank after it is cut as before")
 }

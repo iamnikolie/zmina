@@ -315,9 +315,20 @@ func TestASavedSentenceSpacedOtherwiseIsNotBackedOnShow(t *testing.T) {
 // A result that says test "a<NBSP>" = a passed names another command, which fails; closed and shown, it stays claimed, and
 // only the check itself is checked.
 func TestAUnicodeSpaceAtTheCrewChecksEdgeIsPartOfItsCommand(t *testing.T) {
-	const nbsp = " "
+	const nbsp = "\u00a0"
 
-	run, other := `test "a`+nbsp+`" = a`+nbsp, `test "a`+nbsp+`" = a`
+	crewCheckBacksNotTheOtherCommand(t, `test "a`+nbsp+`" = a`+nbsp, `test "a`+nbsp+`" = a`)
+}
+
+// So is a blank after a backslash at its end: test "a " = a\<SP> passed, test "a " = a\ fails.
+func TestABlankAfterABackslashAtTheCrewChecksEndIsPartOfItsCommand(t *testing.T) {
+	crewCheckBacksNotTheOtherCommand(t, `test "a " = a\ `, `test "a " = a\`)
+}
+
+// crewCheckBacksNotTheOtherCommand closes a task under the crew's done check run, with a result that says other passed:
+// the check is kept as it ran and passed, and task show marks the sentence claimed.
+func crewCheckBacksNotTheOtherCommand(t *testing.T, run, other string) {
+	t.Helper()
 
 	require.NoError(t, exec.Command("/bin/sh", "-c", run).Run())
 	require.Error(t, exec.Command("/bin/sh", "-c", other).Run())
