@@ -108,8 +108,15 @@ func explainPrompt(d uiCardDetail, column, role, lang string) string {
 }
 
 // explain is the card's explanation, made by the model the first time this state of it is asked for.
-func (e *uiExplainer) explain(ctx context.Context, namespace string, d uiCardDetail, column, role, lang string) (uiExplained, error) {
+// fresh drops the kept one first: the owner asked for it again.
+func (e *uiExplainer) explain(ctx context.Context, namespace string, d uiCardDetail, column, role, lang string, fresh bool) (uiExplained, error) {
 	key := strings.Join([]string{lang, d.Kind, d.ID, d.Title, column, d.State, d.On, d.Updated.String(), d.Note}, "\x00")
+
+	if fresh {
+		e.mu.Lock()
+		delete(e.done, key)
+		e.mu.Unlock()
+	}
 
 	for {
 		e.mu.Lock()
@@ -227,7 +234,7 @@ func (a *app) uiExplainRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		out, err := e.explain(r.Context(), a.explainNamespace(), d, q.Get("column"), d.Talk.Role, explainLang(d.Lang, r))
+		out, err := e.explain(r.Context(), a.explainNamespace(), d, q.Get("column"), d.Talk.Role, explainLang(d.Lang, r), q.Get("fresh") == "1")
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 

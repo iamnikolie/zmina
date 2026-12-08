@@ -150,15 +150,23 @@ let shownKey = ""; // the card the panel was drawn for
 
 // explainInto fills a panel with the card said plainly: the server has a small model write it once for each state
 // of the card. Its title replaces the card's.
-async function explainInto(box, c, title) {
+async function explainInto(box, c, title, fresh) {
+  box.replaceChildren(el("p", "d-wait", fresh ? "Explaining again…" : "Explaining…"));
   try {
-    const r = await fetch("api/board/explain?" + new URLSearchParams({ at: c.at, id: c.id || "", column: c.column }), { cache: "no-store" });
+    const q = { at: c.at, id: c.id || "", column: c.column };
+    if (fresh) q.fresh = "1";
+    const r = await fetch("api/board/explain?" + new URLSearchParams(q), { cache: "no-store" });
     if (!r.ok) throw new Error(await r.text());
     const x = await r.json();
     if (shownKey !== c.key) return;
     if (x.title) title.textContent = x.title;
     const row = (name, text, cls) => (text ? el("div", "d-row" + (cls ? " " + cls : ""), el("span", "d-k", name), el("p", "d-v", text)) : null);
-    box.replaceChildren(...[row("What", x.gist), row("Now", x.now), row("From you", x.you, x.needs_you ? "need" : "none"), row("Next", x.next)].filter(Boolean));
+    const again = attrs(el("button", "d-again", "Explain again"), { type: "button" });
+    again.onclick = () => explainInto(box, c, title, true);
+    const lang = el("a", "d-lang", "Language");
+    lang.href = "settings.html";
+    box.replaceChildren(...[row("What", x.gist), row("Now", x.now), row("From you", x.you, x.needs_you ? "need" : "none"), row("Next", x.next)].filter(Boolean),
+      el("div", "d-plain-foot", again, lang));
   } catch (e) {
     if (shownKey === c.key) box.replaceChildren(el("p", "d-wait", "Could not explain it: " + e.message.trim()));
   }

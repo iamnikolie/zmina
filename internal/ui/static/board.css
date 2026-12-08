@@ -155,3 +155,11 @@
 .d-raw summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--faint); padding: .3rem 0; }
 .d-raw summary:hover { color: var(--muted); }
 .d-raw .d-text { font-size: 13px; color: var(--muted); }
+.d-plain-foot { display: flex; align-items: center; gap: 1rem; padding-top: .6rem; }
+.d-again {
+  padding: .3rem .7rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--muted);
+  font: 500 12px var(--sans); cursor: pointer;
+}
+.d-again:hover { color: var(--ink); border-color: var(--muted); }
+.d-lang { font-size: 12px; color: var(--faint); text-decoration: none; }
+.d-lang:hover { color: var(--muted); text-decoration: underline; }
