@@ -29,6 +29,18 @@ func spec(path string, timeout time.Duration, stdin string, args ...string) Spec
 	return Spec{Program: Program{Path: path, Args: args}, Env: os.Environ(), Stdin: []byte(stdin), Timeout: timeout}
 }
 
+// untimed is the deadline of a run whose test is not about the deadline: the test run's own, so a loaded machine that is
+// slow to start a shell fails no test but TestExecDeadlineKillsTheGroup's, which sets its deadline to see it go.
+func untimed(t *testing.T) time.Duration {
+	t.Helper()
+
+	if end, ok := t.Deadline(); ok {
+		return time.Until(end)
+	}
+
+	return time.Hour
+}
+
 // The program is the path run gives, else <crew dir>/plugins/<name>, else PATH (zmina-plugin-<name>, or run's word): nowhere else,
 // and always an absolute path.
 func TestResolveWhereAProgramIsLookedFor(t *testing.T) {
@@ -210,7 +222,7 @@ func TestExecTakesAndReports(t *testing.T) {
 	got := filepath.Join(dir, "got")
 	ok := script(t, dir, "ok", `cat > `+got+"\necho taken; echo warn >&2\n")
 
-	res := Exec(spec(ok, 5*time.Second, `{"v":1}`+"\n"))
+	res := Exec(spec(ok, untimed(t), `{"v":1}`+"\n"))
 	assert.True(t, res.OK())
 	assert.Zero(t, res.Code)
 	assert.Equal(t, "taken\n", res.Stdout)
@@ -218,25 +230,25 @@ func TestExecTakesAndReports(t *testing.T) {
 	assert.Equal(t, `{"v":1}`+"\n", string(mustRead(t, got)))
 
 	bad := script(t, dir, "bad", "echo nope >&2; exit 3\n")
-	res = Exec(spec(bad, 5*time.Second, ""))
+	res = Exec(spec(bad, untimed(t), ""))
 	assert.False(t, res.OK())
 	assert.Equal(t, 3, res.Code)
 	assert.Equal(t, "exit 3: nope", res.Reason(5*time.Second))
 
-	missing := Exec(spec(filepath.Join(dir, "gone"), 5*time.Second, ""))
+	missing := Exec(spec(filepath.Join(dir, "gone"), untimed(t), ""))
 	assert.False(t, missing.OK())
 	require.Error(t, missing.Err)
 	assert.Equal(t, -1, missing.Code)
 	assert.Contains(t, missing.Reason(time.Second), "no such file")
 
 	sig := script(t, dir, "sig", "kill -9 $$\n")
-	res = Exec(spec(sig, 5*time.Second, ""))
+	res = Exec(spec(sig, untimed(t), ""))
 	assert.False(t, res.OK())
 	assert.Contains(t, res.Reason(time.Second), "signal")
 
 	// A program that does not read its stdin is no failure.
 	deaf := script(t, dir, "deaf", "exit 0\n")
-	assert.True(t, Exec(spec(deaf, 5*time.Second, strings.Repeat("x", 1<<20))).OK())
+	assert.True(t, Exec(spec(deaf, untimed(t), strings.Repeat("x", 1<<20))).OK())
 }
 
 func mustRead(t *testing.T, path string) []byte {
@@ -253,7 +265,7 @@ func TestExecBoundsWhatItKeeps(t *testing.T) {
 	dir := t.TempDir()
 	loud := script(t, dir, "loud", "head -c 200000 /dev/zero | tr '\\0' x; head -c 200000 /dev/zero | tr '\\0' y >&2\n")
 
-	res := Exec(spec(loud, 10*time.Second, ""))
+	res := Exec(spec(loud, untimed(t), ""))
 	assert.True(t, res.OK())
 	assert.Len(t, res.Stdout, OutputMax)
 	assert.Len(t, res.Stderr, OutputMax)
@@ -304,7 +316,7 @@ func TestEnv(t *testing.T) {
 
 	dir := t.TempDir()
 	printer := script(t, dir, "env", "echo \"$ZMINA_PLUGIN|$ZMINA_PLUGIN_EVENT|$ZMINA_CREW|${ZMINA_UI_TOKEN:-unset}\"\n")
-	s := spec(printer, 5*time.Second, "")
+	s := spec(printer, untimed(t), "")
 	s.Env = env
 
 	res := Exec(s)
@@ -334,7 +346,7 @@ func TestExecExitZeroWithAChildOnItsPipesIsTaken(t *testing.T) {
 	dir := t.TempDir()
 	bg := script(t, dir, "bg", "echo sent\nsleep 3 &\nexit 0\n")
 
-	res := Exec(spec(bg, 10*time.Second, ""))
+	res := Exec(spec(bg, untimed(t), ""))
 	assert.True(t, res.OK(), "%+v", res)
 	assert.Zero(t, res.Code)
 	assert.NoError(t, res.Err)
@@ -343,7 +355,7 @@ func TestExecExitZeroWithAChildOnItsPipesIsTaken(t *testing.T) {
 
 	// The same with a failing exit is a failure still.
 	bad := script(t, dir, "bgbad", "sleep 3 &\nexit 2\n")
-	res = Exec(spec(bad, 10*time.Second, ""))
+	res = Exec(spec(bad, untimed(t), ""))
 	assert.False(t, res.OK())
 	assert.Equal(t, 2, res.Code)
 }
