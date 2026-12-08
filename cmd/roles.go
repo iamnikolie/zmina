@@ -1653,10 +1653,11 @@ var errLookStale = errors.New("the tmux look went stale while the state lock was
 
 // lookedLock gives the beat holding the lock its look: the one taken before the lock while it is fresh; errLookStale for
 // another to be taken outside the lock, tries times; then one taken now, under the lock, as a last resort that is bounded
-// and rare (the lock was waited for past LookFresh each time).
-func lookedLock(s *shift.Shift, lt *lazyTmux, look *tmux.Look, tries int) error {
-	if look != nil && time.Since(look.At) <= shift.LookFresh {
-		s.TmuxLook = look
+// and rare (the lock was waited for past LookFresh each time). What another command changed in between is told by the
+// look's marks of the roles' state, whatever its age (shift.BeatLook.Roles).
+func lookedLock(s *shift.Shift, lt *lazyTmux, look *shift.BeatLook, tries int) error {
+	if look != nil && look.Tmux != nil && time.Since(look.Tmux.At) <= shift.LookFresh {
+		s.Looked = look
 
 		return nil
 	}
@@ -1665,8 +1666,8 @@ func lookedLock(s *shift.Shift, lt *lazyTmux, look *tmux.Look, tries int) error 
 		return errLookStale
 	}
 
-	if fresh, err := lt.Look(); err == nil {
-		s.TmuxLook = fresh
+	if fresh, err := s.TakeLook(lt); err == nil {
+		s.Looked = fresh
 	}
 
 	return nil
@@ -1697,9 +1698,11 @@ func (a *app) tickCommand() *cobra.Command {
 			// the crew's thresholds by the one and starts no role again during the other.
 			snap, low, woke := a.limitsSnapshot(time.Now()), host.MemoryLow(), host.Woke()
 
-			// So is the crew's tmux server: the beat reads the roles' panes and screens from this look rather than ask tmux
-			// under the lock (lookedLock). The lock taken again for what ran outside the beat asks tmux itself.
-			look, tries := a.tmuxLook(), 0
+			// So are the crew's tmux server and the sessions it runs: the beat reads the roles' panes, screens and conversation
+			// sizes from this look rather than ask under the lock (lookedLock). The lock taken again for what ran outside the
+			// beat asks itself. The crew is kept for the looks taken again: the first shift built uses up a.crewOnce.
+			lookCrew := a.crewOnce
+			look, tries := takeLook(lookCrew), 0
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.withState(func(s *shift.Shift) error {
 					if snap != nil {
@@ -1731,7 +1734,7 @@ func (a *app) tickCommand() *cobra.Command {
 						return err
 					}
 
-					look = a.tmuxLook()
+					look = takeLook(lookCrew)
 				}
 			}
 

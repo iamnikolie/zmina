@@ -284,10 +284,11 @@ type Shift struct {
 	// Codex rollout is a directory walk). The beat judges the crew's thresholds by it (limitsStep); nil: it judges none, and
 	// the holds already on the book still hold until their reset time.
 	Limits *limits.Report
-	// TmuxLook is the crew's tmux server as the caller saw it before it took the state lock (tmux.Client.Look): the beat
-	// reads the roles' panes and screens from it rather than ask tmux while it holds the lock (lookTmux). One older than
-	// LookFresh is not used; nil: the beat asks tmux for each read.
-	TmuxLook *tmux.Look
+	// Looked is the crew's tmux server and registry as the caller saw them before it took the state lock (TakeLook): the
+	// beat reads the roles' panes, screens, sessions and conversation sizes from it rather than ask while it holds the
+	// lock (lookTmux, lookRegistry), except for a role another command changed since. One older than LookFresh is not
+	// used; nil: the beat asks for each read.
+	Looked *BeatLook
 	// Random gives n random characters of lower-case base32, for what the shift names at random (a start's tag, a rotation's
 	// id); nil reads crypto/rand. zmina sim sets a seeded one, so a run replays exactly.
 	Random func(n int) string

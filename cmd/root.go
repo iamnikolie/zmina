@@ -803,15 +803,24 @@ func (l *lazyTmux) InputPane(id string) (string, string, bool, error) {
 	return c.InputPane(id)
 }
 
-// tmuxLook is the beat's look at the crew's tmux server, taken before the state lock over the crew the beat loaded
-// (limitsSnapshot); nil when there is none or tmux cannot be asked, and the beat takes one under the lock.
-func (a *app) tmuxLook() *tmux.Look {
-	c := a.crewOnce
+// takeLook is the beat's look over crew c (shift.TakeLook), taken before the state lock: the state as it reads without
+// the lock, then the crew's tmux server and the registry's sessions of what it runs. nil when there is no crew or tmux
+// cannot be asked, and the beat takes one under the lock. A state that does not read gives no marks: every role is
+// then read live.
+func takeLook(c *crew.Crew) *shift.BeatLook {
 	if c == nil {
 		return nil
 	}
 
-	look, err := (&lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)}).Look()
+	s := &shift.Shift{Crew: c, Reg: &registry.Registry{Namespace: c.Namespace}}
+
+	if st, err := shift.Read(c.StateDir()); err == nil {
+		// As the beat holds it: its roles under their names now (withState).
+		st.FoldWas(c.Was())
+		s.State = st
+	}
+
+	look, err := s.TakeLook(&lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)})
 	if err != nil {
 		return nil
 	}

@@ -38,6 +38,18 @@ type roleStart struct {
 // roleStart reads the fresh start of the conversation a role is in: a Claude role's transcript through its registry,
 // a Codex role's thread rollout under its CODEX_HOME (codex_home, else ~/.codex). false when there is none yet.
 func (s *Shift) roleStart(name string, r *crew.Role, id string) (registry.Start, bool) {
+	// The beat's look read it before the lock (TakeLook).
+	if lr, ok := s.Reg.(*lookRegistry); ok {
+		if st, ok := lr.startOf(name, id); ok {
+			return st, st.Context > 0
+		}
+	}
+
+	return readStart(r, s.registryFor(name), id)
+}
+
+// readStart reads the fresh start of a role's conversation from its registry reg (roleStart).
+func readStart(r *crew.Role, reg Registry, id string) (registry.Start, bool) {
 	var (
 		st  registry.Start
 		err error
@@ -56,12 +68,12 @@ func (s *Shift) roleStart(name string, r *crew.Role, id string) (registry.Start,
 
 		st, err = registry.CodexStartIn(path)
 	} else {
-		reg, ok := s.registryFor(name).(starter)
+		sr, ok := reg.(starter)
 		if !ok {
 			return registry.Start{}, false
 		}
 
-		st, err = reg.Start(id)
+		st, err = sr.Start(id)
 	}
 
 	return st, err == nil && st.Context > 0

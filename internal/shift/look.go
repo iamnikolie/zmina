@@ -9,9 +9,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// LookFresh is how old a look taken before the lock may be when the beat starts (its At, when it was done): an older one
-// (the lock was waited for, and another command may have started, put down or typed into a role meanwhile) is not used,
-// and the caller takes another before it takes the lock again.
+// LookFresh is how old a look taken before the lock may be when the beat starts (its tmux look's At, when it was done): an
+// older one is not used, and the caller takes another before it takes the lock again. Age is not all: a role another
+// command changed since the look was taken is read live whatever the look's age (BeatLook.Roles).
 const LookFresh = 5 * time.Second
 
 // paneInput is a tmux that reads a pane's input line by the pane's id, without looking its session up first
@@ -38,13 +38,19 @@ type lookLister struct {
 	sessionLister
 }
 
-func newLookTmux(inner Tmux, look *tmux.Look) Tmux {
+// newLookTmux is the beat's tmux over its look; the roles in changed (changed since the look, changedSince) are read live
+// from the start, as if the beat had touched them.
+func newLookTmux(inner Tmux, look *tmux.Look, changed map[string]bool) (Tmux, *lookTmux) {
 	l := &lookTmux{Tmux: inner, look: look, touched: map[string]bool{}}
-	if sl, ok := inner.(sessionLister); ok {
-		return lookLister{lookTmux: l, sessionLister: sl}
+	for name := range changed {
+		l.touched[name] = true
 	}
 
-	return l
+	if sl, ok := inner.(sessionLister); ok {
+		return lookLister{lookTmux: l, sessionLister: sl}, l
+	}
+
+	return l, l
 }
 
 // seen is the role's session as the look saw it, when the look still stands for it.
@@ -182,17 +188,36 @@ func (l *lookTmux) KeepScreens(name string) error {
 	return l.Tmux.KeepScreens(name)
 }
 
-// beatLook is the look the beat reads tmux from: the caller's, while fresh; nil (the beat asks tmux for each read) when there
-// is none. The caller's look is used once.
-func (s *Shift) beatLook() *tmux.Look {
-	look := s.TmuxLook
-	s.TmuxLook = nil
+// beatLook is the look the beat reads tmux and the registry from: the caller's, while fresh; nil (the beat asks for each
+// read) when there is none. The caller's look is used once.
+func (s *Shift) beatLook() *BeatLook {
+	look := s.Looked
+	s.Looked = nil
 
-	if look == nil || s.Now().Sub(look.At) > LookFresh {
+	if look == nil || look.Tmux == nil || s.Now().Sub(look.Tmux.At) > LookFresh {
 		return nil
 	}
 
 	return look
+}
+
+// useLook makes the beat's tmux and registry read from its look (beatLook); it returns what puts them back.
+func (s *Shift) useLook() func() {
+	tm, reg := s.Tmux, s.Reg
+
+	look := s.beatLook()
+	if look == nil {
+		return func() {}
+	}
+
+	wrapped, lt := newLookTmux(tm, look.Tmux, changedSince(s.State, look.Roles))
+	s.Tmux = wrapped
+
+	if reg != nil {
+		s.Reg = newLookRegistry(reg, look, lt)
+	}
+
+	return func() { s.Tmux, s.Reg = tm, reg }
 }
 
 // liveTmux is the tmux behind the beat's look: what a key is chosen on is read from it, never from the look.
