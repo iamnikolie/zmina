@@ -152,6 +152,8 @@ type NewTask struct {
 	Base     string
 	// Budget is what the task may cost (see task.Task.Budget).
 	Budget float64
+	// Class is what the task is worth against its plan's pace (task.Task.Class); empty: its default.
+	Class task.Class
 	// Route is what the crew file's routes said for the task, kept in its record; nil when the crew has none.
 	Route *task.Route
 	// Criteria is what must be true for the task to count as finished (task.Task.Criteria), one line each.
@@ -185,6 +187,12 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		return task.Task{}, errors.New("a budget is a positive number of dollars")
 	}
 
+	if n.Class != "" {
+		if _, err := task.ParseClass(string(n.Class)); err != nil {
+			return task.Task{}, err
+		}
+	}
+
 	if err := l.RefuseFiler(n.Role, n.By); err != nil {
 		return task.Task{}, err
 	}
@@ -195,7 +203,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
-		Budget: n.Budget, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
+		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
 	if len(criteria) > 0 {
@@ -409,6 +417,8 @@ type Change struct {
 	Title, Project, URL string
 	// Budget replaces the task's budget, in dollars; "-" or 0 clears it.
 	Budget string
+	// Class replaces the task's class (urgent, normal, background); "-" gives it back its default.
+	Class string
 	// Criteria replaces the task's criteria when not nil; an empty list clears them.
 	Criteria *[]string
 	// Check replaces the task's check; ClearCheck takes it away. Only the owner and the dispatcher (By) may.
@@ -726,6 +736,25 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 		t.Budget = v
 		changes = append(changes, fmt.Sprintf("budget $%g", v))
+	}
+
+	switch c.Class {
+	case "":
+	case "-":
+		if t.Class != "" {
+			t.Class = ""
+			changes = append(changes, "class "+string(t.ClassOf())+" (its default)")
+		}
+	default:
+		class, err := task.ParseClass(c.Class)
+		if err != nil {
+			return t, nil, err
+		}
+
+		if t.Class != class {
+			t.Class = class
+			changes = append(changes, "class "+string(class))
+		}
 	}
 
 	if c.Criteria != nil {

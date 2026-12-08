@@ -52,7 +52,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	t, pane, err := a.openTask(s, pick, ledger.NewTask{
 		Title: title, Project: wt.Project, URL: e.URL, Repo: wt.Repo, Worktree: wt.Worktree, Criteria: wt.Criteria,
-		Note:  "made by scout " + w.Name,
+		Note: "made by scout " + w.Name, Class: task.Class(wt.Class),
 		Scout: &task.Scout{Watch: w.Name, Memory: wt.MemoryPath(), Text: text, Cut: cut},
 	})
 	if err != nil {

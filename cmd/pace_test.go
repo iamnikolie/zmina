@@ -59,3 +59,55 @@ func TestTaskNewLoopWaitsAheadOfPace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "T-3 · dev\n", out, "under the line")
 }
+
+// A task carries a class: --class on task new and task set, the default of --loop background, task show says it when it is not
+// plain normal; a class zmina does not know is refused.
+func TestTaskClassIsSetAndShown(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, file, "task", "new", "--class", "low", "dev", "Fix the login")
+	require.ErrorContains(t, err, "one of urgent, normal, background")
+
+	out, _, err := zm(t, file, "task", "new", "--class", "urgent", "dev", "Fix the login")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 · dev\n", out)
+
+	out, _, err = zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\nclass: urgent\n")
+
+	out, _, err = zm(t, file, "task", "show", "--json", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"class": "urgent"`)
+
+	_, _, err = zm(t, file, "task", "new", "--loop", "dev", "Look at the dev logs")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, file, "task", "show", "T-2")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\nclass: background\n", "loop work is background")
+
+	_, _, err = zm(t, file, "task", "new", "dev", "Tidy the readme")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, file, "task", "show", "T-3")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "class:", "plain normal says nothing")
+
+	_, _, err = zm(t, file, "task", "set", "T-3", "--class", "background")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, file, "task", "show", "T-3")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\nclass: background\n")
+
+	_, _, err = zm(t, file, "task", "set", "T-3", "--class", "-")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, file, "task", "show", "--json", "T-3")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"class"`)
+
+	_, _, err = zm(t, file, "task", "set", "T-3", "--class", "later")
+	require.ErrorContains(t, err, "one of urgent, normal, background")
+}

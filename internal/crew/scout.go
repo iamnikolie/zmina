@@ -33,6 +33,8 @@ type WatchTask struct {
 	Memory string `yaml:"memory,omitempty"`
 	// PauseAfter is how many of its tasks closed with nothing (dropped) in a row pause the scout: a number, or off (default 3).
 	PauseAfter string `yaml:"pause_after,omitempty"`
+	// Class is the class of the scout's tasks against their plan's pace: urgent, normal or background (default background).
+	Class string `yaml:"class,omitempty"`
 
 	memory     string
 	pauseAfter int
@@ -68,6 +70,12 @@ func (t *WatchTask) check(c *Crew, name string) error {
 	}
 
 	t.Repo = ExpandHome(t.Repo)
+
+	switch t.Class = strings.TrimSpace(t.Class); t.Class {
+	case "", "urgent", "normal", "background":
+	default:
+		return fmt.Errorf("class: urgent, normal or background, not %q", t.Class)
+	}
 
 	switch v := strings.TrimSpace(t.PauseAfter); v {
 	case "":
