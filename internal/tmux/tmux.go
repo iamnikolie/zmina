@@ -115,7 +115,8 @@ type Pane struct {
 	// pane or when tmux cannot tell.
 	Cwd string
 	// Exit is how a dead pane's process ended, as tmux tells it: "status 1", or "signal 9" for one a signal killed. Empty
-	// while the process runs, and when tmux does not say.
+	// while the process runs, and when tmux does not say: tmux 3.4 marks a pane dead as its terminal closes and knows the
+	// status only once it has reaped the process, a moment later.
 	Exit string
 }
 

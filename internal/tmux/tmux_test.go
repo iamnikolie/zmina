@@ -143,8 +143,13 @@ func TestOnlyTheRolePaneCounts(t *testing.T) {
 	eventually(t, func() bool { return c.Dead("r") })
 	assert.False(t, c.Has("r"))
 
-	dead, err := c.Probe("r")
-	require.NoError(t, err)
+	// tmux 3.4 marks the pane dead when its terminal closes, and knows the exit status a moment later, once it has
+	// reaped the process: until then it says none.
+	var dead Pane
+	eventually(t, func() bool {
+		dead, err = c.Probe("r")
+		return err == nil && dead.Exit != ""
+	})
 	assert.Equal(t, Pane{State: Dead, ID: dead.ID, Kept: true, Exit: "status 0"}, dead, "how it ended, and no pid or path")
 
 	// tmux itself says which pane died: the role's, which commands aim at, while the other window's pane still runs.
