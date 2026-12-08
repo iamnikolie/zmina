@@ -33,9 +33,11 @@ type taskWorld struct {
 	head     string
 	headErr  error
 	headRead bool
+	// stat looks at a path (os.Stat); a test counts the looks.
+	stat func(string) (fs.FileInfo, error)
 }
 
-func newTaskWorld(t task.Task) *taskWorld { return &taskWorld{t: t} }
+func newTaskWorld(t task.Task) *taskWorld { return &taskWorld{t: t, stat: os.Stat} }
 
 // repo is the repository to ask git in: the task's repo, else its worktree.
 func (w *taskWorld) repo() string {
@@ -111,7 +113,7 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 			return false, err
 		}
 
-		if _, err := os.Stat(base); err != nil {
+		if _, err := w.stat(base); err != nil {
 			return false, fmt.Errorf("its worktree %s is gone", base)
 		}
 
@@ -122,7 +124,7 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 		return false, err
 	}
 
-	_, err := os.Stat(p)
+	_, err := w.stat(p)
 
 	switch {
 	case err == nil:

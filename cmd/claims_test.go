@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -351,4 +352,17 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 	ok, err := newTaskWorld(task.Task{Worktree: dir}).Exists("Documents/acme/a.md")
 	assert.False(t, ok)
 	require.Error(t, err, "a relative path that lands in Documents is not looked at either")
+
+	// The check is on the cleaned absolute path, after ~ and the worktree: no stat of a guarded place at all.
+	looked := []string{}
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "work", "acme"), 0o755))
+	w = newTaskWorld(task.Task{Worktree: filepath.Join(dir, "work", "acme")})
+	w.stat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Stat(p) }
+	for _, p := range []string{"~/Documents/x", "../../Documents/acme/a.md", "/Volumes/x"} {
+		ok, err := w.Exists(p)
+		assert.False(t, ok, p)
+		require.Error(t, err, p)
+		assert.Contains(t, err.Error(), "zmina does not look there", p)
+	}
+	assert.Equal(t, []string{filepath.Join(dir, "work", "acme")}, looked, "only the worktree itself is looked at")
 }
