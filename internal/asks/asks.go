@@ -148,6 +148,65 @@ type Ask struct {
 	// Rule is a typed ask's kind and the rule's verdict on it (see Rule); absent on every other ask, and on an older one, which
 	// read and behave as before.
 	Rule *Rule `json:"rule,omitempty"`
+	// Budgeted marks a question a role put to the owner itself (zmina todo add from a session of a role of this crew, not a
+	// typed ask, not one to its lead): it counts against the ask_budget of By's role for 7 days from Created, whatever
+	// becomes of it. Absent on every other ask, and on one made before it was kept, which counts against nothing.
+	Budgeted bool `json:"budgeted,omitempty"`
+}
+
+// BudgetWeek is how far back a role's questions count against its ask_budget.
+const BudgetWeek = 7 * 24 * time.Hour
+
+// Spent is what role's questions to the owner came to in the week before now, by the role that asked them (By, as base names
+// it: an instance's with its role's): how many it put to him (Budgeted, made in the week), and how many of its questions
+// lapsed unanswered in the week (spent for nothing). A question lapses at the crew's ask_shelf, a week by default, so the
+// one that lapses is mostly older than the week it is counted in: lapsed is no part of asked.
+func Spent(all []Ask, role string, now time.Time, base func(string) string) (asked, lapsed int) {
+	for _, a := range all {
+		if base(a.By) != role {
+			continue
+		}
+
+		in, wasted := a.InBudgetWeek(now)
+		if in {
+			asked++
+		}
+
+		if wasted {
+			lapsed++
+		}
+	}
+
+	return asked, lapsed
+}
+
+// LapsedUnanswered reports whether the ask was closed by zmina because nobody answered it: at the crew's ask_shelf, or past
+// its Until with its recommendation taken.
+func (a Ask) LapsedUnanswered() bool {
+	if a.Open() || a.ClosedBy != "" {
+		return false
+	}
+
+	return !a.Passed.IsZero() || strings.HasPrefix(a.Answer, "lapsed after ")
+}
+
+// InBudgetWeek is how a budgeted question counts in the budget's week before now: asked, made in it; wasted, lapsed
+// unanswered in it. Both are false on an ask that was never budgeted.
+func (a Ask) InBudgetWeek(now time.Time) (asked, wasted bool) {
+	if !a.Budgeted {
+		return false, false
+	}
+
+	return now.Sub(a.Created) < BudgetWeek, a.LapsedUnanswered() && now.Sub(a.LapsedAt()) < BudgetWeek
+}
+
+// LapsedAt is when an ask that lapsed unanswered was closed: its Passed, else Updated, which the close wrote last.
+func (a Ask) LapsedAt() time.Time {
+	if !a.Passed.IsZero() {
+		return a.Passed
+	}
+
+	return a.Updated
 }
 
 // The answers a rule gives: yes (every fact holds, nothing dangerous) or owner (the owner decides, the failed facts named). A rule
