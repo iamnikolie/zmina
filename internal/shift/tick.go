@@ -81,6 +81,7 @@ func (s *Shift) Tick() []string {
 	}
 	s.NotifyRecords()
 	s.NotifyClosed()
+	s.refreshStalePackets()
 	s.acceptanceAlerts()
 	held := s.held()
 	stopped := !s.State.Stopped.IsZero() || s.Crew.IsRetired()

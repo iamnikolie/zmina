@@ -56,7 +56,7 @@ func (s *Shift) AcceptTask(id, handoff string) error {
 	if sess == nil || sess.SessionID == "" || d.Session == "" || sess.SessionID != d.Session || d.Runtime != runtime || d.Home != home || d.SentAt.IsZero() {
 		return fmt.Errorf("%s: handoff is not confirmed for this live session; refresh with zmina task handoff %s --queue", t.ID, t.ID)
 	}
-	if !t.Updated.Equal(d.TaskUpdated) {
+	if !s.packetCurrent(t, d) {
 		return fmt.Errorf("%s: task changed; refresh with zmina task handoff %s --queue", t.ID, t.ID)
 	}
 	if !d.AcceptedAt.IsZero() {
@@ -76,7 +76,7 @@ func (s *Shift) AcceptTask(id, handoff string) error {
 func (s *Shift) acceptanceDue(t task.Task) bool {
 	d := t.Delivery
 	if t.State != task.Open || d == nil || d.Role != t.Role || !d.AcceptedAt.IsZero() || d.SentAt.IsZero() ||
-		s.Now().Sub(d.SentAt) < 5*time.Minute || !t.Updated.Equal(d.TaskUpdated) || !s.State.Stopped.IsZero() {
+		s.Now().Sub(d.SentAt) < 5*time.Minute || !s.packetCurrent(t, d) || !s.State.Stopped.IsZero() {
 		return false
 	}
 	r, err := s.Role(t.Role)
@@ -120,6 +120,50 @@ func (s *Shift) acceptanceAlertCommitted(t task.Task) bool {
 		}
 	}
 	return false
+}
+
+// refreshStalePackets hands a task again when the packet its live session was given went stale before it accepted it: the
+// task changed since in more than its checkpoint (packetCurrent), so that its accept would be refused. Nobody is waited for
+// to ask for a new one (zmina task handoff --queue): the new packet is queued for the same session, and its accept counts as
+// the old one's would have, also for a rotation that waits on it. A packet still in the queue, a role that is held, going
+// down, asleep or started since, and a session that is not the one the packet went to are left as they are.
+func (s *Shift) refreshStalePackets() {
+	if s.Tasks == nil || !s.State.Stopped.IsZero() {
+		return
+	}
+
+	for _, t := range s.Tasks.Active() {
+		d := t.Delivery
+		if t.State != task.Open || d == nil || d.Role != t.Role || !d.AcceptedAt.IsZero() || d.SentAt.IsZero() || d.Session == "" {
+			continue
+		}
+
+		if _, err := s.Role(t.Role); err != nil {
+			continue
+		}
+
+		rs := s.State.Role(t.Role)
+		if !rs.Up || rs.Held || !rs.Downing.IsZero() || !rs.Releasing.IsZero() || !s.Asleep(t.Role).IsZero() ||
+			rs.Started.After(d.SentAt) || slices.Contains(rs.Inbox, d.Line) ||
+			slices.ContainsFunc(rs.Failed, func(f Failed) bool { return f.Line == d.Line }) {
+			continue
+		}
+
+		if sess := s.session(t.Role); sess == nil || sess.SessionID != d.Session || s.packetCurrent(t, d) {
+			continue
+		}
+
+		was := d.ID
+		if _, err := s.HandTask(t.Role, t); err != nil {
+			if s.Warn != nil {
+				s.Warn(fmt.Errorf("%s: refresh its stale packet: %w", t.ID, err))
+			}
+
+			continue
+		}
+
+		s.log(t.Role, "packet-refreshed", t.ID, "the task changed before packet "+was[:min(12, len(was))]+" was accepted")
+	}
 }
 
 func (s *Shift) acceptanceAlerts() {

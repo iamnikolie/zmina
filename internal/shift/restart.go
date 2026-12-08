@@ -1011,8 +1011,13 @@ func restartLineFor(why, notes, done string) string {
 		return restartLineHead + why + "."
 	}
 
-	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows.", why, notes)
+	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows. %s", why, notes, acceptFresh)
 }
+
+// acceptFresh is what a restart line says of the packets that follow: an acceptance is of a session, so the fresh one accepts
+// each, whatever an earlier one did or a checkpoint saved since says (the packet is still current; refused, zmina sends a new one).
+const acceptFresh = "Accept each packet with its own command, even if an earlier session accepted the task or a checkpoint " +
+	"was saved since."
 
 // handOut queues a restart's lines at the head of the role's queue, in order: the line its Talk shows, then each task's
 // packet (HandTask's, in the order the restart holds the tasks). A packet whose line waits in the queue already is left
