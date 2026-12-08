@@ -405,6 +405,9 @@ type Crew struct {
 	RestartAt   string `yaml:"restart_at"`
 	RestartIdle string `yaml:"restart_idle"`
 	RestartDone string `yaml:"restart_done"`
+	// StartMax (tokens, default 40k; off) is how full a fresh Claude session's first request may be: past it the ticker
+	// puts one item on the owner's todo that names what fills it (StartLimit).
+	StartMax string `yaml:"start_max"`
 	// DropTools are Claude Code tools (Artifact, mcp__server) every role starts without (claude --disallowedTools):
 	// each tool's description fills the context of every turn.
 	DropTools []string `yaml:"drop_tools"`
@@ -1391,6 +1394,10 @@ func (c *Crew) resolve(strict bool) error {
 
 	crewRestartDone, err := parseRestartTokens("restart_done", c.RestartDone, DefaultRestartDone)
 	if err != nil {
+		return err
+	}
+
+	if _, err := parseStartMax(c.StartMax); err != nil {
 		return err
 	}
 

@@ -39,3 +39,22 @@ func TestCrewContext(t *testing.T) {
 	assert.Equal(t, 300_000, c.CrewContext().RestartAt, "the crew's value, not a role's own")
 	assert.Equal(t, 100_000, c.Roles["dev"].RestartContext())
 }
+
+// start_max: 40k when unset, off turns it off, a token count from 10k; anything else refuses the file.
+func TestStartMax(t *testing.T) {
+	for v, want := range map[string]int{"": DefaultStartMax, "off": 0, "30k": 30_000, "25000": 25_000, "1000k": 1_000_000} {
+		body := "dir: " + t.TempDir() + "\nroles:\n  dispatcher:\n"
+		if v != "" {
+			body += "start_max: " + strconv.Quote(v) + "\n"
+		}
+
+		c, err := Load(write(t, body))
+		require.NoError(t, err, v)
+		assert.Equal(t, want, c.StartLimit(), v)
+	}
+
+	for _, v := range []string{"5k", "2m", "lots", "-40k"} {
+		_, err := Load(write(t, "dir: "+t.TempDir()+"\nstart_max: "+strconv.Quote(v)+"\nroles:\n  dispatcher:\n"))
+		assert.ErrorContains(t, err, "start_max", v)
+	}
+}
