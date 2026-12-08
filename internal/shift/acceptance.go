@@ -153,8 +153,19 @@ func (s *Shift) refreshStalePackets() {
 			continue
 		}
 
+		// No room in its queue: the next beat tries again, the delivery left as it is until the line can go in.
+		if len(rs.Inbox) >= inboxMax {
+			continue
+		}
+
 		was := d.ID
+		before := *d
+
 		if _, err := s.HandTask(t.Role, t); err != nil {
+			// The new delivery was written before its line was refused: the old one is put back, so that the next beat finds
+			// the packet stale again and hands it once more, rather than a delivery no line went out for.
+			s.restoreDelivery(t.ID, before)
+
 			if s.Warn != nil {
 				s.Warn(fmt.Errorf("%s: refresh its stale packet: %w", t.ID, err))
 			}
@@ -163,6 +174,20 @@ func (s *Shift) refreshStalePackets() {
 		}
 
 		s.log(t.Role, "packet-refreshed", t.ID, "the task changed before packet "+was[:min(12, len(was))]+" was accepted")
+	}
+}
+
+// restoreDelivery puts a task's delivery back as it was, when a hand-out that replaced it did not get its line queued.
+func (s *Shift) restoreDelivery(id string, before task.Delivery) {
+	t, err := s.Tasks.Get(id)
+	if err != nil || t.Delivery == nil || t.Delivery.ID == before.ID {
+		return
+	}
+
+	t.Delivery = &before
+
+	if err := s.Tasks.Put(t); err != nil && s.Warn != nil {
+		s.Warn(err)
 	}
 }
 

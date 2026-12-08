@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,64 @@ func TestStalePacketOfALiveSessionIsHandedAgainByTheBeat(t *testing.T) {
 
 	f.s.By = "designer"
 	require.NoError(t, f.s.AcceptTask("T-1", d.ID))
+	f.s.By = "hand"
+
+	f.s.Tick()
+
+	r := lastRotation(t, f, "designer")
+	require.False(t, r.Open(), "%+v", r)
+	assert.Equal(t, OutcomeRebuilt, r.Closed.Outcome)
+}
+
+// A stale packet whose refresh finds the role's queue full is not lost: the delivery it was handed stays as it was (no new one
+// that no line went out for), and once the queue has room the beat hands the new packet, which is accepted, and the rotation
+// is rebuilt on it.
+func TestStalePacketRefreshWaitsForRoomInAFullQueue(t *testing.T) {
+	f, _ := restartBegun(t, 0)
+	freshSession(t, f, true)
+	f.typedAfter("designer", "sid-new", 2)
+
+	old := *deliveryOf(t, f)
+	require.Equal(t, "sid-new", old.Session)
+
+	*f.now = f.now.Add(time.Minute)
+	tk, err := f.tk.Get("T-1")
+	require.NoError(t, err)
+	tk.Title, tk.Updated = "draw the logo in blue", f.now.UTC()
+	require.NoError(t, f.tk.Put(tk))
+
+	busyFresh(f)
+
+	rs := f.s.State.Role("designer")
+	rs.Inbox = nil
+	for i := range inboxMax {
+		rs.Inbox = append(rs.Inbox, fmt.Sprintf("message %d", i))
+	}
+
+	for range 2 {
+		f.s.refreshStalePackets()
+	}
+
+	d := *deliveryOf(t, f)
+	assert.Equal(t, old.ID, d.ID, "no new delivery while its line cannot be queued")
+	assert.Equal(t, old.SentAt, d.SentAt)
+	assert.Zero(t, countEvents(f, "designer", "packet-refreshed"))
+
+	// The queue drains: the next beat hands the new packet.
+	rs.Inbox = nil
+	f.s.Tick()
+
+	nd := deliveryOf(t, f)
+	require.NotEqual(t, old.ID, nd.ID)
+	assert.Equal(t, 1, countEvents(f, "designer", "packet-refreshed"))
+	assert.True(t, HandedOut(f.s.State, nil, nd), "queued for the same session, or on its way to it")
+
+	f.typedAfter("designer", "sid-new", 1)
+	nd = deliveryOf(t, f)
+	require.Equal(t, "sid-new", nd.Session)
+
+	f.s.By = "designer"
+	require.NoError(t, f.s.AcceptTask("T-1", nd.ID))
 	f.s.By = "hand"
 
 	f.s.Tick()
