@@ -11,9 +11,9 @@
 // command leaves running (a test's tmux server, a daemon) cannot keep the machine's turn once the command has ended.
 //
 // The command leads a process group, which a signal that ends the run reaches, and SIGKILL after a grace. A process
-// group a process of the command starts apart from it (testshard's go commands) is noted in a file ZMINA_TEST_GROUPS
-// names (internal/turn's groups file); one the command did not see the end of (testshard was killed) is killed before
-// the turn is given back, if its number still names it.
+// group a process of the command starts apart from it (testshard's go commands) has a guard, which holds a shared lock
+// on a file ZMINA_TEST_GROUPS names (internal/turn's guards file) and ends the group when its parent dies; the turn is
+// given back once no guard holds it, grace at most after the command has ended.
 //
 // The environment:
 //
@@ -156,7 +156,7 @@ func execute(args []string, t *turn.Turn) int {
 
 	groups, err := groupsFile()
 	if err != nil {
-		say("%v: no process group the command starts apart from its own is ended if it cannot end it", err)
+		say("%v: the turn is given back without waiting for process groups the command starts apart from its own", err)
 	} else {
 		defer func() { _ = os.Remove(groups) }()
 
@@ -180,7 +180,7 @@ func execute(args []string, t *turn.Turn) int {
 	supervise(cmd, sigs)
 
 	if groups != "" {
-		sweep(groups)
+		waitGuards(groups)
 	}
 
 	runtime.KeepAlive(t)
@@ -264,7 +264,7 @@ func supervise(cmd *exec.Cmd, sigs <-chan os.Signal) {
 	}
 }
 
-// groupsFile makes the command's groups file, empty, for turn.EnvGroups to name.
+// groupsFile makes the command's guards file, empty, for turn.EnvGroups to name.
 func groupsFile() (string, error) {
 	f, err := os.CreateTemp("", "zmina-test-groups-")
 	if err != nil {
@@ -274,41 +274,17 @@ func groupsFile() (string, error) {
 	return f.Name(), f.Close()
 }
 
-// sweep kills the process groups the groups file names as started and not ended: a process of the command started
-// them apart from the command's group, which is all supervise reaches, and did not see their end (testshard killed
-// before it could end its go commands). Each is killed only while its number still names it, never another group by
-// that number; then waited for, grace at most, so none outlives the turn.
-func sweep(path string) {
-	left, err := turn.Left(path)
-	if err != nil {
+// waitGuards waits for the guards of the process groups a process of the command started apart from the command's
+// group, which is all supervise reaches (testshard's go commands): each holds the guards file until its group is over,
+// and ends it at once when testshard is gone. The turn is given back once none holds it, or after grace.
+func waitGuards(path string) {
+	ok, err := turn.WaitGuards(path, grace)
+
+	switch {
+	case err != nil:
 		say("%v", err)
-	}
-
-	var killed []turn.Group
-
-	for _, g := range left {
-		if !g.Same() {
-			continue
-		}
-
-		if unix.Kill(-g.ID, unix.SIGKILL) == nil {
-			say("process group %d, started by the command and left running, killed", g.ID)
-
-			killed = append(killed, g)
-		}
-	}
-
-	end := time.Now().Add(grace)
-
-	for _, g := range killed {
-		for !errors.Is(unix.Kill(-g.ID, 0), unix.ESRCH) {
-			if time.Now().After(end) {
-				say("process group %d still there %s after SIGKILL: giving the turn back", g.ID, grace)
-				break
-			}
-
-			time.Sleep(20 * time.Millisecond)
-		}
+	case !ok:
+		say("a process group the command started is still there %s after it ended: giving the turn back", grace)
 	}
 }
 

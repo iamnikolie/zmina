@@ -20,6 +20,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// TestMain runs this test binary as a go command's guard when testshard, run in this process, starts it as its own
+// executable; else the tests.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == guardArg {
+		os.Exit(guard(os.Args[2:]))
+	}
+
+	os.Exit(m.Run())
+}
+
 func TestAssignGivesEveryNameToOneShard(t *testing.T) {
 	var names []string
 	for i := range 100 {
@@ -575,6 +585,125 @@ func TestTheGroupsOfAKilledRunAreEndedByTestturn(t *testing.T) {
 		require.FailNow(t, "testturn did not end a minute after testshard was killed", "%s", said())
 	}
 
-	assertGone(t, pids, "testturn returned")
-	assert.Contains(t, said(), "started by the command and left running, killed")
+	// The guard sent its group SIGKILL before its end let testturn give the turn back: by then no process of the group
+	// runs any more, and its parent, init now, reaps it at once.
+	for _, pid := range pids {
+		waitGone(t, pid)
+	}
+}
+
+// startGuard starts this test binary as a guard of sh running script, in a process group of its own, the pipe's read
+// end on its fd 3; the write end returned stands for testshard. The guard is killed at the end of the test.
+func startGuard(t *testing.T, env []string, script string, args ...string) (*exec.Cmd, *os.File) {
+	t.Helper()
+
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+
+	c := exec.Command(os.Args[0], append([]string{guardArg, "sh", "-c", script}, args...)...)
+	c.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "ZMINA_TEST_GROUPS=")
+	}), env...)
+	c.ExtraFiles = []*os.File{r}
+	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
+
+	t.Cleanup(func() { _ = w.Close() })
+
+	return c, w
+}
+
+// waitGone waits up to 2 s for pid to be gone, reaped by whoever its parent is now: TestStubborn and the sleeps the
+// tests start run a minute, so one gone in that time was killed.
+func waitGone(t *testing.T, pid int) {
+	t.Helper()
+
+	for end := time.Now().Add(2 * time.Second); !errors.Is(unix.Kill(pid, 0), unix.ESRCH); {
+		if time.Now().After(end) {
+			_ = unix.Kill(pid, unix.SIGKILL)
+			require.FailNow(t, "a process of the guard's group outlived the testshard that started it", "pid %d", pid)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// testshard gone at any moment after it started a guard, before the guard started go or while go runs, leaves no
+// process of the group running: the kernel closes testshard's end of the pipe however it dies, and the guard reads
+// that end. No id of a group is kept anywhere to go stale.
+func TestAGuardEndsItsGroupWhenTestshardIsGone(t *testing.T) {
+	t.Run("before the command started", func(t *testing.T) {
+		pidFile := filepath.Join(t.TempDir(), "pid")
+
+		c, w := startGuard(t, nil, `echo $$ >"$0"; exec sleep 60`, pidFile)
+		require.NoError(t, w.Close())
+		require.NoError(t, c.Start())
+
+		err := c.Wait()
+		_ = c.ExtraFiles[0].Close()
+
+		assert.Equal(t, 1, exitCode(err))
+		assert.NoFileExists(t, pidFile, "the guard started its command with testshard gone")
+	})
+
+	t.Run("while the command runs", func(t *testing.T) {
+		pidFile := filepath.Join(t.TempDir(), "pid")
+
+		c, w := startGuard(t, nil, `sleep 60 & echo $! >"$0"; wait`, pidFile)
+		require.NoError(t, c.Start())
+		require.NoError(t, c.ExtraFiles[0].Close())
+
+		ended := make(chan struct{})
+
+		go func() { _ = c.Wait(); close(ended) }()
+
+		var sleep int
+
+		for {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+				_, err := fmt.Sscan(string(b), &sleep)
+				require.NoError(t, err)
+
+				break
+			}
+
+			select {
+			case <-ended:
+				require.FailNow(t, "the guard ended before its command ran")
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+
+		require.NoError(t, w.Close())
+
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			_ = c.Process.Kill()
+			require.FailNow(t, "the guard did not end 10 s after testshard was gone")
+		}
+
+		waitGone(t, sleep)
+	})
+}
+
+// Under testturn, a guard does not start its command once testturn waits for the guards to end and gives the turn
+// back: what it would start would outlive the turn.
+func TestAGuardStartsNothingOnceTestturnGivesTheTurnBack(t *testing.T) {
+	dir := t.TempDir()
+	guards, pidFile := filepath.Join(dir, "guards"), filepath.Join(dir, "pid")
+	require.NoError(t, os.WriteFile(guards, nil, 0o600))
+
+	f, err := os.Open(guards)
+	require.NoError(t, err)
+
+	defer func() { _ = f.Close() }()
+
+	require.NoError(t, unix.Flock(int(f.Fd()), unix.LOCK_EX))
+
+	c, _ := startGuard(t, []string{"ZMINA_TEST_GROUPS=" + guards}, `echo $$ >"$0"`, pidFile)
+
+	out, err := c.CombinedOutput()
+	assert.Equal(t, 1, exitCode(err), "%s", out)
+	assert.Contains(t, string(out), "giving the turn back")
+	assert.NoFileExists(t, pidFile)
 }

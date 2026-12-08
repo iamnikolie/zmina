@@ -1,103 +1,79 @@
 package turn
 
 import (
+	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// leader starts a sleep leading a process group of its own, killed at the end of the test.
-func leader(t *testing.T) *exec.Cmd {
-	t.Helper()
-
-	c := exec.Command("sleep", "60")
-	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-
-	if err := c.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = c.Process.Kill(); _ = c.Wait() })
-
-	return c
-}
-
-// The groups file names the groups started and not ended; without one, noting is nothing.
-func TestTheGroupsFileLeavesTheGroupsNotEnded(t *testing.T) {
+// A guard holds the guards file until it closes it; WaitGuards waits for that, and once it has the file, no guard
+// takes it again.
+func TestWaitGuardsWaitsForEveryGuard(t *testing.T) {
 	t.Setenv(EnvGroups, "")
 
-	if err := Started(os.Getpid()); err != nil {
-		t.Fatalf("without a groups file: %v", err)
+	if f, err := Guard(); f != nil || err != nil {
+		t.Fatalf("without a guards file: %v, %v", f, err)
 	}
 
-	path := filepath.Join(t.TempDir(), "groups")
+	path := filepath.Join(t.TempDir(), "guards")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	t.Setenv(EnvGroups, path)
 
-	a, b := leader(t), leader(t)
-
-	for _, c := range []*exec.Cmd{a, b} {
-		if err := Started(c.Process.Pid); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := Ended(a.Process.Pid); err != nil {
-		t.Fatal(err)
-	}
-
-	left, err := Left(path)
+	a, err := Guard()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want, _ := GroupOf(b.Process.Pid)
-	if len(left) != 1 || left[0] != want {
-		t.Fatalf("left %+v, want only %+v", left, want)
-	}
-}
-
-// A group is the same while its leader runs with the start time noted; another start time under its number is a later
-// process, and a number no process has names no other group.
-func TestSameTellsAGroupFromALaterOneUnderItsNumber(t *testing.T) {
-	c := leader(t)
-
-	g, err := GroupOf(c.Process.Pid)
+	b, err := Guard()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !g.Same() {
-		t.Fatalf("%+v: its own leader is not the same", g)
+	if ok, err := WaitGuards(path, 50*time.Millisecond); ok || err != nil {
+		t.Fatalf("with two guards holding it: %v, %v", ok, err)
 	}
 
-	if later := (Group{ID: g.ID, Start: g.Start + 1}); later.Same() {
-		t.Fatalf("%+v: a process of another start time under the number is taken for the group", later)
+	_ = a.Close()
+
+	go func() { time.Sleep(100 * time.Millisecond); _ = b.Close() }()
+
+	if ok, err := WaitGuards(path, 5*time.Second); !ok || err != nil {
+		t.Fatalf("once the guards are gone: %v, %v", ok, err)
 	}
 
-	_ = c.Process.Kill()
-	_ = c.Wait()
-
-	if !g.Same() {
-		t.Fatalf("%+v: with no process under its number, a group by it is not taken for this one's rest", g)
+	if f, err := Guard(); !errors.Is(err, ErrEnding) {
+		t.Fatalf("a guard after WaitGuards: %v, %v", f, err)
 	}
 }
 
-func TestLeftRefusesALineThatIsNoGroup(t *testing.T) {
-	for _, body := range []string{"+12\n", "+x 1\n", "-y\n", "12 1\n", "+1 5\n"} {
-		path := filepath.Join(t.TempDir(), "groups")
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+// A guard does not take a guards file its holder already holds alone.
+func TestAGuardAfterTheHolderTookTheFileIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "guards")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-		if _, err := Left(path); err == nil {
-			t.Errorf("%q read as a group", body)
-		}
+	t.Setenv(EnvGroups, path)
+
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = f.Close() }()
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	if g, err := Guard(); !errors.Is(err, ErrEnding) {
+		t.Fatalf("got %v, %v", g, err)
 	}
 }

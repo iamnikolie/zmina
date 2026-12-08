@@ -25,6 +25,10 @@ var bin string
 // TestMain builds testturn once and keeps the tests' tmux sockets in testtmux's sandbox, which no server of the run
 // outlives.
 func TestMain(m *testing.M) {
+	if f := os.Getenv("TESTTURN_GUARD"); f != "" {
+		os.Exit(guardFor(f))
+	}
+
 	dir, err := os.MkdirTemp("", "testturn-")
 	if err != nil {
 		panic(err)
@@ -672,70 +676,47 @@ func TestATerminalStopsResumesAndInterruptsARun(t *testing.T) {
 	within("Ctrl-C ends the test and gives the turn back", func() bool { return gone(test) && gone(gocmd) && !held() })
 }
 
-// A process group the command noted in the groups file and left running (testshard killed before it could end its go
-// commands) is killed before the turn is given back, while its number still names it: a group noted with another start
-// time than its leader's is a later one under the same number, and is left alone.
-func TestAGroupTheCommandLeftIsKilledBeforeTheTurnIsGivenBack(t *testing.T) {
-	// The groups' leaders are this test's children, reaped as they end, so a killed group is gone as soon as it ends.
-	start := func() (*exec.Cmd, <-chan struct{}) {
-		c := exec.Command("sleep", "60")
-		c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-
-		if err := c.Start(); err != nil {
-			t.Fatal(err)
-		}
-
-		ended := make(chan struct{})
-
-		go func() { _ = c.Wait(); close(ended) }()
-
-		t.Cleanup(func() { _ = c.Process.Kill(); <-ended })
-
-		return c, ended
+// guardFor is this test binary run as a guard (TESTTURN_GUARD names its file): it holds the guards file as testshard's
+// guard does, writes "held" to its file, holds it for a second and writes "done" just before it ends.
+func guardFor(file string) int {
+	f, err := turn.Guard()
+	if err != nil || f == nil {
+		_ = os.WriteFile(file, fmt.Appendf(nil, "no guard: %v\n", err), 0o600)
+		return 1
 	}
 
-	left, leftEnded := start()
-	later, laterEnded := start()
+	_ = os.WriteFile(file, []byte("held\n"), 0o600)
 
-	g, err := turn.GroupOf(left.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
+	time.Sleep(time.Second)
 
-	l, err := turn.GroupOf(later.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_ = os.WriteFile(file, []byte("done\n"), 0o600)
 
-	l.Start++
+	return 0
+}
 
-	lock := filepath.Join(t.TempDir(), "turn")
-	note := fmt.Sprintf(`printf '+%d %d\n+%d %d\n' >>"$%s"`, g.ID, g.Start, l.ID, l.Start, turn.EnvGroups)
+// The turn is given back only once no guard of a process group the command started apart from its own holds the
+// guards file: a guard outlives the command here, and testturn waits for it.
+func TestTheTurnWaitsForTheGuardsOfTheCommand(t *testing.T) {
+	dir := t.TempDir()
+	lock, guardFile := filepath.Join(dir, "turn"), filepath.Join(dir, "guard")
+
+	// The guard is started in the background, and the command ends once it holds the guards file.
+	script := `TESTTURN_GUARD="$1" "$0" & until [ -s "$1" ]; do sleep 0.05; done`
 
 	var out bytes.Buffer
 
-	c := turnRun(t, lock, nil, "sh", "-c", note)
+	c := turnRun(t, lock, nil, "sh", "-c", script, os.Args[0], guardFile)
 	c.Stderr = &out
 
 	if err := c.Run(); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 
-	// testturn saw the group gone once this test reaped its leader: the goroutine that did says so a moment later.
-	select {
-	case <-leftEnded:
-	case <-time.After(2 * time.Second):
-		t.Fatalf("testturn gave the turn back while the group it was left, %d, still runs: %s", g.ID, out.String())
+	if b, _ := os.ReadFile(guardFile); string(b) != "done\n" {
+		t.Fatalf("testturn gave the turn back while the guard was at %q: %s", b, out.String())
 	}
 
-	select {
-	case <-laterEnded:
-		t.Fatalf("testturn killed group %d, noted with another start time than its leader's: %s", l.ID, out.String())
-	default:
-	}
-
-	want := fmt.Sprintf("process group %d, started by the command and left running, killed", g.ID)
-	if !strings.Contains(out.String(), want) {
-		t.Fatalf("testturn did not say %q: %s", want, out.String())
+	if !turnFree(t, lock) {
+		t.Fatal("the turn was not given back")
 	}
 }
