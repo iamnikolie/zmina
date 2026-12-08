@@ -3,6 +3,7 @@ package crew
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,5 +57,38 @@ func TestStartMax(t *testing.T) {
 	for _, v := range []string{"5k", "2m", "lots", "-40k"} {
 		_, err := Load(write(t, "dir: "+t.TempDir()+"\nstart_max: "+strconv.Quote(v)+"\nroles:\n  dispatcher:\n"))
 		assert.ErrorContains(t, err, "start_max", v)
+	}
+}
+
+// memory: on unless off; a block sets every, max, model and budget; bad values refuse the file.
+func TestMemoryBlock(t *testing.T) {
+	base := "dir: " + t.TempDir() + "\nroles:\n  dispatcher:\n"
+
+	c, err := Load(write(t, base))
+	require.NoError(t, err)
+	assert.True(t, c.Memory.On())
+	assert.Equal(t, DefaultMemoryEvery, c.Memory.Interval())
+	assert.Equal(t, DefaultMemoryMax, c.Memory.MaxTokens())
+	assert.Equal(t, "opus", c.Memory.RunModel())
+	assert.InDelta(t, DefaultMemoryBudget, c.Memory.RunBudget(), 0)
+
+	c, err = Load(write(t, base+"memory: off\n"))
+	require.NoError(t, err)
+	assert.False(t, c.Memory.On())
+
+	c, err = Load(write(t, base+"memory: {every: 3d, max: 5k, model: sonnet, budget: 2}\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Memory.On())
+	assert.Equal(t, 72*time.Hour, c.Memory.Interval())
+	assert.Equal(t, 5000, c.Memory.MaxTokens())
+	assert.Equal(t, "sonnet", c.Memory.RunModel())
+
+	c, err = Load(write(t, base+"memory: {enabled: false}\n"))
+	require.NoError(t, err)
+	assert.False(t, c.Memory.On())
+
+	for _, bad := range []string{"memory: {every: 2h}", "memory: {max: 100k}", "memory: {budget: 99}", "memory: sometimes"} {
+		_, err := Load(write(t, base+bad+"\n"))
+		assert.ErrorContains(t, err, "memory", bad)
 	}
 }

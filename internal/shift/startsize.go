@@ -220,8 +220,8 @@ func StartAdvice(st registry.Start, skillsTrimmed bool) []string {
 
 		switch {
 		case p.Kind == registry.StartMemory && p.Tokens > 3000:
-			out = append(out, fmt.Sprintf("%s (%s): the memory index is loaded whole into every session; keep it a "+
-				"line a memory and move the rest into the memory files", label, size))
+			out = append(out, fmt.Sprintf("%s (%s): the memory index is loaded whole into every session; zmina "+
+				"memory tidy has a model merge and drop what is stale (memory: in the crew file runs it by itself)", label, size))
 		case p.Kind == registry.StartInstructions && p.Tokens > 3000:
 			out = append(out, fmt.Sprintf("%s (%s): read in every session; what only some tasks need belongs in a "+
 				"skill", label, size))
