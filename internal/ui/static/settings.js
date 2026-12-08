@@ -34,7 +34,7 @@ function draw(current) {
 
 async function save(lang) {
   saved.textContent = "";
-  const r = await fetch("api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang }) });
+  const r = await fetch("api/settings", { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" }, body: JSON.stringify({ lang }) });
   if (!r.ok) { saved.textContent = "Not saved: " + (await r.text()).trim(); return; }
   draw((await r.json()).lang || "");
   saved.textContent = "Saved. Open a card again to read it in this language.";
