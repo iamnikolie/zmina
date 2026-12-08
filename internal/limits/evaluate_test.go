@@ -116,6 +116,17 @@ func TestHoldStartsAtItsShareAndIsKeptInTheBook(t *testing.T) {
 	require.Len(t, got.Book.Periods, 1)
 	assert.False(t, got.Book.Periods[0].Warn.IsZero())
 	assert.False(t, got.Book.Periods[0].Checkpoint.IsZero())
+
+	// A later reading whose reset is rounded otherwise (the status line's seconds) is the same period: still held, by the
+	// one hold, with nothing asked again and nothing ended.
+	for _, jitter := range []time.Duration{30 * time.Second, -90 * time.Second} {
+		r := claudeAt(98, 10, at(resetAt.Add(jitter)), at(weekAt))
+		r.Claude.At = noon.Add(2 * time.Minute)
+
+		same := eval(r, got.Book, noon.Add(2*time.Minute))
+		assert.Empty(t, same.Actions, "reset off by %s", jitter)
+		assert.Equal(t, []Hold{h}, same.Book.Holds, "reset off by %s", jitter)
+	}
 }
 
 // By default only the short window is held: a week at 99% warns and asks for checkpoints, and holds nothing.
@@ -353,11 +364,20 @@ func TestACodexHoldKeepsOnlyTheSeatsOfItsHome(t *testing.T) {
 	_, ok = held.Book.HeldUntil(PlanClaude, "", noon)
 	assert.False(t, ok)
 
-	// A fresh reading of the other home, low, says nothing of the held one.
-	b := Report{Codex: &Codex{Week: &Window{Used: 5, Resets: &reset}, At: noon.Add(time.Minute), Home: "/h/b"}}
-	still := Evaluate(Input{Report: b, Thresholds: marks, Plans: bothPlans, Book: held.Book, Now: noon.Add(time.Minute)})
-	assert.Empty(t, still.Actions)
-	assert.Len(t, still.Book.Holds, 1)
+	// A fresh reading of the other home, low, says nothing of the held one: not with the same reset, and not with a later
+	// one, which from the held home itself would say its week rolled over and end the hold.
+	later := noon.Add(120 * time.Hour)
+	for _, r := range []*time.Time{&reset, &later} {
+		b := Report{Codex: &Codex{Week: &Window{Used: 5, Resets: r}, At: noon.Add(time.Minute), Home: "/h/b"}}
+		still := Evaluate(Input{Report: b, Thresholds: marks, Plans: bothPlans, Book: held.Book, Now: noon.Add(time.Minute)})
+		assert.Empty(t, still.Actions, "b resets at %s", r)
+		assert.Equal(t, held.Book.Holds, still.Book.Holds, "b resets at %s", r)
+	}
+
+	// The same later reading from the held home ends it: what b's did not do is the home's, not the reading's.
+	own := Report{Codex: &Codex{Week: &Window{Used: 5, Resets: &later}, At: noon.Add(time.Minute), Home: "/h/a"}}
+	ended := Evaluate(Input{Report: own, Thresholds: marks, Plans: bothPlans, Book: held.Book, Now: noon.Add(time.Minute)})
+	assert.NotEqual(t, held.Book.Holds, ended.Book.Holds, "the held home's own reading of a new week ends its hold")
 }
 
 func TestAPlanWithNoRolesIsNotJudged(t *testing.T) {
