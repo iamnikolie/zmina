@@ -22,6 +22,9 @@ func batchPosted(t *testing.T) (fix, *fakePeer, time.Time) {
 	f, p := nativeFixture(t, batchYAML)
 	upNative(t, f, "designer")
 
+	// A role sends them (zmina send --when-idle): a line the owner queued is never routine.
+	f.s.By = "dev"
+
 	queueLines(t, f, "designer", "[dev] look at T-1")
 	require.NotEmpty(t, f.s.deliverInbox("designer", *f.now), "the first line goes at once: no turn was given yet")
 
@@ -133,6 +136,7 @@ func TestNoBatchKeyHoldsNothing(t *testing.T) {
 // A line typed at the role's prompt starts its window as a post does, and the next routine line waits for it.
 func TestBatchHoldsTypedLinesToo(t *testing.T) {
 	f := typedFixture(t, batchYAML, "designer")
+	f.s.By = "dev"
 
 	require.NoError(t, f.s.Queue("designer", "one"))
 	assert.Equal(t, "typed into designer: one", f.s.deliverInbox("designer", *f.now))
