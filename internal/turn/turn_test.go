@@ -120,9 +120,17 @@ func TestAWaitThatRunsOutSaysWhoHeldTheTurn(t *testing.T) {
 
 	defer func() { _ = held.Release() }()
 
+	// The wait runs out by the test's clock once the waiter has looked, not by a real one: a loaded machine can spend any
+	// fixed wait on the first look and give up before it says what it saw.
+	start, looks := time.Now(), 0
+	keep := now
+	now = func() time.Time { return start.Add(time.Duration(looks) * time.Minute) }
+
+	t.Cleanup(func() { now = keep })
+
 	var looked Status
 
-	_, err = m.Take(context.Background(), Who{Cmd: "go test"}, 50*time.Millisecond, func(st Status) { looked = st })
+	_, err = m.Take(context.Background(), Who{Cmd: "go test"}, time.Minute, func(st Status) { looked = st; looks++ })
 	if !errors.Is(err, ErrNoTurn) || !strings.Contains(err.Error(), "the check of T-1 in acme") {
 		t.Fatalf("err %v", err)
 	}

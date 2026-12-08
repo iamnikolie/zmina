@@ -146,9 +146,18 @@ func TestDoctorShowsTheLocksHoldersAndLongHolds(t *testing.T) {
 
 	lines = nil
 
-	checkLockHolds(c, now.Add(time.Minute), collect)
+	// A minute after the hold began, by the time the lock wrote, not now: the events above took the real clock past now,
+	// and on a loaded machine past the 50 ms the age is rounded to. The phase began a moment after the hold: its age is
+	// the minute less that moment, rounded as the hold's is.
+	holder := shift.LockLook(c.StateDir()).Holder
+	require.NotNil(t, holder)
+	require.False(t, holder.PhaseSince.Before(holder.Since))
+
+	inPhase := (time.Minute - holder.PhaseSince.Sub(holder.Since)).Round(100 * time.Millisecond)
+
+	checkLockHolds(c, holder.Since.Add(time.Minute), collect)
 	require.Len(t, lines, 3)
-	assert.Equal(t, "lock warn holder: pid "+strconv.Itoa(os.Getpid())+" (tick), held 1m0s, in roles (dev) for 1m0s", lines[0])
+	assert.Equal(t, "lock warn holder: pid "+strconv.Itoa(os.Getpid())+" (tick), held 1m0s, in roles (dev) for "+inPhase.String(), lines[0])
 
 	l.Release()
 }
