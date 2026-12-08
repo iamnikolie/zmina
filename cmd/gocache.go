@@ -56,7 +56,7 @@ func writeGoCacheState(dir string, st goCacheState) {
 }
 
 // goCacheBeat measures the Go build cache at most once a go_cache.every and, while it is past go_cache.max, empties it
-// on a beat when no check runs (trimGoCache): a slot of the machine's test turn or a lock go_cache.holds matches held,
+// on a beat when no check runs (trimGoCache): a slot of the machine's test turn or a lock go_cache.holds names held,
 // or a run waiting for the turn, and it waits for a later beat. Each trim goes to the log.
 func (a *app) goCacheBeat(now time.Time) {
 	c, err := crew.Load(a.crewPath())
@@ -130,7 +130,7 @@ func trimGoCache(c *crew.Crew, cache string) (size int64, trash, why string) {
 		return 0, "", cache + " has no README of Go's build cache: not emptied"
 	}
 
-	locks, err := turn.HoldFiles(c.GoCache.HoldGlobs())
+	locks, err := turn.HoldFiles(c.GoCache.HoldPaths())
 	if err != nil {
 		return 0, "", err.Error()
 	}

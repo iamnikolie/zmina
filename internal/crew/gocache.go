@@ -14,21 +14,26 @@ import (
 // The Go build cache trim's defaults: how often the ticker measures the cache, and the least cap it takes.
 const (
 	DefaultGoCacheEvery = time.Hour
-	minGoCacheMax       = 256 << 20
+	// DefaultGoCacheHoldSlots is how many numbered lock files a hold with <n> stands for, unless hold_slots says.
+	DefaultGoCacheHoldSlots = 4
+	minGoCacheMax           = 256 << 20
 )
 
 // GoCache is the ticker's trim of the machine's Go build cache: off unless the crew file gives a cap. Past Max the
 // cache is emptied, as go clean -cache empties it, only while no check runs on the machine: zmina holds every slot of
-// the machine's test turn and each lock file Holds matches for as long as it empties it, and skips the beat when any of
+// the machine's test turn and each lock file Holds names for as long as it empties it, and skips the beat when any of
 // them is held or a run waits for the turn.
 type GoCache struct {
-	// Max is the cap: 20G, 512M, 20GiB. Every is how often the cache is measured (1h). Holds are globs of lock files
-	// the crew's own scripts hold while a check runs outside the test turn (~ allowed). Dir is the cache, when it is not
-	// the one $GOCACHE or the user's cache directory names.
-	Max   string   `yaml:"max,omitempty"`
-	Every string   `yaml:"every,omitempty"`
-	Holds []string `yaml:"holds,omitempty"`
-	Dir   string   `yaml:"dir,omitempty"`
+	// Max is the cap: 20G, 512M, 20GiB. Every is how often the cache is measured (1h). Holds are the lock files the
+	// crew's own scripts hold while a check runs outside the test turn (~ allowed): each by its fixed name, a <n> in it
+	// standing for the slots 1 to HoldSlots (4, or more when a higher one is there), so that the trim creates and holds
+	// every slot a check could start on, not only the ones there; never a glob, which sees only what is there. Dir is the
+	// cache, when it is not the one $GOCACHE or the user's cache directory names.
+	Max       string   `yaml:"max,omitempty"`
+	Every     string   `yaml:"every,omitempty"`
+	Holds     []string `yaml:"holds,omitempty"`
+	HoldSlots int      `yaml:"hold_slots,omitempty"`
+	Dir       string   `yaml:"dir,omitempty"`
 }
 
 // UnmarshalYAML reads a cap alone (go_cache: 20G), off, or a block.
@@ -62,9 +67,9 @@ func (g *GoCache) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML writes nothing for off, the cap alone when it is all the block says, else the block.
 func (g GoCache) MarshalYAML() (any, error) {
 	switch {
-	case g.Max == "" && g.Every == "" && len(g.Holds) == 0 && g.Dir == "":
+	case g.Max == "" && g.Every == "" && len(g.Holds) == 0 && g.HoldSlots == 0 && g.Dir == "":
 		return nil, nil
-	case g.Every == "" && len(g.Holds) == 0 && g.Dir == "":
+	case g.Every == "" && len(g.Holds) == 0 && g.HoldSlots == 0 && g.Dir == "":
 		return g.Max, nil
 	}
 
@@ -93,14 +98,57 @@ func (g GoCache) Interval() time.Duration {
 	return d
 }
 
-// HoldGlobs are the lock files' globs, ~ expanded.
-func (g GoCache) HoldGlobs() []string {
-	out := make([]string, 0, len(g.Holds))
+// holdSlot is what stands for a slot's number in a hold.
+const holdSlot = "<n>"
+
+// HoldPaths are the lock files the trim holds, ~ expanded: each hold by its name, and a hold with <n> as the slots 1 to
+// HoldSlots (DefaultGoCacheHoldSlots), or to the highest slot whose file is there when that is higher.
+func (g GoCache) HoldPaths() []string {
+	var out []string
+
 	for _, h := range g.Holds {
-		out = append(out, ExpandHome(strings.TrimSpace(h)))
+		h = ExpandHome(strings.TrimSpace(h))
+		if !strings.Contains(h, holdSlot) {
+			out = append(out, h)
+
+			continue
+		}
+
+		n := g.HoldSlots
+		if n <= 0 {
+			n = DefaultGoCacheHoldSlots
+		}
+
+		before, after, _ := strings.Cut(h, holdSlot)
+		there, _ := filepath.Glob(escapeGlob(before) + "*" + escapeGlob(after))
+
+		for _, p := range there {
+			if k, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p, before), after)); err == nil && k > n {
+				n = k
+			}
+		}
+
+		for k := 1; k <= n; k++ {
+			out = append(out, before+strconv.Itoa(k)+after)
+		}
 	}
 
 	return out
+}
+
+// escapeGlob quotes the glob's own characters in a path.
+func escapeGlob(p string) string {
+	var b strings.Builder
+
+	for _, r := range p {
+		if strings.ContainsRune(`*?[\`, r) {
+			b.WriteByte('\\')
+		}
+
+		b.WriteRune(r)
+	}
+
+	return b.String()
 }
 
 // CacheDir is the cache to measure and empty: Dir, else $GOCACHE as getenv says it, else go-build in the user's cache
@@ -140,10 +188,16 @@ func (g GoCache) check() error {
 		}
 	}
 
-	for _, h := range g.HoldGlobs() {
-		if _, err := filepath.Match(h, ""); err != nil || !filepath.IsAbs(h) {
-			return fmt.Errorf("go_cache.holds %q: an absolute path or glob (~ allowed)", h)
+	for _, h := range g.Holds {
+		p := ExpandHome(strings.TrimSpace(h))
+		if !filepath.IsAbs(p) || strings.ContainsAny(p, "*?[") || strings.Count(p, holdSlot) > 1 {
+			return fmt.Errorf("go_cache.holds %q: an absolute path (~ allowed), with at most one <n> for numbered slots; "+
+				"never a glob, which holds only the files that are there", h)
 		}
+	}
+
+	if g.HoldSlots < 0 || g.HoldSlots > 64 {
+		return fmt.Errorf("go_cache.hold_slots %d: from 1 to 64", g.HoldSlots)
 	}
 
 	if d := strings.TrimSpace(g.Dir); d != "" && !filepath.IsAbs(ExpandHome(d)) {

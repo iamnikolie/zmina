@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 
 	"github.com/iamnikolie/zmina/internal/turn"
 )
@@ -70,10 +72,9 @@ func TestGoCacheBeatTrimsOnlyWithNoCheckRunning(t *testing.T) {
 	prefix := machineTurn(t)
 	cache, size := fakeGoCache(t)
 	locks := t.TempDir()
-	runLock := filepath.Join(locks, "run-1.lock")
-	require.NoError(t, os.WriteFile(runLock, nil, 0o600))
+	runLock := filepath.Join(locks, "run-3.lock")
 
-	crewFile := testCrew(t, "go_cache:\n  max: 1G\n  every: 1h\n  dir: "+cache+"\n  holds: [\""+locks+"/run-*.lock\"]\n")
+	crewFile := testCrew(t, "go_cache:\n  max: 1G\n  every: 1h\n  dir: "+cache+"\n  holds: [\""+locks+"/run-<n>.lock\"]\n")
 
 	var printed strings.Builder
 
@@ -98,7 +99,7 @@ func TestGoCacheBeatTrimsOnlyWithNoCheckRunning(t *testing.T) {
 	assert.Contains(t, state().Waiting, "slot 5 held")
 	free()
 
-	// The crew's own script holds its run lock: a check outside the test turn.
+	// The crew's own script holds a run slot: a check outside the test turn.
 	free = holdSlot(t, runLock)
 	a.goCacheBeat(now.Add(2 * time.Minute))
 	assert.False(t, goCacheEmptied(t, cache))
@@ -208,4 +209,61 @@ func TestGoCacheBeatMeasuresAgainBeforeItEmpties(t *testing.T) {
 	assert.Equal(t, int64(600<<20), st.Bytes)
 	assert.Empty(t, st.Waiting)
 	assert.True(t, st.Trimmed.IsZero())
+}
+
+// A check that starts on a run slot not yet made while the trim measures under its locks finds that slot held: the
+// trim made and holds every numbered slot, not only the ones that were there. Were it to get the slot, the cache is
+// not emptied under it.
+func TestGoCacheBeatHoldsARunSlotNotYetMade(t *testing.T) {
+	machineTurn(t)
+	cache, size := fakeGoCache(t)
+	locks := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(locks, "run-1.lock"), nil, 0o600))
+
+	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+", holds: [\""+locks+"/run-<n>.lock\"]}\n")
+	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+
+	*size = 2 << 30
+
+	var (
+		calls   int
+		started *os.File
+		tried   error
+	)
+
+	fake := goCacheSize
+	goCacheSize = func(d string) int64 {
+		calls++
+		if calls == 2 { // the measure under the locks: a check probes run-1, finds it busy, and starts on run-2
+			assert.True(t, turn.Held(filepath.Join(locks, "run-1.lock")))
+
+			f, err := os.OpenFile(filepath.Join(locks, "run-2.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+			require.NoError(t, err)
+
+			if tried = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); tried == nil {
+				started = f
+			} else {
+				_ = f.Close()
+			}
+		}
+
+		return fake(d)
+	}
+
+	a.goCacheBeat(time.Now())
+
+	if started != nil {
+		defer func() { _ = started.Close() }()
+
+		assert.False(t, goCacheEmptied(t, cache), "the cache was emptied under a check that holds run-2")
+	}
+
+	require.ErrorIs(t, tried, unix.EWOULDBLOCK, "the check started on run-2 during the trim")
+	assert.True(t, goCacheEmptied(t, cache))
+
+	for n := 1; n <= 4; n++ {
+		p := filepath.Join(locks, fmt.Sprintf("run-%d.lock", n))
+		assert.FileExists(t, p)
+		assert.False(t, turn.Held(p), "given back")
+	}
 }

@@ -164,7 +164,7 @@ timezone: Europe/Warsaw                  # the clock reminder times, role schedu
 lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons); {prune: on} adds the weekly pass that offers rules to take out (default off)
 learn: on                                # zmina counts its own shifts: hard signals a day, every crew of this user on this node, no model (default off; see Learn)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
-go_cache: {max: 12G, holds: [~/x/*.lock]} # Go build cache emptied past max when idle (off)
+go_cache: {max: 12G, holds: [~/r-<n>.lock]} # Go cache emptied past max when idle (off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
@@ -833,11 +833,13 @@ the crew file keeps when), not when it recovers. A beat that cannot write that f
 and returns.
 
 `go_cache:` has the ticker keep the machine's Go build cache under a cap; off unless the crew file gives one. A block,
-`{max: 12G, every: 1h, holds: [~/.cache/x/run-*.lock], dir: ~/gocache}`, or a size alone (`go_cache: 20G`; M, G, T,
-256M at least). The beat measures the cache (`dir`, else `$GOCACHE` in the ticker's environment, else `go-build` in the
+`{max: 12G, every: 1h, holds: [~/.cache/x/run-<n>.lock], hold_slots: 4, dir: ~/gocache}`, or a size alone
+(`go_cache: 20G`; M, G, T, 256M at least). The beat measures the cache (`dir`, else `$GOCACHE` in the ticker's environment, else `go-build` in the
 user's cache directory: set `dir` when `GOCACHE` comes from `go env -w`) at most once an `every` (1h, a minute at least).
 Past `max` it takes, all without waiting, every slot of the machine's test turn (`tools/testturn`, at least 16, so a run
-with more slots than the ticker's own waits too) and an exclusive lock on each file the `holds` globs match; measures
+with more slots than the ticker's own waits too) and an exclusive lock on each file `holds` names, made when it is not
+there: a `<n>` stands for the slots 1 to `hold_slots` (4, or a higher one whose file is there), so a check that would
+start on a slot not yet made finds it held too; never a glob, which could hold only what is there. Then it measures
 again, and leaves a cache that is under `max` by now; else moves what `go clean -cache` removes (the two-hex-digit
 subdirectories and `log.txt`, only in a directory with Go's `README`) into a trash directory beside it, gives the turn
 and the locks back, and has a process of its own delete the trash. A slot or a lock held, or a run waiting for the turn,

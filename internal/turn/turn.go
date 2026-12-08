@@ -569,41 +569,57 @@ func (m Machine) lastSlot() int {
 	return last
 }
 
-// HoldFiles takes an exclusive lock, without waiting, on each file the globs match that is there: the lock files a
-// crew's own scripts hold (flock(1), lockf(1)) while they run a check. A file held by another is ErrBusy, and what was
-// taken is given back; a name that is not a plain file is passed over. Release gives them back.
-func HoldFiles(globs []string) (*Turns, error) {
+// HoldFiles takes an exclusive lock, without waiting, on each of the files, creating one that is not there: the lock
+// files a crew's own scripts hold (flock(1), lockf(1)) while they run a check, each by its fixed name, so a check that
+// would start on a slot not yet made finds it held too. A file held by another is ErrBusy, and what was taken is given
+// back; so is a name that is not a plain file, or one that cannot be opened. Release gives them back.
+func HoldFiles(paths []string) (*Turns, error) {
 	all := &Turns{}
 
-	for _, g := range globs {
-		names, err := filepath.Glob(g)
+	for _, p := range paths {
+		f, err := openHold(p)
 		if err != nil {
 			all.Release()
 
-			return nil, fmt.Errorf("%s: %w", g, err)
+			return nil, err
 		}
 
-		for _, p := range names {
-			f, err := openRead(p)
-			if err != nil {
-				continue
+		if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			_ = f.Close()
+
+			all.Release()
+
+			if errors.Is(err, unix.EWOULDBLOCK) {
+				return nil, fmt.Errorf("%w: %s is held", ErrBusy, p)
 			}
 
-			if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-				_ = f.Close()
-
-				all.Release()
-
-				if errors.Is(err, unix.EWOULDBLOCK) {
-					return nil, fmt.Errorf("%w: %s is held", ErrBusy, p)
-				}
-
-				return nil, fmt.Errorf("lock %s: %w", p, err)
-			}
-
-			all.held = append(all.held, &Turn{f: f, Path: p})
+			return nil, fmt.Errorf("lock %s: %w", p, err)
 		}
+
+		all.held = append(all.held, &Turn{f: f, Path: p})
 	}
 
 	return all, nil
+}
+
+// openHold opens a hold's lock file to lock, creating it (and its directory) when it is not there; never through a link,
+// never a name that is not a plain file.
+func openHold(p string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return nil, fmt.Errorf("the directory of %s: %w", p, err)
+	}
+
+	f, err := os.OpenFile(p, os.O_RDONLY|os.O_CREATE|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", p, err)
+	}
+
+	var st unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = f.Close()
+
+		return nil, fmt.Errorf("%s: %w", p, errNotPlain)
+	}
+
+	return f, nil
 }

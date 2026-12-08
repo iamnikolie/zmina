@@ -556,10 +556,11 @@ func TestTakeAllTakesEverySlotOrNone(t *testing.T) {
 	receive(t, got)
 }
 
-// HoldFiles locks each file its globs match, or none when one is held; a glob that matches nothing holds nothing.
+// HoldFiles locks each file by its name, or none when one is held; a file not there is made and held, so a script that
+// would start on it finds it held.
 func TestHoldFilesAllOrNone(t *testing.T) {
 	dir := t.TempDir()
-	a, b := filepath.Join(dir, "run-1.lock"), filepath.Join(dir, "run-2.lock")
+	a, b, c := filepath.Join(dir, "run-1.lock"), filepath.Join(dir, "run-2.lock"), filepath.Join(dir, "sub", "run-3.lock")
 
 	for _, p := range []string{a, b} {
 		if err := os.WriteFile(p, nil, 0o600); err != nil {
@@ -569,7 +570,7 @@ func TestHoldFilesAllOrNone(t *testing.T) {
 
 	free := flockFile(t, b)
 
-	if _, err := HoldFiles([]string{filepath.Join(dir, "run-*.lock")}); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), b) {
+	if _, err := HoldFiles([]string{a, b, c}); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), b) {
 		t.Fatalf("run-2 held: %v", err)
 	}
 
@@ -579,18 +580,35 @@ func TestHoldFilesAllOrNone(t *testing.T) {
 
 	free()
 
-	h, err := HoldFiles([]string{filepath.Join(dir, "run-*.lock"), filepath.Join(dir, "none-*")})
+	h, err := HoldFiles([]string{a, b, c})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !Held(a) || !Held(b) {
-		t.Fatal("both held")
+	if !Held(a) || !Held(b) || !Held(c) {
+		t.Fatal("all three held, run-3 made")
+	}
+
+	// A script that starts on a slot now finds it held: lockf -t 0 on run-3 fails.
+	f, err := os.OpenFile(c, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = f.Close() }()
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
+		t.Fatalf("run-3 taken under HoldFiles: %v", err)
 	}
 
 	h.Release()
 
-	if Held(a) || Held(b) {
+	if Held(a) || Held(b) || Held(c) {
 		t.Fatal("released")
+	}
+
+	// A name that is a directory is no lock file: refused, nothing held.
+	if _, err := HoldFiles([]string{a, dir}); err == nil || Held(a) {
+		t.Fatalf("a directory: %v", err)
 	}
 }
