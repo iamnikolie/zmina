@@ -22,6 +22,8 @@ const (
 
 // Packet preserves the full task, including multiline requests and the latest note.
 type Packet struct {
+	// Brief is the task's working brief, first in the packet: the file to read with the latest note instead of the big documents.
+	Brief        string            `json:"brief,omitempty"`
 	Shape        crew.HandoffShape `json:"shape"`
 	Version      int               `json:"version"`
 	Role         string            `json:"role"`

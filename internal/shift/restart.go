@@ -738,7 +738,7 @@ const (
 // line of zmina's own, never one the owner typed.
 func (s *Shift) restartRequest(name string, tasks []task.Task, line string) (string, error) {
 	path, err := s.checkpointFile(name, tasks, handoff.Restart, func(t task.Task) string {
-		return fmt.Sprintf("Before the restart, write zmina --crew %s task checkpoint %s --file <json-file>: "+
+		return s.briefAsk(t) + fmt.Sprintf("Before the restart, write zmina --crew %s task checkpoint %s --file <json-file>: "+
 			"the note your fresh self starts from. Do not park the task; write the checkpoint last, then end the turn.\n", shellWord(s.Crew.Path), t.ID)
 	})
 	if err != nil {

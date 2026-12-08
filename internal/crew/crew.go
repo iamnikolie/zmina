@@ -393,6 +393,9 @@ type Crew struct {
 	// Decide has every role take its own recommendation instead of stopping for the owner's answer, carry on, and record
 	// it for his review (zmina todo decided); only what is critical waits on him. Default false.
 	Decide *bool `yaml:"decide"`
+	// TaskBrief has a role asked for its note before a restart for its context also write or update its task's working brief
+	// (Layout.Brief), which every later packet of the task names first, to be read instead of the big documents. Default true.
+	TaskBrief *bool `yaml:"task_brief"`
 	// BootGrace is how long a started role is left to boot before lines are typed into it (default 2m).
 	BootGrace string `yaml:"boot_grace"`
 	// DropEnv lists environment variables (NAME, or PREFIX*) kept from the roles, on top of the built-in list.
@@ -834,6 +837,10 @@ func (c *Crew) CrossingOn() bool { return c.Crossing == nil || *c.Crossing }
 // DecideOn reports whether every role is told at boot to take its own recommendation and record it for the owner's review
 // instead of waiting for his answer (decide).
 func (c *Crew) DecideOn() bool { return c.Decide != nil && *c.Decide }
+
+// TaskBriefOn reports whether a restart for its context asks a role for its task's working brief and the task's packets name it
+// (task_brief).
+func (c *Crew) TaskBriefOn() bool { return c.TaskBrief == nil || *c.TaskBrief }
 
 // SystemdUnit is the crew's ticker on Linux: zmina (.service and .timer), or zmina-<name>.
 func (c *Crew) SystemdUnit() string { return suffixed("zmina", "-", c.Name) }

@@ -161,10 +161,16 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 			ref.Marks = judgeRecord(t, d)
 		}
 		previous := t.Result
+		// A checkpoint records the task's working brief the role wrote beside it, and says when it is over its cap.
+		briefNew := false
 		if kind == "checkpoint" {
 			previous = t.Checkpoint
+			var warning string
+			if briefNew, warning = s.RecordBrief(&t); warning != "" {
+				fmt.Fprintln(a.err, "zmina:", warning)
+			}
 		}
-		if previous == nil || previous.Revision != ref.Revision || !slices.Equal(previous.Marks, ref.Marks) ||
+		if previous == nil || previous.Revision != ref.Revision || !slices.Equal(previous.Marks, ref.Marks) || briefNew ||
 			(kind == "checkpoint" && (!t.CheckpointTaskUpdated.Equal(t.Updated) || t.HandoffIncomplete)) {
 			if kind == "result" {
 				t.Result = &ref
