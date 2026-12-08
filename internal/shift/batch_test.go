@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -316,4 +317,28 @@ func TestBatchKeepsTheWindowOfALineNeverSent(t *testing.T) {
 	f.status("designer", "idle", *f.now)
 	assert.Zero(t, f.s.BatchUntil("designer"))
 	assert.Equal(t, "typed into designer: two", f.s.deliverInbox("designer", *f.now))
+}
+
+// A state of the build before the batch window (version 8, a role's last post in it) reads whole and keeps its last post
+// next to the window when written again; one of a later build is refused.
+func TestBatchStateKeepsTheLastPostOfVersion8(t *testing.T) {
+	st, legacy, err := decode([]byte(`{"version":8,"roles":{"dev":{"last_post":{"session":"sid-1","sum":"ab12","n":2}}}}`))
+	require.NoError(t, err)
+	require.False(t, legacy)
+	require.NotNil(t, st.Roles["dev"].LastPost)
+
+	given := time.Date(2026, 10, 24, 12, 3, 0, 0, time.UTC)
+	st.Roles["dev"].BatchedAt = given
+	st.Version = stateVersion
+
+	raw, err := json.Marshal(st)
+	require.NoError(t, err)
+
+	again, _, err := decode(raw)
+	require.NoError(t, err)
+	assert.Equal(t, &LastPost{Session: "sid-1", Sum: "ab12", N: 2}, again.Roles["dev"].LastPost)
+	assert.True(t, given.Equal(again.Roles["dev"].BatchedAt))
+
+	_, _, err = decode([]byte(`{"version":10,"roles":{}}`))
+	require.ErrorIs(t, err, ErrStateFuture)
 }
