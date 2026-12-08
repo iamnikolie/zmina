@@ -229,6 +229,7 @@ roles:
     context_action: clear                # compact (default: /compact) | clear (/clear, then the boot line again)
     release_idle_minutes: 120            # its own (minutes; off: never released)
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
+    batch: 5m                            # its routine lines start at most one turn of it a window, together (1m to 1h; default off; see The batch window)
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead; only the lead (or the owner) files and closes its tasks (Tasks: Work under a lead)
@@ -908,6 +909,24 @@ and no request is open, echoes it in its console (`› …`) and marks it taken,
 Nothing is typed into the bridge's console, so the owner's input there never mixes with zmina's lines. Its lines carry the start's tag the same way
 (its boot names it: Codex roles). A bridge of an
 earlier zmina has no inbox: its role is typed into until it restarts.
+
+### The batch window
+
+A role with `batch: <duration>` on its entry (1m to 1h; default off, `off` too) gets its routine lines at most once a
+window, so that the lines that come while it works or rests start one turn of it, not one each. zmina keeps when it last
+gave the role a line between turns, a post or a line typed at its prompt (`batched_at` in its state); while the window
+has not passed since then and every line in its queue is routine, the queue waits — the beat, the delivery pass of the
+command that queued a line and the turn-end hook alike — and a pass finds nothing to give it. Once the window is
+over, the next beat gives what waits as one post (joined as above: at most 8 lines, the doorbell for a big one), and the
+window starts again. A role never given a line since this zmina (no `batched_at`) waits for nothing.
+
+Routine is every queued line but: the owner's own message from Chat, a line whose delivery card says the owner queued it
+(`zmina send --when-idle` at his shell or from the cockpit), the role's boot line, the rename a start queued, a line only
+its conversation may read (a slash command, the release and restart requests, the recovery pointer) and a task's handoff
+packet. One of them anywhere in the queue lets the queue go as it would with no window, in order: the routine lines
+before it first or joined with it. The other holds (a failed turn, a plan's hold, a slash command's settling, an untold
+tag) come first, as ever. `zmina send` without `--when-idle` is not held. The dispatcher's own post is not held by the
+window yet: its `batch` is read but changes nothing.
 
 ### The doorbell
 
@@ -3546,7 +3565,7 @@ still in the file, placed on that node, with no fewer instances; `nodes:`, `home
 they were (comments and layout aside); no other key is set, taken away or changed but the harmless ones (`other keys`,
 each by its path: `roles.qa.model`, `done_check`); and neither file changed since the ask. Harmless for a role: `about`,
 `place`, `instances`, `session`, `resume`, `expires`, `delivery`, `output_cap`, `context_max`, `context_action`,
-`restart_at`, `restart_idle`, `restart_done`, `release_idle_minutes`; for the crew: when it nudges and restarts a role, how
+`restart_at`, `restart_idle`, `restart_done`, `release_idle_minutes`, `batch`; for the crew: when it nudges and restarts a role, how
 lines reach the roles, how the owner's questions are worded (`stuck_minutes`, `idle_minutes`, `release_idle_minutes`,
 `renotify`, `morning`, `delivery`, `delivery_mid_turn`, `info_lines`, `doorbell`, `crossing`, `boot_grace`, `context_max`,
 `context_action`, `restart_at`, `restart_idle`, `restart_done`, `owner_lang`, `output_cap`). Every other key (a model,
@@ -4835,7 +4854,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, handoff (a block, as in the crew file), schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `rank` or `rules`: keys of the crew the owner writes by hand in the file, refused whoever runs it. Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, handoff (a block, as in the crew file), schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, batch (`batch=5m`, The batch window), budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `rank` or `rules`: keys of the crew the owner writes by hand in the file, refused whoever runs it. Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 | `zmina seat merge <pair> --into <role>` | fold a hand-made pair (a second entry of a role for another node) into the role: the pair's place joins the role's (`place: [alpha, beta]`, each node once, on a crew with `nodes:`), the pair's name and its own old names join the role's `was:`, and the pair's entry goes, its other keys with it (said, and kept in `zmina crew history`). What the pair held is then the role's as Old names says: its tasks, queued lines, state, delivery, rotations and last conversation, so `up <role>` there resumes it. Made on the pair's node: refused elsewhere, for a pair placed on more than one node, while the pair or the role's copy there is up (`zmina down` it first), and for the dispatcher or a copy (`dev#2`). Then `zmina crew push` sends the file to the other nodes. |
@@ -5902,7 +5921,7 @@ one step that no other zmina can come between:
   type the same line twice;
 - `Attached` for a seat that ended (whether a terminal held it).
 
-State: `~/.zmina/state.json` (version 9; an older number reads as it is, the first format is read and
+State: `~/.zmina/state.json` (version 10; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
 refused by every command, the beat and the courier, which write nothing and say to upgrade zmina,
 and `zmina sys state recover` leaves it alone). Part of it is what zmina saw and could see again; most is what it was told or

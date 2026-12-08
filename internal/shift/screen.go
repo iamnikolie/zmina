@@ -632,6 +632,11 @@ func (s *Shift) typeLine(name, line string) error {
 	// Typed whole into an input line read empty: nothing of an earlier broken line is left to look for.
 	s.State.Role(name).Partial = ""
 
+	// A line for the conversation, typed at its prompt, starts a turn: the role's batch window starts again (batch.go).
+	if !strings.HasPrefix(line, "/") {
+		s.batched(name, s.Now())
+	}
+
 	for try := 0; ; try++ {
 		s.pause(submitWait)
 

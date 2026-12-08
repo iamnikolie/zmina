@@ -50,9 +50,10 @@ func (s *Shift) Waiting() []string {
 }
 
 // queueWaits reports whether a role that is not the dispatcher has a line a pass could give it now: one queued that did not
-// fail less than countedGap ago, and not held for a failed turn, bar the owner's own line (ownerWaits).
+// fail less than countedGap ago, not waiting for the role's batch window (batchHeld, which reads its delivery cards only for a
+// role whose window is running), and not held for a failed turn, bar the owner's own line (ownerWaits).
 func (s *Shift) queueWaits(name string, rs *RoleState, now time.Time) bool {
-	if len(rs.Inbox) == 0 {
+	if len(rs.Inbox) == 0 || s.batchHeld(name, now) {
 		return false
 	}
 

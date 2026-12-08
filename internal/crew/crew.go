@@ -156,6 +156,9 @@ type Role struct {
 	// Was lists the role's old names (was.go): tasks, lines, state, delivery and rotations kept under one are the role's,
 	// and a line or task sent to one reaches the role. Empty: the role has no old name.
 	Was []string `yaml:"was"`
+	// Batch is the role's batch window (batch.go in shift): a duration from 1m to 1h, or off; empty is off. Its routine
+	// lines start at most one turn of it a window.
+	Batch string `yaml:"batch"`
 
 	schedule    *cron.Schedule
 	expiresAt   time.Time
@@ -167,6 +170,7 @@ type Role struct {
 	outputCap   OutputCaps
 	restartIdle time.Duration
 	restartDone int
+	batch       time.Duration
 	dirErr      error
 	ownDir      bool
 	kit         kit.Kit
@@ -248,6 +252,10 @@ func (r *Role) Env() []string { return append(r.skills.Env(), r.outputCap.Env().
 // RestartAfter is how long a role holding a task and a conversation over 100k may sit idle before it is restarted
 // fresh rather than woken on a cold cache (restart_idle); 0: never.
 func (r *Role) RestartAfter() time.Duration { return r.restartIdle }
+
+// BatchWindow is how long a role's routine lines wait after zmina last gave it a turn, so that what comes meanwhile
+// goes in one post (batch); 0: they never wait.
+func (r *Role) BatchWindow() time.Duration { return r.batch }
 
 // RestartDoneAt is the context, in tokens, past which a role whose last task is done, and that holds none, is restarted
 // fresh once it has sat idle a while (restart_done); 0: never.
@@ -1071,6 +1079,27 @@ func parseRestartIdle(v string, def time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
+// Batch windows are bounded: a shorter one saves no turn, a longer one keeps a line from its reader too long.
+const (
+	batchFloor = time.Minute
+	batchCeil  = time.Hour
+)
+
+// parseBatch reads batch: empty or off is none, else a duration from 1m to 1h.
+func parseBatch(v string) (time.Duration, error) {
+	switch strings.TrimSpace(v) {
+	case "", RestartOff:
+		return 0, nil
+	}
+
+	d, err := time.ParseDuration(strings.TrimSpace(v))
+	if err != nil || d < batchFloor || d > batchCeil {
+		return 0, fmt.Errorf("batch %q: a duration from %s to %s such as 5m, or %s", v, batchFloor, batchCeil, RestartOff)
+	}
+
+	return d, nil
+}
+
 // ownsSettings reports a role whose args pass their own --settings.
 func (r *Role) ownsSettings() bool {
 	for _, a := range r.Args {
@@ -1560,6 +1589,10 @@ func (c *Crew) resolve(strict bool) error {
 		}
 
 		if r.restartIdle, err = parseRestartIdle(r.RestartIdle, crewRestartIdle); err != nil {
+			return fmt.Errorf("role %s: %w", name, err)
+		}
+
+		if r.batch, err = parseBatch(r.Batch); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
 		}
 

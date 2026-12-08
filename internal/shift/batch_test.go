@@ -1,0 +1,157 @@
+package shift
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/chat"
+)
+
+// batchYAML is crewYAML with a batch window of 5m on the designer.
+var batchYAML = strings.Replace(crewYAML, "  designer:\n", "  designer:\n    batch: 5m\n", 1)
+
+// batchPosted is a designer on its own channel with a batch window, given one line a minute ago that its conversation
+// shows: its window runs from then.
+func batchPosted(t *testing.T) (fix, *fakePeer, time.Time) {
+	t.Helper()
+
+	f, p := nativeFixture(t, batchYAML)
+	upNative(t, f, "designer")
+
+	queueLines(t, f, "designer", "[dev] look at T-1")
+	require.NotEmpty(t, f.s.deliverInbox("designer", *f.now), "the first line goes at once: no turn was given yet")
+
+	given := *f.now
+	assert.Equal(t, given, f.s.State.Role("designer").BatchedAt, "its window starts")
+
+	p.showAll()
+	*f.now = f.now.Add(time.Minute)
+	f.s.deliverInbox("designer", *f.now)
+	require.Empty(t, f.s.State.Role("designer").Posted, "shown")
+
+	return f, p, given
+}
+
+// Routine lines that come inside the window wait for it to end, and then go together in one post.
+func TestBatchHoldsRoutineLinesForTheWindow(t *testing.T) {
+	f, p, given := batchPosted(t)
+
+	lines, _ := queueLines(t, f, "designer", "[ops] the build is red", "[dev] and then T-2")
+	assert.Empty(t, f.s.deliverInbox("designer", *f.now), "inside the window")
+	assert.NotContains(t, f.s.Waiting(), "designer", "a pass has nothing to give it")
+	assert.Equal(t, given.Add(5*time.Minute), f.s.BatchUntil("designer"))
+	require.Len(t, p.raw, 1)
+
+	*f.now = given.Add(5*time.Minute - time.Second)
+	assert.Empty(t, f.s.deliverInbox("designer", *f.now))
+
+	*f.now = given.Add(5 * time.Minute)
+	assert.Contains(t, f.s.Waiting(), "designer")
+	assert.Zero(t, f.s.BatchUntil("designer"))
+	assert.NotEmpty(t, f.s.deliverInbox("designer", *f.now), "the window is over")
+	require.Len(t, p.raw, 2, "one post for both")
+	assert.Equal(t, tagged(f, "designer", "1. "+lines[0]+"\n2. "+lines[1]), p.raw[1])
+	assert.Equal(t, *f.now, f.s.State.Role("designer").BatchedAt, "a new window")
+}
+
+// A line that is not routine lets the queue go inside the window: the routine lines before it first, then it.
+func TestBatchLetsALineThatIsNotRoutineGo(t *testing.T) {
+	const packet = `[zmina T-1] Read handoff packet "/state/handoff/h-1.json"; before work run: zmina task accept T-1 --handoff h-1 --role designer`
+
+	kinds := map[string]func(f fix) string{
+		"a task's packet": func(f fix) string {
+			require.NoError(t, f.s.QueueFrom("designer", packet, Facts{From: "zmina", Task: "T-1"}))
+
+			return packet
+		},
+		"a line the owner queued": func(f fix) string {
+			require.NoError(t, f.s.QueueFrom("designer", "[owner] a word", Facts{From: "owner"}))
+
+			return "[owner] a word"
+		},
+		"the owner's message from Chat": func(f fix) string {
+			own := chat.Prefix("web:1") + "can you look"
+
+			rs := f.s.State.Role("designer")
+			rs.ChatReceipts = append(rs.ChatReceipts, chat.Receipt{ID: "1", Line: own})
+			require.NoError(t, f.s.QueueFrom("designer", own, Facts{From: "owner"}))
+
+			return own
+		},
+	}
+
+	for name, queue := range kinds {
+		t.Run(name, func(t *testing.T) {
+			f, p, _ := batchPosted(t)
+
+			lines, _ := queueLines(t, f, "designer", "[ops] the build is red")
+			assert.Empty(t, f.s.deliverInbox("designer", *f.now), "routine alone waits")
+
+			urgent := queue(f)
+			assert.Contains(t, f.s.Waiting(), "designer")
+			assert.Zero(t, f.s.BatchUntil("designer"))
+			assert.NotEmpty(t, f.s.deliverInbox("designer", *f.now), "it goes inside the window")
+
+			rs := f.s.State.Role("designer")
+			if len(rs.Inbox) > 0 {
+				// The routine line went first, alone or typed after: what is left is the line that goes alone.
+				assert.Equal(t, []string{urgent}, rs.Inbox)
+				require.Len(t, p.raw, 2)
+				assert.Equal(t, tagged(f, "designer", lines[0]), p.raw[1])
+			}
+		})
+	}
+}
+
+// A role without the key is given its lines as before, and its state keeps no window.
+func TestNoBatchKeyHoldsNothing(t *testing.T) {
+	f, p := nativeFixture(t, crewYAML)
+	upNative(t, f, "designer")
+
+	queueLines(t, f, "designer", "[dev] look at T-1")
+	require.NotEmpty(t, f.s.deliverInbox("designer", *f.now))
+
+	p.showAll()
+	*f.now = f.now.Add(time.Minute)
+
+	queueLines(t, f, "designer", "[ops] the build is red")
+	assert.NotEmpty(t, f.s.deliverInbox("designer", *f.now), "no window")
+	assert.Len(t, p.raw, 2)
+	assert.Zero(t, f.s.State.Role("designer").BatchedAt)
+}
+
+// A line typed at the role's prompt starts its window as a post does, and the next routine line waits for it.
+func TestBatchHoldsTypedLinesToo(t *testing.T) {
+	f := typedFixture(t, batchYAML, "designer")
+
+	require.NoError(t, f.s.Queue("designer", "one"))
+	assert.Equal(t, "typed into designer: one", f.s.deliverInbox("designer", *f.now))
+
+	rs := f.s.State.Role("designer")
+	given := rs.BatchedAt
+	require.False(t, given.IsZero(), "typed, its window starts")
+
+	rs.Sent = nil
+	require.NoError(t, f.s.Queue("designer", "two"))
+	*f.now = given.Add(time.Minute)
+	f.status("designer", "idle", *f.now)
+	assert.Empty(t, f.s.deliverInbox("designer", *f.now), "inside the window")
+
+	*f.now = given.Add(5 * time.Minute)
+	f.status("designer", "idle", *f.now)
+	assert.Equal(t, "typed into designer: two", f.s.deliverInbox("designer", *f.now))
+}
+
+// The dispatcher's own post is not held by this window (its turn is its own: see postDispatcher).
+func TestBatchLeavesTheDispatcherAlone(t *testing.T) {
+	f, _ := nativeFixture(t, strings.Replace(crewYAML, "  dispatcher:\n", "  dispatcher:\n    batch: 5m\n", 1))
+	rs := f.s.State.Role("dispatcher")
+	rs.BatchedAt = *f.now
+	rs.Inbox = []string{"[dev] look at T-1"}
+
+	assert.Zero(t, f.s.BatchUntil("dispatcher"))
+}

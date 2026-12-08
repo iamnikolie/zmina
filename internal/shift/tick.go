@@ -1738,6 +1738,12 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 		return ""
 	}
 
+	// Only routine lines wait, and its batch window since zmina last gave it a turn is not over: they wait for what comes
+	// meanwhile, to go with it in one post (batch.go).
+	if s.batchHeld(name, now) {
+		return ""
+	}
+
 	// Its last turn ended on an API error a moment ago, or a window of its plan is at the hold share: no line is posted or typed
 	// until the hold is over (failureHeld, planHeld), whoever asks, the beat, a pass or a turn's end. The owner's own message is the
 	// one thing that goes, wherever it stands: typed, never posted, and taken to the head only when it is about to be typed (below).
