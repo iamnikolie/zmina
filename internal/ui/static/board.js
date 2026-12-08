@@ -60,39 +60,27 @@ const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minut
 
 // STALE is how long an ask may wait before its age is marked.
 const STALE = 3 * 86400 * 1000;
+// DONE_SHOWN is how many of today's finished pieces show before the rest fold.
+const DONE_SHOWN = 12;
 
-// card is one piece of work: what kind it is when it is no task, its title, then who holds it, where, its id and age.
-// The role leads the line, as the answer to who is doing what; values every card shares are left out.
+// card is one piece of work, said as a tracker says it: a status mark and the title, then one quiet line of who holds
+// it (and its organization while all are shown), whom it waits on, and its age only once an ask has waited too long.
+// The id, crew and place are in the panel.
 function card(c, now) {
   if (c.column === "done") {
     return attrs(el("div", "line" + (c.key === openKey ? " sel" : ""), el("span", "age", clock(c.since)), el("span", "lt", subject(c.title)), el("span", "m-role", c.role)),
       { "data-k": c.key, title: (c.id ? c.id + " · " : "") + c.title });
   }
   const n = attrs(el("article", "card in-" + c.column + " k-" + c.kind + (c.key === openKey ? " sel" : "")), { "data-k": c.key, title: c.title });
-  let tag = null;
-  if (c.kind === "talk") tag = el("span", "tag talk", "talk");
-  n.append(el("p", "title", tag, tag ? " " : null, subject(c.title)));
+  n.append(el("div", "c-top", attrs(el("span", "st st-" + (c.kind === "talk" ? "talk" : c.column)), { "aria-hidden": "true" }),
+    el("p", "title", subject(c.title))));
   const meta = [];
-  if (c.kind === "talk") meta.push(el("span", "m-role", c.role), el("span", "", "from " + who(c.from)));
-  else if (c.role) meta.push(el("span", "m-role", c.role));
-  const where = [];
-  // A crew named after its organization (acme-office in acme) says both.
-  const named = c.crew && c.org && (c.crew === c.org || c.crew.startsWith(c.org + "-"));
-  if (named) where.push(c.crew);
-  else {
-    if (!only && c.org) where.push(c.org);
-    if (c.crew && c.crew !== "default") where.push(c.crew);
-  }
-  if (where.length) meta.push(el("span", "", where.join(" · ")));
-  if (c.node && place(c.node) !== place(board?.self || "")) meta.push(attrs(el("span", "m-where", place(c.node)), { title: c.node }));
-  const end = [];
-  if (c.on) end.push(attrs(el("span", "m-on", "→ " + c.on), { title: "waits on " + c.on }));
-  if (c.id && c.kind === "task") end.push(el("span", "tid", c.id));
-  if (c.since) {
-    const old = c.column === "you" && now - new Date(c.since).getTime() > STALE;
-    end.push(el("span", "age" + (old ? " old" : ""), c.column === "done" ? clock(c.since) : ago(c.since, now)));
-  }
-  n.append(el("div", "meta", meta, el("span", "end", end)));
+  if (c.role) meta.push(el("span", "m-role", c.role));
+  if (c.kind === "talk") meta.push(el("span", "", "talk with " + who(c.from)));
+  if (!only && c.org) meta.push(el("span", "m-org", c.org));
+  if (c.on) meta.push(attrs(el("span", "m-on", "→ " + c.on), { title: "waits on " + c.on }));
+  if (c.since && c.column === "you" && now - new Date(c.since).getTime() > STALE) meta.push(el("span", "age old", ago(c.since, now)));
+  n.append(el("div", "meta", meta));
   return n;
 }
 
@@ -108,6 +96,13 @@ function column(col, cards, now) {
   const sec = attrs(el("section", "col " + col.key), { "data-k": "col:" + col.key, "aria-label": col.name });
   sec.append(el("header", "col-h", el("h2", "", col.name), el("b", mine.length ? "" : "zero", String(mine.length))));
   let body = mine.map((c) => card(c, now));
+  if (col.key === "done" && mine.length > DONE_SHOWN) {
+    const open = opened.has("done");
+    const b = attrs(el("button", "fold", el("span", "", open ? "Show fewer" : "Earlier today"), open ? null : el("b", "", String(mine.length - DONE_SHOWN)),
+      el("span", "fold-w", open ? "hide" : "show")), { type: "button", "data-k": "g:done", "aria-expanded": String(open) });
+    b.onclick = () => { open ? opened.delete("done") : opened.add("done"); render(); };
+    body = [...(open ? body : body.slice(0, DONE_SHOWN)), b];
+  }
   if (col.key === "you" && mine.length) {
     body = GROUPS.flatMap((g) => {
       const of = mine.filter(g.has);
