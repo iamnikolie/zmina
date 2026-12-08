@@ -277,6 +277,11 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		return sim.Result{}, "", err
 	}
 
+	self, err := simSelf(base)
+	if err != nil {
+		return sim.Result{}, "", err
+	}
+
 	file := filepath.Join(dir, "crew.yaml")
 	body := fmt.Sprintf("name: sim\nnamespace: %s\ndir: %s\nclaude: claude\nremote_control: false\n%s",
 		filepath.Join(base, "ns"), filepath.Join(base, "work"), roles)
@@ -320,7 +325,7 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 	}
 
 	e := sim.New(cfg)
-	d := &simDriver{file: file, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
+	d := &simDriver{file: file, self: self, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
 
 	res := e.Run(d)
 
@@ -331,6 +336,19 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 	}
 
 	return res, base, nil
+}
+
+// simSelf makes the zmina the sim's roles run their hooks of: a stub of the run's own dir, so that where the sim is
+// run from never decides whether their hooks are there.
+func simSelf(base string) (string, error) {
+	dir := filepath.Join(base, "bin")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+
+	self := filepath.Join(dir, "zmina")
+
+	return self, os.WriteFile(self, []byte("#!/bin/sh\n"), 0o700)
 }
 
 // simRepo makes the git repository the crew's worktree tasks are of: one commit on main.
@@ -481,6 +499,9 @@ func simRole(role map[string]any) map[string]any {
 // simDriver runs zmina in this process against the made-up machine.
 type simDriver struct {
 	file string
+	// self is the sim's own zmina executable (a stub of its run's dir): the hooks check looks for it, and a bare word
+	// would be looked for in the cwd.
+	self string
 	w    *sim.World
 	peer *sim.Peer
 	rnd  *rand.Rand
@@ -503,7 +524,7 @@ func (d *simDriver) app(out, errb io.Writer) *app {
 		s.Tmux, s.Reg, s.Peer, s.CodexInbox = d.w, d.w, d.peer, nil
 		s.Now, s.Pause, s.Random = d.w.Now, func(time.Duration) {}, d.random
 		s.ProcArgs, s.Parent, s.HasTranscript, s.OtherCrews, s.PeerHeld, s.ReconcileMessages, s.Admitted = nil, nil, nil, nil, nil, nil, nil
-		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", "zmina", ""
+		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", d.self, ""
 		// The sim's crew file lies in a temp dir, in no clone: its seats start as a committed file's would.
 		s.SourceOf = nil
 	}}

@@ -87,6 +87,29 @@ func TestSimReplaysExactly(t *testing.T) {
 	assert.Empty(t, simDiverged(a, b))
 }
 
+// A seed's run does not depend on where it is run from: from a checkout with a built ./zmina in it and from a clean dir,
+// every step is the same (before the sim's zmina was the bare word "zmina", which the hooks check looked up in the cwd).
+func TestSimIgnoresTheWorkingDirectory(t *testing.T) {
+	simTestEnv(t)
+
+	base := filepath.Join(t.TempDir(), "run")
+	checkout, clean := t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "zmina"), []byte("#!/bin/sh\n"), 0o700))
+
+	t.Chdir(checkout)
+
+	a, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	require.NoError(t, err)
+
+	t.Chdir(clean)
+
+	b, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	require.NoError(t, err)
+
+	require.Len(t, a.Steps, 120)
+	assert.Empty(t, simDiverged(a, b))
+}
+
 func TestSimFaultsFlag(t *testing.T) {
 	kinds, err := simFaults("none")
 	require.NoError(t, err)
