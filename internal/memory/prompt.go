@@ -21,7 +21,7 @@ session of every role that works here loads it whole into every request, so its 
 memory files it links are read only when a session needs one. Today is %[2]s.
 
 Now: the index is about %[3]d tokens and links %[4]d memory files. Bring the index under %[5]d tokens, and leave fewer,
-better memory files.
+better memory files. zmina measures by characters: under %[5]d tokens is under %[6]d characters of the new index.
 
 Read %[1]s and every memory file (Read, Glob, Grep; you cannot write: zmina applies your plan). For each memory file
 decide one of:
@@ -46,5 +46,6 @@ Rules:
 
 Answer with the plan: index (the whole new %[1]s), write (the files you write whole), drop (the files taken out,
 each with why), summary (three to five plain lines: what you merged, what you dropped and why, what is left).`,
-		Index, today.Format("2006-01-02"), Tokens(s.Index), len(s.Files), maxTokens)
+		Index, today.Format("2006-01-02"), Tokens(s.Index), len(s.Files), maxTokens,
+		int(float64(maxTokens)*charsPerToken))
 }

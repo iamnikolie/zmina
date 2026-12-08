@@ -127,5 +127,6 @@ func TestPromptAndTokens(t *testing.T) {
 	assert.Contains(t, p, "Today is 2026-11-01")
 	assert.Contains(t, p, "links 1 memory files")
 	assert.Contains(t, p, "under 3000 tokens")
+	assert.Contains(t, p, "under 7800 characters")
 	assert.Equal(t, 10, Tokens(strings.Repeat("x", 26)))
 }

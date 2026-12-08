@@ -57,7 +57,7 @@ func fakeMemorySeat(t *testing.T, calls *int) {
 			assert.Equal(t, "opus", model)
 			assert.FileExists(t, filepath.Join(dir, "MEMORY.md"), "the seat works in the memory directory")
 			assert.Contains(t, prompt, "Bring the index under")
-			assert.InDelta(t, 5.0, budget, 0.001)
+			assert.InDelta(t, 8.0, budget, 0.001)
 
 			entries, _ := os.ReadDir(dir)
 			index := "# Memory\\n"

@@ -15,7 +15,7 @@ const (
 	DefaultMemoryEvery  = 7 * 24 * time.Hour
 	DefaultMemoryMax    = 3_000
 	DefaultMemoryModel  = "opus"
-	DefaultMemoryBudget = 5.0
+	DefaultMemoryBudget = 8.0
 )
 
 // Memory is zmina's memory pass: a model that tidies the Claude auto memory of the crew's directories (MEMORY.md and

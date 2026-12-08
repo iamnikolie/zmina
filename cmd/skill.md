@@ -4167,7 +4167,7 @@ and each Claude role's) once an index is past `max`.
 
 The crew file: `memory: off`, or a block — `every` (how long a directory waits after a pass, `7d`, `72h`, a day at
 least; default 7d), `max` (the index size in tokens past which the ticker runs the pass, 1k to 50k; default 3k),
-`model` (default opus), `budget` (dollars a run, default 5), `enabled: false`. On by default: it runs only where an
+`model` (default opus), `budget` (dollars a run, default 8), `enabled: false`. On by default: it runs only where an
 index is past `max`.
 
 The run: the ticker starts `zmina memory tidy --scheduled` as a process of its own (output in
