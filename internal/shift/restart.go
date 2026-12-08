@@ -906,7 +906,14 @@ func (s *Shift) FinishRestart(job Restart) string {
 
 	s.log(job.Name, "restarted", strings.Join(job.Tasks, ","), job.Why+"; note "+job.Notes)
 
-	return fmt.Sprintf("%s: restarted fresh (%s); note %s", job.Name, job.Why, job.Notes)
+	line := fmt.Sprintf("%s: restarted fresh (%s); note %s", job.Name, job.Why, job.Notes)
+
+	// A role restarted for restart_at again and again on one task is told to the owner, once.
+	if churn := s.restartChurn(job.Name, rotationKind(job.Why, job.Done), job.Tasks); churn != "" {
+		line += "; " + churn
+	}
+
+	return line
 }
 
 // oldRun is the conversation a role was on, and the directory it ran in, when its restart began.
