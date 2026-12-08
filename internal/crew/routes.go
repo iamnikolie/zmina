@@ -29,7 +29,7 @@ const (
 //	  - continuation: {fresh_over: 80}                              # --after T-n: the seat that did it, a fresh copy past 80% of its context
 //	  - project: {app: app-dev, docs: writer}                       # a project's owner (--project, else the repo's directory name)
 //	  - kind: {design: designer, film: director}                    # a kind's seat (--kind)
-//	  - review: {first: codex-reviewer, again: [codex-dev, dev]}    # --kind review --of T-n: never the author
+//	  - review: {first: codex-reviewer, again: [codex-dev, dev]}    # --kind review --of T-n: never the author (same_family: on lets its family)
 //	  - pool: {seats: [dev, dev2, codex-dev], by: limits}           # the rest: the emptier plan's free seat
 //	busy: copy-or-pool                                              # a busy seat: its copy, or a free seat of its plan (pool: no copies)
 //	route_override: optional                                        # required: a hand pick against the routes says why (--because)
@@ -244,9 +244,23 @@ func (c *Crew) parseOwners(r *route.Rule, v *yaml.Node) error {
 }
 
 func (c *Crew) parseReview(r *route.Rule, v *yaml.Node) error {
-	f, err := fields(v, "review", "first", "again")
+	f, err := fields(v, "review", "first", "again", "same_family")
 	if err != nil {
 		return err
+	}
+
+	if f["same_family"] != nil {
+		text, err := word(f["same_family"], "review.same_family", "on or off")
+		if err != nil {
+			return err
+		}
+
+		on, ok := onOff(text)
+		if !ok {
+			return fmt.Errorf("review.same_family is on or off, not %q", text)
+		}
+
+		r.SameFamily = on
 	}
 
 	if f["first"] != nil {

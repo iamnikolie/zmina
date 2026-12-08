@@ -721,7 +721,7 @@ func (e *engine) familyOf(name string) (string, bool) {
 }
 
 // barred is why a seat may not review the work: it is the author or a copy of it, or it runs the author's model family (a
-// review is the other family's eyes), or the author's family is not known (nobody may then: the route does not guess). Empty
+// review is the other family's eyes, unless the review rule's same_family lets it), or the author's family is not known (nobody may then: the route does not guess). Empty
 // when it may, and for every seat when the work is no review of a task.
 func (e *engine) barred(name string) string {
 	author := e.in.reviewOf()
@@ -738,11 +738,31 @@ func (e *engine) barred(name string) string {
 		return "the author's model family is not known: " + e.in.Of.Seat + " is not a seat of this crew"
 	}
 
-	if f, ok := e.familyOf(name); ok && f == fam {
+	if f, ok := e.familyOf(name); ok && f == fam && !e.sameFamily() {
 		return "the author's model family (" + fam + ")"
 	}
 
 	return ""
+}
+
+// sameFamily reports whether the table's review rule lets a seat of the author's model family review (same_family).
+func (e *engine) sameFamily() bool {
+	for _, r := range e.table.Rules {
+		if r.Kind == Review {
+			return r.SameFamily
+		}
+	}
+
+	return false
+}
+
+// familyText is how a review's seat stands to the author's model family fam, in a why.
+func (e *engine) familyText(s Seat, fam string) string {
+	if s.family() == fam {
+		return "a separate seat of the author's model family (same_family)"
+	}
+
+	return "not the author's model family"
 }
 
 func (e *engine) review(r Rule) outcome {
@@ -828,7 +848,12 @@ func (e *engine) review(r Rule) outcome {
 			return o
 		}
 
-		return outcome{seen: true, why: "review of " + text + ": no seat of another model family than " + fam + " can take it", alts: dedupeAlts(alts)}
+		none := "no seat of another model family than " + fam + " can take it"
+		if e.sameFamily() {
+			none = "no seat but the author and its copies can take it"
+		}
+
+		return outcome{seen: true, why: "review of " + text + ": " + none, alts: dedupeAlts(alts)}
 	}
 
 	// Seats listed before the pick that were passed over because they are busy, and the rest as alternatives.
@@ -862,7 +887,7 @@ func (e *engine) review(r Rule) outcome {
 	}
 
 	why := join(kind+", "+text, strings.Join(passed, "; "),
-		fmt.Sprintf("%s (%s) %s, not the author's model family", chosen.Name, chosen.family(), chosen.State))
+		fmt.Sprintf("%s (%s) %s, %s", chosen.Name, chosen.family(), chosen.State, e.familyText(*chosen, fam)))
 	if awayFirst != nil {
 		why = join(why, "the first review seat "+awayFirst.Name+" is placed on "+awayFirst.Away+", not on this node")
 	}

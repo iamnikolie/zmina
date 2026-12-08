@@ -422,6 +422,46 @@ func TestReviews(t *testing.T) {
 	})
 }
 
+// With same_family a seat of the author's model family may review: a Claude seat reviews a Claude author's work, the author and
+// its copies still never. Without it the same seats give the review to the other family (TestReviews).
+func TestSameFamilyReview(t *testing.T) {
+	tb := Table{Rules: []Rule{{Kind: Review, First: "reviewer", Again: []string{"dev", "dev2", "codex-dev"}, SameFamily: true}}}
+	seats := append(crewSeats(), claude("reviewer", StateIdle))
+
+	t.Run("a claude author's first review by the claude first seat", func(t *testing.T) {
+		d := Decide(tb, Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}, env(seats, plans(41, 50)))
+
+		assert.Equal(t, "reviewer", d.To)
+		assert.Equal(t, "T-14 by dev (claude), first review by reviewer (claude)", d.Why)
+	})
+
+	t.Run("a re-review passes over the author and takes a separate seat of its family", func(t *testing.T) {
+		in := Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}, Rereview: true}
+		d := Decide(tb, in, env(with(seats, claude("dev", StateIdle), claude("dev2", StateIdle)), plans(41, 50)))
+
+		assert.Equal(t, "dev2", d.To)
+		assert.Contains(t, d.Why, "dev2 (claude) idle, a separate seat of the author's model family (same_family)")
+		assert.Subset(t, d.Alternatives, []Alternative{{To: "dev", Why: "the author"}})
+	})
+
+	t.Run("a copy of the author is still the author", func(t *testing.T) {
+		in := Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev2#2"}, Rereview: true}
+		tb := Table{Rules: []Rule{{Kind: Review, Again: []string{"dev2"}, SameFamily: true}}}
+		d := Decide(tb, in, env(with(seats, claude("dev2", StateIdle), claude("dev2#2", StateBusy, "T-14")), plans(41, 50)))
+
+		assert.Empty(t, d.To)
+		assert.Contains(t, d.Trace[0].Why, "no seat but the author and its copies can take it")
+	})
+
+	t.Run("off, the same seats give it to the other family", func(t *testing.T) {
+		off := Table{Rules: []Rule{{Kind: Review, First: "reviewer", Again: []string{"dev", "dev2", "codex-dev"}}}}
+		d := Decide(off, Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}, env(seats, plans(41, 50)))
+
+		assert.Equal(t, "codex-dev", d.To)
+		assert.Subset(t, d.Alternatives, []Alternative{{To: "reviewer", Why: "the author's model family (claude)"}})
+	})
+}
+
 // familied is a seat whose crew file names a model of another family than its runtime's.
 func familied(s Seat, family string) Seat {
 	s.Family = family

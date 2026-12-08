@@ -35,7 +35,14 @@ const (
 func reviewCrew(t *testing.T, seats, key string) string {
 	t.Helper()
 
-	file := testCrew(t, seats+reviewRoutes+key)
+	return reviewCrewRoutes(t, seats, reviewRoutes, key)
+}
+
+// reviewCrewRoutes is reviewCrew with routes of its own.
+func reviewCrewRoutes(t *testing.T, seats, routes, key string) string {
+	t.Helper()
+
+	file := testCrew(t, seats+routes+key)
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
@@ -237,6 +244,20 @@ func TestDoctorSaysWhoReviews(t *testing.T) {
 	checkReview(mustCrew(t, reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev",
 		"review warn the review rule lists no seat of the codex family: work by dev (claude) waits for a reviewer"}, got)
+
+	got = nil
+
+	// same_family on: claude seats review claude work, and only a role the rule names alone waits.
+	same := "routes:\n  - review: {first: reviewer, again: [dev2], same_family: on}\n"
+	checkReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", same, "auto_review: on\n")), add)
+	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2 · " +
+		"same_family on (a separate seat of the author's model family may review)"}, got)
+
+	got = nil
+
+	checkReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  reviewer: {}\n",
+		"routes:\n  - review: {first: reviewer, same_family: on}\n", "auto_review: on\n")), add)
+	assert.Contains(t, got, "review warn the review rule names only reviewer: its own work waits for a reviewer")
 }
 
 // A role's close of a worktree task makes the review task for the seat the routes' review rule picks, starts that seat on it,
@@ -418,6 +439,24 @@ func TestAutoReviewGoesToTheOtherModelFamily(t *testing.T) {
 	out = closeAs(t, file, "dispatcher", id)
 	assert.Contains(t, out, "review: review T-2 of T-1 for dev2, round 1 of 2")
 	assert.Equal(t, "dev2", readTask(t, file, "T-2").Role, "the codex first seat is the author's family: a claude seat reviews")
+}
+
+// With the review rule's same_family on, the loop gives a claude author's work to a separate claude seat, never the author.
+func TestAutoReviewSameFamily(t *testing.T) {
+	routes := "routes:\n  - review: {first: reviewer, again: [dev2, dev], same_family: on}\n  - pool: {seats: [dev, dev2]}\n"
+	file := reviewCrewRoutes(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", routes, "auto_review: on\n")
+	id := workTask(t, file, "dev")
+
+	out := closeAs(t, file, "dev", id)
+	assert.Contains(t, out, "review: review T-2 of T-1 for reviewer, round 1 of 2")
+	assert.Equal(t, "reviewer", readTask(t, file, "T-2").Role)
+
+	file = reviewCrewRoutes(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n",
+		"routes:\n  - review: {first: dev, again: [dev2, dev], same_family: on}\n  - pool: {seats: [dev, dev2]}\n", "auto_review: on\n")
+	id = workTask(t, file, "dev")
+
+	closeAs(t, file, "dev", id)
+	assert.Equal(t, "dev2", readTask(t, file, "T-2").Role, "the first seat is the author: a separate seat of its family")
 }
 
 // zmina route and zmina's own review loop pick the same seat for a review, round 1 and round 2: a kind's seat for reviews never
