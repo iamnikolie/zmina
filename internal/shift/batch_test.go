@@ -146,12 +146,75 @@ func TestBatchHoldsTypedLinesToo(t *testing.T) {
 	assert.Equal(t, "typed into designer: two", f.s.deliverInbox("designer", *f.now))
 }
 
-// The dispatcher's own post is not held by this window (its turn is its own: see postDispatcher).
-func TestBatchLeavesTheDispatcherAlone(t *testing.T) {
-	f, _ := nativeFixture(t, strings.Replace(crewYAML, "  dispatcher:\n", "  dispatcher:\n    batch: 5m\n", 1))
-	rs := f.s.State.Role("dispatcher")
-	rs.BatchedAt = *f.now
-	rs.Inbox = []string{"[dev] look at T-1"}
+// dispatcherBatched is a dispatcher on its own channel with a batch window of 5m, given one post a minute ago that its
+// conversation shows.
+func dispatcherBatched(t *testing.T) (fix, *fakePeer, time.Time) {
+	t.Helper()
 
-	assert.Zero(t, f.s.BatchUntil("dispatcher"))
+	f, p := nativeFixture(t, strings.Replace(crewYAML, "  dispatcher:\n", "  dispatcher:\n    batch: 5m\n", 1))
+	upNative(t, f, "dispatcher")
+
+	_, err := f.s.Note("dev", "T-1 result ready", false)
+	require.NoError(t, err)
+	require.NotEmpty(t, f.s.deliver(*f.now), "nothing was given yet: it goes at once")
+
+	given := *f.now
+	assert.Equal(t, given, f.s.State.Role("dispatcher").BatchedAt)
+
+	p.showAll()
+	*f.now = f.now.Add(time.Minute)
+
+	return f, p, given
+}
+
+// A post to the dispatcher that would start a turn waits for its window; into a turn it is in, it goes and starts no window.
+func TestBatchHoldsTheDispatchersPostBetweenTurns(t *testing.T) {
+	f, p, given := dispatcherBatched(t)
+
+	_, err := f.s.Note("dev", "T-2 result ready", false)
+	require.NoError(t, err)
+	_, err = f.s.Note("codex-reviewer", "T-3 result ready", false)
+	require.NoError(t, err)
+
+	assert.Empty(t, f.s.deliver(*f.now), "between turns, inside the window")
+	assert.NotContains(t, f.s.Waiting(), "dispatcher")
+	assert.Equal(t, given.Add(5*time.Minute), f.s.BatchUntil("dispatcher"))
+
+	*f.now = given.Add(5 * time.Minute)
+	assert.Equal(t, "[zmina] S-2 dev: T-2 result ready · S-3 codex-reviewer: T-3 result ready (zmina S-2 S-3)",
+		f.s.deliver(*f.now), "the window is over: both in one post")
+	assert.Equal(t, *f.now, f.s.State.Role("dispatcher").BatchedAt)
+
+	p.showAll()
+	*f.now = f.now.Add(time.Minute)
+	f.status("dispatcher", "busy", *f.now)
+	_, err = f.s.Note("dev", "T-4 result ready", false)
+	require.NoError(t, err)
+	assert.Equal(t, "[zmina] S-4 dev: T-4 result ready (zmina S-4)", f.s.deliver(*f.now), "into a turn: no new turn, not held")
+	assert.Equal(t, f.now.Add(-time.Minute), f.s.State.Role("dispatcher").BatchedAt, "a post into a turn starts no window")
+}
+
+// What is not routine for the dispatcher goes inside its window: a signal of the owner's, a line of its own queue.
+func TestBatchLetsTheOwnersSignalReachTheDispatcher(t *testing.T) {
+	for _, from := range []string{"hand", "ui", "owner"} {
+		t.Run(from, func(t *testing.T) {
+			f, _, _ := dispatcherBatched(t)
+
+			_, err := f.s.Note("dev", "T-2 result ready", false)
+			require.NoError(t, err)
+			assert.Empty(t, f.s.deliver(*f.now))
+
+			_, err = f.s.Note(from, "stop T-2", false)
+			require.NoError(t, err)
+			assert.Contains(t, f.s.Waiting(), "dispatcher")
+			assert.Equal(t, "[zmina] S-2 dev: T-2 result ready · S-3 "+from+": stop T-2 (zmina S-2 S-3)", f.s.deliver(*f.now))
+		})
+	}
+
+	f, _, _ := dispatcherBatched(t)
+	_, err := f.s.Note("dev", "T-2 result ready", false)
+	require.NoError(t, err)
+	f.s.queueRecovery("/state/pack-1.json")
+	assert.Zero(t, f.s.BatchUntil("dispatcher"), "its own queue is never routine")
+	assert.NotEmpty(t, f.s.deliver(*f.now))
 }

@@ -1,6 +1,9 @@
 package shift
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // A role with a batch window (the crew file's `batch` on its entry) gets its routine lines at most once a window: while
 // every line in its queue is routine and the window has not passed since zmina last gave it a turn (BatchedAt), the queue
@@ -9,7 +12,9 @@ import "time"
 // owner's own, the boot, a task's packet, a line only its conversation may read) lets the whole queue go as it would
 // without a window, the routine lines before it first or with it, as ever. The window always ends: the next beat after it
 // gives what waits. The other holds (a failed turn, a plan's hold, a slash command's settling) come first and are not
-// changed. The dispatcher's own post is not held here.
+// changed. The dispatcher's post is held the same way when it would start a turn (dispatchBatchUntil): what it carries is
+// routine but a signal of the owner's and its own queued lines; what goes into a turn it is in (delivery_mid_turn) starts
+// none and is never held.
 
 // batchWindow is a role's batch window, 0 for none (no key, a role the crew file does not have).
 func (s *Shift) batchWindow(name string) time.Duration {
@@ -57,15 +62,10 @@ func (s *Shift) queuedByOwner(name, line string) bool {
 	return false
 }
 
-// batchUntil is when a role's queue, held by its batch window, may go; zero when it is not held: no window, no turn given
-// yet, the window over, an empty queue, a line in it that is not routine, or the dispatcher.
-func (s *Shift) batchUntil(name string, now time.Time) time.Time {
-	if s.Crew == nil || name == s.Crew.Dispatcher {
-		return time.Time{}
-	}
-
+// windowEnd is when a role's batch window ends, zero when none runs at now: no window, no turn given yet, or over.
+func (s *Shift) windowEnd(name string, now time.Time) time.Time {
 	rs := s.State.Roles[name]
-	if rs == nil || rs.BatchedAt.IsZero() || len(rs.Inbox) == 0 {
+	if rs == nil || rs.BatchedAt.IsZero() {
 		return time.Time{}
 	}
 
@@ -79,6 +79,30 @@ func (s *Shift) batchUntil(name string, now time.Time) time.Time {
 		return time.Time{}
 	}
 
+	return until
+}
+
+// batchUntil is when a role's queue, held by its batch window, may go; zero when it is not held: no window running, an
+// empty queue, a line in it that is not routine. For the dispatcher it is dispatchBatchUntil.
+func (s *Shift) batchUntil(name string, now time.Time) time.Time {
+	if s.Crew == nil {
+		return time.Time{}
+	}
+
+	if name == s.Crew.Dispatcher {
+		return s.dispatchBatchUntil(now)
+	}
+
+	rs := s.State.Roles[name]
+	if rs == nil || len(rs.Inbox) == 0 {
+		return time.Time{}
+	}
+
+	until := s.windowEnd(name, now)
+	if until.IsZero() {
+		return time.Time{}
+	}
+
 	for _, line := range rs.Inbox {
 		if !s.routine(name, line) {
 			return time.Time{}
@@ -86,6 +110,40 @@ func (s *Shift) batchUntil(name string, now time.Time) time.Time {
 	}
 
 	return until
+}
+
+// dispatchBatchUntil is when what waits for the dispatcher, held by its batch window, may go in a post that starts a turn;
+// zero when it is not held: no window running, nothing waiting, a line of its own queue waiting (the recovery line, a
+// boot, a slash command: never routine), or a signal of the owner's (his shell, the cockpit, an answer of his to a
+// question). The caller holds only a post that would start a turn: one into a turn the dispatcher is in goes.
+func (s *Shift) dispatchBatchUntil(now time.Time) time.Time {
+	d := s.Crew.Dispatcher
+
+	rs := s.State.Roles[d]
+	if rs == nil || len(rs.Inbox) > 0 || len(s.State.Signals)+len(s.State.Notes) == 0 {
+		return time.Time{}
+	}
+
+	until := s.windowEnd(d, now)
+	if until.IsZero() {
+		return time.Time{}
+	}
+
+	for _, sig := range s.State.Signals {
+		if ownerSignal(sig) {
+			return time.Time{}
+		}
+	}
+
+	return until
+}
+
+// ownerSignal reports whether a signal for the dispatcher is the owner's: its source (before ": ") is him, at his shell
+// (hand), in the cockpit (ui) or by name.
+func ownerSignal(sig string) bool {
+	source, _, ok := strings.Cut(signalBody(sig), ": ")
+
+	return ok && (source == "owner" || senderOf(source) == "owner")
 }
 
 // batchHeld reports whether a role's queue waits for its batch window at now (batchUntil).

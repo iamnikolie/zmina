@@ -925,8 +925,13 @@ Routine is every queued line but: the owner's own message from Chat, a line whos
 its conversation may read (a slash command, the release and restart requests, the recovery pointer) and a task's handoff
 packet. One of them anywhere in the queue lets the queue go as it would with no window, in order: the routine lines
 before it first or joined with it. The other holds (a failed turn, a plan's hold, a slash command's settling, an untold
-tag) come first, as ever. `zmina send` without `--when-idle` is not held. The dispatcher's own post is not held by the
-window yet: its `batch` is read but changes nothing.
+tag) come first, as ever. `zmina send` without `--when-idle` is not held.
+
+The dispatcher's entry takes the key too. Its post (above) waits for the window when it would start a turn — between
+turns, or typed — and carries routine lines only: this crew's signals, other crews' lines, `FYI` lines and notices. A
+signal of the owner's (one whose source is `hand`, `ui` or `owner`: his shell, the cockpit, his answer to a question) or
+a line of its own queue (the recovery line, a boot, a slash command) lets it go at once. A post into a turn it is in
+(`delivery_mid_turn`) starts no turn: it goes as before and does not start the window again.
 
 ### The doorbell
 
