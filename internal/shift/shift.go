@@ -185,9 +185,9 @@ type Shift struct {
 	// Procs lists the machine's processes (ps), so a role whose task's check runs or waits for its turn is not released
 	// as idle (checkRuns); nil: none is seen.
 	Procs func() ([]Proc, error)
-	// Cwd reads a process's working directory, to tie a check outside the role's pane to its task; nil: only a check under
-	// the pane counts.
-	Cwd    func(pid int) (string, error)
+	// Cwds reads the working directories of these processes, in one call (a process that ended is left out), to tie a
+	// check outside the role's pane to its task; nil: only a check under the pane counts.
+	Cwds   func(pids []int) (map[int]string, error)
 	State  *State
 	Tasks  Tasks
 	Later  Later

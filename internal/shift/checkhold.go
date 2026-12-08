@@ -48,8 +48,9 @@ func isCheck(args string) bool {
 // check or waits for its turn (isCheck), under the role's pane or in a directory of one of its tasks (checkDirs). A Codex
 // seat on the shared transport runs its commands under the App Server daemon, not its pane: for such a seat the
 // directory is what ties a check to it. Such a role looks idle on its screen while the check waits, minutes at a time,
-// for the machine's or the server's turn; putting it down kills the check. Without Procs, or when ps fails, nothing is
-// seen.
+// for the machine's or the server's turn; putting it down kills the check. The processes are listed once, and only the
+// checks among them have their directories read, in one call. When they cannot be read the answer is the safe one: a
+// check may run. Without Procs nothing is seen.
 func (s *Shift) checkRuns(name string, mine []task.Task) string {
 	if s.Procs == nil || len(mine) == 0 {
 		return ""
@@ -57,7 +58,7 @@ func (s *Shift) checkRuns(name string, mine []task.Task) string {
 
 	procs, err := s.Procs()
 	if err != nil {
-		return ""
+		return "processes unreadable: " + err.Error()
 	}
 
 	pane := 0
@@ -70,7 +71,7 @@ func (s *Shift) checkRuns(name string, mine []task.Task) string {
 		parent[p.PID] = p.PPID
 	}
 
-	dirs := s.checkDirs(mine)
+	var checks []Proc
 
 	for _, p := range procs {
 		if !isCheck(p.Args) {
@@ -81,13 +82,28 @@ func (s *Shift) checkRuns(name string, mine []task.Task) string {
 			return "pid " + strconv.Itoa(p.PID) + " under its pane: " + p.Args
 		}
 
-		if s.Cwd == nil || len(dirs) == 0 {
-			continue
-		}
+		checks = append(checks, p)
+	}
 
-		cwd, err := s.Cwd(p.PID)
-		if err != nil {
-			continue
+	dirs := s.checkDirs(mine)
+	if len(checks) == 0 || len(dirs) == 0 || s.Cwds == nil {
+		return ""
+	}
+
+	pids := make([]int, 0, len(checks))
+	for _, p := range checks {
+		pids = append(pids, p.PID)
+	}
+
+	cwds, err := s.Cwds(pids)
+	if err != nil {
+		return "working directories of checks unreadable: " + err.Error()
+	}
+
+	for _, p := range checks {
+		cwd, ok := cwds[p.PID]
+		if !ok {
+			continue // it ended meanwhile
 		}
 
 		if real, err := filepath.EvalSymlinks(cwd); err == nil {

@@ -12,15 +12,18 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// procsOf makes the shift see these processes, each in its working directory (cwd by pid; none: no answer).
+// procsOf makes the shift see these processes, each in its working directory (cwd by pid; one not there has ended).
 func procsOf(f fix, procs *[]Proc, cwd map[int]string) {
 	f.s.Procs = func() ([]Proc, error) { return *procs, nil }
-	f.s.Cwd = func(pid int) (string, error) {
-		if d, ok := cwd[pid]; ok {
-			return d, nil
+	f.s.Cwds = func(pids []int) (map[int]string, error) {
+		out := map[int]string{}
+		for _, pid := range pids {
+			if d, ok := cwd[pid]; ok {
+				out[pid] = d
+			}
 		}
 
-		return "", errors.New("no such process")
+		return out, nil
 	}
 }
 
@@ -104,6 +107,33 @@ func TestReleaseWithoutTasksIgnoresChecks(t *testing.T) {
 	f.s.Tick()
 	assert.False(t, f.tm.Has("designer"))
 	assert.Contains(t, f.s.State.Notes, "released designer after 31m idle")
+}
+
+// Processes that cannot be read keep the seat: a check may run.
+func TestReleaseHoldsWhenProcessesCannotBeRead(t *testing.T) {
+	f := releasing(t, "")
+	wt := t.TempDir()
+	f.tk.list = []task.Task{{ID: "T-1", Role: "designer", State: task.Open, Worktree: wt}}
+	f.s.Procs = func() ([]Proc, error) { return nil, errors.New("ps timed out") }
+
+	f.s.Tick()
+	assert.True(t, f.tm.Has("designer"))
+	assert.True(t, f.s.State.Role("designer").Releasing.IsZero())
+
+	// A check elsewhere whose directory cannot be read holds as well; the directories are read once, for the checks only.
+	var asked [][]int
+	f.s.Procs = func() ([]Proc, error) {
+		return []Proc{{PID: 9001, PPID: 1, Args: "bash remote-verify verify"}, {PID: 9002, PPID: 1, Args: "vim notes"}}, nil
+	}
+	f.s.Cwds = func(pids []int) (map[int]string, error) {
+		asked = append(asked, pids)
+
+		return nil, errors.New("lsof failed")
+	}
+
+	f.s.Tick()
+	assert.True(t, f.s.State.Role("designer").Releasing.IsZero())
+	assert.Equal(t, [][]int{{9001}}, asked)
 }
 
 func TestIsCheck(t *testing.T) {

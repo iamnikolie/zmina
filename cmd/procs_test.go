@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -21,11 +20,8 @@ func TestParseProcs(t *testing.T) {
 	}, parseProcs(out))
 }
 
-func TestLsofName(t *testing.T) {
-	name, err := lsofName("p5002\nfcwd\nn/home/alex/work/T-1\n")
-	require.NoError(t, err)
-	assert.Equal(t, "/home/alex/work/T-1", name)
-
-	_, err = lsofName("p5002\n")
-	assert.Error(t, err)
+func TestLsofCwds(t *testing.T) {
+	raw := "p5002\nfcwd\nn/home/alex/work/T-1\np5003\nfcwd\nn/home/alex/work/T-2\np5004\n"
+	assert.Equal(t, map[int]string{5002: "/home/alex/work/T-1", 5003: "/home/alex/work/T-2"}, lsofCwds(raw))
+	assert.Empty(t, lsofCwds(""))
 }

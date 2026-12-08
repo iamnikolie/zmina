@@ -336,7 +336,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		ProcArgs:          procArgs,
 		Parent:            a.parentOf(),
 		Procs:             procList,
-		Cwd:               procCwd,
+		Cwds:              procCwds,
 		State:             shift.NewState(),
 		Tasks:             taskStore(c),
 		Later:             laterStore(c),

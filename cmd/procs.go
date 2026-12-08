@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,27 +46,55 @@ func parseProcs(out string) []shift.Proc {
 	return procs
 }
 
-// procCwd reads a process's working directory: /proc on Linux, lsof elsewhere.
-func procCwd(pid int) (string, error) {
+// procCwds reads the working directories of these processes: /proc on Linux, else one lsof call for all of them. A
+// process that ended, or one of another user (whose directory this user may not read; a seat runs as this user), is left
+// out.
+func procCwds(pids []int) (map[int]string, error) {
+	out := make(map[int]string, len(pids))
+
 	if runtime.GOOS == "linux" {
-		return os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+		for _, pid := range pids {
+			d, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+
+			switch {
+			case err == nil:
+				out[pid] = d
+			case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
+			default:
+				return nil, err
+			}
+		}
+
+		return out, nil
 	}
 
-	out, err := runTool(psTimeout, false, "lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn")
-	if err != nil {
-		return "", err
+	list := make([]string, 0, len(pids))
+	for _, pid := range pids {
+		list = append(list, strconv.Itoa(pid))
 	}
 
-	return lsofName(string(out))
+	raw, err := runTool(psTimeout, false, "lsof", "-a", "-d", "cwd", "-p", strings.Join(list, ","), "-Fn")
+	// lsof exits 1 when one of the processes asked for had nothing to list: it ended, or is another user's.
+	if exit := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return nil, err
+	}
+
+	return lsofCwds(string(raw)), nil
 }
 
-// lsofName is the file name in lsof's -Fn output: the line that starts with n.
-func lsofName(out string) (string, error) {
-	for line := range strings.SplitSeq(out, "\n") {
-		if name, ok := strings.CutPrefix(line, "n"); ok && name != "" {
-			return name, nil
+// lsofCwds reads lsof's -Fn output: a p<pid> line opens each process, its n<name> line is the directory.
+func lsofCwds(raw string) map[int]string {
+	out := map[int]string{}
+	pid := 0
+
+	for line := range strings.SplitSeq(raw, "\n") {
+		switch {
+		case strings.HasPrefix(line, "p"):
+			pid, _ = strconv.Atoi(line[1:])
+		case strings.HasPrefix(line, "n") && pid > 0 && len(line) > 1:
+			out[pid] = line[1:]
 		}
 	}
 
-	return "", errors.New("lsof named no working directory")
+	return out
 }
