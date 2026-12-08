@@ -72,17 +72,19 @@ file in the worktree was written, and `git commit` in it worked.
 **What stage 1 does not shut: Bash.** The Bash sandbox refuses many direct reads and writes (measured with the probe
 from a session started in the worktree: the key files cannot be listed, the ssh agent, tmux sockets and the Chrome CDP
 port are refused, a write under `~` outside the allowed dirs fails, the network is held to the listed hosts). None of
-that is shut, because Bash still writes places whose content runs as the owner, outside any sandbox:
+that is shut, because Bash still writes places whose content runs as the owner, outside any sandbox, and through
+them reaches the rest. The first three rows Bash writes directly; the last two it reaches through what it planted:
 
-| What Bash still writes in stage 1 | Measured | What it opens |
+| What Bash still reaches in stage 1 | Measured | What it opens |
 |---|---|---|
 | another worktree's `.claude/settings.json` and `.mcp.json` (under `~/.zmina/worktrees`) | written (review, fixture: `printf` into both files of a sibling worktree succeeded; a control write outside the allowed dirs was refused in the same session, so the sandbox was on) | a hook or MCP server that runs as the owner, unsandboxed, when that worktree's next seat starts: its author on a reject, its reviewer. Kit seats load project settings (`--setting-sources project,local`), and stage 1 starts each seat in its worktree |
 | `~/.zmina`: `state.json`, inboxes, tasks, the mesh outbox, other worktrees, the top-level scripts, other crews' dirs | written (the sandbox's `allowWrite`; a `denyWrite` of the worktrees dir also shut the seat's own, measured) | forged lines to any seat (the channel tags), rewritten tasks, and code the owner or a ticker runs; `denyWrite` names only the code dirs it knows |
+| `~/.cache` (the sandbox's `allowWrite`): `remote-verify`'s cached public-check program, its pass records and its run worktrees; other tools may cache code there too | in the grant; not probed (read from the settings and the scripts, no write into the real cache) | a program the owner runs: `remote-verify` runs `~/.cache/remote-verify/publiccheck-<key>` whenever it is executable, and the key is a hash of what the seat can compute (two git object ids and the Go version). A forged done check: `remote-verify` exits 0 without running when a pass record for the commit is there, and its name and first line are computable too. Owner git commands in the run worktrees, whose `.git` file a seat can point at a git dir of its own (hooks, `core.fsmonitor`). Moving the done check to the ticker (stage 1 below) does not help while this cache stays writable by the seat |
 | programs on PATH (`~/.local/bin`, `~/go/bin`, Homebrew) and the zmina binary `~/.local/bin` links to | refused to Bash directly from the worktree; one step away through the planted hook. A Write overwrote a 0755 script outside the worktree and it kept its mode (review, fixture, `bypassPermissions`): an overwritten program stays runnable | code run as the owner by whoever calls it next: the ticker, the merge loop, every seat, the owner |
 | the owner's home: keys, shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents`, the Claude namespace, the main checkout's `.git/hooks` and `.git/config` | refused to Bash directly; one step away through the planted hook | the planted hook has the owner's whole reach, keys and network included |
 
-Also open: moving a ref in the main checkout (a worktree reaches its git dir); file-tool writes in temp, which every
-seat shares; an MCP tool or other tool the allow list names.
+Also open: moving a ref in the main checkout (a worktree reaches its git dir); file-tool and Bash writes in temp,
+which every seat shares; an MCP tool or other tool the allow list names.
 
 Only an OS boundary around the whole seat shuts these: a `sandbox-exec` profile (option 3) or a Unix user per seat
 (option 4), with stage 2's courier taking `~/.zmina` off the seat's write list. Narrowing stage 1 further (a
@@ -156,7 +158,8 @@ user only), so a key a seat holds runs the check and nothing else.
 `contrib/seat-isolation.settings.json` to the seat's `--settings`, with the paths filled in for that crew (its zmina
 home) and no `--permission-mode` of its own, so the seat runs in `dontAsk`. The kit rule keeps `sandbox` zmina's, so a
 kit cannot loosen it. The done-check and `remote-verify` move out of the seat: the seat asks (`zmina task done`
-already runs the check; it would run it from the ticker's process instead of the seat's shell). `zmina doctor` says
+already runs the check; it would run it from the ticker's process instead of the seat's shell). That does not stop a
+seat from forging the check's result while the check's cache in `~/.cache` stays on its write list. `zmina doctor` says
 which seats are isolated and runs the probe in one of them. An isolated seat is started in the task's worktree,
 fresh for each task, never in the role's `dir`. Stage 1 is not a security boundary (see "What stage 1 does not shut"):
 no seat gets more autonomy or less oversight because it runs isolated. A trial on a reviewer seat, started per review
