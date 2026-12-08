@@ -83,11 +83,17 @@ func TestMemoryBlock(t *testing.T) {
 	assert.Equal(t, 5000, c.Memory.MaxTokens())
 	assert.Equal(t, "sonnet", c.Memory.RunModel())
 
+	assert.Equal(t, MemoryAuto, c.Memory.RunMode())
+
+	c, err = Load(write(t, base+"memory: {mode: inline}\n"))
+	require.NoError(t, err)
+	assert.Equal(t, MemoryInline, c.Memory.RunMode())
+
 	c, err = Load(write(t, base+"memory: {enabled: false}\n"))
 	require.NoError(t, err)
 	assert.False(t, c.Memory.On())
 
-	for _, bad := range []string{"memory: {every: 2h}", "memory: {max: 100k}", "memory: {budget: 99}", "memory: sometimes"} {
+	for _, bad := range []string{"memory: {every: 2h}", "memory: {max: 100k}", "memory: {budget: 99}", "memory: sometimes", "memory: {mode: fast}"} {
 		_, err := Load(write(t, base+bad+"\n"))
 		assert.ErrorContains(t, err, "memory", bad)
 	}

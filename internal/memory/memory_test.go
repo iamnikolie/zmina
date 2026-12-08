@@ -123,7 +123,22 @@ func TestApplyAndRevert(t *testing.T) {
 
 func TestPromptAndTokens(t *testing.T) {
 	s := read(t, fixture(t, map[string]string{"a.md": "alpha"}))
-	p := Prompt(s, 3000, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+	p := Prompt(s, 3000, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), false)
+	assert.Contains(t, p, "Read MEMORY.md and every memory file")
+	assert.NotContains(t, p, "<file name=")
+
+	in := Prompt(s, 3000, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), true)
+	assert.Contains(t, in, "are below, whole")
+	assert.Contains(t, in, "<file name=\"a.md\">\nalpha\n</file>")
+	assert.Contains(t, in, "<file name=\"MEMORY.md\">")
+
+	assert.True(t, Inline("auto", s))
+	assert.True(t, Inline("inline", s))
+	assert.False(t, Inline("read", s))
+
+	big := Snapshot{Index: strings.Repeat("x", InlineMax+1)}
+	assert.False(t, Inline("auto", big), "past InlineMax auto reads")
+
 	assert.Contains(t, p, "Today is 2026-11-01")
 	assert.Contains(t, p, "links 1 memory files")
 	assert.Contains(t, p, "under 3000 tokens")

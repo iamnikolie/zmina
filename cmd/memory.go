@@ -49,10 +49,12 @@ type memoryState struct {
 
 // memoryRun is one run's record, beside its archive: runs/<id>/run.json.
 type memoryRun struct {
-	ID       string         `json:"id"`
-	Dir      string         `json:"dir"`
-	At       time.Time      `json:"at"`
-	Model    string         `json:"model"`
+	ID    string    `json:"id"`
+	Dir   string    `json:"dir"`
+	At    time.Time `json:"at"`
+	Model string    `json:"model"`
+	// Mode is how the model got the files: inline or read.
+	Mode     string         `json:"mode,omitempty"`
 	Cost     float64        `json:"cost"`
 	Error    string         `json:"error,omitempty"`
 	Summary  string         `json:"summary,omitempty"`
@@ -205,6 +207,7 @@ func (a *app) memoryTidyCommand() *cobra.Command {
 	var (
 		dir            string
 		dry, scheduled bool
+		mode           string
 	)
 
 	c := &cobra.Command{
@@ -212,12 +215,17 @@ func (a *app) memoryTidyCommand() *cobra.Command {
 		Short: "Tidy the crew's memory now: every memory directory of its roles, or --dir one; --dry-run prints the plan",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.memoryTidy(cmd.Context(), cmd.OutOrStdout(), dir, dry, scheduled)
+			if mode != "" && !crew.ValidMemoryMode(mode) {
+				return fmt.Errorf("--mode %q: auto, inline or read", mode)
+			}
+
+			return a.memoryTidy(cmd.Context(), cmd.OutOrStdout(), dir, mode, dry, scheduled)
 		},
 	}
 
 	c.Flags().StringVar(&dir, "dir", "", "only this memory directory (one zmina memory ls names)")
 	c.Flags().BoolVar(&dry, "dry-run", false, "ask the model and print its plan; change nothing")
+	c.Flags().StringVar(&mode, "mode", "", "inline (every file in the first request), read (the model reads them one by one) or auto; default the crew file's memory.mode")
 	c.Flags().BoolVar(&scheduled, "scheduled", false, "started by the ticker")
 	_ = c.Flags().MarkHidden("scheduled")
 
@@ -248,7 +256,7 @@ func memoryLock(c *crew.Crew) (func(), bool) {
 }
 
 // memoryTidy runs the pass: on the directories due (scheduled), on every one of the crew's or the one named (by hand).
-func (a *app) memoryTidy(ctx context.Context, out io.Writer, only string, dry, scheduled bool) error {
+func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, dry, scheduled bool) error {
 	c, err := a.loadCrew()
 	if err != nil {
 		return err
@@ -292,7 +300,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only string, dry, s
 	var failed []string
 
 	for _, d := range dirs {
-		run, err := a.memoryOne(ctx, out, c, d, dry)
+		run, err := a.memoryOne(ctx, out, c, d, mode, dry)
 		if err != nil {
 			failed = append(failed, fmt.Sprintf("%s: %v", tildeHome(d), err))
 		}
@@ -328,7 +336,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only string, dry, s
 // memoryOne tidies one directory: the snapshot, the model's plan, the check, and (not dry) the archive, the change, the
 // record, the owner's todo item and the cost in the log. A run that asked the model is recorded even when it failed;
 // the ticker tries a failed directory again a day later (memoryRetry).
-func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir string, dry bool) (memoryRun, error) {
+func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, mode string, dry bool) (memoryRun, error) {
 	before, err := memory.Read(dir)
 	if err != nil {
 		return memoryRun{}, err
@@ -345,11 +353,12 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir st
 	}
 
 	now := time.Now().UTC()
-	run := memoryRun{ID: now.Format("20060102T150405Z"), Dir: dir, At: now, Model: model}
+	inline := memory.Inline(or(mode, c.Memory.RunMode()), before)
+	run := memoryRun{ID: now.Format("20060102T150405Z"), Dir: dir, At: now, Model: model, Mode: memory.ModeName(inline)}
 
 	var plan memory.Plan
 
-	cost, err := lesson.Ask(ctx, seatFor(c.Namespace, model), dir, memory.Prompt(before, c.Memory.MaxTokens(), now),
+	cost, err := lesson.Ask(ctx, seatFor(c.Namespace, model), dir, memory.Prompt(before, c.Memory.MaxTokens(), now, inline),
 		memory.Schema, c.Memory.RunBudget(), &plan)
 	run.Cost = cost
 
@@ -362,7 +371,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir st
 			return memoryRun{}, err
 		}
 
-		printMemoryPlan(out, before, plan, cost)
+		printMemoryPlan(out, before, plan, cost, run.Mode)
 
 		return memoryRun{}, nil
 	}
@@ -425,9 +434,9 @@ func (a *app) memoryAsk(c *crew.Crew, title, text string) string {
 	return id
 }
 
-func printMemoryPlan(out io.Writer, before memory.Snapshot, p memory.Plan, cost float64) {
-	fmt.Fprintf(out, "%s (dry run, $%.2f): index %s → about %s tokens, %d files, %d written, %d dropped\n",
-		tildeHome(before.Dir), cost, shift.Tokens(memory.Tokens(before.Index)), shift.Tokens(memory.Tokens(p.Index)),
+func printMemoryPlan(out io.Writer, before memory.Snapshot, p memory.Plan, cost float64, mode string) {
+	fmt.Fprintf(out, "%s (dry run, %s, $%.2f): index %s → about %s tokens, %d files, %d written, %d dropped\n",
+		tildeHome(before.Dir), mode, cost, shift.Tokens(memory.Tokens(before.Index)), shift.Tokens(memory.Tokens(p.Index)),
 		len(before.Files), len(p.Write), len(p.Drop))
 	fmt.Fprintln(out, strings.TrimSpace(p.Summary))
 

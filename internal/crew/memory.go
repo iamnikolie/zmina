@@ -18,6 +18,18 @@ const (
 	DefaultMemoryBudget = 8.0
 )
 
+// Memory pass modes: how the model gets the memory files.
+const (
+	MemoryAuto   = "auto"
+	MemoryInline = "inline"
+	MemoryRead   = "read"
+)
+
+// ValidMemoryMode says whether mode is one of the memory pass's modes.
+func ValidMemoryMode(mode string) bool {
+	return mode == MemoryAuto || mode == MemoryInline || mode == MemoryRead
+}
+
 // Memory is zmina's memory pass: a model that tidies the Claude auto memory of the crew's directories (MEMORY.md and
 // the memory files it lists) once its index has grown past Max, at most once an Every. On unless the crew file says
 // memory: off.
@@ -29,6 +41,9 @@ type Memory struct {
 	Max    string  `yaml:"max,omitempty"`
 	Model  string  `yaml:"model,omitempty"`
 	Budget float64 `yaml:"budget,omitempty"`
+	// Mode is how the model gets the memory files: inline (all of them in its first request), read (it reads them one
+	// by one with its tools) or auto (inline while they fit, MemoryInlineMax; the default).
+	Mode string `yaml:"mode,omitempty"`
 	// Enabled false turns a block off without removing it.
 	Enabled *bool `yaml:"enabled,omitempty"`
 }
@@ -66,7 +81,7 @@ func (m *Memory) UnmarshalYAML(n *yaml.Node) error {
 
 // MarshalYAML writes off for a pass turned off, nothing for the default, else the block.
 func (m Memory) MarshalYAML() (any, error) {
-	if m.Every == "" && m.Max == "" && m.Model == "" && m.Budget == 0 && m.Enabled == nil {
+	if m.Every == "" && m.Max == "" && m.Model == "" && m.Budget == 0 && m.Mode == "" && m.Enabled == nil {
 		if m.off {
 			return "off", nil
 		}
@@ -105,6 +120,9 @@ func (m Memory) MaxTokens() int {
 // RunModel is the pass's model.
 func (m Memory) RunModel() string { return or(strings.TrimSpace(m.Model), DefaultMemoryModel) }
 
+// RunMode is how the model gets the memory files: MemoryInline, MemoryRead or MemoryAuto.
+func (m Memory) RunMode() string { return or(strings.ToLower(strings.TrimSpace(m.Mode)), MemoryAuto) }
+
 // RunBudget is what one run may spend, in API-equivalent dollars.
 func (m Memory) RunBudget() float64 {
 	if m.Budget > 0 {
@@ -121,6 +139,10 @@ func (m Memory) check() error {
 
 	if _, err := parseMemoryMax(m.Max); err != nil {
 		return fmt.Errorf("memory.max %q: %w", m.Max, err)
+	}
+
+	if !ValidMemoryMode(m.RunMode()) {
+		return fmt.Errorf("memory.mode %q: auto, inline or read", m.Mode)
 	}
 
 	if m.Budget < 0 || m.Budget > 50 {

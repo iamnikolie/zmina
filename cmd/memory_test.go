@@ -49,7 +49,7 @@ func memoryCrew(t *testing.T, extra string, n int) (string, string) {
 }
 
 // fakeMemorySeat answers every call with a plan that merges note-b into note-a and keeps the rest.
-func fakeMemorySeat(t *testing.T, calls *int) {
+func fakeMemorySeat(t *testing.T, calls *int, inlined *bool) {
 	t.Helper()
 
 	memorySeat = func(_, model string) lesson.Seat {
@@ -58,6 +58,7 @@ func fakeMemorySeat(t *testing.T, calls *int) {
 			assert.Equal(t, "opus", model)
 			assert.FileExists(t, filepath.Join(dir, "MEMORY.md"), "the seat works in the memory directory")
 			assert.Contains(t, prompt, "Bring the index under")
+			*inlined = strings.Contains(prompt, "<file name=")
 			assert.InDelta(t, 8.0, budget, 0.001)
 
 			entries, _ := os.ReadDir(dir)
@@ -81,10 +82,21 @@ func fakeMemorySeat(t *testing.T, calls *int) {
 func TestMemoryTidyAppliesRecordsAndReverts(t *testing.T) {
 	path, mem := memoryCrew(t, "", 12)
 	calls := 0
-	fakeMemorySeat(t, &calls)
+	inlined := false
+	fakeMemorySeat(t, &calls, &inlined)
 
-	out, _, err := zm(t, path, "memory", "tidy", "--dry-run")
+	out, _, err := zm(t, path, "memory", "tidy", "--dry-run", "--mode", "read")
 	require.NoError(t, err)
+	assert.Contains(t, out, "(dry run, read, ")
+	assert.False(t, inlined, "read mode: the files are not in the prompt")
+
+	out, _, err = zm(t, path, "memory", "tidy", "--dry-run")
+	require.NoError(t, err)
+	assert.Contains(t, out, "(dry run, inline, ", "auto puts a small memory in the prompt")
+	assert.True(t, inlined)
+
+	_, _, err = zm(t, path, "memory", "tidy", "--mode", "fast")
+	require.ErrorContains(t, err, "auto, inline or read")
 	assert.Contains(t, out, "drop note-b.md: merged into note-a")
 	assert.FileExists(t, filepath.Join(mem, "note-b.md"), "a dry run changes nothing")
 
@@ -121,7 +133,7 @@ func TestMemoryTidyAppliesRecordsAndReverts(t *testing.T) {
 	out, _, err = zm(t, path, "memory", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "reverted")
-	assert.Equal(t, 2, calls)
+	assert.Equal(t, 3, calls)
 }
 
 // The ticker tidies a memory only when its index is past memory.max and its last pass is memory.every ago; off is off.
