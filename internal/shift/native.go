@@ -134,6 +134,12 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 
 	rs.Posted = append(rs.Posted, Posted{Line: line, MsgID: id, Session: sess.SessionID, At: now})
 
+	// A role's line is posted between turns and starts one: its batch window starts again (batch.go). The dispatcher's post may
+	// go into a turn it is in, and says so itself.
+	if name != s.Crew.Dispatcher {
+		s.batched(name, now)
+	}
+
 	if broke != nil {
 		s.log(name, "post-broken", "", broke.Error()+"; followed until it shows or "+span(postedWait)+" pass: "+what)
 	} else {

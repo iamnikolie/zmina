@@ -33,7 +33,7 @@ var crewSyncHarmless = []string{"stuck_minutes", "idle_minutes", "release_idle_m
 func CrewSyncHarmlessRole() []string { return slices.Clone(crewSyncHarmlessRole) }
 
 var crewSyncHarmlessRole = []string{"about", "place", "instances", "session", "resume", "expires", "delivery",
-	"output_cap", "context_max", "context_action", "restart_at", "restart_idle", "restart_done", "release_idle_minutes"}
+	"output_cap", "context_max", "context_action", "restart_at", "restart_idle", "restart_done", "release_idle_minutes", "batch"}
 
 // CrewSyncFacts is what the crew-sync rule (this crew's file pushed to one node, in place of the file there) is given. The caller
 // reads both files itself, the one this node would send and the one the node holds as the ask kept it, never the asker's words;

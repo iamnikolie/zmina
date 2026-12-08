@@ -1237,8 +1237,9 @@ func (s *Shift) deliverOnce(now time.Time) string {
 		return s.postDispatcher(d, sess, local, remote, notes, now)
 	}
 
-	// Typed, the signals would pass for the owner's own lines: they wait until its session is told its tag.
-	if s.tagHeld(d) {
+	// Typed, the signals would pass for the owner's own lines: they wait until its session is told its tag. Typed, a line
+	// starts a turn: routine ones wait for the batch window (batch.go).
+	if s.tagHeld(d) || s.batchHeld(d, now) {
 		return ""
 	}
 
@@ -1267,6 +1268,12 @@ func (s *Shift) postDispatcher(d string, sess *registry.Session, local, remote, 
 
 	quiet := s.quiet(d, sess)
 	if !quiet && !s.midTurn(d, sess) {
+		return ""
+	}
+
+	// A post that would start a turn, of routine lines only, waits for the dispatcher's batch window (batch.go); one into a
+	// turn it is in starts none and goes.
+	if quiet && s.batchHeld(d, now) {
 		return ""
 	}
 
@@ -1482,6 +1489,11 @@ func (s *Shift) postDispatcher(d string, sess *registry.Session, local, remote, 
 	s.State.RemoteBatches = 0
 	s.Told = true
 	s.log(d, "told", "", text)
+
+	// Posted between turns, it starts one: the batch window starts again.
+	if quiet {
+		s.batched(d, now)
+	}
 
 	return text
 }
@@ -1735,6 +1747,12 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 	s.syncBells(name)
 
 	if rs.settling(now) {
+		return ""
+	}
+
+	// Only routine lines wait, and its batch window since zmina last gave it a turn is not over: they wait for what comes
+	// meanwhile, to go with it in one post (batch.go).
+	if s.batchHeld(name, now) {
 		return ""
 	}
 

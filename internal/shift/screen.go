@@ -632,6 +632,15 @@ func (s *Shift) typeLine(name, line string) error {
 	// Typed whole into an input line read empty: nothing of an earlier broken line is left to look for.
 	s.State.Role(name).Partial = ""
 
+	// A line for the conversation, typed at its prompt, starts a turn: the role's batch window starts again (batch.go). One
+	// its Enter never sent started none: the window it had is given back (below).
+	rs := s.State.Role(name)
+	window := rs.BatchedAt
+
+	if !strings.HasPrefix(line, "/") {
+		s.batched(name, s.Now())
+	}
+
 	for try := 0; ; try++ {
 		s.pause(submitWait)
 
@@ -642,6 +651,7 @@ func (s *Shift) typeLine(name, line string) error {
 
 		if try == submitTries {
 			s.clearInput(name, line)
+			rs.BatchedAt = window
 
 			return errUnsent
 		}

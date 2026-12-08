@@ -35,8 +35,10 @@ import (
 // posted to a role and how many times in a row: a 7 reads as it is, and a zmina that does not know the field would post a
 // line said again as it was, which Claude Code drops as a duplicate. 9 adds RoleState.LastEnd, how a role's last session
 // ended: an 8 reads as it is, and a zmina that does not know the field would drop it, and zmina ls would no longer say
-// why a seat that died is down.
-const stateVersion = 9
+// why a seat that died is down. 10 adds RoleState.BatchedAt, when zmina last gave a role with a batch window a turn: a 9
+// reads as it is (never given: nothing waits), and a zmina that does not know the field would drop it and let the next
+// routine line start a turn inside the window.
+const stateVersion = 10
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -189,6 +191,9 @@ type RoleState struct {
 	// DispatchTriedAt is when a post or a typed line of signals and notes to the dispatcher last failed. Nothing is
 	// counted there; the next try only waits retryGap (dispatchTriedLately).
 	DispatchTriedAt time.Time `json:"dispatch_tried_at,omitzero"`
+	// BatchedAt is when zmina last gave the role a line between turns (a post or a typed line that starts a turn), kept for a
+	// role with a batch window only: its routine lines wait until the window has passed since then (batch.go).
+	BatchedAt time.Time `json:"batched_at,omitzero"`
 	// TypedAt is when a line for the conversation was last typed into the role's input line. The line after it waits
 	// for the transcript to show a turn after it, or for typedSettle (atPrompt).
 	TypedAt time.Time `json:"typed_at,omitzero"`

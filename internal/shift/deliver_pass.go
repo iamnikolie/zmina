@@ -34,7 +34,10 @@ func (s *Shift) Waiting() []string {
 		if name == s.Crew.Dispatcher {
 			// The cheap tests first: a record is read only for a dispatcher that has something to give. Held, it is the owner's
 			// own line, wherever it stands in its queue, that it can still be given.
-			if !rs.dispatchTriedLately(now) && s.dispatcherWaits(rs, now) && (!s.deliveryHeld(name, now) || s.ownerWaits(name, rs, now)) {
+			// Held by its batch window, it still takes into a turn it is in what waits for its ack (dispatchMidTurn).
+			if !rs.dispatchTriedLately(now) && s.dispatcherWaits(rs, now) &&
+				(!s.batchHeld(name, now) || s.dispatchMidTurn(now)) &&
+				(!s.deliveryHeld(name, now) || s.ownerWaits(name, rs, now)) {
 				out = append(out, name)
 			}
 
@@ -50,9 +53,10 @@ func (s *Shift) Waiting() []string {
 }
 
 // queueWaits reports whether a role that is not the dispatcher has a line a pass could give it now: one queued that did not
-// fail less than countedGap ago, and not held for a failed turn, bar the owner's own line (ownerWaits).
+// fail less than countedGap ago, not waiting for the role's batch window (batchHeld, which reads its delivery cards only for a
+// role whose window is running), and not held for a failed turn, bar the owner's own line (ownerWaits).
 func (s *Shift) queueWaits(name string, rs *RoleState, now time.Time) bool {
-	if len(rs.Inbox) == 0 {
+	if len(rs.Inbox) == 0 || s.batchHeld(name, now) {
 		return false
 	}
 
