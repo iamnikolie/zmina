@@ -75,7 +75,12 @@ func plantCountPath(s *shift.Shift) string {
 
 // loadPlant is the plant record of review; ok is false when the review was not planted.
 func loadPlant(s *shift.Shift, review string) (r plantRecord, ok bool, err error) {
-	raw, err := os.ReadFile(plantRecordPath(s, review))
+	return loadPlantFile(plantRecordPath(s, review), review)
+}
+
+// loadPlantFile is loadPlant from the record's path.
+func loadPlantFile(path, review string) (r plantRecord, ok bool, err error) {
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return plantRecord{}, false, nil
 	}
@@ -372,7 +377,12 @@ func plantNote(s *shift.Shift, rev task.Task) string {
 
 // plantRecords are the crew's plant records, in no order; none when the directory is not there.
 func plantRecords(s *shift.Shift) []plantRecord {
-	entries, err := os.ReadDir(s.Crew.Layout().Plants())
+	return readPlants(s.Crew.Layout().Plants())
+}
+
+// readPlants are the plant records in dir, a crew's plants directory; a record that does not read is left out.
+func readPlants(dir string) []plantRecord {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
@@ -385,7 +395,7 @@ func plantRecords(s *shift.Shift) []plantRecord {
 			continue
 		}
 
-		if r, ok, err := loadPlant(s, strings.TrimSuffix(name, ".json")); err == nil && ok {
+		if r, ok, err := loadPlantFile(filepath.Join(dir, name), strings.TrimSuffix(name, ".json")); err == nil && ok {
 			out = append(out, r)
 		}
 	}

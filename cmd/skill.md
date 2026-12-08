@@ -4844,6 +4844,11 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   Verify): `Review findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; unverified 1 reject (0
   findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.` Read from the review tasks' `review.verify`; `--role r`
   is that reviewer's; `--json` has them as `review_findings`; `--all` asks the peers too (one older than this has none).
+- **Planted defects**, under it, when `auto_review`'s plant decided on planted reviews in the window (Review, Plant): `Planted
+  defects: 2 caught of 3 (66%), 1 unread (the findings did not split); by seat: dev2 1/1 (1 unread), reviewer 1/2; by model:
+  gpt-6 1/2, opus 1/1 (1 unread).` Each score is caught of caught and missed; a void plant scores nothing. A reject that passed
+  because its only finding was the plant is not among the review findings above. Read from `plants/<review>.json`; `--role r` is
+  that seat's; `--json` has them as `plants`; `--all` asks the peers too (one older than this has none).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the

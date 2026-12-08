@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -299,4 +300,41 @@ func TestTheSweepVoidsThePlantOfAReviewThatIsGone(t *testing.T) {
 	assert.Equal(t, plantVoid, plantOf(t, file, "T-2").Outcome)
 	assert.NoDirExists(t, copyDir)
 	assert.Empty(t, reviewBeatOutput(t, file), "swept once")
+}
+
+// zmina usage says how many planted defects were caught, by seat and by model; a void plant is not scored, and an unread one is
+// counted apart.
+func TestUsageScoresThePlants(t *testing.T) {
+	var out bytes.Buffer
+
+	printPlants(&out, []usagePlant{
+		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantCaught},
+		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantMissed},
+		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: plantCaught},
+		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: plantUnread},
+	}, false)
+	assert.Equal(t, "\nPlanted defects: 2 caught of 3 (66%), 1 unread (the findings did not split); by seat: dev2 1/1 (1 unread), "+
+		"reviewer 1/2; by model: gpt-6 1/2, opus 1/1 (1 unread).\n", out.String())
+
+	out.Reset()
+	printPlants(&out, nil, false)
+	assert.Empty(t, out.String(), "nothing planted, nothing said")
+
+	// Read from the crew's plant records in the window.
+	file, _, _ := plantedReview(t)
+	closeAs(t, file, "reviewer", "T-2", "--verdict", "accept")
+
+	got := usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	require.Len(t, got, 1)
+	assert.Equal(t, usagePlant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: plantMissed}, got[0])
+	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
+}
+
+// A void plant scores nothing.
+func TestUsageLeavesAVoidPlantOut(t *testing.T) {
+	file, _, _ := plantedReview(t)
+
+	_, _, err := zm(t, file, "task", "drop", "T-2")
+	require.NoError(t, err)
+	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Time{}))
 }
