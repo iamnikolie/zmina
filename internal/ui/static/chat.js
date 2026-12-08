@@ -8,6 +8,11 @@
   // A talk about one task (the board's panel, ?about=T-12&about_title=…): every line goes as a reply to it, so the role
   // reads which task it is about and the turn is that task's.
   const about = params.get("about") ? {id: params.get("about"), title: params.get("about_title") || ""} : null;
+  // The board asks for a line to be said here (its Explain button): it goes as if typed and sent.
+  if (about && window.parent !== window) window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.data?.zmina !== "say" || !e.data.text) return;
+    input.value = e.data.text; input.dispatchEvent(new Event("input")); $("composer").requestSubmit();
+  });
   // Inside the cockpit's talk panel: the panel is the page's way back, not the header's link.
   document.body.classList.toggle("embed", params.get("embed") === "1");
   // Embedded in the cockpit's panel, Esc closes the panel (the parent page), unless a picker or dictation has it.
@@ -417,6 +422,14 @@
     // time stays last. The sort is stable, so the conversation's own order holds.
     const when = (row) => { const t = Date.parse(row.at); return Number.isNaN(t) ? Infinity : t; };
     rows.sort((a, b) => when(a) - when(b));
+    // A talk about one task shows only that talk: from each of the owner's lines about it up to his next line about
+    // anything else. The rest of the role's conversation is its own business.
+    if (about) {
+      const mark = "Re " + about.id + " (";
+      let on = false;
+      const kept = rows.filter(row => { if (row.role === "user") on = (row.text || "").includes(mark); return on; });
+      rows.length = 0; rows.push(...kept);
+    }
     const keep = new Set();
     rows.forEach((row, index) => {
       keep.add(row.id);

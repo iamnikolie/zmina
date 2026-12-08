@@ -117,3 +117,10 @@
 .d-link a { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .d-talk { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--panel); }
 @media (max-width: 900px) { .drawer { width: 100vw; } }
+.d-actions { display: flex; align-items: center; gap: .75rem; margin: .9rem 0 .2rem; font-size: 12px; color: var(--faint); }
+.d-explain {
+  padding: .45rem .9rem; border-radius: 6px; border: 1px solid var(--work); background: none; color: var(--work);
+  font: 600 13px var(--sans); cursor: pointer;
+}
+.d-explain:hover { background: color-mix(in srgb, var(--work) 12%, transparent); }
+.d-explain:disabled { opacity: .6; cursor: default; }

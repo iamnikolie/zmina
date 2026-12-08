@@ -153,6 +153,10 @@ function renderLive() {
 
 let shownKey = ""; // the card the panel was drawn for
 
+// EXPLAIN is what Explain asks the role: the task in plain words, for the owner.
+const EXPLAIN = "Explain this task to me simply, in Russian, in 3-5 short sentences: what it is about, where it stands now, " +
+  "and what exactly you need from me, if anything. No internal terms, ids or commands.";
+
 function section(name, text, cls) {
   if (!text) return null;
   return el("section", "d-sec" + (cls ? " " + cls : ""), el("h3", "", name), el("div", "d-text", text));
@@ -189,17 +193,25 @@ async function openCard(c) {
   const n = info.needs;
   const need = n ? [n.note || n.text, n.rec ? "Recommended: " + n.rec + (n.reason ? " — " + n.reason : "") : "",
     n.options?.length ? "Options: " + n.options.join(" · ") : ""].filter(Boolean).join("\n\n") : "";
-  body.replaceChildren(
+  const t = info.talk, about = info.kind !== "talk" && info.id;
+  const explain = about && t?.role ? attrs(el("button", "d-explain", "Explain it simply"), { type: "button" }) : null;
+  body.replaceChildren(...[
+    explain ? el("div", "d-actions", explain, el("span", "", "asks " + t.role + " for a short plain answer in Russian")) : null,
     section("Needs from you", need, "need"),
     section(info.kind === "talk" ? "The line it is on" : "Asked", info.kind === "talk" ? info.title : info.asked),
     section("Where it stands", info.note),
     info.url ? el("p", "d-link", attrs(el("a", "", info.url), { href: info.url, target: "_blank", rel: "noopener" })) : null,
-  );
-  const t = info.talk;
+  ].filter(Boolean));
   if (t?.role) {
     const q = { embed: "1", node: t.node || "", crew: t.crew, role: t.role };
-    if (info.kind !== "talk" && info.id) { q.about = info.id; q.about_title = info.title || ""; }
-    d.append(attrs(el("iframe", "d-talk"), { src: "chat.html?" + new URLSearchParams(q), title: "Talk with " + t.role }));
+    if (about) { q.about = info.id; q.about_title = info.title || ""; }
+    const frame = attrs(el("iframe", "d-talk"), { src: "chat.html?" + new URLSearchParams(q), title: "Talk with " + t.role });
+    d.append(frame);
+    if (explain) explain.onclick = () => {
+      explain.disabled = true;
+      explain.textContent = "Asked";
+      frame.contentWindow?.postMessage({ zmina: "say", text: EXPLAIN }, location.origin);
+    };
   }
 }
 
