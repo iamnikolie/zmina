@@ -1933,7 +1933,7 @@ func deadWhy(s *shift.Shift, name string) string {
 		lines := strings.Split(strings.TrimSpace(screen), "\n")
 		for i := len(lines) - 1; i >= 0; i-- {
 			if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "Pane is dead") {
-				return l
+				return shift.MaskTags(l)
 			}
 		}
 

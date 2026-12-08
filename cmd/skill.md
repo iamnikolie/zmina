@@ -701,12 +701,16 @@ message behind an approval dialog). With the dialog gone, any session the
 role's inbox is reachable from — the owner's local sessions in the namespace, and with Remote Control the account's
 sessions on other machines — can message it, and its message reads like zmina's (`[zmina] …`, a role's name, a
 session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`: twelve random
-characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. Claude Code drops
-a message identical to the one before it from the same sender, and every post is zmina's: a text posted to the same
-session as the post before it (a hand-off refreshed, a nudge, a signal said again) carries `[again <n>]` behind the
-tag, n counting the times in a row (`last_post` in `state.json` keeps a digest of the text, never the text); another
-text or another session starts the count over, and a post that did not reach the session does not count. Every reader
-of a posted line (the transcript's, Chat's) takes the mark off with the tag. The
+characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. Nor does
+anything that shows a seat's screen or conversation to someone else: `zmina peek` (with `--raw` too), the cockpit's
+peek and terminal history (here or from another node), Chat, the last screen line `ls` gives a dead seat and the
+dispatcher's recovery pack show any tag in it as `[zmina:…]`, so a seat that peeks another never learns its tag; only
+the live terminal in `zmina ui` is the pane itself, as `zmina attach`. Claude Code drops a message identical to the
+one before it from the same sender, and every post is zmina's: a text posted to the same session as the post before it
+(a hand-off refreshed, a nudge, a signal said again) carries `[again <n>]` behind the tag, n counting the times in a
+row (`last_post` in `state.json` keeps a digest of the text, never the text); another text or another session starts
+the count over, and a post that did not reach the session does not count. Every reader of a posted line (the
+transcript's, Chat's) takes the mark off with the tag. The
 `SessionStart` hook (`zmina pending --brief`) tells it at start, resume, compaction and clear — this start's, saved
 before the session runs — and, the rule printed, records the session and a digest of the tag (never the tag) in
 `hooks/<role>.tag.json` (0600; a start removes it). Until a record names the session a line would go to and this

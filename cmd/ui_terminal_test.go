@@ -136,7 +136,7 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	require.NoError(t, err)
 	client, err := tmux.New(shift.Crew.Socket())
 	require.NoError(t, err)
-	require.NoError(t, client.Start("dev", home, nil, []string{"sh", "-c", `i=1; while [ "$i" -le 400 ]; do printf 'HISTORY_%03d\n' "$i"; i=$((i+1)); done; exec cat`}))
+	require.NoError(t, client.Start("dev", home, nil, []string{"sh", "-c", `printf '[zmina:abcdefghijkl] a line\n'; i=1; while [ "$i" -le 400 ]; do printf 'HISTORY_%03d\n' "$i"; i=$((i+1)); done; exec cat`}))
 	defer func() { _ = client.Kill("dev") }()
 	require.Eventually(t, func() bool {
 		text, e := a.localTerminalHistory("default", "dev", 10000)
@@ -150,6 +150,8 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&result))
 	require.Contains(t, result["text"], "HISTORY_001")
 	require.Contains(t, result["text"], "HISTORY_400")
+	require.Contains(t, result["text"], "[zmina:…] a line", "a session tag on the screen is masked")
+	require.NotContains(t, result["text"], "abcdefghijkl")
 	cmd := exec.Command(client.Bin, "-L", client.Socket, "display-message", "-p", "-t", "=dev:", "#{pane_in_mode}")
 	out, err := cmd.Output()
 	require.NoError(t, err)

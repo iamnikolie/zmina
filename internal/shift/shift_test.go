@@ -900,6 +900,17 @@ func TestPeekDeadSession(t *testing.T) {
 	assert.Equal(t, "last words", out)
 }
 
+// A seat's screen shown to someone else never shows a session tag: a seat that peeks would learn another's.
+func TestPeekMasksSessionTags(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	require.NoError(t, f.s.Up("designer"))
+	f.tm.screen = "[zmina:abcdefghijkl] [zmina] S-1 dev: T-1 ready\nthe tag was [zmina:mnopqrstuv23]"
+
+	out, err := f.s.Peek("designer", 10)
+	require.NoError(t, err)
+	assert.Equal(t, "[zmina:…] [zmina] S-1 dev: T-1 ready\nthe tag was [zmina:…]", out)
+}
+
 func TestPruneAbsent(t *testing.T) {
 	f := fixtureWith(t, crewYAML)
 	f.s.State.Role("gone").Held = true

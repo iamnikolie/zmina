@@ -2373,7 +2373,8 @@ func (s *Shift) PressKeys(name string, keys []string) error {
 	return nil
 }
 
-// Peek is the last lines of a role's screen, also of one whose process has just ended.
+// Peek is the last lines of a role's screen, also of one whose process has just ended, as shown to someone else: any
+// session tag on it masked, so a seat that peeks never learns another's.
 func (s *Shift) Peek(name string, lines int) (string, error) {
 	if _, err := s.Role(name); err != nil {
 		return "", err
@@ -2397,7 +2398,7 @@ func (s *Shift) Peek(name string, lines int) (string, error) {
 		text = markSuggestion(text, sug)
 	}
 
-	return text, nil
+	return maskTags(text), nil
 }
 
 // markSuggestion marks Claude Code's suggested next prompt on a captured screen (`❯ (suggestion) …`): once the

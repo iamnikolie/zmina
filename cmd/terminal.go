@@ -61,7 +61,8 @@ func (a *app) localTerminalHistory(key, role string, lines int) (string, error) 
 		text, err = t.Capture(role, lines)
 		return err
 	})
-	return mesh.HistoryText(text), err
+	// Shown in the browser, here or on another node: any session tag on the screen or in the conversation masked.
+	return mesh.HistoryText(shift.MaskTags(text)), err
 }
 
 func (a *app) terminalHistory(ctx context.Context, node, key, role string, lines int) (string, error) {
