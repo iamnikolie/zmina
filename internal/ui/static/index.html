@@ -22,6 +22,10 @@
     <span>zmina</span>
   </a>
   <h1>Board</h1>
+  <div class="views" id="views" role="tablist" aria-label="View">
+    <button type="button" role="tab" data-view="board">Board</button>
+    <button type="button" role="tab" data-view="today">Today</button>
+  </div>
   <div class="filter" id="filter" role="toolbar" aria-label="Organization"></div>
   <div class="live" id="live"><span class="dot"></span><span class="word">connecting</span></div>
   <nav class="links">
@@ -31,6 +35,7 @@
   </nav>
 </header>
 <main class="board" id="board" aria-label="Board"></main>
+<main class="today" id="today" aria-label="Today" hidden></main>
 <aside class="drawer" id="drawer" aria-label="Work" hidden></aside>
 <button type="button" class="ask-open" id="ask-open" aria-expanded="false" aria-controls="dock">Ask</button>
 <aside class="dock" id="dock" aria-label="Ask about the work" hidden>

@@ -40,8 +40,10 @@ let lost = false;
 const hashed = () => new URLSearchParams(location.hash.slice(1));
 let only = hashed().get("org") || "";
 let openKey = hashed().get("card") || ""; // the card whose panel is open
+let view = hashed().get("view") === "today" ? "today" : "board"; // the four columns, or the day's map
 const remember = () => {
   const h = new URLSearchParams();
+  if (view === "today") h.set("view", view);
   if (only) h.set("org", only);
   if (openKey) h.set("card", openKey);
   history.replaceState(null, "", "#" + h.toString());
@@ -434,11 +436,153 @@ window.addEventListener("message", (e) => { if (e.origin === location.origin && 
 function render() {
   const now = board ? new Date(board.now).getTime() : Date.now();
   document.body.classList.toggle("loading", !board);
-  const cards = shown();
-  patch($("board"), COLUMNS.map((col) => column(col, cards, now)));
+  $("board").hidden = view !== "board";
+  $("today").hidden = view !== "today";
+  for (const b of $("views").children) b.setAttribute("aria-selected", String(b.dataset.view === view));
+  if (view === "board") patch($("board"), COLUMNS.map((col) => column(col, shown(), now)));
+  else loadToday();
   renderFilter();
   renderLive();
 }
+
+$("views").addEventListener("click", (e) => {
+  const v = e.target.closest?.("[data-view]")?.dataset.view;
+  if (!v || v === view) return;
+  view = v;
+  if (view === "today") closeCard();
+  remember();
+  render();
+});
+
+// ---- the day's map: the roles that worked today, the projects they worked in, what came out of each; lines join them.
+
+let today = null;
+let todayAt = 0;
+let todayFor = null; // the filter the map was read for
+let todayOpen = ""; // the project whose card shows its tasks
+const TODAY_EVERY = 15000;
+
+async function loadToday() {
+  if (today && todayFor === only && Date.now() - todayAt < TODAY_EVERY) return;
+  todayAt = Date.now();
+  try {
+    const r = await fetch("api/board/today?" + new URLSearchParams(only ? { org: only } : {}), { cache: "no-store" });
+    if (!r.ok) throw new Error(await r.text());
+    today = await r.json();
+    todayFor = only;
+    drawToday();
+  } catch (err) {
+    patch($("today"), [el("p", "empty", "The day's map did not load: " + err.message)]);
+  }
+}
+
+// hue is a role's colour, the same for the same role everywhere on the map: the roles of the top row take the eight in
+// their order, so no two of the first eight share one; a role past them, or off the row, takes one by its name.
+let hues = new Map();
+function hue(role) {
+  if (hues.has(role)) return hues.get(role);
+  let h = 0;
+  for (const ch of role || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return "r" + (h % 8);
+}
+const roleOf = (key) => key.slice(key.lastIndexOf("/") + 1);
+
+function drawToday() {
+  const d = today;
+  const now = new Date(d.now).getTime();
+  if (!d.projects.length) {
+    patch($("today"), [el("p", "empty today-empty", "Nothing done yet today.")]);
+    return;
+  }
+  hues = new Map();
+  for (const r of d.roles) if (!hues.has(r.role)) hues.set(r.role, "r" + (hues.size % 8));
+  const roles = el("div", "t-row t-roles", d.roles.map((r) => attrs(el("div", "t-role " + hue(r.role) + (r.busy ? " busy" : ""),
+    el("span", "t-dot", ""), el("span", "t-name", r.role), el("span", "t-sub", (r.done ? r.done + " done" : "at work") + (only ? "" : " · " + r.crew))),
+  { "data-k": r.key, title: r.crew + " / " + r.role + (r.busy ? " · at work now" : "") })));
+  const cols = { style: "--n:" + d.projects.length };
+  const projects = attrs(el("div", "t-row t-grid"), cols);
+  const outs = attrs(el("div", "t-row t-grid"), cols);
+  for (const p of d.projects) {
+    const marks = el("div", "t-marks", Array.from({ length: 16 }, (_, i) => {
+      const k = p.marks[p.marks.length - 16 + i];
+      return el("i", k ? hue(roleOf(k)) : "");
+    }));
+    const open = todayOpen === p.key;
+    const card = attrs(el("article", "t-proj" + (open ? " open" : ""),
+      el("header", "t-ph", el("b", "", p.name), el("span", "t-sub", only ? "" : p.crew)),
+      el("div", "t-last", el("span", "t-who " + hue(p.last.role), p.last.role), el("span", "", p.last.text)),
+      marks,
+      el("footer", "t-pf", el("span", "t-dots", p.roles.map((k) => attrs(el("i", hue(roleOf(k))), { title: roleOf(k) }))),
+        el("span", "", p.done + (p.done === 1 ? " task" : " tasks") + " · " + ago(p.at, now) + " ago")),
+      open ? el("ol", "t-items", p.items.map((it) => el("li", "", el("span", "age", clock(it.at)), el("span", "lt", subject(it.text)), el("span", "m-role", it.role)))) : null),
+    { "data-k": p.key, "data-roles": p.roles.join(" "), "data-last": p.last.role, tabindex: "0", role: "button", "aria-expanded": String(open) });
+    projects.append(card);
+    const kinds = { mr: "merge requests", commit: "commits", branch: "branches", link: "links", file: "files" };
+    const first = p.out[0];
+    outs.append(attrs(el("div", "t-out" + (p.outs ? "" : " none"),
+      el("span", "t-folder", ""),
+      el("div", "", el("b", "", p.outs ? (first ? kinds[first.kind] || "outputs" : "outputs") : "no output named"),
+        el("span", "t-sub", p.outs ? p.out.map((o) => o.text).join(" · ") + (p.outs > p.out.length ? " · +" + (p.outs - p.out.length) : "") : "the handoffs name none"))),
+    { "data-k": p.key }));
+  }
+  const more = d.more ? el("p", "t-more", "+" + d.more + " more projects worked in today") : null;
+  const wires = attrs(document.createElementNS("http://www.w3.org/2000/svg", "svg"), { class: "t-wires", "aria-hidden": "true" });
+  patch($("today"), [el("div", "t-map", wires, roles, projects, outs, more)]);
+  requestAnimationFrame(wire);
+}
+
+// wire draws the lines. At rest each project hangs from the role that did its last step, and down to what came of it; a
+// role or a project under the pointer shows every line it has, and the rest of the map steps back.
+let focusKey = "";
+function wire() {
+  const map = $("today").querySelector(".t-map");
+  const svg = map?.querySelector(".t-wires");
+  if (!svg) return;
+  const box = map.getBoundingClientRect();
+  svg.setAttribute("width", box.width);
+  svg.setAttribute("height", map.scrollHeight);
+  const at = (n, edge) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, (edge === "top" ? r.top : r.bottom) - box.top]; };
+  const roleList = [...map.querySelectorAll(".t-role")];
+  const roleNodes = new Map(roleList.map((n) => [n.dataset.k, n]));
+  const lane = new Map(roleList.map((n, i) => [n.dataset.k, roleList.length > 1 ? i / (roleList.length - 1) : .5]));
+  const paths = [];
+  const lit = new Set(); // the roles and projects the focus touches
+  for (const p of map.querySelectorAll(".t-proj")) {
+    const [px, py] = at(p, "top");
+    const keys = p.dataset.roles.split(" ");
+    const mine = focusKey === p.dataset.k;
+    const drawn = focusKey ? keys.filter((k) => mine || k === focusKey) : keys.filter((k) => roleOf(k) === p.dataset.last).slice(0, 1);
+    for (const k of drawn) {
+      const r = roleNodes.get(k);
+      if (!r) continue;
+      lit.add(k); lit.add(p.dataset.k);
+      const [rx, ry] = at(r, "bottom");
+      const mid = ry + (py - ry) * (focusKey ? .5 : .2 + .6 * lane.get(k));
+      paths.push(["M" + rx + " " + ry + " V" + mid + " H" + px + " V" + py, hue(roleOf(k)) + (focusKey ? " on" : "")]);
+    }
+    const o = map.querySelector('.t-out[data-k="' + CSS.escape(p.dataset.k) + '"]');
+    if (o) { const [ax, ay] = at(p, "bottom"); const [, by] = at(o, "top"); paths.push(["M" + ax + " " + ay + " V" + by, "plain"]); }
+  }
+  map.classList.toggle("focus", !!focusKey);
+  for (const n of map.querySelectorAll(".t-role, .t-proj, .t-out")) n.classList.toggle("lit", !focusKey || lit.has(n.dataset.k) || n.dataset.k === focusKey);
+  svg.replaceChildren(...paths.map(([d, c]) => attrs(document.createElementNS("http://www.w3.org/2000/svg", "path"), { d, class: c })));
+}
+$("today").addEventListener("pointerover", (e) => {
+  const k = e.target.closest?.(".t-role, .t-proj")?.dataset.k || "";
+  if (k !== focusKey) { focusKey = k; wire(); }
+});
+$("today").addEventListener("pointerleave", () => { if (focusKey) { focusKey = ""; wire(); } });
+window.addEventListener("resize", () => { if (view === "today") wire(); });
+
+$("today").addEventListener("click", (e) => {
+  const n = e.target.closest?.(".t-proj");
+  if (!n) return;
+  todayOpen = todayOpen === n.dataset.k ? "" : n.dataset.k;
+  drawToday();
+});
+$("today").addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("t-proj")) { e.preventDefault(); e.target.click(); }
+});
 
 function newVersion() {
   if ($("reload")) return;
@@ -524,6 +668,6 @@ $("dock-f").onsubmit = async (e) => {
   }
 };
 
-window.addEventListener("hashchange", () => { only = hashed().get("org") || ""; render(); });
+window.addEventListener("hashchange", () => { only = hashed().get("org") || ""; view = hashed().get("view") === "today" ? "today" : "board"; render(); });
 render();
 connect();

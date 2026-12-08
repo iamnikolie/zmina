@@ -3044,7 +3044,9 @@ of their own as before. A work's card opens its page: what changes, why, the don
 owner, answered there (yes, an offered answer, or his words); the works it is made of, each opening its own page, those of
 other crews and nodes too; every step in order with when it started and ended, the role, how long, what it cost and what it
 handed over; the totals of the whole tree. "Explain plainly" says it from the work record. Works of every node come with
-the nodes' snapshots; a page of another node's work is read from that node.
+the nodes' snapshots; a page of another node's work is read from that node. **Today** (`#view=today`) maps the day: the
+roles that closed tasks, the projects they worked in (the last thing done, a mark per task), what came out (merge requests,
+commits, branches, links, files, read from the handoffs' artifacts).
 
 A role at work on a step closes it with its handoff (`task result`, then `task done`); a follow-up it files lands in the
 same work; it files a new work only for an outcome the owner did not ask for yet, as a part (`--parent`) when it serves
