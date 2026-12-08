@@ -3,6 +3,7 @@ package shift
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/iamnikolie/zmina/internal/alarm"
 	"os"
 	"path/filepath"
 	"slices"
@@ -315,6 +316,38 @@ func TestRotationLostOnItsTimeouts(t *testing.T) {
 			assert.Contains(t, note, "rotation show 'designer'")
 			assert.Contains(t, note, r.Closed.Back)
 		})
+	}
+}
+
+// A role put down, or to sleep, while its restart waits for it to confirm closes the restart and tells nobody: told
+// it was lost, the dispatcher would start the role again.
+func TestRotationOfARolePutDownIsNotToldLost(t *testing.T) {
+	for _, sleep := range []bool{false, true} {
+		f, _ := restartBegun(t, 0)
+		freshSession(t, f, true)
+		f.s.Tick()
+
+		if sleep {
+			f.s.Alarms = &alarm.Store{Dir: f.s.Crew.Layout().Alarms()}
+			_, _, err := f.s.Sleep("designer", f.now.Add(48*time.Hour), "thu", "", DownOptions{})
+			require.NoError(t, err)
+		} else {
+			require.NoError(t, f.s.Down("designer", DownOptions{}))
+		}
+
+		delete(f.tm.up, "designer")
+
+		for range 2 {
+			*f.now = f.now.Add(time.Minute)
+			f.s.Tick()
+		}
+
+		r := lastRotation(t, f, "designer")
+		require.False(t, r.Open(), "%+v", r)
+		assert.Equal(t, "the role was put down before it confirmed", r.Closed.Detail)
+		assert.Equal(t, 0, rotationNotes(f), "nobody is told: %v", f.s.State.Notes)
+		assert.False(t, f.s.State.Role("designer").Up)
+		assert.NotContains(t, f.tm.up, "designer", "nothing starts it again")
 	}
 }
 

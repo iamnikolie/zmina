@@ -30,6 +30,8 @@ type Start struct {
 	// they leave of Context: Claude Code's own system prompt and tool definitions, which it does not record.
 	Parts []StartPart
 	Rest  int
+	// Codex is set for a Codex thread's start (CodexStartIn): its parts are Codex's, and so is the advice on them.
+	Codex bool
 }
 
 // StartPart is one piece of a fresh session's prefix.
@@ -53,6 +55,8 @@ const (
 	StartHook         = "hook"
 	StartLists        = "lists"
 	StartPrompt       = "prompt"
+	// StartTools is a Codex thread's tool definitions, the MCP servers' and plugins' among them.
+	StartTools = "tools"
 )
 
 // Start reads the fresh start of a session's transcript; a session with no transcript yet has none.
@@ -205,10 +209,21 @@ func (st *Start) add(kind, label string, chars int) {
 
 // finish turns the parts' characters into tokens, sorts them largest first and sets Rest.
 func (st *Start) finish() {
+	// A tokenizer that packs more characters a token than charsPerToken (Codex's models do, about four and a half)
+	// would make the parts add up to more than the request held: they are scaled down to it then.
+	per, chars := charsPerToken, 0
+	for _, p := range st.Parts {
+		chars += p.Chars
+	}
+
+	if st.Context > 0 && float64(chars)/per > float64(st.Context) {
+		per = float64(chars) / float64(st.Context)
+	}
+
 	sum := 0
 
 	for i := range st.Parts {
-		st.Parts[i].Tokens = int(float64(st.Parts[i].Chars) / charsPerToken)
+		st.Parts[i].Tokens = int(float64(st.Parts[i].Chars) / per)
 		sum += st.Parts[i].Tokens
 	}
 

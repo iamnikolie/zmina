@@ -255,11 +255,11 @@ came), and `context_max` is off or its trim left it over the limit (a `context_m
 there) — is hygiene, not a question for the owner: nothing goes on his todo or to the plugins. The dispatcher gets one health note a conversation (event `long-talk`; the conversation is kept as `long_talk` in the role's state), which starts `<role>: long conversation, <size>, ` — the line its standing order keys on: a role nobody talks to it has save `zmina task checkpoint` and restarts with `zmina restart <role> --fresh`; a role the owner talks to it leaves to him, and the role's status says it to him: `219k long` in `zmina ls` (`long` in `--json`), `long conversation 219k` on its cockpit card. A conversation that shrank below what is long and grows long again is told again. A long-conversation check an earlier build put on the owner's todo is closed on the beat (done, `long conversations go to the dispatcher now, not to the owner; zmina moved it`, event `long-talk-closed`). Codex roles are not measured, since the sizes
 come from Claude crews, and the dispatcher only by `context_max`: it is never restarted for its context.
 
-**Fresh start size** (`start_max`, default 40k, 10k at least, `off`): every turn of a Claude role reads its whole
+**Fresh start size** (`start_max`, default 40k, 10k at least, `off`): every turn of a role reads its whole
 conversation again, the part it started with too: the instructions (CLAUDE.md files and the auto memory index
 `MEMORY.md`, loaded whole), the skill list, what session-start hooks add, the tool, agent and MCP lists, the role's boot
 and Claude Code's own prompt and tools. That start is paid on every turn of every role, and once more on every
-restart. On each beat the ticker reads the first reply of each up Claude role's conversation (its transcript's head:
+restart. On each beat the ticker reads the first reply of each up role's conversation (a Claude transcript's head:
 input, cache read and cache write of that request). While any is over `start_max` there is one item on the owner's
 todo, a look (nothing to answer; event `start-size`): `fresh sessions start at 54k tokens, start_max 40k`, the roles
 over it with their sizes and the largest parts of the heaviest start. zmina closes it once every start it measures is
@@ -267,6 +267,10 @@ under the limit (event `start-size-closed`) and opens it again the next time one
 that lapsed, is not opened again until a start is a tenth heavier than it said. `zmina doctor` (`start`) measures the
 newest conversation of each Claude role of the last 7 days and says what takes each large part down. The parts are
 estimated from their characters (about 2.6 a token); what they leave of the measured size is Claude Code's own.
+A Codex role is measured the same way from its thread's rollout under its CODEX_HOME (`codex_home`, else `~/.codex`):
+the first request's input tokens, and its parts Codex's base instructions, the skill list, AGENTS.md, the tool
+definitions (the MCP servers' and plugins' among them) and the boot, scaled to the measured size (Codex's tokenizer packs
+about 4.5 characters a token); the advice names the skill list, the tools and AGENTS.md, never Codex's own instructions.
 `zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
 
 ### The crew file lives in git
@@ -6023,7 +6027,9 @@ any time. It is not a field of `state.json`.
   - booted and idle 10 min with its restart line never shown to it, while it is not waiting to be delivered (a line in a
     doorbell it did not fetch says so);
   - booted, its context shown, and idle 10 min without accepting what it was handed;
-  - its session ended, changed or was started again before it confirmed;
+  - its session ended, changed or was started again before it confirmed; a role put down or to sleep by a command
+    meanwhile (`zmina down`, `zmina sleep`) closes it lost with `the role was put down before it confirmed`, and nobody
+    is told: told, the dispatcher would start the role again;
   - for a down that no restart finished, no session past the stale-down limit.
   Resumed when the role was never put down, or runs its old conversation again. A rotation of a role that is not in the
   crew any more closes lost without a way back or a note. A rotation still open 15 min after its start is told to the

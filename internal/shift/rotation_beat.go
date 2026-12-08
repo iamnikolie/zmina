@@ -460,6 +460,14 @@ func (s *Shift) reconcileStarted(name string, r Rotation, now time.Time) string 
 	)
 
 	switch {
+	case !rs.Up && (rs.Held || !s.Asleep(name).IsZero()):
+		// Put down, or to sleep, by a command while it was getting its context: that is what was asked, not a restart
+		// that failed. Closed, and nobody is told: told, the dispatcher would start the role again.
+		if s.rotationEnd(name, r.ID, OutcomeLost, "the role was put down before it confirmed", nil, false) {
+			return name + ": rotation " + r.ID + " closed: the role was put down before it confirmed"
+		}
+
+		return ""
 	case !rs.Up:
 		why, ended = "its session ended before it confirmed"+s.rotationMissing(r, held), true
 	case rs.Started.After(r.Started):

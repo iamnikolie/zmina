@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 )
 
@@ -34,7 +35,39 @@ type roleStart struct {
 	start registry.Start
 }
 
-// startSize measures how full the first request of each up Claude role's conversation was, and keeps one item on
+// roleStart reads the fresh start of the conversation a role is in: a Claude role's transcript through its registry,
+// a Codex role's thread rollout under its CODEX_HOME (codex_home, else ~/.codex). false when there is none yet.
+func (s *Shift) roleStart(name string, r *crew.Role, id string) (registry.Start, bool) {
+	var (
+		st  registry.Start
+		err error
+	)
+
+	if r.IsCodex() {
+		home := r.CodexHome
+		if home == "" {
+			home = crew.ExpandHome("~/.codex")
+		}
+
+		path := registry.CodexRollout(home, id)
+		if path == "" {
+			return registry.Start{}, false
+		}
+
+		st, err = registry.CodexStartIn(path)
+	} else {
+		reg, ok := s.registryFor(name).(starter)
+		if !ok {
+			return registry.Start{}, false
+		}
+
+		st, err = reg.Start(id)
+	}
+
+	return st, err == nil && st.Context > 0
+}
+
+// startSize measures how full the first request of each up role's conversation was (Claude's and Codex's alike), and keeps one item on
 // the owner's todo while any is over start_max: a look (nothing to answer) that names the roles and what fills their
 // starts most, and that zmina closes once every start it measures is under the limit again. Every turn of a
 // conversation reads its start again, so a heavy start is paid on every turn of every role, and once more on every
@@ -50,12 +83,7 @@ func (s *Shift) startSize(now time.Time) []string {
 
 	for _, name := range s.Names() {
 		r, err := s.Role(name)
-		if err != nil || r.IsCodex() || !s.Crew.PlacedHere(r) {
-			continue
-		}
-
-		reg, ok := s.registryFor(name).(starter)
-		if !ok {
+		if err != nil || !s.Crew.PlacedHere(r) {
 			continue
 		}
 
@@ -64,7 +92,7 @@ func (s *Shift) startSize(now time.Time) []string {
 			continue
 		}
 
-		if st, err := reg.Start(sess.SessionID); err == nil && st.Context > 0 {
+		if st, ok := s.roleStart(name, r, sess.SessionID); ok {
 			measured = append(measured, roleStart{name: name, start: st})
 		}
 	}
@@ -219,6 +247,22 @@ func StartAdvice(st registry.Start, skillsTrimmed bool) []string {
 		size, label := Tokens(p.Tokens), StartLabel(p)
 
 		switch {
+		case st.Codex && p.Kind == registry.StartSkills && p.Tokens > 4000:
+			out = append(out, fmt.Sprintf("the Codex skill list (%s): every skill under the role's CODEX_HOME skills "+
+				"and ~/.agents/skills is listed; move the ones these roles never use out, or give them a codex_home of "+
+				"their own", size))
+		case st.Codex && p.Kind == registry.StartTools && p.Tokens > 4000:
+			out = append(out, fmt.Sprintf("the tool definitions (%s): MCP servers and plugins of the role's Codex "+
+				"config it never uses; turn them off in its profile", size))
+		case st.Codex && p.Kind == registry.StartInstructions && p.Label == "AGENTS.md" && p.Tokens > 3000:
+			out = append(out, fmt.Sprintf("AGENTS.md (%s): read in every thread; what only some tasks need belongs in a "+
+				"skill", size))
+		case st.Codex:
+			// Codex's own instructions are not the crew's to cut; the boot is advised on below as for Claude.
+			if p.Kind == registry.StartPrompt && p.Tokens > 4000 {
+				out = append(out, fmt.Sprintf("the role's boot (%s): a few lines that name files to read, not the "+
+					"files' text", size))
+			}
 		case p.Kind == registry.StartMemory && p.Tokens > 3000:
 			out = append(out, fmt.Sprintf("%s (%s): the memory index is loaded whole into every session; zmina "+
 				"memory tidy has a model merge and drop what is stale (memory: in the crew file runs it by itself)", label, size))
