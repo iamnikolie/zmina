@@ -196,6 +196,14 @@ func TestTickSweepsNothingUnlessAsked(t *testing.T) {
 func slowGit(t *testing.T, slow string) (started string) {
 	t.Helper()
 
+	return slowGitOn(t, `[ "$3" = show-ref ]`, slow)
+}
+
+// slowGitOn is slowGit at the first git call that matches on (a shell test of its arguments: $1 $2 are -C and the
+// directory, $3 on the command).
+func slowGitOn(t *testing.T, on, slow string) (started string) {
+	t.Helper()
+
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
 
@@ -203,7 +211,7 @@ func slowGit(t *testing.T, slow string) (started string) {
 	started = filepath.Join(dir, "started")
 
 	script := `#!/bin/sh
-if [ "$3" = show-ref ] && [ ! -e '` + started + `' ]; then
+if ` + on + ` && [ ! -e '` + started + `' ]; then
   touch '` + started + `'
   ` + slow + `
 fi
@@ -254,6 +262,96 @@ func TestTickHoldsNoStateLockWhileItSweeps(t *testing.T) {
 
 	require.NoError(t, <-done)
 	assert.False(t, sc.exists("T-1"), "the sweep went on to the end")
+}
+
+// task gc holds no state lock for its whole run (minutes for many worktrees): between one removal and the next, while git
+// reads, every other zmina takes the lock, and the collection goes on to the end.
+func TestTaskGCLetsTheLockGoBetweenRemovals(t *testing.T) {
+	sc := newSweepCrew(t, "")
+
+	c, err := crew.Load(sc.file)
+	require.NoError(t, err)
+
+	// T-2 merged too: two removals, and git is slow at the first read of the second.
+	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
+
+	started := slowGitOn(t, `[ "$3" = show-ref ] && [ "$6" = 'refs/heads/`+sc.branch["T-2"]+`' ]`, "sleep 3")
+
+	was := shift.LockWait
+	shift.LockWait = time.Second
+
+	t.Cleanup(func() { shift.LockWait = was })
+
+	type result struct {
+		out string
+		err error
+	}
+
+	done := make(chan result, 1)
+
+	go func() {
+		out, _, err := zm(t, sc.file, "task", "gc")
+		done <- result{out, err}
+	}()
+
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, 20*time.Second,
+		20*time.Millisecond, "gc never reached the second task")
+
+	assert.False(t, sc.exists("T-1"), "the first removal is behind")
+
+	l, err := shift.TryLockAs(c.StateDir(), shift.LockOpts{})
+	require.NoError(t, err, "task gc holds the state lock between removals")
+	l.Release()
+
+	_, _, err = zm(t, sc.file, "task", "set", "T-4", "--note", "while gc runs")
+	require.NoError(t, err, "a command that takes the lock runs meanwhile")
+
+	select {
+	case r := <-done:
+		t.Fatalf("gc ended (%v) before git did: the test proved nothing", r.err)
+	default:
+	}
+
+	r := <-done
+	require.NoError(t, r.err)
+	assert.False(t, sc.exists("T-2"), "the collection went on to the end")
+	assert.False(t, sc.hasBranch(t, "T-2"))
+	assert.True(t, sc.exists("T-3"), "uncommitted changes")
+	assert.True(t, sc.exists("T-4"), "an open task")
+}
+
+// A task is reopened either before task gc judges it again under the lock (it keeps its worktree) or after its removal
+// is over, never in between: the removal holds the lock, and a reopen asked meanwhile waits for it.
+func TestTaskGCRemovalAndAReopenDoNotCross(t *testing.T) {
+	sc := newSweepCrew(t, "")
+
+	c, err := crew.Load(sc.file)
+	require.NoError(t, err)
+
+	started := slowGitOn(t, `[ "$3" = worktree ] && [ "$4" = remove ]`, "sleep 3")
+
+	done := make(chan error, 1)
+
+	go func() {
+		_, _, err := zm(t, sc.file, "task", "gc")
+		done <- err
+	}()
+
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, 20*time.Second,
+		20*time.Millisecond, "gc never began a removal")
+
+	_, err = shift.TryLockAs(c.StateDir(), shift.LockOpts{})
+	require.ErrorIs(t, err, shift.ErrLockHeld, "a removal under way holds the lock")
+
+	_, _, err = zm(t, sc.file, "task", "set", "T-1", "open")
+	require.NoError(t, err)
+	assert.False(t, sc.exists("T-1"), "the reopen went through only once the removal was over")
+
+	require.NoError(t, <-done)
+
+	out, _, err := zm(t, sc.file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "· open ·")
 }
 
 // The sweep ends at its deadline even when git leaves a process holding its pipes; what it did not reach waits for

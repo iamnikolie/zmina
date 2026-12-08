@@ -17,9 +17,9 @@ var worktreeSweepTimeout = time.Minute
 
 // worktreeBeat is the ticker's daily sweep (worktree_gc: daily): what plain `zmina task gc` does, never --force, so
 // only closed tasks whose branch is merged into its base and whose worktree is clean lose theirs. It runs after the
-// beat's locked phases, like meshTick, and holds no state lock while git works: the lock is taken twice for a moment,
-// to see whether the sweep is due and to write that it began. The sweep's own end is not written: a day is counted
-// from its start, and a beat that overlaps one that sweeps finds it claimed.
+// beat's locked phases, like meshTick, and holds no state lock while git reads: the lock is taken twice for a moment,
+// to see whether the sweep is due and to write that it began, and then for each removal alone. The sweep's own end is
+// not written: a day is counted from its start, and a beat that overlaps one that sweeps finds it claimed.
 //
 // It fails nothing: what goes wrong is a line in the ticker's output and the next sweep is tomorrow's. Each removal
 // is an event in the log, as `task gc` makes it. It never drops a worktree record (task gc --drop-gone is by hand).
@@ -61,7 +61,11 @@ func (a *app) worktreeBeat(now time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), worktreeSweepTimeout)
 	defer cancel()
 
-	got, err := a.ledger(s).GCContext(ctx, false, false)
+	// The lock for one removal at a time, as task gc takes it: no task is reopened while its worktree goes.
+	l := a.ledger(s)
+	l.Hold = a.holdState(s)
+
+	got, err := l.GCContext(ctx, false, false)
 
 	rest, missing := ledger.GroupMissing(got)
 	removed := 0

@@ -1450,8 +1450,14 @@ func (a *app) taskGCCommand() *cobra.Command {
 				return errors.New("--no-preserve goes with --force: only a forced collection removes work that is not merged")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
-				got, err := a.ledger(s).GCWith(context.Background(), ledger.GCOptions{DryRun: dryRun, Force: force, DropGone: dropGone,
+			// No state lock for the whole run: removing many worktrees takes minutes, and every other zmina waits on the
+			// lock. The ledger takes it for one task at a time, while it reads the task again and removes its worktree (or
+			// drops its record), and leaves a task whose record changed since it was judged.
+			return a.readState(func(s *shift.Shift) error {
+				l := a.ledger(s)
+				l.Hold = a.holdState(s)
+
+				got, err := l.GCWith(context.Background(), ledger.GCOptions{DryRun: dryRun, Force: force, DropGone: dropGone,
 					NoPreserve: noPreserve})
 				if err != nil {
 					return err
