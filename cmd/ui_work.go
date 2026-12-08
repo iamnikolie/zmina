@@ -1,180 +1,179 @@
 package cmd
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
-	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
-	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
-// A piece of work is more than one task: a review of it is a task of its own, a fix after the review another, and each
-// may sit with another role. The work page puts them together: the task, the tasks around it, one timeline of all of
-// them, and what they cost.
+// The board shows works, the outcomes the owner receives; a work's page says what happened in it: each step in order,
+// who held it, how long, what it cost and what it handed over, the works it is made of, and the totals of the whole tree.
 
-// uiWorkLink is a task around the one shown, and how it relates to it.
-type uiWorkLink struct {
-	ID    string     `json:"id"`
-	Role  string     `json:"role"`
-	Title string     `json:"title"`
-	State task.State `json:"state"`
-	// Rel is what it is to the task shown: reviewed (the work this one reviews), review (a review of it), follow-up (a
-	// later task that names it), earlier (a task it names).
-	Rel     string    `json:"rel"`
-	Verdict string    `json:"verdict,omitempty"`
-	Created time.Time `json:"created"`
-	Cost    float64   `json:"cost"`
-	Turns   int       `json:"turns"`
+// uiWorkItem is a work as the snapshot carries it to the board, every node's alike.
+type uiWorkItem struct {
+	Crew string `json:"crew"`
+
+	work.Work
+
+	Status work.Status `json:"status"`
+	// Steps are the ids of its steps, so that the board folds them into the work's card.
+	Steps []string `json:"steps"`
 }
 
-// uiWorkEvent is one line of the work's timeline.
-type uiWorkEvent struct {
-	events.Event
-
-	// Own is false for an event of a task around the one shown.
-	Own bool `json:"own"`
-}
-
-// uiWorkPage is everything the work page shows.
-type uiWorkPage struct {
-	Crew       string           `json:"crew"`
-	Task       task.Task        `json:"task"`
-	Result     *record.Document `json:"result,omitempty"`
-	Checkpoint *record.Document `json:"checkpoint,omitempty"`
-	Links      []uiWorkLink     `json:"links"`
-	Timeline   []uiWorkEvent    `json:"timeline"`
-	// Roles are the roles that worked on it or the tasks around it, first to last.
-	Roles []string `json:"roles"`
-	// Cost and Turns are the task's own; Total and TotalTurns with the tasks around it.
-	Cost       float64 `json:"cost"`
-	Turns      int     `json:"turns"`
-	Total      float64 `json:"total"`
-	TotalTurns int     `json:"total_turns"`
-	// CostLine is task show's cost line, with the shared turns and the budget.
-	CostLine string `json:"cost_line"`
-}
-
-// workLinksMax is how many tasks around one the page lists, the nearest in time first.
-const workLinksMax = 40
-
-var taskIDRe = regexp.MustCompile(`\b[A-Z]{1,3}-\d+\b`)
-
-// workLinks finds the tasks around t among all: its reviews, the work it reviews, later tasks that name it, and the
-// tasks it names.
-func workLinks(t task.Task, all []task.Task) []uiWorkLink {
-	var out []uiWorkLink
-
-	seen := map[string]bool{t.ID: true}
-	add := func(o task.Task, rel string) {
-		if seen[o.ID] {
-			return
-		}
-
-		seen[o.ID] = true
-		l := uiWorkLink{ID: o.ID, Role: o.Role, Title: o.Title, State: o.State, Rel: rel, Created: o.Created}
-
-		if o.Review != nil {
-			l.Verdict = o.Review.Verdict
-		}
-
-		out = append(out, l)
+// worksOf is a crew's works for the snapshot: the open ones and those closed today.
+func worksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []uiWorkItem {
+	works, _, _ := workStore(s.Crew).Scan()
+	if len(works) == 0 {
+		return nil
 	}
 
-	byID := map[string]task.Task{}
-	for _, o := range all {
-		byID[o.ID] = o
-	}
+	b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}
 
-	if t.Review != nil {
-		if o, ok := byID[t.Review.Of]; ok {
-			add(o, "reviewed")
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+
+	var out []uiWorkItem
+
+	for _, w := range works {
+		if !w.State.Open() && (w.Closed == nil || w.Closed.At.Before(today)) {
+			continue
 		}
-	}
 
-	for _, o := range all {
-		if o.Review != nil && o.Review.Of == t.ID {
-			add(o, "review")
+		it := uiWorkItem{Crew: key, Work: w, Status: b.Status(w.ID, now), Steps: []string{}}
+		for _, t := range b.Steps(w.ID) {
+			it.Steps = append(it.Steps, t.ID)
 		}
-	}
 
-	named := regexp.MustCompile(`\b` + regexp.QuoteMeta(t.ID) + `\b`)
-	for _, o := range all {
-		if o.Created.After(t.Created) && named.MatchString(o.Asked) {
-			add(o, "follow-up")
-		}
-	}
-
-	for _, id := range taskIDRe.FindAllString(t.Asked, -1) {
-		if o, ok := byID[id]; ok {
-			add(o, "earlier")
-		}
-	}
-
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
-
-	if len(out) > workLinksMax {
-		out = out[:workLinksMax]
+		out = append(out, it)
 	}
 
 	return out
 }
 
-// workPage reads the page for task id of the crew a (whose key is key).
-func (a *app) workPage(key, id string) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key}
+// uiWorkStep is one step of a work on its page.
+type uiWorkStep struct {
+	ID    string     `json:"id"`
+	Role  string     `json:"role"`
+	Title string     `json:"title"`
+	State task.State `json:"state"`
+	// Kind is step, review or verify; Of the step a review or a verify is of, Verdict a review's.
+	Kind    string `json:"kind"`
+	Of      string `json:"of,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	// Start is when it was made, End when it closed (zero while open); Took the seconds between (till now while open).
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end,omitzero"`
+	Took  int64     `json:"took"`
+	Cost  float64   `json:"cost"`
+	Turns int       `json:"turns"`
+	// Note is its latest note; Handoff what it handed over when it closed (its result), Keys its fields in their order.
+	Note    string            `json:"note,omitempty"`
+	Handoff map[string]string `json:"handoff,omitempty"`
+	Keys    []string          `json:"keys,omitempty"`
+}
+
+// uiWorkTotals are a work's totals with its parts here: steps, what they cost, how long from the first start to the last
+// end (or now).
+type uiWorkTotals struct {
+	Steps int     `json:"steps"`
+	Cost  float64 `json:"cost"`
+	Turns int     `json:"turns"`
+	Took  int64   `json:"took"`
+}
+
+// uiWorkPart is a work a work is made of: its status and the totals of its tree; its steps are on its own page.
+type uiWorkPart struct {
+	Crew   string      `json:"crew"`
+	ID     string      `json:"id"`
+	Title  string      `json:"title"`
+	Status work.Status `json:"status"`
+	// Here is false for a part kept in another crew: its page is that crew's, and its totals are not counted here.
+	Here   bool         `json:"here"`
+	Totals uiWorkTotals `json:"totals"`
+	Parts  []uiWorkPart `json:"parts"`
+}
+
+// uiWorkPage is everything the work page shows.
+type uiWorkPage struct {
+	Crew   string      `json:"crew"`
+	Work   work.Work   `json:"work"`
+	Status work.Status `json:"status"`
+	// Needs are the open asks to the owner about it or one of its steps.
+	Needs []todoItem   `json:"needs"`
+	Parts []uiWorkPart `json:"parts"`
+	Steps []uiWorkStep `json:"steps"`
+	// Own are its own steps' totals; Totals with every part here.
+	Own    uiWorkTotals `json:"own"`
+	Totals uiWorkTotals `json:"totals"`
+
+	costs map[string]cost.Row
+}
+
+// workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
+// crew, for the parts kept elsewhere.
+func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
+	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}}
 
 	err := a.readState(func(s *shift.Shift) error {
-		store := taskStore(s.Crew)
-
-		t, err := store.Get(id)
+		works, _, err := workStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
 
-		p.Task = t
+		tasks, _, _ := taskStore(s.Crew).Scan()
+		b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}
 
-		if t.Result != nil {
-			if d, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision); err == nil {
-				p.Result = &d
+		w, ok := b.Get(id)
+		if !ok {
+			return work.ErrNotFound
+		}
+
+		now := s.Now()
+		p.Work, p.Status = w, b.Status(w.ID, now)
+		p.costs = a.treeCosts(s, b, w.ID)
+
+		for _, t := range b.Steps(w.ID) {
+			p.Steps = append(p.Steps, stepOf(s, t, p.costs[t.ID], now))
+		}
+
+		sort.SliceStable(p.Steps, func(i, j int) bool { return p.Steps[i].Start.Before(p.Steps[j].Start) })
+		p.Own = totalsOf(p.Steps, now)
+		p.Totals = p.Own
+
+		seen := map[string]bool{w.ID: true}
+		for _, part := range b.Parts(w.ID) {
+			pp := p.partOf(b, key, part, now, seen)
+			p.Parts = append(p.Parts, pp)
+			p.Totals = addTotals(p.Totals, pp.Totals)
+		}
+
+		for _, f := range far {
+			if f.Crew != key && namesParent(f.Work, key, w.ID) {
+				p.Parts = append(p.Parts, uiWorkPart{Crew: f.Crew, ID: f.ID, Title: f.Title, Status: f.Status, Parts: []uiWorkPart{}})
 			}
 		}
 
-		if t.Checkpoint != nil {
-			if d, err := record.Load(s.Crew.StateDir(), "checkpoint", t.ID, t.Checkpoint.Revision); err == nil {
-				p.Checkpoint = &d
-			}
+		steps := map[string]bool{}
+		for _, t := range p.Steps {
+			steps[t.ID] = true
 		}
 
-		all, _, _ := store.Scan()
-		p.Links = workLinks(t, all)
-
-		ids := map[string]bool{t.ID: true}
-		first := t.Created
-
-		for _, l := range p.Links {
-			ids[l.ID] = true
-
-			if l.Created.Before(first) {
-				first = l.Created
+		items, _ := todo(s.Crew, now, s.Views())
+		for _, it := range items {
+			if !it.decided() && (it.Work == w.ID || it.Task != "" && steps[it.Task]) {
+				it.Crew = key
+				p.Needs = append(p.Needs, it)
 			}
 		}
-
-		evs, _ := eventLog(s.Crew).Read(events.Filter{Since: first.Add(-time.Minute)})
-		for _, e := range evs {
-			if ids[e.Task] {
-				p.Timeline = append(p.Timeline, uiWorkEvent{Event: e, Own: e.Task == t.ID})
-			}
-		}
-
-		p.Roles = workRoles(t, p.Timeline)
-		a.workCost(&p, s, first)
 
 		return nil
 	})
@@ -182,69 +181,218 @@ func (a *app) workPage(key, id string) (uiWorkPage, error) {
 	return p, err
 }
 
-// workRoles are the roles that held the work or a task around it, in the order they first show, instance marks off.
-func workRoles(t task.Task, timeline []uiWorkEvent) []string {
-	var out []string
-
-	add := func(r string) {
-		r, _, _ = strings.Cut(r, "#")
-		if r != "" && !slices.Contains(out, r) {
-			out = append(out, r)
+// namesParent reports whether w names work id of crew key as its parent (crew/W-n or node/crew/W-n).
+func namesParent(w work.Work, key, id string) bool {
+	for _, ref := range w.Parents {
+		if r, err := work.ParseRef(ref); err == nil && r.ID == id && r.Crew == key {
+			return true
 		}
 	}
 
-	add(t.Role)
-
-	for _, e := range timeline {
-		if e.Event.Event == "assign-started" || e.Event.Event == "accepted" || e.Event.Event == "checkpoint" || e.Event.Event == "result" {
-			add(e.Role)
-		}
-	}
-
-	return out
+	return false
 }
 
-// workCost is what the task and the tasks around it cost, read once from the turns since the first of them.
-func (a *app) workCost(p *uiWorkPage, s *shift.Shift, since time.Time) {
-	p.CostLine = strings.TrimPrefix(a.taskCost(p.Task, s), "cost: ")
+// partOf is a part kept here with its own parts, and the totals of its tree.
+func (p *uiWorkPage) partOf(b *work.Book, key string, w work.Work, now time.Time, seen map[string]bool) uiWorkPart {
+	pp := uiWorkPart{Crew: key, ID: w.ID, Title: w.Title, Status: b.Status(w.ID, now), Here: true, Parts: []uiWorkPart{}}
+	if seen[w.ID] {
+		return pp
+	}
+
+	seen[w.ID] = true
+
+	var steps []uiWorkStep
+	for _, t := range b.Steps(w.ID) {
+		steps = append(steps, uiWorkStep{Start: t.Created, End: endOf(t), Cost: p.costs[t.ID].Cost, Turns: p.costs[t.ID].Turns})
+	}
+
+	pp.Totals = totalsOf(steps, now)
+
+	for _, c := range b.Parts(w.ID) {
+		cp := p.partOf(b, key, c, now, seen)
+		pp.Parts = append(pp.Parts, cp)
+		pp.Totals = addTotals(pp.Totals, cp.Totals)
+	}
+
+	return pp
+}
+
+// stepOf is task t as a step on the page.
+func stepOf(s *shift.Shift, t task.Task, c cost.Row, now time.Time) uiWorkStep {
+	st := uiWorkStep{ID: t.ID, Role: t.Role, Title: t.Headline(), State: t.State, Kind: "step", Start: t.Created, End: endOf(t),
+		Cost: c.Cost, Turns: c.Turns, Note: t.Note}
+
+	switch {
+	case t.Review != nil:
+		st.Kind, st.Of, st.Verdict = "review", t.Review.Of, t.Review.Verdict
+	case t.Verify != nil:
+		st.Kind, st.Of = "verify", t.Verify.Of
+	}
+
+	end := st.End
+	if end.IsZero() {
+		end = now
+	}
+
+	st.Took = int64(end.Sub(st.Start).Seconds())
+
+	if t.Result != nil {
+		if d, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision); err == nil {
+			st.Handoff = d.Values
+			for _, f := range d.Shape.Sections {
+				st.Keys = append(st.Keys, f.Name)
+			}
+		}
+	}
+
+	return st
+}
+
+// endOf is when a task closed, zero while it is open.
+func endOf(t task.Task) time.Time {
+	if t.State.Active() {
+		return time.Time{}
+	}
+
+	if t.Closed != nil && !t.Closed.At.IsZero() {
+		return t.Closed.At
+	}
+
+	return t.Updated
+}
+
+// totalsOf adds steps up: their count, cost and turns, and the time from the first start to the last end (now while one
+// is open).
+func totalsOf(steps []uiWorkStep, now time.Time) uiWorkTotals {
+	var (
+		tt          uiWorkTotals
+		first, last time.Time
+	)
+
+	for _, st := range steps {
+		tt.Steps++
+		tt.Cost += st.Cost
+		tt.Turns += st.Turns
+
+		if first.IsZero() || st.Start.Before(first) {
+			first = st.Start
+		}
+
+		end := st.End
+		if end.IsZero() {
+			end = now
+		}
+
+		if end.After(last) {
+			last = end
+		}
+	}
+
+	if !first.IsZero() {
+		tt.Took = int64(last.Sub(first).Seconds())
+	}
+
+	return tt
+}
+
+// addTotals adds a part's totals to its work's; the time is the longer of the two, parts running alongside.
+func addTotals(a, b uiWorkTotals) uiWorkTotals {
+	return uiWorkTotals{Steps: a.Steps + b.Steps, Cost: a.Cost + b.Cost, Turns: a.Turns + b.Turns, Took: max(a.Took, b.Took)}
+}
+
+// treeCosts is what each step of work id and of its parts here cost, read once from the turns since the first of them.
+func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost.Row {
+	out := map[string]cost.Row{}
+	ids := map[string]bool{}
+	since := s.Now()
+	seen := map[string]bool{}
+
+	var walk func(string)
+	walk = func(w string) {
+		if seen[w] {
+			return
+		}
+
+		seen[w] = true
+
+		for _, t := range b.Steps(w) {
+			ids[t.ID] = true
+			if t.Created.Before(since) {
+				since = t.Created
+			}
+		}
+
+		for _, p := range b.Parts(w) {
+			walk(p.ID)
+		}
+	}
+
+	walk(id)
+
+	if len(ids) == 0 {
+		return out
+	}
 
 	prices, err := cost.Load(pricesPath())
 	if err != nil {
-		return
+		return out
 	}
 
 	cells, _ := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
 
 	by := map[string][]cost.Cell{}
 	for _, c := range cells {
-		by[c.Task] = append(by[c.Task], c)
+		if ids[c.Task] {
+			by[c.Task] = append(by[c.Task], c)
+		}
 	}
 
-	own := cost.Total(by[p.Task.ID])
-	p.Cost, p.Turns = own.Cost, own.Turns
-	p.Total, p.TotalTurns = own.Cost, own.Turns
-
-	for i := range p.Links {
-		r := cost.Total(by[p.Links[i].ID])
-		p.Links[i].Cost, p.Links[i].Turns = r.Cost, r.Turns
-		p.Total += r.Cost
-		p.TotalTurns += r.Turns
+	for t, cs := range by {
+		out[t] = cost.Total(cs)
 	}
+
+	return out
 }
 
-// uiWorkRoute serves the work page's data: GET /api/work?crew=&id=.
-func (a *app) uiWorkRoute(mux *http.ServeMux) {
+// uiWorkRoute serves the work page's data: GET /api/work?crew=&id=W-n.
+func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 	mux.HandleFunc("GET /api/work", func(w http.ResponseWriter, r *http.Request) {
-		key := r.URL.Query().Get("crew")
+		key, id := r.URL.Query().Get("crew"), strings.TrimSpace(r.URL.Query().Get("id"))
 
 		c, err := a.crewApp(key)
 		if err != nil {
+			// A crew of another node: that node reads the page.
+			if node, crew, far := strings.Cut(key, "/"); far {
+				ctx, cancel := context.WithTimeout(r.Context(), uiPeerCostTimeout)
+				defer cancel()
+
+				raw, ferr := meshFetch(ctx, node, "work:"+crew+"/"+id)
+				if ferr == nil {
+					var p uiWorkPage
+					if json.Unmarshal(raw, &p) == nil {
+						p.Crew = key
+						writeJSON(w, p)
+
+						return
+					}
+				}
+
+				if ferr != nil {
+					err = ferr
+				}
+			}
+
 			http.Error(w, err.Error(), http.StatusNotFound)
 
 			return
 		}
 
-		p, err := c.workPage(key, r.URL.Query().Get("id"))
+		var snap uiSnapshot
+		if shared != nil {
+			_ = json.Unmarshal(shared(), &snap)
+		}
+
+		p, err := c.workPage(key, id, snap.Works)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 

@@ -47,6 +47,9 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 
 	var open, waitingOwner, waitingOther, parked []task.Task
 
+	// moved is when a step or a part last changed: a now line said after it stands.
+	var moved time.Time
+
 	for _, t := range steps {
 		if t.Created.Before(st.Started) {
 			st.Started = t.Created
@@ -54,6 +57,10 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 
 		if t.Updated.After(st.Last) {
 			st.Last = t.Updated
+		}
+
+		if t.Updated.After(moved) {
+			moved = t.Updated
 		}
 
 		switch {
@@ -75,6 +82,10 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 	for _, p := range parts {
 		if p.Last.After(st.Last) {
 			st.Last = p.Last
+		}
+
+		if p.Last.After(moved) {
+			moved = p.Last
 		}
 
 		switch p.State {
@@ -125,7 +136,7 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 		st.Now = "every step and part is done"
 	}
 
-	if w.Now != "" && !w.NowAt.Before(st.Last) && !st.Ready {
+	if w.Now != "" && !w.NowAt.Before(moved) && !st.Ready {
 		st.Now = w.Now
 	}
 

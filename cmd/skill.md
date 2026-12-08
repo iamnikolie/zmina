@@ -3031,6 +3031,15 @@ until he answers. The ticker's **work beat** (each beat, on a node that runs the
 
 Going to the owner is a decision in `todo` that names the work, which holds it waiting on him.
 
+The cockpit's **board** (`zmina ui`) shows each work no other work holds as one card, its steps and parts folded in it: in
+the owner's column while it or a part waits on him (the card says what is asked), at work while a role is at one of its
+steps, queued otherwise (with what it waits on), done today once closed. A task of no work and an ask of no work are cards
+of their own as before. A work's card opens its page: what changes, why, the done check, the now line; what it asks of the
+owner, answered there (yes, an offered answer, or his words); the works it is made of, each opening its own page, those of
+other crews and nodes too; every step in order with when it started and ended, the role, how long, what it cost and what it
+handed over; the totals of the whole tree. "Explain plainly" says it from the work record. Works of every node come with
+the nodes' snapshots; a page of another node's work is read from that node.
+
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
 the task a failed check after merge makes are steps of the works of the task they are of.

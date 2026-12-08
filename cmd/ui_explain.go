@@ -84,11 +84,16 @@ func explainPrompt(d uiCardDetail, column, role, lang string) string {
 		fmt.Fprintf(&b, "Last change: %s\n", d.Updated.Format(time.RFC3339))
 	}
 
-	if d.Asked != "" {
+	switch {
+	case d.Kind == "work" && d.Asked != "":
+		fmt.Fprintf(&b, "It is a work: an outcome the owner receives, done in steps by the team's roles.\n%s\n", d.Asked)
+	case d.Asked != "":
 		fmt.Fprintf(&b, "What was asked (written for the role):\n%s\n", d.Asked)
 	}
 
-	if d.Note != "" {
+	if d.Note != "" && d.Kind == "work" {
+		fmt.Fprintf(&b, "What is happening now:\n%s\n", d.Note)
+	} else if d.Note != "" {
 		fmt.Fprintf(&b, "Latest note:\n%s\n", d.Note)
 	}
 

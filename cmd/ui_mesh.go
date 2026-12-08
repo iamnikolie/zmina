@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -300,6 +301,11 @@ func mergePeer(snap *uiSnapshot, p uiSnapshot, node string, stale bool) {
 		snap.Work = append(snap.Work, w)
 	}
 
+	for _, w := range p.Works {
+		w.Crew = key(w.Crew)
+		snap.Works = append(snap.Works, w)
+	}
+
 	for _, t := range p.Todo {
 		t.Crew = key(t.Crew)
 		snap.Todo = append(snap.Todo, t)
@@ -398,5 +404,25 @@ func (a *app) localStatus(kind string) ([]byte, error) {
 		return json.Marshal(a.readUICost())
 	}
 
-	return nil, errors.New("crew status: kind is empty or cost")
+	// work:<crew>/<W-n> is the page of a work of a crew here, which the owner's cockpit opens for a card of this node.
+	if ref, ok := strings.CutPrefix(kind, "work:"); ok {
+		key, id, ok := strings.Cut(ref, "/")
+		if !ok {
+			return nil, errors.New("crew status: work:<crew>/<W-n>")
+		}
+
+		c, err := a.crewApp(key)
+		if err != nil {
+			return nil, err
+		}
+
+		p, err := c.workPage(key, id, nil)
+		if err != nil {
+			return nil, err
+		}
+
+		return json.Marshal(p)
+	}
+
+	return nil, errors.New("crew status: kind is empty, cost or work:<crew>/<W-n>")
 }

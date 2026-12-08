@@ -1,6 +1,6 @@
 // zmina ui — the board. Every piece of work is a card in one of four columns: what waits on the owner, what a role is
-// at now, what is handed and waits, what was done today. A card is a task, a talk (a role at work on a line about no
-// task) or an ask no task carries. The organizations filter it; the choice stays in the address (#org=name).
+// at now, what is handed and waits, what was done today. A card is a work (an outcome the owner receives, its steps and
+// parts folded in it), a task of no work, a talk (a role at work on a line about no task) or an ask no task carries. The organizations filter it; the choice stays in the address (#org=name).
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -68,9 +68,10 @@ const DONE_SHOWN = 12;
 // The id, crew and place are in the panel.
 function card(c, now) {
   if (c.column === "done") {
-    return attrs(el("div", "line" + (c.key === openKey ? " sel" : ""), el("span", "age", clock(c.since)), el("span", "lt", subject(c.title)), el("span", "m-role", c.role)),
+    return attrs(el("div", "line" + (c.kind === "work" ? " w-line" : "") + (c.key === openKey ? " sel" : ""), el("span", "age", clock(c.since)), el("span", "lt", subject(c.title)), el("span", "m-role", c.kind === "work" ? (c.of ? (c.done || 0) + "/" + c.of : "work") : c.role)),
       { "data-k": c.key, title: (c.id ? c.id + " · " : "") + c.title });
   }
+  if (c.kind === "work") return workCard(c, now);
   const n = attrs(el("article", "card in-" + c.column + " k-" + c.kind + (c.key === openKey ? " sel" : "")), { "data-k": c.key, title: c.title });
   n.append(el("div", "c-top", attrs(el("span", "st st-" + (c.kind === "talk" ? "talk" : c.column)), { "aria-hidden": "true" }),
     el("p", "title", subject(c.title))));
@@ -84,8 +85,26 @@ function card(c, now) {
   return n;
 }
 
+// workCard is a work: what changes for the owner, how far it is (steps and parts done of all), what happens now, and in
+// the owner's column what it asks of him.
+function workCard(c, now) {
+  const n = attrs(el("article", "card wcard in-" + c.column + " k-work" + (c.key === openKey ? " sel" : "")), { "data-k": c.key, title: c.title });
+  n.append(el("div", "c-top", attrs(el("span", "st st-" + c.column), { "aria-hidden": "true" }), el("p", "title", c.title)));
+  const line = c.column === "you" && c.asked ? c.asked : c.now;
+  if (line) n.append(el("p", "w-now" + (c.column === "you" ? " ask" : ""), line));
+  const meta = [];
+  if (c.of) meta.push(attrs(el("span", "w-prog", el("i", "", attrs(el("b"), { style: "width:" + Math.round((100 * (c.done || 0)) / c.of) + "%" })), (c.done || 0) + "/" + c.of),
+    { title: (c.done || 0) + " of " + c.of + " steps and parts done" }));
+  if (!only && c.org) meta.push(el("span", "m-org", c.org));
+  if (c.on) meta.push(attrs(el("span", "m-on", "→ " + c.on), { title: "waits on " + c.on }));
+  if (c.since && c.column === "you" && now - new Date(c.since).getTime() > STALE) meta.push(el("span", "age old", ago(c.since, now)));
+  n.append(el("div", "meta", meta));
+  return n;
+}
+
 // GROUPS split the owner's column: what holds a role, the decisions asked, the looks.
 const GROUPS = [
+  { name: "Works", has: (c) => c.kind === "work" },
   { name: "Holds a role", has: (c) => c.kind === "task" },
   { name: "Decide", has: (c) => c.kind === "ask" && c.decide },
   { name: "Look", has: (c) => c.kind === "ask" && !c.decide, fold: true },
@@ -186,6 +205,7 @@ async function openCard(c) {
   document.body.classList.add("drawer-open");
   if (shownKey === c.key) return;
   shownKey = c.key;
+  if (c.kind === "work") return openWork(c, []);
   const head = el("header", "d-head",
     el("div", "d-id", c.kind === "task" ? c.id : c.kind === "talk" ? "talk" : c.decide ? "decide" : "look"),
     el("h2", "", subject(c.title)),
@@ -237,6 +257,152 @@ async function openCard(c) {
     open.onclick = () => talk();
     body.append(el("div", "d-actions", open));
   }
+}
+
+// ---- the work page: what changes and why, the done check, what happens now and what it asks of the owner (answered
+// here), the works it is made of, every step in order (when, who, how long, what it cost, what it handed over), totals.
+
+const money = (v) => "$" + (v >= 100 ? Math.round(v) : v.toFixed(2));
+function took(sec) {
+  if (sec < 60) return sec + "s";
+  if (sec < 3600) return Math.round(sec / 60) + "m";
+  if (sec < 86400) return (sec / 3600).toFixed(sec < 36000 ? 1 : 0).replace(/\.0$/, "") + "h";
+  return (sec / 86400).toFixed(1).replace(/\.0$/, "") + "d";
+}
+// when is a time as the owner reads it: today's as 14:02, another day's as 3 Dec 14:02.
+function when(t) {
+  const d = new Date(t);
+  if (d.toDateString() === new Date().toDateString()) return clock(t);
+  return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + clock(t);
+}
+const STATE_WORDS = { going: "going", waiting: "waiting", done: "done", dropped: "dropped" };
+const HANDOFF_WORDS = { summary: "Summary", done: "Done", remaining: "Left", open_questions: "Open questions", artifacts: "Result is in", next_step: "Next" };
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+// needBox is one thing the work asks of the owner, with the answers it can take: the recommended one, the offered ones,
+// or his own words.
+function needBox(n, crew, reload) {
+  const box = el("div", "w-need");
+  box.append(el("p", "w-need-t", n.title || n.text));
+  if (n.title && n.text && n.text !== n.title) box.append(el("p", "w-need-x", n.note || n.text));
+  if (n.rec) box.append(el("p", "w-need-r", "Recommended: " + n.rec + (n.reason ? " — " + n.reason : "")));
+  const bar = el("div", "w-need-a");
+  const status = el("span", "w-need-s");
+  const send = async (action, text) => {
+    for (const b of bar.querySelectorAll("button, input")) b.disabled = true;
+    status.textContent = "sending…";
+    try {
+      await post("api/todo", { crew, id: n.id, action, text: text || "" });
+      status.textContent = "sent";
+      setTimeout(reload, 400);
+    } catch (e) {
+      status.textContent = "not sent: " + e.message.trim();
+      for (const b of bar.querySelectorAll("button, input")) b.disabled = false;
+    }
+  };
+  if (n.rec) { const b = attrs(el("button", "w-yes", "Yes"), { type: "button", title: "Take the recommendation" }); b.onclick = () => send("yes"); bar.append(b); }
+  for (const o of n.options || []) { const b = attrs(el("button", "w-opt", o), { type: "button" }); b.onclick = () => send("answer", o); bar.append(b); }
+  const input = attrs(el("input", "w-ans"), { type: "text", placeholder: "Your answer", "aria-label": "Your answer" });
+  const go = attrs(el("button", "w-go", "Answer"), { type: "button" });
+  go.onclick = () => { if (input.value.trim()) send("answer", input.value.trim()); };
+  input.onkeydown = (e) => { if (e.key === "Enter") go.onclick(); };
+  bar.append(input, go, status);
+  box.append(bar);
+  return box;
+}
+
+function partRow(p, open) {
+  const r = attrs(el(p.here || p.crew ? "button" : "div", "w-part"), { type: "button" });
+  r.append(attrs(el("span", "st st-" + (p.status.state === "done" ? "done" : p.status.state === "waiting" ? (p.status.waits_on === "owner" ? "you" : "queue") : "work")), { "aria-hidden": "true" }),
+    el("span", "w-part-t", p.title),
+    el("span", "w-part-n", p.status.now || ""),
+    el("span", "w-part-m", (p.status.steps + p.status.parts ? (p.status.steps_done + p.status.parts_done) + "/" + (p.status.steps + p.status.parts) : "") +
+      (p.totals?.cost ? " · " + money(p.totals.cost) : "")));
+  r.onclick = () => open(p);
+  const kids = (p.parts || []).map((k) => partRow(k, open));
+  return kids.length ? el("div", "w-branch", r, el("div", "w-kids", kids)) : r;
+}
+
+function stepRow(st, now) {
+  const row = el("li", "w-step k-" + st.kind + " s-" + st.state);
+  const kind = st.kind === "review" ? "review" + (st.verdict ? ": " + (st.verdict === "accept" ? "ok" : "back") : "") : st.kind === "verify" ? "check of a review" : "";
+  row.append(el("div", "w-step-h",
+    el("span", "w-when", when(st.start) + (st.end ? " – " + (new Date(st.end).toDateString() === new Date(st.start).toDateString() ? clock(st.end) : when(st.end)) : " – now")),
+    el("span", "m-role", st.role),
+    el("span", "w-took", took(st.took)),
+    el("span", "w-cost", st.cost ? money(st.cost) : "")));
+  row.append(el("p", "w-step-t", (kind ? kind + " · " : "") + st.title));
+  const h = st.handoff;
+  if (h && Object.keys(h).length) {
+    const keys = (st.keys && st.keys.length ? st.keys : Object.keys(h)).filter((k) => (h[k] || "").trim());
+    row.append(el("dl", "w-hand", keys.flatMap((k) => [el("dt", "", HANDOFF_WORDS[k] || k.replace(/_/g, " ")), el("dd", "", h[k])])));
+  } else if (st.state === "open" || st.state === "waiting") {
+    if (st.note) row.append(el("p", "w-step-n", st.note));
+  }
+  return row;
+}
+
+// openWork draws work c's page in the panel; trail are the works opened before it here, for the way back.
+async function openWork(c, trail) {
+  const d = $("drawer");
+  const back = trail.length ? attrs(el("button", "w-back", "← " + trail[trail.length - 1].title), { type: "button" }) : null;
+  if (back) back.onclick = () => { shownKey = trail[trail.length - 2]?.key || trail[0].key; openWork(trail[trail.length - 1], trail.slice(0, -1)); };
+  const head = el("header", "d-head",
+    el("div", "d-id", back || "work"),
+    el("h2", "", c.title),
+    el("div", "d-meta", el("span", "", [c.org, c.crew !== c.org && c.crew !== "default" ? c.crew : ""].filter(Boolean).join(" · ")),
+      c.node && place(c.node) !== place(board?.self || "") ? el("span", "", place(c.node)) : null),
+    attrs(el("button", "d-close", "×"), { type: "button", "aria-label": "Close", title: "Close (Esc)" }));
+  head.querySelector(".d-close").onclick = closeCard;
+  const body = el("div", "d-body", el("p", "d-wait", "reading…"));
+  d.classList.remove("talking");
+  d.replaceChildren(head, body);
+  const mine = c.key;
+  let p;
+  try {
+    const r = await fetch("api/work?" + new URLSearchParams({ crew: c.at, id: c.id }), { cache: "no-store" });
+    if (!r.ok) throw new Error(await r.text());
+    p = await r.json();
+  } catch (e) {
+    if (shownKey === mine) body.replaceChildren(el("p", "d-wait", "Could not read it: " + e.message));
+    return;
+  }
+  if (shownKey !== mine) return;
+  const w = p.work, st = p.status, now = Date.now();
+  head.querySelector("h2").textContent = w.title;
+  head.querySelector(".d-meta").prepend(el("span", "w-state s-" + st.state, STATE_WORDS[st.state] || st.state));
+  const reload = () => { if (shownKey === mine) { shownKey = ""; shownKey = mine; openWork(c, trail); } };
+  const row = (k, v, cls) => (v ? el("div", "d-row" + (cls ? " " + cls : ""), el("span", "d-k", k), el("p", "d-v", v)) : null);
+  const top = el("div", "d-plain",
+    row("Why", w.why), row("Done when", w.done_when),
+    row("Now", st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "")),
+    w.closed ? row("Closed", (w.closed.state === "done" ? "done" : "dropped") + " " + when(w.closed.at) + (w.closed.note ? " — " + w.closed.note : "")) : null);
+  const parts = [top];
+  if (p.needs.length) parts.push(el("section", "d-sec need", el("h3", "", "From you"), p.needs.map((n) => needBox(n, p.crew, reload))));
+  const plain = el("div", "w-plain");
+  const ex = attrs(el("button", "d-again", "Explain plainly"), { type: "button" });
+  ex.onclick = () => { ex.remove(); explainInto(plain, { ...c, column: c.column || "" }, el("span")); };
+  parts.push(el("div", "d-plain-foot", ex), plain);
+  if (p.parts.length) {
+    const open = (q) => {
+      const next = { key: (q.crew || p.crew) + "/" + q.id, at: q.crew || p.crew, id: q.id, kind: "work", title: q.title, org: c.org, crew: c.crew, node: c.node };
+      shownKey = next.key;
+      openWork(next, [...trail, c]);
+    };
+    parts.push(el("section", "d-sec", el("h3", "", "Made of (" + st.parts_done + "/" + st.parts + " done)"), el("div", "w-parts", p.parts.map((q) => partRow(q, open)))));
+  }
+  parts.push(el("section", "d-sec", el("h3", "", "Steps (" + st.steps_done + "/" + st.steps + " done)"),
+    p.steps.length ? el("ol", "w-steps", p.steps.map((x) => stepRow(x, now))) : el("p", "d-wait", "No step yet.")));
+  const t = p.totals, o = p.own;
+  const tot = [t.steps + " steps", took(t.took), t.cost ? money(t.cost) : "cost not known"].join(" · ");
+  parts.push(el("section", "d-sec w-tot", el("h3", "", "Total" + (p.parts.length ? " with its parts" : "")), el("p", "", tot),
+    p.parts.length && o.steps ? el("p", "w-own", "its own steps: " + [o.steps, took(o.took), o.cost ? money(o.cost) : ""].filter(Boolean).join(" · ")) : null));
+  body.replaceChildren(...parts);
 }
 
 function closeCard() {

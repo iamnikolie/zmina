@@ -58,6 +58,8 @@ type todoItem struct {
 	Role    string   `json:"role,omitempty"`
 	Task    string   `json:"task,omitempty"`
 	Blocks  string   `json:"blocks,omitempty"`
+	// Work is the work (W-<n>) an ask is about.
+	Work string `json:"work,omitempty"`
 	// Entered: an ask added from a session of another crew (asks.Ask.Entered).
 	Entered string `json:"entered,omitempty"`
 	// Security: an ask about security (todo add --security).
@@ -147,7 +149,7 @@ func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 			}
 
 			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
-				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Project: a.Project, Created: a.Created,
+				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action,
 				Entered: a.Entered, Until: a.Until}
 			if lapses(a, c) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
@@ -71,4 +72,62 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 	_, retired := col["gone/T-8"]
 	assert.False(t, retired, "a retired crew's work is not on the board")
 	require.Len(t, b.Cards, 8)
+}
+
+// A work is one card with its steps and parts folded in it; a part of another work is not on the board, and what a part
+// asks the owner puts its top work in his column.
+func TestBoardShowsTopWorks(t *testing.T) {
+	now := time.Now()
+	st := func(state work.State, nowLine string) work.Status {
+		return work.Status{State: state, Now: nowLine, Steps: 2, StepsDone: 1}
+	}
+
+	s := uiSnapshot{Now: now, Crews: []uiCrewView{
+		{Key: "office", Name: "office", Roles: []uiRole{{View: shift.View{Role: "dev", State: "up", Status: "idle"}}},
+			Done: []uiDone{{ID: "T-5", Title: "a step done", Role: "dev", At: now}}},
+		{Key: "box/lab", Name: "lab", Node: "box", Remote: true},
+	},
+		Works: []uiWorkItem{
+			{Crew: "office", Work: work.Work{ID: "W-1", Title: "A new release is out", Updated: now}, Status: st(work.Going, "dev: build"), Steps: []string{"T-2", "T-5"}},
+			{Crew: "office", Work: work.Work{ID: "W-2", Title: "The fix is in", Parents: []string{"W-1"}}, Status: work.Status{State: work.Waiting,
+				WaitsOn: work.OnOwner, Asked: "Ship it today?"}, Steps: []string{"T-3"}},
+			{Crew: "box/lab", Work: work.Work{ID: "W-1", Title: "The docs say it", Parents: []string{"office/W-1"}}, Status: st(work.Going, "x")},
+			{Crew: "office", Work: work.Work{ID: "W-3", Title: "The letter is sent", Updated: now}, Status: work.Status{State: work.Waiting,
+				WaitsOn: work.OnOutside, WaitsWhat: "the client's reply"}},
+		},
+		Work: []uiWork{
+			{Crew: "office", ID: "T-2", Title: "build", Role: "dev", Lane: "go", Updated: now},
+			{Crew: "office", ID: "T-3", Title: "fix", Role: "dev", Lane: "go", Updated: now},
+			{Crew: "office", ID: "T-4", Title: "no work", Role: "dev", Lane: "go", Updated: now},
+		},
+		Todo: []todoItem{{Crew: "office", ID: "A-1", Kind: "decision", Title: "Ship it today?", Work: "W-2", Decide: true}},
+	}
+
+	b := boardOf(s, nil)
+
+	col := map[string]uiCard{}
+	for _, c := range b.Cards {
+		col[c.Key] = c
+	}
+
+	assert.Equal(t, "work", col["office/W-1"].Kind)
+	assert.Equal(t, boardYou, col["office/W-1"].Column, "a part waits on the owner")
+	assert.Equal(t, "Ship it today?", col["office/W-1"].Asked)
+	assert.Equal(t, boardQueue, col["office/W-3"].Column)
+	assert.Equal(t, "outside the client's reply", col["office/W-3"].On)
+
+	for _, gone := range []string{"office/W-2", "box/lab/W-1", "office/T-2", "office/T-3", "office/T-5", "office/A-1"} {
+		_, ok := col[gone]
+		assert.False(t, ok, "%s is folded into its work", gone)
+	}
+
+	assert.Equal(t, boardQueue, col["office/T-4"].Column, "a task of no work is its own card")
+	require.Len(t, b.Cards, 3)
+
+	d, ok := cardDetail(s, "office", "W-1")
+	require.True(t, ok)
+	assert.Equal(t, "work", d.Kind)
+	assert.Contains(t, d.Asked, "Parts done: 0 of 0")
+	assert.Contains(t, d.Asked, "Part: The fix is in (waiting")
+	assert.Equal(t, "dev", d.Talk.Role)
 }

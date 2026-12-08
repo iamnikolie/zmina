@@ -26,13 +26,13 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 2. Work page and board (the first thing the owner sees)
 
-- [ ] 8. Work page. At the top: the title, why, the done check, the "now" line, and what is needed from the owner. Below
+- [x] 8. Work page. At the top: the title, why, the done check, the "now" line, and what is needed from the owner. Below
       that: the tree of parts, then every step in order with its start and end, who held it, how long it took, what it
       cost, and its handoff. Last: totals for the whole tree.
-- [ ] 9. The board shows top-level works. A click opens the page; each level below opens the same way.
-- [ ] 10. A "needs you" list sits on the board. The owner answers there, and the answer goes back to the waiting step.
-- [ ] 11. The plain-language explanation is built from the work record, not from a single task.
-- [ ] 12. Works are read from every node.
+- [x] 9. The board shows top-level works. A click opens the page; each level below opens the same way.
+- [x] 10. A "needs you" list sits on the board. The owner answers there, and the answer goes back to the waiting step.
+- [x] 11. The plain-language explanation is built from the work record, not from a single task.
+- [x] 12. Works are read from every node.
 
 ## 3. Filing work
 
@@ -75,3 +75,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: work record (internal/work), status worked out from steps and parts, `zmina work` commands, `task new --work`, reviews and their verify inherit the work; filing refuses a title that names the doing (1, 2, 7, 13).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works, clears a date that came, follows up an answer from outside (2 reminders, then the owner), puts a work over budget, a review that did not agree and a 3-day stall before the owner; an ask about a work holds it waiting on the owner (3, 4, 21, 22; 5, 6 in part).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works and puts a done card before the owner, clears a date that came, follows up an answer from outside (2 reminders, then the owner), and puts a work over budget, a review that did not agree and a 3-day stall before the owner; a decision about a work holds it waiting on the owner (3–6, 21, 22). The release, install or send itself is the last step's job, under item 20.
+- 2026-12-08: the board shows top works as cards (steps and parts folded in), the work page in the panel (why, done check, now, the owner's questions answered there, parts as a tree, steps with times, role, cost and handoff, totals), explanation from the work record, works from every node and a remote work's page read from its node (8–12). Checked on a trial crew in a scratch home; screenshots not possible while the display sleeps, checked through the DOM.

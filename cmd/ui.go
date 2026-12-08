@@ -357,7 +357,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiBoardRoutes(mux, hub.get)
 	a.uiExplainRoute(mux, hub.get)
 	uiSettingsRoutes(mux)
-	a.uiWorkRoute(mux)
+	a.uiWorkRoute(mux, hub.get)
 	a.uiTerminals(mux)
 	a.uiChat(mux)
 	a.uiItems(mux)
@@ -900,6 +900,7 @@ type uiSnapshot struct {
 	Version string       `json:"version"`
 	Now     time.Time    `json:"now"`
 	Work    []uiWork     `json:"work"`
+	Works   []uiWorkItem `json:"works"`
 	Crews   []uiCrewView `json:"crews"`
 	Todo    []todoItem   `json:"todo"`
 	Later   []uiLater    `json:"later"`
@@ -919,7 +920,7 @@ const tickerDead = 2 * time.Minute
 // uiSnapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
 // one list across crews in the todo order; tasks, the parked list and the log are merged, newest first.
 func (a *app) uiSnapshot() uiSnapshot {
-	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Crews: []uiCrewView{}, Todo: []todoItem{},
+	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Works: []uiWorkItem{}, Crews: []uiCrewView{}, Todo: []todoItem{},
 		Later: []uiLater{}, Alarms: []uiAlarm{}, Tasks: []uiTask{}, Log: []uiEvent{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
@@ -1017,6 +1018,8 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	tasks, _, _ := taskStore(s.Crew).Scan()
 	byID := map[string]task.Task{}
 	byAny := map[string]task.Task{}
+
+	snap.Works = append(snap.Works, worksOf(s, key, tasks, now)...)
 
 	for _, t := range tasks {
 		byAny[t.ID] = t
