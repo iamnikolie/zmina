@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,6 +22,7 @@ import (
 // packet carries them, and the review task lists what zmina did not see itself. Nothing is refused for a claim.
 func TestAResultIsMarkedCheckedOrClaimedAndTheReviewStartsFromTheClaims(t *testing.T) {
 	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	base := idReadsAsCommit(t, filepath.Join(filepath.Dir(file), "api"))
 	id := workTask(t, file, "dev")
 
 	_, _, err := zm(t, file, "task", "set", id, "--criteria", "the form logs in", "--criteria", "the error says why")
@@ -28,8 +30,8 @@ func TestAResultIsMarkedCheckedOrClaimedAndTheReviewStartsFromTheClaims(t *testi
 
 	work := readTask(t, file, id)
 	require.NoError(t, os.MkdirAll(filepath.Join(work.Worktree, "src"), 0o700))
-	sha := commit(t, work.Worktree, "src/login.go")
-	base := gitIn(t, work.Repo, "rev-parse", "main")
+	commit(t, work.Worktree, "src/login.go")
+	sha := idReadsAsCommit(t, work.Worktree)
 
 	body := filepath.Join(t.TempDir(), "result.json")
 	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"Fixed in `+sha[:8]+`, on top of `+base[:8]+`. make test passes.",`+
@@ -93,6 +95,22 @@ func TestAResultIsMarkedCheckedOrClaimedAndTheReviewStartsFromTheClaims(t *testi
 		"- refuted: commit 0bad0bad · git knows no such commit in the task's repo\n- refuted: path src/gone.go · not found\n")
 	assert.Contains(t, rv.Asked, `- claimed: tests "make test passes" · the worker's word: no check run backs it`)
 	assert.NotContains(t, rv.Asked, "checked: commit")
+}
+
+// idReadsAsCommit rewords the last commit in dir until the first 8 digits of its id hold a digit and a letter, and returns the id. A
+// record names a commit by them, and a hex word without both is no commit id to zmina (claim.commits): an id that starts with
+// 8 decimal digits, one in 40, would lose its mark.
+func idReadsAsCommit(t *testing.T, dir string) string {
+	t.Helper()
+
+	for i := 1; ; i++ {
+		id := gitIn(t, dir, "rev-parse", "HEAD")
+		if strings.ContainsAny(id[:8], "0123456789") && strings.ContainsAny(id[:8], "abcdef") {
+			return id
+		}
+
+		gitIn(t, dir, "commit", "--amend", "-q", "-m", "reworded "+strconv.Itoa(i))
+	}
 }
 
 // A record with nothing checkable in it gets no marks: task show and the packet are as they were.
