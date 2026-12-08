@@ -10,6 +10,11 @@
 // dies. The turn's descriptor is close-on-exec, so neither the command nor anything it starts holds it: a process the
 // command leaves running (a test's tmux server, a daemon) cannot keep the machine's turn once the command has ended.
 //
+// The command leads a process group, which a signal that ends the run reaches, and SIGKILL after a grace. A process
+// group a process of the command starts apart from it (testshard's go commands) has a guard, which holds a shared lock
+// on a file ZMINA_TEST_GROUPS names (internal/turn's guards file) and ends the group when its parent dies; the turn is
+// given back once no guard holds it, grace at most after the command has ended.
+//
 // The environment:
 //
 //   - CI set and not empty: no turn, the command runs at once (CI machines run one suite each).
@@ -33,6 +38,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -146,7 +152,19 @@ func execute(args []string, t *turn.Turn) int {
 		return 126
 	}
 
-	cmd := &exec.Cmd{Path: bin, Args: args, Env: turn.Env(os.Environ(), t.Path), Stdin: os.Stdin, Stdout: os.Stdout,
+	env := turn.Env(os.Environ(), t.Path)
+
+	groups, err := groupsFile()
+	if err != nil {
+		say("%v: the turn is given back without waiting for process groups the command starts apart from its own", err)
+	} else {
+		defer func() { _ = os.Remove(groups) }()
+
+		env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, turn.EnvGroups+"=") }),
+			turn.EnvGroups+"="+groups)
+	}
+
+	cmd := &exec.Cmd{Path: bin, Args: args, Env: env, Stdin: os.Stdin, Stdout: os.Stdout,
 		Stderr: os.Stderr, SysProcAttr: &syscall.SysProcAttr{Setpgid: true}}
 
 	sigs := make(chan os.Signal, 8)
@@ -160,6 +178,11 @@ func execute(args []string, t *turn.Turn) int {
 	}
 
 	supervise(cmd, sigs)
+
+	if groups != "" {
+		waitGuards(groups)
+	}
+
 	runtime.KeepAlive(t)
 
 	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
@@ -238,6 +261,30 @@ func supervise(cmd *exec.Cmd, sigs <-chan os.Signal) {
 			_ = unix.Kill(group, unix.SIGKILL)
 			deadline = time.After(grace)
 		}
+	}
+}
+
+// groupsFile makes the command's guards file, empty, for turn.EnvGroups to name.
+func groupsFile() (string, error) {
+	f, err := os.CreateTemp("", "zmina-test-groups-")
+	if err != nil {
+		return "", err
+	}
+
+	return f.Name(), f.Close()
+}
+
+// waitGuards waits for the guards of the process groups a process of the command started apart from the command's
+// group, which is all supervise reaches (testshard's go commands): each holds the guards file until its group is over,
+// and ends it at once when testshard is gone. The turn is given back once none holds it, or after grace.
+func waitGuards(path string) {
+	ok, err := turn.WaitGuards(path, grace)
+
+	switch {
+	case err != nil:
+		say("%v", err)
+	case !ok:
+		say("a process group the command started is still there %s after it ended: giving the turn back", grace)
 	}
 }
 

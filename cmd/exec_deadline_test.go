@@ -9,7 +9,8 @@ import (
 )
 
 // execWithoutDeadline are the files that may call exec.Command (no context, so no deadline), each because nothing
-// waits for the program, or the owner's terminal drives it and it ends by their hand. Every other external program
+// waits for the program, the owner's terminal drives it and it ends by their hand, or the process that waits for it
+// holds the deadline and ends it from outside. Every other external program
 // runs through exec.CommandContext with a deadline (runTool, the lesson package's git and seat calls, the doctor's
 // version reads), so a program that never answers cannot hold a beat or a command for good. A new line here needs
 // that reason in this comment.
@@ -24,6 +25,7 @@ var execWithoutDeadline = map[string]string{
 	"cmd/ui.go":                "the browser opener is started and never waited for",
 	"internal/codex/runner.go": "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
 	"tools/uidev/main.go":      "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
+	"tools/testshard/main.go":  "a go command's guard: testshard's deadline ends its group; it ends the group when testshard dies",
 }
 
 // Directories other work owns; their calls are checked there.
