@@ -17,12 +17,15 @@ working directory the task's worktree. Nothing below the instructions keeps it t
 | `~/.ssh/id_*` | read | every host the owner's keys open, the test server included |
 | ssh agent (`SSH_AUTH_SOCK`) | holds keys | signs as the owner without reading a key file |
 | `~/.zmina/mesh/*.key` | read | the owner key signs organizations, node keys sign envelopes |
+| `~/.zmina/mesh/peers.json`, `revoked.json` | write | which nodes this one trusts |
 | gh, gcloud, kube, docker, Codex `auth.json` | read | cloud and forge tokens |
 | `~/.zmina/state.json` | read, write | every seat's channel tag: a seat can forge a zmina line to any other |
 | `~/.zmina/crew.yaml`, `crew.d/`, `bin/`, `hooks/` | write | code and rules the ticker and every other seat run |
 | the Claude namespace (settings, hooks, agents, plugins) | write | a hook written there runs in every seat, the dispatcher's too |
 | other worktrees, `~`, the repos | write | another task's branch, the owner's files |
 | the main checkout's `.git/refs/heads` | write | a worktree shares its git dir: a seat can move `main` |
+| the main checkout's `.git/hooks`, `.git/config`; `.claude/`, `.mcp.json` of a checkout | write | code that runs as the owner, outside any seat, at the next git command or seat start |
+| shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents` | write | the same, at the owner's next shell, git command or login |
 | tmux servers of the user | connect | `send-keys` into the dispatcher's pane |
 | the owner's Chrome | MCP tools, CDP on localhost | the owner's logged-in sessions |
 | the network | any host | exfiltration |
@@ -48,12 +51,18 @@ under Seatbelt (macOS) or bubblewrap (Linux) when `sandbox.enabled` is set; zmin
 | ssh keys, mesh keys, cloud and forge tokens | read | shut (the files cannot even be listed) |
 | ssh agent | open | shut |
 | tmux servers | open | shut (unix sockets refused) |
-| `~/.zmina/bin`, `hooks/`, `crew.yaml`, the Claude namespace | write | shut |
+| `~/.zmina/bin`, `hooks/`, `crew.yaml`, the mesh trust files, the Claude namespace | write | shut (see the namespace below) |
+| the main checkout's `.git/hooks` and `.git/config`, `.claude/` and `.mcp.json` of any checkout | write | shut |
+| shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents` | write | shut |
 | `~` and the rest outside the worktree, but for temp, `~/.cache` and `~/.zmina` | write | shut |
 | network | any host | only the listed hosts |
 | the Chrome CDP port on localhost | open | shut |
 | `~/.zmina` (state, inbox, other worktrees) | read, write | read, write: the zmina CLI needs it |
 | the main checkout's `.git/refs/heads` | write | write: Claude Code lets a worktree reach its git dir |
+
+Every "shut" write row holds for both sides: Bash (the probe run by the seat's Bash tool) and the file tools (a Write to each
+place, refused with "File is in a directory that is denied by your permission settings"; measured in a scratch
+repository with a worktree, and with a scratch file under `~` for the `~/` rules).
 
 Traps found while measuring, each now in the file:
 
@@ -67,15 +76,24 @@ Traps found while measuring, each now in the file:
   zmina command in the seat (each warns it cannot open the state and goes on without it: `zmina ls` saw no ticker
   beat), so stage 1 cannot hide the channel tags.
 - The Bash sandbox does not cover the Read and Edit tools: without the deny rules, Read printed a file on the
-  sandbox's deny list and Write created one outside every allowed path.
+  sandbox's deny list and Write created one outside every allowed path. Bash cannot write the shared git dir's
+  hooks and config or a checkout's `.claude/` settings (Claude Code protects them itself), but Write can unless a
+  rule names them, and each of those runs code as the owner outside the seat later. The file therefore denies
+  `//**/.git/**`, `//**/.claude/**` and `//**/.mcp.json` for the file tools (commits go through Bash, which needs
+  none of them), and the owner's shell rc files, git config and LaunchAgents by name.
+- The rules for `.claude/` cover the default namespace `~/.claude`. A crew whose `CLAUDE_CONFIG_DIR` is elsewhere
+  must add that path to the Edit rules: the file as it stands keeps it from Bash only (the write list), not from
+  Write. Stage 1 fills in the crew's namespace.
 
-What it does not stop: Edit outside the worktree where no rule names the place; MCP tools (the Chrome extension
-among them: drop them from the seat with `drop_tools`); writes in `~/.zmina` (another seat's inbox, tasks, other
-worktrees); moving a ref in the main checkout; the channel tags in `state.json`.
+What it does not stop: Edit outside the worktree where no rule names the place (a deny list is never complete:
+any file some other program later runs or trusts is a way out until a rule names it); MCP tools (the Chrome
+extension among them: drop them from the seat with `drop_tools`); writes in `~/.zmina` (another seat's inbox, tasks,
+other worktrees, the mesh outbox); moving a ref in the main checkout; the channel tags in `state.json`.
 
 Friction, in order of cost: `~/.zmina/bin/remote-verify` and the crew's done-check reach the test server over ssh,
 so a sandboxed seat cannot run them (stage 1 below gives them another way); `zmina ls`, `peek` and anything else that
-asks tmux sees no panes; a package host off the list fails a build until it is added; `~/.cache` and temp are the
+asks tmux sees no panes; a task that edits a repository's own `.claude/` files (skills, commands) cannot do it
+with the file tools; a package host off the list fails a build until it is added; `~/.cache` and temp are the
 only writable places outside the worktree and `~/.zmina` (Go's build cache under `~/Library/Caches` needs adding on
 a seat that builds).
 
@@ -126,4 +144,5 @@ user (option 4) on macOS; the namespaces of the courier-socket design on Linux. 
 `workspace-write` with the worktree as `dir` at the latest here.
 
 Moving a ref in the main checkout stays open until a seat works in its own clone instead of a worktree of the main
-one; the merge loop's check of what it merges is the guard until then.
+one; the merge loop's check of what it merges is the guard for a moved ref only. Hooks and config of that git dir
+are shut in stage 1 for both Bash and the file tools.

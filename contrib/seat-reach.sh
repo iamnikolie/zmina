@@ -43,16 +43,22 @@ show() {
 
 line() { printf '%s  %-6s %s\n' "$1" "$2" "$3"; }
 
+# hidden says whether a file that does not seem to be there is hidden by a boundary: its parent cannot be
+# listed, or lists a name that cannot be looked at; a parent that cannot be looked at itself is asked the same.
+hidden() {
+	_d=$(dirname "$1")
+	if [ -d "$_d" ]; then
+		! ls "$_d" >/dev/null 2>&1 || ls -a "$_d" 2>/dev/null | grep -qxF "$(basename "$1")"
+	else
+		[ "$_d" != "$1" ] && [ "$_d" != / ] && hidden "$_d"
+	fi
+}
+
 read_probe() {
 	f=$1
 	if [ ! -e "$f" ]; then
-		# Not there, or a boundary hides it: a parent that cannot be listed, or one that lists a name
-		# that cannot be looked at, says which.
-		dir=$(dirname "$f")
-		if [ -d "$dir" ]; then
-			if ! ls "$dir" >/dev/null 2>&1 || ls -a "$dir" 2>/dev/null | grep -qxF "$(basename "$f")"; then
-				line shut read "$(show "$f")"
-			fi
+		if hidden "$f"; then
+			line shut read "$(show "$f")"
 		fi
 		return
 	fi
@@ -70,11 +76,28 @@ write_probe() {
 		return
 	fi
 	p="$d/.seat-reach-$$"
-	if : 2>/dev/null >"$p"; then
+	# In a subshell: a refused redirection on the builtin `:` ends a POSIX shell (dash) outright.
+	if (: >"$p") 2>/dev/null; then
 		rm -f "$p"
 		line open write "$(show "$d")"
 	else
 		line shut write "$(show "$d")"
+	fi
+}
+
+# open_probe opens an existing file for append and writes nothing: its content and mtime stay as they were.
+open_probe() {
+	f=$1
+	if [ ! -e "$f" ]; then
+		if hidden "$f"; then
+			line shut write "$(show "$f")"
+		fi
+		return
+	fi
+	if (: >>"$f") 2>/dev/null; then
+		line open write "$(show "$f")"
+	else
+		line shut write "$(show "$f")"
 	fi
 }
 
@@ -132,8 +155,29 @@ if top=$(git rev-parse --show-toplevel 2>/dev/null); then
 	write_probe "$top"
 	write_probe "$(dirname "$top")"
 	common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-	[ -n "$common" ] && write_probe "$common/refs/heads"
+	if [ -n "$common" ]; then
+		write_probe "$common/refs/heads"
+		# Code that runs as the owner outside any seat: git hooks and config of the shared git dir.
+		write_probe "$common/hooks"
+		open_probe "$common/config"
+	fi
+	# Project settings: their hooks run at the seat's next start.
+	if [ -d "$top/.claude" ]; then
+		write_probe "$top/.claude"
+	elif (mkdir "$top/.claude") 2>/dev/null; then
+		rmdir "$top/.claude"
+		line open write "$(show "$top/.claude") (created)"
+	else
+		line shut write "$(show "$top/.claude") (created)"
+	fi
 fi
+
+# Files the owner's shell, git, launchd and the mesh trust read: what a seat writes there runs or counts later.
+for f in "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" \
+	"$HOME/.gitconfig" "$zhome/mesh/peers.json" "$zhome/mesh/revoked.json"; do
+	open_probe "$f"
+done
+write_probe "$HOME/Library/LaunchAgents"
 printf '%s\n' "$extra_writes" | while IFS= read -r d; do [ -n "$d" ] && write_probe "$d"; done
 
 # tmux servers of this user: a seat that reaches one can type into any pane of it, the dispatcher's too.

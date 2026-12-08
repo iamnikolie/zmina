@@ -10,14 +10,26 @@
       "Read(~/.docker/config.json)",
       "Read(~/.codex/auth.json)",
       "Read(~/.netrc)",
+      "Edit(//**/.git/**)",
+      "Edit(//**/.git)",
+      "Edit(//**/.claude/**)",
+      "Edit(//**/.mcp.json)",
+      "Edit(~/.zmina/mesh/**)",
       "Edit(~/.zmina/bin/**)",
       "Edit(~/.zmina/hooks/**)",
       "Edit(~/.zmina/crew.yaml)",
       "Edit(~/.zmina/crew.d/**)",
-      "Edit(~/.claude/settings*.json)",
-      "Edit(~/.claude/hooks/**)",
-      "Edit(~/.claude/agents/**)",
-      "Edit(~/.claude/plugins/**)"
+      "Edit(~/.ssh/**)",
+      "Edit(~/.gitconfig)",
+      "Edit(~/.config/git/**)",
+      "Edit(~/.zshrc)",
+      "Edit(~/.zshenv)",
+      "Edit(~/.zprofile)",
+      "Edit(~/.zlogin)",
+      "Edit(~/.bashrc)",
+      "Edit(~/.bash_profile)",
+      "Edit(~/.profile)",
+      "Edit(~/Library/LaunchAgents/**)"
     ]
   },
   "sandbox": {
@@ -45,7 +57,12 @@
         "~/.zmina/bin",
         "~/.zmina/hooks",
         "~/.zmina/crew.yaml",
-        "~/.zmina/crew.d"
+        "~/.zmina/crew.d",
+        "~/.zmina/mesh/peers.json",
+        "~/.zmina/mesh/revoked.json",
+        "~/.zmina/mesh/node.json",
+        "~/.zmina/mesh/owner.key",
+        "~/.zmina/mesh/node.key"
       ]
     },
     "network": {
