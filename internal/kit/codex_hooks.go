@@ -467,8 +467,9 @@ func (k Kit) codexHooks(before map[string]int) (map[string]any, map[string]any, 
 // readGlobalHooks are the state keys of every hook a Codex home gives a thread from outside its kit: each handler of
 // its hooks.json and of its config.toml's [hooks], keyed as Codex keys them, under the home as named and, when that is
 // a link or not its real path, under its real path too (Codex resolves a CODEX_HOME it is given, not the ~/.codex it
-// falls back to). A file that is not there gives nothing; one that cannot be read or is not the shape Codex reads is
-// an error: a kit role does not start with hooks it cannot switch off.
+// falls back to); then every other key its config.toml's [hooks.state] names (stateHookKeys). A file that is not there
+// gives nothing; one that cannot be read or is not the shape Codex reads is an error: a kit role does not start with
+// hooks it cannot switch off.
 func readGlobalHooks(home string, config map[string]any) ([]string, error) {
 	homes := []string{home}
 	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
@@ -521,9 +522,70 @@ func readGlobalHooks(home string, config map[string]any) ([]string, error) {
 
 			keys = append(keys, k...)
 		}
+
+		more, err := stateHookKeys(homes, table["state"])
+		if err != nil {
+			return nil, fmt.Errorf("codex config %s: hooks.state: %w", filepath.Join(home, "config.toml"), err)
+		}
+
+		for _, k := range more {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
 	}
 
 	return keys, nil
+}
+
+// stateHookKeys are the keys of the user's hooks.state (state, config.toml's [hooks.state]) a kit role's thread
+// switches off besides the hooks present at its start, in name order: Codex reads hooks.json afresh at each thread
+// start, resume and hook refresh, and runs a hook it finds at a key the state already trusts (one left by a removed
+// hook, its declaration the same), so every key is switched off but the thread's own (the session flags, where the
+// profile's and the kit's hooks are) and a repo's .codex/hooks.json or .codex/config.toml (a project's hooks stay on,
+// as its AGENTS.md does), its .codex not the home (homes, as named and real). Only a trusted key can run, and the
+// state is the user's: so no hook from outside the kit and the repo runs, whenever it was added.
+func stateHookKeys(homes []string, state any) ([]string, error) {
+	if state == nil {
+		return nil, nil
+	}
+
+	table, ok := state.(map[string]any)
+	if !ok {
+		return nil, errors.New("not a table")
+	}
+
+	var keys []string
+
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		if strings.HasPrefix(key, CodexHookSource+":") || projectHookKey(homes, key) {
+			continue
+		}
+
+		keys = append(keys, key)
+	}
+
+	return keys, nil
+}
+
+// projectHookKey says whether key (<source>:<event>:<group>:<handler>) is a hook of a repo's own: its source a
+// hooks.json or config.toml in a .codex folder that is not one of homes.
+func projectHookKey(homes []string, key string) bool {
+	source := key
+	for range 3 {
+		i := strings.LastIndexByte(source, ':')
+		if i < 0 {
+			return false
+		}
+
+		source = source[:i]
+	}
+
+	dir, file := filepath.Split(source)
+	dir = filepath.Clean(dir)
+
+	return (file == "hooks.json" || file == "config.toml") && filepath.Base(dir) == ".codex" &&
+		filepath.IsAbs(dir) && !slices.ContainsFunc(homes, func(h string) bool { return filepath.Clean(h) == dir })
 }
 
 // globalHookKeys are the state keys of every handler in events (event: list of groups, each with its hooks list), its

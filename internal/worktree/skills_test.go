@@ -186,6 +186,31 @@ func TestLinkSkillsBelowTheTopAndOutsideGit(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(empty, ".agents"))
 }
 
+// A dir outside git is told so by git's English words whatever the locale zmina runs in: a localized git (a Linux
+// server's, say) would refuse the start of a kit role whose dir is outside git. A git that answers in German unless
+// LC_ALL=C stands in for one here.
+func TestLinkSkillsOutsideGitUnderALocalizedGit(t *testing.T) {
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	bin := t.TempDir()
+	shim := "#!/bin/sh\nout=$('" + real + "' \"$@\" 2>&1); rc=$?\n" +
+		"if [ $rc -ne 0 ] && [ \"$LC_ALL\" != C ]; then\n" +
+		"  printf '%s\\n' \"$out\" | sed 's/not a git repository/kein Git-Repository/' >&2; exit $rc\nfi\n" +
+		"printf '%s\\n' \"$out\"; exit $rc\n"
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(shim), 0o700))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+
+	plain := t.TempDir()
+	owned := filepath.Join(t.TempDir(), "kits")
+
+	l, err := LinkSkills(plain, owned, kitSkills(t, owned, "pat", "alpha"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alpha"}, l.Added)
+	assert.Empty(t, l.Exclude)
+}
+
 // names are the entries of dir, in order.
 func names(t *testing.T, dir string) []string {
 	t.Helper()
