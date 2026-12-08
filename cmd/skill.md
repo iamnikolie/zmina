@@ -4246,7 +4246,8 @@ costs money and pushes a branch.
 The crew file: `lessons: on`, or a block — `repo` (default: the git toplevel of the crew's `agents:` dir, i.e. its own
 agentic-os), `branch` (default: origin's default branch), `at` (HH:MM, default 06:00, the crew's clock), `model`
 (default opus), `budget` (dollars a run, default 8), `week_budget` (dollars a week from Monday, default 50), `deny` (a
-file of the crew's own words; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
+file of the crew's own words, one a line, `#` lines and blank ones skipped, matched as whole words in any case; a relative
+path is the crew file's directory's; named but unreadable, every lesson is refused and no run starts), `targets` (`{<role>: <path
 in the repository>.md}`: where the lessons of a role with no `<agents>/<role>/AGENT.md` go; without one, the repository's
 `AGENTS.md`, else its `CLAUDE.md`, under a heading for the role; a path with `..`, a pattern or no `.md`, or a role the crew
 does not have, is refused), `merge` (`mr`, the default: the draft MR the owner merges; `auto`: zmina lands what needs
@@ -4280,7 +4281,7 @@ MR into the branch and remove the source branch on merge; its title starts with 
 on every version, option or not. Then it reads the MR back with `glab`, or `gl` with a profile for the forge's host
 (`$GL_CONFIG` first), and logs `lessons-draft`: `draft <url>`, `NOT A DRAFT <url>`, or the pushed ref when nothing on
 the node could read it. A remote without push options gets the branch, and the todo says to open the MR by hand. The run's budget is the smaller of `budget` and what is left of `week_budget`; a
-spent week skips the run (`triage-skipped`). Each run's cost is logged (`lessons-cost`) and `zmina usage` shows
+week with under $0.50 left skips the day's run (`triage-skipped`, once a day). Each run's cost is logged (`lessons-cost`) and `zmina usage` shows
 `Lessons triage $x: <crew> $y (n times)` per crew, peers too with `--all`. Every git call of a run ends: two minutes
 for a local one, five for one that talks to the remote (`fetch`, `push`, `ls-remote`), killed with what it started
 when no terminal drives the run (the daily run is detached); a remote that never answers fails the run, it does not
