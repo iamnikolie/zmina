@@ -19,8 +19,9 @@ A *work* is what the owner asked for. It is a growing chain of *steps*. A step i
 6. Close the set of step kinds: make, review, land, answer, owner, record, talk. A kind is not a role.
 7. Let a step's result be a plan: the next steps, their order ("after"), a cap on how many run at once, and
    revisions of the plan.
-8. Let code run the lifecycle: new → triaged → active → parked / blocked / waiting on owner → done / dropped /
-   superseded. The model only judges content.
+8. Let code run the lifecycle: new → triaged → active → parked / blocked / waiting on owner / waiting outside →
+   done / dropped / superseded. The model only judges content. Waiting outside (a client, a bank, a contractor) has
+   a follow-up date; after two follow-ups with no answer the work goes to the owner.
 9. Let a role confirm a step when it receives it: take, too big, not mine, not ready (missing X), already done.
 10. Put limits in code: review rounds, parallel steps, spend per work. When a work hits a limit it goes to the
     owner instead of looping.
@@ -41,6 +42,10 @@ A *work* is what the owner asked for. It is a growing chain of *steps*. A step i
 19. Add a "needs you" list on the board. The owner answers there, and the answer goes back to the waiting step.
 20. Make outward actions (send, publish, pay) an owner step that needs an explicit yes.
 21. Run a daily sweep that puts stuck works on the board.
+21a. File works from outside and from a schedule: an incoming message or a calendar date (a monthly invoice, a
+     weekly report) starts a work, not only the owner or a role.
+21b. For office work the owner is the reviewer: a draft waits for the owner's yes, and what went out is recorded
+     (what, to whom, when).
 
 ## D. Board
 
