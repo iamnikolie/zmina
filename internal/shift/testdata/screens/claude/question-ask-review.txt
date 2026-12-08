@@ -1,0 +1,14 @@
+❯ ask me two things about the release
+
+  Ran 1 shell command
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Tabs ✔   Order ✔   Submit
+
+  Tabs:   Talk, Log
+  Order:  newest first
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

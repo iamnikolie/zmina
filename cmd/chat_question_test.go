@@ -40,7 +40,7 @@ func TestAnswerStepsFollowTheDialog(t *testing.T) {
 	require.NoError(t, err)
 	o2, o3 := []string{"o", "o"}, []string{"o", "o", "o"}
 	assert.Equal(t, []answerStep{{Keys: []string{"2"}, Expect: "q", Options: o2}, {Want: []int{1, 3}, Keys: []string{"Tab"}, Expect: "q", Options: o3},
-		{Keys: []string{"1"}, Expect: "Review your answers", Options: []string{"Submit answers", "Cancel"}}}, steps, "each part is checked on the screen first")
+		{Keys: []string{"1"}, Expect: "Submit answers", Options: []string{"Submit answers", "Cancel"}}}, steps, "each part is checked on the screen first")
 
 	steps, err = answerSteps(question(item(false, 2)), answer(t, `{"id":"toolu_1","items":[{"other":"my own words"}]}`))
 	require.NoError(t, err)

@@ -1,0 +1,15 @@
+❯ ask me which colour the chart should use
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour should the chart use?
+    1. Red
+       warm, stands out
+    2. Green
+       calm, reads as good
+    3. Blue
+       cool, the house colour
+  ❯ 4. Type something else
+
+  ↑/↓ to navigate · Enter to submit · ctrl+g to edit in Vim · Esc to cancel

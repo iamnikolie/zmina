@@ -135,8 +135,10 @@ func legacyExitKey(screen string) (string, bool) {
 
 var legacyOptionLine = regexp.MustCompile(`^\s*(❯\s*)?([1-9])\.\s+(.+?)\s*$`)
 
-// legacyFreeText are the choices that ask for words, not a pick: the terminal answers them.
-var legacyFreeText = []string{"Type something.", "Chat about this"}
+// legacyFreeText are the choices that ask for words, not a pick: the terminal answers them. A deliberate difference
+// from the old reader, made with the table's own row (claude.dialog.free-type-else): Claude Code 2.1.339 names that
+// choice "Type something else" and draws no "Chat about this".
+var legacyFreeText = []string{"Type something.", "Type something else", "Chat about this"}
 
 // legacyParseDialog reads the last numbered list on a screen and the words above it; nil when there is none of two or more
 // choices numbered from 1.

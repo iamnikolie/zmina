@@ -181,6 +181,15 @@ rules:
     priority: 100
     since: Claude Code 2.1
 
+  - id: claude.dialog.free-type-else
+    engine: claude
+    sets: dialog_free_text
+    means: the choice that lets the owner type an answer of their own, as a question draws it with no "Chat about this"
+    match:
+      prefix: Type something else
+    priority: 95
+    since: Claude Code 2.1.339
+
   - id: claude.dialog.free-chat
     engine: claude
     sets: dialog_free_text
