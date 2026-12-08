@@ -246,7 +246,11 @@ type fakeReg struct {
 	hooked map[string]bool
 	// sessionStart is that hook, run for a session the registry gives.
 	sessionStart func(pid int, sess *registry.Session)
+	// starts are the fresh starts of sessions' transcripts (none: no reply yet).
+	starts map[string]registry.Start
 }
+
+func (f *fakeReg) Start(id string) (registry.Start, error) { return f.starts[id], nil }
 
 func (f *fakeReg) Activity(id string) (registry.Activity, error) { return f.activity[id], nil }
 

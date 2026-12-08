@@ -125,6 +125,7 @@ func (a *app) diagnose() []check {
 		a.checkRegistry(c, add)
 	}
 	checkBoot(c, add)
+	checkStart(c, time.Now(), add)
 	checkContext(c, add)
 	checkModels(c, add)
 	checkRemoteControl(c, add)

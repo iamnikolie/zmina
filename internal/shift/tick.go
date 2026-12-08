@@ -385,6 +385,9 @@ func (s *Shift) Tick() []string {
 		}
 	}
 
+	s.mark("start-size", "")
+	did = append(did, s.startSize(now)...)
+
 	// Again after delivery, which it sees: a report note refused for a full queue is queued once this beat drained it.
 	s.mark("reconcile-end", "")
 	if s.ReconcileMessages != nil {
