@@ -443,6 +443,9 @@ type Crew struct {
 	// Memory is zmina's pass that tidies the Claude auto memory of the crew's directories once its index grows past a
 	// size; on unless memory: off.
 	Memory Memory `yaml:"memory"`
+	// GoCache is the ticker's trim of the machine's Go build cache past a cap, only while no check runs; off unless
+	// the crew file gives one.
+	GoCache GoCache `yaml:"go_cache"`
 	// WorktreeGC is daily or off (the default): daily has the ticker run `zmina task gc` (never --force) once a
 	// day, so the worktrees of closed tasks whose branch is merged do not pile up.
 	WorktreeGC string `yaml:"worktree_gc"`
@@ -1409,6 +1412,10 @@ func (c *Crew) resolve(strict bool) error {
 	}
 
 	if err := c.Memory.check(); err != nil {
+		return err
+	}
+
+	if err := c.GoCache.check(); err != nil {
 		return err
 	}
 

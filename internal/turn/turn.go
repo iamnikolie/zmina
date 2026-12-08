@@ -487,3 +487,123 @@ func span(d time.Duration) string {
 		return d.String()
 	}
 }
+
+// ErrBusy is TakeAll's error when a heavy run holds a slot or waits for one.
+var ErrBusy = errors.New("busy")
+
+// TakeAll takes the whole machine without waiting: every slot from 1 to at least n, and each slot file past n that is
+// there, so a run with more slots than the taker's own finds none free either. All or none: a slot held, a run waiting in
+// the queue or a slot that cannot be locked, and it gives back what it took and says why (ErrBusy for a run). While they
+// are held no heavy run starts on the machine: it waits in the queue. Release gives them all back.
+func (m Machine) TakeAll(who Who, n int) (*Turns, error) {
+	n = max(n, m.Slots, m.lastSlot())
+
+	if st := (Machine{Prefix: m.Prefix, Slots: n}).Look(); len(st.Held) > 0 || len(st.Waiting) > 0 {
+		return nil, fmt.Errorf("%w: %s", ErrBusy, st)
+	}
+
+	if who.PID == 0 {
+		who.PID = os.Getpid()
+	}
+
+	who.Since = time.Now()
+	b, _ := json.Marshal(who)
+	all := &Turns{}
+
+	for i := 1; i <= n; i++ {
+		p := m.slot(i)
+
+		f, err := openSlot(p)
+		if err != nil {
+			all.Release()
+
+			return nil, err
+		}
+
+		if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			_ = f.Close()
+
+			all.Release()
+
+			if errors.Is(err, unix.EWOULDBLOCK) {
+				return nil, fmt.Errorf("%w: slot %d was taken meanwhile", ErrBusy, i)
+			}
+
+			return nil, fmt.Errorf("lock %s: %w", p, err)
+		}
+
+		if f.Truncate(0) == nil {
+			_, _ = f.WriteAt(append(b, '\n'), 0) // best effort, as takeSlot
+		}
+
+		all.held = append(all.held, &Turn{f: f, Path: p})
+	}
+
+	return all, nil
+}
+
+// Turns is every slot of the machine held at once (TakeAll).
+type Turns struct{ held []*Turn }
+
+// Release gives every slot back.
+func (t *Turns) Release() {
+	for _, h := range t.held {
+		_ = h.Release()
+	}
+
+	t.held = nil
+}
+
+// lastSlot is the highest slot number whose file is there; 0 for none.
+func (m Machine) lastSlot() int {
+	names, _ := filepath.Glob(m.Prefix + ".*")
+
+	last := 0
+
+	for _, p := range names {
+		if n, err := strconv.Atoi(strings.TrimPrefix(p, m.Prefix+".")); err == nil && n > last {
+			last = n
+		}
+	}
+
+	return last
+}
+
+// HoldFiles takes an exclusive lock, without waiting, on each file the globs match that is there: the lock files a
+// crew's own scripts hold (flock(1), lockf(1)) while they run a check. A file held by another is ErrBusy, and what was
+// taken is given back; a name that is not a plain file is passed over. Release gives them back.
+func HoldFiles(globs []string) (*Turns, error) {
+	all := &Turns{}
+
+	for _, g := range globs {
+		names, err := filepath.Glob(g)
+		if err != nil {
+			all.Release()
+
+			return nil, fmt.Errorf("%s: %w", g, err)
+		}
+
+		for _, p := range names {
+			f, err := openRead(p)
+			if err != nil {
+				continue
+			}
+
+			if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				_ = f.Close()
+
+				all.Release()
+
+				if errors.Is(err, unix.EWOULDBLOCK) {
+					return nil, fmt.Errorf("%w: %s is held", ErrBusy, p)
+				}
+
+				return nil, fmt.Errorf("lock %s: %w", p, err)
+			}
+
+			all.held = append(all.held, &Turn{f: f, Path: p})
+		}
+	}
+
+	return all, nil
+}

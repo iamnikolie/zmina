@@ -1,0 +1,164 @@
+package cmd
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/turn"
+)
+
+// fakeGoCache is a Go build cache with entries in two subdirectories, a log, its README and a directory of another
+// name, and a size the test sets in place of a measure.
+func fakeGoCache(t *testing.T) (dir string, size *int64) {
+	t.Helper()
+
+	dir = t.TempDir()
+	for p, body := range map[string]string{
+		"README":     "This directory holds cached build artifacts from the Go build system.\nRun \"go clean -cache\" if the directory is getting too large.\n",
+		"0a/0a12-d":  "entry",
+		"ff/ff34-a":  "entry",
+		"log.txt":    "log",
+		"other/keep": "not the cache's",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, p), []byte(body), 0o600))
+	}
+
+	size = new(int64)
+	old := goCacheSize
+	goCacheSize = func(string) int64 { return *size }
+
+	t.Cleanup(func() { goCacheSize = old })
+
+	return dir, size
+}
+
+func goCacheEmptied(t *testing.T, dir string) bool {
+	t.Helper()
+
+	_, a := os.Stat(filepath.Join(dir, "0a"))
+	_, f := os.Stat(filepath.Join(dir, "ff"))
+	_, l := os.Stat(filepath.Join(dir, "log.txt"))
+
+	return os.IsNotExist(a) && os.IsNotExist(f) && os.IsNotExist(l)
+}
+
+// A cache past its cap is emptied only on a beat when no check runs: not while a slot of the machine's test turn is held
+// (the ticker's own slot or one past it, a run with more slots), nor while a lock file go_cache.holds names is held.
+// On the first free beat it is emptied as go clean -cache empties it, the turn is given back and the trim is logged.
+func TestGoCacheBeatTrimsOnlyWithNoCheckRunning(t *testing.T) {
+	prefix := machineTurn(t)
+	cache, size := fakeGoCache(t)
+	locks := t.TempDir()
+	runLock := filepath.Join(locks, "run-1.lock")
+	require.NoError(t, os.WriteFile(runLock, nil, 0o600))
+
+	crewFile := testCrew(t, "go_cache:\n  max: 1G\n  every: 1h\n  dir: "+cache+"\n  holds: [\""+locks+"/run-*.lock\"]\n")
+
+	var printed strings.Builder
+
+	a := &app{out: &printed, err: io.Discard, crew: crewFile}
+	state := func() goCacheState { return readGoCacheState(filepath.Dir(crewFile)) }
+	now := time.Now()
+
+	*size = 2 << 30
+
+	// A check holds the ticker's own slot.
+	free := holdSlot(t, prefix+".1")
+	a.goCacheBeat(now)
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Contains(t, state().Waiting, "slot 1 held")
+	assert.Equal(t, int64(2<<30), state().Bytes)
+	free()
+
+	// A run with sixteen slots holds slot 5.
+	free = holdSlot(t, prefix+".5")
+	a.goCacheBeat(now.Add(time.Minute))
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Contains(t, state().Waiting, "slot 5 held")
+	free()
+
+	// The crew's own script holds its run lock: a check outside the test turn.
+	free = holdSlot(t, runLock)
+	a.goCacheBeat(now.Add(2 * time.Minute))
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Contains(t, state().Waiting, runLock+" is held")
+	free()
+
+	assert.Empty(t, printed.String())
+
+	// Nothing runs: emptied, though the hour to the next measure has not passed, and what is not the cache's stays.
+	*size = 3 << 20
+	a.goCacheBeat(now.Add(3 * time.Minute))
+	assert.True(t, goCacheEmptied(t, cache))
+	assert.FileExists(t, filepath.Join(cache, "README"))
+	assert.FileExists(t, filepath.Join(cache, "other/keep"))
+
+	st := state()
+	assert.Empty(t, st.Waiting)
+	assert.Equal(t, int64(3<<20), st.Bytes)
+	assert.Equal(t, int64(2<<30-3<<20), st.Freed)
+	assert.Contains(t, printed.String(), "go-cache: the Go build cache "+cache+" was 2.0 GiB, past its cap 1G: emptied")
+
+	events, err := os.ReadFile(filepath.Join(filepath.Dir(crewFile), "events.jsonl"))
+	require.NoError(t, err)
+	assert.Contains(t, string(events), `"go-cache"`)
+
+	// The turn and the run lock are free again.
+	m := turn.Machine{Prefix: prefix, Slots: goCacheTurnSlots}
+	assert.Empty(t, m.Look().Held)
+	assert.False(t, turn.Held(runLock))
+}
+
+// Under its cap the cache is never touched, the turn free or not; it is measured again only once every has passed. A
+// crew without go_cache measures nothing.
+func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
+	machineTurn(t)
+	cache, size := fakeGoCache(t)
+
+	measured := 0
+	goCacheSize = func(string) int64 { measured++; return *size }
+
+	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
+	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	now := time.Now()
+
+	*size = 900 << 20
+	a.goCacheBeat(now)
+	a.goCacheBeat(now.Add(30 * time.Minute))
+	assert.Equal(t, 1, measured)
+	assert.False(t, goCacheEmptied(t, cache))
+
+	// Past the cap by the next measure.
+	*size = 1 << 30
+	a.goCacheBeat(now.Add(61 * time.Minute))
+	assert.Equal(t, 3, measured, "measured, emptied, measured again")
+	assert.True(t, goCacheEmptied(t, cache))
+
+	off := &app{out: io.Discard, err: io.Discard, crew: testCrew(t, "")}
+	off.goCacheBeat(now)
+	assert.Equal(t, 3, measured)
+	assert.NoFileExists(t, goCacheStatePath(filepath.Dir(off.crew)))
+}
+
+// A directory without Go's README is never emptied, whatever go_cache.dir says.
+func TestGoCacheBeatEmptiesOnlyAGoCache(t *testing.T) {
+	machineTurn(t)
+	cache, size := fakeGoCache(t)
+	require.NoError(t, os.Remove(filepath.Join(cache, "README")))
+
+	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
+	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+
+	*size = 5 << 30
+	a.goCacheBeat(time.Now())
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Contains(t, readGoCacheState(filepath.Dir(crewFile)).Waiting, "no README")
+}

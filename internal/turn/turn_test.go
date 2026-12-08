@@ -477,3 +477,120 @@ func TestAPipeInTheSharedNamesDoesNotBlock(t *testing.T) {
 		})
 	})
 }
+
+// flockFile holds an exclusive lock on p as flock(1) or lockf(1) would, until the test ends or the returned func runs.
+func flockFile(t *testing.T, p string) func() {
+	t.Helper()
+
+	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE, 0o666)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = f.Close() })
+
+	return func() { _ = f.Close() }
+}
+
+// TakeAll takes every slot or none: a slot held past the taker's own count, or a run waiting, and it holds nothing; free,
+// it holds at least n slots, so a run with more slots than the machine's own waits too, until Release.
+func TestTakeAllTakesEverySlotOrNone(t *testing.T) {
+	m := machine(t, 1)
+	wide := Machine{Prefix: m.Prefix, Slots: 4}
+
+	free := flockFile(t, m.slot(3))
+
+	if _, err := m.TakeAll(Who{}, 2); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "slot 3 held") {
+		t.Fatalf("slot 3 held: %v", err)
+	}
+
+	if st := wide.Look(); len(st.Held) != 1 {
+		t.Fatalf("a busy TakeAll left slots held: %s", st)
+	}
+
+	free()
+
+	all, err := m.TakeAll(Who{Cmd: "trim"}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if st := wide.Look(); len(st.Held) != 4 || st.Held[3].Who == nil || st.Held[3].Who.Cmd != "trim" {
+		t.Fatalf("all four held, each saying who: %s", st)
+	}
+
+	if _, err := wide.Take(context.Background(), Who{}, 0, nil); !errors.Is(err, ErrNoTurn) {
+		t.Fatalf("a run with four slots got one under TakeAll: %v", err)
+	}
+
+	all.Release()
+
+	tr, err := wide.Take(context.Background(), Who{}, 0, nil)
+	if err != nil {
+		t.Fatalf("released: %v", err)
+	}
+
+	// A run waiting for the turn is named too: it would take a slot the moment one is free.
+	got := make(chan string, 1)
+
+	go func() {
+		w, err := m.Take(context.Background(), Who{}, 10*time.Second, nil)
+		if err == nil {
+			_ = w.Release()
+		}
+
+		got <- "taken"
+	}()
+
+	waitFor(t, func() bool { return len(m.Look().Waiting) == 1 })
+
+	if _, err := m.TakeAll(Who{}, 1); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "1 waiting") {
+		t.Fatalf("a waiter: %v", err)
+	}
+
+	_ = tr.Release()
+	receive(t, got)
+}
+
+// HoldFiles locks each file its globs match, or none when one is held; a glob that matches nothing holds nothing.
+func TestHoldFilesAllOrNone(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "run-1.lock"), filepath.Join(dir, "run-2.lock")
+
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	free := flockFile(t, b)
+
+	if _, err := HoldFiles([]string{filepath.Join(dir, "run-*.lock")}); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), b) {
+		t.Fatalf("run-2 held: %v", err)
+	}
+
+	if Held(a) {
+		t.Fatal("a busy HoldFiles left run-1 held")
+	}
+
+	free()
+
+	h, err := HoldFiles([]string{filepath.Join(dir, "run-*.lock"), filepath.Join(dir, "none-*")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !Held(a) || !Held(b) {
+		t.Fatal("both held")
+	}
+
+	h.Release()
+
+	if Held(a) || Held(b) {
+		t.Fatal("released")
+	}
+}
