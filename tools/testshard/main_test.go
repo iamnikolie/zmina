@@ -507,3 +507,35 @@ func (b *lockedBuffer) String() string {
 
 	return b.buf.String()
 }
+
+// The go commands are not told the test turn's slot nor the session's ids: go keys a package's cached result on the
+// variables its tests looked up, and cmd's look these up, so a second run at the same commit missed the cache.
+func TestGoCommandsAreNotToldTheTurnOrTheSession(t *testing.T) {
+	for _, name := range []string{"ZMINA_TEST_TURN", "ZMINA_ROLE", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "TMUX",
+		"TMUX_PANE", "CODEX_THREAD_ID"} {
+		t.Setenv(name, "x")
+	}
+
+	t.Setenv("GOFLAGS", "-mod=mod")
+
+	c, _ := goCmd("version")
+
+	got := map[string]bool{}
+	for _, kv := range c.Env {
+		name, _, _ := strings.Cut(kv, "=")
+		got[name] = true
+	}
+
+	for _, name := range []string{"ZMINA_TEST_TURN", "ZMINA_ROLE", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "TMUX",
+		"TMUX_PANE", "CODEX_THREAD_ID"} {
+		if got[name] {
+			t.Errorf("%s reaches the go command", name)
+		}
+	}
+
+	for _, name := range []string{"PATH", "HOME", "GOFLAGS"} {
+		if !got[name] {
+			t.Errorf("%s does not reach the go command", name)
+		}
+	}
+}

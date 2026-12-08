@@ -285,11 +285,31 @@ func timeout(flags []string) time.Duration {
 // process's group, which the go commands' groups are not part of.
 const stopGrace = 2 * time.Second
 
+// runEnv is env without what the test turn, a role's session or its tmux pane set: ZMINA_* (ZMINA_TEST_TURN among
+// them), CLAUDE_CODE_*, CLAUDECODE, CLAUDE_CONFIG_DIR, CODEX_THREAD_ID, CODEX_HOME, TMUX and TMUX_PANE. go keeps a
+// package's test result under the values its go command has for every variable the tests looked up, and cmd's tests
+// look these up (its TestMain drops them before any test runs, so no test sees them): ZMINA_TEST_TURN names whichever
+// turn slot testturn got, a session's ids change, so a second run at the same commit missed the cache. No go command
+// of the run takes the turn again; testturn passes it down to this process, not to them.
+func runEnv(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+
+		switch name {
+		case "CLAUDECODE", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "TMUX", "TMUX_PANE":
+			return true
+		}
+
+		return strings.HasPrefix(name, "ZMINA_") || strings.HasPrefix(name, "CLAUDE_CODE_")
+	})
+}
+
 // goCmd is a go command under runCtx. It leads a process group of its own, go and every test binary it starts; when
 // runCtx ends, endGroup ends the whole group, and the func returned waits for that end: call it once the command's Wait
 // is over, so no process of the command outlives the run, nor the test turn it holds.
 func goCmd(args ...string) (*exec.Cmd, func()) {
 	c := exec.CommandContext(runCtx, "go", args...)
+	c.Env = runEnv(os.Environ())
 	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
 	c.WaitDelay = 2 * stopGrace
 
