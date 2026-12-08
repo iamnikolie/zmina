@@ -289,6 +289,32 @@ func TestCompactionTagEvidence(t *testing.T) {
 		assert.Empty(t, p.raw, "compacted, the boot line that named it may be gone: held")
 	})
 
+	// A transcript longer than the end Last reads hides a compaction older than it: the command line is evidence only
+	// once the whole transcript shows none.
+	t.Run("a command line before a compaction out of the part read", func(t *testing.T) {
+		for _, ever := range []bool{true, false} {
+			t.Run(fmt.Sprint("compacted=", ever), func(t *testing.T) {
+				f, p := untoldFixture(t)
+				f.rg.byPID[f.tm.up["designer"]].PID = f.tm.up["designer"]
+				f.rg.cut = map[string]bool{"sid-designer": true}
+				f.rg.everCompacted = map[string]bool{"sid-designer": ever}
+
+				tag := f.s.State.Role("designer").Tag
+				f.s.ProcArgs = func(int) (string, error) { return "claude '[zmina] … `" + tagMark(tag) + "` …'", nil }
+
+				f.s.deliverInbox("designer", *f.now)
+				if ever {
+					assert.Empty(t, p.raw, "compacted before the part read: the boot line may be gone")
+					assert.NoFileExists(t, f.s.Crew.Layout().HookTag("designer"))
+
+					return
+				}
+
+				assert.Len(t, p.raw, 1, "never compacted: the command line is its evidence")
+			})
+		}
+	})
+
 	t.Run("a command line after a compaction", func(t *testing.T) {
 		f, p := untoldFixture(t)
 		f.rg.byPID[f.tm.up["designer"]].PID = f.tm.up["designer"]
@@ -488,4 +514,17 @@ func TestRound3PeerCannotReuseOwnerReceipt(t *testing.T) {
 			assert.Equal(t, []string{line}, rs.Inbox)
 		})
 	}
+}
+
+// zmina doctor's list of roles held for their tag: a role past its boot that was not told it, with its waiting lines; not
+// one still in its boot, nor one told.
+func TestTagHoldsNameHeldRoles(t *testing.T) {
+	f, _ := untoldFixture(t)
+	assert.Equal(t, []TagHold{{Role: "designer", Waiting: 1}}, f.s.TagHolds(*f.now))
+
+	f.s.State.Role("designer").Booted = time.Time{}
+	assert.Empty(t, f.s.TagHolds(f.s.State.Role("designer").Started), "in its boot the hook may yet tell it")
+
+	tellTag(t, f, "designer")
+	assert.Empty(t, f.s.TagHolds(*f.now), "told")
 }

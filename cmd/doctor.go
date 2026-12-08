@@ -158,8 +158,11 @@ func (a *app) diagnose() []check {
 
 		if hasClaude {
 			// Not newShift: it would say a refused screen-rules.yaml on stderr and in the log, which doctor says on its own line.
-			checkRunningModels(&shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
-				Tmux: &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)}}, add)
+			s := &shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
+				Tmux: &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
+				Peer: peer.Inbox{}, ProcArgs: procArgs, Now: time.Now}
+			checkRunningModels(s, add)
+			checkTagHolds(s.TagHolds(time.Now()), add)
 		}
 
 		failed, attention := 0, 0

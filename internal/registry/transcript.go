@@ -165,6 +165,50 @@ func (r *Registry) Last(sessionID string) (Turn, error) {
 // LastIn is Last for a transcript named by its path (a hook's transcript_path).
 func LastIn(path string) (Turn, error) { return lastTurn(path) }
 
+// EverCompacted reports whether the session's conversation was ever compacted: a compact boundary anywhere in its
+// transcript, read whole. Last reads only the end (Cut), where an older compaction does not show. False when there
+// is no transcript (yet).
+func (r *Registry) EverCompacted(sessionID string) (bool, error) {
+	path := r.transcript(sessionID)
+	if path == "" {
+		return false, nil
+	}
+
+	return everCompacted(path)
+}
+
+// boundaryMark is in every compact boundary's line; a line without it is not parsed. Inside a JSON string the quotes
+// would be escaped, so a message that quotes it does not match.
+var boundaryMark = []byte(`"compact_boundary"`)
+
+func everCompacted(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = f.Close() }()
+
+	rd := bufio.NewReaderSize(f, 1<<20)
+
+	for {
+		raw, err := rd.ReadBytes('\n')
+		if bytes.Contains(raw, boundaryMark) {
+			var l line
+			if json.Unmarshal(raw, &l) == nil && !l.Sidechain && l.Type == "system" && l.Subtype == "compact_boundary" {
+				return true, nil
+			}
+		}
+
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+
+		if err != nil {
+			return false, err
+		}
+	}
+}
+
 func lastTurn(path string) (Turn, error) {
 	f, err := os.Open(path)
 	if err != nil {
