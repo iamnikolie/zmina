@@ -175,10 +175,15 @@ func TestPruneLeavesRulesOnProbation(t *testing.T) {
 			Edits: []Edit{{File: "CLAUDE.md", Old: rule + "\n", New: ""}}, Reason: "the script is gone"},
 		{ID: "H-1", File: "CLAUDE.md", Rule: rule, Verdict: PruneStale, EvidencePath: "tools/README.md",
 			Evidence: "old.sh is gone", Edits: []Edit{{File: "CLAUDE.md", Old: rule + "\n", New: ""}}, Reason: "gone"},
+		// Part of the line only: the rule changes all the same.
+		{ID: "H-2", File: "CLAUDE.md", Rule: "Run tools/old.sh before a release.", Verdict: PruneStale,
+			EvidencePath: "tools/README.md", Evidence: "old.sh is gone",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "tools/old.sh ", New: ""}}, Reason: "gone"},
 		{ID: "LS-2", Verdict: PruneMerge, With: "- Reply short.", Evidence: "CLAUDE.md says it",
 			Edits: []Edit{{File: "CLAUDE.md", Old: "- Keep replies short.\n", New: ""}}, Reason: "said already"},
 	}}
-	checks := []Check{{ID: "LS-1", OK: true}, {ID: hand, OK: true}, {ID: "LS-2", OK: true}}
+	part := HandID("CLAUDE.md", "Run tools/old.sh before a release.")
+	checks := []Check{{ID: "LS-1", OK: true}, {ID: hand, OK: true}, {ID: part, OK: true}, {ID: "LS-2", OK: true}}
 
 	cfg := pruneConfig(t, checkout)
 	cfg.Probation = []Lesson{{ID: "LS-1", State: Merged, Commit: "abc", Landed: cfg.Now.Add(-time.Hour)}}
@@ -195,8 +200,9 @@ func TestPruneLeavesRulesOnProbation(t *testing.T) {
 
 	require.Len(t, res.Pruned, 1)
 	assert.Equal(t, "LS-2", res.Pruned[0].ID)
-	require.Len(t, res.Held, 1, "the hand-written verdict that quotes LS-1's line")
+	require.Len(t, res.Held, 2, "the hand-written verdicts on LS-1's line, whole or in part")
 	assert.Contains(t, res.Held[0], "not applied, it changes LS-1, on probation")
+	assert.Contains(t, res.Held[1], "not applied, it changes LS-1, on probation")
 	assert.Contains(t, gitT(t, checkout, "show", res.Branch+":CLAUDE.md"), rule)
 }
 

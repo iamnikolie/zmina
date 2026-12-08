@@ -277,25 +277,59 @@ func onTrial(id string, probation []Lesson) bool {
 	return false
 }
 
-// trialEdit is the rule on probation an edit takes a line of, by its ID; empty when none.
-func trialEdit(edits []Edit, trial []Rule) string {
+// trialEdit is the rule on probation the edits would change, by its ID; empty when none. It applies them to the files
+// in wt as applyPrune would and counts each of the rule's lines before and after: any part of a line taken or changed
+// is a line fewer, whatever text the edit names. An edit applyPrune would refuse is left to it.
+func trialEdit(wt string, edits []Edit, trial []Rule, patterns []string) string {
+	before, after := map[string]string{}, map[string]string{}
+
 	for _, e := range edits {
 		file := path.Clean(filepath.ToSlash(e.File))
+		if !allowed(file, patterns) {
+			continue
+		}
 
-		for _, r := range trial {
-			if r.File != file {
+		if _, ok := after[file]; !ok {
+			raw, err := os.ReadFile(filepath.Join(wt, filepath.FromSlash(file)))
+			if err != nil {
 				continue
 			}
 
-			for line := range strings.SplitSeq(r.Text, "\n") {
-				if strings.Contains(e.Old, line) {
-					return r.ID
-				}
+			before[file], after[file] = string(raw), string(raw)
+		}
+
+		if e.Old != "" && strings.Count(after[file], e.Old) == 1 {
+			after[file] = strings.Replace(after[file], e.Old, e.New, 1)
+		}
+	}
+
+	for _, r := range trial {
+		text, ok := after[r.File]
+		if !ok {
+			continue
+		}
+
+		for line := range strings.SplitSeq(r.Text, "\n") {
+			if lineCount(text, line) < lineCount(before[r.File], line) {
+				return r.ID
 			}
 		}
 	}
 
 	return ""
+}
+
+// lineCount is how many lines of text are line, trailing blanks aside (as LessonRules reads them).
+func lineCount(text, line string) int {
+	n := 0
+
+	for l := range strings.SplitSeq(text, "\n") {
+		if strings.TrimRight(l, " \t\r") == line {
+			n++
+		}
+	}
+
+	return n
 }
 
 // pick is the rules a pass reads: those read longest ago (never first), the oldest added first, at most max.
@@ -499,7 +533,7 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 			}
 
 			// A hand-written verdict or a merge's second edit may still reach a rule on probation: it stays.
-			if id := trialEdit(p.v.Edits, trial); id != "" {
+			if id := trialEdit(wt, p.v.Edits, trial, patterns); id != "" {
 				res.Held = append(res.Held, head+": not applied, it changes "+id+", on probation")
 
 				continue

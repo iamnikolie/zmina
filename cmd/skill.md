@@ -4364,7 +4364,8 @@ added that the file still has (a rule whose lines are all gone is no rule any mo
 `max` of them, leaving out a lesson zmina landed while it is on probation (a removal then would leave it merged with
 its lines gone: a relapse counted against a rule no longer there, the same rule free to land again); the pass reads it
 once its probation ends, the counts say how many waited (`(n more on probation, left for later)`), and a verdict on
-another rule whose edit would take a line of one is not applied; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
+another rule whose edits would leave one of its lines fewer times in the file (any part of the line taken or changed)
+is not applied; with `hand`, also the rules nobody filed, which the seat finds in the files and quotes (id `H-<hash>`
 of the file and the words, the same every week, listed only when they go). The seat gives each a verdict with the
 smallest edit: `keep` (when unsure), `merge` (another rule says the same or more: `with` that rule, copied exactly;
 a second edit may add the point this one has to it), `stale` (`evidence_path` a file of the repository that shows it
