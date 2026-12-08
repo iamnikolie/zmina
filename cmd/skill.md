@@ -5560,8 +5560,9 @@ step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux
 phases=…`: the phase it spent longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux
 calls the hold made and their time in all, how many times it read the whole task directory and for how long, then every
 phase longest first). The beat reads tmux before it takes the lock: one `list-panes -a` and each session's screen, which the
-roles and steps under the lock read from (5 s old at most, else taken again); a role the beat starts, kills, types into or
-presses keys in is asked again from then on, and an input line is always read live before a line is typed. The ledger is
+roles and steps under the lock read from (5 s old at most when the beat starts, else taken again). Before the beat first
+types into, presses keys in or kills a role's pane, it asks tmux for that pane again and acts only when it is the one the
+look saw, in the same state; the role is read live from then on, and an input line is always read live. The ledger is
 read once a beat, and again only after the beat writes a task. The beat's phases are `reconcile`,
 `notices`, `limits` (only with plan limits read), `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `rotations`, `notes`, `deliver`, `trim`, `start-size`, `reconcile-end`, `finish` and the final
 `save`; what a command does before its first mark is `run`. Verbs are the command (`sys tick`, `task set`; a space is `+` in the event), never its

@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -20,7 +21,8 @@ type paneInput interface {
 
 // lookTmux is the beat's tmux: a role's pane, whether a terminal is attached to it and its screen are read from the
 // look taken at the beat's start, until the beat does something to that role (starts, kills, types, presses keys); from
-// then on each read of it asks tmux. Its input line is always read from tmux, since a line is typed or kept back on what
+// then on each read of it asks tmux. The first such act on a role read from the look asks for its pane first (recheck), so
+// a look a few seconds old never has zmina type into, press keys in or kill a pane that is not as the look saw it. Its input line is always read from tmux, since a line is typed or kept back on what
 // it holds now: only the session's lookup is saved, the pane's id coming from the look.
 type lookTmux struct {
 	Tmux
@@ -109,32 +111,69 @@ func (l *lookTmux) Start(name, dir string, env []string, argv []string) error {
 	return l.Tmux.Start(name, dir, env, argv)
 }
 
-func (l *lookTmux) Kill(name string) error {
+// errPaneChanged is a write the beat would have made on what its look saw of a pane that is no longer so: it is not made,
+// and nothing reached the pane (tmux.ErrNotTyped); the next beat looks again.
+var errPaneChanged = fmt.Errorf("%w: the pane changed since the beat's look", tmux.ErrNotTyped)
+
+// recheck is the pane asked for again right before the beat first acts on a role it read from the look: one that is not
+// the pane the look saw (another, or no longer up or dead as it was) is not acted on. From then on the role is touched and
+// every read of it asks tmux.
+func (l *lookTmux) recheck(name string) error {
+	seen, ok := l.seen(name)
 	l.touch(name)
+
+	if !ok {
+		return nil
+	}
+
+	p, err := l.Tmux.Probe(name)
+	if err != nil {
+		return err
+	}
+
+	if p.ID != seen.Pane.ID || p.State != seen.Pane.State {
+		return errPaneChanged
+	}
+
+	return nil
+}
+
+func (l *lookTmux) Kill(name string) error {
+	if err := l.recheck(name); err != nil {
+		return err
+	}
 
 	return l.Tmux.Kill(name)
 }
 
 func (l *lookTmux) Type(name, text string) error {
-	l.touch(name)
+	if err := l.recheck(name); err != nil {
+		return err
+	}
 
 	return l.Tmux.Type(name, text)
 }
 
 func (l *lookTmux) TypeLines(name, text string) error {
-	l.touch(name)
+	if err := l.recheck(name); err != nil {
+		return err
+	}
 
 	return l.Tmux.TypeLines(name, text)
 }
 
 func (l *lookTmux) Keys(name string, keys ...string) error {
-	l.touch(name)
+	if err := l.recheck(name); err != nil {
+		return err
+	}
 
 	return l.Tmux.Keys(name, keys...)
 }
 
 func (l *lookTmux) KeepScreens(name string) error {
-	l.touch(name)
+	if err := l.recheck(name); err != nil {
+		return err
+	}
 
 	return l.Tmux.KeepScreens(name)
 }

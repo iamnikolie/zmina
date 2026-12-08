@@ -243,12 +243,38 @@ func TestLookTmuxAsksAgainAfterARoleIsTouched(t *testing.T) {
 	_, _, err = lt.Prompt("dev")
 	require.NoError(t, err)
 
-	assert.Equal(t, 1, ct.count("dev", "probe"))
+	assert.Equal(t, 2, ct.count("dev", "probe"), "the pane asked for before the line, and after it")
 	assert.Equal(t, 2, ct.count("dev", "capture"))
 	assert.Equal(t, 1, ct.count("dev", "input"), "by its name, after the line was typed")
 
 	_, isLister := lt.(sessionLister)
 	assert.False(t, isLister, "a tmux that lists no sessions is not made one")
+}
+
+// A pane that is no longer what the look saw is not typed into, pressed or killed: the write is refused as one that sent
+// nothing, and the next beat looks again.
+func TestLookTmuxActsOnlyOnThePaneItSaw(t *testing.T) {
+	f := fixtureWith(t, lookCrewYAML)
+	f.tm.up["dev"], f.tm.up["ops"] = 7, 8
+	ct := &readTmux{fakeTmux: f.tm, reads: map[string]int{}}
+
+	lt := newLookTmux(ct, lookOf(f.tm, *f.now))
+
+	// dev ended after the look; ops did not.
+	f.tm.die("dev")
+
+	err := lt.Type("dev", "a line")
+	require.ErrorIs(t, err, tmux.ErrNotTyped)
+	require.ErrorIs(t, err, errPaneChanged)
+	assert.Empty(t, f.tm.typed["dev"])
+
+	require.NoError(t, lt.Type("ops", "a line"))
+	assert.Equal(t, []string{"a line"}, f.tm.typed["ops"])
+
+	// Once acted on (or refused), the role is read from tmux: the beat sees dev dead now.
+	p, err := lt.Probe("dev")
+	require.NoError(t, err)
+	assert.Equal(t, tmux.Dead, p.State)
 }
 
 // The beat's ledger reads once and again after it writes; a store that names its unreadable files still does.
