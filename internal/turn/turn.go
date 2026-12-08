@@ -41,6 +41,9 @@ const (
 // PollEvery is how often a waiter looks again.
 var PollEvery = 2 * time.Second
 
+// now is the clock a wait is measured by; tests replace it.
+var now = time.Now
+
 // ErrNoTurn is Take's error for a wait that ran out.
 var ErrNoTurn = errors.New("no turn")
 
@@ -165,7 +168,7 @@ func (m Machine) Take(ctx context.Context, who Who, wait time.Duration, progress
 		who.PID = os.Getpid()
 	}
 
-	start := time.Now()
+	start := now()
 	who.Since = start
 
 	ticket, name, err := m.enqueue(who)
@@ -189,7 +192,7 @@ func (m Machine) Take(ctx context.Context, who Who, wait time.Duration, progress
 			}
 		}
 
-		waited := time.Since(start)
+		waited := now().Sub(start)
 		if waited >= wait {
 			return nil, fmt.Errorf("%w in %s: %s", ErrNoTurn, span(wait), st)
 		}
