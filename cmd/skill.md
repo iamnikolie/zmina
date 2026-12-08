@@ -5338,6 +5338,18 @@ its lines is held back any more.
   one review of each window of `plant` is planted, drawn as they come, so the count tells no seat which one it reads; a change
   with no line to plant in takes none and leaves the window open. A finding names the plant when it cites its file (the path or
   its tail) and a line within 3 of it. `zmina doctor`'s `review` line says `plant 1 in 10`.
+  - **The copy.** The planted review reads a review copy, not the author's worktree: a `git clone --shared` of the work's
+    repository in the crew's `worktrees/`, named as a task's worktree is (`<repo>-<review id>`), with no remote, checked out
+    detached at the reviewed head, its base branch at the base's commit, and the defect amended into the head commit with its
+    message, author, dates and committer kept, so `git diff <base>...HEAD` and `git log` read as in the work. The planted commit is
+    written only into the copy's own objects: no ref or object of the work's repository changes, and nothing in the copy can reach
+    the author's branch. The review's text names the copy where it names a worktree, and says nothing of a plant; its `review.head`
+    is the work's head. A step that fails (the change does not read, the copy cannot be made) is an event `review-plant`, `no plant:
+    <why>`, and the review reads the work.
+  - **The record.** `plants/<review id>.json` in the crew's directory (not on the task, so the review's `task show` does not say
+    it): the review, the task, the round, the seat, its model (the crew file's `model`, else its family) and family, the copy, the
+    work's head and the copy's, the defect (`file`, `line`, `kind`, `before`, `after`) and when it was made. `plants/count.json` is
+    how many round-1 reviews were counted and the window last planted.
 - **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,

@@ -327,14 +327,20 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		pick.role = route.Base(pick.role)
 	}
 
+	// One round-1 review in every auto_review plant reads a copy of the work with a defect planted in it (review_plant.go).
+	planted := a.plantPrepare(s, root, round)
+
 	t, pane, err := a.openTask(s, pick, ledger.NewTask{
 		Title:    reviewTitle(root),
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
-		AskedFor: reviewAskedFor(s, root, byID, round, rounds),
+		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copyFor(s, root)),
 	})
+
+	planted.done(s, root, t)
+
 	if err != nil && t.ID == "" {
 		return a.reviewWaits(s, root, "its task could not be made: "+refusalReason(err))
 	}
@@ -365,8 +371,9 @@ func reviewTitle(root task.Task) string {
 }
 
 // reviewAskedFor builds the text of the review of root in a round once the review has its id. The review before it is named when
-// it rejected the work: this one is told to check its notes.
-func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int) func(id string) string {
+// it rejected the work: this one is told to check its notes. copyFor, when set, is the review copy the review reads instead of
+// the work's worktree (auto_review's plant), given its id.
+func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, copyFor func(id string) string) func(id string) string {
 	prev, _ := reviewMade(byID, root.ID, round-1)
 	if prev.Review == nil || prev.Review.Verdict != task.VerdictReject {
 		prev = task.Task{}
@@ -375,8 +382,13 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 	crewCmd, verify, held := reviewZmina(s), s.Crew.AutoReviewVerify(), heldBeforeOf(byID, root.ID, round)
 
 	return func(id string) string {
-		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)})
+		x := reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)}
+		if copyFor != nil {
+			x.Copy = copyFor(id)
+		}
+
+		return reviewAsked(x)
 	}
 }
 
@@ -431,7 +443,7 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 
 	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round}
 	n.Title = reviewTitle(root)
-	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds)
+	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds, nil)
 
 	if n.Repo == "" {
 		n.Repo, n.Project = from.Repo, from.Project
@@ -691,6 +703,9 @@ type reviewText struct {
 	Held   []heldBefore
 	// Marks is what zmina's marks on the author's result say (reviewMarks), "" when it has none.
 	Marks string
+	// Copy is the checkout the review reads instead of the work's worktree (auto_review's plant); "" reads the worktree. The text
+	// names it as it names a worktree, and says nothing of a plant.
+	Copy string
 }
 
 // reviewAsked is the text of a review task: what is reviewed and where to read it, then how to give the verdict. What the
@@ -714,8 +729,13 @@ func reviewAsked(x reviewText) string {
 		b.WriteString("\n")
 	}
 
-	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", of.Worktree, of.Branch, of.Base,
-		quoteCommandArg(of.Worktree), quoteCommandArg(of.Base))
+	wt := of.Worktree
+	if x.Copy != "" {
+		wt = x.Copy
+	}
+
+	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", wt, of.Branch, of.Base,
+		quoteCommandArg(wt), quoteCommandArg(of.Base))
 
 	if of.Result != nil {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)
