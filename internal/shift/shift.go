@@ -1835,6 +1835,15 @@ func (s *Shift) Note(from, text string, ifUp bool) (bool, error) {
 	return queued, err
 }
 
+// OwnerNote queues the note of an answer the owner gave (zmina todo), as Note does, but past the cap on the signals that wait:
+// the answer is written before its note, and a note refused then would lose it, the dispatcher never hearing and a down asker never
+// told. The owner answers at a person's pace, so the queue still has a bound.
+func (s *Shift) OwnerNote(from, text string) (bool, error) {
+	_, queued, err := s.noteCapped(from, text, false, false, false)
+
+	return queued, err
+}
+
 // Noted reports whether a note of this source and text is already the dispatcher's: it waits in his queue, or it was
 // delivered and waits for his ack. A caller that marks a note told in a file of its own asks it before noting again,
 // so a note committed before a crash kept the mark from being written is not told twice. A note too long to type is
@@ -1903,6 +1912,11 @@ func (s *Shift) NoteSentAs(from, text string, sent time.Time) (string, string, b
 // only zmina's own notice of a result is; any other note is one to act on, and stays one when its text is that of an
 // info line that waits or went.
 func (s *Shift) note(from, text string, ifUp, info bool) (string, bool, error) {
+	return s.noteCapped(from, text, ifUp, info, true)
+}
+
+// noteCapped is note; capped refuses a new note once the signals that wait reach their cap (signalsCap).
+func (s *Shift) noteCapped(from, text string, ifUp, info, capped bool) (string, bool, error) {
 	whole := text
 	from, text = clipRunes(oneLine(from), noteMax/10), oneLine(text)
 
@@ -1945,7 +1959,7 @@ func (s *Shift) note(from, text string, ifUp, info bool) (string, bool, error) {
 		return sig, false, nil
 	}
 
-	if most := s.signalsCap(); len(s.State.Signals) >= most {
+	if most := s.signalsCap(); capped && len(s.State.Signals) >= most {
 		err := fmt.Errorf("%d notes already wait for the dispatcher; it is not reading them", most)
 
 		if most > signalsMax {

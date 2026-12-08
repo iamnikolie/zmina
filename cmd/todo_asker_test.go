@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -330,4 +332,65 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			assert.Equal(t, 1, got, "the answer once: %q", inboxOf(t, file, "dev"))
 		})
 	}
+}
+
+// fillSignals fills the dispatcher's waiting signals to their cap: a dispatcher that is not reading them.
+func fillSignals(t *testing.T, file string) {
+	t.Helper()
+
+	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		for i := range shift.SignalsMax {
+			s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
+		}
+
+		return nil
+	}))
+}
+
+// The owner's answer is written before its note: with the dispatcher's queue full, the note still goes, and so does the line for
+// the role that asked, up or down; the answer is not lost to a refused note.
+func TestOwnersAnswerWhenTheDispatchersQueueIsFull(t *testing.T) {
+	t.Run("down", func(t *testing.T) {
+		file := testCrew(t, "  dev: {}\n")
+
+		_, _, err := zm(t, file, "task", "new", "dev", "pick a region")
+		require.NoError(t, err)
+
+		as(t, "dev")
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "Which region?")
+		require.NoError(t, err)
+		id := strings.TrimSpace(out)
+		as(t, "")
+
+		fillSignals(t, file)
+
+		out, _, err = zm(t, file, "todo", "answer", id, "us-east")
+		require.NoError(t, err)
+		assert.Equal(t, id+" · answer · queued for the dispatcher; dev is down: not told\n", out)
+		assert.Contains(t, askerSignals(t, file), id+" · us-east — Which region?; dev, who asked, is down: send it the answer")
+	})
+
+	t.Run("up", func(t *testing.T) {
+		file := testCrew(t, "  dev: {}\n")
+
+		_, _, err := zm(t, file, "task", "new", "dev", "ship", "it")
+		require.NoError(t, err)
+
+		as(t, "dev")
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "Which region?")
+		require.NoError(t, err)
+		id := strings.TrimSpace(out)
+		as(t, "")
+
+		fillSignals(t, file)
+
+		out, err = zmUp(t, file, "todo", "answer", id, "us-east")
+		require.NoError(t, err)
+		assert.Equal(t, id+" · answer · queued for the dispatcher; told dev\n", out)
+		assert.Contains(t, askerSignals(t, file), id+" · us-east — Which region?; dev, who asked, is told")
+
+		line, _ := askerLine(t, file, "dev", "Which region?")
+		assert.Contains(t, line, "): «us-east», in a terminal.")
+	})
 }

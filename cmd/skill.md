@@ -1268,7 +1268,8 @@ identical one a line of its own (`--task` or no `--when-idle`: the same) (`--fro
 line; control characters are dropped — every line zmina types goes without them, since a control byte typed into a
 pane is a key). A text over 1000 characters is never cut: its whole text goes to the crew's inbox and the note is its
 head and `… (+N chars, full: zmina lines show in-<id>)`. Notes from `zmina send dispatcher --when-idle --signal` and the watches are **signals**: a queue of their own, refused at
-intake when 20 wait and never dropped once accepted. The ticker's health notes are a second queue,
+intake when 20 wait and never dropped once accepted; the note of the owner's answer (`zmina todo`) is taken past that, since
+his answer is written before it. The ticker's health notes are a second queue,
 deduplicated and capped at 20 on their own. Once the dispatcher is booted (below) and idle,
 with nothing typed in its input line (a dim suggestion of Claude Code's counts as empty; a draft
 holds the queue until it is sent or cleared), everything waiting goes as one line, signals first —
