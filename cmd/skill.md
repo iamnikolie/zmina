@@ -687,7 +687,12 @@ message behind an approval dialog). With the dialog gone, any session the
 role's inbox is reachable from — the owner's local sessions in the namespace, and with Remote Control the account's
 sessions on other machines — can message it, and its message reads like zmina's (`[zmina] …`, a role's name, a
 session named zmina: all text a sender writes). So every line zmina posts starts with `[zmina:<tag>]`: twelve random
-characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. The
+characters made at each start, in no command line (`ps` shows those to all) and no line the log shows. Claude Code drops
+a message identical to the one before it from the same sender, and every post is zmina's: a text posted to the same
+session as the post before it (a hand-off refreshed, a nudge, a signal said again) carries `[again <n>]` behind the
+tag, n counting the times in a row (`last_post` in `state.json` keeps a digest of the text, never the text); another
+text or another session starts the count over, and a post that did not reach the session does not count. Every reader
+of a posted line (the transcript's, Chat's) takes the mark off with the tag. The
 `SessionStart` hook (`zmina pending --brief`) tells it at start, resume, compaction and clear — this start's, saved
 before the session runs — and, the rule printed, records the session and a digest of the tag (never the tag) in
 `hooks/<role>.tag.json` (0600; a start removes it). Until a record names the session a line would go to and this
@@ -5815,7 +5820,7 @@ one step that no other zmina can come between:
   type the same line twice;
 - `Attached` for a seat that ended (whether a terminal held it).
 
-State: `~/.zmina/state.json` (version 7; an older number reads as it is, the first format is read and
+State: `~/.zmina/state.json` (version 8; an older number reads as it is, the first format is read and
 kept as `state.json.v1.bak` on the first save; a state with a higher number than the zmina's own is
 refused by every command, the beat and the courier, which write nothing and say to upgrade zmina,
 and `zmina sys state recover` leaves it alone). Part of it is what zmina saw and could see again; most is what it was told or

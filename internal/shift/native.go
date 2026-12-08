@@ -2,8 +2,11 @@ package shift
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -115,12 +118,19 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 	p, ns := s.peerFor(name)
 	rs := s.State.Role(name)
 
-	id, err := p.Post(ns, sess, tagMark(rs.Tag)+" "+sent)
+	n := 1
+	if last := rs.LastPost; last != nil && last.Session == sess.SessionID && last.Sum == postSum(sent) {
+		n = last.N + 1
+	}
+
+	id, err := p.Post(ns, sess, tagMark(rs.Tag)+" "+againMark(n)+sent)
 
 	var broke *peer.Committed
 	if err != nil && (!errors.As(err, &broke) || id == "") {
 		return err
 	}
+
+	rs.LastPost = &LastPost{Session: sess.SessionID, Sum: postSum(sent), N: n}
 
 	rs.Posted = append(rs.Posted, Posted{Line: line, MsgID: id, Session: sess.SessionID, At: now})
 
@@ -131,6 +141,25 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 	}
 
 	return nil
+}
+
+// againMark is what a line posted to a session the n-th time in a row goes out with behind the tag: "[again n] " from the
+// second, "" for the first. Claude Code drops a peer message identical to the previous one from the same sender, and
+// zmina is the one sender of all it posts, so a line said again (a hand-off refreshed, a nudge, a signal said again)
+// must differ from the one before it. The transcript's readers take it off with the tag (registry.cutTag).
+func againMark(n int) string {
+	if n < 2 {
+		return ""
+	}
+
+	return "[again " + strconv.Itoa(n) + "] "
+}
+
+// postSum is the digest of a posted text that LastPost keeps of it: the text itself is not kept.
+func postSum(text string) string {
+	sum := sha256.Sum256([]byte(text))
+
+	return hex.EncodeToString(sum[:16])
 }
 
 // tagMark is what opens every line posted to a role: zmina and the tag of the role's start.

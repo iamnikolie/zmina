@@ -36,6 +36,11 @@ var deliveryShapes = []struct {
 	{"tagged plain line", testTag + "Note from alex: ship it", TriggerDelivery},
 	{"tagged line behind a crossing mark", testTag + testMark + "[dev] done", TriggerDelivery},
 	{"tagged tag alone", "[zmina:abcdefghijkl]", TriggerDelivery},
+	// A line said again to the same session carries its count behind the tag, and is the same line.
+	{"tagged handoff said again", testTag + "[again 2] [zmina T-1] Read handoff packet", TriggerHandoff},
+	{"tagged notice said again", testTag + "[again 3] [zmina] dev idle 40m", TriggerNotice},
+	{"joined handoffs said again", testTag + "[again 2] 1. [zmina T-1] Read handoff packet\n2. [zmina T-2] Read handoff packet", TriggerHandoff},
+	{"tagged doorbell said again", testTag + "[again 2] " + testBell, TriggerDelivery},
 	// Several lines in one numbered message are told by their parts.
 	{"joined handoffs", testTag + "1. [zmina T-1] Read handoff packet\n2. [zmina T-2] Read handoff packet", TriggerHandoff},
 	{"joined notices", testTag + "1. [zmina] dev idle 40m\n2. [zmina] ops stuck", TriggerNotice},
@@ -253,4 +258,11 @@ func TestActivityNeverTakesADeliveredLineAsTheOwner(t *testing.T) {
 		attachment(4, fromZmina, "[zmina T-1] untagged"),
 	)
 	assert.True(t, a.Owner.IsZero())
+}
+
+// A doorbell said again to the same session still names its inbox entry.
+func TestDeliveryBodyOfADoorbellSaidAgain(t *testing.T) {
+	assert.Equal(t, "in-0123456789ab", DeliveryBody(testTag+testBell))
+	assert.Equal(t, "in-0123456789ab", DeliveryBody(testTag+"[again 2] "+testBell))
+	assert.Empty(t, DeliveryBody("[again 2] "+testBell), "the mark is read only behind the tag")
 }

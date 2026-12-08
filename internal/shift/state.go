@@ -31,8 +31,10 @@ import (
 // it is, and a zmina that does not know the field would tell the dispatcher again. 6 adds RoleState.GoOn, the line that
 // told a role to go on with its open task: a 5 reads as it is, and a zmina that does not know the field would never tell
 // the dispatcher the role sat idle after it. 7 adds RoleState.GoOnDue, such a line owed and not yet told: a 6 reads as it
-// is, and a zmina that does not know the field would never tell the role to go on.
-const stateVersion = 7
+// is, and a zmina that does not know the field would never tell the role to go on. 8 adds RoleState.LastPost, the last text
+// posted to a role and how many times in a row: a 7 reads as it is, and a zmina that does not know the field would post a
+// line said again as it was, which Claude Code drops as a duplicate.
+const stateVersion = 8
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -254,6 +256,8 @@ type RoleState struct {
 	// with zmina's settings, which let such lines in (crossSessionInbound: accept).
 	Posted  []Posted `json:"posted,omitempty"`
 	Inbound bool     `json:"inbound,omitempty"`
+	// LastPost is the last text posted to the role's channel and how many times in a row it went to that session (againMark).
+	LastPost *LastPost `json:"last_post,omitempty"`
 	// Tag is the random tag of this start: a Claude role's session-start hook names it (never a command line), a Codex
 	// role's boot file does, every line posted to it carries it, so a message another session sends cannot pass for
 	// zmina's.
@@ -306,6 +310,14 @@ func (s *Sent) typedText() string {
 	}
 
 	return s.Line
+}
+
+// LastPost is what zmina keeps of the last text it posted to a role: the session it went to, a digest of the text as it
+// was given to post (without the tag and the again mark), and how many times in a row that text went to that session.
+type LastPost struct {
+	Session string `json:"session"`
+	Sum     string `json:"sum"`
+	N       int    `json:"n"`
 }
 
 // Posted is a line posted to a role's inbox socket: the message's id, and the session it went to.
