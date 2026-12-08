@@ -381,7 +381,7 @@ type Crew struct {
 	// false gives every such line the id and the wait for an ack it had before.
 	InfoLines *bool `yaml:"info_lines"`
 	// Doorbell lets the lines that wait for a role go as a short doorbell, `[zmina] N lines wait for you (…): zmina
-	// inbox show <id>`, when together they are big (more than a line waits for a role typed into, or one line is long),
+	// lines show <id>`, when together they are big (more than a line waits for a role typed into, or one line is long),
 	// the text itself stored in the crew's inbox for the role to read with the command. Default true; false sends every
 	// line whole, as before.
 	Doorbell *bool `yaml:"doorbell"`

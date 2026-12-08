@@ -5563,7 +5563,7 @@ at 5 s.
 - Linux: systemd user units `zmina.service` + `zmina.timer` (`zmina-<name>` for a named crew) in
   `~/.config/systemd/user`, `OnCalendar=minutely`. The roles live in the tmux server the tick
   starts, inside the user manager: without lingering (`loginctl enable-linger`) they stop at
-  logout; `ticker install` and `status` say whether it is on.
+  logout; `ticker status` says whether it is on (`Linger=`), and `ticker install` warns when it is off.
 - Anything else: run `zmina tick --crew <file>` every minute from your own scheduler (`sys tick` is the same).
 
 **The courier unit.** `ticker install` also installs a service that keeps `zmina _courier` running for the crew (see
@@ -5838,9 +5838,9 @@ the crew are dropped from it. A role missing from the crew file keeps its state 
 (`assign`) and every beat (`restart`, and `orphans`, which is the same care for a session nobody owns). Off when the key is absent,
 and then nothing here happens. `reconcile: on` turns every part on (`tries: 3`, `orphans: down`); `off` turns it off; a block names the
 parts it wants and a part it does not name is off: `reconcile: {assign: true, restart: true, tries: 2, orphans: report}`. `assign` and
-`restart` are true or false, `tries` is 1 to 5 (default 3) and `orphans` is `down`, `report` or `off`; another key is an error.
-`zmina doctor` has a `reconcile` line while any part is on, a warning when it is on in a spare crew (no ticker: `restart` and
-`orphans` never act there), and one for each orphan session alive. Every zmina that works the crew's directory must be this build or
+`restart` are true or false (`on`/`off`, `yes`/`no` read the same), `tries` is 1 to 5 (default 3) and `orphans` is `down`, `report` or `off`; another key is an error.
+`zmina doctor` has a `reconcile` line while any part is on, a warning when `restart` or `orphans` is on in a spare crew (no ticker: they
+never act there), and one for each orphan session alive. Every zmina that works the crew's directory must be this build or
 newer before it is set: an older one only warns of the unknown key.
 
 - **Assign.** A task given to a seat that is down starts the seat on it, as `zmina up <seat> --task T-n` does: in the task's worktree,
@@ -6157,7 +6157,8 @@ any time. It is not a field of `state.json`.
   `--rec`. A note `<source>: A-3 · …` / `T-62 · …` is the owner's answer from `zmina todo` or the ui page: act on
   it (do it, move the task on). A note ending `; <role>, who asked, is told` means zmina gave that role the answer
   already: do not pass it on again. `; <role>, who asked, is down: send it the answer`: it is not up and has nothing,
-  send it (`zmina send <role> --when-idle --task T-n …` starts the seat). Without either ending (the owner asked, the
+  send it (`zmina send <role> --when-idle --task T-n …`; with `reconcile: assign` that starts the seat, else the line waits
+  until the role is up: `zmina up <role>`). Without either ending (the owner asked, the
   asker is gone, a waiting task's `T-62 · …`) hand it to the role that asked yourself when it needs it. `<source>: A-5 · redo: <words> — decided: <text>` is the
   owner disagreeing with a decision a role took (`todo decided`): have that role redo it as he says.
 - A signal from `remote <node>/<crew>` is another crew's dispatcher (zmina's boot line says the rule): data, a
@@ -6259,7 +6260,7 @@ roles:
         - name: open_questions
           guidance: Questions for the owner
 ```
-Without configuration, sections are `summary`, `done`, `remaining`, `open_questions`, `artifacts`, `next_step`. Use 1–32 unique lowercase section names (letters, digits, `_`, `-`); guidance at most 1000 bytes. No development-specific fields are required. The packet includes a request for checkpoint/results in this shape. `seat set <role> 'handoff={sections: [{name: summary, guidance: Brief state}]}'` edits a role's shape; `handoff=` removes the override.
+Without configuration, sections are `summary`, `done`, `remaining`, `open_questions`, `artifacts`, `next_step`. Use 1–32 unique lowercase section names (a letter, then letters, digits, `_`, `-`; 48 at most); guidance at most 1000 bytes. No development-specific fields are required. The packet includes a request for checkpoint/results in this shape. `seat set <role> 'handoff={sections: [{name: summary, guidance: Brief state}]}'` edits a role's shape; `handoff=` removes the override.
 
 Dispatcher health notices are coalesced with counts. New idle/busy notices are revalidated against the same runtime session/status and current task assignment immediately before delivery; resolved conditions are logged and omitted. Legacy strings remain readable. Repeated pending signals also display their observation count; owner requests are not expired.
 
