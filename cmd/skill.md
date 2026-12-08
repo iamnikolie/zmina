@@ -3974,6 +3974,11 @@ running the argv of `answer` — after checking for itself that the answer comes
 under `~/.zmina` (`crew.yaml` and each `<name>/crew.yaml`, looked up again on every refresh, so a new crew shows
 without a restart) and, on the owner's node (the one with `owner.key`), every crew of every peer in `zmina node ls`.
 A machine without peers is a mesh of one. It opens the page in the browser.
+`zmina ui --dev <dir>` is for work on the page itself: it serves the page's files from `<dir>` (`internal/ui/static`
+of a checkout) as they are on disk, listens on 127.0.0.1:7518 unless `--addr` says otherwise, leaves the running
+cockpit alone, and puts a small script into each page that swaps a changed style sheet in place and reloads the page
+when a script or page it uses changes. `make ui-dev` runs it and rebuilds zmina on a Go change; the page reloads once
+the server is back.
 
 - **Now** is what a wide screen opens on, every time (the phone keeps its tabs; a look into Everything lasts for that visit and is not kept): one sentence names what will wait least, up to
   four cards under it are answered in place (the recommended answer on a button, another answer or a talk with the

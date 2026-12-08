@@ -77,6 +77,11 @@ func (a *app) uiCommand() *cobra.Command {
 				return errors.New("--code-command needs --token (or $ZMINA_UI_TOKEN): a code signs a device in to it")
 			}
 
+			// A page under work has a port of its own, beside the cockpit that runs.
+			if a.uiDev != "" && !cmd.Flags().Changed("addr") {
+				addr = uiDevAddr
+			}
+
 			host, _, err := net.SplitHostPort(addr)
 			if err != nil {
 				return fmt.Errorf("--addr %s: %w", addr, err)
@@ -89,7 +94,7 @@ func (a *app) uiCommand() *cobra.Command {
 			}
 
 			// One cockpit per machine: plain zmina ui opens the one that runs, wherever it listens.
-			if !cmd.Flags().Changed("addr") {
+			if !cmd.Flags().Changed("addr") && a.uiDev == "" {
 				if url, ok := runningCockpit(); ok {
 					fmt.Fprintln(a.out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
 					a.noteCockpitSkew()
@@ -150,13 +155,19 @@ func (a *app) uiCommand() *cobra.Command {
 
 			url := "http://" + ln.Addr().String() + "/"
 
-			if err := writeUIState(url, a.uiLogins); err != nil {
-				fmt.Fprintln(a.err, "zmina: warning: a second zmina ui will not find this one:", err)
+			// A page under work stays out of the way of the cockpit that runs: zmina ui keeps opening that one.
+			if a.uiDev == "" {
+				if err := writeUIState(url, a.uiLogins); err != nil {
+					fmt.Fprintln(a.err, "zmina: warning: a second zmina ui will not find this one:", err)
+				}
+				defer dropUIState()
 			}
-			defer dropUIState()
 
 			fmt.Fprintln(a.out, "zmina ui on", url, "(Ctrl-C stops it)")
-			if made {
+			switch {
+			case a.uiDev != "":
+				fmt.Fprintln(a.out, "  the page reloads itself on every change under", a.uiDev)
+			case made:
 				fmt.Fprintln(a.out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
 			}
 
@@ -188,6 +199,8 @@ func (a *app) uiCommand() *cobra.Command {
 	c.Flags().StringVar(&token, "token", "", "secret the page needs (at least 16 characters; ?token= on a page signs a "+
 		"browser in once, then it holds a session); default $ZMINA_UI_TOKEN, else one made for this run (signed in by a "+
 		"one-time code)")
+	c.Flags().StringVar(&a.uiDev, "dev", "", "serve the page's files from this folder (internal/ui/static of a checkout) "+
+		"and reload an open page when one changes; it listens on "+uiDevAddr+" unless --addr says otherwise")
 	c.Flags().BoolVar(&noOpen, "no-open", false, "print the address, do not open a browser")
 	c.Flags().StringSliceVar(&allowHosts, "allow-host", nil, "additional exact Host for a private reverse proxy; requires a token")
 	c.Flags().StringVar(&codeCommand, "code-command", "", "shell command that sends a sign-in code to the owner (the "+
@@ -318,14 +331,18 @@ var openBrowser = func(url string) {
 func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ...string) http.Handler {
 	mux := http.NewServeMux()
 
-	static, _ := fs.Sub(ui.Files, "static")
-	// The page's files carry no date (they are embedded): without no-cache a browser may keep an old app.css next
-	// to a new chat.js — the home-screen app did. They are small and local; each load asks again.
-	files := http.FileServerFS(static)
-	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		files.ServeHTTP(w, r)
-	}))
+	if a.uiDev != "" {
+		uiDevRoutes(mux, a.uiDev)
+	} else {
+		static, _ := fs.Sub(ui.Files, "static")
+		// The page's files carry no date (they are embedded): without no-cache a browser may keep an old app.css next
+		// to a new chat.js — the home-screen app did. They are small and local; each load asks again.
+		files := http.FileServerFS(static)
+		mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-cache")
+			files.ServeHTTP(w, r)
+		}))
+	}
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "zmina") })
 	peers := a.cockpitPeers
 	if peers == nil {

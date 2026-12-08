@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left
+.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -72,6 +72,11 @@ fmt-check:
 # private paths into the public repository (tools/publiccheck).
 public-check:
 	go run ./tools/publiccheck
+
+# Work on the page: zmina ui on 127.0.0.1:7518 reads internal/ui/static as it is and the open page reloads on every
+# change; a Go change rebuilds zmina and restarts it (tools/uidev). The cockpit on 7517 stays as it is.
+ui-dev:
+	@go run ./tools/uidev
 
 # The tmux servers zmina's tests left running, found by the socket each holds (tools/tmuxleft): none prints nothing and
 # exits 0. Not part of test or verify.

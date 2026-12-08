@@ -22,6 +22,7 @@ var execWithoutDeadline = map[string]string{
 	"cmd/loop.go":              "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
 	"cmd/ui.go":                "the browser opener is started and never waited for",
 	"internal/codex/runner.go": "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
+	"tools/uidev/main.go":      "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
 }
 
 // Directories other work owns; their calls are checked there.
