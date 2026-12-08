@@ -39,8 +39,9 @@ of that name other nodes run (`acme here is the main crew; node1's is node1/acme
 --config <crew> attach <role>`, the crew's dispatcher when no role is named (`zmina acme office`); a role the crew file
 places on another node (Placement), and any role of a member crew that is not on this node but on the one node its
 organization binds it to, is `zmina attach <node>/<crew> <role>` (over that node's address, `ssh -t`; with no role
-named, `--dispatcher`, so that node's crew file says which role is its dispatcher); a crew bound to more nodes than one
-is refused, naming them; `zmina <org> [<crew>] <role> attach` is the same line. **A role, then a command** runs it for
+named, the dispatcher the crew file here names, or `--dispatcher` for a crew with no file here, so that node's crew
+file says which role is its dispatcher); a crew bound to more nodes than one is refused, naming them, and so is one
+bound to none; `zmina <org> [<crew>] <role> attach` is the same line. **A role, then a command** runs it for
 that role: a command that takes the role as its first argument gets it there (attach, peek, send, keys, restart, up,
 down, explain, choose, sleep, task new: `zmina acme office alex peek` = `zmina --config acme-office peek alex`), one
 that takes `--role` gets `--role <role>` at the end, before a `--` (log, usage, lines: `zmina acme office alex log` = `zmina
@@ -2041,11 +2042,12 @@ for files roles hand each other, not for big data, archives or secrets.
   the same file as the copy's (`org space status` shows how much of `pinned` is: `(… of it the same files as the copy's,
   counted in live too)`); 5% is kept for metadata. Every write that adds to the space on a node — a publication, a file
   kept for a line, linked from the copy or read from home — asks that accounting for room under the space's lock
-  before it writes anything, so the byte past the budget is refused and nothing half-written stays. A refresh is the
-  one exception: the copy follows home, whose own checks hold what it keeps to the budget, and what it adds is counted,
+  before it writes anything, so the byte past the budget is refused and nothing half-written stays. A refresh does not
+  ask it: the copy follows home, whose own checks hold what it keeps to the budget, and what it adds is counted,
   never refused; a node it takes past the usable part (its own journal and the files kept for its lines are not home's
   to count) publishes nothing and keeps no new file a line names until there is room, and `org space status` says so
-  (`over: over its usable part here: …`). A journal handed to home again on a refresh adds nothing here. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
+  (`over: over its usable part here: …`). Nor do home's own uploads and landings on its node: home's checks (below)
+  hold them to the budget. A journal handed to home again on a refresh adds nothing here. A publication is admitted by all the journal writes for it — its content, each blob once, its operation and its meta — so a `rm` or a `mv` takes room too — and by what landing it adds while the journal still holds it: the copy's growth and each distinct content once more, as the history keeps it. Home admits it by the space as it would be after it lands: the live tree after it, and each content its history does not hold yet once more, beside the live copy; a publication that grows nothing there (a `rm`, a `mv`) is taken even when the space is full. Staging is held to the budget from the moment home tells a publication which content it needs: from then until it lands, is refused or is swept a day later, its operation and every content it puts count whole, however much has arrived, so uploads that interleave, from any session, never pass it. One whose upload does not fit beside the space and the uploads waiting is refused before anything is uploaded (`space acme has no room to take this publication's content: …`): within the usable part, or within the whole budget for one that grows nothing once landed. At 80% the dispatcher of the crew whose
   publication or refresh passed it is told once (a `space:` signal); a publication that would pass 100% is refused,
   saying so. History and the files kept for lines are never pruned: the owner raises `space_max`.
 

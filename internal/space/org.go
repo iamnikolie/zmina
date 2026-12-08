@@ -172,8 +172,9 @@ func (o Org) Usage() (Usage, error) {
 
 // room is the one check every write that adds to the space on this node makes before it adds: the usage now, and
 // whether add more bytes fit the usable part of budget (a QuotaError when not). Its caller holds Lock, so the check and
-// the write are one step and two writes at once cannot both take the last of the room. A refresh is the one write that
-// does not ask: the copy follows home, which checked what it holds against the space's budget, and is counted after.
+// the write are one step and two writes at once cannot both take the last of the room. Two writes do not ask: a
+// refresh (the copy follows home, which checked what it holds against the space's budget, and is counted after), and
+// on the space's home what home itself stages and lands, which its own checks hold to the budget (Home.usage).
 func (o Org) room(budget, add int64) (Usage, error) {
 	u, err := o.Usage()
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -465,4 +466,52 @@ func TestHomeNodeCountsItsHistoryAndUploads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, repo, u.History, "the repository, not what the copy was last told")
 	assert.GreaterOrEqual(t, u.Staging, int64(len(body)), "the upload asked for, whole before any of it arrived")
+}
+
+// On the space's home the node's accounting reads home's repository and its landing's scratch under home's lock: a
+// landing writes its content to tmp, then into the repository, then removes tmp, and a count read across that would
+// find it in neither. It waits for the landing, then counts what it left.
+func TestHomeNodeCountsAfterTheLandingUnderWay(t *testing.T) {
+	o := nodeSpace(t)
+	home := o.Home()
+	office := Caller{Node: "beta", Crew: "office", Role: "analyst"}
+
+	op, blobs := put("office/a.txt", []byte("a\n"))
+	require.Equal(t, Landed, homeWith(t, home, acme, office, op, blobs).Status)
+
+	held := make(chan struct{})
+	release := make(chan struct{})
+	landed := make(chan error, 1)
+
+	go func() {
+		landed <- home.lock(func() error {
+			close(held)
+			<-release
+
+			return os.WriteFile(filepath.Join(home.repo(), "landed"), make([]byte, 4096), 0o600)
+		})
+	}()
+
+	<-held
+
+	counted := make(chan Usage, 1)
+
+	go func() {
+		u, err := o.Usage()
+		assert.NoError(t, err)
+		counted <- u
+	}()
+
+	select {
+	case <-counted:
+		t.Fatal("counted while a landing held home")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	close(release)
+	require.NoError(t, <-landed)
+
+	repo, err := dirSize(home.repo())
+	require.NoError(t, err)
+	assert.Equal(t, repo, (<-counted).History, "what the landing left")
 }
