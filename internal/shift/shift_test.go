@@ -44,8 +44,10 @@ type fakeTmux struct {
 	// exitSlow keeps a session up after /exit, as a claude that takes a while to end.
 	exitSlow bool
 	attached map[string]bool
-	// exits is how a dead pane's process ended, as tmux tells it (tmux.Pane.Exit).
-	exits  map[string]string
+	// exits is how a dead pane's process ended, as tmux tells it (tmux.Pane.Exit); exitLate is how many probes of a dead
+	// pane say none first, as tmux 3.4 before it has reaped the process.
+	exits    map[string]string
+	exitLate int
 	drafts map[string]string
 	// suggestions are Claude Code's dim suggested prompts in an empty input line.
 	suggestions map[string]string
@@ -101,6 +103,12 @@ func (f *fakeTmux) Probe(n string) (tmux.Pane, error) {
 	}
 
 	if f.dead[n] {
+		if f.exitLate > 0 {
+			f.exitLate--
+
+			return tmux.Pane{State: tmux.Dead, ID: "%" + n}, nil
+		}
+
 		return tmux.Pane{State: tmux.Dead, ID: "%" + n, Exit: f.exits[n]}, nil
 	}
 
@@ -787,6 +795,38 @@ func TestDeadOnStartKeepsStatusAndScreen(t *testing.T) {
 	require.NoError(t, f.s.Up("designer"))
 	assert.Nil(t, f.s.State.Role("designer").LastEnd, "a start clears it")
 	assert.Nil(t, viewOf(f, "designer").Ended, "up: nothing told")
+}
+
+// tmux 3.4 says a pane is dead before it knows how its process exited: the collector asks again for a moment, and keeps
+// the status; a tmux that never says leaves it empty after a bounded wait, and the end is still kept.
+func TestCollectWaitsForTheExitStatus(t *testing.T) {
+	for _, late := range []int{2, 100} {
+		f := fixtureWith(t, crewYAML)
+		f.tm.exits = map[string]string{"designer": "status 7"}
+
+		var paused int
+		f.s.Pause = func(time.Duration) { paused++ }
+
+		require.NoError(t, f.s.Up("designer"))
+		f.tm.die("designer")
+		f.tm.exitLate = late
+		f.s.Tick()
+
+		end := f.s.State.Role("designer").LastEnd
+		require.NotNil(t, end, "late %d", late)
+		assert.False(t, f.tm.Dead("designer"), "collected")
+
+		if late == 2 {
+			assert.Equal(t, "status 7", end.Exit, "asked again until tmux says")
+			assert.Positive(t, paused, "it waited")
+			assert.Less(t, paused, exitWaits, "and stopped once tmux said")
+
+			continue
+		}
+
+		assert.Empty(t, end.Exit, "tmux never says")
+		assert.Equal(t, exitWaits, paused, "bounded")
+	}
 }
 
 // A seat that died since the last beat is collected by the next start, before tmux's start would kill it with its screen.

@@ -733,7 +733,7 @@ func (s *Shift) collect(name string, p tmux.Pane, now time.Time) string {
 		return ""
 	}
 
-	end.Exit = p.Exit
+	end.Exit = s.exitOf(name, p)
 	end.Screen, end.Last = s.keepScreen(name, now)
 
 	_ = s.Tmux.Kill(name)
@@ -749,6 +749,35 @@ func (s *Shift) collect(name string, p tmux.Pane, now time.Time) string {
 	}
 
 	return note
+}
+
+// exitWaits is how many times, exitPause apart, a dead pane whose exit status tmux does not say yet is asked again before
+// it is collected without one: at most a second, under the state lock.
+const (
+	exitWaits = 5
+	exitPause = 200 * time.Millisecond
+)
+
+// exitOf is how a dead pane's process ended (tmux.Pane.Exit). tmux 3.4 marks a pane dead as its terminal closes and knows
+// the status only once it has reaped the process: a moment later, or never for one that closed its terminal and runs on,
+// or a tmux that never says. So it is asked again for a short while (exitWaits); empty when it still does not say.
+func (s *Shift) exitOf(name string, p tmux.Pane) string {
+	for range exitWaits {
+		if p.Exit != "" {
+			break
+		}
+
+		s.pause(exitPause)
+
+		q, err := s.probe(name)
+		if err != nil || q.State != tmux.Dead || q.ID != p.ID {
+			break
+		}
+
+		p = q
+	}
+
+	return p.Exit
 }
 
 // quickEndLimit is how many ends in a row soon after a start mark the role broken, and whether it can be marked at all: a keep: always
