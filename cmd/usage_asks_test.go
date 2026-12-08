@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,8 +31,9 @@ func TestUsageShowsAsks(t *testing.T) {
 		ids[a.Text] = a.ID
 	}
 
+	// Closed past its until, its recommendation taken: a lapse in the week (one at the default shelf: TestAskBudgetCountsLapsedForAWeek).
 	putAsk(t, file, ids["Which region?"], func(a *asks.Ask) {
-		a.State, a.Answer = asks.Yes, "lapsed after 7d unanswered: the recommendation is taken"
+		a.State, a.Passed = asks.Yes, a.Created.Add(time.Hour)
 	})
 
 	out, _, err := zm(t, file, "usage")

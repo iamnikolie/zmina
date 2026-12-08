@@ -157,7 +157,7 @@ notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (h
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 ask_shelf: 7d                            # a look left unanswered this long lapses: a decision takes its recommendation, a check is set aside (default 7d, 1h at least; off)
-ask_budget: 8                            # questions each role may put to you in 7 days; past it a look is refused (default off; the dispatcher has only its own; Ask budget)
+ask_budget: 8                            # asks to you per role in 7 days (default off)
 owner_lang: ru                           # the language you read: every role writes its questions to you in it (default: none said)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run, actions optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
@@ -229,7 +229,6 @@ roles:
     release_idle_minutes: 120            # its own (minutes; off: never released)
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
-    ask_budget: 12                       # its own questions to you in 7 days, over the crew's (a number, or off)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead; only the lead (or the owner) files and closes its tasks (Tasks: Work under a lead)
     place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
@@ -3335,12 +3334,12 @@ The crew's `ask_budget: <n>` is how many questions each role may put to the owne
 back from now; a role's own `ask_budget: <n>|off` overrides it, and the dispatcher, where a role past its budget takes its
 question, is limited only by its own. Default off: nothing is counted against anything. What a role puts on the owner's
 list itself with `todo add` is marked in its file (`"budgeted": true`) and spends one, its instances' with it, whatever
-becomes of it: answered, still open, or closed unanswered (lapsed at `ask_shelf`, or past its `until`), which is spent for
-nothing. A `todo decided` item, a worker's question to its lead (lifted later or not), a typed ask (`--rule`, `--action`),
-one the owner's hand puts in a role's name (`--from` without `$ZMINA_ROLE` of that role) and one entered from another crew
+becomes of it. It is the budget of the role whose session asks, whatever role `--from` names. One closed unanswered (lapsed
+at `ask_shelf`, or past its `until`) is spent for nothing, and is named so for 7 days from its lapse. A `todo decided` item, a worker's question to its lead (lifted later or not), a typed ask (`--rule`, `--action`),
+the owner's hand's and one entered from another crew
 spend nothing; nor does an ask from before the budget. The last one left is said (`zmina: the last of dev's 8 questions to
 the owner in 7 days (ask_budget)`). Past it a look is refused, nothing written, exit 1: `dev has put 8 questions to the owner
-in 7 days, 2 of them lapsed unanswered, its ask_budget is 8: decide it yourself and record it (zmina todo decided …), or take
+in 7 days (2 of its questions lapsed unanswered), its ask_budget is 8: decide it yourself and record it (zmina todo decided …), or take
 it to the dispatcher (zmina send dispatcher --when-idle …); a question only the owner may settle, now, goes with --decide`,
 event `ask-over-budget`. A decide (`--decide`, `--security`) always goes, spends one, and says it is past the budget.
 

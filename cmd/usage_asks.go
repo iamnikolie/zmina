@@ -24,8 +24,8 @@ type usageAsk struct {
 	Budget int    `json:"budget,omitempty"`
 }
 
-// usageAsks is each role's spend of its ask_budget now, crew by crew: every role that asked the owner in the last 7 days, and
-// every role with a budget, at 0 when it asked nothing. It is the budget's week whatever window usage is asked for.
+// usageAsks is each role's spend of its ask_budget now, crew by crew: every role that asked the owner in the last 7 days or
+// had a question lapse in them, and every role with a budget, at 0 when it asked nothing. It is the budget's week whatever window usage is asked for.
 func usageAsks(crews []uiCrew, node string, now time.Time) []usageAsk {
 	var out []usageAsk
 
@@ -45,8 +45,8 @@ func usageAsks(crews []uiCrew, node string, now time.Time) []usageAsk {
 		roles := map[string]bool{}
 
 		for _, a := range all {
-			if a.Budgeted && now.Sub(a.Created) < asks.BudgetWeek {
-				roles[base(a.Role)] = true
+			if asked, wasted := a.InBudgetWeek(now); asked || wasted {
+				roles[base(a.By)] = true
 			}
 		}
 

@@ -505,11 +505,11 @@ func (a *app) todoAddCommand() *cobra.Command {
 					ask.To = lead
 				}
 
-				// A role's own question to the owner spends its ask_budget; past it a look is refused (todo_budget.go). A question
-				// to its lead, a typed one and one the owner's hand puts in a role's name do not.
+				// A question a role's session puts to the owner spends that role's ask_budget, whatever role --from names; past it a
+				// look is refused (todo_budget.go). A question to its lead, a typed one and the owner's hand's do not.
 				var budgetSaid string
 
-				if ask.To == "" && ruleKind == "" && ask.Role == ask.By && ask.Entered == "" {
+				if ask.To == "" && ruleKind == "" && ask.Entered == "" {
 					said, err := budgetAsk(s, &ask)
 					if err != nil {
 						return err
