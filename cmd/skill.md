@@ -2757,11 +2757,10 @@ close over them.
 
 The command gets the environment of the zmina that runs it, less what zmina keeps from roles' sessions (`$ZMINA_ROLE`,
 `CLAUDE_CONFIG_DIR`, tmux's and the terminal's variables) and less the variables whose names look like secrets: a name
-with one of these as a part (between underscores) or ending in `TOKEN` or `_KEY`, or named `KEY` — `TOKEN`, `SECRET`,
-`PASSWORD`, `PASSWD`, `PASSPHRASE`, `PASS`, `PWD` (not `PWD` alone), `PAT`, `AUTH`, `AUTHORIZATION`, `CREDENTIAL(S)`,
-`COOKIE(S)`, `API_KEY` / `APIKEY`, `ACCESS_KEY` / `ACCESSKEY`, `PRIVATE_KEY`, and `DSN` as the last part — except a few that
-are not secrets (`SSH_AUTH_SOCK`, `PASSWORD_STORE_DIR`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GOPRIVATE`, `GONOSUMDB`, `GONOPROXY`,
-`GONOSUMCHECK`, `TOKENIZERS_PARALLELISM`, `PWD`). The values of the variables taken out, 8 bytes or longer, are blanked from
+with one of these as a part (between underscores), ending in `TOKEN` or `_KEY`, or `KEY` — `TOKEN`, `SECRET`,
+`PASSWORD`, `PASSWD`, `PASSPHRASE`, `PASS`, `PWD`, `PAT`, `AUTH`, `AUTHORIZATION`, `CREDENTIAL(S)`, `COOKIE(S)`,
+`API(_)KEY`, `ACCESS(_)KEY`, `PRIVATE_KEY`, `DSN` (last) — but not `SSH_AUTH_SOCK`, `PASSWORD_STORE_DIR`, `*_ASKPASS`,
+`GOPRIVATE`, `GONOSUM*`, `GONOPROXY`, `TOKENIZERS_PARALLELISM`, `PWD`. The values of the variables taken out, 8 bytes or longer, are blanked from
 the output, longest first, and so is the password of any `scheme://user:password@host` address wherever it is written: a `DATABASE_URL`
 stays in the environment, only its password is not recorded. The command line itself is stored and shown as given: put
 no secret in it. A check that exits 0 closes the task and is kept in `closed.check` (`run`, `source`, `commit`, `at`,
@@ -2775,14 +2774,14 @@ executable, or 127, not found), when the shell did not start at all, or when the
 `env_fault_rc` (an exit status from 3 to 255 in the crew's `done_check` or the task's own check, for a check that exits it
 when a tool or service it needs is missing; 0 is not a choice, and 1 and 2, which a failed test run, compiler or make exit, are
 refused, in the crew file and in `--check-env-rc` alike), the check could not
-run (a broken environment, or a file it runs missing or not executable in the worktree), and the work was not judged: `task done` exits 6 (not 4), says so plainly with the end of the output, and the task stays open
+run (a broken environment, or a file it runs missing or not executable in the worktree), and the work was not judged: `task done` exits 6 (not 4), says so with the end of the output, and the task stays open
 with no `closed.check` and no failed check on record. The run is kept on the open task as `check_env` (`kind: environment`,
 `run`, `commit`, `at`, `exit`, `error`, and the same bounded `output`), `task show` says it, and the event log has an
 `environment fault` line for the check. The dispatcher is told once for each task and cause, in a note that asks for a seat the check can run on; the cause is
 then marked told in `check_env_told` (the task's last 8 causes, so A, B, A is not told a third time). A note that could not
 be queued is said so (`the dispatcher could not be told`), nothing is marked, and the next run tries again. The same
 fault again is kept, not told again (nor by a second run at once: it folds into the note that waits); a mark is made only while that fault is the one on the task. Closing the task by any path, changing its check, or putting it away takes `check_env`
-and `check_env_told` away. A timeout is still an ordinary failure, and `--force` is as it was. A check that exits 126, 127 or
+and `check_env_told` away. A timeout is an ordinary failure. A check that exits 126, 127 or
 its `env_fault_rc` for a reason of its own code, not the environment, is read as the environment's: pick an `env_fault_rc`
 the tests never exit with.
 
@@ -2805,7 +2804,7 @@ waiting … since …` (or `running since …`), `doctor` the holder and the cre
 checks. The check's `timeout` starts with the turn. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
 inside does not wait for itself; the lock stays with `task done` until the check ends (a killed one frees it):
 nothing the check left running keeps it. A wait that runs out is no failed check: nothing ran, exit code 6, the task
-stays open, kept as `check_env` (`no turn on the machine in 1h of waiting for it` with the default `wait`) and told to the dispatcher once. Without `turn` the
+stays open, kept as `check_env` (`no turn on the machine in 1h of waiting for it`) and told to the dispatcher once. Without `turn` the
 check runs at once; an older zmina refuses the key. Outside a check, a waiting `make test` exits 75 after
 `ZMINA_TEST_WAIT` (30m; make exits 2); with `CI` set there is no turn.
 
@@ -3178,7 +3177,7 @@ file (`lapse`, cleared once both are done): a note the dispatcher's full queue r
 is tried again on each beat until it is done (events `lapse-note-waits`, `lapse-failed`), though the ask is closed. The note counts as told only once it is saved in `state.json`: a state that fails to save keeps the debt, and a note the dispatcher already has (in his queue, or delivered and waiting for his ack) is marked told, not queued again. A reminder that rang and a parked item back never lapse. An ask with **no class**
 never lapses either: one written by a zmina from before the classes (it may be a question that must not be answered by
 default: money, keys, what cannot be taken back), or one zmina makes itself (a reminder, a limits hold, the lessons MR),
-which it closes itself. Plugins are told it with no class, as every item was before. `todo edit <id> --decide` makes an
+which it closes itself. Plugins are told it with no class. `todo edit <id> --decide` makes an
 ask a decide, `--decide=false` a look — the dispatcher corrects a role's choice, or classes an old ask — and a look made so
 by an edit has its shelf from then (`looked` in its file), so an old ask is never taken by default the beat it is classed.
 A plugin told of an ask is told again at once when its class changes (`class` says the new one). Long conversations and
@@ -3340,7 +3339,7 @@ look's shelf starts again from the lift, the worker is told when up, and from th
 the worker). Any other role's answer or lift of it is refused naming the lead; the owner may answer it on his own without a
 lift. `--security` skips the lead: the question is the owner's at once, a decide as always, and the lead (when up) is told
 of it. A lead placed on another node is asked over the mesh (A lead on another node, under Tasks); one moving is not asked:
-the question is the owner's, as before leads. A role without a lead asks the owner exactly as before. The lapse at `ask_shelf` and the pass at `until` apply
+the question is the owner's, as before leads. A role without a lead asks the owner. The lapse at `ask_shelf` and the pass at `until` apply
 to a lead's question as to any ask; the dispatcher's note names whose it was (`… (researcher's question to its lead
 research-lead, which left it unanswered)`), and one with no recommendation stays open for the lead. `todo decided` is not routed: a worker's decided item is the owner's to read.
 
@@ -5563,7 +5562,7 @@ at 5 s.
 - Linux: systemd user units `zmina.service` + `zmina.timer` (`zmina-<name>` for a named crew) in
   `~/.config/systemd/user`, `OnCalendar=minutely`. The roles live in the tmux server the tick
   starts, inside the user manager: without lingering (`loginctl enable-linger`) they stop at
-  logout; `ticker status` says whether it is on (`Linger=`), and `ticker install` warns when it is off.
+  logout; `ticker status` says whether it is on, `install` warns when it is off.
 - Anything else: run `zmina tick --crew <file>` every minute from your own scheduler (`sys tick` is the same).
 
 **The courier unit.** `ticker install` also installs a service that keeps `zmina _courier` running for the crew (see
