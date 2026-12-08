@@ -267,10 +267,8 @@ under the limit (event `start-size-closed`) and opens it again the next time one
 that lapsed, is not opened again until a start is a tenth heavier than it said. `zmina doctor` (`start`) measures the
 newest conversation of each Claude role of the last 7 days and says what takes each large part down. The parts are
 estimated from their characters (about 2.6 a token); what they leave of the measured size is Claude Code's own.
-A Codex role is measured the same way from its thread's rollout under its CODEX_HOME (`codex_home`, else `~/.codex`):
-the first request's input tokens, and its parts Codex's base instructions, the skill list, AGENTS.md, the tool
-definitions (the MCP servers' and plugins' among them) and the boot, scaled to the measured size (Codex's tokenizer packs
-about 4.5 characters a token); the advice names the skill list, the tools and AGENTS.md, never Codex's own instructions.
+A Codex role is measured from its thread's rollout under its CODEX_HOME; its parts (Codex's instructions, skill list,
+AGENTS.md, tool definitions, boot) are scaled to the measured size.
 `zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
 
 ### The crew file lives in git
