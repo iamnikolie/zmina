@@ -86,7 +86,14 @@ func (s *Shift) rotationStartedBy(name, id, why string, told bool) error {
 
 	tasks := s.heldTasks(name)
 
-	out, err := s.handFresh(name, why, s.rotationOld(name, id, oldRun{}), tasks)
+	// The way back goes to a role holding nothing only on a restart by a command: the beat's reopen of one (told; a crash
+	// loop of the dispatcher, say) queues nothing for it, its crash notes tell.
+	back := s.rotationOld(name, id, oldRun{})
+	if told && len(tasks) == 0 {
+		back = oldRun{}
+	}
+
+	out, err := s.handFresh(name, why, back, tasks)
 	if err != nil {
 		err = fmt.Errorf("%s: it started fresh, but handing its tasks to it failed: %w; zmina sys rotation retry %s hands them again",
 			name, err, name)

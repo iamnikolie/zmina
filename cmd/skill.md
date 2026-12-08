@@ -5978,8 +5978,8 @@ any time. It is not a field of `state.json`.
   conversation with nothing confirmed, or no session; it carries the way back to the old conversation, `zmina down <role>
   --clear && zmina up <role> --resume=<old session>`, with `--dir=<where it ran>` when that is not the role's own dir (the
   `up` alone when the role is down). `rebuilt` by the beat carries it too (`rotation show`; not a trim's, nor one recorded
-  before). The first line of a restart (the ticker's, `restart --fresh`, keep: always after a crash; a role holding nothing
-  gets that line alone) and of a fresh `up` that hands tasks ends with it, `The conversation before: …`, when the old
+  before). The first line of a restart (the ticker's, `restart --fresh`, keep: always after a crash; on `restart --fresh` a
+  role holding nothing gets that line alone) and of a fresh `up` that hands tasks ends with it, `The conversation before: …`, when the old
   conversation is known (it stays on disk). A rotation lost whose
   conversation then accepts every task it was handed stays lost and shows as `lost → rebuilt (late)`; nobody is told again.
 - **The beat closes it**, once, from what the state and the files show; a role at work (busy) is never timed out. Lost:
