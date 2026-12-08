@@ -36,7 +36,7 @@ func TestEveryFlagTheCodeReadsHasARow(t *testing.T) {
 
 	for _, effect := range Effects() {
 		assert.True(t, tb.Has(Claude, effect), "no claude row sets %s", effect)
-		assert.NotEmpty(t, EffectDoc(effect), effect)
+		assert.NotEmpty(t, effects[effect].doc, effect)
 	}
 
 	assert.True(t, tb.Has(Codex, UsageLimit))

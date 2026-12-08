@@ -54,17 +54,6 @@ var Signals = []Signal{
 	{Name: "loop-gate", About: "a gate of the merge loop failed", match: is("loop-gate")},
 }
 
-// SignalNamed is the signal of that name, if there is one.
-func SignalNamed(name string) (Signal, bool) {
-	for _, s := range Signals {
-		if s.Name == name {
-			return s, true
-		}
-	}
-
-	return Signal{}, false
-}
-
 // Classify says which signal an event is, if any, and which denominator it adds to, if any.
 func Classify(e events.Event) (signal, den string) {
 	for _, s := range Signals {

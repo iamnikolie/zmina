@@ -118,12 +118,12 @@ func TestAckUnknownIDWarnsAndExitsZero(t *testing.T) {
 }
 
 func TestHookSource(t *testing.T) {
-	assert.Equal(t, "compact", hookSource(strings.NewReader(`{"session_id":"x","source":"compact"}`)))
-	assert.True(t, trimmed(hookSource(strings.NewReader(`{"source":"clear"}`))))
-	assert.False(t, trimmed(hookSource(strings.NewReader(`{"source":"startup"}`))), "a start's boot line is there")
-	assert.False(t, trimmed(hookSource(strings.NewReader(`{"source":"resume"}`))))
-	assert.Empty(t, hookSource(strings.NewReader("")), "run by hand")
-	assert.Empty(t, hookSource(strings.NewReader("not json")))
+	assert.Equal(t, "compact", readHook(strings.NewReader(`{"session_id":"x","source":"compact"}`)).Source)
+	assert.True(t, trimmed(readHook(strings.NewReader(`{"source":"clear"}`)).Source))
+	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"startup"}`)).Source), "a start's boot line is there")
+	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"resume"}`)).Source))
+	assert.Empty(t, readHook(strings.NewReader("")).Source, "run by hand")
+	assert.Empty(t, readHook(strings.NewReader("not json")).Source)
 }
 
 func TestWatchLsAndAck(t *testing.T) {

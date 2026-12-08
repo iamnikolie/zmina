@@ -384,11 +384,8 @@ func (t *Tree) RestoreWIP(wip, id string) error {
 	return err
 }
 
-// Push pushes the local branch to the remote named origin under the same name. A remote branch that is not an ancestor of it is
-// refused by git, and so is the push.
-func Push(repo, branch string) error { return PushContext(context.Background(), repo, branch) }
-
-// PushContext is Push that gives up when ctx ends.
+// PushContext pushes the local branch to the remote named origin under the same name, giving up when ctx ends. A
+// remote branch that is not an ancestor of it is refused by git, and so is the push.
 func PushContext(ctx context.Context, repo, branch string) error {
 	if err := CheckBranch(branch); err != nil {
 		return err
@@ -427,13 +424,8 @@ func DeleteRemoteRef(ctx context.Context, repo, ref string) error {
 	return err
 }
 
-// Fetch fetches the branch of origin into the private ref and returns the commit it points at. The ref is overwritten when it is
-// there.
-func Fetch(repo, branch, ref string) (string, error) {
-	return FetchContext(context.Background(), repo, branch, ref)
-}
-
-// FetchContext is Fetch that gives up when ctx ends.
+// FetchContext fetches the branch of origin into the private ref and returns the commit it points at, giving up when ctx
+// ends. The ref is overwritten when it is there.
 func FetchContext(ctx context.Context, repo, branch, ref string) (string, error) {
 	if err := CheckBranch(branch); err != nil {
 		return "", err

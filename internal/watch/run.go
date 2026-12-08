@@ -168,9 +168,6 @@ func writeJSON(path string, v any) error {
 	return fsx.WriteFile(path, raw, 0o600)
 }
 
-// Dir is a watch's private directory under the crew's state dir.
-func Dir(stateDir, name string) string { return crew.Layout{Dir: stateDir}.Watch(name) }
-
 func lines(s string) []string {
 	var out []string
 

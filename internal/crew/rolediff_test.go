@@ -41,3 +41,8 @@ roles:
 	require.NoError(t, err)
 	assert.True(t, same.Same())
 }
+
+// Same reports two files that run the same.
+func (d FileDiff) Same() bool {
+	return len(d.OnlyA) == 0 && len(d.OnlyB) == 0 && len(d.Roles) == 0 && len(d.Keys) == 0
+}

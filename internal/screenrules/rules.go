@@ -273,9 +273,6 @@ func Effects() []string {
 	return out
 }
 
-// EffectDoc says what a flag is read for; empty for a name that is none.
-func EffectDoc(effect string) string { return effects[effect].doc }
-
 // fileDoc is one table file: the rows under rules.
 type fileDoc struct {
 	Rules []Rule `yaml:"rules"`

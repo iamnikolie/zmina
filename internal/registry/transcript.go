@@ -644,15 +644,10 @@ func cueAt(cues []cue, at time.Time) cue {
 	return cues[i-1]
 }
 
-// Messages reads the replies since a time of a session and of its subagents, each reply once. A subagent's reply
-// carries the trigger of the parent's turn it ran in.
-func Messages(t Transcript, since time.Time) ([]Message, error) {
-	return MessagesOnce(t, since, map[string]bool{})
-}
-
-// MessagesOnce is Messages for a read of several transcripts that share seen, the API ids of the replies read so far:
-// a reply in it is skipped. One session can lie in two files (a conversation resumed from another directory is
-// copied there), and its replies are counted once.
+// MessagesOnce reads the replies since a time of a session and of its subagents, each reply once (a subagent's reply
+// carries the trigger of the parent's turn it ran in), for a read of several transcripts that share seen, the API ids
+// of the replies read so far: a reply in it is skipped. One session can lie in two files (a conversation resumed from
+// another directory is copied there), and its replies are counted once.
 func MessagesOnce(t Transcript, since time.Time, seen map[string]bool) ([]Message, error) {
 	out, cues, err := readMessages(t.Path, since, seen, nil)
 	if err != nil {

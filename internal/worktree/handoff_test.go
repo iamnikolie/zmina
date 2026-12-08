@@ -423,3 +423,13 @@ func samePath(t *testing.T, a, b string) bool {
 
 	return ra == rb
 }
+
+// Push pushes the local branch to the remote named origin under the same name. A remote branch that is not an ancestor of it is
+// refused by git, and so is the push.
+func Push(repo, branch string) error { return PushContext(context.Background(), repo, branch) }
+
+// Fetch fetches the branch of origin into the private ref and returns the commit it points at. The ref is overwritten when it is
+// there.
+func Fetch(repo, branch, ref string) (string, error) {
+	return FetchContext(context.Background(), repo, branch, ref)
+}

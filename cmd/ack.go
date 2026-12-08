@@ -168,12 +168,6 @@ func (a *app) unackedCommand() *cobra.Command {
 	return c
 }
 
-// hookSource is the source a SessionStart hook is run for (startup, resume, clear, compact), from the JSON Claude
-// Code gives it on stdin; "" when run by hand.
-func hookSource(in io.Reader) string {
-	return readHook(in).Source
-}
-
 // hookInput is the part of the JSON Claude Code gives a hook on stdin that zmina reads.
 type hookInput struct {
 	Source    string `json:"source"`

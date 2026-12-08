@@ -110,3 +110,10 @@ func TestFindRefusesAmbiguityInAnySource(t *testing.T) {
 	assert.Equal(t, "12345678c", Short([]string{a, b, c}, c)[:9])
 	assert.Len(t, Short(all, c), ShortLen)
 }
+
+// Resolve is the whole revision of task id's record that prefix names: the hash itself, or a start of it (at least
+// eight hex digits) that only one of the task's revisions has.
+func Resolve(dir, kind, id, prefix string) (string, error) {
+	_, rev, err := Find(dir, kind, []string{id}, prefix)
+	return rev, err
+}

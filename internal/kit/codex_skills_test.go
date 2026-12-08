@@ -139,3 +139,18 @@ func TestSkillNamesStopsWhereCodexStops(t *testing.T) {
 	assert.Contains(t, names, "s0")
 	assert.NotContains(t, names, fmt.Sprintf("s%d", codexSkillDirs+4))
 }
+
+// skillNames are the names Codex gives the skills of a user skills root (codexSkills).
+func skillNames(root string) ([]string, error) {
+	skills, err := codexSkills(root)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(skills))
+	for _, s := range skills {
+		names = append(names, s.Name)
+	}
+
+	return names, nil
+}

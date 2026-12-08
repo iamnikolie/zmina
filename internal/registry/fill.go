@@ -35,14 +35,9 @@ func (f *Fill) Add(o Fill) {
 	f.Images += o.Images
 }
 
-// Fills reads what the tools of a session and of its subagents put into their context from since until until (zero:
-// up to now), by tool kind (ToolKind).
-func Fills(t Transcript, since, until time.Time) (map[string]Fill, error) {
-	return FillsOnce(t, since, until, map[string]bool{})
-}
-
-// FillsOnce is Fills for a read of several transcripts that share seen, the ids of the calls and results read so far:
-// one in it is skipped, as a reply is in MessagesOnce.
+// FillsOnce reads what the tools of a session and of its subagents put into their context from since until until (zero:
+// up to now), by tool kind (ToolKind), for a read of several transcripts that share seen, the ids of the calls and
+// results read so far: one in it is skipped, as a reply is in MessagesOnce.
 func FillsOnce(t Transcript, since, until time.Time, seen map[string]bool) (map[string]Fill, error) {
 	return fillsOnce(t, since, until, seen, nil)
 }
@@ -76,7 +71,7 @@ func fillsOnce(t Transcript, since, until time.Time, seen map[string]bool, notic
 	return out, nil
 }
 
-// fillLine is the part of a transcript line Fills reads.
+// fillLine is the part of a transcript line FillsOnce reads.
 type fillLine struct {
 	Type      string    `json:"type"`
 	Timestamp time.Time `json:"timestamp"`

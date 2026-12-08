@@ -295,7 +295,8 @@ func TestLoadReadsTheNodeNameOfThisMachineAndFailsClosed(t *testing.T) {
 	} {
 		require.NoError(t, os.WriteFile(ThisNodeFile(), []byte(body), 0o600))
 		failsClosed(why)
-		assert.Empty(t, ThisNode(), why)
+		name, _ := thisNode()
+		assert.Empty(t, name, why)
 	}
 
 	// Unreadable: a directory where the file should be.
