@@ -54,6 +54,22 @@ func (s *Shift) briefRule(t task.Task) (path, rule string) {
 	return t.Brief, rule
 }
 
+// briefReady reports whether a restart may go on from a note it finds already saved as far as the task's working brief goes: the crew
+// keeps none (task_brief: off), or the task recorded one and its file is there. Else the restart asks for its note, and the brief.
+func (s *Shift) briefReady(t task.Task) bool {
+	if !s.Crew.TaskBriefOn() {
+		return true
+	}
+
+	if t.Brief == "" {
+		return false
+	}
+
+	info, err := os.Stat(t.Brief)
+
+	return err == nil && !info.IsDir()
+}
+
 // RecordBrief records on the task the working brief its role wrote (BriefPath) when the file is there, and says so when it is over
 // BriefCap. changed: the task's Brief is new.
 func (s *Shift) RecordBrief(t *task.Task) (changed bool, warning string) {

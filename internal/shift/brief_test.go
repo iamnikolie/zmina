@@ -149,3 +149,62 @@ func TestBriefUpdateCapAndOff(t *testing.T) {
 	assert.Empty(t, p.Brief)
 	assert.NotContains(t, p.Instructions, "Working brief")
 }
+
+// A note saved unasked, with no working brief, is not taken as the restart's: the role is asked for its note, which asks the
+// brief, and restarted once both landed; its fresh packet names the brief. A crew with task_brief: off is restarted at once.
+func TestACurrentNoteWithoutABriefIsAskedFor(t *testing.T) {
+	f := restarting(t, "", 300_000, 10*time.Minute)
+	f.noteBare(t, "T-1", f.now.Add(-10*time.Minute))
+
+	did := f.s.Tick()
+	assert.Empty(t, f.s.Restarts, "%v", did)
+	assert.True(t, f.ev.has("designer", "restart-asked"), "asked, though its note is current")
+	asked := restartAsk(t, f)
+	require.Len(t, asked, 1)
+	assert.Contains(t, asked[0].Instructions, "Write the task's working brief to ")
+
+	// It writes both in a turn of its own (TestRestartAsksForTheNoteThenStartsFresh): the same checkpoint text again, which with
+	// the new brief counts as saved now.
+	*f.now = f.now.Add(time.Minute)
+	f.note(t, "T-1", *f.now)
+	f.status("designer", "busy", *f.now)
+	f.s.Tick()
+	*f.now = f.now.Add(time.Minute)
+	f.status("designer", "idle", *f.now)
+	f.s.Tick()
+	*f.now = f.now.Add(restartDueSettle)
+	did = f.s.Tick()
+	require.Len(t, f.s.Restarts, 1, "%v", did)
+	f.finish(t)
+
+	inbox := f.s.State.Role("designer").Inbox
+	require.Len(t, inbox, 2)
+	p, _ := handedPacketOf(t, inbox[1])
+	assert.Equal(t, f.s.BriefPath("T-1"), p.Brief)
+
+	off := restarting(t, "task_brief: off\n", 300_000, 10*time.Minute)
+	off.noteBare(t, "T-1", off.now.Add(-10*time.Minute))
+	off.s.Tick()
+	require.Len(t, off.s.Restarts, 1, "no brief kept: the note there is the restart's")
+	assert.False(t, off.ev.has("designer", "restart-asked"))
+}
+
+// The ask ahead of the restart is made, too, for a note saved in that turn without a brief.
+func TestTheAskAheadIsMadeForANoteWithoutABrief(t *testing.T) {
+	f, p := turnEnding(t, "", 205_000)
+	f.noteBare(t, "T-1", *f.now)
+
+	did := f.s.TurnEnd("designer", "sid-designer")
+	require.NotEmpty(t, did)
+	assert.Equal(t, "designer: context 205k near restart_at 250k; asked for its note ahead of the restart", did[0])
+	require.Len(t, p.posted["sid-designer"], 1)
+	asked := restartAsk(t, f)
+	require.Len(t, asked, 1)
+	assert.Contains(t, asked[0].Instructions, "Write the task's working brief to ")
+
+	f, p = turnEnding(t, "", 205_000)
+	f.note(t, "T-1", *f.now)
+	f.s.TurnEnd("designer", "sid-designer")
+	assert.Empty(t, p.posted["sid-designer"], "note and brief there: nothing to ask")
+	assert.Equal(t, "sid-designer", f.s.State.Role("designer").RestartNoted)
+}
