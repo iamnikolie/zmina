@@ -4221,7 +4221,7 @@ linked, at least a fifth of the files kept) and applies it: the directory is cop
 drops that a role changed while the model worked is left as it is, and one that appeared is kept with its index line.
 The run is recorded in `runs/<id>/run.json`; the owner's todo gets a look, nothing to answer: `memory tidied: 157 → 61
 files, index 9k → 2k tokens`, the directory, the summary, and the show and revert commands. Events `memory-tidied` and
-`memory-failed` (each with the cost) and `memory-reverted`. A failed run counts as a pass: the directory waits `every`.
+`memory-failed` (each with the cost) and `memory-reverted`. The model has 50 min for a directory; a failed run (no answer, or a plan zmina refused) is tried again a day later.
 
 ## Lessons — rules the roles learned, merged by the owner
 

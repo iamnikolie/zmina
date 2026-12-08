@@ -105,9 +105,17 @@ func ClaudeSeat(model string) Seat { return ClaudeSeatIn("", model) }
 // ClaudeSeatIn is ClaudeSeat under the crew's namespace: the seat runs with that CLAUDE_CONFIG_DIR, so it is logged in
 // as the crew's roles are. The daily run is started by the ticker, whose environment names no namespace: without it
 // the seat reads the default one's login, which a crew that lives in another namespace never refreshes.
-func ClaudeSeatIn(namespace, model string) Seat {
+func ClaudeSeatIn(namespace, model string) Seat { return ClaudeSeatWithin(namespace, model, 0) }
+
+// ClaudeSeatWithin is ClaudeSeatIn with a deadline of its own for a call, SeatTimeout when it is 0: a seat that reads
+// a hundred files takes longer than one that reads a page of events.
+func ClaudeSeatWithin(namespace, model string, within time.Duration) Seat {
+	if within <= 0 {
+		within = SeatTimeout
+	}
+
 	return func(parent context.Context, dir, prompt, schema string, budget float64) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(parent, SeatTimeout)
+		ctx, cancel := context.WithTimeout(parent, within)
 		defer cancel()
 
 		cmd := exec.CommandContext(ctx, "claude", SeatArgs(model, schema, budget)...)

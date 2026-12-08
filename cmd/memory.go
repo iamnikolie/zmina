@@ -31,9 +31,19 @@ var memorySeat func(namespace, model string) lesson.Seat
 // memoryRunStale is how long a pass marked running is taken as going; one older is gone.
 const memoryRunStale = time.Hour
 
+// memorySeatTimeout is how long the model may take over one directory: a hundred and fifty memory files took it 25
+// minutes. Under memoryRunStale, so a run still at work is never taken for one that died.
+const memorySeatTimeout = 50 * time.Minute
+
+// memoryRetry is how long a directory waits after a run that failed (no plan, or one zmina refused) before the ticker
+// tries again: a day, not memory.every.
+const memoryRetry = 24 * time.Hour
+
 // memoryState is what the memory pass keeps of each memory directory: when it last ran on it, and since when one runs.
 type memoryState struct {
-	Dirs    map[string]time.Time `json:"dirs,omitempty"`
+	Dirs map[string]time.Time `json:"dirs,omitempty"`
+	// Failed is when a run on a directory last failed, until one succeeds there.
+	Failed  map[string]time.Time `json:"failed,omitempty"`
 	Running time.Time            `json:"running,omitzero"`
 }
 
@@ -126,6 +136,10 @@ func memoryDue(c *crew.Crew, st memoryState, now time.Time) []string {
 
 	for _, d := range memoryDirs(c) {
 		if last, ok := st.Dirs[d]; ok && now.Sub(last) < c.Memory.Interval() {
+			continue
+		}
+
+		if failed, ok := st.Failed[d]; ok && now.Sub(failed) < memoryRetry {
 			continue
 		}
 
@@ -283,8 +297,17 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only string, dry, s
 			failed = append(failed, fmt.Sprintf("%s: %v", tildeHome(d), err))
 		}
 
-		if !dry && run.ID != "" {
+		switch {
+		case dry || run.ID == "":
+		case err != nil:
+			if st.Failed == nil {
+				st.Failed = map[string]time.Time{}
+			}
+
+			st.Failed[d] = run.At
+		default:
 			st.Dirs[d] = run.At
+			delete(st.Failed, d)
 		}
 	}
 
@@ -303,8 +326,8 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only string, dry, s
 }
 
 // memoryOne tidies one directory: the snapshot, the model's plan, the check, and (not dry) the archive, the change, the
-// record, the owner's todo item and the cost in the log. A run that asked the model is recorded even when it failed,
-// so the ticker does not ask again within memory.every.
+// record, the owner's todo item and the cost in the log. A run that asked the model is recorded even when it failed;
+// the ticker tries a failed directory again a day later (memoryRetry).
 func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir string, dry bool) (memoryRun, error) {
 	before, err := memory.Read(dir)
 	if err != nil {
@@ -318,7 +341,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir st
 	model := c.Memory.RunModel()
 	seatFor := memorySeat
 	if seatFor == nil {
-		seatFor = func(ns, m string) lesson.Seat { return lesson.ClaudeSeatIn(ns, m) }
+		seatFor = func(ns, m string) lesson.Seat { return lesson.ClaudeSeatWithin(ns, m, memorySeatTimeout) }
 	}
 
 	now := time.Now().UTC()
@@ -477,6 +500,10 @@ func (a *app) memoryLsCommand() *cobra.Command {
 				last := "never tidied"
 				if t, ok := st.Dirs[d]; ok {
 					last = "tidied " + t.Local().Format("2006-01-02 15:04")
+				}
+
+				if t, ok := st.Failed[d]; ok {
+					last += ", failed " + t.Local().Format("2006-01-02 15:04") + ", tried again a day after"
 				}
 
 				fmt.Fprintf(out, "  %s: index %s tokens, %d files, %s\n", tildeHome(d), shift.Tokens(memory.Tokens(s.Index)),

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,6 +140,13 @@ func TestMemoryDue(t *testing.T) {
 	st.Dirs[mem] = now.Add(-8 * 24 * time.Hour)
 	assert.Equal(t, []string{mem}, memoryDue(c, st, now))
 
+	delete(st.Dirs, mem)
+	st.Failed = map[string]time.Time{mem: now.Add(-time.Hour)}
+	assert.Empty(t, memoryDue(c, st, now), "failed an hour ago")
+
+	st.Failed[mem] = now.Add(-25 * time.Hour)
+	assert.Equal(t, []string{mem}, memoryDue(c, st, now), "failed yesterday: tried again")
+
 	small, _ := memoryCrew(t, "", 2)
 	cs, err := crew.Load(small)
 	require.NoError(t, err)
@@ -148,4 +156,31 @@ func TestMemoryDue(t *testing.T) {
 	co, err := crew.Load(off)
 	require.NoError(t, err)
 	assert.False(t, co.Memory.On())
+}
+
+// A run whose model gives no plan is recorded as failed; the directory is not counted as tidied.
+func TestMemoryTidyFailureIsRetriedNotTidied(t *testing.T) {
+	path, mem := memoryCrew(t, "", 12)
+
+	memorySeat = func(_, _ string) lesson.Seat {
+		return func(context.Context, string, string, string, float64) ([]byte, error) {
+			return nil, errors.New("claude: no answer in 50m0s")
+		}
+	}
+	t.Cleanup(func() { memorySeat = nil })
+
+	_, _, err := zm(t, path, "memory", "tidy")
+	require.ErrorContains(t, err, "no answer")
+
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	st := loadMemoryState(c)
+	assert.NotContains(t, st.Dirs, mem)
+	assert.Contains(t, st.Failed, mem)
+	assert.Empty(t, memoryDue(c, st, time.Now()))
+
+	out, _, err := zm(t, path, "memory", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "never tidied, failed ")
 }
