@@ -154,7 +154,7 @@ func (s *Shift) postJoined(name string, sess *registry.Session, lines []string, 
 		rs.Inbox = rs.Inbox[1:]
 		rs.clearTries()
 
-		return name + ": a queued line could not be posted, kept in zmina queue: " + oneLine(head)
+		return name + ": a queued line could not be posted, kept in zmina lines: " + oneLine(head)
 	}
 
 	parts, ids := s.takeParts(name, lines)

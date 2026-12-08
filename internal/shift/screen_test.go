@@ -100,7 +100,7 @@ func TestTypedLineThatDoesNotLand(t *testing.T) {
 	f.s.Tick()
 	*f.now = f.now.Add(2 * time.Minute)
 	f.s.Tick()
-	assert.NotEmpty(t, f.s.State.Role("designer").Failed, "unconfirmed: kept in zmina queue")
+	assert.NotEmpty(t, f.s.State.Role("designer").Failed, "unconfirmed: kept in zmina lines")
 	assert.Contains(t, strings.Join(f.tm.typed["designer"], "|"), "then the footer", "the queue moves on")
 }
 

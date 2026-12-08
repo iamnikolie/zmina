@@ -134,7 +134,7 @@ func TestMoveQueueRefusesLinesUnlessForcedAndTellsWhichWereDropped(t *testing.T)
 
 	_, err = f.s.MoveQueue("dev", false)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "dev has 2 queued lines that a move does not carry")
+	assert.Contains(t, err.Error(), "dev has 2 queued lines that a move does not carry (zmina lines ls)", "the command that lists them runs")
 	assert.Contains(t, err.Error(), "--force drops them and tells the dispatcher which")
 	assert.Len(t, f.s.State.Role("dev").Inbox, 2, "a refusal drops nothing")
 

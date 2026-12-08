@@ -809,7 +809,7 @@ func TestAFailedTypingOfTheOwnersLineBehindTheHeadIsCountedForThatLine(t *testin
 	assert.Equal(t, []bool{true, true, true}, waiting, "a pass names the role for each try, once the gap has gone")
 	assert.Empty(t, results[0])
 	assert.Empty(t, results[1])
-	assert.Equal(t, "designer: a queued line failed 3 times, kept in zmina queue: "+owner, results[2], "the third try is the last")
+	assert.Equal(t, "designer: a queued line failed 3 times, kept in zmina lines: "+owner, results[2], "the third try is the last")
 
 	rs := f.s.State.Role("designer")
 	assert.Equal(t, []string{"[dispatcher] first", "[dispatcher] second", "[dispatcher] third"}, rs.Inbox, "the rest, whole and in order")

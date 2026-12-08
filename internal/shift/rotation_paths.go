@@ -622,7 +622,7 @@ func (s *Shift) lineWhere(name string, is func(line string) bool) string {
 	case slices.ContainsFunc(rs.Posted, func(p Posted) bool { return has(p.Line, p.Parts) }):
 		return "what was posted to it and is not shown"
 	case slices.ContainsFunc(rs.Failed, func(f Failed) bool { return has(f.Line, f.Parts) }):
-		return "its failed lines (zmina queue retry decides those)"
+		return "its failed lines (zmina lines retry decides those)"
 	}
 
 	return ""
