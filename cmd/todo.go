@@ -1966,8 +1966,9 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 	role, _, _ := strings.Cut(from, "#")
 	self := role == s.Crew.Dispatcher
 
+	// The answer is written already: its note is queued past a full queue, never refused (OwnerNote).
 	if !self && !reviewed {
-		if _, err := s.Note(from, note, false); err != nil {
+		if _, err := s.OwnerNote(from, note); err != nil {
 			return "", err
 		}
 	}
