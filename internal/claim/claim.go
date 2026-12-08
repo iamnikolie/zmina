@@ -509,10 +509,12 @@ func rebind(m Mark, criteria []string, taken []bool) Mark {
 // word of passing, then at most a full stop ("make test passes", "`go test ./...` passed", "true exits 0"). Not a longer
 // command that starts with its words ("make test-fast passed" under make test), not a sentence or criterion that asks more
 // ("make test and golangci-lint run are clean", "make test passes and the audit approved"). The command is its exact text,
-// trimmed at the ends only: whitespace between its arguments or inside its quotes is part of it (test "a  b" = "a  b" is not
-// test "a b" = "a  b"), so a text that spaces it otherwise is not certified, even where the shell would run the same.
+// cut at its ends only of what /bin/sh -c skips there (shellBlanks): whitespace between its arguments or inside its quotes is
+// part of it (test "a  b" = "a  b" is not test "a b" = "a  b"), and so is a Unicode space at an end, a byte of a word to the
+// shell (test "a<NBSP>" = a<NBSP> is not test "a<NBSP>" = a). A text that spaces it otherwise is not certified, even where
+// the shell would run the same.
 func certifies(text, run string) bool {
-	run = strings.TrimSpace(run)
+	run = strings.Trim(run, shellBlanks)
 	if len(run) < 4 {
 		return false
 	}
@@ -527,6 +529,10 @@ func certifies(text, run string) bool {
 
 	return false
 }
+
+// shellBlanks are what /bin/sh -c skips at a command's ends: a blank or a newline. Every other byte, a carriage return or a
+// Unicode space among them, is part of a word.
+const shellBlanks = " \t\n"
 
 // passWords are the words after a command that say it passed, and nothing else.
 var passWords = map[string]bool{

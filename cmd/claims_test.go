@@ -310,3 +310,43 @@ func TestASavedSentenceSpacedOtherwiseIsNotBackedOnShow(t *testing.T) {
 	require.Len(t, saved.Marks, 1)
 	assert.Equal(t, other+" passed", saved.Marks[0].Fact, "the sentence is saved as its exact text")
 }
+
+// The crew's done check runs its command as written, a Unicode space at its end included: test "a<NBSP>" = a<NBSP> passed.
+// A result that says test "a<NBSP>" = a passed names another command, which fails; closed and shown, it stays claimed, and
+// only the check itself is checked.
+func TestAUnicodeSpaceAtTheCrewChecksEdgeIsPartOfItsCommand(t *testing.T) {
+	const nbsp = " "
+
+	run, other := `test "a`+nbsp+`" = a`+nbsp, `test "a`+nbsp+`" = a`
+
+	require.NoError(t, exec.Command("/bin/sh", "-c", run).Run())
+	require.Error(t, exec.Command("/bin/sh", "-c", other).Run())
+
+	file := reviewCrew(t, reviewSeats, "done_check: {run: '"+run+"'}\n")
+	id := workTask(t, file, "dev")
+
+	body, err := json.Marshal(map[string]string{"summary": other + " passed", "done": "none", "remaining": "none",
+		"open_questions": "none", "artifacts": "none", "next_step": "none"})
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(path, body, 0o600))
+
+	as(t, "dev")
+	_, errOut, err := zm(t, file, "task", "result", id, "--file", path)
+	require.NoError(t, err, errOut)
+
+	closeAs(t, file, "dev", id)
+
+	closed := readTask(t, file, id).Closed
+	require.NotNil(t, closed)
+	require.NotNil(t, closed.Check)
+	require.Equal(t, run, closed.Check.Run, "the crew's check is kept as it ran")
+	require.True(t, closed.Check.Passed())
+
+	shown, _, err := zm(t, file, "task", "show", id, "--full")
+	require.NoError(t, err)
+	assert.NotContains(t, shown, "checked: tests", "only the check's own command passed")
+	assert.Contains(t, shown, "claimed: tests")
+	assert.Contains(t, shown, "checked: done check")
+}
