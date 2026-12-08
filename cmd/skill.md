@@ -110,40 +110,6 @@ file), and says what to set next: `notify:` (or `plugins:`), so what waits on th
 so parked items get a verdict (both are in the starter as comments). Change it with `zmina seat` (below), not by hand. A full example crew with boot documents
 is in the repository's `examples/`.
 
-### The crew file lives in git
-
-**A crew starts only from a crew file committed in git as it is.** The file a crew loads is a file of a git clone:
-`~/.zmina/<crew>/crew.yaml` is a link to it (the state, the history and every other file of the crew stay in `~/.zmina/<crew>/`),
-or the file itself lies in a clone. What the clone holds is what the crew runs: there is no copy to fall behind.
-
-- **No start from a file that is not committed.** Every start of every kind (`up`, the ticker's reconcile, a schedule, an alarm,
-  a task's seat, a restart) is refused while the file is in no git repository, untracked, ignored, or has a change not committed
-  (staged or not): `dev: not started: the crew file (crew/crew.yaml in ~/office) has changes not committed, and a crew starts only
-  from a committed file: commit them, or git checkout them away`. A restart is refused before it ends the session. The ticker counts
-  no failed try for it (no seat is marked broken), starts each seat once the file is committed, and tells the dispatcher once.
-  Sessions that are up stay up. A git that cannot be asked (no git, a timeout) counts against: it fails closed.
-- **A change is a commit.** `zmina seat …`, `zmina crew retire` and `zmina crew history --restore` write through the link and commit
-  the crew file alone in its clone (`crew: dev: model` / `by zmina seat set (hand)`); whatever else is staged there stays staged.
-  Nothing is pushed. A commit that fails (a hook, an ignored path) leaves the change written and says so: nothing starts until it is
-  committed. An edit by hand in the clone is the crew's at once and stops every start until committed.
-- **Applying a change from elsewhere is `git pull` in the clone, by a hand.** zmina never pulls: the file names the commands every
-  node runs, so what reaches a node from the remote is applied only when someone pulls there. The ticker fetches the clone's
-  remote every 15 minutes (`--no-tags`, batch ssh, 30 s at most) only to count what it is behind.
-- **The source is watched.** Each beat reads the file's state in its clone (two `git` calls, no network) and the folders the roles'
-  settings come from (`agents:`, each folder of `kit_from:`). The dispatcher gets one note for each change, event `source`: why no
-  role starts, a clone behind or ahead of its remote branch, a clone on no branch or one that follows none, a folder of settings
-  in no repository or with files not committed. A trouble gone is forgotten, and told again if it comes back. `zmina ls` prints the
-  same as `source:` lines while there is any; `zmina doctor` has a `source` line (`fail` when nothing starts, `warn` for the rest).
-  The folders only warn: they never stop a start.
-- **Across nodes the file goes by git.** Each node's `~/.zmina/<crew>/crew.yaml` links into its own clone of the same repository
-  (cloned at the same path, as the file's paths are the same on every node). `zmina crew push` is refused for a crew whose file is in
-  git (push the commit, then `git pull` in the other node's clone); `zmina crew pull <node> --diff` still compares the two.
-
-| Command | Does |
-|---|---|
-| `zmina crew source [--fetch] [--json]` | how the crew file stands: its clone, path, branch, commit and state, whether the crew starts, and each drift. `--fetch` fetches the remote first. |
-| `zmina crew source <path in a clone> [--use-clone]` | by the owner's hand (a role is refused): move the crew file there and link it. With no file there, the file's bytes go there as they are and are committed (not pushed); a file already there must be the same bytes, or the difference is shown (`-` there, `+` here) and nothing changes: two files are made one by the owner. `--use-clone` says the clone's file is the crew's next one: it must be committed there as it is, the difference is shown (`-` the crew's, `+` the clone's), and the crew's file stays a version of `zmina crew history` (how `zmina crew source --use-clone`), so a restore brings it back. The link replaces the file in one rename and the crew is loaded through it; one that would not load gets its file back. Run again, it says the link is in place. A crew file that is a link elsewhere is refused. |
-
 ```yaml
 namespace: ~/.claude                     # CLAUDE_CONFIG_DIR of Claude roles (default ~/.claude; init writes yours)
 owner: [alex, alex.k]                    # the names the owner goes by in --on: a task waiting on one of them is on his todo
@@ -302,6 +268,40 @@ that lapsed, is not opened again until a start is a tenth heavier than it said. 
 newest conversation of each Claude role of the last 7 days and says what takes each large part down. The parts are
 estimated from their characters (about 2.6 a token); what they leave of the measured size is Claude Code's own.
 `zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
+
+### The crew file lives in git
+
+**A crew starts only from a crew file committed in git as it is.** The file a crew loads is a file of a git clone:
+`~/.zmina/<crew>/crew.yaml` is a link to it (the state, the history and every other file of the crew stay in `~/.zmina/<crew>/`),
+or the file itself lies in a clone. What the clone holds is what the crew runs: there is no copy to fall behind.
+
+- **No start from a file that is not committed.** Every start of every kind (`up`, the ticker's reconcile, a schedule, an alarm,
+  a task's seat, a restart) is refused while the file is in no git repository, untracked, ignored, or has a change not committed
+  (staged or not): `dev: not started: the crew file (crew/crew.yaml in ~/office) has changes not committed, and a crew starts only
+  from a committed file: commit them, or git checkout them away`. A restart is refused before it ends the session. The ticker counts
+  no failed try for it (no seat is marked broken), starts each seat once the file is committed, and tells the dispatcher once.
+  Sessions that are up stay up. A git that cannot be asked (no git, a timeout) counts against: it fails closed.
+- **A change is a commit.** `zmina seat …`, `zmina crew retire` and `zmina crew history --restore` write through the link and commit
+  the crew file alone in its clone (`crew: dev: model` / `by zmina seat set (hand)`); whatever else is staged there stays staged.
+  Nothing is pushed. A commit that fails (a hook, an ignored path) leaves the change written and says so: nothing starts until it is
+  committed. An edit by hand in the clone is the crew's at once and stops every start until committed.
+- **Applying a change from elsewhere is `git pull` in the clone, by a hand.** zmina never pulls: the file names the commands every
+  node runs, so what reaches a node from the remote is applied only when someone pulls there. The ticker fetches the clone's
+  remote every 15 minutes (`--no-tags`, batch ssh, 30 s at most) only to count what it is behind.
+- **The source is watched.** Each beat reads the file's state in its clone (two `git` calls, no network) and the folders the roles'
+  settings come from (`agents:`, each folder of `kit_from:`). The dispatcher gets one note for each change, event `source`: why no
+  role starts, a clone behind or ahead of its remote branch, a clone on no branch or one that follows none, a folder of settings
+  in no repository or with files not committed. A trouble gone is forgotten, and told again if it comes back. `zmina ls` prints the
+  same as `source:` lines while there is any; `zmina doctor` has a `source` line (`fail` when nothing starts, `warn` for the rest).
+  The folders only warn: they never stop a start.
+- **Across nodes the file goes by git.** Each node's `~/.zmina/<crew>/crew.yaml` links into its own clone of the same repository
+  (cloned at the same path, as the file's paths are the same on every node). `zmina crew push` is refused for a crew whose file is in
+  git (push the commit, then `git pull` in the other node's clone); `zmina crew pull <node> --diff` still compares the two.
+
+| Command | Does |
+|---|---|
+| `zmina crew source [--fetch] [--json]` | how the crew file stands: its clone, path, branch, commit and state, whether the crew starts, and each drift. `--fetch` fetches the remote first. |
+| `zmina crew source <path in a clone> [--use-clone]` | by the owner's hand (a role is refused): move the crew file there and link it. With no file there, the file's bytes go there as they are and are committed (not pushed); a file already there must be the same bytes, or the difference is shown (`-` there, `+` here) and nothing changes: two files are made one by the owner. `--use-clone` says the clone's file is the crew's next one: it must be committed there as it is, the difference is shown (`-` the crew's, `+` the clone's), and the crew's file stays a version of `zmina crew history` (how `zmina crew source --use-clone`), so a restore brings it back. The link replaces the file in one rename and the crew is loaded through it; one that would not load gets its file back. Run again, it says the link is in place. A crew file that is a link elsewhere is refused. |
 
 ### Kits — what a role gets by name
 
