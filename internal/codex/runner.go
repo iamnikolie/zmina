@@ -293,7 +293,7 @@ func (r *runner) input(line string) error {
 		if r.turn != "" && !strings.HasPrefix(strings.TrimSpace(line), "/") {
 			return r.call("turn/steer", map[string]any{"threadId": r.rec.SessionID, "expectedTurnId": r.turn, "input": []any{map[string]string{"type": "text", "text": line}}})
 		}
-		fmt.Fprintln(r.out, "Codex is starting; use zmina queue for pending work.")
+		fmt.Fprintln(r.out, "Codex is starting; use zmina lines for pending work.")
 		return nil
 	}
 	switch strings.TrimSpace(line) {

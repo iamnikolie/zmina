@@ -93,8 +93,8 @@ func (s *Shift) MoveQueue(name string, force bool) ([]string, error) {
 			noun = "line"
 		}
 
-		return nil, fmt.Errorf("%s has %d queued %s that a move does not carry (zmina queue %s): let them be delivered first, or "+
-			"--force drops them and tells the dispatcher which", name, len(rs.Inbox), noun, name)
+		return nil, fmt.Errorf("%s has %d queued %s that a move does not carry (zmina lines ls): let them be delivered first, or "+
+			"--force drops them and tells the dispatcher which", name, len(rs.Inbox), noun)
 	}
 
 	dropped := slices.Clone(rs.Inbox)

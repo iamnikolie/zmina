@@ -381,7 +381,7 @@ func (s *Shift) typeBell(name string, run []string, marks []*crossMark, b *bell,
 
 			s.failUnclear(name, Failed{Line: b.text, Error: err.Error(), At: now, IDs: keptIDs, Parts: kept})
 
-			return name + ": a queued bell may have reached its pane, kept in zmina queue as needing attention: " + oneLine(what)
+			return name + ": a queued bell may have reached its pane, kept in zmina lines as needing attention: " + oneLine(what)
 		}
 
 		head := run[0]
@@ -399,7 +399,7 @@ func (s *Shift) typeBell(name string, run []string, marks []*crossMark, b *bell,
 		rs.Inbox = rs.Inbox[1:]
 		rs.clearTries()
 
-		return name + ": a queued line failed " + strconv.Itoa(typeTries) + " times, kept in zmina queue: " + oneLine(head)
+		return name + ": a queued line failed " + strconv.Itoa(typeTries) + " times, kept in zmina lines: " + oneLine(head)
 	}
 
 	parts, ids := s.takeParts(name, run)

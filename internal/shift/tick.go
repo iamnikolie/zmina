@@ -1786,7 +1786,7 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 
 			s.failUnclear(name, Failed{Line: head, Error: err.Error(), At: now, IDs: ids})
 
-			return name + ": a queued line may have reached its pane, kept in zmina queue as needing attention: " + head
+			return name + ": a queued line may have reached its pane, kept in zmina lines as needing attention: " + head
 		}
 
 		rs.Attempts++
@@ -1802,7 +1802,7 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 		rs.Inbox = rs.Inbox[1:]
 		rs.clearTries()
 
-		return name + ": a queued line failed " + fmt.Sprint(typeTries) + " times, kept in zmina queue: " + head
+		return name + ": a queued line failed " + fmt.Sprint(typeTries) + " times, kept in zmina lines: " + head
 	}
 
 	rs.Inbox = rs.Inbox[1:]
@@ -1924,7 +1924,7 @@ func (s *Shift) postInboxRun(name string, sess *registry.Session, now time.Time,
 		rs.Inbox = rs.Inbox[1:]
 		rs.clearTries()
 
-		return name + ": a queued line could not be posted, kept in zmina queue: " + head
+		return name + ": a queued line could not be posted, kept in zmina lines: " + head
 	}
 
 	ids := s.takeIDs(name, head)
