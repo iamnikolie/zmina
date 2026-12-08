@@ -399,33 +399,36 @@ func alnum(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
-// scan checks each unpushed commit's message and added lines.
+// scan checks each unpushed commit's message and added lines. One git log gives them all, each commit as a NUL, its
+// sha and message, a NUL, then its patch (as git show prints it, a merge's combined diff too): a git process per
+// commit cost most of the check once hundreds were unpushed. Neither a message nor a patch holds a NUL (git takes
+// a file with one for binary and prints no lines of it).
 func scan(base string, rules []rule) ([]string, error) {
-	revs, err := git("rev-list", "--reverse", base+"..HEAD")
+	log, err := git("log", "--reverse", "--cc", "--unified=0", "--no-color", "--no-ext-diff", "--format=%x00%H%n%B%x00",
+		base+"..HEAD")
 	if err != nil {
 		return nil, err
 	}
 
+	parts := strings.Split(log, "\x00")
+	if len(parts)%2 != 1 || strings.TrimSpace(parts[0]) != "" {
+		return nil, fmt.Errorf("git log: %d parts, not a NUL, a message, a NUL and a patch for each commit", len(parts))
+	}
+
 	var out []string
 
-	for _, rev := range strings.Fields(revs) {
-		msg, err := git("show", "-s", "--format=%B", rev)
-		if err != nil {
-			return nil, err
-		}
+	x := newIndex(rules)
 
-		for i, line := range strings.Split(msg, "\n") {
-			out = append(out, check(rules, short(rev)+" message:"+strconv.Itoa(i+1), line)...)
-		}
+	for i := 1; i < len(parts); i += 2 {
+		rev, msg, _ := strings.Cut(parts[i], "\n")
 
-		patch, err := git("show", "--format=", "--unified=0", "--no-color", rev)
-		if err != nil {
-			return nil, err
+		for n, line := range strings.Split(msg, "\n") {
+			out = append(out, x.check(short(rev)+" message:"+strconv.Itoa(n+1), line)...)
 		}
 
 		file, n := "", 0
 
-		for _, line := range strings.Split(patch, "\n") {
+		for _, line := range strings.Split(parts[i+1], "\n") {
 			switch {
 			case strings.HasPrefix(line, "+++ "):
 				file = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
@@ -434,7 +437,7 @@ func scan(base string, rules []rule) ([]string, error) {
 					n, _ = strconv.Atoi(m[1])
 				}
 			case strings.HasPrefix(line, "+"):
-				out = append(out, check(rules, short(rev)+" "+file+":"+strconv.Itoa(n), untag(line[1:]))...)
+				out = append(out, x.check(short(rev)+" "+file+":"+strconv.Itoa(n), untag(line[1:]))...)
 				n++
 			}
 		}
@@ -443,13 +446,75 @@ func scan(base string, rules []rule) ([]string, error) {
 	return out, nil
 }
 
-func check(rules []rule, where, line string) []string {
+// check is what line names, by every rule.
+func check(rules []rule, where, line string) []string { return newIndex(rules).check(where, line) }
+
+// index finds the rules whose hint a line holds without a search of the line for each of a thousand hints in turn,
+// which took most of the check's time: a hint of four letters or more is looked up by its first four at each place of
+// the line, a shorter one searched for on its own.
+type index struct {
+	rules []rule
+	long  map[uint32][]int // the rules of hints of four letters or more, by their first four
+	short []int            // the rules of shorter hints
+	seen  []uint32         // seen[r] == line: the hint of rule r is in the line being checked
+	line  uint32
+}
+
+func newIndex(rules []rule) *index {
+	x := &index{rules: rules, long: map[uint32][]int{}, seen: make([]uint32, len(rules))}
+
+	for i, r := range rules {
+		switch {
+		case len(r.hint) >= 4:
+			k := first4(r.hint)
+			x.long[k] = append(x.long[k], i)
+		case r.hint != "":
+			x.short = append(x.short, i)
+		}
+	}
+
+	return x
+}
+
+func first4(s string) uint32 {
+	return uint32(s[0])<<24 | uint32(s[1])<<16 | uint32(s[2])<<8 | uint32(s[3])
+}
+
+// hold marks the rules whose hint fold holds, as the rules of this line.
+func (x *index) hold(fold string) {
+	x.line++
+	if x.line == 0 {
+		clear(x.seen)
+		x.line = 1
+	}
+
+	if len(x.long) > 0 {
+		for i := 0; i+4 <= len(fold); i++ {
+			for _, r := range x.long[first4(fold[i:])] {
+				if strings.HasPrefix(fold[i:], x.rules[r].hint) {
+					x.seen[r] = x.line
+				}
+			}
+		}
+	}
+
+	for _, r := range x.short {
+		if strings.Contains(fold, x.rules[r].hint) {
+			x.seen[r] = x.line
+		}
+	}
+}
+
+func (x *index) check(where, line string) []string {
 	var out []string
 
 	fold, odd := folded(line)
+	if !odd {
+		x.hold(fold)
+	}
 
-	for _, r := range rules {
-		if r.hint != "" && !odd && !strings.Contains(fold, r.hint) {
+	for i, r := range x.rules {
+		if r.hint != "" && !odd && x.seen[i] != x.line {
 			continue
 		}
 
