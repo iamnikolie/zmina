@@ -152,3 +152,4 @@ body.loading .map::before {
   .crew { padding: .75rem 1rem .5rem; }
   .r { padding: .5rem .5rem; grid-template-columns: 9px auto auto minmax(0, 1fr) auto; }
 }
+.links .set-link b { font: 600 11px var(--mono); color: var(--faint); margin-left: .25rem; }

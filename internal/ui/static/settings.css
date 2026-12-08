@@ -1,0 +1,16 @@
+body { display: flex; flex-direction: column; height: 100vh; }
+.settings { padding: 2rem 1.75rem; max-width: 720px; }
+.set h2 { margin: 0 0 .35rem; font-size: 16px; font-weight: 600; }
+.hint { margin: 0 0 1rem; color: var(--muted); font-size: 13px; }
+.langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5rem; }
+.lang {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; padding: .7rem .85rem; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; cursor: pointer;
+}
+.lang:hover { border-color: var(--line2); background: var(--panel2); }
+.lang.on { border-color: var(--work); background: var(--panel2); }
+.lang .name { font-size: 14px; font-weight: 500; }
+.lang .code { font: 12px var(--mono); color: var(--faint); }
+.lang:first-child { grid-column: 1 / -1; }
+.saved { min-height: 1.2em; margin-top: 1rem; font-size: 13px; color: var(--muted); }
+.top .links { margin-left: auto; }

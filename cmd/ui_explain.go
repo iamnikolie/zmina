@@ -191,9 +191,13 @@ func (a *app) explainNamespace() string {
 	return ""
 }
 
-// explainLang is the language a card is explained in: its crew's owner_lang, else the first language the browser asks
-// for, else English.
+// explainLang is the language a card is explained in: the one chosen in the cockpit's settings, else its crew's
+// owner_lang, else the first language the browser asks for, else English.
 func explainLang(owner string, r *http.Request) string {
+	if chosen := readUISettings().Lang; chosen != "" {
+		return chosen
+	}
+
 	if owner = strings.TrimSpace(owner); owner != "" {
 		return owner
 	}
