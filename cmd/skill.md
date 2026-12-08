@@ -4997,7 +4997,8 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
     period, begins another of the plan says only the new hold: no release note or event, no turns, and the old hold's todo item is
     closed.
     Two windows held at once keep the plan until the later reset; the first to end says what still holds it.
-  - **The release is paced**: when the last hold of a plan ends the dispatcher goes at once, then three roles a minute, the role whose
+  - **The release is paced**: when the last hold of a plan ends the dispatcher goes at once, then three roles a minute: by the best class of
+    the tasks a role holds (Class: urgent, normal, background; none or only paced ones count as normal), and within a class the role whose
     oldest waiting line is oldest first, those with nothing waiting last. The book keeps a time each role waits until (`waits`), and
     the delivery, the courier's included, the schedules, the alarms and the ticker's starts hold the role until then exactly as for a hold
     (`ls` says `release: claude plan: 6 roles let go in turn …`). A release by the clock with no fresh reading lets the dispatcher and
@@ -5111,7 +5112,7 @@ and no terminal attached: no `release_idle_minutes` wait, no `restart_done` (`de
 fresh instance`, event `instance-down`); the down is zmina's own, not held. A beat whose ledger read leaves out a task file
 that does not read puts no instance down: that file may be the task the instance works. Until then it is busy for the routes (`done with
 T-7: goes down for a fresh instance`, idle or still in the turn that closed it), and work queued at it waits for its next
-session. Once it is down with a task queued at it, `reconcile: assign` starts it on the oldest at once, in that task's worktree
+session. Once it is down with a task queued at it, `reconcile: assign` starts it on the most valuable (urgent, normal, background: Limits, Class), the oldest of it, at once, in that task's worktree
 and on a fresh conversation (`dev#2: started on T-9, queued at it`, event `instance-next`); without the key it stays down
 holding it, `reconcile: restart` starts it so on a later beat, and the dispatcher hears of a task it has not taken with the
 `up --task` that starts it. An instance that holds a task while down (never started on it, or gone) is busy too, and is kept,

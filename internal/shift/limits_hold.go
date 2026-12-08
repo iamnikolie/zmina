@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // A plan hold is a window of a plan at its hold share (the crew file's limits: hold, default 97 on the short window): until that
@@ -212,19 +213,24 @@ func (s *Shift) PlanWaits(now time.Time) []limits.Wait {
 	return out
 }
 
-// releaseOrder is the order a release lets the roles of a plan go in: the dispatcher alone first, then the role whose oldest waiting line
-// has waited longest; a role whose lines carry no time of their own after those, and the roles with nothing waiting last, by name.
+// releaseOrder is the order a release lets the roles of a plan go in: the dispatcher alone first, then by the most valuable class of
+// the tasks a role holds (urgent, normal, background; a role that holds none counts as normal), and within a class the role whose oldest
+// waiting line has waited longest; a role whose lines carry no time of their own after those, and the roles with nothing waiting last,
+// by name.
 func (s *Shift) releaseOrder(plan limits.Plan, home string) limits.Roles {
 	type aged struct {
-		name string
-		rank int // 0: the age of its oldest line is known, 1: it has lines of unknown age, 2: it has none
-		at   time.Time
+		name  string
+		class int // the best task.Class.Rank of the tasks it holds
+		rank  int // 0: the age of its oldest line is known, 1: it has lines of unknown age, 2: it has none
+		at    time.Time
 	}
 
 	var (
 		out    limits.Roles
 		others []aged
 	)
+
+	classOf := s.heldClasses()
 
 	for _, name := range s.rolesOf(plan, home) {
 		if name == s.Crew.Dispatcher {
@@ -233,7 +239,10 @@ func (s *Shift) releaseOrder(plan limits.Plan, home string) limits.Roles {
 			continue
 		}
 
-		a := aged{name: name, rank: 2}
+		a := aged{name: name, class: task.Normal.Rank(), rank: 2}
+		if c, ok := classOf[name]; ok {
+			a.class = c
+		}
 
 		if rs := s.State.Roles[name]; rs != nil && len(rs.Inbox) > 0 {
 			a.rank = 1
@@ -252,6 +261,10 @@ func (s *Shift) releaseOrder(plan limits.Plan, home string) limits.Roles {
 	}
 
 	slices.SortStableFunc(others, func(x, y aged) int {
+		if x.class != y.class {
+			return x.class - y.class
+		}
+
 		if x.rank != y.rank {
 			return x.rank - y.rank
 		}
@@ -261,6 +274,27 @@ func (s *Shift) releaseOrder(plan limits.Plan, home string) limits.Roles {
 
 	for _, a := range others {
 		out.Others = append(out.Others, a.name)
+	}
+
+	return out
+}
+
+// heldClasses is, for each role that holds an active task not waiting on the pace, the best rank of their classes (task.Class.Rank).
+func (s *Shift) heldClasses() map[string]int {
+	out := map[string]int{}
+
+	if s.Tasks == nil {
+		return out
+	}
+
+	for _, t := range s.Tasks.Active() {
+		if t.Role == "" || t.WaitsForPace() {
+			continue
+		}
+
+		if r, ok := out[t.Role]; !ok || t.ClassOf().Rank() < r {
+			out[t.Role] = t.ClassOf().Rank()
+		}
 	}
 
 	return out
