@@ -142,7 +142,7 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
 | Command | Does |
 |---|---|
 | `zmina crew source [--fetch] [--json]` | how the crew file stands: its clone, path, branch, commit and state, whether the crew starts, and each drift. `--fetch` fetches the remote first. |
-| `zmina crew source <path in a clone>` | by the owner's hand (a role is refused): move the crew file there and link it. With no file there, the file's bytes go there as they are and are committed (not pushed); a file already there must be the same bytes, or the difference is shown (`-` there, `+` here) and nothing changes: two files are made one by the owner. The link replaces the file in one rename and the crew is loaded through it; one that would not load gets its file back. Run again, it says the link is in place. A crew file that is a link elsewhere is refused. |
+| `zmina crew source <path in a clone> [--use-clone]` | by the owner's hand (a role is refused): move the crew file there and link it. With no file there, the file's bytes go there as they are and are committed (not pushed); a file already there must be the same bytes, or the difference is shown (`-` there, `+` here) and nothing changes: two files are made one by the owner. `--use-clone` says the clone's file is the crew's next one: it must be committed there as it is, the difference is shown (`-` the crew's, `+` the clone's), and the crew's file stays a version of `zmina crew history` (how `zmina crew source --use-clone`), so a restore brings it back. The link replaces the file in one rename and the crew is loaded through it; one that would not load gets its file back. Run again, it says the link is in place. A crew file that is a link elsewhere is refused. |
 
 ```yaml
 namespace: ~/.claude                     # CLAUDE_CONFIG_DIR of Claude roles (default ~/.claude; init writes yours)
@@ -1608,7 +1608,7 @@ them is another crew):
 | `dev is up on this node and on beta` | one role on two nodes: `zmina down dev` on the one the file does not place it on. Nothing is taken down by zmina. The ticker of each node also logs it, event `role-twice`, and tells its dispatcher once a day for each such role and set of nodes, while the other node's word is under 10 min old. Only nodes the file lists are believed (a peer that is none says what it likes), and a node that tells no roles cannot be seen at all. |
 | `dev is up on this node, but the crew file places it on beta` | the same, seen from the state here. |
 | `qa is held by no node` | its `place` is no node of `nodes:`. |
-| `docs: not started: it is up on beta, and a role has one seat` | a start (by hand or the ticker's) of a role another listed node lately told up, unless the file places a copy on both: one seat per role. The ticker waits with no try counted; `zmina down docs` there first, or work through it there. |
+| (no line) | one seat per role: the ticker does not start again a seat that is down here while another listed node lately told it up (unless the file places a copy on both); it waits with no try counted. A start by hand or by a move is not held back: the row above tells of a double run. |
 | `no word from gamma` | a node the file lists that this node has never met; or `no word from gamma about this crew`: met, and it tells nothing of a crew of this name (not pushed there yet). |
 
 What a peer told may be a minute old (the ticker syncs every minute), and a peer that does not answer keeps its last word.

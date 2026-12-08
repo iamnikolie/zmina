@@ -1084,11 +1084,6 @@ func (s *Shift) start(name string, o UpOptions) error {
 		return err
 	}
 
-	// One seat per role: a role another node of the crew runs is not started here too.
-	if err := s.errHeldElsewhere(name); err != nil {
-		return err
-	}
-
 	p, err := s.probe(name)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)

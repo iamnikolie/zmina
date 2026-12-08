@@ -334,7 +334,9 @@ func (s *Shift) roleTwice(now time.Time) (did []string) {
 }
 
 // heldElsewhere names the other nodes of the crew that lately told the role up while the file does not give it a copy both here
-// and there: one seat per role, so this node does not start a second one (errHeldElsewhere). Nil when no node tells it.
+// and there: one seat per role, so the ticker does not start a second one here (reopen). A start by hand or by a move is not held:
+// a peer's word may be a minute old, and a move starts the role on its new node while the old one still tells it. Nil when no
+// node tells it.
 func (s *Shift) heldElsewhere(name string) []string {
 	if s.PeerHeld == nil || !s.Crew.Spread() || name == s.Crew.Dispatcher {
 		return nil
@@ -353,16 +355,4 @@ func (s *Shift) heldElsewhere(name string) []string {
 	return slices.DeleteFunc(s.listedNodes(held), func(n string) bool {
 		return s.Crew.PlacedHere(r) && s.Crew.PlacedOn(r, n)
 	})
-}
-
-// errHeldElsewhere refuses a start of a role another node of the crew lately told up, unless the file runs a copy of it on each:
-// the backstop of one seat per role, for a node whose file is not the other's yet (roleTwice tells of one already up on both).
-func (s *Shift) errHeldElsewhere(name string) error {
-	nodes := s.heldElsewhere(name)
-	if len(nodes) == 0 {
-		return nil
-	}
-
-	return fmt.Errorf("%s: not started: it is up on %s, and a role has one seat (the crew file places it on %s): "+
-		"zmina down %s there first, or work through it there", name, strings.Join(nodes, ", "), s.Crew.WhereIs(s.Crew.Roles[name]), name)
 }

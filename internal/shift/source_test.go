@@ -116,16 +116,11 @@ func TestTheBeatTellsADriftOnce(t *testing.T) {
 	assert.Contains(t, eventDetails(f, "source"), "1 commit not pushed")
 }
 
-// One seat per role: a role another node of the crew lately told up is not started here, by hand or by the beat, unless the file
-// runs a copy of it on each node.
-func TestARoleUpOnAnotherNodeIsNotStartedHere(t *testing.T) {
+// One seat per role: the ticker does not start again a seat another node of the crew lately told up, and counts no try, unless the
+// file runs a copy of it on each node. A start by hand is not held back.
+func TestTheBeatDoesNotStartARoleUpOnAnotherNode(t *testing.T) {
 	f, _ := placedFixture(t, spreadYAML, "alpha")
-	f.s.PeerHeld = func() map[string][]string { return map[string][]string{"ops": {"beta"}, "docs": {"beta"}} }
-
-	err := f.s.Up("docs")
-	require.Error(t, err)
-	assert.Equal(t, "docs: not started: it is up on beta, and a role has one seat (the crew file places it on alpha): "+
-		"zmina down docs there first, or work through it there", err.Error())
+	f.s.PeerHeld = func() map[string][]string { return map[string][]string{"ops": {"beta"}} }
 
 	for range 6 {
 		*f.now = f.now.Add(5 * time.Minute)
@@ -134,9 +129,13 @@ func TestARoleUpOnAnotherNodeIsNotStartedHere(t *testing.T) {
 
 	assert.Equal(t, []string{"dispatcher"}, f.tm.starts, "ops, keep: always, waits while beta holds it")
 	assert.False(t, f.s.State.Role("ops").Broken)
+	assert.Zero(t, f.s.State.Role("ops").QuickEnds)
+
+	require.NoError(t, f.s.Up("ops"), "by hand it starts")
 
 	// A role whose place lists both nodes runs a copy on each.
-	g, _ := placedFixture(t, strings.Replace(spreadYAML, "  docs: {}", "  docs: {place: [alpha, beta]}", 1), "alpha")
-	g.s.PeerHeld = func() map[string][]string { return map[string][]string{"docs": {"beta"}} }
-	require.NoError(t, g.s.Up("docs"))
+	g, _ := placedFixture(t, strings.Replace(spreadYAML, "  ops:\n    keep: always", "  ops:\n    keep: always\n    place: [alpha, beta]", 1), "alpha")
+	g.s.PeerHeld = func() map[string][]string { return map[string][]string{"ops": {"beta"}} }
+	g.s.Tick()
+	assert.Contains(t, g.tm.starts, "ops")
 }
