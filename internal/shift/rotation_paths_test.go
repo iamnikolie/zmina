@@ -110,7 +110,7 @@ func TestRestartByHandThatIsNotAcceptedIsLostAndToldOnce(t *testing.T) {
 
 	bootedFresh(f)
 	f.typedAfter("designer", "sid-new", 2)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+	seeRestartLine(t, f, "designer", *f.now)
 
 	*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 	f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
@@ -807,7 +807,7 @@ func TestRetryHandsTheContextAgainOnce(t *testing.T) {
 
 	// It is lost, told once, and then accepts what was handed again.
 	f.typedAfter("designer", "sid-new", 2)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+	seeRestartLine(t, f, "designer", *f.now)
 	*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 	f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
 	f.s.Tick()

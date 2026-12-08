@@ -1560,7 +1560,7 @@ func TestRestartHandOutIsQueuedBeforeTheStartAndItsAcceptanceIsTheRotationsToTel
 
 	// Its boot turn is over, its restart line was shown to it, and it goes idle without accepting.
 	f.rg.endedAt["sid-new"] = sent.Add(-time.Second)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, sent)
+	seeRestartLine(t, f, "designer", sent)
 
 	alerts := func() int { return countNotes(f, "designer: T-1 has no acceptance after 5 min") }
 

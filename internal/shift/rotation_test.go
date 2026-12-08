@@ -238,6 +238,17 @@ func TestRotationShownIsOfItsOwnLine(t *testing.T) {
 	assert.True(t, lastRotation(t, f, "designer").Open(), "an old card of the same words shows nothing of this restart")
 }
 
+// seeRestartLine marks the card of the role's newest rotation's restart line seen. The record keeps the line clipped, so a card
+// looked up by the record's words would be another one.
+func seeRestartLine(t *testing.T, f fix, name string, at time.Time) {
+	t.Helper()
+
+	c, _ := f.s.restartLineCard(name, lastRotation(t, f, name))
+	require.NotNil(t, c, "the restart line has a card")
+	c.Seen = &CardSeen{At: at, By: SeenTranscript}
+	f.s.cardsOf(name).dirty = true
+}
+
 // A rotation lost is told once, with the way back, and for each way it is lost.
 func TestRotationLostOnItsTimeouts(t *testing.T) {
 	type step func(t *testing.T, f fix)
@@ -262,7 +273,7 @@ func TestRotationLostOnItsTimeouts(t *testing.T) {
 			booted: true,
 			prep: func(t *testing.T, f fix) {
 				// The restart line was shown to it and the role went idle: it has its context and does not act on it.
-				f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+				seeRestartLine(t, f, "designer", *f.now)
 				*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 				f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
 			},

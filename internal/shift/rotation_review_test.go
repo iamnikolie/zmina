@@ -306,7 +306,7 @@ func TestCrashLoopIsToldByTheCrashNotesAndNotByItsRotations(t *testing.T) {
 	g.newSession("designer", "sid-new")
 	g.rg.endedAt["sid-new"] = g.now.Add(-time.Minute)
 	g.typedAfter("designer", "sid-new", 2)
-	g.s.cardSeen("designer", lastRotation(t, g, "designer").Lines[0], SeenTranscript, *g.now)
+	seeRestartLine(t, g, "designer", *g.now)
 
 	for range 6 {
 		*g.now = g.now.Add(5 * time.Minute)
@@ -374,7 +374,7 @@ func TestAbortOfAFreshConversationThatDidWorkNeedsForce(t *testing.T) {
 		g, _ := freshByHand(t)
 		bootedFresh(g)
 		g.typedAfter("designer", "sid-new", 2)
-		g.s.cardSeen("designer", lastRotation(t, g, "designer").Lines[0], SeenTranscript, *g.now)
+		seeRestartLine(t, g, "designer", *g.now)
 		*g.now = g.now.Add(rotationAcceptWait + time.Minute)
 		g.idleSince(g.now.Add(-rotationAcceptWait - 30*time.Second))
 		g.s.Tick()
@@ -615,7 +615,7 @@ func TestRetryHandOutIsTheRotationsToTellAndNotTheAlerts(t *testing.T) {
 	d := deliveryOf(t, f)
 	require.False(t, d.SentAt.IsZero(), "the retry's packet was sent to the fresh session")
 
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+	seeRestartLine(t, f, "designer", *f.now)
 
 	alerts := func() int { return countNotes(f, "designer: T-1 has no acceptance after 5 min") }
 	idle := func(at time.Time) {
