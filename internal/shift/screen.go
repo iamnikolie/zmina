@@ -296,7 +296,8 @@ func (s *Shift) trust(name string) bool {
 
 	rules := s.ScreenRules()
 
-	text, err := s.Tmux.Capture(name, rules.Window(screenrules.Claude, screenrules.TrustQuestion, trustLines))
+	// The keys answer what is on screen now: read live, never from the beat's look.
+	text, err := s.liveTmux().Capture(name, rules.Window(screenrules.Claude, screenrules.TrustQuestion, trustLines))
 	if err != nil {
 		return false
 	}
@@ -333,7 +334,8 @@ func (s *Shift) kitDirTrusted(name string) string {
 		return ""
 	}
 
-	p, err := s.probe(name)
+	// Where the program runs now, not where the beat's look saw it.
+	p, err := s.liveTmux().Probe(name)
 	if err != nil || p.State != tmux.Up || p.Cwd == "" {
 		return ""
 	}

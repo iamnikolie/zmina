@@ -9,9 +9,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// lookFresh is how old a look taken before the lock may be when the beat starts; an older one (the lock was waited for)
-// is taken again under the lock.
-const lookFresh = 5 * time.Second
+// LookFresh is how old a look taken before the lock may be when the beat starts (its At, when it was done): an older one
+// (the lock was waited for, and another command may have started, put down or typed into a role meanwhile) is not used,
+// and the caller takes another before it takes the lock again.
+const LookFresh = 5 * time.Second
 
 // paneInput is a tmux that reads a pane's input line by the pane's id, without looking its session up first
 // (tmux.Client.InputPane).
@@ -19,11 +20,12 @@ type paneInput interface {
 	InputPane(id string) (draft, suggestion string, ok bool, err error)
 }
 
-// lookTmux is the beat's tmux: a role's pane, whether a terminal is attached to it and its screen are read from the
-// look taken at the beat's start, until the beat does something to that role (starts, kills, types, presses keys); from
-// then on each read of it asks tmux. The first such act on a role read from the look asks for its pane first (recheck), so
-// a look a few seconds old never has zmina type into, press keys in or kill a pane that is not as the look saw it. Its input line is always read from tmux, since a line is typed or kept back on what
-// it holds now: only the session's lookup is saved, the pane's id coming from the look.
+// lookTmux is the beat's tmux: a role's pane and its screen are read from the look taken at the beat's start, until the
+// beat does something to that role (starts, kills, types, presses keys); from then on each read of it asks tmux. What
+// an action is decided on is never the look's: the input line and whether a terminal is attached are always read live
+// (the input line by the pane's id the look gave), a dead pane whose exit status tmux did not say yet is asked again, and
+// what a key answers on screen (trust) is read through liveTmux. The first act on a role read from the look asks for its
+// pane first (recheck), so a look seconds old never has zmina type into, press keys in or kill another pane.
 type lookTmux struct {
 	Tmux
 	look    *tmux.Look
@@ -64,20 +66,22 @@ func (l *lookTmux) Probe(name string) (tmux.Pane, error) {
 		return l.Tmux.Probe(name)
 	}
 
-	if s, ok := l.look.Panes[name]; ok {
-		return s.Pane, nil
+	s, ok := l.look.Panes[name]
+	if !ok {
+		return tmux.Pane{State: tmux.Absent}, nil
 	}
 
-	return tmux.Pane{State: tmux.Absent}, nil
-}
-
-func (l *lookTmux) Attached(name string) (bool, error) {
-	if s, ok := l.seen(name); ok {
-		return s.Attached, nil
+	// tmux 3.4 marks a pane dead before it has reaped its process and knows the status: exitOf asks until it says.
+	if s.Pane.State == tmux.Dead && s.Pane.Exit == "" {
+		return l.Tmux.Probe(name)
 	}
 
-	return l.Tmux.Attached(name)
+	return s.Pane, nil
 }
+
+// Attached is always asked of tmux: it guards a down, a release, a clear and a restart, and a terminal attached since the
+// look is the owner at the keyboard.
+func (l *lookTmux) Attached(name string) (bool, error) { return l.Tmux.Attached(name) }
 
 func (l *lookTmux) Capture(name string, lines int) (string, error) {
 	if s, ok := l.seen(name); ok {
@@ -178,26 +182,29 @@ func (l *lookTmux) KeepScreens(name string) error {
 	return l.Tmux.KeepScreens(name)
 }
 
-// beatLook is the look the beat reads tmux from: the caller's, while fresh, else one taken now; nil when there is none
-// to be had, and the beat asks tmux for each read. The caller's look is used once.
+// beatLook is the look the beat reads tmux from: the caller's, while fresh; nil (the beat asks tmux for each read) when there
+// is none. The caller's look is used once.
 func (s *Shift) beatLook() *tmux.Look {
 	look := s.TmuxLook
 	s.TmuxLook = nil
 
-	if look != nil && s.Now().Sub(look.At) <= lookFresh {
-		return look
-	}
-
-	if s.TakeLook == nil {
-		return nil
-	}
-
-	look, err := s.TakeLook()
-	if err != nil {
+	if look == nil || s.Now().Sub(look.At) > LookFresh {
 		return nil
 	}
 
 	return look
+}
+
+// liveTmux is the tmux behind the beat's look: what a key is chosen on is read from it, never from the look.
+func (s *Shift) liveTmux() Tmux {
+	switch l := s.Tmux.(type) {
+	case *lookTmux:
+		return l.Tmux
+	case lookLister:
+		return l.Tmux
+	}
+
+	return s.Tmux
 }
 
 // beatLedger is the beat's ledger: the task files are read once a beat, not once for every role that asks, and again

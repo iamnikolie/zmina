@@ -1,7 +1,7 @@
 package shift
 
 import (
-	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -142,8 +142,8 @@ func lookFixture(t *testing.T) (fix, *readTmux, *readTasks) {
 	return f, ct, ck
 }
 
-// The beat with a look taken before the lock asks tmux, under the lock, for nothing of a role it does nothing to: no
-// probe, no screen, no attached; an input line only by its pane's id. It does what the beat that asks tmux for each read
+// The beat with a look taken before the lock asks tmux, under the lock, for nothing of a role it does nothing to but what
+// an action is decided on: no probe, no screen; an input line only by its pane's id, and whether a terminal is attached. It does what the beat that asks tmux for each read
 // does, line for line, and reads the ledger once.
 func TestTheBeatReadsTmuxFromItsLook(t *testing.T) {
 	plain, plainTmux, plainTasks := lookFixture(t)
@@ -172,7 +172,7 @@ func TestTheBeatReadsTmuxFromItsLook(t *testing.T) {
 			continue
 		}
 
-		assert.Zero(t, lookTmux.count(name, "probe", "capture", "attached", "input"), name+": read from the look")
+		assert.Zero(t, lookTmux.count(name, "probe", "capture", "input"), name+": read from the look")
 	}
 
 	assert.Positive(t, lookTmux.count("dev", "input-pane"), "the input line is read live before a line is typed")
@@ -185,24 +185,128 @@ func TestTheBeatReadsTmuxFromItsLook(t *testing.T) {
 	assert.Same(t, lookTasks, looked.s.Tasks, "and its own ledger")
 }
 
-// A look older than lookFresh (the lock was waited for) is taken again under the lock; without a way to take one the beat
-// asks tmux for each read.
-func TestAStaleLookIsTakenAgain(t *testing.T) {
+// A look older than LookFresh (the lock was waited for) is not used: the beat asks tmux for each read, and the caller
+// takes the next look outside the lock (cmd's lookedLock).
+func TestAStaleLookIsNotUsed(t *testing.T) {
 	f, ct, _ := lookFixture(t)
-	f.s.TmuxLook = lookOf(f.tm, f.now.Add(-lookFresh-time.Second))
+	f.s.TmuxLook = lookOf(f.tm, f.now.Add(-LookFresh-time.Second))
 
-	taken := 0
-	f.s.TakeLook = func() (*tmux.Look, error) { taken++; return lookOf(f.tm, *f.now), nil }
-
-	f.s.Tick()
-	assert.Equal(t, 1, taken)
-	assert.Zero(t, ct.count("qa", "probe", "capture", "attached"))
-
-	// A look that cannot be taken: the beat asks tmux itself.
-	f.s.TmuxLook = nil
-	f.s.TakeLook = func() (*tmux.Look, error) { return nil, errors.New("tmux: no answer") }
 	f.s.Tick()
 	assert.Positive(t, ct.count("qa", "probe"))
+	assert.Nil(t, f.s.TmuxLook, "used once")
+}
+
+// What an action is decided on is read live, whatever the look saw: a terminal attached since the look, a trust question
+// answered since, a dead pane whose exit status tmux says only now.
+func TestActionsAreDecidedOnLiveReads(t *testing.T) {
+	f := fixtureWith(t, lookCrewYAML)
+	f.tm.up["dev"] = 7
+	ct := &readTmux{fakeTmux: f.tm, reads: map[string]int{}}
+	lt := newLookTmux(ct, lookOf(f.tm, *f.now))
+
+	f.tm.attached["dev"] = true
+	attached, err := lt.Attached("dev")
+	require.NoError(t, err)
+	assert.True(t, attached, "attached after the look")
+
+	// Dead before tmux knew its status: asked again until it says (exitOf).
+	f.tm.die("dev")
+	f.tm.exits = map[string]string{"dev": "status 7"}
+	f.tm.exitLate = 1
+	lt = newLookTmux(ct, lookOf(f.tm, *f.now))
+	f.tm.exitLate = 0
+
+	p, err := lt.Probe("dev")
+	require.NoError(t, err)
+	assert.Equal(t, "status 7", p.Exit)
+}
+
+// The trust question is answered on the screen as it is now: one the look saw and the owner answered since is not answered
+// again into whatever the pane shows now.
+func TestTrustIsAnsweredOnTheLiveScreen(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	wt := filepath.Join(f.s.Crew.Layout().Worktrees(), "api-T-3")
+	question := " Accessing workspace:\n " + wt + "\n Quick safety check: Is this a project you created or one you trust?\n\n" +
+		" ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel"
+
+	require.NoError(t, f.s.UpWith("designer#2", UpOptions{Dir: wt}))
+	f.tm.drafts["designer#2"] = "-"
+	*f.now = f.now.Add(time.Minute)
+
+	f.tm.screen = question
+	look := lookOf(f.tm, *f.now)
+	f.tm.screen = " Allow this tool?\n ❯ 1. Yes\n   2. No"
+
+	f.s.TmuxLook = look
+	f.s.Tick()
+	assert.Empty(t, f.tm.keys["designer#2"], "the question the look saw is gone")
+	assert.False(t, f.ev.has("designer#2", "trusted"))
+
+	f.tm.screen = question
+	f.s.TmuxLook = lookOf(f.tm, *f.now)
+	f.s.Tick()
+	assert.Equal(t, []string{"Down", "Enter"}, f.tm.keys["designer#2"], "on screen now: answered")
+}
+
+// The beat's time under the lock with slow tmux: with the look, it is the few live reads an action needs; without it, every
+// read of every role.
+func TestTheBeatHoldsTheLockForItsLiveReadsOnly(t *testing.T) {
+	const delay = 20 * time.Millisecond
+
+	beat := func(withLook bool) (time.Duration, int) {
+		f, ct, _ := lookFixture(t)
+		slow := &slowTmux{readTmux: ct, delay: delay}
+		f.s.Tmux = slow
+
+		if withLook {
+			f.s.TmuxLook = lookOf(f.tm, *f.now)
+		}
+
+		start := time.Now()
+		f.s.Tick()
+
+		return time.Since(start), slow.n
+	}
+
+	plain, plainReads := beat(false)
+	looked, lookedReads := beat(true)
+
+	t.Logf("plain: %d reads, %s; looked: %d reads, %s", plainReads, plain, lookedReads, looked)
+	assert.Less(t, lookedReads*3, plainReads, "a third of the reads at most")
+	assert.Less(t, looked, plain/2)
+	assert.Less(t, looked, time.Duration(lookedReads+10)*delay, "the held time is the live reads' and little else")
+}
+
+// slowTmux is a tmux whose every read takes delay.
+type slowTmux struct {
+	*readTmux
+	delay time.Duration
+	n     int
+}
+
+func (s *slowTmux) wait() { s.n++; time.Sleep(s.delay) }
+
+func (s *slowTmux) Probe(n string) (tmux.Pane, error) { s.wait(); return s.readTmux.Probe(n) }
+
+func (s *slowTmux) Capture(n string, lines int) (string, error) {
+	s.wait()
+
+	return s.readTmux.Capture(n, lines)
+}
+
+func (s *slowTmux) Attached(n string) (bool, error) { s.wait(); return s.readTmux.Attached(n) }
+
+func (s *slowTmux) Prompt(n string) (string, bool, error) { s.wait(); return s.readTmux.Prompt(n) }
+
+func (s *slowTmux) Input(n string) (string, string, bool, error) {
+	s.wait()
+	return s.readTmux.Input(n)
+}
+
+func (s *slowTmux) InputPane(id string) (string, string, bool, error) {
+	s.wait()
+
+	return s.readTmux.InputPane(id)
 }
 
 // What the beat does to a role makes its next reads ask tmux: a look from before a start, a kill, a typed line or a key

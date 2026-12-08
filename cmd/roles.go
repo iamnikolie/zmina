@@ -1644,6 +1644,34 @@ func (a *app) keysCommand() *cobra.Command {
 	return c
 }
 
+// lookTries is how many times a beat takes its look again outside the lock when the one it took went stale while the
+// lock was waited for; the next time it takes one under the lock, one list-panes and the screens read side by side.
+const lookTries = 3
+
+// errLookStale is a beat that let the lock go again unused: its look was older than shift.LookFresh when it got the lock.
+var errLookStale = errors.New("the tmux look went stale while the state lock was waited for")
+
+// lookedLock gives the beat holding the lock its look: the one taken before the lock while it is fresh; errLookStale for
+// another to be taken outside the lock, tries times; then one taken now, under the lock, as a last resort that is bounded
+// and rare (the lock was waited for past LookFresh each time).
+func lookedLock(s *shift.Shift, lt *lazyTmux, look *tmux.Look, tries int) error {
+	if look != nil && time.Since(look.At) <= shift.LookFresh {
+		s.TmuxLook = look
+
+		return nil
+	}
+
+	if tries < lookTries {
+		return errLookStale
+	}
+
+	if fresh, err := lt.Look(); err == nil {
+		s.TmuxLook = fresh
+	}
+
+	return nil
+}
+
 func (a *app) tickCommand() *cobra.Command {
 	var deliver bool
 
@@ -1670,16 +1698,22 @@ func (a *app) tickCommand() *cobra.Command {
 			snap, low, woke := a.limitsSnapshot(time.Now()), host.MemoryLow(), host.Woke()
 
 			// So is the crew's tmux server: the beat reads the roles' panes and screens from this look rather than ask tmux
-			// under the lock. It is the first lock's, the beat's; the lock taken again for what ran outside asks tmux itself.
-			look := a.tmuxLook()
+			// under the lock (lookedLock). The lock taken again for what ran outside the beat asks tmux itself.
+			look, tries := a.tmuxLook(), 0
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.withState(func(s *shift.Shift) error {
 					if snap != nil {
 						s.Limits = snap
 					}
 
-					if lt, ok := s.Tmux.(*lazyTmux); ok {
-						s.TmuxLook, s.TakeLook, look = look, lt.Look, nil
+					if lt, ok := s.Tmux.(*lazyTmux); ok && tries >= 0 {
+						if err := lookedLock(s, lt, look, tries); err != nil {
+							tries++
+
+							return err
+						}
+
+						look, tries = nil, -1
 					}
 
 					s.MemoryLow, s.Woke = low, woke
@@ -1689,7 +1723,19 @@ func (a *app) tickCommand() *cobra.Command {
 				})
 			}
 
-			err = shift.RunTick(locked, runWatches, a.rang, a.printTick)
+			// A look that went stale while the lock was waited for is taken again outside it, and the lock taken again.
+			lockedLooked := func(fn func(s *shift.Shift) error) error {
+				for {
+					err := locked(fn)
+					if !errors.Is(err, errLookStale) {
+						return err
+					}
+
+					look = a.tmuxLook()
+				}
+			}
+
+			err = shift.RunTick(lockedLooked, runWatches, a.rang, a.printTick)
 			if errors.Is(err, shift.ErrStateFuture) {
 				// The state is a newer zmina's: the rest of the beat would run on an empty one.
 				return err

@@ -18,6 +18,7 @@ const lookAtOnce = 8
 // a terminal is attached to its session, and the end of its screen. A session that is not in it was not on the server.
 // The ticker takes one before it takes the state lock, so that a beat's reads of tmux are not made while it holds it.
 type Look struct {
+	// At is when the look was done; what it saw is at most as old as the look took besides.
 	At    time.Time
 	Panes map[string]Seen
 }
@@ -50,11 +51,13 @@ func (s Seen) Capture(n int) (string, bool) {
 // Look reads every session of the server in one list-panes, then the screen of each one's pane, several at a time.
 // An error means tmux could not be asked; a server that is not running is a look with no session.
 func (c *Client) Look() (*Look, error) {
-	look := &Look{At: time.Now(), Panes: map[string]Seen{}}
+	look := &Look{Panes: map[string]Seen{}}
 
 	out, err := c.run("list-panes", "-a", "-F", "#{session_name}\t#{session_attached}\t"+paneFields)
 	if err != nil {
 		if absent(err) {
+			look.At = time.Now()
+
 			return look, nil
 		}
 
@@ -124,6 +127,8 @@ func (c *Client) Look() (*Look, error) {
 	for _, cp := range caps {
 		look.Panes[cp.name] = cp.seen
 	}
+
+	look.At = time.Now()
 
 	return look, nil
 }
