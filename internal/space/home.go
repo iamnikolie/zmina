@@ -747,23 +747,30 @@ func (h Home) usage(id, node string, manifest map[string]manifestEntry) (Usage, 
 
 // count adds what home takes on its node to u, when this node is the space's home: the repository for the history (the
 // size it has now, not the one the copy's last refresh was told), and the uploads it waits for and the content a landing
-// is writing as staging. Home's own checks are the space's (usage); this is the node's share of them.
+// is writing as staging. Home's own checks are the space's (usage); this is the node's share of them. It reads them under
+// home's lock: a landing moves its content from tmp into the repository, and a count read across that would find it in
+// neither.
 func (h Home) count(u *Usage) error {
 	if _, err := os.Stat(h.repo()); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 
-	history, err := dirSize(h.repo())
-	if err != nil {
-		return err
-	}
+	var history, waiting, landing int64
 
-	waiting, err := h.waiting("", "")
-	if err != nil {
-		return err
-	}
+	err := h.lock(func() error {
+		var err error
+		if history, err = dirSize(h.repo()); err != nil {
+			return err
+		}
 
-	landing, err := dirSize(filepath.Join(h.Dir, "tmp"))
+		if waiting, err = h.waiting("", ""); err != nil {
+			return err
+		}
+
+		landing, err = dirSize(filepath.Join(h.Dir, "tmp"))
+
+		return err
+	})
 	if err != nil {
 		return err
 	}
