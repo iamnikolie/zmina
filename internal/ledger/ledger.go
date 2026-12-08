@@ -706,6 +706,11 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		changes = append(changes, "on "+c.On)
 	}
 
+	// A task no longer waiting on the pace (opened, closed, or waiting on someone else) keeps no wait for it.
+	if t.Paced != nil && !t.WaitsForPace() {
+		t.Paced = nil
+	}
+
 	if c.Role != "" {
 		// Handing a task to a worker of another role is filing work for it: only its lead, or the owner's hand. Moving it
 		// between the copies of one role is not.

@@ -162,6 +162,33 @@ func fixture(t *testing.T, crew string) (*Ledger, *fakeTrees) {
 		Worktrees: filepath.Join(dir, "worktrees"), Crew: crew, Now: func() time.Time { return now }}, trees
 }
 
+// A task made paced waits on the pace from its making; a change that leaves it waiting on the pace keeps the wait, one that opens it
+// (or closes it, or has it wait on someone else) drops it.
+func TestNewPacedWaitsOnThePaceUntilItIsOpened(t *testing.T) {
+	l, _ := fixture(t, "")
+
+	tk, err := l.New(NewTask{Role: "dev", Asked: "tidy the readme", Paced: &task.Paced{Why: "background work waits"}})
+	require.NoError(t, err)
+	assert.Equal(t, task.Waiting, tk.State)
+	assert.Equal(t, task.PacedOn, tk.On)
+	require.NotNil(t, tk.Paced)
+	assert.Equal(t, l.Now(), tk.Paced.Since, "since its making")
+	assert.True(t, tk.WaitsForPace())
+
+	tk, err = l.Set(tk.ID, Change{Class: "urgent", By: "dispatcher"})
+	require.NoError(t, err)
+	assert.True(t, tk.WaitsForPace(), "a class change keeps the wait")
+
+	tk, err = l.Set(tk.ID, Change{State: task.Open, By: "zmina"})
+	require.NoError(t, err)
+	assert.Nil(t, tk.Paced)
+	assert.Empty(t, tk.On)
+
+	got, err := l.Store.Get(tk.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Paced)
+}
+
 func TestNewWithWorktree(t *testing.T) {
 	l, trees := fixture(t, "")
 

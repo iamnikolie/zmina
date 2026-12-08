@@ -144,13 +144,9 @@ func (a *app) unpace(s *shift.Shift) error {
 func (a *app) letGo(s *shift.Shift, t task.Task) error {
 	why := t.Paced.Why
 
+	// Opened, it keeps no wait for the pace (ledger.Set clears it).
 	open, err := a.ledger(s).Set(t.ID, ledger.Change{State: task.Open, By: "zmina"})
 	if err != nil {
-		return err
-	}
-
-	open.Paced = nil
-	if err := s.Tasks.Put(open); err != nil {
 		return err
 	}
 
