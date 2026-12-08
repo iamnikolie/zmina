@@ -196,6 +196,14 @@ func TestTickSweepsNothingUnlessAsked(t *testing.T) {
 func slowGit(t *testing.T, slow string) (started string) {
 	t.Helper()
 
+	return slowGitOn(t, `[ "$3" = show-ref ]`, slow)
+}
+
+// slowGitOn is slowGit at the first git call that matches on (a shell test of its arguments: $1 $2 are -C and the
+// directory, $3 on the command).
+func slowGitOn(t *testing.T, on, slow string) (started string) {
+	t.Helper()
+
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
 
@@ -203,7 +211,7 @@ func slowGit(t *testing.T, slow string) (started string) {
 	started = filepath.Join(dir, "started")
 
 	script := `#!/bin/sh
-if [ "$3" = show-ref ] && [ ! -e '` + started + `' ]; then
+if ` + on + ` && [ ! -e '` + started + `' ]; then
   touch '` + started + `'
   ` + slow + `
 fi
@@ -254,6 +262,58 @@ func TestTickHoldsNoStateLockWhileItSweeps(t *testing.T) {
 
 	require.NoError(t, <-done)
 	assert.False(t, sc.exists("T-1"), "the sweep went on to the end")
+}
+
+// task gc holds no state lock while git removes worktrees (minutes for many): every other zmina takes the lock in
+// the meantime, and the collection goes on to the end.
+func TestTaskGCHoldsNoStateLockWhileItRemoves(t *testing.T) {
+	sc := newSweepCrew(t, "")
+
+	c, err := crew.Load(sc.file)
+	require.NoError(t, err)
+
+	started := slowGitOn(t, `[ "$3" = worktree ] && [ "$4" = remove ]`, "sleep 3")
+
+	was := shift.LockWait
+	shift.LockWait = time.Second
+
+	t.Cleanup(func() { shift.LockWait = was })
+
+	type result struct {
+		out string
+		err error
+	}
+
+	done := make(chan result, 1)
+
+	go func() {
+		out, _, err := zm(t, sc.file, "task", "gc")
+		done <- result{out, err}
+	}()
+
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, 20*time.Second,
+		20*time.Millisecond, "gc never began a removal")
+
+	l, err := shift.TryLockAs(c.StateDir(), shift.LockOpts{})
+	require.NoError(t, err, "task gc holds the state lock while git removes a worktree")
+	l.Release()
+
+	_, _, err = zm(t, sc.file, "task", "set", "T-4", "--note", "while gc runs")
+	require.NoError(t, err, "a command that takes the lock runs meanwhile")
+
+	select {
+	case r := <-done:
+		t.Fatalf("gc ended (%v) before git did: the test proved nothing", r.err)
+	default:
+	}
+
+	r := <-done
+	require.NoError(t, r.err)
+	assert.Contains(t, r.out, "T-1")
+	assert.False(t, sc.exists("T-1"), "the removal went on to the end")
+	assert.False(t, sc.hasBranch(t, "T-1"))
+	assert.True(t, sc.exists("T-2"), "its branch is not merged")
+	assert.True(t, sc.exists("T-4"), "an open task")
 }
 
 // The sweep ends at its deadline even when git leaves a process holding its pipes; what it did not reach waits for

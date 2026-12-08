@@ -148,9 +148,17 @@ func TestGCDropsTheWorktreeRecordOfWhatIsGoneForGood(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, nothing.Worktree, after.Worktree, "a dry run drops nothing")
 
-	// The real one.
+	// The real one. Each record is written under the lock, taken for that write alone.
+	held := 0
+	l.Hold = func(fn func() error) error {
+		held++
+
+		return fn()
+	}
+
 	got, err = l.GCWith(context.Background(), GCOptions{DropGone: true})
 	require.NoError(t, err)
+	assert.Equal(t, 2, held, "the lock is taken once for each record dropped")
 
 	rest, missing = GroupMissing(got)
 	require.Len(t, rest, 2)

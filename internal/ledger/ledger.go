@@ -138,6 +138,9 @@ type Ledger struct {
 	// hand files the worker's tasks (RefuseFiler), only whoever filed a worker's task or the owner closes it (refuseClose), and no review is
 	// made of them (the lead is their reviewer). nil: no role has a lead.
 	Lead func(role string) string
+	// Hold runs fn under the crew's state lock. A collection (GCWith) holds no lock while git works, minutes for many
+	// worktrees: it takes the lock only for the moment it writes a task's record. nil: fn runs as it is.
+	Hold func(fn func() error) error
 }
 
 // NewTask is what a new task is made of.
@@ -1026,7 +1029,7 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 	if gone && merged {
 		// The worktree is gone and the branch merged or gone: at most a merged branch is left.
 		if !dryRun {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || !l.unchanged(t) {
 				return c, false
 			}
 
@@ -1055,6 +1058,8 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 		c.WouldPreserve = force && !o.NoPreserve
 	case ctx.Err() != nil:
 		return c, false
+	case !l.unchanged(t):
+		c.Kept = errChanged.Error()
 	default:
 		// A forced removal throws away what is not merged and not committed: it is kept in git first, and a removal whose
 		// work could not be kept does not happen.
@@ -1087,6 +1092,30 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 	}
 
 	return c, true
+}
+
+// errChanged is a task whose record changed while it was collected: it is left for the next collection.
+var errChanged = errors.New("the task changed while it was collected; left for the next collection")
+
+// unchanged reports whether t's record still says what the collection judged it by. A collection holds no state lock
+// while git works, so a task reopened, or given another worktree, since it was read keeps what it has.
+func (l *Ledger) unchanged(t task.Task) bool {
+	cur, err := l.Store.Get(t.ID)
+
+	return err == nil && sameWorktree(cur, t)
+}
+
+func sameWorktree(a, b task.Task) bool {
+	return a.State == b.State && a.Repo == b.Repo && a.Worktree == b.Worktree && a.Branch == b.Branch && a.Base == b.Base
+}
+
+// hold runs fn under the state lock when the ledger has one (Hold).
+func (l *Ledger) hold(fn func() error) error {
+	if l.Hold == nil {
+		return fn()
+	}
+
+	return l.Hold(fn)
 }
 
 // PreservedWords is where work was kept, in a few words for a log: the branches (with how many commits each holds) and the
@@ -1146,9 +1175,22 @@ func (l *Ledger) collectMissingRepo(ctx context.Context, t task.Task, c Collecte
 		return c, false
 	}
 
-	t.Worktree, t.Branch, t.Base = "", "", ""
+	// The record is written under the lock, from what it says now: another command may have written it since it was read.
+	err := l.hold(func() error {
+		cur, err := l.Store.Get(t.ID)
+		if err != nil {
+			return err
+		}
 
-	if err := l.Store.Put(t); err != nil {
+		if !sameWorktree(cur, t) {
+			return errChanged
+		}
+
+		cur.Worktree, cur.Branch, cur.Base = "", "", ""
+
+		return l.Store.Put(cur)
+	})
+	if err != nil {
 		// The error is this task's own: it stands alone, not in its repository's line.
 		c.Kept, c.RepoGone, c.NoTree = "worktree record not dropped: "+err.Error(), "", false
 
