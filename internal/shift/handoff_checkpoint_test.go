@@ -2,7 +2,6 @@ package shift
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
