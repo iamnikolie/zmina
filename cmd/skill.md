@@ -3102,7 +3102,7 @@ jobs that cannot be listed for certain) are parked, not shipped.
   and says why once (`loop-waits`). The merge is built in a temporary worktree of local main: `git merge --no-ff -m "Merge <the
   task's title>" <head>`, then `make verify` there (30m at most). A conflict or a red gate merges nothing: the task is reopened
   for its author with why (`The merge loop did not merge it: …`, the files that conflict or the end of make verify's output) and
-  handed out, as a reject in review is (`loop-gate`). The second failure of the task in a row reopens nothing: a check on the
+  handed out, as a reject in review is (`loop-gate`; background work: it waits on pace while that waits, Limits: Class). The second failure of the task in a row reopens nothing: a check on the
   owner's list, and the loop takes nothing more until he closed it (`loop-held`, then `loop-released`). A gate the machine could
   not run (make not found) judges nothing and is run again.
 - **The merge.** A green gate moves main, decided holding the state's lock (every change of the ledger takes it): the task still
@@ -4916,7 +4916,10 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   waits (`task new`, a scout's) is recorded `waiting on pace`, not handed: `task new` prints `T-14 · dev · waits for pace:
   normal work waits while claude 60% with 42% of the week gone: ahead of pace (zmina limits)` (`--json`: the task), the log has
   `task-paced`, `task show` a `paced: since <time>: <why>` line and `--json` `paced` (`since`, `why`). `task new --loop` stays
-  not made while its class waits (`--loop --class urgent` is made).
+  not made while its class waits (`--loop --class urgent` is made). The beat lets paced tasks go once their class goes again, urgent,
+  then normal, then background, the longest waiting first in each: open, handed as `task new` hands one, event `task-unpaced`;
+  `task set <id> --class urgent` lets one go at the next beat. The merge loop's send-back (Loop) is background work unless the task is
+  urgent: while background work waits it reopens the task waiting on pace (`paced.as` `background`), not handed.
 - **Policy** is the crew file's `limits:` key, in percent of the 7-day window for Claude and of the weekly window for
   Codex. From `pinned` only work that needs that plan goes to it; from Claude's `stop` nothing does. The defaults are
   the rules the dispatcher has always followed: Claude `pinned: 80`, `stop: 99`, Codex `pinned: 80` (Codex has no
@@ -5510,6 +5513,7 @@ Four events record what otherwise left no line a count of the shifts could read:
   role or `hand`; the role is `$ZMINA_ROLE`. Nothing is recorded when the crew's directory is not there.
 - `state-unsaved`: a save or flush of `state.json` failed — `<command>: <why>`, crew-wide. Logged only when the log
   itself can be written (a full disk loses both).
+- `task-paced`, `task-unpaced`: a task made (or sent back) waiting for its plan's pace, with why; one let go again (Limits: Class).
 - `task-reopened`: a closed task made active again, whoever did it (`task set open`, a review's reject, the merge loop) —
   `done -> open` (the state it had, the state now). `review-reopened` and `loop-reopened` still say why.
 - `crossed`: a line delivered with a crossing mark (The crossing mark) — `<kind> with <card id>`, with the line's task;

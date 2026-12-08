@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // tapSevenDay writes what a status line drew of the Claude 7-day window: used, ending in left.
@@ -176,4 +178,42 @@ func TestTaskNewNormalWorkGoesWithPaceNormalOff(t *testing.T) {
 	out, _, err = zm(t, file, "task", "new", "--loop", "--class", "urgent", "dev", "Look at the dev logs")
 	require.NoError(t, err)
 	assert.Equal(t, "T-3 · dev\n", out, "urgent loop work is made")
+}
+
+// The beat lets a paced task go once its class goes again: normal work before background work while the plan is still a little
+// ahead, and task set --class urgent lets a paced task go at the next beat.
+func TestPaceBeatLetsPacedWorkGoByClass(t *testing.T) {
+	file := testCrew(t, "  dev: {}\nlimits:\n  claude: {pace_normal: 10}\n")
+	c := mustCrew(t, file)
+
+	tapSevenDay(t, c, 60, 4*24*time.Hour) // 18 points ahead: background and normal work wait
+
+	for _, args := range [][]string{{"--class", "background", "dev", "Tidy the readme"}, {"dev", "Fix the login"},
+		{"--class", "background", "dev", "Sort the issues"}} {
+		out, _, err := zm(t, file, append([]string{"task", "new"}, args...)...)
+		require.NoError(t, err)
+		require.Contains(t, out, "waits for pace")
+	}
+
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	state := func(id string) task.State { return afterMergeTask(t, file, id).State }
+
+	a.paceBeat()
+	assert.Equal(t, []task.State{task.Waiting, task.Waiting, task.Waiting}, []task.State{state("T-1"), state("T-2"), state("T-3")})
+
+	// A later reset, a lower figure: about 3 points ahead, so normal work goes, background still waits.
+	tapSevenDay(t, c, 45, 4*24*time.Hour+time.Hour)
+	a.paceBeat()
+	assert.Equal(t, []task.State{task.Waiting, task.Open, task.Waiting}, []task.State{state("T-1"), state("T-2"), state("T-3")})
+	assert.Nil(t, afterMergeTask(t, file, "T-2").Paced)
+
+	_, _, err := zm(t, file, "task", "set", "T-3", "--class", "urgent")
+	require.NoError(t, err)
+
+	a.paceBeat()
+	assert.Equal(t, []task.State{task.Waiting, task.Open, task.Open}, []task.State{state("T-1"), state("T-2"), state("T-3")})
+
+	out, _, err := zm(t, file, "log")
+	require.NoError(t, err)
+	assert.Contains(t, out, "task-unpaced")
 }

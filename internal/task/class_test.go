@@ -2,7 +2,9 @@ package task
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,4 +54,28 @@ func TestClassIsOptionalInTheFile(t *testing.T) {
 	raw, err = json.Marshal(old)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"class":"urgent"`)
+}
+
+// Paced tasks go again the most valuable class first, then the one waiting longest.
+func TestPacedOrder(t *testing.T) {
+	at := time.Date(2030, 1, 8, 12, 0, 0, 0, time.UTC)
+	paced := func(id string, class Class, as Class, since time.Duration) Task {
+		return Task{ID: id, Class: class, State: Waiting, On: PacedOn, Paced: &Paced{Since: at.Add(since), As: as}}
+	}
+
+	all := []Task{
+		paced("T-1", Background, "", 0),
+		paced("T-2", Normal, Background, -time.Hour),
+		paced("T-3", Normal, "", time.Hour),
+		paced("T-4", Urgent, Background, 2*time.Hour),
+		paced("T-5", Normal, "", time.Hour),
+	}
+	slices.SortFunc(all, PacedOrder)
+
+	var ids []string
+	for _, x := range all {
+		ids = append(ids, x.ID)
+	}
+
+	assert.Equal(t, []string{"T-4", "T-3", "T-5", "T-2", "T-1"}, ids)
 }

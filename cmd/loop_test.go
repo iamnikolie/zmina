@@ -236,6 +236,39 @@ func TestLoopRedGateReopensTheTask(t *testing.T) {
 	assert.Equal(t, task.Open, afterMergeTask(t, file, "T-1").State)
 }
 
+// A red merge sends the task back as background work: while its plan is ahead of pace it waits on the pace, not handed, and the beat
+// lets it go once background work goes again.
+func TestLoopSendBackWaitsForThePace(t *testing.T) {
+	file, _ := loopCrewFile(t, "")
+	tapSevenDay(t, mustCrew(t, file), 90, 4*24*time.Hour)
+
+	a, env, _ := testLoop(t, file)
+	env.verify = errors.New("exit 2")
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "loop T-1: red, back to dev")
+
+	back := afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Waiting, back.State)
+	assert.Equal(t, task.PacedOn, back.On)
+	require.NotNil(t, back.Paced)
+	assert.Equal(t, task.Background, back.Paced.As, "a normal task sent back waits as background")
+	assert.Contains(t, back.Paced.Why, "background work waits while claude 90%")
+	assert.Nil(t, back.Delivery)
+
+	a.paceBeat()
+	assert.Equal(t, task.Waiting, afterMergeTask(t, file, "T-1").State, "still ahead")
+
+	tapSevenDay(t, mustCrew(t, file), 30, 4*24*time.Hour+time.Hour)
+	a.paceBeat()
+
+	back = afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Open, back.State)
+	assert.Empty(t, back.On)
+	assert.Nil(t, back.Paced)
+}
+
 // The ticker's step spawns a pass only when the crew has a loop and the pass has something to look at.
 func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 	file, _ := loopCrewFile(t, "")

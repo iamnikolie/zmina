@@ -67,7 +67,46 @@ const PacedOn = "pace"
 type Paced struct {
 	Since time.Time `json:"since"`
 	Why   string    `json:"why"`
+	// As is the class the task waits as when not its own: the merge loop's send-back waits as background; empty: its own.
+	As Class `json:"as,omitempty"`
 }
 
 // WaitsForPace reports whether the task waits for its plan's pace now: it keeps Paced and is still waiting on it.
 func (t Task) WaitsForPace() bool { return t.Paced != nil && t.State == Waiting && t.On == PacedOn }
+
+// PacedAs is the class a paced task waits as: its own, or the one its wait names (Paced.As); an urgent task never waits as less, so
+// task set --class urgent lets a paced task go at the next beat.
+func (t Task) PacedAs() Class {
+	c := t.ClassOf()
+	if c == Urgent || t.Paced == nil || t.Paced.As == "" {
+		return c
+	}
+
+	if as, err := ParseClass(string(t.Paced.As)); err == nil {
+		return as
+	}
+
+	return c
+}
+
+// PacedOrder orders paced tasks as they go again: the most valuable class first (PacedAs), then the one waiting longest, then by id.
+func PacedOrder(a, b Task) int {
+	if d := a.PacedAs().Rank() - b.PacedAs().Rank(); d != 0 {
+		return d
+	}
+
+	var sa, sb time.Time
+	if a.Paced != nil {
+		sa = a.Paced.Since
+	}
+
+	if b.Paced != nil {
+		sb = b.Paced.Since
+	}
+
+	if c := sa.Compare(sb); c != 0 {
+		return c
+	}
+
+	return num(a.ID) - num(b.ID)
+}

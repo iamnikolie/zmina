@@ -321,10 +321,18 @@ func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error 
 	})
 }
 
-// SendBack reopens the task for its role with why and hands it out, as a reject in review does.
+// SendBack reopens the task for its role with why and hands it out, as a reject in review does. It is background work unless the
+// task is urgent: while background work waits for its role's plan's pace, the task waits on the pace instead (task.Paced, as
+// background), and the ticker hands it once background work goes again (paceBeat).
 func (lc *loopCrew) SendBack(t task.Task, why string) error {
 	return lc.a.withState(func(s *shift.Shift) error {
 		s.By = "ticker"
+
+		if t.ClassOf() != task.Urgent {
+			if p := lc.a.pacedFor(s, t.Role, task.Background); p != nil {
+				return lc.paceBack(s, t, why, *p)
+			}
+		}
 
 		back, err := lc.a.ledger(s).Set(t.ID, ledger.Change{State: task.Open, Note: why, By: "zmina"})
 		if err != nil {
@@ -348,6 +356,29 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 
 		return nil
 	})
+}
+
+// paceBack is SendBack while background work waits for the pace: the task is reopened waiting on the pace, as background work, with
+// why as its note, and not handed.
+func (lc *loopCrew) paceBack(s *shift.Shift, t task.Task, why string, p task.Paced) error {
+	back, err := lc.a.ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: task.PacedOn, Note: why, By: "zmina"})
+	if err != nil {
+		return err
+	}
+
+	if t.ClassOf() != task.Background {
+		p.As = task.Background
+	}
+
+	back.Paced = &p
+	if err := s.Tasks.Put(back); err != nil {
+		return err
+	}
+
+	s.Log(back.Role, "loop-reopened", back.ID, why)
+	s.Log(back.Role, "task-paced", back.ID, p.Why)
+
+	return nil
 }
 
 func (lc *loopCrew) Ask(t task.Task, title, text string) (string, error) {
