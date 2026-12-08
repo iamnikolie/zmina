@@ -157,7 +157,7 @@ notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (h
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 ask_shelf: 7d                            # a look left unanswered this long lapses: a decision takes its recommendation, a check is set aside (default 7d, 1h at least; off)
-ask_budget: 8                            # questions each role may put to you in 7 days; past it a look is refused (default off; the dispatcher has only its own, see Budget of asks)
+ask_budget: 8                            # questions each role may put to you in 7 days; past it a look is refused (default off; the dispatcher has only its own; Todo: Budget of asks)
 owner_lang: ru                           # the language you read: every role writes its questions to you in it (default: none said)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run, actions optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
@@ -4910,6 +4910,12 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   Verify): `Review findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; unverified 1 reject (0
   findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.` Read from the review tasks' `review.verify`; `--role r`
   is that reviewer's; `--json` has them as `review_findings`; `--all` asks the peers too (one older than this has none).
+- **Asks**, under the table: each role's questions to the owner in the last 7 days, whatever `--since` says, against its
+  `ask_budget` where it has one, and how many of them lapsed unanswered (Todo: Budget of asks), the most
+  asked first: `Asks to the owner, last 7 days: dispatcher 9 of 20, dev 3 of 8 (1 lapsed unanswered), planner 2, devops 0
+  of 2.` A role that asked nothing shows only with a budget; none at all, no line. Only what a role put to the owner itself
+  counts (`budgeted` in the ask's file), an instance's with its role's; `--role r` is r's role; `--json` has them as `asks`
+  (role, asked, lapsed, budget); `--all` asks the peers too (one older than this has none).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
