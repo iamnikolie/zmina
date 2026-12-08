@@ -5789,8 +5789,7 @@ until it can go.
    within 10m0s …`), and `context_max` trims it as before; a role that wrote its note and then was not plainly
    idle for those 10 min (a line came as the note's turn ended) is called off, not given up. One left idle with an
    open task by an ask called off is told to go on (Restart, Go on). The log has `restart-due`, `restart-note`, `restart-asked`, `restarted` (with why and
-   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released
-   meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
+   the notes' revisions), `restart-off`, `restart-held`, `go-on` (with `go-on-void`, `go-on-retired`, `go-on-renewed`) and `restart-failed`; `zmina usage` counts the restarts. A role asked for its note is not trimmed or released meanwhile. A peer's `SendMessage` that reaches the old session in the seconds between its `/exit` and its end
    is lost with it: the fresh session never sees it (zmina's own lines wait in its queue).
    **After a task** (`restart_done`, default 150k, the role's own, else the crew's; `off`): a role that holds no
    active task, whose own task was closed `done` (`task done`, a result accepted) after its current start, and whose
@@ -6042,7 +6041,7 @@ What the ticker does once a restart's down is over (item 7, and restart_done aft
 
 Each fresh restart the ticker makes (`restart_at`, `restart_idle`, `restart_done`; The ticker, item 7; Restart) is a
 **rotation**: one record from the moment the role's note is durable to the answer to "did the fresh conversation get
-what it needs". Every other way zmina changes a role's conversation has one too (Other rotations below). It is a report and nothing more: no restart reads it, a record that cannot be written or is gone changes
+what it needs". Every other way zmina changes a role's conversation has one too (Other rotations below). It is a report and nothing more: no restart reads it but to count (a role restarted for `restart_at` 5 times on one task within 4h is told to the owner once, as a look on his todo with the count, how often, the context and the likely cause: it starts big and rereads the same docs; event `restart-churn`), a record that cannot be written or is gone changes
 no restart and no delivery (a `rotation-failed` event says so, once a day for a role), and `rotations/` can be removed at
 any time. It is not a field of `state.json`.
 
