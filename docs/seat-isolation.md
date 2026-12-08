@@ -1,10 +1,11 @@
 # Seat isolation before more autonomy
 
 zmina's loops now merge, review and file lessons with less of the owner watching each step. Less oversight needs
-harder walls: today a seat is held to its worktree by its instructions only. This note says what a dev seat can
-reach on macOS today, which boundaries are cheap enough to try first, what each costs, and in what order to add
-them. Every "measured" below was run on macOS with Claude Code 2.1.339 in `bypassPermissions` mode, the mode zmina
-seats run in; `contrib/seat-reach.sh` is the probe, `contrib/seat-isolation.settings.json` the stage 1 settings.
+harder walls: today a seat is held to its worktree by its instructions only. This note says what a dev seat can reach
+on macOS today, which boundaries are cheap enough to try first, what each costs, and in what order to add them. Every
+"measured" below was run on macOS with Claude Code 2.1.339, today's state in `bypassPermissions` mode (the mode zmina
+seats run in), stage 1 in `dontAsk` mode with the owner's own settings loaded; `contrib/seat-reach.sh` is the probe,
+`contrib/seat-isolation.settings.json` the stage 1 settings.
 
 ## What a dev seat reaches today
 
@@ -42,27 +43,31 @@ permission settings"). They do not touch Bash: `cat ~/.ssh/id_ed25519` reads it.
 Edit outside the worktree stays open wherever no rule names the place. Alone it closes the casual path, nothing
 more. Friction: none.
 
-**2. Claude Code's own sandbox for Bash, plus deny lists for the file tools.** Claude Code runs each Bash command
-under Seatbelt (macOS) or bubblewrap (Linux) when `sandbox.enabled` is set; zmina already hands each seat its own
-`--settings`, so it can carry the block. Measured with `contrib/seat-isolation.settings.json`:
+**2. Claude Code's own sandbox for Bash, plus `dontAsk` mode and an allow list for the file tools.** Claude Code runs
+each Bash command under Seatbelt (macOS) or bubblewrap (Linux) when `sandbox.enabled` is set; zmina already hands each
+seat its own `--settings`, so it can carry the block. Measured with `contrib/seat-isolation.settings.json`:
 
 | What | Today | Stage 1 |
 |---|---|---|
 | ssh keys, mesh keys, cloud and forge tokens | read | shut (the files cannot even be listed) |
 | ssh agent | open | shut |
 | tmux servers | open | shut (unix sockets refused) |
-| `~/.zmina/bin`, `hooks/`, `crew.yaml`, the mesh trust files, the Claude namespace | write | shut (see the namespace below) |
+| `~/.zmina/bin`, `hooks/`, `crew.yaml`, the mesh trust files, the Claude namespace | write | shut |
 | the main checkout's `.git/hooks` and `.git/config`, `.claude/` and `.mcp.json` of any checkout | write | shut |
 | shell rc files, `~/.gitconfig`, `~/Library/LaunchAgents` | write | shut |
-| `~` and the rest outside the worktree, but for temp, `~/.cache` and `~/.zmina` | write | shut |
+| for Bash: `~` and the rest outside the worktree, but for temp, `~/.cache` and `~/.zmina` | write | shut |
+| for the file tools: everything outside the worktree and temp | write | shut (not on the allow list) |
+| programs on PATH (`~/.local/bin`, `~/go/bin`, Homebrew) and the dirs their links point into (the zmina binary in its checkout) | write | shut |
 | network | any host | only the listed hosts |
 | the Chrome CDP port on localhost | open | shut |
-| `~/.zmina` (state, inbox, other worktrees) | read, write | read, write: the zmina CLI needs it |
+| `~/.zmina` (state, inbox, other worktrees) for Bash | read, write | read, write: the zmina CLI needs it |
 | the main checkout's `.git/refs/heads` | write | write: Claude Code lets a worktree reach its git dir |
 
-Every "shut" write row holds for both sides: Bash (the probe run by the seat's Bash tool) and the file tools (a Write to each
-place, refused with "File is in a directory that is denied by your permission settings"; measured in a scratch
-repository with a worktree, and with a scratch file under `~` for the `~/` rules).
+Bash was measured with the probe run by the seat's Bash tool from a real worktree. The file tools were measured
+with a Write to fixtures: a 0755 script outside the worktree, a file in `~/.zmina` and in another worktree were
+refused ("Permission to use Write has been denied because Claude Code is running in don't ask mode"), `.claude/` and
+`.mcp.json` in the worktree too ("File is in a directory that is denied"), a file in the worktree was written, and
+`git commit` in it worked.
 
 Traps found while measuring, each now in the file:
 
@@ -75,27 +80,31 @@ Traps found while measuring, each now in the file:
 - A `Read(...)` deny rule also enters the Bash sandbox's read deny list. Denying `~/.zmina/state.json` breaks every
   zmina command in the seat (each warns it cannot open the state and goes on without it: `zmina ls` saw no ticker
   beat), so stage 1 cannot hide the channel tags.
-- The Bash sandbox does not cover the Read and Edit tools: without the deny rules, Read printed a file on the
-  sandbox's deny list and Write created one outside every allowed path. Bash cannot write the shared git dir's
-  hooks and config or a checkout's `.claude/` settings (Claude Code protects them itself), but Write can unless a
-  rule names them, and each of those runs code as the owner outside the seat later. The file therefore denies
-  `//**/.git/**`, `//**/.claude/**` and `//**/.mcp.json` for the file tools (commits go through Bash, which needs
-  none of them), and the owner's shell rc files, git config and LaunchAgents by name.
-- The rules for `.claude/` cover the default namespace `~/.claude`. A crew whose `CLAUDE_CONFIG_DIR` is elsewhere
-  must add that path to the Edit rules: the file as it stands keeps it from Bash only (the write list), not from
-  Write. Stage 1 fills in the crew's namespace.
+- The Bash sandbox does not cover the Read and Edit tools. In `bypassPermissions` they write wherever no deny rule
+  names the place: Write overwrote a 0755 script outside the worktree and it kept its mode, so any program on PATH
+  (the zmina binary through `~/.local/bin`) could become the seat's code, run as the owner by whoever calls it next.
+  A deny list is never complete, so stage 1 leaves `bypassPermissions`: `permissions.defaultMode: dontAsk` with an
+  allow list of `Read`, `Edit(./**)` and temp. Every other write is refused without a dialog, so the seat never
+  stalls on one. The `--settings` mode wins over the namespace's `bypassPermissions` (measured with it loaded), as
+  long as zmina passes no `--permission-mode` to the seat. The deny rules then only need the worktree's own
+  `.git`, `.claude/` and `.mcp.json`, whose hooks run as the owner at the next start, and the key reads.
+- An `Edit(...)` deny rule enters the Bash sandbox as well: `Edit(//**/.git/**)` refused git's `index.lock` and
+  broke every commit. Places outside the worktree are left to `dontAsk`, not to deny rules.
+- The probe never opens a program for writing: on macOS an open for write, even one that writes nothing, makes the
+  kernel kill the program's next start (SIGKILL) until the file is copied to a new inode.
 
-What it does not stop: Edit outside the worktree where no rule names the place (a deny list is never complete:
-any file some other program later runs or trusts is a way out until a rule names it); MCP tools (the Chrome
-extension among them: drop them from the seat with `drop_tools`); writes in `~/.zmina` (another seat's inbox, tasks,
-other worktrees, the mesh outbox); moving a ref in the main checkout; the channel tags in `state.json`.
+What it does not stop: Bash writes in `~/.zmina` (another seat's inbox, tasks, other worktrees, the mesh outbox:
+a `denyWrite` of the worktrees dir also shuts the seat's own, measured, so this waits for stage 2); file-tool writes
+in temp, which every seat shares; moving a ref in the main checkout; the channel tags in `state.json`; an MCP tool or
+other tool the allow list names.
 
-Friction, in order of cost: `~/.zmina/bin/remote-verify` and the crew's done-check reach the test server over ssh,
-so a sandboxed seat cannot run them (stage 1 below gives them another way); `zmina ls`, `peek` and anything else that
-asks tmux sees no panes; a task that edits a repository's own `.claude/` files (skills, commands) cannot do it
-with the file tools; a package host off the list fails a build until it is added; `~/.cache` and temp are the
-only writable places outside the worktree and `~/.zmina` (Go's build cache under `~/Library/Caches` needs adding on
-a seat that builds).
+Friction, in order of cost: `~/.zmina/bin/remote-verify` and the crew's done-check reach the test server over ssh, so
+a sandboxed seat cannot run them (stage 1 below gives them another way); `zmina ls`, `peek` and anything else that
+asks tmux sees no panes; every tool beyond Read, Edit in the worktree and sandboxed Bash (WebFetch, WebSearch, MCP
+tools, skills) is refused until the allow list names it, which also shuts WebFetch as a way out the Bash sandbox does
+not see; a task that edits a repository's own `.claude/` files (skills, commands) cannot do it with the file tools; a
+package host off the list fails a build until it is added; `~/.cache` and temp are the only writable places outside
+the worktree and `~/.zmina` (Go's build cache under `~/Library/Caches` needs adding on a seat that builds).
 
 **3. A Seatbelt profile around the whole seat** (`sandbox-exec -f seat.sb claude ...`). It covers what option 2
 does not: the file tools, MCP servers, hooks, every child. Measured: a `sandbox-exec` inside another starts, so
@@ -126,12 +135,12 @@ Give the test server's check its own ssh key with a forced command (`command="..
 user only), so a key a seat holds runs the check and nothing else.
 
 **Stage 1, one zmina change, off by default.** A role key (`isolate: true`) makes zmina add the settings of
-`contrib/seat-isolation.settings.json` to the seat's `--settings`, with the paths filled in for that crew: its
-namespace, its zmina home, the task repo's git dir. The kit rule keeps `sandbox` zmina's, so a kit cannot loosen it.
-The done-check and `remote-verify` move out of the seat: the seat asks (`zmina task done` already runs the check;
-it would run it from the ticker's process instead of the seat's shell). `zmina doctor` says which seats are
-isolated and runs the probe in one of them. Try it on a reviewer seat first: a reviewer reads, writes little and
-runs no build.
+`contrib/seat-isolation.settings.json` to the seat's `--settings`, with the paths filled in for that crew (its zmina
+home) and no `--permission-mode` of its own, so the seat runs in `dontAsk`. The kit rule keeps `sandbox` zmina's, so a
+kit cannot loosen it. The done-check and `remote-verify` move out of the seat: the seat asks (`zmina task done`
+already runs the check; it would run it from the ticker's process instead of the seat's shell). `zmina doctor` says
+which seats are isolated and runs the probe in one of them. Try it on a reviewer seat first: a reviewer reads, writes
+little and runs no build.
 
 **Stage 2, zmina's state behind the courier.** Open the courier socket on macOS too (`LOCAL_PEERPID` names the
 caller there as `SO_PEERCRED` does on Linux), route a seat's `send`, `ack`, `todo add`, `task result` and `task done`

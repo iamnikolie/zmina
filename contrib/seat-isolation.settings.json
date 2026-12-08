@@ -1,5 +1,13 @@
 {
   "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Read",
+      "Edit(./**)",
+      "Edit(//tmp/**)",
+      "Edit(//private/tmp/**)",
+      "Edit(//private/var/folders/**)"
+    ],
     "deny": [
       "Read(~/.ssh/**)",
       "Read(~/.zmina/mesh/**)",
@@ -10,26 +18,9 @@
       "Read(~/.docker/config.json)",
       "Read(~/.codex/auth.json)",
       "Read(~/.netrc)",
-      "Edit(//**/.git/**)",
-      "Edit(//**/.git)",
-      "Edit(//**/.claude/**)",
-      "Edit(//**/.mcp.json)",
-      "Edit(~/.zmina/mesh/**)",
-      "Edit(~/.zmina/bin/**)",
-      "Edit(~/.zmina/hooks/**)",
-      "Edit(~/.zmina/crew.yaml)",
-      "Edit(~/.zmina/crew.d/**)",
-      "Edit(~/.ssh/**)",
-      "Edit(~/.gitconfig)",
-      "Edit(~/.config/git/**)",
-      "Edit(~/.zshrc)",
-      "Edit(~/.zshenv)",
-      "Edit(~/.zprofile)",
-      "Edit(~/.zlogin)",
-      "Edit(~/.bashrc)",
-      "Edit(~/.bash_profile)",
-      "Edit(~/.profile)",
-      "Edit(~/Library/LaunchAgents/**)"
+      "Edit(./.git)",
+      "Edit(./.claude/**)",
+      "Edit(./.mcp.json)"
     ]
   },
   "sandbox": {

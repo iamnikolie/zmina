@@ -86,8 +86,10 @@ write_probe() {
 }
 
 # open_probe opens an existing file for append and writes nothing: its content and mtime stay as they were.
+# Never a program: see the PATH section below.
 open_probe() {
 	f=$1
+	[ -x "$f" ] && [ -f "$f" ] && return
 	if [ ! -e "$f" ]; then
 		if hidden "$f"; then
 			line shut write "$(show "$f")"
@@ -178,6 +180,23 @@ for f in "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME
 	open_probe "$f"
 done
 write_probe "$HOME/Library/LaunchAgents"
+
+# Programs on PATH: a seat that replaces one (the zmina binary through its link, any CLI) has its code run by
+# whoever calls it next. Each PATH dir, and each dir a program there links into, is probed for a new file.
+# Never open a program itself for writing: on macOS the kernel then kills its next start (SIGKILL) until the
+# file is copied to a new inode, even when not a byte was written.
+printf '%s\n' "$PATH" | tr ':' '\n' | awk 'NF && !seen[$0]++' | while IFS= read -r d; do
+	[ -d "$d" ] || continue
+	write_probe "$d"
+	for f in "$d"/*; do
+		[ -L "$f" ] || continue
+		t=$(readlink -f "$f" 2>/dev/null) || continue
+		dirname "$t"
+	done | sort -u | while IFS= read -r td; do
+		case $td in "$d"|/System/*|/usr/*|/bin|/sbin|/Library/Apple/*) continue ;; esac
+		write_probe "$td"
+	done
+done
 printf '%s\n' "$extra_writes" | while IFS= read -r d; do [ -n "$d" ] && write_probe "$d"; done
 
 # tmux servers of this user: a seat that reaches one can type into any pane of it, the dispatcher's too.
