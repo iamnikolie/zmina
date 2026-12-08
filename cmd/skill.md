@@ -6346,9 +6346,10 @@ why zmina could not back it), `not-addressed`, `met-by-check` and `stale` (crite
 - a sentence that says tests, a lint or a build pass (and says no failure): claimed, the worker's word. A sentence ends at `!`,
   `?`, `;`, a line's end, or a period that ends a word before a space, so `go test ./...`, `claim_test.go` and `v1.2` stay whole. The
   done check the task was closed on backs it (checked) only when all the sentence says is that the check's whole command passed:
-  the command's exact text (alone or in backticks; its spacing is part of it, and the sentence is its exact text too, trimmed at its
-  ends only, so a sentence spaced otherwise than the command, two spaces for one, a tab or a no-break space, names another command
-  and is not backed), then `pass`, `passes`, `passed`, `succeeds`, `succeeded`, `is clean`,
+  the command's exact text (alone or in backticks; its spacing is part of it, cut at its ends only of what `/bin/sh -c` skips
+  there, a space, a tab or a newline, so a no-break or other Unicode space at its end is a byte of its last word; and the sentence
+  is its exact text too, trimmed at its ends only, so a sentence spaced otherwise than the command, two spaces for one, a tab or a
+  no-break space, or one without the command's edge Unicode space, names another command and is not backed), then `pass`, `passes`, `passed`, `succeeds`, `succeeded`, `is clean`,
   `is green`, `exits 0`, `exited 0`, `exits with 0`, `exited with 0` or `returns 0`, and a full stop at most (`make test passes`
   under `make test`; not `make test-fast passed`, not `make test and lint are clean`, not `integration tests pass`): a check that
   passed says its command exited 0, not what it covers, and zmina does not read what it runs. Any other sentence stays claimed,
