@@ -216,6 +216,10 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.out, line)
 	}
 
+	for _, line := range sourceFooter(s) {
+		fmt.Fprintln(a.out, line)
+	}
+
 	for _, line := range holdFooter(s) {
 		fmt.Fprintln(a.out, line)
 	}
@@ -420,6 +424,10 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	}
 
 	if line := lessonsLine(s.Crew); line != "" {
+		fmt.Fprintln(a.out, line)
+	}
+
+	for _, line := range sourceFooter(s) {
 		fmt.Fprintln(a.out, line)
 	}
 
@@ -1656,6 +1664,9 @@ func (a *app) tickCommand() *cobra.Command {
 			}
 
 			a.meshTick()
+
+			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
+			a.sourceFetchBeat(time.Now())
 
 			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
 			a.spaceTick()

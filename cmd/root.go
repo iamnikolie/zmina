@@ -292,6 +292,10 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 	return c, nil
 }
 
+// sourceOf reads how a crew's file and folders stand in git (crew.ReadCrewSource); the package's tests set it nil, so their crew files in temp
+// dirs start as they always did, and the tests of the gate set it back.
+var sourceOf = crew.ReadCrewSource
+
 // takeCrew is loadCrew, except that a crew the beat loaded to read the limits by (limitsSnapshot) is used once: the crew file is parsed once a
 // beat for that, not twice.
 func (a *app) takeCrew() (*crew.Crew, error) {
@@ -351,6 +355,11 @@ func (a *app) newShift() (*shift.Shift, error) {
 		HasTranscript:     hasTranscript,
 	}
 	s.ScoutTask = a.scoutTask
+
+	// A crew starts only from a crew file committed in git as it is; the shift reads the source once, when it first needs it.
+	if sourceOf != nil {
+		s.SourceOf = func() crew.Source { return sourceOf(c) }
+	}
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if c.Spread() {

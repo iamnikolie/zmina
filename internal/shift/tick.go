@@ -59,6 +59,9 @@ func (s *Shift) Tick() []string {
 
 	now := s.Now()
 
+	// The crew file's source is read afresh each beat: a commit made since lets the seats start.
+	s.sourceRead = nil
+
 	// A machine that runs nothing of a crew over nodes (its node name cannot be read, or the file does not list it) does nothing
 	// of the beat: no role, no dispatcher, no job, none of the notes.
 	if !s.Crew.Runs() {
@@ -316,6 +319,9 @@ func (s *Shift) Tick() []string {
 
 	// A role up here that another node lately told up too: one role on two nodes (nothing is taken down).
 	did = append(did, s.roleTwice(now)...)
+
+	// The crew file against git: why nothing starts, a clone behind or ahead of its remote; told once for each change.
+	did = append(did, s.sourceBeat()...)
 
 	// Sessions of the crew's tmux server that no role names (reconcile: orphans): reported once, and taken down when nothing says
 	// someone is using them.
@@ -827,6 +833,16 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 		if s.postponedOnce(name, rs.NextRun) {
 			s.log(name, "schedule-postponed", "", "its plan is held ("+what+" until "+limitClock(until, now, s.Crew.Location())+"): the run of "+
 				limitClock(rs.NextRun, now, s.Crew.Location())+" goes once it is over")
+		}
+
+		return "", "", false
+	}
+
+	// The crew file is not committed in git: nothing starts, so the run waits as for a hold and goes once it is (sourceBeat tells why).
+	if err := s.sourceErr(); err != nil && !stopped {
+		if s.postponedOnce(name, rs.NextRun) {
+			s.log(name, "schedule-postponed", "", "no role starts from a crew file not committed: the run of "+
+				limitClock(rs.NextRun, now, s.Crew.Location())+" goes once it is")
 		}
 
 		return "", "", false

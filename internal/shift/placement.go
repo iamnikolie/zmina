@@ -332,3 +332,27 @@ func (s *Shift) roleTwice(now time.Time) (did []string) {
 
 	return did
 }
+
+// heldElsewhere names the other nodes of the crew that lately told the role up while the file does not give it a copy both here
+// and there: one seat per role, so the ticker does not start a second one here (reopen). A start by hand or by a move is not held:
+// a peer's word may be a minute old, and a move starts the role on its new node while the old one still tells it. Nil when no
+// node tells it.
+func (s *Shift) heldElsewhere(name string) []string {
+	if s.PeerHeld == nil || !s.Crew.Spread() || name == s.Crew.Dispatcher {
+		return nil
+	}
+
+	r, err := s.Role(name)
+	if err != nil {
+		return nil
+	}
+
+	held := s.PeerHeld()[name]
+	if len(held) == 0 {
+		return nil
+	}
+
+	return slices.DeleteFunc(s.listedNodes(held), func(n string) bool {
+		return s.Crew.PlacedHere(r) && s.Crew.PlacedOn(r, n)
+	})
+}

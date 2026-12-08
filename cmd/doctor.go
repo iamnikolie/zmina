@@ -124,6 +124,7 @@ func (a *app) diagnose() []check {
 		a.checkClaude(c, add)
 		a.checkRegistry(c, add)
 	}
+	checkSource(c, add)
 	checkBoot(c, add)
 	checkStart(c, time.Now(), add)
 	checkContext(c, add)

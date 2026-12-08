@@ -222,6 +222,10 @@ func (h *History) recordLocked(raw []byte, by, how string) (Recorded, error) {
 type Saved struct {
 	Versions   []Recorded
 	HistoryErr error
+	// Committed is that the change was committed in the crew file's git work tree; SourceErr is why it was not, for a file in one.
+	// The file is written either way: one not committed stops every start of the crew until it is (Source.StartErr).
+	Committed bool
+	SourceErr error
 }
 
 func (s *Saved) add(r Recorded) {
@@ -310,13 +314,38 @@ func (h *History) commitLocked(path string, raw []byte, by, how string) (Saved, 
 	r, err := h.recordLocked(raw, by, how)
 	if err != nil {
 		saved.HistoryErr = err
-
-		return saved, nil
+	} else {
+		saved.add(r)
 	}
 
-	saved.add(r)
+	if SourceCommits {
+		saved.Committed, saved.SourceErr = CommitSource(path, sourceMessage(r, by, how))
+	}
+
+	if saved.SourceErr != nil {
+		saved.SourceErr = fmt.Errorf("saved, but not committed, so the crew starts nothing until it is: %w", saved.SourceErr)
+	}
 
 	return saved, nil
+}
+
+// sourceMessage is the commit message of a change a zmina command made to the crew file.
+func sourceMessage(r Recorded, by, how string) string {
+	what := r.What
+	if what == "" {
+		what = "the crew file changed"
+	}
+
+	if how == "" {
+		how = "zmina"
+	}
+
+	msg := "crew: " + what + "\n\nby " + how
+	if by != "" {
+		msg += " (" + by + ")"
+	}
+
+	return msg
 }
 
 func (h *History) setHead(sum string) error {

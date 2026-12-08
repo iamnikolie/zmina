@@ -504,6 +504,8 @@ func (d *simDriver) app(out, errb io.Writer) *app {
 		s.Now, s.Pause, s.Random = d.w.Now, func(time.Duration) {}, d.random
 		s.ProcArgs, s.Parent, s.HasTranscript, s.OtherCrews, s.PeerHeld, s.ReconcileMessages, s.Admitted = nil, nil, nil, nil, nil, nil, nil
 		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", "zmina", ""
+		// The sim's crew file lies in a temp dir, in no clone: its seats start as a committed file's would.
+		s.SourceOf = nil
 	}}
 }
 

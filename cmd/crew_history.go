@@ -25,6 +25,7 @@ func (a *app) crewCommand() *cobra.Command {
 	c.AddCommand(a.crewHistoryCommand())
 	c.AddCommand(a.crewPushCommand())
 	c.AddCommand(a.crewPullCommand())
+	c.AddCommand(a.crewSourceCommand())
 	c.AddCommand(a.retireCommand())
 
 	return c
@@ -247,9 +248,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 
 	logCrewVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(abs)}.Events()}, saved.Versions)
 
-	if saved.HistoryErr != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", saved.HistoryErr)
-	}
+	a.warnCrewHistory(saved)
 
 	fmt.Fprintf(a.out, "restored version %d (%s) as %s; the file it replaced is version 1\n", n, whenLocal(v), path)
 
@@ -290,6 +289,10 @@ func logCrewVersions(log *events.Log, vs []crew.Recorded) {
 func (a *app) warnCrewHistory(s crew.Saved) {
 	if s.HistoryErr != nil {
 		fmt.Fprintln(a.err, "zmina: warning:", s.HistoryErr)
+	}
+
+	if s.SourceErr != nil {
+		fmt.Fprintln(a.err, "zmina: warning:", s.SourceErr)
 	}
 }
 

@@ -103,6 +103,10 @@ func (l Layout) ScreenRulesTold() string { return filepath.Join(l.Dir, "screen-r
 // early. Nothing decides by it but that; a file that is missing or does not read says to look.
 func (l Layout) LaterSweep() string { return filepath.Join(l.Dir, "later-sweep.json") }
 
+// SourceFetch is the ticker's mark of when it last fetched the clone the crew file is in (cmd's sourceFetchBeat): its time is
+// the file's own.
+func (l Layout) SourceFetch() string { return filepath.Join(l.Dir, "source-fetch") }
+
 // AfterMerge is where the ticker keeps when it next looks for checks after merge to run (see cmd's afterMergeBeat): one small file,
 // so that a beat reads no task to know it is too early. A file that is missing or does not read says to look.
 func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.json") }

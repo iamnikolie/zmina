@@ -190,6 +190,10 @@ func (s *Shift) RestartOptions(name string, fresh, requireContinue bool) (UpOpti
 	if err != nil {
 		return UpOptions{}, err
 	}
+	// A restart ends the session first: one whose start would be refused is refused before it ends anything.
+	if err := s.sourceErr(); err != nil {
+		return UpOptions{}, fmt.Errorf("%s: not restarted, it would not start again: %w", name, err)
+	}
 	p, err := s.probe(name)
 	if err != nil {
 		return UpOptions{}, err
