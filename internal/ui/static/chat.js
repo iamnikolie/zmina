@@ -5,6 +5,9 @@
   const node = $("node"), target = $("target"), settings = $("session-settings"), input = $("message");
   const conversation = $("conversation"), messages = $("messages"), send = $("send-message"), mic = $("dictate");
   const params = new URLSearchParams(location.search), language = $("speech-language");
+  // A talk about one task (the board's panel, ?about=T-12&about_title=…): every line goes as a reply to it, so the role
+  // reads which task it is about and the turn is that task's.
+  const about = params.get("about") ? {id: params.get("about"), title: params.get("about_title") || ""} : null;
   // Inside the cockpit's talk panel: the panel is the page's way back, not the header's link.
   document.body.classList.toggle("embed", params.get("embed") === "1");
   // Embedded in the cockpit's panel, Esc closes the panel (the parent page), unless a picker or dictation has it.
@@ -535,7 +538,7 @@
     $("session-title").textContent = `${destination.crew} / ${destination.role}`; settings.open = false;
     // D-08 h2: where the words go is said once, in the head (the cockpit panel's, or this page's session title).
     $("session-title").title = destination.node ? destination.node + "/" + destination.crew + " · over the mesh, signed" : "";
-    input.placeholder = "Reply to " + destination.role + "…"; $("chat-working").hidden = true;
+    input.placeholder = about ? "Ask " + destination.role + " about " + about.id + "…" : "Reply to " + destination.role + "…"; $("chat-working").hidden = true;
     $("agent-state").textContent = "Loading conversation…"; $("empty-chat").hidden = false; $("empty-chat").textContent = "Loading messages…";
     restoreDraft();
     const version = generation, selected = {...destination};
@@ -568,7 +571,7 @@
   async function post(path, body) { const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), path==="/api/chat/upload"?65000:35000); try { const response = await fetch(path, {signal: controller.signal, method: "POST", headers: {"Content-Type": "application/json", "X-Zmina": "1"}, body: JSON.stringify(body)}); if (!response.ok) { const error = new Error(await response.text()); error.status = response.status; throw error; } return await response.json(); } finally { clearTimeout(timeout); } }
   $("composer").addEventListener("submit", async event => {
     event.preventDefault(); if (send.disabled || !destination) return;
-    const dest = {...destination}, raw = input.value, re = replyTo, text = (re ? "Re " + re.id + " (" + re.title + "): " : "") + raw, version = generation, files=[...selectedFiles], revision=filesRevision;
+    const dest = {...destination}, raw = input.value, re = replyTo, text = ((re || about) ? "Re " + (re || about).id + " (" + (re || about).title + "): " : "") + raw, version = generation, files=[...selectedFiles], revision=filesRevision;
     const id = draftID || uid(); draftID = id; saveDraft(); posting = true; cleared = null; error(""); note(""); controls();
     let accepted=false;
     try {

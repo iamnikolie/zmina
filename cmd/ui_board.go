@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -19,7 +20,9 @@ const (
 // uiCard is one piece of work on the board: a task, a talk (a role at work on a line that is about no task) or an
 // ask of the owner's that no task carries.
 type uiCard struct {
-	Key    string `json:"key"`
+	Key string `json:"key"`
+	// At is the crew's key on this page (node/crew for another node's), which the card's details are asked by.
+	At     string `json:"at"`
 	Kind   string `json:"kind"` // task | talk | ask
 	Column string `json:"column"`
 	ID     string `json:"id,omitempty"`
@@ -78,7 +81,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			case r.Task != nil:
 				at[[2]string{c.Key, r.Task.ID}] = r.Since
 			case r.On != nil:
-				b.Cards = append(b.Cards, uiCard{Key: c.Key + "/@" + r.Role, Kind: "talk", Column: boardWork, Title: r.On.Head,
+				b.Cards = append(b.Cards, uiCard{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: boardWork, Title: r.On.Head,
 					Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, From: r.On.From, Since: r.Since})
 			}
 		}
@@ -87,7 +90,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 	card := func(crew, kind, id, title string) uiCard {
 		c := crews[crew]
 
-		return uiCard{Key: crew + "/" + id, Kind: kind, ID: id, Title: title, Org: c.org, Crew: c.name, Node: c.node}
+		return uiCard{Key: crew + "/" + id, At: crew, Kind: kind, ID: id, Title: title, Org: c.org, Crew: c.name, Node: c.node}
 	}
 
 	for _, w := range s.Work {
@@ -177,9 +180,105 @@ func uiBoardJSON(raw []byte) []byte {
 	return out
 }
 
-// uiBoardRoutes adds the board's stream, cut from the shared snapshot.
+// uiCardDetail is what a card opens to: what was asked, what it needs of the owner, and where its role is to talk to.
+type uiCardDetail struct {
+	Kind    string     `json:"kind"`
+	ID      string     `json:"id,omitempty"`
+	Title   string     `json:"title"`
+	Asked   string     `json:"asked,omitempty"`
+	Note    string     `json:"note,omitempty"`
+	State   string     `json:"state,omitempty"`
+	On      string     `json:"on,omitempty"`
+	Project string     `json:"project,omitempty"`
+	URL     string     `json:"url,omitempty"`
+	Created time.Time  `json:"created,omitzero"`
+	Updated time.Time  `json:"updated,omitzero"`
+	Needs   *todoItem  `json:"needs,omitempty"`
+	Talk    uiCardTalk `json:"talk"`
+}
+
+// uiCardTalk is the role a card's talk goes to, as the chat page names it: the node ("" for this one), the crew's key
+// there and the role.
+type uiCardTalk struct {
+	Node string `json:"node"`
+	Crew string `json:"crew"`
+	Role string `json:"role"`
+}
+
+// cardDetail is the card id names in the crew at, read from the snapshot; false when there is none.
+func cardDetail(s uiSnapshot, at, id string) (uiCardDetail, bool) {
+	var cv *uiCrewView
+
+	for i := range s.Crews {
+		if s.Crews[i].Key == at {
+			cv = &s.Crews[i]
+		}
+	}
+
+	if cv == nil || id == "" {
+		return uiCardDetail{}, false
+	}
+
+	talk := func(role string) uiCardTalk {
+		t := uiCardTalk{Crew: at, Role: role}
+		if cv.Remote {
+			t.Node, t.Crew = cv.Node, strings.TrimPrefix(at, cv.Node+"/")
+		}
+
+		return t
+	}
+
+	if role, ok := strings.CutPrefix(id, "@"); ok {
+		for _, r := range cv.Roles {
+			if r.Role == role && r.Opened != nil {
+				return uiCardDetail{Kind: "talk", Title: r.Opened.Head, Talk: talk(role)}, true
+			}
+		}
+
+		return uiCardDetail{Kind: "talk", Title: role, Talk: talk(role)}, true
+	}
+
+	for _, w := range s.Work {
+		if w.Crew == at && w.ID == id {
+			return uiCardDetail{Kind: "task", ID: w.ID, Title: w.Title, Asked: w.Why, Note: w.Note, State: string(w.State), On: w.On,
+				Project: w.Project, URL: w.URL, Created: w.Created, Updated: w.Updated, Needs: w.Needs, Talk: talk(w.Role)}, true
+		}
+	}
+
+	for _, t := range s.Todo {
+		if t.Crew == at && t.ID == id {
+			it := t
+
+			return uiCardDetail{Kind: "ask", ID: t.ID, Title: t.Title, Asked: t.Text, Project: t.Project, URL: t.URL,
+				Created: t.Created, Needs: &it, Talk: talk(t.Role)}, true
+		}
+	}
+
+	for _, d := range cv.Done {
+		if d.ID == id {
+			return uiCardDetail{Kind: "task", ID: d.ID, Title: d.Title, State: "done", Updated: d.At, Talk: talk(d.Role)}, true
+		}
+	}
+
+	return uiCardDetail{}, false
+}
+
+// uiBoardRoutes adds the board's stream, cut from the shared snapshot, and a card's details.
 func (a *app) uiBoardRoutes(mux *http.ServeMux, shared func() []byte) {
 	mux.HandleFunc("GET /api/board/stream", func(w http.ResponseWriter, r *http.Request) {
 		a.uiStream(w, r, func() []byte { return uiBoardJSON(shared()) })
+	})
+	mux.HandleFunc("GET /api/board/card", func(w http.ResponseWriter, r *http.Request) {
+		var s uiSnapshot
+		_ = json.Unmarshal(shared(), &s)
+
+		d, ok := cardDetail(s, r.URL.Query().Get("at"), r.URL.Query().Get("id"))
+		if !ok {
+			http.Error(w, "no such card on the board", http.StatusNotFound)
+
+			return
+		}
+
+		writeJSON(w, d)
 	})
 }

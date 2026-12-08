@@ -37,7 +37,15 @@ let board = null;
 const opened = new Set(); // the folded groups the owner opened
 let built = "";
 let lost = false;
-let only = new URLSearchParams(location.hash.slice(1)).get("org") || "";
+const hashed = () => new URLSearchParams(location.hash.slice(1));
+let only = hashed().get("org") || "";
+let openKey = hashed().get("card") || ""; // the card whose panel is open
+const remember = () => {
+  const h = new URLSearchParams();
+  if (only) h.set("org", only);
+  if (openKey) h.set("card", openKey);
+  history.replaceState(null, "", "#" + h.toString());
+};
 
 const shown = () => (board?.cards || []).filter((c) => !only || c.org === only);
 
@@ -57,10 +65,10 @@ const STALE = 3 * 86400 * 1000;
 // The role leads the line, as the answer to who is doing what; values every card shares are left out.
 function card(c, now) {
   if (c.column === "done") {
-    return attrs(el("div", "line", el("span", "age", clock(c.since)), el("span", "lt", subject(c.title)), el("span", "m-role", c.role)),
+    return attrs(el("div", "line" + (c.key === openKey ? " sel" : ""), el("span", "age", clock(c.since)), el("span", "lt", subject(c.title)), el("span", "m-role", c.role)),
       { "data-k": c.key, title: (c.id ? c.id + " · " : "") + c.title });
   }
-  const n = attrs(el("article", "card in-" + c.column + " k-" + c.kind), { "data-k": c.key, title: c.title });
+  const n = attrs(el("article", "card in-" + c.column + " k-" + c.kind + (c.key === openKey ? " sel" : "")), { "data-k": c.key, title: c.title });
   let tag = null;
   if (c.kind === "talk") tag = el("span", "tag talk", "talk");
   n.append(el("p", "title", tag, tag ? " " : null, subject(c.title)));
@@ -127,7 +135,7 @@ function renderFilter() {
     const n = all.filter((c) => (!name || c.org === name) && c.column !== "done").length;
     const b = attrs(el("button", "chip" + (only === name ? " on" : ""), label, el("b", "", String(n))),
       { type: "button", "data-k": "org:" + name, "aria-pressed": String(only === name) });
-    b.onclick = () => { only = name; history.replaceState(null, "", name ? "#org=" + encodeURIComponent(name) : "#"); render(); };
+    b.onclick = () => { only = name; remember(); render(); };
     return b;
   };
   patch($("filter"), board ? [chip("", "All"), ...orgs.map((o) => chip(o, o))] : []);
@@ -138,6 +146,80 @@ function renderLive() {
   live.className = "live" + (lost ? " lost" : board ? " on" : "");
   live.querySelector(".word").textContent = lost ? "connection lost" : board ? "live" : "reading crews";
 }
+
+
+// ---- the panel: a card opens to what was asked and what it needs of the owner, over a talk with its role. A line
+// sent there goes as a reply to the task (the chat's ?about), so the role reads which task it is about.
+
+let shownKey = ""; // the card the panel was drawn for
+
+function section(name, text, cls) {
+  if (!text) return null;
+  return el("section", "d-sec" + (cls ? " " + cls : ""), el("h3", "", name), el("div", "d-text", text));
+}
+
+async function openCard(c) {
+  openKey = c.key;
+  remember();
+  render();
+  const d = $("drawer");
+  d.hidden = false;
+  document.body.classList.add("drawer-open");
+  if (shownKey === c.key) return;
+  shownKey = c.key;
+  const head = el("header", "d-head",
+    el("div", "d-id", c.kind === "task" ? c.id : c.kind === "talk" ? "talk" : c.decide ? "decide" : "look"),
+    el("h2", "", subject(c.title)),
+    el("div", "d-meta", c.role ? el("span", "m-role", c.role) : null, el("span", "", [c.org, c.crew !== c.org && c.crew !== "default" ? c.crew : ""].filter(Boolean).join(" · ")),
+      c.node && place(c.node) !== place(board?.self || "") ? el("span", "", place(c.node)) : null),
+    attrs(el("button", "d-close", "×"), { type: "button", "aria-label": "Close", title: "Close (Esc)" }));
+  head.querySelector(".d-close").onclick = closeCard;
+  const body = el("div", "d-body", el("p", "d-wait", "reading…"));
+  d.replaceChildren(head, body);
+  let info = null;
+  try {
+    const r = await fetch("api/board/card?" + new URLSearchParams({ at: c.at, id: c.id || "" }), { cache: "no-store" });
+    if (!r.ok) throw new Error(await r.text());
+    info = await r.json();
+  } catch (e) {
+    if (shownKey === c.key) body.replaceChildren(el("p", "d-wait", "Could not read it: " + e.message));
+    return;
+  }
+  if (shownKey !== c.key) return;
+  const n = info.needs;
+  const need = n ? [n.note || n.text, n.rec ? "Recommended: " + n.rec + (n.reason ? " — " + n.reason : "") : "",
+    n.options?.length ? "Options: " + n.options.join(" · ") : ""].filter(Boolean).join("\n\n") : "";
+  body.replaceChildren(
+    section("Needs from you", need, "need"),
+    section(info.kind === "talk" ? "The line it is on" : "Asked", info.kind === "talk" ? info.title : info.asked),
+    section("Where it stands", info.note),
+    info.url ? el("p", "d-link", attrs(el("a", "", info.url), { href: info.url, target: "_blank", rel: "noopener" })) : null,
+  );
+  const t = info.talk;
+  if (t?.role) {
+    const q = { embed: "1", node: t.node || "", crew: t.crew, role: t.role };
+    if (info.kind !== "talk" && info.id) { q.about = info.id; q.about_title = info.title || ""; }
+    d.append(attrs(el("iframe", "d-talk"), { src: "chat.html?" + new URLSearchParams(q), title: "Talk with " + t.role }));
+  }
+}
+
+function closeCard() {
+  openKey = shownKey = "";
+  remember();
+  $("drawer").hidden = true;
+  $("drawer").replaceChildren();
+  document.body.classList.remove("drawer-open");
+  render();
+}
+
+$("board").addEventListener("click", (e) => {
+  const n = e.target.closest?.(".card, .line");
+  if (!n) return;
+  const c = (board?.cards || []).find((x) => x.key === n.dataset.k);
+  if (c) (c.key === openKey ? closeCard : openCard)(c);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openKey) closeCard(); });
+window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data === "zmina:close") closeCard(); });
 
 function render() {
   const now = board ? new Date(board.now).getTime() : Date.now();
@@ -163,10 +245,11 @@ function connect() {
     if (!built) built = board.version || "";
     else if (board.version && board.version !== built) { if (document.hidden) location.reload(); else newVersion(); }
     render();
+    if (openKey && !shownKey) { const c = board.cards.find((x) => x.key === openKey); if (c) openCard(c); }
   });
   es.onerror = () => { lost = true; renderLive(); };
 }
 
-window.addEventListener("hashchange", () => { only = new URLSearchParams(location.hash.slice(1)).get("org") || ""; render(); });
+window.addEventListener("hashchange", () => { only = hashed().get("org") || ""; render(); });
 render();
 connect();

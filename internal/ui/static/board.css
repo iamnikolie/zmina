@@ -83,3 +83,37 @@
   .col { border-right: 0; border-bottom: 1px solid var(--line); }
   .cards { overflow: visible; }
 }
+
+/* ---- the panel: a card's text over a talk with its role, at the right over the board */
+.card, .line { cursor: pointer; }
+.card.sel { border-color: var(--muted); background: var(--panel2); }
+.line.sel { color: var(--ink); background: var(--panel2); }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 48vw); z-index: 5; display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--line2); box-shadow: -24px 0 48px rgba(0, 0, 0, .35);
+  animation: slide .25s var(--ease);
+}
+.drawer[hidden] { display: none; }
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+.d-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1rem; padding: 1.1rem 1.5rem .9rem;
+  border-bottom: 1px solid var(--line); flex: none;
+}
+.d-id { font: 12px var(--mono); color: var(--faint); }
+.d-head h2 { grid-column: 1; margin: 0; font-size: 19px; line-height: 1.3; font-weight: 600; }
+.d-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: 13px; color: var(--faint); }
+.d-meta .m-role { color: var(--muted); }
+.d-close {
+  grid-column: 2; grid-row: 1 / span 3; align-self: start; width: 32px; height: 32px; border-radius: 6px;
+  border: 1px solid var(--line2); background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.d-close:hover { color: var(--ink); border-color: var(--muted); }
+.d-body { flex: 0 1 auto; max-height: 46%; overflow-y: auto; padding: .4rem 1.5rem 1rem; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.d-sec h3 { margin: .9rem 0 .35rem; font-size: 12px; font-weight: 600; color: var(--muted); }
+.d-sec.need h3 { color: var(--you); }
+.d-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.d-wait { color: var(--faint); }
+.d-link a { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.d-talk { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--panel); }
+@media (max-width: 900px) { .drawer { width: 100vw; } }

@@ -865,8 +865,9 @@ type uiWork struct {
 	Title   string `json:"title"`
 	Project string `json:"project,omitempty"`
 	URL     string `json:"url,omitempty"`
-	// Why is what was asked, in the owner's words.
+	// Why is what was asked, in the owner's words; Note the task's latest note (where it stands, what it waits on).
 	Why   string     `json:"why"`
+	Note  string     `json:"note,omitempty"`
 	State task.State `json:"state"`
 	Role  string     `json:"role"`
 	// RoleState, Status and Since are the role's (up/down/…, busy/idle); Now and NowAt what it last said it does.
@@ -1078,7 +1079,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 		}
 
 		v := byRole[t.Role]
-		w := uiWork{Crew: key, ID: t.ID, Title: t.Headline(), Project: t.Where(), URL: t.URL, Why: t.Asked,
+		w := uiWork{Crew: key, ID: t.ID, Title: t.Headline(), Project: t.Where(), URL: t.URL, Why: t.Asked, Note: t.Note,
 			State: t.State, Role: t.Role, RoleState: v.State, Status: v.Status, Since: v.Since, Now: v.Now,
 			NowAt: v.NowAt, Prompt: v.Prompt, Worktree: t.Worktree, Created: t.Created, Updated: t.Updated,
 			Answered: t.Answered, Ignored: t.Ignored}
