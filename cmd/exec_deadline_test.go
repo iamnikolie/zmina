@@ -19,6 +19,7 @@ var execWithoutDeadline = map[string]string{
 	"cmd/lesson.go":            "the daily run started detached and never waited for; its own git and seat calls end",
 	"cmd/learn_pass.go":        "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
 	"cmd/memory.go":            "the memory pass started detached and never waited for; its seat has SeatTimeout",
+	"cmd/gocache.go":           "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",
 	"cmd/loop.go":              "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
 	"cmd/ui.go":                "the browser opener is started and never waited for",
 	"internal/codex/runner.go": "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
