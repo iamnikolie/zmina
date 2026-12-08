@@ -143,15 +143,6 @@ func TestOnlyTheRolePaneCounts(t *testing.T) {
 	eventually(t, func() bool { return c.Dead("r") })
 	assert.False(t, c.Has("r"))
 
-	// tmux 3.4 marks the pane dead when its terminal closes, and knows the exit status a moment later, once it has
-	// reaped the process: until then it says none.
-	var dead Pane
-	eventually(t, func() bool {
-		dead, err = c.Probe("r")
-		return err == nil && dead.Exit != ""
-	})
-	assert.Equal(t, Pane{State: Dead, ID: dead.ID, Kept: true, Exit: "status 0"}, dead, "how it ended, and no pid or path")
-
 	// tmux itself says which pane died: the role's, which commands aim at, while the other window's pane still runs.
 	id, err := c.target("r")
 	require.NoError(t, err)
@@ -475,6 +466,24 @@ func TestKillServerDoesNotBlockOnAStoppedServer(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("KillServer still blocked 15s on a stopped server")
 	}
+}
+
+// A dead pane says how its process ended once tmux knows it (tmux 3.4 marks a pane dead before it has reaped the
+// process, so it is waited for), and has no pid or path. A process of its own here: the role pane test's other window
+// must not wait on it.
+func TestProbeSaysTheExitStatus(t *testing.T) {
+	c := server(t)
+	require.NoError(t, c.Start("r", t.TempDir(), nil, []string{"sh", "-c", "sleep 0.3; exit 3"}))
+
+	var dead Pane
+
+	eventually(t, func() bool {
+		p, err := c.Probe("r")
+		dead = p
+
+		return err == nil && p.Exit != ""
+	})
+	assert.Equal(t, Pane{State: Dead, ID: dead.ID, Kept: true, Exit: "status 3"}, dead)
 }
 
 // How a dead pane's process ended is read from Probe's status/signal field, whichever tmux fills.
