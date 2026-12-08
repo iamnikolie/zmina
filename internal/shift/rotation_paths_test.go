@@ -153,8 +153,8 @@ func TestRestartByHandOnItsConversationIsResumed(t *testing.T) {
 	assert.Equal(t, 1, phaseLines(f, "designer", r.ID, PhaseClosed), "closed once")
 }
 
-// A role that holds nothing starts fresh with nothing to hand, and the record follows its boot alone: no restart line was
-// queued, so none is waited for.
+// zmina restart --fresh of a role that holds nothing hands it only its restart line, which names the way back to the
+// conversation it left; the line tells, it gives no work: the record closes rebuilt on its boot.
 func TestRestartByHandOfARoleHoldingNothingIsRebuiltOnItsBoot(t *testing.T) {
 	f := settled(t)
 	f.tk.list = nil
@@ -164,8 +164,11 @@ func TestRestartByHandOfARoleHoldingNothingIsRebuiltOnItsBoot(t *testing.T) {
 
 	r := lastRotation(t, f, "designer")
 	assert.Empty(t, r.Artifacts)
-	assert.Empty(t, r.Lines)
-	assert.Empty(t, f.s.State.Role("designer").Inbox)
+	require.Len(t, r.Lines, 1, "the line alone, no packet")
+	inbox := f.s.State.Role("designer").Inbox
+	require.Len(t, inbox, 1)
+	assert.True(t, strings.HasPrefix(inbox[0], restartLineHead+whyManual+". The conversation before: "), inbox[0])
+	assert.True(t, strings.HasSuffix(inbox[0], "up 'designer' --resume='sid-designer'"), inbox[0])
 
 	f.s.Tick()
 	require.True(t, lastRotation(t, f, "designer").Open(), "its boot turn is not over")

@@ -56,9 +56,9 @@ type Restart struct {
 	Why   string
 	Notes string
 	Done  string
-	// Back is the conversation the role was on before the fresh start, named in the restart line as the way back to it;
-	// empty when none is known. Not saved with a pending restart: FinishRestart reads it again.
-	Back string
+	// Back is the conversation the role was on before the fresh start, and the directory it ran in, named in the restart
+	// line as the way back to it; empty when none is known. Not saved with a pending restart: FinishRestart reads it again.
+	Back oldRun
 }
 
 // activityReader is a registry that reads a conversation's background work and the owner's last line (Claude's;
@@ -879,7 +879,7 @@ func (s *Shift) FinishRestart(job Restart) string {
 	// showed goes back to the head of the queue (start would do it, after the hand-out, and put it ahead of it).
 	s.settleEnded(job.Name, s.Now())
 
-	job.Back = s.rotationOld(job.Name, rid, back.session)
+	job.Back = s.rotationOld(job.Name, rid, back)
 
 	out, err := s.handOut(job)
 	if err == nil {
@@ -971,14 +971,14 @@ func waitingNote(ids []string) string {
 	return fmt.Sprintf(" Waiting, no packet: %s; zmina task show <id> once one is open again.", strings.Join(ids, ", "))
 }
 
-// wayBack is what a restart line says last: the command that puts the role back on the conversation it was on before, which
-// stays on disk. Empty when none is known.
-func (s *Shift) wayBack(name, session string) string {
-	if session == "" {
+// wayBack is what a restart line says last: the command that puts the role back on the conversation it was on before, in
+// the directory it ran in (the conversation stays on disk). Empty when none is known.
+func (s *Shift) wayBack(name string, old oldRun) string {
+	if old.session == "" {
 		return ""
 	}
 
-	return " The conversation before: " + s.resumeCommand(name, session, true)
+	return " The conversation before: " + s.resumeCommand(name, old.session, old.dir, true)
 }
 
 // restartLineFor is the line a restart queues first for the fresh session: why it was restarted, and where its note is (in each

@@ -3,6 +3,7 @@ package shift
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -42,10 +43,11 @@ func noteOf(a RotationArtifact) string {
 }
 
 // handFresh hands the tasks a role holds to the session just started fresh for it: the line that says why and a packet
-// each, at the head of its queue, as a restart's hand-out does. A role that holds none is handed nothing. A hand-out that
-// fails queues nothing and puts the deliveries it renewed back.
-func (s *Shift) handFresh(name, why, back string, tasks []task.Task) (handout, error) {
-	if len(tasks) == 0 || s.Tasks == nil {
+// each, at the head of its queue, as a restart's hand-out does. A role that holds none is handed only the line, when the
+// conversation it left is known (back): the way back to it; else nothing. A hand-out that fails queues nothing and puts the
+// deliveries it renewed back.
+func (s *Shift) handFresh(name, why string, back oldRun, tasks []task.Task) (handout, error) {
+	if len(tasks) == 0 && back.session == "" || len(tasks) > 0 && s.Tasks == nil {
 		return handout{}, nil
 	}
 
@@ -84,7 +86,7 @@ func (s *Shift) rotationStartedBy(name, id, why string, told bool) error {
 
 	tasks := s.heldTasks(name)
 
-	out, err := s.handFresh(name, why, s.rotationOld(name, id, ""), tasks)
+	out, err := s.handFresh(name, why, s.rotationOld(name, id, oldRun{}), tasks)
 	if err != nil {
 		err = fmt.Errorf("%s: it started fresh, but handing its tasks to it failed: %w; zmina sys rotation retry %s hands them again",
 			name, err, name)
@@ -393,7 +395,7 @@ func (s *Shift) BeginAbort(name string, o DownOptions, force bool) (RotationAbor
 	}
 
 	if plan.Left != "" {
-		plan.Return = s.resumeCommand(name, plan.Left, true)
+		plan.Return = s.resumeCommand(name, plan.Left, "", true)
 	}
 
 	if why := s.freshWork(rot, live != nil, s.Now()); why != "" && !force {
@@ -452,30 +454,42 @@ func (s *Shift) freshWork(rot Rotation, up bool, now time.Time) string {
 	return ""
 }
 
-// rotationOld is the conversation a fresh start took the role from: the one its rotation's record names, else last (what the
-// caller knows of it, may be empty).
-func (s *Shift) rotationOld(name, id, last string) string {
+// rotationOld is the conversation a fresh start took the role from, and the directory it ran in: the one its rotation's
+// record names, else last (what the caller knows of it, may be empty).
+func (s *Shift) rotationOld(name, id string, last oldRun) oldRun {
 	if id == "" {
 		return last
 	}
 
 	if r, ok := s.rotationByID(name, id); ok && r.From.Session != "" {
-		return r.From.Session
+		return oldRun{session: r.From.Session, dir: r.From.Dir}
 	}
 
 	return last
 }
 
-// resumeCommand is the command that puts a role on a conversation: with the role running, down first.
-func (s *Shift) resumeCommand(name, session string, running bool) string {
+// resumeCommand is the command that puts a role on a conversation, in dir when that is not the role's own (a task's
+// worktree: a conversation is resumed where it ran): with the role running, down first.
+func (s *Shift) resumeCommand(name, session, dir string, running bool) string {
 	crewArg := shellWord(s.Crew.Path)
 	up := fmt.Sprintf("zmina --crew %s up %s --resume=%s", crewArg, shellWord(name), shellWord(session))
+
+	if dir != "" && !s.ownDir(name, dir) {
+		up += " --dir=" + shellWord(dir)
+	}
 
 	if running {
 		return fmt.Sprintf("zmina --crew %s down %s --clear && %s", crewArg, shellWord(name), up)
 	}
 
 	return up
+}
+
+// ownDir reports whether dir is the role's own (its crew dir), where a start with no directory runs it anyway.
+func (s *Shift) ownDir(name, dir string) bool {
+	r, err := s.Role(name)
+
+	return err == nil && r.Dir != "" && filepath.Clean(r.Dir) == filepath.Clean(dir)
 }
 
 // abortable checks what the conversation a rotation took the role from needs to be started again.
@@ -744,7 +758,7 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 	var earlier []string
 
 	if done := doneOf(rot); done != "" || len(held) > 0 {
-		line := restartLineFor(rot.Why, artifactNotes(held), done) + s.wayBack(name, rot.From.Session)
+		line := restartLineFor(rot.Why, artifactNotes(held), done) + s.wayBack(name, oldRun{session: rot.From.Session, dir: rot.From.Dir})
 		if !s.restartLineHandled(name, rot, line) {
 			earlier = s.restartLinesWaiting(name)
 			heads = append([]headLine{{line: line, f: Facts{From: "zmina"}}}, heads...)

@@ -270,7 +270,7 @@ func (s *Shift) rotationBack(name string, from RotationFrom) string {
 		return ""
 	}
 
-	return s.resumeCommand(name, from.Session, s.State.Role(name).Up)
+	return s.resumeCommand(name, from.Session, from.Dir, s.State.Role(name).Up)
 }
 
 // rotationTail is what a note of a restart that failed says of its rotation: where to look.

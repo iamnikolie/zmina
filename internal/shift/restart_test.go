@@ -182,6 +182,24 @@ func TestRestartTakesANoteAlreadyWritten(t *testing.T) {
 	assert.True(t, strings.HasPrefix(rs.Inbox[1], "[zmina T-1] Read handoff packet "))
 }
 
+// A role that ran in a task's worktree is put back there: the way back names the directory, for a conversation is resumed
+// where it ran.
+func TestRestartWayBackNamesTheDirItRanIn(t *testing.T) {
+	f := restarting(t, "", 300_000, 10*time.Minute)
+	old := t.TempDir()
+	f.s.State.Role("designer").Dir = old
+	f.note(t, "T-1", f.now.Add(-10*time.Minute))
+
+	did := f.s.Tick()
+	require.Len(t, f.s.Restarts, 1, "%v", did)
+
+	f.finish(t)
+	inbox := f.s.State.Role("designer").Inbox
+	require.NotEmpty(t, inbox)
+	assert.True(t, strings.HasSuffix(inbox[0], " up 'designer' --resume='sid-designer' --dir="+shellWord(old)), inbox[0])
+	assert.Equal(t, old, lastRotation(t, f, "designer").From.Dir)
+}
+
 // restart_idle's first line names the way back to the conversation it left, as restart_at's does.
 func TestRestartIdleNamesTheWayBack(t *testing.T) {
 	f := restarting(t, "", 140_000, 55*time.Minute)
