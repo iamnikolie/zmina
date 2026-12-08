@@ -4481,6 +4481,7 @@ rose is seen against its own past. Off by default.
 | `requeued` | `requeued` |
 | `asked` | `asked`, not an edit (`A-n edited: …`) |
 | `lapsed` | `lapsed` |
+| `ask-over-budget` | `ask-over-budget` (a question refused past its role's `ask_budget`; Todo: Budget of asks) |
 | `watch-paused` | `watch-paused` |
 | `loop-gate` | `loop-gate` |
 

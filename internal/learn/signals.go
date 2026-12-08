@@ -50,6 +50,7 @@ var Signals = []Signal{
 	{Name: "requeued", About: "a line given back after it was taken", match: is("requeued")},
 	{Name: "asked", About: "a question put to the owner", match: askedNew},
 	{Name: "lapsed", About: "a question to the owner lapsed", match: is("lapsed")},
+	{Name: "ask-over-budget", About: "a question to the owner refused past its role's ask_budget", match: is("ask-over-budget")},
 	{Name: "watch-paused", About: "a scout paused", match: is("watch-paused")},
 	{Name: "loop-gate", About: "a gate of the merge loop failed", match: is("loop-gate")},
 }

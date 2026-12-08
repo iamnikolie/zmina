@@ -36,6 +36,7 @@ func TestClassify(t *testing.T) {
 		{ev(now, "dev", "asked", "A-3 decision: which"), "asked", ""},
 		{ev(now, "dev", "asked", "A-3 edited: text"), "", ""},
 		{ev(now, "zmina", "lapsed", "A-3"), "lapsed", ""},
+		{ev(now, "dev", "ask-over-budget", "8 of 8 in 7 days: which"), "ask-over-budget", ""},
 		{ev(now, "dev", "after-merge-env", "no network"), "", ""},
 		{ev(now, "dev", "up", ""), "", ""},
 	}
