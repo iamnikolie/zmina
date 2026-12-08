@@ -63,8 +63,8 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 6. Check and ship
 
-- [ ] 27. Tests for each piece; the public-repo check stays green.
-- [ ] 28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
+- [x] 27. Tests for each piece; the public-repo check stays green.
+- [x] 28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
 - [ ] 29. Release when the owner says so: the verify gate, then main, install, servers.
 - [ ] 30. Move live crews one at a time, with a way back.
 - [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
@@ -79,3 +79,5 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: `work new --step <role> --asked` files a work with its first step, `--plan <role>` with a plan step whose parts the owner trims; a role's packet names the work its step is of and that it closes with its handoff; dispatcher and role instructions file works first; `work backfill` groups open tasks into works (unsure ones told to the owner) (14, 15, 18, 19). 16: wrapping every new task in a work broke the old close-with-a-note flow (62 tests), so a task filed with no work stays one and the board shows it as its own card; backfill wraps old ones. 17: dispatch rules exist (routes); removing the duplicate dispatcher seats is a change to live crews, done with item 30.
 - 2026-12-08: `work out` records what went outside (what, to whom, when) and is refused without the owner's own yes to an ask about the work, one yes per thing; roles are told so in the packet and the reminder step (20). A work says how its steps are reviewed (`--review off|1-5`), never more than the crew file's (23). Full suite green but for two old macOS temp-path tests.
 - 2026-12-08: the talker: an "Ask" window on the board; each message is a fresh model run with the works, what waits on the owner, the open work's page and the last 8 lines of the talk (no context of its own); it answers and names actions from a short list (file, change, part, drop a work, answer an ask) that zmina runs as `talker`; never a line to a role, never the owner's yes to go outside (24–26). Schema checked against the real model once.
+- 2026-12-08: end-to-end test of three works on a trial crew, roles played through the CLI: a tool release made of two parts, a design that starts with a plan the owner trims, an office letter sent on the owner's yes and followed up after its date (28). It showed two fixes: a part that is ready counts as done for its parent in the same sweep, and a work closes on a step of its own (its parts done alone leave it saying its last step is to come). Tests for every piece, the full suite and the public check green (27).
+- Left: 29 (release) waits for the owner's word; 30 and 31 follow it; 17's removal of duplicate dispatcher seats goes with 30.

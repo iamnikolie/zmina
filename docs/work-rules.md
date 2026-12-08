@@ -7,7 +7,7 @@ activity ("security review") and not a wish ("my tools are safe") unless it has 
    Bad: "tool: security review". Good: "An agent in your browser sees only the site you handed it".
 2. Every work has a done check anyone can run: "a handed-over tab cannot open another site".
 3. A work holds steps (one role each) and other works. A parent is done when all its parts and its own steps are
-   done. One work may sit under two parents (a shared library fix needed by two releases); it is shown under both,
+   done; it closes on a step of its own, the one that hands the result to the owner (release, install, send). One work may sit under two parents (a shared library fix needed by two releases); it is shown under both,
    never copied. Depth is not capped; the board shows one level at a time.
 4. A step ends with a result, and the result may add steps or works: this is how a plan, a review and a fix appear.
 5. Whoever made a step does not check it.

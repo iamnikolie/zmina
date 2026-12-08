@@ -3008,7 +3008,9 @@ out from its steps and parts with no model:
   until it comes), on `later` when its only steps left are parked; a part's wait when every part left waits;
 - `going` while a step is open or a part goes; a step closed as done whose review is due and not made yet still goes (its
   review task, which the loop makes a step of the same works, is the next step);
-- **ready** when every step and part is done or dropped and at least one is done: zmina's sweep closes it as done. A work with
+- **ready** when every step and part is done or dropped and at least one step of its own is done (the last one hands the
+  result to the owner: a release, an install, a letter sent): zmina's sweep closes it as done. A work whose parts are done and
+  that has no step of its own done goes on, saying its last step is to come; it is closed by that step, or by hand. A work with
   no step yet goes, and says it waits for its first step.
 
 A role closes a step of a work as done only with its **handoff**: the task's result (`task result`, or `task done --result`:

@@ -88,10 +88,11 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 			moved = p.Last
 		}
 
-		switch p.State {
-		case Done:
+		// A part that is ready is done but for its close, which the same sweep makes.
+		switch {
+		case p.State == Done, p.Ready:
 			st.PartsDone++
-		case Dropped:
+		case p.State == Dropped:
 		default:
 			openParts = append(openParts, p)
 		}
@@ -131,6 +132,10 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 	case st.StepsDone+st.PartsDone == 0:
 		st.State = Going
 		st.Now = "no step yet: the work waits for its first step"
+	case st.StepsDone == 0:
+		// Its parts are done; the work itself closes on a step of its own, the one that hands the result to the owner.
+		st.State = Going
+		st.Now = "every part is done: its own last step is to come (release, install, send), or close it"
 	default:
 		st.State, st.Ready = Going, true
 		st.Now = "every step and part is done"
