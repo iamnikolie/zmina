@@ -139,6 +139,8 @@ type PruneResult struct {
 	PushRefused bool
 	Draft       string
 	DraftVia    string
+	// Trial is how many lesson rules it left out because zmina landed them and they are on probation (Config.Probation).
+	Trial int
 	// Made says this pass cut Branch itself (its git branch succeeded): only then is it the pass's to delete when
 	// nothing was pushed. A pass that failed before (a fetch, a name taken) leaves Branch a name only, and a branch of
 	// that name someone else's.
@@ -259,6 +261,43 @@ func lineSet(text string) map[string]bool {
 	return out
 }
 
+// onTrial reports whether a lesson rule (its ID LS-n, LS-n+LS-m, with a #k when a lesson has several) names a lesson
+// on probation.
+func onTrial(id string, probation []Lesson) bool {
+	id, _, _ = strings.Cut(id, "#")
+
+	for one := range strings.SplitSeq(id, "+") {
+		for _, l := range probation {
+			if l.ID == one {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// trialEdit is the rule on probation an edit takes a line of, by its ID; empty when none.
+func trialEdit(edits []Edit, trial []Rule) string {
+	for _, e := range edits {
+		file := path.Clean(filepath.ToSlash(e.File))
+
+		for _, r := range trial {
+			if r.File != file {
+				continue
+			}
+
+			for line := range strings.SplitSeq(r.Text, "\n") {
+				if strings.Contains(e.Old, line) {
+					return r.ID
+				}
+			}
+		}
+	}
+
+	return ""
+}
+
 // pick is the rules a pass reads: those read longest ago (never first), the oldest added first, at most max.
 func pick(rules []Rule, opt PruneOptions) []Rule {
 	out := slices.Clone(rules)
@@ -340,8 +379,22 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 		return res, err
 	}
 
-	rules := pick(all, opt)
-	res.Rules, res.Read = len(all), len(rules)
+	// A rule zmina landed is on trial until its probation ends: a removal now would leave the lesson Landed with its
+	// lines gone, so the same mistake filed again would count against a rule no longer there. The pass reads it after.
+	var trial []Rule
+
+	rest := make([]Rule, 0, len(all))
+
+	for _, r := range all {
+		if onTrial(r.ID, cfg.Probation) {
+			trial = append(trial, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+
+	rules := pick(rest, opt)
+	res.Rules, res.Read, res.Trial = len(all), len(rules), len(trial)
 
 	if len(rules) == 0 && !opt.Hand {
 		return res, nil
@@ -441,6 +494,13 @@ func PruneRules(ctx context.Context, cfg Config, opt PruneOptions, seat Seat) (P
 				}
 
 				res.Held = append(res.Held, head+": held back, "+why)
+
+				continue
+			}
+
+			// A hand-written verdict or a merge's second edit may still reach a rule on probation: it stays.
+			if id := trialEdit(p.v.Edits, trial); id != "" {
+				res.Held = append(res.Held, head+": not applied, it changes "+id+", on probation")
 
 				continue
 			}

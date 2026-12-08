@@ -288,3 +288,56 @@ exec "$MOVE_GIT" "$@"
 	assert.NotEmpty(t, gitOut(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
 		"the other creator's unpushed commit keeps a branch")
 }
+
+// A rule zmina landed is on probation: the prune pass leaves it out (a removal would leave the lesson merged with its
+// lines gone, free to land again), and zmina lesson revert waits while a pass works the repository.
+func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
+	file, origin, checkout := pruneCrew(t, "lessons:\n  prune: on\n")
+	calls := withPruneSeat(t)
+	t.Setenv("ZMINA_ROLE", "")
+
+	c := mustCrew(t, file)
+	landed := gitOut(t, checkout, "log", "-1", "--format=%H", "--grep=^Lesson: LS-1$", "origin/main")
+	require.NotEmpty(t, landed)
+
+	l, err := lessonStore(c).Add(lesson.Lesson{Rule: "Run tools/old.sh before a release", Why: "once", Applies: lesson.Every},
+		time.Now())
+	require.NoError(t, err)
+	require.Equal(t, "LS-1", l.ID)
+
+	l.State, l.Commit, l.Landed = lesson.Merged, landed, time.Now()
+	require.NoError(t, lessonStore(c).Put(l))
+
+	out, _, err := zm(t, file, "lesson", "prune")
+	require.NoError(t, err)
+	assert.Equal(t, 1, *calls, "the seat only: it kept the one rule it was given")
+	assert.Contains(t, out, "read 1 of 2 lesson rules (1 more on probation, left for later), kept 1")
+	assert.NotContains(t, out, "LS-1 stale")
+	assert.Empty(t, gitOut(t, origin, "for-each-ref", "refs/heads/lessons/"), "nothing to put to the owner")
+	assert.Contains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "old.sh")
+
+	pst, err := lesson.LoadPruneState(lessonDir(c))
+	require.NoError(t, err)
+	assert.NotContains(t, pst.Reviewed, "LS-1", "read once its probation is over")
+
+	pst.Running = time.Now()
+	require.NoError(t, lesson.SavePruneState(lessonDir(c), pst))
+
+	tip := gitOut(t, origin, "rev-parse", "main")
+
+	_, _, err = zm(t, file, "lesson", "revert", "LS-1")
+	require.ErrorContains(t, err, "a prune pass is going since")
+	assert.Equal(t, tip, gitOut(t, origin, "rev-parse", "main"), "nothing pushed")
+
+	got, err := lessonStore(c).Get("LS-1")
+	require.NoError(t, err)
+	assert.Equal(t, lesson.Merged, got.State)
+
+	// Once the pass is over the revert goes.
+	pst.Running = time.Time{}
+	require.NoError(t, lesson.SavePruneState(lessonDir(c), pst))
+
+	out, _, err = zm(t, file, "lesson", "revert", "LS-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "LS-1 reverted on main")
+}

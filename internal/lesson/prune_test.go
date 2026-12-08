@@ -163,6 +163,43 @@ func TestPruneCommitsCheckedRemovalsOneARule(t *testing.T) {
 	assert.True(t, merged)
 }
 
+// A rule zmina landed is on probation: the pass does not read it, and no verdict on another rule takes its lines.
+func TestPruneLeavesRulesOnProbation(t *testing.T) {
+	_, checkout := pruneFixture(t)
+
+	rule := "- Run tools/old.sh before a release."
+	hand := HandID("CLAUDE.md", rule)
+
+	plan := PrunePlan{Rules: []RuleVerdict{
+		{ID: "LS-1", Verdict: PruneStale, EvidencePath: "tools/README.md", Evidence: "old.sh is gone",
+			Edits: []Edit{{File: "CLAUDE.md", Old: rule + "\n", New: ""}}, Reason: "the script is gone"},
+		{ID: "H-1", File: "CLAUDE.md", Rule: rule, Verdict: PruneStale, EvidencePath: "tools/README.md",
+			Evidence: "old.sh is gone", Edits: []Edit{{File: "CLAUDE.md", Old: rule + "\n", New: ""}}, Reason: "gone"},
+		{ID: "LS-2", Verdict: PruneMerge, With: "- Reply short.", Evidence: "CLAUDE.md says it",
+			Edits: []Edit{{File: "CLAUDE.md", Old: "- Keep replies short.\n", New: ""}}, Reason: "said already"},
+	}}
+	checks := []Check{{ID: "LS-1", OK: true}, {ID: hand, OK: true}, {ID: "LS-2", OK: true}}
+
+	cfg := pruneConfig(t, checkout)
+	cfg.Probation = []Lesson{{ID: "LS-1", State: Merged, Commit: "abc", Landed: cfg.Now.Add(-time.Hour)}}
+
+	var prompts []string
+
+	res, err := PruneRules(context.Background(), cfg, PruneOptions{Max: 60, Hand: true}, pruneSeat(t, plan, checks, &prompts))
+	require.NoError(t, err)
+	assert.NotContains(t, prompts[0], `"id": "LS-1"`, "a rule on probation is not given to the seat")
+	assert.Equal(t, 4, res.Rules)
+	assert.Equal(t, 3, res.Read)
+	assert.Equal(t, 1, res.Trial)
+	assert.NotContains(t, res.Reviewed, "LS-1")
+
+	require.Len(t, res.Pruned, 1)
+	assert.Equal(t, "LS-2", res.Pruned[0].ID)
+	require.Len(t, res.Held, 1, "the hand-written verdict that quotes LS-1's line")
+	assert.Contains(t, res.Held[0], "not applied, it changes LS-1, on probation")
+	assert.Contains(t, gitT(t, checkout, "show", res.Branch+":CLAUDE.md"), rule)
+}
+
 func TestPruneNeverRunsTheSeatWithNothingToRead(t *testing.T) {
 	_, checkout := repoFixture(t)
 
