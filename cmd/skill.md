@@ -157,7 +157,7 @@ notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (h
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 ask_shelf: 7d                            # a look left unanswered this long lapses: a decision takes its recommendation, a check is set aside (default 7d, 1h at least; off)
-ask_budget: 8                            # questions each role may put to you in 7 days; past it a look is refused (default off; the dispatcher has only its own; Todo: Budget of asks)
+ask_budget: 8                            # questions each role may put to you in 7 days; past it a look is refused (default off; the dispatcher has only its own; Ask budget)
 owner_lang: ru                           # the language you read: every role writes its questions to you in it (default: none said)
 plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run, actions optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
@@ -3191,19 +3191,6 @@ A plugin told of an ask is told again at once when its class changes (`class` sa
 a lessons run's questions are no ask at all: they are hygiene, the dispatcher's (see the crew file and Lessons). A crew with `owner_lang: ru` tells every role to write the title, text, recommendation, reason and
 options of what it puts on his list in that language.
 
-**Budget of asks.** The crew's `ask_budget: <n>` is how many questions each role may put to the owner in 7 days, counted
-back from now; a role's own `ask_budget: <n>|off` overrides it, and the dispatcher, where a role past its budget takes its
-question, is limited only by its own. Default off: nothing is counted against anything. What a role puts on the owner's
-list itself with `todo add` is marked in its file (`"budgeted": true`) and spends one, its instances' with it, whatever
-becomes of it: answered, still open, or closed unanswered (lapsed at `ask_shelf`, or past its `until`), which is spent for
-nothing. A `todo decided` item, a worker's question to its lead (lifted later or not), a typed ask (`--rule`, `--action`),
-one the owner's hand puts in a role's name (`--from` without `$ZMINA_ROLE` of that role) and one entered from another crew
-spend nothing; nor does an ask from before the budget. The last one left is said (`zmina: the last of dev's 8 questions to
-the owner in 7 days (ask_budget)`). Past it a look is refused, nothing written, exit 1: `dev has put 8 questions to the owner
-in 7 days, 2 of them lapsed unanswered, its ask_budget is 8: decide it yourself and record it (zmina todo decided …), or take
-it to the dispatcher (zmina send dispatcher --when-idle …); a question only the owner may settle, now, goes with --decide`,
-event `ask-over-budget`. A decide (`--decide`, `--security`) always goes, spends one, and says it is past the budget.
-
 **Until.** `todo add --until HH:MM|<span>` says when the asker wants the answer by. `HH:MM` is the next such time on the
 crew's clock (its `timezone`) at least 2 h ahead: `--until 18:00` given at 15:59 is today's 18:00, at 16:01 tomorrow's
 (a day whose clock skips that time in a DST change has none; one that reads it twice offers both).
@@ -3252,7 +3239,7 @@ open ask.
 | `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--decide] [--security] [--until HH:MM\|<span>] [--project <p>]` | ask the owner; prints `A-3`. `--until` is when you want it answered by (see Until). `--decide` makes it a decide (see Two classes): it reaches him at once and never lapses; without it, a look for his digest. `--security` marks a question about security (a secret in the open, a leak, access): a decide, listed first among them. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …] [--decide[=false]]` | change an open ask's words (`-` clears one; `--decide` makes it a decide, `--decide=false` a look; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
-| `zmina todo [ls] [--full] [--json] [--all] [--to <lead>]` | bare `todo` is `todo ls`, the same output and exit code (`todo --help`, `help todo` and `todo help` still show the help; a word that is no command of `todo` fails with the commands meant and prints no list). What waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. `--to <lead>`: that role's list instead, the questions its workers asked it (no waiting task, no parked count). |
+| `zmina todo [ls] [--full] [--json] [--all] [--to <lead>]` | bare `todo` is `todo ls`, the same output and exit code (`todo --help`, `help todo` and `todo help` show the help; a word that is no command of `todo` fails with the commands meant and prints no list). What waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. `--to <lead>`: that role's list, the questions its workers asked it (no waiting task, no parked count). |
 | `zmina todo yes <id> [--rec-sum <sum>]` | take a decision's recommendation; on a decided item, it is fine (closed, nothing queued). `--rec-sum` is the sum of the recommendation the owner was shown (a plugin's `answer.yes` carries it): refused when the ask's recommendation is another now, edited since it was shown (`A-3: the recommendation changed since it was shown; it is now: …`), so a button sent before an edit never approves what replaced it. A plugin's yes (`--by`) without one is refused; a yes typed by hand or given on the page takes the ask as it is. A crew push ask (below) takes no plain yes. |
 | `zmina todo add --action crew-push <node> [--task T-n] [--from <role>] [--project <p>]` | ask the owner to push this crew's file to one node of its `nodes:` (below); zmina reads both files and builds the ask itself, prints `A-3`. Any other words (`--rec`, `--option`, `--reason`, `--title`, `--kind`, `--blocks`, `--security`, `--decide`, `--until`, text after the node) are refused. It has no class: it never lapses. |
 | `zmina todo yes <id> --by <plugin> --action-sum <sum>` | the owner's yes to a crew push ask, through a plugin the crew file allows it: runs that push, once (below). |
@@ -3340,7 +3327,22 @@ and a crew whose file or state does not read claims nothing. The owner's own ter
 thread no crew's seat on the shared daemon runs) and a session of the crew itself enter as they always did, so the
 owner's own answer and one an agent entered for the owner are told apart. The mark says where a command ran, not that the
 owner said it; who acts is unchanged, but for the owner's own answer on the todo: a Codex session any crew of the node could
-own answers as `codex-thread` (`role codex-thread, entered by dev of crew default`), never as the owner (see Todo).
+own answers as `codex-thread` (`role codex-thread, entered by dev of crew default`), never as the owner.
+
+### Ask budget
+
+The crew's `ask_budget: <n>` is how many questions each role may put to the owner in 7 days, counted
+back from now; a role's own `ask_budget: <n>|off` overrides it, and the dispatcher, where a role past its budget takes its
+question, is limited only by its own. Default off: nothing is counted against anything. What a role puts on the owner's
+list itself with `todo add` is marked in its file (`"budgeted": true`) and spends one, its instances' with it, whatever
+becomes of it: answered, still open, or closed unanswered (lapsed at `ask_shelf`, or past its `until`), which is spent for
+nothing. A `todo decided` item, a worker's question to its lead (lifted later or not), a typed ask (`--rule`, `--action`),
+one the owner's hand puts in a role's name (`--from` without `$ZMINA_ROLE` of that role) and one entered from another crew
+spend nothing; nor does an ask from before the budget. The last one left is said (`zmina: the last of dev's 8 questions to
+the owner in 7 days (ask_budget)`). Past it a look is refused, nothing written, exit 1: `dev has put 8 questions to the owner
+in 7 days, 2 of them lapsed unanswered, its ask_budget is 8: decide it yourself and record it (zmina todo decided …), or take
+it to the dispatcher (zmina send dispatcher --when-idle …); a question only the owner may settle, now, goes with --decide`,
+event `ask-over-budget`. A decide (`--decide`, `--security`) always goes, spends one, and says it is past the budget.
 
 ### A worker asks its lead
 
@@ -4481,7 +4483,7 @@ rose is seen against its own past. Off by default.
 | `requeued` | `requeued` |
 | `asked` | `asked`, not an edit (`A-n edited: …`) |
 | `lapsed` | `lapsed` |
-| `ask-over-budget` | `ask-over-budget` (a question refused past its role's `ask_budget`; Todo: Budget of asks) |
+| `ask-over-budget` | `ask-over-budget` (a question refused past its role's `ask_budget`; Ask budget) |
 | `watch-paused` | `watch-paused` |
 | `loop-gate` | `loop-gate` |
 
@@ -4912,7 +4914,7 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.` Read from the review tasks' `review.verify`; `--role r`
   is that reviewer's; `--json` has them as `review_findings`; `--all` asks the peers too (one older than this has none).
 - **Asks**, under the table: each role's questions to the owner in the last 7 days, whatever `--since` says, against its
-  `ask_budget` where it has one, and how many of them lapsed unanswered (Todo: Budget of asks), the most
+  `ask_budget` where it has one, and how many of them lapsed unanswered (Ask budget), the most
   asked first: `Asks to the owner, last 7 days: dispatcher 9 of 20, dev 3 of 8 (1 lapsed unanswered), planner 2, devops 0
   of 2.` A role that asked nothing shows only with a budget; none at all, no line. Only what a role put to the owner itself
   counts (`budgeted` in the ask's file), an instance's with its role's; `--role r` is r's role; `--json` has them as `asks`
