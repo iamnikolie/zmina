@@ -446,8 +446,10 @@ thread, by key: every handler of `<codex_home>/hooks.json` and of `<codex_home>/
 when it is a link), and so does every other key of that `config.toml`'s `[hooks.state]` but the thread's own
 (`/<session-flags>/...`) and a repo's (`<repo>/.codex/hooks.json`, `<repo>/.codex/config.toml`): Codex reads
 `hooks.json` again at each thread start, resume and hook refresh, and runs a hook it finds at a key the state already
-trusts, so a hook added after the start at a key trusted before it stays off too. All of it is read afresh at each
-start; the home is the role's, the shared daemon's too, and nothing in it is changed. A `hooks.json` or `config.toml` that cannot be read or is not the shape Codex reads refuses the start, and
+trusts, so a hook added after the start at a key trusted before it stays off too. A key is judged as Codex reads
+it, trimmed of white space. All of it is read afresh at each start, and only then: a hook first trusted in the home
+after a kit role started is not in its thread's config until the role's next start. The home is the role's, the
+shared daemon's too, and nothing in it is changed. A `hooks.json` or `config.toml` that cannot be read or is not the shape Codex reads refuses the start, and
 doctor and `kit show` say so (`role pat: codex hooks <codex_home>/hooks.json: not a hooks file: ...: its start is
 refused`): a kit role never runs with hooks it could not switch off. `kit show` lists those keys (`hooks off:`,
 `hooks_off` in JSON). A repo's own `.codex/` hooks are the repo's, as its `AGENTS.md` is, and stay. zmina has no hooks

@@ -557,13 +557,19 @@ func stateHookKeys(homes []string, state any) ([]string, error) {
 
 	var keys []string
 
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		if strings.HasPrefix(key, CodexHookSource+":") || projectHookKey(homes, key) {
+	// Codex trims a state key of white space and drops an empty one before it reads it: so is it judged and written
+	// here, or a padded repo or session-flags key would switch off the hook it trims onto.
+	for _, raw := range slices.Sorted(maps.Keys(table)) {
+		key := strings.TrimSpace(raw)
+		if key == "" || strings.HasPrefix(key, CodexHookSource+":") || projectHookKey(homes, key) ||
+			slices.Contains(keys, key) {
 			continue
 		}
 
 		keys = append(keys, key)
 	}
+
+	slices.Sort(keys)
 
 	return keys, nil
 }
