@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -78,4 +79,43 @@ func TestMapStreamIsCutFromTheSnapshot(t *testing.T) {
 	assert.NotNil(t, m.Orgs, "organizations are a list, empty when none is held")
 
 	require.NoError(t, json.Unmarshal(uiMapJSON([]byte("not json")), &m), "a snapshot that does not read gives an empty map")
+}
+
+func TestMapSaysWhatATurnIsAbout(t *testing.T) {
+	opened := func(role string, o *registry.Opening) uiRole {
+		return uiRole{View: shift.View{Role: role, State: "up", Status: "busy", Opened: o}}
+	}
+
+	s := uiSnapshot{Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+		opened("dev", &registry.Opening{Trigger: registry.TriggerDelivery, Task: "T-5", Head: "rebase T-5 on main"}),
+		opened("analyst", &registry.Opening{Trigger: registry.TriggerOwner, Head: "how is the report?"}),
+		opened("writer", &registry.Opening{Trigger: registry.TriggerPeer, From: "lead", Head: "merge it"}),
+		opened("lead", &registry.Opening{Trigger: registry.TriggerOwner, Head: "and this one?"}),
+		opened("idle", &registry.Opening{Trigger: registry.TriggerDelivery, Task: "T-8", Head: "an old line about T-8"}),
+	}}},
+		Work: []uiWork{
+			{Crew: "office", ID: "T-5", Title: "the rebase", Role: "dev", Lane: "others"},
+			{Crew: "office", ID: "T-7", Title: "the plan", Role: "lead", Lane: "go"},
+		},
+	}
+
+	roles := map[string]uiMapRole{}
+	for _, r := range mapOf(s, nil).Crews[0].Roles {
+		roles[r.Role] = r
+	}
+
+	require.NotNil(t, roles["dev"].Task, "a line about an open task makes the turn that task's")
+	assert.Equal(t, "T-5", roles["dev"].Task.ID)
+	assert.Nil(t, roles["dev"].On)
+
+	require.NotNil(t, roles["analyst"].On, "a line about no task is a talk")
+	assert.Equal(t, uiMapLine{From: "owner", Head: "how is the report?"}, *roles["analyst"].On)
+	assert.Equal(t, "lead", roles["writer"].On.From, "a session's message names the session")
+
+	require.NotNil(t, roles["lead"].Task, "a role that holds a task in progress talks inside it")
+	assert.Equal(t, "T-7", roles["lead"].Task.ID)
+	assert.Nil(t, roles["lead"].On)
+
+	assert.Nil(t, roles["idle"].Task, "a closed task is no one's work")
+	assert.Equal(t, "an old line about T-8", roles["idle"].On.Head)
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/registry"
 )
 
 // The page's first screen is the map: every organization, its crews and each role of them, whether it works and
@@ -43,6 +44,33 @@ type uiMapRole struct {
 	Limit string     `json:"limit,omitempty"`
 	Since time.Time  `json:"since,omitzero"`
 	Task  *uiMapTask `json:"task,omitempty"`
+	// On is the line its last turn started from, when that turn is about no task it holds: a talk, not a task.
+	On *uiMapLine `json:"on,omitempty"`
+}
+
+// uiMapLine is the line a role's turn started from: who it came from (owner, zmina, another crew, the schedule or a
+// session's name) and its first words.
+type uiMapLine struct {
+	From string `json:"from"`
+	Head string `json:"head"`
+}
+
+// lineFrom is who a turn's opening line came from, in the map's words.
+func lineFrom(o *registry.Opening) string {
+	switch o.Trigger {
+	case registry.TriggerOwner:
+		return "owner"
+	case registry.TriggerRemote:
+		return "another crew"
+	case registry.TriggerSchedule:
+		return "schedule"
+	case registry.TriggerPeer:
+		if o.From != "" {
+			return o.From
+		}
+	}
+
+	return "zmina"
 }
 
 // uiMapCrew is one crew on one node.
@@ -145,8 +173,11 @@ func mapOf(s uiSnapshot, orgs []uiMapOrg) uiMap {
 	}
 
 	held := map[[2]string]*uiMapTask{}
+	active := map[[2]string]*uiMapTask{}
 
 	for _, w := range s.Work {
+		active[[2]string{w.Crew, w.ID}] = &uiMapTask{ID: w.ID, Title: w.Title}
+
 		k := [2]string{w.Crew, w.Role}
 		if w.Lane == "go" && w.Role != "" && held[k] == nil {
 			held[k] = &uiMapTask{ID: w.ID, Title: w.Title}
@@ -170,6 +201,16 @@ func mapOf(s uiSnapshot, orgs []uiMapOrg) uiMap {
 				Task: held[[2]string{c.Key, r.Role}]}
 			if mr.State == "up" {
 				mr.Status, mr.WaitingFor, mr.Limit = r.Status, r.WaitingFor, r.TurnErrorKind
+
+				// The line its turn started from says what the turn is about: a task still open, else a talk when it holds
+				// no task in progress.
+				if o := r.Opened; o != nil {
+					if t := active[[2]string{c.Key, o.Task}]; t != nil {
+						mr.Task = t
+					} else if mr.Task == nil && o.Head != "" {
+						mr.On = &uiMapLine{From: lineFrom(o), Head: o.Head}
+					}
+				}
 			}
 
 			mc.Roles = append(mc.Roles, mr)

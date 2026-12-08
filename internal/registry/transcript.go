@@ -51,6 +51,8 @@ type Turn struct {
 	Cut bool `json:",omitempty"`
 	// Model is the model id of the last turn's reply (claude-sonnet-5-5); empty when it is not known, as Context.
 	Model string `json:",omitempty"`
+	// Opened is the line that started the last turn (see opening); nil when it is not in the part read.
+	Opened *Opening `json:",omitempty"`
 }
 
 // line is the part of a transcript line zmina reads.
@@ -281,6 +283,7 @@ func lastTurn(path string) (Turn, error) {
 
 	t := readTurn(lines[:end])
 	t.Cut = off > 0
+	t.Opened = opening(lines)
 
 	for i := len(lines) - 1; i >= 0; i-- {
 		if lines[i].Type != "system" || lines[i].Subtype != "compact_boundary" {
