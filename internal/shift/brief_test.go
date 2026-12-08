@@ -69,19 +69,20 @@ func TestRestartAsksForTheBriefAndThePacketNamesItFirst(t *testing.T) {
 		"the brief before the checkpoint, which stays the last write")
 	assert.Empty(t, asked[0].Brief, "no brief recorded yet")
 
-	// The role writes the brief, then its checkpoint, which records it.
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	require.NoError(t, os.WriteFile(path, []byte("# T-1\nrules, what is left, traps\n"), 0o600))
-	*f.now = f.now.Add(time.Minute)
-	f.note(t, "T-1", *f.now)
+	// The role writes the brief, then its checkpoint, which records it (note: as zmina task checkpoint does).
 	tk, err := f.tk.Get("T-1")
 	require.NoError(t, err)
+	f.writeBrief(t, "T-1")
 	changed, warning := f.s.RecordBrief(&tk)
 	assert.True(t, changed)
 	assert.Empty(t, warning)
 	assert.Equal(t, path, tk.Brief)
-	require.NoError(t, f.tk.Put(tk))
 
+	*f.now = f.now.Add(time.Minute)
+	f.note(t, "T-1", *f.now)
+	tk, err = f.tk.Get("T-1")
+	require.NoError(t, err)
+	assert.Equal(t, path, tk.Brief)
 	changed, _ = f.s.RecordBrief(&tk)
 	assert.False(t, changed, "recorded once")
 
