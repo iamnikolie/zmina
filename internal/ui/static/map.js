@@ -115,12 +115,15 @@ function renderLive() {
 // roleRow is one role, up on the nodes given, in one state: lamp, name, state word, what it does, where it runs.
 // A review task's title opens with what it reviews ("Review of T-12: …"): the map shows the subject.
 const subject = (t) => t.replace(/^Review of T-\d+:\s*/, "review: ");
+// who is where a talk's line came from: the owner reads it as "you".
+const who = (from) => (from === "owner" ? "you" : from) + ":";
 
 function roleRow(crew, x, now, showPlace) {
   const { r, s, nodes } = x;
   const row = attrs(el("li", "r " + s.cls), { "data-k": crew.name + "/" + r.role + "@" + nodes.join("+"), title: r.about || "" });
   let what = null;
   if (r.task) what = attrs(el("span", "task", el("span", "tid", r.task.id), " ", subject(r.task.title)), { title: r.task.title });
+  else if (s.cls === "work" && r.on) what = attrs(el("span", "task", el("span", "who", who(r.on.from)), " ", r.on.head), { title: r.on.head });
   else if (s.cls === "work" && r.since) what = el("span", "task quiet", "for " + ago(r.since, now));
   row.append(el("span", "lamp"), el("span", "rn", r.role), el("span", "sw", s.word), what || el("span", "task"),
     !showPlace ? el("span", "places") : el("span", "places", nodes.map((n) => attrs(el("span", "where " + side(n), place(n)), { title: n }))));
@@ -134,7 +137,7 @@ function ups(crew) {
   for (const c of crew.at) for (const r of c.roles) {
     if (r.state !== "up") continue;
     const s = stateOf(r);
-    const same = !r.task && out.find((x) => x.r.role === r.role && x.s.cls === s.cls && !x.r.task);
+    const same = !r.task && !r.on && out.find((x) => x.r.role === r.role && x.s.cls === s.cls && !x.r.task && !x.r.on);
     if (same) same.nodes.push(c.node || "");
     else out.push({ r, s, nodes: [c.node || ""] });
   }

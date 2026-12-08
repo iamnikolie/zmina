@@ -373,6 +373,9 @@ type View struct {
 	// says so (when the ticker first read it; the time of this read when the line is newer than the last beat).
 	Now   string    `json:"now,omitempty"`
 	NowAt time.Time `json:"now_at,omitzero"`
+	// Opened is the line that started the role's last turn, from its transcript: what started it, who sent it, the task it
+	// names and its first words (registry.Opening). Read on every look; it is not kept in the state.
+	Opened *registry.Opening `json:"opened,omitempty"`
 	// PlanHeld says that nothing is delivered to the role because a window of its plan is at the hold share (the crew file's
 	// limits: hold): that window in words (`claude 5h window`), PlanHeldUntil when it resets, in the crew's location. Read from
 	// the holds file on every look; it is not kept in the state. The owner's own line still goes through.
@@ -573,7 +576,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		v.Status, v.SessionID, v.Since = sess.Status, sess.SessionID, sess.StatusSince()
 		v.WaitingFor = waitKind(sess)
 		turn, _ := s.registryFor(name).Last(sess.SessionID)
-		v.Context = turn.Context
+		v.Context, v.Opened = turn.Context, turn.Opened
 		v.Long = rs.LongTalk != "" && rs.LongTalk == sess.SessionID
 	}
 

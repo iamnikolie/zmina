@@ -106,7 +106,7 @@ body {
 .rn { font-weight: 550; white-space: nowrap; }
 .sw { color: var(--muted); font-size: 13px; white-space: nowrap; transition: color .5s var(--ease); }
 .task { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.task .tid { font: 12px var(--mono); color: var(--faint); }
+.task .tid, .task .who { font: 12px var(--mono); color: var(--faint); }
 .task.quiet { color: var(--faint); }
 .places { display: flex; gap: .25rem; }
 .where { font-size: 11px; line-height: 1; padding: .22rem .4rem; border-radius: 4px; color: var(--muted); background: var(--panel2); }
