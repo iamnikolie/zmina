@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -266,4 +267,62 @@ func TestGoCacheBeatHoldsARunSlotNotYetMade(t *testing.T) {
 		assert.FileExists(t, p)
 		assert.False(t, turn.Held(p), "given back")
 	}
+}
+
+// A run slot held by the lock tool a check script uses (lockf(1) on macOS, flock(1) on Linux; both are flock(2) on the
+// file) keeps the trim off; once the script ends, the next beat empties the cache.
+func TestGoCacheBeatWaitsForASlotTheLockToolHolds(t *testing.T) {
+	var tool []string
+
+	// A wait, not -t 0: the test's own look at the slot is a lock too, and a script that met it would give up.
+	for _, c := range [][]string{{"lockf", "-k", "-t", "10"}, {"flock", "-w", "10"}} {
+		if _, err := exec.LookPath(c[0]); err == nil {
+			tool = c
+
+			break
+		}
+	}
+
+	if tool == nil {
+		t.Skip("neither lockf(1) nor flock(1) here")
+	}
+
+	machineTurn(t)
+	cache, size := fakeGoCache(t)
+	locks := t.TempDir()
+	slot := filepath.Join(locks, "run-2.lock")
+
+	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+", holds: [\""+locks+"/run-<n>.lock\"]}\n")
+	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	now := time.Now()
+
+	*size = 2 << 30
+
+	// Made first: turn.Held takes a name it cannot open on trust, so it says held only once the tool holds it.
+	require.NoError(t, os.WriteFile(slot, nil, 0o600))
+
+	script := exec.Command(tool[0], append(tool[1:], slot, "sleep", "60")...)
+	require.NoError(t, script.Start())
+
+	done := make(chan struct{})
+
+	go func() { _ = script.Wait(); close(done) }()
+	t.Cleanup(func() { _ = script.Process.Kill(); <-done })
+
+	deadline := time.Now().Add(10 * time.Second)
+	for !turn.Held(slot) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	require.True(t, turn.Held(slot), "%s holds %s", tool[0], slot)
+
+	a.goCacheBeat(now)
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Contains(t, readGoCacheState(filepath.Dir(crewFile)).Waiting, slot+" is held")
+
+	require.NoError(t, script.Process.Kill())
+	<-done
+
+	a.goCacheBeat(now.Add(time.Minute))
+	assert.True(t, goCacheEmptied(t, cache))
 }
