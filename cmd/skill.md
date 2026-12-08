@@ -545,7 +545,10 @@ A standalone server holds a separate writer lease and can cause "Another Codex s
 when opening the same thread from the app. Stop the idle role, change its transport, then resume it to
 move that thread to the shared daemon. Do not set `args` in shared mode: use role fields/profile for
 per-thread settings; global server flags belong to the daemon. `down` disconnects this role, not the daemon.
-The daemon's tool processes carry no `$ZMINA_ROLE`; zmina takes a command whose `$CODEX_THREAD_ID` is a seat's live thread as that seat's
+The daemon's tool processes run in the environment of whoever started the daemon, another role's `$ZMINA_ROLE` among it, so each seat's
+bridge passes its own `$ZMINA_ROLE` and `$ZMINA_CREW` with every thread start and resume (`shell_environment_policy.set`, over the profile's and the kit's):
+a seat's commands are its own whatever the daemon was started with. A restart brings that to a thread started before. A tool with no `$ZMINA_ROLE` (a daemon started clean,
+before the restart) is told by its thread: zmina takes a command whose `$CODEX_THREAD_ID` is a seat's live thread as that seat's
 (`task done`: its review, done note and hand-out check; so do `ack`, `note`, `todo`, `lesson`, `watch ack`, `inbox` and the notes of what a role read; and the name a change of the crew file is kept under in `crew history` and the log: `seat`, `retire`, `crew history --restore`, plus the `retention` and refused-`screen-rules.yaml` events). A thread no seat runs now
 (a child thread, a seat whose record lags, the owner's own Codex) cannot be told from the owner by its environment: in a crew that has a seat
 with `codex_transport: shared` it acts as `codex-thread`, a name of no role, which holds none of the owner's authority (a refusal says to run the
@@ -1845,8 +1848,8 @@ thread) and a node without the owner key, before anything is written; the crew f
 by the owner's hand (`zmina crew history --restore`), and the declaration reaches another node only by `zmina org push`, the
 owner's hand on the owner's node as well. All three fail closed: a Codex session is the owner only when every crew
 of this node (`~/.zmina/crew.yaml`, each `~/.zmina/<name>/crew.yaml`, and the one `--crew` names) reads, file and state,
-and none has a seat on the shared Codex daemon, whichever crew the command reads: a shared seat's tool carries no
-`$ZMINA_CREW`, so pointing `--crew` at a crew without such seats does not make it the owner. Otherwise it is refused, and the
+and none has a seat on the shared Codex daemon, whichever crew the command reads: a shared seat's tool may carry no
+`$ZMINA_CREW` (its thread started before the bridge passed one), so pointing `--crew` at a crew without such seats does not make it the owner. Otherwise it is refused, and the
 owner runs it from a plain terminal (which still restores a crew file that does not load). The same one guard, failing closed the same way, holds
 `zmina crew push`, `crew pull`, `seat move`, `lesson revert` and `plugin deliver`. These are checks on trusted hosts, not isolation from processes
 that share the files and keys.

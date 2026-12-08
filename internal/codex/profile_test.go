@@ -52,3 +52,38 @@ func TestServiceTier(t *testing.T) {
 	assert.Equal(t, "priority", Options{ServiceTier: "priority"}.threadConfig()["service_tier"])
 	assert.Equal(t, "priority", fast["service_tier"], "the parsed profile is not changed")
 }
+
+// A seat on the shared daemon runs its commands in the daemon's process, started by whoever started it: L-202, a daemon
+// started from the dispatcher's shell made every seat's zmina command the dispatcher's. The seat's thread carries its own
+// role and crew in shell_environment_policy.set, which Codex lays over what the process inherits.
+func TestSeatEnvWinsOverDaemon(t *testing.T) {
+	seat := map[string]string{"ZMINA_ROLE": "dev", "ZMINA_CREW": "/crews/acme/crew.yaml", "HOME": "/home/alex"}
+	env := SeatEnv(func(k string) string { return seat[k] })
+	assert.Equal(t, map[string]string{"ZMINA_ROLE": "dev", "ZMINA_CREW": "/crews/acme/crew.yaml"}, env, "only zmina's own variables")
+	assert.Empty(t, SeatEnv(func(string) string { return "" }), "a variable not set is left out")
+
+	profile := map[string]any{"shell_environment_policy": map[string]any{"inherit": "all", "set": map[string]any{"LANG": "C", "ZMINA_ROLE": "stale"}}}
+	got := Options{Config: profile, Env: env}.threadConfig()
+	policy, ok := got["shell_environment_policy"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "all", policy["inherit"], "the profile's policy is kept")
+	set, ok := policy["set"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, map[string]any{"LANG": "C", "ZMINA_ROLE": "dev", "ZMINA_CREW": "/crews/acme/crew.yaml"}, set, "the seat's own win")
+	assert.Equal(t, "stale", profile["shell_environment_policy"].(map[string]any)["set"].(map[string]any)["ZMINA_ROLE"], "the parsed profile is not changed")
+
+	// What a command of the seat sees: the daemon's environment (inherit all), then set over it, as Codex builds it.
+	daemon := map[string]string{"ZMINA_ROLE": "dispatcher", "ZMINA_CREW": "/crews/other/crew.yaml", "PATH": "/usr/bin"}
+	command := map[string]string{}
+	for k, v := range daemon {
+		command[k] = v
+	}
+	for k, v := range set {
+		command[k] = v.(string)
+	}
+	assert.Equal(t, "dev", command["ZMINA_ROLE"], "the seat acts as itself, not as whoever started the daemon")
+	assert.Equal(t, "/crews/acme/crew.yaml", command["ZMINA_CREW"])
+
+	_, has := Options{}.threadConfig()["shell_environment_policy"]
+	assert.False(t, has, "a bridge without zmina's variables adds no policy")
+}

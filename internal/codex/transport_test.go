@@ -27,6 +27,7 @@ func TestSharedTransportKeepsDaemonAlive(t *testing.T) {
 	listener, err := net.Listen("unix", socket)
 	require.NoError(t, err)
 	upgrader := websocket.Upgrader{}
+	started := make(chan json.RawMessage, 1)
 	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		conn, err := upgrader.Upgrade(w, q, nil)
 		if err != nil {
@@ -43,6 +44,7 @@ func TestSharedTransportKeepsDaemonAlive(t *testing.T) {
 			}
 			result := any(map[string]any{})
 			if msg.Method == "thread/start" {
+				started <- msg.Params
 				result = map[string]any{"thread": map[string]string{"id": "shared-thread"}, "model": "test-model"}
 			}
 			if err = conn.WriteJSON(map[string]any{"id": msg.ID, "result": result}); err != nil {
@@ -57,7 +59,7 @@ func TestSharedTransportKeepsDaemonAlive(t *testing.T) {
 	reg := Registry{Dir: t.TempDir()}
 	finished := make(chan error, 1)
 	go func() {
-		finished <- Run(Options{Transport: "shared", Name: "test-seat", Registry: reg}, input, io.Discard, io.Discard)
+		finished <- Run(Options{Transport: "shared", Name: "test-seat", Registry: reg, Env: map[string]string{"ZMINA_ROLE": "dev"}}, input, io.Discard, io.Discard)
 	}()
 	ready := false
 	deadline := time.Now().Add(5 * time.Second)
@@ -76,6 +78,15 @@ func TestSharedTransportKeepsDaemonAlive(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	require.True(t, ready, "shared bridge did not become idle")
+	var start struct {
+		Config struct {
+			Policy struct {
+				Set map[string]string `json:"set"`
+			} `json:"shell_environment_policy"`
+		} `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal(<-started, &start))
+	assert.Equal(t, "dev", start.Config.Policy.Set["ZMINA_ROLE"], "the seat's thread runs its commands as the seat, not as the daemon's starter")
 	// A second connection can use the daemon while the bridge is still connected.
 	other, err := dialShared(socket)
 	require.NoError(t, err)
