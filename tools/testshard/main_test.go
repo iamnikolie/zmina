@@ -507,3 +507,142 @@ func (b *lockedBuffer) String() string {
 
 	return b.buf.String()
 }
+
+// The go commands are not told the test turn's slot nor the session's ids: go keys a package's cached result on the
+// variables its tests looked up, and cmd's look these up, so a second run at the same commit missed the cache.
+func TestGoCommandsAreNotToldTheTurnOrTheSession(t *testing.T) {
+	for _, name := range []string{"ZMINA_TEST_TURN", "ZMINA_ROLE", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "TMUX",
+		"TMUX_PANE", "CODEX_THREAD_ID"} {
+		t.Setenv(name, "x")
+	}
+
+	t.Setenv("GOFLAGS", "-mod=mod")
+
+	c, _ := goCmd("version")
+
+	got := map[string]bool{}
+	for _, kv := range c.Env {
+		name, _, _ := strings.Cut(kv, "=")
+		got[name] = true
+	}
+
+	for _, name := range []string{"ZMINA_TEST_TURN", "ZMINA_ROLE", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "TMUX",
+		"TMUX_PANE", "CODEX_THREAD_ID"} {
+		if got[name] {
+			t.Errorf("%s reaches the go command", name)
+		}
+	}
+
+	for _, name := range []string{"PATH", "HOME", "GOFLAGS"} {
+		if !got[name] {
+			t.Errorf("%s does not reach the go command", name)
+		}
+	}
+}
+
+// A run dir moved to a commit whose fixture changed, to the same size, fails the run: go keeps a test result while each
+// file the test read has the mtime and size it had, and git writes the changed file anew, so the run is never a pass
+// cached at the other commit. The second run at a commit is cached, so the cache is in play. No file time is set but
+// as git would have set it, the checkout long enough ago for go to keep a result (it keeps none for a file under 2 s old).
+func TestAChangedFixtureIsNeverACachedPass(t *testing.T) {
+	const pass, fail = "fixture-00034616\n", "fixture-00042917\n"
+
+	reads := func(pkg string) string {
+		return "package " + pkg + `
+
+import (
+	"os"
+	"testing"
+)
+
+func TestFixture(t *testing.T) {
+	b, err := os.ReadFile("../fixture.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "` + strings.TrimSuffix(pass, "\n") + `\n" {
+		t.Fatalf("fixture is %q", b)
+	}
+}
+`
+	}
+
+	repo := module(t, map[string]string{"s/s_test.go": reads("s"), "o/o_test.go": reads("o"), "fixture.txt": pass})
+	git := func(dir string, args ...string) string {
+		t.Helper()
+
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=alex", "-c", "user.email=alex@acme.test",
+			"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
+		c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := c.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+
+		return strings.TrimSpace(string(out))
+	}
+
+	git(repo, "init", "-q")
+	git(repo, "add", "-A")
+	git(repo, "commit", "-q", "-m", "a")
+	a := git(repo, "rev-parse", "HEAD")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "fixture.txt"), []byte(fail), 0o644))
+	git(repo, "commit", "-q", "-am", "b")
+	b := git(repo, "rev-parse", "HEAD")
+
+	wd := filepath.Join(t.TempDir(), "run")
+
+	// checkout moves wd to sha and dates what git wrote (each file or dir changed since it began) ago before now.
+	checkout := func(sha string, ago time.Duration) {
+		t.Helper()
+
+		began := time.Now().Add(-time.Second)
+		if _, err := os.Stat(wd); err != nil {
+			git(repo, "worktree", "add", "-q", "--detach", wd, sha)
+		} else {
+			git(wd, "checkout", "-q", "--detach", sha)
+		}
+
+		at := time.Now().Add(-ago)
+		require.NoError(t, filepath.WalkDir(wd, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.Name() == ".git" {
+				return err
+			}
+
+			if fi, err := d.Info(); err != nil || fi.ModTime().Before(began) {
+				return err
+			}
+
+			return os.Chtimes(path, at, at)
+		}))
+	}
+
+	tool := func() (string, int) {
+		out, err := toolIn(wd, nil, "-split", "./s=1", "--", "-timeout=5m", "./...").CombinedOutput()
+
+		return string(out), exitCode(err)
+	}
+
+	cached := regexp.MustCompile(`ok\s+example.com/m/[so]\s+\(cached\)`)
+
+	checkout(a, 3*time.Hour)
+
+	out, code := tool()
+	require.Equal(t, 0, code, out)
+
+	out, code = tool()
+	require.Equal(t, 0, code, out)
+	assert.Len(t, cached.FindAllString(out, -1), 2, "the second run at a commit is cached:\n%s", out)
+
+	checkout(b, 2*time.Hour)
+
+	out, code = tool()
+	assert.Equal(t, 1, code, out)
+	assert.Empty(t, cached.FindAllString(out, -1), "a changed fixture is not a cached pass:\n%s", out)
+	assert.Contains(t, out, "--- FAIL: TestFixture", "the split package ran and failed")
+	assert.Regexp(t, `FAIL\s+example.com/m/o`, out, "the rest ran and failed")
+
+	checkout(a, time.Hour)
+
+	out, code = tool()
+	assert.Equal(t, 0, code, out)
+}

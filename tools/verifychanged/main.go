@@ -19,9 +19,12 @@
 // edits the tree and never runs the race detector: that stays in make test, before a push. Dependents of a touched
 // package are not run; go vet ./... still builds them, and the merge gate's make verify runs them.
 //
-// Same runs are not always cached runs: go keeps a test result only while every file and dir the test read is as it
-// was, and the tests of cmd stat $TMPDIR, which any go build on the machine changes. A run after another one at the
-// same commit is cached only when nothing touched $TMPDIR in between.
+// Same runs are not always cached runs: go keeps a test result only while every file and dir of the module the test
+// read has the mtime and size it had and every variable it looked up has the value it had, $TMPDIR among them, in the
+// same package dir. testshard keeps the test turn's slot and a session's ids out of go test's environment; a run after
+// another one at the same commit, in the same dir with the same $TMPDIR and no other commit checked out there in
+// between, is cached. File times are left as git wrote them: set to stand for content, a lost record of them handed a
+// changed file an old time and go a stale pass.
 package main
 
 import (

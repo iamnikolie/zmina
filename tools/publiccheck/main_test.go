@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -291,5 +292,144 @@ func TestAnElementUsedAsMarkupIsNotTheName(t *testing.T) {
 		if hits := check(rules, "fixture:2", untag(line)); len(hits) != 1 {
 			t.Errorf("%q: the name let through: %v", line, hits)
 		}
+	}
+}
+
+// One index checks line after line as the scan does: a rule is looked at for a line that holds its hint, wherever
+// in the line, and never for a line after it that does not; hints that share their first four letters, and short
+// ones, each stand for their own rule.
+func TestIndexAcrossLines(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ZMINA_PUBLIC_DENYLIST", filepath.Join(home, "missing"))
+
+	list := filepath.Join(home, "push-denylist")
+	if err := os.WriteFile(list, []byte("sesame\nsesamoid\nsesa\nqq\nzed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ZMINA_PUSH_DENYLIST", list)
+
+	rules, err := banned(home, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	whole := make([]rule, len(rules))
+	for i, r := range rules {
+		r.hint = ""
+		whole[i] = r
+	}
+
+	x := newIndex(rules)
+
+	for _, line := range []string{
+		"open sesame", "a sesamoid bone", "nothing here", "SESA", "sesa", "sesam", "", "qq", "zed and sesame",
+		"a b", "sesamoid sesame sesa qq zed", "Zed", "nothing again", "ends in sesamoi", "ſeſame",
+	} {
+		got, all := x.check("fixture:1", line), check(whole, "fixture:1", line)
+		if strings.Join(got, ";") != strings.Join(all, ";") {
+			t.Errorf("%q: %v by the index, %v by every rule", line, got, all)
+		}
+	}
+}
+
+// The scan reads every unpushed commit with one git process, not two a commit: hundreds unpushed took most of a
+// minute. It still finds a name in a message, in an added line, and in a line a merge's conflict resolution adds.
+func TestScanIsOneGitCall(t *testing.T) {
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+
+	repo := t.TempDir()
+	t.Chdir(repo)
+
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": filepath.Join(repo, "no-config"), "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "alex", "GIT_AUTHOR_EMAIL": "alex@example.com",
+		"GIT_COMMITTER_NAME": "alex", "GIT_COMMITTER_EMAIL": "alex@example.com",
+	} {
+		t.Setenv(k, v)
+	}
+
+	run := func(args ...string) string {
+		t.Helper()
+
+		out, err := exec.Command(realGit, args...).CombinedOutput()
+		if err != nil && args[0] != "merge" {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+
+		return strings.TrimSpace(string(out))
+	}
+	write := func(name, text string) {
+		t.Helper()
+
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run("init", "-q", "-b", "main")
+	write("a.txt", "one\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "base")
+	base := run("rev-parse", "HEAD")
+
+	run("checkout", "-q", "-b", "side")
+	write("a.txt", "side\n")
+	run("commit", "-q", "-am", "side")
+	run("checkout", "-q", "main")
+	write("a.txt", "main\n")
+	write("b.txt", "plain\nzorro here\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "add b\n\nfor zorro")
+	run("merge", "-q", "side")
+	write("a.txt", "Zorro resolved\n")
+	run("commit", "-q", "-am", "merge side")
+
+	home := t.TempDir()
+	t.Setenv("ZMINA_PUBLIC_DENYLIST", filepath.Join(home, "missing"))
+
+	list := filepath.Join(home, "push-denylist")
+	if err := os.WriteFile(list, []byte("zorro\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ZMINA_PUSH_DENYLIST", list)
+
+	rules, err := banned(home, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bin, calls := t.TempDir(), filepath.Join(home, "calls")
+	shim := "#!/bin/sh\necho x >>'" + calls + "'\nexec '" + realGit + "' \"$@\"\n"
+
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	got, err := scan(base, rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	add, merge := short(run("rev-parse", "main~1")), short(run("rev-parse", "main"))
+	want := []string{
+		add + " message:3: push denylist word zorro",
+		add + " b.txt:2: push denylist word zorro",
+		merge + " a.txt:1: push denylist word zorro",
+	}
+
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	raw, _ := os.ReadFile(calls)
+	if n := strings.Count(string(raw), "x"); n != 1 {
+		t.Errorf("the scan ran git %d times, want once", n)
 	}
 }
