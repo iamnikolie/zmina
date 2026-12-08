@@ -165,46 +165,66 @@ func (r *Registry) Last(sessionID string) (Turn, error) {
 // LastIn is Last for a transcript named by its path (a hook's transcript_path).
 func LastIn(path string) (Turn, error) { return lastTurn(path) }
 
-// EverCompacted reports whether the session's conversation was ever compacted: a compact boundary anywhere in its
-// transcript, read whole. Last reads only the end (Cut), where an older compaction does not show. False when there
-// is no transcript (yet).
-func (r *Registry) EverCompacted(sessionID string) (bool, error) {
+// CompactedFrom reports whether the session's transcript shows a compact boundary at or after byte from, read to its
+// end, and where that read ended: past its last whole line, so a line still being written is read again from there.
+// Last reads only the end (Cut), where an older compaction does not show; a caller that keeps end reads only what was
+// written since. A transcript shorter than from was written anew and is read from its start. False and 0 when there is
+// no transcript (yet).
+func (r *Registry) CompactedFrom(sessionID string, from int64) (compacted bool, end int64, err error) {
 	path := r.transcript(sessionID)
 	if path == "" {
-		return false, nil
+		return false, 0, nil
 	}
 
-	return everCompacted(path)
+	return compactedFrom(path, from)
 }
 
 // boundaryMark is in every compact boundary's line; a line without it is not parsed. Inside a JSON string the quotes
 // would be escaped, so a message that quotes it does not match.
 var boundaryMark = []byte(`"compact_boundary"`)
 
-func everCompacted(path string) (bool, error) {
+func compactedFrom(path string, from int64) (bool, int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	defer func() { _ = f.Close() }()
 
+	st, err := f.Stat()
+	if err != nil {
+		return false, 0, err
+	}
+
+	if from < 0 || from > st.Size() {
+		from = 0
+	}
+
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
+		return false, 0, err
+	}
+
 	rd := bufio.NewReaderSize(f, 1<<20)
+	end := from
 
 	for {
 		raw, err := rd.ReadBytes('\n')
+		if len(raw) > 0 && raw[len(raw)-1] == '\n' {
+			end += int64(len(raw))
+		}
+
 		if bytes.Contains(raw, boundaryMark) {
 			var l line
 			if json.Unmarshal(raw, &l) == nil && !l.Sidechain && l.Type == "system" && l.Subtype == "compact_boundary" {
-				return true, nil
+				return true, end, nil
 			}
 		}
 
 		if errors.Is(err, io.EOF) {
-			return false, nil
+			return false, end, nil
 		}
 
 		if err != nil {
-			return false, err
+			return false, 0, err
 		}
 	}
 }

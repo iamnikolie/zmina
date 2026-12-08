@@ -620,21 +620,30 @@ func TestLastTurnNamesItsModel(t *testing.T) {
 	assert.Equal(t, "claude-sonnet-5-5", turn.Model)
 }
 
-// A compaction older than the end Last reads is found by reading the transcript whole; a message that quotes a
-// boundary, or a sidechain's, is none.
-func TestEverCompacted(t *testing.T) {
+// A compaction older than the end Last reads is found by reading the transcript from where it was read before; a
+// message that quotes a boundary, or a sidechain's, is none.
+func TestCompactedFrom(t *testing.T) {
 	ns := t.TempDir()
 	dir := filepath.Join(ns, "projects", "-work")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 
 	r := &Registry{Namespace: ns}
+	path := filepath.Join(dir, "s1.jsonl")
 	write := func(lines ...string) {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600))
+		require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
+	}
+	add := func(raw string) {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+		require.NoError(t, err)
+		_, err = f.WriteString(raw)
+		require.NoError(t, err)
+		require.NoError(t, f.Close())
 	}
 
-	ever, err := r.EverCompacted("s1")
+	ever, end, err := r.CompactedFrom("s1", 0)
 	require.NoError(t, err)
 	assert.False(t, ever, "no transcript yet")
+	assert.Zero(t, end)
 
 	long := `{"type":"user","message":{"content":"` + strings.Repeat("x", tailSize) + `"}}`
 	boundary := `{"type":"system","subtype":"compact_boundary","timestamp":"2026-11-04T21:00:00Z"}`
@@ -646,14 +655,36 @@ func TestEverCompacted(t *testing.T) {
 	require.True(t, last.Cut)
 	require.Zero(t, last.Compacted, "the boundary is before the part Last reads")
 
-	ever, err = r.EverCompacted("s1")
+	ever, _, err = r.CompactedFrom("s1", 0)
 	require.NoError(t, err)
 	assert.True(t, ever, "read whole, the transcript shows it")
 
 	write(`{"type":"user","message":{"content":"look: {\"type\":\"system\",\"subtype\":\"compact_boundary\"}"}}`,
 		`{"type":"system","subtype":"compact_boundary","isSidechain":true}`, long)
 
-	ever, err = r.EverCompacted("s1")
+	ever, end, err = r.CompactedFrom("s1", 0)
 	require.NoError(t, err)
 	assert.False(t, ever, "a quoted boundary and a sidechain's are none")
+
+	st, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, st.Size(), end, "read to the end")
+
+	// A line still being written ends no read: the next read takes it from its start.
+	add(`{"type":"system","subtype":"compact_bou`)
+
+	ever, again, err := r.CompactedFrom("s1", end)
+	require.NoError(t, err)
+	assert.False(t, ever)
+	assert.Equal(t, end, again, "a part line is read again")
+
+	add(`ndary"}` + "\n" + long + "\n")
+
+	ever, _, err = r.CompactedFrom("s1", again)
+	require.NoError(t, err)
+	assert.True(t, ever, "a compaction written since the last read is found from where it ended")
+
+	ever, _, err = r.CompactedFrom("s1", st.Size()*10)
+	require.NoError(t, err)
+	assert.True(t, ever, "a transcript shorter than the place asked was written anew: read from its start")
 }

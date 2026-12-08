@@ -3,6 +3,7 @@ package shift
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -35,15 +36,16 @@ type tagRecord struct {
 	// Code runs the hook before it writes its own compaction's boundary, so this is the one before, and the record
 	// answers the compaction after it. Zero when none was read.
 	Prior time.Time `json:"prior,omitzero"`
-	// Whole is, for an argv record, that the session's transcript was read whole and showed no compaction when it was
-	// made. An argv record without it (an earlier zmina's, which read only the end) is checked again (argvWhole).
-	Whole bool `json:"whole,omitempty"`
+	// Clean is, for an argv record, how much of the session's transcript was read from its start and showed no
+	// compaction when it was made: the place a later read for a compaction goes on from (argvCompacted). Zero for an
+	// earlier zmina's, which read only the end: its transcript is read from the start.
+	Clean int64 `json:"clean,omitempty"`
 }
 
 // same reports whether two tag records are one record.
 func (r tagRecord) same(o tagRecord) bool {
 	return r.SessionID == o.SessionID && r.Tag == o.Tag && r.At.Equal(o.At) && r.Source == o.Source && r.Prior.Equal(o.Prior) &&
-		r.Whole == o.Whole
+		r.Clean == o.Clean
 }
 
 // sourceArgv is the source of a record made from a start's command line, which named its tag (tagKnown).
@@ -83,7 +85,8 @@ func (s *Shift) RecordTagTold(role, sessionID, source string) error {
 // context it has now: its session-start hook recorded so for that session and that tag after the session's latest
 // compaction (tagFresh), or — a start by an earlier zmina, whose boot line in the command named the tag — the
 // process's command line names it and the session was never compacted (its transcript read whole when the end Last
-// reads is cut), which is then recorded as if the hook had.
+// reads is cut), which is then recorded as if the hook had. Such a record holds only while no compaction comes after
+// it: one whose boundary is already past the end Last reads is looked for in what was written since (argvCompacted).
 // A Codex role's boot names its tag (codexBoot), and is always known.
 func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool {
 	rs := s.State.Role(name)
@@ -106,10 +109,11 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 		}
 
 		fresh := tagFresh(rec, turn)
-		if fresh && rec.Source == sourceArgv && !rec.Whole && turn.Cut && turn.Compacted.IsZero() {
-			// An earlier zmina's argv record, made from the end of the transcript alone: a compaction before it may have
-			// taken the boot line that named the tag. Read whole, the transcript says.
-			compacted, known := s.argvWhole(name, rec)
+		if fresh && rec.Source == sourceArgv && turn.Cut && turn.Compacted.IsZero() {
+			// No compaction in the end Last reads says nothing of the rest: one whose hook failed may have fallen out of
+			// that end since the record was made, or, for an earlier zmina's record made from the end alone, came before
+			// it. What was written past the part read clean says.
+			compacted, known := s.argvCompacted(name, rec)
 			if !known {
 				return false // held this pass, asked again the next
 			}
@@ -153,61 +157,68 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 		return false
 	}
 
-	if turn.Cut && s.compactedBefore(name, sess.SessionID) {
-		// A compaction older than the part read: the boot line may be gone all the same.
+	// A compaction older than the part read: the boot line may be gone all the same. A transcript that cannot be read
+	// whole is no evidence when the part read was cut; one that was not, Last read whole.
+	compacted, clean, err := s.compactedFrom(name, sess.SessionID, 0)
+	if compacted || (err != nil && turn.Cut) {
 		return false
 	}
 
-	// Not compacted in the part read, and that part the whole transcript, or the whole read for an older compaction.
-	rec = tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: sourceArgv, Whole: true}
+	rec = tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: sourceArgv, Clean: clean}
 	_ = writeRecord(l, l.HookTag(name), rec)
 
 	return true
 }
 
-// compactedBefore reports whether a session's transcript, read whole, shows a compaction: what Last read of its end
-// was cut, so an older one is not known from it. A registry that cannot read it whole, or a read that fails, counts
-// as compacted: nothing then says the boot line is still in the context.
-func (s *Shift) compactedBefore(name, sessionID string) bool {
+// errNoWholeRead is the error of a registry that cannot read a transcript past the end Last reads.
+var errNoWholeRead = errors.New("the registry reads no transcript whole")
+
+// compactedFrom reports whether a session's transcript shows a compaction at or after byte from, and where the read
+// ended (registry.Registry.CompactedFrom).
+func (s *Shift) compactedFrom(name, sessionID string, from int64) (compacted bool, end int64, err error) {
 	whole, ok := s.registryFor(name).(interface {
-		EverCompacted(sessionID string) (bool, error)
+		CompactedFrom(sessionID string, from int64) (bool, int64, error)
 	})
 	if !ok {
-		return true
+		return false, 0, errNoWholeRead
 	}
 
-	compacted, err := whole.EverCompacted(sessionID)
-
-	return err != nil || compacted
+	return whole.CompactedFrom(sessionID, from)
 }
 
-// argvWhole reports whether the transcript of an argv record's session, read whole, shows a compaction, and whether that
-// is known: a registry that cannot read it whole counts as compacted, a read that fails is not known. A record found
-// clean is not read for again this run; one found compacted is kept stale by tagKnown, so read once.
-func (s *Shift) argvWhole(name string, rec tagRecord) (compacted, known bool) {
+// argvRead is how far a role's transcript was read clean for an argv record this run (argvCompacted).
+type argvRead struct {
+	key string
+	end int64
+}
+
+// argvCompacted reports whether the transcript of an argv record's session shows a compaction past the part read clean
+// (the record's Clean, or further this run), and whether that is known: a registry that cannot read it counts as
+// compacted, a read that fails is not known. Each read goes on from where the last ended, so the lines written since
+// are what is read each pass; one found compacted is kept stale by tagKnown and not read again.
+func (s *Shift) argvCompacted(name string, rec tagRecord) (compacted, known bool) {
 	key := rec.SessionID + "\x00" + rec.At.String()
-	if s.argvClean[name] == key {
-		return false, true
+
+	from := rec.Clean
+	if read, ok := s.argvClean[name]; ok && read.key == key {
+		from = max(from, read.end)
 	}
 
-	whole, ok := s.registryFor(name).(interface {
-		EverCompacted(sessionID string) (bool, error)
-	})
-	if !ok {
+	compacted, end, err := s.compactedFrom(name, rec.SessionID, from)
+	if errors.Is(err, errNoWholeRead) {
 		return true, true
 	}
 
-	compacted, err := whole.EverCompacted(rec.SessionID)
 	if err != nil {
 		return false, false
 	}
 
 	if !compacted {
 		if s.argvClean == nil {
-			s.argvClean = map[string]string{}
+			s.argvClean = map[string]argvRead{}
 		}
 
-		s.argvClean[name] = key
+		s.argvClean[name] = argvRead{key: key, end: end}
 	}
 
 	return compacted, true
