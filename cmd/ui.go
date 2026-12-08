@@ -355,6 +355,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { a.uiStream(w, r, hub.get) })
 	a.uiMapRoutes(mux, hub.get)
 	a.uiBoardRoutes(mux, hub.get)
+	a.uiExplainRoute(mux, hub.get)
 	a.uiTerminals(mux)
 	a.uiChat(mux)
 	a.uiItems(mux)

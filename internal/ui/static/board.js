@@ -153,9 +153,22 @@ function renderLive() {
 
 let shownKey = ""; // the card the panel was drawn for
 
-// EXPLAIN is what Explain asks the role: the task in plain words, for the owner.
-const EXPLAIN = "Explain this task to me simply, in Russian, in 3-5 short sentences: what it is about, where it stands now, " +
-  "and what exactly you need from me, if anything. No internal terms, ids or commands.";
+// explainInto fills a panel with the card said plainly: the server has a small model write it once for each state
+// of the card. Its title replaces the card's.
+async function explainInto(box, c, title) {
+  try {
+    const r = await fetch("api/board/explain?" + new URLSearchParams({ at: c.at, id: c.id || "", column: c.column }), { cache: "no-store" });
+    if (!r.ok) throw new Error(await r.text());
+    const x = await r.json();
+    if (shownKey !== c.key) return;
+    if (x.title) title.textContent = x.title;
+    const row = (name, text, cls) => (text ? el("div", "d-row" + (cls ? " " + cls : ""), el("span", "d-k", name), el("p", "d-v", text)) : null);
+    const nothing = /^ничего\.?$/i.test((x.you || "").trim());
+    box.replaceChildren(...[row("What", x.gist), row("Now", x.now), row("From you", x.you, nothing ? "none" : "need"), row("Next", x.next)].filter(Boolean));
+  } catch (e) {
+    if (shownKey === c.key) box.replaceChildren(el("p", "d-wait", "Could not explain it: " + e.message.trim()));
+  }
+}
 
 function section(name, text, cls) {
   if (!text) return null;
@@ -194,24 +207,33 @@ async function openCard(c) {
   const need = n ? [n.note || n.text, n.rec ? "Recommended: " + n.rec + (n.reason ? " — " + n.reason : "") : "",
     n.options?.length ? "Options: " + n.options.join(" · ") : ""].filter(Boolean).join("\n\n") : "";
   const t = info.talk, about = info.kind !== "talk" && info.id;
-  const explain = about && t?.role ? attrs(el("button", "d-explain", "Explain it simply"), { type: "button" }) : null;
-  body.replaceChildren(...[
-    explain ? el("div", "d-actions", explain, el("span", "", "asks " + t.role + " for a short plain answer in Russian")) : null,
-    section("Needs from you", need, "need"),
-    section(info.kind === "talk" ? "The line it is on" : "Asked", info.kind === "talk" ? info.title : info.asked),
-    section("Where it stands", info.note),
+  // First the card said plainly (the model's five lines), then what was written for the role, folded.
+  const plain = el("div", "d-plain", el("p", "d-wait", "Explaining…"));
+  const raw = [
+    section("Asked of you", need),
+    section(info.kind === "talk" ? "The line it is on" : "As written for the role", info.kind === "talk" ? info.title : info.asked),
+    section("Latest note", info.note),
     info.url ? el("p", "d-link", attrs(el("a", "", info.url), { href: info.url, target: "_blank", rel: "noopener" })) : null,
-  ].filter(Boolean));
+  ].filter(Boolean);
+  body.replaceChildren(plain, raw.length ? el("details", "d-raw", el("summary", "", "Details"), raw) : null);
+  explainInto(plain, c, head.querySelector("h2"));
+  // The talk with the role is there when it is wanted, not before: a button opens it under the text.
   if (t?.role) {
     const q = { embed: "1", node: t.node || "", crew: t.crew, role: t.role };
     if (about) { q.about = info.id; q.about_title = info.title || ""; }
-    const frame = attrs(el("iframe", "d-talk"), { src: "chat.html?" + new URLSearchParams(q), title: "Talk with " + t.role });
-    d.append(frame);
-    if (explain) explain.onclick = () => {
-      explain.disabled = true;
-      explain.textContent = "Asked";
-      frame.contentWindow?.postMessage({ zmina: "say", text: EXPLAIN }, location.origin);
+    let frame = null;
+    const talk = () => {
+      if (!frame) {
+        frame = attrs(el("iframe", "d-talk"), { src: "chat.html?" + new URLSearchParams(q), title: "Talk with " + t.role });
+        d.append(frame);
+        d.classList.add("talking");
+        open.remove();
+      }
+      return frame;
     };
+    const open = attrs(el("button", "d-open", "Talk with " + t.role), { type: "button" });
+    open.onclick = () => talk();
+    body.append(el("div", "d-actions", open));
   }
 }
 
