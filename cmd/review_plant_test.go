@@ -28,10 +28,16 @@ const limitGo = "package api\n\nfunc ok(n int) bool { return n < 3 }\n"
 func drawFirst(t *testing.T) {
 	t.Helper()
 
-	was := plantDraw
+	was, key := plantDraw, plantCopyKey
 	plantDraw = func(int) int { return 0 }
+	plantCopyKey = func() string { return "k1" }
 
-	t.Cleanup(func() { plantDraw = was })
+	t.Cleanup(func() { plantDraw, plantCopyKey = was, key })
+}
+
+// copyOf is where the review copy of the work in worktree wt is made (plantCopyKey k1): named as the work's worktree.
+func copyOf(file, wt string) string {
+	return filepath.Join(filepath.Dir(file), "worktrees", ".review", "k1", filepath.Base(wt))
 }
 
 // codeTask is workTask with limitGo committed in the worktree; it returns the task's id and worktree.
@@ -48,10 +54,15 @@ func codeTask(t *testing.T, file, role string) (id, wt string) {
 	return id, wt
 }
 
+// plantOf is the plant record of review, open or done.
 func plantOf(t *testing.T, file, review string) plantRecord {
 	t.Helper()
 
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "plants", review+".json"))
+	if os.IsNotExist(err) {
+		raw, err = os.ReadFile(filepath.Join(filepath.Dir(file), "plants", "done", review+".json"))
+	}
+
 	require.NoError(t, err)
 
 	var r plantRecord
@@ -60,8 +71,9 @@ func plantOf(t *testing.T, file, review string) plantRecord {
 	return r
 }
 
-// The first round-1 review of a window reads a copy with the defect in it, named as a worktree is; the work and its repository
-// are as the author left them, and the review's task show says nothing of a plant. The next review of the window reads the work.
+// The first round-1 review of a window reads a copy with the defect in it, named as the work's worktree and on the work's branch,
+// its path naming no review; the work and its repository are as the author left them, and the review's task show says nothing of
+// a plant. The next review of the window reads the work.
 func TestAPlantedReviewReadsACopy(t *testing.T) {
 	drawFirst(t)
 
@@ -73,13 +85,16 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 
 	closeAs(t, file, "dev", id)
 
-	copyDir := filepath.Join(filepath.Dir(file), "worktrees", "api-T-2")
+	copyDir := copyOf(file, wt)
 	rev := readTask(t, file, "T-2")
 	require.NotNil(t, rev.Review)
 	assert.Equal(t, head, rev.Review.Head, "the review is of the work's head")
 	assert.Contains(t, rev.Asked, fmt.Sprintf("The work: worktree %s, branch %s from main: git -C %s diff 'main'...HEAD\n", copyDir,
 		readTask(t, file, id).Branch, quoteCommandArg(copyDir)))
-	assert.NotContains(t, rev.Asked, wt)
+	assert.NotContains(t, rev.Asked, wt+",")
+	assert.NotContains(t, copyDir, "T-2", "the path names no review")
+	assert.Equal(t, filepath.Base(wt), filepath.Base(copyDir))
+	assert.Equal(t, readTask(t, file, id).Branch, gitIn(t, copyDir, "branch", "--show-current"), "on the work's branch")
 
 	r := plantOf(t, file, "T-2")
 	assert.Equal(t, plant.Plant{File: "limit.go", Line: 3, Kind: "lt-to-le", Before: "func ok(n int) bool { return n < 3 }",
@@ -103,7 +118,7 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 	assert.Equal(t, head, gitIn(t, wt, "rev-parse", "HEAD"))
 	assert.Equal(t, refs, gitIn(t, repo, "for-each-ref"), "no ref of the work's repository moved")
 	assert.Error(t, exec.Command("git", "-C", repo, "cat-file", "-e", r.Planted).Run(), "the planted commit is only in the copy")
-	assert.NoDirExists(t, filepath.Join(filepath.Dir(file), "worktrees", ".plant-"+id), "the temporary path is gone")
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(file), "plants", "pending", id+".json"), "the pending plant is the review's now")
 
 	show, _, err := zm(t, file, "task", "show", "T-2")
 	require.NoError(t, err)
@@ -187,7 +202,7 @@ func plantedReview(t *testing.T) (file, id, copyDir string) {
 	id, _ = codeTask(t, file, "dev")
 	closeAs(t, file, "dev", id)
 
-	copyDir = filepath.Join(filepath.Dir(file), "worktrees", "api-T-2")
+	copyDir = copyOf(file, readTask(t, file, id).Worktree)
 	require.DirExists(t, copyDir)
 
 	return file, id, copyDir
@@ -206,6 +221,9 @@ func TestAnAcceptMissesThePlant(t *testing.T) {
 	assert.Equal(t, "accepted", r.Why)
 	assert.NotNil(t, r.Decided)
 	assert.NoDirExists(t, copyDir, "the copy is taken away")
+	assert.NoDirExists(t, filepath.Dir(copyDir), "and the directory it was made in")
+	assert.FileExists(t, filepath.Join(filepath.Dir(file), "plants", "done", "T-2.json"), "the record is done: no beat reads it")
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(file), "plants", "T-2.json"))
 	assert.Equal(t, task.Done, readTask(t, file, id).State)
 
 	ev := eventsNamed(t, file, "review-plant")
@@ -257,6 +275,49 @@ func TestARejectWithThePlantVerifiesOnlyTheRest(t *testing.T) {
 	require.Len(t, v.Verify.Findings, 1)
 	assert.Equal(t, "F2", v.Verify.Findings[0].ID)
 	assert.NotContains(t, v.Asked, "limit.go:3")
+}
+
+// A real finding near the plant is no plant's: it goes to verify and reaches the author when confirmed; the plant is scored
+// caught, loosely, and the work does not pass on it.
+func TestARealFindingNearThePlantIsVerified(t *testing.T) {
+	file, id, _ := plantedReview(t)
+
+	out := rejectWith(t, file, "reviewer", "T-2", "F1 — major — limit.go:5. cfg is nil-dereferenced when the env is empty")
+	assert.NotContains(t, out, plantOnly)
+
+	assert.Equal(t, plantCaught, plantOf(t, file, "T-2").Outcome, "near enough to score")
+
+	v := readTask(t, file, "T-3")
+	require.NotNil(t, v.Verify, "the finding goes to verify")
+	require.Len(t, v.Verify.Findings, 1)
+	assert.Equal(t, "F1", v.Verify.Findings[0].ID)
+	assert.Equal(t, task.Done, readTask(t, file, id).State, "waits for the verify, not passed")
+	rv := readTask(t, file, "T-2").Review.Verify
+	require.NotNil(t, rv)
+	assert.Equal(t, "T-3", rv.Task)
+}
+
+// An accept whose note names the plant caught it.
+func TestAnAcceptThatNamesThePlantCaughtIt(t *testing.T) {
+	file, _, _ := plantedReview(t)
+
+	closeAs(t, file, "reviewer", "T-2", "--verdict", "accept", "--note", "F1 — minor — limit.go:3. `<=` admits 3; fine for now")
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, "F1", r.Finding)
+}
+
+// A plant made for a review that was never made is taken away by the beat once its task no longer waits for that review.
+func TestTheSweepTakesAwayAStalePendingPlant(t *testing.T) {
+	file := verifyCrew(t, plantKey)
+	dir := filepath.Join(filepath.Dir(file), "plants", "pending")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "T-9.json"), []byte(`{"review": "", "of": "T-9", "round": 1, "copy": "`+
+		filepath.Join(t.TempDir(), "k9", "gone")+`", "head": "0123456789abcdef0123456789abcdef01234567"}`), 0o600))
+
+	reviewBeatOutput(t, file)
+	assert.NoFileExists(t, filepath.Join(dir, "T-9.json"))
 }
 
 // A reject whose findings do not split reaches the author as written: the plant is unread, and the author's note says which line

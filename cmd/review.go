@@ -348,7 +348,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Repo:     root.Repo,
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
-		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copyFor(s, root)),
+		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copy()),
 	})
 
 	planted.done(s, root, t)
@@ -383,9 +383,9 @@ func reviewTitle(root task.Task) string {
 }
 
 // reviewAskedFor builds the text of the review of root in a round once the review has its id. The review before it is named when
-// it rejected the work: this one is told to check its notes. copyFor, when set, is the review copy the review reads instead of
-// the work's worktree (auto_review's plant), given its id.
-func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, copyFor func(id string) string) func(id string) string {
+// it rejected the work: this one is told to check its notes. cp, when set, is the review copy the review reads instead of the
+// work's worktree (auto_review's plant).
+func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, cp reviewCopy) func(id string) string {
 	prev, _ := reviewMade(byID, root.ID, round-1)
 	if prev.Review == nil || prev.Review.Verdict != task.VerdictReject {
 		prev = task.Task{}
@@ -394,13 +394,8 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 	crewCmd, verify, held := reviewZmina(s), s.Crew.AutoReviewVerify(), heldBeforeOf(byID, root.ID, round)
 
 	return func(id string) string {
-		x := reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)}
-		if copyFor != nil {
-			x.Copy = copyFor(id)
-		}
-
-		return reviewAsked(x)
+		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp})
 	}
 }
 
@@ -455,7 +450,7 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 
 	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round}
 	n.Title = reviewTitle(root)
-	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds, nil)
+	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds, reviewCopy{})
 
 	if n.Repo == "" {
 		n.Repo, n.Project = from.Repo, from.Project
@@ -718,10 +713,14 @@ type reviewText struct {
 	Held   []heldBefore
 	// Marks is what zmina's marks on the author's result say (reviewMarks), "" when it has none.
 	Marks string
-	// Copy is the checkout the review reads instead of the work's worktree (auto_review's plant); "" reads the worktree. The text
+	// Copy is the checkout the review reads instead of the work's worktree (auto_review's plant); zero reads the worktree. The text
 	// names it as it names a worktree, and says nothing of a plant.
-	Copy string
+	Copy reviewCopy
 }
+
+// reviewCopy is a review copy as a review's text names it: its directory, and its head, which the text names where it would
+// name the work's.
+type reviewCopy struct{ Dir, Head string }
 
 // reviewAsked is the text of a review task: what is reviewed and where to read it, then how to give the verdict. What the
 // author's task says is data another session wrote: it is quoted, cleaned and cut, and the text says so.
@@ -745,8 +744,8 @@ func reviewAsked(x reviewText) string {
 	}
 
 	wt := of.Worktree
-	if x.Copy != "" {
-		wt = x.Copy
+	if x.Copy.Dir != "" {
+		wt = x.Copy.Dir
 	}
 
 	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", wt, of.Branch, of.Base,
@@ -756,7 +755,13 @@ func reviewAsked(x reviewText) string {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)
 
 		if c := of.Closed; c != nil && c.Check != nil {
-			at, run := donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run)
+			// A review copy's text names the copy's head where the check names the work's.
+			commit := c.Check.Commit
+			if x.Copy.Head != "" && c.Review != nil && commit != "" && strings.HasPrefix(c.Review.Head, commit) {
+				commit = x.Copy.Head
+			}
+
+			at, run := donecheck.Line(commit[:min(len(commit), 8)]), donecheck.Line(c.Check.Run)
 
 			switch {
 			case c.Check.Passed():

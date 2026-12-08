@@ -33,7 +33,7 @@ func usagePlants(crews []uiCrew, node string, since time.Time) []usagePlant {
 			continue
 		}
 
-		for _, r := range readPlants(c.Layout().Plants()) {
+		for _, r := range allPlants(c.Layout().Plants()) {
 			if r.Outcome == "" || r.Outcome == plantVoid || r.Decided == nil || r.Decided.Before(since) {
 				continue
 			}

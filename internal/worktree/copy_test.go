@@ -30,8 +30,9 @@ func TestReviewCopyKeepsThePlantOutOfTheWork(t *testing.T) {
 	diff := out(t, wt, "diff", "main...HEAD")
 
 	dst := filepath.Join(t.TempDir(), "worktrees", "api-T-2")
-	require.NoError(t, MakeCopy(wt, dst, head, "main"))
+	require.NoError(t, MakeCopy(wt, dst, head, "main", "zmina/t-1"))
 	require.NoError(t, IsCopy(dst))
+	assert.Equal(t, "zmina/t-1", out(t, dst, "branch", "--show-current"), "on the work's branch, not detached")
 
 	assert.Equal(t, head, out(t, dst, "rev-parse", "HEAD"))
 	assert.Equal(t, diff, out(t, dst, "diff", "main...HEAD"), "the copy reads as the work")
@@ -54,6 +55,7 @@ func TestReviewCopyKeepsThePlantOutOfTheWork(t *testing.T) {
 	assert.Equal(t, was, out(t, dst, "log", "-1", "--format=%s|%an|%ae|%aI|%cn|%ce|%cI"), "the log reads as the work's")
 	assert.Equal(t, out(t, wt, "rev-parse", "HEAD~1"), out(t, dst, "rev-parse", "HEAD~1"), "amended, not one more commit")
 	assert.Contains(t, out(t, dst, "diff", "main...HEAD"), "+func f(n int) bool { return n <= 3 }")
+	assert.Equal(t, planted, out(t, dst, "rev-parse", "zmina/t-1"), "the branch moved with the amend")
 
 	info, err := os.Stat(filepath.Join(dst, "a.go"))
 	require.NoError(t, err)
@@ -63,7 +65,7 @@ func TestReviewCopyKeepsThePlantOutOfTheWork(t *testing.T) {
 	assert.Equal(t, head, out(t, wt, "rev-parse", "HEAD"))
 	assert.Error(t, exec.Command("git", "-C", repo, "cat-file", "-e", planted).Run(), "the planted commit is not in the work's objects")
 
-	assert.ErrorContains(t, MakeCopy(wt, dst, head, "main"), "already exists")
+	assert.ErrorContains(t, MakeCopy(wt, dst, head, "main", ""), "already exists")
 	assert.ErrorContains(t, RemoveCopy(wt), "no review copy", "a worktree is never removed as a copy")
 	assert.ErrorContains(t, RemoveCopy(repo), "no review copy")
 	assert.DirExists(t, wt)
@@ -81,7 +83,7 @@ func TestMakeCopyRefusesWhatIsNoCommit(t *testing.T) {
 	run(t, repo, "commit", "-q", "-m", "a")
 
 	dst := filepath.Join(t.TempDir(), "c")
-	assert.ErrorContains(t, MakeCopy(repo, dst, "nope", "main"), "nope is no commit")
-	assert.ErrorContains(t, MakeCopy(repo, dst, "HEAD", "nope"), "nope is no commit")
+	assert.ErrorContains(t, MakeCopy(repo, dst, "nope", "main", ""), "nope is no commit")
+	assert.ErrorContains(t, MakeCopy(repo, dst, "HEAD", "nope", ""), "nope is no commit")
 	assert.NoDirExists(t, dst)
 }

@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/route"
@@ -65,17 +67,33 @@ type plantCount struct {
 	Window *int `json:"window,omitempty"`
 }
 
+// plantRecordPath is where the record of review is kept while it is open, or decided with its copy still there.
 func plantRecordPath(s *shift.Shift, review string) string {
 	return filepath.Join(s.Crew.Layout().Plants(), review+".json")
+}
+
+// plantDonePath is where the record of review is kept once it is decided and its copy is gone: out of what each beat reads.
+func plantDonePath(s *shift.Shift, review string) string {
+	return filepath.Join(s.Crew.Layout().Plants(), "done", review+".json")
+}
+
+// plantPendingPath is where a plant made for the round-1 review of task of waits until the review is made.
+func plantPendingPath(s *shift.Shift, of string) string {
+	return filepath.Join(s.Crew.Layout().Plants(), "pending", of+".json")
 }
 
 func plantCountPath(s *shift.Shift) string {
 	return filepath.Join(s.Crew.Layout().Plants(), "count.json")
 }
 
-// loadPlant is the plant record of review; ok is false when the review was not planted.
+// loadPlant is the plant record of review, open or done; ok is false when the review was not planted.
 func loadPlant(s *shift.Shift, review string) (r plantRecord, ok bool, err error) {
-	return loadPlantFile(plantRecordPath(s, review), review)
+	r, ok, err = loadPlantFile(plantRecordPath(s, review), review)
+	if ok || err != nil {
+		return r, ok, err
+	}
+
+	return loadPlantFile(plantDonePath(s, review), review)
 }
 
 // loadPlantFile is loadPlant from the record's path.
@@ -113,6 +131,15 @@ func savePlant(s *shift.Shift, r plantRecord) error {
 	return savePlantJSON(plantRecordPath(s, r.Review), r)
 }
 
+// retirePlant moves the record of a decided plant whose copy is gone to plants/done.
+func retirePlant(s *shift.Shift, r plantRecord) error {
+	if err := savePlantJSON(plantDonePath(s, r.Review), r); err != nil {
+		return err
+	}
+
+	return os.Remove(plantRecordPath(s, r.Review))
+}
+
 func loadPlantCount(s *shift.Shift) (plantCount, error) {
 	var c plantCount
 
@@ -128,22 +155,42 @@ func loadPlantCount(s *shift.Shift) (plantCount, error) {
 	return c, json.Unmarshal(raw, &c)
 }
 
-// plantReady is a plant made ready for a review that is not made yet: its copy is at a temporary path until the review has its id.
+// plantReady is a round-1 review about to be made while the plant is on: n is its number in the count, and rec its plant when
+// the draw planted it, its copy made at the path the review's text names (nil: the review reads the work). Nothing is counted
+// until the review is made (done).
 type plantReady struct {
-	tmp    string
-	rec    plantRecord
-	count  plantCount
-	window int
+	count     plantCount
+	n, window int
+	rec       *plantRecord
 }
 
-// plantCopyPath is where the review copy of review id reads from: in the crew's worktrees, named as a task's worktree is.
-func plantCopyPath(s *shift.Shift, root task.Task, id string) string {
-	return filepath.Join(s.Crew.Layout().Worktrees(), filepath.Base(root.Repo)+"-"+id)
+// plantCopyKey names the directory a review copy is made in: random, so that the path says nothing of the review. Tests set it.
+var plantCopyKey = func() string { return fmt.Sprintf("%08x", rand.Uint32()) }
+
+// plantCopyPath is where a review copy of root's work is made: under the crew's worktrees, in a directory of its own named by
+// key, with the base name of root's worktree, so that the path reads as the work's and names no review.
+func plantCopyPath(s *shift.Shift, root task.Task, key string) string {
+	return filepath.Join(s.Crew.Layout().Worktrees(), ".review", key, filepath.Base(root.Worktree))
 }
 
-// plantPrepare counts a round-1 review of root that is about to be made and, when the draw plants this one, makes its review
-// copy with the defect in it. nil: no plant (off, a later round, not drawn, nothing in the change to plant in, or a step that
-// failed, which is logged and leaves the window open); the review then reads the work itself.
+// removePlantCopy takes review copy dir away, and the directory of its own it was made in.
+func removePlantCopy(dir string) error {
+	if err := worktree.RemoveCopy(dir); err != nil {
+		return err
+	}
+
+	if err := os.Remove(filepath.Dir(dir)); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTEMPTY) {
+		return err
+	}
+
+	return nil
+}
+
+// plantPrepare readies the count for a round-1 review of root that is about to be made and, when the draw plants this one, makes
+// its review copy with the defect in it. A plant made for a review that could not be made waits in plants/pending and is taken
+// again by the next try, with no new draw and no new copy. nil: the plant is off or this is no round-1 review. A ready with no
+// rec: no plant (not drawn, nothing in the change to plant in, or a step that failed, which is logged and leaves the window
+// open); the review then reads the work itself.
 func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *plantReady {
 	every := s.Crew.AutoReviewPlant()
 	if every == 0 || round != 1 || root.Closed == nil || root.Closed.Review == nil || !isDir(root.Worktree) {
@@ -165,53 +212,62 @@ func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *plantRead
 	n := count.Seen + 1
 	window := plant.Window(n, every)
 	taken := count.Window != nil && *count.Window == window
+	ready := &plantReady{count: count, n: n, window: window}
 
-	count.Seen = n
-	if err := savePlantJSON(plantCountPath(s), count); err != nil {
-		s.Log("", "review-plant", root.ID, "no plant: the count is not saved: "+err.Error())
+	if r, ok, _ := loadPlantFile(plantPendingPath(s, root.ID), root.ID); ok {
+		if r.Head == head && !taken && worktree.IsCopy(r.Copy) == nil {
+			ready.rec = &r
 
-		return nil
+			return ready
+		}
+
+		dropPending(s, r)
 	}
 
 	if !plant.Due(n, every, taken, plantDraw) {
-		return nil
+		return ready
 	}
 
 	diff, err := worktree.Diff(root.Worktree, root.Base, head)
 	if err != nil {
 		s.Log("", "review-plant", root.ID, "no plant: the change does not read: "+err.Error())
 
-		return nil
+		return ready
 	}
 
 	p, ok := plant.Pick(plant.Added(diff), plantDraw)
 	if !ok {
-		return nil
+		return ready
 	}
 
-	tmp := filepath.Join(s.Crew.Layout().Worktrees(), ".plant-"+root.ID)
+	dst := plantCopyPath(s, root, plantCopyKey())
 
-	planted, err := makePlantCopy(root, tmp, head, p)
-	if err != nil {
-		_ = worktree.RemoveCopy(tmp)
+	planted, err := makePlantCopy(root, dst, head, p)
+	if err == nil {
+		r := plantRecord{Of: root.ID, Round: round, Copy: dst, Head: head, Planted: planted, Plant: p, Made: s.Now()}
+		if err = savePlantJSON(plantPendingPath(s, root.ID), r); err == nil {
+			ready.rec = &r
 
-		s.Log("", "review-plant", root.ID, "no plant: "+err.Error())
-
-		return nil
+			return ready
+		}
 	}
 
-	return &plantReady{tmp: tmp, count: count, window: window, rec: plantRecord{Of: root.ID, Round: round, Head: head, Planted: planted,
-		Plant: p, Made: s.Now()}}
+	_ = removePlantCopy(dst)
+
+	s.Log("", "review-plant", root.ID, "no plant: "+err.Error())
+
+	return ready
+}
+
+// dropPending takes away a plant that waited for a review that was not made, and its copy.
+func dropPending(s *shift.Shift, r plantRecord) {
+	_ = removePlantCopy(r.Copy)
+	_ = os.Remove(plantPendingPath(s, r.Of))
 }
 
 // makePlantCopy makes the review copy of root's head at dst and plants p in it; it returns the copy's head.
 func makePlantCopy(root task.Task, dst, head string, p plant.Plant) (string, error) {
-	// A copy a crash left at the temporary path is made again.
-	if err := worktree.RemoveCopy(dst); err != nil {
-		return "", err
-	}
-
-	if err := worktree.MakeCopy(root.Worktree, dst, head, root.Base); err != nil {
+	if err := worktree.MakeCopy(root.Worktree, dst, head, root.Base, root.Branch); err != nil {
 		return "", err
 	}
 
@@ -228,43 +284,43 @@ func makePlantCopy(root task.Task, dst, head string, p plant.Plant) (string, err
 	return worktree.AmendCopy(dst, p.File, text)
 }
 
-// copyFor is the path the text of the review names for the work, given the review's id; nil without a plant.
-func (r *plantReady) copyFor(s *shift.Shift, root task.Task) func(id string) string {
-	if r == nil {
-		return nil
+// copy is the review copy the text of the review names for the work; zero without a plant.
+func (r *plantReady) copy() reviewCopy {
+	if r == nil || r.rec == nil {
+		return reviewCopy{}
 	}
 
-	return func(id string) string { return plantCopyPath(s, root, id) }
+	return reviewCopy{Dir: r.rec.Copy, Head: r.rec.Planted}
 }
 
-// done puts the copy where the review's text says and records the plant for review t; a review that was not made takes the
-// copy away. A failure is logged: the review stands, unplanted in the scores.
+// done counts review t once it is made, and records its plant: the review's own record replaces the pending one. A review that
+// was not made counts nothing, and its plant waits for the next try. A record that cannot be saved is logged and told to the
+// dispatcher once: the review reads a planted copy that nothing will score or take away.
 func (r *plantReady) done(s *shift.Shift, root, t task.Task) {
-	if r == nil {
+	if r == nil || t.ID == "" {
 		return
 	}
 
-	if t.ID == "" {
-		_ = worktree.RemoveCopy(r.tmp)
+	r.count.Seen = r.n
 
-		return
-	}
+	if r.rec != nil {
+		r.rec.Review, r.rec.Seat = t.ID, t.Role
+		r.rec.Model, r.rec.Family = seatModel(s, t.Role)
 
-	r.rec.Review, r.rec.Seat, r.rec.Copy = t.ID, t.Role, plantCopyPath(s, root, t.ID)
-	r.rec.Model, r.rec.Family = seatModel(s, t.Role)
+		if err := savePlant(s, *r.rec); err != nil {
+			s.Log("", "review-plant", root.ID, "the plant of "+t.ID+" is not recorded: "+err.Error())
+			_, _ = s.NoteOnce("plant-unsaved/"+t.ID, "zmina", fmt.Sprintf("review %s of %s reads a review copy with a planted defect at "+
+				"%s, and its record is not saved (%v): the plant's finding will reach the author; remove %s when the review is closed",
+				t.ID, root.ID, r.rec.Plant.Where(), err, r.rec.Copy), false)
+		} else {
+			_ = os.Remove(plantPendingPath(s, root.ID))
+		}
 
-	err := os.Rename(r.tmp, r.rec.Copy)
-	if err == nil {
-		err = savePlant(s, r.rec)
-	}
-
-	if err == nil {
 		r.count.Window = &r.window
-		err = savePlantJSON(plantCountPath(s), r.count)
 	}
 
-	if err != nil {
-		s.Log("", "review-plant", root.ID, "no plant: "+err.Error())
+	if err := savePlantJSON(plantCountPath(s), r.count); err != nil {
+		s.Log("", "review-plant", root.ID, "the count is not saved: "+err.Error())
 	}
 }
 
@@ -287,23 +343,24 @@ func seatModel(s *shift.Shift, seat string) (model, family string) {
 // every finding was held back.
 const plantOnly = "its only finding named the defect zmina planted in the copy it read"
 
-// plantFilter takes out of found the finding that names the plant of review rev, so that neither the verifier nor the author
-// reads it; planted says rev is a planted review.
+// plantFilter takes out of found the finding that is surely the plant's of review rev (plant.Catch's Tight), so that neither the
+// verifier nor the author reads it; planted says rev is a planted review. A finding that only comes near the plant goes to
+// verify like any: the verifier checks it against the work, where the plant is not.
 func plantFilter(s *shift.Shift, rev task.Task, found []task.Finding) (rest []task.Finding, planted bool) {
 	r, ok, err := loadPlant(s, rev.ID)
 	if err != nil || !ok {
 		return found, false
 	}
 
-	id, caught := plant.Caught(r.Plant, found)
-	if !caught {
+	c, caught := plant.Caught(r.Plant, found)
+	if !caught || !c.Tight {
 		return found, true
 	}
 
 	rest = make([]task.Finding, 0, len(found)-1)
 
 	for _, f := range found {
-		if f.ID != id {
+		if f.ID != c.ID {
 			rest = append(rest, f)
 		}
 	}
@@ -312,30 +369,39 @@ func plantFilter(s *shift.Shift, rev task.Task, found []task.Finding) (rest []ta
 }
 
 // plantDecide records what became of the plant of review rev once the review is closed (caught, missed, unread, or void when
-// it ended with no verdict) and takes its copy away. A review that is not planted, still open, or decided already: nothing.
+// it ended with no verdict) and takes its copy away; an accept's findings are read too, a minor one may name the plant. A review that is not planted, still open, or
+// decided already: nothing.
 func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
 	r, ok, err := loadPlant(s, rev.ID)
 	if err != nil || !ok || r.Outcome != "" || rev.State.Active() {
 		return nil
 	}
 
-	switch {
-	case rev.Review == nil || rev.Review.Verdict == "":
+	if rev.Review == nil || rev.Review.Verdict == "" {
 		r.Outcome, r.Why = plantVoid, "closed with no verdict ("+string(rev.State)+")"
-	case rev.Review.Verdict == task.VerdictAccept:
-		r.Outcome, r.Why = plantMissed, "accepted"
-	default:
-		found, err := a.reviewFindings(s, rev)
+	} else {
+		parts, perr := a.reviewParts(s, rev)
+		found, err := findings.Split(parts...)
 
-		switch id, caught := plant.Caught(r.Plant, found); {
+		if perr != nil {
+			err = perr
+		}
+
+		c, caught := plant.Caught(r.Plant, found)
+		accept := rev.Review.Verdict == task.VerdictAccept
+
+		switch {
+		case caught:
+			r.Outcome, r.Finding = plantCaught, c.ID
+		case accept:
+			r.Outcome, r.Why = plantMissed, "accepted"
 		case err != nil:
 			r.Outcome, r.Why = plantUnread, refusalReason(err)
-		case caught:
-			r.Outcome, r.Finding = plantCaught, id
 		default:
 			r.Outcome, r.Why = plantMissed, fmt.Sprintf("rejected, %d %s, none at %s", len(found), plural(len(found), "finding", "findings"),
 				r.Plant.Where())
 		}
+
 	}
 
 	now := s.Now()
@@ -354,8 +420,10 @@ func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
 		detail += ": " + r.Why
 	}
 
-	if err := worktree.RemoveCopy(r.Copy); err != nil {
+	if err := removePlantCopy(r.Copy); err != nil {
 		detail += "; its copy stays: " + err.Error()
+	} else if err := retirePlant(s, r); err != nil {
+		detail += "; its record stays: " + err.Error()
 	}
 
 	s.Log(rev.Role, "review-plant", rev.ID, detail)
@@ -375,12 +443,12 @@ func plantNote(s *shift.Shift, rev task.Task) string {
 		"about that line is not about your work.", r.Plant.Where(), strings.TrimSpace(r.Plant.After), strings.TrimSpace(r.Plant.Before))
 }
 
-// plantRecords are the crew's plant records, in no order; none when the directory is not there.
+// plantRecords are the crew's plant records that are not done (open, or decided with their copy still there), in no order.
 func plantRecords(s *shift.Shift) []plantRecord {
 	return readPlants(s.Crew.Layout().Plants())
 }
 
-// readPlants are the plant records in dir, a crew's plants directory; a record that does not read is left out.
+// readPlants are the plant records in dir, a crew's plants directory or its done one; a record that does not read is left out.
 func readPlants(dir string) []plantRecord {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -403,11 +471,16 @@ func readPlants(dir string) []plantRecord {
 	return out
 }
 
-// plantSwept reports whether a plant record waits for the sweep: undecided while its review is closed or gone, or decided with
-// its copy still there.
+// allPlants are every plant record of the crew whose plants directory is dir: open and done.
+func allPlants(dir string) []plantRecord {
+	return append(readPlants(dir), readPlants(filepath.Join(dir, "done"))...)
+}
+
+// plantSwept reports whether a plant record waits for the sweep: undecided while its review is closed or gone, or decided (its
+// copy to take away, its record to move to done).
 func plantSwept(s *shift.Shift, r plantRecord) bool {
 	if r.Outcome != "" {
-		return worktree.IsCopy(r.Copy) == nil
+		return true
 	}
 
 	rev, err := s.Tasks.Get(r.Review)
@@ -415,8 +488,20 @@ func plantSwept(s *shift.Shift, r plantRecord) bool {
 	return err != nil || !rev.State.Active()
 }
 
+// pendingStale reports whether a plant made for a review that was not made waits for nothing any more: its task is gone, no
+// longer waits for its round-1 review of that head, or the wait was given up long ago.
+func pendingStale(s *shift.Shift, r plantRecord) bool {
+	root, err := s.Tasks.Get(r.Of)
+	if err != nil || root.Closed == nil || root.Closed.Review == nil {
+		return true
+	}
+
+	return root.Closed.Review.Round != 1 || root.Closed.Review.Head != r.Head || s.Now().Sub(r.Made) > 2*reviewSeatWait
+}
+
 // plantSweep decides the plants of reviews that were closed and that the loop did not reach (a review of a task reopened by
-// hand, one dropped or parked), voids those of reviews that are gone, and takes away the copies of the decided ones.
+// hand, one dropped or parked), voids those of reviews that are gone, takes away the copies of the decided ones and moves their
+// records to done, and takes away the plants made for reviews that were never made.
 func (a *app) plantSweep(s *shift.Shift) []string {
 	var said []string
 
@@ -426,8 +511,10 @@ func (a *app) plantSweep(s *shift.Shift) []string {
 		}
 
 		if r.Outcome != "" {
-			if err := worktree.RemoveCopy(r.Copy); err != nil {
+			if err := removePlantCopy(r.Copy); err != nil {
 				said = append(said, r.Review+": plant copy: "+err.Error())
+			} else if err := retirePlant(s, r); err != nil {
+				said = append(said, r.Review+": plant record: "+err.Error())
 			}
 
 			continue
@@ -442,13 +529,27 @@ func (a *app) plantSweep(s *shift.Shift) []string {
 		said = append(said, a.plantDecide(s, rev)...)
 	}
 
+	for _, r := range readPlants(filepath.Join(s.Crew.Layout().Plants(), "pending")) {
+		if pendingStale(s, r) {
+			dropPending(s, r)
+			s.Log("", "review-plant", r.Of, "a plant made for a review that was never made is taken away")
+		}
+	}
+
 	return said
 }
 
-// plantsWait reports whether any plant record waits for the sweep; it reads nothing when the crew never planted.
+// plantsWait reports whether any plant record waits for the sweep; it reads nothing when the crew never planted, and only the
+// records of open reviews and the pending plants otherwise.
 func plantsWait(s *shift.Shift) bool {
 	for _, r := range plantRecords(s) {
 		if plantSwept(s, r) {
+			return true
+		}
+	}
+
+	for _, r := range readPlants(filepath.Join(s.Crew.Layout().Plants(), "pending")) {
+		if pendingStale(s, r) {
 			return true
 		}
 	}

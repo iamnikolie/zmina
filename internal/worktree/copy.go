@@ -14,9 +14,10 @@ import (
 // copy's own objects, and no ref of the work's repository is ever set from it, so nothing made in it can reach the author's
 // branch; removing the directory removes all of it.
 
-// MakeCopy makes dst a review copy of the repository the checkout src belongs to, checked out detached at head, with branch
-// base set at what base is in src, so that `git -C dst diff <base>...HEAD` reads as it does in src. dst must not exist.
-func MakeCopy(src, dst, head, base string) error {
+// MakeCopy makes dst a review copy of the repository the checkout src belongs to, checked out at head on its own branch named
+// branch (detached when branch is empty, a commit name, base itself or no valid branch name), with branch base set at what base
+// is in src, so that `git -C dst diff <base>...HEAD` and `git log <branch>` read as they do in src. dst must not exist.
+func MakeCopy(src, dst, head, base, branch string) error {
 	ctx := context.Background()
 
 	if _, err := os.Lstat(dst); err == nil {
@@ -59,7 +60,12 @@ func MakeCopy(src, dst, head, base string) error {
 		return err
 	}
 
-	if _, err := gitCtx(ctx, dst, "checkout", "-q", "--detach", headCommit); err != nil {
+	checkout := []string{"checkout", "-q", "--detach", headCommit}
+	if branch != "" && branch != base && !IsSHA(branch) && CheckBranch(branch) == nil {
+		checkout = []string{"checkout", "-q", "-B", branch, headCommit}
+	}
+
+	if _, err := gitCtx(ctx, dst, checkout...); err != nil {
 		return err
 	}
 

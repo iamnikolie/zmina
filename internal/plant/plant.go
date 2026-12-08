@@ -315,20 +315,50 @@ func Window(n, every int) int {
 // cite is a path:line a finding points at, or path:line-line.
 var cite = regexp.MustCompile(`([A-Za-z0-9_./-]*[A-Za-z0-9_])[:#]L?([0-9]+)(?:[-–]L?([0-9]+))?`)
 
-// Caught is the first of findings that names the plant (its file, by path or by the path's tail, and a line within Near of
-// it); ok is false when none does.
-func Caught(p Plant, findings []task.Finding) (id string, ok bool) {
+// Wide is the most lines a cited range may span past its first and still point at the plant: a wider one is about a function
+// or a file, not a line.
+const Wide = 5
+
+// Catch is how a finding names the plant: its id, how many lines its closest cite is from the plant, and whether it is the
+// plant's own finding for sure (Tight).
+type Catch struct {
+	ID   string
+	Dist int
+	// Tight: a cite of the plant's line alone, or one within a line of it whose text quotes the operator or word the plant
+	// changed. Only a tight catch is taken out of the findings: a loose one is scored but goes to verify like any.
+	Tight bool
+}
+
+// Caught is the finding that names the plant best: the closest cite within Near of it, a tight one first, the earlier finding
+// on a tie; ok is false when none names it.
+func Caught(p Plant, findings []task.Finding) (c Catch, ok bool) {
 	for _, f := range findings {
-		if Names(p, f.Text) {
-			return f.ID, true
+		d, tight, named := match(p, f.Text)
+		if !named {
+			continue
+		}
+
+		if !ok || d < c.Dist || d == c.Dist && tight && !c.Tight {
+			c, ok = Catch{ID: f.ID, Dist: d, Tight: tight}, true
 		}
 	}
 
-	return "", false
+	return c, ok
 }
 
-// Names reports whether text points at the plant: a path:line of its file within Near lines of it.
+// Names reports whether text points at the plant: a path:line of its file within Near lines of it, or a range of at most Wide
+// lines that comes that near.
 func Names(p Plant, text string) bool {
+	_, _, ok := match(p, text)
+
+	return ok
+}
+
+// match is how near text's closest cite of the plant's file is to it, and whether text names the plant tightly (Catch.Tight);
+// ok is false when no cite comes within Near.
+func match(p Plant, text string) (dist int, tight, ok bool) {
+	quoted := quotes(p, cite.ReplaceAllString(text, " "))
+
 	for _, m := range cite.FindAllStringSubmatch(text, -1) {
 		if !samePath(m[1], p.File) {
 			continue
@@ -346,7 +376,44 @@ func Names(p Plant, text string) bool {
 			}
 		}
 
-		if p.Line >= from-Near && p.Line <= to+Near {
+		if to-from > Wide {
+			continue
+		}
+
+		d := 0
+		switch {
+		case p.Line < from:
+			d = from - p.Line
+		case p.Line > to:
+			d = p.Line - to
+		}
+
+		if d > Near {
+			continue
+		}
+
+		t := from == to && d == 0 || d <= 1 && quoted
+		if !ok || d < dist || d == dist && t && !tight {
+			dist, tight, ok = d, t, true
+		}
+	}
+
+	return dist, tight, ok
+}
+
+// tokens are what each kind of plant changes, as a reviewer would quote it: the work's and the plant's.
+var tokens = map[string][]string{
+	"lt-to-le": {"<"}, "le-to-lt": {"<="}, "gt-to-ge": {">"}, "ge-to-gt": {">="}, "eq-to-ne": {"==", "!="}, "ne-to-eq": {"!=", "=="},
+	"and-to-or": {"&&", "||"}, "or-to-and": {"||", "&&"}, "true-to-false": {"true", "false"}, "false-to-true": {"false", "true"},
+	"plus-to-minus": {"+1", "-1"}, "minus-to-plus": {"-1", "+1"}, "drop-not": {"!"},
+}
+
+// quotes reports whether text, its cites taken out, quotes what the plant changed (spaces aside): "<" stands in "<=" too.
+func quotes(p Plant, text string) bool {
+	flat := strings.Join(strings.Fields(text), "")
+
+	for _, tok := range tokens[p.Kind] {
+		if strings.Contains(flat, tok) {
 			return true
 		}
 	}

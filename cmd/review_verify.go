@@ -130,6 +130,16 @@ func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]
 // reviewFindings are the findings of review rev: split from its result's sections, in the order of its shape, else from the
 // note it was closed with.
 func (a *app) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, error) {
+	parts, err := a.reviewParts(s, rev)
+	if err != nil {
+		return nil, err
+	}
+
+	return findings.Split(parts...)
+}
+
+// reviewParts is what review rev wrote: its result's sections, in the order of its shape, else the note it was closed with.
+func (a *app) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
 	if rev.Result != nil {
 		d, err := record.Load(s.Crew.StateDir(), "result", recordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
 		if err != nil {
@@ -141,14 +151,14 @@ func (a *app) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, err
 			parts = append(parts, d.Values[sec.Name])
 		}
 
-		return findings.Split(parts...)
+		return parts, nil
 	}
 
 	if rev.Closed == nil {
 		return nil, fmt.Errorf("%w: no result and no note", findings.ErrSplit)
 	}
 
-	return findings.Split(rev.Closed.Note)
+	return []string{rev.Closed.Note}, nil
 }
 
 // startVerify makes the verify task of rev's findings for the seat route.Verifier picks, and gives it to the seat as the review

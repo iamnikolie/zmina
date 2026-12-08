@@ -5341,29 +5341,44 @@ its lines is held back any more.
   mechanical, never a model's: one mutation on one line the change adds, in a source file that is no test, outside strings and
   comments (`<` and `<=`, `>` and `>=`, `==` and `!=`, `&&` and `||`, `true` and `false`, `+ 1` and `- 1`, a `!` dropped). Exactly
   one review of each window of `plant` is planted, drawn as they come, so the count tells no seat which one it reads; a change
-  with no line to plant in takes none and leaves the window open. A finding names the plant when it cites its file (the path or
-  its tail) and a line within 3 of it. `zmina doctor`'s `review` line says `plant 1 in 10`.
+  with no line to plant in takes none and leaves the window open. A review is counted once its task is made. A finding names the
+  plant when it cites its file (the path or its tail) and a line within 3 of it, or a range of at most 6 lines that comes that
+  near (a wider range is about a function or a file and names nothing); of several, the closest. It is the plant's for sure
+  (tight) when it cites the plant's line alone, or comes within a line of it and quotes the operator or word the plant changed
+  (`<=`, `&&`, `false`, …). A mutation may turn a wrong line of the author's into a right one (an off-by-one `<` made `<=`): the
+  reviewer then reads a right line, and an accept is scored missed though the work's line was never reviewed as shipped; rare,
+  and not guarded. `zmina doctor`'s `review` line says `plant 1 in 10`.
   - **The copy.** The planted review reads a review copy, not the author's worktree: a `git clone --shared` of the work's
-    repository in the crew's `worktrees/`, named as a task's worktree is (`<repo>-<review id>`), with no remote, checked out
-    detached at the reviewed head, its base branch at the base's commit, and the defect amended into the head commit with its
-    message, author, dates and committer kept, so `git diff <base>...HEAD` and `git log` read as in the work. The planted commit is
-    written only into the copy's own objects: no ref or object of the work's repository changes, and nothing in the copy can reach
-    the author's branch. The review's text names the copy where it names a worktree, and says nothing of a plant; its `review.head`
-    is the work's head. A step that fails (the change does not read, the copy cannot be made) is an event `review-plant`, `no plant:
-    <why>`, and the review reads the work.
-  - **The record.** `plants/<review id>.json` in the crew's directory (not on the task, so the review's `task show` does not say
-    it): the review, the task, the round, the seat, its model (the crew file's `model`, else its family) and family, the copy, the
+    repository at `worktrees/.review/<random key>/<the work's worktree name>`, so the path names no review, with no remote, on a
+    branch named as the work's at the reviewed head, its base branch at the base's commit, and the defect amended into the head
+    commit with its message, author, dates and committer kept, so `git diff <base>...HEAD`, `git log` and `git log <branch>` read as
+    in the work. The planted commit is written only into the copy's own objects: no ref or object of the work's repository changes,
+    and nothing in the copy can reach the author's branch. The review's text names the copy where it names a worktree, and the
+    copy's head where its check line names the work's; it says nothing of a plant. What still differs: the copy's head sha and its
+    path. The review's `review.head`, the author's result and zmina's marks name the work's head, whose commit the copy shares: a
+    reviewer that reads that commit rather than the copy's `HEAD` reads the work without the plant, and is scored as if it had read
+    the plant. The copy is made, and its record kept in `plants/pending/<task id>.json`, before the review's task: a review that
+    could not be made counts nothing, and its next try takes the same copy, with no new draw; the beat takes away a pending plant
+    whose task no longer waits for that review, or one over 48 hours old. A step that fails (the change does not read, the copy
+    cannot be made) is an event `review-plant`, `no plant: <why>`, and the review reads the work. A record that cannot be saved once
+    the review is made is told to the dispatcher once: that review's plant is neither taken out nor scored.
+  - **The record.** `plants/<review id>.json` in the crew's directory while the review is open, `plants/done/<review id>.json`
+    once it is decided and its copy gone, so that the beat reads only the open ones (not on the task, so the review's `task show`
+    does not say it): the review, the task, the round, the seat, its model (the crew file's `model`, else its family) and family, the copy, the
     work's head and the copy's, the defect (`file`, `line`, `kind`, `before`, `after`) and when it was made. `plants/count.json` is
     how many round-1 reviews were counted and the window last planted.
   - **The verdict.** When the review is closed, the record gets its outcome, when, and why: `caught` (a finding of the reject
-    names the plant; the record keeps its id), `missed` (an accept, or a reject with no finding at the plant), `unread` (the
+    names the plant, or an accept's finding does; the record keeps its id), `missed` (an accept, or a reject, with no finding at
+    the plant), `unread` (the
     reject's findings do not split, so whether one names it is not known) or `void` (closed with no verdict, dropped, parked, or
-    its task is gone: it scores nothing). The finding that names the plant is taken out before the verify task is made: the
-    verifier never reads it and the author is not told of it, nor counted it. A reject whose only finding names the plant passes
+    its task is gone: it scores nothing). The finding that is the plant's for sure is taken out before the verify task is made: the
+    verifier never reads it and the author is not told of it, nor counted it. One that only comes near the plant is scored caught
+    but goes to verify like any: the verifier checks it against the work, where the plant is not, so a real finding next to the
+    plant still reaches the author. A reject whose only finding is the plant's for sure passes
     as one whose every finding was held back, with no verify task: `T-1 passes review T-2 (round 1): its only finding named the
     defect zmina planted in the copy it read`, and `task show T-2` says `verify: its only finding named … : the review passes`.
     A reject whose findings do not split reaches the author as written, with a sentence saying which line of the copy was not the
-    work's. The copy is removed with the outcome. Event `review-plant` on the review, e.g. `caught: lt-to-le at api/limit.go:3, by
+    work's. The copy is removed with the outcome, and the record moved to done. Event `review-plant` on the review, e.g. `caught: lt-to-le at api/limit.go:3, by
     reviewer (gpt-6) in F1`. The ticker's beat sweeps the plants of reviews the loop did not reach (a review whose task was
     reopened by hand, or is gone) and removes any decided plant's copy that is still there.
 - **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
