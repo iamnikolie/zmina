@@ -43,6 +43,10 @@ func TestReviewCopyKeepsThePlantOutOfTheWork(t *testing.T) {
 
 	was := out(t, dst, "log", "-1", "--format=%s|%an|%ae|%aI|%cn|%ce|%cI")
 
+	// The copy's checkout has the modes git gave it, not the work's on disk: the amend keeps the copy's.
+	before, err := os.Stat(filepath.Join(dst, "a.go"))
+	require.NoError(t, err)
+
 	planted, err := AmendCopy(dst, "a.go", "package a\n\nfunc f(n int) bool { return n <= 3 }\n")
 	require.NoError(t, err)
 	assert.NotEqual(t, head, planted)
@@ -53,7 +57,7 @@ func TestReviewCopyKeepsThePlantOutOfTheWork(t *testing.T) {
 
 	info, err := os.Stat(filepath.Join(dst, "a.go"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "the file keeps its mode")
+	assert.Equal(t, before.Mode().Perm(), info.Mode().Perm(), "the file keeps its mode")
 
 	assert.Equal(t, refs, out(t, repo, "for-each-ref"), "no ref of the work's repository moved")
 	assert.Equal(t, head, out(t, wt, "rev-parse", "HEAD"))
