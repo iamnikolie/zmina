@@ -103,6 +103,7 @@ func TestACrewStartsOnlyFromACommittedFile(t *testing.T) {
 	_, errOut, err := zm(t, crewFile, "seat", "set", "dev", "model=opus")
 	require.NoError(t, err)
 	assert.NotContains(t, errOut, "not committed")
+	assert.Contains(t, errOut, "committed in the crew file's clone, not pushed")
 	assert.Equal(t, "crew: dev: model", srcGit(t, clone, "log", "-1", "--format=%s"))
 	assert.Empty(t, srcGit(t, clone, "status", "--porcelain"))
 
