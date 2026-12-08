@@ -30,6 +30,9 @@ func (l Layout) LockHolder() string { return filepath.Join(l.Dir, "lock.holder")
 // Tasks is the task ledger's directory (T-<n>.json).
 func (l Layout) Tasks() string { return filepath.Join(l.Dir, "tasks") }
 
+// Works is the owner's side of the ledger: one file per work, W-<n>.json (see internal/work).
+func (l Layout) Works() string { return filepath.Join(l.Dir, "works") }
+
 // Docs is the documents' directory: one directory a document, its revisions under revs/ (see internal/doc).
 func (l Layout) Docs() string { return filepath.Join(l.Dir, "docs") }
 

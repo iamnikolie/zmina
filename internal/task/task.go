@@ -196,6 +196,9 @@ type Task struct {
 	// last FarClosesMax of them, oldest first: each is taken once, by its request, and a copy of one taken comes to what it came
 	// to the first time. A close as done that waits on the task's check is kept here until the ticker has run it.
 	FarCloses []FarClose `json:"far_closes,omitempty"`
+	// Works are the works (outcomes the owner receives, see internal/work) this task is a step of: W-<n> of this crew, or
+	// <crew>/W-<n> and <node>/<crew>/W-<n> of another. Empty: a task of no work. An older zmina drops it from a file it rewrites.
+	Works []string `json:"works,omitempty"`
 	// Landed is the task's work put into an integration branch (a batch of work that reaches main as one); nil: never landed so.
 	// It is what tells zmina which tasks a batch is made of; the role's words (a note, a commit message) never do.
 	Landed *Landed `json:"landed,omitempty"`

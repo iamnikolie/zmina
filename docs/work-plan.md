@@ -11,17 +11,17 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 1. The work record
 
-- [ ] 1. Add the work record: a title that says what changes for the owner, why, a done check, its parents, its state,
+- [x] 1. Add the work record: a title that says what changes for the owner, why, a done check, its parents, its state,
       what it waits on, the "now" line, and when it started and closed. Keep one copy, readable from every crew and
       node.
-- [ ] 2. A step is today's task with a work id. One task may serve several works.
+- [x] 2. A step is today's task with a work id. One task may serve several works.
 - [ ] 3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
       ends with "ok" or "back", with reasons.
 - [ ] 4. Code moves the states. The model only judges content.
 - [ ] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
       release, install or send.
 - [ ] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
-- [ ] 7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
+- [x] 7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
       done check.
 
 ## 2. Work page and board (the first thing the owner sees)
@@ -36,7 +36,7 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 3. Filing work
 
-- [ ] 13. CLI commands to file a work, add a part and add a step.
+- [x] 13. CLI commands to file a work, add a part and add a step.
 - [ ] 14. A broad request starts with one step: find what is wrong, or make a plan. Its result is the list of works,
       which the owner can trim.
 - [ ] 15. A work can also start from outside or from a schedule: an incoming letter, a monthly invoice.
@@ -72,3 +72,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 ## Log
 
 - 2026-12-08: plan rewritten around outcomes; owner decided 23 (reviewers per work) and widened 24.
+- 2026-12-08: work record (internal/work), status worked out from steps and parts, `zmina work` commands, `task new --work`, reviews and their verify inherit the work; filing refuses a title that names the doing (1, 2, 7, 13).

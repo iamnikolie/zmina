@@ -2992,6 +2992,40 @@ Run again once recorded, into any branch, it is refused, nothing changed (`T-4 n
 lander answers by hand, more work lands as a new task. Another task or another commit onto a branch already at HEAD is refused.
 `zmina task set --role` of a done task with a recorded landing is refused, nothing changed: a batch reads its role as its author.
 
+## Works — outcomes the owner receives
+
+A **work** is an outcome the owner receives: a released version, a sent letter, a finished document. Its **steps** are tasks
+that name it (`task new --work W-3`, or `work add`), one role each; its **parts** are other works that name it as their
+parent (`work new --parent W-3`, `work part`), in this crew or another (`<crew>/W-3`, `<node>/<crew>/W-3`). One file per work
+in `works/W-<n>.json` beside `tasks/`, numbered and written as tasks are (a new one never replaces a file; one that does not
+read is named and left out). A task file without `works` reads as before: a task of no work.
+
+What a work says is kept (title, why, the done check, its parents, what it waits on, a now line); what it **is** now is worked
+out from its steps and parts with no model:
+
+- `waiting` on the owner while a step waits on him (its note is the question), on a role or person while a step waits on them
+  and none goes, on what `work wait` set (the owner, an answer from `outside` with its follow-up date, another `work`, a `date`
+  until it comes), on `later` when its only steps left are parked; a part's wait when every part left waits;
+- `going` while a step is open or a part goes; a step closed as done whose review is due and not made yet still goes (its
+  review task, which the loop makes a step of the same works, is the next step);
+- **ready** when every step and part is done or dropped and at least one is done: zmina's sweep closes it as done. A work with
+  no step yet goes, and says it waits for its first step.
+
+A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
+names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
+the task a failed check after merge makes are steps of the works of the task they are of.
+
+| Command | Does |
+|---|---|
+| `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
+| `zmina work ls [<node>/<crew>] [--all] [--top] [--json]` | open works (`--all`: closed too; `--top`: no part of another work of this crew): id, state, steps done/all, parts done/all, age, title, now line. |
+| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps. |
+| `zmina work add <work> <task>... [--remove]` | make tasks steps of a work (any reference; a local one must exist), or take them out. |
+| `zmina work part <work> <parent> [--remove]` | make a work a part of another, or not. |
+| `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
+| `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
+| `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. |
+
 ## Self-judged — where a role judges its own case
 
 zmina keeps the author, the reviewer and the verifier apart, and a role cannot set its own restart keys or its own done check.

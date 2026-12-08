@@ -348,6 +348,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Repo:     root.Repo,
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
+		Works:    root.Works,
 		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copy()),
 	})
 

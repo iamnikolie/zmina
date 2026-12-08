@@ -178,6 +178,8 @@ type NewTask struct {
 	Verify *task.Verify
 	// AfterMergeOf is the task whose check after merge failed and made this one (task.Task.AfterMergeOf).
 	AfterMergeOf string
+	// Works are the works the task is a step of (task.Task.Works).
+	Works []string
 	// AskedFor, when set, builds the asked text once the task has its id, and is written with it: for a text that names its own
 	// task. Asked stands for it until then, and is what a task that sets none keeps.
 	AskedFor func(id string) string
@@ -210,7 +212,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
-		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
+		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Works: n.Works,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
 	if n.Paced != nil {

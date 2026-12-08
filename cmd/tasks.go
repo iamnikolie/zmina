@@ -49,6 +49,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 		because string
 		class   string
 		check   checkFlags
+		works   []string
 	)
 
 	c := &cobra.Command{
@@ -197,9 +198,19 @@ func (a *app) taskNewCommand() *cobra.Command {
 					n.Paced = a.pacedFor(s, pick.role, cl)
 				}
 
+				inheritedFrom := ""
+
+				if n.Works, inheritedFrom, err = a.taskWorks(s, works); err != nil {
+					return err
+				}
+
 				t, pane, err := a.openTask(s, pick, n)
 				if err != nil {
 					return err
+				}
+
+				if inheritedFrom != "" && !asJSON {
+					fmt.Fprintf(a.err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
 				}
 
 				if t.WaitsForPace() {
@@ -282,6 +293,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 	check.flags(c)
 	ask.flags(c)
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+	c.Flags().StringArrayVar(&works, "work", nil, "the work the task is a step of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> "+
+		"(repeatable; default: the works of the task its filer holds; - for none)")
 
 	return c
 }

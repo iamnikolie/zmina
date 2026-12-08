@@ -134,7 +134,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	root.CompletionOptions.HiddenDefaultCmd = true
 
 	root.AddCommand(a.roleCommands()...)
-	root.AddCommand(a.showCommand(), a.lessonCommand(), a.taskCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle", "--signal"), a.inboxAliases(), a.watchCommand(),
+	root.AddCommand(a.showCommand(), a.lessonCommand(), a.taskCommand(), a.workCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle", "--signal"), a.inboxAliases(), a.watchCommand(),
 		a.aliasCommand("stop", "down", "--shift"), a.aliasCommand("start", "up", "--shift"), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.terminalAliases(),

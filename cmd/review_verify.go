@@ -188,6 +188,7 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 		Repo:     root.Repo,
 		Project:  root.Project,
 		Verify:   &ask,
+		Works:    root.Works,
 		AskedFor: func(id string) string { return verifyAsked(id, root, rev, ask, crewCmd) },
 	})
 	if err != nil && t.ID == "" {
