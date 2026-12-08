@@ -57,6 +57,18 @@ const (
 func (s *Shift) Tick() []string {
 	defer s.FlushCards()
 
+	// The beat holds the state lock: tmux is read from one look at the server, taken before the lock when the caller could,
+	// and the ledger once, rather than each asked again by every role and step that wants it (look.go). Both are the shift's
+	// own again when the beat ends: what runs after it, outside the lock, asks tmux itself.
+	tm, tasks := s.Tmux, s.Tasks
+	if look := s.beatLook(); look != nil {
+		s.Tmux = newLookTmux(tm, look)
+	}
+
+	s.Tasks = newBeatLedger(tasks)
+
+	defer func() { s.Tmux, s.Tasks = tm, tasks }()
+
 	now := s.Now()
 
 	// The crew file's source is read afresh each beat: a commit made since lets the seats start.

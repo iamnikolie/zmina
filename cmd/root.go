@@ -793,6 +793,42 @@ func (l *lazyTmux) KeepScreens(name string) error {
 	return c.KeepScreens(name)
 }
 
+// InputPane reads a pane's input line by its id (shift's paneInput: the beat's look gave the id).
+func (l *lazyTmux) InputPane(id string) (string, string, bool, error) {
+	c, err := l.client()
+	if err != nil {
+		return "", "", false, err
+	}
+
+	return c.InputPane(id)
+}
+
+// tmuxLook is the beat's look at the crew's tmux server, taken before the state lock over the crew the beat loaded
+// (limitsSnapshot); nil when there is none or tmux cannot be asked, and the beat takes one under the lock.
+func (a *app) tmuxLook() *tmux.Look {
+	c := a.crewOnce
+	if c == nil {
+		return nil
+	}
+
+	look, err := (&lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)}).Look()
+	if err != nil {
+		return nil
+	}
+
+	return look
+}
+
+// Look is one look at every session of the crew's server (tmux.Client.Look).
+func (l *lazyTmux) Look() (*tmux.Look, error) {
+	c, err := l.client()
+	if err != nil {
+		return nil, err
+	}
+
+	return c.Look()
+}
+
 // self is this zmina's executable, for the hooks the roles it starts run; empty when it cannot be found.
 // procArgs is a process's command line, as ps shows it.
 func procArgs(pid int) (string, error) {

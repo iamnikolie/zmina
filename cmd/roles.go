@@ -1668,10 +1668,18 @@ func (a *app) tickCommand() *cobra.Command {
 			// How full the plans are, and whether the host is short of memory, read before the lock is taken: the beat judges
 			// the crew's thresholds by the one and starts no role again during the other.
 			snap, low, woke := a.limitsSnapshot(time.Now()), host.MemoryLow(), host.Woke()
+
+			// So is the crew's tmux server: the beat reads the roles' panes and screens from this look rather than ask tmux
+			// under the lock. It is the first lock's, the beat's; the lock taken again for what ran outside asks tmux itself.
+			look := a.tmuxLook()
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.withState(func(s *shift.Shift) error {
 					if snap != nil {
 						s.Limits = snap
+					}
+
+					if lt, ok := s.Tmux.(*lazyTmux); ok {
+						s.TmuxLook, s.TakeLook, look = look, lt.Look, nil
 					}
 
 					s.MemoryLow, s.Woke = low, woke

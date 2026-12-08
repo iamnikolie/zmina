@@ -5555,10 +5555,14 @@ why`, zmina doctor names it), `retention` the daily pass's counts.
 
 The state lock leaves two events, crew-wide (no role): `lock-wait` when a command waited 5 s or more for the lock
 (`waited=12.4s holder=sys+tick holder_pid=4242 holder_for=11m2s holder_phase=roles/dev`, `gave_up=yes` when it ran out of
-`LockWait` and failed) and `lock-held` when a hold lasted 20 s or more (`held=4m10s verb=sys+tick phase=roles phase_for=3m58s
-step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux_total=47s phases=…`: the phase it spent
-longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux calls the hold made and their
-time in all, then every phase longest first). The beat's phases are `reconcile`,
+`LockWait` and failed) and `lock-held` when a hold lasted 10 s or more (`held=4m10s verb=sys+tick phase=roles phase_for=3m58s
+step=roles/dev step_for=1m3s tmux=capture-pane tmux_for=9.8s tmux_calls=212 tmux_total=47s ledger_reads=3 ledger_total=240ms
+phases=…`: the phase it spent longest in, the one thing in it that took longest, the slowest single tmux call, how many tmux
+calls the hold made and their time in all, how many times it read the whole task directory and for how long, then every
+phase longest first). The beat reads tmux before it takes the lock: one `list-panes -a` and each session's screen, which the
+roles and steps under the lock read from (5 s old at most, else taken again); a role the beat starts, kills, types into or
+presses keys in is asked again from then on, and an input line is always read live before a line is typed. The ledger is
+read once a beat, and again only after the beat writes a task. The beat's phases are `reconcile`,
 `notices`, `limits` (only with plan limits read), `alarms`, `roles` (a step per role), `orphans` (only with `reconcile: orphans`), `rotations`, `notes`, `deliver`, `trim`, `start-size`, `reconcile-end`, `finish` and the final
 `save`; what a command does before its first mark is `run`. Verbs are the command (`sys tick`, `task set`; a space is `+` in the event), never its
 arguments; events from before the move to `sys` say `tick` for the beat. `zmina doctor` counts them for the last 24 h.

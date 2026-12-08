@@ -1,0 +1,295 @@
+package shift
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// readTmux counts each read the beat asks tmux for, by kind and role; it reads an input line by pane id as the fake
+// does by name (the fake's pane ids are "%" and the role).
+type readTmux struct {
+	*fakeTmux
+	reads map[string]int
+}
+
+func (c *readTmux) note(kind, name string) { c.reads[kind+":"+name]++ }
+
+func (c *readTmux) Probe(n string) (tmux.Pane, error) { c.note("probe", n); return c.fakeTmux.Probe(n) }
+
+func (c *readTmux) Capture(n string, lines int) (string, error) {
+	c.note("capture", n)
+
+	return c.fakeTmux.Capture(n, lines)
+}
+
+func (c *readTmux) Attached(n string) (bool, error) {
+	c.note("attached", n)
+	return c.fakeTmux.Attached(n)
+}
+
+func (c *readTmux) Prompt(n string) (string, bool, error) {
+	c.note("input", n)
+	return c.fakeTmux.Prompt(n)
+}
+
+func (c *readTmux) Input(n string) (string, string, bool, error) {
+	c.note("input", n)
+
+	return c.fakeTmux.Input(n)
+}
+
+func (c *readTmux) InputPane(id string) (string, string, bool, error) {
+	n := strings.TrimPrefix(id, "%")
+	c.note("input-pane", n)
+
+	return c.fakeTmux.Input(n)
+}
+
+// count is how many reads of these kinds the beat asked of a role.
+func (c *readTmux) count(name string, kinds ...string) int {
+	n := 0
+	for _, k := range kinds {
+		n += c.reads[k+":"+name]
+	}
+
+	return n
+}
+
+// lookOf is what a look at the fake's server would see at that time.
+func lookOf(tm *fakeTmux, at time.Time) *tmux.Look {
+	look := &tmux.Look{At: at, Panes: map[string]tmux.Seen{}}
+
+	for _, set := range []map[string]bool{upSet(tm.up), tm.dead} {
+		for name := range set {
+			p, _ := tm.Probe(name)
+			look.Panes[name] = tmux.Seen{Pane: p, Attached: tm.attached[name], Screen: tm.screen, ScreenOK: true}
+		}
+	}
+
+	return look
+}
+
+func upSet(m map[string]int) map[string]bool {
+	out := map[string]bool{}
+	for k := range m {
+		out[k] = true
+	}
+
+	return out
+}
+
+// readTasks counts the ledger's whole reads.
+type readTasks struct {
+	*fakeTasks
+	all, active int
+}
+
+func (c *readTasks) All() ([]task.Task, error) { c.all++; return c.fakeTasks.All() }
+
+func (c *readTasks) Active() []task.Task { c.active++; return c.fakeTasks.Active() }
+
+const lookCrewYAML = `namespace: /ns
+claude: claude
+roles:
+  dispatcher:
+    boot: read d and boot
+  dev:
+  ops:
+  qa:
+  docs:
+`
+
+var lookSeats = []string{"dev", "ops", "qa", "docs"}
+
+// lookFixture is a crew whose seats are all up and idle a while, dev with a line queued and ops with the owner's draft
+// in its input line, after one beat that settled it; the next beat is the one looked at.
+func lookFixture(t *testing.T) (fix, *readTmux, *readTasks) {
+	t.Helper()
+
+	f := fixtureWith(t, lookCrewYAML)
+	f.s.Random = func(n int) string { return strings.Repeat("a", n) }
+
+	for i, name := range append([]string{"dispatcher"}, lookSeats...) {
+		f.tm.up[name] = 100 + i
+		f.status(name, "idle", f.now.Add(-time.Hour))
+	}
+
+	f.tk.list = []task.Task{{ID: "T-1", Role: "qa", State: task.Open, Asked: "a thing"}}
+	f.s.Tick()
+
+	*f.now = f.now.Add(10 * time.Minute)
+
+	for _, name := range append([]string{"dispatcher"}, lookSeats...) {
+		f.status(name, "idle", f.now.Add(-5*time.Minute))
+	}
+
+	f.s.State.Role("dev").Inbox = []string{"a line for dev"}
+	f.tm.drafts["ops"] = "the owner is typing"
+
+	ct := &readTmux{fakeTmux: f.tm, reads: map[string]int{}}
+	ck := &readTasks{fakeTasks: f.tk}
+	f.s.Tmux, f.s.Tasks = ct, ck
+
+	return f, ct, ck
+}
+
+// The beat with a look taken before the lock asks tmux, under the lock, for nothing of a role it does nothing to: no
+// probe, no screen, no attached; an input line only by its pane's id. It does what the beat that asks tmux for each read
+// does, line for line, and reads the ledger once.
+func TestTheBeatReadsTmuxFromItsLook(t *testing.T) {
+	plain, plainTmux, plainTasks := lookFixture(t)
+	plainDid := plain.s.Tick()
+
+	looked, lookTmux, lookTasks := lookFixture(t)
+	looked.s.TmuxLook = lookOf(looked.tm, *looked.now)
+	lookedDid := looked.s.Tick()
+
+	assert.Equal(t, plainDid, lookedDid, "the same beat")
+	assert.Equal(t, plain.tm.typed, looked.tm.typed)
+	assert.Equal(t, plain.tm.keys, looked.tm.keys)
+	assert.Equal(t, []string{"a line for dev"}, looked.tm.typed["dev"], "the queued line went")
+	assert.Empty(t, looked.tm.typed["ops"], "and none over the owner's draft")
+
+	// Asked for each read, each role's pane was looked up many times over.
+	plainReads := 0
+	for _, name := range lookSeats {
+		plainReads += plainTmux.count(name, "probe", "capture", "attached")
+	}
+
+	assert.Greater(t, plainReads, len(lookSeats), "the beat that asks tmux for each read")
+
+	for _, name := range append([]string{"dispatcher"}, lookSeats...) {
+		if len(looked.tm.typed[name])+len(looked.tm.keys[name]) > 0 {
+			continue
+		}
+
+		assert.Zero(t, lookTmux.count(name, "probe", "capture", "attached", "input"), name+": read from the look")
+	}
+
+	assert.Positive(t, lookTmux.count("dev", "input-pane"), "the input line is read live before a line is typed")
+
+	assert.LessOrEqual(t, lookTasks.all, 1, "the ledger read once a beat")
+	assert.LessOrEqual(t, lookTasks.active, 1)
+	assert.LessOrEqual(t, plainTasks.all+plainTasks.active, 2, "with or without a look")
+
+	assert.Same(t, lookTmux, looked.s.Tmux, "the shift's own tmux again after the beat")
+	assert.Same(t, lookTasks, looked.s.Tasks, "and its own ledger")
+}
+
+// A look older than lookFresh (the lock was waited for) is taken again under the lock; without a way to take one the beat
+// asks tmux for each read.
+func TestAStaleLookIsTakenAgain(t *testing.T) {
+	f, ct, _ := lookFixture(t)
+	f.s.TmuxLook = lookOf(f.tm, f.now.Add(-lookFresh-time.Second))
+
+	taken := 0
+	f.s.TakeLook = func() (*tmux.Look, error) { taken++; return lookOf(f.tm, *f.now), nil }
+
+	f.s.Tick()
+	assert.Equal(t, 1, taken)
+	assert.Zero(t, ct.count("qa", "probe", "capture", "attached"))
+
+	// A look that cannot be taken: the beat asks tmux itself.
+	f.s.TmuxLook = nil
+	f.s.TakeLook = func() (*tmux.Look, error) { return nil, errors.New("tmux: no answer") }
+	f.s.Tick()
+	assert.Positive(t, ct.count("qa", "probe"))
+}
+
+// What the beat does to a role makes its next reads ask tmux: a look from before a start, a kill, a typed line or a key
+// is not what the pane is now.
+func TestLookTmuxAsksAgainAfterARoleIsTouched(t *testing.T) {
+	f := fixtureWith(t, lookCrewYAML)
+	f.tm.up["dev"] = 7
+	f.tm.screen = "one\ntwo\nthree"
+	ct := &readTmux{fakeTmux: f.tm, reads: map[string]int{}}
+
+	lt := newLookTmux(ct, lookOf(f.tm, *f.now))
+
+	p, err := lt.Probe("dev")
+	require.NoError(t, err)
+	assert.Equal(t, tmux.Up, p.State)
+
+	p, err = lt.Probe("ops")
+	require.NoError(t, err)
+	assert.Equal(t, tmux.Absent, p.State, "not on the server when the look was taken")
+
+	text, err := lt.Capture("dev", 2)
+	require.NoError(t, err)
+	assert.Equal(t, "two\nthree", text)
+
+	_, err = lt.Capture("dev", tmux.LookLines+1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, ct.count("dev", "capture"), "a longer screen than the look keeps is asked for")
+	assert.Zero(t, ct.count("dev", "probe"))
+
+	_, _, _, err = lt.Input("dev")
+	require.NoError(t, err)
+	assert.Equal(t, 1, ct.count("dev", "input-pane"))
+
+	require.NoError(t, lt.Type("dev", "hi"))
+
+	_, err = lt.Probe("dev")
+	require.NoError(t, err)
+	_, err = lt.Capture("dev", 2)
+	require.NoError(t, err)
+	_, _, err = lt.Prompt("dev")
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, ct.count("dev", "probe"))
+	assert.Equal(t, 2, ct.count("dev", "capture"))
+	assert.Equal(t, 1, ct.count("dev", "input"), "by its name, after the line was typed")
+
+	_, isLister := lt.(sessionLister)
+	assert.False(t, isLister, "a tmux that lists no sessions is not made one")
+}
+
+// The beat's ledger reads once and again after it writes; a store that names its unreadable files still does.
+func TestBeatLedgerReadsOnceUntilAWrite(t *testing.T) {
+	ck := &readTasks{fakeTasks: &fakeTasks{list: []task.Task{{ID: "T-1", Role: "dev", State: task.Open}}}}
+	b := newBeatLedger(ck)
+
+	for range 3 {
+		all, err := b.All()
+		require.NoError(t, err)
+		assert.Len(t, all, 1)
+		assert.Len(t, b.Active(), 1)
+	}
+
+	assert.Equal(t, 1, ck.all)
+	assert.Equal(t, 1, ck.active)
+
+	require.NoError(t, b.Put(task.Task{ID: "T-1", Role: "dev", State: task.Done}))
+	assert.Empty(t, b.Active(), "read again after the write")
+	assert.Equal(t, 2, ck.active)
+
+	store := &task.Store{Dir: t.TempDir()}
+	sb := newBeatLedger(store)
+	_, ok := sb.(scanningStore)
+	assert.True(t, ok, "a scanning store stays one")
+
+	task.ResetScans()
+
+	_, err := sb.Add(task.Task{Role: "dev", Asked: "x"}, time.Now())
+	require.NoError(t, err)
+
+	for range 3 {
+		all, err := sb.All()
+		require.NoError(t, err)
+		assert.Len(t, all, 1)
+		assert.Len(t, sb.Active(), 1)
+		_, bad, err := sb.(scanningStore).ScanFiles()
+		require.NoError(t, err)
+		assert.Empty(t, bad)
+	}
+
+	n, _ := task.Scans()
+	assert.LessOrEqual(t, n, 2, "the add's own read of the directory, and one read for the rest")
+}

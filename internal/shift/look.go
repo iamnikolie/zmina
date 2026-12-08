@@ -1,0 +1,259 @@
+package shift
+
+import (
+	"slices"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/tmux"
+)
+
+// lookFresh is how old a look taken before the lock may be when the beat starts; an older one (the lock was waited for)
+// is taken again under the lock.
+const lookFresh = 5 * time.Second
+
+// paneInput is a tmux that reads a pane's input line by the pane's id, without looking its session up first
+// (tmux.Client.InputPane).
+type paneInput interface {
+	InputPane(id string) (draft, suggestion string, ok bool, err error)
+}
+
+// lookTmux is the beat's tmux: a role's pane, whether a terminal is attached to it and its screen are read from the
+// look taken at the beat's start, until the beat does something to that role (starts, kills, types, presses keys); from
+// then on each read of it asks tmux. Its input line is always read from tmux, since a line is typed or kept back on what
+// it holds now: only the session's lookup is saved, the pane's id coming from the look.
+type lookTmux struct {
+	Tmux
+	look    *tmux.Look
+	touched map[string]bool
+}
+
+// lookLister is lookTmux over a tmux that lists its sessions (reconcile: orphans).
+type lookLister struct {
+	*lookTmux
+	sessionLister
+}
+
+func newLookTmux(inner Tmux, look *tmux.Look) Tmux {
+	l := &lookTmux{Tmux: inner, look: look, touched: map[string]bool{}}
+	if sl, ok := inner.(sessionLister); ok {
+		return lookLister{lookTmux: l, sessionLister: sl}
+	}
+
+	return l
+}
+
+// seen is the role's session as the look saw it, when the look still stands for it.
+func (l *lookTmux) seen(name string) (tmux.Seen, bool) {
+	if l.touched[name] {
+		return tmux.Seen{}, false
+	}
+
+	s, ok := l.look.Panes[name]
+
+	return s, ok
+}
+
+func (l *lookTmux) touch(name string) { l.touched[name] = true }
+
+// Probe is the pane the look saw; a session the look did not see was not on the server.
+func (l *lookTmux) Probe(name string) (tmux.Pane, error) {
+	if l.touched[name] {
+		return l.Tmux.Probe(name)
+	}
+
+	if s, ok := l.look.Panes[name]; ok {
+		return s.Pane, nil
+	}
+
+	return tmux.Pane{State: tmux.Absent}, nil
+}
+
+func (l *lookTmux) Attached(name string) (bool, error) {
+	if s, ok := l.seen(name); ok {
+		return s.Attached, nil
+	}
+
+	return l.Tmux.Attached(name)
+}
+
+func (l *lookTmux) Capture(name string, lines int) (string, error) {
+	if s, ok := l.seen(name); ok {
+		if text, ok := s.Capture(lines); ok {
+			return text, nil
+		}
+	}
+
+	return l.Tmux.Capture(name, lines)
+}
+
+func (l *lookTmux) Prompt(name string) (string, bool, error) {
+	draft, _, ok, err := l.Input(name)
+
+	return draft, ok, err
+}
+
+func (l *lookTmux) Input(name string) (string, string, bool, error) {
+	if s, ok := l.seen(name); ok && s.Pane.State == tmux.Up {
+		if pi, ok := l.Tmux.(paneInput); ok {
+			return pi.InputPane(s.Pane.ID)
+		}
+	}
+
+	return l.Tmux.Input(name)
+}
+
+func (l *lookTmux) Start(name, dir string, env []string, argv []string) error {
+	l.touch(name)
+
+	return l.Tmux.Start(name, dir, env, argv)
+}
+
+func (l *lookTmux) Kill(name string) error {
+	l.touch(name)
+
+	return l.Tmux.Kill(name)
+}
+
+func (l *lookTmux) Type(name, text string) error {
+	l.touch(name)
+
+	return l.Tmux.Type(name, text)
+}
+
+func (l *lookTmux) TypeLines(name, text string) error {
+	l.touch(name)
+
+	return l.Tmux.TypeLines(name, text)
+}
+
+func (l *lookTmux) Keys(name string, keys ...string) error {
+	l.touch(name)
+
+	return l.Tmux.Keys(name, keys...)
+}
+
+func (l *lookTmux) KeepScreens(name string) error {
+	l.touch(name)
+
+	return l.Tmux.KeepScreens(name)
+}
+
+// beatLook is the look the beat reads tmux from: the caller's, while fresh, else one taken now; nil when there is none
+// to be had, and the beat asks tmux for each read. The caller's look is used once.
+func (s *Shift) beatLook() *tmux.Look {
+	look := s.TmuxLook
+	s.TmuxLook = nil
+
+	if look != nil && s.Now().Sub(look.At) <= lookFresh {
+		return look
+	}
+
+	if s.TakeLook == nil {
+		return nil
+	}
+
+	look, err := s.TakeLook()
+	if err != nil {
+		return nil
+	}
+
+	return look
+}
+
+// beatLedger is the beat's ledger: the task files are read once a beat, not once for every role that asks, and again
+// only after the beat writes a task.
+type beatLedger struct {
+	Tasks
+	all, active         []task.Task
+	allErr              error
+	bad                 map[string]string
+	haveAll, haveActive bool
+	scanned             bool
+}
+
+// scanningLedger is beatLedger over a store that names the files it could not read (wholeLedger).
+type scanningLedger struct {
+	*beatLedger
+}
+
+func newBeatLedger(inner Tasks) Tasks {
+	b := &beatLedger{Tasks: inner}
+	if _, ok := inner.(scanningStore); ok {
+		return scanningLedger{b}
+	}
+
+	return b
+}
+
+// scan reads a scanning store once, which answers All, Active and ScanFiles as task.Store does from its one read.
+func (b *beatLedger) scan() bool {
+	sc, ok := b.Tasks.(scanningStore)
+	if !ok {
+		return false
+	}
+
+	if !b.scanned {
+		b.all, b.bad, b.allErr = sc.ScanFiles()
+		b.active = nil
+
+		for _, t := range b.all {
+			if t.State.Active() {
+				b.active = append(b.active, t)
+			}
+		}
+
+		b.scanned, b.haveAll, b.haveActive = true, true, true
+	}
+
+	return true
+}
+
+func (b *beatLedger) All() ([]task.Task, error) {
+	if !b.scan() && !b.haveAll {
+		b.all, b.allErr = b.Tasks.All()
+		b.haveAll = true
+	}
+
+	if b.allErr != nil {
+		return nil, b.allErr
+	}
+
+	return slices.Clone(b.all), nil
+}
+
+func (b *beatLedger) Active() []task.Task {
+	if !b.scan() && !b.haveActive {
+		b.active = b.Tasks.Active()
+		b.haveActive = true
+	}
+
+	return slices.Clone(b.active)
+}
+
+func (s scanningLedger) ScanFiles() ([]task.Task, map[string]string, error) {
+	s.scan()
+
+	if s.allErr != nil {
+		return nil, nil, s.allErr
+	}
+
+	return slices.Clone(s.all), s.bad, nil
+}
+
+func (b *beatLedger) forget() {
+	b.all, b.active, b.allErr, b.bad = nil, nil, nil, nil
+	b.haveAll, b.haveActive, b.scanned = false, false, false
+}
+
+func (b *beatLedger) Add(t task.Task, now time.Time) (task.Task, error) {
+	b.forget()
+
+	return b.Tasks.Add(t, now)
+}
+
+func (b *beatLedger) Put(t task.Task) error {
+	b.forget()
+
+	return b.Tasks.Put(t)
+}

@@ -970,6 +970,8 @@ func (s *Store) Unreadable() (map[string]string, error) {
 }
 
 func (s *Store) scan() (tasks []Task, problems []string, unreadable map[string]string, err error) {
+	defer scanned(time.Now())
+
 	entries, err := os.ReadDir(s.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil, nil
