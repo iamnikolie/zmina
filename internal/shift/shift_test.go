@@ -48,7 +48,7 @@ type fakeTmux struct {
 	// pane say none first, as tmux 3.4 before it has reaped the process.
 	exits    map[string]string
 	exitLate int
-	drafts map[string]string
+	drafts   map[string]string
 	// suggestions are Claude Code's dim suggested prompts in an empty input line.
 	suggestions map[string]string
 	dirs        map[string]string
