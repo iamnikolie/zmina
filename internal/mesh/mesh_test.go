@@ -421,22 +421,21 @@ func TestLongBodyAndTheCapInTheHello(t *testing.T) {
 	assert.Equal(t, InboxID(e.ID), InboxID(p.inboxes["box-ops"].ids[0]))
 	assert.Regexp(t, `^in-[0-9a-f]{12}$`, InboxID(e.ID))
 
-	book, err := laptop.Peers()
-	require.NoError(t, err)
-	assert.Equal(t, BodyMax, book[0].BodyMax, "the caller learns the peer's cap")
-	assert.True(t, book[0].StoresLong())
+	// Each book is read by name, not by place: laptop's sessions with box-ops and box-web run side by side, and when
+	// box-web's has recorded its certificate before laptop's hello to box-ops is made, that hello tells box-ops of
+	// box-web, which then sorts first in box-ops's book, with no cap of its own.
+	peer := peerNamed(t, laptop, "box-ops")
+	assert.Equal(t, BodyMax, peer.BodyMax, "the caller learns the peer's cap")
+	assert.True(t, peer.StoresLong())
 
-	book, err = ops.Peers()
-	require.NoError(t, err)
-	assert.Equal(t, BodyMax, book[0].BodyMax, "and the peer learns the caller's")
+	assert.Equal(t, BodyMax, peerNamed(t, ops, "laptop").BodyMax, "and the peer learns the caller's")
 
 	// An older zmina's hello carries no cap: it is taken to take OldBodyMax and to type a long line's head only.
 	require.NoError(t, laptop.met(ops.Cert, nil, 0, time.Now()))
-	book, err = laptop.Peers()
-	require.NoError(t, err)
-	assert.Zero(t, book[0].BodyMax)
-	assert.False(t, book[0].StoresLong())
-	assert.Equal(t, OldBodyMax, book[0].Takes())
+	peer = peerNamed(t, laptop, "box-ops")
+	assert.Zero(t, peer.BodyMax)
+	assert.False(t, peer.StoresLong())
+	assert.Equal(t, OldBodyMax, peer.Takes())
 
 	// The receiver takes up to its own cap and no more.
 	a, _ := ParseAddress("box-ops")
