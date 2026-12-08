@@ -746,6 +746,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
 				}
 
+				if t.Brief != "" {
+					fmt.Fprintf(a.out, "brief: %s (read it with the latest note instead of the big documents)\n", t.Brief)
+				}
+
 				ranLogged := ""
 				if t.Closed != nil {
 					ranLogged = logged(ranWas, t.Closed.CheckBy)

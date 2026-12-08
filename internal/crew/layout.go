@@ -127,6 +127,10 @@ func (l Layout) FarCloseLock() string { return filepath.Join(l.Dir, "far-close.l
 // internal/criteria).
 func (l Layout) Criteria() string { return filepath.Join(l.Dir, "criteria") }
 
+// Brief is a task's working brief: one file, written by the role that holds the task before a restart for its context, that
+// a fresh session reads with the checkpoint instead of the big documents (notes/<T-n>/brief.md).
+func (l Layout) Brief(id string) string { return filepath.Join(l.Dir, "notes", id, "brief.md") }
+
 // Loop is the merge loop's own file (see internal/loop): since when it runs, and the merge it has in hand.
 func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
 

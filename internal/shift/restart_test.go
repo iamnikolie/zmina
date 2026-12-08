@@ -46,12 +46,22 @@ func (f fix) idle(role string, context int, idle time.Duration) {
 	f.rg.activity["sid-"+role] = registry.Activity{Prompt: f.now.Add(-idle - time.Minute)}
 }
 
-// note saves the role's checkpoint of a task at a time, as zmina task checkpoint does.
+// note saves the role's checkpoint of a task at a time, as zmina task checkpoint does, with the task's working brief the role
+// writes before it (a restart that finds a note without one asks for its own: TestACurrentNoteWithoutABriefIsAskedFor).
 func (f fix) note(t *testing.T, id string, at time.Time) {
+	t.Helper()
+
+	f.writeBrief(t, id)
+	f.noteBare(t, id, at)
+}
+
+// noteBare saves the role's checkpoint of a task at a time, as zmina task checkpoint does: the brief is recorded when its file is there.
+func (f fix) noteBare(t *testing.T, id string, at time.Time) {
 	t.Helper()
 
 	tk, err := f.tk.Get(id)
 	require.NoError(t, err)
+	briefNew, _ := f.s.RecordBrief(&tk)
 	r, err := f.s.Role(tk.Role)
 	require.NoError(t, err)
 	shape := f.s.Crew.HandoffFor(r)
@@ -62,8 +72,20 @@ func (f fix) note(t *testing.T, id string, at time.Time) {
 	ref, err := record.Save(f.s.Crew.StateDir(), record.Document{Version: 1, Kind: "checkpoint", Task: id,
 		Role: tk.Role, At: at.UTC(), Shape: shape, Values: values})
 	require.NoError(t, err)
+	if briefNew { // as zmina task checkpoint: the same text with a new brief is saved now
+		ref.At = at.UTC()
+	}
 	tk.Checkpoint, tk.Updated, tk.CheckpointTaskUpdated = &ref, at.UTC(), at.UTC()
 	require.NoError(t, f.tk.Put(tk))
+}
+
+// writeBrief writes a task's working brief where its role writes it.
+func (f fix) writeBrief(t *testing.T, id string) {
+	t.Helper()
+
+	path := f.s.BriefPath(id)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("# "+id+"\nrules, what is left, traps\n"), 0o600))
 }
 
 // finish ends the downs the tick began and starts each restarted role again, as RunTick does outside the lock.

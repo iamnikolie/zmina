@@ -687,10 +687,17 @@ const limitAskWindow = 2 * time.Hour
 
 // noteLanded is notesLanded for the note a restart finds already there, without asking: a checkpoint saved since the role's last turn began.
 // One saved in the window after the thresholds asked the role's plan for checkpoints (limitsAskedAt) may be the answer to that ask, which
-// says no restart follows and is not written for one: the restart asks for its own note.
+// says no restart follows and is not written for one: the restart asks for its own note. So it does for a task with no working brief
+// recorded and on disk (briefReady): its request asks the brief too, which a checkpoint saved unasked never wrote.
 func (s *Shift) noteLanded(name string, tasks []task.Task, after time.Time) bool {
 	if !s.notesLanded(tasks, after) {
 		return false
+	}
+
+	for _, t := range tasks {
+		if !s.briefReady(t) {
+			return false
+		}
 	}
 
 	asked := s.limitsAskedAt(name)
@@ -741,7 +748,7 @@ const (
 // line of zmina's own, never one the owner typed.
 func (s *Shift) restartRequest(name string, tasks []task.Task, line string) (string, error) {
 	path, err := s.checkpointFile(name, tasks, handoff.Restart, func(t task.Task) string {
-		return fmt.Sprintf("Before the restart, write zmina --crew %s task checkpoint %s --file <json-file>: "+
+		return s.briefAsk(t) + fmt.Sprintf("Before the restart, write zmina --crew %s task checkpoint %s --file <json-file>: "+
 			"the note your fresh self starts from. Do not park the task; write the checkpoint last, then end the turn.\n", shellWord(s.Crew.Path), t.ID)
 	})
 	if err != nil {

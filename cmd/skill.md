@@ -130,6 +130,7 @@ renotify: 30m                            # an unacked line is said again this of
 info_lines: true                         # lines that ask nothing of the dispatcher go as FYI, no id, no ack (default true; false: an id and an ack each, as before)
 doorbell: true                           # a big delivery to a role goes as one short doorbell line and the text waits in the inbox (default true; off: every line whole, as before)
 crossing: true                           # a line that crossed a newer line of its reader's on the same task is delivered behind a [written …] mark (default true; off: every line as written, and the boot says nothing of --task)
+task_brief: on                           # see Working brief (default on)
 decide: on                               # every role takes its own recommendation, carries on, and records it with `todo decided` for your review; only what is critical waits on you (default off; see Todo)
 morning: 08:00                           # when (in timezone:) the dispatcher hears yesterday's cost in one line (default 08:00; off)
 drop_env: [MY_TERMINAL_*]                # variables kept from the roles, on top of the built-in list
@@ -2734,7 +2735,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
-| `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria (set by …):` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
+| `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria (set by …):` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), `brief:`, result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
 | `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--class …] [--criteria …] [--check …]` | change state, note, title, project, url, budget or class (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. A dropped task is not closed as done (`--force` too) nor given a result: reopen it first; `drop` takes its waiting packet out and tells a seat that has it (A dropped task, under Task results). |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
@@ -6080,6 +6081,29 @@ What the ticker does once a restart's down is over (item 7, and restart_done aft
   restarted at once, round after round; a fresh conversation is another one. The packets stay in its queue for whichever
   start comes next (the beat retires a packet whose task the role no longer holds); the line that says "restarted
   fresh" does not, since the next start may resume. A copy of a role (`dev#2`) is forgotten as any copy that goes down.
+
+## Working brief — what a fresh session reads
+
+A task that fills a conversation is restarted fresh from its note (The ticker, item 7); a fresh session that then reads
+the big documents whole (a design, an issue, earlier notes) fills the next one as fast. The working brief is the short
+file it reads instead. With `task_brief` on (the default; `task_brief: off` in the crew file: none of this), the request
+for the note (`[zmina] restart: …`, and the `restart ahead: …` ask) also asks each task's brief, before its checkpoint,
+which stays the turn's last write: one file at `<crew dir>/notes/<T-n>/brief.md`, at most 20000 characters (the rules
+the task needs, what is left of the design or the issue as short excerpts with `file:line` pointers, the decisions, the
+commands, the traps; volatile state only as a pointer and the command that shows it). The first time it is written,
+after that brought up to date. A note already saved does not skip the ask while a task has no brief recorded and on disk:
+a checkpoint saved since the last turn began is the note only with its brief (the ask ahead, `restart ahead: …`, too).
+
+`zmina task checkpoint` saved while that file is there records its path on the task (`brief` in `tasks/T-n.json`;
+`task show` prints `brief: <path> …`), and says on stderr when it is over the cap: `zmina: T-5 brief … is 26000
+characters, over its cap of 20000: cut it to what a fresh session needs` (the checkpoint is saved all the same). The same
+checkpoint text saved again with a brief newly recorded counts as saved now, so the restart that asked for both goes on.
+
+Every handoff packet of a task with a brief on disk names it first: `"brief": "<path>"` is the packet's first field,
+and its instructions open with `Working brief: read "<path>" first, with the latest note; read them instead of the
+design documents, the issue or earlier notes whole, and open those only at the file:line the brief points to.`, plus
+`The brief is N characters, over its cap of 20000: cut it when you next save a checkpoint.` when it is. A brief whose
+file is gone is not named; a crew with `task_brief: off` names none.
 
 ## Rotations — the record of a restart
 

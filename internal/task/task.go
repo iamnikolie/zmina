@@ -102,6 +102,9 @@ type Task struct {
 	// nothing was committed on; empty for a task made before it was kept.
 	Fork string `json:"fork,omitempty"`
 	Note string `json:"note,omitempty"`
+	// Brief is the task's working brief, recorded when a checkpoint is saved while the file is there (crew.Layout.Brief): the
+	// file a fresh session reads with the checkpoint instead of the big documents. Empty: none yet.
+	Brief string `json:"brief,omitempty"`
 	// On is who a waiting task waits on when it is not the owner: a role of the crew or a person; it is off the
 	// owner's todo then.
 	On string `json:"on,omitempty"`
