@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/claim"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // A result's checkable facts are marked when it is saved: task show prints each as checked (and how) or claimed, the handoff
@@ -360,4 +363,90 @@ func crewCheckBacksNotTheOtherCommand(t *testing.T, run, other string) {
 	assert.NotContains(t, shown, "checked: tests", "only the check's own command passed")
 	assert.Contains(t, shown, "claimed: tests")
 	assert.Contains(t, shown, "checked: done check")
+}
+
+// A record that names a path where macOS asks the owner's leave (~/Documents and the like) is never looked at: each look
+// by an ad-hoc signed zmina asked him again, and the cockpit marks records over and over.
+func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
+	home := "/Users/alex"
+	for p, want := range map[string]string{
+		"/Users/alex/Documents":                            "~/Documents",
+		"/Users/alex/Documents/notes/a.md":                 "~/Documents",
+		"/Users/alex/x/../Desktop/a.png":                   "~/Desktop",
+		"/Users/alex/Library/Mobile Documents/com~apple/f": "~/Library/Mobile Documents",
+		"/Volumes/usb/a":                                   "/Volumes",
+		"/Users/alex/DocumentsOld/a":                       "",
+		"/Users/alex/development/acme/a.go":                "",
+		"/tmp/Documents/a":                                 "",
+	} {
+		assert.Equal(t, want, guardedPlace(p, home), p)
+	}
+	assert.Empty(t, guardedPlace("/Users/alex/Documents/a", ""), "no home: only the absolute places")
+
+	if runtime.GOOS != "darwin" {
+		return
+	}
+
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "Documents", "acme"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Documents", "acme", "a.md"), nil, 0o644))
+
+	w := newTaskWorld(task.Task{Worktree: filepath.Join(dir, "Documents", "acme")})
+	for _, p := range []string{"~/Documents/acme/a.md", filepath.Join(dir, "Documents", "acme", "a.md"), "a.md"} {
+		ok, err := w.Exists(p)
+		assert.False(t, ok, p)
+		require.Error(t, err, p)
+		assert.Contains(t, err.Error(), "zmina does not look there", p)
+	}
+
+	ok, err := newTaskWorld(task.Task{Worktree: dir}).Exists("Documents/acme/a.md")
+	assert.False(t, ok)
+	require.Error(t, err, "a relative path that lands in Documents is not looked at either")
+
+	// The check is on each component of the cleaned absolute path, after ~ and the worktree, before it is looked at; a link is
+	// read and its target checked the same way; letter case does not count. Nothing in a guarded place is ever looked at.
+	work := filepath.Join(dir, "work", "acme")
+	require.NoError(t, os.MkdirAll(work, 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents"), filepath.Join(work, "notes-link")))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents", "acme", "a.md"), filepath.Join(work, "a-link.md")))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents", "acme"), filepath.Join(dir, "work", "into-docs")))
+	require.NoError(t, os.WriteFile(filepath.Join(work, "plain.md"), nil, 0o644))
+	require.NoError(t, os.Symlink("plain.md", filepath.Join(work, "plain-link.md")))
+
+	var looked []string
+	look := func(w *taskWorld) *taskWorld {
+		w.lstat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Lstat(p) }
+		return w
+	}
+	for _, c := range []struct{ worktree, path string }{
+		{work, "~/Documents/x"},
+		{work, "~/documents/acme/a.md"},
+		{work, "../../Documents/acme/a.md"},
+		{work, "/Volumes/x"},
+		{work, "/volumes/x"},
+		{work, "notes-link/acme/a.md"},
+		{work, "a-link.md"},
+		{filepath.Join(dir, "work", "into-docs"), "a.md"},
+		{work, strings.ToUpper(dir[:2]) + dir[2:] + "/DOCUMENTS/acme/a.md"},
+	} {
+		looked = nil
+		ok, err := look(newTaskWorld(task.Task{Worktree: c.worktree})).Exists(c.path)
+		assert.False(t, ok, c.path)
+		require.Error(t, err, c.path)
+		assert.Contains(t, err.Error(), "zmina does not look there", c.path)
+		for _, p := range looked {
+			assert.Empty(t, guardedPlace(p, dir), "%s: looked at %s", c.path, p)
+		}
+	}
+
+	looked = nil
+	ok, err = look(newTaskWorld(task.Task{Worktree: work})).Exists("plain-link.md")
+	assert.True(t, ok, "a link to a plain file is followed")
+	require.NoError(t, err)
+	ok, err = newTaskWorld(task.Task{Worktree: work}).Exists("missing.md")
+	assert.False(t, ok)
+	require.NoError(t, err)
+	assert.Empty(t, guardedPlace("/Users/alex/DocumentsOld/a", "/Users/alex"))
+	assert.Equal(t, "~/Documents", guardedPlace("/users/ALEX/documents/a", "/Users/alex"))
 }
