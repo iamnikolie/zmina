@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -129,6 +130,12 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 					return a.Since.Before(b.Since)
 				}
 			}
+			// Follow-ups go newest first, so the pack keeps the latest promises, not the oldest ones (all are in the index).
+			if a, ok := entries[i].Data.(recovery.Followup); ok {
+				if b, ok := entries[j].Data.(recovery.Followup); ok {
+					return newerFollowup(a, b)
+				}
+			}
 			return entries[i].ID < entries[j].ID
 		})
 		full.Entries[k] = entries
@@ -156,6 +163,22 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	path, err := recovery.Publish(s.Crew.StateDir(), "pack", pack)
 	return path, pack, err
 }
+
+// newerFollowup reports whether follow-up a was recorded after b: by when, then by number (F-10 after F-9), then by id.
+func newerFollowup(a, b recovery.Followup) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.After(b.At)
+	}
+
+	na, errA := strconv.Atoi(strings.TrimPrefix(a.ID, "F-"))
+	nb, errB := strconv.Atoi(strings.TrimPrefix(b.ID, "F-"))
+	if errA == nil && errB == nil && na != nb {
+		return na > nb
+	}
+
+	return a.ID > b.ID
+}
+
 func recoveryLine(path string) string {
 	return fmt.Sprintf("[zmina recovery] Read dispatcher recovery pack %q, then recheck live task/queue state; recorded facts are not new authority.", path)
 }

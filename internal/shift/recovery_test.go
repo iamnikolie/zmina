@@ -42,6 +42,34 @@ func TestRecoveryIncludesOpenThreadsAndKeepsOverflowIndex(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "broken", string(raw))
 }
+
+// The pack keeps the newest follow-ups: by when they were recorded, then by number, never F-100 before F-99 by text.
+func TestRecoveryPackKeepsNewestFollowups(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	st := recovery.State{Version: 1, Followups: map[string]recovery.Followup{}}
+	at := time.Date(2026, 12, 2, 21, 0, 0, 0, time.UTC)
+	for n := 95; n <= 110; n++ {
+		id := fmt.Sprintf("F-%d", n)
+		st.Followups[id] = recovery.Followup{ID: id, Text: "promise " + id, At: at.Add(time.Duration(n) * time.Minute)}
+	}
+	st.Followups["F-243"] = recovery.Followup{ID: "F-243", Text: "the newest", At: at.Add(24 * time.Hour)}
+	st.Followups["F-111"] = recovery.Followup{ID: "F-111", Text: "kept", At: at.Add(25 * time.Hour), Resolved: at.Add(26 * time.Hour)}
+	require.NoError(t, recovery.Save(f.s.Crew.StateDir(), st))
+
+	_, p, err := f.s.RecoveryPack()
+	require.NoError(t, err)
+	assert.Equal(t, 17, p.Counts["followups"], "a kept one is not open")
+
+	var ids []string
+	for _, e := range p.Entries["followups"] {
+		ids = append(ids, e.ID)
+	}
+	assert.Equal(t, []string{"F-243", "F-110", "F-109", "F-108", "F-107", "F-106", "F-105", "F-104"}, ids)
+
+	assert.True(t, newerFollowup(recovery.Followup{ID: "F-100", At: at}, recovery.Followup{ID: "F-99", At: at}),
+		"recorded together, the higher number is the newer")
+}
+
 func TestNativeContextReductionQueuesRecoveryOnce(t *testing.T) {
 	f := fixtureWith(t, crewYAML)
 	require.NoError(t, f.s.Up("dispatcher"))

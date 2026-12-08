@@ -474,3 +474,18 @@ func TestStatusWordsSayTheKindAndTheHold(t *testing.T) {
 		})
 	}
 }
+
+// zmina doctor names each role held for its tag with the command that tells it again.
+func TestDoctorNamesTagHolds(t *testing.T) {
+	var got []check
+
+	checkTagHolds([]shift.TagHold{{Role: "dev#2", Waiting: 3}}, func(name, level, format string, args ...any) {
+		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+	})
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "warn", got[0].Level)
+	assert.Contains(t, got[0].Detail, "dev#2: its session was not told its start's tag")
+	assert.Contains(t, got[0].Detail, "3 waiting")
+	assert.Contains(t, got[0].Detail, "zmina restart dev#2 --continue")
+}

@@ -289,6 +289,32 @@ func TestCompactionTagEvidence(t *testing.T) {
 		assert.Empty(t, p.raw, "compacted, the boot line that named it may be gone: held")
 	})
 
+	// A transcript longer than the end Last reads hides a compaction older than it: the command line is evidence only
+	// once the whole transcript shows none.
+	t.Run("a command line before a compaction out of the part read", func(t *testing.T) {
+		for _, ever := range []bool{true, false} {
+			t.Run(fmt.Sprint("compacted=", ever), func(t *testing.T) {
+				f, p := untoldFixture(t)
+				f.rg.byPID[f.tm.up["designer"]].PID = f.tm.up["designer"]
+				f.rg.cut = map[string]bool{"sid-designer": true}
+				f.rg.everCompacted = map[string]bool{"sid-designer": ever}
+
+				tag := f.s.State.Role("designer").Tag
+				f.s.ProcArgs = func(int) (string, error) { return "claude '[zmina] … `" + tagMark(tag) + "` …'", nil }
+
+				f.s.deliverInbox("designer", *f.now)
+				if ever {
+					assert.Empty(t, p.raw, "compacted before the part read: the boot line may be gone")
+					assert.NoFileExists(t, f.s.Crew.Layout().HookTag("designer"))
+
+					return
+				}
+
+				assert.Len(t, p.raw, 1, "never compacted: the command line is its evidence")
+			})
+		}
+	})
+
 	t.Run("a command line after a compaction", func(t *testing.T) {
 		f, p := untoldFixture(t)
 		f.rg.byPID[f.tm.up["designer"]].PID = f.tm.up["designer"]
@@ -488,4 +514,136 @@ func TestRound3PeerCannotReuseOwnerReceipt(t *testing.T) {
 			assert.Equal(t, []string{line}, rs.Inbox)
 		})
 	}
+}
+
+// zmina doctor's list of roles held for their tag: a role past its boot that was not told it, with its waiting lines; not
+// one still in its boot, nor one told.
+func TestTagHoldsNameHeldRoles(t *testing.T) {
+	f, _ := untoldFixture(t)
+	assert.Equal(t, []TagHold{{Role: "designer", Waiting: 1}}, f.s.TagHolds(*f.now))
+
+	f.s.State.Role("designer").Booted = time.Time{}
+	assert.Empty(t, f.s.TagHolds(f.s.State.Role("designer").Started), "in its boot the hook may yet tell it")
+
+	tellTag(t, f, "designer")
+	assert.Empty(t, f.s.TagHolds(*f.now), "told")
+}
+
+// After an upgrade: an earlier zmina wrote an argv record from the end of the transcript alone. Read from its start, a
+// transcript with an older compaction makes it no evidence for good, held and named by doctor; one without lets the
+// lines go, and each later read goes on from where the last ended.
+func TestEarlierArgvRecordIsCheckedWhole(t *testing.T) {
+	for _, ever := range []bool{true, false} {
+		t.Run(fmt.Sprint("compacted=", ever), func(t *testing.T) {
+			f, p := untoldFixture(t)
+			var reads []int64
+			f.rg.cut = map[string]bool{"sid-designer": true}
+			f.rg.everCompacted = map[string]bool{"sid-designer": ever}
+			f.rg.size = map[string]int64{"sid-designer": 5000}
+			f.rg.everRead = func(from int64) { reads = append(reads, from) }
+
+			l := f.s.Crew.Layout()
+			old := tagRecord{SessionID: "sid-designer", Tag: tagDigest(f.s.State.Role("designer").Tag),
+				At: f.now.Add(-time.Hour), Source: sourceArgv} // no Clean: an earlier zmina's
+			require.NoError(t, writeRecord(l, l.HookTag("designer"), old))
+
+			holds := f.s.TagHolds(*f.now)
+			f.s.deliverInbox("designer", *f.now)
+			f.s.deliverInbox("designer", *f.now)
+
+			if ever {
+				assert.Equal(t, []TagHold{{Role: "designer", Waiting: 1}}, holds, "doctor names it")
+				assert.Empty(t, p.raw, "held")
+				assert.Equal(t, []string{"[dispatcher] look at T-1"}, f.s.State.Role("designer").Inbox)
+				assert.FileExists(t, l.HookTagStale("designer"), "kept stale: not read again")
+				assert.Equal(t, []int64{0}, reads)
+
+				return
+			}
+
+			assert.Empty(t, holds)
+			assert.Len(t, p.raw, 1, "never compacted: the record stands")
+			require.NotEmpty(t, reads)
+			assert.Equal(t, int64(0), reads[0], "read from its start")
+			assert.Equal(t, slices.Repeat([]int64{5000}, len(reads)-1), reads[1:], "then from where the last read ended")
+		})
+	}
+
+	t.Run("a record of this build is read on from where it was clean", func(t *testing.T) {
+		f, p := untoldFixture(t)
+		var reads []int64
+		f.rg.cut = map[string]bool{"sid-designer": true}
+		f.rg.size = map[string]int64{"sid-designer": 5000}
+		f.rg.everRead = func(from int64) { reads = append(reads, from) }
+
+		l := f.s.Crew.Layout()
+		require.NoError(t, writeRecord(l, l.HookTag("designer"), tagRecord{SessionID: "sid-designer",
+			Tag: tagDigest(f.s.State.Role("designer").Tag), At: f.now.Add(-time.Hour), Source: sourceArgv, Clean: 4096}))
+
+		f.s.deliverInbox("designer", *f.now)
+		assert.Len(t, p.raw, 1)
+		require.NotEmpty(t, reads)
+		assert.Equal(t, int64(4096), reads[0], "not the part it was made on")
+	})
+
+	// A record found clean once is no evidence for the rest of the run: a compaction whose hook failed, past the end Last
+	// reads by the next pass, is found in what was written since.
+	t.Run("a record read clean is read again", func(t *testing.T) {
+		f, p := untoldFixture(t)
+		f.rg.cut = map[string]bool{"sid-designer": true}
+
+		l := f.s.Crew.Layout()
+		require.NoError(t, writeRecord(l, l.HookTag("designer"), tagRecord{SessionID: "sid-designer",
+			Tag: tagDigest(f.s.State.Role("designer").Tag), At: f.now.Add(-time.Hour), Source: sourceArgv}))
+
+		f.s.deliverInbox("designer", *f.now)
+		require.Len(t, p.raw, 1)
+		p.showAll()
+
+		*f.now = f.now.Add(time.Minute)
+		f.rg.everCompacted = map[string]bool{"sid-designer": true}
+		require.NoError(t, f.s.Queue("designer", "[dispatcher] after compaction"))
+
+		r, err := f.s.Role("designer")
+		require.NoError(t, err)
+		assert.False(t, f.s.tagKnown("designer", r, f.s.session("designer")))
+		assert.FileExists(t, l.HookTagStale("designer"), "kept stale")
+	})
+}
+
+// A command line's record proves only that no compaction came before it was made. One whose hook fails afterwards and
+// whose boundary falls out of the end Last reads before the next pass leaves the lines held, named by doctor, and queued.
+func TestArgvRecordDoesNotOutliveAHiddenCompaction(t *testing.T) {
+	f, p := untoldFixture(t)
+	f.rg.byPID[f.tm.up["designer"]].PID = f.tm.up["designer"]
+	f.rg.cut = map[string]bool{"sid-designer": true}
+	f.rg.size = map[string]int64{"sid-designer": 3 << 20}
+
+	tag := f.s.State.Role("designer").Tag
+	f.s.ProcArgs = func(int) (string, error) { return "claude '[zmina] `" + tagMark(tag) + "`'", nil }
+
+	// Never compacted: the start's command line is the evidence, recorded with how far the transcript was read clean.
+	f.s.deliverInbox("designer", *f.now)
+	require.Len(t, p.raw, 1)
+	p.showAll()
+
+	l := f.s.Crew.Layout()
+	var rec tagRecord
+	require.True(t, readRecord(l.HookTag("designer"), &rec))
+	require.Equal(t, sourceArgv, rec.Source)
+	require.Equal(t, int64(3<<20), rec.Clean)
+
+	// A compaction whose hook failed, and over a mebibyte written after its boundary before the next pass.
+	*f.now = f.now.Add(time.Minute)
+	f.rg.everCompacted = map[string]bool{"sid-designer": true}
+	require.NoError(t, f.s.Queue("designer", "[dispatcher] after compaction"))
+
+	holds := f.s.TagHolds(*f.now)
+	f.s.deliverInbox("designer", *f.now)
+	f.s.deliverInbox("designer", *f.now)
+
+	assert.Equal(t, []TagHold{{Role: "designer", Waiting: 1}}, holds, "doctor names it")
+	assert.Len(t, p.raw, 1, "no line until the new context is told its tag")
+	assert.Equal(t, []string{"[dispatcher] after compaction"}, f.s.State.Role("designer").Inbox, "queued")
+	assert.FileExists(t, l.HookTagStale("designer"), "kept stale")
 }

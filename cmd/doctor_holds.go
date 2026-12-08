@@ -53,3 +53,14 @@ func checkFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold,
 			h.Role, h.Class.Words(), clip(h.Text, 80), waiting, until, h.Role)
 	}
 }
+
+// checkTagHolds names the Claude roles whose lines are held because their session was not told its start's tag: after an
+// upgrade from a zmina that kept no tag record, a role compacted before it; or a role whose session-start hook did not run.
+// Nothing reaches such a role until it is restarted on its conversation, so each is named with the command.
+func checkTagHolds(holds []shift.TagHold, add func(name, level, format string, args ...any)) {
+	for _, h := range holds {
+		add("holds", "warn", "%s: its session was not told its start's tag (compacted before this zmina recorded it, or its "+
+			"session-start hook did not run): its lines are held, %d waiting; restart it on its conversation: zmina restart %s "+
+			"--continue", h.Role, h.Waiting, h.Role)
+	}
+}

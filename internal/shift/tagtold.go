@@ -3,6 +3,8 @@ package shift
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,11 +36,16 @@ type tagRecord struct {
 	// Code runs the hook before it writes its own compaction's boundary, so this is the one before, and the record
 	// answers the compaction after it. Zero when none was read.
 	Prior time.Time `json:"prior,omitzero"`
+	// Clean is, for an argv record, how much of the session's transcript was read from its start and showed no
+	// compaction when it was made: the place a later read for a compaction goes on from (argvCompacted). Zero for an
+	// earlier zmina's, which read only the end: its transcript is read from the start.
+	Clean int64 `json:"clean,omitempty"`
 }
 
 // same reports whether two tag records are one record.
 func (r tagRecord) same(o tagRecord) bool {
-	return r.SessionID == o.SessionID && r.Tag == o.Tag && r.At.Equal(o.At) && r.Source == o.Source && r.Prior.Equal(o.Prior)
+	return r.SessionID == o.SessionID && r.Tag == o.Tag && r.At.Equal(o.At) && r.Source == o.Source && r.Prior.Equal(o.Prior) &&
+		r.Clean == o.Clean
 }
 
 // sourceArgv is the source of a record made from a start's command line, which named its tag (tagKnown).
@@ -77,7 +84,9 @@ func (s *Shift) RecordTagTold(role, sessionID, source string) error {
 // tagKnown reports whether the session a Claude role's lines would go to was told the tag of the role's start in the
 // context it has now: its session-start hook recorded so for that session and that tag after the session's latest
 // compaction (tagFresh), or — a start by an earlier zmina, whose boot line in the command named the tag — the
-// process's command line names it and the session was not compacted since, which is then recorded as if the hook had.
+// process's command line names it and the session was never compacted (its transcript read whole when the end Last
+// reads is cut), which is then recorded as if the hook had. Such a record holds only while no compaction comes after
+// it: one whose boundary is already past the end Last reads is looked for in what was written since (argvCompacted).
 // A Codex role's boot names its tag (codexBoot), and is always known.
 func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool {
 	rs := s.State.Role(name)
@@ -99,7 +108,20 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 			return false
 		}
 
-		if tagFresh(rec, turn) {
+		fresh := tagFresh(rec, turn)
+		if fresh && rec.Source == sourceArgv && turn.Cut && turn.Compacted.IsZero() {
+			// No compaction in the end Last reads says nothing of the rest: one whose hook failed may have fallen out of
+			// that end since the record was made, or, for an earlier zmina's record made from the end alone, came before
+			// it. What was written past the part read clean says.
+			compacted, known := s.argvCompacted(name, rec)
+			if !known {
+				return false // held this pass, asked again the next
+			}
+
+			fresh = !compacted
+		}
+
+		if fresh {
 			return true
 		}
 
@@ -135,10 +157,71 @@ func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool
 		return false
 	}
 
-	rec = tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: sourceArgv}
+	// A compaction older than the part read: the boot line may be gone all the same. A transcript that cannot be read
+	// whole is no evidence when the part read was cut; one that was not, Last read whole.
+	compacted, clean, err := s.compactedFrom(name, sess.SessionID, 0)
+	if compacted || (err != nil && turn.Cut) {
+		return false
+	}
+
+	rec = tagRecord{SessionID: sess.SessionID, Tag: tagDigest(rs.Tag), At: s.Now(), Source: sourceArgv, Clean: clean}
 	_ = writeRecord(l, l.HookTag(name), rec)
 
 	return true
+}
+
+// errNoWholeRead is the error of a registry that cannot read a transcript past the end Last reads.
+var errNoWholeRead = errors.New("the registry reads no transcript whole")
+
+// compactedFrom reports whether a session's transcript shows a compaction at or after byte from, and where the read
+// ended (registry.Registry.CompactedFrom).
+func (s *Shift) compactedFrom(name, sessionID string, from int64) (compacted bool, end int64, err error) {
+	whole, ok := s.registryFor(name).(interface {
+		CompactedFrom(sessionID string, from int64) (bool, int64, error)
+	})
+	if !ok {
+		return false, 0, errNoWholeRead
+	}
+
+	return whole.CompactedFrom(sessionID, from)
+}
+
+// argvRead is how far a role's transcript was read clean for an argv record this run (argvCompacted).
+type argvRead struct {
+	key string
+	end int64
+}
+
+// argvCompacted reports whether the transcript of an argv record's session shows a compaction past the part read clean
+// (the record's Clean, or further this run), and whether that is known: a registry that cannot read it counts as
+// compacted, a read that fails is not known. Each read goes on from where the last ended, so the lines written since
+// are what is read each pass; one found compacted is kept stale by tagKnown and not read again.
+func (s *Shift) argvCompacted(name string, rec tagRecord) (compacted, known bool) {
+	key := rec.SessionID + "\x00" + rec.At.String()
+
+	from := rec.Clean
+	if read, ok := s.argvClean[name]; ok && read.key == key {
+		from = max(from, read.end)
+	}
+
+	compacted, end, err := s.compactedFrom(name, rec.SessionID, from)
+	if errors.Is(err, errNoWholeRead) {
+		return true, true
+	}
+
+	if err != nil {
+		return false, false
+	}
+
+	if !compacted {
+		if s.argvClean == nil {
+			s.argvClean = map[string]argvRead{}
+		}
+
+		s.argvClean[name] = argvRead{key: key, end: end}
+	}
+
+	return compacted, true
 }
 
 // tagFresh reports whether a tag record speaks for the context a session has now: no compaction is read in it, or the
@@ -195,4 +278,34 @@ func (s *Shift) tagHeld(name string) bool {
 	sess := s.session(name)
 
 	return sess != nil && !s.tagKnown(name, r, sess)
+}
+
+// TagHold is a Claude role whose lines are held because its session was not told its start's tag (tagHeld), past its
+// boot: Waiting lines are queued for it.
+type TagHold struct {
+	Role    string
+	Waiting int
+}
+
+// TagHolds are the roles whose lines are held for their tag at now, by the test the delivery uses: a role started by a
+// zmina that kept no tag record and compacted since, or whose session-start hook did not run or failed. Only a restart
+// on its conversation (zmina restart <role> --continue) tells it again. A role still in its boot is not one: its hook
+// may yet tell it.
+func (s *Shift) TagHolds(now time.Time) []TagHold {
+	names := make([]string, 0, len(s.State.Roles))
+	for name := range s.State.Roles {
+		names = append(names, name)
+	}
+
+	slices.Sort(names)
+
+	var out []TagHold
+
+	for _, name := range names {
+		if s.State.Roles[name].Up && s.tagHeld(name) && s.booted(name, now) {
+			out = append(out, TagHold{Role: name, Waiting: len(s.State.Roles[name].Inbox)})
+		}
+	}
+
+	return out
 }
