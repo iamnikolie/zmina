@@ -30,6 +30,7 @@ func TestShiftUpAndDown(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "up", "dev")
 	require.NoError(t, err)
+	atPrompt(t, crewFile, "dispatcher", "dev")
 
 	stopped, _, err := zm(t, crewFile, "down", "--shift")
 	require.NoError(t, err)
@@ -49,6 +50,7 @@ func TestShiftUpAndDown(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "up", "dev")
 	require.NoError(t, err)
+	atPrompt(t, crewFile, "dispatcher", "dev")
 
 	out, errOut, err = zm(t, crewFile, "stop")
 	require.NoError(t, err)
@@ -58,6 +60,19 @@ func TestShiftUpAndDown(t *testing.T) {
 	out, _, err = zm(t, crewFile, "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "STOPPED")
+}
+
+// atPrompt waits until each role's screen shows its input line. A down reads the screen at once and takes a screen without
+// one for an open dialog; a loaded machine draws the fake claude's first prompt later than the test asks for the down.
+func atPrompt(t *testing.T, crewFile string, roles ...string) {
+	t.Helper()
+
+	for _, role := range roles {
+		require.Eventually(t, func() bool {
+			text, _, err := zm(t, crewFile, "peek", role)
+			return err == nil && strings.Contains(text, "❯")
+		}, 15*time.Second, 50*time.Millisecond, "%s draws its input line", role)
+	}
 }
 
 // What makes no sense beside --shift or --until is refused with the line to type, and nothing is done.
