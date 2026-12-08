@@ -34,7 +34,7 @@ func TestSeatRmKeepsARoleThatIsUp(t *testing.T) {
 
 	_, _, err := zm(t, file, "up", "dev")
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev"); return strings.Contains(out, "claude ") },
+	require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev"); return strings.Contains(out, "❯") },
 		15*time.Second, 50*time.Millisecond)
 
 	before := mustRead(t, file)
