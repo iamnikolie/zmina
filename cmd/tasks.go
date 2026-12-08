@@ -180,9 +180,11 @@ func (a *app) taskNewCommand() *cobra.Command {
 					return err
 				}
 
-				// Loop work (a cron's, a script's) is made only while its role's plan is not ahead of the weekly pace.
+				// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
+				// waits is made waiting for the pace (task.Paced), and not handed.
+				cl := task.Task{Class: n.Class, By: s.By}.ClassOf()
 				if loop {
-					if why, waits := a.loopWaits(s, pick.role); waits {
+					if why, waits := a.loopWaits(s, pick.role, cl); waits {
 						if asJSON {
 							return a.printJSON(map[string]any{"made": false, "why": why})
 						}
@@ -191,11 +193,23 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 						return nil
 					}
+				} else {
+					n.Paced = a.pacedFor(s, pick.role, cl)
 				}
 
 				t, pane, err := a.openTask(s, pick, n)
 				if err != nil {
 					return err
+				}
+
+				if t.WaitsForPace() {
+					if asJSON {
+						return a.printJSON(t)
+					}
+
+					fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
+
+					return nil
 				}
 
 				if pane.State == tmux.Up {
@@ -716,6 +730,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 
 				if line := classLine(t); line != "" {
 					fmt.Fprintln(a.out, "class:", line)
+				}
+
+				if line := pacedLine(t, s.Crew.Location()); line != "" {
+					fmt.Fprintln(a.out, "paced:", line)
 				}
 
 				if t.Scout != nil {

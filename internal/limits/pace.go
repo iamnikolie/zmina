@@ -118,14 +118,44 @@ func (p Policy) Paced(plan Plan) bool {
 	return false
 }
 
-// LoopWaits reports whether scheduled or loop work for a plan waits at the report's pace: the policy paces the plan and the plan is
-// ahead of pace. A plan with no pace (no reading, no reset) does not keep it back: nothing is guessed against it.
-func (r Report) LoopWaits(plan Plan) (Pace, bool) {
+// PaceNormal is how many points ahead of the pace line a plan's normal work waits; 0: it never does.
+func (p Policy) PaceNormal(plan Plan) int {
+	switch plan {
+	case PlanClaude:
+		return p.Claude.PaceNormal
+	case PlanCodex:
+		return p.Codex.PaceNormal
+	}
+
+	return 0
+}
+
+// Waits is what the pace keeps back of a plan's work: background work while the plan is ahead of the line, normal work too once it is
+// the policy's PaceNormal points or more ahead of it. Urgent work is never kept back by the pace.
+type Waits struct {
+	Background, Normal bool
+}
+
+// PaceWaits is the plan's pace and what it keeps back: nothing when the policy does not pace the plan or the plan has no pace (no
+// reading, no reset: nothing is guessed against it), or it is not ahead (an estimated pace never is).
+func (r Report) PaceWaits(plan Plan) (Pace, Waits) {
 	if !r.Policy.Paced(plan) {
-		return Pace{}, false
+		return Pace{}, Waits{}
 	}
 
 	p, ok := r.PaceOf(plan)
+	if !ok || !p.Ahead() {
+		return p, Waits{}
+	}
 
-	return p, ok && p.Ahead()
+	n := r.Policy.PaceNormal(plan)
+
+	return p, Waits{Background: true, Normal: n > 0 && p.Used-p.Line >= float64(n)}
+}
+
+// LoopWaits reports whether scheduled or loop work for a plan waits at the report's pace: it is background work (PaceWaits).
+func (r Report) LoopWaits(plan Plan) (Pace, bool) {
+	p, w := r.PaceWaits(plan)
+
+	return p, w.Background
 }

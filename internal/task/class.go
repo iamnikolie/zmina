@@ -1,6 +1,9 @@
 package task
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // Class is what a task is worth against the plan it spends: when the week is spent ahead of pace, background work waits
 // first, then normal work; urgent work never waits on pace. A task keeps it in Task.Class; empty there is its default
@@ -56,3 +59,15 @@ func (t Task) ClassOf() Class {
 
 	return Normal
 }
+
+// PacedOn is who a task that waits for its plan's pace waits on (Task.On): it is no role's name and no person's.
+const PacedOn = "pace"
+
+// Paced is a task's wait for its plan's pace: since when, and why in words (`claude 41% with 18% of the week gone: ahead of pace`).
+type Paced struct {
+	Since time.Time `json:"since"`
+	Why   string    `json:"why"`
+}
+
+// WaitsForPace reports whether the task waits for its plan's pace now: it keeps Paced and is still waiting on it.
+func (t Task) WaitsForPace() bool { return t.Paced != nil && t.State == Waiting && t.On == PacedOn }

@@ -44,6 +44,8 @@ func TestLimitsKeyOverridesOneShareAtATime(t *testing.T) {
 		{"pace off", "limits:\n  claude: {pace: off}\n  codex: {pace: false}\n",
 			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99}, Codex: limits.CodexPolicy{Pinned: 80}}},
 		{"pace on", "limits:\n  codex: {pace: on}\n", limits.DefaultPolicy()},
+		{"pace_normal", "limits:\n  claude: {pace_normal: 25}\n  codex: {pace_normal: off}\n",
+			limits.Policy{Claude: limits.ClaudePolicy{Pinned: 80, Stop: 99, Pace: true, PaceNormal: 25}, Codex: limits.CodexPolicy{Pinned: 80, Pace: true}}},
 	}
 
 	for _, c := range cases {
@@ -68,6 +70,9 @@ func TestLimitsKeyIsChecked(t *testing.T) {
 		"limits:\n  claude: {pinned: eighty}\n":       "cannot unmarshal !!str `eighty` into int",
 		"limits:\n  claude: [pinned, 80]\n":           "ClaudeLimits",
 		"limits:\n  codex: {pace: sometimes}\n":       "want on or off, not \"sometimes\"",
+		"limits:\n  claude: {pace_normal: 0}\n":       "limits.claude.pace_normal is points ahead of the pace line, 1 to 100, or off, not 0",
+		"limits:\n  codex: {pace_normal: 101}\n":      "limits.codex.pace_normal is points ahead of the pace line, 1 to 100, or off, not 101",
+		"limits:\n  codex: {pace_normal: lots}\n":     "a share of the window is a number from 1 to 100, or off",
 	}
 
 	for in, want := range cases {

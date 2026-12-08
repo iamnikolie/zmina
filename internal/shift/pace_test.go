@@ -7,7 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // pacedLimits sets what the beat reads of the Claude plan with its pace, as Collect gives it: the 7-day window at seven, ending in six days.
@@ -83,4 +85,32 @@ func TestScheduledRunUnpacedByTheCrewFile(t *testing.T) {
 
 	_, waits = LoopWaits(f.s.Crew.Roles["nightly"], nil)
 	assert.False(t, waits)
+}
+
+// Work waits by its class: ahead of the line background work, from pace_normal points ahead normal work too, urgent never; a role with
+// pace: off waits for nothing.
+func TestClassWaitsByThePace(t *testing.T) {
+	f := fixtureWith(t, "timezone: UTC\nlimits:\n  claude: {pace_normal: 10}\n"+crewYAML+"  alarms:\n    pace: off\n")
+	dev, alarms := f.s.Crew.Roles["designer"], f.s.Crew.Roles["alarms"]
+
+	waits := func(r *crew.Role, class task.Class) bool {
+		_, w := ClassWaits(r, f.s.Limits, class)
+
+		return w
+	}
+
+	// A seventh of the week gone (about 14%): 20% is ahead by less than 10 points, 30% by more.
+	f.pacedLimits(20)
+	assert.True(t, waits(dev, task.Background))
+	assert.False(t, waits(dev, task.Normal))
+	assert.False(t, waits(dev, task.Urgent))
+
+	f.pacedLimits(30)
+	assert.True(t, waits(dev, task.Background))
+	assert.True(t, waits(dev, task.Normal))
+	assert.False(t, waits(dev, task.Urgent))
+	assert.False(t, waits(alarms, task.Background), "pace: off")
+
+	f.pacedLimits(10)
+	assert.False(t, waits(dev, task.Background), "under the line")
 }

@@ -111,3 +111,69 @@ func TestTaskClassIsSetAndShown(t *testing.T) {
 	_, _, err = zm(t, file, "task", "set", "T-3", "--class", "later")
 	require.ErrorContains(t, err, "one of urgent, normal, background")
 }
+
+// A task whose class waits for its plan's pace is made waiting on the pace, not handed, and task show says why; urgent work and a role
+// with pace: off go. Normal work waits only from pace_normal points ahead (off by default).
+func TestTaskNewIsPacedByItsClass(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n  alarms:\n    pace: off\nlimits:\n  claude: {pace_normal: 10}\n")
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	tapSevenDay(t, c, 60, 4*24*time.Hour) // three sevenths of the week gone: 18 points ahead
+
+	out, _, err := zm(t, file, "task", "new", "dev", "Fix the login")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 · dev · waits for pace: normal work waits while claude 60% with 42% of the week gone: ahead of pace (zmina limits)\n", out)
+
+	out, _, err = zm(t, file, "task", "show", "T-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-1 · dev · waiting on pace · ")
+	assert.Contains(t, out, "\npaced: since ")
+	assert.Contains(t, out, ": normal work waits while claude 60%")
+
+	rec := readTaskFile(t, file, "T-1")
+	assert.Equal(t, "waiting", rec["state"])
+	assert.Equal(t, "pace", rec["on"])
+	assert.NotContains(t, rec, "delivery", "a paced task is not handed")
+	require.Contains(t, rec, "paced")
+
+	out, _, err = zm(t, file, "task", "new", "--class", "background", "dev", "Tidy the readme")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-2 · dev · waits for pace: background work waits")
+
+	out, _, err = zm(t, file, "task", "new", "--class", "urgent", "dev", "The site is down")
+	require.NoError(t, err)
+	assert.Equal(t, "T-3 · dev\n", out, "urgent work never waits on pace")
+
+	out, _, err = zm(t, file, "task", "new", "alarms", "Look at the alarms")
+	require.NoError(t, err)
+	assert.Equal(t, "T-4 · alarms\n", out, "pace: off")
+
+	out, _, err = zm(t, file, "task", "new", "--json", "dev", "Fix the logout")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"on": "pace"`)
+	assert.Contains(t, out, `"paced": {`)
+}
+
+// With pace_normal off (the default) normal work goes ahead of pace as it always did; background work waits.
+func TestTaskNewNormalWorkGoesWithPaceNormalOff(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	tapSevenDay(t, c, 90, 4*24*time.Hour)
+
+	out, _, err := zm(t, file, "task", "new", "dev", "Fix the login")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 · dev\n", out)
+
+	out, _, err = zm(t, file, "task", "new", "--class", "background", "dev", "Tidy the readme")
+	require.NoError(t, err)
+	assert.Contains(t, out, "T-2 · dev · waits for pace: background work waits while claude 90%")
+
+	out, _, err = zm(t, file, "task", "new", "--loop", "--class", "urgent", "dev", "Look at the dev logs")
+	require.NoError(t, err)
+	assert.Equal(t, "T-3 · dev\n", out, "urgent loop work is made")
+}

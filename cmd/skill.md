@@ -176,7 +176,8 @@ retention: 45d                           # how long finished work stays where it
 limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
   claude: {pinned: 80, stop: 99, warn: 75, checkpoint: 90, hold: 97}   # from pinned only work that needs Claude goes to it, from stop nothing (defaults 80 and 99); warn, checkpoint: % of every window the plan reports, tell the dispatcher / ask for checkpoints; hold: deliver nothing until the reset, a number for the short window, off, or {five_hour: 97, seven_day: off} (defaults 75, 90, 97 on the 5-hour window only)
   codex: {pinned: 80, warn: 75, checkpoint: 90}                        # from pinned only work that needs Codex goes to it (default 80); the same warn and checkpoint for its weekly window; hold: {week: 97} to hold it (Codex has no short window, so by default nothing is held)
-  # pace: on (default) or off, in either plan: scheduled runs and task new --loop wait while its long window is spent ahead of the weekly pace
+  # pace: on (default) or off, in either plan: background work (scheduled runs, task new --loop, a scout's) waits while its long window is spent ahead of the weekly pace
+  # pace_normal: off (default) or points, 10 suggested, in either plan: normal work waits too from that many points ahead of the pace line (Limits: Class)
 routes:                                  # the dispatcher's routing rules in order, the first that matches and yields a seat wins; see Routes
   - other_crew: {repo_under: ~/work/acme-lg, tell: box/acme}   # a repo under it is another crew's: tell its dispatcher
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
@@ -4861,7 +4862,7 @@ spending them. The dispatcher reads it before it routes work by plan; no status 
 claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Tue 13:15   seen 2m ago
 codex    week 50%         resets Thu 09:00                        seen 3h ago (codex-dev)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
-pace     claude 41% with 18% of the week gone: ahead of pace, scheduled work waits · codex 50% with 64% of the week gone: under pace, scheduled work runs
+pace     claude 41% with 18% of the week gone: ahead of pace, background work waits · codex 50% with 64% of the week gone: under pace, all work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week off
 hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the owner's own line passes
 ```
@@ -4895,7 +4896,7 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
 - **Pace** is a plan's long window (Claude's 7 days, Codex's week) against the share of it gone: the pace line is the share of
   the week's time gone (from the window's reset), and a plan above it spends faster than the week lasts. Scheduled and loop work
   goes only while its plan is not above the line; above it only work that is not loop work goes (the owner's, a role's, a
-  dispatcher's), and a role with `pace: off` (urgent work) goes all the same. Loop work is a role's `schedule:` run (postponed, as
+  dispatcher's; see Class for what else waits), and a role with `pace: off` (urgent work) goes all the same. Loop work is a role's `schedule:` run (postponed, as
   for a hold, and run once when the plan is back on the line: event `schedule-paced`, once a run) and `zmina task new --loop` (a cron's
   or a script's: nothing is made, it prints `not made: loop work for dev waits while claude 41% with 18% of the week gone: ahead of
   pace (zmina limits)` and exits 0; `--json` `{"made": false, "why": …}`). Claude's line is read from the status-line tap's reading and its reset. A **stale** reading (Codex's, mostly: its seats
@@ -4903,12 +4904,19 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   so it keeps nothing back (`codex unknown, 52% of the week gone: counted on pace`). A plan with no reading or no reset has no pace
   and keeps nothing back either. `limits: {claude: {pace: off}}` (or `codex:`) paces nothing of that plan; the default is on. The
   beat reads the plans for it when a role has a paced `schedule:`, even with every mark off. `--json` has `pace` (one entry a plan
-  that has one: `plan`, `window`, `used`, `line`, `resets`, `estimated` when counted on pace) and `policy.<plan>.pace`.
+  that has one: `plan`, `window`, `used`, `line`, `resets`, `estimated` when counted on pace), `policy.<plan>.pace` and `policy.<plan>.pace_normal` when set.
 - **Class** is what a task is worth against its plan's pace: `urgent`, `normal` or `background`. A task keeps it as `class`
   (`task new --class`, `task set --class`, a scout's `class:`); one with none has its default: `background` for a scout's task, a
   scheduled run and `task new --loop`, `normal` for the rest. `task show` prints `class: urgent`, or `class: background (its
   default)`, and nothing for a task that is normal by default; `--json` has `class` only when the task keeps one. A class this
-  zmina does not know reads as `normal`.
+  zmina does not know reads as `normal`. Above the pace line `background` work waits; `normal` work waits too once the plan is
+  `pace_normal` points or more above it (`limits: {claude: {pace_normal: 10}}`, 1 to 100; off by default, so normal work goes as
+  it always did; 10 is the suggested figure); `urgent` work never waits on pace (a hold still holds it). The `pace` line of `zmina
+  limits` says which: `all work runs`, `background work waits`, `background and normal work wait`. A task made while its class
+  waits (`task new`, a scout's) is recorded `waiting on pace`, not handed: `task new` prints `T-14 · dev · waits for pace:
+  normal work waits while claude 60% with 42% of the week gone: ahead of pace (zmina limits)` (`--json`: the task), the log has
+  `task-paced`, `task show` a `paced: since <time>: <why>` line and `--json` `paced` (`since`, `why`). `task new --loop` stays
+  not made while its class waits (`--loop --class urgent` is made).
 - **Policy** is the crew file's `limits:` key, in percent of the 7-day window for Claude and of the weekly window for
   Codex. From `pinned` only work that needs that plan goes to it; from Claude's `stop` nothing does. The defaults are
   the rules the dispatcher has always followed: Claude `pinned: 80`, `stop: 99`, Codex `pinned: 80` (Codex has no

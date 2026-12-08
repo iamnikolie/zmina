@@ -154,6 +154,9 @@ type NewTask struct {
 	Budget float64
 	// Class is what the task is worth against its plan's pace (task.Task.Class); empty: its default.
 	Class task.Class
+	// Paced, when set, records the task waiting for its plan's pace (task.Task.Paced): waiting on task.PacedOn from its making
+	// (Since, when zero), never handed until its class goes again.
+	Paced *task.Paced
 	// Route is what the crew file's routes said for the task, kept in its record; nil when the crew has none.
 	Route *task.Route
 	// Criteria is what must be true for the task to count as finished (task.Task.Criteria), one line each.
@@ -206,6 +209,15 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
+	if n.Paced != nil {
+		p := *n.Paced
+		if p.Since.IsZero() {
+			p.Since = l.Now()
+		}
+
+		t.State, t.On, t.Paced = task.Waiting, task.PacedOn, &p
+	}
+
 	if len(criteria) > 0 {
 		t.CriteriaBy = n.By
 		if n.Scout != nil {
@@ -253,6 +265,10 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	l.log(t.Role, "task", t.ID, "new: "+t.Asked)
+
+	if t.Paced != nil {
+		l.log(t.Role, "task-paced", t.ID, t.Paced.Why)
+	}
 
 	return t, nil
 }
