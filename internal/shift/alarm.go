@@ -77,6 +77,11 @@ func (s *Shift) ring(now time.Time, stopped bool) (did, notes []string) {
 			continue
 		}
 
+		// So does one from a crew file not committed in git: it would not start, and rings once the file is committed.
+		if a.Role != "" && a.To == "" && a.Kind != alarm.Later && s.sourceErr() != nil {
+			continue
+		}
+
 		late := ""
 		if now.Sub(a.At) > lateAfter {
 			late = " (due " + a.At.In(s.Crew.Location()).Format("Mon 2 Jan 15:04") + ")"

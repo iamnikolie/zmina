@@ -68,6 +68,20 @@ type FolderSource struct {
 	Err error
 }
 
+// kind names the folder's trouble: unread, no-repo or changed ("" for none).
+func (f FolderSource) kind() string {
+	switch {
+	case f.Err != nil:
+		return "unread"
+	case f.Repo == "":
+		return "no-repo"
+	case len(f.Changed) > 0:
+		return "changed"
+	}
+
+	return ""
+}
+
 // Line is the folder's trouble in one line, "" when it is committed as it is.
 func (f FolderSource) Line() string {
 	switch {
@@ -174,12 +188,19 @@ func ReadFolder(what, dir string) FolderSource {
 // gitRun runs git in dir with a deadline; no prompt, no optional lock (a status never takes the index lock a seat
 // committing in the same clone waits on). Tests replace it to count calls.
 var gitRun = func(timeout time.Duration, dir string, args ...string) ([]byte, error) {
+	return gitRunEnv(timeout, dir, nil, args...)
+}
+
+// gitRunEnv is gitRun with more of the environment. The deadline holds whatever git starts: git runs in a process group of its
+// own that the deadline kills whole (ssh, a remote helper, a hook), and its pipes are let go two seconds after.
+func gitRunEnv(timeout time.Duration, dir string, env []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C",
-		"GIT_SSH_COMMAND="+sshBatch())
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C"), env...)
+	cmd.WaitDelay = 2 * time.Second
+	ownGroup(cmd)
 
 	var stderr bytes.Buffer
 
@@ -201,9 +222,16 @@ var gitRun = func(timeout time.Duration, dir string, args ...string) ([]byte, er
 	return out, nil
 }
 
-// sshBatch is the ssh a fetch runs: the user's GIT_SSH_COMMAND, never asking for a password or a host key.
-func sshBatch() string {
+// sshBatch is the ssh a fetch in repo runs: the one git would run (GIT_SSH_COMMAND, else the clone's core.sshCommand, else ssh),
+// never asking for a password or a host key.
+func sshBatch(repo string) string {
 	base := os.Getenv("GIT_SSH_COMMAND")
+	if base == "" {
+		if out, err := gitRun(SourceTimeout, repo, "config", "--get", "core.sshCommand"); err == nil {
+			base = strings.TrimSpace(string(out))
+		}
+	}
+
 	if base == "" {
 		base = "ssh"
 	}
@@ -357,27 +385,45 @@ func (s Source) StartErr() error {
 func (s Source) Drift() []string {
 	var out []string
 
+	for _, d := range s.Drifts() {
+		out = append(out, d.Line)
+	}
+
+	return out
+}
+
+// DriftItem is one drift with the key it is told by: the same key while the same thing lasts (a folder's changed files may come and
+// go, its key stays), another once something new happened (a count of commits behind that grew).
+type DriftItem struct{ Key, Line string }
+
+// Drifts is Drift with each line's key.
+func (s Source) Drifts() []DriftItem {
+	var out []DriftItem
+
 	switch {
 	case s.State == SourceNoRepo || s.State == SourceUnread:
 	case s.Branch == "":
-		out = append(out, "the clone "+Tilde(s.Repo)+" is on no branch (detached at "+short(s.Head)+")")
+		out = append(out, DriftItem{"detached", "the clone " + Tilde(s.Repo) + " is on no branch (detached at " + short(s.Head) + ")"})
 	case s.Upstream == "":
-		out = append(out, "branch "+s.Branch+" of "+Tilde(s.Repo)+" follows no remote branch: nothing to compare the crew file with")
+		out = append(out, DriftItem{"no-upstream", "branch " + s.Branch + " of " + Tilde(s.Repo) +
+			" follows no remote branch: nothing to compare the crew file with"})
 	}
 
 	if s.Behind > 0 {
-		out = append(out, fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
-			Tilde(s.Repo), s.Behind, plural(s.Behind), s.Upstream))
+		out = append(out, DriftItem{fmt.Sprintf("behind/%s/%d", s.Upstream, s.Behind),
+			fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
+				Tilde(s.Repo), s.Behind, plural(s.Behind), s.Upstream)})
 	}
 
 	if s.Ahead > 0 {
-		out = append(out, fmt.Sprintf("the clone %s has %d commit%s not pushed to %s: other nodes do not have them",
-			Tilde(s.Repo), s.Ahead, plural(s.Ahead), s.Upstream))
+		out = append(out, DriftItem{fmt.Sprintf("ahead/%s/%d", s.Upstream, s.Ahead),
+			fmt.Sprintf("the clone %s has %d commit%s not pushed to %s: other nodes do not have them",
+				Tilde(s.Repo), s.Ahead, plural(s.Ahead), s.Upstream)})
 	}
 
 	for _, f := range s.Folders {
 		if l := f.Line(); l != "" {
-			out = append(out, l)
+			out = append(out, DriftItem{"folder/" + f.What + "/" + f.kind(), l})
 		}
 	}
 
@@ -468,7 +514,8 @@ func FetchSource(s Source, timeout time.Duration) error {
 		return nil
 	}
 
-	_, err := gitRun(timeout, s.Repo, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules")
+	_, err := gitRunEnv(timeout, s.Repo, []string{"GIT_SSH_COMMAND=" + sshBatch(s.Repo)},
+		"fetch", "--quiet", "--no-tags", "--no-recurse-submodules")
 
 	return err
 }

@@ -125,6 +125,11 @@ func (s *Shift) BeginRotationDown(name, kind string, o DownOptions) (wait bool, 
 		return false, time.Time{}, err
 	}
 
+	// Nor from a crew file not committed in git.
+	if err := s.sourceErr(); err != nil {
+		return false, time.Time{}, fmt.Errorf("%s: not put down, it would not start again: %w", name, err)
+	}
+
 	why := rotationWhy(kind)
 	from := s.rotationFrom(name)
 	tasks := s.heldTasks(name)
@@ -351,6 +356,11 @@ func (s *Shift) BeginAbort(name string, o DownOptions, force bool) (RotationAbor
 	r, err := s.Role(name)
 	if err != nil {
 		return RotationAbort{}, false, err
+	}
+
+	// An abort ends the session and starts the old one: refused before anything ends while the start would be.
+	if err := s.sourceErr(); err != nil {
+		return RotationAbort{}, false, fmt.Errorf("%s: not aborted, it would not start again: %w", name, err)
 	}
 
 	rot, ok, err := s.newestRotation(name)

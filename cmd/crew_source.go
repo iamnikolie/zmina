@@ -161,6 +161,13 @@ func (a *app) adoptSource(target string, useClone bool) error {
 			path, mustReadlink(path))
 	}
 
+	// Under the crew's lock from the read on: a seat edit made meanwhile would be lost to the link.
+	l, err := shift.Lock(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer l.Release()
+
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("crew file: %w", err)
@@ -187,12 +194,6 @@ func (a *app) adoptSource(target string, useClone bool) error {
 
 		return fmt.Errorf("%s is in no git repository: the crew file goes into a clone", dir)
 	}
-
-	l, err := shift.Lock(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer l.Release()
 
 	switch have, err := os.ReadFile(abs); {
 	case errors.Is(err, os.ErrNotExist):
@@ -222,6 +223,11 @@ func (a *app) adoptSource(target string, useClone bool) error {
 		return err
 	}
 
+	// A seat edit takes the history's lock, not this one: one that landed since the read is not overwritten by the link.
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, raw) {
+		return errors.New("the crew file changed meanwhile, run it again")
+	}
+
 	// The link replaces the file in one rename: there is no moment with no crew file.
 	tmp := path + ".link-" + fmt.Sprint(os.Getpid())
 	_ = os.Remove(tmp)
@@ -237,9 +243,16 @@ func (a *app) adoptSource(target string, useClone bool) error {
 	}
 
 	if _, err := crew.Load(path); err != nil {
-		// Back to the file it was: the crew must load the next beat.
-		if werr := fsx.WriteFile(path+".back", raw, 0o600); werr == nil {
-			_ = os.Rename(path+".back", path)
+		// Back to the file it was: the crew must load the next beat. The file goes beside the link, then over it in one rename.
+		back := path + ".back"
+		if werr := fsx.WriteFile(back, raw, 0o600); werr != nil {
+			return fmt.Errorf("the crew does not load through the link (%w), and its file could not be put back (%v): "+
+				"rm %s, then zmina crew history --restore 1", err, werr, path)
+		}
+
+		if rerr := os.Rename(back, path); rerr != nil {
+			return fmt.Errorf("the crew does not load through the link (%w), and its file could not be put back (%v): it is at %s",
+				err, rerr, back)
 		}
 
 		return fmt.Errorf("the crew does not load through the link, so its file is back in place: %w", err)

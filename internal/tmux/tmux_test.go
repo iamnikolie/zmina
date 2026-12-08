@@ -467,3 +467,22 @@ func TestKillServerDoesNotBlockOnAStoppedServer(t *testing.T) {
 		t.Fatal("KillServer still blocked 15s on a stopped server")
 	}
 }
+
+// A crew file turned into a link into a git clone keeps its tag: the panes it marked stay its own. A folder named through a link is
+// the same crew.
+func TestOwnerTagFollowsTheFolderNotTheFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "crew.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("roles: {}\n"), 0o600))
+	before := OwnerTag(file)
+
+	clone := filepath.Join(t.TempDir(), "crew.yaml")
+	require.NoError(t, os.WriteFile(clone, []byte("roles: {}\n"), 0o600))
+	require.NoError(t, os.Remove(file))
+	require.NoError(t, os.Symlink(clone, file))
+	assert.Equal(t, before, OwnerTag(file))
+
+	alias := filepath.Join(t.TempDir(), "alias")
+	require.NoError(t, os.Symlink(dir, alias))
+	assert.Equal(t, before, OwnerTag(filepath.Join(alias, "crew.yaml")))
+}

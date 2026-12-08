@@ -1,8 +1,6 @@
 package shift
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,6 +12,9 @@ import (
 // sourcePrefix keys the notes of the crew file's git source in RecordNotified: one note for each distinct line, told once
 // while it lasts and again once it came back after the source was in order.
 const sourcePrefix = "source/"
+
+// sourceUnreadSeen marks a beat that could not ask git: the next one that cannot either tells it.
+const sourceUnreadSeen = sourcePrefix + "unread-seen"
 
 // source reads the crew file's git source once for this shift (a command or a beat); ok is false when the shift reads
 // none (SourceOf is nil: tests, and the looks that never start anything).
@@ -42,27 +43,36 @@ func (s *Shift) sourceErr() error {
 }
 
 // sourceBeat tells the dispatcher, once for each change, how the crew file stands against git: why nothing starts, a clone
-// behind or ahead of its remote. A source back in order clears the record, so the same trouble later is told again.
+// behind or ahead of its remote, a folder of settings not committed. Each is told by a key that stays while the same thing lasts
+// (crew.DriftItem), so files changing in a folder make no new note. A git that could not be asked is told only on the second beat
+// in a row: one slow call is no news. What is no longer so is forgotten, and told again if it comes back.
 func (s *Shift) sourceBeat() (did []string) {
 	src, ok := s.source()
 	if !ok {
 		return nil
 	}
 
-	var lines []string
-	if err := src.StartErr(); err != nil {
-		lines = append(lines, "no role starts: "+err.Error())
-	}
-
-	lines = append(lines, src.Drift()...)
-
 	want := map[string]string{}
-	for _, l := range lines {
-		sum := sha256.Sum256([]byte(l))
-		want[sourcePrefix+hex.EncodeToString(sum[:8])] = l
+
+	if err := src.StartErr(); err != nil {
+		key := sourcePrefix + "start/" + src.State
+
+		switch {
+		case src.State != crew.SourceUnread:
+			want[key] = "no role starts: " + err.Error()
+		case s.State.RecordNotified[sourceUnreadSeen]:
+			want[key] = "no role starts: " + err.Error()
+			want[sourceUnreadSeen] = ""
+		default:
+			s.MarkNoted(sourceUnreadSeen)
+			want[sourceUnreadSeen] = ""
+		}
 	}
 
-	// What is no longer so is forgotten: it is told again if it comes back.
+	for _, d := range src.Drifts() {
+		want[sourcePrefix+d.Key] = d.Line
+	}
+
 	for _, k := range slices.Sorted(maps.Keys(s.State.RecordNotified)) {
 		if strings.HasPrefix(k, sourcePrefix) {
 			if _, still := want[k]; !still {
@@ -72,6 +82,10 @@ func (s *Shift) sourceBeat() (did []string) {
 	}
 
 	for _, k := range slices.Sorted(maps.Keys(want)) {
+		if want[k] == "" {
+			continue
+		}
+
 		text := "crew file: " + want[k]
 
 		if told, _ := s.NoteOnce(k, "zmina", text, false); told {

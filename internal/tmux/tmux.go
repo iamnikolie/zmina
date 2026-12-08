@@ -122,15 +122,21 @@ const tag = "@zmina"
 // legacyTag is the value every pane carried before the tag named a crew.
 const legacyTag = "1"
 
-// OwnerTag is what a crew marks its panes with: a hash of the crew file's real path, which is no secret and is the same for every
-// zmina that works the crew, whichever way it names the file. It is empty for no path.
+// OwnerTag is what a crew marks its panes with: a hash of the crew file's path with its folder's links resolved, which is no
+// secret and is the same for every zmina that works the crew, whichever way it names the folder. The file itself is not followed:
+// a crew file that is a link into a git clone (The crew file lives in git) is the crew of the folder that holds the link, and
+// turning the file into one keeps the tag. It is empty for no path.
 func OwnerTag(crewPath string) string {
 	if crewPath == "" {
 		return ""
 	}
 
-	if real, err := filepath.EvalSymlinks(crewPath); err == nil {
-		crewPath = real
+	if abs, err := filepath.Abs(crewPath); err == nil {
+		crewPath = abs
+	}
+
+	if real, err := filepath.EvalSymlinks(filepath.Dir(crewPath)); err == nil {
+		crewPath = filepath.Join(real, filepath.Base(crewPath))
 	}
 
 	sum := sha256.Sum256([]byte(filepath.Clean(crewPath)))

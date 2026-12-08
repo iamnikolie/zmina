@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -138,4 +139,32 @@ func TestTheBeatDoesNotStartARoleUpOnAnotherNode(t *testing.T) {
 	g.s.PeerHeld = func() map[string][]string { return map[string][]string{"ops": {"beta"}} }
 	g.s.Tick()
 	assert.Contains(t, g.tm.starts, "ops")
+}
+
+// A git that could not be asked once is no news; twice in a row it is told. A folder whose changed files come and go is one note.
+func TestTheBeatTellsAnUnreadGitOnTheSecondBeatAndAFolderOnce(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	src := &crew.Source{File: "/office/crew.yaml", State: crew.SourceUnread, Err: errors.New("git rev-parse: no answer in 10s")}
+	sourceAs(f, src)
+
+	f.s.Tick()
+	assert.Zero(t, eventsOf(f, "source"), "one beat is no news")
+	assert.Empty(t, f.tm.starts, "but nothing starts")
+
+	src.State, src.Repo, src.Rel, src.Branch, src.Upstream = crew.SourceClean, "/office", "crew.yaml", "main", "origin/main"
+	f.s.Tick()
+	src.State = crew.SourceUnread
+	f.s.Tick()
+	assert.Zero(t, eventsOf(f, "source"), "the clean beat between starts the count again")
+
+	f.s.Tick()
+	assert.Equal(t, 1, eventsOf(f, "source"))
+	assert.Contains(t, eventDetails(f, "source"), "could not be read")
+
+	src.State, src.Err = crew.SourceClean, nil
+	src.Folders = []crew.FolderSource{{What: "agents", Dir: "/office/agents", Repo: "/office", Changed: []string{"dev/AGENT.md"}}}
+	f.s.Tick()
+	src.Folders[0].Changed = []string{"dev/AGENT.md", "qa/AGENT.md"}
+	f.s.Tick()
+	assert.Equal(t, 2, eventsOf(f, "source"), "one note for the folder")
 }
