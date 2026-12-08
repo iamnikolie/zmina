@@ -113,3 +113,35 @@ func TestAcceptanceAlertReconcilesTaskWriteBeforeStateCommit(t *testing.T) {
 	f.s.acceptanceAlerts()
 	require.Len(t, f.s.State.Notes, 1)
 }
+
+// A packet sent to one live session is accepted only by that session: after the seat's conversation changed, the old
+// packet is not confirmed for it and nothing is stamped. A packet of a task closed or parked since is superseded. An
+// accept said again keeps the first time and tells it once.
+func TestAcceptanceIsBoundToTheSessionItWasSentToAndCountedOnce(t *testing.T) {
+	f := acceptanceFixture(t)
+	d := f.tk.list[0].Delivery
+	submitAcceptancePacket(t, f)
+
+	sess := f.rg.byPID[f.tm.up["designer"]]
+	sent := sess.SessionID
+	sess.SessionID = "another-session"
+	require.ErrorContains(t, f.s.AcceptTask("T-1", d.ID), "not confirmed for this live session")
+	assert.True(t, f.tk.list[0].Delivery.AcceptedAt.IsZero(), "nothing stamped for a session the packet was not sent to")
+	assert.Zero(t, f.ev.count("designer", "accepted"))
+
+	sess.SessionID = sent
+	for _, state := range []task.State{task.Done, task.Parked} {
+		f.tk.list[0].State = state
+		require.ErrorContains(t, f.s.AcceptTask("T-1", d.ID), "superseded", "a %s task", state)
+	}
+
+	f.tk.list[0].State = task.Open
+	require.NoError(t, f.s.AcceptTask("T-1", d.ID))
+	first := f.tk.list[0].Delivery.AcceptedAt
+	require.False(t, first.IsZero())
+
+	*f.now = f.now.Add(time.Minute)
+	require.NoError(t, f.s.AcceptTask("T-1", d.ID))
+	assert.True(t, f.tk.list[0].Delivery.AcceptedAt.Equal(first), "accepted once, at the first time")
+	assert.Equal(t, 1, f.ev.count("designer", "accepted"))
+}

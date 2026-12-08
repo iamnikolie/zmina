@@ -31,7 +31,7 @@ type Packet struct {
 
 // Write publishes an immutable content-addressed snapshot and returns its absolute path.
 func Write(dir string, p Packet) (string, error) {
-	if task.Normalize(p.Task.ID) != p.Task.ID || filepath.Base(p.Task.ID) != p.Task.ID {
+	if !task.ValidID(p.Task.ID) {
 		return "", fmt.Errorf("invalid task ID %q", p.Task.ID)
 	}
 	return publish(filepath.Join(dir, PacketsDir, p.Task.ID), p)

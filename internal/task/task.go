@@ -1024,6 +1024,9 @@ func (s *Store) Active() []Task {
 	return out
 }
 
+// ValidID says id is a task's id as the store keeps it: T-<n>, and so never a path.
+func ValidID(id string) bool { return idRe.MatchString(id) }
+
 // Normalize turns 14, t-14 and T-14 into T-14.
 func Normalize(id string) string {
 	id = strings.ToUpper(strings.TrimSpace(id))
