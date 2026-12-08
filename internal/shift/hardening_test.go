@@ -106,7 +106,7 @@ func TestBrokenStateIsNeverOverwritten(t *testing.T) {
 
 func TestFutureStateIsRefused(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"version": 9}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "state.json"), fmt.Appendf(nil, `{"version": %d}`, stateVersion+1), 0o600))
 
 	_, err := Lock(dir)
 	require.ErrorIs(t, err, ErrStateFuture)
