@@ -171,8 +171,8 @@ done_check: make test                    # closing a task with a worktree as don
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); criteria: {card: shadow} names the kinds read by meaning, each criteria:<kind> (a draft accepted by your criteria); pings: 2 is how many samples of accepted drafts a day reach you at once (0 to 50; absent 0: every sample waits for your digest); a kind, a mode or a key it does not know fails the load; your key: set it with zmina rules set (your shell only); a restore of the file that changes it is refused to a role; on acts only when your hand last set it (accept, crew-sync, seat, criteria:<kind>; priority reads as shadow), seat's max and pings too (else seat reads as shadow, pings as 0) (Rules; drafts: Rules, A kind read by meaning; Todo, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set
-rank: 1                                  # your order of your crews for the one thing they may want at once, the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build before it is set (an older one warns of the unknown key)
-reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build before it is set; see Reconcile
+rank: 1                                  # your order of your crews for the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, written by your hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build first (an older one warns of the key)
+reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build first; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
 limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
@@ -229,7 +229,7 @@ roles:
     context_action: clear                # compact (default: /compact) | clear (/clear, then the boot line again)
     release_idle_minutes: 120            # its own (minutes; off: never released)
     restart_at: 300k                     # its own (off: never restarted for its context); restart_idle, restart_done too
-    batch: 5m                            # its routine lines start at most one turn of it a window, together (1m to 1h; default off; see The batch window)
+    batch: 5m                            # routine lines go together, one turn a window (1m to 1h; default off; The batch window)
     budget: 20                           # API-equivalent $ a day it (its copies with it) may spend (default none)
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead; only the lead (or the owner) files and closes its tasks (Tasks: Work under a lead)
@@ -255,7 +255,7 @@ that names the key to set, and lists in one line the roles whose own value is pa
 directly may keep a higher value, and nothing silences that line. A Claude role's conversation past `restart_at` (200k at
 the least) that nothing is about to shorten — it holds no task to be restarted for, or that restart was given up (no note
 came), and `context_max` is off or its trim left it over the limit (a `context_max` that is on compacts it when it gets
-there) — is hygiene, not a question for the owner: nothing goes on his todo or to the plugins. The dispatcher gets one health note a conversation (event `long-talk`; the conversation is kept as `long_talk` in the role's state), which starts `<role>: long conversation, <size>, ` — the line its standing order keys on: a role nobody talks to it has save `zmina task checkpoint` and restarts with `zmina restart <role> --fresh`; a role the owner talks to it leaves to him, and the role's status says it to him: `219k long` in `zmina ls` (`long` in `--json`), `long conversation 219k` on its cockpit card. A conversation that shrank below what is long and grows long again is told again. A long-conversation check an earlier build put on the owner's todo is closed on the beat (done, `long conversations go to the dispatcher now, not to the owner; zmina moved it`, event `long-talk-closed`). Codex roles are not measured, since the sizes
+there) — is hygiene, not a question for the owner: nothing goes on his todo or to the plugins. The dispatcher gets one health note a conversation (event `long-talk`; the conversation is kept as `long_talk` in the role's state), which starts `<role>: long conversation, <size>, ` — the line its standing order keys on: a role nobody talks to it has save `zmina task checkpoint` and restarts with `zmina restart <role> --fresh`; a role the owner talks to it leaves to him, and the role's status says it to him: `219k long` in `zmina ls` (`long` in `--json`), `long conversation 219k` on its cockpit card. One that shrank and grows long again is told again. A long-conversation check an earlier build put on the owner's todo is closed on the beat (done, `long conversations go to the dispatcher now, not to the owner; zmina moved it`, event `long-talk-closed`). Codex roles are not measured, since the sizes
 come from Claude crews, and the dispatcher only by `context_max`: it is never restarted for its context.
 
 **Fresh start size** (`start_max`, default 40k, 10k at least, `off`): every turn of a role reads its whole
@@ -913,28 +913,26 @@ earlier zmina has no inbox: its role is typed into until it restarts.
 ### The batch window
 
 A role with `batch: <duration>` on its entry (1m to 1h; default off, `off` too) gets its routine lines at most once a
-window, so that the lines that come while it works or rests start one turn of it, not one each. zmina keeps when it last
-gave the role a line between turns, a post or a line typed at its prompt (`batched_at` in its state); while the window
-has not passed since then and every line in its queue is routine, the queue waits — the beat, the delivery pass of the
-command that queued a line and the turn-end hook alike — and a pass finds nothing to give it. Once the window is
-over, the next beat gives what waits as one post (joined as above: at most 8 lines, the doorbell for a big one), and the
-window starts again. A role never given a line since this zmina (no `batched_at`) waits for nothing. `zmina queue ls`
-says it under the role (`batched: routine lines only, they go together at 14:05 …`; `--json`: `batch_until`).
+window, so the lines that come while it works or rests start one turn of it, not one each. zmina keeps when it last
+gave the role a line between turns, posted or typed (`batched_at` in its state); while the window has not passed since
+then and every line in its queue is routine, the queue waits — for the beat, a command's delivery pass and the turn-end
+hook alike. Once the window is over, the next beat gives what waits as one post (joined as above: at most 8 lines, the
+doorbell for a big one), and the window starts again. A role never given a line since this zmina waits for nothing.
+`zmina queue ls` says it under the role (`batched: routine lines only, they go together at 14:05 …`; `--json`:
+`batch_until`).
 
 Routine is every queued line but: the owner's own message from Chat, a line whose delivery card says the owner queued it
 (`zmina send --when-idle` at his shell or from the cockpit), the role's boot line, the rename a start queued, a line only
 its conversation may read (a slash command, the release and restart requests, the recovery pointer) and a task's handoff
-packet. One of them anywhere in the queue lets the queue go as it would with no window, in order: the routine lines
-before it first or joined with it. The other holds (a failed turn, a plan's hold, a slash command's settling, an untold
-tag) come first, as ever. `zmina send` without `--when-idle` is not held.
+packet. One of them anywhere in the queue lets the queue go as with no window, the routine lines before it first or
+joined with it. The other holds (a failed turn, a plan's hold, a slash command's settling, an untold tag) come first.
+`zmina send` without `--when-idle` is not held. A typed line whose Enter never sent it starts no window.
 
 The dispatcher's entry takes the key too. Its post (above) waits for the window when it would start a turn — between
-turns, or typed — and carries routine lines only: this crew's signals, other crews' lines, `FYI` lines, notices and the
-lines roles queued for it with `zmina send --when-idle`. A signal of the owner's (one whose source is `hand`, `ui` or
-`owner`: his shell, the cockpit, his answer to a question) or a queued line that is not routine (as above: the owner's,
-the recovery line, a boot, a slash command, a task's packet) lets it go at once. A post into a turn it is in
-(`delivery_mid_turn`) starts no turn: it goes as before, the courier's pass included, and does not start the window
-again. A typed line whose Enter never sent it started no turn either: the window stays as it was.
+turns, or typed — and carries routine lines only: signals, other crews' lines, `FYI` lines, notices and the lines roles
+queued for it with `zmina send --when-idle`. A signal of the owner's (source `hand`, `ui` or `owner`) or a queued line
+that is not routine lets it go at once. A post into a turn it is in (`delivery_mid_turn`, the courier's pass included)
+starts no turn: it goes as before and does not start the window again.
 
 ### The doorbell
 
