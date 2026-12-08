@@ -114,6 +114,9 @@ type Pane struct {
 	// (pane_current_path): where the process asking a question really is, whatever the crew file says now. Empty for a dead
 	// pane or when tmux cannot tell.
 	Cwd string
+	// Exit is how a dead pane's process ended, as tmux tells it: "status 1", or "signal 9" for one a signal killed. Empty
+	// while the process runs, and when tmux does not say.
+	Exit string
 }
 
 // tag marks the role's pane: its value is the crew that started it (Client.Owner), "1" for a pane tagged by a zmina that did not say.
@@ -152,8 +155,10 @@ func (c *Client) tagValue() string {
 func (c *Client) Probe(name string) (Pane, error) {
 	// "=name:" — without the colon tmux 3.8 reads the target as a window too and takes an unambiguous prefix:
 	// "=dev" would find dev3's panes while dev is down.
+	// A dead pane has no pid: its fifth field is how its process ended instead (exitField).
 	out, err := c.run("list-panes", "-s", "-t", "="+name+":", "-F",
-		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{pane_pid}\t#{pane_current_path}")
+		"#{pane_id}\t#{"+tag+"}\t#{pane_dead}\t#{remain-on-exit}\t#{?pane_dead,#{pane_dead_status}/#{pane_dead_signal},#{pane_pid}}"+
+			"\t#{pane_current_path}")
 	if err != nil {
 		if absent(err) {
 			return Pane{State: Absent}, nil
@@ -175,7 +180,7 @@ func (c *Client) Probe(name string) (Pane, error) {
 
 		p := Pane{ID: f[0], State: Up, Kept: f[1] != "" && f[1] == c.tagValue() && f[3] == "on"}
 		if f[2] == "1" {
-			p.State = Dead
+			p.State, p.Exit = Dead, exitField(f[4])
 		} else {
 			p.PID, _ = strconv.Atoi(f[4])
 			if len(f) == 6 {
@@ -200,6 +205,21 @@ func (c *Client) Probe(name string) (Pane, error) {
 	default:
 		return Pane{State: Absent}, nil
 	}
+}
+
+// exitField is how a dead pane's process ended, from Probe's "<status>/<signal>" field: "status 1", "signal 9", or empty
+// when tmux says neither (a tmux older than pane_dead_signal leaves that half empty, one older than both the whole).
+func exitField(f string) string {
+	status, signal, _ := strings.Cut(f, "/")
+
+	switch {
+	case signal != "" && signal != "0":
+		return "signal " + signal
+	case status != "":
+		return "status " + status
+	}
+
+	return ""
 }
 
 // SessionInfo is one session of the server.

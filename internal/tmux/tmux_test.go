@@ -143,6 +143,10 @@ func TestOnlyTheRolePaneCounts(t *testing.T) {
 	eventually(t, func() bool { return c.Dead("r") })
 	assert.False(t, c.Has("r"))
 
+	dead, err := c.Probe("r")
+	require.NoError(t, err)
+	assert.Equal(t, Pane{State: Dead, ID: dead.ID, Kept: true, Exit: "status 0"}, dead, "how it ended, and no pid or path")
+
 	// tmux itself says which pane died: the role's, which commands aim at, while the other window's pane still runs.
 	id, err := c.target("r")
 	require.NoError(t, err)
@@ -465,5 +469,12 @@ func TestKillServerDoesNotBlockOnAStoppedServer(t *testing.T) {
 	case <-done:
 	case <-time.After(15 * time.Second):
 		t.Fatal("KillServer still blocked 15s on a stopped server")
+	}
+}
+
+// How a dead pane's process ended is read from Probe's status/signal field, whichever tmux fills.
+func TestExitField(t *testing.T) {
+	for in, want := range map[string]string{"1/": "status 1", "0/": "status 0", "/9": "signal 9", "/": "", "": "", "1/0": "status 1"} {
+		assert.Equal(t, want, exitField(in), in)
 	}
 }

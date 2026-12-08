@@ -321,6 +321,10 @@ func downMarks(v shift.View) string {
 		m = append(m, "broken")
 	}
 
+	if e := v.Ended; endTold(e) {
+		m = append(m, strings.TrimSpace("ended "+e.At.Local().Format("15:04")+" "+e.Exit))
+	}
+
 	if v.Problem != "" {
 		m = append(m, "bad dir")
 	}
@@ -393,6 +397,12 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 
 	if err := w.Flush(); err != nil {
 		return err
+	}
+
+	for _, v := range views {
+		if line := endLine(v); line != "" {
+			fmt.Fprintln(a.out, line)
+		}
 	}
 
 	for _, v := range views {
@@ -1895,6 +1905,44 @@ type upStart struct {
 	resumed     bool
 }
 
+// endTold is whether zmina ls tells of a down role's last end: one that came soon after its start, or with an exit status
+// other than 0. A session ended by a person with /exit is not news.
+func endTold(e *shift.RoleEnd) bool {
+	return e != nil && (e.Early || (e.Exit != "" && e.Exit != "status 0"))
+}
+
+// endLine is the wide view's line on how a down role's last session ended (endTold): when, its exit status, its last
+// line, the file its last screen was kept in. Empty when there is none to tell.
+func endLine(v shift.View) string {
+	e := v.Ended
+	if !endTold(e) {
+		return ""
+	}
+
+	parts := []string{e.At.Local().Format("01-02 15:04")}
+
+	if e.Early {
+		parts[0] += " on boot"
+	}
+
+	if e.Exit != "" {
+		parts = append(parts, e.Exit)
+	}
+
+	switch {
+	case e.Last != "":
+		parts = append(parts, fmt.Sprintf("last line %q", e.Last))
+	case e.Screen != "" || e.Exit != "":
+		parts = append(parts, "printed nothing")
+	}
+
+	if e.Screen != "" {
+		parts = append(parts, "screen "+e.Screen)
+	}
+
+	return v.Role + " ended " + strings.Join(parts, ", ")
+}
+
 // deadWhy is the last screen line of a role whose process has ended, empty while it runs.
 func deadWhy(s *shift.Shift, name string) string {
 	for _, v := range s.Views() {
@@ -1903,11 +1951,8 @@ func deadWhy(s *shift.Shift, name string) string {
 		}
 
 		screen, _ := s.Tmux.Capture(name, 20)
-		lines := strings.Split(strings.TrimSpace(screen), "\n")
-		for i := len(lines) - 1; i >= 0; i-- {
-			if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "Pane is dead") {
-				return l
-			}
+		if l := shift.LastLine(screen); l != "" {
+			return l
 		}
 
 		return "its process exited"

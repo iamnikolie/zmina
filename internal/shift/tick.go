@@ -681,21 +681,15 @@ func (s *Shift) ended(name string, r *crew.Role, now time.Time, tasks []string, 
 
 	attached := false
 
-	if p.State == tmux.Dead {
-		// Read before the session is killed: nobody is attached to one that is gone.
-		// A keep: always seat is started again whoever sat there: a terminal attached to it is no word that it was ended on purpose.
-		if s.Crew.Reconcile.Restart && name != s.Crew.Dispatcher && r.Keep != crew.KeepAlways {
-			if on, err := s.Tmux.Attached(name); err == nil && on {
-				attached = true
-			}
+	// Read before the session is killed: nobody is attached to one that is gone.
+	// A keep: always seat is started again whoever sat there: a terminal attached to it is no word that it was ended on purpose.
+	if p.State == tmux.Dead && s.Crew.Reconcile.Restart && name != s.Crew.Dispatcher && r.Keep != crew.KeepAlways {
+		if on, err := s.Tmux.Attached(name); err == nil && on {
+			attached = true
 		}
-
-		if file := s.saveScreen(name, now); file != "" {
-			note += ", last screen " + file
-		}
-
-		_ = s.Tmux.Kill(name)
 	}
+
+	note += s.collect(name, p, now)
 
 	if attached {
 		rs.Held = true
@@ -728,6 +722,35 @@ func (s *Shift) ended(name string, r *crew.Role, now time.Time, tasks []string, 
 	return notes
 }
 
+// collect records how the role's session ended (RoleState.LastEnd) and, for a dead pane, keeps its last screen and kills
+// it. It returns what the "ended" note says of it: ", status 1, last screen screens/<file>", each part only when known.
+func (s *Shift) collect(name string, p tmux.Pane, now time.Time) string {
+	rs := s.State.Role(name)
+	end := &RoleEnd{At: now, Early: !rs.Started.IsZero() && now.Sub(rs.Started) < quickEnd}
+	rs.LastEnd = end
+
+	if p.State != tmux.Dead {
+		return ""
+	}
+
+	end.Exit = p.Exit
+	end.Screen, end.Last = s.keepScreen(name, now)
+
+	_ = s.Tmux.Kill(name)
+
+	var note string
+
+	if end.Exit != "" {
+		note += ", " + end.Exit
+	}
+
+	if end.Screen != "" {
+		note += ", last screen " + end.Screen
+	}
+
+	return note
+}
+
 // quickEndLimit is how many ends in a row soon after a start mark the role broken, and whether it can be marked at all: a keep: always
 // role other than the dispatcher at quickEndsMax, and with reconcile: restart a seat that holds an open task (wantedUp) at the crew file's
 // tries. The dispatcher is never marked: a crew with none is worse than one that keeps trying.
@@ -747,21 +770,50 @@ func (s *Shift) quickEndLimit(name string, r *crew.Role, now time.Time) (limit i
 // saveScreen keeps the last screen of an ended role in screens/<role>-<time>.txt and returns that path, relative to
 // the crew directory. Only the newest screensKept screens of a role are kept.
 func (s *Shift) saveScreen(name string, now time.Time) string {
+	file, _ := s.keepScreen(name, now)
+
+	return file
+}
+
+// LastLine is the last line a program left on its screen, tmux's own "Pane is dead" row aside: empty when it printed
+// nothing. Cut to lastLineMax characters.
+func LastLine(screen string) string {
+	lines := strings.Split(screen, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "Pane is dead") {
+			if r := []rune(l); len(r) > lastLineMax {
+				l = string(r[:lastLineMax-1]) + "…"
+			}
+
+			return l
+		}
+	}
+
+	return ""
+}
+
+// lastLineMax is how much of an ended role's last line is kept (RoleEnd.Last).
+const lastLineMax = 160
+
+// keepScreen is saveScreen that also says the last line on that screen (LastLine).
+func (s *Shift) keepScreen(name string, now time.Time) (file, last string) {
 	text, err := s.Tmux.Capture(name, screenLines)
 	if err != nil || strings.TrimSpace(text) == "" {
-		return ""
+		return "", ""
 	}
+
+	last = LastLine(text)
 
 	dir := s.ScreensDir()
 	if err := fsx.MkdirAll(dir, 0o700); err != nil {
-		return ""
+		return "", last
 	}
 
 	base := strings.ReplaceAll(name, "#", "-")
-	file := filepath.Join(dir, base+"-"+now.Format("20060102-150405")+".txt")
+	path := filepath.Join(dir, base+"-"+now.Format("20060102-150405")+".txt")
 
-	if err := fsx.WriteFile(file, []byte(text+"\n"), 0o600); err != nil {
-		return ""
+	if err := fsx.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
+		return "", last
 	}
 
 	if old, _ := filepath.Glob(filepath.Join(dir, base+"-2*.txt")); len(old) > screensKept {
@@ -772,9 +824,9 @@ func (s *Shift) saveScreen(name string, now time.Time) string {
 		}
 	}
 
-	rel, _ := filepath.Rel(s.Crew.StateDir(), file)
+	rel, _ := filepath.Rel(s.Crew.StateDir(), path)
 
-	return rel
+	return rel, last
 }
 
 // CrewClock is t on the crew file's timezone when it sets one, and as it is, the host's, when it does not. What is read
