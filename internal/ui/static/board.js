@@ -349,6 +349,8 @@ function stepRow(st, now) {
 
 // openWork draws work c's page in the panel; trail are the works opened before it here, for the way back.
 async function openWork(c, trail) {
+  talkAbout = { crew: c.at, id: c.id, title: c.title };
+  renderAbout();
   const d = $("drawer");
   const back = trail.length ? attrs(el("button", "w-back", "← " + trail[trail.length - 1].title), { type: "button" }) : null;
   if (back) back.onclick = () => { shownKey = trail[trail.length - 2]?.key || trail[0].key; openWork(trail[trail.length - 1], trail.slice(0, -1)); };
@@ -410,6 +412,8 @@ async function openWork(c, trail) {
 }
 
 function closeCard() {
+  talkAbout = null;
+  renderAbout();
   openKey = shownKey = "";
   remember();
   $("drawer").hidden = true;
@@ -455,6 +459,70 @@ function connect() {
   });
   es.onerror = () => { lost = true; renderLive(); };
 }
+
+// ---- the talker, docked on the board: the owner asks about the works, or has one filed or changed. The page keeps the
+// last lines of the talk and sends them with each message; the talker keeps nothing.
+
+let talkAbout = null; // the work open in the panel, which a message is about
+const TALK_KEEP = 8;
+let talkLog = [];
+try { talkLog = JSON.parse(sessionStorage.getItem("zmina-talk") || "[]"); } catch { talkLog = []; }
+
+function renderAbout() {
+  const a = $("dock-about");
+  if (a) a.textContent = talkAbout ? "about: " + talkAbout.title : "";
+}
+
+function renderTalk() {
+  const log = $("dock-log");
+  if (!log) return;
+  log.replaceChildren(...(talkLog.length ? talkLog.map((l) => {
+    const n = el("div", "t-line t-" + l.who, el("p", "", l.text));
+    if (l.done?.length) n.append(el("ul", "t-done", l.done.map((x) => el("li", "", x))));
+    if (l.failed?.length) n.append(el("ul", "t-failed", l.failed.map((x) => el("li", "", x))));
+    return n;
+  }) : [el("p", "d-wait", "Ask what a work is at, why it waits, what it cost; or say what to file, trim or drop.")]));
+  log.scrollTop = log.scrollHeight;
+}
+
+function openDock(open) {
+  $("dock").hidden = !open;
+  $("ask-open").setAttribute("aria-expanded", String(open));
+  document.body.classList.toggle("dock-open", open);
+  if (open) { renderAbout(); renderTalk(); $("dock-in").focus(); }
+}
+
+$("ask-open").onclick = () => openDock($("dock").hidden);
+$("dock-x").onclick = () => openDock(false);
+$("dock-in").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("dock-f").requestSubmit(); } });
+$("dock-f").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("dock-in").value.trim();
+  if (!text || $("dock-go").disabled) return;
+  const history = talkLog.slice(-TALK_KEEP).map((l) => ({ who: l.who, text: l.text }));
+  talkLog.push({ who: "owner", text });
+  $("dock-in").value = "";
+  $("dock-go").disabled = true;
+  const wait = el("p", "d-wait t-wait", "thinking…");
+  renderTalk();
+  $("dock-log").append(wait);
+  try {
+    const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" },
+      body: JSON.stringify({ text, history, crew: talkAbout?.crew || "", id: talkAbout?.id || "" }) });
+    if (!r.ok) throw new Error(await r.text());
+    const x = await r.json();
+    talkLog.push({ who: "talker", text: x.reply, done: x.done, failed: x.failed });
+    // What the talker changed shows on the open work's page at once.
+    if (x.done?.length && talkAbout) { const c = board?.cards.find((y) => y.key === openKey); if (c) { shownKey = ""; openCard(c); } }
+  } catch (err) {
+    talkLog.push({ who: "talker", text: "Could not answer: " + err.message.trim() });
+  } finally {
+    talkLog = talkLog.slice(-2 * TALK_KEEP);
+    try { sessionStorage.setItem("zmina-talk", JSON.stringify(talkLog)); } catch { /* full or off: the talk lives in the page */ }
+    $("dock-go").disabled = false;
+    renderTalk();
+  }
+};
 
 window.addEventListener("hashchange", () => { only = hashed().get("org") || ""; render(); });
 render();

@@ -3060,6 +3060,15 @@ whom, on which yes.
 
 A task filed with no work stays one, as before: the board shows it as its own card.
 
+**The talker** is the board's "Ask" window: the owner asks what a work is at, why it waits, what it cost, or says what to
+file, change or drop. Each message is one fresh run of a model (sonnet, at most $0.40) given the works and what waits on
+the owner as the cockpit has them, the work open in the panel (its page), and the last 8 lines of the talk, which the
+page keeps; it keeps nothing itself. It answers in the owner's language and names actions from a short list, which zmina
+runs on a crew of this machine as `talker`: file a work (`work new`, with `--plan` or `--step`), change one (`work set`),
+make one a part of another (`work part`), drop one (`work drop`), answer an ask in the owner's words (`todo answer --from
+talker`). It never messages, starts or files a task for a role but a new work's first step; and its answer is never the
+owner's yes for something to go outside (`work out` refuses it).
+
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
 the task a failed check after merge makes are steps of the works of the task they are of.

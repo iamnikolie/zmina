@@ -56,10 +56,10 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 5. Talking with the owner
 
-- [ ] 24. A talker role in zmina, outside any crew. It explains and files works, and on the owner's word it changes a
+- [x] 24. A talker role in zmina, outside any crew. It explains and files works, and on the owner's word it changes a
       work (trim, reorder, drop, answer what a work waits on). It never drives a role directly.
-- [ ] 25. The talker reads the work ledger and is recycled, so its context does not grow.
-- [ ] 26. A docked window on the board for asking about a work, or about anything.
+- [x] 25. The talker reads the work ledger and is recycled, so its context does not grow.
+- [x] 26. A docked window on the board for asking about a work, or about anything.
 
 ## 6. Check and ship
 
@@ -78,3 +78,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: the board shows top works as cards (steps and parts folded in), the work page in the panel (why, done check, now, the owner's questions answered there, parts as a tree, steps with times, role, cost and handoff, totals), explanation from the work record, works from every node and a remote work's page read from its node (8–12). Checked on a trial crew in a scratch home; screenshots not possible while the display sleeps, checked through the DOM.
 - 2026-12-08: `work new --step <role> --asked` files a work with its first step, `--plan <role>` with a plan step whose parts the owner trims; a role's packet names the work its step is of and that it closes with its handoff; dispatcher and role instructions file works first; `work backfill` groups open tasks into works (unsure ones told to the owner) (14, 15, 18, 19). 16: wrapping every new task in a work broke the old close-with-a-note flow (62 tests), so a task filed with no work stays one and the board shows it as its own card; backfill wraps old ones. 17: dispatch rules exist (routes); removing the duplicate dispatcher seats is a change to live crews, done with item 30.
 - 2026-12-08: `work out` records what went outside (what, to whom, when) and is refused without the owner's own yes to an ask about the work, one yes per thing; roles are told so in the packet and the reminder step (20). A work says how its steps are reviewed (`--review off|1-5`), never more than the crew file's (23). Full suite green but for two old macOS temp-path tests.
+- 2026-12-08: the talker: an "Ask" window on the board; each message is a fresh model run with the works, what waits on the owner, the open work's page and the last 8 lines of the talk (no context of its own); it answers and names actions from a short list (file, change, part, drop a work, answer an ask) that zmina runs as `talker`; never a line to a role, never the owner's yes to go outside (24–26). Schema checked against the real model once.

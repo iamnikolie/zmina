@@ -32,6 +32,16 @@
 </header>
 <main class="board" id="board" aria-label="Board"></main>
 <aside class="drawer" id="drawer" aria-label="Work" hidden></aside>
+<button type="button" class="ask-open" id="ask-open" aria-expanded="false" aria-controls="dock">Ask</button>
+<aside class="dock" id="dock" aria-label="Ask about the work" hidden>
+  <header class="dock-h"><b>Ask</b><span class="dock-about" id="dock-about"></span>
+    <button type="button" class="dock-x" id="dock-x" aria-label="Close" title="Close">×</button></header>
+  <div class="dock-log" id="dock-log" aria-live="polite"></div>
+  <form class="dock-f" id="dock-f">
+    <textarea id="dock-in" rows="2" placeholder="Ask about a work, or have one filed or changed" aria-label="Your message"></textarea>
+    <button type="submit" id="dock-go">Send</button>
+  </form>
+</aside>
 <script src="patch.js"></script>
 <script src="board.js"></script>
 <script src="nav.js"></script>
