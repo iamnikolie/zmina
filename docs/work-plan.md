@@ -65,7 +65,7 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 - [x] 27. Tests for each piece; the public-repo check stays green.
 - [x] 28. Run it end to end on a trial crew with three works: a tool release, a design, an office letter.
-- [ ] 29. Release when the owner says so: the verify gate, then main, install, servers.
+- [x] 29. Release when the owner says so: the verify gate, then main, install, servers.
 - [ ] 30. Move live crews one at a time, with a way back.
 - [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
 
@@ -82,3 +82,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: end-to-end test of three works on a trial crew, roles played through the CLI: a tool release made of two parts, a design that starts with a plan the owner trims, an office letter sent on the owner's yes and followed up after its date (28). It showed two fixes: a part that is ready counts as done for its parent in the same sweep, and a work closes on a step of its own (its parts done alone leave it saying its last step is to come). Tests for every piece, the full suite and the public check green (27).
 - Left: 29 (release) waits for the owner's word; 30 and 31 follow it; 17's removal of duplicate dispatcher seats goes with 30.
 - 2026-12-08: the owner asked to drop the old way: every new task is now a work of its own (none given, none inherited, not `--work -`, not loop work or a review), so every step closes with its handoff. The tests' roles now save one before they close; the dispatcher hears of a close by its result.
+- 2026-12-08: released on the owner's word, with the lead's go: rebased on main, server verify green, main fast-forwarded, installed; the seats were told the step close rule. Tasks opened before stay as they were (29).
