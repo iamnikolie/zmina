@@ -182,6 +182,12 @@ type Shift struct {
 	ProcArgs func(pid int) (string, error)
 	// Parent reads a process's parent (ps), to tell a command a role runs from its own session (Inside); nil: never.
 	Parent func(pid int) (int, error)
+	// Procs lists the machine's processes (ps), so a role whose task's check runs or waits for its turn is not released
+	// as idle (checkRuns); nil: none is seen.
+	Procs func() ([]Proc, error)
+	// Cwd reads a process's working directory, to tie a check outside the role's pane to its task; nil: only a check under
+	// the pane counts.
+	Cwd    func(pid int) (string, error)
 	State  *State
 	Tasks  Tasks
 	Later  Later
