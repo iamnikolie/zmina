@@ -175,7 +175,7 @@ func pinsModel(r *crew.Role) bool {
 // raise min only when zmina starts to need something a release added (the native delivery of Claude Code needed
 // 2.1.224). An empty bound is no bound.
 var (
-	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.337"}
+	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.339"}
 	codexTested      = versionRange{max: "0.174.0"}
 )
 

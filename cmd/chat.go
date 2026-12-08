@@ -440,7 +440,9 @@ type answerStep struct {
 // answerSteps turns an answer into what Claude Code's question dialog takes: a single-choice item is its option's
 // digit (the dialog moves on), its own words are the digit after the last option, the text and Enter; a
 // multi-choice item is the digits that tick its options, then Tab; a question of several items ends on the review
-// screen, whose 1 submits. The last digit, «Chat about this», is never pressed.
+// screen, whose 1 submits: that screen is told by its own two rows, «Submit answers» and «Cancel», as Claude
+// Code 2.1.339 draws it with no heading above them. The last digit, «Chat about this» where there is one, is never
+// pressed.
 func answerSteps(q *chat.Question, a questionAnswer) ([]answerStep, error) {
 	if q == nil || a.ID != q.ID {
 		return nil, errors.New("the question on its screen changed: look again")
@@ -494,7 +496,7 @@ func answerSteps(q *chat.Question, a questionAnswer) ([]answerStep, error) {
 		steps[first].Expect, steps[first].Options = item.Question, labels(item)
 	}
 	if len(q.Items) > 1 {
-		steps = append(steps, answerStep{Keys: []string{"1"}, Expect: "Review your answers", Options: []string{"Submit answers", "Cancel"}})
+		steps = append(steps, answerStep{Keys: []string{"1"}, Expect: "Submit answers", Options: []string{"Submit answers", "Cancel"}})
 	}
 	return steps, nil
 }

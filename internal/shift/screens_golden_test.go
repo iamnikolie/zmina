@@ -233,6 +233,53 @@ var screens = map[string]golden{
 		now:     "",
 		excerpt: "3. Blue / cool, the house colour / 4. Type something. / ❯ 5. Chat about this / Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel",
 	},
+	// Claude Code 2.1.339 redraws the question: an "Ask · <header>" title, the choices indented, the choice that asks
+	// for words named "Type something else" and no "Chat about this" under it.
+	"claude/question-ask": {
+		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 1, options: []DialogOption{
+			{1, "Red", "warm, stands out"},
+			{2, "Green", "calm, reads as good"},
+			{3, "Blue", "cool, the house colour"},
+		}},
+		now:     "",
+		excerpt: "calm, reads as good / 3. Blue / cool, the house colour / 4. Type something else / ↑/↓ to navigate · Enter to select · Esc to cancel",
+	},
+	// The cursor on the choice that asks for words, the last row: the dialog is read whole, that choice left out.
+	"claude/question-ask-else": {
+		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 4, options: []DialogOption{
+			{1, "Red", "warm, stands out"},
+			{2, "Green", "calm, reads as good"},
+			{3, "Blue", "cool, the house colour"},
+		}},
+		now:     "",
+		excerpt: "calm, reads as good / 3. Blue / cool, the house colour / ❯ 4. Type something else / ↑/↓ to navigate · Enter to submit · ctrl+g to edit in Vim · Esc to cancel",
+	},
+	// A question of several parts (2.1.339): ticks, and the choice that asks for words kept as one, as before.
+	"claude/question-ask-multi": {
+		dialog: &goldenDialog{question: "Which tabs?", cursor: 1, options: []DialogOption{
+			{1, "[✔] Talk", "the chat"},
+			{2, "[ ] Later", "what waits"},
+			{3, "[✔] Log", "what happened"},
+			{4, "[ ] Type something else", "Next"},
+		}},
+		now:     "",
+		excerpt: "3. [✔] Log / what happened / 4. [ ] Type something else / Next / ↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel",
+	},
+	// Its review screen (2.1.339): no "Review your answers" heading, the answers above Submit and Cancel.
+	"claude/question-ask-review": {
+		dialog: &goldenDialog{question: "Tabs:   Talk, Log Order:  newest first", cursor: 1, options: []DialogOption{
+			{1, "Submit answers", ""},
+			{2, "Cancel", ""},
+		}},
+		now:     "",
+		excerpt: "Tabs: Talk, Log / Order: newest first / ❯ 1. Submit answers / 2. Cancel / ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel",
+	},
+	// The review screen of 2.1.337 and before: a "Review your answers" heading and no footer, so no dialog ParseDialog
+	// reads; Chat's answer presses its 1 by its two rows (cmd).
+	"claude/question-review": {
+		now:     "",
+		excerpt: "→ Talk, Log / ● Which order? / → Newest first / ❯ 1. Submit answers / 2. Cancel",
+	},
 	"claude/question-multi": {
 		dialog: &goldenDialog{question: "Which tabs?", cursor: 1, options: []DialogOption{
 			{1, "[ ] Talk", "the chat"},

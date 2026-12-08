@@ -1,0 +1,18 @@
+❯ ask me two things about the release
+
+  Ran 1 shell command
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Tabs ✔   Order   Submit
+
+  Which tabs?
+  ❯ 1. [✔] Talk
+           the chat
+    2. [ ] Later
+           what waits
+    3. [✔] Log
+           what happened
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel

@@ -3945,7 +3945,7 @@ A machine without peers is a mesh of one. It opens the page in the browser.
   History. A filter with nothing in your move says so and links back to All with what waits elsewhere.
 - **A question on a session's screen** (a dialog with numbered choices) stands first in your move: the row says the
   question, and opened offers each choice as a button (`chat/action choose`, on the node the session runs on); choices
-  that ask for words (Type something, Chat about this) are left to Talk and its Terminal. `zmina ls --json` carries
+  that ask for words (Type something, Type something else, Chat about this) are left to Talk and its Terminal. `zmina ls --json` carries
   it as `dialog: {question, options (n, label, detail), cursor, id, tool, subject, multi}` (a permission prompt whose call its hook
   recorded within 1 s of the wait's start shows the `tool` and the `subject` — the command or path — and its id covers them; the
   cockpit shows the subject under the question; `multi`: several choices can be ticked). A role started with the `PermissionRequest` hook

@@ -1,0 +1,16 @@
+❯ ask me two things about the release
+
+  Ran 1 shell command
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Tabs  ☒ Order  ✔ Submit  →
+
+Review your answers
+
+ ● Which tabs?
+   → Talk, Log
+ ● Which order?
+   → Newest first
+
+❯ 1. Submit answers
+  2. Cancel
