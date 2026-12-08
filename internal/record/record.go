@@ -85,13 +85,6 @@ func Short(revs []string, rev string) string {
 	return rev[:n]
 }
 
-// Resolve is the whole revision of task id's record that prefix names: the hash itself, or a start of it (at least
-// eight hex digits) that only one of the task's revisions has.
-func Resolve(dir, kind, id, prefix string) (string, error) {
-	_, rev, err := Find(dir, kind, []string{id}, prefix)
-	return rev, err
-}
-
 // Find is the one record among the tasks ids (a task and the task its records were carried from) whose revision
 // starts with prefix, and that task. A prefix two of them share is refused wherever they lie: an answer from
 // another task would be a different record than the one asked for.

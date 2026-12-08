@@ -37,7 +37,7 @@ func TestClaudeSeatEndsWhenClaudeDoesNotAnswer(t *testing.T) {
 	shortSeatTimeout(t, 150*time.Millisecond)
 
 	start := time.Now()
-	_, err := ClaudeSeat("m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
+	_, err := ClaudeSeatIn("", "m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer in 150ms")
@@ -49,7 +49,7 @@ func TestClaudeSeatAnswersAndStops(t *testing.T) {
 	fakeClaude(t, `cat >/dev/null; printf '{"ok":true}'`)
 	shortSeatTimeout(t, 30*time.Second)
 
-	out, err := ClaudeSeat("m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
+	out, err := ClaudeSeatIn("", "m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"ok":true}`, string(out))
 
@@ -58,7 +58,7 @@ func TestClaudeSeatAnswersAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
 
-	_, err = ClaudeSeat("m")(ctx, t.TempDir(), "prompt", "{}", 1)
+	_, err = ClaudeSeatIn("", "m")(ctx, t.TempDir(), "prompt", "{}", 1)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "stopped")
 	assert.NotContains(t, err.Error(), "no answer")
@@ -74,7 +74,7 @@ func TestClaudeSeatRunsUnderTheNamespace(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"dir":"/the/crews"}`, string(out))
 
-	out, err = ClaudeSeat("m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
+	out, err = ClaudeSeatIn("", "m")(context.Background(), t.TempDir(), "prompt", "{}", 1)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"dir":"/the/callers"}`, string(out))
 }

@@ -28,14 +28,7 @@ var nodeNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 // the mesh.
 func ThisNodeFile() string { return ExpandHome("~/.zmina/mesh/node.json") }
 
-// ThisNode is the name of the node this machine is (zmina node init), "" for a machine whose name cannot be read.
-func ThisNode() string {
-	name, _ := thisNode()
-
-	return name
-}
-
-// thisNode is ThisNode with why it is none: no file, a file that does not read, or a name that is no node's. A crew over nodes
+// thisNode is the name of the node this machine is (zmina node init), empty with why it is none: no file, a file that does not read, or a name that is no node's. A crew over nodes
 // runs nothing on a machine that has no name, so the reason is what its warning says.
 func thisNode() (name, why string) {
 	raw, err := os.ReadFile(ThisNodeFile())

@@ -18,8 +18,6 @@ type Side struct {
 	Read bool
 }
 
-func (s Side) String() string { return s.Node + "/" + s.Crew }
-
 // Admit says whether a line from one crew to another is open in the organization org on this node, and why not: d
 // is the declaration this node holds for org (loadErr when it holds none, or none that reads and is the owner's).
 // Both sides must be members: the declaration lists the crew, binds it to the node it is on, and its own file, where

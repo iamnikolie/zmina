@@ -36,21 +36,6 @@ type CodexSkill struct {
 	File string `json:"file"`
 }
 
-// skillNames are the names Codex gives the skills of a user skills root (codexSkills).
-func skillNames(root string) ([]string, error) {
-	skills, err := codexSkills(root)
-	if err != nil {
-		return nil, err
-	}
-
-	names := make([]string, 0, len(skills))
-	for _, s := range skills {
-		names = append(names, s.Name)
-	}
-
-	return names, nil
-}
-
 // codexSkills are the skills of a skills root as Codex finds and names them: every SKILL.md its walk meets, by the name
 // its front matter gives (else its folder's), with the plugin namespace a manifest above it gives, and its real path. A
 // root that is not there gives nothing.

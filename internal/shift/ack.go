@@ -1,7 +1,6 @@
 package shift
 
 import (
-	"encoding/json"
 	"maps"
 	"regexp"
 	"slices"
@@ -794,32 +793,6 @@ const turnEndTimeout = 5
 // _stop-failure).
 const recordTimeout = 5
 
-// roleSettings are the settings a socket role starts with: other sessions' messages let in, a hook that tells it
-// its tag and the lines it has not acked whenever its session starts, resumes, or is compacted or cleared (zmina
-// pending --brief), and a Stop hook that has what waits for it posted once the turn is over instead of at the next
-// beat (zmina _turn-end). That one is silent and always exits 0, so a turn's end puts nothing into the context.
-// Its status line is zmina _limits-tap, which records the plan limits Claude Code hands every status line and draws the
-// owner's own line as before (tapStatusLine). The commands and flags these hooks and this line name are an API: a
-// session keeps them for its life and runs them with every later zmina: a new line or flag goes into
-// cmd/testdata/hook-lines.txt (TestHookCommandsResolve). A PermissionRequest hook records the question an
-// AskUserQuestion puts on the screen (zmina _permission-request).
-func (s *Shift) roleSettings(name string) string { return s.roleSettingsIn(name, "") }
-
-// roleSettingsIn is roleSettings for a session that starts in dir (a task's worktree); empty is the role's own dir.
-// A role with a kit has its kit's settings under zmina's own (withKit).
-func (s *Shift) roleSettingsIn(name, dir string) string {
-	settings := s.inboundSettings(name, dir)
-
-	role, _, _ := strings.Cut(name, "#")
-	if r, ok := s.Crew.Roles[role]; ok && !r.IsCodex() && s.Crew.KitHere(r) {
-		settings, _ = withKit(r, settings)
-	}
-
-	raw, _ := json.Marshal(settings)
-
-	return string(raw)
-}
-
 // hookBase is the zmina executable and the crew, as every hook and the status line of a role name them; empty when
 // this zmina does not know its own path.
 func (s *Shift) hookBase() string {
@@ -832,7 +805,13 @@ func (s *Shift) hookBase() string {
 
 // inboundSettings is zmina's own --settings of a role whose lines go to its own channel, started in dir: its hooks,
 // the status line tap and the crew file's settings for it, and for a role with a kit what zmina relies on that the
-// namespace's user settings no longer give (kitOwn).
+// namespace's user settings no longer give (kitOwn). Other sessions' messages are let in; a hook tells it its tag and
+// the lines it has not acked whenever its session starts, resumes, or is compacted or cleared (zmina pending --brief);
+// a Stop hook has what waits for it posted once the turn is over (zmina _turn-end, silent, always exit 0); the status
+// line is zmina _limits-tap, which records the plan limits and draws the owner's own line (tapStatusLine); a
+// PermissionRequest hook records the question an AskUserQuestion puts on the screen (zmina _permission-request). The
+// commands and flags these hooks and this line name are an API: a session keeps them for its life and runs them with
+// every later zmina: a new line or flag goes into cmd/testdata/hook-lines.txt (TestHookCommandsResolve).
 func (s *Shift) inboundSettings(name, dir string) map[string]any {
 	settings := map[string]any{"crossSessionInbound": "accept"}
 

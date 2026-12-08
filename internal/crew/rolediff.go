@@ -19,11 +19,6 @@ type FileDiff struct {
 	Keys []string
 }
 
-// Same reports two files that run the same.
-func (d FileDiff) Same() bool {
-	return len(d.OnlyA) == 0 && len(d.OnlyB) == 0 && len(d.Roles) == 0 && len(d.Keys) == 0
-}
-
 // Lines says the difference in a few lines, with a and b naming the two files.
 func (d FileDiff) Lines(a, b string) []string {
 	var out []string

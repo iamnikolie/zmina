@@ -135,12 +135,7 @@ func (c Cert) State(now time.Time) (CertState, time.Time) {
 // Newer reports whether c was issued after o.
 func (c Cert) Newer(o Cert) bool { return c.At > o.At }
 
-// Sign issues a certificate for name and key with the owner's private key, counting for DefaultCertLife from now.
-func Sign(owner ed25519.PrivateKey, name string, key ed25519.PublicKey, now time.Time) (Cert, error) {
-	return SignFor(owner, name, key, now, DefaultCertLife)
-}
-
-// SignFor is Sign for another lifetime; life 0 issues a certificate with no expiry, the form every zmina reads, for a
+// SignFor issues a certificate for name and key with the owner's private key, counting for life from now; life 0 issues a certificate with no expiry, the form every zmina reads, for a
 // mesh some of whose nodes do not read expiries yet.
 func SignFor(owner ed25519.PrivateKey, name string, key ed25519.PublicKey, now time.Time, life time.Duration) (Cert, error) {
 	if !nameRe.MatchString(name) {

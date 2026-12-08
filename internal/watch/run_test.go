@@ -119,3 +119,6 @@ func TestOutputIsBounded(t *testing.T) {
 	assert.Equal(t, "0123456789", c.String())
 	assert.True(t, c.over)
 }
+
+// Dir is a watch's private directory under the crew's state dir.
+func Dir(stateDir, name string) string { return crew.Layout{Dir: stateDir}.Watch(name) }

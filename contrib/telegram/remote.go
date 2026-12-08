@@ -102,18 +102,6 @@ func readWrite(ctx context.Context, stdin io.Reader) (context.Context, context.C
 	return ctx, cancel, req, ""
 }
 
-// fetch takes what waits in a remote crew's spool into the hub's in/ for it, then has it removed there: the three steps
-// below in a row, for a caller that is the one goroutine that changes the state. serve runs fetchRemote and ackRemote
-// in a goroutine of their own and receive in its loop.
-func (s *state) fetch(ctx context.Context, cc CrewConf) error {
-	files, err := s.fetchRemote(ctx, cc)
-	if err != nil {
-		return err
-	}
-
-	return s.ackRemote(ctx, cc, s.receive(cc, files))
-}
-
 // fetchRemote reads what waits in a remote crew's spool. It only runs the ssh: it writes nothing here.
 func (s *state) fetchRemote(ctx context.Context, cc CrewConf) ([]FetchedFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
