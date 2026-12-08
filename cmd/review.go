@@ -181,6 +181,18 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 		}
 	}
 
+	// A planted review that was closed has its plant decided, and its copy taken away, before its verdict is acted on.
+	if act.rev.ID != "" {
+		said = a.plantDecide(s, act.rev)
+	}
+
+	done, err := a.reviewDo(s, root, act, byID, rounds)
+
+	return append(said, done...), err
+}
+
+// reviewDo does act, what reviewDecide found due for root.
+func (a *app) reviewDo(s *shift.Shift, root task.Task, act reviewAct, byID map[string]task.Task, rounds int) ([]string, error) {
 	switch act.do {
 	case "make":
 		return a.startReview(s, root, byID, rounds)
@@ -604,6 +616,9 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 	note := a.reviewFollowUp(s, root, rev, rounds)
 	if v != nil {
 		note = v.followUp(rev, rounds)
+	} else {
+		// The reviewer's notes reach the author as written: a planted review's say which line of what it read was not the work's.
+		note += plantNote(s, rev)
 	}
 
 	back, err := a.ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: note, Role: role, By: "zmina"})
@@ -794,19 +809,28 @@ func reviewAsked(x reviewText) string {
 }
 
 // reviewBeat is the ticker's step for the loop: it finds what a crash left (a closing with its review due and no review made,
-// a verdict nobody acted on) and runs reviewStep for each. With auto_review off it reads nothing but the crew file and the state.
+// a verdict nobody acted on) and runs reviewStep for each, and sweeps the plants of reviews the loop did not reach (plantSweep).
+// With auto_review off it reads nothing but the crew file, the state and the plants' directory.
 func (a *app) reviewBeat() {
-	var ids []string
+	var (
+		ids   []string
+		sweep bool
+	)
 
 	if a.readState(func(s *shift.Shift) error {
 		ids = a.reviewDue(s)
+		sweep = plantsWait(s)
 
 		return nil
-	}) != nil || len(ids) == 0 {
+	}) != nil || len(ids) == 0 && !sweep {
 		return
 	}
 
 	_ = a.withState(func(s *shift.Shift) error {
+		if sweep {
+			a.printTick(a.plantSweep(s))
+		}
+
 		for _, id := range ids {
 			said, err := a.reviewStep(s, id)
 			if err != nil {

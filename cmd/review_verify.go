@@ -82,7 +82,14 @@ func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]
 			return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Outcome: task.VerifyUnverified, Why: err.Error()})
 		}
 
-		return a.startVerify(s, root, rev, found, rounds, byID)
+		// A planted review's finding that names the plant is neither verified nor told to the author; with nothing else found, the
+		// work passes.
+		rest, planted := plantFilter(s, rev, found)
+		if planted && len(rest) == 0 && len(found) > 0 {
+			return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Outcome: task.VerifyPass, Why: plantOnly})
+		}
+
+		return a.startVerify(s, root, rev, rest, rounds, byID)
 	}
 
 	n := len(v.Verify.Findings)
@@ -309,20 +316,29 @@ func (a *app) verifyAct(s *shift.Shift, root, rev task.Task, byID map[string]tas
 }
 
 // reviewPassed tells the dispatcher, quietly as an accept, that a reject had every finding held back: the task stays done.
+// A pass with no verify task is a planted review's whose only finding named the plant: rv.Why says so.
 func (a *app) reviewPassed(s *shift.Shift, root, rev task.Task) ([]string, error) {
 	rv := rev.Review.Verify
 	text := fmt.Sprintf("%s passes review %s (round %d): its %d %s held back by verify %s (%s) (zmina task show %s)", root.ID, rev.ID,
 		rev.Review.Round, rv.Findings, plural(rv.Findings, "finding", "findings"), rv.Task, findings.Counts(rv.Held), rev.ID)
+	event := fmt.Sprintf("reject, round %d: every finding held back by %s: passes", rev.Review.Round, rv.Task)
+	said := fmt.Sprintf("review %s passed %s: its %d %s held back by verify %s", rev.ID, root.ID, rv.Findings,
+		plural(rv.Findings, "finding", "findings"), rv.Task)
+
+	if rv.Task == "" {
+		text = fmt.Sprintf("%s passes review %s (round %d): %s (zmina task show %s)", root.ID, rev.ID, rev.Review.Round, rv.Why, rev.ID)
+		event = fmt.Sprintf("reject, round %d: %s: passes", rev.Review.Round, rv.Why)
+		said = fmt.Sprintf("review %s passed %s: %s", rev.ID, root.ID, rv.Why)
+	}
 
 	told, err := s.NoteOnce(reviewToldKey(rev), rev.Role, text, true)
 	if !told {
 		return nil, err
 	}
 
-	s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("reject, round %d: every finding held back by %s: passes", rev.Review.Round, rv.Task))
+	s.Log(rev.Role, "review-verdict", rev.ID, event)
 
-	return []string{fmt.Sprintf("review %s passed %s: its %d %s held back by verify %s", rev.ID, root.ID, rv.Findings,
-		plural(rv.Findings, "finding", "findings"), rv.Task)}, err
+	return []string{said}, err
 }
 
 // verifiedFindings is what a verify left of a reject's findings for the author: the confirmed ones, whole, and the record.
@@ -420,6 +436,10 @@ func verifyLine(rv task.ReviewVerify) string {
 	case "":
 		return fmt.Sprintf("%s under way: %d %s", rv.Task, rv.Findings, plural(rv.Findings, "finding", "findings"))
 	case task.VerifyPass:
+		if rv.Task == "" {
+			return rv.Why + ": the review passes"
+		}
+
 		line := fmt.Sprintf("all %d %s held back by %s (%s): the review passes", rv.Findings, plural(rv.Findings, "finding", "findings"),
 			rv.Task, strings.Join(held, ", "))
 		if rv.Family == "same" {

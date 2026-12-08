@@ -5350,6 +5350,17 @@ its lines is held back any more.
     it): the review, the task, the round, the seat, its model (the crew file's `model`, else its family) and family, the copy, the
     work's head and the copy's, the defect (`file`, `line`, `kind`, `before`, `after`) and when it was made. `plants/count.json` is
     how many round-1 reviews were counted and the window last planted.
+  - **The verdict.** When the review is closed, the record gets its outcome, when, and why: `caught` (a finding of the reject
+    names the plant; the record keeps its id), `missed` (an accept, or a reject with no finding at the plant), `unread` (the
+    reject's findings do not split, so whether one names it is not known) or `void` (closed with no verdict, dropped, parked, or
+    its task is gone: it scores nothing). The finding that names the plant is taken out before the verify task is made: the
+    verifier never reads it and the author is not told of it, nor counted it. A reject whose only finding names the plant passes
+    as one whose every finding was held back, with no verify task: `T-1 passes review T-2 (round 1): its only finding named the
+    defect zmina planted in the copy it read`, and `task show T-2` says `verify: its only finding named … : the review passes`.
+    A reject whose findings do not split reaches the author as written, with a sentence saying which line of the copy was not the
+    work's. The copy is removed with the outcome. Event `review-plant` on the review, e.g. `caught: lt-to-le at api/limit.go:3, by
+    reviewer (gpt-6) in F1`. The ticker's beat sweeps the plants of reviews the loop did not reach (a review whose task was
+    reopened by hand, or is gone) and removes any decided plant's copy that is still there.
 - **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,

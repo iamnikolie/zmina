@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -275,4 +276,172 @@ func seatModel(s *shift.Shift, seat string) (model, family string) {
 	}
 
 	return family, family
+}
+
+// plantOnly is why a reject whose only finding named the plant passes: nothing is left to verify, and the work passes as one whose
+// every finding was held back.
+const plantOnly = "its only finding named the defect zmina planted in the copy it read"
+
+// plantFilter takes out of found the finding that names the plant of review rev, so that neither the verifier nor the author
+// reads it; planted says rev is a planted review.
+func plantFilter(s *shift.Shift, rev task.Task, found []task.Finding) (rest []task.Finding, planted bool) {
+	r, ok, err := loadPlant(s, rev.ID)
+	if err != nil || !ok {
+		return found, false
+	}
+
+	id, caught := plant.Caught(r.Plant, found)
+	if !caught {
+		return found, true
+	}
+
+	rest = make([]task.Finding, 0, len(found)-1)
+
+	for _, f := range found {
+		if f.ID != id {
+			rest = append(rest, f)
+		}
+	}
+
+	return rest, true
+}
+
+// plantDecide records what became of the plant of review rev once the review is closed (caught, missed, unread, or void when
+// it ended with no verdict) and takes its copy away. A review that is not planted, still open, or decided already: nothing.
+func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
+	r, ok, err := loadPlant(s, rev.ID)
+	if err != nil || !ok || r.Outcome != "" || rev.State.Active() {
+		return nil
+	}
+
+	switch {
+	case rev.Review == nil || rev.Review.Verdict == "":
+		r.Outcome, r.Why = plantVoid, "closed with no verdict ("+string(rev.State)+")"
+	case rev.Review.Verdict == task.VerdictAccept:
+		r.Outcome, r.Why = plantMissed, "accepted"
+	default:
+		found, err := a.reviewFindings(s, rev)
+
+		switch id, caught := plant.Caught(r.Plant, found); {
+		case err != nil:
+			r.Outcome, r.Why = plantUnread, refusalReason(err)
+		case caught:
+			r.Outcome, r.Finding = plantCaught, id
+		default:
+			r.Outcome, r.Why = plantMissed, fmt.Sprintf("rejected, %d %s, none at %s", len(found), plural(len(found), "finding", "findings"),
+				r.Plant.Where())
+		}
+	}
+
+	now := s.Now()
+	r.Decided = &now
+
+	if err := savePlant(s, r); err != nil {
+		return []string{rev.ID + ": plant: " + err.Error()}
+	}
+
+	detail := fmt.Sprintf("%s: %s at %s, by %s (%s)", r.Outcome, r.Plant.Kind, r.Plant.Where(), r.Seat, r.Model)
+
+	switch {
+	case r.Finding != "":
+		detail += " in " + r.Finding
+	case r.Why != "":
+		detail += ": " + r.Why
+	}
+
+	if err := worktree.RemoveCopy(r.Copy); err != nil {
+		detail += "; its copy stays: " + err.Error()
+	}
+
+	s.Log(rev.Role, "review-plant", rev.ID, detail)
+
+	return []string{fmt.Sprintf("plant in review %s %s", rev.ID, r.Outcome)}
+}
+
+// plantNote is what the author's note adds when a planted review's reject reaches the author as the reviewer wrote it (its
+// findings did not split, so the plant's could not be taken out): which line of the copy was not the work's. "" for any other.
+func plantNote(s *shift.Shift, rev task.Task) string {
+	r, ok, err := loadPlant(s, rev.ID)
+	if err != nil || !ok {
+		return ""
+	}
+
+	return fmt.Sprintf(" This review read a copy of the work in which zmina planted a defect at %s (%q where the work has %q): a note "+
+		"about that line is not about your work.", r.Plant.Where(), strings.TrimSpace(r.Plant.After), strings.TrimSpace(r.Plant.Before))
+}
+
+// plantRecords are the crew's plant records, in no order; none when the directory is not there.
+func plantRecords(s *shift.Shift) []plantRecord {
+	entries, err := os.ReadDir(s.Crew.Layout().Plants())
+	if err != nil {
+		return nil
+	}
+
+	var out []plantRecord
+
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || filepath.Ext(name) != ".json" || name == "count.json" {
+			continue
+		}
+
+		if r, ok, err := loadPlant(s, strings.TrimSuffix(name, ".json")); err == nil && ok {
+			out = append(out, r)
+		}
+	}
+
+	return out
+}
+
+// plantSwept reports whether a plant record waits for the sweep: undecided while its review is closed or gone, or decided with
+// its copy still there.
+func plantSwept(s *shift.Shift, r plantRecord) bool {
+	if r.Outcome != "" {
+		return worktree.IsCopy(r.Copy) == nil
+	}
+
+	rev, err := s.Tasks.Get(r.Review)
+
+	return err != nil || !rev.State.Active()
+}
+
+// plantSweep decides the plants of reviews that were closed and that the loop did not reach (a review of a task reopened by
+// hand, one dropped or parked), voids those of reviews that are gone, and takes away the copies of the decided ones.
+func (a *app) plantSweep(s *shift.Shift) []string {
+	var said []string
+
+	for _, r := range plantRecords(s) {
+		if !plantSwept(s, r) {
+			continue
+		}
+
+		if r.Outcome != "" {
+			if err := worktree.RemoveCopy(r.Copy); err != nil {
+				said = append(said, r.Review+": plant copy: "+err.Error())
+			}
+
+			continue
+		}
+
+		rev, err := s.Tasks.Get(r.Review)
+		if err != nil {
+			// The review is gone: there is no verdict to read.
+			rev = task.Task{ID: r.Review, State: task.Dropped}
+		}
+
+		said = append(said, a.plantDecide(s, rev)...)
+	}
+
+	return said
+}
+
+// plantsWait reports whether any plant record waits for the sweep; it reads nothing when the crew never planted.
+func plantsWait(s *shift.Shift) bool {
+	for _, r := range plantRecords(s) {
+		if plantSwept(s, r) {
+			return true
+		}
+	}
+
+	return false
 }

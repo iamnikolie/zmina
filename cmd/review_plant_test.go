@@ -6,12 +6,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/plant"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // plantKey is the loop with verify and a plant in every two round-1 reviews.
@@ -153,4 +156,147 @@ func TestDoctorSaysPlantIsOn(t *testing.T) {
 	assert.Contains(t, got, "review ok auto_review: 2 rounds · first reviewer, again dev2, dev, alex · verify on (a reject's findings are "+
 		"checked by another seat of the rule before the author gets them) · plant 1 in 10 (a round-1 review reads a copy with a known "+
 		"defect; the catches are scored in zmina usage)")
+}
+
+// plantFinding names the planted line of limitGo: the finding that catches the plant.
+const plantFinding = "F1 — major — limit.go:3. `n <= 3` lets 3 through; the limit is exclusive."
+
+// rejectWith closes review id as reviewer with a reject whose result's findings are lines.
+func rejectWith(t *testing.T, file, reviewer, id string, lines ...string) string {
+	t.Helper()
+
+	result := map[string]string{"summary": "problems", "done": "read the diff", "remaining": strings.Join(lines, "\n"),
+		"open_questions": "none", "artifacts": "none", "next_step": "fix"}
+	raw, err := json.Marshal(result)
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "review.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+
+	return closeAs(t, file, reviewer, id, "--verdict", "reject", "--result", path, "--note", "see the findings")
+}
+
+// plantedReview makes a work task with limitGo and closes it: its round-1 review, T-2, is planted.
+func plantedReview(t *testing.T) (file, id, copyDir string) {
+	t.Helper()
+
+	drawFirst(t)
+
+	file = verifyCrew(t, plantKey)
+	id, _ = codeTask(t, file, "dev")
+	closeAs(t, file, "dev", id)
+
+	copyDir = filepath.Join(filepath.Dir(file), "worktrees", "api-T-2")
+	require.DirExists(t, copyDir)
+
+	return file, id, copyDir
+}
+
+// An accept of a planted review missed the plant: recorded with the seat and model, an event on the review, the copy gone, and the
+// work passes as with any accept.
+func TestAnAcceptMissesThePlant(t *testing.T) {
+	file, id, copyDir := plantedReview(t)
+
+	out := closeAs(t, file, "reviewer", "T-2", "--verdict", "accept")
+	assert.Contains(t, out, "review: plant in review T-2 missed\n")
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantMissed, r.Outcome)
+	assert.Equal(t, "accepted", r.Why)
+	assert.NotNil(t, r.Decided)
+	assert.NoDirExists(t, copyDir, "the copy is taken away")
+	assert.Equal(t, task.Done, readTask(t, file, id).State)
+
+	ev := eventsNamed(t, file, "review-plant")
+	require.NotEmpty(t, ev)
+	assert.Equal(t, "missed: lt-to-le at limit.go:3, by reviewer (gpt-6): accepted", ev[len(ev)-1].Detail)
+
+	assert.Empty(t, reviewBeatOutput(t, file), "decided once")
+}
+
+// A reject whose only finding names the plant passes the work: nothing goes to a verify or to the author.
+func TestARejectOfOnlyThePlantPasses(t *testing.T) {
+	file, id, copyDir := plantedReview(t)
+
+	out := rejectWith(t, file, "reviewer", "T-2", plantFinding)
+	assert.Contains(t, out, "review: plant in review T-2 caught\n")
+	assert.Contains(t, out, "review: review T-2 passed "+id+": "+plantOnly+"\n")
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, "F1", r.Finding)
+	assert.NoDirExists(t, copyDir)
+
+	assert.Equal(t, task.Done, readTask(t, file, id).State, "not reopened")
+	assert.Equal(t, 2, taskCount(t, file), "no verify task")
+	assert.Equal(t, task.ReviewVerify{Outcome: task.VerifyPass, Why: plantOnly}, *readTask(t, file, "T-2").Review.Verify)
+	assert.Empty(t, eventsNamed(t, file, "review-reopened"))
+
+	show, _, err := zm(t, file, "task", "show", "T-2")
+	require.NoError(t, err)
+	assert.Contains(t, show, "verify: "+plantOnly+": the review passes\n")
+
+	assert.Empty(t, reviewBeatOutput(t, file))
+	assert.Empty(t, usageFindings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
+}
+
+// A reject with the plant's finding and another sends only the other to verify, and the plant is caught.
+func TestARejectWithThePlantVerifiesOnlyTheRest(t *testing.T) {
+	file, _, copyDir := plantedReview(t)
+
+	rejectWith(t, file, "reviewer", "T-2", plantFinding, "F2 — major — api/login.go:12. The token is logged in clear.")
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, "F1", r.Finding)
+	assert.NoDirExists(t, copyDir)
+
+	v := readTask(t, file, "T-3")
+	require.NotNil(t, v.Verify)
+	require.Len(t, v.Verify.Findings, 1)
+	assert.Equal(t, "F2", v.Verify.Findings[0].ID)
+	assert.NotContains(t, v.Asked, "limit.go:3")
+}
+
+// A reject whose findings do not split reaches the author as written: the plant is unread, and the author's note says which line
+// of what the reviewer read was not the work's.
+func TestAnUnsplitRejectOfAPlantedReviewSaysSo(t *testing.T) {
+	file, id, copyDir := plantedReview(t)
+
+	closeAs(t, file, "reviewer", "T-2", "--verdict", "reject", "--note", "limit.go:3 lets 3 through")
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantUnread, r.Outcome)
+	assert.NotEmpty(t, r.Why)
+	assert.NoDirExists(t, copyDir)
+
+	root := readTask(t, file, id)
+	assert.Equal(t, task.Open, root.State)
+	assert.Contains(t, root.Note, `This review read a copy of the work in which zmina planted a defect at limit.go:3 `+
+		`("func ok(n int) bool { return n <= 3 }" where the work has "func ok(n int) bool { return n < 3 }"): a note about that `+
+		`line is not about your work.`)
+}
+
+// A planted review closed with no verdict voids its plant.
+func TestAPlantWithNoVerdictIsVoid(t *testing.T) {
+	file, _, copyDir := plantedReview(t)
+
+	_, _, err := zm(t, file, "task", "drop", "T-2")
+	require.NoError(t, err)
+
+	r := plantOf(t, file, "T-2")
+	assert.Equal(t, plantVoid, r.Outcome)
+	assert.Equal(t, "closed with no verdict (dropped)", r.Why)
+	assert.NoDirExists(t, copyDir)
+}
+
+// The plant of a review whose task is gone, which the loop cannot reach, is voided by the beat's sweep, once.
+func TestTheSweepVoidsThePlantOfAReviewThatIsGone(t *testing.T) {
+	file, _, copyDir := plantedReview(t)
+	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(file), "tasks", "T-2.json")))
+
+	assert.Contains(t, reviewBeatOutput(t, file), "plant in review T-2 void")
+	assert.Equal(t, plantVoid, plantOf(t, file, "T-2").Outcome)
+	assert.NoDirExists(t, copyDir)
+	assert.Empty(t, reviewBeatOutput(t, file), "swept once")
 }
