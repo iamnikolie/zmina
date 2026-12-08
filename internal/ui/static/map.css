@@ -1,0 +1,154 @@
+/* zmina ui — the map. Warm charcoal neutrals; colour only on state, a closed set: work (at work), you (waits on
+   the owner, the one accent), warn (needs a look), bad (not read). On duty is the ink, off is faint. */
+:root {
+  --bg: #121110; --panel: #181614; --panel2: #1f1c19; --line: #2a2622; --line2: #3a352f;
+  --ink: #ece6dc; --muted: #a39b8f; --faint: #6f685f;
+  --work: #7cc49a; --you: #e0a948; --warn: #e3875a; --bad: #ec6b62;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f2ed; --panel: #fbf9f6; --panel2: #efebe4; --line: #e2ddd4; --line2: #d2ccc1;
+    --ink: #1d1a16; --muted: #5f584e; --faint: #8f877b;
+    --work: #2e8653; --you: #9a6410; --warn: #b4521f; --bad: #c0362c;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font: 14px/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;
+}
+
+/* ---- top strip: mark, title, the big numbers, the live word, the other pages */
+.top {
+  display: flex; align-items: center; gap: 1.75rem; padding: .9rem 1.75rem;
+  border-bottom: 1px solid var(--line); flex: none;
+}
+.brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; font-weight: 600; }
+.brand svg { width: 22px; height: 22px; color: var(--you); }
+.top h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.readouts { display: flex; gap: 1.5rem; margin-left: auto; }
+.ro { display: flex; align-items: baseline; gap: .4rem; color: var(--muted); }
+.ro b { font: 600 24px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); transition: color .4s var(--ease); }
+.ro.work b { color: var(--work); }
+.ro.you b { color: var(--you); }
+.ro.warn b { color: var(--warn); }
+.ro.off b { color: var(--faint); }
+.ro.asks b { color: var(--ink); }
+.ro.zero b { color: var(--faint); }
+.ro.zero { opacity: .7; }
+.live { display: flex; align-items: center; gap: .45rem; color: var(--muted); min-width: 7.5rem; }
+.live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); transition: background .4s var(--ease); }
+.live.on .dot { background: var(--work); }
+.live.lost { color: var(--bad); }
+.live.lost .dot { background: var(--bad); }
+.links { display: flex; gap: .35rem; }
+.links a, .reload {
+  color: var(--muted); text-decoration: none; padding: .35rem .7rem; border: 1px solid var(--line2);
+  border-radius: 6px; font: inherit; background: none; cursor: pointer;
+}
+.links a:hover, .reload:hover { color: var(--ink); border-color: var(--muted); }
+.reload { color: var(--you); border-color: var(--you); }
+
+/* ---- the map: one column per organization, each scrolls on its own; the page itself does not scroll */
+.map {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: 0; padding: 0;
+}
+.org { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.org:last-child { border-right: 0; }
+.org-h {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .2rem .75rem;
+  padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--line);
+}
+.org-h h2 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+.org.still .org-h h2 { color: var(--muted); }
+.org-n { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .2rem .9rem; color: var(--muted); font-size: 13px; }
+.org-n .c::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: .4rem;
+  vertical-align: 1px; background: var(--faint);
+}
+.org-n .c.work::before { background: var(--work); }
+.org-n .c.you::before { background: var(--you); }
+.org-n .c.warn::before { background: var(--warn); }
+.org-n .c.duty::before { background: var(--ink); opacity: .6; }
+.org-asks { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.org-asks b { font: 600 18px var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.org-w { grid-column: 1 / -1; display: flex; gap: .9rem; font-size: 12px; color: var(--faint); margin-top: .15rem; }
+.org-w b { font: 600 12px var(--mono); color: var(--muted); margin-right: .1rem; }
+.asks { font-size: 12px; color: var(--muted); }
+.crews { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem 0 1.5rem; scrollbar-width: thin; }
+
+/* ---- a crew: name and notes, its roles up, its roles off */
+.crew { padding: .85rem 1.5rem .6rem; }
+.crew + .crew { border-top: 1px solid var(--line); }
+.crew-h { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin-bottom: .45rem; }
+.crew-name { font-size: 15px; font-weight: 600; color: var(--ink); }
+.note { font-size: 12px; color: var(--faint); }
+.note.bad { color: var(--bad); }
+.wait { color: var(--faint); font-size: 13px; }
+.org { container-type: inline-size; }
+.roles { list-style: none; margin: 0 0 .35rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; }
+@container (min-width: 640px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.r {
+  display: grid; grid-template-columns: 9px auto auto minmax(0, 1fr) auto; align-items: center; gap: .55rem;
+  padding: .3rem .5rem; margin: 0 -.5rem; border-radius: 6px; min-width: 0; transition: background .6s var(--ease);
+}
+.r:hover { background: var(--panel2); }
+.lamp {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--muted);
+  transition: background .5s var(--ease), box-shadow .5s var(--ease);
+}
+.rn { font-weight: 550; white-space: nowrap; }
+.sw { color: var(--muted); font-size: 13px; white-space: nowrap; transition: color .5s var(--ease); }
+.task { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.task .tid { font: 12px var(--mono); color: var(--faint); }
+.task.quiet { color: var(--faint); }
+.places { display: flex; gap: .25rem; }
+.where { font-size: 11px; line-height: 1; padding: .22rem .4rem; border-radius: 4px; color: var(--muted); background: var(--panel2); }
+.where.away { color: var(--ink); background: var(--line2); }
+
+.r.work .lamp { background: var(--work); }
+.r.work .sw { color: var(--work); }
+.r.you { background: color-mix(in srgb, var(--you) 10%, transparent); }
+.r.you .lamp { background: var(--you); }
+.r.you .sw { color: var(--you); font-weight: 600; }
+.r.warn .lamp { background: var(--warn); }
+.r.warn .sw { color: var(--warn); }
+.r.duty .lamp { background: var(--muted); }
+
+.off { color: var(--faint); font-size: 13px; line-height: 1.5; }
+.off .lbl { color: var(--muted); margin-right: .15rem; }
+
+/* A row that just appeared settles in: the arrival is the change it reports. */
+@keyframes come { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.r { animation: come .5s var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .r { animation: none; }
+  * { transition: none !important; }
+}
+
+/* Before anything is known: the frame without data. */
+body.loading .map::before {
+  content: "Reading organizations"; grid-column: 1 / -1; align-self: center; justify-self: center; color: var(--faint);
+}
+
+/* ---- narrow screens: the columns stack and the page scrolls */
+@media (max-width: 900px) {
+  body { display: block; height: auto; }
+  .top { flex-wrap: wrap; gap: .75rem 1.25rem; padding: .8rem 1rem; }
+  .readouts { order: 5; width: 100%; margin: 0; gap: 1rem; flex-wrap: wrap; }
+  .ro b { font-size: 20px; }
+  .live { margin-left: auto; min-width: 0; }
+  .links { display: none; }
+  .map { display: block; }
+  .org { border-right: 0; border-bottom: 1px solid var(--line); }
+  .org-h { padding: 1rem; }
+  .crews { overflow: visible; }
+  .crew { padding: .75rem 1rem .5rem; }
+  .r { padding: .5rem .5rem; grid-template-columns: 9px auto auto minmax(0, 1fr) auto; }
+}
