@@ -65,7 +65,7 @@ func (s *Shift) finishStale(name string, rs *RoleState, now time.Time) string {
 			s.log(name, "rotation-abort-late", "", p.Why+": its command ended before it finished; the role is down and not held")
 			s.addNotes([]string{fmt.Sprintf("%s: %s ended before it finished (its command died during the wait): the role is down and "+
 				"not held, a keep: always role is opened again by the ticker; zmina --crew %s rotation abort %s again, or %s", name, p.Why,
-				shellWord(s.Crew.Path), shellWord(name), s.resumeCommand(name, p.Notes, false))})
+				shellWord(s.Crew.Path), shellWord(name), s.resumeCommand(name, p.Notes, "", false))})
 
 			return name + ": abort finished after its command ended"
 		case pendingRelease:

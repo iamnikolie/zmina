@@ -56,6 +56,9 @@ type Restart struct {
 	Why   string
 	Notes string
 	Done  string
+	// Back is the conversation the role was on before the fresh start, and the directory it ran in, named in the restart
+	// line as the way back to it; empty when none is known. Not saved with a pending restart: FinishRestart reads it again.
+	Back oldRun
 }
 
 // activityReader is a registry that reads a conversation's background work and the owner's last line (Claude's;
@@ -881,6 +884,8 @@ func (s *Shift) FinishRestart(job Restart) string {
 	// showed goes back to the head of the queue (start would do it, after the hand-out, and put it ahead of it).
 	s.settleEnded(job.Name, s.Now())
 
+	job.Back = s.rotationOld(job.Name, rid, back)
+
 	out, err := s.handOut(job)
 	if err == nil {
 		err = s.UpWith(job.Name, job.Opts)
@@ -971,6 +976,16 @@ func waitingNote(ids []string) string {
 	return fmt.Sprintf(" Waiting, no packet: %s; zmina task show <id> once one is open again.", strings.Join(ids, ", "))
 }
 
+// wayBack is what a restart line says last: the command that puts the role back on the conversation it was on before, in
+// the directory it ran in (the conversation stays on disk). Empty when none is known.
+func (s *Shift) wayBack(name string, old oldRun) string {
+	if old.session == "" {
+		return ""
+	}
+
+	return " The conversation before: " + s.resumeCommand(name, old.session, old.dir, true)
+}
+
 // restartLineFor is the line a restart queues first for the fresh session: why it was restarted, and where its note is (in each
 // task's packet), or after a task was done which task's result it ended with.
 func restartLineFor(why, notes, done string) string {
@@ -997,8 +1012,6 @@ func (s *Shift) handOut(job Restart) (handout, error) { return s.handOutFit(job,
 // lines it replaces are out: the packets are queued all the same, which no bound refuses (a role cannot start without its tasks).
 func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 	var out handout
-
-	line := restartLineFor(job.Why, job.Notes, job.Done)
 
 	var (
 		heads   []headLine
@@ -1032,7 +1045,7 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 		}
 	}
 
-	line += waitingNote(waiting)
+	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + s.wayBack(job.Name, job.Back)
 
 	// The restart line: the newest replaces what waits of the earlier ones.
 	rs := s.State.Role(job.Name)

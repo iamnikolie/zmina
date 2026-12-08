@@ -76,6 +76,9 @@ func TestRestartByHandFreshHandsItsTasksAndIsRebuilt(t *testing.T) {
 
 	inbox := f.s.State.Role("designer").Inbox
 	require.Len(t, inbox, 2, "its context, at the head of the queue: %v", inbox)
+	assert.True(t, strings.HasSuffix(inbox[0], ". The conversation before: zmina --crew "+shellWord(f.s.Crew.Path)+
+		" down 'designer' --clear && zmina --crew "+shellWord(f.s.Crew.Path)+" up 'designer' --resume='sid-designer'"),
+		"a fresh start by hand names the way back too: %s", inbox[0])
 	assert.Equal(t, packetLineOf(t, f), inbox[1])
 
 	bootedFresh(f)
@@ -107,7 +110,7 @@ func TestRestartByHandThatIsNotAcceptedIsLostAndToldOnce(t *testing.T) {
 
 	bootedFresh(f)
 	f.typedAfter("designer", "sid-new", 2)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+	seeRestartLine(t, f, "designer", *f.now)
 
 	*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 	f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
@@ -150,8 +153,8 @@ func TestRestartByHandOnItsConversationIsResumed(t *testing.T) {
 	assert.Equal(t, 1, phaseLines(f, "designer", r.ID, PhaseClosed), "closed once")
 }
 
-// A role that holds nothing starts fresh with nothing to hand, and the record follows its boot alone: no restart line was
-// queued, so none is waited for.
+// zmina restart --fresh of a role that holds nothing hands it only its restart line, which names the way back to the
+// conversation it left; the line tells, it gives no work: the record closes rebuilt on its boot.
 func TestRestartByHandOfARoleHoldingNothingIsRebuiltOnItsBoot(t *testing.T) {
 	f := settled(t)
 	f.tk.list = nil
@@ -161,8 +164,11 @@ func TestRestartByHandOfARoleHoldingNothingIsRebuiltOnItsBoot(t *testing.T) {
 
 	r := lastRotation(t, f, "designer")
 	assert.Empty(t, r.Artifacts)
-	assert.Empty(t, r.Lines)
-	assert.Empty(t, f.s.State.Role("designer").Inbox)
+	require.Len(t, r.Lines, 1, "the line alone, no packet")
+	inbox := f.s.State.Role("designer").Inbox
+	require.Len(t, inbox, 1)
+	assert.True(t, strings.HasPrefix(inbox[0], restartLineHead+whyManual+". The conversation before: "), inbox[0])
+	assert.True(t, strings.HasSuffix(inbox[0], "up 'designer' --resume='sid-designer'"), inbox[0])
 
 	f.s.Tick()
 	require.True(t, lastRotation(t, f, "designer").Open(), "its boot turn is not over")
@@ -804,7 +810,7 @@ func TestRetryHandsTheContextAgainOnce(t *testing.T) {
 
 	// It is lost, told once, and then accepts what was handed again.
 	f.typedAfter("designer", "sid-new", 2)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+	seeRestartLine(t, f, "designer", *f.now)
 	*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 	f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
 	f.s.Tick()

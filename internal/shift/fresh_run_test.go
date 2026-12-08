@@ -58,8 +58,10 @@ func TestFreshEachRunStartsAScheduledRoleFresh(t *testing.T) {
 	require.Len(t, out, 1)
 	assert.Equal(t, "poller: restarted fresh (scheduled run T-2 (fresh_each_run): context 80k over restart_done 60k)", out[0])
 	assert.Empty(t, f.s.Resumed("poller"), "a fresh conversation")
+	crew := shellWord(f.s.Crew.Path)
 	assert.Equal(t, []string{
-		"[zmina] restarted fresh: scheduled run T-2 (fresh_each_run): context 80k over restart_done 60k.",
+		"[zmina] restarted fresh: scheduled run T-2 (fresh_each_run): context 80k over restart_done 60k. The conversation " +
+			"before: zmina --crew " + crew + " down 'poller' --clear && zmina --crew " + crew + " up 'poller' --resume='sid-poller'",
 		"[zmina T-2, scheduled] look at the queue",
 	}, f.s.State.Role("poller").Inbox)
 }

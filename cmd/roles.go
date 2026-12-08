@@ -458,7 +458,7 @@ func (a *app) upCommand() *cobra.Command {
 		all, wholeShift     bool
 		fresh, continueTask bool
 		as                  int
-		resume, taskID      string
+		resume, taskID, dir string
 	)
 
 	c := &cobra.Command{
@@ -496,6 +496,19 @@ func (a *app) upCommand() *cobra.Command {
 				}
 
 				opts := shift.UpOptions{Resume: resume, Fresh: fresh}
+
+				// --dir puts a conversation back where it ran (the way back a fresh restart names): with the id it resumes.
+				if dir != "" {
+					if resume == "" || resume == "last" || taskID != "" {
+						return errors.New("--dir goes with --resume=<session id>, without --task")
+					}
+
+					if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+						return fmt.Errorf("--dir %s: no such directory: the conversation ran there; start it fresh", dir)
+					}
+
+					opts.Dir = dir
+				}
 				if continueTask && taskID == "" {
 					opts.Resume = "last"
 				}
@@ -616,6 +629,7 @@ func (a *app) upCommand() *cobra.Command {
 	c.Flags().IntVar(&as, "as", 0, "start copy N (2-9) of the role, as <role>#N under <session>-N")
 	c.Flags().StringVar(&resume, "resume", "", "resume the role's last conversation, or --resume=<session id>")
 	c.Flags().Lookup("resume").NoOptDefVal = "last"
+	c.Flags().StringVar(&dir, "dir", "", "with --resume=<session id>: start it in that directory, where the conversation ran")
 	c.Flags().StringVar(&taskID, "task", "", "start in the task's worktree (when it has one) and queue the task for it")
 
 	c.Flags().BoolVar(&fresh, "fresh", false, "start a new conversation; for tasks, bypass saved task conversation")

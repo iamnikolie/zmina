@@ -130,3 +130,26 @@ func TestHasTranscriptSkipsFilesUnderProjects(t *testing.T) {
 	require.NoError(t, os.Symlink(other, filepath.Join(projects, "linked-dir")))
 	assert.True(t, realHasTranscript(ns, "abc-1"), "a link to a project directory is followed")
 }
+
+// The way back a fresh restart names puts the conversation back where it ran: up --resume=<id> --dir starts the role in
+// that directory. --dir goes only with an id to resume, and a directory that is gone is refused before anything starts.
+func TestUpResumeInTheDirItRanIn(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	wt := t.TempDir()
+
+	_, _, err := zm(t, file, "up", "dev", "--dir", wt)
+	require.ErrorContains(t, err, "--dir goes with --resume=<session id>")
+
+	_, _, err = zm(t, file, "up", "dev", "--resume", "--dir", wt)
+	require.ErrorContains(t, err, "--dir goes with --resume=<session id>")
+
+	_, _, err = zm(t, file, "up", "dev", "--resume=abc-1", "--dir", filepath.Join(wt, "gone"))
+	require.ErrorContains(t, err, "no such directory")
+	assert.False(t, stateOf(t, file).Role("dev").Up, "nothing started")
+
+	_, _, err = zm(t, file, "up", "dev", "--resume=abc-1", "--dir="+wt)
+	require.NoError(t, err)
+
+	rs := stateOf(t, file).Role("dev")
+	assert.Equal(t, wt, rs.Dir, "started where the conversation ran")
+}

@@ -134,6 +134,9 @@ func TestRestartAsksForTheNoteThenStartsFresh(t *testing.T) {
 	require.Len(t, rs.Inbox, 2)
 	assert.True(t, strings.HasPrefix(rs.Inbox[0], "[zmina] restarted fresh: context 262k over restart_at 250k. Your note: T-1 "),
 		"the first line Talk shows says why: %s", rs.Inbox[0])
+	assert.True(t, strings.HasSuffix(rs.Inbox[0], ". The conversation before: zmina --crew "+shellWord(f.s.Crew.Path)+
+		" down 'designer' --clear && zmina --crew "+shellWord(f.s.Crew.Path)+" up 'designer' --resume='sid-designer'"),
+		"the way back to the conversation it left, last: %s", rs.Inbox[0])
 	assert.True(t, strings.HasPrefix(rs.Inbox[1], "[zmina T-1] Read handoff packet "), rs.Inbox[1])
 
 	tk, err := f.tk.Get("T-1")
@@ -174,7 +177,44 @@ func TestRestartTakesANoteAlreadyWritten(t *testing.T) {
 	assert.Contains(t, rs.Inbox[0], "Your note: T-1 ")
 	assert.Contains(t, rs.Inbox[0], ", T-2 ")
 	assert.Contains(t, rs.Inbox[0], "Waiting, no packet: T-2")
+	assert.True(t, strings.HasSuffix(rs.Inbox[0], "up 'designer' --resume='sid-designer'"),
+		"the way back comes after the waiting tasks: %s", rs.Inbox[0])
 	assert.True(t, strings.HasPrefix(rs.Inbox[1], "[zmina T-1] Read handoff packet "))
+}
+
+// A role that ran in a task's worktree is put back there: the way back names the directory, for a conversation is resumed
+// where it ran.
+func TestRestartWayBackNamesTheDirItRanIn(t *testing.T) {
+	f := restarting(t, "", 300_000, 10*time.Minute)
+	old := t.TempDir()
+	f.s.State.Role("designer").Dir = old
+	f.note(t, "T-1", f.now.Add(-10*time.Minute))
+
+	did := f.s.Tick()
+	require.Len(t, f.s.Restarts, 1, "%v", did)
+
+	f.finish(t)
+	inbox := f.s.State.Role("designer").Inbox
+	require.NotEmpty(t, inbox)
+	assert.True(t, strings.HasSuffix(inbox[0], " up 'designer' --resume='sid-designer' --dir="+shellWord(old)), inbox[0])
+	assert.Equal(t, old, lastRotation(t, f, "designer").From.Dir)
+}
+
+// restart_idle's first line names the way back to the conversation it left, as restart_at's does.
+func TestRestartIdleNamesTheWayBack(t *testing.T) {
+	f := restarting(t, "", 140_000, 55*time.Minute)
+	f.note(t, "T-1", f.now.Add(-55*time.Minute))
+
+	did := f.s.Tick()
+	require.Len(t, f.s.Restarts, 1, "%v", did)
+	assert.Contains(t, f.s.Restarts[0].Why, "near restart_idle 1h")
+
+	f.finish(t)
+	inbox := f.s.State.Role("designer").Inbox
+	require.Len(t, inbox, 2, "%v", inbox)
+	assert.True(t, strings.HasPrefix(inbox[0], restartLineHead+"idle "), inbox[0])
+	assert.True(t, strings.HasSuffix(inbox[0], ". The conversation before: zmina --crew "+shellWord(f.s.Crew.Path)+
+		" down 'designer' --clear && zmina --crew "+shellWord(f.s.Crew.Path)+" up 'designer' --resume='sid-designer'"), inbox[0])
 }
 
 func TestRestartWaitsForBetweenTurns(t *testing.T) {
@@ -427,8 +467,11 @@ func TestRestartAfterTheTaskIsDone(t *testing.T) {
 	assert.Equal(t, "designer: restarted fresh (task done: T-1, context 180k over restart_done 150k)", out[0])
 	rs := f.s.State.Role("designer")
 	require.Len(t, rs.Inbox, 1, "no task packet: it holds none")
+	crew := shellWord(f.s.Crew.Path)
 	assert.Equal(t, "[zmina] restarted fresh: task done: T-1, context 180k over restart_done 150k. You hold no "+
-		"task; what it ended with: zmina task show T-1.", rs.Inbox[0])
+		"task; what it ended with: zmina task show T-1. The conversation before: zmina --crew "+crew+" down 'designer' "+
+		"--clear && zmina --crew "+crew+" up 'designer' --resume='sid-designer'", rs.Inbox[0],
+		"the line ends with the way back to the conversation it left")
 
 	var restarted []string
 	for _, e := range f.ev.list {
@@ -1535,7 +1578,7 @@ func TestRestartHandOutIsQueuedBeforeTheStartAndItsAcceptanceIsTheRotationsToTel
 
 	// Its boot turn is over, its restart line was shown to it, and it goes idle without accepting.
 	f.rg.endedAt["sid-new"] = sent.Add(-time.Second)
-	f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, sent)
+	seeRestartLine(t, f, "designer", sent)
 
 	alerts := func() int { return countNotes(f, "designer: T-1 has no acceptance after 5 min") }
 

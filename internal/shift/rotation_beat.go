@@ -227,15 +227,15 @@ func (s *Shift) rotationEnd(name, id, outcome, detail string, confirmed []string
 	return ok && s.rotationClose(name, r, outcome, detail, confirmed, true, note)
 }
 
-// rotationClose is rotationEnd for a rotation at hand. back says a rotation lost carries the way back; a role that is gone
-// from the crew, or being put down for a newer rotation, has none.
+// rotationClose is rotationEnd for a rotation at hand. back says a rotation lost or rebuilt carries the way back to the
+// conversation it left, which stays on disk; a role that is gone from the crew, or being put down for a newer rotation, has none.
 func (s *Shift) rotationClose(name string, r Rotation, outcome, detail string, confirmed []string, back, note bool) bool {
 	if !r.Open() {
 		return false
 	}
 
 	line := rotationLine{ID: r.ID, At: s.Now().UTC(), Phase: PhaseClosed, Outcome: outcome, Detail: detail, Confirmed: confirmed}
-	if back && outcome == OutcomeLost {
+	if back && (outcome == OutcomeLost || outcome == OutcomeRebuilt) {
 		line.Back = s.rotationBack(name, r.From)
 	}
 
@@ -270,7 +270,7 @@ func (s *Shift) rotationBack(name string, from RotationFrom) string {
 		return ""
 	}
 
-	return s.resumeCommand(name, from.Session, s.State.Role(name).Up)
+	return s.resumeCommand(name, from.Session, from.Dir, s.State.Role(name).Up)
 }
 
 // rotationTail is what a note of a restart that failed says of its rotation: where to look.

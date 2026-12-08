@@ -185,6 +185,9 @@ func TestRotationRebuiltNamesItsEvidence(t *testing.T) {
 		assert.Contains(t, r.Closed.Confirmed, "T-1 packet accepted")
 		assert.Contains(t, r.Closed.Confirmed, "T-1 note fetched")
 		assert.Equal(t, "sid-new", r.To.Session, "the conversation it started")
+		assert.Contains(t, r.Closed.Back, "down 'designer' --clear && ", "the fresh session runs: put down first")
+		assert.True(t, strings.HasSuffix(r.Closed.Back, "up 'designer' --resume='sid-designer'"),
+			"the way back to the conversation it left: %s", r.Closed.Back)
 		assert.Equal(t, 1, phaseLines(f, "designer", r.ID, PhaseClosed))
 		assert.Equal(t, 1, countEvents(f, "designer", "rotation"))
 		assert.Zero(t, rotationNotes(f), "rebuilt is silent: %v", f.s.State.Notes)
@@ -236,6 +239,17 @@ func TestRotationShownIsOfItsOwnLine(t *testing.T) {
 	assert.True(t, lastRotation(t, f, "designer").Open(), "an old card of the same words shows nothing of this restart")
 }
 
+// seeRestartLine marks the card of the role's newest rotation's restart line seen. The record keeps the line clipped, so a card
+// looked up by the record's words would be another one.
+func seeRestartLine(t *testing.T, f fix, name string, at time.Time) {
+	t.Helper()
+
+	c, _ := f.s.restartLineCard(name, lastRotation(t, f, name))
+	require.NotNil(t, c, "the restart line has a card")
+	c.Seen = &CardSeen{At: at, By: SeenTranscript}
+	f.s.cardsOf(name).dirty = true
+}
+
 // A rotation lost is told once, with the way back, and for each way it is lost.
 func TestRotationLostOnItsTimeouts(t *testing.T) {
 	type step func(t *testing.T, f fix)
@@ -260,7 +274,7 @@ func TestRotationLostOnItsTimeouts(t *testing.T) {
 			booted: true,
 			prep: func(t *testing.T, f fix) {
 				// The restart line was shown to it and the role went idle: it has its context and does not act on it.
-				f.s.cardSeen("designer", lastRotation(t, f, "designer").Lines[0], SeenTranscript, *f.now)
+				seeRestartLine(t, f, "designer", *f.now)
 				*f.now = f.now.Add(rotationAcceptWait + time.Minute)
 				f.idleSince(f.now.Add(-rotationAcceptWait - 30*time.Second))
 			},
