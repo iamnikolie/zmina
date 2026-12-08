@@ -68,7 +68,9 @@ func lookOf(tm *fakeTmux, at time.Time) *tmux.Look {
 
 	for _, set := range []map[string]bool{upSet(tm.up), tm.dead} {
 		for name := range set {
+			// The panes are this crew's, tagged as zmina starts them: the beat has no screen to keep for them.
 			p, _ := tm.Probe(name)
+			p.Kept = true
 			look.Panes[name] = tmux.Seen{Pane: p, Attached: tm.attached[name], Screen: tm.screen, ScreenOK: true}
 		}
 	}

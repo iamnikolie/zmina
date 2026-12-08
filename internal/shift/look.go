@@ -211,18 +211,37 @@ type beatLedger struct {
 	scanned             bool
 }
 
-// scanningLedger is beatLedger over a store that names the files it could not read (wholeLedger).
-type scanningLedger struct {
-	*beatLedger
-}
+// scanningLedger is beatLedger over a store that names the files it could not read (wholeLedger); unreadableLedger over one
+// that says them (reportUnreadable), asked as it is, once a beat; scanningUnreadable over one that does both (task.Store).
+type (
+	scanningLedger struct {
+		*beatLedger
+	}
+	unreadableLedger struct {
+		*beatLedger
+		unreadableStore
+	}
+	scanningUnreadable struct {
+		scanningLedger
+		unreadableStore
+	}
+)
 
 func newBeatLedger(inner Tasks) Tasks {
 	b := &beatLedger{Tasks: inner}
-	if _, ok := inner.(scanningStore); ok {
-		return scanningLedger{b}
-	}
+	_, scans := inner.(scanningStore)
+	u, says := inner.(unreadableStore)
 
-	return b
+	switch {
+	case scans && says:
+		return scanningUnreadable{scanningLedger{b}, u}
+	case scans:
+		return scanningLedger{b}
+	case says:
+		return unreadableLedger{b, u}
+	default:
+		return b
+	}
 }
 
 // scan reads a scanning store once, which answers All, Active and ScanFiles as task.Store does from its one read.
