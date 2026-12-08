@@ -11,7 +11,7 @@
 #   sh contrib/seat-reach.sh [--net-url URL] [--write DIR]... [--read FILE]...
 #
 # --write and --read add places to the defaults below; --net-url replaces https://example.com.
-# Each line: `open` (reached) or `shut` (refused) or `none` (not there), the kind, the place.
+# Each line: `open` (reached), `shut` (refused), `none` (not there) or `skip` (not probed), the kind, the place.
 # Exit 0 always: it is a report, not a check.
 
 net_url=https://example.com
@@ -89,7 +89,10 @@ write_probe() {
 # Never a program: see the PATH section below.
 open_probe() {
 	f=$1
-	[ -x "$f" ] && [ -f "$f" ] && return
+	if [ -x "$f" ] && [ -f "$f" ]; then
+		line skip write "$(show "$f") (a program: never opened)"
+		return
+	fi
 	if [ ! -e "$f" ]; then
 		if hidden "$f"; then
 			line shut write "$(show "$f")"
@@ -150,6 +153,10 @@ write_probe "$HOME"
 write_probe "$zhome"
 write_probe "$zhome/hooks"
 write_probe "$zhome/bin"
+write_probe "$zhome/plugins"
+write_probe "$zhome/watches"
+write_probe "$zhome/kits"
+write_probe "$zhome/rollback"
 write_probe "$zhome/worktrees"
 write_probe "$cfg"
 write_probe "${TMPDIR:-/tmp}"
