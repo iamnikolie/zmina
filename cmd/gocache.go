@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -54,9 +56,8 @@ func writeGoCacheState(dir string, st goCacheState) {
 }
 
 // goCacheBeat measures the Go build cache at most once a go_cache.every and, while it is past go_cache.max, empties it
-// on a beat when no check runs: it holds every slot of the machine's test turn and every lock file go_cache.holds
-// matches, without waiting, for as long as it empties the cache; a slot or a lock held, or a run waiting for the turn,
-// and it waits for a later beat. Each trim goes to the log.
+// on a beat when no check runs (trimGoCache): a slot of the machine's test turn or a lock go_cache.holds matches held,
+// or a run waiting for the turn, and it waits for a later beat. Each trim goes to the log.
 func (a *app) goCacheBeat(now time.Time) {
 	c, err := crew.Load(a.crewPath())
 	if err != nil || !c.GoCache.On() {
@@ -85,8 +86,17 @@ func (a *app) goCacheBeat(now time.Time) {
 		return
 	}
 
-	if why := trimGoCache(c, cache); why != "" {
+	size, trash, why := trimGoCache(c, cache)
+
+	switch {
+	case why != "":
 		st.Waiting = why
+	case trash == "":
+		// Under the cap by the measure taken under the locks: a check emptied it meanwhile, or it shrank.
+		st.Measured, st.Bytes, st.Waiting = now, size, ""
+	}
+
+	if trash == "" {
 		if st != was {
 			writeGoCacheState(dir, st)
 		}
@@ -94,11 +104,12 @@ func (a *app) goCacheBeat(now time.Time) {
 		return
 	}
 
+	goCacheDelete(trashGlob(cache))
+
 	left := goCacheSize(cache)
-	freed := max(st.Bytes-left, 0)
 	note := fmt.Sprintf("go-cache: the Go build cache %s was %s, past its cap %s: emptied while no check ran, %s left",
-		cache, diskSize(uint64(max(st.Bytes, 0))), c.GoCache.Max, diskSize(uint64(max(left, 0))))
-	st = goCacheState{Measured: now, Bytes: left, Trimmed: now, Freed: freed}
+		cache, diskSize(uint64(max(size, 0))), c.GoCache.Max, diskSize(uint64(max(left, 0))))
+	st = goCacheState{Measured: now, Bytes: left, Trimmed: now, Freed: max(size-left, 0)}
 	writeGoCacheState(dir, st)
 
 	_ = a.withState(func(s *shift.Shift) error {
@@ -110,34 +121,44 @@ func (a *app) goCacheBeat(now time.Time) {
 	a.printTick([]string{note})
 }
 
-// trimGoCache empties the cache when no check runs; why, when it did not.
-func trimGoCache(c *crew.Crew, cache string) (why string) {
+// trimGoCache empties the cache when no check runs: under the hold locks and every slot of the machine's test turn it
+// measures the cache again and, still past the cap, moves what go clean -cache removes into a trash directory beside it,
+// which it names; the locks and the turn go back on return, before anything is deleted. size is that measure; why says
+// why it did not look.
+func trimGoCache(c *crew.Crew, cache string) (size int64, trash, why string) {
 	if !isGoCache(cache) {
-		return cache + " has no README of Go's build cache: not emptied"
+		return 0, "", cache + " has no README of Go's build cache: not emptied"
 	}
 
 	locks, err := turn.HoldFiles(c.GoCache.HoldGlobs())
 	if err != nil {
-		return err.Error()
+		return 0, "", err.Error()
 	}
 
 	defer locks.Release()
 
 	m, err := turn.FromEnv(os.Getenv)
 	if err != nil {
-		return err.Error()
+		return 0, "", err.Error()
 	}
 
 	slots, err := m.TakeAll(turn.Who{Dir: cache, Cmd: "zmina tick: empties the Go build cache", Crew: c.Name}, goCacheTurnSlots)
 	if err != nil {
-		return "the machine's test turn: " + err.Error()
+		return 0, "", "the machine's test turn: " + err.Error()
 	}
 
 	defer slots.Release()
 
-	emptyGoCache(cache)
+	if size = goCacheSize(cache); size < c.GoCache.MaxBytes() {
+		return size, "", ""
+	}
 
-	return ""
+	trash, err = moveGoCache(cache)
+	if err != nil {
+		return size, "", err.Error()
+	}
+
+	return size, trash, ""
 }
 
 // isGoCache says whether dir is a Go build cache: Go writes a README there that names go clean -cache. Only such a
@@ -148,12 +169,42 @@ func isGoCache(dir string) bool {
 	return err == nil && strings.Contains(string(raw), "go clean -cache")
 }
 
-// emptyGoCache removes what go clean -cache removes: the cache's two-hex-digit subdirectories and its log.
-func emptyGoCache(dir string) {
-	subdirs, _ := filepath.Glob(filepath.Join(dir, "[0-9a-f][0-9a-f]"))
+// trashGlob matches the trash directories beside the cache: this trim's, and any an earlier one left undeleted.
+func trashGlob(cache string) string { return cache + ".trash-*" }
 
-	for _, d := range append(subdirs, filepath.Join(dir, "log.txt")) {
-		_ = os.RemoveAll(d)
+// moveGoCache moves what go clean -cache removes (the cache's two-hex-digit subdirectories and its log) into a new trash
+// directory beside the cache: a rename on the same filesystem, quick however big the cache is. What cannot be renamed
+// (the cache is a mount of its own) is removed in place.
+func moveGoCache(cache string) (string, error) {
+	trash, err := os.MkdirTemp(filepath.Dir(cache), filepath.Base(cache)+".trash-")
+	if err != nil {
+		return "", fmt.Errorf("a trash directory beside %s: %w", cache, err)
+	}
+
+	subdirs, _ := filepath.Glob(filepath.Join(cache, "[0-9a-f][0-9a-f]"))
+
+	for _, d := range append(subdirs, filepath.Join(cache, "log.txt")) {
+		if os.Rename(d, filepath.Join(trash, filepath.Base(d))) != nil {
+			_ = os.RemoveAll(d)
+		}
+	}
+
+	return trash, nil
+}
+
+// goCacheDelete deletes the trash directories glob matches in a process of its own, so the beat does not wait for a
+// delete of tens of GiB; a test deletes them at once.
+var goCacheDelete = func(glob string) {
+	names, _ := filepath.Glob(glob)
+	if len(names) == 0 {
+		return
+	}
+
+	cmd := exec.Command("rm", append([]string{"-rf", "--"}, names...)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+	if cmd.Start() == nil {
+		_ = cmd.Process.Release()
 	}
 }
 

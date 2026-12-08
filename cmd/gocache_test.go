@@ -31,11 +31,24 @@ func fakeGoCache(t *testing.T) (dir string, size *int64) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, p), []byte(body), 0o600))
 	}
 
+	// The size the test sets, until the cache is emptied: then what is left.
 	size = new(int64)
-	old := goCacheSize
-	goCacheSize = func(string) int64 { return *size }
+	oldSize, oldDelete := goCacheSize, goCacheDelete
+	goCacheSize = func(d string) int64 {
+		if goCacheEmptied(t, d) {
+			return 3 << 20
+		}
 
-	t.Cleanup(func() { goCacheSize = old })
+		return *size
+	}
+	goCacheDelete = func(glob string) {
+		names, _ := filepath.Glob(glob)
+		for _, n := range names {
+			_ = os.RemoveAll(n)
+		}
+	}
+
+	t.Cleanup(func() { goCacheSize, goCacheDelete = oldSize, oldDelete })
 
 	return dir, size
 }
@@ -94,12 +107,15 @@ func TestGoCacheBeatTrimsOnlyWithNoCheckRunning(t *testing.T) {
 
 	assert.Empty(t, printed.String())
 
-	// Nothing runs: emptied, though the hour to the next measure has not passed, and what is not the cache's stays.
-	*size = 3 << 20
+	// Nothing runs: emptied, though the hour to the next measure has not passed, and what is not the cache's stays. What
+	// went is moved beside the cache, out of the turn, and deleted.
 	a.goCacheBeat(now.Add(3 * time.Minute))
 	assert.True(t, goCacheEmptied(t, cache))
 	assert.FileExists(t, filepath.Join(cache, "README"))
 	assert.FileExists(t, filepath.Join(cache, "other/keep"))
+
+	trash, _ := filepath.Glob(trashGlob(cache))
+	assert.Empty(t, trash)
 
 	st := state()
 	assert.Empty(t, st.Waiting)
@@ -123,8 +139,8 @@ func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
 	machineTurn(t)
 	cache, size := fakeGoCache(t)
 
-	measured := 0
-	goCacheSize = func(string) int64 { measured++; return *size }
+	measured, fake := 0, goCacheSize
+	goCacheSize = func(d string) int64 { measured++; return fake(d) }
 
 	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
 	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
@@ -139,7 +155,7 @@ func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
 	// Past the cap by the next measure.
 	*size = 1 << 30
 	a.goCacheBeat(now.Add(61 * time.Minute))
-	assert.Equal(t, 3, measured, "measured, emptied, measured again")
+	assert.Equal(t, 4, measured, "measured, again under the locks, emptied, measured again")
 	assert.True(t, goCacheEmptied(t, cache))
 
 	off := &app{out: io.Discard, err: io.Discard, crew: testCrew(t, "")}
@@ -161,4 +177,35 @@ func TestGoCacheBeatEmptiesOnlyAGoCache(t *testing.T) {
 	a.goCacheBeat(time.Now())
 	assert.False(t, goCacheEmptied(t, cache))
 	assert.Contains(t, readGoCacheState(filepath.Dir(crewFile)).Waiting, "no README")
+}
+
+// The cap is judged again under the locks: a cache a check emptied while the beat waited is left as it is, and its new
+// size is kept.
+func TestGoCacheBeatMeasuresAgainBeforeItEmpties(t *testing.T) {
+	prefix := machineTurn(t)
+	cache, size := fakeGoCache(t)
+
+	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
+
+	var printed strings.Builder
+
+	a := &app{out: &printed, err: io.Discard, crew: crewFile}
+	now := time.Now()
+
+	*size = 14 << 30
+	free := holdSlot(t, prefix+".1")
+	a.goCacheBeat(now)
+	assert.Equal(t, int64(14<<30), readGoCacheState(filepath.Dir(crewFile)).Bytes)
+	free()
+
+	// The check emptied the cache itself and rebuilt some of it.
+	*size = 600 << 20
+	a.goCacheBeat(now.Add(time.Minute))
+	assert.False(t, goCacheEmptied(t, cache))
+	assert.Empty(t, printed.String())
+
+	st := readGoCacheState(filepath.Dir(crewFile))
+	assert.Equal(t, int64(600<<20), st.Bytes)
+	assert.Empty(t, st.Waiting)
+	assert.True(t, st.Trimmed.IsZero())
 }

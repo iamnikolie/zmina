@@ -164,7 +164,7 @@ timezone: Europe/Warsaw                  # the clock reminder times, role schedu
 lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons); {prune: on} adds the weekly pass that offers rules to take out (default off)
 learn: on                                # zmina counts its own shifts: hard signals a day, every crew of this user on this node, no model (default off; see Learn)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
-go_cache: 20G                            # the ticker empties the Go build cache past this, only while no check runs (default off; a block: max, every, holds, dir)
+go_cache: {max: 12G, holds: [~/x/*.lock]} # Go build cache emptied past max when idle (off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build before it is set; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build before it is set; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
@@ -832,18 +832,20 @@ event): the one under the crew's directory or under the Claude Code config, once
 the crew file keeps when), not when it recovers. A beat that cannot write that file says it at most once in its process
 and returns.
 
-`go_cache:` has the ticker keep the machine's Go build cache under a cap; off unless the crew file gives one. A size alone
-(`go_cache: 20G`; M, G, T, 256M at least) or a block: `{max: 20G, every: 1h, holds: [~/.cache/x/run-*.lock], dir: ~/gocache}`.
-The beat measures the cache (`dir`, else `$GOCACHE`, else `go-build` in the user's cache directory, as `go env GOCACHE`
-says) at most once an `every` (1h, a minute at least). Past `max` it empties it as `go clean -cache` does (the
-two-hex-digit subdirectories and `log.txt`; only a directory with Go's `README`) on the first beat when no check runs
-on the machine: it takes every slot of the machine's test turn (`tools/testturn`, at least 16, so a run with more slots
-than the ticker's own waits too) and an exclusive lock on each file the `holds` globs match (the lock files a crew's own
-check scripts hold through `flock(1)` or `lockf(1)` outside the turn), all without waiting, and holds them while it
-empties the cache: a check that starts meanwhile waits for it. A slot or a lock held, or a run waiting for the turn, and
-the beat leaves the cache for a later one. A trim is a `go-cache` event and a tick line (the size it had, what is left);
-`go-cache.json` next to the crew file keeps the last measure, the last trim and why the last try waited. A build that
-runs outside both (a `go test` by hand, gopls) is not seen.
+`go_cache:` has the ticker keep the machine's Go build cache under a cap; off unless the crew file gives one. A block,
+`{max: 12G, every: 1h, holds: [~/.cache/x/run-*.lock], dir: ~/gocache}`, or a size alone (`go_cache: 20G`; M, G, T,
+256M at least). The beat measures the cache (`dir`, else `$GOCACHE` in the ticker's environment, else `go-build` in the
+user's cache directory: set `dir` when `GOCACHE` comes from `go env -w`) at most once an `every` (1h, a minute at least).
+Past `max` it takes, all without waiting, every slot of the machine's test turn (`tools/testturn`, at least 16, so a run
+with more slots than the ticker's own waits too) and an exclusive lock on each file the `holds` globs match; measures
+again, and leaves a cache that is under `max` by now; else moves what `go clean -cache` removes (the two-hex-digit
+subdirectories and `log.txt`, only in a directory with Go's `README`) into a trash directory beside it, gives the turn
+and the locks back, and has a process of its own delete the trash. A slot or a lock held, or a run waiting for the turn,
+and the beat tries again on the next one. **The turn covers only what runs inside it** (`make test-fast`'s go test):
+vet, lint and a check script's own steps run outside it, so a crew whose checks build on this machine names their lock
+files in `holds` (`flock(1)`, `lockf(1)`); without them the trim can land under such a step. A trim is a `go-cache`
+event and a tick line; `go-cache.json` next to the crew file keeps the last measure, the last trim and why the last try
+waited. A build outside both (a `go test` by hand, gopls) is not seen.
 
 Typed into the input line as before: a slash command (a posted one is plain text), the owner's own message from Chat
 (below: his own turn, never another session's message), a role whose `args`
