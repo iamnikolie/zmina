@@ -7,9 +7,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,6 +76,25 @@ func TestLsCompactMarksDownRoles(t *testing.T) {
 	out, _, err := zm(t, file, "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "\ndown: dispatcher, designer, dev (T-1)\n")
+}
+
+// A seat that died on boot says so in the down line, and the wide view (zmina ls <role>) says how: its exit status, its last
+// line or that it printed nothing, the screen kept. A session ended with /exit after a long run is no news.
+func TestLsSaysHowADownSeatEnded(t *testing.T) {
+	at := time.Date(2026, 12, 8, 10, 20, 52, 0, time.Local)
+	early := shift.View{Role: "dispatcher", State: shift.PresenceDown,
+		Ended: &shift.RoleEnd{At: at, Exit: "status 1", Screen: "screens/dispatcher-20261208-102052.txt", Early: true}}
+
+	assert.Equal(t, " (ended 10:20 status 1)", downMarks(early))
+	assert.Equal(t, "dispatcher ended 12-08 10:20 on boot, status 1, printed nothing, screen screens/dispatcher-20261208-102052.txt",
+		endLine(early))
+
+	said := shift.View{Role: "dev", Ended: &shift.RoleEnd{At: at, Exit: "signal 9", Last: "Error: no such flag"}}
+	assert.Equal(t, `dev ended 12-08 10:20, signal 9, last line "Error: no such flag"`, endLine(said))
+
+	quit := shift.View{Role: "dev", Ended: &shift.RoleEnd{At: at, Exit: "status 0", Last: "Resume this session with:"}}
+	assert.Empty(t, downMarks(quit))
+	assert.Empty(t, endLine(quit))
 }
 
 func TestCompactScreen(t *testing.T) {

@@ -33,8 +33,10 @@ import (
 // the dispatcher the role sat idle after it. 7 adds RoleState.GoOnDue, such a line owed and not yet told: a 6 reads as it
 // is, and a zmina that does not know the field would never tell the role to go on. 8 adds RoleState.LastPost, the last text
 // posted to a role and how many times in a row: a 7 reads as it is, and a zmina that does not know the field would post a
-// line said again as it was, which Claude Code drops as a duplicate.
-const stateVersion = 8
+// line said again as it was, which Claude Code drops as a duplicate. 9 adds RoleState.LastEnd, how a role's last session
+// ended: an 8 reads as it is, and a zmina that does not know the field would drop it, and zmina ls would no longer say
+// why a seat that died is down.
+const stateVersion = 9
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -115,6 +117,18 @@ type State struct {
 	Legacy bool `json:"-"`
 }
 
+// RoleEnd is how a role's session ended without zmina ending it: when, how its process exited (Exit, as tmux tells it:
+// "status 1"), the last line it left on its screen (Last, empty when it printed nothing), the file that screen was kept in
+// (Screen, relative to the crew's state dir) and whether that came soon after its start (Early, within quickEnd). Exit, Last
+// and Screen are empty when the session was gone before zmina could read it.
+type RoleEnd struct {
+	At     time.Time `json:"at"`
+	Exit   string    `json:"exit,omitempty"`
+	Last   string    `json:"last,omitempty"`
+	Screen string    `json:"screen,omitempty"`
+	Early  bool      `json:"early,omitempty"`
+}
+
 // RoleState is what zmina keeps of one role.
 type RoleState struct {
 	RecoverySession string `json:"recovery_session,omitempty"`
@@ -142,6 +156,8 @@ type RoleState struct {
 	IdleAt  int64 `json:"idle_at,omitempty"`
 	// QuickEnds counts the ends in a row that came soon after a start.
 	QuickEnds int `json:"quick_ends,omitempty"`
+	// LastEnd is how the role's last session ended when zmina did not end it (Shift.ended): a start clears it.
+	LastEnd *RoleEnd `json:"last_end,omitempty"`
 	// Downing is set while a down waits for the role to exit, so the ticker leaves it alone meanwhile.
 	Downing time.Time `json:"downing,omitzero"`
 

@@ -486,3 +486,28 @@ func TestOwnerTagFollowsTheFolderNotTheFile(t *testing.T) {
 	require.NoError(t, os.Symlink(dir, alias))
 	assert.Equal(t, before, OwnerTag(filepath.Join(alias, "crew.yaml")))
 }
+
+// A dead pane says how its process ended once tmux knows it (tmux 3.4 marks a pane dead before it has reaped the
+// process, so it is waited for), and has no pid or path. A process of its own here: the role pane test's other window
+// must not wait on it.
+func TestProbeSaysTheExitStatus(t *testing.T) {
+	c := server(t)
+	require.NoError(t, c.Start("r", t.TempDir(), nil, []string{"sh", "-c", "sleep 0.3; exit 3"}))
+
+	var dead Pane
+
+	eventually(t, func() bool {
+		p, err := c.Probe("r")
+		dead = p
+
+		return err == nil && p.Exit != ""
+	})
+	assert.Equal(t, Pane{State: Dead, ID: dead.ID, Kept: true, Exit: "status 3"}, dead)
+}
+
+// How a dead pane's process ended is read from Probe's status/signal field, whichever tmux fills.
+func TestExitField(t *testing.T) {
+	for in, want := range map[string]string{"1/": "status 1", "0/": "status 0", "/9": "signal 9", "/": "", "": "", "1/0": "status 1"} {
+		assert.Equal(t, want, exitField(in), in)
+	}
+}

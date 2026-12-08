@@ -44,6 +44,10 @@ type fakeTmux struct {
 	// exitSlow keeps a session up after /exit, as a claude that takes a while to end.
 	exitSlow bool
 	attached map[string]bool
+	// exits is how a dead pane's process ended, as tmux tells it (tmux.Pane.Exit); exitLate is how many probes of a dead
+	// pane say none first, as tmux 3.4 before it has reaped the process.
+	exits    map[string]string
+	exitLate int
 	drafts   map[string]string
 	// suggestions are Claude Code's dim suggested prompts in an empty input line.
 	suggestions map[string]string
@@ -99,7 +103,13 @@ func (f *fakeTmux) Probe(n string) (tmux.Pane, error) {
 	}
 
 	if f.dead[n] {
-		return tmux.Pane{State: tmux.Dead, ID: "%" + n}, nil
+		if f.exitLate > 0 {
+			f.exitLate--
+
+			return tmux.Pane{State: tmux.Dead, ID: "%" + n}, nil
+		}
+
+		return tmux.Pane{State: tmux.Dead, ID: "%" + n, Exit: f.exits[n]}, nil
 	}
 
 	return tmux.Pane{State: tmux.Absent}, nil
@@ -763,6 +773,100 @@ func TestEndedKeepsScreenAndNamesTask(t *testing.T) {
 	raw, _ := os.ReadFile(files[0])
 	assert.Equal(t, "panic: boom\n", string(raw))
 	assert.True(t, f.ev.has("designer", "ended"))
+}
+
+// A seat that dies right after its start, printing nothing, leaves how it ended in the event log and in its view: the exit
+// status tmux tells, the screen kept, that it came on boot. Its next start clears it.
+func TestDeadOnStartKeepsStatusAndScreen(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	f.tm.exits = map[string]string{"designer": "status 1"}
+	f.tm.screen = "Pane is dead (status 1, Tue Dec  8 10:20:52 2026)"
+
+	require.NoError(t, f.s.Up("designer"))
+	*f.now = f.now.Add(time.Minute)
+	f.tm.die("designer")
+	f.s.Tick()
+
+	var detail string
+
+	for _, e := range f.ev.list {
+		if e.Role == "designer" && e.Event == "ended" {
+			detail = e.Detail
+		}
+	}
+
+	assert.Contains(t, detail, "designer: ended, status 1, last screen screens/designer-")
+
+	v := viewOf(f, "designer")
+	assert.Equal(t, PresenceDown, v.State)
+	require.NotNil(t, v.Ended)
+	assert.Equal(t, "status 1", v.Ended.Exit)
+	assert.True(t, v.Ended.Early, "within a minute of its start")
+	assert.Empty(t, v.Ended.Last, "it printed nothing: tmux's dead-pane row is no line of its own")
+	assert.True(t, strings.HasPrefix(v.Ended.Screen, "screens/designer-"), v.Ended.Screen)
+	assert.True(t, f.now.Equal(v.Ended.At), "when the beat saw it")
+
+	require.NoError(t, f.s.Up("designer"))
+	assert.Nil(t, f.s.State.Role("designer").LastEnd, "a start clears it")
+	assert.Nil(t, viewOf(f, "designer").Ended, "up: nothing told")
+}
+
+// tmux 3.4 says a pane is dead before it knows how its process exited: the collector asks again for a moment, and keeps
+// the status; a tmux that never says leaves it empty after a bounded wait, and the end is still kept.
+func TestCollectWaitsForTheExitStatus(t *testing.T) {
+	for _, late := range []int{2, 100} {
+		f := fixtureWith(t, crewYAML)
+		f.tm.exits = map[string]string{"designer": "status 7"}
+
+		var paused int
+		f.s.Pause = func(time.Duration) { paused++ }
+
+		require.NoError(t, f.s.Up("designer"))
+		f.tm.die("designer")
+		f.tm.exitLate = late
+		f.s.Tick()
+
+		end := f.s.State.Role("designer").LastEnd
+		require.NotNil(t, end, "late %d", late)
+		assert.False(t, f.tm.Dead("designer"), "collected")
+
+		if late == 2 {
+			assert.Equal(t, "status 7", end.Exit, "asked again until tmux says")
+			assert.Positive(t, paused, "it waited")
+			assert.Less(t, paused, exitWaits, "and stopped once tmux said")
+
+			continue
+		}
+
+		assert.Empty(t, end.Exit, "tmux never says")
+		assert.Equal(t, exitWaits, paused, "bounded")
+	}
+}
+
+// A seat that died since the last beat is collected by the next start, before tmux's start would kill it with its screen.
+func TestStartCollectsADeadSession(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	f.tm.exits = map[string]string{"designer": "status 1"}
+	f.tm.screen = "Error: bad flag"
+
+	require.NoError(t, f.s.Up("designer"))
+	f.tm.die("designer")
+	require.NoError(t, f.s.Up("designer"))
+
+	var detail string
+
+	for _, e := range f.ev.list {
+		if e.Role == "designer" && e.Event == "ended" {
+			detail = e.Detail
+		}
+	}
+
+	assert.Contains(t, detail, "designer: ended, status 1, last screen screens/designer-")
+	assert.Contains(t, detail, "collected by a start")
+
+	files, _ := filepath.Glob(filepath.Join(f.s.ScreensDir(), "designer-*.txt"))
+	require.Len(t, files, 1)
+	assert.True(t, f.tm.Has("designer"), "started again")
 }
 
 func TestDiesOnBootMarksBroken(t *testing.T) {

@@ -353,6 +353,9 @@ type View struct {
 	NextRun   time.Time `json:"next_run,omitzero"`
 	Expires   time.Time `json:"expires,omitzero"`
 	Broken    bool      `json:"broken,omitempty"`
+	// Ended is how a role that is down ended its last session, when zmina did not end it (RoleState.LastEnd): its exit
+	// status, last line and kept screen. Nil while it is up, and once a start or nothing of the kind came after.
+	Ended *RoleEnd `json:"ended,omitempty"`
 	// Asleep is when a role put to sleep (zmina down --until) wakes.
 	Asleep time.Time `json:"asleep,omitzero"`
 	// Place is the node or nodes (alpha, beta) the crew file runs the role on, when the crew declares nodes: (the dispatcher's: home, and only when
@@ -569,6 +572,10 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		if sess = s.registryFor(name).LiveByName(r.Session); sess != nil {
 			v.State, v.PID = PresenceOutside, sess.PID
 		}
+	}
+
+	if v.State == PresenceDown || v.State == PresenceDead {
+		v.Ended = rs.LastEnd
 	}
 
 	if sess != nil {
@@ -1102,6 +1109,12 @@ func (s *Shift) start(name string, o UpOptions) error {
 		return fmt.Errorf("%s is already up: zmina attach %s", name, name)
 	}
 
+	// A session that died since the last beat is collected here, as the beat would have, before the new start replaces it
+	// and with it its screen and how it ended.
+	if p.State == tmux.Dead && s.State.Role(name).Up {
+		s.log(name, "ended", "", name+": ended"+s.collect(name, p, s.Now())+"; collected by a start")
+	}
+
 	if r.IsCodex() && r.Profile != "" {
 		home := r.CodexHome
 		if home == "" {
@@ -1236,6 +1249,7 @@ func (s *Shift) start(name string, o UpOptions) error {
 	s.settleEnded(name, s.Now())
 
 	rs.Started, rs.Up, rs.Downing, rs.Pending, rs.Dir = s.Now(), true, time.Time{}, nil, o.Dir
+	rs.LastEnd = nil
 	s.markBell(name, r, rs.Started)
 	rs.Releasing, rs.ReleaseTasks, rs.ReleaseIdle = time.Time{}, nil, 0
 	rs.Partial, rs.NoPrompt, rs.BlockedNoted, rs.Trusted, rs.Booted = "", time.Time{}, false, false, time.Time{}
