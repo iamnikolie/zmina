@@ -312,7 +312,7 @@ func TestGCRemovesOnlyMergedCleanWork(t *testing.T) {
 	assert.NotContains(t, trees.removed, dirty.Branch, "force never takes a done task's work")
 }
 
-// A collection holds no state lock while git works: a task reopened after it was read keeps its worktree, and one
+// A collection holds no state lock while git reads: a task reopened after it was read keeps its worktree, and one
 // whose record did not change goes.
 func TestGCLeavesATaskReopenedWhileItWasCollected(t *testing.T) {
 	l, trees := fixture(t, "")
@@ -339,8 +339,19 @@ func TestGCLeavesATaskReopenedWhileItWasCollected(t *testing.T) {
 		return ""
 	}
 
+	// The record is read again and the worktree removed under the lock: nothing reopens it in between.
+	inHold, holds := false, 0
+	l.Hold = func(fn func() error) error {
+		inHold, holds = true, holds+1
+		defer func() { inHold = false }()
+
+		return fn()
+	}
+	trees.onRemove = func() { assert.True(t, inHold, "a removal runs under the lock") }
+
 	got, err := l.GC(false, false)
 	require.NoError(t, err)
+	assert.Equal(t, 2, holds, "the lock is taken for each task alone")
 
 	byID := map[string]Collected{}
 	for _, c := range got {

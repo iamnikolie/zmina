@@ -138,8 +138,9 @@ type Ledger struct {
 	// hand files the worker's tasks (RefuseFiler), only whoever filed a worker's task or the owner closes it (refuseClose), and no review is
 	// made of them (the lead is their reviewer). nil: no role has a lead.
 	Lead func(role string) string
-	// Hold runs fn under the crew's state lock. A collection (GCWith) holds no lock while git works, minutes for many
-	// worktrees: it takes the lock only for the moment it writes a task's record. nil: fn runs as it is.
+	// Hold runs fn under the crew's state lock. A collection (GCWith) holds no lock while git reads, minutes for many
+	// worktrees: it takes the lock for one task at a time, while it reads the task's record again and removes its worktree
+	// or writes its record, so no task is reopened while its worktree goes. nil: fn runs as it is.
 	Hold func(fn func() error) error
 }
 
@@ -1029,11 +1030,22 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 	if gone && merged {
 		// The worktree is gone and the branch merged or gone: at most a merged branch is left.
 		if !dryRun {
-			if ctx.Err() != nil || !l.unchanged(t) {
+			if ctx.Err() != nil {
 				return c, false
 			}
 
-			if err := l.Trees.Remove(tr, false); err != nil {
+			err := l.hold(func() error {
+				if !l.unchanged(t) {
+					return errChanged
+				}
+
+				return l.Trees.Remove(tr, false)
+			})
+
+			switch {
+			case errors.Is(err, errChanged):
+				return c, false
+			case err != nil:
 				c.Kept = err.Error()
 
 				return c, true
@@ -1058,47 +1070,72 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 		c.WouldPreserve = force && !o.NoPreserve
 	case ctx.Err() != nil:
 		return c, false
-	case !l.unchanged(t):
-		c.Kept = errChanged.Error()
 	default:
-		// A forced removal throws away what is not merged and not committed: it is kept in git first, and a removal whose
-		// work could not be kept does not happen.
-		if force && !o.NoPreserve {
-			saved, err := l.Trees.Preserve(tr, strings.ToLower(t.ID))
-			if err != nil {
-				if ctx.Err() != nil {
-					return c, false
-				}
+		// The record is read again and the work removed under the lock, for this task alone: a task reopened or given another
+		// worktree since it was judged keeps it, and one cannot be reopened while its worktree goes.
+		reported := true
 
-				c.Kept = fmt.Sprintf("its work could not be kept first (%v), so nothing was removed; --no-preserve removes it anyway",
-					err)
-
-				return c, true
+		err := l.hold(func() error {
+			if !l.unchanged(t) {
+				return errChanged
 			}
 
-			c.Preserved, c.Repo, c.Path = saved, t.Repo, t.Worktree
+			reported = l.remove(ctx, t, tr, &c, force, force && !o.NoPreserve)
 
-			if !saved.Empty() {
-				l.log(t.Role, "task", t.ID, "work kept before removal: "+PreservedWords(saved))
-			}
+			return nil
+		})
+		if !reported {
+			return c, false
 		}
 
-		if err := l.Trees.Remove(tr, force); err != nil {
+		if err != nil {
 			c.Kept = err.Error()
-		} else {
-			c.Removed = true
-			l.log(t.Role, "task", t.ID, "worktree removed: "+c.Detail)
 		}
 	}
 
 	return c, true
 }
 
+// remove removes one closed task's worktree and branch (force: also what is not merged or committed) and says so in c.
+// A forced removal throws away what is not merged and not committed: with preserve it is kept in git first, and a removal
+// whose work could not be kept does not happen. It reports false when the deadline cut it short: what git said then says
+// nothing of the task.
+func (l *Ledger) remove(ctx context.Context, t task.Task, tr worktree.Tree, c *Collected, force, preserve bool) bool {
+	if preserve {
+		saved, err := l.Trees.Preserve(tr, strings.ToLower(t.ID))
+		if err != nil {
+			if ctx.Err() != nil {
+				return false
+			}
+
+			c.Kept = fmt.Sprintf("its work could not be kept first (%v), so nothing was removed; --no-preserve removes it anyway",
+				err)
+
+			return true
+		}
+
+		c.Preserved, c.Repo, c.Path = saved, t.Repo, t.Worktree
+
+		if !saved.Empty() {
+			l.log(t.Role, "task", t.ID, "work kept before removal: "+PreservedWords(saved))
+		}
+	}
+
+	if err := l.Trees.Remove(tr, force); err != nil {
+		c.Kept = err.Error()
+	} else {
+		c.Removed = true
+		l.log(t.Role, "task", t.ID, "worktree removed: "+c.Detail)
+	}
+
+	return true
+}
+
 // errChanged is a task whose record changed while it was collected: it is left for the next collection.
 var errChanged = errors.New("the task changed while it was collected; left for the next collection")
 
 // unchanged reports whether t's record still says what the collection judged it by. A collection holds no state lock
-// while git works, so a task reopened, or given another worktree, since it was read keeps what it has.
+// while git reads, so a task reopened, or given another worktree, since it was read keeps what it has. Called under Hold.
 func (l *Ledger) unchanged(t task.Task) bool {
 	cur, err := l.Store.Get(t.ID)
 

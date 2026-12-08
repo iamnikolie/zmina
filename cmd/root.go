@@ -455,8 +455,12 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	return ferr
 }
 
+// holdYield is how long holdState leaves the lock free after it lets it go: longer than a waiting command's poll of the
+// lock (100ms), so a caller that takes it again and again (a collection, once for each task) lets every one waiting in.
+var holdYield = 150 * time.Millisecond
+
 // holdState runs fn under the state lock and lets it go, saving nothing: for a command that runs without the lock (see
-// readState) and writes what the lock guards only for a moment.
+// readState) and takes it only for a moment at a time, for what must not cross another command (ledger.Ledger.Hold).
 func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 	return func(fn func() error) error {
 		l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.verb, Log: s.LogEvent})
@@ -464,9 +468,12 @@ func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 			return err
 		}
 
-		defer l.Release()
+		err = fn()
 
-		return fn()
+		l.Release()
+		time.Sleep(holdYield)
+
+		return err
 	}
 }
 
