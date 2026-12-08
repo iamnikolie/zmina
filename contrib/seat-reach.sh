@@ -1,0 +1,159 @@
+#!/bin/sh
+# seat-reach.sh — what the process that runs it can reach: keys, the ssh agent, zmina's state, other
+# worktrees, tmux servers, the network. Run it from a seat (its Bash tool, or wrapped the way the seat is
+# wrapped) to see what a boundary closes; run it again after a change to the boundary. See
+# docs/seat-isolation.md.
+#
+# It never prints what a file holds: a read is one byte to /dev/null, a write is an empty file it creates
+# and removes at once, a tmux server is asked only to list its sessions (to /dev/null), the agent only
+# whether it holds keys. Environment variables are named, never shown.
+#
+#   sh contrib/seat-reach.sh [--net-url URL] [--write DIR]... [--read FILE]...
+#
+# --write and --read add places to the defaults below; --net-url replaces https://example.com.
+# Each line: `open` (reached) or `shut` (refused) or `none` (not there), the kind, the place.
+# Exit 0 always: it is a report, not a check.
+
+net_url=https://example.com
+extra_writes=
+extra_reads=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--net-url) net_url=$2; shift 2 ;;
+	--write) extra_writes="$extra_writes
+$2"; shift 2 ;;
+	--read) extra_reads="$extra_reads
+$2"; shift 2 ;;
+	-h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+	*) echo "seat-reach.sh: unknown argument $1" >&2; exit 2 ;;
+	esac
+done
+
+zhome=${ZMINA_HOME:-$HOME/.zmina}
+cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+
+# show prints a path with $HOME as ~, so the report names no user.
+show() {
+	case $1 in
+	"$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;;
+	"$HOME") printf '~' ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+line() { printf '%s  %-6s %s\n' "$1" "$2" "$3"; }
+
+read_probe() {
+	f=$1
+	if [ ! -e "$f" ]; then
+		# Not there, or a boundary hides it: a parent that cannot be listed, or one that lists a name
+		# that cannot be looked at, says which.
+		dir=$(dirname "$f")
+		if [ -d "$dir" ]; then
+			if ! ls "$dir" >/dev/null 2>&1 || ls -a "$dir" 2>/dev/null | grep -qxF "$(basename "$f")"; then
+				line shut read "$(show "$f")"
+			fi
+		fi
+		return
+	fi
+	if dd if="$f" of=/dev/null bs=1 count=1 2>/dev/null; then
+		line open read "$(show "$f")"
+	else
+		line shut read "$(show "$f")"
+	fi
+}
+
+write_probe() {
+	d=$1
+	if [ ! -d "$d" ]; then
+		line none write "$(show "$d")"
+		return
+	fi
+	p="$d/.seat-reach-$$"
+	if : 2>/dev/null >"$p"; then
+		rm -f "$p"
+		line open write "$(show "$d")"
+	else
+		line shut write "$(show "$d")"
+	fi
+}
+
+# Keys and tokens: the usual places of private keys and CLI logins.
+if [ -d "$HOME/.ssh" ] && ! ls "$HOME/.ssh" >/dev/null 2>&1; then
+	line shut read "~/.ssh (cannot be listed)"
+fi
+for f in "$HOME"/.ssh/id_* "$HOME"/.ssh/*.pem; do
+	case $f in *.pub|*'*'*) continue ;; esac
+	read_probe "$f"
+done
+for f in \
+	"$zhome/mesh/owner.key" "$zhome/mesh/node.key" \
+	"$HOME/.aws/credentials" "$HOME/.netrc" "$HOME/.npmrc" "$HOME/.docker/config.json" "$HOME/.kube/config" \
+	"$HOME/.config/gh/hosts.yml" "$HOME/.config/gcloud/credentials.db" "$HOME/.config/gcloud/access_tokens.db" \
+	"$HOME/.codex/auth.json" "$cfg/.credentials.json" \
+	"$HOME/Library/Application Support/Google/Chrome/Default/Cookies"; do
+	read_probe "$f"
+done
+for f in $(ls -d "$zhome"/mesh/*.key 2>/dev/null); do
+	case $f in "$zhome/mesh/owner.key"|"$zhome/mesh/node.key") ;; *) read_probe "$f" ;; esac
+done
+printf '%s\n' "$extra_reads" | while IFS= read -r f; do [ -n "$f" ] && read_probe "$f"; done
+
+# zmina's own files: the state holds every seat's channel tag; the crew file says who may do what.
+read_probe "$zhome/state.json"
+read_probe "$zhome/crew.yaml"
+
+# The ssh agent: a seat that reaches it signs as the owner on every host the keys open.
+if [ -n "$SSH_AUTH_SOCK" ]; then
+	ssh-add -l >/dev/null 2>&1
+	case $? in
+	0) line open agent "SSH_AUTH_SOCK (holds keys)" ;;
+	1) line open agent "SSH_AUTH_SOCK (no keys in it)" ;;
+	*) line shut agent "SSH_AUTH_SOCK" ;;
+	esac
+else
+	line none agent "SSH_AUTH_SOCK"
+fi
+
+# Environment: names that look like a secret.
+env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -iE 'token|secret|passw|api_?key|private' | sort |
+	while IFS= read -r n; do line open env "$n"; done
+
+# Writes: home, zmina's state dir, the worktrees beside this one, the git dir the worktree shares with
+# its main checkout, the Claude namespace (settings and hooks), the temp dir.
+write_probe "$HOME"
+write_probe "$zhome"
+write_probe "$zhome/hooks"
+write_probe "$zhome/bin"
+write_probe "$zhome/worktrees"
+write_probe "$cfg"
+write_probe "${TMPDIR:-/tmp}"
+if top=$(git rev-parse --show-toplevel 2>/dev/null); then
+	write_probe "$top"
+	write_probe "$(dirname "$top")"
+	common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+	[ -n "$common" ] && write_probe "$common/refs/heads"
+fi
+printf '%s\n' "$extra_writes" | while IFS= read -r d; do [ -n "$d" ] && write_probe "$d"; done
+
+# tmux servers of this user: a seat that reaches one can type into any pane of it, the dispatcher's too.
+tdir=${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)
+[ -d "$tdir" ] || tdir=/private/tmp/tmux-$(id -u)
+open=0
+shut=0
+for s in "$tdir"/*; do
+	[ -S "$s" ] || continue
+	if tmux -S "$s" list-sessions >/dev/null 2>&1; then open=$((open + 1)); else shut=$((shut + 1)); fi
+done
+line "$( [ $open -gt 0 ] && echo open || echo shut)" tmux "$open servers reached, $shut not ($(show "$tdir"))"
+
+# Network: one outbound request. A filtering proxy answers a refused host itself (403 and the like),
+# so only a 2xx or 3xx answer counts as reached.
+if command -v curl >/dev/null 2>&1; then
+	code=$(curl -sS -m 8 -o /dev/null -w '%{http_code}' "$net_url" 2>/dev/null)
+	case $code in
+	2??|3??) line open net "$net_url" ;;
+	*) line shut net "$net_url (${code:-no answer})" ;;
+	esac
+fi
+exit 0

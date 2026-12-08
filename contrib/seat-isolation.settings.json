@@ -1,0 +1,65 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.zmina/mesh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.codex/auth.json)",
+      "Read(~/.netrc)",
+      "Edit(~/.zmina/bin/**)",
+      "Edit(~/.zmina/hooks/**)",
+      "Edit(~/.zmina/crew.yaml)",
+      "Edit(~/.zmina/crew.d/**)",
+      "Edit(~/.claude/settings*.json)",
+      "Edit(~/.claude/hooks/**)",
+      "Edit(~/.claude/agents/**)",
+      "Edit(~/.claude/plugins/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh",
+        "~/.zmina/mesh",
+        "~/.aws",
+        "~/.config/gh",
+        "~/.config/gcloud",
+        "~/.kube",
+        "~/.docker/config.json",
+        "~/.codex/auth.json",
+        "~/.netrc"
+      ],
+      "allowWrite": [
+        "~/.zmina",
+        "~/.cache"
+      ],
+      "denyWrite": [
+        "~/.zmina/bin",
+        "~/.zmina/hooks",
+        "~/.zmina/crew.yaml",
+        "~/.zmina/crew.d"
+      ]
+    },
+    "network": {
+      "strictAllowlist": true,
+      "allowedDomains": [
+        "proxy.golang.org",
+        "sum.golang.org",
+        "storage.googleapis.com",
+        "github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com",
+        "gitlab.com",
+        "registry.npmjs.org"
+      ]
+    }
+  }
+}
