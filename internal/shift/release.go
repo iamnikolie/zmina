@@ -28,7 +28,8 @@ func (s *Shift) releases(r *crew.Role) bool {
 // terminal attached. One with no task goes down at once. One with tasks first gets the release line, so it writes
 // what remains of each itself (zmina task park); what it has not parked releaseWait later is parked with the task's
 // title and its last status line, and it goes down. A new task for the role or a draft in its input line calls the
-// release off. It returns a line for the log and a note for the dispatcher.
+// release off. A check of one of its tasks that runs or waits for its turn (checkRuns) keeps it from being released,
+// and calls a release under way off. It returns a line for the log and a note for the dispatcher.
 func (s *Shift) release(name string, r *crew.Role, now time.Time) (did, note string) {
 	rs := s.State.Role(name)
 
@@ -88,6 +89,13 @@ func (s *Shift) release(name string, r *crew.Role, now time.Time) (did, note str
 			return s.putDown(name)
 		}
 
+		// A check of its task runs or waits for its turn: the role is not idle, only quiet. Put down, the check dies with it.
+		if s.checkRuns(name, mine) != "" {
+			rs.ReleaseIdle = 0
+
+			return "", ""
+		}
+
 		// Asking the role to park its tasks is a model call: it does not begin while the role's plan is held. Putting down a role with
 		// none asks nothing, and is not held.
 		if s.planHeld(name, now) {
@@ -116,6 +124,10 @@ func (s *Shift) release(name string, r *crew.Role, now time.Time) (did, note str
 
 	if ok && draft != "" {
 		return s.callOff(name, "a draft in its input line")
+	}
+
+	if check := s.checkRuns(name, mine); check != "" {
+		return s.callOff(name, "a check of its task runs ("+check+")")
 	}
 
 	// A dialog (perhaps the permission to run zmina task park) or an attached terminal: wait.
