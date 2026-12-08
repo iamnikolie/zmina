@@ -108,6 +108,9 @@ type Ask struct {
 	Role   string `json:"role,omitempty"`
 	Task   string `json:"task,omitempty"`
 	Blocks string `json:"blocks,omitempty"`
+	// Work is the work (W-<n>) the ask is about: while it is open the work waits on the owner. Empty on an ask of no work,
+	// and on every ask written before it was kept.
+	Work string `json:"work,omitempty"`
 	// To is whom the ask is addressed to: a role of the crew (a worker's question goes to its lead, who answers it or lifts
 	// it to the owner). Empty is the owner, as on every ask written before it was kept, which reads and behaves as before.
 	To string `json:"to,omitempty"`

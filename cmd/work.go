@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -47,7 +48,7 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 		return nil, err
 	}
 
-	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks}, nil
+	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}, nil
 }
 
 func (a *app) workCommand() *cobra.Command {
@@ -856,4 +857,34 @@ func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error
 	}
 
 	return append([]string(nil), held[0].Works...), held[0].ID, nil
+}
+
+// askWork checks the work an ask is about (todo add --work), or takes it from the ask's task when that is a step of one work
+// of this crew.
+func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
+	if ask.Work != "" {
+		w, err := workStore(s.Crew).Get(ask.Work)
+		if err != nil {
+			return err
+		}
+
+		ask.Work = w.ID
+
+		return nil
+	}
+
+	if ask.Task == "" {
+		return nil
+	}
+
+	t, err := taskStore(s.Crew).Get(ask.Task)
+	if err != nil || len(t.Works) != 1 {
+		return nil
+	}
+
+	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(nodeHere(), a.crewKey()) {
+		ask.Work = r.ID
+	}
+
+	return nil
 }

@@ -16,6 +16,9 @@ type Book struct {
 	// Far are statuses of works kept elsewhere that name a work of this book as their parent (the ui page fills them from
 	// other crews); keyed by the parent's id here.
 	Far map[string][]Status
+	// Owner are the open questions to the owner about a work (asks that name it), keyed by its id: while one is open the
+	// work waits on the owner.
+	Owner map[string]string
 
 	memo map[string]Status
 }
@@ -119,6 +122,11 @@ func (b *Book) status(id string, now time.Time, seen map[string]bool) Status {
 	delete(seen, id)
 
 	st := Derive(w, b.Steps(id), parts, now)
+
+	if q := b.Owner[id]; q != "" && st.State.Open() {
+		st.State, st.WaitsOn, st.WaitsWhat, st.Asked, st.Ready = Waiting, OnOwner, "", q, false
+		st.Now = "waiting on you: " + firstLine(q)
+	}
 
 	if b.memo == nil {
 		b.memo = map[string]Status{}

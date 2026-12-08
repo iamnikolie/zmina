@@ -15,12 +15,12 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
       what it waits on, the "now" line, and when it started and closed. Keep one copy, readable from every crew and
       node.
 - [x] 2. A step is today's task with a work id. One task may serve several works.
-- [ ] 3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
+- [x] 3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
       ends with "ok" or "back", with reasons.
-- [ ] 4. Code moves the states. The model only judges content.
-- [ ] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
+- [x] 4. Code moves the states. The model only judges content.
+- [~] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
       release, install or send.
-- [ ] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
+- [~] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
 - [x] 7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
       done check.
 
@@ -49,8 +49,8 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 - [ ] 20. Nothing goes outside without the owner's yes: send, publish, pay. What went out is recorded: what, to whom,
       when.
-- [ ] 21. Waiting on outside has a follow-up date. After two reminders with no answer, the work goes to the owner.
-- [ ] 22. A daily sweep puts stuck works on the board.
+- [x] 21. Waiting on outside has a follow-up date. After two reminders with no answer, the work goes to the owner.
+- [x] 22. A daily sweep puts stuck works on the board.
 - [ ] 23. The number of reviewers is decided inside each work (owner, 2026-12-08), not fixed by zmina. Today
       about half of all tasks are reviews.
 
@@ -73,3 +73,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 - 2026-12-08: plan rewritten around outcomes; owner decided 23 (reviewers per work) and widened 24.
 - 2026-12-08: work record (internal/work), status worked out from steps and parts, `zmina work` commands, `task new --work`, reviews and their verify inherit the work; filing refuses a title that names the doing (1, 2, 7, 13).
+- 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works, clears a date that came, follows up an answer from outside (2 reminders, then the owner), puts a work over budget, a review that did not agree and a 3-day stall before the owner; an ask about a work holds it waiting on the owner (3, 4, 21, 22; 5, 6 in part).

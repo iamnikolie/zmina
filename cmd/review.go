@@ -598,6 +598,11 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 		told, err := s.NoteOnce(reviewToldKey(rev), rev.Role, why, false)
 		if told {
 			s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("reject, round %d: %s", round, closeNote(rev)))
+
+			if round >= rounds {
+				a.workLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
+					plural(round, "round", "rounds")), why)
+			}
 		}
 
 		return nil, err

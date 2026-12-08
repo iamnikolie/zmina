@@ -3011,6 +3011,26 @@ out from its steps and parts with no model:
 - **ready** when every step and part is done or dropped and at least one is done: zmina's sweep closes it as done. A work with
   no step yet goes, and says it waits for its first step.
 
+A role closes a step of a work as done only with its **handoff**: the task's result (`task result`, or `task done --result`:
+what was done, what was checked, what is left, where the result is), so the work's page says what happened. A review closes
+with its verdict and a verify with its findings; the owner's hand, the dispatcher and zmina close a step without one;
+`--force` closes it anyway.
+
+A question to the owner about a work (`todo add --work W-3`, or `--task` of a step of one work) holds the work waiting on him
+until he answers. The ticker's **work beat** (each beat, on a node that runs the crew) moves the works with no model:
+
+- a work that is ready is closed as done, by zmina;
+- a date waited on that came is cleared, and the work goes on;
+- an answer from outside not come by its `--until` gets a **reminder step** for the role of the work's latest step (it drafts
+  the reminder and puts it to the owner as a decision of the work; it goes out only with his yes), and a new follow-up date
+  (the wait's length, at least a day); after 2 reminders, or with no role to draft one, the work goes to the owner;
+- a work past its `--budget` (what its steps cost, read every 30 min) goes to the owner, once;
+- the last review round that did not agree puts each work of the task before the owner;
+- a work with nothing moving for 3 days (no step made or changed, nothing said of it, not waiting on anything) goes to the
+  owner, once for each stall.
+
+Going to the owner is a decision in `todo` that names the work, which holds it waiting on him.
+
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
 the task a failed check after merge makes are steps of the works of the task they are of.
@@ -3025,6 +3045,7 @@ the task a failed check after merge makes are steps of the works of the task the
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
 | `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
 | `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. |
+| `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |
 
 ## Self-judged — where a role judges its own case
 

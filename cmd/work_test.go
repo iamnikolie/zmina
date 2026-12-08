@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -212,4 +214,36 @@ func TestWorkStepFiledByARoleOnAWork(t *testing.T) {
 	t3, err := taskStore(c).Get("T-3")
 	require.NoError(t, err)
 	assert.Empty(t, t3.Works)
+}
+
+// A role closes a step of a work only with its handoff; the owner's hand closes it without.
+func TestWorkStepClosesWithItsHandoff(t *testing.T) {
+	crewFile := testCrew(t, workCrewRoles)
+
+	_, _, err := zm(t, crewFile, "work", "new", "--title", "A new release of the tool is out", "--why", "alex asked",
+		"--done-when", "the release page lists it")
+	require.NoError(t, err)
+
+	for range 2 {
+		_, _, err = zm(t, crewFile, "task", "new", "dev", "--work", "W-1", "build the release")
+		require.NoError(t, err)
+	}
+
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err = zm(t, crewFile, "task", "done", "T-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "a step closes with its handoff")
+
+	res := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(res, []byte(`{"summary":"built","done":"the release is built","remaining":"nothing",`+
+		`"open_questions":"none","artifacts":"dist/","next_step":"publish"}`), 0o600))
+
+	_, _, err = zm(t, crewFile, "task", "done", "T-1", "--result", res)
+	require.NoError(t, err)
+
+	t.Setenv("ZMINA_ROLE", "")
+
+	_, _, err = zm(t, crewFile, "task", "done", "T-2")
+	require.NoError(t, err, "the owner's hand closes a step without a handoff")
 }

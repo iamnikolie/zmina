@@ -624,6 +624,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 			if err := refuseNoResult(t); err != nil {
 				return t, nil, err
 			}
+
+			if err := l.refuseNoHandoff(t, c.By); err != nil {
+				return t, nil, err
+			}
 		}
 
 		switch {
@@ -934,6 +938,24 @@ func refuseNoResult(t task.Task) error {
 
 	return fmt.Errorf("%s: %w: save one with zmina task result %s --file <json> (--force closes it anyway)",
 		t.ID, ErrNoResult, t.ID)
+}
+
+// refuseNoHandoff is the error that says a step of a work is closed as done by its role with nothing handed over, nil
+// when it may close: a step of a work closes with its handoff (what was done, what was checked, what is left, where the
+// result is: the task's result), so the work's page says what happened. The owner's hand, the dispatcher and zmina close
+// without one; a review closes with its verdict and a verify with its findings, which say it.
+func (l *Ledger) refuseNoHandoff(t task.Task, by string) error {
+	if len(t.Works) == 0 || t.Result != nil || t.Review != nil || t.Verify != nil {
+		return nil
+	}
+
+	if by == "" || by == Hand || by == l.Dispatcher || by == "zmina" || by == "ticker" || by == "schedule" {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %w: %s is a step of %s, and a step closes with its handoff (what was done, what was checked, what "+
+		"is left, where the result is): zmina task result %s --file <json>, or task done %s --result <json> (--force closes it anyway)",
+		t.ID, ErrNoResult, t.ID, strings.Join(t.Works, ", "), t.ID, t.ID)
 }
 
 // refuseDirty is the error that says t's worktree has uncommitted changes, nil when it has none.
