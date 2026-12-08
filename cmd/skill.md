@@ -451,7 +451,9 @@ linked, removed or added to the exclude file, and `zmina doctor` fails the role 
 link to <target>, not a folder: …: its start is refused`): links made through it would land outside the dir, and their
 exclude lines would not match what git sees; with no kit skills it is left as it is. A link that cannot be made, or
 an exclude file that cannot be written, refuses the start. Two Codex kit roles that start in one dir take each other's
-links away at each start: `zmina doctor` warns of them. A role without a kit writes nothing in any dir or exclude file.
+links away at each start: `zmina doctor` warns of them. A Codex role without a kit (its kit dropped from the crew
+file, say) only has zmina's links into its own `kits/<role>/` taken away at its start (`kit-skill-unlinked`), never
+another role's in the same dir, and writes nothing else; a Claude role writes nothing in any dir or exclude file.
 
 A Codex role's kit hooks are the same files as a Claude role's (`hooks/<name>.json`, `{"hooks": {"<event>":
 [<group>, ...]}}`, Codex's hooks.json shape): each event's groups go to `hooks.<event>` of the thread config, in the
@@ -478,8 +480,13 @@ repetition (`a{2}`), a lazy `*?` or any other escape (`\d`, `\x41`) is refused. 
 (`UserPromptSubmit`, `Stop`, ...) take any. The hooks the Codex home gives every thread are switched off in a kit role's
 thread, by key: every handler of `<codex_home>/hooks.json` and of `<codex_home>/config.toml`'s `[hooks]` gets
 `hooks.state."<codex_home>/hooks.json:<event>:<group>:<handler>".enabled=false` (under the home's real path as well
-when it is a link), read afresh at each start; the home is the role's, the shared daemon's too, and nothing in it is
-changed. A `hooks.json` or `config.toml` that cannot be read or is not the shape Codex reads refuses the start, and
+when it is a link), and so does every other key of that `config.toml`'s `[hooks.state]` but the thread's own
+(`/<session-flags>/...`) and a repo's (`<repo>/.codex/hooks.json`, `<repo>/.codex/config.toml`): Codex reads
+`hooks.json` again at each thread start, resume and hook refresh, and runs a hook it finds at a key the state already
+trusts, so a hook added after the start at a key trusted before it stays off too. A key is judged as Codex reads
+it, trimmed of white space. All of it is read afresh at each start, and only then: a hook first trusted in the home
+after a kit role started is not in its thread's config until the role's next start. The home is the role's, the
+shared daemon's too, and nothing in it is changed. A `hooks.json` or `config.toml` that cannot be read or is not the shape Codex reads refuses the start, and
 doctor and `kit show` say so (`role pat: codex hooks <codex_home>/hooks.json: not a hooks file: ...: its start is
 refused`): a kit role never runs with hooks it could not switch off. `kit show` lists those keys (`hooks off:`,
 `hooks_off` in JSON). A repo's own `.codex/` hooks are the repo's, as its `AGENTS.md` is, and stay. zmina has no hooks

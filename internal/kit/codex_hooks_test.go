@@ -237,6 +237,7 @@ enabled = true
 		real + "/hooks.json:user_prompt_submit:0:0",
 		home + "/config.toml:stop:0:0",
 		real + "/config.toml:stop:0:0",
+		"elsewhere:stop:0:0",
 	}, h.Hooks)
 
 	for _, bad := range []string{`{"hooks": `, `[]`, `{"hooks": {"Stop": {}}}`, `{"hooks": {"Stop": [1]}}`, `{"hooks": {"Stop": [{"hooks": 1}]}}`} {
@@ -251,6 +252,73 @@ enabled = true
 
 	_, err = ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
 	assert.ErrorContains(t, err, "codex hooks", "a hooks.json that cannot be read")
+}
+
+// A key the user's state trusts with no hook there at the start is switched off too: Codex reads hooks.json again at
+// each thread start, resume and hook refresh, and a hook added at that key later would run. The thread's own keys (the
+// session flags) and a repo's .codex hooks stay, padded with white space as well, as Codex trims a key; a state that
+// is not a table refuses the start.
+func TestReadCodexHomeSwitchesOffEveryKeyItsStateTrusts(t *testing.T) {
+	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(home)
+	require.NoError(t, err)
+
+	write(t, home, "hooks.json", `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a"}]}]}}`)
+	write(t, home, "config.toml", `
+[hooks.state."`+home+`/hooks.json:stop:0:0"]
+trusted_hash = "sha256:1"
+
+[hooks.state."`+home+`/hooks.json:pre_tool_use:3:0"]
+trusted_hash = "sha256:2"
+
+[hooks.state."`+home+`/config.toml:session_start:0:1"]
+trusted_hash = "sha256:3"
+
+[hooks.state."/srv/repo/.codex/hooks.json:stop:0:0"]
+trusted_hash = "sha256:4"
+
+[hooks.state."/srv/repo/.codex/config.toml:stop:0:0"]
+trusted_hash = "sha256:5"
+
+[hooks.state."/<session-flags>/config.toml:stop:0:0"]
+trusted_hash = "sha256:6"
+
+[hooks.state."/etc/codex/hooks.json:stop:0:0"]
+trusted_hash = "sha256:7"
+
+[hooks.state." /srv/repo/.codex/hooks.json:pre_tool_use:0:0"]
+trusted_hash = "sha256:8"
+
+[hooks.state."\u00a0/<session-flags>/config.toml:pre_tool_use:0:0"]
+trusted_hash = "sha256:9"
+
+[hooks.state."  `+home+`/hooks.json:stop:0:0 "]
+trusted_hash = "sha256:10"
+
+[hooks.state."\t`+home+`/hooks.json:stop:1:0"]
+trusted_hash = "sha256:11"
+
+[hooks.state." "]
+trusted_hash = "sha256:12"
+`)
+
+	h, err := ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{
+		home + "/hooks.json:stop:0:0",
+		"/etc/codex/hooks.json:stop:0:0",
+		home + "/config.toml:session_start:0:1",
+		home + "/hooks.json:pre_tool_use:3:0",
+		home + "/hooks.json:stop:1:0",
+	}, h.Hooks, "Codex trims a key: so is it judged and written; an empty one is none")
+
+	write(t, home, "config.toml", `
+[hooks]
+state = 1
+`)
+
+	_, err = ReadCodexHome(home, filepath.Join(home, "none"), filepath.Join(home, "none"))
+	assert.ErrorContains(t, err, "hooks.state: not a table")
 }
 
 func mustJSON(t *testing.T, v any) string {

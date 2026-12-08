@@ -410,6 +410,50 @@ roles:
 	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"))
 }
 
+// A Codex role whose kit is gone loses zmina's links of its old kit skills at its next start, and only those: a role
+// without a kit starting in the same dir leaves another role's links where they are.
+func TestACodexRoleThatLostItsKitLosesItsSkillLinks(t *testing.T) {
+	lib := kitLibrary(t)
+	dir := t.TempDir()
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: codex
+    dir: `+dir+`
+    kit: {skills: [review]}
+  kim:
+    runtime: codex
+    dir: `+dir+`
+`)
+
+	link := filepath.Join(dir, ".agents", "skills", "review")
+
+	require.NoError(t, f.s.Up("pat"))
+	require.NoError(t, f.s.Up("kim"))
+
+	target, err := os.Readlink(link)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(f.s.Crew.Layout().Kit("pat"), "skills", "review"), target,
+		"a role without a kit leaves another role's links")
+	require.NoError(t, f.s.Down("pat", DownOptions{}))
+
+	raw, err := os.ReadFile(f.s.Crew.Path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(f.s.Crew.Path, []byte(strings.Replace(string(raw), "    kit: {skills: [review]}\n", "", 1)), 0o600))
+	f.s.Crew, err = crew.Load(f.s.Crew.Path)
+	require.NoError(t, err)
+
+	require.NoError(t, f.s.Up("pat"))
+	_, err = os.Lstat(link)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.True(t, f.ev.has("pat", "kit-skill-unlinked"))
+}
+
 // A kit's hooks (kit_base's first), MCP servers and settings are applied: the hooks files joined event by event into
 // the plugin's hooks/hooks.json, the servers into mcp.json passed with --mcp-config, the settings under zmina's own in
 // its --settings, where zmina's hooks and status line tap stay and a key zmina sets is zmina's.

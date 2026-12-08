@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -201,7 +202,9 @@ func ForeignSkills(dir, owned string, names []string) []string {
 // that is a link stays one: the file it points to is written. It gives the file; empty, with nothing written, for a dir
 // outside git.
 func ExcludeSkills(dir string, names []string) (string, error) {
-	out, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix")
+	// Outside git is told by git's English words: a localized git (LANG, LC_ALL) would say them otherwise.
+	out, err := gitEnv(context.Background(), dir, []string{"LC_ALL=C"}, "rev-parse", "--path-format=absolute",
+		"--git-common-dir", "--show-prefix")
 	if err != nil {
 		if strings.Contains(err.Error(), "not a git repository") {
 			return "", nil

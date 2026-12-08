@@ -72,19 +72,26 @@ var codexAdminSkills = kit.CodexAdminSkills
 // linkKitSkills links a Codex role's kit skills (built by buildKit) into dir/.agents/skills, the dir its session starts
 // in (its own, or a task's worktree), and takes zmina's links of skills its kit no longer names away there; in a git
 // checkout their paths go into zmina's block of the repo's info/exclude first. An entry of the dir's own with a kit
-// skill's name wins and is logged (kit-skill-kept). A role without a kit here, or a Claude one, writes nothing.
+// skill's name wins and is logged (kit-skill-kept). A Codex role without a kit here only has zmina's links of its own
+// old kit taken away (a kit dropped from the crew file leaves none behind for its session to see), never another
+// role's in the same dir. A Claude role writes nothing.
 func (s *Shift) linkKitSkills(r *crew.Role, dir string) error {
-	if !r.IsCodex() || !s.Crew.KitHere(r) {
+	if !r.IsCodex() {
 		return nil
 	}
 
-	skills := map[string]string{}
-	for _, e := range r.ResolvedKit().Of(kit.Skills) {
-		base := filepath.Base(e.Path)
-		skills[base] = filepath.Join(s.Crew.Layout().Kit(r.Name), kit.Skills, base)
+	owned, skills := s.Crew.Layout().Kits(), map[string]string{}
+
+	if !s.Crew.KitHere(r) {
+		owned = s.Crew.Layout().Kit(r.Name)
+	} else {
+		for _, e := range r.ResolvedKit().Of(kit.Skills) {
+			base := filepath.Base(e.Path)
+			skills[base] = filepath.Join(s.Crew.Layout().Kit(r.Name), kit.Skills, base)
+		}
 	}
 
-	l, err := worktree.LinkSkills(dir, s.Crew.Layout().Kits(), skills)
+	l, err := worktree.LinkSkills(dir, owned, skills)
 	if err != nil {
 		return fmt.Errorf("its kit skills could not be linked into %s: %w", dir, err)
 	}
