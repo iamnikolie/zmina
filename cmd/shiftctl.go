@@ -169,6 +169,11 @@ func (a *app) linesCommand() *cobra.Command {
 							q.PlanHeld, q.PlanHeldUntil.Format("Mon 15:04 MST"))
 					}
 
+					if !q.BatchUntil.IsZero() {
+						fmt.Fprintf(a.out, "  batched: routine lines only, they go together at %s (its batch window; a line of the owner's goes at once)\n",
+							q.BatchUntil.Format("15:04 MST"))
+					}
+
 					for _, l := range q.Signals {
 						line("signal   ", l, "")
 					}

@@ -46,6 +46,12 @@ func TestBatchHoldsRoutineLinesForTheWindow(t *testing.T) {
 	assert.Equal(t, given.Add(5*time.Minute), f.s.BatchUntil("designer"))
 	require.Len(t, p.raw, 1)
 
+	for _, q := range f.s.Queues() {
+		if q.Role == "designer" {
+			assert.True(t, given.Add(5*time.Minute).Equal(q.BatchUntil), "queue ls says when they go")
+		}
+	}
+
 	*f.now = given.Add(5*time.Minute - time.Second)
 	assert.Empty(t, f.s.deliverInbox("designer", *f.now))
 

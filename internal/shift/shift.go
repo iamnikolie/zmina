@@ -2061,6 +2061,9 @@ type QueueView struct {
 	// (`claude 5h window`), PlanHeldUntil until when, in the crew's location; the owner's own line still goes.
 	PlanHeld      string    `json:"plan_held,omitempty"`
 	PlanHeldUntil time.Time `json:"plan_held_until,omitzero"`
+	// BatchUntil says that what waits here is routine and waits for the role's batch window (batch.go): it goes together at
+	// that time, in the crew's location, unless a line that is not routine comes first.
+	BatchUntil time.Time `json:"batch_until,omitzero"`
 
 	rows rowCards
 	// joined is that a record of this view made of parts is a joined post (a role's, postJoined): each part is a queued
@@ -2273,6 +2276,10 @@ func (s *Shift) Queues() []QueueView {
 		if s.Now != nil {
 			if what, until, held := s.planHeldWhy(name, s.Now()); held {
 				q.PlanHeld, q.PlanHeldUntil = what, until.In(s.Crew.Location())
+			}
+
+			if until := s.batchUntil(name, s.Now()); !until.IsZero() {
+				q.BatchUntil = until.In(s.Crew.Location())
 			}
 		}
 

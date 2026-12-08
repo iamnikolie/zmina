@@ -918,7 +918,8 @@ gave the role a line between turns, a post or a line typed at its prompt (`batch
 has not passed since then and every line in its queue is routine, the queue waits — the beat, the delivery pass of the
 command that queued a line and the turn-end hook alike — and a pass finds nothing to give it. Once the window is
 over, the next beat gives what waits as one post (joined as above: at most 8 lines, the doorbell for a big one), and the
-window starts again. A role never given a line since this zmina (no `batched_at`) waits for nothing.
+window starts again. A role never given a line since this zmina (no `batched_at`) waits for nothing. `zmina queue ls`
+says it under the role (`batched: routine lines only, they go together at 14:05 …`; `--json`: `batch_until`).
 
 Routine is every queued line but: the owner's own message from Chat, a line whose delivery card says the owner queued it
 (`zmina send --when-idle` at his shell or from the cockpit), the role's boot line, the rename a start queued, a line only
