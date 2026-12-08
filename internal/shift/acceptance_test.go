@@ -44,7 +44,7 @@ func TestUnacceptedTaskAlertsOnceAndStalePacketsCannotAccept(t *testing.T) {
 	assert.Contains(t, f.s.State.Notes[0], "T-1 has no acceptance")
 	f.s.acceptanceAlerts()
 	assert.Len(t, f.s.State.Notes, 1)
-	f.tk.list[0].Updated = f.now.UTC()
+	f.tk.list[0].Title, f.tk.list[0].Updated = "another title", f.now.UTC()
 	require.ErrorContains(t, f.s.AcceptTask("T-1", d.ID), "task changed")
 	_, err := f.s.HandTask("designer", f.tk.list[0])
 	require.NoError(t, err)

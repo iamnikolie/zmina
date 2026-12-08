@@ -5822,12 +5822,8 @@ until it can go.
    (its own `task set <id> … --note` after it keeps the note: Checkpointed release). Once every note is saved and the role is
    plainly idle again, it goes down (`/exit`) and starts fresh in its first task's worktree, and its first lines say
    why, then hand it each task's packet with the note in it: `[zmina] restarted fresh: context 262k over restart_at
-   250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows. Accept each packet with its own command, even
-   if an earlier session accepted the task or a checkpoint was saved since.` (what Talk shows as the conversation
-   resets), then `[zmina T-5] Read handoff packet …` to accept as after `up --task`: the fresh session accepts it
-   whatever an earlier one did. A checkpoint saved after a hand-out leaves its packet current (its accept is not
-   refused for it); any other change to the task before the accept makes it stale, and the beat queues a new packet
-   for the same session itself (`packet-refreshed`) (queued before the start: `zmina skill restart`; each such restart is told as a record, `zmina skill rotations`). A new task, a draft, the
+   250k. Your note: T-5 7b2b6944f4c7, in each task's packet that follows. …` (Talk shows it as the conversation resets),
+   then `[zmina T-5] Read handoff packet …` to accept as after `up --task` (queued before the start: `zmina skill restart`; each such restart is told as a record, `zmina skill rotations`). A new task, a draft, the
    owner's line or another conversation calls the ask off (`restart-off`; asked again after 30 min; a role that
    closed or parked its last task instead is not paused: after a task, below, applies to that close); no note within
    10 min gives it up for that conversation (`restart-off`, and the dispatcher hears `<role>: wrote no note

@@ -43,7 +43,7 @@ func TestAcceptanceAlertSuppressesInactiveOrUnsubmittedWork(t *testing.T) {
 		}},
 		{"waiting dialog", true, func(f fix) { f.status("designer", "waiting", *f.now) }},
 		{"new live session", true, func(f fix) { f.rg.byPID[f.tm.up["designer"]].SessionID = "new-session" }},
-		{"changed task", true, func(f fix) { f.tk.list[0].Updated = f.now.UTC() }},
+		{"changed task", true, func(f fix) { f.tk.list[0].Title, f.tk.list[0].Updated = "another title", f.now.UTC() }},
 		{"failed submission", true, func(f fix) {
 			f.s.State.Role("designer").Failed = []Failed{{Line: f.tk.list[0].Delivery.Line, Error: "unconfirmed"}}
 		}},

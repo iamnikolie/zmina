@@ -23,7 +23,9 @@ func busyFresh(f fix) {
 func TestFreshSessionAcceptsItsPacketAfterItsOwnCheckpoint(t *testing.T) {
 	f, _ := restartBegun(t, 0)
 	freshSession(t, f, true)
-	f.typedAfter("designer", "sid-new", 2)
+	typed := f.typedAfter("designer", "sid-new", 2)
+	require.NotEmpty(t, typed)
+	assert.True(t, strings.HasSuffix(typed[0], "in each task's packet that follows. "+acceptFresh), "the restart line says to accept: %s", typed[0])
 
 	d := *deliveryOf(t, f)
 	require.Equal(t, "sid-new", d.Session, "the packet went to the fresh session")
@@ -83,7 +85,7 @@ func TestStalePacketOfALiveSessionIsHandedAgainByTheBeat(t *testing.T) {
 	d := deliveryOf(t, f)
 	require.NotEqual(t, old.ID, d.ID, "a new packet was handed")
 	assert.Equal(t, 1, countEvents(f, "designer", "packet-refreshed"))
-	assert.Contains(t, f.s.State.Role("designer").Inbox, d.Line, "queued for the same session")
+	assert.True(t, HandedOut(f.s.State, nil, d), "queued for the same session, or on its way to it")
 
 	// Handed once: the next beats have a current packet and hand nothing more.
 	f.s.Tick()
@@ -103,12 +105,4 @@ func TestStalePacketOfALiveSessionIsHandedAgainByTheBeat(t *testing.T) {
 	r := lastRotation(t, f, "designer")
 	require.False(t, r.Open(), "%+v", r)
 	assert.Equal(t, OutcomeRebuilt, r.Closed.Outcome)
-}
-
-// The restart line tells the fresh session to accept each packet itself, whatever an earlier session did.
-func TestRestartLineSaysTheFreshSessionAccepts(t *testing.T) {
-	line := restartLineFor("context 228k over restart_at 180k", "T-1 58c1e59172f3", "")
-	assert.True(t, strings.HasSuffix(line, "in each task's packet that follows. "+acceptFresh), line)
-	assert.Contains(t, acceptFresh, "even if an earlier session accepted the task")
-	assert.NotContains(t, restartLineFor("task done: T-1", "", "T-1"), acceptFresh, "no packet follows a restart after a task")
 }

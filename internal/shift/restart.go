@@ -1011,7 +1011,7 @@ func restartLineFor(why, notes, done string) string {
 		return restartLineHead + why + "."
 	}
 
-	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows. %s", why, notes, acceptFresh)
+	return restartLineHead + fmt.Sprintf("%s. Your note: %s, in each task's packet that follows.", why, notes)
 }
 
 // acceptFresh is what a restart line says of the packets that follow: an acceptance is of a session, so the fresh one accepts
@@ -1065,6 +1065,11 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 	}
 
 	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + s.wayBack(job.Name, job.Back)
+
+	// Last, so that what a card keeps of the line (its head) still names the notes and the tasks that wait.
+	if len(out.packets) > 0 {
+		line += " " + acceptFresh
+	}
 
 	// The restart line: the newest replaces what waits of the earlier ones.
 	rs := s.State.Role(job.Name)
