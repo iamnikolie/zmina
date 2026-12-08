@@ -934,6 +934,10 @@ queued for it with `zmina send --when-idle`. A signal of the owner's (source `ha
 that is not routine lets it go at once. A post into a turn it is in (`delivery_mid_turn`, the courier's pass included)
 starts no turn: it goes as before and does not start the window again.
 
+**The dispatcher's sleep.** `sleep_idle_minutes: <minutes>` on the dispatcher's entry (default off) lets it sleep: idle that long with nothing waiting,
+no task, no draft, no terminal attached, the ticker puts it down (`dispatcher-sleep`), and starts it again (its resume
+policy) once something waits past its batch window. `zmina ls`: `asleep, a line wakes it`; `send --if-up` still queues.
+
 ### The doorbell
 
 The doorbell (`doorbell`, default true; `doorbell: off` turns all of it off at the next beat). What is about to be

@@ -50,6 +50,11 @@ func (s *Shift) wantedUp(name string, r *crew.Role, now time.Time) string {
 	}
 
 	if r.Keep == crew.KeepAlways {
+		// A sleeping dispatcher is wanted up only when something waits for it (doze).
+		if name == s.Crew.Dispatcher && r.SleepAfter() > 0 && s.dispatcherWanted(now) == "" {
+			return ""
+		}
+
 		return keepAlwaysWhy
 	}
 

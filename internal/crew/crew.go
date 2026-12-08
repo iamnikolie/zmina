@@ -133,6 +133,9 @@ type Role struct {
 	ContextAction string `yaml:"context_action"`
 	// ReleaseIdleMinutes overrides the crew's release_idle_minutes for this role: minutes, or off.
 	ReleaseIdleMinutes string `yaml:"release_idle_minutes"`
+	// SleepIdleMinutes, on the dispatcher's entry only, lets it sleep: down once idle that long with nothing waiting for it,
+	// started again by the ticker when something does (minutes; off or empty: it never sleeps).
+	SleepIdleMinutes string `yaml:"sleep_idle_minutes"`
 	// RestartAt, RestartIdle and RestartDone override the crew's restart_at, restart_idle and restart_done for
 	// this role.
 	RestartAt   string `yaml:"restart_at"`
@@ -165,6 +168,7 @@ type Role struct {
 	contextMax  int
 	askBudget   int
 	releaseIdle time.Duration
+	sleepIdle   time.Duration
 	restartAt   int
 	skills      SkillList
 	outputCap   OutputCaps
@@ -205,6 +209,10 @@ const ReleaseOff = "off"
 // ReleaseAfter is how long the role may sit idle before the ticker releases it (parks what it holds and puts it
 // down); 0: never. Only a keep: manual role other than the dispatcher is ever released.
 func (r *Role) ReleaseAfter() time.Duration { return r.releaseIdle }
+
+// SleepAfter is how long the dispatcher may sit idle, with nothing waiting for it, before the ticker puts it to sleep; 0:
+// never. Set on the dispatcher's own entry only (sleep_idle_minutes).
+func (r *Role) SleepAfter() time.Duration { return r.sleepIdle }
 
 // DirErr says why the role's dir cannot be used (gone, not a directory), nil when it can. The crew still loads
 // with such a role, so one stale seat never stops the ticker; the role itself does not start.
@@ -1563,6 +1571,19 @@ func (c *Crew) resolve(strict bool) error {
 		if r.ReleaseIdleMinutes != "" {
 			if r.releaseIdle, err = parseRelease(r.ReleaseIdleMinutes); err != nil {
 				return fmt.Errorf("role %s: %w", name, err)
+			}
+		}
+
+		if r.SleepIdleMinutes != "" {
+			sleep, err := parseRelease(r.SleepIdleMinutes)
+			if err != nil {
+				return fmt.Errorf("role %s: sleep_idle_minutes: %w", name, err)
+			}
+
+			if name == c.Dispatcher {
+				r.sleepIdle = sleep
+			} else {
+				c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: sleep_idle_minutes is for the dispatcher's entry only, ignored", name))
 			}
 		}
 

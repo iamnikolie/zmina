@@ -363,6 +363,8 @@ type View struct {
 	Ended *RoleEnd `json:"ended,omitempty"`
 	// Asleep is when a role put to sleep (zmina down --until) wakes.
 	Asleep time.Time `json:"asleep,omitzero"`
+	// Sleeps is true for a dispatcher that sleeps when idle (sleep_idle_minutes): down, it wakes when a line waits for it.
+	Sleeps bool `json:"sleeps,omitempty"`
 	// Place is the node or nodes (alpha, beta) the crew file runs the role on, when the crew declares nodes: (the dispatcher's: home, and only when
 	// it is not run here); Away is true when that is not this node, so the role is never started here. Read from the
 	// crew file on every look; neither is kept in the state.
@@ -531,7 +533,8 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	rs := s.State.Role(name)
 	v := View{Runtime: r.Runtime, Profile: r.Profile, Role: name, Session: r.Session, Keep: r.Keep, About: r.About, Dir: r.Dir, State: PresenceDown,
 		Tasks: held[name], Inbox: len(rs.Inbox), Failed: len(rs.Failed), Attention: rs.attention(), NextRun: rs.NextRun,
-		Expires: r.ExpiresAt(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name), Lead: r.Lead}
+		Expires: r.ExpiresAt(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name), Lead: r.Lead,
+		Sleeps: name == s.Crew.Dispatcher && r.SleepAfter() > 0}
 	if rs.Dir != "" {
 		v.Dir = rs.Dir
 	} else if err := r.DirErr(); err != nil {
@@ -1964,7 +1967,8 @@ func (s *Shift) noteCapped(from, text string, ifUp, info, capped bool) (string, 
 	}
 
 	d := s.Crew.Dispatcher
-	if ifUp && !s.has(d) {
+	// A sleeping dispatcher is as good as up: the note wakes it (doze).
+	if ifUp && !s.has(d) && !s.dispatcherSleeps() {
 		return "", false, fmt.Errorf("%s: %w", d, ErrNotUp)
 	}
 

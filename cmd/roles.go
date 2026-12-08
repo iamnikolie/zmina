@@ -339,6 +339,10 @@ func downMarks(v shift.View) string {
 		m = append(m, "asleep until "+v.Asleep.Local().Format("Mon 15:04"))
 	}
 
+	if v.Sleeps {
+		m = append(m, "asleep, a line wakes it")
+	}
+
 	if !v.NextRun.IsZero() {
 		m = append(m, "next "+v.NextRun.Format("01-02 15:04"))
 	}

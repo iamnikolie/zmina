@@ -297,6 +297,11 @@ func (s *Shift) Tick() []string {
 			up = up && rs.Downing.IsZero()
 		}
 
+		if line := s.doze(name, r, now); line != "" {
+			did = append(did, line)
+			up = up && rs.Up
+		}
+
 		if line, note := s.release(name, r, now); line != "" {
 			did = append(did, line)
 
