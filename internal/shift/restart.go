@@ -1000,6 +1000,16 @@ func (s *Shift) wayBack(name string, old oldRun) string {
 	return " The conversation before: " + s.resumeCommand(name, old.session, old.dir, true)
 }
 
+// acceptNote is acceptFresh as a restart line says it when packets follow (after the notes and the tasks that wait, so that what
+// a card keeps of the line, its head, still names them), empty when none does.
+func acceptNote(packets bool) string {
+	if !packets {
+		return ""
+	}
+
+	return " " + acceptFresh
+}
+
 // restartLineFor is the line a restart queues first for the fresh session: why it was restarted, and where its note is (in each
 // task's packet), or after a task was done which task's result it ended with.
 func restartLineFor(why, notes, done string) string {
@@ -1064,12 +1074,8 @@ func (s *Shift) handOutFit(job Restart, fit bool) (handout, error) {
 		}
 	}
 
-	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + s.wayBack(job.Name, job.Back)
-
-	// Last, so that what a card keeps of the line (its head) still names the notes and the tasks that wait.
-	if len(out.packets) > 0 {
-		line += " " + acceptFresh
-	}
+	line := restartLineFor(job.Why, job.Notes, job.Done) + waitingNote(waiting) + acceptNote(len(out.packets) > 0) +
+		s.wayBack(job.Name, job.Back)
 
 	// The restart line: the newest replaces what waits of the earlier ones.
 	rs := s.State.Role(job.Name)

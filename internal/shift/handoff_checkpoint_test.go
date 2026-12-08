@@ -25,7 +25,7 @@ func TestFreshSessionAcceptsItsPacketAfterItsOwnCheckpoint(t *testing.T) {
 	freshSession(t, f, true)
 	typed := f.typedAfter("designer", "sid-new", 2)
 	require.NotEmpty(t, typed)
-	assert.True(t, strings.HasSuffix(typed[0], "in each task's packet that follows. "+acceptFresh), "the restart line says to accept: %s", typed[0])
+	assert.Contains(t, typed[0], "in each task's packet that follows. "+acceptFresh, "the restart line says to accept")
 
 	d := *deliveryOf(t, f)
 	require.Equal(t, "sid-new", d.Session, "the packet went to the fresh session")

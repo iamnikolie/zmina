@@ -775,7 +775,8 @@ func (s *Shift) RetryRotation(name string) ([]string, error) {
 	var earlier []string
 
 	if done := doneOf(rot); done != "" || len(held) > 0 {
-		line := restartLineFor(rot.Why, artifactNotes(held), done) + s.wayBack(name, oldRun{session: rot.From.Session, dir: rot.From.Dir})
+		line := restartLineFor(rot.Why, artifactNotes(held), done) + acceptNote(len(held) > 0) +
+			s.wayBack(name, oldRun{session: rot.From.Session, dir: rot.From.Dir})
 		if !s.restartLineHandled(name, rot, line) {
 			earlier = s.restartLinesWaiting(name)
 			heads = append([]headLine{{line: line, f: Facts{From: "zmina"}}}, heads...)
