@@ -160,7 +160,7 @@ func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
 
 	off := &app{out: io.Discard, err: io.Discard, crew: testCrew(t, "")}
 	off.goCacheBeat(now)
-	assert.Equal(t, 3, measured)
+	assert.Equal(t, 4, measured)
 	assert.NoFileExists(t, goCacheStatePath(filepath.Dir(off.crew)))
 }
 
