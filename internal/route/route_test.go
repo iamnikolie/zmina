@@ -453,6 +453,24 @@ func TestSameFamilyReview(t *testing.T) {
 		assert.Contains(t, d.Trace[0].Why, "no seat but the author and its copies can take it")
 	})
 
+	t.Run("each review rule keeps its own same_family", func(t *testing.T) {
+		in := Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}
+		seats := with(seats, asleep(codex("codex-dev", StateIdle)))
+
+		// Off first, finding no codex seat free: the next rule's on lets a claude seat take it.
+		offOn := Table{Rules: []Rule{{Kind: Review, Again: []string{"reviewer", "codex-dev"}},
+			{Kind: Review, Again: []string{"reviewer"}, SameFamily: true}}}
+		d := Decide(offOn, in, env(seats, plans(41, 50)))
+		assert.Equal(t, "reviewer", d.To)
+		assert.Contains(t, d.Trace[0].Why, "no seat of another model family than claude can take it")
+
+		// On first, naming only the author: the next rule's off still bars the claude reviewer.
+		onOff := Table{Rules: []Rule{{Kind: Review, Again: []string{"dev"}, SameFamily: true}, {Kind: Review, Again: []string{"reviewer"}}}}
+		d = Decide(onOff, in, env(seats, plans(41, 50)))
+		assert.Empty(t, d.To)
+		assert.Contains(t, d.Trace[1].Why, "no seat of another model family than claude can take it")
+	})
+
 	t.Run("off, the same seats give it to the other family", func(t *testing.T) {
 		off := Table{Rules: []Rule{{Kind: Review, First: "reviewer", Again: []string{"dev", "dev2", "codex-dev"}}}}
 		d := Decide(off, Input{Kind: "review", Of: &Task{ID: "T-14", Seat: "dev"}}, env(seats, plans(41, 50)))

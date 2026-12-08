@@ -122,6 +122,8 @@ type engine struct {
 	full bool
 	// resume has instance pass over an idle instance: its conversation is another's, and the work resumes its own.
 	resume bool
+	// same is the same_family of the rule being evaluated (Rule.SameFamily): false for every rule but a review rule that sets it.
+	same bool
 }
 
 // Decide answers: the first rule of the table that matches and yields a seat wins, and the busy policy is applied to
@@ -432,6 +434,8 @@ func (e *engine) freeOfPlan(s Seat) *Seat {
 }
 
 func (e *engine) eval(r Rule) outcome {
+	e.same = r.SameFamily
+
 	switch r.Kind {
 	case OtherCrew:
 		return e.otherCrew(r)
@@ -721,8 +725,8 @@ func (e *engine) familyOf(name string) (string, bool) {
 }
 
 // barred is why a seat may not review the work: it is the author or a copy of it, or it runs the author's model family (a
-// review is the other family's eyes, unless the review rule's same_family lets it), or the author's family is not known (nobody may then: the route does not guess). Empty
-// when it may, and for every seat when the work is no review of a task.
+// review is the other family's eyes, unless the review rule being evaluated has same_family), or the author's family is not
+// known (nobody may then: the route does not guess). Empty when it may, and for every seat when the work is no review of a task.
 func (e *engine) barred(name string) string {
 	author := e.in.reviewOf()
 
@@ -738,22 +742,11 @@ func (e *engine) barred(name string) string {
 		return "the author's model family is not known: " + e.in.Of.Seat + " is not a seat of this crew"
 	}
 
-	if f, ok := e.familyOf(name); ok && f == fam && !e.sameFamily() {
+	if f, ok := e.familyOf(name); ok && f == fam && !e.same {
 		return "the author's model family (" + fam + ")"
 	}
 
 	return ""
-}
-
-// sameFamily reports whether the table's review rule lets a seat of the author's model family review (same_family).
-func (e *engine) sameFamily() bool {
-	for _, r := range e.table.Rules {
-		if r.Kind == Review {
-			return r.SameFamily
-		}
-	}
-
-	return false
 }
 
 // familyText is how a review's seat stands to the author's model family fam, in a why.
@@ -849,7 +842,7 @@ func (e *engine) review(r Rule) outcome {
 		}
 
 		none := "no seat of another model family than " + fam + " can take it"
-		if e.sameFamily() {
+		if e.same {
 			none = "no seat but the author and its copies can take it"
 		}
 
