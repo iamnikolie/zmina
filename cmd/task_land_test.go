@@ -57,6 +57,14 @@ func TestTaskLandMovesTheBranchOnlyOverItsOwnHead(t *testing.T) {
 	git(wt, "merge", "--no-edit", "-q", "next")
 	head := rev(wt, "HEAD")
 
+	// A zmina a done check started acts for no one: it lands nothing, even where the role itself would.
+	t.Setenv("ZMINA_IN_CHECK", "1")
+	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.ErrorContains(t, err, "acts for no one")
+	assert.Equal(t, old, rev(repo, "next"), "next stays where it was")
+	assert.Nil(t, afterMergeTask(t, file, "T-1").Landed)
+	t.Setenv("ZMINA_IN_CHECK", "")
+
 	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1 landed: next "+head[:7]+" (was "+old[:7]+")\n", out)
