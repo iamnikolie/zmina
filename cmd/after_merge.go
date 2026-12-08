@@ -199,7 +199,7 @@ func afterMergeWhen(am task.AfterMerge) string {
 	return spanText(am.Span()) + " after " + after
 }
 
-// afterMergeWords is a check after merge in one line: `T-4: after merge, 24h after the merge: make probe · waits for the merge ·
+// afterMergeWords is a check after merge in one line: `T-4: after merge, 1d after the merge: make probe · waits for the merge ·
 // set by dispatcher (lead)`. A check the task's own role set is its author's exam of its own work: it is marked self-set, and
 // its pass is shown as the author's own word, not as verified.
 func afterMergeWords(t task.Task, am task.AfterMerge, c *crew.Crew) string {

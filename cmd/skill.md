@@ -2688,7 +2688,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
-| `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria:` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
+| `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each clipped to 300 characters), its criteria when it has some (a `criteria (set by …):` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number) and the late reports it has (`late:`), result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
 | `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--criteria …] [--check …]` | change state, note, title, project, url or budget (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. A dropped task is not closed as done (`--force` too) nor given a result: reopen it first; `drop` takes its waiting packet out and tells a seat that has it (A dropped task, under Task results). |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
@@ -2757,11 +2757,12 @@ close over them.
 
 The command gets the environment of the zmina that runs it, less what zmina keeps from roles' sessions (`$ZMINA_ROLE`,
 `CLAUDE_CONFIG_DIR`, tmux's and the terminal's variables) and less the variables whose names look like secrets: a name
-with one of these as a part (between underscores) or ending in `TOKEN` or `_KEY` — `TOKEN`, `SECRET`, `PASSWORD`,
-`PASSWD`, `PASSPHRASE`, `PASS`, `PWD` (not `PWD` alone), `PAT`, `AUTH`, `AUTHORIZATION`, `CREDENTIAL`, `COOKIE`,
-`API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY`, `DSN` — except a few that are not secrets (`SSH_AUTH_SOCK`, `PASSWORD_STORE_DIR`,
-`GOPRIVATE`, `GONOSUMDB`, `GONOPROXY`, `PWD`). The values of the variables taken out are blanked from the output, longest
-first, and so is the password of any `scheme://user:password@host` address wherever it is written: a `DATABASE_URL`
+with one of these as a part (between underscores) or ending in `TOKEN` or `_KEY`, or named `KEY` — `TOKEN`, `SECRET`,
+`PASSWORD`, `PASSWD`, `PASSPHRASE`, `PASS`, `PWD` (not `PWD` alone), `PAT`, `AUTH`, `AUTHORIZATION`, `CREDENTIAL(S)`,
+`COOKIE(S)`, `API_KEY` / `APIKEY`, `ACCESS_KEY` / `ACCESSKEY`, `PRIVATE_KEY`, and `DSN` as the last part — except a few that
+are not secrets (`SSH_AUTH_SOCK`, `PASSWORD_STORE_DIR`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GOPRIVATE`, `GONOSUMDB`, `GONOPROXY`,
+`GONOSUMCHECK`, `TOKENIZERS_PARALLELISM`, `PWD`). The values of the variables taken out, 8 bytes or longer, are blanked from
+the output, longest first, and so is the password of any `scheme://user:password@host` address wherever it is written: a `DATABASE_URL`
 stays in the environment, only its password is not recorded. The command line itself is stored and shown as given: put
 no secret in it. A check that exits 0 closes the task and is kept in `closed.check` (`run`, `source`, `commit`, `at`,
 `exit`, `duration_ms`, `output`: the last 40 lines, 300 characters each, 8 KiB in all, printable text); a failing or timed-out one closes nothing, exits 4, prints the same tail, and tells the
@@ -2804,7 +2805,7 @@ waiting … since …` (or `running since …`), `doctor` the holder and the cre
 checks. The check's `timeout` starts with the turn. `ZMINA_TEST_TURN` passes the turn down, so a `make verify`
 inside does not wait for itself; the lock stays with `task done` until the check ends (a killed one frees it):
 nothing the check left running keeps it. A wait that runs out is no failed check: nothing ran, exit code 6, the task
-stays open, kept as `check_env` (`no turn on the machine in 60m …`) and told to the dispatcher once. Without `turn` the
+stays open, kept as `check_env` (`no turn on the machine in 1h of waiting for it` with the default `wait`) and told to the dispatcher once. Without `turn` the
 check runs at once; an older zmina refuses the key. Outside a check, a waiting `make test` exits 75 after
 `ZMINA_TEST_WAIT` (30m; make exits 2); with `CI` set there is no turn.
 
@@ -3098,7 +3099,7 @@ again keeps a merge already found. `--window` is a span (`90m`, `24h`, `2d`; def
   it is handed out and started as the later sweep's task is. The old task records it (`follow_up`), the new one its origin
   (`after_merge_of`), and `task show` says both; event `after-merge-failed`. A check that could not run (exit 126 or 127, its
   `--env-rc`) judged nothing: a note to the dispatcher, no task (`after-merge-env`).
-- **Where it shows.** `zmina task after-merge T-4` and `task show T-4`: `after merge, 24h after the merge: <command> · waits for the
+- **Where it shows.** `zmina task after-merge T-4` and `task show T-4`: `after merge, 1d after the merge: <command> · waits for the
   merge · set by <who>`, then `due 28 Nov 14:00`, `passed …`, or `failed: exit 1, T-9`. The task's JSON carries it as `after_merge`
   (who set it in `by`). One the task's own role set is the author's exam of its own work: it runs all the same, `set by the author
   (dev): self-set`, and its pass reads `passed 28 Nov 14:00 (self-set: the author's own check, not verified)`; its
@@ -3148,7 +3149,7 @@ jobs that cannot be listed for certain) are parked, not shipped.
   still accepted is gated again.
 - **Where it shows.** `task show T-4`: `loop: merged 9f8e7d6c5b into main (27 Nov 14:00, make verify green); install by hand`,
   or `loop: gate conflict at 1a2b3c4d5e (27 Nov 14:00): the merge with main conflicts in …`. The events `loop-merged`,
-  `loop-not-merged`, `loop-gate`, `loop-waits`, `loop-held` and `loop-released` are in `zmina log`.
+  `loop-not-merged`, `loop-gate`, `loop-reopened`, `loop-waits`, `loop-held` and `loop-released` are in `zmina log`.
 
 ## Todo — what waits on the owner
 
