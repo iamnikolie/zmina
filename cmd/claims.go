@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/claim"
@@ -106,11 +107,19 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 			return false, errors.New("the task has no worktree to look in")
 		}
 
+		if err := notGuarded(base); err != nil {
+			return false, err
+		}
+
 		if _, err := os.Stat(base); err != nil {
 			return false, fmt.Errorf("its worktree %s is gone", base)
 		}
 
 		p = filepath.Join(base, p)
+	}
+
+	if err := notGuarded(p); err != nil {
+		return false, err
 	}
 
 	_, err := os.Stat(p)
@@ -123,6 +132,48 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 	default:
 		return false, err
 	}
+}
+
+// macGuarded are the places macOS asks the owner's leave to read (TCC), under the home directory and absolute. A record that
+// names a path there is marked unchecked, never looked at: every look by a zmina build (ad-hoc signed, so a grant does not
+// outlive the next build) would ask the owner again, and the cockpit marks records over and over.
+var macGuarded = []string{"~/Documents", "~/Desktop", "~/Downloads", "~/Pictures", "~/Movies", "~/Music",
+	"~/Library/Mobile Documents", "~/Library/CloudStorage", "/Volumes"}
+
+// notGuarded is nil unless p, cleaned, is in a place of macGuarded on macOS: then it says that zmina does not look there.
+func notGuarded(p string) error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+
+	home, _ := os.UserHomeDir()
+	if where := guardedPlace(p, home); where != "" {
+		return fmt.Errorf("it is under %s, which macOS asks the owner's leave to read: zmina does not look there", where)
+	}
+
+	return nil
+}
+
+// guardedPlace is the place of macGuarded that p is in, with home as ~, "" when it is in none.
+func guardedPlace(p, home string) string {
+	p = filepath.Clean(p)
+
+	for _, g := range macGuarded {
+		dir := g
+		if rest, ok := strings.CutPrefix(g, "~/"); ok {
+			if home == "" {
+				continue
+			}
+
+			dir = filepath.Join(home, rest)
+		}
+
+		if p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) {
+			return g
+		}
+	}
+
+	return ""
 }
 
 // judgeRecord marks what a record of the task says, as it is now.
