@@ -359,10 +359,10 @@ func TestUISpeaksEnglishOnly(t *testing.T) {
 		return string(b)
 	}
 
-	page, js := body("/"), body("/map.js")
-	require.Contains(t, js, "api/map/stream", "the page is the map")
-	require.Contains(t, body("/board.js"), "api/board/stream", "the board is its own page")
-	require.Contains(t, body("/board.html"), `<script src="board.js">`)
+	page, js := body("/"), body("/board.js")
+	require.Contains(t, page, `<script src="board.js">`, "the cockpit opens on the board")
+	require.Contains(t, js, "api/board/stream")
+	require.Contains(t, body("/board.html"), "location.replace", "the board's old address leads to it")
 	assert.NotContains(t, page, `id="langs"`, "the header has no language switch")
 	assert.NotContains(t, js, `get("lang")`, "no ?lang= override")
 	assert.NotContains(t, js, `getItem("zmina.lang")`, "a remembered language is not read")
