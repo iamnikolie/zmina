@@ -277,27 +277,28 @@ func TestExecDeadlineKillsTheGroup(t *testing.T) {
 	pidFile := filepath.Join(dir, "child.pid")
 	slow := script(t, dir, "slow", "sleep 60 &\necho $! > "+pidFile+"\nwait\n")
 
-	// Long enough for a loaded machine to start the script and let it write its child's pid before the deadline.
-	start := time.Now()
-	res := Exec(spec(slow, 2*time.Second, ""))
-
-	assert.True(t, res.TimedOut)
-	assert.False(t, res.OK())
-	assert.Equal(t, "timed out after 2s", res.Reason(2*time.Second))
-	assert.Less(t, time.Since(start), 10*time.Second, "not waited for the sleep")
-
+	// The kill says something only when it came after the script started its child and wrote the child's pid. A loaded
+	// machine can be slower than that to start a shell: such a run tests nothing, and is run again with twice the time.
+	// The deadline still ends every run: the script never exits by itself.
 	var pid int
 
-	require.Eventually(t, func() bool {
-		raw, err := os.ReadFile(pidFile)
-		if err != nil {
-			return false
+	for deadline := 2 * time.Second; pid == 0; deadline *= 2 {
+		require.LessOrEqual(t, deadline, 16*time.Second, "the script never got to write its child's pid")
+		require.NoError(t, os.RemoveAll(pidFile))
+
+		start := time.Now()
+		res := Exec(spec(slow, deadline, ""))
+
+		assert.True(t, res.TimedOut)
+		assert.False(t, res.OK())
+		assert.Equal(t, "timed out after "+deadline.String(), res.Reason(deadline))
+		assert.Less(t, time.Since(start), deadline+waitDelay+5*time.Second, "not waited for the sleep")
+
+		// The group is dead when Exec returns, so what the file holds now is all it will hold.
+		if raw, err := os.ReadFile(pidFile); err == nil {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
 		}
-
-		pid, err = strconv.Atoi(strings.TrimSpace(string(raw)))
-
-		return err == nil
-	}, 5*time.Second, 20*time.Millisecond)
+	}
 
 	require.Eventually(t, func() bool { return syscall.Kill(pid, 0) != nil }, 5*time.Second, 20*time.Millisecond,
 		"the child the plugin started is gone with it")
