@@ -18,9 +18,9 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - [x] 3. A step closes only with a handoff: what was done, what was checked, what is left, where the result is. A review
       ends with "ok" or "back", with reasons.
 - [x] 4. Code moves the states. The model only judges content.
-- [~] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
+- [x] 5. A work is done when all its parts and its own steps are done. Its last step hands the result to the owner:
       release, install or send.
-- [~] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
+- [x] 6. Limits live in code: review rounds and spend per work. Past a limit, the work goes to the owner.
 - [x] 7. Check a work when it is filed. Refuse it without a title that says what changes, without a why, or without a
       done check.
 
@@ -74,3 +74,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: plan rewritten around outcomes; owner decided 23 (reviewers per work) and widened 24.
 - 2026-12-08: work record (internal/work), status worked out from steps and parts, `zmina work` commands, `task new --work`, reviews and their verify inherit the work; filing refuses a title that names the doing (1, 2, 7, 13).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works, clears a date that came, follows up an answer from outside (2 reminders, then the owner), puts a work over budget, a review that did not agree and a 3-day stall before the owner; an ask about a work holds it waiting on the owner (3, 4, 21, 22; 5, 6 in part).
+- 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works and puts a done card before the owner, clears a date that came, follows up an answer from outside (2 reminders, then the owner), and puts a work over budget, a review that did not agree and a 3-day stall before the owner; a decision about a work holds it waiting on the owner (3–6, 21, 22). The release, install or send itself is the last step's job, under item 20.

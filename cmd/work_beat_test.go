@@ -63,6 +63,15 @@ func TestWorkBeatClosesAReadyWork(t *testing.T) {
 	assert.Equal(t, work.Done, w.State)
 	require.NotNil(t, w.Closed)
 	assert.Equal(t, "zmina", w.Closed.By)
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	all, _, err := askStore(c).Scan()
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, "Done: A new release of the tool is out", all[0].Title)
+	assert.Contains(t, all[0].Text, "Done check: the release page lists it")
 }
 
 // An open question to the owner about a work holds it waiting on him, even with every step done.
@@ -73,7 +82,7 @@ func TestWorkWaitsOnTheOwnersAnswer(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "--work", "W-1", "build the release")
 	require.NoError(t, err)
 
-	_, _, err = zm(t, file, "todo", "add", "--task", "T-1", "--rec", "yes", "Publish it today?")
+	_, _, err = zm(t, file, "todo", "add", "--task", "T-1", "--decide", "--rec", "yes", "Publish it today?")
 	require.NoError(t, err)
 
 	_, _, err = zm(t, file, "task", "done", "T-1")

@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -115,6 +116,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 			w.State, w.Wait = work.Done, nil
 			w.Closed = &work.Closure{By: "zmina", At: now, State: work.Done, Note: "every step and part is done"}
 			s.Log("", "work", w.ID, "done: every step and part is done")
+			a.workDelivered(s, b, w)
 
 			changed = true
 		case st.State != w.State && (st.State == work.Going || st.State == work.Waiting):
@@ -136,7 +138,7 @@ func ownerQuestions(c *crew.Crew) map[string]string {
 	out := map[string]string{}
 
 	for _, it := range all {
-		if it.Work == "" || it.To != "" || !it.Open() {
+		if it.Work == "" || it.To != "" || !it.Open() || it.Looks() {
 			continue
 		}
 
@@ -325,4 +327,60 @@ func stuckKey(w work.Work, st work.Status) string {
 	}
 
 	return "stuck:" + lastMove(w, st).UTC().Format("2006-01-02T15:04")
+}
+
+// workDelivered tells the owner a work of his is done: a look in todo with the done check and what the last step handed over
+// (its summary and where the result is). A part of another work of this crew is told with that work, not on its own.
+func (a *app) workDelivered(s *shift.Shift, b *work.Book, w work.Work) {
+	if !b.Top(w) {
+		return
+	}
+
+	text := "Done check: " + w.DoneWhen
+
+	if last := lastHandoff(s, b.Steps(w.ID)); last != nil {
+		for _, k := range []string{"summary", "artifacts", "remaining"} {
+			if v := strings.TrimSpace(last.Values[k]); v != "" {
+				text += "\n" + k + ": " + v
+			}
+		}
+	}
+
+	text += "\n\nzmina work show " + w.ID
+
+	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: w.ID,
+		Project: w.Project, Title: "Done: " + w.Title, Text: text}, s.Now())
+	if err != nil {
+		s.Log("", "work-failed", w.ID, "done not told: "+err.Error())
+
+		return
+	}
+
+	s.Log("", "work", w.ID, "told the owner it is done, "+ask.ID)
+}
+
+// lastHandoff is the result of the step closed last that saved one, nil when none did.
+func lastHandoff(s *shift.Shift, steps []task.Task) *record.Document {
+	var last *task.Task
+
+	for i, t := range steps {
+		if t.Result == nil || t.Closed == nil {
+			continue
+		}
+
+		if last == nil || t.Closed.At.After(last.Closed.At) {
+			last = &steps[i]
+		}
+	}
+
+	if last == nil {
+		return nil
+	}
+
+	d, err := record.Load(s.Crew.StateDir(), "result", last.ID, last.Result.Revision)
+	if err != nil {
+		return nil
+	}
+
+	return &d
 }

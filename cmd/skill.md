@@ -3016,10 +3016,10 @@ what was done, what was checked, what is left, where the result is), so the work
 with its verdict and a verify with its findings; the owner's hand, the dispatcher and zmina close a step without one;
 `--force` closes it anyway.
 
-A question to the owner about a work (`todo add --work W-3`, or `--task` of a step of one work) holds the work waiting on him
+A decision for the owner about a work (`todo add --decide --work W-3`, or `--task` of a step of one work) holds the work waiting on him
 until he answers. The ticker's **work beat** (each beat, on a node that runs the crew) moves the works with no model:
 
-- a work that is ready is closed as done, by zmina;
+- a work that is ready is closed as done, by zmina, and a work of no parent here puts a look before the owner (`Done: <title>`: the done check, and the summary and artifacts of the last step's handoff);
 - a date waited on that came is cleared, and the work goes on;
 - an answer from outside not come by its `--until` gets a **reminder step** for the role of the work's latest step (it drafts
   the reminder and puts it to the owner as a decision of the work; it goes out only with his yes), and a new follow-up date
