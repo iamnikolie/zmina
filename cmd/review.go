@@ -181,6 +181,18 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 		}
 	}
 
+	// A planted review that was closed has its plant decided, and its copy taken away, before its verdict is acted on.
+	if act.rev.ID != "" {
+		said = a.plantDecide(s, act.rev)
+	}
+
+	done, err := a.reviewDo(s, root, act, byID, rounds)
+
+	return append(said, done...), err
+}
+
+// reviewDo does act, what reviewDecide found due for root.
+func (a *app) reviewDo(s *shift.Shift, root task.Task, act reviewAct, byID map[string]task.Task, rounds int) ([]string, error) {
 	switch act.do {
 	case "make":
 		return a.startReview(s, root, byID, rounds)
@@ -327,14 +339,20 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		pick.role = route.Base(pick.role)
 	}
 
+	// One round-1 review in every auto_review plant reads a copy of the work with a defect planted in it (review_plant.go).
+	planted := a.plantPrepare(s, root, round)
+
 	t, pane, err := a.openTask(s, pick, ledger.NewTask{
 		Title:    reviewTitle(root),
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
-		AskedFor: reviewAskedFor(s, root, byID, round, rounds),
+		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copy()),
 	})
+
+	planted.done(s, root, t)
+
 	if err != nil && t.ID == "" {
 		return a.reviewWaits(s, root, "its task could not be made: "+refusalReason(err))
 	}
@@ -365,8 +383,9 @@ func reviewTitle(root task.Task) string {
 }
 
 // reviewAskedFor builds the text of the review of root in a round once the review has its id. The review before it is named when
-// it rejected the work: this one is told to check its notes.
-func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int) func(id string) string {
+// it rejected the work: this one is told to check its notes. cp, when set, is the review copy the review reads instead of the
+// work's worktree (auto_review's plant).
+func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, cp reviewCopy) func(id string) string {
 	prev, _ := reviewMade(byID, root.ID, round-1)
 	if prev.Review == nil || prev.Review.Verdict != task.VerdictReject {
 		prev = task.Task{}
@@ -376,7 +395,7 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 
 	return func(id string) string {
 		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd)})
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp})
 	}
 }
 
@@ -431,7 +450,7 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 
 	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round}
 	n.Title = reviewTitle(root)
-	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds)
+	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds, reviewCopy{})
 
 	if n.Repo == "" {
 		n.Repo, n.Project = from.Repo, from.Project
@@ -592,6 +611,9 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 	note := a.reviewFollowUp(s, root, rev, rounds)
 	if v != nil {
 		note = v.followUp(rev, rounds)
+	} else {
+		// The reviewer's notes reach the author as written: a planted review's say which line of what it read was not the work's.
+		note += plantNote(s, rev)
 	}
 
 	back, err := a.ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: note, Role: role, By: "zmina"})
@@ -691,7 +713,14 @@ type reviewText struct {
 	Held   []heldBefore
 	// Marks is what zmina's marks on the author's result say (reviewMarks), "" when it has none.
 	Marks string
+	// Copy is the checkout the review reads instead of the work's worktree (auto_review's plant); zero reads the worktree. The text
+	// names it as it names a worktree, and says nothing of a plant.
+	Copy reviewCopy
 }
+
+// reviewCopy is a review copy as a review's text names it: its directory, and its head, which the text names where it would
+// name the work's.
+type reviewCopy struct{ Dir, Head string }
 
 // reviewAsked is the text of a review task: what is reviewed and where to read it, then how to give the verdict. What the
 // author's task says is data another session wrote: it is quoted, cleaned and cut, and the text says so.
@@ -714,14 +743,25 @@ func reviewAsked(x reviewText) string {
 		b.WriteString("\n")
 	}
 
-	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", of.Worktree, of.Branch, of.Base,
-		quoteCommandArg(of.Worktree), quoteCommandArg(of.Base))
+	wt := of.Worktree
+	if x.Copy.Dir != "" {
+		wt = x.Copy.Dir
+	}
+
+	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", wt, of.Branch, of.Base,
+		quoteCommandArg(wt), quoteCommandArg(of.Base))
 
 	if of.Result != nil {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)
 
 		if c := of.Closed; c != nil && c.Check != nil {
-			at, run := donecheck.Line(c.Check.Commit[:min(len(c.Check.Commit), 8)]), donecheck.Line(c.Check.Run)
+			// A review copy's text names the copy's head where the check names the work's.
+			commit := c.Check.Commit
+			if x.Copy.Head != "" && c.Review != nil && commit != "" && strings.HasPrefix(c.Review.Head, commit) {
+				commit = x.Copy.Head
+			}
+
+			at, run := donecheck.Line(commit[:min(len(commit), 8)]), donecheck.Line(c.Check.Run)
 
 			switch {
 			case c.Check.Passed():
@@ -774,19 +814,28 @@ func reviewAsked(x reviewText) string {
 }
 
 // reviewBeat is the ticker's step for the loop: it finds what a crash left (a closing with its review due and no review made,
-// a verdict nobody acted on) and runs reviewStep for each. With auto_review off it reads nothing but the crew file and the state.
+// a verdict nobody acted on) and runs reviewStep for each, and sweeps the plants of reviews the loop did not reach (plantSweep).
+// With auto_review off it reads nothing but the crew file, the state and the plants' directory.
 func (a *app) reviewBeat() {
-	var ids []string
+	var (
+		ids   []string
+		sweep bool
+	)
 
 	if a.readState(func(s *shift.Shift) error {
 		ids = a.reviewDue(s)
+		sweep = plantsWait(s)
 
 		return nil
-	}) != nil || len(ids) == 0 {
+	}) != nil || len(ids) == 0 && !sweep {
 		return
 	}
 
 	_ = a.withState(func(s *shift.Shift) error {
+		if sweep {
+			a.printTick(a.plantSweep(s))
+		}
+
 		for _, id := range ids {
 			said, err := a.reviewStep(s, id)
 			if err != nil {

@@ -168,7 +168,7 @@ learn: on                                # zmina counts its own shifts: hard sig
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build first; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
-auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build first; {verify: on} has another seat check a reject's findings before the author gets them (default off); see Review
+auto_review: on                          # a task a role closes as done (one with a worktree) is reviewed by the seat the routes' review rule picks and a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review rule in routes; default off; every zmina must be this build first; {verify: on} has another seat check a reject's findings before the author gets them (default off); {plant: 10} has one round-1 review in 10 read a copy with a planted defect, to score the reviewers (default off); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main after make verify passed on the merge; it installs nothing (install by hand after a merge); repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
 rules: {accept: shadow}                  # which kinds of typed question a rule decides in your place, each off, shadow or on (kinds: accept, crew-sync, seat, priority; default off for every kind); seat may be a block, {mode: shadow, max: 3}, max being rules.seat.max, the most instances the seat rule may bring a role to (1 to 9; unset, the rule never says yes); criteria: {card: shadow} names the kinds read by meaning, each criteria:<kind> (a draft accepted by your criteria); pings: 2 is how many samples of accepted drafts a day reach you at once (0 to 50; absent 0: every sample waits for your digest); a kind, a mode or a key it does not know fails the load; your key: set it with zmina rules set (your shell only); a restore of the file that changes it is refused to a role; on acts only when your hand last set it (accept, crew-sync, seat, criteria:<kind>; priority reads as shadow), seat's max and pings too (else seat reads as shadow, pings as 0) (Rules; drafts: Rules, A kind read by meaning; Todo, The seat rule; priority: Rules, The priority rule; doctor: a rules line); every zmina must be this build before it is set
 rank: 1                                  # your order of your crews for the next seat start while memory is short: the lower starts first (a whole number from 1; anything else fails the load; absent: no rank); your key, by hand in each crew file: zmina seat set refuses it to everyone, and a restore of the file that changes it is refused to a role; with `rules: {priority: …}` the priority rule ranks the start after a memory shortage by it, in shadow only in this build (Rules, The priority rule; doctor: a rank line); every zmina must be this build first (an older one warns of the key)
@@ -4985,6 +4985,11 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   of 2.` A role that asked nothing shows only with a budget; none at all, no line. Only what a role put to the owner itself
   counts (`budgeted` in the ask's file), an instance's with its role's; `--role r` is r's role; `--json` has them as `asks`
   (role, asked, lapsed, budget); `--all` asks the peers too (one older than this has none).
+- **Planted defects**, under it, when `auto_review`'s plant decided on planted reviews in the window (Review, Plant): `Planted
+  defects: 2 caught of 3 (66%), 1 unread (the findings did not split); by seat: dev2 1/1 (1 unread), reviewer 1/2; by model:
+  gpt-6 1/2, opus 1/1 (1 unread).` Each score is caught of caught and missed; a void plant scores nothing. A reject that passed
+  because its only finding was the plant is not among the review findings above. Read from `plants/<review>.json`; `--role r` is
+  that seat's; `--json` has them as `plants`; `--all` asks the peers too (one older than this has none).
 - **Hours and compactions**, under the table: `At work 60.6 h wall-clock, 152.1 session-hours: 2.5 sessions at
   once.` — a role (a copy apart) is at work in a 5-minute stretch it replied in; wall-clock is the stretches of any
   counted role, each once (`--role r`: that role's). `Compacted 61 times: dispatcher 40, zmina-dev 8, …` — the
@@ -5488,6 +5493,53 @@ its lines is held back any more.
   - **Cost.** Only a reject whose findings split pays: one more task, which reads the cited lines at the head rather than the whole
     change (roughly a third to a half of the review's tokens), and up to an hour before the author has it. An accept costs nothing
     more. `zmina doctor`'s `review` line says `verify on`, and warns when the review rule names one seat (nobody can verify).
+- **Plant** (`auto_review: {verify: on, plant: 10}`, off by default; `plant: off` or absent, nothing in this item happens). One
+  round-1 review in every `plant` (2 to 100) reads a copy of the work with one known defect planted in it, so that each reviewer
+  seat and model is scored by what it catches. It needs `verify: on`: the planted defect is taken out of the findings by the
+  verify step, and a crew file with `plant` and no verify is refused (`auto_review plant needs verify: on`). The defect is
+  mechanical, never a model's: one mutation on one line the change adds, in a source file that is no test, outside strings and
+  comments (`<` and `<=`, `>` and `>=`, `==` and `!=`, `&&` and `||`, `true` and `false`, `+ 1` and `- 1`, a `!` dropped). Exactly
+  one review of each window of `plant` is planted, drawn as they come, so the count tells no seat which one it reads; a change
+  with no line to plant in takes none and leaves the window open. A review is counted once its task is made. A finding names the
+  plant when it cites its file (the path or its tail) and a line within 3 of it, or a range of at most 6 lines that comes that
+  near (a wider range is about a function or a file and names nothing); of several, the closest. It is the plant's for sure
+  (tight) when it cites the plant's line alone, or comes within a line of it and quotes the operator or word the plant changed
+  (`<=`, `&&`, `false`, …). A mutation may turn a wrong line of the author's into a right one (an off-by-one `<` made `<=`): the
+  reviewer then reads a right line, and an accept is scored missed though the work's line was never reviewed as shipped; rare,
+  and not guarded. `zmina doctor`'s `review` line says `plant 1 in 10`.
+  - **The copy.** The planted review reads a review copy, not the author's worktree: a `git clone --shared` of the work's
+    repository at `worktrees/.review/<random key>/<the work's worktree name>`, so the path names no review, with no remote, on a
+    branch named as the work's at the reviewed head, its base branch at the base's commit, and the defect amended into the head
+    commit with its message, author, dates and committer kept, so `git diff <base>...HEAD`, `git log` and `git log <branch>` read as
+    in the work. The planted commit is written only into the copy's own objects: no ref or object of the work's repository changes,
+    and nothing in the copy can reach the author's branch. The review's text names the copy where it names a worktree, and the
+    copy's head where its check line names the work's; it says nothing of a plant. What still differs: the copy's head sha and its
+    path. The review's `review.head`, the author's result and zmina's marks name the work's head, whose commit the copy shares: a
+    reviewer that reads that commit rather than the copy's `HEAD` reads the work without the plant, and is scored as if it had read
+    the plant. The copy is made, and its record kept in `plants/pending/<task id>.json`, before the review's task: a review that
+    could not be made counts nothing, and its next try takes the same copy, with no new draw; the beat takes away a pending plant
+    whose task no longer waits for that review, or one over 48 hours old. A step that fails (the change does not read, the copy
+    cannot be made) is an event `review-plant`, `no plant: <why>`, and the review reads the work. A record that cannot be saved once
+    the review is made is told to the dispatcher once: that review's plant is neither taken out nor scored.
+  - **The record.** `plants/<review id>.json` in the crew's directory while the review is open, `plants/done/<review id>.json`
+    once it is decided and its copy gone, so that the beat reads only the open ones (not on the task, so the review's `task show`
+    does not say it): the review, the task, the round, the seat, its model (the crew file's `model`, else its family) and family, the copy, the
+    work's head and the copy's, the defect (`file`, `line`, `kind`, `before`, `after`) and when it was made. `plants/count.json` is
+    how many round-1 reviews were counted and the window last planted.
+  - **The verdict.** When the review is closed, the record gets its outcome, when, and why: `caught` (a finding of the reject
+    names the plant, or an accept's finding does; the record keeps its id), `missed` (an accept, or a reject, with no finding at
+    the plant), `unread` (the
+    reject's findings do not split, so whether one names it is not known) or `void` (closed with no verdict, dropped, parked, or
+    its task is gone: it scores nothing). The finding that is the plant's for sure is taken out before the verify task is made: the
+    verifier never reads it and the author is not told of it, nor counted it. One that only comes near the plant is scored caught
+    but goes to verify like any: the verifier checks it against the work, where the plant is not, so a real finding next to the
+    plant still reaches the author. A reject whose only finding is the plant's for sure passes
+    as one whose every finding was held back, with no verify task: `T-1 passes review T-2 (round 1): its only finding named the
+    defect zmina planted in the copy it read`, and `task show T-2` says `verify: its only finding named … : the review passes`.
+    A reject whose findings do not split reaches the author as written, with a sentence saying which line of the copy was not the
+    work's. The copy is removed with the outcome, and the record moved to done. Event `review-plant` on the review, e.g. `caught: lt-to-le at api/limit.go:3, by
+    reviewer (gpt-6) in F1`. The ticker's beat sweeps the plants of reviews the loop did not reach (a review whose task was
+    reopened by hand, or is gone) and removes any decided plant's copy that is still there.
 - **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,

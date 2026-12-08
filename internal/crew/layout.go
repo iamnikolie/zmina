@@ -242,6 +242,10 @@ func (l Layout) RotationsFailed() string { return filepath.Join(l.Dir, "rotation
 // Worktrees holds the tasks' git worktrees.
 func (l Layout) Worktrees() string { return filepath.Join(l.Dir, "worktrees") }
 
+// Plants holds auto_review's plant records: one file per planted review, and the count of the reviews a plant was drawn
+// for.
+func (l Layout) Plants() string { return filepath.Join(l.Dir, "plants") }
+
 // ScoutMemory is a scout's memory file by default (a watch with task:): what its seat keeps between its tasks.
 func (l Layout) ScoutMemory(name string) string { return filepath.Join(l.Dir, "scouts", name+".md") }
 

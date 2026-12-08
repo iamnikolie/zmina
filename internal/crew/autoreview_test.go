@@ -94,3 +94,36 @@ func TestAutoReviewVerifyKey(t *testing.T) {
 		assert.ErrorContains(t, err, "auto_review", body)
 	}
 }
+
+// plant is off unless the block names it, takes a number from 2 to 100, and needs verify: the planted defect is taken out of the
+// findings by the verify, and without one it would reach the author.
+func TestAutoReviewPlantKey(t *testing.T) {
+	for body, want := range map[string]int{
+		"auto_review: on\n":                                       0,
+		"auto_review: {verify: on}\n":                             0,
+		"auto_review: {verify: on, plant: off}\n":                 0,
+		"auto_review: {verify: on, plant: 10}\n":                  10,
+		"auto_review: {plant: 2, verify: on}\n":                   2,
+		"auto_review:\n  verify: on\n  plant: 100\n  rounds: 3\n": 100,
+		"auto_review: {verify: off, plant: off}\n":                0,
+	} {
+		c, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		require.NoError(t, err, body)
+		assert.Equal(t, want, c.AutoReviewPlant(), body)
+	}
+
+	c, err := Load(write(t, "auto_review: {verify: on, plant: 10}\n"+autoReviewRoles))
+	require.NoError(t, err)
+	assert.Zero(t, c.AutoReviewPlant(), "no review rule: the loop is off, and the plant with it")
+
+	for body, want := range map[string]string{
+		"auto_review: {verify: on, plant: 1}\n":   "plant is off or a number from 2 to 100",
+		"auto_review: {verify: on, plant: 101}\n": "plant is off or a number from 2 to 100",
+		"auto_review: {verify: on, plant: on}\n":  "plant is off or a number from 2 to 100",
+		"auto_review: {plant: 10}\n":              "plant needs verify: on",
+		"auto_review: {verify: off, plant: 5}\n":  "plant needs verify: on",
+	} {
+		_, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		assert.ErrorContains(t, err, want, body)
+	}
+}

@@ -231,6 +231,9 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 	if rule.SameFamily {
 		verify += " · same_family on (a separate seat of the author's model family may review)"
 	}
+	if p := c.AutoReview.Plant; p > 0 {
+		verify += fmt.Sprintf(" · plant 1 in %d (a round-1 review reads a copy with a known defect; the catches are scored in zmina usage)", p)
+	}
 
 	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "), verify)

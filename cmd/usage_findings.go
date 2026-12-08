@@ -47,6 +47,11 @@ func usageFindings(crews []uiCrew, node string, since time.Time) []usageReview {
 				continue
 			}
 
+			// A pass with no verify task verified nothing: its only finding named a planted defect (review_plant.go).
+			if r.Verify.Outcome == task.VerifyPass && r.Verify.Task == "" {
+				continue
+			}
+
 			u := usageReview{Node: node, Crew: uc.Key, Review: t.ID, Reviewer: route.Base(t.Role), At: t.Closed.At,
 				Outcome: r.Verify.Outcome, Findings: r.Verify.Findings, Sent: len(r.Verify.Sent)}
 
