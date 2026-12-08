@@ -1,15 +1,22 @@
 /* zmina ui — the board. The tokens and the top strip are map.css's; here the filter, the four columns and the cards.
    A card's colour is its column's: you (waits on the owner), work (a role is at it), queued and done in the neutrals. */
 
-.filter { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
-.chip {
-  display: inline-flex; align-items: baseline; gap: .45rem; padding: .3rem .75rem; border-radius: 999px;
-  border: 1px solid var(--line2); background: none; color: var(--muted); font: inherit; cursor: pointer;
+/* The organizations: one segmented control, the same height and corners as the links beside it. */
+.filter {
+  display: flex; gap: 2px; margin-left: auto; padding: 2px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel);
 }
-.chip b { font: 600 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
-.chip:hover { color: var(--ink); border-color: var(--muted); }
-.chip.on { background: var(--panel2); color: var(--ink); border-color: var(--muted); }
+.chip {
+  display: inline-flex; align-items: baseline; gap: .4rem; padding: .3rem .65rem; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.chip b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.chip:hover { color: var(--ink); background: var(--panel2); }
+.chip.on { background: var(--line2); color: var(--ink); }
 .chip.on b { color: var(--muted); }
+.top .live { min-width: 0; font-size: 13px; }
+.top .links a { font-size: 13px; padding: .35rem .7rem; border-color: var(--line); }
 
 .board {
   flex: 1; min-height: 0; display: grid;
