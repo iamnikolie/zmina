@@ -158,7 +158,7 @@ quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes
 notify_again: 24h                        # an item that still blocks is pushed again this often (default 24h, 1h at least; off)
 ask_shelf: 7d                            # a look left unanswered this long lapses: a decision takes its recommendation, a check is set aside (default 7d, 1h at least; off)
 owner_lang: ru                           # the language you read: every role writes its questions to you in it (default: none said)
-plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run optional; see Plugins)
+plugins:                                 # programs told of what reaches you, able to answer back: a phone bridge (name; on, quiet_when_active, timeout, dialog_after, run, actions optional; see Plugins)
   - {name: pager, on: [ask, blocking, dialog, answered], quiet_when_active: 5m}
 timezone: Europe/Warsaw                  # the clock reminder times, role schedules, the budget's day and usage's days are read on (default: this machine's)
 lessons: on                              # daily triage of the roles' lessons into one draft MR on the crew's agentic-os (default off; see Lessons); {prune: on} adds the weekly pass that offers rules to take out (default off)
@@ -195,7 +195,7 @@ planner:                                 # the values the built-in planner works
 # x-defaults: &d {model: opus}           # a key of your own: x- and a name; zmina never reads or warns of it; an anchor here merges into a role with <<: *d
 # call: acme                             # a name for the main crew on this node, in place of default; it moves no tmux server, ticker or session name; one word; on a named crew a warning, ignored
 # name: ops                              # a second crew: tmux -L zmina-ops, its own ticker
-# prefix: ops-                           # default session names (default zm-); no '/': it reads as <node>/<crew>
+# prefix: ops-                           # default session names (default zm-, a named crew's <name>-); no '/': it reads as <node>/<crew>
 # retired: "2026-11-05"                  # zmina crew retire writes these two: this crew is no longer the live one
 # moved_to: box-ops/ops                  # ... and went on as this crew; alone it marks the crew retired too
 # spare: true                            # the owner's standby copy: no ticker by design; the cockpit never shows it red
@@ -585,7 +585,7 @@ The daemon's tool processes carry no `$ZMINA_ROLE`; zmina takes a command whose 
 (`task done`: its review, done note and hand-out check; so do `ack`, `note`, `todo`, `lesson`, `watch ack`, `inbox` and the notes of what a role read; and the name a change of the crew file is kept under in `crew history` and the log: `seat`, `retire`, `crew history --restore`, plus the `retention` and refused-`screen-rules.yaml` events). A thread no seat runs now
 (a child thread, a seat whose record lags, the owner's own Codex) cannot be told from the owner by its environment: in a crew that has a seat
 with `codex_transport: shared` it acts as `codex-thread`, a name of no role, which holds none of the owner's authority (a refusal says to run the
-command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever, except for what only the owner's hand runs: `org set`, a restore that changes `org:`, `crew push`, `crew pull`, `move`, `lesson revert` and `plugin deliver` ask every crew of the node, and refuse a Codex session while one of them does not read (see Organization). So do the owner's own answer on the todo (`--from hand`, `--from ui`, or none from what is taken for the hand) and a plugin's voice (`--by`): a Codex session any crew of the node could own is no owner there (see Todo).
+command from a plain terminal, which carries no thread; `task accept --role` still names the seat it claims); in a crew with no such seat it is the owner's hand, as ever, except for what only the owner's hand runs: `org set`, `org push`, a restore that changes `org:`, `rules:` or `rank:`, `crew push`, `crew pull`, `crew source <path>`, `seat move`, `rules set`, `rules resume`, `node drop` of any line, `lesson revert` and `plugin deliver` ask every crew of the node, and refuse a Codex session while one of them does not read (see Organization). So do the owner's own answer on the todo (`--from hand`, `--from ui`, or none from what is taken for the hand) and a plugin's voice (`--by`): a Codex session any crew of the node could own is no owner there (see Todo).
 A Codex seat runs on the normal service tier (`service_tier: default`) unless its role or its profile names one:
 `service_tier: priority` is Codex's fast mode, twice the price (`zmina usage` prices it so). The owner's global
 `service_tier` in `<codex_home>/config.toml` never reaches a crew: zmina passes the tier with every thread start and
@@ -640,7 +640,7 @@ The cockpit Terminals page remains the existing text/bridge view; it does not la
 create another thread writer. Native shared TUI attach is the local CLI command described above.
 
 Claude Remote Control, Claude tool names (`drop_tools` / `keep_tools`), `skills` and `output_cap` do not apply to Codex.
-Per-role Claude-only settings are rejected; crew `drop_tools`, `skills` and `output_cap` apply only to Claude
+A Codex role's own `drop_tools`, `keep_tools`, `skills`, `output_cap` or `remote_control: true` is rejected; crew `drop_tools`, `skills` and `output_cap` apply only to Claude
 (doctor does not warn of them).
 Configure Codex tools/permissions in its configuration. Codex token accounting feeds the same `usage`, task cost, UI totals and budget notifications as Claude.
 Snapshots live under the crew's `codex/usage/` directory and survive `down`, role removal and runtime changes.
@@ -817,7 +817,7 @@ A role started by an earlier zmina has neither hook until its next start and sho
 
 A start also records the zmina version that made it. After an install the roles keep the hook command lines the
 earlier zmina wrote and run them with the new executable: the hidden commands and flags those lines name
-(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, the `_codex` bridge's flags) stay valid across versions, a renamed one
+(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, `_context-check`, the `_codex` bridge's flags) stay valid across versions, a renamed one
 keeps its old name. A Codex role's bridge and a running `zmina ui` keep the earlier zmina's code until they are started
 again. `zmina doctor` says which (`versions`): a cockpit or a Codex bridge of another version warns, Claude roles
 started by another version are listed without a warning; `zmina restart <role> --continue` starts one with this
@@ -1061,7 +1061,7 @@ crew, a watch's note and every other health note are never info lines.
 |---|---|
 | `zmina ack <S-n>... \| --all [--role r]` | the lines are handled: not said again. An id that waits for no ack (acked already, dropped) or is another role's line is skipped with a warning on stderr, the rest are acked, exit 0; only the owner (no `$ZMINA_ROLE`) acks another role's ids, by id or `--all`. `--all`: every line of the calling role (`$ZMINA_ROLE`, or `--role`). |
 | `zmina lines [--role r \| --all] [--full] [--json]` | a role's lines in one view: first the ones delivered and not acked (`unacked`, as `lines unacked` lists them), then what waits for it and what failed, as `lines ls` shows them for that role. Default the calling role's (a run by hand: every role's), `--role` another's, `--all` every role's; `--full` every line whole, the unacked ones too; `nothing waits` when there is none. `--json`: `{"unacked": [...], "queues": [...]}`, both lists as `lines unacked --json` and `lines ls --json` have them. |
-| `zmina lines unacked [--role r \| --all] [--brief] [--json]` | (once `zmina pending`; the old name runs it, and the session-start hook keeps saying `pending --brief`) the lines delivered and not acked: id, role, since when, how many times said again. Default the calling role's. `--brief`: the block the hook gives the role at a session's start and after a trim (newest 20 lines; the tag rule after a compaction or clear, to the role itself only; the doorbells shown to the role and not fetched, each with its `zmina lines show` command), empty when nothing is to be told. |
+| `zmina lines unacked [--role r \| --all] [--brief] [--json]` | (once `zmina pending`; the old name runs it, and the session-start hook keeps saying `pending --brief`) the lines delivered and not acked: id, role, since when, how many times said again. Default the calling role's. `--brief`: the block the hook gives the role at a session's start and after a trim (newest 20 lines; the tag rule at every session start, to the role itself only; the doorbells shown to the role and not fetched, each with its `zmina lines show` command), empty when nothing is to be told. |
 
 Every tool's description sits in the context of every turn, used or not: a fresh session of a
 setup with many skills and plugins fills ~50k tokens before the first word, and `Artifact` alone
@@ -1107,7 +1107,7 @@ notice, the last words a role said (`now`), the folder-trust and exit questions,
 `means`, in words; `match`, one of `regexp`, `contains` or `prefix` with `trim`, `lower` and `skip_prefix`; `region`
 (`last_lines: N`, the rows from the bottom the reader captures, or `input_box`; none: the rows it was given); `scope` (`line`,
 the default, or `text`); `priority` (higher is tried first); `since` / `until`, free text for the CLI releases the row holds
-for. A row of `kind: builtin` only names logic that stays in Go (the input line's colours, a dialog's geometry, the walk
+for; `note`, free text of the crew's own (1024 bytes at most). A row of `kind: builtin` only names logic that stays in Go (the input line's colours, a dialog's geometry, the walk
 that cuts peek's footer); it is listed so that each way of reading a screen has an id, and cannot be overridden.
 
 When a CLI release words something differently, the crew mends it without a new zmina: `screen-rules.yaml` next to the crew
@@ -1128,8 +1128,8 @@ rules:
 
 Rows are bounded, because the file is read over every pane at every beat: a regexp or a literal is at most 512 bytes, a regexp
 of the file compiles to at most 250 instructions once its repeats are unrolled (`(?:a?){200}` is refused) and all its regexps
-together to at most 1000, a file lists at most 64 rows, a row reads only the first 512 characters of each line, `last_lines` is at most 80 (the capture the ticker and `zmina peek --why` both take), an id is letters, digits, `.`, `-` and `_`
-(64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag but `say_tail` and `chat_dialog_frame`, which are removed where they match: their `match` is a `regexp` alone; `scope`
+together to at most 1000, a file lists at most 64 rows, a row reads only the first 512 characters of each line, `last_lines` is at most 80 (the capture the ticker and `zmina peek --why` both take), an id is letters, digits, `.`, `-` and `_`,
+starting with a letter or digit (64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag but `say_tail` and `chat_dialog_frame`, which are removed where they match: their `match` is a `regexp` alone; `scope`
 is the flag's own (`text` for `trust_question` and `exit_dialog`, `line` for the rest) and may be left out; `region.last_lines`
 only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex table
 only sets `usage_limit` (every other flag is read for Claude screens). A row that names what its flag ignores is refused at load,
@@ -3237,7 +3237,7 @@ open ask.
 | `zmina todo add --action crew-push <node> [--task T-n] [--from <role>] [--project <p>]` | ask the owner to push this crew's file to one node of its `nodes:` (below); zmina reads both files and builds the ask itself, prints `A-3`. Any other words (`--rec`, `--option`, `--reason`, `--title`, `--kind`, `--blocks`, `--security`, `--decide`, `--until`, text after the node) are refused. It has no class: it never lapses. |
 | `zmina todo yes <id> --by <plugin> --action-sum <sum>` | the owner's yes to a crew push ask, through a plugin the crew file allows it: runs that push, once (below). |
 | `zmina todo done <id>` | a check (or a decision) is dealt with; a decided item is read and fine: closed, and the dispatcher hears nothing. `ignore` and `park` do the same (`park` still makes the `L-n`). That holds when the owner does it (terminal, page, a plugin); a role that closes one records what he said, and the dispatcher is told as for any ask. |
-| `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; every other action here takes `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. `--from hand` and `--from ui` say the answer is the owner's own: taken only from the owner's hand as `crew push` asks it (a plain terminal; no `$ZMINA_ROLE`, and no Codex session any crew of the node could own), else refused, and a role records his words without `--from`, under its own name. With no `--from`, a Codex session zmina takes for the hand over the crew it works alone (a shared seat's tool of another crew pointing `--crew` here, or any Codex session while a crew of the node has a seat on the shared daemon or does not read) acts as `codex-thread` whatever `--from` says, and stderr says why: with no `--from` it is recorded as `codex-thread`, with `--from <role>` under that role, the note says `recorded by <it>`, a decided item it closes is no review, and the owner is not taken to be at the machine. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
+| `zmina todo answer <id> <text...> [--by <plugin>]` | answer an ask or a waiting task (`T-62`) in the owner's words; on a decided item it says what to redo, and the dispatcher hears `A-5 · redo: <words> — decided: <text>`. The first answer wins: an ask that is closed is refused (`A-3 is already answered`, exit 1), and a plugin's answer to a waiting task already answered or set aside is refused too, so a late tap on a phone never counts beside the keyboard's; at the keyboard a follow-up answer to a waiting task, or one after `ignore`, works as it always did. `--by` is a plugin answering in the owner's voice (see Plugins): the dispatcher's note says `(answered through plugin pager)`; `todo yes`, `done`, `park` and `ignore` take `--by` too. Run by a role (`$ZMINA_ROLE`), it records what the owner said in chat, and the dispatcher's note says so: `(the owner's answer in chat, recorded by <role>)`. `--from hand` and `--from ui` say the answer is the owner's own: taken only from the owner's hand as `crew push` asks it (a plain terminal; no `$ZMINA_ROLE`, and no Codex session any crew of the node could own), else refused, and a role records his words without `--from`, under its own name. With no `--from`, a Codex session zmina takes for the hand over the crew it works alone (a shared seat's tool of another crew pointing `--crew` here, or any Codex session while a crew of the node has a seat on the shared daemon or does not read) acts as `codex-thread` whatever `--from` says, and stderr says why: with no `--from` it is recorded as `codex-thread`, with `--from <role>` under that role, the note says `recorded by <it>`, a decided item it closes is no review, and the owner is not taken to be at the machine. The note goes to the dispatcher at once when it can take one, else with the beat. Run by the dispatcher itself (yes, done, park and ignore too), nothing is queued back to it — it prints `recorded`; the log line and a waiting task's answered mark stay. |
 | `zmina keys <role> --choice <n> [--dialog <id>] [--by <plugin>]` (old name `choose <role> <n>`) | answer the question on a role's screen (a dialog with numbered choices, as `zmina ls --json` gives it) with choice n: the cursor moves there and Enter takes it, as Chat's `choose` does, and only while the session says it waits. `--dialog <id>` (`<role>:<fingerprint>`, or the fingerprint) refuses the press unless the question on the screen is still that one; a plugin must give it (see Plugins). Logged as `chose`. |
 | `zmina todo park <id>` | put it on the parked list (an ask becomes `L-n`, "from A-3"); for a waiting task the dispatcher hears `T-62 · later`. |
 | `zmina todo done L-3` / `todo park L-3` | a parked item its alarm brought back (`later add --until`): done closes it (the dispatcher hears `L-3 · done`); park puts it back on the list, off the todo, quietly. |
@@ -3272,7 +3272,7 @@ waiting on its screen reach a plugin as events too — sets
 `notify: off`, so nothing reaches him twice): each beat it reads the todo and sends what is due as one message
 (`waits on you: A-3 log in on the box (blocks dev)`, several as `2 wait on you: …; …`). An item goes as its id with
 the title it was given (an ask's `--title`, a task's `--title`), else with its kind (`A-7 decision`, `T-12 task`),
-and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder`): an item that holds a role up (an ask with `--blocks`,
+and the role it holds up: never its text, note or recommendation, which stay on the todo. `notify_on: blocking` (default, with `reminder` and `version`): an item that holds a role up (an ask with `--blocks`,
 a task waiting on him while its role sits idle, a role that has waited on its screen 15 minutes: Plugins, A role that waits) the first time it does and again every `notify_again` (default 24h;
 `off`: once) while it still does. `notify_on: ask`: every new ask, decision or check, once (not those open when
 pushing began, not the check a reminder made: its text already went). Nothing is pushed in `quiet_hours` (the crew's
@@ -3590,7 +3590,7 @@ in shadow; on a yes, while the ask is still open, it reads the ledger's facts ag
 now, and only a yes still moves local main to the gate's merge as the merge loop does (checkout on main and clean, main
 where the gate found it, a fast-forward). Then the ask closes `yes`, `closed_by: rule accept v1`, the task records the
 merge (`loop`), and a decided item for the owner's digest lands (role `zmina`, `rule.of` the ask): `Took T-1's reviewed
-work into local main (main a1b2c3d -> d4e5f6a)`. The asker is told (when up), the dispatcher gets a note; events
+work into local main (main a1b2c3d -> d4e5f6a), rule accept v1 answering A-1`. The asker is told (when up), the dispatcher gets a note; events
 `loop-merged`, `rule-taken`. Nothing is pushed, tagged or installed. A yes that can no longer be taken (the task or
 main moved, the checkout is not clean) leaves the ask open for its answer (event `rule-not-taken`); an owner verdict
 leaves it to whoever decides it today, as any ask. An ask made on whose kind is no longer on when the pass runs is
@@ -3611,7 +3611,7 @@ check that fails before the close leaves the ask open for the owner.
 (the host's and the plan's as the pass found them), and only a yes on the same role at the same `instances:` sets
 `instances:` one up in the crew file, as `zmina seat set <role> instances=N+1` does (history `by: zmina`, how `zmina
 seat set dev instances=3 (rule seat v1, A-1)`). The ask closes by the rule, a decided item lands (`Set dev's instances
-to 3 (from 2) for T-2`), and `rules.json` keeps `{kind: seat, what: seat-added, item, role, from, to}`. The ticker then
+to 3 (from 2) for T-2, queued at a busy one, rule seat v1 answering A-1`), and `rules.json` keeps `{kind: seat, what: seat-added, item, role, from, to}`. The ticker then
 looks at it on every beat: once nothing has queued at the role and its newest instance (`dev#3`) has held no task for
 2h (`empty`, since the first beat that saw it idle), the rule sets `instances:` back to `from`, with a decided item of
 its own (`Took back the instance of dev by rule`, `rule.of` the ask, `task` and the event's task the one the ask named;
@@ -3790,7 +3790,7 @@ plugin's or is spent, the role took another turn, the question is gone, the word
 take a line just now — and then **nothing was given to the role**: the plugin tells the owner that his answer was not taken, and that he
 answers in a terminal. An item id that is not `A-n`, `T-n` or `L-n` gets no argv.
 
-**Answering.** `todo answer`, `todo yes`, `todo done` and the other `todo` verbs, `zmina keys <role> --choice <n> --dialog <id>` and
+**Answering.** `todo answer`, `todo yes`, `todo done`, `todo park` and `todo ignore`, `zmina keys <role> --choice <n> --dialog <id>` and
 `zmina send <role> <text> --dialog <id>` (a turn's question: see below), take `--by <name>`, accepted only when `ZMINA_PLUGIN=<name>`
 is set, the crew file has a plugin of that name and no role is speaking (`ZMINA_ROLE` unset, and no Codex session any crew of the node could own: a seat's tool sets `ZMINA_PLUGIN` as easily; a plugin's own run from the ticker or a plain terminal carries no thread); the answer is recorded as the owner's,
 with `(answered through plugin pager)` in the dispatcher's note and the log. **A plugin is trusted with the owner's voice** — anything it passes on as his answer is taken as his — **and must
