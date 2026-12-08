@@ -182,8 +182,9 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 	}
 
 	asked := fmt.Sprintf("No answer yet from %s for the work %q (%s), waited on since %s. Draft a short reminder. It goes out only "+
-		"with the owner's yes: put the draft to him with zmina todo add --decide --work %s, then send it once he says yes. Close this "+
-		"step with your handoff.", what, w.Title, w.ID, at(s, wt.Since), w.ID)
+		"with the owner's yes: put the draft to him with zmina todo add --decide --work %s, send it once he says yes, and record it "+
+		"with zmina work out %s --what \"the reminder\" --to \"<whom>\" --yes <A-n>. Close this step with your handoff.", what, w.Title,
+		w.ID, at(s, wt.Since), w.ID, w.ID)
 
 	t, pane, err := a.openTask(s, rolePick{role: role, asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})

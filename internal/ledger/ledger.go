@@ -134,6 +134,8 @@ type Ledger struct {
 	// AutoReviewVerify is auto_review's verify: a reject's findings are verified before the author's task is reopened, and
 	// the worktree is kept for that (reviewPending).
 	AutoReviewVerify bool
+	// ReviewRounds, when set, is the rounds a task's works allow it, out of AutoReview (work.ReviewRounds): 0 makes no review.
+	ReviewRounds func(t task.Task, crew int) int
 	// Lead is the lead a role works under (the crew file's lead:), empty for an ordinary role: only that lead or the owner's
 	// hand files the worker's tasks (RefuseFiler), only whoever filed a worker's task or the owner closes it (refuseClose), and no review is
 	// made of them (the lead is their reviewer). nil: no role has a lead.

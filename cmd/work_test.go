@@ -322,3 +322,49 @@ func TestWorkNewWithItsFirstStep(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "W-3 is filed, its first step is not")
 }
+
+// Something goes out for a work only on the owner's own yes to an ask about it, one yes for one thing.
+func TestWorkOutNeedsTheOwnersYes(t *testing.T) {
+	crewFile := testCrew(t, workCrewRoles)
+
+	_, _, err := zm(t, crewFile, "work", "new", "--title", "The client has our answer on the dates", "--why", "the client asked",
+		"--done-when", "the answer is sent")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, crewFile, "todo", "add", "--work", "W-1", "--decide", "--rec", "send it", "Send the answer?")
+	require.NoError(t, err)
+
+	out := func(args ...string) error {
+		_, _, err := zm(t, crewFile, append([]string{"work", "out", "W-1", "--what", "the answer on the dates", "--to", "the client"}, args...)...)
+
+		return err
+	}
+
+	err = out("--yes", "A-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not answered yet")
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	_, _, err = zm(t, crewFile, "todo", "yes", "A-1")
+	require.NoError(t, err)
+
+	err = out("--yes", "A-1")
+	require.Error(t, err, "a role's yes is not the owner's")
+	assert.Contains(t, err.Error(), "not by the owner")
+
+	t.Setenv("ZMINA_ROLE", "")
+	_, _, err = zm(t, crewFile, "todo", "add", "--work", "W-1", "--decide", "--rec", "send it", "Send the answer now?")
+	require.NoError(t, err)
+	_, _, err = zm(t, crewFile, "todo", "yes", "A-2")
+	require.NoError(t, err)
+
+	require.NoError(t, out("--yes", "A-2"))
+
+	err = out("--yes", "A-2")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "one yes, one thing out")
+
+	text, _, err := zm(t, crewFile, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Contains(t, text, "the answer on the dates to the client (yes: A-2)")
+}

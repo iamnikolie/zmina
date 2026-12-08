@@ -510,6 +510,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 		AutoReview: s.Crew.AutoReviewRounds(),
 
 		AutoReviewVerify: s.Crew.AutoReviewVerify(),
+		ReviewRounds:     func(t task.Task, crew int) int { return workRounds(s.Crew, t, crew) },
 		Lead:             s.Crew.LeadOf,
 	}
 }

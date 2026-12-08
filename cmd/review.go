@@ -166,6 +166,13 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 		root = byID[t.Verify.Task]
 	}
 
+	// The work the task is a step of may say fewer rounds, or none.
+	if rounds = workRounds(s.Crew, root, rounds); rounds == 0 && root.Closed != nil && root.Closed.Review != nil && root.Closed.Review.Task == "" {
+		return nil, nil
+	}
+
+	rounds = max(rounds, 1)
+
 	act := reviewDecide(s, root, byID, rounds)
 	if t.Review != nil && act.rev.ID != t.ID {
 		return a.reviewAfterThe(s, t)
@@ -875,7 +882,12 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 	var ids []string
 
 	for _, t := range all {
-		if act := reviewDecide(s, t, byID, rounds); act.do != "" || act.link {
+		r := workRounds(s.Crew, t, rounds)
+		if r == 0 && t.Closed != nil && t.Closed.Review != nil && t.Closed.Review.Task == "" {
+			continue
+		}
+
+		if act := reviewDecide(s, t, byID, max(r, 1)); act.do != "" || act.link {
 			ids = append(ids, t.ID)
 		}
 	}

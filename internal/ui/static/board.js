@@ -388,6 +388,10 @@ async function openWork(c, trail) {
   const ex = attrs(el("button", "d-again", "Explain plainly"), { type: "button" });
   ex.onclick = () => { ex.remove(); explainInto(plain, { ...c, column: c.column || "" }, el("span")); };
   parts.push(el("div", "d-plain-foot", ex), plain);
+  if (w.out?.length) {
+    parts.push(el("section", "d-sec", el("h3", "", "Went out"), el("ul", "w-out", w.out.map((o) =>
+      el("li", "", el("span", "w-when", when(o.at)), el("span", "", o.what + " → " + o.to), el("span", "w-yes-by", "your yes" + (o.answer ? ": " + o.answer : "")))))));
+  }
   if (p.parts.length) {
     const open = (q) => {
       const next = { key: (q.crew || p.crew) + "/" + q.id, at: q.crew || p.crew, id: q.id, kind: "work", title: q.title, org: c.org, crew: c.crew, node: c.node };

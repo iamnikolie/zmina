@@ -74,6 +74,17 @@ type Wait struct {
 // RemindersMax is how many follow-ups an answer from outside gets before the work goes to the owner.
 const RemindersMax = 2
 
+// Outward is one thing that went outside for a work: what, to whom, when, who sent it, and the owner's yes (an ask he
+// answered, with his words when he wrote some).
+type Outward struct {
+	What   string    `json:"what"`
+	To     string    `json:"to"`
+	At     time.Time `json:"at"`
+	By     string    `json:"by,omitempty"`
+	Yes    string    `json:"yes"`
+	Answer string    `json:"answer,omitempty"`
+}
+
 // Closure is how a work was closed: by whom (a role, "hand" for the owner, "zmina" for the sweep), when, as what, and why.
 type Closure struct {
 	By    string    `json:"by"`
@@ -102,6 +113,9 @@ type Work struct {
 	// the owner (0: none).
 	Project string  `json:"project,omitempty"`
 	Budget  float64 `json:"budget,omitempty"`
+	// Review is how its steps are reviewed: "" as the crew file says (auto_review), "off" not at all, "1" to "5" at most
+	// that many rounds, never more than the crew file's.
+	Review string `json:"review,omitempty"`
 	// Lang is the language the owner reads the work in, when it was filed in one.
 	Lang    string    `json:"lang,omitempty"`
 	By      string    `json:"by,omitempty"`
@@ -110,6 +124,8 @@ type Work struct {
 	Closed  *Closure  `json:"closed,omitempty"`
 	// Told are the things the owner was told of the work once (budget, stuck, reminders), so a sweep tells each once.
 	Told []string `json:"told,omitempty"`
+	// Out is what went outside for the work (sent, published, paid), each with the owner's yes it went on.
+	Out []Outward `json:"out,omitempty"`
 }
 
 // WasTold reports whether the owner was told of what.
@@ -409,4 +425,24 @@ func (s *Store) Remove(id string) error {
 	}
 
 	return os.Remove(filepath.Join(s.Dir, id+".json"))
+}
+
+// ReviewRounds is how many review rounds a step of works ws gets, crew being the crew file's: the fewest any of them
+// allows, 0 when one says off.
+func ReviewRounds(ws []Work, crew int) int {
+	for _, w := range ws {
+		switch {
+		case w.Review == "off":
+			return 0
+		case len(w.Review) == 1 && w.Review[0] >= '1' && w.Review[0] <= '5':
+			crew = min(crew, int(w.Review[0]-'0'))
+		}
+	}
+
+	return crew
+}
+
+// ValidReview reports whether v is a work's review setting: "", off, or 1 to 5.
+func ValidReview(v string) bool {
+	return v == "" || v == "off" || len(v) == 1 && v[0] >= '1' && v[0] <= '5'
 }

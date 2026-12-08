@@ -3051,6 +3051,13 @@ and put the list to the owner to trim. `zmina work backfill` puts the open tasks
 reviews, their verifies and after-merge tasks is one) and prints the plan; `--apply` files it, `--all` takes closed tasks
 too. Tasks that only name one another become works of their own, and a look tells the owner which may be one.
 
+**Nothing goes outside without the owner's yes**: a letter sent, a version published, a payment. The role asks him first
+(`zmina todo add --decide --work W-n --rec "<send it>" "<what goes out, to whom>"`), sends only once he said yes, and
+records it: `zmina work out W-n --what "<what>" --to "<whom>" --yes A-n`. It is refused unless A-n is about the work (or
+one of its steps), answered yes or in his words by the owner himself (his hand, the cockpit, a plugin in his voice; never a
+role), and not the yes of something that went out already. `work show` and the work's page list what went out, when, to
+whom, on which yes.
+
 A task filed with no work stays one, as before: the board shows it as its own card.
 
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
@@ -3067,6 +3074,8 @@ the task a failed check after merge makes are steps of the works of the task the
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
 | `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
 | `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. |
+| `zmina work new … --review off\|1-5` / `work set <id> --review off\|1-5\|crew` | how its steps are reviewed: not at all, or at most that many rounds (never more than `auto_review`'s); default the crew file's. The fewest any of a step's works allows counts. |
+| `zmina work out <id> --what "<what>" --to "<whom>" --yes <A-n>` | record what went outside for the work, on the owner's yes (above). |
 | `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |
 
 ## Self-judged — where a role judges its own case

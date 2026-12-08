@@ -126,8 +126,17 @@ func (l *Ledger) reviewDue(t task.Task, c Change) (*task.ReviewDue, error) {
 		return nil, nil //nolint:nilnil // no review due is not an error
 	}
 
+	rounds := l.AutoReview
+	if l.ReviewRounds != nil {
+		rounds = l.ReviewRounds(t, rounds)
+	}
+
+	if rounds == 0 {
+		return nil, nil //nolint:nilnil // the task's work says no review
+	}
+
 	round, err := l.reviewRound(t.ID)
-	if err != nil || round > l.AutoReview {
+	if err != nil || round > rounds {
 		return nil, err
 	}
 

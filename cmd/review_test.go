@@ -1426,3 +1426,37 @@ func TestAnAcceptedHeadIsNotReviewedAgain(t *testing.T) {
 	require.NotNil(t, got, "a changed head is reviewed")
 	assert.Equal(t, 2, got.Round)
 }
+
+// A work decides its steps' review: off makes none, a number caps the rounds below the crew file's.
+func TestAWorkDecidesItsStepsReview(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+
+	as(t, "")
+
+	_, _, err := zm(t, file, "work", "new", "--title", "The login form takes a long name", "--why", "w", "--done-when", "d",
+		"--review", "off")
+	require.NoError(t, err)
+
+	id := workTask(t, file, "dev")
+	_, _, err = zm(t, file, "work", "add", "W-1", id)
+	require.NoError(t, err)
+
+	res := filepath.Join(t.TempDir(), "r.json")
+	require.NoError(t, os.WriteFile(res, []byte(`{"summary":"s","done":"d","remaining":"r","open_questions":"o","artifacts":"a","next_step":"n"}`), 0o600))
+
+	out := closeAs(t, file, "dev", id, "--result", res)
+	assert.NotContains(t, out, "review:", "no review for a work that says off")
+	assert.Nil(t, readTask(t, file, id).Closed.Review)
+
+	as(t, "")
+
+	_, _, err = zm(t, file, "work", "set", "W-1", "--review", "1")
+	require.NoError(t, err)
+
+	id = workTask(t, file, "dev")
+	_, _, err = zm(t, file, "work", "add", "W-1", id)
+	require.NoError(t, err)
+
+	out = closeAs(t, file, "dev", id, "--result", res)
+	assert.Contains(t, out, "round 1 of 1")
+}

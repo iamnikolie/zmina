@@ -89,7 +89,9 @@ func (s *Shift) worksRule(t task.Task) string {
 // follow-up and a new outcome go.
 const WorksRule = "This task is a step of the work %s. It closes only with your handoff: save the result (zmina --crew %s task " +
 	"result %s --file <json>), then close it. A task you file for this work is a step of it by itself; an outcome the owner " +
-	"did not ask for yet is a work of its own, a part of this one when it serves it (zmina work new --parent %s …).\n"
+	"did not ask for yet is a work of its own, a part of this one when it serves it (zmina work new --parent %s …). Nothing goes " +
+	"outside (sent, published, paid) without the owner's yes: ask him (zmina todo add --decide --work …), then record it (zmina " +
+	"work out … --yes <A-n>).\n"
 
 // criteriaRule is the part of a packet's instructions that says what done means, when the task has criteria; a task
 // without them gets nothing, so its packet is the one it always had.

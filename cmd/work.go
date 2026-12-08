@@ -60,7 +60,7 @@ func (a *app) workCommand() *cobra.Command {
 
 	c.AddCommand(a.workNewCommand(), a.workLsCommand(), a.workShowCommand(), a.workAddCommand(), a.workPartCommand(),
 		a.workSetCommand(), a.workWaitCommand(), a.workCloseCommand("done", work.Done), a.workCloseCommand("drop", work.Dropped),
-		a.workReopenCommand(), a.workBackfillCommand())
+		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand())
 
 	return c
 }
@@ -81,6 +81,10 @@ func (a *app) workNewCommand() *cobra.Command {
 			w.Title, w.Why, w.DoneWhen = strings.TrimSpace(w.Title), strings.TrimSpace(w.Why), strings.TrimSpace(w.DoneWhen)
 			if w.Budget < 0 {
 				return errors.New("--budget: a positive number of dollars")
+			}
+
+			if !work.ValidReview(w.Review) {
+				return errors.New("--review: off, or 1 to 5 rounds")
 			}
 
 			if err := work.Check(w, asIs); err != nil {
@@ -147,6 +151,7 @@ func (a *app) workNewCommand() *cobra.Command {
 	c.Flags().StringArrayVar(&w.Parents, "parent", nil, "a work this one is a part of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> (repeatable)")
 	c.Flags().StringVar(&w.Project, "project", "", "the product or project it is for")
 	c.Flags().Float64Var(&w.Budget, "budget", 0, "what it may cost, API-equivalent dollars, before it goes to the owner")
+	c.Flags().StringVar(&w.Review, "review", "", "how its steps are reviewed: off, or at most 1-5 rounds (default: the crew file's auto_review)")
 	c.Flags().StringVar(&w.Lang, "lang", "", "the language the owner reads it in (default: the crew file's owner_lang)")
 	c.Flags().BoolVar(&asIs, "as-is", false, "keep a title that names the doing or an id (the owner's own words)")
 	c.Flags().StringVar(&step, "step", "", "the role of its first step, asked with --asked")
@@ -376,6 +381,14 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintf(a.out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, at(s, w.Closed.At))
 	}
 
+	if len(w.Out) > 0 {
+		fmt.Fprintln(a.out, "\nwent out")
+
+		for _, o := range w.Out {
+			fmt.Fprintf(a.out, "  %s  %s to %s (yes: %s)\n", at(s, o.At), o.What, o.To, o.Yes)
+		}
+	}
+
 	if len(v.Parts) > 0 {
 		fmt.Fprintf(a.out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
 
@@ -542,9 +555,9 @@ func (a *app) workPartCommand() *cobra.Command {
 
 func (a *app) workSetCommand() *cobra.Command {
 	var (
-		title, why, doneWhen, now, project string
-		budget                             float64
-		asIs                               bool
+		title, why, doneWhen, now, project, review string
+		budget                                     float64
+		asIs                                       bool
 	)
 
 	c := &cobra.Command{
@@ -591,8 +604,20 @@ func (a *app) workSetCommand() *cobra.Command {
 					w.Now, w.NowAt, changed = strings.TrimSpace(now), s.Now(), append(changed, "now")
 				}
 
+				if f.Changed("review") {
+					if review == "crew" {
+						review = ""
+					}
+
+					if !work.ValidReview(review) {
+						return errors.New("--review: off, 1 to 5 rounds, or crew (the crew file's)")
+					}
+
+					w.Review, changed = review, append(changed, "review")
+				}
+
 				if len(changed) == 0 {
-					return errors.New("nothing to change: --title, --why, --done-when, --project, --budget or --now")
+					return errors.New("nothing to change: --title, --why, --done-when, --project, --budget, --review or --now")
 				}
 
 				if err := work.Check(w, asIs || !f.Changed("title")); err != nil {
@@ -623,6 +648,7 @@ func (a *app) workSetCommand() *cobra.Command {
 	c.Flags().StringVar(&project, "project", "", "the product or project it is for")
 	c.Flags().Float64Var(&budget, "budget", 0, "what it may cost before it goes to the owner; 0: none")
 	c.Flags().StringVar(&now, "now", "", "what is happening and what comes next, one line")
+	c.Flags().StringVar(&review, "review", "", "how its steps are reviewed: off, 1-5 rounds at most, or crew (the crew file's auto_review)")
 	c.Flags().BoolVar(&asIs, "as-is", false, "keep a title that names the doing or an id")
 
 	return c
@@ -1004,4 +1030,106 @@ func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Tas
 	a.assignTo(s, t, pane)
 
 	return t, nil
+}
+
+func (a *app) workOutCommand() *cobra.Command {
+	var out work.Outward
+
+	c := &cobra.Command{
+		Use:   "out <id> --what \"<what>\" --to \"<whom>\" --yes <A-n>",
+		Short: "Record what went outside for a work (sent, published, paid), on the owner's yes to the ask --yes names",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out.What, out.To, out.Yes = strings.TrimSpace(out.What), strings.TrimSpace(out.To), strings.TrimSpace(out.Yes)
+			if out.What == "" || out.To == "" || out.Yes == "" {
+				return errors.New("--what, --to and --yes: what went out, to whom, and the ask the owner said yes to")
+			}
+
+			return a.withState(func(s *shift.Shift) error {
+				store := workStore(s.Crew)
+
+				w, err := store.Get(args[0])
+				if err != nil {
+					return err
+				}
+
+				ask, err := askStore(s.Crew).Get(out.Yes)
+				if err != nil {
+					return err
+				}
+
+				if err := outwardYes(w, ask, taskStore(s.Crew)); err != nil {
+					return err
+				}
+
+				out.Yes, out.At, out.By, out.Answer = ask.ID, s.Now(), s.By, ask.Answer
+				w.Out, w.Updated = append(w.Out, out), s.Now()
+
+				if err := store.Put(w); err != nil {
+					return err
+				}
+
+				s.Log("", "work-out", w.ID, fmt.Sprintf("%s to %s, on the owner's yes (%s)", out.What, out.To, ask.ID))
+				fmt.Fprintf(a.out, "%s · out: %s to %s (yes: %s)\n", w.ID, out.What, out.To, ask.ID)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&out.What, "what", "", "what went out: the letter on the dates, version 2.4, the invoice for November")
+	c.Flags().StringVar(&out.To, "to", "", "to whom or where: the client, the release page, the bank")
+	c.Flags().StringVar(&out.Yes, "yes", "", "the ask (A-n) about this work the owner said yes to")
+
+	return c
+}
+
+// outwardYes checks that ask is the owner's yes for work w to go outside: a decision about it (the work, or one of its
+// steps), closed by the owner himself (his hand, the cockpit, a plugin in his voice) with yes or his words, and not
+// spent on something that went out already.
+func outwardYes(w work.Work, ask asks.Ask, tasks *task.Store) error {
+	about := ask.Work == w.ID
+	if !about && ask.Task != "" {
+		if t, err := tasks.Get(ask.Task); err == nil {
+			for _, r := range t.Works {
+				about = about || work.SameRef(r, w.ID)
+			}
+		}
+	}
+
+	switch {
+	case !about:
+		return fmt.Errorf("%s is not about %s: ask the owner about this work (zmina todo add --decide --work %s …)", ask.ID, w.ID, w.ID)
+	case ask.Open():
+		return fmt.Errorf("%s is not answered yet: nothing goes out before the owner says yes", ask.ID)
+	case ask.State != asks.Yes && ask.State != asks.Answered:
+		return fmt.Errorf("%s was closed as %s, not a yes: nothing goes out", ask.ID, ask.State)
+	case !strings.HasPrefix(ask.ClosedBy, "owner") && !strings.HasPrefix(ask.ClosedBy, "plugin "):
+		return fmt.Errorf("%s was answered by %s, not by the owner: a yes to go outside is his own", ask.ID, orText(ask.ClosedBy, "zmina"))
+	}
+
+	for _, o := range w.Out {
+		if o.Yes == ask.ID {
+			return fmt.Errorf("%s was the yes for %q already: one yes, one thing out; ask again", ask.ID, o.What)
+		}
+	}
+
+	return nil
+}
+
+// workRounds is the review rounds task t gets out of the crew file's: the fewest its works here allow.
+func workRounds(c *crew.Crew, t task.Task, rounds int) int {
+	if len(t.Works) == 0 {
+		return rounds
+	}
+
+	var ws []work.Work
+
+	for _, ref := range t.Works {
+		if w, err := workStore(c).Get(ref); err == nil {
+			ws = append(ws, w)
+		}
+	}
+
+	return work.ReviewRounds(ws, rounds)
 }

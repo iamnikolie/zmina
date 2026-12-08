@@ -47,11 +47,11 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 
 ## 4. The owner in the loop
 
-- [ ] 20. Nothing goes outside without the owner's yes: send, publish, pay. What went out is recorded: what, to whom,
+- [x] 20. Nothing goes outside without the owner's yes: send, publish, pay. What went out is recorded: what, to whom,
       when.
 - [x] 21. Waiting on outside has a follow-up date. After two reminders with no answer, the work goes to the owner.
 - [x] 22. A daily sweep puts stuck works on the board.
-- [ ] 23. The number of reviewers is decided inside each work (owner, 2026-12-08), not fixed by zmina. Today
+- [x] 23. The number of reviewers is decided inside each work (owner, 2026-12-08), not fixed by zmina. Today
       about half of all tasks are reviews.
 
 ## 5. Talking with the owner
@@ -77,3 +77,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: a step of a work closes with its handoff; the work beat closes ready works and puts a done card before the owner, clears a date that came, follows up an answer from outside (2 reminders, then the owner), and puts a work over budget, a review that did not agree and a 3-day stall before the owner; a decision about a work holds it waiting on the owner (3–6, 21, 22). The release, install or send itself is the last step's job, under item 20.
 - 2026-12-08: the board shows top works as cards (steps and parts folded in), the work page in the panel (why, done check, now, the owner's questions answered there, parts as a tree, steps with times, role, cost and handoff, totals), explanation from the work record, works from every node and a remote work's page read from its node (8–12). Checked on a trial crew in a scratch home; screenshots not possible while the display sleeps, checked through the DOM.
 - 2026-12-08: `work new --step <role> --asked` files a work with its first step, `--plan <role>` with a plan step whose parts the owner trims; a role's packet names the work its step is of and that it closes with its handoff; dispatcher and role instructions file works first; `work backfill` groups open tasks into works (unsure ones told to the owner) (14, 15, 18, 19). 16: wrapping every new task in a work broke the old close-with-a-note flow (62 tests), so a task filed with no work stays one and the board shows it as its own card; backfill wraps old ones. 17: dispatch rules exist (routes); removing the duplicate dispatcher seats is a change to live crews, done with item 30.
+- 2026-12-08: `work out` records what went outside (what, to whom, when) and is refused without the owner's own yes to an ask about the work, one yes per thing; roles are told so in the packet and the reminder step (20). A work says how its steps are reviewed (`--review off|1-5`), never more than the crew file's (23). Full suite green but for two old macOS temp-path tests.
