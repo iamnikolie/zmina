@@ -353,16 +353,49 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 	assert.False(t, ok)
 	require.Error(t, err, "a relative path that lands in Documents is not looked at either")
 
-	// The check is on the cleaned absolute path, after ~ and the worktree: no stat of a guarded place at all.
-	looked := []string{}
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "work", "acme"), 0o755))
-	w = newTaskWorld(task.Task{Worktree: filepath.Join(dir, "work", "acme")})
-	w.stat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Stat(p) }
-	for _, p := range []string{"~/Documents/x", "../../Documents/acme/a.md", "/Volumes/x"} {
-		ok, err := w.Exists(p)
-		assert.False(t, ok, p)
-		require.Error(t, err, p)
-		assert.Contains(t, err.Error(), "zmina does not look there", p)
+	// The check is on each component of the cleaned absolute path, after ~ and the worktree, before it is looked at; a link is
+	// read and its target checked the same way; letter case does not count. Nothing in a guarded place is ever looked at.
+	work := filepath.Join(dir, "work", "acme")
+	require.NoError(t, os.MkdirAll(work, 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents"), filepath.Join(work, "notes-link")))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents", "acme", "a.md"), filepath.Join(work, "a-link.md")))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "Documents", "acme"), filepath.Join(dir, "work", "into-docs")))
+	require.NoError(t, os.WriteFile(filepath.Join(work, "plain.md"), nil, 0o644))
+	require.NoError(t, os.Symlink("plain.md", filepath.Join(work, "plain-link.md")))
+
+	var looked []string
+	look := func(w *taskWorld) *taskWorld {
+		w.lstat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Lstat(p) }
+		return w
 	}
-	assert.Equal(t, []string{filepath.Join(dir, "work", "acme")}, looked, "only the worktree itself is looked at")
+	for _, c := range []struct{ worktree, path string }{
+		{work, "~/Documents/x"},
+		{work, "~/documents/acme/a.md"},
+		{work, "../../Documents/acme/a.md"},
+		{work, "/Volumes/x"},
+		{work, "/volumes/x"},
+		{work, "notes-link/acme/a.md"},
+		{work, "a-link.md"},
+		{filepath.Join(dir, "work", "into-docs"), "a.md"},
+		{work, strings.ToUpper(dir[:2]) + dir[2:] + "/DOCUMENTS/acme/a.md"},
+	} {
+		looked = nil
+		ok, err := look(newTaskWorld(task.Task{Worktree: c.worktree})).Exists(c.path)
+		assert.False(t, ok, c.path)
+		require.Error(t, err, c.path)
+		assert.Contains(t, err.Error(), "zmina does not look there", c.path)
+		for _, p := range looked {
+			assert.Empty(t, guardedPlace(p, dir), "%s: looked at %s", c.path, p)
+		}
+	}
+
+	looked = nil
+	ok, err = look(newTaskWorld(task.Task{Worktree: work})).Exists("plain-link.md")
+	assert.True(t, ok, "a link to a plain file is followed")
+	require.NoError(t, err)
+	ok, err = newTaskWorld(task.Task{Worktree: work}).Exists("missing.md")
+	assert.False(t, ok)
+	require.NoError(t, err)
+	assert.Empty(t, guardedPlace("/Users/alex/DocumentsOld/a", "/Users/alex"))
+	assert.Equal(t, "~/Documents", guardedPlace("/users/ALEX/documents/a", "/Users/alex"))
 }

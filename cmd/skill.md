@@ -6296,7 +6296,7 @@ why zmina could not back it), `not-addressed`, `met-by-check` and `stale` (crite
   `/`, `./`, `../`, `~/`), and left out otherwise, since a slash also joins words (accept/reject, a branch name). A worktree that is
   gone leaves it claimed. On macOS a path in a place the system asks the owner's leave to read (`~/Documents`, `~/Desktop`,
   `~/Downloads`, `~/Pictures`, `~/Movies`, `~/Music`, iCloud Drive and `~/Library/CloudStorage`, `/Volumes`), named or reached
-  from a worktree there, is never looked at: claimed, `could not tell: … zmina does not look there`. Each look would ask him again.
+  from a worktree there, through a link at any step of it or in another letter case, is never looked at (each step is checked before it is looked at, and a link is read, not followed): claimed, `could not tell: … zmina does not look there`. Each look would ask him again.
 - a sentence that says tests, a lint or a build pass (and says no failure): claimed, the worker's word. A sentence ends at `!`,
   `?`, `;`, a line's end, or a period that ends a word before a space, so `go test ./...`, `claim_test.go` and `v1.2` stay whole. The
   done check the task was closed on backs it (checked) only when all the sentence says is that the check's whole command passed:

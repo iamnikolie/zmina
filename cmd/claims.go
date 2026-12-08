@@ -33,11 +33,14 @@ type taskWorld struct {
 	head     string
 	headErr  error
 	headRead bool
-	// stat looks at a path (os.Stat); a test counts the looks.
-	stat func(string) (fs.FileInfo, error)
+	// lstat and readlink look at one path without following a link at its end (os.Lstat, os.Readlink); a test counts the looks.
+	lstat    func(string) (fs.FileInfo, error)
+	readlink func(string) (string, error)
 }
 
-func newTaskWorld(t task.Task) *taskWorld { return &taskWorld{t: t, stat: os.Stat} }
+func newTaskWorld(t task.Task) *taskWorld {
+	return &taskWorld{t: t, lstat: os.Lstat, readlink: os.Readlink}
+}
 
 // repo is the repository to ask git in: the task's repo, else its worktree.
 func (w *taskWorld) repo() string {
@@ -109,30 +112,79 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 			return false, errors.New("the task has no worktree to look in")
 		}
 
-		if err := notGuarded(base); err != nil {
-			return false, err
-		}
+		if ok, err := w.walk(base); err != nil || !ok {
+			if err != nil && strings.Contains(err.Error(), guardedWords) {
+				return false, err
+			}
 
-		if _, err := w.stat(base); err != nil {
 			return false, fmt.Errorf("its worktree %s is gone", base)
 		}
 
 		p = filepath.Join(base, p)
 	}
 
-	if err := notGuarded(p); err != nil {
-		return false, err
-	}
+	return w.walk(p)
+}
 
-	_, err := w.stat(p)
+// walk says whether the absolute path p is there, one component at a time: each is checked against the guarded places before
+// it is looked at (Lstat, never following it), and a symbolic link is read and its target walked in its place. So a link that
+// points into a guarded place, at any component, is refused before anything there is touched.
+func (w *taskWorld) walk(p string) (bool, error) {
+	for hops := 0; ; {
+		p = filepath.Clean(p)
+		if err := notGuarded(p); err != nil {
+			return false, err
+		}
 
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return false, nil
-	default:
-		return false, err
+		at := string(filepath.Separator)
+		rest := strings.Split(strings.TrimPrefix(p, at), string(filepath.Separator))
+		relinked := false
+
+		for i, part := range rest {
+			if part == "" {
+				continue
+			}
+
+			next := filepath.Join(at, part)
+			if err := notGuarded(next); err != nil {
+				return false, err
+			}
+
+			fi, err := w.lstat(next)
+
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				return false, nil
+			case err != nil:
+				return false, err
+			}
+
+			if fi.Mode()&fs.ModeSymlink == 0 {
+				at = next
+				continue
+			}
+
+			if hops++; hops > 40 {
+				return false, fmt.Errorf("too many links in %s", p)
+			}
+
+			target, err := w.readlink(next)
+			if err != nil {
+				return false, err
+			}
+
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(at, target)
+			}
+
+			p, relinked = filepath.Join(append([]string{target}, rest[i+1:]...)...), true
+
+			break
+		}
+
+		if !relinked {
+			return true, nil
+		}
 	}
 }
 
@@ -142,6 +194,9 @@ func (w *taskWorld) Exists(p string) (bool, error) {
 var macGuarded = []string{"~/Documents", "~/Desktop", "~/Downloads", "~/Pictures", "~/Movies", "~/Music",
 	"~/Library/Mobile Documents", "~/Library/CloudStorage", "/Volumes"}
 
+// guardedWords end the refusal of a guarded place.
+const guardedWords = "zmina does not look there"
+
 // notGuarded is nil unless p, cleaned, is in a place of macGuarded on macOS: then it says that zmina does not look there.
 func notGuarded(p string) error {
 	if runtime.GOOS != "darwin" {
@@ -150,15 +205,16 @@ func notGuarded(p string) error {
 
 	home, _ := os.UserHomeDir()
 	if where := guardedPlace(p, home); where != "" {
-		return fmt.Errorf("it is under %s, which macOS asks the owner's leave to read: zmina does not look there", where)
+		return fmt.Errorf("it is under %s, which macOS asks the owner's leave to read: %s", where, guardedWords)
 	}
 
 	return nil
 }
 
-// guardedPlace is the place of macGuarded that p is in, with home as ~, "" when it is in none.
+// guardedPlace is the place of macGuarded that p is in, with home as ~, "" when it is in none. Letter case does not count: a
+// macOS volume is case-insensitive as a rule, so ~/documents is ~/Documents there.
 func guardedPlace(p, home string) string {
-	p = filepath.Clean(p)
+	p = strings.ToLower(filepath.Clean(p))
 
 	for _, g := range macGuarded {
 		dir := g
@@ -170,6 +226,7 @@ func guardedPlace(p, home string) string {
 			dir = filepath.Join(home, rest)
 		}
 
+		dir = strings.ToLower(dir)
 		if p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) {
 			return g
 		}
