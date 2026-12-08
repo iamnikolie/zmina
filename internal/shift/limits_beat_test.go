@@ -2036,3 +2036,27 @@ func TestLimitsARecoveredDiskIsNoticedAtTheNextBeat(t *testing.T) {
 	require.Len(t, store.Pending(), 1)
 	assert.Equal(t, store.Pending()[0].ID, f.book(t).Holds[0].Ask)
 }
+
+// A release lets the roles go by the most valuable class of the tasks they hold first, and by the age of their lines within a class;
+// a role that holds no task counts as normal, and a task that waits on the pace counts for nothing.
+func TestLimitsReleaseOrderIsByClassThenAge(t *testing.T) {
+	f := fixtureWith(t, manyRoles)
+
+	for _, name := range []string{"dev3", "dev1", "dev5", "dev2"} {
+		require.NoError(t, f.s.Queue(name, "[dispatcher] for "+name))
+		*f.now = f.now.Add(time.Minute)
+	}
+
+	f.s.FlushCards()
+
+	urgent := openTask("T-1", "dev2")
+	urgent.Class = task.Urgent
+	background := openTask("T-2", "dev1")
+	background.Class = task.Background
+	paced := task.Task{ID: "T-3", Role: "dev4", State: task.Waiting, On: task.PacedOn, Class: task.Urgent, Paced: &task.Paced{Since: *f.now}}
+	f.holds("", urgent, background, paced)
+
+	got := f.s.releaseOrder(limits.PlanClaude, "")
+	assert.Equal(t, "dispatcher", got.Dispatcher)
+	assert.Equal(t, []string{"dev2", "dev3", "dev5", "dev4", "dev6", "dev1"}, got.Others)
+}

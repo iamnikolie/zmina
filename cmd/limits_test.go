@@ -42,7 +42,7 @@ func TestLimitsTextIsOneLineAPlanAndThePolicy(t *testing.T) {
 	assert.Equal(t, `claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Mon 13:15   seen 2m ago
 codex    week 50%         resets Fri 08:58                        seen 3h ago (codex-dev)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
-pace     claude 41% with 18% of the week gone: ahead of pace, scheduled work waits · codex 50% with 64% of the week gone: under pace, scheduled work runs
+pace     claude 41% with 18% of the week gone: ahead of pace, background work waits · codex 50% with 64% of the week gone: under pace, all work runs
 `, out.String())
 }
 
@@ -81,7 +81,7 @@ func TestLimitsTextForPlansNeverSeen(t *testing.T) {
 	assert.Equal(t, `claude   unknown (no status line has drawn the limits yet)
 codex    unknown (no Codex rollout with the limits found)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
-pace     claude unknown, scheduled work runs · codex unknown, scheduled work runs
+pace     claude unknown, all work runs · codex unknown, all work runs
 `, out.String())
 }
 
@@ -146,7 +146,7 @@ func TestLimitsFlowReadsTheTapFileAndTheCodexRollouts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Regexp(t, `claude +5h 12% +7d 41% +5h resets .+ · 7d resets .* seen 2m ago\n`, out)
 	assert.Regexp(t, `codex +week 50% +resets .* seen 1h ago \(~/\.codex\)\n`, out)
-	assert.Contains(t, out, "pace     claude 41% with 57% of the week gone: under pace, scheduled work runs · codex 50% with 71% of the week gone: under pace")
+	assert.Contains(t, out, "pace     claude 41% with 57% of the week gone: under pace, all work runs · codex 50% with 71% of the week gone: under pace")
 
 	out, _, err = zm(t, crewFile, "limits", "--json")
 	require.NoError(t, err)

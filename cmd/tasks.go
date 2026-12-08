@@ -47,6 +47,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 		routed  bool
 		loop    bool
 		because string
+		class   string
 		check   checkFlags
 	)
 
@@ -86,6 +87,20 @@ func (a *app) taskNewCommand() *cobra.Command {
 			}
 
 			n.Check = spec
+
+			// Loop work is background work unless --class says otherwise.
+			if class == "" && loop {
+				class = string(task.Background)
+			}
+
+			if class != "" {
+				cl, err := task.ParseClass(class)
+				if err != nil {
+					return err
+				}
+
+				n.Class = cl
+			}
 
 			var across *acrossLine
 
@@ -165,9 +180,11 @@ func (a *app) taskNewCommand() *cobra.Command {
 					return err
 				}
 
-				// Loop work (a cron's, a script's) is made only while its role's plan is not ahead of the weekly pace.
+				// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
+				// waits is made waiting for the pace (task.Paced), and not handed.
+				cl := task.Task{Class: n.Class, By: s.By}.ClassOf()
 				if loop {
-					if why, waits := a.loopWaits(s, pick.role); waits {
+					if why, waits := a.loopWaits(s, pick.role, cl); waits {
 						if asJSON {
 							return a.printJSON(map[string]any{"made": false, "why": why})
 						}
@@ -176,11 +193,23 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 						return nil
 					}
+				} else {
+					n.Paced = a.pacedFor(s, pick.role, cl)
 				}
 
 				t, pane, err := a.openTask(s, pick, n)
 				if err != nil {
 					return err
+				}
+
+				if t.WaitsForPace() {
+					if asJSON {
+						return a.printJSON(t)
+					}
+
+					fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
+
+					return nil
 				}
 
 				if pane.State == tmux.Up {
@@ -242,6 +271,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 	c.Flags().StringVar(&n.URL, "url", "", "the live thing to look at")
 	c.Flags().Float64Var(&n.Budget, "budget", 0, "what the task may cost, API-equivalent dollars: past it the "+
 		"ticker tells the dispatcher")
+	c.Flags().StringVar(&class, "class", "", "what the work is worth against its plan's pace: urgent (never waits on pace), "+
+		"normal (the default) or background (the default of --loop): see Limits")
 	c.Flags().BoolVar(&routed, "route", false, "the crew file's routes pick the role (leave <role> out): see zmina route")
 	c.Flags().BoolVar(&loop, "loop", false, "loop work, as a cron or script makes it: not made (exit 0, \"not made: …\") while the role's "+
 		"plan is spent ahead of the weekly pace (zmina limits); a role with pace: off, or limits pace: off, is not paced")
@@ -697,6 +728,14 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.out, "route:", routeLine(t.Route))
 				}
 
+				if line := classLine(t); line != "" {
+					fmt.Fprintln(a.out, "class:", line)
+				}
+
+				if line := pacedLine(t, s.Crew.Location()); line != "" {
+					fmt.Fprintln(a.out, "paced:", line)
+				}
+
 				if t.Scout != nil {
 					fmt.Fprintf(a.out, "scout: %s · memory %s\n", t.Scout.Watch, t.Scout.Memory)
 				}
@@ -899,6 +938,8 @@ type taskChange struct {
 	note, role, on      string
 	title, project, url string
 	budget              string
+	// class is --class: the task's class, - its default (set only).
+	class string
 	// handoff is the packet --handoff names: the hand-out the caller reports for.
 	handoff string
 	force   bool
@@ -929,6 +970,8 @@ func (o *taskChange) flags(c *cobra.Command, withRole bool) {
 		c.Flags().StringVar(&o.project, "project", "", "the project or product it is for (- clears it)")
 		c.Flags().StringVar(&o.url, "url", "", "the live thing to look at (- clears it)")
 		c.Flags().StringVar(&o.budget, "budget", "", "what the task may cost, API-equivalent dollars (- clears it)")
+		c.Flags().StringVar(&o.class, "class", "", "what the work is worth against its plan's pace: urgent, normal or "+
+			"background (- its default)")
 		c.Flags().StringArrayVar(&o.criteria, "criteria", nil, "what must be true for the task to count as finished, "+
 			"one line, the flag repeated for each; it replaces the list (an empty value alone clears it)")
 		c.Flags().StringVar(&o.on, "on", "", "with waiting: who it waits on when not the owner — a role or a person "+
@@ -945,7 +988,7 @@ func (a *app) taskSetCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use: "set <id> [state]",
 		Short: "Change a task: state (open, waiting [--on who], done, dropped), --note, --role, --title, --project, " +
-			"--url, --budget, --criteria, --check",
+			"--url, --budget, --class, --criteria, --check",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var st task.State
@@ -1226,7 +1269,7 @@ func checkExit(err error) error {
 // is held to the task's current hand-out (ledger.Current).
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
-		Project: o.project, URL: o.url, Budget: o.budget, Criteria: o.setCriteria, By: s.By, Check: o.check,
+		Project: o.project, URL: o.url, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
 		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
 }
 

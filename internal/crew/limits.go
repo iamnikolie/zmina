@@ -20,7 +20,8 @@ import (
 //	  codex:  {pinned: 80, warn: 75, checkpoint: 90}
 //	  # hold: a number holds the short window (Claude's 5-hour one); off holds none; a map says it per window:
 //	  #   hold: {five_hour: 97, seven_day: 98}
-//	  # pace: on (the default) or off: scheduled and loop work waits while the long window is spent ahead of pace
+//	  # pace: on (the default) or off: background work (scheduled, loop, a scout's) waits while the long window is spent ahead of pace
+//	  # pace_normal: off (the default) or points, 10 suggested: normal work waits too from that many points ahead of the pace line
 //
 // pinned and stop are percent of the 7-day (Claude) and the weekly (Codex) window and route work. warn and checkpoint are
 // percent of every window the plan reports and say what the crew does as it fills; hold is percent of the windows it names.
@@ -39,6 +40,7 @@ type ClaudeLimits struct {
 	Checkpoint *Share      `yaml:"checkpoint"`
 	Hold       *HoldShares `yaml:"hold"`
 	Pace       *OnOff      `yaml:"pace"`
+	PaceNormal *Share      `yaml:"pace_normal"`
 }
 
 // CodexLimits: from Pinned percent of the weekly window only work that needs Codex goes to it.
@@ -48,6 +50,7 @@ type CodexLimits struct {
 	Checkpoint *Share      `yaml:"checkpoint"`
 	Hold       *HoldShares `yaml:"hold"`
 	Pace       *OnOff      `yaml:"pace"`
+	PaceNormal *Share      `yaml:"pace_normal"`
 }
 
 // OnOff is a switch as the crew file spells it: on or off (true, false, yes and no read the same).
@@ -163,6 +166,23 @@ func (h *HoldShares) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// claudePaceNormal and codexPaceNormal are the plans' pace_normal as the file gives it, nil when it does not.
+func claudePaceNormal(l *Limits) *Share {
+	if l.Claude == nil {
+		return nil
+	}
+
+	return l.Claude.PaceNormal
+}
+
+func codexPaceNormal(l *Limits) *Share {
+	if l.Codex == nil {
+		return nil
+	}
+
+	return l.Codex.PaceNormal
+}
+
 // LimitsPolicy is the policy the crew file states over the defaults.
 func (c *Crew) LimitsPolicy() limits.Policy {
 	p := limits.DefaultPolicy()
@@ -182,6 +202,10 @@ func (c *Crew) LimitsPolicy() limits.Policy {
 		if cl.Pace != nil {
 			p.Claude.Pace = bool(*cl.Pace)
 		}
+
+		if cl.PaceNormal != nil {
+			p.Claude.PaceNormal = int(cl.PaceNormal.value())
+		}
 	}
 
 	if cx := c.Limits.Codex; cx != nil {
@@ -191,6 +215,10 @@ func (c *Crew) LimitsPolicy() limits.Policy {
 
 		if cx.Pace != nil {
 			p.Codex.Pace = bool(*cx.Pace)
+		}
+
+		if cx.PaceNormal != nil {
+			p.Codex.PaceNormal = int(cx.PaceNormal.value())
 		}
 	}
 
@@ -268,6 +296,15 @@ func (c *Crew) checkLimits() error {
 	if cx := c.Limits.Codex; cx != nil {
 		if err := share("codex.pinned", cx.Pinned); err != nil {
 			return err
+		}
+	}
+
+	for _, f := range []struct {
+		key string
+		s   *Share
+	}{{"claude.pace_normal", claudePaceNormal(c.Limits)}, {"codex.pace_normal", codexPaceNormal(c.Limits)}} {
+		if s := f.s; s != nil && !s.Off && (s.N < 1 || s.N > 100) {
+			return fmt.Errorf("limits.%s is points ahead of the pace line, 1 to 100, or off, not %d", f.key, s.N)
 		}
 	}
 

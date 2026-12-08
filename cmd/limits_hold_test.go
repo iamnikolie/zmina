@@ -45,7 +45,7 @@ func TestLimitsTextShowsTheMarksAndTheHolds(t *testing.T) {
 	assert.Equal(t, `claude   unknown (no status line has drawn the limits yet)
 codex    unknown (no Codex rollout with the limits found)
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
-pace     claude unknown, scheduled work runs · codex unknown, scheduled work runs
+pace     claude unknown, all work runs · codex unknown, all work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week 97%
 hold     claude 5h window at 97%, until 21:40 (2 roles, 14 lines waiting); the owner's own line passes
 `, out.String())

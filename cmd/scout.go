@@ -50,12 +50,18 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 		title = clip(w.Name+": "+withoutURLs(strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")), scoutTitleMax)
 	}
 
-	t, pane, err := a.openTask(s, pick, ledger.NewTask{
+	n := ledger.NewTask{
 		Title: title, Project: wt.Project, URL: e.URL, Repo: wt.Repo, Worktree: wt.Worktree, Criteria: wt.Criteria,
-		Note:  "made by scout " + w.Name,
+		Note: "made by scout " + w.Name, Class: task.Class(wt.Class),
 		Scout: &task.Scout{Watch: w.Name, Memory: wt.MemoryPath(), Text: text, Cut: cut},
-	})
-	if err != nil {
+	}
+
+	// A scout's task is background work unless its task: block says otherwise: while its class waits for the plan's pace it is
+	// made waiting (task.Paced), not handed; the ticker hands it once its class goes again.
+	n.Paced = a.pacedFor(s, pick.role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
+
+	t, pane, err := a.openTask(s, pick, n)
+	if err != nil || t.WaitsForPace() {
 		return t, err
 	}
 

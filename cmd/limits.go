@@ -199,23 +199,26 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 	return w.Flush()
 }
 
-// paceLine is each plan's weekly pace and what it does to scheduled and loop work: `claude 41% with 37% of the week gone: ahead of
-// pace, scheduled work waits · codex off`. A plan with no reset to read the line against is unknown, and keeps nothing back.
+// paceLine is each plan's weekly pace and what it keeps back: `claude 41% with 37% of the week gone: ahead of pace, background work
+// waits · codex off`. A plan with no reset to read the line against is unknown, and keeps nothing back.
 func paceLine(r limits.Report) string {
 	var parts []string
 
 	for _, plan := range []limits.Plan{limits.PlanClaude, limits.PlanCodex} {
 		p, ok := r.PaceOf(plan)
+		_, waits := r.PaceWaits(plan)
 
 		switch {
 		case !r.Policy.Paced(plan):
 			parts = append(parts, string(plan)+" off")
 		case !ok:
-			parts = append(parts, string(plan)+" unknown, scheduled work runs")
-		case p.Ahead():
-			parts = append(parts, p.String()+", scheduled work waits")
+			parts = append(parts, string(plan)+" unknown, all work runs")
+		case waits.Normal:
+			parts = append(parts, p.String()+", background and normal work wait")
+		case waits.Background:
+			parts = append(parts, p.String()+", background work waits")
 		default:
-			parts = append(parts, p.String()+", scheduled work runs")
+			parts = append(parts, p.String()+", all work runs")
 		}
 	}
 

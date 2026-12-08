@@ -108,3 +108,57 @@ func TestCollectReadsThePace(t *testing.T) {
 	moved, _ := r.In(loc).PaceOf(PlanClaude)
 	assert.Equal(t, loc, moved.Resets.Location())
 }
+
+// Ahead of the line, background work waits; from pace_normal points ahead normal work waits too; pace_normal 0 (off, the default) never
+// keeps normal work back, and a plan under the line, unpaced or with no pace keeps nothing back.
+func TestPaceWaitsByClass(t *testing.T) {
+	now := time.Date(2030, 1, 8, 12, 0, 0, 0, time.UTC)
+	half := now.Add(84 * time.Hour)
+
+	at := func(used float64, policy Policy) Report {
+		r := Report{Claude: &Claude{SevenDay: &Window{Used: used, Resets: paceAt(half)}, At: now}, Policy: policy}
+		r.Pace = r.Paces(now)
+
+		return r
+	}
+
+	cases := []struct {
+		name   string
+		used   float64
+		policy func(*Policy)
+		want   Waits
+	}{
+		{"under the line", 49, nil, Waits{}},
+		{"on the line", 50, nil, Waits{}},
+		{"a little ahead", 55, nil, Waits{Background: true}},
+		{"just short of pace_normal", 59.9, nil, Waits{Background: true}},
+		{"pace_normal ahead", 60, nil, Waits{Background: true, Normal: true}},
+		{"far ahead", 90, nil, Waits{Background: true, Normal: true}},
+		{"pace_normal off", 90, func(p *Policy) { p.Claude.PaceNormal = 0 }, Waits{Background: true}},
+		{"pace_normal 30", 70, func(p *Policy) { p.Claude.PaceNormal = 30 }, Waits{Background: true}},
+		{"pace off", 90, func(p *Policy) { p.Claude.Pace = false }, Waits{}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			policy := DefaultPolicy()
+			policy.Claude.PaceNormal = SuggestedPaceNormal
+
+			if c.policy != nil {
+				c.policy(&policy)
+			}
+
+			_, got := at(c.used, policy).PaceWaits(PlanClaude)
+			assert.Equal(t, c.want, got)
+
+			_, loop := at(c.used, policy).LoopWaits(PlanClaude)
+			assert.Equal(t, c.want.Background, loop, "loop work is background work")
+		})
+	}
+
+	_, got := at(90, DefaultPolicy()).PaceWaits(PlanClaude)
+	assert.Equal(t, Waits{Background: true}, got, "pace_normal is off by default")
+
+	_, got = Report{Policy: DefaultPolicy()}.PaceWaits(PlanCodex)
+	assert.Equal(t, Waits{}, got, "no reading, no pace: nothing waits")
+}

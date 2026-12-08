@@ -80,10 +80,11 @@ func (s *Shift) StartBlock(name string, now time.Time) string {
 
 // StartOnTask starts the role of task t on it, as zmina up --task does: in the task's worktree, on the conversation the task
 // recorded, with the task handed to it. started says whether the role is up on the task's account; why is "" when all went through. When
-// the role was not started, why says why not: StartBlock says no, the role holds other work (which comes first), the task's worktree
-// is gone, or the start failed. When it was started and the hand-out failed, started is true and why is the hand-out's error: the role
-// is up with its packet not handed, which is nothing like not started. With reconcile: assign the start keeps the role's count of
-// failed starts (a task given again and again does not wipe the ladder); without it it is zmina up's, which clears the count and the hold.
+// the role was not started, why says why not: StartBlock says no, the role holds other work (which comes first; a task waiting on the
+// pace is none), the task's worktree is gone, or the start failed. When it was started and the hand-out failed, started is true and why
+// is the hand-out's error: the role is up with its packet not handed, which is nothing like not started. With reconcile: assign the start
+// keeps the role's count of failed starts (a task given again and again does not wipe the ladder); without it it is zmina up's, which
+// clears the count and the hold.
 func (s *Shift) StartOnTask(t task.Task) (started bool, why string) {
 	seat := t.Role
 
@@ -93,7 +94,8 @@ func (s *Shift) StartOnTask(t task.Task) (started bool, why string) {
 
 	if s.Tasks != nil {
 		for _, other := range s.Tasks.Active() {
-			if other.Role == seat && other.ID != t.ID {
+			// A task that waits for its plan's pace is no work of the seat's yet: it comes after whatever goes now.
+			if other.Role == seat && other.ID != t.ID && !other.WaitsForPace() {
 				return false, "it holds " + other.ID + ", which comes first"
 			}
 		}

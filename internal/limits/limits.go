@@ -294,6 +294,8 @@ type ClaudePolicy struct {
 	Pinned int  `json:"pinned"`
 	Stop   int  `json:"stop"`
 	Pace   bool `json:"pace"`
+	// PaceNormal is how many points ahead of the pace line normal work waits too (PaceWaits); 0, the default: it never does.
+	PaceNormal int `json:"pace_normal,omitempty"`
 }
 
 // CodexPolicy: from Pinned percent only work that needs Codex goes there. With Pace, scheduled and loop work waits while the weekly
@@ -301,6 +303,8 @@ type ClaudePolicy struct {
 type CodexPolicy struct {
 	Pinned int  `json:"pinned"`
 	Pace   bool `json:"pace"`
+	// PaceNormal is as Claude's.
+	PaceNormal int `json:"pace_normal,omitempty"`
 }
 
 // The default thresholds.
@@ -308,6 +312,8 @@ const (
 	DefaultClaudePinned = 80
 	DefaultClaudeStop   = 99
 	DefaultCodexPinned  = 80
+	// SuggestedPaceNormal is the pace_normal the reference suggests to a crew that turns it on: by default it is off.
+	SuggestedPaceNormal = 10
 )
 
 // DefaultPolicy is the policy of a crew file with no limits: key.

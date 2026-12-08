@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -164,7 +163,7 @@ func (s *Shift) keepsInstance(name string) bool {
 }
 
 // sessionTask is the one task of those an instance holds (all) that its session works: the one handed to it last (the one it
-// was working), else the oldest open one, queued at it while it was busy. The rest wait for sessions of their own: no packet,
+// was working), else the open one of the most valuable class, the oldest of it, queued at it while it was busy. The rest wait for sessions of their own: no packet,
 // no delivery.
 func sessionTask(name string, all []task.Task) (task.Task, bool) {
 	var (
@@ -191,7 +190,10 @@ func sessionTask(name string, all []task.Task) (task.Task, bool) {
 		return task.Task{}, false
 	}
 
-	sort.SliceStable(open, func(i, j int) bool { return open[i].Created.Before(open[j].Created) })
+	// The most valuable class first, then the oldest.
+	slices.SortStableFunc(open, func(a, b task.Task) int {
+		return cmp.Or(a.ClassOf().Rank()-b.ClassOf().Rank(), a.Created.Compare(b.Created))
+	})
 
 	return open[0], true
 }
@@ -296,7 +298,7 @@ type QueuedTask struct {
 
 // Queued is every open task queued at a busy instance of the role base (one with instances:): an instance that holds more
 // than one active task works one in its session (sessionTask) and the rest wait for sessions of their own, each Since it came
-// to its instance. Oldest first.
+// to its instance. The most valuable class first (task.Class), the oldest first within it.
 func (s *Shift) Queued(base string) []QueuedTask {
 	if r, ok := s.Crew.Roles[base]; !ok || r.Instances == 0 || s.Tasks == nil {
 		return nil
@@ -339,7 +341,9 @@ func (s *Shift) Queued(base string) []QueuedTask {
 		}
 	}
 
-	slices.SortFunc(out, func(a, b QueuedTask) int { return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Task.ID, b.Task.ID)) })
+	slices.SortFunc(out, func(a, b QueuedTask) int {
+		return cmp.Or(a.Task.ClassOf().Rank()-b.Task.ClassOf().Rank(), a.Since.Compare(b.Since), cmp.Compare(a.Task.ID, b.Task.ID))
+	})
 
 	return out
 }

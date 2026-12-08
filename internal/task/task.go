@@ -129,6 +129,11 @@ type Task struct {
 	Sweep []string `json:"sweep,omitempty"`
 	// Scout is set on a task a scout made (a watch with task:): which, its memory file and what that said when the task was made.
 	Scout *Scout `json:"scout,omitempty"`
+	// Class is what the task is worth against its plan's pace (urgent, normal, background); empty: its default (ClassOf).
+	Class Class `json:"class,omitempty"`
+	// Paced is set while the task waits for its plan's pace: made while its class waited, it was not handed; it is waiting on
+	// PacedOn, and goes once its class goes again. nil: it never waited so, or it went.
+	Paced *Paced `json:"paced,omitempty"`
 	// Budget is what the task may cost, in API-equivalent dollars, before the ticker tells the dispatcher; 0: none.
 	Budget float64 `json:"budget,omitempty"`
 	// Closed is who closed the task, when, and with what note; nil while it is active, or closed by a zmina that

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,6 +91,8 @@ func TestAWatchEventMakesARoutedTaskWithTheScoutsMemoryInItsPacket(t *testing.T)
 	shown, _, err := zm(t, file, "task", "show", "T-1")
 	require.NoError(t, err)
 	assert.Contains(t, shown, "scout: errs · memory "+filepath.Join(dir, "scouts", "errs.md"))
+	assert.Contains(t, shown, "\nclass: background (its default)\n", "a scout's work is background")
+	assert.NotContains(t, rec, "class", "a default is not written")
 
 	// New news while T-1 is open makes no second task.
 	require.NoError(t, os.WriteFile(gate, []byte(`{"key":"api","fingerprint":"4","text":"4 new errors in api"}`+"\n"), 0o600))
@@ -151,6 +154,53 @@ func TestAScoutPausesAfterThreeEmptyClosesAndResumes(t *testing.T) {
 
 	_, _, err = zm(t, file, "watch", "resume", "ci")
 	require.Error(t, err)
+}
+
+// A scout's class: in its task: block is its tasks' class.
+func TestAScoutsClassIsItsTasks(t *testing.T) {
+	file := routeCrew(t, strings.Replace(scoutWatchYAML, "      kind: code\n", "      kind: code\n      class: urgent\n", 1))
+	routeLimits(t, file, 41, 50)
+
+	gate := filepath.Join(filepath.Dir(file), "gate.jsonl")
+	require.NoError(t, os.WriteFile(gate, []byte(`{"key":"api","fingerprint":"1","text":"2 errors in api"}`+"\n"), 0o600))
+
+	_, _, err := zm(t, file, "watch", "run", "errs")
+	require.NoError(t, err)
+
+	rec := readTaskFile(t, file, "T-1")
+	assert.Equal(t, "urgent", rec["class"])
+}
+
+// A scout's task is background work: while its plan is spent ahead of pace it is made waiting on the pace, not handed; a scout whose
+// task: block says urgent goes all the same.
+func TestAScoutsTaskWaitsForThePace(t *testing.T) {
+	file := routeCrew(t, scoutWatchYAML)
+	routeLimits(t, file, 70, 75) // both plans a little ahead of their line, under pinned
+
+	gate := filepath.Join(filepath.Dir(file), "gate.jsonl")
+	require.NoError(t, os.WriteFile(gate, []byte(`{"key":"api","fingerprint":"1","text":"2 errors in api"}`+"\n"), 0o600))
+
+	_, _, err := zm(t, file, "watch", "run", "errs")
+	require.NoError(t, err)
+
+	rec := readTaskFile(t, file, "T-1")
+	assert.Equal(t, "waiting", rec["state"])
+	assert.Equal(t, "pace", rec["on"])
+	assert.NotContains(t, rec, "delivery")
+	assert.Contains(t, rec["paced"].(map[string]any)["why"], "background work waits while ")
+
+	file = routeCrew(t, strings.Replace(scoutWatchYAML, "      kind: code\n", "      kind: code\n      class: urgent\n", 1))
+	routeLimits(t, file, 70, 75)
+
+	gate = filepath.Join(filepath.Dir(file), "gate.jsonl")
+	require.NoError(t, os.WriteFile(gate, []byte(`{"key":"api","fingerprint":"1","text":"2 errors in api"}`+"\n"), 0o600))
+
+	_, _, err = zm(t, file, "watch", "run", "errs")
+	require.NoError(t, err)
+
+	rec = readTaskFile(t, file, "T-1")
+	assert.Equal(t, "open", rec["state"])
+	assert.NotContains(t, rec, "paced")
 }
 
 func TestAScoutRunWithSeveralEventsIsOneTaskSaidOnce(t *testing.T) {

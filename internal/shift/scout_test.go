@@ -249,6 +249,8 @@ func TestAScoutTaskBlockIsChecked(t *testing.T) {
 	assert.ErrorContains(t, bad("      asked: x\n      role: designer\n      worktree: true\n"), "worktree: true needs a repo")
 	assert.ErrorContains(t, bad("      asked: x\n      role: designer\n      pause_after: 0.5\n"), "pause_after")
 	require.NoError(t, bad("      asked: x\n      role: designer\n      pause_after: off\n      memory: notes/errs.md\n"))
+	assert.ErrorContains(t, bad("      asked: x\n      role: designer\n      class: low\n"), "class: urgent, normal or background")
+	require.NoError(t, bad("      asked: x\n      role: designer\n      class: urgent\n"))
 }
 
 func TestAPauseNoticeRefusedByAFullQueueIsSaidOnceItDrains(t *testing.T) {

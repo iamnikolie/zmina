@@ -422,3 +422,28 @@ func TestQueuedWaitsSinceTheHandOutToItsInstance(t *testing.T) {
 	assert.Equal(t, f.now.Add(-5*time.Minute), since["T-3"])
 	assert.Equal(t, f.now.Add(-3*time.Hour), since["T-4"])
 }
+
+// Behind the task a session works, queued tasks wait by class first: an urgent one goes before an older normal one, a background one
+// after both; the session of an instance that is down starts on the most valuable one.
+func TestQueuedByClassThenAge(t *testing.T) {
+	f := busyWithOverflow(t)
+
+	urgent := openTask("T-3", "dev#2")
+	urgent.Class = task.Urgent
+	urgent.Created = f.now.Add(time.Hour)
+	background := openTask("T-4", "dev#2")
+	background.Class = task.Background
+	background.Created = f.now.Add(-time.Hour)
+	f.holds("dev#2", urgent, background)
+
+	var ids []string
+	for _, q := range f.s.Queued("dev") {
+		ids = append(ids, q.Task.ID)
+	}
+
+	assert.Equal(t, []string{"T-3", "T-2", "T-4"}, ids)
+
+	next, ok := sessionTask("dev#3", []task.Task{openTask("T-5", "dev#3"), background, urgent})
+	require.True(t, ok)
+	assert.Equal(t, "T-3", next.ID)
+}
