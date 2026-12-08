@@ -76,8 +76,9 @@ func ValidID(id string) bool  { return idPattern.MatchString(id) }
 func Hash(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
 func Prefix(id string) string { return "[zmina chat " + id + "] " }
 
-// tagMark is the tag zmina opens a line it posts to a role's own channel with (a Claude inbox, a Codex bridge's).
-var tagMark = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\] `)
+// tagMark is the tag zmina opens a line it posts to a role's own channel with (a Claude inbox, a Codex bridge's), with
+// the "[again n]" a line said again to the same session carries behind it.
+var tagMark = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\] (?:\[again [0-9]+\] )?`)
 
 // Normalize reads an owner's message from Chat: "[zmina chat <id>] <text>" as typed, or with zmina's tag in front as
 // posted to the role's own channel (a Claude inbox socket, a Codex bridge's inbox). A tagged one is Peer: the channel

@@ -304,11 +304,14 @@ func (e *Engine) act(d Driver, ev event, st *Step) {
 	}
 }
 
-// untag takes the tag of a posted line off its start.
+// againMark is the "[again n] " a line said again to the same session carries behind its tag.
+var againMark = regexp.MustCompile(`^\[again [0-9]+\] `)
+
+// untag takes the tag of a posted line off its start, and the again mark behind it.
 func untag(text string) string {
 	if strings.HasPrefix(text, "[zmina:") {
 		if _, rest, ok := strings.Cut(text, "] "); ok {
-			return rest
+			return againMark.ReplaceAllString(rest, "")
 		}
 	}
 

@@ -15,8 +15,9 @@ const PostedBy = "zmina"
 
 var (
 	// channelTag opens every line zmina delivers on a role's own channel (a Claude inbox socket, a Codex bridge's
-	// inbox): zmina and twelve base32 characters that are one start's (shift.tagMark). No other sender knows them.
-	channelTag = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\](?:\s+|$)`)
+	// inbox): zmina and twelve base32 characters that are one start's (shift.tagMark). No other sender knows them. A
+	// line said again to the same session carries "[again n]" behind it (shift.againMark), taken off with it.
+	channelTag = regexp.MustCompile(`^\[zmina:[a-z2-7]{12}\](?:\s+\[again [0-9]+\])?(?:\s+|$)`)
 	// bellLine is a doorbell as shift.bellText writes it: the lines it stands for wait in zmina's inbox, so the text
 	// of the turn says nothing of what they are. One rung before lines show had its name says inbox show.
 	bellLine = regexp.MustCompile(`^\[zmina\] [0-9]+ lines? waits? for you(?: \(.*\))?: zmina (?:lines|inbox) show (in-[0-9a-f]{12})$`)
