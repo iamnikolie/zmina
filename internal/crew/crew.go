@@ -440,6 +440,9 @@ type Crew struct {
 	// Learn is zmina's count of its own shifts (every crew of this user on this node, a day at a time, no model) and
 	// its optional weekly pass over what rose; off unless the crew file says learn: on (or gives a block).
 	Learn Learn `yaml:"learn"`
+	// Memory is zmina's pass that tidies the Claude auto memory of the crew's directories once its index grows past a
+	// size; on unless memory: off.
+	Memory Memory `yaml:"memory"`
 	// WorktreeGC is daily or off (the default): daily has the ticker run `zmina task gc` (never --force) once a
 	// day, so the worktrees of closed tasks whose branch is merged do not pile up.
 	WorktreeGC string `yaml:"worktree_gc"`
@@ -1402,6 +1405,10 @@ func (c *Crew) resolve(strict bool) error {
 	}
 
 	if err := c.Lessons.check(); err != nil {
+		return err
+	}
+
+	if err := c.Memory.check(); err != nil {
 		return err
 	}
 

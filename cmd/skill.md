@@ -151,6 +151,7 @@ restart_at: 250k                         # a role holding a task this full resta
 restart_idle: 1h                         # ... and one idle this long over 100k (default 1h, 20m at least; off)
 restart_done: 150k                       # a role whose task is done, holding none, this full restarts fresh (default 150k; off)
 start_max: 40k                           # a fresh Claude session's first request this full -> one item on the owner's todo (default 40k, 10k at least; off)
+memory: {every: 7d, max: 3k}             # zmina's memory pass: a model tidies the roles' auto memory past max, at most every (default on; off)
 notify: [push-cli, send, --title, zmina] # a push to you goes through this (text last; a string: sh -c, $1; a leading ~/ in a list is your home); off: none wanted, doctor stops warning
 notify_on: [reminder, blocking, version] # what is pushed: reminder, blocking (holds a role up), ask (every new ask), version; default reminder, blocking, version
 quiet_hours: 23:00-08:00                 # in timezone:; blocking and ask pushes wait until it is over (default none)
@@ -4148,6 +4149,42 @@ zmina ui connect --qr                              # scan the address, type the 
 The phone stays signed in as a session (see Sessions). To have the page send codes as well, a `--code-command` reads the message
 on its stdin, e.g. ntfy: `--code-command 'curl -fsS -d @- ntfy.sh/<private topic>'`; mail:
 `--code-command 'mail -s "zmina code" alex@example.com'`.
+
+## Memory pass — zmina tidies the roles' auto memory
+
+Claude Code's auto memory is a folder per project in the namespace (`<namespace>/projects/<dir>/memory`): `MEMORY.md`,
+an index every session of every role loads whole into every request, and the memory files it links, read when a
+session needs one. Left alone the index grows by a line a memory and is paid on every turn (Fresh start size). zmina's
+memory pass is part of zmina, not a role: a model that tidies the memory of the crew's directories (the crew's `dir`
+and each Claude role's) once an index is past `max`.
+
+| Command | Does |
+|---|---|
+| `zmina memory ls` | the pass's settings, each memory directory of the crew on this machine with its index size, files and last pass, then the runs (id, directory, cost, what it did, `reverted`) |
+| `zmina memory tidy [--dir <memory dir>] [--dry-run]` | run now, by hand or by any role (the dispatcher's way to ask for it): every memory directory of the crew, or the one named, whatever its size; `--dry-run` asks the model and prints its plan, changes nothing |
+| `zmina memory show <run>` | one run: its summary, the files written, each file dropped and why, where its archive is |
+| `zmina memory revert <run>` | put the directory back as it was before the run; what is there now is archived first (`reverted/` beside `before/`) |
+
+The crew file: `memory: off`, or a block — `every` (how long a directory waits after a pass, `7d`, `72h`, a day at
+least; default 7d), `max` (the index size in tokens past which the ticker runs the pass, 1k to 50k; default 3k),
+`model` (default opus), `budget` (dollars a run, default 8), `enabled: false`. On by default: it runs only where an
+index is past `max`.
+
+The run: the ticker starts `zmina memory tidy --scheduled` as a process of its own (output in
+`<state>/memory/run.log`) when a directory is due and the Claude plan is not held; one pass a crew at a time. For each
+directory, one read-only `claude -p` under the crew's namespace (the lessons' seat: Read, Grep and Glob confined to the
+memory directory, no settings file, no MCP, `--max-budget-usd`, its answer held to a JSON schema) reads the index and
+every memory file and answers with a plan: the whole new index (a line a memory, no content), the files it writes
+whole (rewritten shorter, or merged), the files it drops, each with why (stale, superseded, duplicate, empty, a log of
+one task). The brief keeps the owner's corrections and preferences, rules and pitfalls still true, and volatile facts
+only as a pointer to where to check them. zmina checks the plan (plain `.md` names in the directory, a drop of a file
+that is there and is not also written, every link of the index to a file that will be there, every file that stays
+linked, at least a fifth of the files kept) and applies it: the directory is copied to
+`<state>/memory/runs/<id>/before/` first, each file written to a temporary name and renamed; a file the plan writes or
+drops that a role changed while the model worked is left as it is, and one that appeared is kept with its index line.
+The run is recorded in `runs/<id>/run.json`; the owner's todo gets a look, nothing to answer: `memory tidied: 157 → 61
+files, index 9k → 2k tokens`, the directory, the summary, and the show and revert commands. Events `memory-tidied` and
+`memory-failed` (each with the cost) and `memory-reverted`. A failed run counts as a pass: the directory waits `every`.
 
 ## Lessons — rules the roles learned, merged by the owner
 
