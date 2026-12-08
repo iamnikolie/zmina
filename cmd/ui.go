@@ -790,6 +790,8 @@ type uiCrewView struct {
 	// could not be read.
 	Waiting   int `json:"waiting"`
 	DoneToday int `json:"done_today"`
+	// OwnerLang is the crew file's owner_lang: the language its work is explained to the owner in.
+	OwnerLang string `json:"owner_lang,omitempty"`
 	// Done are the tasks it closed as done today, newest first: what the Done today readout counts and opens.
 	Done  []uiDone `json:"done,omitempty"`
 	Error string   `json:"error,omitempty"`
@@ -1008,6 +1010,7 @@ func (snap *uiSnapshot) sortAll() {
 // readCrew adds one crew's roles to cv and its todo, tasks, parked list and log to snap.
 func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnapshot) {
 	now := s.Now()
+	cv.OwnerLang = s.Crew.OwnerLang
 
 	tasks, _, _ := taskStore(s.Crew).Scan()
 	byID := map[string]task.Task{}

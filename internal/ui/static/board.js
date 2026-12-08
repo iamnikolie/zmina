@@ -163,8 +163,7 @@ async function explainInto(box, c, title) {
     if (shownKey !== c.key) return;
     if (x.title) title.textContent = x.title;
     const row = (name, text, cls) => (text ? el("div", "d-row" + (cls ? " " + cls : ""), el("span", "d-k", name), el("p", "d-v", text)) : null);
-    const nothing = /^ничего\.?$/i.test((x.you || "").trim());
-    box.replaceChildren(...[row("What", x.gist), row("Now", x.now), row("From you", x.you, nothing ? "none" : "need"), row("Next", x.next)].filter(Boolean));
+    box.replaceChildren(...[row("What", x.gist), row("Now", x.now), row("From you", x.you, x.needs_you ? "need" : "none"), row("Next", x.next)].filter(Boolean));
   } catch (e) {
     if (shownKey === c.key) box.replaceChildren(el("p", "d-wait", "Could not explain it: " + e.message.trim()));
   }
@@ -215,7 +214,7 @@ async function openCard(c) {
     section("Latest note", info.note),
     info.url ? el("p", "d-link", attrs(el("a", "", info.url), { href: info.url, target: "_blank", rel: "noopener" })) : null,
   ].filter(Boolean);
-  body.replaceChildren(plain, raw.length ? el("details", "d-raw", el("summary", "", "Details"), raw) : null);
+  body.replaceChildren(...[plain, raw.length ? el("details", "d-raw", el("summary", "", "Details"), raw) : null].filter(Boolean));
   explainInto(plain, c, head.querySelector("h2"));
   // The talk with the role is there when it is wanted, not before: a button opens it under the text.
   if (t?.role) {

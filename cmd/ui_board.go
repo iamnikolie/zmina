@@ -195,6 +195,8 @@ type uiCardDetail struct {
 	Updated time.Time  `json:"updated,omitzero"`
 	Needs   *todoItem  `json:"needs,omitempty"`
 	Talk    uiCardTalk `json:"talk"`
+	// Lang is the crew's owner_lang, empty when its file names none.
+	Lang string `json:"lang,omitempty"`
 }
 
 // uiCardTalk is the role a card's talk goes to, as the chat page names it: the node ("" for this one), the crew's key
@@ -228,6 +230,14 @@ func cardDetail(s uiSnapshot, at, id string) (uiCardDetail, bool) {
 		return t
 	}
 
+	d, ok := cardOf(s, cv, at, id, talk)
+	d.Lang = cv.OwnerLang
+
+	return d, ok
+}
+
+// cardOf is cardDetail once the crew is found.
+func cardOf(s uiSnapshot, cv *uiCrewView, at, id string, talk func(string) uiCardTalk) (uiCardDetail, bool) {
 	if role, ok := strings.CutPrefix(id, "@"); ok {
 		for _, r := range cv.Roles {
 			if r.Role == role && r.Opened != nil {
