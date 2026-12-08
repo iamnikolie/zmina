@@ -1113,6 +1113,8 @@ func (s *Shift) deliverOnce(now time.Time) string {
 
 	s.pruneTaskInbox(d)
 	s.pruneInfo()
+	// Its own queue is held to admission as any role's is (deliverInboxOnce): a post takes it with the signals.
+	defer s.pruneAdmission(d)()
 
 	var local, remote []string
 

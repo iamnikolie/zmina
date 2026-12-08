@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -233,4 +234,34 @@ func TestDropWaitingFindsTheLineWhereverItWaits(t *testing.T) {
 
 	assert.False(t, f.s.DropWaiting("S-999", "revoked"))
 	assert.False(t, f.s.AckWaiting(""))
+}
+
+// TestAdmissionDropsALineFromTheDispatchersPost: the dispatcher's own queue, posted with its signals (postDispatcher),
+// is held to Admitted as any role's queue is: a crew line no longer let go is dropped, not posted.
+func TestAdmissionDropsALineFromTheDispatchersPost(t *testing.T) {
+	f, p := nativeFixture(t, crewYAML)
+	upNative(t, f, "dispatcher")
+
+	f.s.Admitted = func(_ *Shift, marker string) (string, bool) {
+		if marker == CrewPrefix+"alpha-2" {
+			return "refused at delivery: revoked", false
+		}
+
+		return "", false
+	}
+
+	kept, err := f.s.QueueTrackedFrom("dispatcher", "from dev@alpha/web: kept", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-1", kept)
+
+	dropped, err := f.s.QueueTrackedFrom("dispatcher", "from dev@alpha/web: dropped", Facts{From: "dev@alpha/web"})
+	require.NoError(t, err)
+	f.s.BindMessage(CrewPrefix+"alpha-2", dropped)
+
+	require.NotEmpty(t, f.s.Deliver())
+
+	posted := strings.Join(p.raw, "\n")
+	assert.Contains(t, posted, "kept")
+	assert.NotContains(t, posted, "dropped")
+	assert.NotContains(t, f.s.State.Acks, dropped)
 }
