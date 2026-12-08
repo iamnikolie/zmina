@@ -228,6 +228,10 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		verify = " · verify on (a reject's findings are checked by another seat of the rule before the author gets them)"
 	}
 
+	if rule.SameFamily {
+		verify += " · same_family on (a separate seat of the author's model family may review)"
+	}
+
 	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "), verify)
 
@@ -241,6 +245,17 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 
 	if c.AutoReview.Verify && len(seats) < 2 {
 		add("review", "warn", "auto_review verify is on and the review rule names one seat: no seat verifies, every reject's findings go unverified")
+	}
+
+	// With same_family any seat of the rule but the author reviews: only a role the rule names alone waits for a reviewer.
+	if rule.SameFamily {
+		for _, name := range c.Names() {
+			if name != c.Dispatcher && len(seats) == 1 && seats[name] {
+				add("review", "warn", "the review rule names only %s: its own work waits for a reviewer", name)
+			}
+		}
+
+		return
 	}
 
 	// A review goes to the other model family than its author's: a family the rule's seats lack leaves the other one's work

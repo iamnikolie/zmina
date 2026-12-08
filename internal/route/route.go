@@ -15,7 +15,7 @@
 //	3 project        a project has an owner seat
 //	4 kind           a kind of work has a seat
 //	5 review         the first review of a task by one seat, a re-review by a free one; never the author, a copy of it,
-//	                 nor a seat of the author's model family
+//	                 nor a seat of the author's model family (unless the rule's same_family lets a separate seat of it)
 //	6 pool           the rest: a pool of seats, by how full the plans are
 //	7 busy           applied to every seat picked: its copy, or a free seat of the same plan
 package route
@@ -107,6 +107,8 @@ type Rule struct {
 	// First is the seat of a first review, Again the seats a re-review may use, in order.
 	First string
 	Again []string
+	// SameFamily lets a review go to a seat of the author's model family too: still never the author nor a copy of it.
+	SameFamily bool
 	// Seats is the pool.
 	Seats []string
 }

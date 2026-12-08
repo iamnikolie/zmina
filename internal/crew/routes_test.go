@@ -42,6 +42,7 @@ func TestRoutesAreReadInOrder(t *testing.T) {
   - review:
       first: codex-dev
       again: [dev, dev2]
+      same_family: on
   - pool: {seats: [dev, dev2, codex-dev], by: limits}
 busy: pool
 route_override: required
@@ -76,6 +77,7 @@ route_override: required
 	assert.Equal(t, map[string]string{"design": "designer", "film": "dev2"}, got.Rules[4].Owners)
 	assert.Equal(t, "codex-dev", got.Rules[5].First)
 	assert.Equal(t, []string{"dev", "dev2"}, got.Rules[5].Again)
+	assert.True(t, got.Rules[5].SameFamily)
 	assert.Equal(t, []string{"dev", "dev2", "codex-dev"}, got.Rules[6].Seats)
 	assert.Empty(t, c.Warnings)
 }
@@ -115,6 +117,7 @@ func TestRoutesAreChecked(t *testing.T) {
 		{"a pool by something else", "routes:\n  - pool: {seats: [dev], by: luck}\n", `pool.by is limits, not "luck"`},
 		{"a copy is no seat of a rule", "routes:\n  - pool: {seats: ['dev#2']}\n", `pool.seats: "dev#2" is a copy: name the role (dev)`},
 		{"a review with no seat", "routes:\n  - review: {}\n", "review: names no seat"},
+		{"a same_family that is no yes or no", "routes:\n  - review: {first: dev, same_family: maybe}\n", `review.same_family is on or off, not "maybe"`},
 		{"a rule with two keys", "routes:\n  - project: {app: dev}\n    kind: {film: dev}\n", "a rule has one key, its kind, not 2 (project, kind)"},
 		{"a rule that is a word", "routes:\n  - pool\n", "a rule is one kind and its value"},
 		{"a typo inside a rule", "routes:\n  - pool: {seat: [dev]}\n", `pool: unknown key "seat" (seats, by)`},
