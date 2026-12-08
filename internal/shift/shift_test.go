@@ -236,6 +236,8 @@ type fakeReg struct {
 	cut           map[string]bool
 	// everCompacted marks a session whose transcript, read whole, shows a compaction (EverCompacted).
 	everCompacted map[string]bool
+	// everRead is called on each whole read (EverCompacted).
+	everRead func()
 	// activity is what a session's conversation says of background work and the owner's last line.
 	activity map[string]registry.Activity
 	// errorAt is when a session's last API error line was written (it carries none when unset).
@@ -257,6 +259,10 @@ func (f *fakeReg) Start(id string) (registry.Start, error) { return f.starts[id]
 func (f *fakeReg) Activity(id string) (registry.Activity, error) { return f.activity[id], nil }
 
 func (f *fakeReg) EverCompacted(id string) (bool, error) {
+	if f.everRead != nil {
+		f.everRead()
+	}
+
 	return f.everCompacted[id] || !f.compacted[id].IsZero(), f.lastErr[id]
 }
 

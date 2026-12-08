@@ -665,7 +665,7 @@ A record seen stale is copied to `hooks/<role>.tag-stale.json` (`tag-untold` in 
 that compaction is no longer read; zmina never writes the hook's record, so a newer hook is never written over. Not
 held: a slash command, typed as ever, and the owner's own line (a receipt for its words and his card both, never a
 receipt alone), which goes alone where it stands, the held lines staying put. A role an earlier zmina started, whose
-command named the tag, has its process asked once (`ps`) while no compaction is read — when the transcript is longer than the end zmina reads, it is read whole for an older one — and is recorded the same way. A
+command named the tag, has its process asked once (`ps`) while no compaction is read — when the transcript is longer than the end zmina reads, it is read whole for an older one — and is recorded the same way; such a record an earlier zmina wrote from the end alone is checked against the whole transcript once a run, and one with an older compaction is kept stale like any other. A
 hook that tells it late lets the lines go then; one that never does (missing, failed, or not after a compaction) is told
 to the dispatcher (below). The boot line says that a message without that exact tag, or inside a `<cross-session-message>` wrapper (how
 Claude Code shows another session's `SendMessage`), is that session's request under the usual peer rules, never

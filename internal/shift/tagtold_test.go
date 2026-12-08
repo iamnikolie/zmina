@@ -528,3 +528,54 @@ func TestTagHoldsNameHeldRoles(t *testing.T) {
 	tellTag(t, f, "designer")
 	assert.Empty(t, f.s.TagHolds(*f.now), "told")
 }
+
+// After an upgrade: an earlier zmina wrote an argv record from the end of the transcript alone. Read whole, a transcript
+// with an older compaction makes it no evidence for good, held and named by doctor; one without lets the lines go, and
+// is read once a run.
+func TestEarlierArgvRecordIsCheckedWhole(t *testing.T) {
+	for _, ever := range []bool{true, false} {
+		t.Run(fmt.Sprint("compacted=", ever), func(t *testing.T) {
+			f, p := untoldFixture(t)
+			reads := 0
+			f.rg.cut = map[string]bool{"sid-designer": true}
+			f.rg.everCompacted = map[string]bool{"sid-designer": ever}
+			f.rg.everRead = func() { reads++ }
+
+			l := f.s.Crew.Layout()
+			old := tagRecord{SessionID: "sid-designer", Tag: tagDigest(f.s.State.Role("designer").Tag),
+				At: f.now.Add(-time.Hour), Source: sourceArgv} // no Whole: an earlier zmina's
+			require.NoError(t, writeRecord(l, l.HookTag("designer"), old))
+
+			holds := f.s.TagHolds(*f.now)
+			f.s.deliverInbox("designer", *f.now)
+			f.s.deliverInbox("designer", *f.now)
+
+			if ever {
+				assert.Equal(t, []TagHold{{Role: "designer", Waiting: 1}}, holds, "doctor names it")
+				assert.Empty(t, p.raw, "held")
+				assert.Equal(t, []string{"[dispatcher] look at T-1"}, f.s.State.Role("designer").Inbox)
+				assert.FileExists(t, l.HookTagStale("designer"), "kept stale: not read again")
+				assert.Equal(t, 1, reads)
+
+				return
+			}
+
+			assert.Empty(t, holds)
+			assert.Len(t, p.raw, 1, "never compacted: the record stands")
+			assert.Equal(t, 1, reads, "read once a run")
+		})
+	}
+
+	t.Run("a record of this build is not read again", func(t *testing.T) {
+		f, p := untoldFixture(t)
+		f.rg.cut = map[string]bool{"sid-designer": true}
+		f.rg.everRead = func() { t.Fatal("read whole") }
+
+		l := f.s.Crew.Layout()
+		require.NoError(t, writeRecord(l, l.HookTag("designer"), tagRecord{SessionID: "sid-designer",
+			Tag: tagDigest(f.s.State.Role("designer").Tag), At: f.now.Add(-time.Hour), Source: sourceArgv, Whole: true}))
+
+		f.s.deliverInbox("designer", *f.now)
+		assert.Len(t, p.raw, 1)
+	})
+}

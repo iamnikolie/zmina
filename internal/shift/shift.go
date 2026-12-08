@@ -231,6 +231,9 @@ type Shift struct {
 	resumed map[string]string
 	// tagAsked is the session and tag whose process each role's tag was last looked for in (tagKnown): asked once a run.
 	tagAsked map[string]string
+	// argvClean is the argv record of an earlier zmina each role's transcript was last read whole for and showed no
+	// compaction (argvWhole): read once a run.
+	argvClean map[string]string
 	// HasTranscript reports whether a Claude session's conversation is under a namespace; nil: never checked.
 	HasTranscript func(namespace, sessionID string) bool
 	// Entered is set when this command runs in a session of another crew (its $ZMINA_CREW is not this crew's file): that
