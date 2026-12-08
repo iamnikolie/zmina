@@ -228,6 +228,10 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		verify = " · verify on (a reject's findings are checked by another seat of the rule before the author gets them)"
 	}
 
+	if p := c.AutoReview.Plant; p > 0 {
+		verify += fmt.Sprintf(" · plant 1 in %d (a round-1 review reads a copy with a known defect; the catches are scored in zmina usage)", p)
+	}
+
 	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "), verify)
 
