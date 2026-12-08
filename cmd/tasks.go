@@ -209,6 +209,20 @@ func (a *app) taskNewCommand() *cobra.Command {
 					return err
 				}
 
+				// A task of no work (none given, none inherited, not - , not loop work, not a review) is a work of its own: what
+				// the owner sees and receives is works.
+				if len(t.Works) == 0 && len(works) == 0 && !loop && t.Review == nil {
+					w, err := a.wrapWork(s, t)
+					if err != nil {
+						return err
+					}
+
+					t.Works = []string{w.ID}
+					if err := taskStore(s.Crew).Put(t); err != nil {
+						return err
+					}
+				}
+
 				if inheritedFrom != "" && !asJSON {
 					fmt.Fprintf(a.err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
 				}

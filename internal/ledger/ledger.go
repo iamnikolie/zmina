@@ -480,6 +480,9 @@ var ErrDirty = errors.New("uncommitted changes")
 // ErrNoResult is returned when a task with criteria would be closed as done with no result saved.
 var ErrNoResult = errors.New("has criteria and no saved result")
 
+// ErrNoHandoff is the refusal of a step of a work closed as done with nothing handed over.
+var ErrNoHandoff = errors.New("no handoff saved")
+
 // ErrDropped is a dropped task closed as done or given a result: its work was called off, and only reopening it
 // (task set open) lets it be reported as finished again.
 var ErrDropped = errors.New("dropped")
@@ -627,7 +630,7 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 				return t, nil, err
 			}
 
-			if err := l.refuseNoHandoff(t, c.By); err != nil {
+			if err := l.refuseNoHandoff(t, c); err != nil {
 				return t, nil, err
 			}
 		}
@@ -946,18 +949,21 @@ func refuseNoResult(t task.Task) error {
 // when it may close: a step of a work closes with its handoff (what was done, what was checked, what is left, where the
 // result is: the task's result), so the work's page says what happened. The owner's hand, the dispatcher and zmina close
 // without one; a review closes with its verdict and a verify with its findings, which say it.
-func (l *Ledger) refuseNoHandoff(t task.Task, by string) error {
-	if len(t.Works) == 0 || t.Result != nil || t.Review != nil || t.Verify != nil {
+func (l *Ledger) refuseNoHandoff(t task.Task, c Change) error {
+	// A verdict or findings on a task that takes none is refused for that, further on.
+	if len(t.Works) == 0 || t.Result != nil || t.Review != nil || t.Verify != nil || c.Verdict != "" || c.Findings != nil {
 		return nil
 	}
+
+	by := c.By
 
 	if by == "" || by == Hand || by == l.Dispatcher || by == "zmina" || by == "ticker" || by == "schedule" {
 		return nil
 	}
 
-	return fmt.Errorf("%s: %w: %s is a step of %s, and a step closes with its handoff (what was done, what was checked, what "+
+	return fmt.Errorf("%s: %w: it is a step of %s, and a step closes with its handoff (what was done, what was checked, what "+
 		"is left, where the result is): zmina task result %s --file <json>, or task done %s --result <json> (--force closes it anyway)",
-		t.ID, ErrNoResult, t.ID, strings.Join(t.Works, ", "), t.ID, t.ID)
+		t.ID, ErrNoHandoff, strings.Join(t.Works, ", "), t.ID, t.ID)
 }
 
 // refuseDirty is the error that says t's worktree has uncommitted changes, nil when it has none.

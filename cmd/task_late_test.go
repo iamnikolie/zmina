@@ -490,6 +490,8 @@ func TestLateDoneIsRefusedBeforeTheCheckRuns(t *testing.T) {
 
 	asSession(t, "dev", "sess-new")
 
+	saveHandoff(t, c.file, "T-1", nil)
+
 	_, errOut, err = zm(t, c.file, "task", "done", "1")
 	require.NoError(t, err)
 	assert.Contains(t, errOut, "running its check")
@@ -616,6 +618,8 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	// The live conversation closes it, under the hand-out it holds.
 	asSession(t, "dev", "sid-2")
 
+	saveHandoff(t, file, "T-1", nil)
+
 	_, err = n.zm(t, file, "task", "done", "1")
 	require.NoError(t, err)
 
@@ -739,6 +743,9 @@ func TestASharedCodexSeatsCloseIsTheSeatsByItsThread(t *testing.T) {
 	require.NoError(t, err)
 
 	// The seat's own thread: its close is dev's, under the hand-out.
+	_, errOut0, err0 := seats.zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
+	require.NoError(t, err0, errOut0)
+
 	_, errOut, err := seats.zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, errOut)
 
@@ -751,7 +758,7 @@ func TestASharedCodexSeatsCloseIsTheSeatsByItsThread(t *testing.T) {
 
 	queue, _, err := zm(t, l.file, "queue", "ls")
 	require.NoError(t, err)
-	assert.Contains(t, queue, "dev: T-1 done: shipped", "the dispatcher is told of a seat's close")
+	assert.Contains(t, queue, "dev: T-1 result ready", "the dispatcher is told of a seat's close, by its result")
 }
 
 // A thread that no seat runs, in a crew that has seats on the shared daemon, is not the owner's hand: it cannot be told from a seat whose
@@ -812,6 +819,9 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 	// The seat's own live thread is not the one the task was handed to (the seat moved to a new thread since): it holds the
 	// hand-out all the same, as a Claude seat's live session does.
 	l.handOut(t, task.Delivery{ID: "pkt-b", Role: "dev", Gen: 4, Session: "thread-old", QueuedAt: time.Now().UTC()})
+
+	_, errOut0, err0 := seats.zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
+	require.NoError(t, err0, errOut0)
 
 	_, _, err = seats.zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, "the live session of the task's role holds the hand-out by definition")

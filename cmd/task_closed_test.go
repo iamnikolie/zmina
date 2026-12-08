@@ -15,10 +15,11 @@ import (
 // after the queue was lost (reconciled from the ledger).
 func TestTaskDoneNoteNotifiesDispatcher(t *testing.T) {
 	file := testCrew(t, "  support: {}\n")
-	_, _, err := zm(t, file, "task", "new", "support", "Review fixture")
+	_, _, err := zm(t, file, "task", "new", "support", "--work", "-", "Review fixture")
 	require.NoError(t, err)
 
 	t.Setenv("ZMINA_ROLE", "support")
+
 	_, _, err = zm(t, file, "task", "done", "1", "--note", "review completed")
 	require.NoError(t, err)
 

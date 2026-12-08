@@ -135,6 +135,8 @@ func TestWorkWithoutALeadIsUnchanged(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "researcher")
 
+	saveHandoff(t, file, "T-1", nil)
+
 	_, _, err = zm(t, file, "task", "done", "1", "--note", "found it")
 	require.NoError(t, err)
 }

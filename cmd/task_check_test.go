@@ -413,6 +413,8 @@ func TestTaskCheckOverridesTheCrewCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "check: echo task-level (5m) · task's")
 
+	saveHandoff(t, c.file, "T-1", nil)
+
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.NoError(t, err)
 
@@ -474,6 +476,8 @@ func TestOnlyTheOwnerAndTheDispatcherSetATasksCheck(t *testing.T) {
 
 	// The dispatcher's check runs when the worker closes.
 	t.Setenv("ZMINA_ROLE", "dev")
+
+	saveHandoff(t, c.file, "T-1", nil)
 
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.NoError(t, err)
@@ -575,6 +579,8 @@ func TestTaskDoneHoldsNoLockWhileItsCheckRuns(t *testing.T) {
 	assert.Equal(t, "open", readTaskFile(t, c.file, "T-1")["state"])
 
 	// Run again, nothing in its way: it closes.
+	saveHandoff(t, c.file, "T-1", nil)
+
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.NoError(t, err)
 	assert.Equal(t, "done", readTaskFile(t, c.file, "T-1")["state"])

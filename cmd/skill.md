@@ -3060,7 +3060,9 @@ one of its steps), answered yes or in his words by the owner himself (his hand, 
 role), and not the yes of something that went out already. `work show` and the work's page list what went out, when, to
 whom, on which yes.
 
-A task filed with no work stays one, as before: the board shows it as its own card.
+A task filed with no work becomes a work of its own (`task new` makes one from its text): what the owner sees and receives
+is works. Not wrapped: `--work -`, loop work and reviews. So a role closes every step with its handoff (`task result`
+first, or `task done --result`); `task done --note` alone is refused for a step.
 
 **The talker** is the board's "Ask" window: the owner asks what a work is at, why it waits, what it cost, or says what to
 file, change or drop. Each message is one fresh run of a model (sonnet, at most $0.40) given the works and what waits on

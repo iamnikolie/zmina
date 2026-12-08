@@ -157,6 +157,8 @@ func TestDroppingAnAcceptedTaskTellsItsSeatOnce(t *testing.T) {
 
 	as(t, "dev")
 
+	saveHandoff(t, file, "T-1", nil)
+
 	_, errOut, err = zm(t, file, "task", "done", "1", "--note", "finished")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, task.Done, readTask(t, file, "T-1").State)
