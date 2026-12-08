@@ -29,6 +29,9 @@ type Options struct {
 	Registry    Registry
 	// Kit is the thread config of the role's kit (--kit-config), laid over the profile's (Config); nil without one.
 	Kit map[string]any
+	// Env is what every command of the seat's thread runs with over the App Server process's own environment (SeatEnv): on
+	// the shared daemon that process is whoever started it, another role's $ZMINA_ROLE among it.
+	Env map[string]string
 }
 
 type message struct {

@@ -39,6 +39,7 @@ func (a *app) codexCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			o.Env = codex.SeatEnv(os.Getenv)
 			return codex.Run(o, os.Stdin, a.out, a.err)
 		},
 	}

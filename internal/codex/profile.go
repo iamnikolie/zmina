@@ -69,6 +69,15 @@ func (o Options) threadConfig() map[string]any {
 		cfg[k] = v
 	}
 	overlay(cfg, o.Kit)
+	// The seat's own zmina variables win over the App Server process's (Codex sets them after what it inherits), so a seat
+	// on the shared daemon runs its commands as itself whatever environment the daemon was started with.
+	if len(o.Env) > 0 {
+		set := make(map[string]any, len(o.Env))
+		for k, v := range o.Env {
+			set[k] = v
+		}
+		overlay(cfg, map[string]any{"shell_environment_policy": map[string]any{"set": set}})
+	}
 	cfg["service_tier"] = ServiceTier(o.ServiceTier, o.Config)
 	// Explicit role settings win over the selected profile, also when resuming a thread.
 	for _, p := range [][2]string{{"model", o.Model}, {"model_reasoning_effort", o.Effort}, {"sandbox_mode", o.Sandbox}, {"approval_policy", o.Approval}} {
@@ -77,6 +86,18 @@ func (o Options) threadConfig() map[string]any {
 		}
 	}
 	return cfg
+}
+
+// SeatEnv is the bridge's own $ZMINA_ROLE and $ZMINA_CREW, the ones zmina started the seat's pane with, for Options.Env;
+// a variable that is not set is left out.
+func SeatEnv(getenv func(string) string) map[string]string {
+	env := map[string]string{}
+	for _, k := range []string{"ZMINA_ROLE", "ZMINA_CREW"} {
+		if v := getenv(k); v != "" {
+			env[k] = v
+		}
+	}
+	return env
 }
 
 // LoadKitConfig reads the thread config zmina built from a role's kit (its kit dir's codex-config.json): nested JSON
