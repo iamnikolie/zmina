@@ -929,10 +929,12 @@ before it first or joined with it. The other holds (a failed turn, a plan's hold
 tag) come first, as ever. `zmina send` without `--when-idle` is not held.
 
 The dispatcher's entry takes the key too. Its post (above) waits for the window when it would start a turn — between
-turns, or typed — and carries routine lines only: this crew's signals, other crews' lines, `FYI` lines and notices. A
-signal of the owner's (one whose source is `hand`, `ui` or `owner`: his shell, the cockpit, his answer to a question) or
-a line of its own queue (the recovery line, a boot, a slash command) lets it go at once. A post into a turn it is in
-(`delivery_mid_turn`) starts no turn: it goes as before and does not start the window again.
+turns, or typed — and carries routine lines only: this crew's signals, other crews' lines, `FYI` lines, notices and the
+lines roles queued for it with `zmina send --when-idle`. A signal of the owner's (one whose source is `hand`, `ui` or
+`owner`: his shell, the cockpit, his answer to a question) or a queued line that is not routine (as above: the owner's,
+the recovery line, a boot, a slash command, a task's packet) lets it go at once. A post into a turn it is in
+(`delivery_mid_turn`) starts no turn: it goes as before, the courier's pass included, and does not start the window
+again. A typed line whose Enter never sent it started no turn either: the window stays as it was.
 
 ### The doorbell
 

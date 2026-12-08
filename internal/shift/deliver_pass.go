@@ -34,7 +34,9 @@ func (s *Shift) Waiting() []string {
 		if name == s.Crew.Dispatcher {
 			// The cheap tests first: a record is read only for a dispatcher that has something to give. Held, it is the owner's
 			// own line, wherever it stands in its queue, that it can still be given.
-			if !rs.dispatchTriedLately(now) && s.dispatcherWaits(rs, now) && !s.batchHeld(name, now) &&
+			// Held by its batch window, it still takes into a turn it is in what waits for its ack (dispatchMidTurn).
+			if !rs.dispatchTriedLately(now) && s.dispatcherWaits(rs, now) &&
+				(!s.batchHeld(name, now) || s.dispatchMidTurn(now)) &&
 				(!s.deliveryHeld(name, now) || s.ownerWaits(name, rs, now)) {
 				out = append(out, name)
 			}

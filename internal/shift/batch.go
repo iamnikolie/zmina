@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -13,8 +14,8 @@ import (
 // without a window, the routine lines before it first or with it, as ever. The window always ends: the next beat after it
 // gives what waits. The other holds (a failed turn, a plan's hold, a slash command's settling) come first and are not
 // changed. The dispatcher's post is held the same way when it would start a turn (dispatchBatchUntil): what it carries is
-// routine but a signal of the owner's and its own queued lines; what goes into a turn it is in (delivery_mid_turn) starts
-// none and is never held.
+// routine but a signal of the owner's and a queued line that is not routine; what goes into a turn it is in
+// (delivery_mid_turn) starts none and is never held.
 
 // batchWindow is a role's batch window, 0 for none (no key, a role the crew file does not have).
 func (s *Shift) batchWindow(name string) time.Duration {
@@ -113,20 +114,27 @@ func (s *Shift) batchUntil(name string, now time.Time) time.Time {
 }
 
 // dispatchBatchUntil is when what waits for the dispatcher, held by its batch window, may go in a post that starts a turn;
-// zero when it is not held: no window running, nothing waiting, a line of its own queue waiting (the recovery line, a
-// boot, a slash command: never routine), or a signal of the owner's (his shell, the cockpit, an answer of his to a
-// question). The caller holds only a post that would start a turn: one into a turn the dispatcher is in goes.
+// zero when it is not held: no window running, nothing waiting, a line of its own queue that is not routine (routine: the
+// recovery line, a boot, a slash command, the owner's or a task's packet), or a signal of the owner's (his shell, the
+// cockpit, an answer of his to a question). A line a role queued for it with zmina send --when-idle is routine, as a signal
+// is. The caller holds only a post that would start a turn: one into a turn the dispatcher is in goes (dispatchMidTurn).
 func (s *Shift) dispatchBatchUntil(now time.Time) time.Time {
 	d := s.Crew.Dispatcher
 
 	rs := s.State.Roles[d]
-	if rs == nil || len(rs.Inbox) > 0 || len(s.State.Signals)+len(s.State.Notes) == 0 {
+	if rs == nil || len(rs.Inbox)+len(s.State.Signals)+len(s.State.Notes) == 0 {
 		return time.Time{}
 	}
 
 	until := s.windowEnd(d, now)
 	if until.IsZero() {
 		return time.Time{}
+	}
+
+	for _, line := range rs.Inbox {
+		if !s.routine(d, line) {
+			return time.Time{}
+		}
 	}
 
 	for _, sig := range s.State.Signals {
@@ -136,6 +144,21 @@ func (s *Shift) dispatchBatchUntil(now time.Time) time.Time {
 	}
 
 	return until
+}
+
+// dispatchMidTurn reports whether a dispatcher held by its batch window can still be given something now: it is in a turn
+// it takes lines into (delivery_mid_turn) and a signal that waits for its ack waits, which postDispatcher puts into that
+// turn. Read only for a held dispatcher with such a signal: its session record is read.
+func (s *Shift) dispatchMidTurn(now time.Time) bool {
+	if !slices.ContainsFunc(s.State.Signals, signalID.MatchString) {
+		return false
+	}
+
+	d := s.Crew.Dispatcher
+
+	sess := s.native(d, now)
+
+	return sess != nil && !s.quiet(d, sess) && s.midTurn(d, sess)
 }
 
 // ownerSignal reports whether a signal for the dispatcher is the owner's: its source (before ": ") is him, at his shell

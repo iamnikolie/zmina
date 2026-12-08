@@ -228,3 +228,92 @@ func TestBatchLetsTheOwnersSignalReachTheDispatcher(t *testing.T) {
 	assert.Zero(t, f.s.BatchUntil("dispatcher"), "its own queue is never routine")
 	assert.NotEmpty(t, f.s.deliver(*f.now))
 }
+
+// A line a role queued for the dispatcher (zmina send --when-idle) is routine: it waits for the window with the signals,
+// and goes with them once it is over. One the owner queued goes inside the window.
+func TestBatchHoldsTheDispatchersQueuedLinesFromRoles(t *testing.T) {
+	f, _, given := dispatcherBatched(t)
+	f.s.By = "dev"
+
+	_, err := f.s.QueueTracked("dispatcher", "[dev] build finished")
+	require.NoError(t, err)
+	assert.Empty(t, f.s.deliver(*f.now), "alone, inside the window")
+	assert.NotContains(t, f.s.Waiting(), "dispatcher")
+	assert.Equal(t, given.Add(5*time.Minute), f.s.BatchUntil("dispatcher"))
+
+	_, err = f.s.Note("codex-reviewer", "T-3 result ready", false)
+	require.NoError(t, err)
+	assert.Empty(t, f.s.deliver(*f.now), "with a signal, inside the window")
+
+	*f.now = given.Add(5 * time.Minute)
+	post := f.s.deliver(*f.now)
+	assert.Contains(t, post, "build finished", "the window is over")
+	assert.Contains(t, post, "T-3 result ready", "in the same post")
+	assert.Empty(t, f.s.State.Role("dispatcher").Inbox)
+
+	f, _, _ = dispatcherBatched(t)
+	f.s.By = "dev"
+	_, err = f.s.QueueTracked("dispatcher", "[dev] build finished")
+	require.NoError(t, err)
+	require.NoError(t, f.s.QueueFrom("dispatcher", "[owner] stop T-2", Facts{From: "owner"}))
+	assert.Zero(t, f.s.BatchUntil("dispatcher"), "the owner's line is not routine")
+	assert.Contains(t, f.s.Waiting(), "dispatcher")
+	assert.Contains(t, f.s.deliver(*f.now), "stop T-2")
+}
+
+// A dispatcher held by its window between turns is still waiting while it is in a turn and a signal waits for its ack: the
+// courier's pass puts it into that turn.
+func TestBatchLetsThePassPostIntoTheDispatchersTurn(t *testing.T) {
+	f, p, _ := dispatcherBatched(t)
+	f.status("dispatcher", "busy", *f.now)
+
+	_, err := f.s.Note("dev", "T-2 result ready", false)
+	require.NoError(t, err)
+	require.NotZero(t, f.s.BatchUntil("dispatcher"))
+	assert.Contains(t, f.s.Waiting(), "dispatcher", "in a turn")
+
+	changed, err := f.s.DeliverPass()
+	require.NoError(t, err)
+	assert.True(t, changed)
+	require.Len(t, p.raw, 2)
+	assert.Contains(t, p.raw[1], "T-2 result ready")
+	assert.Empty(t, f.s.State.Signals)
+
+	f, p, _ = dispatcherBatched(t)
+	_, err = f.s.Note("dev", "T-2 result ready", false)
+	require.NoError(t, err)
+	assert.NotContains(t, f.s.Waiting(), "dispatcher", "between turns it waits for the window")
+
+	changed, err = f.s.DeliverPass()
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Len(t, p.raw, 1)
+}
+
+// A typed line its Enter never sent started no turn: the role's window stays as it was, and the line is tried again after
+// the usual gap, not after a new window.
+func TestBatchKeepsTheWindowOfALineNeverSent(t *testing.T) {
+	f := typedFixture(t, batchYAML, "designer")
+	f.s.By = "dev"
+
+	require.NoError(t, f.s.Queue("designer", "one"))
+	require.Equal(t, "typed into designer: one", f.s.deliverInbox("designer", *f.now))
+
+	rs := f.s.State.Role("designer")
+	given := rs.BatchedAt
+	rs.Sent = nil
+
+	*f.now = given.Add(6 * time.Minute)
+	f.status("designer", "idle", *f.now)
+	require.NoError(t, f.s.Queue("designer", "two"))
+	f.tm.enterLost = map[string]int{"designer": submitTries + 1}
+	f.s.deliverInbox("designer", *f.now)
+	assert.Equal(t, given, rs.BatchedAt, "never sent: no new window")
+	require.Equal(t, []string{"two"}, rs.Inbox)
+
+	f.tm.enterLost = nil
+	*f.now = f.now.Add(countedGap)
+	f.status("designer", "idle", *f.now)
+	assert.Zero(t, f.s.BatchUntil("designer"))
+	assert.Equal(t, "typed into designer: two", f.s.deliverInbox("designer", *f.now))
+}
