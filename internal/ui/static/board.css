@@ -1,0 +1,85 @@
+/* zmina ui — the board. The tokens and the top strip are map.css's; here the filter, the four columns and the cards.
+   A card's colour is its column's: you (waits on the owner), work (a role is at it), queued and done in the neutrals. */
+
+.filter { display: flex; flex-wrap: wrap; gap: .4rem; padding: .75rem 1.75rem; border-bottom: 1px solid var(--line); flex: none; }
+.chip {
+  display: inline-flex; align-items: baseline; gap: .45rem; padding: .3rem .75rem; border-radius: 999px;
+  border: 1px solid var(--line2); background: none; color: var(--muted); font: inherit; cursor: pointer;
+}
+.chip b { font: 600 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.chip:hover { color: var(--ink); border-color: var(--muted); }
+.chip.on { background: var(--panel2); color: var(--ink); border-color: var(--muted); }
+.chip.on b { color: var(--muted); }
+
+.board {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, .95fr) minmax(0, 1.1fr) minmax(0, .75fr);
+}
+.col { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.col:last-child { border-right: 0; }
+.col-h { display: flex; align-items: baseline; gap: .6rem; padding: 1rem 1.25rem .75rem; }
+.col-h h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.col-h b { font: 600 15px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.col-h b.zero { color: var(--faint); }
+.col.you .col-h h2, .col.you .col-h b:not(.zero) { color: var(--you); }
+.col.work .col-h h2, .col.work .col-h b:not(.zero) { color: var(--work); }
+.cards {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 0 1rem 1.5rem; display: flex; flex-direction: column; gap: .5rem;
+  scrollbar-width: thin;
+}
+.empty { color: var(--faint); margin: .25rem .25rem; font-size: 13px; }
+
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line2); border-radius: 8px;
+  padding: .55rem .75rem .5rem; animation: come .5s var(--ease); flex: none;
+}
+.card:hover { border-color: var(--line2); }
+.card.in-you { border-left-color: var(--you); }
+.card.in-work { border-left-color: var(--work); }
+.title {
+  margin: 0 0 .35rem; font-size: 14px; line-height: 1.35; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.tag {
+  font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: .05rem .4rem; border-radius: 4px;
+  color: var(--muted); background: var(--panel2); vertical-align: 1px;
+}
+.tag.decide { color: var(--you); }
+.tag.talk { color: var(--work); background: none; border: 1px solid color-mix(in srgb, var(--work) 45%, transparent); }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; font-size: 12px; color: var(--faint); }
+.meta .m-role { color: var(--muted); font-weight: 500; }
+.meta .end { margin-left: auto; display: flex; align-items: baseline; gap: .6rem; }
+.m-on { font-size: 12px; color: var(--ink); border: 1px solid var(--line2); border-radius: 4px; padding: 0 .35rem; }
+.fold {
+  display: flex; align-items: baseline; gap: .45rem; width: 100%; margin: .6rem 0 0; padding: .55rem .75rem;
+  border: 1px dashed var(--line2); border-radius: 8px; background: none; color: var(--muted); font: 600 12px var(--sans);
+  cursor: pointer; text-align: left; flex: none;
+}
+.fold b { font: 600 12px var(--mono); color: var(--faint); }
+.fold .fold-n { font-weight: 400; color: var(--faint); }
+.fold .fold-w { margin-left: auto; font-weight: 400; color: var(--faint); }
+.fold:hover { color: var(--ink); border-color: var(--muted); }
+.line {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: baseline; flex: none;
+  padding: .3rem .25rem; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted);
+}
+.line .lt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line .m-role { font-size: 12px; color: var(--faint); }
+.col.done .cards { gap: 0; }
+.tid, .age { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.age.old { color: var(--you); font-weight: 600; }
+.group {
+  display: flex; align-items: baseline; gap: .45rem; margin: .6rem .2rem .1rem; font-size: 12px; font-weight: 600;
+  color: var(--muted);
+}
+.group:first-child { margin-top: 0; }
+.group b { font: 600 12px var(--mono); color: var(--faint); }
+
+@keyframes come { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+@media (max-width: 900px) {
+  .board { grid-template-columns: 1fr; overflow-y: auto; }
+  .col { border-right: 0; border-bottom: 1px solid var(--line); }
+  .cards { overflow: visible; }
+}
