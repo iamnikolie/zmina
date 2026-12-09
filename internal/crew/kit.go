@@ -91,9 +91,12 @@ func (c *Crew) resolveKit(r *Role, strict bool) error {
 		return nil
 	}
 
-	if r.IsCodex() {
+	switch {
+	case r.IsCodex():
 		r.kit = kit.ResolveCodex(c.kitRoots, c.KitNames(r))
-	} else {
+	case r.IsAntigravity():
+		r.kit = kit.ResolveAntigravity(c.kitRoots, c.KitNames(r))
+	default:
 		r.kit = kit.Resolve(c.kitRoots, c.KitNames(r))
 	}
 	if err := errors.Join(r.kit.Err(c.kitRoots), r.kit.Refused()); err != nil {
