@@ -387,7 +387,8 @@ func TestRuleAcceptBatchHoldsAnUnrecordedLanding(t *testing.T) {
 
 // An unrecorded landing whose commit in the task file is damaged (a short id, a full id the repository does not hold, none) is
 // not proved outside base..head: the gather holds the batch at owner naming the task, and the task file is not written. One whose
-// commit is read and lies outside the range (here main's head) is harmless: the batch says yes without its author.
+// commit is read and lies outside the range (here main's head) holds the landings fact; the commit that landing really put on
+// the branch is still no member's landing, and T-2 was made on it: covered alone says owner.
 func TestRuleAcceptBatchHoldsAnUnreadLandingCommit(t *testing.T) {
 	for _, damage := range []string{"short", "missing", "empty", "outside"} {
 		t.Run(damage, func(t *testing.T) {
@@ -447,7 +448,8 @@ func TestRuleAcceptBatchHoldsAnUnreadLandingCommit(t *testing.T) {
 			require.GreaterOrEqual(t, i, 0)
 
 			if damage == "outside" {
-				assert.Equal(t, asks.AnswerYes, r.Answer, "failed %v", failed(r))
+				assert.Equal(t, asks.AnswerOwner, r.Answer)
+				assert.Equal(t, []string{"covered"}, failed(r))
 				assert.True(t, r.Facts[i].Held)
 
 				return
