@@ -313,3 +313,21 @@ func TestBuiltinPricesTheNewestModels(t *testing.T) {
 		}
 	}
 }
+
+// The Gemini models agy offers are priced at Google's paid-tier rates, one rate at any prompt length; a cache write,
+// implicit only, costs what the input does.
+func TestGeminiRates(t *testing.T) {
+	p := Builtin()
+	for model, rate := range map[string][3]float64{"gemini-4-carbon": {4, 20, 0.20}, "gemini-4-neon": {3, 15, 0.15},
+		"gemini-4-hydrogen": {1.50, 7.50, 0.075}, "gemini-4-argon": {4, 20, 0.20}} {
+		m := registry.Message{Model: model, Input: 100_000, Read: 100_000, Output: 100_000}
+		usd, ok := p.Cost(m)
+		require.True(t, ok, model)
+		assert.InDelta(t, (rate[0]+rate[1]+rate[2])/10, usd, 1e-9, model)
+
+		m = registry.Message{Model: model, Input: 900_000, Write: 100_000}
+		usd, ok = p.Cost(m)
+		require.True(t, ok, model)
+		assert.InDelta(t, rate[0], usd, 1e-9, "%s: no long-prompt tier, writes at the input rate", model)
+	}
+}

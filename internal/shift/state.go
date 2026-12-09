@@ -153,7 +153,8 @@ type RoleState struct {
 	// Booted is when this start's boot turn was seen over: once set, the role stays booted until its next start,
 	// whatever its later turns are doing.
 	Booted time.Time `json:"booted,omitzero"`
-	// StuckAt and IdleAt are the busy and idle stretches (their statusUpdatedAt) already reported.
+	// StuckAt and IdleAt are the busy and idle stretches (their statusUpdatedAt) already reported; IdleAt for an idle seat
+	// with no active task (idle) and for one holding an open task (idleHolding) alike.
 	StuckAt int64 `json:"stuck_at,omitempty"`
 	IdleAt  int64 `json:"idle_at,omitempty"`
 	// QuickEnds counts the ends in a row that came soon after a start.

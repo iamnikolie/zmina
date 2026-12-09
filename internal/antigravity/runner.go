@@ -17,6 +17,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/bridge"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/registry"
 )
 
 // Options configure one agy acp process and the role session it holds.
@@ -84,8 +85,12 @@ type runner struct {
 	prompt int
 	// What initialize said agy can do.
 	canResume, canLoad, canAppend bool
-	// models are the ids session/new offered, to check the seat's model against.
+	// models are the ids session/new offered, to check the seat's model against; model the one the session runs on.
 	models []string
+	model  string
+	// turn names the running turn in the usage journal; account is its accounting record, tokens aside.
+	turn    string
+	account registry.Message
 }
 
 // Run serves a line-oriented console in tmux over agy acp --stdio. A turn's life comes from the JSON-RPC wire, never
@@ -382,6 +387,7 @@ func (r *runner) opened(method string, result json.RawMessage) error {
 	var p struct {
 		SessionID string `json:"sessionId"`
 		Models    struct {
+			Current   string `json:"currentModelId"`
 			Available []struct {
 				ID string `json:"modelId"`
 			} `json:"availableModels"`
@@ -403,6 +409,7 @@ func (r *runner) opened(method string, result json.RawMessage) error {
 
 	r.rec.SessionID = id
 	r.models = r.models[:0]
+	r.model = p.Models.Current
 
 	for _, m := range p.Models.Available {
 		r.models = append(r.models, m.ID)
@@ -452,8 +459,36 @@ func (r *runner) startPrompt(text string) error {
 		"prompt":    []any{map[string]string{"type": "text", "text": text}},
 	})
 	r.prompt = r.next
+	r.noteTurn(text)
 
 	return err
+}
+
+// noteTurn names the turn a prompt starts and keeps what its usage is accounted by: the directory it runs in and
+// what started it (the owner, a zmina line, a peer).
+func (r *runner) noteTurn(text string) {
+	r.turn = strconv.FormatInt(time.Now().UnixNano(), 10) + "/" + strconv.Itoa(r.prompt)
+	r.account = registry.Message{Cwd: r.o.Dir}
+	r.account.Trigger, r.account.From = registry.TextTrigger(text)
+
+	if r.account.Trigger == registry.TriggerDelivery {
+		r.account.DeliveryBody = registry.DeliveryBody(text)
+	}
+}
+
+// saveUsage journals the usage agy gave the running turn's answer, for zmina's cost accounting.
+func (r *runner) saveUsage(t Tokens) error {
+	if r.o.Registry.Dir == "" || r.turn == "" {
+		return nil
+	}
+
+	role := or(r.o.Role, r.o.Name)
+	group, _, _ := strings.Cut(role, "#")
+	m := r.account
+	m.At = time.Now()
+
+	return r.o.Registry.SaveUsage(Usage{Session: r.rec.SessionID, Turn: r.turn, Role: role, Group: group,
+		Model: or(r.model, r.o.Model), Tokens: t, Message: m})
 }
 
 // endTurn closes the running turn: its answer came, or its error did.
@@ -581,6 +616,10 @@ func (r *runner) handle(m message) error {
 	case "session/new", "session/resume", "session/load":
 		return r.opened(method, m.Result)
 	case "session/set_model", "session/set_mode":
+		if method == "session/set_model" {
+			r.model = r.o.Model
+		}
+
 		return r.setUp(method)
 	case "session/prompt":
 		if id != r.prompt {
@@ -588,10 +627,17 @@ func (r *runner) handle(m message) error {
 		}
 
 		var p struct {
-			StopReason string `json:"stopReason"`
+			StopReason string  `json:"stopReason"`
+			Usage      *Tokens `json:"usage"`
 		}
 
 		_ = json.Unmarshal(m.Result, &p)
+
+		if p.Usage != nil {
+			if err := r.saveUsage(*p.Usage); err != nil {
+				return err
+			}
+		}
 
 		return r.endTurn(p.StopReason, nil)
 	}

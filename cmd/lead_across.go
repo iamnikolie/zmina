@@ -271,6 +271,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 		if !t.State.Active() {
 			s.NotifyClosed()
+			s.ReleaseWaiters()
 			s.Deliver()
 		}
 

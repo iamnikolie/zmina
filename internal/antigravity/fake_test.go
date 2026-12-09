@@ -86,7 +86,8 @@ func fakeAgent() {
 			}
 
 			answer(msg.ID, map[string]any{"sessionId": sid, "models": map[string]any{"availableModels": []any{
-				map[string]string{"modelId": "gemini-4-neon-high"}, map[string]string{"modelId": "gemini-4-neon-low"}}}})
+				map[string]string{"modelId": "gemini-4-neon-high"}, map[string]string{"modelId": "gemini-4-neon-low"}},
+				"currentModelId": "gemini-4-neon-low"}})
 			update(sid, map[string]any{"sessionUpdate": "usage_update", "used": 0, "size": 1048576})
 		case "session/prompt":
 			text := ""
@@ -118,7 +119,9 @@ func fakeAgent() {
 
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": reply}})
 			update(p.SessionID, map[string]any{"sessionUpdate": "usage_update", "used": 1234, "size": 1048576})
-			answer(msg.ID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"totalTokens": 1234}})
+			// The counts of a live turn: input apart from cache reads, output with the thinking in it.
+			answer(msg.ID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 3154, "outputTokens": 23,
+				"cachedReadTokens": 7216, "cachedWriteTokens": 0, "thoughtTokens": 21, "totalTokens": 10393}})
 		default:
 			answer(msg.ID, map[string]any{})
 		}

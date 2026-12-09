@@ -43,11 +43,13 @@ const (
 	defaultDispatcher   = "dispatcher"
 	defaultStuckMinutes = 90
 	defaultIdleMinutes  = 30
-	defaultBootGrace    = 2 * time.Minute
-	defaultPrefix       = "zm-"
-	socket              = "zmina"
-	launchdLabel        = "io.iamnikolie.zmina"
-	bootMax             = 16 * 1024
+	// defaultIdleTaskMinutes is idle_task_minutes when the crew file does not say.
+	defaultIdleTaskMinutes = 15
+	defaultBootGrace       = 2 * time.Minute
+	defaultPrefix          = "zm-"
+	socket                 = "zmina"
+	launchdLabel           = "io.iamnikolie.zmina"
+	bootMax                = 16 * 1024
 )
 
 var (
@@ -370,6 +372,9 @@ type Crew struct {
 	StuckMinutes int `yaml:"stuck_minutes"`
 	// IdleMinutes is how long a role may sit idle without an active task before the dispatcher hears of it.
 	IdleMinutes int `yaml:"idle_minutes"`
+	// IdleTaskMinutes is how long a role may sit idle while it holds an open task that waits on nothing before the dispatcher
+	// hears of it (default 15).
+	IdleTaskMinutes int `yaml:"idle_task_minutes"`
 	// ReleaseIdleMinutes is how long a keep: manual role may sit idle before the ticker parks what it holds on the
 	// later list and puts it down: minutes, or off (the default).
 	ReleaseIdleMinutes string `yaml:"release_idle_minutes"`
@@ -989,6 +994,10 @@ func (c *Crew) complete() {
 		c.IdleMinutes = defaultIdleMinutes
 	}
 
+	if c.IdleTaskMinutes == 0 {
+		c.IdleTaskMinutes = defaultIdleTaskMinutes
+	}
+
 	for name, r := range c.Roles {
 		if r == nil {
 			r = &Role{}
@@ -1204,6 +1213,10 @@ func (c *Crew) check() error {
 
 	if c.IdleMinutes < 0 {
 		return errors.New("idle_minutes must be positive")
+	}
+
+	if c.IdleTaskMinutes < 0 {
+		return errors.New("idle_task_minutes must be positive")
 	}
 
 	if err := checkTools(c.DropTools); err != nil {
