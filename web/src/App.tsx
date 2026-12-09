@@ -1,5 +1,5 @@
-// zmina ui — the board. Every piece of work is a card in one of four columns: what waits on the owner, what a role is
-// at now, what is handed and waits, what was done today; or the day's map. The owner's own session is the column at
+// zmina ui — the board. Every piece of work is a card in one of three columns: what a role is at now, what is handed
+// and waits, what was done today; what waits on the owner is the Todo view, one card at a time; or the day's map. The owner's own session is the column at
 // the right. The organization shown, the view and the open card stay in the address.
 import { useCallback, useEffect, useRef, useState } from "react";
 import css from "./App.module.css";
