@@ -15,19 +15,20 @@ import (
 // version reads), so a program that never answers cannot hold a beat or a command for good. A new line here needs
 // that reason in this comment.
 var execWithoutDeadline = map[string]string{
-	"cmd/attach.go":            "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
-	"cmd/turnend.go":           "started detached and never waited for; it ends itself within turnEndWait",
-	"cmd/lesson.go":            "the daily run started detached and never waited for; its own git and seat calls end",
-	"cmd/learn_pass.go":        "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
-	"cmd/memory.go":            "the memory pass started detached and never waited for; its seat has SeatTimeout",
-	"cmd/plain.go":             "the plain text's run started detached and never waited for; its seat has plainTimeout",
-	"cmd/gocache.go":           "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",
-	"cmd/loop.go":              "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
-	"cmd/worktree_gc.go":       "the worktree sweep's pass is started detached and never waited for; its git calls have Timeout",
-	"cmd/ui.go":                "the browser opener is started and never waited for",
-	"internal/codex/runner.go": "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
-	"tools/uidev/main.go":      "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
-	"tools/testshard/main.go":  "a go command's guard: testshard's deadline ends its group; it ends the group when testshard dies",
+	"cmd/attach.go":                  "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
+	"cmd/turnend.go":                 "started detached and never waited for; it ends itself within turnEndWait",
+	"cmd/lesson.go":                  "the daily run started detached and never waited for; its own git and seat calls end",
+	"cmd/learn_pass.go":              "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
+	"cmd/memory.go":                  "the memory pass started detached and never waited for; its seat has SeatTimeout",
+	"cmd/plain.go":                   "the plain text's run started detached and never waited for; its seat has plainTimeout",
+	"cmd/gocache.go":                 "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",
+	"cmd/loop.go":                    "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
+	"cmd/worktree_gc.go":             "the worktree sweep's pass is started detached and never waited for; its git calls have Timeout",
+	"cmd/ui.go":                      "the browser opener is started and never waited for",
+	"internal/codex/runner.go":       "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
+	"internal/antigravity/runner.go": "agy acp is a long-lived child by design; closing its stdin ends it, then a kill of its group",
+	"tools/uidev/main.go":            "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
+	"tools/testshard/main.go":        "a go command's guard: testshard's deadline ends its group; it ends the group when testshard dies",
 }
 
 // Directories other work owns; their calls are checked there.
