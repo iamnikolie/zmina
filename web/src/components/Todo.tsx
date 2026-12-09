@@ -36,8 +36,11 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
   useEffect(() => tell({ todo: said ? JSON.parse(said) : undefined }), [said]);
   useEffect(() => () => tell({ todo: undefined }), []);
   const cid = c ? c.id || c.key : "";
+  // After the page's own step to the Todo view, which its effect says after this one.
   useEffect(() => {
-    if (cid) step("Todo card " + cid);
+    if (!cid) return;
+    const t = window.setTimeout(() => step("Todo card " + cid));
+    return () => clearTimeout(t);
   }, [cid]);
 
   const done = useCallback(() => {

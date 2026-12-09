@@ -7,7 +7,6 @@ export interface ScreenCard {
   id?: string;
   kind?: string;
   crew?: string;
-  node?: string;
   org?: string;
   role?: string;
   column?: string;
@@ -39,8 +38,7 @@ interface Said {
 export const screenCard = (c: Card): ScreenCard => ({
   id: c.id,
   kind: c.kind,
-  crew: c.at,
-  node: c.node,
+  crew: c.at, // the crew as zmina names it here: <crew>, or <node>/<crew> for another node's
   org: c.org,
   role: c.role,
   column: c.column,

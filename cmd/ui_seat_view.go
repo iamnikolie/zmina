@@ -45,7 +45,6 @@ type screenCard struct {
 	ID     string `json:"id,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Crew   string `json:"crew,omitempty"`
-	Node   string `json:"node,omitempty"`
 	Org    string `json:"org,omitempty"`
 	Role   string `json:"role,omitempty"`
 	Column string `json:"column,omitempty"`
@@ -349,9 +348,7 @@ func cardLine(c screenCard) string {
 	add(c.ID)
 	add(c.Kind)
 
-	if c.Node != "" {
-		add("crew " + c.Node + "/" + c.Crew)
-	} else if c.Crew != "" {
+	if c.Crew != "" {
 		add("crew " + c.Crew)
 	}
 

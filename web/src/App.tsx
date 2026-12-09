@@ -59,14 +59,16 @@ export function App() {
   useEffect(() => {
     tell({ view: place.view, org: place.org, narrow, open: openSaid ? JSON.parse(openSaid) : undefined });
   }, [place.view, place.org, narrow, openSaid]);
-  useEffect(() => step(VIEW_NAMES[place.view] + " · " + (place.org || "all")), [place.view, place.org]);
+  // His steps, in the order he took them: a card closed before the view it left for.
   const openId = open ? open.id || open.key : "";
-  const wasOpen = useRef("");
+  const was = useRef({ where: "", open: "" });
   useEffect(() => {
-    if (openId) step("opened " + openId);
-    else if (wasOpen.current) step("closed " + wasOpen.current);
-    wasOpen.current = openId;
-  }, [openId]);
+    const where = VIEW_NAMES[place.view] + ", " + (place.org || "all");
+    if (was.current.open && was.current.open !== openId) step("closed " + was.current.open);
+    if (where !== was.current.where) step(where);
+    if (openId && openId !== was.current.open) step("opened " + openId);
+    was.current = { where, open: openId };
+  }, [place.view, place.org, openId]);
 
   // The cards in sight: on the board with no panel over it, each column's cards inside the column's visible box.
   const shownRef = useRef(shown);
