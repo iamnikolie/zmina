@@ -458,9 +458,89 @@ roles:
 	assert.Contains(t, string(exclude), "\n/.agents/skills/review\n")
 	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
 
-	require.ErrorContains(t, f.s.buildKit(f.s.Crew.Roles["lee"]), "its kit names agents, hooks, which this zmina does "+
+	require.ErrorContains(t, f.s.buildKit(f.s.Crew.Roles["lee"]), "its kit names agents, which this zmina does "+
 		"not apply to an Antigravity role yet; a start without them is refused")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
+}
+
+// An Antigravity role's kit hooks are built into agy's hooks file in its kit dir and copied to .agents/hooks.json of
+// the dir it starts in (agy reads no link there), its path in info/exclude; at a start whose kit names no hooks zmina's
+// copy goes, and a dir's own hooks file refuses a start with kit hooks and is left as it is.
+func TestAnAntigravityKitRoleGetsItsHooksInItsDir(t *testing.T) {
+	lib := kitLibrary(t)
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+
+	defer func(old func() string) { hookBin = old }(hookBin)
+	hookBin = func() string { return "/bin/zmina" }
+
+	crewFile := func(kit string) string {
+		return `namespace: /ns
+claude: claude
+kit_from: [` + lib + `]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: antigravity
+    dir: ` + repo + `
+    kit: ` + kit + `
+`
+	}
+
+	f, _ := nativeFixture(t, crewFile(`{hooks: [guard]}`))
+	pat := f.s.Crew.Roles["pat"]
+	require.NoError(t, f.s.buildKit(pat))
+	require.NoError(t, f.s.placeKitHooks(pat, repo))
+
+	dir := f.s.Crew.Layout().Kit("pat")
+	built, err := os.ReadFile(filepath.Join(dir, "hooks.json"))
+	require.NoError(t, err)
+
+	placed := filepath.Join(repo, ".agents", "hooks.json")
+	st, err := os.Lstat(placed)
+	require.NoError(t, err)
+	assert.True(t, st.Mode().IsRegular(), "a copy: agy does not read a linked hooks file")
+
+	raw, err := os.ReadFile(placed)
+	require.NoError(t, err)
+	assert.Equal(t, string(built), string(raw))
+
+	run := func(event string) string {
+		return "'/bin/zmina' _agyhook --event " + event + " --kit '" + dir + "' --timeout 600 -- "
+	}
+
+	assert.JSONEq(t, `{"zmina-kit:pat": {
+		"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "timeout": 605,
+			"command": "`+run("PreToolUse")+`'echo guard'"}]}],
+		"SessionStart": [{"type": "command", "timeout": 605, "command": "`+run("SessionStart")+`'echo guard-start'"}]}}`,
+		string(raw))
+
+	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	require.NoError(t, err)
+	assert.Contains(t, string(exclude), "\n/.agents/hooks.json\n")
+	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
+
+	f, _ = nativeFixture(t, crewFile(`{rules: [house]}`))
+	pat = f.s.Crew.Roles["pat"]
+	require.NoError(t, f.s.buildKit(pat))
+	require.NoError(t, f.s.placeKitHooks(pat, repo))
+	assert.NoFileExists(t, placed, "zmina's copy goes with the kit's hooks")
+	assert.True(t, f.ev.has("pat", "kit-hooks-removed"))
+
+	require.NoError(t, os.WriteFile(placed, []byte(`{"own": {"Stop": []}}`), 0o600))
+	require.NoError(t, f.s.placeKitHooks(pat, repo), "a dir's own file is left to it")
+
+	f, _ = nativeFixture(t, crewFile(`{hooks: [guard]}`))
+	pat = f.s.Crew.Roles["pat"]
+	require.NoError(t, f.s.buildKit(pat))
+	require.ErrorContains(t, f.s.placeKitHooks(pat, repo), "is the dir's own hooks file")
+
+	raw, err = os.ReadFile(placed)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"own": {"Stop": []}}`, string(raw))
 }
 
 // A Codex role whose kit is gone loses zmina's links of its old kit skills at its next start, and only those: a role

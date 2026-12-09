@@ -177,6 +177,13 @@ Yes, tokens come back, in two places:
 - The `session/prompt` result carries `usage` for the turn: `inputTokens`, `outputTokens`, `cachedReadTokens`,
   `cachedWriteTokens`, `thoughtTokens`, `totalTokens`. In the samples `totalTokens` is not the sum of the
   others (`11680+263+7039+212 = 19194`, reported `18982`), so take `totalTokens` as given and do not recompute it.
+- A second probe settled what the counts hold. One turn on `gemini-4-neon-high` that thought, then answered one
+  word, came back with `inputTokens` 9430, `outputTokens` 862, `thoughtTokens` 860, `totalTokens` 10292; the next
+  turn `inputTokens` 3154, `cachedReadTokens` 7216, `outputTokens` 23, `totalTokens` 10393. So `outputTokens`
+  holds the thinking, `inputTokens` leaves the cache reads out, and `totalTokens` is input + cache reads + output
+  (which is also how the first sample adds up). The counts are the turn's own, not the session's running total,
+  and the transcript's per-step counts were the same numbers. A `claude-sonnet-5-5-low` session came back in the
+  same shape (`thoughtTokens` 0, `cachedWriteTokens` 0).
 - `usage_update` notifications carry the context window: `used` (tokens now in the context) and `size`
   (1048576 for this model). They come before and after tool calls and after the answer; `used` after the turn
   equalled the turn's `totalTokens` on a resumed session's turn (9944 and 9944) but not on the first turn of
@@ -303,6 +310,85 @@ read only its own `config/`, but it also moves the session store
   outside agy returned `200`). The command still exited 0, so a blocked network shows only in the output, not
   as a failure on the wire. Writes elsewhere (the home directory) were not tried.
 - `BypassSandbox` suggests the model can ask to run a command outside the sandbox; such a request was not seen.
+
+## Hooks (`.agents/hooks.json`)
+
+A second probe of the same build (`agy` 1.5.27, `agy acp --stdio`, a scratch `--gemini-dir` and a scratch
+workspace, both removed after) ran sessions whose workspace held `<workdir>/.agents/hooks.json`. agy's own
+guide for it is `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md`; what the wire
+showed matches it, with the differences marked below.
+
+**Where it is read.** An ACP session honours the hooks file of its `cwd`'s `.agents/` (the global one is
+`<gemini-dir>/config/hooks.json`). A `.agents/hooks.json` that is a **symlink** to a real file was not read at
+all: no hook ran and agy's log said nothing. A regular file with the same bytes ran every hook. A session
+resumed in a new `agy acp` process (`session/resume`, then a prompt that ran a command) ran its `PreToolUse`
+hook too.
+
+**Shape.** One object; each top-level key is a hook's name (free text, e.g. `"probe"`), its value the events
+it handles, each an array:
+
+```json
+{"probe": {
+  "SessionStart":   [{"type": "command", "command": "<cmd>", "timeout": 20}],
+  "PreInvocation":  [{"command": "<cmd>"}],
+  "PreToolUse":     [{"matcher": "run_command", "hooks": [{"command": "<cmd>"}]}],
+  "PostToolUse":    [{"matcher": "read_file|run_command", "hooks": [{"command": "<cmd>"}]}],
+  "PostInvocation": [{"command": "<cmd>"}],
+  "Stop":           [{"command": "<cmd>"}]
+}}
+```
+
+- `PreToolUse` and `PostToolUse` take groups (`matcher`, a regular expression over the tool name, `*` or
+  empty for all; `hooks`, the handlers); the other events take the handlers directly.
+- A handler is `{"type": "command", "command", "timeout"}`; `type` defaults to `command`, `timeout` (seconds) to
+  30. The command runs under `sh -c` with **the folder holding `hooks.json` as its working directory**
+  (`<workdir>/.agents`), not the session's `cwd`; its environment is the `agy acp` process's, plus
+  `ANTIGRAVITY_CONVERSATION_ID`.
+- Events agy does not have (`SessionEnd`, `UserPromptSubmit`, `Notification`, put in the same file) never ran
+  and did not stop the others from running: they are left out without a word.
+- `SessionStart` ran once, before the first model call of a new session; after a `session/resume` (in a new
+  process) and a prompt it did **not** run. `PreInvocation` ran before every model call (`invocationNum` 0, 1,
+  2, …), `PostInvocation` after each; `Stop` when the turn ended.
+
+**Tool names and arguments** (`toolCall.name`, `toolCall.args`), as one turn used them:
+
+| agy tool | arguments seen |
+|---|---|
+| `run_command` | `CommandLine`, `WaitMsBeforeAsync`, `toolSummary` (`BypassSandbox` under `--sandbox`) |
+| `read_file` | `Path` |
+| `write_file` | `Path`, `Content` |
+| `edit_file` | `Path`, `Target`, `Replacement` |
+
+**Input** (stdin, camelCase JSON). Every event: `conversationId`, `rootConversationId`, `cwd` (the session's),
+`workspacePaths`, `transcriptPath` (`<gemini-dir>/antigravity-cli/brain/<sid>/.system_generated/logs/transcript_full.jsonl`),
+`artifactDirectoryPath`, `modelName`, `hookEventName`, and once there is a prompt `lastUserInput`. Then per event:
+
+- `PreToolUse`: `stepIdx`, `toolCall` (`{"id", "name", "args"}`).
+- `PostToolUse`: the same plus `error` (`""` when it worked) and **`result`**, the tool's output text (the guide
+  says the hook does not get it; this build sends it). A tool a `PreToolUse` hook denied gets no `PostToolUse`.
+- `PreInvocation`, `PostInvocation`: `invocationNum`, `initialNumSteps`.
+- `Stop`: `executionNum`, `terminationReason` (`NO_TOOL_CALL` for a normal end), `fullyIdle`, `error`,
+  `continuationActive`.
+
+**Output** (stdout, read strictly as protojson; what each answer did):
+
+- `PreToolUse` `{"decision": "deny", "reason": "…"}`: the call failed with `tool call denied by pre-tool hook:
+  …` and the model saw that text. **`{}` denied the call too** (empty reason). No output at all, or output that
+  is not valid JSON, let the call go on as without the hook (agy logs `failed to unmarshal result`).
+  `"allow"` did not spare a `session/request_permission` (one was still sent for `write_file`), and `"ask"`
+  added none (`read_file` ran without one): over ACP neither changes the permission flow.
+- `PreToolUse` `{"decision": "allow", "overwrite": {"CommandLine": "echo rewritten"}}`: the rewritten command
+  ran; its output began `A pre-tool hook changed the arguments of this tool call before it ran. Changed:
+  CommandLine.`
+- A `PreToolUse` hook that wrote to stderr and **exited 2** (Claude Code's way to block) did not block: the
+  command ran. A non-zero exit is a failed hook, and a failed hook fails open.
+- `PostToolUse` `{"overwriteResult": "<result>\nHOOK-NOTE"}`: the model got that text as the tool's output.
+- `SessionStart` and `PreInvocation` `{"injectSteps": [{"systemMessage": {"systemMessage": "…"}}]}`: the
+  model followed the injected text.
+- `Stop` `{"decision": "continue", "reason": "…"}`: the loop went on with the reason as a message. In this build
+  `continuationActive` stayed `false` on every following `Stop`; `executionNum` counted 0, 1, 2, …, and agy
+  ended the loop on its own after the eleventh `Stop` (`executionNum` 10). A hook that keeps the loop going
+  must read `executionNum`, not `continuationActive`.
 
 ## Not covered
 

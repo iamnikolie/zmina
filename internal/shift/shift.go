@@ -1174,6 +1174,10 @@ func (s *Shift) start(name string, o UpOptions) error {
 		return fmt.Errorf("%s: not started: %w", name, err)
 	}
 
+	if err := s.placeKitHooks(r, dir); err != nil {
+		return fmt.Errorf("%s: not started: %w", name, err)
+	}
+
 	rs := s.State.Role(name)
 
 	resume := o.Resume

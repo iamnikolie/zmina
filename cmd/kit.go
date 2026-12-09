@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -245,6 +246,11 @@ func writeKit(w io.Writer, v kitShow) {
 
 		if len(v.HooksOff) > 0 {
 			fmt.Fprintf(w, "hooks off: %s\n", strings.Join(v.HooksOff, ", "))
+		}
+
+		if v.Runtime == "antigravity" && slices.ContainsFunc(v.Entries, func(e kit.Entry) bool { return e.Kind == kit.Hooks }) {
+			fmt.Fprintf(w, "hooks: translated into agy's (%s), copied at each start to %s of the dir it starts in, each "+
+				"run through zmina's adapter\n", filepath.Join(v.Dir, kit.AntigravityHooksFile), worktree.AgentHooks)
 		}
 
 		if v.Runtime == "antigravity" {

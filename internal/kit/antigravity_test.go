@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// An Antigravity kit applies its skills, rules and MCP servers; its hooks, subagents and settings are refused. Its
+// An Antigravity kit applies its skills, rules, hooks and MCP servers; its subagents and settings are refused. Its
 // entries are looked up as a Claude role's are.
-func TestAnAntigravityKitAppliesSkillsRulesAndMCPOnly(t *testing.T) {
+func TestAnAntigravityKitAppliesSkillsRulesHooksAndMCPOnly(t *testing.T) {
 	lib := t.TempDir()
 	write(t, lib, "agents/scout.md", "---\nname: scout\n---\nScout.\n")
 
@@ -21,7 +21,7 @@ func TestAnAntigravityKitAppliesSkillsRulesAndMCPOnly(t *testing.T) {
 
 	k = Kit{Runtime: RuntimeAntigravity, Entries: []Entry{{Kind: Hooks}, {Kind: Skills}, {Kind: Agents}, {Kind: Rules},
 		{Kind: MCP}, {Kind: Settings}, {Kind: Hooks}}}
-	assert.Equal(t, []string{Hooks, Agents, Settings}, k.Unbuilt())
+	assert.Equal(t, []string{Agents, Settings}, k.Unbuilt())
 	assert.Equal(t, []string{"--kit-config", filepath.Join("/k", "antigravity-config.json")}, AntigravityFlags("/k"))
 }
 
@@ -47,7 +47,7 @@ func TestBuildAntigravityWritesTheSessionConfig(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	write(t, dir, "stale.txt", "from the last start")
 
-	require.NoError(t, BuildAntigravity(dir, k))
+	require.NoError(t, BuildAntigravity(dir, k, "zmina"))
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestBuildAntigravityWritesTheSessionConfig(t *testing.T) {
 // A kit with neither rules nor MCP servers still writes both keys: the bridge reads an empty text and an empty list.
 func TestBuildAntigravityWritesAnEmptyConfig(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "pat")
-	require.NoError(t, BuildAntigravity(dir, ResolveAntigravity(nil, Names{})))
+	require.NoError(t, BuildAntigravity(dir, ResolveAntigravity(nil, Names{}), "zmina"))
 
 	raw, err := os.ReadFile(filepath.Join(dir, AntigravityFile))
 	require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestBuildAntigravityRefusesWhatItCannotApply(t *testing.T) {
 
 	roots := []Root{{As: "lib", Dir: lib}}
 	dir := filepath.Join(t.TempDir(), "pat")
-	require.NoError(t, BuildAntigravity(dir, ResolveAntigravity(roots, Names{})))
+	require.NoError(t, BuildAntigravity(dir, ResolveAntigravity(roots, Names{}), "zmina"))
 
 	for name, want := range map[string]string{
 		"sse":     "kit mcp server sse: type sse, which an Antigravity role is not given: agy acp takes stdio and http servers",
@@ -125,15 +125,15 @@ func TestBuildAntigravityRefusesWhatItCannotApply(t *testing.T) {
 		k := ResolveAntigravity(roots, Names{MCP: []string{name}})
 		require.Empty(t, k.Missing, name)
 		assert.ErrorContains(t, k.Check(), want, name)
-		assert.ErrorContains(t, BuildAntigravity(dir, k), want, name)
+		assert.ErrorContains(t, BuildAntigravity(dir, k, "zmina"), want, name)
 	}
 
 	assert.ErrorContains(t, BuildAntigravity(dir, ResolveAntigravity(roots, Names{Hooks: []string{"guard"},
-		Settings: []string{"calm"}})), "kit hooks, settings: not applied by this zmina yet")
+		Settings: []string{"calm"}}), "zmina"), "kit settings: not applied by this zmina yet")
 	assert.NoError(t, ResolveAntigravity(roots, Names{Settings: []string{"calm"}}).Refused(),
 		"an Antigravity kit's settings are refused as unbuilt, not by the settings rule")
-	assert.ErrorContains(t, BuildAntigravity(dir, Resolve(roots, Names{})), "not built by BuildAntigravity")
-	assert.ErrorContains(t, BuildAntigravity(dir, ResolveCodex(roots, Names{})), "not built by BuildAntigravity")
+	assert.ErrorContains(t, BuildAntigravity(dir, Resolve(roots, Names{}), "zmina"), "not built by BuildAntigravity")
+	assert.ErrorContains(t, BuildAntigravity(dir, ResolveCodex(roots, Names{}), "zmina"), "not built by BuildAntigravity")
 	assert.ErrorContains(t, Build(dir, ResolveAntigravity(roots, Names{})), "built by BuildAntigravity")
 	assert.ErrorContains(t, BuildCodex(dir, ResolveAntigravity(roots, Names{}), CodexHome{}), "not built by BuildCodex")
 

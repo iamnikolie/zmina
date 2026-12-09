@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"os"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
+	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/spf13/cobra"
 )
 
@@ -57,6 +59,31 @@ func (a *app) antigravityCommand() *cobra.Command {
 	f.StringVar(&o.Approval, "approval", "", "on-request (asked here: y, n or cancel) or never (agy --dangerously-skip-permissions)")
 	_ = c.MarkFlagRequired("session")
 	_ = c.MarkFlagRequired("state-dir")
+
+	return c
+}
+
+// antigravityHookCommand is what agy runs for an Antigravity role's kit hook (kit.AntigravityHooks): zmina's adapter
+// between agy's hook contract and Claude Code's, which the kit's hook was written for.
+func (a *app) antigravityHookCommand() *cobra.Command {
+	var (
+		o       antigravity.HookOptions
+		seconds int
+	)
+
+	c := &cobra.Command{Use: kit.AntigravityHookCommand + " -- <command>", Hidden: true, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			o.Command = args[0]
+			o.Timeout = time.Duration(seconds) * time.Second
+
+			return antigravity.RunHook(o, os.Stdin, a.out)
+		},
+	}
+	f := c.Flags()
+	f.StringVar(&o.Event, "event", "", "The Claude Code hook event the hook was written for")
+	f.StringVar(&o.KitDir, "kit", "", "The role's kit dir (the hook's CLAUDE_PLUGIN_ROOT)")
+	f.IntVar(&seconds, "timeout", 600, "Seconds the hook's command may run")
+	_ = c.MarkFlagRequired("event")
 
 	return c
 }

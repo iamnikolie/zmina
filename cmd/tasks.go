@@ -1502,6 +1502,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 			// A role that closes a task tells the dispatcher, with its note, like a result does.
 			s.NotifyClosed()
+			s.ReleaseWaiters()
 			s.Deliver()
 		}
 

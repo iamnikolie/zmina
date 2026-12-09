@@ -120,16 +120,17 @@ agents: ~/.zmina/agents                  # <role>/AGENT.md boot documents (defau
 dispatcher: dispatcher                   # this role is always kept up
 stuck_minutes: 90                        # busy longer -> the dispatcher hears of it
 idle_minutes: 30                         # idle longer with no active task -> the dispatcher hears of it
+idle_task_minutes: 15                    # idle longer holding an open task -> the dispatcher hears of it
 release_idle_minutes: 30                 # a keep: manual role idle longer is released: tasks to later, down (default off)
-boot_grace: 2m                           # the longest a started role is left to boot: its lines go when its boot turn ends, at most this long after it
-remote_control: true                     # open roles to Remote Control (per role too); default true, the dispatcher on unless its own key is false
+boot_grace: 2m                           # how long a started role may boot: its lines go when its boot turn ends, at most this long after
+remote_control: true                     # open roles to Remote Control (per role too); default true
 read_guard: true                         # big cat/sed/Read become zmina read (per role too; Claude roles); default false
 delivery: native                         # how lines reach roles: native (default: the agent's own channel) | tmux (per role too)
 delivery_mid_turn: true                  # the dispatcher's acked lines may go into a turn it is in (default true; false: at its end)
 renotify: 30m                            # an unacked line is said again this often (default 30m; off)
-info_lines: true                         # lines that ask nothing of the dispatcher go as FYI, no id, no ack (default true; false: an id and an ack each)
+info_lines: true                         # lines that ask nothing of the dispatcher go as FYI, no id, no ack (default true)
 doorbell: true                           # a big delivery to a role goes as one short doorbell line and the text waits in the inbox (default true; off: every line whole)
-crossing: true                           # a line that crossed a newer line of its reader's on the same task is delivered behind a [written …] mark (default true; off: every line as written, and the boot says nothing of --task)
+crossing: true                           # a line that crossed a newer line of its reader's on the same task is delivered behind a [written …] mark (default true; off: lines as written, no word of --task at boot)
 decide: on                               # every role takes its own recommendation, carries on, and records it with `todo decided` for your review; only what is critical waits on you (default off; see Todo)
 morning: 08:00                           # when (in timezone:) the dispatcher hears yesterday's cost in one line (default 08:00; off)
 drop_env: [MY_TERMINAL_*]                # variables kept from the roles, on top of the built-in list
@@ -718,20 +719,45 @@ refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only 
 `keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
 Antigravity alone: a Claude or Codex role that sets it is refused.
 
-An Antigravity role's kit applies its `skills`, `rules` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
+An Antigravity role's kit applies its `skills`, `rules`, `hooks` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
 linked into `.agents/skills` of the dir it starts in, as a Codex role's are (agy reads a workspace's skills there),
 `rules.md`, and `antigravity-config.json`, `{"rules": "<text>", "mcpServers": [...]}`, which its bridge reads
 (`--kit-config`): the rules go on the session's system prompt, the servers into each session's start and resume as
 ACP's list (`{"name", "command", "args": [...], "env": [{"name", "value"}]}`, or `{"type": "http", "name", "url",
 "headers": [...]}`). A server agy acp cannot be given as written refuses the start, by name: another type (`sse`), a
-key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `hooks`, `agents` or `settings`
-is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
+key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `agents` or `settings` is
+refused its start (`role pat: kit names agents, which this zmina does not apply to an Antigravity role yet`). agy's
 built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
+
+Its `hooks`, Claude Code's hook files, are translated into agy's: `kits/<role>/hooks.json` holds one agy hook,
+`zmina-kit:<role>`, and each start copies it to `.agents/hooks.json` of the dir it starts in (a copy: agy does not read
+that file through a link; its path goes into zmina's block of the repo's `info/exclude`, as the skills' links do). A
+start whose kit dropped its hooks removes zmina's file (`kit-hooks-removed` in the log). agy reads one hooks file per
+workspace, so a `.agents/hooks.json` of the dir's own, or another role's, refuses a start with kit hooks by its path and
+is never touched. Events: `SessionStart`, `UserPromptSubmit` (agy's `PreInvocation`, run before a turn's first model
+call only), `PreToolUse`, `PostToolUse`, `Stop`. A tool matcher is `""` or `*` (every tool) or names joined by `|` among
+`Bash`, `Read`, `Write`, `Edit` (agy's `run_command`, `read_file`, `write_file`, `edit_file`). Each handler runs
+zmina's adapter (`zmina _agyhook`, hidden), which gives the hook's command what Claude Code would on stdin (the tool
+under its Claude name and keys), with `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_ROOT` (the kit dir), its `timeout`
+(default 600 seconds), and tells agy its answer in agy's words. What differs from Claude Code: `SessionStart` runs only
+for a new session (`source` is always `startup`); `tool_response` is agy's result text; a PreToolUse `allow` or `ask`
+does not change agy's own permission prompt (a deny, exit 2 or `continue: false` denies the call; `updatedInput`
+rewrites it, a key agy's tool has no argument for denies it); PostToolUse context and a block's reason are appended to
+the result the model reads; a Stop block continues the turn (agy stops after 11). A start is refused, naming the file
+and event, for what would not run as written: another event (`SessionEnd`, `Notification`, ...), another tool or an
+expression in a matcher (`mcp__.*`, `Edit.*`), a `SessionStart` matcher without `startup`, a hook not of type
+`command`, an `async` one. `kit show` names the translated file.
 
 The bridge (`zmina _agy`, hidden; zmina does not start it yet) runs `agy acp --stdio` in the role's pane: the
 boot is the session's first prompt, zmina's lines come through its inbox, and a permission agy asks for waits at the
 console for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `args` carrying `--sandbox` or
 `--dangerously-skip-permissions` is refused: they come only from `sandbox` and `approval_policy`.
+
+The bridge journals each turn's usage, as agy gives it with the turn's answer, under the crew's
+`antigravity/usage/` directory; it feeds `usage`, task cost, UI totals and budget notifications as Codex's does, and
+survives `down`. A turn is priced under its model's family (`gemini-4-neon-high` as `gemini-4-neon`, an orchestrator
+as the model it names): Gemini at Google's paid API rates, output with its thinking, a cache write at the input rate;
+a `claude-*` model agy runs at the Claude API's rates, its cache writes as five-minute writes.
 
 ### Delivery: the agent's own channel
 
@@ -2817,7 +2843,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
 | `zmina task ls [<node>/<crew>] [--all] [--role r] [--json]` | active tasks (`--all`: closed too); with an address, that crew's (see `zmina ls <node>/<crew>`). |
 | `zmina task show [<node>/<crew>] <id> [--full]` | one task: what was asked and its latest note (each cut at 300 characters), its criteria when it has some (a `criteria (set by …):` block, numbered, whole), the check closing it as done will run (`check:`), or for a closed task the check that ran (`checked:`, with its output under `--full`) or that it was closed past it (`unchecked:`), its handoff (with its hand-out number), late reports (`late:`), `brief:`, result and checkpoint in one line each (revision, time, the summary's start), its cost line (see Usage) and its last 8 events, one line each. `--full`: the asked text, note, result and checkpoint whole and the last 20 events. Ids: `T-14`, `t-14` or `14`. |
-| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--class …] [--criteria …] [--check …]` | change state, note, title, project, url, budget or class (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
+| `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--class …] [--criteria …] [--check …]` | change state, note, title, project, url, budget or class (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on a role or a person, off the owner's todo (`--on -`: on him again); `--on T-<n>`: on that task; its close opens it again and tells its seat and the dispatcher. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (or its copy `dev#2`) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. A dropped task is not closed as done (`--force` too) nor given a result: reopen it first; `drop` takes its waiting packet out and tells a seat that has it (A dropped task, under Task results). |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
 | `zmina task land <id> --into <branch> [--handoff <id>]` | from the task's worktree, the branch merged in and verified: moves the branch (`next`) to HEAD only from the commit it read; refused, nothing moved: `--into main` (merged by hand after the batch rule); the branch not in HEAD, already at HEAD, moved since, checked out, missing; another repository; not the task's worktree; a dropped, parked or landed task, or done with its closing check not at HEAD; a late hand-out; a caller not the task's role, dispatcher or owner. Records `landed: {into, commit, prev, at}` (event and `task show` line `landed`); |
@@ -6133,7 +6159,8 @@ until it can go.
    starts while the shift is stopped.
 4. Notes: busy past `stuck_minutes` → `<role>: busy for N min on T-14` (once per busy stretch);
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
-   active task` (once per idle stretch; never for the dispatcher, nor for a role that is released,
+   active task`, past `idle_task_minutes` holding an open task → `<role>: idle for N min, holds T-14 open,
+   waiting on nothing` (each once an idle stretch; never for the dispatcher or a released role,
    below); a temporary seat past `expires` and down → `<role>: seat expired …` (once); a seat told to go on that
    did not (Restart, Go on) → `<role>: holds T-5 open and sat idle 10m after zmina told it to go on …` (once).
    **Release**: a `keep: manual` role (not the dispatcher, a scheduled one too) with
@@ -6142,8 +6169,7 @@ until it can go.
    suggestion is no draft), no terminal attached — is released. Holding no task, it goes down at
    once. Holding tasks, it first gets a short `[zmina release]` locator to a role-shaped checkpoint
    request file. Read that file; for each task save `zmina task checkpoint <id> --file <json-file>`
-   using its named sections, then `zmina task park <id> --note "<what remains>"`, then stop. Task
-   bodies and multiline checkpoint guidance stay in the packet file, never in the terminal line.
+   using its named sections, then `zmina task park <id> --note "<what remains>"`, then stop.
    A task not parked after 3 min (and once idle again) is parked automatically with its title,
    latest Note, references and last status. Missing, stale or unreadable checkpoints mark that
    fallback handoff `incomplete`; a status sentence never becomes a worker checkpoint. A draft

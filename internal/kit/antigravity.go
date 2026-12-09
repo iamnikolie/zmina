@@ -16,10 +16,10 @@ import (
 const AntigravityFile = "antigravity-config.json"
 
 // AntigravityBuilt are the kinds an Antigravity role's start applies: its skills linked into the dir it runs in (agy
-// reads a workspace's .agents/skills), its rules and MCP servers in its session config. Its hooks (agy's own format and
-// tool names), subagents (agy has no subagent files) and settings (Claude Code's keys) are not: a start refuses an
-// Antigravity kit that names one (Unbuilt), rather than start it without it.
-var AntigravityBuilt = []string{Skills, Rules, MCP}
+// reads a workspace's .agents/skills), its rules and MCP servers in its session config, its hooks translated into agy's
+// hooks file there (AntigravityHooks). Its subagents (agy has no subagent files) and settings (Claude Code's keys) are
+// not: a start refuses an Antigravity kit that names one (Unbuilt), rather than start it without it.
+var AntigravityBuilt = []string{Skills, Rules, Hooks, MCP}
 
 // AntigravityFlags are the bridge flags an Antigravity role with a kit starts with, its kit built in dir.
 func AntigravityFlags(dir string) []string {
@@ -62,9 +62,11 @@ type acpHTTP struct {
 }
 
 // BuildAntigravity makes dir an Antigravity role's kit dir, afresh as Build does: skills/<name> linking to the skill
-// folders that won (a start links them into the dir it runs in: LinkSkills), rules.md, the rules' text joined, and
-// AntigravityFile, the session config its bridge reads (rules and ACP MCP servers: antigravityMCP).
-func BuildAntigravity(dir string, k Kit) error {
+// folders that won (a start links them into the dir it runs in: LinkSkills), rules.md, the rules' text joined,
+// AntigravityFile, the session config its bridge reads (rules and ACP MCP servers: antigravityMCP), and with hooks
+// AntigravityHooksFile, agy's hooks file whose hooks run zmina's adapter as bin (a start copies it into the dir it runs
+// in).
+func BuildAntigravity(dir string, k Kit, bin string) error {
 	if k.Runtime != RuntimeAntigravity {
 		return errors.New("kit: a Claude or Codex role's kit is not built by BuildAntigravity")
 	}
@@ -94,6 +96,17 @@ func BuildAntigravity(dir string, k Kit) error {
 		servers, err := k.antigravityMCP()
 		if err != nil {
 			return err
+		}
+
+		hooks, err := k.AntigravityHooks(bin, dir)
+		if err != nil {
+			return err
+		}
+
+		if hooks != nil {
+			if err := writeJSON(filepath.Join(tmp, AntigravityHooksFile), hooks); err != nil {
+				return err
+			}
 		}
 
 		return writeJSON(filepath.Join(tmp, AntigravityFile), antigravityConfig{Rules: rules, MCPServers: servers})
