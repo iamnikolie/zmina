@@ -881,7 +881,7 @@ func senderOf(by string) string {
 
 // seenBy is how a posted line shows it was read: the Claude conversation shows it, a Codex bridge marks it taken.
 func (s *Shift) seenBy(name string) string {
-	if r, err := s.Role(name); err == nil && r.IsCodex() {
+	if r, err := s.Role(name); err == nil && r.IsBridge() {
 		return SeenTaken
 	}
 

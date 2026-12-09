@@ -140,8 +140,8 @@ func (a *app) seatRemoteCommand() *cobra.Command {
 			err := a.editSeat(name, "remote_control="+value, func(s *shift.Shift, e *crew.Edit) (string, error) {
 				if r, err := s.Role(name); err != nil {
 					return "", err
-				} else if r.IsCodex() {
-					return "", fmt.Errorf("%s runs codex: Remote Control is Claude-only", name)
+				} else if r.IsBridge() {
+					return "", fmt.Errorf("%s runs %s: Remote Control is Claude-only", name, r.Runtime)
 				}
 
 				if err := e.Set(name, map[string]string{"remote_control": value}); err != nil {

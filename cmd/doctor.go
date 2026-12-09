@@ -114,11 +114,8 @@ func (a *app) diagnose() []check {
 
 	hasClaude, hasCodex := false, false
 	for _, r := range c.Roles {
-		if r.IsCodex() {
-			hasCodex = true
-		} else {
-			hasClaude = true
-		}
+		hasCodex = hasCodex || r.IsCodex()
+		hasClaude = hasClaude || r.IsClaude()
 	}
 	if hasClaude {
 		a.checkClaude(c, add)
@@ -292,7 +289,7 @@ func checkBoot(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	}
 
 	for _, r := range c.Roles {
-		if !r.IsCodex() && !trimmed {
+		if r.IsClaude() && !trimmed {
 			add("boot", "ok", "skill list not trimmed: every Claude role is sent Claude Code's whole list with every "+
 				"request, often several thousand tokens (skills: — zmina skill, The crew file)")
 

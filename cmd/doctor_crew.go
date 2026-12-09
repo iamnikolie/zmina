@@ -60,7 +60,7 @@ func checkRemoteControl(c *crew.Crew, add func(name, level, format string, args 
 		add("remote", "ok", "--remote-control at start: %s (copies follow their role)", strings.Join(open, ", "))
 	}
 
-	if d, ok := c.Roles[c.Dispatcher]; ok && !d.IsCodex() && d.RemoteControl != nil && !*d.RemoteControl {
+	if d, ok := c.Roles[c.Dispatcher]; ok && d.IsClaude() && d.RemoteControl != nil && !*d.RemoteControl {
 		add("remote", "warn", "the dispatcher %s has remote_control: false, so it starts without --remote-control; "+
 			"zmina seat remote %s on opens it", c.Dispatcher, c.Dispatcher)
 	}
@@ -83,7 +83,7 @@ func checkRunningModels(s *shift.Shift, add func(name, level, format string, arg
 		base, _, _ := shift.SplitInstance(name)
 
 		r := s.Crew.Roles[base]
-		if r == nil || r.IsCodex() || !s.State.Roles[name].Up {
+		if r == nil || r.IsBridge() || !s.State.Roles[name].Up {
 			continue
 		}
 

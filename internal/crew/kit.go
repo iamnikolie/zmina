@@ -144,7 +144,7 @@ var kitFlags = []string{"--settings", "--setting-sources", "--plugin-dir", "--ap
 
 // kitFlagInArgs is the first of kitFlags a Claude role's args pass, empty when none does (or the role runs Codex).
 func (r *Role) kitFlagInArgs() string {
-	if r.IsCodex() {
+	if r.IsBridge() {
 		return ""
 	}
 

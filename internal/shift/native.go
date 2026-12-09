@@ -305,7 +305,7 @@ func postable(line string) bool { return !slashCommand(line) }
 // typed into a Claude role's input line, as the owner types at its prompt, so the role reads it as his own turn — never
 // posted, where Claude Code frames it as another session's message. A Codex bridge takes it as it takes any line.
 func (s *Shift) ownerChat(name, line string) bool {
-	if r, err := s.Role(name); err != nil || r.IsCodex() {
+	if r, err := s.Role(name); err != nil || r.IsBridge() {
 		return false
 	}
 

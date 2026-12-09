@@ -617,7 +617,7 @@ keep their configuration and flags.
 
 `up`, `send`, `queue`, `attach`, `down`, scheduling and task worktrees use the same commands for both
 runtimes. In mixed crews every role's boot includes the instruction to use `zmina send <role> --when-idle <text>`
-for inter-role messages: Claude SendMessage cannot reach a Codex seat. Restart existing Claude roles after
+for inter-role messages: Claude SendMessage cannot reach a seat that does not run Claude Code (a Codex one). Restart existing Claude roles after
 switching the crew to mixed runtimes so they receive that instruction. Codex idle/busy/waiting, thread ID, context and turn errors come from protocol events, recorded
 atomically under the crew's state directory in `codex/`. `resume: always` resumes its recorded thread;
 switching runtime starts a fresh conversation. Put a role and its copies down before changing `runtime`

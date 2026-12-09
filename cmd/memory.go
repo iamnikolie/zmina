@@ -112,7 +112,7 @@ func memoryDirs(c *crew.Crew) []string {
 	dirs := []string{c.Dir}
 
 	for _, name := range c.Names() {
-		if r := c.Roles[name]; r != nil && !r.IsCodex() {
+		if r := c.Roles[name]; r != nil && r.IsClaude() {
 			dirs = append(dirs, r.Dir)
 		}
 	}

@@ -141,7 +141,7 @@ func (s *Shift) TakeLook(tm Looker) (*BeatLook, error) {
 				return
 			}
 
-			if !rd.r.IsCodex() {
+			if rd.r.IsClaude() {
 				if t, err := rd.reg.Last(sess.SessionID); err == nil {
 					rd.turn = &t
 				}
@@ -161,7 +161,7 @@ func (s *Shift) TakeLook(tm Looker) (*BeatLook, error) {
 		}
 
 		// The beat's registry stands for Claude's only (lookRegistry): a Codex role's session is asked again, cheaply.
-		if !rd.r.IsCodex() {
+		if rd.r.IsClaude() {
 			look.Sessions[rd.pid] = rd.sess
 		}
 
