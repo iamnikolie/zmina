@@ -7,7 +7,7 @@ import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
 import { away, Head } from "./Drawer";
 import css from "./Drawer.module.css";
-import { Explain, Row } from "./Explain";
+import { Row } from "./Explain";
 import { Mark, type MarkKind } from "./Mark";
 import w from "./WorkPanel.module.css";
 
@@ -47,7 +47,7 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
         ) : !page ? (
           <p className={css.wait}>reading…</p>
         ) : (
-          <WorkBody page={page} card={c} reload={reload} />
+          <WorkBody page={page} reload={reload} />
         )}
       </div>
     </>
@@ -76,19 +76,16 @@ function useWork(at: string, id: string, round = 0) {
 const total = (p: WorkPage) =>
   [p.totals.steps + " steps", took(p.totals.took), p.totals.cost ? money(p.totals.cost) : "cost not known"].join(" · ");
 
-// WorkBody is a work's page under its head; a part opens in place under its row, as a branch of the tree.
-function WorkBody({ page, card: c, reload, part }: { page: WorkPage; card: Card; reload: () => void; part?: boolean }) {
-  const [plain, setPlain] = useState(false);
+// WorkBody is a work's page under its head, short: what it is at now, what it asks of the owner, what went out and its
+// parts (a part opens in place under its row, as a branch of the tree). Why, the done check and every step with its
+// handoff are folded under Details; a step opens to its handoff.
+function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; part?: boolean }) {
   const st = page.status;
+  const now = st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "");
   return (
     <>
       <div className={css.plain}>
-        <Row name="Why" text={page.work.why} />
-        <Row name="Done when" text={page.work.done_when} />
-        <Row
-          name="Now"
-          text={st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "")}
-        />
+        <Row name="Now" text={now} />
         {page.work.closed && (
           <Row
             name="Closed"
@@ -104,16 +101,6 @@ function WorkBody({ page, card: c, reload, part }: { page: WorkPage; card: Card;
           ))}
         </section>
       )}
-      {!part &&
-        (plain ? (
-          <Explain card={c} />
-        ) : (
-          <div className={css.foot}>
-            <button type="button" className={css.again} onClick={() => setPlain(true)}>
-              Explain plainly
-            </button>
-          </div>
-        ))}
       {!!page.work.out?.length && (
         <section className={css.sec}>
           <h3>Went out</h3>
@@ -137,15 +124,20 @@ function WorkBody({ page, card: c, reload, part }: { page: WorkPage; card: Card;
           </h3>
           <div className={w.parts}>
             {page.parts.map((q) => (
-              <PartRow key={q.id} p={q} crew={page.crew} card={c} />
+              <PartRow key={q.id} p={q} crew={page.crew} />
             ))}
           </div>
         </section>
       )}
-      <section className={css.sec}>
-        <h3>
-          Steps ({st.steps_done}/{st.steps} done)
-        </h3>
+      <details className={w.more}>
+        <summary>
+          Details <span>why, done when, {page.steps.length} {page.steps.length === 1 ? "step" : "steps"}</span>
+          {part && <span className={w.moreTot}>{total(page)}</span>}
+        </summary>
+        <div className={css.plain}>
+          <Row name="Why" text={page.work.why} />
+          <Row name="Done when" text={page.work.done_when} />
+        </div>
         {page.steps.length ? (
           <ol className={w.steps}>
             {page.steps.map((x, i) => (
@@ -155,8 +147,7 @@ function WorkBody({ page, card: c, reload, part }: { page: WorkPage; card: Card;
         ) : (
           <p className={css.wait}>No step yet.</p>
         )}
-      </section>
-      {part && <p className={w.own}>{total(page)}</p>}
+      </details>
     </>
   );
 }
@@ -183,7 +174,12 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
   return (
     <div className={w.need}>
       <p className={w.needT}>{n.title || n.text}</p>
-      {n.title && n.text && n.text !== n.title && <p className={w.needX}>{n.note || n.text}</p>}
+      {n.title && n.text && n.text !== n.title && (
+        <details className={w.needMore}>
+          <summary>more</summary>
+          <p className={w.needX}>{n.note || n.text}</p>
+        </details>
+      )}
       {n.rec && <p className={w.needR}>Recommended: {n.rec + (n.reason ? " — " + n.reason : "")}</p>}
       <div className={w.needA}>
         {n.rec && (
@@ -218,7 +214,7 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
 const partMark = (p: Part): MarkKind =>
   p.status.state === "done" ? "done" : p.status.state === "waiting" ? (p.status.waits_on === "owner" ? "you" : "queue") : "work";
 
-function PartRow({ p, crew, card }: { p: Part; crew: string; card: Card }) {
+function PartRow({ p, crew }: { p: Part; crew: string }) {
   const [open, setOpen] = useState(false);
   const n = p.status.steps + p.status.parts;
   return (
@@ -235,11 +231,11 @@ function PartRow({ p, crew, card }: { p: Part; crew: string; card: Card }) {
           {p.totals?.cost ? " · " + money(p.totals.cost) : ""}
         </span>
       </button>
-      {open && <PartPage at={p.crew || crew} id={p.id} card={card} />}
+      {open && <PartPage at={p.crew || crew} id={p.id} />}
       {!open && !!p.parts?.length && (
         <div className={w.kids}>
           {p.parts.map((k) => (
-            <PartRow key={k.id} p={k} crew={p.crew || crew} card={card} />
+            <PartRow key={k.id} p={k} crew={p.crew || crew} />
           ))}
         </div>
       )}
@@ -248,7 +244,7 @@ function PartRow({ p, crew, card }: { p: Part; crew: string; card: Card }) {
 }
 
 // PartPage is a part's own page, open under its row.
-function PartPage({ at, id, card }: { at: string; id: string; card: Card }) {
+function PartPage({ at, id }: { at: string; id: string }) {
   const [round, setRound] = useState(0);
   const { page, failed } = useWork(at, id, round);
   return (
@@ -258,39 +254,48 @@ function PartPage({ at, id, card }: { at: string; id: string; card: Card }) {
       ) : !page ? (
         <p className={css.wait}>reading…</p>
       ) : (
-        <WorkBody page={page} card={{ ...card, key: at + "/" + id, at, id, title: page.work.title }} reload={() => setRound((r) => r + 1)} part />
+        <WorkBody page={page} reload={() => setRound((r) => r + 1)} part />
       )}
     </div>
   );
 }
 
+// StepRow is one step on one line (when, who, what, how long, what it cost); it opens to what it handed over.
 function StepRow({ st }: { st: Step }) {
   const kind =
     st.kind === "review" ? "review" + (st.verdict ? ": " + (st.verdict === "accept" ? "ok" : "back") : "") : st.kind === "verify" ? "check of a review" : "";
   const end = st.end ? " – " + (new Date(st.end).toDateString() === new Date(st.start).toDateString() ? clock(st.end) : when(st.end)) : " – now";
   const h = st.handoff;
   const keys = h ? (st.keys?.length ? st.keys : Object.keys(h)).filter((k) => (h[k] || "").trim()) : [];
+  const note = (st.state === "open" || st.state === "waiting") && st.note ? st.note : "";
+  const line = (
+    <div className={w.stepH}>
+      <span className={w.when}>{when(st.start) + end}</span>
+      <span className={w.role}>{st.role}</span>
+      <span className={w.stepT}>{(kind ? kind + " · " : "") + st.title}</span>
+      <span className={w.when}>{took(st.took)}</span>
+      <span className={w.cost}>{st.cost ? money(st.cost) : ""}</span>
+    </div>
+  );
+  const cls = `${w.step} ${st.kind === "review" ? w.review : ""} ${w["s-" + st.state] || ""}`;
+  if (!keys.length && !note) return <li className={cls}>{line}</li>;
   return (
-    <li className={`${w.step} ${st.kind === "review" ? w.review : ""} ${w["s-" + st.state] || ""}`}>
-      <div className={w.stepH}>
-        <span className={w.when}>{when(st.start) + end}</span>
-        <span className={w.role}>{st.role}</span>
-        <span className={w.when}>{took(st.took)}</span>
-        <span className={w.cost}>{st.cost ? money(st.cost) : ""}</span>
-      </div>
-      <p className={w.stepT}>{(kind ? kind + " · " : "") + st.title}</p>
-      {keys.length > 0 ? (
-        <dl className={w.hand}>
-          {keys.map((k) => (
-            <div key={k} className={w.handRow}>
-              <dt>{HANDOFF_WORDS[k] || k.replace(/_/g, " ")}</dt>
-              <dd>{h![k]}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        (st.state === "open" || st.state === "waiting") && st.note && <p className={w.stepN}>{st.note}</p>
-      )}
+    <li className={cls}>
+      <details>
+        <summary>{line}</summary>
+        {keys.length > 0 ? (
+          <dl className={w.hand}>
+            {keys.map((k) => (
+              <div key={k} className={w.handRow}>
+                <dt>{HANDOFF_WORDS[k] || k.replace(/_/g, " ")}</dt>
+                <dd>{h![k]}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className={w.stepN}>{note}</p>
+        )}
+      </details>
     </li>
   );
 }

@@ -34,19 +34,19 @@
 .kids { margin: .3rem 0 0 1.1rem; padding-left: .7rem; border-left: 1px solid var(--line2); display: flex; flex-direction: column; gap: .3rem; }
 
 .steps { list-style: none; margin: 0; padding: 0; }
-.step { position: relative; margin-left: .3rem; padding: .6rem 0 .7rem 1.1rem; border-left: 2px solid var(--line2); }
+.step { position: relative; margin-left: .3rem; padding: .45rem 0 .45rem 1.1rem; border-left: 2px solid var(--line2); }
 .step::before {
-  content: ""; position: absolute; left: -6px; top: .85rem; width: 10px; height: 10px; border-radius: 50%;
+  content: ""; position: absolute; left: -6px; top: .75rem; width: 10px; height: 10px; border-radius: 50%;
   background: var(--panel); border: 2px solid var(--muted);
 }
 .s-done::before { background: var(--muted); }
 .s-open::before, .s-waiting::before { border-color: var(--work); }
 .review::before { border-radius: 2px; }
-.stepH { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; font-size: 13px; color: var(--faint); }
+.stepH { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto 4.5rem; align-items: baseline; gap: .8rem; font-size: 13px; color: var(--faint); }
 .when, .cost { font: 13px var(--mono); font-variant-numeric: tabular-nums; }
 .role { color: var(--muted); font-weight: 500; }
-.cost { margin-left: auto; color: var(--muted); }
-.stepT { margin: .25rem 0 0; font-size: 16px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.cost { color: var(--muted); text-align: right; }
+.stepT { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stepN { margin: .25rem 0 0; font-size: 15px; color: var(--muted); white-space: pre-wrap; }
 .hand { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .3rem 1rem; margin: .6rem 0 0; font-size: 14px; line-height: 1.5; }
 .handRow { display: contents; }
@@ -62,3 +62,14 @@
 .partOpen { border-color: var(--line2); background: var(--panel2); }
 /* An open part: its page under its row, a branch of the tree. */
 .kidPage { margin: .2rem 0 .6rem 1.1rem; padding: .2rem 0 .4rem 1.2rem; border-left: 2px solid var(--line2); }
+
+.step summary { list-style: none; cursor: pointer; }
+.step summary::-webkit-details-marker { display: none; }
+.step summary:hover .stepT { text-decoration: underline; text-decoration-color: var(--line2); }
+.step details[open] .stepT { white-space: normal; }
+.more { margin-top: 1.5rem; }
+.more > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); padding: .3rem 0; }
+.more > summary span { font-weight: 400; color: var(--faint); margin-left: .5rem; }
+.more > summary .moreTot { font-family: var(--mono); }
+.more > summary:hover { color: var(--ink); }
+.needMore summary { cursor: pointer; font-size: 13px; color: var(--faint); margin-top: .35rem; }
