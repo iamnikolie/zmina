@@ -581,7 +581,7 @@ func (a *app) reviewAccepted(s *shift.Shift, root, rev task.Task) ([]string, err
 
 	if filer := reviewFiler(s, root); filer != "" {
 		line := fmt.Sprintf("%s accepted in review %s at %s: %s; %s (zmina task show %s)", root.ID, rev.ID,
-			shortHead(rev.Review.Head), root.Title, landingWords(s.Crew, root), root.ID)
+			shortHead(rev.Review.Head), root.Headline(), landingWords(s.Crew, root), root.ID)
 
 		// A line the queue refuses (a full inbox) is the filer's loss only: the dispatcher heard it above.
 		if _, qerr := s.QueueTrackedFrom(filer, line, shift.Facts{From: "zmina", Task: root.ID}); qerr != nil {
