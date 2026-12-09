@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errText, get, post } from "../api";
 import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
-import { away, Head } from "./Drawer";
+import { away, Head, Person, roleOf } from "./Drawer";
 import css from "./Drawer.module.css";
 import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
@@ -30,16 +30,18 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
   const { page, failed } = useWork(c.at, c.id || "", round);
   const reload = useCallback(() => setRound((r) => r + 1), []);
   const st = page?.status;
+  const role = roleOf(c);
   return (
     <>
       <Head
         small="work"
         title={page?.plain?.gets || page?.work.title || c.title}
+        person={role && <Person card={c} role={role} self={self} />}
         meta={
           <>
             {st && <span className={`${w.state} ${w[st.state] || ""}`}>{STATE_WORDS[st.state] || st.state}</span>}
-            <span>{crewLine(c.org, c.crew)}</span>
-            {away(c, self) && <span>{away(c, self)}</span>}
+            {!role && <span>{crewLine(c.org, c.crew)}</span>}
+            {!role && away(c, self) && <span>{away(c, self)}</span>}
             {page && <span className={w.headTot}>{total(page)}</span>}
           </>
         }
