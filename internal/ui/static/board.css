@@ -246,8 +246,8 @@
 .seat-open:hover { background: color-mix(in srgb, var(--work) 14%, var(--panel)); }
 .seat-open, .seat-open[aria-expanded="true"] { display: none; }
 body.drawer-open .seat-open { right: calc(min(760px, 48vw) + 1rem); }
-body.seat-open { padding-right: var(--seat-w); }
-body.seat-open .drawer { right: var(--seat-w); width: min(640px, 38vw); }
+body.with-seat { padding-right: var(--seat-w); }
+body.with-seat .drawer { right: var(--seat-w); width: min(640px, 38vw); }
 .seat {
   position: fixed; top: 0; right: 0; bottom: 0; width: var(--seat-w); z-index: 6; display: flex; flex-direction: column;
   background: var(--bg); border-left: 1px solid var(--line2);
@@ -272,7 +272,7 @@ body.seat-open .drawer { right: var(--seat-w); width: min(640px, 38vw); }
 .seat-drop[hidden] { display: none; }
 .card[draggable="true"], .line[draggable="true"] { -webkit-user-drag: element; }
 @media (max-width: 900px) {
-  body.seat-open { padding-right: 0; }
+  body.with-seat { padding-right: 0; }
   .seat { width: 100vw; }
   body.drawer-open .seat-open { right: 1rem; }
 }

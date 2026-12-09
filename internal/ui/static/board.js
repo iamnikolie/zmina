@@ -667,7 +667,7 @@ function openSeat(open) {
   seat.open = open;
   $("seat").hidden = !open;
   $("seat-open").setAttribute("aria-expanded", String(open));
-  document.body.classList.toggle("seat-open", open);
+  document.body.classList.toggle("with-seat", open);
   if (!open) { clearTimeout(seat.timer); const w = seat.ws; seat.ws = null; if (w) w.close(); if (view === "today") requestAnimationFrame(wire); return; }
   if (!seat.term) {
     const css = getComputedStyle(document.documentElement);
