@@ -85,3 +85,18 @@ func TestFailingReadsLinesInPiecesAndFallsBackToTheTail(t *testing.T) {
 	assert.Equal(t, "line 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nx.go:3:1: unused (unused)", r.Failing())
 	assert.Empty(t, Result{}.Failing())
 }
+
+// With -v, as testshard prints a failing shard, a test's lines come between its === RUN and its --- FAIL: they are kept with it;
+// a passing test's are not.
+func TestFailingKeepsWhatAVerboseTestPrintedBeforeItFailed(t *testing.T) {
+	out := "testshard: shard 1/3: 545 tests, 13m16s\nok  \tacme/cmd\t748.113s\ntestshard: shard 2/3: 550 tests, exit 1 after 10m13s\n" +
+		"=== RUN   TestReal\n    real_test.go:44: tool 1.0\n=== RUN   TestReal/on\n    real_test.go:47: \n" +
+		"        \tError:      \tCondition never satisfied\n--- FAIL: TestReal/on (8.57s)\n=== RUN   TestOther\n" +
+		"    other_test.go:9: passing noise\n--- PASS: TestOther (0.01s)\n--- FAIL: TestReal (22.88s)\nFAIL\nFAIL\tacme/cmd\t608.659s\n" +
+		"make: *** [test-fast] Error 1\n"
+
+	f := &failing{}
+	f.write([]byte(out))
+	assert.Equal(t, "    real_test.go:47: \n        \tError:      \tCondition never satisfied\n--- FAIL: TestReal/on (8.57s)\n"+
+		"--- FAIL: TestReal (22.88s)\nFAIL\tacme/cmd\t608.659s", f.summary(nil))
+}

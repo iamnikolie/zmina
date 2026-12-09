@@ -20,10 +20,12 @@ const (
 
 // failing picks, from the output as it is written, the lines that say what failed, the first ones in their order: a test's
 // --- FAIL and the lines it printed under it, a panic and what follows it (a test timeout's running tests, the trace), a
-// package's FAIL line, a package that did not build (# pkg) and its errors. go test prints a passing test's lines only with
-// -v, so what follows a --- FAIL up to the next heading is that test's.
+// package's FAIL line, a package that did not build (# pkg) and its errors. Without -v go test prints a test's lines under its
+// --- FAIL, up to the next heading; with -v (and as testshard prints a failing shard) between its === RUN and its --- FAIL.
 type failing struct {
-	part    []byte // the line being written
+	part    []byte   // the line being written
+	ran     []string // with -v, the first lines printed since the last === line, while no --- ended them
+	running bool
 	lines   []string
 	size    int
 	block   int // lines still taken as the current failure's
@@ -62,7 +64,18 @@ func (f *failing) end() {
 
 	f.part = f.part[:0]
 
-	switch trimmed := strings.TrimLeft(line, " \t"); {
+	trimmed := strings.TrimLeft(line, " \t")
+	if strings.HasPrefix(trimmed, "--- FAIL") {
+		for _, l := range f.ran { // with -v, what the test printed before it failed
+			f.keep(l, false)
+		}
+	}
+
+	if isHeading(line, trimmed) {
+		f.ran, f.running = f.ran[:0], false
+	}
+
+	switch {
 	case strings.HasPrefix(trimmed, "--- FAIL"):
 		f.keep(line, true)
 		f.block = failBlock
@@ -72,14 +85,26 @@ func (f *failing) end() {
 	case strings.HasPrefix(line, "FAIL\t"), strings.HasPrefix(line, "FAIL "):
 		f.keep(line, true)
 		f.block = 0
-	case line == "FAIL", line == "PASS", strings.HasPrefix(line, "ok "), strings.HasPrefix(line, "?   "),
-		strings.HasPrefix(trimmed, "=== "), strings.HasPrefix(trimmed, "--- PASS"), strings.HasPrefix(trimmed, "--- SKIP"),
-		strings.HasPrefix(line, "make: "), strings.HasPrefix(line, "testshard: "):
+	case strings.HasPrefix(trimmed, "=== "):
+		f.block, f.running = 0, true
+	case isHeading(line, trimmed):
 		f.block = 0
-	case f.block > 0 && strings.TrimSpace(line) != "":
+	case strings.TrimSpace(line) == "":
+	case f.block > 0:
 		f.keep(line, false)
 		f.block--
+	case f.running && len(f.ran) < failBlock:
+		f.ran = append(f.ran, line)
 	}
+}
+
+// isHeading reports whether a line of go test's or make's output ends what a test printed: a result, a package's line, make's or
+// testshard's own.
+func isHeading(line, trimmed string) bool {
+	return line == "FAIL" || line == "PASS" || strings.HasPrefix(line, "ok ") || strings.HasPrefix(line, "?   ") ||
+		strings.HasPrefix(line, "FAIL\t") || strings.HasPrefix(line, "FAIL ") || strings.HasPrefix(line, "panic:") ||
+		strings.HasPrefix(line, "# ") || strings.HasPrefix(trimmed, "--- ") || strings.HasPrefix(trimmed, "=== ") ||
+		strings.HasPrefix(line, "make: ") || strings.HasPrefix(line, "testshard: ")
 }
 
 func (f *failing) keep(line string, heading bool) {
