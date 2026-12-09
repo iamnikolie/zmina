@@ -101,6 +101,9 @@ export function People(p: Props) {
 
 // ---- what the levels share ----
 
+// dayIn says the server has read the day (api/people): until then a count of 0 would be a false zero, so none shows.
+const dayIn = (p: Props) => !!p.people?.ready;
+
 // person is a seat's figures; a remote crew's (a peer that sends none) has none.
 const personOf = (people: PeopleState | null, at: string, role: string): Person | undefined => people?.seats?.[at + "/" + role];
 const doneOf = (people: PeopleState | null, at: string, roles?: string[]) =>
@@ -242,6 +245,13 @@ function DoneRows({ p, done, copies, faces }: { p: Props; done: Finished[]; copi
     </button>
   );
   const shown = all ? today : today.slice(0, DONE_SHOWN);
+  if (!dayIn(p))
+    return (
+      <section className={css.section}>
+        <h3>Done today</h3>
+        <p className={css.empty}>Reading the day…</p>
+      </section>
+    );
   return (
     <section className={css.section}>
       <h3>
@@ -333,8 +343,19 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
           </button>
           <span className={css.faint}>{nodeOf(board, at)}</span>
           <span className={css.line}>
-            <span className={work ? "" : css.faint}>{work} at work</span> · <span className={done ? "" : css.faint}>{done} done today</span> ·{" "}
-            <span className={usd ? "" : css.faint}>{money(usd)} today</span>
+            <span className={work ? "" : css.faint}>{work} at work</span>
+            {dayIn(p) && (
+              <>
+                {" "}
+                · <span className={done ? "" : css.faint}>{done} done today</span>
+              </>
+            )}
+            {p.cost?.ready && (
+              <>
+                {" "}
+                · <span className={usd ? "" : css.faint}>{money(usd)} today</span>
+              </>
+            )}
           </span>
         </header>
         <div className={css.faces}>
@@ -420,8 +441,8 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
         <div className={css.readouts}>
           <Readout value={work} label="at work now" zero={!work} />
           <Readout value={you} label="wait on you" zero={!you} />
-          <Readout value={doneToday.length} label="done today" zero={!doneToday.length} />
-          <Readout value={money(usd)} label="today" zero={!usd} />
+          <Readout value={dayIn(p) ? doneToday.length : "–"} label="done today" zero={!doneToday.length} />
+          <Readout value={p.cost?.ready ? money(usd) : "–"} label="today" zero={!usd} />
         </div>
       </header>
       <div className={css.crewTiles}>
@@ -488,8 +509,8 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
         sub={[s?.crew || at, nodeOf(board, at), me?.model].filter(Boolean).join(" · ")}
         readouts={
           <>
-            <Readout value={money(usd)} label="spent today" zero={!usd} />
-            <Readout value={doneToday} label="done today" zero={!doneToday} />
+            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
+            <Readout value={dayIn(p) ? doneToday : "–"} label="done today" zero={!doneToday} />
             <Readout value={me ? hm(me.active) : "–"} label="at work today" zero={!me?.active} />
           </>
         }
@@ -514,7 +535,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
         {me?.lane.length ? (
           <Lane spans={me.lane} from={from} to={to} height={28} ticks onTask={(t) => openTask(p, at, t)} />
         ) : (
-          <p className={css.empty}>{me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
+          <p className={css.empty}>{!dayIn(p) ? "Reading the day…" : me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
         )}
       </section>
       <DoneRows p={p} done={done} />
@@ -556,9 +577,9 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
         sub={[seats[0].crew, nodeOf(board, at)].join(" · ")}
         readouts={
           <>
-            <Readout value={money(usd)} label="spent today" zero={!usd} />
-            <Readout value={doneToday} label="done today" zero={!doneToday} />
-            <Readout value={hm(active)} label="at work today" zero={!active} />
+            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
+            <Readout value={dayIn(p) ? doneToday : "–"} label="done today" zero={!doneToday} />
+            <Readout value={dayIn(p) ? hm(active) : "–"} label="at work today" zero={!active} />
           </>
         }
       />
@@ -598,7 +619,7 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
             ) : null,
           )
         ) : (
-          <p className={css.empty}>No replies today.</p>
+          <p className={css.empty}>{dayIn(p) ? "No replies today." : "Reading the day…"}</p>
         )}
       </section>
       <DoneRows p={p} done={done} copies />
