@@ -3138,7 +3138,7 @@ first, or `task done --result`); `task done --note` alone is refused for a step.
 `zmina ui` in tmux (socket `zmina-ui`, folder `~/.zmina/ui-seat`, its brief in CLAUDE.md there; `ZMINA_SEAT=ui`). It
 continues its last conversation, and keeps running when the column closes or the page goes. He clears the board and
 changes works and tasks there; it talks to the roles through zmina. A card dragged onto it, or the open work's chip,
-types `[W-n · <crew>] <title>`; a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
+types `[W-n · <crew>] «<title>»` (the title cut at a word with … past 80 characters); a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
 It knows what the owner looks at: each board page says what it shows (`POST api/seat/view`: the view, the organization,
 the open card and its open parts, the Todo card in front of him, the cards in sight in each column, the text he selected,
 his last steps) on every change and every 25 seconds while in front, kept one record a page in `view.json` there; the
