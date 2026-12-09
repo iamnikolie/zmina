@@ -155,6 +155,7 @@ export function App() {
                 ready={!!live.board}
                 now={now}
                 allOrgs={!place.org}
+                col={s.col}
                 folded={folded}
                 toggleFold={toggleFold}
                 openKey={open?.key || ""}

@@ -32,9 +32,11 @@
 .empty { color: var(--faint); margin: .25rem; font-size: 13px; }
 
 .card {
+  --gap: var(--panel);
   flex: none; padding: .65rem .8rem .6rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   cursor: pointer; animation: come .5s var(--ease); transition: border-color .15s var(--ease), background .15s var(--ease);
 }
+.card:hover, .card.sel { --gap: var(--panel2); }
 .card:hover { border-color: var(--line2); background: var(--panel2); }
 .card.sel { border-color: var(--muted); background: var(--panel2); }
 .cTop { display: flex; align-items: flex-start; gap: .6rem; }
@@ -48,11 +50,15 @@
 }
 .wNow.ask { color: var(--you); }
 .meta {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; margin: .3rem 0 0 calc(12px + .6rem);
+  display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: .3rem 0 0 calc(12px + .6rem);
   font-size: 12px; color: var(--faint);
 }
 .meta:empty { display: none; }
 .role { color: var(--muted); font-weight: 500; }
+.who { display: inline-flex; align-items: center; gap: 6px; }
+/* Three roles or more: their faces in a pile that closes up, each with a gap of the card's colour. */
+.pile { display: inline-flex; padding-left: 6px; }
+.pileItem { margin-left: -6px; display: inline-flex; border-radius: 50%; background: var(--gap); box-shadow: 0 0 0 2px var(--gap); }
 .on { color: var(--muted); }
 .age { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .age.old { color: var(--you); font-weight: 600; }
@@ -63,10 +69,10 @@
 .progYou i b { background: var(--you); }
 
 .line {
-  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: baseline;
+  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: center;
   padding: .3rem .25rem; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); cursor: pointer;
 }
-.line.sel { color: var(--ink); background: var(--panel2); }
+.line.sel { --gap: var(--panel2); color: var(--ink); background: var(--panel2); }
 .lt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line .role { font-size: 12px; color: var(--faint); font-weight: 400; }
 .line .mono { font: 11px var(--mono); }
