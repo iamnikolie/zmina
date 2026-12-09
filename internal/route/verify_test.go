@@ -45,3 +45,49 @@ func TestVerifierFallsBackToTheReviewersFamily(t *testing.T) {
 	_, _, _, ok = Verifier(Table{Rules: []Rule{{Kind: Pool, Seats: []string{"alex"}}}}, env(seats, plans(10, 10)), "dev", "reviewer")
 	assert.False(t, ok, "no review rule")
 }
+
+// The triangle: with three families, the verifier is of the one neither the reviewer nor the author runs, before one of the
+// author's family; with none of it free, the author's family, then the reviewer's, as with two.
+func TestVerifierTriangle(t *testing.T) {
+	tri := Table{Rules: []Rule{{Kind: Review, First: "reviewer", Again: []string{"reviewer", "checker", "gem", "agy-claude", "dev"}}}}
+	seats := []Seat{codex("reviewer", StateIdle), claude("checker", StateIdle), gemini("gem", StateDown), agyClaude("agy-claude", StateIdle),
+		claude("dev", StateIdle)}
+	l := agy(plans(10, 10), 10, 10)
+
+	// claude's work reviewed by codex: gemini verifies, down before an idle claude seat.
+	s, same, why, ok := Verifier(tri, env(seats, l), "dev", "reviewer")
+	assert.True(t, ok)
+	assert.False(t, same)
+	assert.Equal(t, "gem", s.Name)
+	assert.Equal(t, "gem (gemini) down, neither the reviewer's model family (codex) nor the author's (claude)", why)
+
+	// gemini busy: it is still the one, as a busy seat of another family comes before the reviewer's own.
+	s, _, _, ok = Verifier(tri, env(with(seats, gemini("gem", StateBusy, "T-9")), l), "dev", "reviewer")
+	assert.True(t, ok)
+	assert.Equal(t, "gem", s.Name, "a busy seat of the third family still comes before the author's family")
+
+	// gemini asleep: the author's family, a seat that is not the author.
+	s, _, why, ok = Verifier(tri, env(with(seats, asleep(gemini("gem", StateIdle))), l), "dev", "reviewer")
+	assert.True(t, ok)
+	assert.Equal(t, "checker", s.Name)
+	assert.Equal(t, "checker (claude) idle, not the reviewer's model family (codex)", why)
+
+	// gemini's work reviewed by claude: codex verifies.
+	s, _, why, ok = Verifier(tri, env(seats, l), "gem", "checker")
+	assert.True(t, ok)
+	assert.Equal(t, "reviewer", s.Name)
+	assert.Equal(t, "reviewer (codex) idle, neither the reviewer's model family (claude) nor the author's (gemini)", why)
+
+	// codex's work reviewed by gemini: claude verifies, the claude model on agy as any.
+	s, _, _, ok = Verifier(Table{Rules: []Rule{{Kind: Review, First: "gem", Again: []string{"agy-claude", "reviewer"}}}}, env(seats, l),
+		"reviewer", "gem")
+	assert.True(t, ok)
+	assert.Equal(t, "agy-claude", s.Name)
+
+	// A same-family review (claude by claude) has no third family: another family than the reviewer's first, as before.
+	s, same, why, ok = Verifier(tri, env(seats, l), "dev", "checker")
+	assert.True(t, ok)
+	assert.False(t, same)
+	assert.Equal(t, "reviewer", s.Name)
+	assert.Equal(t, "reviewer (codex) idle, not the reviewer's model family (claude)", why)
+}

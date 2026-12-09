@@ -3,6 +3,8 @@ package route
 import (
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/limits"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +26,16 @@ func TestFamily(t *testing.T) {
 		// A model of no known family is the runtime's.
 		{"codex", "local-model", FamilyCodex},
 		{"claude", "default", FamilyClaude},
+		// antigravity runs Gemini models and third-party ones: the model says which; with none, or one of no known family, gemini.
+		{"antigravity", "", FamilyGemini},
+		{"antigravity", "gemini-3-pro", FamilyGemini},
+		{"antigravity", "Gemini-3-Flash", FamilyGemini},
+		{"antigravity", "claude-sonnet-5-5", FamilyClaude},
+		{"antigravity", "gpt-oss-120b", FamilyCodex},
+		{"antigravity", "local-model", FamilyGemini},
+		{"claude", "google/gemini-3-pro", FamilyGemini},
+		{"codex", "o3", FamilyCodex},
+		{"codex", "codex-mini", FamilyCodex},
 	}
 
 	for _, c := range cases {
@@ -173,6 +185,145 @@ func TestReviewCasesFromTheLedger(t *testing.T) {
 			assert.Equal(t, 5, d.Rule)
 			assert.NotEqual(t, Base(c.in.Of.Seat), Base(d.To))
 			assertOtherFamily(t, c.in, c.seats, d)
+		})
+	}
+}
+
+func gemini(name string, st State, tasks ...string) Seat {
+	return seat(name, RuntimeAntigravity, st, tasks...)
+}
+
+// agyClaude is an antigravity seat whose crew file names a claude-* model: the claude family, billed on agy's third-party pool.
+func agyClaude(name string, st State, tasks ...string) Seat {
+	return familied(seat(name, RuntimeAntigravity, st, tasks...), FamilyClaude)
+}
+
+// agy are the readings with agy's two pools: the Gemini one's week and the third-party one's, in percent; a negative one is
+// unknown.
+func agy(r limits.Report, geminiUsed, thirdPartyUsed float64) limits.Report {
+	if geminiUsed >= 0 {
+		r.AntigravityGemini = &limits.Antigravity{Week: &limits.Window{Used: geminiUsed}}
+	}
+
+	if thirdPartyUsed >= 0 {
+		r.Antigravity3P = &limits.Antigravity{Week: &limits.Window{Used: thirdPartyUsed}}
+	}
+
+	return r
+}
+
+// An antigravity seat bills the agy pool of the model it runs: a Gemini model the Gemini pool, a claude-* model the
+// third-party one. The other plans read as before.
+func TestUsedReadsThePoolOfTheSeatsModel(t *testing.T) {
+	e := env(nil, agy(plans(41, 50), 20, 90))
+
+	cases := []struct {
+		seat Seat
+		want float64
+	}{
+		{claude("dev", StateIdle), 41},
+		{codex("codex-dev", StateIdle), 50},
+		{gemini("gem", StateIdle), 20},
+		{familied(gemini("gem", StateIdle), FamilyGemini), 20},
+		{agyClaude("agy-claude", StateIdle), 90},
+	}
+
+	for _, c := range cases {
+		got, ok := e.used(c.seat)
+		assert.True(t, ok, c.seat.Name)
+		assert.InDelta(t, c.want, got, 0.001, c.seat.Name)
+	}
+
+	// A pool agy did not name, or a stale one, is unknown: nothing is guessed, and the other pool is not read instead.
+	e = env(nil, agy(plans(41, 50), 20, -1))
+	_, ok := e.used(agyClaude("agy-claude", StateIdle))
+	assert.False(t, ok, "the third-party pool is not read")
+
+	stale := agy(plans(41, 50), 20, 90)
+	stale.AntigravityGemini.Week.Stale = true
+	_, ok = env(nil, stale).used(gemini("gem", StateIdle))
+	assert.False(t, ok, "a stale pool is unknown")
+}
+
+// The pool compares agy's pools with the other plans as plans of their own: two antigravity seats on different pools are two plans.
+func TestPoolComparesAgysPools(t *testing.T) {
+	pool := Table{Rules: []Rule{{Kind: Pool, Seats: []string{"dev", "codex-dev", "gem", "agy-claude"}}}}
+	seats := []Seat{claude("dispatcher", StateIdle), claude("dev", StateIdle), codex("codex-dev", StateIdle), gemini("gem", StateIdle),
+		agyClaude("agy-claude", StateIdle)}
+	in := Input{Kind: "code", Repo: "/work/site"}
+
+	d := Decide(pool, in, env(seats, agy(plans(41, 50), 20, 90)))
+	assert.Equal(t, "gem", d.To, d.Why)
+	assert.Contains(t, d.Why, "antigravity-gemini week 20% < claude 7d 41%")
+
+	d = Decide(pool, in, env(seats, agy(plans(41, 50), 95, 10)))
+	assert.Equal(t, "agy-claude", d.To, d.Why)
+	assert.Contains(t, d.Why, "antigravity-3p week 10% < claude 7d 41%")
+
+	// With agy's reading unknown the plans are not compared, as with any plan unknown.
+	d = Decide(pool, in, env(seats, plans(41, 50)))
+	assert.Contains(t, d.Why, "limits unknown")
+}
+
+// The triangle: a review goes to a seat of another family than the author's, any of the other two; a seat's family is its
+// model's, so an antigravity seat on a claude-* model is barred from a claude author's work.
+func TestReviewTriangle(t *testing.T) {
+	tri := Table{Rules: []Rule{{Kind: Review, First: "codex-reviewer", Again: []string{"codex-reviewer", "agy-claude", "gem", "dev2"}}}}
+	seats := []Seat{claude("dispatcher", StateIdle), claude("dev", StateIdle), claude("dev2", StateIdle), codex("codex-reviewer", StateIdle),
+		gemini("gem", StateIdle), gemini("gem2", StateIdle), agyClaude("agy-claude", StateIdle)}
+	l := agy(plans(41, 50), 20, 10)
+
+	cases := []struct {
+		name   string
+		in     Input
+		seats  []Seat
+		to     string
+		why    string
+		barred map[string]string
+	}{
+		{name: "claude's work: the first seat, codex",
+			in: Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev"}}, seats: seats,
+			to: "codex-reviewer", why: "T-1 by dev (claude), first review by codex-reviewer (codex)"},
+		{name: "claude's work, codex busy: gemini, never the claude model on agy",
+			in:    Input{Kind: ReviewKind, Of: &Task{ID: "T-1", Seat: "dev"}, Rereview: true},
+			seats: with(seats, codex("codex-reviewer", StateBusy, "T-9")), to: "gem",
+			why:    "gem (gemini) idle, not the author's model family",
+			barred: map[string]string{"agy-claude": "the author's model family (claude)", "dev2": "the author's model family (claude)"}},
+		{name: "gemini's work: the first seat, codex",
+			in: Input{Kind: ReviewKind, Of: &Task{ID: "T-2", Seat: "gem"}}, seats: seats,
+			to: "codex-reviewer", why: "T-2 by gem (gemini), first review by codex-reviewer (codex)"},
+		{name: "gemini's work, codex busy: claude, on agy's third-party pool or its own",
+			in:    Input{Kind: ReviewKind, Of: &Task{ID: "T-2", Seat: "gem2"}, Rereview: true},
+			seats: with(seats, codex("codex-reviewer", StateBusy, "T-9")), to: "agy-claude",
+			why:    "agy-claude (claude) idle, not the author's model family",
+			barred: map[string]string{"gem": "the author's model family (gemini)"}},
+		{name: "codex's work, the claude seat on agy busy: an idle gemini one before it",
+			in:    Input{Kind: ReviewKind, Of: &Task{ID: "T-3", Seat: "codex-reviewer"}, Rereview: true},
+			seats: with(seats, agyClaude("agy-claude", StateBusy, "T-9")), to: "gem",
+			why: "gem (gemini) idle, not the author's model family"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := Decide(tri, c.in, env(c.seats, l))
+
+			assert.Equal(t, c.to, d.To, d.Headline())
+			assert.Contains(t, d.Why, c.why)
+			assertOtherFamily(t, c.in, c.seats, d)
+
+			for name, why := range c.barred {
+				found := false
+
+				for _, a := range d.Alternatives {
+					if a.To == name {
+						found = true
+
+						assert.Equal(t, why, a.Why, name)
+					}
+				}
+
+				assert.True(t, found, "%s is named among the alternatives", name)
+			}
 		})
 	}
 }

@@ -272,7 +272,7 @@ func TestDoctorSaysWhoReviews(t *testing.T) {
 	// Every seat of the review rule runs claude: claude work waits for a reviewer.
 	checkReview(mustCrew(t, reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev",
-		"review warn the review rule lists no seat of the codex family: work by dev (claude) waits for a reviewer"}, got)
+		"review warn the review rule lists no seat of another family than claude: work by dev (claude) waits for a reviewer"}, got)
 
 	got = nil
 

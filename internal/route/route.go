@@ -24,6 +24,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/iamnikolie/zmina/internal/limits"
 )
 
 // Kind is the kind of a rule.
@@ -171,9 +173,9 @@ const (
 type Seat struct {
 	// Name is the role, or <role>#N for a copy.
 	Name string
-	// Runtime is claude or codex: the plan the seat bills.
+	// Runtime is claude, codex or antigravity: the plan the seat bills (antigravity's two pools by the seat's family, plan).
 	Runtime string
-	// Family is the model family the seat runs, claude or codex (Family): a review goes to the other one. Empty is the
+	// Family is the model family the seat runs, claude, codex or gemini (Family): a review goes to another one. Empty is the
 	// runtime's.
 	Family string
 	State  State
@@ -209,15 +211,33 @@ func (s Seat) family() string {
 	return Family(s.Runtime, "")
 }
 
-// The model families: a review of one's work goes to a seat of the other.
+// plan is the plan the seat bills: its runtime, and on antigravity one of agy's two pools by the model family it runs, the
+// Gemini pool for a Gemini model and the third-party one for any other (claude-*).
+func (s Seat) plan() string {
+	if s.Runtime != RuntimeAntigravity {
+		return s.Runtime
+	}
+
+	if s.family() == FamilyGemini {
+		return string(limits.PlanAntigravityGemini)
+	}
+
+	return string(limits.PlanAntigravity3P)
+}
+
+// The model families: a review of one's work goes to a seat of another.
 const (
 	FamilyClaude = "claude"
 	FamilyCodex  = "codex"
+	FamilyGemini = "gemini"
 )
 
+// RuntimeAntigravity is the runtime that runs agy: Gemini models and third-party ones (claude-*) on two pools of its own.
+const RuntimeAntigravity = "antigravity"
+
 // Family is the model family a seat runs, from what the crew file says of it: the model it names when that is one of a
-// known family (claude-*, opus, sonnet, haiku, fable; gpt-*, o3, codex-*), else its runtime's (claude when none). Never from
-// the seat's name.
+// known family (claude-*, opus, sonnet, haiku, fable; gpt-*, o3, codex-*; gemini-*), else its runtime's (gemini for
+// antigravity, claude when none). Never from the seat's name.
 func Family(runtime, model string) string {
 	m := strings.ToLower(strings.TrimSpace(model))
 	if i := strings.IndexByte(m, '['); i >= 0 {
@@ -235,10 +255,15 @@ func Family(runtime, model string) string {
 		return FamilyClaude
 	case strings.HasPrefix(m, "gpt"), strings.Contains(m, "codex"), len(m) >= 2 && m[0] == 'o' && m[1] >= '1' && m[1] <= '9':
 		return FamilyCodex
+	case strings.HasPrefix(m, "gemini"):
+		return FamilyGemini
 	}
 
-	if strings.TrimSpace(runtime) == FamilyCodex {
+	switch strings.TrimSpace(runtime) {
+	case FamilyCodex:
 		return FamilyCodex
+	case RuntimeAntigravity:
+		return FamilyGemini
 	}
 
 	return FamilyClaude

@@ -41,26 +41,42 @@ func (e Env) seat(name string) (Seat, bool) {
 	return Seat{}, false
 }
 
-// used is how full the plan a runtime bills is, in percent of its window (Claude's 7 days, Codex's week); known is
-// false for a reading that is missing or stale. Nothing is guessed.
-func (e Env) used(runtime string) (float64, bool) {
-	switch runtime {
+// used is how full the plan a seat bills is (Seat.plan), in percent of its window (Claude's 7 days, Codex's week, the
+// week of the agy pool its model draws on); known is false for a reading that is missing or stale. Nothing is guessed.
+func (e Env) used(s Seat) (float64, bool) {
+	week := func(w *limits.Window) (float64, bool) {
+		if w == nil || w.Stale {
+			return 0, false
+		}
+
+		return w.Used, true
+	}
+
+	switch s.plan() {
 	case "claude":
-		if c := e.Limits.Claude; c != nil && c.SevenDay != nil && !c.SevenDay.Stale {
-			return c.SevenDay.Used, true
+		if c := e.Limits.Claude; c != nil {
+			return week(c.SevenDay)
 		}
 	case "codex":
-		if c := e.Limits.Codex; c != nil && c.Week != nil && !c.Week.Stale {
-			return c.Week.Used, true
+		if c := e.Limits.Codex; c != nil {
+			return week(c.Week)
+		}
+	case string(limits.PlanAntigravityGemini):
+		if a := e.Limits.AntigravityGemini; a != nil {
+			return week(a.Week)
+		}
+	case string(limits.PlanAntigravity3P):
+		if a := e.Limits.Antigravity3P; a != nil {
+			return week(a.Week)
 		}
 	}
 
 	return 0, false
 }
 
-// band is what the plan a runtime bills takes at used percent.
-func (e Env) band(runtime string, used float64) limits.Band {
-	switch runtime {
+// band is what the plan a seat bills takes at used percent: agy's pools have no routing policy, and are always open.
+func (e Env) band(s Seat, used float64) limits.Band {
+	switch s.plan() {
 	case "claude":
 		return e.Limits.Policy.Claude.Band(used)
 	case "codex":
@@ -74,12 +90,12 @@ func (e Env) band(runtime string, used float64) limits.Band {
 func (e Env) view() (LimitsView, bool) {
 	var v LimitsView
 
-	if u, ok := e.used("claude"); ok {
+	if u, ok := e.used(Seat{Runtime: "claude"}); ok {
 		r := int(math.Round(u))
 		v.Claude = &r
 	}
 
-	if u, ok := e.used("codex"); ok {
+	if u, ok := e.used(Seat{Runtime: "codex"}); ok {
 		r := int(math.Round(u))
 		v.Codex = &r
 	}
@@ -87,14 +103,14 @@ func (e Env) view() (LimitsView, bool) {
 	return v, v.Claude == nil || v.Codex == nil
 }
 
-// planText is a plan's share as the answer says it: claude 7d 41%.
-func planText(runtime string, used float64) string {
+// planText is a plan's share as the answer says it: claude 7d 41%, antigravity-gemini week 30%.
+func planText(plan string, used float64) string {
 	window := "week"
-	if runtime == "claude" {
+	if plan == "claude" {
 		window = "7d"
 	}
 
-	return fmt.Sprintf("%s %s %d%%", runtime, window, int(math.Round(used)))
+	return fmt.Sprintf("%s %s %d%%", plan, window, int(math.Round(used)))
 }
 
 // outcome is how one rule answered: a seat or a crew to tell, or why not.
@@ -410,7 +426,7 @@ func (e *engine) instance(s Seat, why string) (string, Action, string) {
 		s.Instances, base, least.Name, least.why()))
 }
 
-// freeOfPlan is a seat of the first pool that bills the plan s bills and is not of s's role, nor barred from the review the
+// freeOfPlan is a seat of the first pool that bills the plan s bills (Seat.plan) and is not of s's role, nor barred from the review the
 // work is (barred): an idle one, else a down one, in the pool's order.
 func (e *engine) freeOfPlan(s Seat) *Seat {
 	for _, r := range e.table.Rules {
@@ -420,7 +436,7 @@ func (e *engine) freeOfPlan(s Seat) *Seat {
 
 		for _, want := range []State{StateIdle, StateDown} {
 			for _, name := range r.Seats {
-				if c, ok := e.env.seat(name); ok && c.State == want && c.Runtime == s.Runtime && c.Base() != s.Base() && c.Away == "" &&
+				if c, ok := e.env.seat(name); ok && c.State == want && c.plan() == s.plan() && c.Base() != s.Base() && c.Away == "" &&
 					e.barred(c.Name) == "" && e.notLead(c) == "" {
 					return &c
 				}
