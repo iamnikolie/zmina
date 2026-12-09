@@ -1,0 +1,28 @@
+# What zmina reads on an Antigravity role's screen. An Antigravity role runs through zmina's own bridge over agy acp,
+# which prints a mode marker as the Codex bridge does; zmina reads the bridge's status first and the screen only for
+# what the status does not say. See claude.yaml for the fields.
+#
+# Written for agy 1.5.27; its wording of a quota or rate limit was not seen live yet, so the row takes the Codex and
+# Claude words with the quota words Gemini's API uses, and is mended here when a real notice is seen.
+
+rules:
+  - id: antigravity.limit.notice
+    engine: antigravity
+    sets: usage_limit
+    means: the bridge or agy tells that a quota or usage limit stops the role ("Quota exceeded", "RESOURCE_EXHAUSTED", "You've hit your usage limit")
+    match:
+      regexp: '(?i)(usage limit reached|hit your (\w+ )?limit|limit (reached|will reset)|quota (exceeded|exhausted|reached)|exhausted your (\w+ )?(quota|capacity)|resource_exhausted|rate limit (exceeded|reached))'
+      trim: true
+      skip_prefix: "❯"
+    region:
+      last_lines: 8
+    priority: 100
+    since: agy 1.5.27
+    note: The Claude and Codex words on purpose plus Gemini's quota words; a change of agy's wording is mended here, apart from the others.
+
+  - id: antigravity.bridge.mode
+    engine: antigravity
+    kind: builtin
+    means: "the bridge's mode marker, [zmina agy: idle], [zmina agy: busy] or [zmina agy: waiting]: only idle shows an input line, and any other mode is no input line, whatever an older row of the screen shows"
+    since: zmina's own Antigravity bridge
+    note: procedural, read by internal/tmux with the input line (claude.input.line), as codex.bridge.mode; the marker is printed by the _agy bridge

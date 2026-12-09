@@ -88,6 +88,8 @@ func TestRowsNoReaderEvaluatesAreRefused(t *testing.T) {
 	// An engine's row for a flag only the other engine's readers read.
 	refused(t, row("acme.codex-footer", "codex", "footer_hint", `contains: 'x'`), "acme.codex-footer", "Claude screen")
 	accepted(t, row("acme.codex-limit", "codex", "usage_limit", `contains: 'x'`))
+	refused(t, row("acme.agy-footer", "antigravity", "footer_hint", `contains: 'x'`), "acme.agy-footer", "antigravity table")
+	accepted(t, row("acme.agy-limit", "antigravity", "usage_limit", `contains: 'x'`))
 
 	// The limit notice is read a line at a time.
 	refused(t, row("acme.limit-text", "claude", "usage_limit", `contains: 'x'`, "    scope: text\n"), "acme.limit-text", "scope")

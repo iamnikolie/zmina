@@ -103,6 +103,11 @@ var wantInput = map[string]inputRead{
 	"codex-busy.ansi":     {"", "", false},
 	"codex-approval.ansi": {"", "", false},
 
+	// Antigravity bridge: the same marker under its own name, [zmina agy: …].
+	"antigravity-idle.ansi":     {"", "", true},
+	"antigravity-busy.ansi":     {"", "", false},
+	"antigravity-approval.ansi": {"", "", false},
+
 	// Nothing of Claude Code's.
 	"shell.ansi": {"", "", false},
 

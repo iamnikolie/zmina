@@ -1,0 +1,9 @@
+› fix the failing parser test
+
+[zmina agy: busy]
+
+Antigravity request: session/request_permission
+{"title":"rm -rf build","kind":"execute","options":["allow","deny"]}
+Type y, n, or cancel, then Enter.
+
+[zmina agy: waiting]
