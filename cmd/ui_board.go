@@ -66,10 +66,26 @@ type uiBoard struct {
 	Cards   []uiCard  `json:"cards"`
 	// Busy is every role at work now, with what it is on and the card that holds it.
 	Busy []uiBusy `json:"busy"`
+	// Seats is every role of every crew shown, up or down, with its face: the board names its people by them.
+	Seats []uiSeat `json:"seats"`
+}
+
+// uiSeat is one role of one crew, as a person: its state is work (at work now), you (its screen waits on the owner),
+// idle (up, nothing to do) or off (down).
+type uiSeat struct {
+	At    string    `json:"at"`
+	Org   string    `json:"org,omitempty"`
+	Crew  string    `json:"crew"`
+	Role  string    `json:"role"`
+	State string    `json:"state"`
+	Face  int       `json:"face,omitempty"`
+	Since time.Time `json:"since,omitzero"`
 }
 
 // uiBusy is one role at work now: on a task (ID, Title), or on a line about no task (Title alone).
 type uiBusy struct {
+	At    string    `json:"at"`
+	Face  int       `json:"face,omitempty"`
 	Org   string    `json:"org,omitempty"`
 	Crew  string    `json:"crew"`
 	Node  string    `json:"node,omitempty"`
@@ -99,7 +115,7 @@ func working(status string) bool { return status == "busy" || status == "shell" 
 // boardOf lays the snapshot out as the board. A task is at work when a role at work now is on it (the map's reading of
 // the role, mapOf), else queued, unless it waits on the owner; a role at work on no task is a talk.
 func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
-	b := uiBoard{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []uiCard{}, Busy: []uiBusy{}}
+	b := uiBoard{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []uiCard{}, Busy: []uiBusy{}, Seats: []uiSeat{}}
 	for _, o := range orgs {
 		b.Orgs = append(b.Orgs, o.Name)
 	}
@@ -116,7 +132,21 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 		crews[c.Key] = crewAt{c.Name, c.Org, c.Node}
 
 		for _, r := range c.Roles {
-			if r.State != "up" || !working(r.Status) {
+			seat := uiSeat{At: c.Key, Org: c.Org, Crew: c.Name, Role: r.Role, State: "off", Since: r.Since}
+
+			switch {
+			case r.State != "up":
+			case working(r.Status):
+				seat.State = "work"
+			case r.Status == "waiting":
+				seat.State = "you"
+			default:
+				seat.State = "idle"
+			}
+
+			b.Seats = append(b.Seats, seat)
+
+			if seat.State != "work" {
 				continue
 			}
 
@@ -124,10 +154,10 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			case r.Task != nil:
 				at[[2]string{c.Key, r.Task.ID}] = r.Since
 				atRole[[2]string{c.Key, r.Task.ID}] = r.Role
-				b.Busy = append(b.Busy, uiBusy{Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: r.Task.ID, Title: r.Task.Title,
+				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: r.Task.ID, Title: r.Task.Title,
 					Card: c.Key + "/" + r.Task.ID, Since: r.Since})
 			case r.On != nil:
-				b.Busy = append(b.Busy, uiBusy{Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, Title: r.On.Head,
+				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, Title: r.On.Head,
 					Card: c.Key + "/@" + r.Role, Since: r.Since})
 				b.Cards = append(b.Cards, uiCard{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: boardWork, Title: r.On.Head,
 					Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, From: r.On.From, Since: r.Since})
@@ -302,7 +332,10 @@ func uiBoardJSON(raw []byte) []byte {
 	var s uiSnapshot
 	_ = json.Unmarshal(raw, &s)
 
-	out, _ := json.Marshal(boardOf(s, uiOrgs()))
+	b := boardOf(s, uiOrgs())
+	withFaces(&b)
+
+	out, _ := json.Marshal(b)
 
 	return out
 }

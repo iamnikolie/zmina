@@ -84,6 +84,13 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 	}
 
 	require.Len(t, b.Busy, 2, "the idle analyst is not busy")
+
+	state := map[string]string{}
+	for _, st := range b.Seats {
+		state[st.Role] = st.State
+	}
+
+	assert.Equal(t, map[string]string{"dev": "work", "analyst": "idle", "writer": "work"}, state)
 	assert.Equal(t, "T-2", busy["dev"].ID)
 	assert.Equal(t, "office/T-2", busy["dev"].Card)
 	assert.Equal(t, "how is the report?", busy["writer"].Title)
