@@ -85,6 +85,15 @@ func TestRunSubprocess(t *testing.T) {
 	assert.False(t, last.At.IsZero())
 	assert.Equal(t, 1234, last.Context)
 
+	// The boot's turn is in the usage journal, on the model the seat set, given to the role and its directory.
+	turns, err := reg.UsageSessions(time.Time{})
+	require.NoError(t, err)
+	require.Len(t, turns, 1)
+	assert.Equal(t, "gemini-4-neon-high", turns[0].Model)
+	assert.Equal(t, "dev", turns[0].Role)
+	assert.Equal(t, 10393, turns[0].Tokens.Total)
+	assert.Equal(t, 23, turns[0].Message.Output)
+
 	// A line zmina queued starts the next turn.
 	s, _ = reg.ByPID(os.Getpid())
 	require.Equal(t, InboxDir(reg.Dir, "zm-dev"), s.Inbox)
