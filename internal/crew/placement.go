@@ -18,7 +18,7 @@ import (
 // machine's own things (where its claude is, its prefix, its notify command). A node's value is merged over the
 // top-level key when this node loads the file. Anything else under a node is a load error: an override that is
 // silently ignored is the drift the one file is there to end.
-var NodeKeys = []string{"prefix", "claude", "codex", "namespace", "dir", "agents", "notify", "notify_on", "quiet_hours",
+var NodeKeys = []string{"prefix", "claude", "codex", "antigravity", "namespace", "dir", "agents", "notify", "notify_on", "quiet_hours",
 	"plugins", "drop_env", "timezone", "courier", "worktree_gc", "lessons", "spare", "retired", "moved_to", "go_cache"}
 
 // nodeNameRe is what a node's name may be: the mesh's own rule (it goes into addresses and branch names).
