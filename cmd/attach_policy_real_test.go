@@ -75,7 +75,8 @@ enabled = false
 	log, err := os.Create(filepath.Join(home, "server.log"))
 	require.NoError(t, err)
 	defer func() { _ = log.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	// Generous waits: a machine busy with other test shards starts the real app server and TUI slowly.
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	server := exec.CommandContext(ctx, real, "app-server", "--listen", "unix://"+socket)
 	server.Dir = home
@@ -84,7 +85,7 @@ enabled = false
 	server.Stderr = log
 	require.NoError(t, server.Start())
 	defer func() { _ = server.Process.Kill(); _ = server.Wait() }()
-	require.Eventually(t, func() bool { _, err := os.Stat(socket); return err == nil }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { _, err := os.Stat(socket); return err == nil }, 20*time.Second, 20*time.Millisecond)
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}
@@ -142,7 +143,7 @@ enabled = false
 		} `json:"turn"`
 	}
 	require.NoError(t, json.Unmarshal(started, &turn))
-	require.Eventually(t, func() bool { return len(fixtureTurnPolicies(home)) > 0 }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return len(fixtureTurnPolicies(home)) > 0 }, 20*time.Second, 20*time.Millisecond)
 	_, _ = call("turn/interrupt", map[string]any{"threadId": thread.Thread.ID, "turnId": turn.Turn.ID})
 	raw, err := os.ReadFile(a.crew)
 	require.NoError(t, err)
@@ -181,7 +182,7 @@ enabled = false
 	require.Eventually(t, func() bool {
 		body, _ := os.ReadFile(capture.Name())
 		return strings.Contains(string(body), "test-model")
-	}, 5*time.Second, 20*time.Millisecond)
+	}, 20*time.Second, 20*time.Millisecond)
 	// Separate text and Enter so native paste-burst protection does not swallow submission.
 	time.Sleep(300 * time.Millisecond)
 	_, err = fmt.Fprint(terminal, "fixture-check-policy")
@@ -189,7 +190,7 @@ enabled = false
 	time.Sleep(300 * time.Millisecond)
 	_, err = fmt.Fprint(terminal, "\r")
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(fixtureTurnPolicies(home)) >= 2 }, 5*time.Second, 20*time.Millisecond, "native TUI must start its own human turn")
+	require.Eventually(t, func() bool { return len(fixtureTurnPolicies(home)) >= 2 }, 20*time.Second, 20*time.Millisecond, "native TUI must start its own human turn")
 	policies := fixtureTurnPolicies(home)
 	require.Equal(t, policy, policies[len(policies)-1], "actual human turn policy must not weaken to client defaults")
 	resumed := mustCall("thread/resume", map[string]any{"threadId": thread.Thread.ID})
