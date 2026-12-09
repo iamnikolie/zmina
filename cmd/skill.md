@@ -4162,6 +4162,12 @@ cockpit alone, and puts a small script into each page that swaps a changed style
 when a script or page it uses changes. `make ui-dev` runs it and rebuilds zmina on a Go change; the page reloads once
 the server is back.
 
+The board page itself is React and TypeScript under `web/`, built into `internal/ui/static` by `make ui-build` and
+committed with the change (go build needs no Node; a test fails when `web/` changed and was not built). `zmina ui --vite
+http://127.0.0.1:5173` takes that page from the Vite dev server `make ui-vite` starts, so a saved change shows in the
+open page at once, without a reload, and the session stays attached; every other page and the api are zmina's own.
+Only a loopback address is taken, no cookie goes to Vite, and while Vite is not running the built page is served.
+
 - **Now** is what a wide screen opens on, every time (the phone keeps its tabs; a look into Everything lasts for that visit and is not kept): one sentence names what will wait least, up to
   four cards under it are answered in place (the recommended answer on a button, another answer or a talk with the
   role beside it, all shown from the start), the rest is folded, and each organization stands beside them with one word of its state. The order:
