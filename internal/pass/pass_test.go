@@ -276,7 +276,7 @@ func TestInfoOnly(t *testing.T) {
 		"[zmina] FYI released dev after 30m idle · FYI reviewer: T-1 accepted in review T-2 (zmina task show T-1)": true,
 		"[zmina] FYI released dev · zmina: dev ended":                                                              false,
 		"[zmina] S-4 dev: idle (zmina S-4)":                                                                        false,
-		"T-1: closing it by hand":                                                                               false,
+		"T-1: closing it by hand":                                                                                  false,
 	} {
 		if got := InfoOnly(batch); got != want {
 			t.Errorf("InfoOnly(%q) = %v", batch, got)
