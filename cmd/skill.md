@@ -116,20 +116,19 @@ namespace: ~/.claude                     # CLAUDE_CONFIG_DIR of Claude roles (de
 owner: [alex, alex.k]                    # the names the owner goes by in --on: a task waiting on one of them is on his todo
 dir: ~/work                              # default working directory (default ~)
 # claude: /opt/bin/claude                # the claude binary (default: claude from PATH)
-# antigravity: /opt/bin/agy              # the agy binary of runtime: antigravity roles (default: agy from PATH)
 agents: ~/.zmina/agents                  # <role>/AGENT.md boot documents (default: agents/ next to this file)
 dispatcher: dispatcher                   # this role is always kept up
 stuck_minutes: 90                        # busy longer -> the dispatcher hears of it
 idle_minutes: 30                         # idle longer with no active task -> the dispatcher hears of it
 release_idle_minutes: 30                 # a keep: manual role idle longer is released: tasks to later, down (default off)
-boot_grace: 2m                           # the longest a started role is left to boot: its lines go once its boot turn is over, at most this long after the start
+boot_grace: 2m                           # the longest a started role is left to boot: its lines go when its boot turn ends, at most this long after it
 remote_control: true                     # open roles to Remote Control (per role too); default true, the dispatcher on unless its own key is false
 read_guard: true                         # big cat/sed/Read become zmina read (per role too; Claude roles); default false
 delivery: native                         # how lines reach roles: native (default: the agent's own channel) | tmux (per role too)
 delivery_mid_turn: true                  # the dispatcher's acked lines may go into a turn it is in (default true; false: at its end)
 renotify: 30m                            # an unacked line is said again this often (default 30m; off)
-info_lines: true                         # lines that ask nothing of the dispatcher go as FYI, no id, no ack (default true; false: an id and an ack each, as before)
-doorbell: true                           # a big delivery to a role goes as one short doorbell line and the text waits in the inbox (default true; off: every line whole, as before)
+info_lines: true                         # lines that ask nothing of the dispatcher go as FYI, no id, no ack (default true; false: an id and an ack each)
+doorbell: true                           # a big delivery to a role goes as one short doorbell line and the text waits in the inbox (default true; off: every line whole)
 crossing: true                           # a line that crossed a newer line of its reader's on the same task is delivered behind a [written …] mark (default true; off: every line as written, and the boot says nothing of --task)
 decide: on                               # every role takes its own recommendation, carries on, and records it with `todo decided` for your review; only what is critical waits on you (default off; see Todo)
 morning: 08:00                           # when (in timezone:) the dispatcher hears yesterday's cost in one line (default 08:00; off)
@@ -273,7 +272,7 @@ newest conversation of each Claude role of the last 7 days and says what takes e
 estimated from their characters (about 2.6 a token); what they leave of the measured size is Claude Code's own.
 A Codex role is measured from its thread's rollout under its CODEX_HOME; its parts (Codex's instructions, skill list,
 AGENTS.md, tool definitions, boot) are scaled to the measured size.
-`zmina init` writes the three values into the starter file it creates; a crew file that exists is not rewritten.
+`zmina init` writes the three values into the starter it creates, never into a crew file that exists.
 
 ### The crew file lives in git
 
