@@ -3070,14 +3070,13 @@ A task filed with no work becomes a work of its own (`task new` makes one from i
 is works. Not wrapped: `--work -`, loop work and reviews. So a role closes every step with its handoff (`task result`
 first, or `task done --result`); `task done --note` alone is refused for a step.
 
-**The talker** is the board's "Ask" window: the owner asks what a work is at, why it waits, what it cost, or says what to
-file, change or drop. Each message is one fresh run of a model (sonnet, at most $0.40) given the works and what waits on
-the owner as the cockpit has them, the work open in the panel (its page), and the last 8 lines of the talk, which the
-page keeps; it keeps nothing itself. It answers in the owner's language and names actions from a short list, which zmina
-runs on a crew of this machine as `talker`: file a work (`work new`, with `--plan` or `--step`), change one (`work set`),
-make one a part of another (`work part`), drop one (`work drop`), answer an ask in the owner's words (`todo answer --from
-talker`). It never messages, starts or files a task for a role but a new work's first step; and its answer is never the
-owner's yes for something to go outside (`work out` refuses it).
+**The session** is the board's right column: the owner's own interactive Claude Code session, one a machine, run by
+`zmina ui` in tmux (socket `zmina-ui`, folder `~/.zmina/ui-seat`, its brief in CLAUDE.md there; `ZMINA_SEAT=ui`). It
+continues its last conversation, and keeps running when the column closes or the page goes. He clears the board and
+changes works and tasks there; it talks to the roles through zmina. A card dragged onto it, or the open work's chip,
+types `[W-n · <crew>] <title>`; a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
+It is not the owner: it never answers an ask `--from hand` or `--from ui`, and his yes to something going outside is his
+own tap on the work's page. The one-shot talker it replaced (`api/talk`) is still served; the board no longer uses it.
 
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and

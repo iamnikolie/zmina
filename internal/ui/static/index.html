@@ -9,6 +9,7 @@
 <link rel="icon" href="assets/mark.svg">
 <link rel="apple-touch-icon" href="assets/touch-icon.png">
 <link rel="stylesheet" href="map.css">
+<link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="board.css">
 </head>
 <body class="loading">
@@ -37,16 +38,18 @@
 <main class="board" id="board" aria-label="Board"></main>
 <main class="today" id="today" aria-label="Today" hidden></main>
 <aside class="drawer" id="drawer" aria-label="Work" hidden></aside>
-<button type="button" class="ask-open" id="ask-open" aria-expanded="false" aria-controls="dock">Ask</button>
-<aside class="dock" id="dock" aria-label="Ask about the work" hidden>
-  <header class="dock-h"><b>Ask</b><span class="dock-about" id="dock-about"></span>
-    <button type="button" class="dock-x" id="dock-x" aria-label="Close" title="Close">×</button></header>
-  <div class="dock-log" id="dock-log" aria-live="polite"></div>
-  <form class="dock-f" id="dock-f">
-    <textarea id="dock-in" rows="2" placeholder="Ask about a work, or have one filed or changed" aria-label="Your message"></textarea>
-    <button type="submit" id="dock-go">Send</button>
-  </form>
+<button type="button" class="seat-open" id="seat-open" aria-expanded="false" aria-controls="seat">Session</button>
+<aside class="seat" id="seat" aria-label="Your session" hidden>
+  <header class="seat-h">
+    <b>Session</b><span class="seat-status" id="seat-status">starting</span>
+    <button type="button" class="seat-ref" id="seat-ref" hidden></button>
+    <button type="button" class="seat-x" id="seat-x" aria-label="Close" title="Close (the session keeps running)">×</button>
+  </header>
+  <div class="seat-term" id="seat-term"></div>
+  <div class="seat-drop" id="seat-drop" hidden>Drop a file to hand it to the session, or a card to name it</div>
 </aside>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
 <script src="patch.js"></script>
 <script src="board.js"></script>
 <script src="nav.js"></script>

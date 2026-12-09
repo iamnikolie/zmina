@@ -92,10 +92,14 @@ function card(c, now) {
 function workCard(c, now) {
   const n = attrs(el("article", "card wcard in-" + c.column + " k-work" + (c.key === openKey ? " sel" : "")), { "data-k": c.key, title: c.title });
   n.append(el("div", "c-top", attrs(el("span", "st st-" + c.column), { "aria-hidden": "true" }), el("p", "title", c.title)));
-  const line = c.column === "you" && c.asked ? c.asked : c.now;
+  let line = c.column === "you" && c.asked ? c.asked : c.now;
+  // A now line that only says the title again ("parked for later: <title>") says nothing new: the mark says parked.
+  const said = (line || "").replace(/^[^:]{1,40}:\s*/, "").trim().toLowerCase();
+  if (said && c.title.toLowerCase().startsWith(said.replace(/[….]+$/, ""))) line = /^parked/i.test(line) ? "parked for later" : "";
   if (line) n.append(el("p", "w-now" + (c.column === "you" ? " ask" : ""), line));
   const meta = [];
-  if (c.of) meta.push(attrs(el("span", "w-prog", el("i", "", attrs(el("b"), { style: "width:" + Math.round((100 * (c.done || 0)) / c.of) + "%" })), (c.done || 0) + "/" + c.of),
+  // Progress is worth a bar once there is some, or more than one step to count; a single step not started is no news.
+  if (c.of && (c.done || c.of > 1)) meta.push(attrs(el("span", "w-prog", el("i", "", attrs(el("b"), { style: "width:" + Math.round((100 * (c.done || 0)) / c.of) + "%" })), (c.done || 0) + "/" + c.of),
     { title: (c.done || 0) + " of " + c.of + " steps and parts done" }));
   if (!only && c.org) meta.push(el("span", "m-org", c.org));
   if (c.on) meta.push(attrs(el("span", "m-on", "→ " + c.on), { title: "waits on " + c.on }));
@@ -351,8 +355,7 @@ function stepRow(st, now) {
 
 // openWork draws work c's page in the panel; trail are the works opened before it here, for the way back.
 async function openWork(c, trail) {
-  talkAbout = { crew: c.at, id: c.id, title: c.title };
-  renderAbout();
+  if (seat.open) renderSeatRef();
   const d = $("drawer");
   const back = trail.length ? attrs(el("button", "w-back", "← " + trail[trail.length - 1].title), { type: "button" }) : null;
   if (back) back.onclick = () => { shownKey = trail[trail.length - 2]?.key || trail[0].key; openWork(trail[trail.length - 1], trail.slice(0, -1)); };
@@ -414,10 +417,9 @@ async function openWork(c, trail) {
 }
 
 function closeCard() {
-  talkAbout = null;
-  renderAbout();
   openKey = shownKey = "";
   remember();
+  if (seat.open) renderSeatRef();
   $("drawer").hidden = true;
   $("drawer").replaceChildren();
   document.body.classList.remove("drawer-open");
@@ -439,7 +441,11 @@ function render() {
   $("board").hidden = view !== "board";
   $("today").hidden = view !== "today";
   for (const b of $("views").children) b.setAttribute("aria-selected", String(b.dataset.view === view));
-  if (view === "board") patch($("board"), COLUMNS.map((col) => column(col, shown(), now)));
+  if (view === "board") {
+    patch($("board"), COLUMNS.map((col) => column(col, shown(), now)));
+    for (const n of $("board").querySelectorAll(".card, .line")) n.draggable = true;
+  }
+  if (typeof renderSeatRef === "function" && seat.open) renderSeatRef();
   else loadToday();
   renderFilter();
   renderLive();
@@ -604,69 +610,137 @@ function connect() {
   es.onerror = () => { lost = true; renderLive(); };
 }
 
-// ---- the talker, docked on the board: the owner asks about the works, or has one filed or changed. The page keeps the
-// last lines of the talk and sends them with each message; the talker keeps nothing.
+// ---- the session: the owner's own Claude Code session, one a machine, in a terminal at the right. It keeps running
+// when the column closes or the page goes; opening it attaches again. A file dropped on it is kept beside the session
+// and its path typed in; a card dropped on it, or the open work's chip, types the card's id and crew.
 
-let talkAbout = null; // the work open in the panel, which a message is about
-const TALK_KEEP = 8;
-let talkLog = [];
-try { talkLog = JSON.parse(sessionStorage.getItem("zmina-talk") || "[]"); } catch { talkLog = []; }
+const seat = { term: null, fit: null, ws: null, open: false, retry: 0, timer: 0 };
+const seatEnc = new TextEncoder();
 
-function renderAbout() {
-  const a = $("dock-about");
-  if (a) a.textContent = talkAbout ? "about: " + talkAbout.title : "";
+function seatStatus(text, cls) {
+  const n = $("seat-status");
+  n.textContent = text;
+  n.className = "seat-status" + (cls ? " " + cls : "");
 }
 
-function renderTalk() {
-  const log = $("dock-log");
-  if (!log) return;
-  log.replaceChildren(...(talkLog.length ? talkLog.map((l) => {
-    const n = el("div", "t-line t-" + l.who, el("p", "", l.text));
-    if (l.done?.length) n.append(el("ul", "t-done", l.done.map((x) => el("li", "", x))));
-    if (l.failed?.length) n.append(el("ul", "t-failed", l.failed.map((x) => el("li", "", x))));
-    return n;
-  }) : [el("p", "d-wait", "Ask what a work is at, why it waits, what it cost; or say what to file, trim or drop.")]));
-  log.scrollTop = log.scrollHeight;
+function seatType(text) {
+  if (seat.ws?.readyState !== WebSocket.OPEN) { seatStatus("not connected: reopen the session", "bad"); return false; }
+  seat.ws.send(seatEnc.encode(text));
+  seat.term.focus();
+  return true;
 }
 
-function openDock(open) {
-  $("dock").hidden = !open;
-  $("ask-open").setAttribute("aria-expanded", String(open));
-  document.body.classList.toggle("dock-open", open);
-  if (open) { renderAbout(); renderTalk(); $("dock-in").focus(); }
+function seatSize() {
+  if (!seat.term || !seat.open) return;
+  seat.fit.fit();
+  if (seat.ws?.readyState === WebSocket.OPEN) seat.ws.send(JSON.stringify({ type: "resize", cols: Math.max(2, Math.min(seat.term.cols, 500)), rows: Math.max(2, Math.min(seat.term.rows, 300)) }));
 }
 
-$("ask-open").onclick = () => openDock($("dock").hidden);
-$("dock-x").onclick = () => openDock(false);
-$("dock-in").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("dock-f").requestSubmit(); } });
-$("dock-f").onsubmit = async (e) => {
-  e.preventDefault();
-  const text = $("dock-in").value.trim();
-  if (!text || $("dock-go").disabled) return;
-  const history = talkLog.slice(-TALK_KEEP).map((l) => ({ who: l.who, text: l.text }));
-  talkLog.push({ who: "owner", text });
-  $("dock-in").value = "";
-  $("dock-go").disabled = true;
-  const wait = el("p", "d-wait t-wait", "thinking…");
-  renderTalk();
-  $("dock-log").append(wait);
-  try {
-    const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" },
-      body: JSON.stringify({ text, history, crew: talkAbout?.crew || "", id: talkAbout?.id || "" }) });
-    if (!r.ok) throw new Error(await r.text());
-    const x = await r.json();
-    talkLog.push({ who: "talker", text: x.reply, done: x.done, failed: x.failed });
-    // What the talker changed shows on the open work's page at once.
-    if (x.done?.length && talkAbout) { const c = board?.cards.find((y) => y.key === openKey); if (c) { shownKey = ""; openCard(c); } }
-  } catch (err) {
-    talkLog.push({ who: "talker", text: "Could not answer: " + err.message.trim() });
-  } finally {
-    talkLog = talkLog.slice(-2 * TALK_KEEP);
-    try { sessionStorage.setItem("zmina-talk", JSON.stringify(talkLog)); } catch { /* full or off: the talk lives in the page */ }
-    $("dock-go").disabled = false;
-    renderTalk();
+function seatConnect() {
+  clearTimeout(seat.timer);
+  if (!seat.open || seat.ws) return;
+  seat.fit.fit();
+  seatStatus("connecting");
+  const q = new URLSearchParams({ cols: Math.max(2, Math.min(seat.term.cols, 500)), rows: Math.max(2, Math.min(seat.term.rows, 300)) });
+  const ws = new WebSocket((location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + location.pathname.replace(/[^/]*$/, "") + "api/seat/connect?" + q);
+  ws.binaryType = "arraybuffer";
+  seat.ws = ws;
+  let failed = "";
+  ws.onmessage = (e) => {
+    if (seat.ws !== ws) return;
+    if (typeof e.data !== "string") { seat.term.write(new Uint8Array(e.data)); return; }
+    const m = JSON.parse(e.data);
+    if (m.error) { failed = m.error; seatStatus(m.error, "bad"); }
+    if (m.status === "connected") { seat.retry = 0; seatStatus("connected", "on"); seatSize(); seat.term.focus(); }
+  };
+  ws.onclose = () => {
+    if (seat.ws !== ws) return;
+    seat.ws = null;
+    if (!seat.open) return;
+    seat.retry = Math.min(seat.retry + 1, 6);
+    seatStatus((failed || "connection lost") + ", again in " + seat.retry * 2 + "s", "bad");
+    seat.timer = setTimeout(seatConnect, seat.retry * 2000);
+  };
+}
+
+function openSeat(open) {
+  seat.open = open;
+  $("seat").hidden = !open;
+  $("seat-open").setAttribute("aria-expanded", String(open));
+  document.body.classList.toggle("seat-open", open);
+  if (!open) { clearTimeout(seat.timer); const w = seat.ws; seat.ws = null; if (w) w.close(); if (view === "today") requestAnimationFrame(wire); return; }
+  if (!seat.term) {
+    const css = getComputedStyle(document.documentElement);
+    seat.term = new Terminal({ fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 5000,
+      theme: { background: css.getPropertyValue("--bg").trim(), foreground: css.getPropertyValue("--ink").trim(), cursor: css.getPropertyValue("--ink").trim() } });
+    seat.fit = new FitAddon.FitAddon();
+    seat.term.loadAddon(seat.fit);
+    seat.term.open($("seat-term"));
+    seat.term.onData((d) => { if (seat.ws?.readyState === WebSocket.OPEN) seat.ws.send(seatEnc.encode(d)); });
+    seat.term.onBinary((d) => { if (seat.ws?.readyState === WebSocket.OPEN) seat.ws.send(Uint8Array.from(d, (ch) => ch.charCodeAt(0))); });
+    new ResizeObserver(seatSize).observe($("seat-term"));
   }
-};
+  renderSeatRef();
+  requestAnimationFrame(() => { seatConnect(); if (view === "today") wire(); });
+}
+
+// cardRef is how a card is named to the session: [W-26 · default] its title.
+const cardRef = (c) => "[" + (c.id || "") + " · " + c.at + "] " + subject(c.title).slice(0, 120) + " ";
+
+function renderSeatRef() {
+  const b = $("seat-ref");
+  const c = openKey && board?.cards.find((x) => x.key === openKey);
+  b.hidden = !c || !c.id || c.id.startsWith("@");
+  if (!b.hidden) { b.textContent = "+ " + c.id; b.title = "Name " + c.id + " in the session"; b.onclick = () => seatType(cardRef(c)); }
+}
+
+$("seat-open").onclick = () => openSeat(true);
+$("seat-x").onclick = () => openSeat(false);
+
+// Cards drag onto the session.
+$("board").addEventListener("dragstart", (e) => {
+  const n = e.target.closest?.(".card, .line");
+  const c = n && board?.cards.find((x) => x.key === n.dataset.k);
+  if (!c || !c.id || c.id.startsWith("@")) { e.preventDefault(); return; }
+  e.dataTransfer.setData("application/x-zmina-card", c.key);
+  e.dataTransfer.setData("text/plain", cardRef(c));
+  e.dataTransfer.effectAllowed = "copy";
+  if (!seat.open) openSeat(true);
+});
+
+const seatBox = $("seat");
+let seatDrag = 0;
+seatBox.addEventListener("dragenter", (e) => { e.preventDefault(); seatDrag++; $("seat-drop").hidden = false; });
+seatBox.addEventListener("dragleave", () => { if (--seatDrag <= 0) { seatDrag = 0; $("seat-drop").hidden = true; } });
+seatBox.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+seatBox.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  seatDrag = 0;
+  $("seat-drop").hidden = true;
+  const key = e.dataTransfer.getData("application/x-zmina-card");
+  if (key) { const c = board?.cards.find((x) => x.key === key); if (c) seatType(cardRef(c)); return; }
+  const files = [...(e.dataTransfer.files || [])];
+  if (!files.length) { const t = e.dataTransfer.getData("text/plain"); if (t) seatType(t); return; }
+  for (const f of files) {
+    if (f.size > 8 << 20) { seatStatus(f.name + " is over 8 MiB", "bad"); continue; }
+    seatStatus("handing over " + f.name);
+    try {
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+      const r = await fetch("api/seat/file", { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" }, body: JSON.stringify({ name: f.name, data }) });
+      if (!r.ok) throw new Error(await r.text());
+      const { path } = await r.json();
+      seatType(path + " ");
+      seatStatus("connected", "on");
+    } catch (err) {
+      seatStatus(f.name + ": " + err.message.trim(), "bad");
+    }
+  }
+});
+
+// The session is the board's right column, open from the start; only a narrow screen folds it behind its button.
+const narrow = matchMedia("(max-width: 900px)");
+openSeat(!narrow.matches);
+narrow.addEventListener("change", () => openSeat(!narrow.matches));
 
 window.addEventListener("hashchange", () => { only = hashed().get("org") || ""; view = hashed().get("view") === "today" ? "today" : "board"; render(); });
 render();
