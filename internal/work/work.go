@@ -131,6 +131,10 @@ type Work struct {
 	// close. A reopen clears both. An older zmina drops them from a work file it rewrites.
 	Trees   []Tree    `json:"trees,omitempty"`
 	TreesAt time.Time `json:"trees_at,omitzero"`
+	// Adopted are the branches and worktrees made outside its steps that the work owns: an integration branch a step landed
+	// in, one adopted by hand, one the pass over the ownerless put here. A step's own branch and worktree are on its task. An
+	// older zmina drops it from a work file it rewrites.
+	Adopted []Owned `json:"adopted,omitempty"`
 }
 
 // What became of a branch and worktree a work owns when it closed (Tree.State).

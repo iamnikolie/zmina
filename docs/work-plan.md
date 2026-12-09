@@ -105,7 +105,7 @@ What the code does today (read 9 Dec):
       work lists its steps' records and those it adopted, with each one's repository, branch, worktree and what made
       it. `zmina work show` lists them, each with its state: live, landed (where, at which commit, how zmina knows),
       kept (which live branch builds on it), or removed.
-- [ ] 35. Nothing is ownerless. A branch or worktree made outside a task is adopted by a work: `task land --into
+- [x] 35. Nothing is ownerless. A branch or worktree made outside a task is adopted by a work: `task land --into
       <batch>` adopts the batch branch for the works of the tasks landed in it; `zmina work adopt W-n --branch
       <name> | --worktree <dir>` adopts one by hand (the lead's `next-*`, `ui/*`, an agent's worktree, a branch
       made by hand). A listing of the crew's repositories names every branch and worktree no work owns, and the daily
@@ -168,3 +168,4 @@ change needs nothing else and can go in parallel.
 - 2026-12-08: 31 is set as a reminder to the owner on 15 Dec, 09:00.
 - 2026-12-09: item 8 planned (W-40): branches and worktrees belong to a work; a landing record that survives rebase and stacking; a work's close removes what it owns, a dropped one preserved first; the daily sweep stays as a fallback and finishes its pass (34-39).
 - 2026-12-09: 37: a work closed as done removes its steps' branches and worktrees, judged by the landing record (one seen at the close is recorded then); what stays (not landed, changes, a step open, a live branch or open batch on it) is named on `work show` and the work's page, and looked at again hourly for 14 days after the close.
+- 2026-12-09: 35: a work owns the branches and worktrees made outside its steps (`adopted` in its file, `owns` in `work show`); `task land --into` adopts the batch branch for the task's works, `work adopt` one by hand, `work ownerless` lists the rest with where each stands and `--adopt` places them (unsure ones kept by one work, the owner asked once); the daily sweep tells the dispatcher of new ones once.

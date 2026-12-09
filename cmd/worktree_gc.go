@@ -171,8 +171,14 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	}
 
 	s.Log("", "worktree-sweep", "", sum)
+	lines = append(lines, "worktree sweep: "+sum)
 
-	return append(lines, "worktree sweep: "+sum)
+	// What no task and no work owns is the dispatcher's to hear of, once; its git reads have their own deadline.
+	if ctx.Err() == nil {
+		lines = append(lines, a.ownerlessBeat(ctx, s)...)
+	}
+
+	return lines
 }
 
 // sweepSummary counts what a pass removed and what it kept, by why: `removed 3, kept 5 (3 not merged, 1 uncommitted

@@ -180,3 +180,24 @@ func TestDeriveKeepsAClosedWorkAndANewerNowLine(t *testing.T) {
 	st = Derive(w, []task.Task{step("T-1", "dev", task.Open, t0.Add(2*time.Hour))}, nil, t0)
 	assert.Equal(t, "dev: dev work", st.Now, "a now line older than the latest step gives way")
 }
+
+// A work owns a branch or a worktree once; a worktree it owns by its branch gains the directory; only what the pass over the
+// ownerless put there is let go.
+func TestAdoptAndRelease(t *testing.T) {
+	same := func(a, b string) bool { return a == b }
+
+	var w Work
+
+	assert.True(t, w.Adopt(Owned{Repo: "/r", Branch: "next", How: OwnedLand}, same))
+	assert.False(t, w.Adopt(Owned{Repo: "/r", Branch: "next", How: OwnedHand}, same), "owned already")
+	assert.True(t, w.Adopt(Owned{Repo: "/other", Branch: "next", How: OwnedHand}, same), "another repository's")
+	assert.True(t, w.Adopt(Owned{Repo: "/r", Branch: "next", Worktree: "/w", How: OwnedHand}, same), "the directory joins")
+	assert.Equal(t, "/w", w.Adopted[0].Worktree)
+	assert.Len(t, w.Adopted, 2)
+
+	assert.False(t, w.Release(Owned{Repo: "/r", Branch: "next"}, same), "a landing's stays")
+
+	assert.True(t, w.Adopt(Owned{Repo: "/r", Branch: "ui/board", How: OwnedPile}, same))
+	assert.True(t, w.Release(Owned{Repo: "/r", Branch: "ui/board"}, same))
+	assert.Len(t, w.Adopted, 2)
+}

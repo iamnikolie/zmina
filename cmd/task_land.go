@@ -165,6 +165,9 @@ func (a *app) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how stri
 	s.Log(t.Role, "landed", t.ID, landedWords(l)+how)
 	fmt.Fprintf(a.out, "%s landed: %s%s\n", t.ID, landedWords(l), how)
 
+	// The integration branch was made outside any task: the works this one is a step of own it from now on.
+	a.adoptLanded(s, t, l)
+
 	return nil
 }
 

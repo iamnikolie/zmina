@@ -3093,6 +3093,21 @@ and put the list to the owner to trim. `zmina work backfill` puts the open tasks
 reviews, their verifies and after-merge tasks is one) and prints the plan; `--apply` files it, `--all` takes closed tasks
 too. Tasks that only name one another become works of their own, and a look tells the owner which may be one.
 
+**Every branch and worktree has an owner.** A step's own branch and worktree are on its task. One made outside a task is
+owned by a work, listed in its file as `adopted: [{repo, branch, worktree, how, from, by, at}]` (optional; an older zmina
+drops it) and in `work show` under `owns`: `zmina task land --into <branch>` makes the works of the task it landed own the
+integration branch (`how: land`, `from` the task); `zmina work adopt W-n --branch <name> [--repo <dir>]` or `--worktree <dir>`
+adopts one by hand (`how: hand`: the lead's `next-*`, a `ui/*` branch, an agent's worktree, a branch made by hand), and takes
+it off a work the pass below put it in. `zmina work ownerless` lists, for every repository the crew's tasks name, each branch
+and worktree no task and no work owns (never the main line, the main checkout's branch, a task's base, a `zmina-preserve/`
+copy), with its head, where its work stands against main as the landing record judges it (`in main (merge)`, `in main
+(patch)`, `3 commits not in main`) and the work it would go to: sure when every task its name names (`next-t-12`) or that
+landed in it is a step of a work here (`→ W-5 (its name names T-12)`), else `→ unsure: …`. `--adopt` gives the sure ones
+their works and keeps the unsure in one work filed for them (`Branches and worktrees made outside tasks are each in their own
+work, or removed`; an open one an earlier pass filed is reused), with one check for the owner on that work listing them;
+nothing is removed. `--json` prints the list. The daily sweep (`worktree_gc: daily`) tells the dispatcher of new ownerless
+ones once, in one note: `worktree sweep: 2 new branches and worktrees no work owns: …`.
+
 **Nothing goes outside without the owner's yes**: a letter sent, a version published, a payment. The role asks him first
 (`zmina todo add --decide --work W-n --rec "<send it>" "<what goes out, to whom>"`), sends only once he said yes, and
 records it: `zmina work out W-n --what "<what>" --to "<whom>" --yes A-n`. It is refused unless A-n is about the work (or
@@ -3140,7 +3155,7 @@ the task a failed check after merge makes are steps of the works of the task the
 |---|---|
 | `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
 | `zmina work ls [<node>/<crew>] [--all] [--top] [--json]` | open works (`--all`: closed too; `--top`: no part of another work of this crew): id, state, steps done/all, parts done/all, age, title, now line. |
-| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps; its branches (below), and once it closed as done what its close did with each (`branches (on its close)`). |
+| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; the branches and worktrees it adopted (`owns`); its parts and its steps; its branches (below), and once it closed as done what its close did with each (`branches (on its close)`). |
 | `zmina work add <work> <task>... [--remove]` | make tasks steps of a work (any reference; a local one must exist), or take them out. |
 | `zmina work part <work> <parent> [--remove]` | make a work a part of another, or not. |
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
@@ -3148,6 +3163,8 @@ the task a failed check after merge makes are steps of the works of the task the
 | `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. Done removes its steps' landed, clean branches and worktrees at once and prints `W-n branches: …`. |
 | `zmina work new … --review off\|1-5` / `work set <id> --review off\|1-5\|crew` | how its steps are reviewed: not at all, or at most that many rounds (never more than `auto_review`'s); default the crew file's. The fewest any of a step's works allows counts. |
 | `zmina work out <id> --what "<what>" --to "<whom>" --yes <A-n>` | record what went outside for the work, on the owner's yes (above). |
+| `zmina work adopt <id> --branch <name> [--repo <dir>]` / `work adopt <id> --worktree <dir>` | the work owns a branch or worktree made outside its steps (above). Refused: both or neither flag, a branch the repository lacks, `main`, the main checkout, a directory git lists as no worktree. Prints `W-3 adopted branch ui/board in <repo>`, and `W-9 let go of it` for a work the pass had put it in; `owns … already` when it does. |
+| `zmina work ownerless [--adopt] [--json]` | the branches and worktrees no task and no work owns, by repository, each with where its work stands and the work it would go to; `--adopt` adopts them (above). |
 | `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |
 
 ## Self-judged — where a role judges its own case

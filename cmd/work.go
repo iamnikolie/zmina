@@ -60,7 +60,7 @@ func (a *app) workCommand() *cobra.Command {
 
 	c.AddCommand(a.workNewCommand(), a.workLsCommand(), a.workShowCommand(), a.workAddCommand(), a.workPartCommand(),
 		a.workSetCommand(), a.workWaitCommand(), a.workCloseCommand("done", work.Done), a.workCloseCommand("drop", work.Dropped),
-		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand())
+		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand(), a.workAdoptCommand(), a.workOwnerlessCommand())
 
 	return c
 }
@@ -402,6 +402,20 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 			}
 
 			fmt.Fprintf(a.out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
+		}
+	}
+
+	if len(w.Adopted) > 0 {
+		fmt.Fprintln(a.out, "\nowns")
+
+		for _, o := range w.Adopted {
+			what := looseItem{Branch: o.Branch, Worktree: o.Worktree}.name()
+			from := o.How
+			if o.From != "" {
+				from += ": " + o.From
+			}
+
+			fmt.Fprintf(a.out, "  %s in %s (%s)\n", what, o.Repo, from)
 		}
 	}
 
