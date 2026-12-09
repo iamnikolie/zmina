@@ -22,6 +22,20 @@
   flex: 1; min-height: 0; display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, .95fr) minmax(0, 1.1fr) minmax(0, .75fr);
 }
+/* A folded column: a narrow strip, its name read downward and its count under it; a tap opens it. */
+.col.strip {
+  display: flex; flex-direction: column; align-items: center; gap: .7rem; padding: 1.1rem 0; border: 0; border-right: 1px solid var(--line);
+  background: none; color: var(--muted); font: 600 14px var(--sans); cursor: pointer; transition: background .15s var(--ease);
+}
+.col.strip:hover { background: var(--panel); color: var(--ink); }
+.col.strip span { writing-mode: vertical-rl; white-space: nowrap; }
+.col.strip b { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.col.strip b.zero { color: var(--faint); }
+.col.strip.you span, .col.strip.you b:not(.zero) { color: var(--you); }
+.col.strip.work span, .col.strip.work b:not(.zero) { color: var(--work); }
+.col-fold { margin-left: auto; padding: 0 .2rem; border: 0; background: none; color: var(--faint); font: 500 13px var(--mono); cursor: pointer; opacity: 0; transition: opacity .15s var(--ease); }
+.col:hover .col-fold, .col-fold:focus-visible { opacity: 1; }
+.col-fold:hover { color: var(--ink); }
 .col { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
 .col:last-child { border-right: 0; }
 .col-h { display: flex; align-items: baseline; gap: .6rem; padding: 1rem 1.25rem .75rem; }

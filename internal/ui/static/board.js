@@ -27,10 +27,10 @@ function ago(t, now) {
 const place = (node) => (node || "").split("-")[0];
 
 const COLUMNS = [
-  { key: "you", name: "Waits on you", empty: "Nothing waits on you." },
-  { key: "work", name: "At work", empty: "No role is at work." },
-  { key: "queue", name: "Queued", empty: "Nothing waits its turn." },
-  { key: "done", name: "Done today", empty: "Nothing done yet today." },
+  { key: "you", name: "Waits on you", empty: "Nothing waits on you.", fr: 1.3 },
+  { key: "work", name: "At work", empty: "No role is at work.", fr: .95 },
+  { key: "queue", name: "Queued", empty: "Nothing waits its turn.", fr: 1.1 },
+  { key: "done", name: "Done today", empty: "Nothing done yet today.", fr: .75 },
 ];
 
 let board = null;
@@ -116,10 +116,30 @@ const GROUPS = [
   { name: "Look", has: (c) => c.kind === "ask" && !c.decide, fold: true },
 ];
 
+// folded are the columns shown as a narrow strip (their name and count) until the owner opens them: Done today at
+// first; the choice is kept.
+let folded = new Set(["done"]);
+try { const f = localStorage.getItem("zmina-folded"); if (f !== null) folded = new Set(JSON.parse(f)); } catch { /* the default */ }
+function toggleFold(key) {
+  folded.has(key) ? folded.delete(key) : folded.add(key);
+  try { localStorage.setItem("zmina-folded", JSON.stringify([...folded])); } catch { /* the choice lives in the page */ }
+  render();
+}
+
 function column(col, cards, now) {
   const mine = cards.filter((c) => c.column === col.key);
+  if (folded.has(col.key)) {
+    const strip = attrs(el("button", "col strip " + col.key, el("span", "", col.name), el("b", mine.length ? "" : "zero", String(mine.length))),
+      { type: "button", "data-k": "col:" + col.key, "aria-expanded": "false", title: "Open " + col.name });
+    strip.onclick = () => toggleFold(col.key);
+    return strip;
+  }
   const sec = attrs(el("section", "col " + col.key), { "data-k": "col:" + col.key, "aria-label": col.name });
-  sec.append(el("header", "col-h", el("h2", "", col.name), el("b", mine.length ? "" : "zero", String(mine.length))));
+  const head = el("header", "col-h", el("h2", "", col.name), el("b", mine.length ? "" : "zero", String(mine.length)));
+  const fold = attrs(el("button", "col-fold", "‹›"), { type: "button", "aria-label": "Fold " + col.name, title: "Fold into a strip" });
+  fold.onclick = () => toggleFold(col.key);
+  head.append(fold);
+  sec.append(head);
   let body = mine.map((c) => card(c, now));
   if (col.key === "done" && mine.length > DONE_SHOWN) {
     const open = opened.has("done");
@@ -442,6 +462,7 @@ function render() {
   $("today").hidden = view !== "today";
   for (const b of $("views").children) b.setAttribute("aria-selected", String(b.dataset.view === view));
   if (view === "board") {
+    $("board").style.gridTemplateColumns = COLUMNS.map((c) => (folded.has(c.key) ? "44px" : "minmax(0, " + c.fr + "fr)")).join(" ");
     patch($("board"), COLUMNS.map((col) => column(col, shown(), now)));
     for (const n of $("board").querySelectorAll(".card, .line")) n.draggable = true;
   }
