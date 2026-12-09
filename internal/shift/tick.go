@@ -91,6 +91,7 @@ func (s *Shift) Tick() []string {
 	}
 	s.NotifyRecords()
 	s.NotifyClosed()
+	s.ReleaseWaiters()
 	s.refreshStalePackets()
 	s.acceptanceAlerts()
 	held := s.held()
@@ -276,6 +277,10 @@ func (s *Shift) Tick() []string {
 		}
 
 		if note := s.idle(name, r, now, held[name]); note != "" {
+			notes = append(notes, note)
+		}
+
+		if note := s.idleHolding(name, r, now, held[name]); note != "" {
 			notes = append(notes, note)
 		}
 

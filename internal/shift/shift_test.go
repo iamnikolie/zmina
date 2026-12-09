@@ -901,9 +901,18 @@ func TestStuckAndIdleNameTasks(t *testing.T) {
 	f.s.State.Notes = nil
 	f.status("designer", "idle", f.now.Add(-time.Hour))
 	f.s.Tick()
-	assert.Empty(t, f.s.State.Notes, "idle with an active task is not news")
+	f.s.Tick()
+	assert.Equal(t, []string{"designer: idle for 60 min, holds T-3 open, waiting on nothing"}, f.s.State.Notes,
+		"idle holding an open task is news, once per idle stretch")
+
+	f.s.State.Notes = nil
+	f.tk.list[0].State, f.tk.list[0].On = task.Waiting, "alex"
+	f.status("designer", "idle", f.now.Add(-time.Hour+time.Second))
+	f.s.Tick()
+	assert.Empty(t, f.s.State.Notes, "idle with a task that waits on someone is not news")
 
 	f.tk.list[0].State = task.Done
+	f.status("designer", "idle", f.now.Add(-time.Hour-time.Second))
 	f.s.Tick()
 	f.s.Tick()
 	assert.Equal(t, []string{"designer: idle for 60 min, no active task"}, f.s.State.Notes, "once per idle stretch")

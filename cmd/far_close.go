@@ -228,6 +228,7 @@ func (a *app) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checked
 			s.Log(closed.Role, "task-close-across", id, fmt.Sprintf("%s from %s: %s, its check passed", f.Request, f.By,
 				closed.Status()))
 			s.NotifyClosed()
+			s.ReleaseWaiters()
 			s.Deliver()
 
 			return

@@ -22,7 +22,7 @@ var crewSyncKeys = []string{"nodes", "home", "org", "owner", "rules"}
 // zmina is the owner's until it is put here. Each call is a copy of its own.
 func CrewSyncHarmless() []string { return slices.Clone(crewSyncHarmless) }
 
-var crewSyncHarmless = []string{"stuck_minutes", "idle_minutes", "release_idle_minutes", "renotify", "morning", "delivery",
+var crewSyncHarmless = []string{"stuck_minutes", "idle_minutes", "idle_task_minutes", "release_idle_minutes", "renotify", "morning", "delivery",
 	"delivery_mid_turn", "info_lines", "doorbell", "crossing", "boot_grace", "context_max", "context_action", "restart_at",
 	"restart_idle", "restart_done", "owner_lang", "output_cap"}
 
