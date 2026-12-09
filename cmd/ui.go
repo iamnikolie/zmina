@@ -379,6 +379,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiBoardRoutes(mux, hub.get)
 	a.uiTodayRoute(mux, hub.get)
 	a.uiTalkRoute(mux, hub.get)
+	a.uiContextRoute(mux, hub.get)
 	uiSettingsRoutes(mux)
 	a.uiWorkRoute(mux, hub.get)
 	a.uiTerminals(mux)

@@ -6,6 +6,7 @@ import { errText, get } from "../api";
 import { crewLine, subject } from "../format";
 import type { Card, CardInfo, Need, WorkPage } from "../types";
 import { cardRef } from "./Seat";
+import { MoreContext } from "./MoreContext";
 import { NeedBox } from "./WorkPanel";
 import t from "./Todo.module.css";
 
@@ -108,10 +109,15 @@ function TodoCard({ c, onDone }: { c: Card; onDone: () => void }) {
         let n: Need | null = p.needs[0] || null;
         // A work set to wait on one of the owner's asks names it (A-n): that ask is the question.
         const ask = !n && (c.asked || p.status.now || "").match(/\bA-\d+\b/);
-        if (ask) n = (await get<CardInfo>("api/board/card", { at: c.at, id: ask[0] }).catch(() => null))?.needs || null;
+        let answered = false;
+        if (ask) {
+          const x = await get<CardInfo>("api/board/card", { at: c.at, id: ask[0] }).catch(() => null);
+          n = x?.needs || null;
+          answered = !x;
+        }
         if (off) return;
         setNeed(n);
-        setNote(n ? "" : c.asked || p.status.now);
+        setNote(n ? "" : answered ? "Its question is answered already; the work waits for the team to move it on." : c.asked || p.status.now);
         fin();
       }, (e) => !off && (setFailed(errText(e)), fin()));
     } else {
@@ -149,7 +155,10 @@ function TodoCard({ c, onDone }: { c: Card; onDone: () => void }) {
           <NeedBox n={need} crew={c.at} reload={onDone} bare />
         </>
       ) : (
-        note && note !== q && <p className={t.note}>{note}</p>
+        <>
+          {note && note !== q && <p className={t.note}>{note}</p>}
+          {c.id && <MoreContext key={c.key} at={c.at} id={c.id} />}
+        </>
       )}
     </>
   );

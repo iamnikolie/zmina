@@ -8,6 +8,7 @@ import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
 import { away, Head } from "./Drawer";
 import css from "./Drawer.module.css";
+import { MoreContext } from "./MoreContext";
 import { Row } from "./Row";
 import { Mark, type MarkKind } from "./Mark";
 import w from "./WorkPanel.module.css";
@@ -284,6 +285,7 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
           <p className={w.needX}>{[n.title, n.note || n.text].filter(Boolean).join("\n\n")}</p>
         </details>
       )}
+      <MoreContext key={n.id} at={crew} id={n.id} />
       {(n.plain?.rec || n.rec) && <p className={w.needR}>Recommended: {n.plain?.rec || n.rec + (n.reason ? " — " + n.reason : "")}</p>}
       <div className={w.needA}>
         {n.rec && (
