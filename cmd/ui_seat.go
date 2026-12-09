@@ -92,6 +92,21 @@ func seatHasConversation(namespace, dir string) bool {
 	return len(files) > 0
 }
 
+// seatRemote is the name the seat goes by in the owner's phone list: it is always reachable from there.
+const seatRemote = "zmina-ui"
+
+// seatArgv is the seat's claude command line. Its one hook tells it, with each of the owner's messages, what his board
+// page shows (ui_seat_view.go); it continues its last conversation when it has one; it always takes remote control, as
+// the owner's own seat, --remote-control last since it takes an optional name and would read a message as one.
+func seatArgv(settings string, continues bool) []string {
+	argv := []string{"claude", "--settings", settings}
+	if continues {
+		argv = append(argv, "--continue")
+	}
+
+	return append(argv, "--name", seatRemote, "--remote-control", seatRemote)
+}
+
 // seatUp starts the seat unless it runs: claude in the seat's folder, continuing its last conversation.
 func seatUp(t *tmux.Client) error {
 	p, err := t.Probe(seatName)
@@ -119,13 +134,7 @@ func seatUp(t *tmux.Client) error {
 		env = append(env, "CLAUDE_CONFIG_DIR="+ns)
 	}
 
-	// Its one hook tells it, with each of the owner's messages, what his board page shows (ui_seat_view.go).
-	argv := []string{"claude", "--settings", seatSettings()}
-	if seatHasConversation(ns, dir) {
-		argv = append(argv, "--continue")
-	}
-
-	if err := t.Start(seatName, dir, env, argv); err != nil {
+	if err := t.Start(seatName, dir, env, seatArgv(seatSettings(), seatHasConversation(ns, dir))); err != nil {
 		return err
 	}
 

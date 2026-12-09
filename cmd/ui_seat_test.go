@@ -30,3 +30,11 @@ func TestTheSeatContinuesOnlyAConversationItHas(t *testing.T) {
 	assert.NoError(t, os.WriteFile(filepath.Join(folder, "a.jsonl"), []byte("{}"), 0o600))
 	assert.True(t, seatHasConversation(ns, dir))
 }
+
+// The owner's seat always takes remote control: it shows in his phone's session list.
+func TestSeatArgvTakesRemoteControl(t *testing.T) {
+	assert.Equal(t, []string{"claude", "--settings", "/s.json", "--name", "zmina-ui", "--remote-control", "zmina-ui"},
+		seatArgv("/s.json", false))
+	assert.Equal(t, []string{"claude", "--settings", "/s.json", "--continue", "--name", "zmina-ui", "--remote-control", "zmina-ui"},
+		seatArgv("/s.json", true))
+}
