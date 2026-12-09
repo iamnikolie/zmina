@@ -414,7 +414,9 @@ func TestDirtyMainWaits(t *testing.T) {
 func TestFailedGateSendsTheTaskBackThenHoldsForTheOwner(t *testing.T) {
 	for name, fail := range map[string]func(f fix){
 		"conflict": func(f fix) { f.git.conflict = "cmd/skill.md\ninternal/shift/tick.go\n" },
-		"red gate": func(f fix) { f.env.verify = errors.New("exit 2") },
+		"red gate": func(f fix) {
+			f.env.verify = &Failed{Err: errors.New("exit 2"), Lines: "--- FAIL: TestSomething (0.01s)\n    x_test.go:3: want 1\nFAIL\tacme/x\t0.1s\n"}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fixture(t)
@@ -439,6 +441,10 @@ func TestFailedGateSendsTheTaskBackThenHoldsForTheOwner(t *testing.T) {
 			} else {
 				assert.Equal(t, task.GateRed, tk.Loop.Gate)
 				assert.Contains(t, f.crew.sentBack[0], "make verify on the merge with main failed: exit 2: FAIL")
+				// The author reads what failed under the note; the loop's line and its record keep the one line.
+				assert.Contains(t, f.crew.sentBack[0], "\nWhat failed:\n--- FAIL: TestSomething (0.01s)\n    x_test.go:3: want 1\nFAIL\tacme/x\t0.1s")
+				assert.NotContains(t, lines[0], "x_test.go")
+				assert.NotContains(t, tk.Loop.Why, "x_test.go")
 			}
 
 			// The author commits again, closes it, the review accepts the new head: the gate fails a second time.

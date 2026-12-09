@@ -3459,8 +3459,13 @@ jobs that cannot be listed for certain) are parked, not shipped.
   a make verify.
 - **The gate.** The checkout of the repository must be on `main` and clean (`git status --porcelain` empty), else the loop waits
   and says why once (`loop-waits`). The merge is built in a temporary worktree of local main: `git merge --no-ff -m "Merge <the
-  task's title>" <head>`, then `make verify` there (30m at most). A conflict or a red gate merges nothing: the task is reopened
-  for its author with why (`The merge loop did not merge it: …`, the files that conflict or the end of make verify's output) and
+  task's title>" <head>`, then `make verify` there (30m at most). The worktree and the check's `TMPDIR` are in the machine's temp
+  dir with its links resolved (macOS's `/var` is `/private/var`, and git gives paths resolved): a test that compares the two
+  passes in the gate as it does in a check run elsewhere. A conflict or a red gate merges nothing: the task is reopened
+  for its author with why (`The merge loop did not merge it: …`, the files that conflict or the last line of make verify's output)
+  and, for a red gate, under `What failed:` the lines of its whole output that say what (each `--- FAIL` with what the test
+  printed, under it or with `-v` before it, a `panic:` and what follows, a package's `FAIL` line, a package that did not build; with none of them, the
+  last 10 lines), about 4 KiB at most; the loop's own events and the owner's check keep the one line. The task is then
   handed out, as a reject in review is (`loop-gate`; background work: it waits on pace while that waits, Limits: Class). The second failure of the task in a row reopens nothing: a check on the
   owner's list, and the loop takes nothing more until he closed it (`loop-held`, then `loop-released`). A gate the machine could
   not run (make not found) judges nothing and is run again.

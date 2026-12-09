@@ -288,6 +288,8 @@ type Result struct {
 	// Output is the tail of what it printed, bounded (see Tail); Truncated says there was more before it.
 	Output    string `json:"output,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
+	// Failures is the lines of the whole output that say what failed (see Failing), for the run's caller; not kept.
+	Failures string `json:"-"`
 }
 
 // KindEnvironment is the Kind of a run that could not run the check: the environment is broken, and the work was not
