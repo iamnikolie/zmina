@@ -343,6 +343,17 @@ func TestCrewPutClientChecksSizeFirst(t *testing.T) {
 func oldNode(t *testing.T, old *Node, says func(*wire)) (Transport, func() []string) {
 	t.Helper()
 
+	return oldNodeSigning(t, old, func(hello *wire, _ []byte) {
+		if says != nil {
+			says(hello)
+		}
+	})
+}
+
+// oldNodeSigning is oldNode whose hook is also given the caller's nonce, so that it can sign a word the older node says.
+func oldNodeSigning(t *testing.T, old *Node, says func(hello *wire, callerNonce []byte)) (Transport, func() []string) {
+	t.Helper()
+
 	var mu sync.Mutex
 
 	var ops []string
@@ -364,9 +375,7 @@ func oldNode(t *testing.T, old *Node, says func(*wire)) (Transport, func() []str
 			hello := wire{Op: "hello", V: protocolVersion, Cert: &old.Cert, Nonce: c.challenge,
 				Sig:        ed25519.Sign(old.Key, helloMessage("server", hi.Nonce)),
 				TerminalV2: true, TerminalV2Sig: ed25519.Sign(old.Key, terminalV2CapabilityMessage("server", hi.Nonce))}
-			if says != nil {
-				says(&hello)
-			}
+			says(&hello, hi.Nonce)
 
 			_ = c.send(hello)
 
