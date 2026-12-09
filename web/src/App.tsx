@@ -56,6 +56,7 @@ export function App() {
 
   const shown = (live.board?.cards || []).filter((c) => !place.org || c.org === place.org);
   const busy = (live.board?.busy || []).filter((r) => !place.org || r.org === place.org);
+  const seats = (live.board?.seats || []).filter((x) => !place.org || x.org === place.org);
   const allSeats = useMemo(() => new Map((live.board?.seats || []).map((x) => [seatKey(x.at, x.role), x])), [live.board?.seats]);
   const now = live.board ? new Date(live.board.now).getTime() : Date.now();
 
@@ -137,6 +138,7 @@ export function App() {
           {place.view === "board" && (
             <Bar
               busy={busy}
+              seats={seats}
               cards={shown}
               now={now}
               allOrgs={!place.org}
