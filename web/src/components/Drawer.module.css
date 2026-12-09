@@ -54,6 +54,7 @@
 .plain { padding: .6rem 0 .4rem; }
 .row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1.5rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .row:last-of-type { border-bottom: 0; }
+@media (max-width: 600px) { .row { grid-template-columns: minmax(0, 1fr); gap: .25rem; } }
 .k { font-size: 13px; font-weight: 600; color: var(--faint); padding-top: .2rem; }
 .v { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .row.need .k, .row.need .v { color: var(--you); }

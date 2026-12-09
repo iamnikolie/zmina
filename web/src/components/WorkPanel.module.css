@@ -88,9 +88,26 @@
 .did li { display: grid; grid-template-columns: 6.5rem 7rem minmax(0, 1fr) 4rem; gap: .8rem; align-items: baseline; color: var(--ink); }
 .stepCost { font: 12px var(--mono); color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
 /* Who did a step, and who worked on the work at all: a face and a name. */
-.who { --gap: var(--panel); display: inline-flex; align-items: center; gap: .35rem; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.cast { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
-.castOne { display: inline-flex; align-items: center; gap: .5rem; }
+.who { --gap: var(--panel); display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.whoName { overflow: hidden; text-overflow: ellipsis; }
+/* Who worked on it: a table — face and name, then steps, time and cost in columns that line up. */
+.cast { display: grid; grid-template-columns: max-content minmax(120px, 1fr) repeat(3, max-content); column-gap: 1.25rem; row-gap: .4rem; align-items: center; }
+/* Each role's track: its steps as bars on the work's one clock; a step going now is the work colour. */
+.track { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 50%, transparent); }
+.span, .spanOpen { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 2px; background: var(--muted); }
+.spanOpen { background: var(--work); }
+.axis { grid-column: 2; position: relative; height: 14px; font: 11px var(--mono); color: var(--faint); }
+.axis b { position: absolute; top: 0; font-weight: 400; transform: translateX(-50%); white-space: nowrap; }
+.castLine { display: none; font: 12px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* On a phone the timeline has no room: one row a role, its name on the left and its numbers on the right. */
+@media (max-width: 600px) {
+  .cast { grid-template-columns: minmax(0, 1fr) max-content; }
+  .track, .axis, .axisGap, .castNum { display: none; }
+  .castLine { display: block; }
+}
+.castOne { display: contents; }
+.castOne .who { gap: 9px; }
+.castNum { font: 12px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .castNums { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); font: 14px var(--mono); overflow-wrap: anywhere; }
 .links a:hover { text-decoration-color: var(--muted); }
@@ -103,3 +120,22 @@
 .roles dd { margin: 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ears { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
 .how { color: var(--faint); }
+
+/* Done so far: one card for each piece of the work, its route between roles on top, what was made under it. */
+.legs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .6rem; }
+.leg { display: flex; flex-direction: column; gap: .45rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); cursor: pointer; min-width: 0; }
+.leg:hover { border-color: var(--line2); }
+.legGoing { border-color: color-mix(in srgb, var(--work) 45%, var(--line)); }
+.legTop { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.route { --gap: var(--panel2); display: flex; align-items: center; flex-wrap: wrap; gap: .15rem; min-width: 0; }
+.hop { display: inline-flex; align-items: center; gap: .15rem; }
+.hopWho { position: relative; display: inline-flex; }
+.arrow { color: var(--faint); font-size: 12px; padding: 0 .1rem; }
+.ok, .back { position: absolute; right: -4px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; line-height: 1; background: var(--panel2); }
+.ok { color: var(--work); box-shadow: 0 0 0 1px var(--work); }
+.back { color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+.legWhen { font: 12px var(--mono); color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.legGoing .legWhen { color: var(--work); }
+.legDid { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.legAll { -webkit-line-clamp: unset; display: block; }
+.said { margin: 0; font-size: 16px; line-height: 1.45; color: var(--ink); }
