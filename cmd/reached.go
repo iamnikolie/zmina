@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -137,7 +138,7 @@ func seeReached(ctx context.Context, v reachView, t task.Task, by string, now ti
 		head = heads[0]
 	}
 
-	if r, err := seeBatch(ctx, v, t, line, live); r != nil || err != nil {
+	if r, err := seeBatch(ctx, v, t, line, live, head); r != nil || err != nil {
 		if r != nil {
 			r.By, r.At = by, now
 		}
@@ -163,10 +164,11 @@ func seeReached(ctx context.Context, v reachView, t task.Task, by string, now ti
 	return nil, head, nil
 }
 
-// seeBatch is t's landing in a batch taken into line: an accept item about the branch t landed into, whose batch holds t's
-// landing (its snapshot lists t, or, with none stored, its head holds the landing's commit), and whose head reached line. A branch
-// that went on past its landing is judged by its own head, not by the batch.
-func seeBatch(ctx context.Context, v reachView, t task.Task, line, live string) (*task.Reached, error) {
+// seeBatch is t's landing in a batch taken into line: the newest accept item about the branch t landed into whose batch holds t's
+// landing (its snapshot lists t at that landing's commit, or, with none stored, its head holds the commit), when its head reached
+// line; an older item is never judged in its place. A branch that went on past its landing is judged by its own head, not by the
+// batch. The record's head is the task's own (head), the batch's commit is not.
+func seeBatch(ctx context.Context, v reachView, t task.Task, line, live, head string) (*task.Reached, error) {
 	l := t.Landed
 	if l == nil || l.Commit == "" {
 		return nil, nil
@@ -193,23 +195,24 @@ func seeBatch(ctx context.Context, v reachView, t task.Task, line, live string) 
 		}
 
 		how, at, err := worktree.Reach(ctx, t.Repo, line, r.Head, r.Base)
-		if err != nil {
+		if err != nil || how == "" {
 			return nil, err
 		}
 
-		if how != "" {
-			return &task.Reached{Into: line, Commit: at, Head: l.Commit, How: task.ReachedBatch, Batch: r.Branch, Ask: a.ID}, nil
-		}
+		return &task.Reached{Into: line, Commit: at, Head: cmp.Or(head, l.Commit), How: task.ReachedBatch, Batch: r.Branch, Ask: a.ID}, nil
 	}
 
 	return nil, nil
 }
 
-// batchHolds reports whether the batch of the accept item a holds t's landing: its snapshot lists t, or, with none stored, the
-// batch's head holds the landing's commit in t's repository. One git cannot judge (another repository's batch) does not.
+// batchHolds reports whether the batch of the accept item a holds t's landing: its snapshot lists t at the landing's commit, or,
+// with none stored, the batch's head holds that commit in t's repository. One git cannot judge (another repository's batch) does
+// not.
 func batchHolds(ctx context.Context, t task.Task, a asks.Ask) bool {
 	if s := a.Rule.Snapshot; s != nil {
-		return slices.ContainsFunc(s.Landed, func(m asks.LandedTask) bool { return m.Task == t.ID })
+		return slices.ContainsFunc(s.Landed, func(m asks.LandedTask) bool {
+			return m.Task == t.ID && (m.Commit == "" || m.Commit == t.Landed.Commit)
+		})
 	}
 
 	in, err := worktree.Holds(ctx, t.Repo, t.Landed.Commit, a.Rule.Head)
@@ -234,15 +237,59 @@ func reachedWords(r task.Reached) string {
 	return w
 }
 
-// keepReached records r on the task id under the lock, unless it has a record already (it is written once) or is gone; it logs
-// it and says whether it did.
-func keepReached(s *shift.Shift, id string, r *task.Reached) bool {
+// reachedNow is t's landing as it stands for its branch now: its record while the record covers the branch (the branch is gone,
+// or its head is the record's head or one before it), else what seeReached sees. stale is the record it set aside, for keepReached
+// to write over; nil when there was none or it stands.
+func reachedNow(ctx context.Context, v reachView, t task.Task, by string, now time.Time) (r *task.Reached, head string, stale *task.Reached,
+	err error) {
+	if r := t.Reached; r != nil {
+		covers, err := reachedCovers(ctx, t, *r)
+		if err != nil {
+			return nil, "", nil, err
+		}
+
+		if covers {
+			return r, r.Head, nil, nil
+		}
+
+		stale = r
+	}
+
+	r, head, err = seeReached(ctx, v, t, by, now)
+
+	return r, head, stale, err
+}
+
+// reachedCovers reports whether a record still says where t's work is: the branch is gone (what is known of it is what the record
+// read), or its head is the record's head or an ancestor of it. A record with no head covers what it can: the branch, unread.
+func reachedCovers(ctx context.Context, t task.Task, r task.Reached) (bool, error) {
+	if t.Branch == "" || t.Repo == "" || r.Head == "" {
+		return true, nil
+	}
+
+	live, err := worktree.BranchHead(ctx, t.Repo, t.Branch)
+	if err != nil || live == "" || live == r.Head {
+		return err == nil, err
+	}
+
+	return worktree.Holds(ctx, t.Repo, live, r.Head)
+}
+
+// sameReached reports whether two records are one.
+func sameReached(a, b task.Reached) bool {
+	return a.Into == b.Into && a.Commit == b.Commit && a.Head == b.Head && a.How == b.How && a.At.Equal(b.At)
+}
+
+// keepReached records r on the task id under the lock, unless it has a record already (it is written once) or is gone; a record
+// the caller found stale (it no longer covers the branch) is written over while it is still the task's. It logs it and says
+// whether it did.
+func keepReached(s *shift.Shift, id string, r, stale *task.Reached) bool {
 	if r == nil {
 		return false
 	}
 
 	t, err := s.Tasks.Get(id)
-	if err != nil || t.Reached != nil {
+	if err != nil || (t.Reached != nil && (stale == nil || !sameReached(*t.Reached, *stale))) {
 		return false
 	}
 

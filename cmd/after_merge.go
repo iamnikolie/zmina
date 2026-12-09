@@ -322,10 +322,10 @@ func (a *app) deployedCommand() *cobra.Command {
 // afterMergeSeen is a check after merge whose task's work a look found in its line: the check as it was read, the head judged, and
 // the landing it saw when the task had no record of one yet.
 type afterMergeSeen struct {
-	id      string
-	set     time.Time
-	head    string
-	reached *task.Reached
+	id             string
+	set            time.Time
+	head           string
+	reached, stale *task.Reached
 }
 
 // afterMergeMergedNow is which of these tasks' work is in its line now: by its landing's record, else as seeReached sees it in
@@ -348,15 +348,17 @@ func afterMergeMergedNow(parent context.Context, v reachView, tasks []task.Task)
 			continue
 		}
 
-		if r := t.Reached; r != nil {
-			out = append(out, afterMergeSeen{id: t.ID, set: am.Set, head: r.Head})
-
+		r, _, stale, err := reachedNow(ctx, v, t, "ticker", time.Now())
+		if err != nil || r == nil {
 			continue
 		}
 
-		if r, _, err := seeReached(ctx, v, t, "ticker", time.Now()); err == nil && r != nil {
-			out = append(out, afterMergeSeen{id: t.ID, set: am.Set, head: r.Head, reached: r})
+		w := afterMergeSeen{id: t.ID, set: am.Set, head: r.Head}
+		if r != t.Reached {
+			w.reached, w.stale = r, stale
 		}
+
+		out = append(out, w)
 	}
 
 	return out
@@ -365,7 +367,7 @@ func afterMergeMergedNow(parent context.Context, v reachView, tasks []task.Task)
 // afterMergeDeployed starts the window of one check at the deploy marked at mark, under the lock, unless the check was set again
 // or started meanwhile. A merge not yet recorded is recorded as found at looked, and a landing seen with it as the task's.
 func (a *app) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark time.Time) {
-	keepReached(s, w.id, w.reached)
+	keepReached(s, w.id, w.reached, w.stale)
 
 	t, err := s.Tasks.Get(w.id)
 	if err != nil || !t.AfterMerge.Pending() || !t.AfterMerge.Set.Equal(w.set) || !t.AfterMerge.Deployed.IsZero() {
@@ -387,11 +389,11 @@ func (a *app) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark 
 
 // afterMergeFound is what the beat's look found of one task's check: the check as it now stands, and whether it changed.
 type afterMergeFound struct {
-	id      string
-	set     time.Time
-	am      task.AfterMerge
-	line    string
-	reached *task.Reached
+	id             string
+	set            time.Time
+	am             task.AfterMerge
+	line           string
+	reached, stale *task.Reached
 }
 
 // afterMergeBeat runs the checks after merge that are due: with no state lock it reads the ledger (when the marker says it is time),
@@ -481,7 +483,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 			s.By = "ticker"
 
 			for _, l := range landings {
-				keepReached(s, l.id, l.r)
+				keepReached(s, l.id, l.r, nil)
 			}
 
 			for _, f := range found {
@@ -532,14 +534,14 @@ func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reachView, pending []
 		case t.State == task.Dropped:
 			am.Ended, changed = "the task was dropped", true
 		case am.Merged.IsZero():
-			r, head := t.Reached, ""
-			if r == nil {
-				var err error
-				if r, head, err = seeReached(gctx, v, t, "ticker", now); err != nil && ctx.Err() == nil {
-					f.line = fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
-				}
+			// The record counts while it covers the branch: a task reopened and given more work is looked for again.
+			r, head, stale, err := reachedNow(gctx, v, t, "ticker", now)
+			if err != nil && ctx.Err() == nil {
+				f.line = fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
+			}
 
-				f.reached = r
+			if r != nil && r != t.Reached {
+				f.reached, f.stale = r, stale
 			}
 
 			if r != nil && r.Head != "" {
@@ -699,7 +701,7 @@ func afterMergeSpec(s donecheck.Spec) donecheck.Spec {
 // meanwhile; a failed run makes the new task first. It says the line for the beat's output.
 func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 	// What the look saw of the landing is the task's whatever became of its check: it is written once, where it is not yet.
-	keepReached(s, f.id, f.reached)
+	keepReached(s, f.id, f.reached, f.stale)
 
 	t, err := s.Tasks.Get(f.id)
 	if err != nil || t.AfterMerge == nil || !t.AfterMerge.Pending() || !t.AfterMerge.Set.Equal(f.set) {

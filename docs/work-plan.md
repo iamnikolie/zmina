@@ -138,6 +138,9 @@ What the code does today (read 9 Dec):
       for the whole pass goes: each git call keeps its own timeout, the pass runs off the beat so the ticker is not
       held, and a pass that overlaps the next beat is found claimed. It reports what it removed and what it kept and
       why; a pass over a pile the size of today's (95) runs to its end.
+      The landing look 36 added to the after-merge beat goes the same way: today it reads every done task of the last 14
+      days with no record again on each pass, newest first, within 30 seconds; it skips a task whose branch and line have
+      not moved since its last look, or goes round in turn, so an old candidate is reached under load too.
 
 Each part is small enough for one review. 36 comes first: 37 and 39 need its record, and 34 shows it. 39's deadline
 change needs nothing else and can go in parallel.

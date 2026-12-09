@@ -227,3 +227,104 @@ func TestAfterMergeReadsALandingRecordedByHand(t *testing.T) {
 	afterMergeBeatAt(t, file, time.Now())
 	assert.False(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero())
 }
+
+// A record says where the work it saw went; it is no word on work done since. A task reopened loses it and is looked for again;
+// a branch that went on past the record's head (no reopen) is judged by its new head. Either way the check after merge waits for
+// the new work, and the record is written again once that lands.
+func TestReachedIsLookedForAgainForNewWork(t *testing.T) {
+	newWork := func(t *testing.T, reopen bool) {
+		file, git := afterMergeCrew(t)
+		repo := filepath.Join(filepath.Dir(file), "api")
+		tk := afterMergeTask(t, file, "T-1")
+
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge", tk.Branch)
+		reachedDone(t, file, "T-1")
+		afterMergeBeatAt(t, file, time.Now())
+
+		first := afterMergeTask(t, file, "T-1").Reached
+		require.NotNil(t, first)
+		assert.Equal(t, task.ReachedMerge, first.How)
+
+		if reopen {
+			_, _, err := zm(t, file, "task", "set", "T-1", "open")
+			require.NoError(t, err)
+			require.Nil(t, afterMergeTask(t, file, "T-1").Reached, "a reopen takes the record away")
+		}
+
+		reachedCommit(t, git, tk.Worktree, "again")
+		reachedDone(t, file, "T-1")
+
+		_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
+		require.NoError(t, err)
+
+		afterMergeBeatAt(t, file, time.Now())
+		require.True(t, afterMergeTask(t, file, "T-1").AfterMerge.Merged.IsZero(), "the new work is not in main")
+
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge again", tk.Branch)
+		afterMergeBeatAt(t, file, time.Now())
+
+		got := afterMergeTask(t, file, "T-1")
+		assert.False(t, got.AfterMerge.Merged.IsZero())
+		require.NotNil(t, got.Reached)
+		assert.Equal(t, reachedRev(t, repo, tk.Branch), got.Reached.Head, "written again for the new head")
+	}
+
+	t.Run("reopened", func(t *testing.T) { newWork(t, true) })
+	t.Run("branch went on", func(t *testing.T) { newWork(t, false) })
+}
+
+// A branch stacked on another task's whose own commits did not go in: the one under it landed rebased, and nothing is recorded.
+func TestReachedRecordsNothingForAStackedBranchWhoseOwnWorkIsOut(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	parent := afterMergeTask(t, file, "T-1")
+
+	_, _, err := zm(t, file, "task", "new", "dev", "--repo", "api", "--worktree", "--base", parent.Branch, "--title", "More", "more")
+	require.NoError(t, err)
+
+	child := afterMergeTask(t, file, "T-2")
+	reachedCommit(t, git, child.Worktree, "more")
+
+	reachedCommit(t, git, repo, "other")
+	git(repo, "cherry-pick", parent.Fork+".."+parent.Branch)
+	reachedDone(t, file, "T-2")
+
+	afterMergeBeatAt(t, file, time.Now())
+	assert.Nil(t, afterMergeTask(t, file, "T-2").Reached)
+}
+
+// A task landed into next twice: the batch taken in holds its first landing, the newer batch holds its new work and is not in
+// main. The older accept item never stands in for the newer one.
+func TestReachedBatchIsTheNewestThatHoldsTheLanding(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	tk := afterMergeTask(t, file, "T-1")
+	first := reachedRev(t, repo, tk.Branch)
+	base := reachedRev(t, repo, "main")
+	c := mustCrew(t, file)
+
+	_, err := askStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
+		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: first, Base: base,
+			Snapshot: &asks.Snapshot{Repo: repo, Landed: []asks.LandedTask{{Task: "T-1", Commit: first}}}}}, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+
+	git(repo, "merge", "-q", "--no-ff", "-m", "batch", first)
+
+	reachedCommit(t, git, tk.Worktree, "again")
+	second := reachedRev(t, repo, tk.Branch)
+	git(repo, "branch", "next", second)
+
+	store := taskStore(c)
+	tk = afterMergeTask(t, file, "T-1")
+	tk.Landed = &task.Landed{Into: "next", Commit: second, At: time.Now()}
+	require.NoError(t, store.Put(tk))
+	reachedDone(t, file, "T-1")
+
+	_, err = askStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
+		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: second, Base: reachedRev(t, repo, "main"),
+			Snapshot: &asks.Snapshot{Repo: repo, Landed: []asks.LandedTask{{Task: "T-1", Commit: second}}}}}, time.Now())
+	require.NoError(t, err)
+
+	afterMergeBeatAt(t, file, time.Now())
+	assert.Nil(t, afterMergeTask(t, file, "T-1").Reached, "the batch with the new work is not in main")
+}

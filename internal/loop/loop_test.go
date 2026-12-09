@@ -290,6 +290,9 @@ func TestAcceptedTaskIsMerged(t *testing.T) {
 	require.NotNil(t, tk.Loop)
 	assert.Equal(t, task.GateGreen, tk.Loop.Gate)
 	assert.Equal(t, "merge1", tk.Loop.Merge)
+	require.NotNil(t, tk.Reached, "the loop's merge is where the work reached main")
+	assert.Equal(t, task.Reached{Into: Main, Commit: "merge1", Head: tk.Loop.Head, How: task.ReachedMerge, By: "loop", At: tk.Loop.Merged},
+		*tk.Reached)
 	assert.True(t, f.crew.logged("loop-merged"))
 	assert.Empty(t, f.record().Phase, "nothing in hand: the next merge may go")
 
@@ -546,6 +549,8 @@ func TestPassThatDiedIsFinished(t *testing.T) {
 
 		assert.Empty(t, f.pass(t), "main has the merge: only the task is recorded")
 		assert.Equal(t, "merge1", f.crew.tasks["T-1"].Loop.Merge)
+		require.NotNil(t, f.crew.tasks["T-1"].Reached, "the pass that finishes records the landing too")
+		assert.Equal(t, "merge1", f.crew.tasks["T-1"].Reached.Commit)
 		assert.Empty(t, f.record().Phase)
 		assert.Equal(t, []string{"merge1"}, f.git.ffs, "main moved once")
 	})

@@ -847,6 +847,11 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 	case c.State == "":
 	case c.State.Active():
 		t.Closed = nil
+
+		// A task reopened gets work of its own again: where its earlier work landed says nothing of that, and is looked for anew.
+		if !was.State.Active() {
+			t.Reached = nil
+		}
 	default:
 		// A fault of the environment the check met is no part of a closed task, whoever closed it, or none is said to have.
 		t.CheckEnv, t.CheckEnvTold = nil, nil
