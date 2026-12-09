@@ -8,6 +8,7 @@ import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
 import { away, Head } from "./Drawer";
 import css from "./Drawer.module.css";
+import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
 import { Row } from "./Row";
 import { Mark, type MarkKind } from "./Mark";
@@ -47,7 +48,7 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
         {failed ? (
           <p className={css.wait}>Could not read it: {failed}</p>
         ) : !page ? (
-          <p className={css.wait}>reading…</p>
+          <Loading />
         ) : (
           <WorkBody page={page} reload={reload} />
         )}
@@ -373,7 +374,7 @@ function PartPage({ at, id }: { at: string; id: string }) {
       {failed ? (
         <p className={css.wait}>Could not read it: {failed}</p>
       ) : !page ? (
-        <p className={css.wait}>reading…</p>
+        <Loading />
       ) : (
         <WorkBody page={page} reload={() => setRound((r) => r + 1)} part />
       )}

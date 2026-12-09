@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
@@ -399,7 +400,9 @@ func addTotals(a, b uiWorkTotals) uiWorkTotals {
 func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost.Row {
 	out := map[string]cost.Row{}
 	ids := map[string]bool{}
-	since := s.Now()
+	settled := map[string]bool{}
+	now := s.Now()
+	since := now
 	seen := map[string]bool{}
 
 	var walk func(string)
@@ -411,6 +414,17 @@ func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost
 		seen[w] = true
 
 		for _, t := range b.Steps(w) {
+			// A step closed a while ago cost what it cost: once read, it is not read again.
+			if end := endOf(t); !end.IsZero() && now.Sub(end) > stepCostSettle {
+				if row, ok := stepCosts.Load(s.Crew.Path + "\x00" + t.ID); ok {
+					out[t.ID] = row.(cost.Row)
+
+					continue
+				}
+
+				settled[t.ID] = true
+			}
+
 			ids[t.ID] = true
 			if t.Created.Before(since) {
 				since = t.Created
@@ -433,7 +447,7 @@ func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost
 		return out
 	}
 
-	cells, _ := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
+	cells, problems := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
 
 	by := map[string][]cost.Cell{}
 	for _, c := range cells {
@@ -442,12 +456,25 @@ func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost
 		}
 	}
 
-	for t, cs := range by {
-		out[t] = cost.Total(cs)
+	for t := range ids {
+		row := cost.Total(by[t])
+		if len(by[t]) > 0 {
+			out[t] = row
+		}
+
+		if settled[t] && len(problems) == 0 {
+			stepCosts.Store(s.Crew.Path+"\x00"+t, row)
+		}
 	}
 
 	return out
 }
+
+// stepCosts keeps what each settled step cost, by crew and step, for the cockpit's life: reading the sessions' usage
+// again for every page took seconds. stepCostSettle is how long after a step closes its last turns may still be written.
+var stepCosts sync.Map
+
+const stepCostSettle = 10 * time.Minute
 
 // uiWorkRoute serves the work page's data: GET /api/work?crew=&id=W-n.
 func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {

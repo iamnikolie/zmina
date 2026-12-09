@@ -5,6 +5,7 @@ import { errText, get } from "../api";
 import { crewLine, place, subject } from "../format";
 import type { Card, CardInfo } from "../types";
 import css from "./Drawer.module.css";
+import { Loading } from "./Loading";
 import { Row } from "./Row";
 import { NeedBox } from "./WorkPanel";
 import { WorkPanel } from "./WorkPanel";
@@ -92,7 +93,7 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
         {failed ? (
           <p className={css.wait}>Could not read it: {failed}</p>
         ) : !info ? (
-          <p className={css.wait}>reading…</p>
+          <Loading />
         ) : (
           <>
             {n && (

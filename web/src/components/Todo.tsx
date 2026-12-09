@@ -6,6 +6,7 @@ import { errText, get } from "../api";
 import { crewLine, subject } from "../format";
 import type { Card, CardInfo, Need, WorkPage } from "../types";
 import { cardRef } from "./Seat";
+import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
 import { NeedBox } from "./WorkPanel";
 import t from "./Todo.module.css";
@@ -47,7 +48,12 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
     return () => removeEventListener("keydown", key);
   }, [move]);
 
-  if (!ready) return <p className={t.empty}>reading…</p>;
+  if (!ready)
+    return (
+      <div className={t.todo}>
+        <Loading shape="card" />
+      </div>
+    );
   if (!c) return <p className={t.empty}>Nothing waits on you.</p>;
 
   const drag = (e: DragEvent) => {
@@ -148,7 +154,7 @@ function TodoCard({ c, onDone }: { c: Card; onDone: () => void }) {
       {failed ? (
         <p className={t.empty}>Could not read it: {failed}</p>
       ) : !read ? (
-        <p className={t.wait}>reading…</p>
+        <Loading shape="card" />
       ) : need ? (
         <>
           {raw && <p className={t.note}>{raw}</p>}
