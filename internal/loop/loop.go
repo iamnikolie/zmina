@@ -16,10 +16,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -73,6 +75,13 @@ type Crew interface {
 	AskOpen(id string) bool
 	// Log writes the event log.
 	Log(role, kind, id, detail string)
+	// File makes a task of fixing something the gate found that is not t's own work (a flaky test, a main that fails alone), in
+	// t's repository, for the role that does t's kind of work (through its lead), and says its id. Active says whether a task
+	// with this title is still open, so that one thing is filed once.
+	File(t task.Task, title, asked string) (string, error)
+	Active(title string) (string, bool)
+	// Tell queues a line for role about the task id.
+	Tell(role, id, text string) error
 }
 
 // Config is the crew file's loop, as this machine runs it.
@@ -132,6 +141,22 @@ type Record struct {
 	Ask      string `json:"ask,omitempty"`
 	// Waits is what the loop last waited for (main checkout not clean, ...), said once.
 	Waits string `json:"waits,omitempty"`
+	// Flaky are the tests of this gate that failed its first run and passed the second on the same merge, FlakyDetail what the
+	// first run said failed: a fix of them is filed once the task is merged.
+	Flaky       []string `json:"flaky,omitempty"`
+	FlakyDetail string   `json:"flaky_detail,omitempty"`
+	// MainGreen is a main the loop knows passes make verify: one it moved to after a green gate, or one it checked alone.
+	MainGreen string `json:"main_green,omitempty"`
+	// LastRed and LastRedTests are the task and the failing tests of the last gate that stayed red on its second run.
+	LastRed      string   `json:"last_red,omitempty"`
+	LastRedTests []string `json:"last_red_tests,omitempty"`
+	// MainRed is a main that failed make verify alone, MainRedWhy what failed, Fix the task filed to mend it: while main is
+	// there, the loop gates Fix only, and sends nothing back.
+	MainRed    string `json:"main_red,omitempty"`
+	MainRedWhy string `json:"main_red_why,omitempty"`
+	Fix        string `json:"fix,omitempty"`
+	// Told is each task whose branch was told it conflicts with main, and the main it was told of: told once per main.
+	Told map[string]string `json:"told,omitempty"`
 }
 
 // ReadRecord reads the loop's file; the zero record when it is missing or does not read.
@@ -146,7 +171,19 @@ func ReadRecord(path string) Record {
 }
 
 // idle is the record with nothing in hand.
-func (r Record) idle() Record { return Record{Since: r.Since, Waits: r.Waits} }
+func (r Record) idle() Record {
+	return Record{Since: r.Since, Waits: r.Waits, MainGreen: r.MainGreen, LastRed: r.LastRed, LastRedTests: r.LastRedTests,
+		MainRed: r.MainRed, MainRedWhy: r.MainRedWhy, Fix: r.Fix, Told: r.Told}
+}
+
+// kept is a new record of the task in hand, with what the loop keeps across tasks.
+func (r Record) kept(n Record) Record {
+	i := r.idle()
+	n.Since, n.MainGreen, n.LastRed, n.LastRedTests = i.Since, i.MainGreen, i.LastRed, i.LastRedTests
+	n.MainRed, n.MainRedWhy, n.Fix, n.Told = i.MainRed, i.MainRedWhy, i.Fix, i.Told
+
+	return n
+}
 
 // Loop runs passes of the loop.
 type Loop struct {
@@ -344,14 +381,29 @@ func (l *Loop) next(ctx context.Context, rec *Record) ([]string, error) {
 		return nil, err
 	}
 
-	c := cands[0]
-
 	base, why := l.mainReady(ctx)
 	if why != "" {
-		return l.waits(rec, c.t, why)
+		return l.waits(rec, cands[0].t, why)
 	}
 
-	g := Gate(ctx, l.Env, l.Repo, base, c.head, MergeMessage(c.t))
+	// Main failed make verify alone: only the task filed to mend it is gated, and nothing is sent back, until main moves.
+	if rec.MainRed != "" && rec.MainRed != base {
+		l.Crew.Log("", "loop-main-moved", rec.Fix, "main moved from "+short(rec.MainRed)+" to "+short(base)+": the loop gates again")
+		rec.MainRed, rec.MainRedWhy, rec.Fix = "", "", ""
+	}
+
+	c := cands[0]
+
+	if rec.MainRed != "" {
+		i := slices.IndexFunc(cands, func(c candidate) bool { return c.t.ID == rec.Fix })
+		if i < 0 {
+			return l.waits(rec, c.t, "main fails make verify alone at "+short(base)+" ("+rec.MainRedWhy+"); waits for "+rec.Fix)
+		}
+
+		c = cands[i]
+	}
+
+	g, flaky := l.gate(ctx, c, base)
 
 	switch {
 	case ctx.Err() != nil:
@@ -363,21 +415,165 @@ func (l *Loop) next(ctx context.Context, rec *Record) ([]string, error) {
 
 	t := c.t
 
+	if g.Gate == task.GateRed && rec.MainRed == "" {
+		if lines, red, err := l.mainAlone(ctx, rec, t, base, g); red || err != nil {
+			return lines, err
+		}
+	}
+
 	if g.Gate != task.GateGreen {
 		fails := 1
 		if t.Loop != nil && t.Loop.Gate != "" && t.Loop.Gate != task.GateGreen {
 			fails = t.Loop.Fails + 1
 		}
 
-		*rec = Record{Since: rec.Since, Phase: Failing, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Gate: g.Gate, Why: g.Why,
-			Detail: g.Detail, Fails: fails}
+		*rec = rec.kept(Record{Phase: Failing, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Gate: g.Gate, Why: g.Why,
+			Detail: g.Detail, Fails: fails})
 
 		return nil, l.save(rec)
 	}
 
-	*rec = Record{Since: rec.Since, Phase: Merging, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Merge: g.Merge}
+	*rec = rec.kept(Record{Phase: Merging, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Merge: g.Merge})
+	if flaky != nil {
+		rec.Flaky, rec.FlakyDetail = flaky.tests, flaky.detail
+	}
 
 	return nil, l.save(rec)
+}
+
+// flake is a gate's first run that failed when its second, on the same merge, passed.
+type flake struct {
+	tests  []string
+	detail string
+}
+
+// gate runs the gate of c on base: green with no make verify when the merge is the very tree the crew's own check passed on
+// when the task was closed; a red run is run once more on the same merge, and a second run that passes is green, with the
+// first run's failures as the flake to file.
+func (l *Loop) gate(ctx context.Context, c candidate, base string) (GateRun, *flake) {
+	check := l.check(c.t)
+	msg := MergeMessage(c.t)
+
+	g := GateWith(ctx, l.Env, l.Repo, base, c.head, msg, check)
+	if g.Gate != task.GateRed || ctx.Err() != nil {
+		return g, nil
+	}
+
+	again := GateWith(ctx, l.Env, l.Repo, base, c.head, msg, check)
+	switch again.Gate {
+	case task.GateGreen:
+		return again, &flake{tests: FailingTests(g.Detail), detail: g.Detail}
+	case task.GateRed:
+		return again, nil
+	}
+
+	return g, nil
+}
+
+// check is the gate's make verify, which does not run when the merge it is given is the tree the crew's own check passed on
+// when t was closed (the author merged main in, and main has not moved since): that tree was checked already.
+func (l *Loop) check(t task.Task) Check {
+	verify := Verify(l.Env)
+
+	var cr *donecheck.Result
+	if t.Closed != nil {
+		cr = t.Closed.Check
+	}
+
+	if cr == nil || !cr.Passed() || cr.Kind != "" || cr.Source != donecheck.FromCrew || cr.Commit == "" {
+		return verify
+	}
+
+	return Check{Name: verify.Name, Run: func(ctx context.Context, dir string) (string, error) {
+		merged, err1 := l.Env.Git(ctx, dir, "rev-parse", "--verify", "HEAD^{tree}")
+		checked, err2 := l.Env.Git(ctx, dir, "rev-parse", "--verify", cr.Commit+"^{tree}")
+
+		if err1 == nil && err2 == nil && strings.TrimSpace(merged) != "" && strings.TrimSpace(merged) == strings.TrimSpace(checked) {
+			return "the merge is the tree the crew's check passed on at " + short(cr.Commit) + "; not run again", nil
+		}
+
+		return verify.Run(ctx, dir)
+	}}
+}
+
+// mainAlone looks, after a gate that stayed red, whether main fails make verify alone: when the loop does not know main as
+// green, or when the same tests failed the last red gate of another task. Main red, it files one fix, sends t back to no one,
+// and holds the merges of everything else (red true). Main green, it is known so and the red is t's.
+func (l *Loop) mainAlone(ctx context.Context, rec *Record, t task.Task, base string, g GateRun) ([]string, bool, error) {
+	tests := FailingTests(g.Detail)
+	suspect := rec.MainGreen != base || (rec.LastRed != "" && rec.LastRed != t.ID && overlap(tests, rec.LastRedTests))
+
+	rec.LastRed, rec.LastRedTests = t.ID, tests
+
+	if !suspect {
+		return nil, false, nil
+	}
+
+	m := GateWith(ctx, l.Env, l.Repo, base, base, "main alone", Verify(l.Env))
+
+	switch {
+	case ctx.Err() != nil, m.Gate == gateEnv:
+		return nil, false, nil
+	case m.Gate == task.GateGreen:
+		rec.MainGreen = base
+
+		return nil, false, nil
+	}
+
+	why := "make verify fails on main alone"
+	if failed := FailingTests(m.Detail); len(failed) > 0 {
+		why += ": " + strings.Join(failed, ", ")
+	}
+
+	title := "Main fails make verify on this machine"
+	if failed := FailingTests(m.Detail); len(failed) > 0 {
+		title += ": " + strings.Join(failed, ", ")
+	}
+
+	fix, ok := l.Crew.Active(title)
+	if !ok {
+		asked := fmt.Sprintf("The merge loop gated %s (%s) red, and main %s alone fails make verify too, so the red is not that "+
+			"task's: %s. The loop merges nothing else and sends nothing back until main moves. Make main pass make verify on this "+
+			"machine (fix the tests, or move a test that waits on real time or runs a real external program behind the slow "+
+			"build tag), and close this task; the loop gates it first.", t.ID, t.Headline(), short(base), why)
+		if m.Detail != "" {
+			asked += "\n\nWhat failed:\n" + m.Detail
+		}
+
+		id, err := l.Crew.File(t, title, asked)
+		if err != nil {
+			return nil, false, err
+		}
+
+		fix = id
+	}
+
+	rec.MainRed, rec.MainRedWhy, rec.Fix = base, why, fix
+	rec.LastRed, rec.LastRedTests = "", nil
+	l.Crew.Log(t.Role, "loop-main-red", t.ID, why+"; "+fix+" filed to mend it; "+t.ID+" waits, not sent back")
+
+	return []string{fmt.Sprintf("loop %s: main %s fails alone (%s); %s mends it", t.ID, short(base), why, fix)}, true, l.save(rec)
+}
+
+// failTest is a failed test's line in go test's output.
+var failTest = regexp.MustCompile(`(?m)^\s*--- FAIL: (\S+)`)
+
+// FailingTests are the top-level tests a check's output names as failed, each once, in order.
+func FailingTests(out string) []string {
+	var names []string
+
+	for _, m := range failTest.FindAllStringSubmatch(out, -1) {
+		name, _, _ := strings.Cut(m[1], "/")
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+func overlap(a, b []string) bool {
+	return slices.ContainsFunc(a, func(x string) bool { return slices.Contains(b, x) })
 }
 
 // mainReady is where main is when the repository's checkout is on main and clean; else why it is not ready.
@@ -679,11 +875,144 @@ func (l *Loop) merging(ctx context.Context, rec *Record) ([]string, error) {
 		}
 	}
 
-	// Merged and recorded: that is all of it. Install is by hand.
+	// Merged and recorded. A flake the gate met is filed for a fix, and the branches still out are told now if they no longer
+	// merge with the main they will be gated on. Install is by hand.
+	lines = append(lines, l.fileFlake(rec, t)...)
+
+	rec.MainGreen = rec.Merge
+	lines = append(lines, l.conflictsAhead(ctx, rec)...)
+
 	*rec = rec.idle()
 	rec.Waits = ""
 
 	return lines, l.save(rec)
+}
+
+// fileFlake files one fix of the tests that failed the first run of the merged task's gate and passed the second, unless a task
+// of that title is still open.
+func (l *Loop) fileFlake(rec *Record, t task.Task) []string {
+	if len(rec.Flaky) == 0 && rec.FlakyDetail == "" {
+		return nil
+	}
+
+	title := "A test flaked in the merge gate"
+	if len(rec.Flaky) > 0 {
+		title = "Flaky in the merge gate: " + strings.Join(rec.Flaky, ", ")
+	}
+
+	if id, ok := l.Crew.Active(title); ok {
+		return []string{fmt.Sprintf("loop %s: flaky again, %s is open for it", rec.Task, id)}
+	}
+
+	asked := fmt.Sprintf("The merge gate of %s (%s) failed make verify once and passed it on a second run of the same merge, "+
+		"so it was merged: the tests below flake on this machine. Make them deterministic (no waits on real time), or move a "+
+		"test that waits on real time or runs a real external program behind the slow build tag.", t.ID, t.Headline())
+	if rec.FlakyDetail != "" {
+		asked += "\n\nWhat failed the first run:\n" + rec.FlakyDetail
+	}
+
+	id, err := l.Crew.File(t, title, asked)
+	if err != nil {
+		l.Crew.Log(t.Role, "loop-flaky", rec.Task, "a flake not filed: "+err.Error())
+
+		return []string{fmt.Sprintf("loop %s: a flake not filed: %v", rec.Task, err)}
+	}
+
+	l.Crew.Log(t.Role, "loop-flaky", rec.Task, title+"; "+id+" filed to fix it")
+
+	return []string{fmt.Sprintf("loop %s: %s; %s filed", rec.Task, title, id)}
+}
+
+// conflictsAhead tells the author of each task of the repository still out (open, waiting, or done and not in main) whose
+// branch no longer merges with main, once per main: the conflict is found while the change is fresh, not when the task's
+// turn at the gate comes.
+func (l *Loop) conflictsAhead(ctx context.Context, rec *Record) []string {
+	tasks, err := l.Crew.Tasks()
+	if err != nil {
+		return nil
+	}
+
+	told := map[string]string{}
+	var lines []string
+
+	for _, t := range tasks {
+		if t.Worktree == "" || !l.same(t.Repo, l.Repo) || t.ID == rec.Task {
+			continue
+		}
+
+		if t.State != task.Open && t.State != task.Waiting && t.State != task.Done {
+			continue
+		}
+
+		head, err := l.Env.Git(ctx, t.Worktree, "rev-parse", "--verify", "HEAD")
+		if head = strings.TrimSpace(head); err != nil || head == "" || l.inMain(ctx, head) {
+			continue
+		}
+
+		if rec.Told[t.ID] == rec.Merge {
+			told[t.ID] = rec.Merge
+
+			continue
+		}
+
+		files := mergeConflicts(l.Env.Git(ctx, l.Repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", rec.Merge, head))
+		if len(files) == 0 {
+			continue
+		}
+
+		told[t.ID] = rec.Merge
+		text := fmt.Sprintf("[zmina %s] main moved to %s, and your branch no longer merges with it: conflicts in %s. Merge main "+
+			"into the branch now (git merge -m 'Merge main' main), while the change is fresh, then go on.", t.ID, short(rec.Merge),
+			strings.Join(files, ", "))
+
+		if err := l.Crew.Tell(t.Role, t.ID, text); err != nil {
+			continue
+		}
+
+		l.Crew.Log(t.Role, "loop-conflict-ahead", t.ID, "conflicts with main "+short(rec.Merge)+" in "+strings.Join(files, ", "))
+		lines = append(lines, fmt.Sprintf("loop %s: told %s its branch conflicts with main in %s", t.ID, t.Role, strings.Join(files, ", ")))
+	}
+
+	rec.Told = told
+
+	return lines
+}
+
+// mergeConflicts are the files git merge-tree --write-tree --name-only says conflict: it exits 1 and prints the tree, then the
+// files. Any other answer is none.
+func mergeConflicts(out string, err error) []string {
+	if err == nil {
+		return nil
+	}
+
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) < 2 || !isHex(strings.TrimSpace(lines[0])) {
+		return nil
+	}
+
+	var files []string
+
+	for _, f := range lines[1:] {
+		if f = strings.TrimSpace(f); f != "" && !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+
+	return files
+}
+
+func isHex(s string) bool {
+	if len(s) < 7 {
+		return false
+	}
+
+	for _, r := range s {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // hold has the loop take nothing until the owner closed an ask about why.

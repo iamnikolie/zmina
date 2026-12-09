@@ -12,13 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// skillExempt lists the commands and flags cmd/skill.md need not name, one a line with its reason:
+// skillExempt lists the commands and flags cmd/skill_*.md need not name, one a line with its reason:
 // `zmina a b` or `zmina a b --flag`, then ` # why`.
 //
 //go:embed skill_exempt.txt
 var skillExempt string
 
-// TestSkillNamesEveryCommandAndFlag: cmd/skill.md is how roles learn the CLI, so every command and flag a user can
+// TestSkillNamesEveryCommandAndFlag: cmd/skill_*.md is how roles learn the CLI, so every command and flag a user can
 // type is in it — or in skill_exempt.txt with a reason. A command counts as named by its whole path (`zmina node
 // sign`), by its last two words in backticks (`node sign`), or as a word in backticks on a line that names its
 // parent (`zmina lesson ls` / `show <id>`); a flag by its long name anywhere (`--full`), a seat flag by its crew-file
@@ -72,7 +72,7 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 			if exempt[path] {
 				used[path] = true
 			} else {
-				assert.True(t, named(s), "cmd/skill.md does not name %s (name it, or exempt it in skill_exempt.txt)", path)
+				assert.True(t, named(s), "cmd/skill_*.md does not name %s (name it, or exempt it in skill_exempt.txt)", path)
 			}
 
 			s.LocalFlags().VisitAll(func(f *pflag.Flag) {
@@ -83,7 +83,7 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 					used[key] = true
 				case path == "zmina seat add" && strings.Contains(skillDoc, f.Name+":"):
 				default:
-					assert.Contains(t, skillDoc, "--"+f.Name, "cmd/skill.md does not name %s (name it, or exempt it)", key)
+					assert.Contains(t, skillDoc, "--"+f.Name, "cmd/skill_*.md does not name %s (name it, or exempt it)", key)
 				}
 			})
 

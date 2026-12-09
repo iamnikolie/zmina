@@ -3,7 +3,7 @@
 //
 // Narrow is when every rule holds: BASE is given and an ancestor of HEAD; the tree is clean; at most 5 files changed,
 // tests included; at most 80 lines of non-test Go changed (added and removed); at most 2 package dirs (a file that is
-// not Go counts for its dir: cmd/skill.md is cmd); no Makefile, go.mod, go.sum, .golangci.yml, .github/, tools/, any
+// not Go counts for its dir: cmd/skill_*.md is cmd); no Makefile, go.mod, go.sum, .golangci.yml, .github/, tools/, any
 // testdata/, internal/task/, internal/crew/, internal/shift/state*.go (the stored formats), no file with TestMain or
 // named *fake*, *harness* or *helper*; outside cmd, no changed line in an exported declaration (a helper other
 // packages share): a func's or method's signature, a type spec, grouped or not, found by parsing the file on both

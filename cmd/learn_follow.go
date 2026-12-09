@@ -367,7 +367,7 @@ func (a *app) learnTask(c *crew.Crew, st *learnState, cd learn.Candidate, now ti
 		t, _, err := a.openTask(s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
 			Repo: c.Learn.Repo, Worktree: c.Learn.Repo != "", Base: "main",
 			Criteria: []string{"the change named in the candidate, or a smaller one that moves the same number",
-				"cmd/skill.md updated if a command or the crew file changes"}})
+				"cmd/skill_*.md updated if a command or the crew file changes"}})
 		id = t.ID
 
 		return err

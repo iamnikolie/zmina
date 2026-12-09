@@ -1,3 +1,8 @@
+//go:build slow
+
+// The real Codex CLI (its app server, its TUI, a turn): a program outside this repository, started per policy and given
+// its own time. It runs in make test and make test-slow, not in the fast gate (see AGENTS.md, the slow tag).
+
 package cmd
 
 import (

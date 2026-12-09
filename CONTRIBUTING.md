@@ -15,14 +15,15 @@ Before opening one:
 
 ```bash
 make fmt           # gofmt -w .
-make vet           # go vet ./...
-make test          # publiccheck, gofmt check, go test -race -count=1 ./... (needs tmux 3.2+ on PATH), as CI
-make test-fast     # go test ./..., cached and without the race detector, while working
+make vet           # go vet -tags slow ./...
+make test          # publiccheck, gofmt check, go test -tags slow -race -count=1 ./... (needs tmux 3.2+ on PATH), as CI
+make test-fast     # go test ./..., cached, without the race detector and the slow tests, while working
+make test-slow     # only the slow tests (below), nothing cached
 make verify        # publiccheck, gofmt check, vet, lint, test-fast: the gate a task closes on
 golangci-lint run  # config in .golangci.yml
 ```
 
-`make test`, `make test-fast` and `make verify` run their `go test` step one at a
+`make test`, `make test-fast`, `make test-slow` and `make verify` run their `go test` step one at a
 time on the machine, in order of arrival, whatever worktree they start in (and
 with a crew's done check that sets `turn: true`), so several suites started
 together do not slow each other's timing tests into the red (`tools/testturn`, a
@@ -34,6 +35,13 @@ test failed (make itself then exits 2 with `Error 75`). `ZMINA_TEST_SLOTS`
 the turn passes it down in `ZMINA_TEST_TURN`, so the tests inside it do not wait
 for it; where `CI` is set there is no turn. A bare `go test ./...` takes no
 turn.
+
+The slow tests are the ones under the build tag `slow` (`//go:build slow`): they run a
+real program outside this repository (the Codex CLI, `go`, a second zmina), end process
+groups or wait on real time, so a loaded machine moves what they wait for. `make test-fast`
+and `make verify` leave them out so that gate gives the same answer on a busy machine;
+`make test` and CI run them. A new test of that kind goes behind the tag, in a file of its
+own (`go test -tags slow ./pkg` runs it by hand).
 
 CI runs the tests on Linux and macOS, and once on Linux golangci-lint, a `go mod tidy`
 diff and `tools/publiccheck` (its always-on rules: no addresses outside loopback and
@@ -58,7 +66,7 @@ House rules:
   (append only); `TestHookCommandsResolve` fails when a name or flag one of
   them uses is gone, and when a new line or flag is not appended there.
 - **Update the docs in the same commit.** Any change to the commands or the
-  crew file must also update `cmd/skill.md` (embedded in the binary, printed by
+  crew file must also update the reference, `cmd/skill_*.md` (one file a section, embedded in the binary, printed by
   `zmina skill`, and the single source of truth for command UX) and, where it
   shows, `README.md`. A test fails when a command or flag is missing from it
   (`cmd/skill_coverage_test.go`; a deliberate gap goes in `cmd/skill_exempt.txt`

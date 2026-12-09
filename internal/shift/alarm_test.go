@@ -150,7 +150,7 @@ func TestSleepKeepsTheTasksAndWakesOnTheLastConversation(t *testing.T) {
 	f.s.Stop()
 	f.s.Tick()
 	assert.False(t, f.tm.Has("designer"))
-	assert.Len(t, al.Pending(), 1)
+	assert.Len(t, al.Pending(), 2, "the sleep's alarm, and the owner's reminder of the two hours the ticker stood still")
 
 	require.NoError(t, f.s.Start())
 	f.s.Tick()

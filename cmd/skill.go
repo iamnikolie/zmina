@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	_ "embed"
+	"embed"
 	"fmt"
 	"io"
 	"regexp"
@@ -11,8 +11,35 @@ import (
 	"github.com/spf13/cobra"
 )
 
-//go:embed skill.md
-var skillDoc string
+// skillFiles are the agent reference, one file a section (skill_<order>_<topic>.md, the intro first): two changes to different
+// sections never touch one file, so they never conflict.
+//
+//go:embed skill_*.md
+var skillFiles embed.FS
+
+// skillDoc is the whole reference: the files joined in their names' order.
+var skillDoc = joinSkill(skillFiles)
+
+// joinSkill is the files of fsys joined in their names' order (ReadDir sorts them).
+func joinSkill(fsys embed.FS) string {
+	entries, err := fsys.ReadDir(".")
+	if err != nil {
+		panic("zmina: the embedded reference: " + err.Error())
+	}
+
+	var b strings.Builder
+
+	for _, e := range entries {
+		raw, err := fsys.ReadFile(e.Name())
+		if err != nil {
+			panic("zmina: the embedded reference: " + err.Error())
+		}
+
+		b.Write(raw)
+	}
+
+	return b.String()
+}
 
 // plannerDoc is the planner's role text: crew-neutral, printed whole by zmina skill planner.
 //

@@ -362,8 +362,19 @@ var (
 	rulesTag = regexp.MustCompile(`(yaml|json):"rules[",]|"rules"`)
 )
 
-// skillFile is the agent reference whose Rules section describes the rules.
+// skillFile is the agent reference whose Rules section describes the rules, as one file (before it was split); isSkillFile is it
+// either way: that file, or one of its sections, cmd/skill_<order>_<topic>.md, each starting with its section's heading.
 const skillFile = "cmd/skill.md"
+
+func isSkillFile(p string) bool {
+	if p == skillFile {
+		return true
+	}
+
+	name, ok := strings.CutPrefix(p, "cmd/skill_")
+
+	return ok && !strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+}
 
 // protected is every path of the rules engine and of what it stands on, each with why: a change to one is always the owner's,
 // whatever else the diff holds. A path ending in / is a directory and all under it; one ending in * every file whose path
@@ -439,7 +450,7 @@ func rulesPart(c Change) string {
 		}
 
 		switch {
-		case p == skillFile:
+		case isSkillFile(p):
 			if len(c.Headings) == 0 {
 				return p + " (sections unknown)"
 			}

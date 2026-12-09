@@ -12,7 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
-// TestSkillNamesEveryCrewKey: the crew file is written by hand from cmd/skill.md, so every key zmina reads from it is
+// TestSkillNamesEveryCrewKey: the crew file is written by hand from cmd/skill_*.md, so every key zmina reads from it is
 // named there, as `key:` in an example or as `key` in backticks where a block's keys are listed — a key the reference
 // does not name is one no owner can find.
 func TestSkillNamesEveryCrewKey(t *testing.T) {
@@ -65,5 +65,5 @@ func TestSkillNamesEveryCrewKey(t *testing.T) {
 	}
 
 	sort.Strings(missing)
-	assert.Empty(t, missing, "cmd/skill.md does not name these crew-file keys")
+	assert.Empty(t, missing, "cmd/skill_*.md does not name these crew-file keys")
 }

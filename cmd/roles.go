@@ -216,6 +216,10 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.out, line)
 	}
 
+	if line := flowLine(s.Crew, s.Now()); line != "" {
+		fmt.Fprintln(a.out, line)
+	}
+
 	for _, line := range sourceFooter(s) {
 		fmt.Fprintln(a.out, line)
 	}
@@ -438,6 +442,10 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	}
 
 	if line := lessonsLine(s.Crew); line != "" {
+		fmt.Fprintln(a.out, line)
+	}
+
+	if line := flowLine(s.Crew, s.Now()); line != "" {
 		fmt.Fprintln(a.out, line)
 	}
 
