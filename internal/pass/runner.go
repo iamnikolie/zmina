@@ -1,0 +1,211 @@
+// Package pass is the dispatcher pass (runtime: pass): zmina's own bridge in the dispatcher's seat. It takes what the
+// shift posts to the dispatcher from its file inbox, as a Codex bridge does, and answers each batch with one fresh
+// headless model run that remembers nothing of the last: the crew as it stands is read anew for every batch, the
+// run names what to do, and the pass does it through zmina's own commands, held to a ladder of steps and a daily
+// budget that live here in code. No conversation grows, so nothing is ever compacted or restarted for its context.
+package pass
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/bridge"
+	"github.com/iamnikolie/zmina/internal/codex"
+	"github.com/iamnikolie/zmina/internal/registry"
+)
+
+// Options are one pass's.
+type Options struct {
+	// Name is the seat's session name; Role its crew role key.
+	Name, Role string
+	// Dir is the pass's state directory: its registry record, its inbox, its rungs and its spend.
+	Dir string
+	// Model is the model of each run (sonnet when empty).
+	Model string
+	// Budget is what the runs may cost a day, API-equivalent dollars (DefaultBudget when 0).
+	Budget float64
+	// Seat runs the model; Zmina runs one zmina command as the dispatcher and returns its output.
+	Seat  Seat
+	Zmina Zmina
+	// Log records an event of the crew's log (pass-cost after each run); nil logs nothing.
+	Log func(event, detail string)
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+	// Poll is how often the inbox is looked at; 0 is a second.
+	Poll time.Duration
+}
+
+// Seat runs the model once on a prompt held to a schema and returns its structured answer and cost.
+type Seat func(ctx context.Context, prompt, schema string, budget float64, out any) (float64, error)
+
+// Zmina runs one zmina command (args without the binary) and returns what it printed, stdout and stderr together.
+type Zmina func(ctx context.Context, args ...string) (string, error)
+
+// DefaultBudget is what the pass may spend a day when the dispatcher's entry names no budget.
+const DefaultBudget = 10.0
+
+// RunBudget is what one run may spend at most: a batch's snapshot is a few thousand tokens.
+const RunBudget = 0.30
+
+func (o *Options) now() time.Time {
+	if o.Now != nil {
+		return o.Now()
+	}
+
+	return time.Now()
+}
+
+// Run serves the seat: it keeps its registry record, takes each batch from the inbox once the last is done, and ends on
+// a signal or when its console's input ends.
+func Run(o Options, input io.Reader, out io.Writer) error {
+	if o.Dir == "" || o.Name == "" {
+		return fmt.Errorf("pass: --state-dir and --session are needed")
+	}
+
+	if o.Model == "" {
+		o.Model = "sonnet"
+	}
+
+	if o.Budget <= 0 {
+		o.Budget = DefaultBudget
+	}
+
+	reg := &codex.Registry{Dir: o.Dir}
+	inbox := codex.InboxDir(o.Dir, o.Name)
+
+	if err := bridge.OpenInbox(inbox); err != nil {
+		return fmt.Errorf("pass: its inbox: %w", err)
+	}
+
+	pid := os.Getpid()
+	rec := codex.Record{Session: registry.Session{PID: pid, Name: o.Name, Inbox: inbox, SessionID: "pass-" + strconv.Itoa(pid)}}
+	rec.Cwd, _ = os.Getwd()
+
+	// The mode marker and the input line under it are what zmina reads on the screen, as a Codex bridge's (internal/tmux).
+	save := func(status string) error {
+		now := o.now()
+		rec.Status, rec.StatusUpdatedAt = status, now.UnixMilli()
+		// A run under way is a turn not ended: a post then joins the queue, it does not count as taken at once.
+		rec.Turn = registry.Turn{Ended: status == "idle", At: now}
+
+		if err := reg.Save(rec); err != nil {
+			return err
+		}
+
+		fmt.Fprintf(out, "\n[zmina pass: %s]\n", status)
+		if status == "idle" {
+			fmt.Fprintln(out, "────────────────────────────────────────")
+			fmt.Fprintln(out, "❯ ")
+		}
+
+		return nil
+	}
+
+	fmt.Fprintf(out, "zmina pass · %s: the dispatcher, a fresh %s run for each batch, $%.2f a day\n", o.Role, o.Model, o.Budget)
+
+	if err := save("idle"); err != nil {
+		return err
+	}
+
+	defer func() { _ = os.Remove(fmt.Sprintf("%s/%d.json", o.Dir, pid)) }()
+
+	// A signal or /exit ends the run under way too: zmina down must find the pass gone, not an orphan still at work.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+
+	// The console: /exit ends the pass, as zmina down types it; any other line is not for it.
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+
+		scan := bufio.NewScanner(input)
+		for scan.Scan() {
+			if strings.TrimSpace(scan.Text()) == "/exit" {
+				return
+			}
+
+			fmt.Fprintln(out, "zmina pass: lines reach the dispatcher through zmina send dispatcher; /exit ends it")
+		}
+	}()
+
+	poll := o.Poll
+	if poll <= 0 {
+		poll = time.Second
+	}
+
+	go func() {
+		select {
+		case <-closed:
+			stop()
+		case <-ctx.Done():
+		}
+	}()
+
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+			// An end that came with the tick wins: no batch is taken once the pass is to go.
+			if ctx.Err() != nil {
+				return nil
+			}
+
+			text := takeAll(inbox, out)
+			if text == "" {
+				continue
+			}
+
+			if err := save("busy"); err != nil {
+				return err
+			}
+
+			res := Handle(ctx, o, text)
+			fmt.Fprint(out, res.String())
+
+			if err := save("idle"); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// takeAll takes every line that waits in the inbox, oldest first, marked taken as it goes, and returns them as one
+// batch without zmina's marks; "" when none waits.
+func takeAll(inbox string, out io.Writer) string {
+	var lines []string
+
+	for range 50 {
+		l, path, err := bridge.NextLine(inbox)
+		if err != nil || l == nil {
+			break
+		}
+
+		if err := bridge.Take(inbox, path, l.ID); err != nil {
+			fmt.Fprintln(out, "[zmina pass] inbox: "+err.Error())
+			break
+		}
+
+		lines = append(lines, Unmark(l.Text))
+	}
+
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// mark is what zmina puts in front of every line it posts: the start's tag, and a repeat's count.
+var mark = regexp.MustCompile(`(?m)^\[zmina:[^\]\s]*\] (\[again \d+\] )?`)
+
+// Unmark is a posted text without zmina's marks.
+func Unmark(text string) string { return mark.ReplaceAllString(text, "") }

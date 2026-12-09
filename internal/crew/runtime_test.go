@@ -137,3 +137,20 @@ func TestAntigravityAccess(t *testing.T) {
 		assert.Error(t, err, c)
 	}
 }
+
+func TestRuntimePass(t *testing.T) {
+	c, err := Load(write(t, "roles:\n  dispatcher:\n    runtime: pass\n    model: sonnet\n    budget: 4\n  dev: {}\n"))
+	require.NoError(t, err)
+	assert.True(t, c.Roles["dispatcher"].IsPass())
+	assert.True(t, c.Roles["dispatcher"].IsBridge())
+	assert.False(t, c.Roles["dispatcher"].IsClaude())
+
+	_, err = Load(write(t, "roles:\n  dispatcher: {}\n  dev:\n    runtime: pass\n"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the dispatcher's only")
+
+	for _, body := range []string{"profile: x", "mode: auto", "drop_tools: [Agent]", "remote_control: true", "args: [--x]", "delivery: tmux"} {
+		_, err := Load(write(t, "roles:\n  dispatcher:\n    runtime: pass\n    "+body+"\n"))
+		require.Error(t, err, body)
+	}
+}

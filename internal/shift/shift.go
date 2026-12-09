@@ -601,7 +601,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	if v.State == PresenceUp {
 		v.Now, v.NowAt = rs.Now, rs.NowAt
 
-		if s.isCodex(name) {
+		if s.isCodex(name) || s.isPass(name) {
 			v.Prompt = sess != nil && sess.Status == "waiting"
 		} else {
 			_, ok, err := s.Tmux.Prompt(name)
@@ -618,7 +618,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		why.Screen, why.ScreenErr = text, err
 
 		if err == nil {
-			if v.Prompt && !s.isCodex(name) {
+			if v.Prompt && !s.isCodex(name) && !s.isPass(name) {
 				screen = s.dialogOf(name, sess, text)
 			}
 			if line := s.NowLine(text); line != "" {
@@ -651,7 +651,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		}
 
 		// The question its hook recorded, when that is the one on screen; else what the screen reads as.
-		if v.Prompt && !s.isCodex(name) {
+		if v.Prompt && !s.isCodex(name) && !s.isPass(name) {
 			q, qcur, qwhy := s.askedLook(name, sess)
 			why.Question, why.QuestionCurrent, why.QuestionWhy = q, qcur, qwhy
 
@@ -681,6 +681,9 @@ func (s *Shift) Command(r *crew.Role, resume string) []string {
 func (s *Shift) commandIn(r *crew.Role, resume, dir string) ([]string, error) {
 	if r.IsCodex() {
 		return s.codexCommand(r, resume), nil
+	}
+	if r.IsPass() {
+		return s.passCommand(r), nil
 	}
 	argv := []string{s.Crew.Claude}
 	if r.Model != "" {
@@ -819,7 +822,8 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 		text += fmt.Sprintf("\n[zmina] Shared-runtime tools may not inherit role environment. Your role is %s; pass --crew %s on zmina commands and --role %s on task accept.", r.Name, shellWord(s.Crew.Path), shellWord(r.Name))
 	}
 	for _, role := range s.Crew.Roles {
-		if role.IsBridge() {
+		// The dispatcher pass is reached by zmina send as every dispatcher is: it alone does not make the crew mixed.
+		if role.IsBridge() && !role.IsPass() {
 			text = strings.TrimSpace(text + "\n\n" + MixedRuntimeRule)
 			break
 		}
