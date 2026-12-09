@@ -188,13 +188,38 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
           For the roles <span>{page.steps.length} {page.steps.length === 1 ? "step" : "steps"}, their handoffs</span>
           {part && <span className={w.moreTot}>{total(page)}</span>}
         </summary>
-        <div className={css.plain}>
-          <Row name="Title" text={pl?.gets ? page.work.title : ""} />
-          <Row name="Why" text={page.work.why} />
-          <Row name="Done when" text={page.work.done_when} />
-          <Row name="Line by line" text={pl?.checks?.map((c, i) => i + 1 + ") " + c.ears + (c.how ? " [" + c.how + "]" : "")).join("\n")} />
-          <Row name="Now line" text={page.status.now} />
-        </div>
+        <dl className={w.roles}>
+          {(
+            [
+              ["Title", pl?.gets ? page.work.title : ""],
+              ["Why", page.work.why],
+              ["Done when", page.work.done_when],
+              ["Now line", page.status.now],
+            ] as [string, string | undefined][]
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className={w.handRow}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          {!!pl?.checks?.length && (
+            <div className={w.handRow}>
+              <dt>Line by line</dt>
+              <dd>
+                <ol className={w.ears}>
+                  {pl.checks.map((c, i) => (
+                    <li key={i}>
+                      {c.ears}
+                      {c.how && <span className={w.how}> — {c.how}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </dd>
+            </div>
+          )}
+        </dl>
         {!!page.work.trees?.length && (
           <section className={css.sec}>
             <h3>Branches</h3>
@@ -231,13 +256,13 @@ function shortLink(l: string): string {
   return s.length > 70 ? s.slice(0, 69) + "…" : s;
 }
 
-// NeedBox is one thing the work asks of the owner, with the answers it can take: the recommended one, the offered ones,
-// or his own words.
-function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => void }) {
+// NeedBox is one thing asked of the owner, with the answers it can take: the recommended one, the offered ones, yes or no
+// when none is offered, seen for a look, or his own words. bare leaves the question out (the panel's head says it).
+export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; reload: () => void; bare?: boolean }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const send = async (action: "yes" | "answer", answer = "") => {
+  const send = async (action: "yes" | "answer" | "done", answer = "") => {
     setBusy(true);
     setSaid("sending…");
     try {
@@ -252,7 +277,7 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
   const answer = () => text.trim() && send("answer", text.trim());
   return (
     <div className={w.need}>
-      <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>
+      {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}
       {(n.plain?.question || (n.title && n.text && n.text !== n.title)) && (
         <details className={w.needMore}>
           <summary>as the role wrote it</summary>
@@ -264,6 +289,21 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
         {n.rec && (
           <button type="button" className={w.yes} disabled={busy} title="Take the recommendation" onClick={() => send("yes")}>
             Yes
+          </button>
+        )}
+        {!n.rec && !n.options?.length && (
+          <>
+            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes")}>
+              Yes
+            </button>
+            <button type="button" disabled={busy} onClick={() => send("answer", "no")}>
+              No
+            </button>
+          </>
+        )}
+        {n.kind === "check" && (
+          <button type="button" disabled={busy} title="Seen, nothing to answer" onClick={() => send("done")}>
+            Seen
           </button>
         )}
         {(n.options || []).map((o, i) => (

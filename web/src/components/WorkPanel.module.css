@@ -42,7 +42,9 @@
 .s-done::before { background: var(--muted); }
 .s-open::before, .s-waiting::before { border-color: var(--work); }
 .review::before { border-radius: 2px; }
-.stepH { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto 4.5rem; align-items: baseline; gap: .8rem; font-size: 13px; color: var(--faint); }
+.stepH { display: grid; grid-template-columns: 8.5rem 5.5rem minmax(0, 1fr) 3rem 4rem; align-items: baseline; gap: .8rem; font-size: 13px; color: var(--faint); }
+.stepH > span:nth-child(4) { text-align: right; }
+.role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when, .cost { font: 13px var(--mono); font-variant-numeric: tabular-nums; }
 .role { color: var(--muted); font-weight: 500; }
 .cost { color: var(--muted); text-align: right; }
@@ -86,3 +88,12 @@
 .did li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .8rem; align-items: baseline; color: var(--ink); }
 .links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); font: 14px var(--mono); overflow-wrap: anywhere; }
 .links a:hover { text-decoration-color: var(--muted); }
+
+/* The roles' text: small and dense, it is read only when looked for. */
+.roles {
+  display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .45rem 1.2rem; margin: .8rem 0 1rem; font-size: 14px; line-height: 1.5;
+}
+.roles dt { color: var(--faint); font-weight: 600; font-size: 12px; padding-top: .15rem; }
+.roles dd { margin: 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ears { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
+.how { color: var(--faint); }

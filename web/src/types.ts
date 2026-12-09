@@ -51,6 +51,7 @@ export interface Plain {
 
 export interface Need {
   id: string;
+  kind?: string; // decision, check (a look), …
   title?: string;
   text: string;
   note?: string;

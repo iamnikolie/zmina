@@ -6,6 +6,7 @@ import { crewLine, place, subject } from "../format";
 import type { Card, CardInfo } from "../types";
 import css from "./Drawer.module.css";
 import { Row } from "./Row";
+import { NeedBox } from "./WorkPanel";
 import { WorkPanel } from "./WorkPanel";
 
 interface Props {
@@ -96,8 +97,8 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
           <>
             {n && (
               <div className={css.plain}>
-                <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />
-                <Row name="Recommended" text={n.plain?.rec || (n.rec ? n.rec + (n.reason ? " — " + n.reason : "") : "")} />
+                {info.kind !== "ask" && <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />}
+                <NeedBox n={n} crew={c.at} reload={onClose} bare={info.kind === "ask"} />
               </div>
             )}
             {(need || (info.kind === "talk" ? info.title : info.asked) || info.note || info.url) && (
