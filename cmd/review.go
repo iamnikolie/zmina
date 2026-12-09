@@ -172,7 +172,8 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 		return nil, nil
 	}
 
-	rounds = max(rounds, 1)
+	// A light round-1 review (auto_review's sample) runs on one round.
+	rounds = sampledRounds(byID, root, max(rounds, 1))
 
 	act := reviewDecide(s, root, byID, rounds)
 	if t.Review != nil && act.rev.ID != t.ID {
@@ -253,6 +254,10 @@ func printReview(w io.Writer, t task.Task) {
 		}
 
 		fmt.Fprintf(w, "review: round %d of %s · %s\n", r.Round, of, verdict)
+
+		if d := depthLine(r.Depth); d != "" {
+			fmt.Fprintln(w, "depth:", d)
+		}
 
 		if r.Verify != nil {
 			fmt.Fprintln(w, "verify:", verifyLine(*r.Verify))
@@ -347,6 +352,15 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		pick.role = route.Base(pick.role)
 	}
 
+	// auto_review's sample decides the depth of a round-1 review: a trusted author's work gets one round, or a deep check
+	// (review_sample.go).
+	var depth, depthWhy string
+	if round == 1 {
+		if depth, depthWhy = reviewDepth(s, root, byID); depth == task.DepthLight {
+			rounds = 1
+		}
+	}
+
 	// One round-1 review in every auto_review plant reads a copy of the work with a defect planted in it (review_plant.go).
 	planted := a.plantPrepare(s, root, round)
 
@@ -355,9 +369,9 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
 		Project:  root.Project,
-		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head},
+		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head, Depth: depth},
 		Works:    root.Works,
-		AskedFor: reviewAskedFor(s, root, byID, round, rounds, planted.copy()),
+		AskedFor: reviewAskedFor(s, root, byID, round, rounds, depth, planted.copy()),
 	})
 
 	planted.done(s, root, t)
@@ -366,13 +380,21 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		return a.reviewWaits(s, root, "its task could not be made: "+refusalReason(err))
 	}
 
-	s.Log(t.Role, "review", t.ID, fmt.Sprintf("round %d of %d: %s of %s (rule %d: %s)", round, rounds, t.ID, root.ID, pick.d.Rule, pick.d.Why))
+	logged := fmt.Sprintf("round %d of %d: %s of %s (rule %d: %s)", round, rounds, t.ID, root.ID, pick.d.Rule, pick.d.Why)
+	if depthWhy != "" {
+		logged += "; sample: " + depthWhy
+	}
+
+	s.Log(t.Role, "review", t.ID, logged)
 
 	if lerr := reviewLink(s, root, t); lerr != nil {
 		return nil, lerr
 	}
 
 	said := fmt.Sprintf("review %s of %s for %s, round %d of %d", t.ID, root.ID, t.Role, round, rounds)
+	if depth == task.DepthDeep {
+		said += ", a deep check"
+	}
 
 	if err != nil {
 		return []string{said}, err
@@ -393,8 +415,8 @@ func reviewTitle(root task.Task) string {
 
 // reviewAskedFor builds the text of the review of root in a round once the review has its id. The review before it is named when
 // it rejected the work: this one is told to check its notes. cp, when set, is the review copy the review reads instead of the
-// work's worktree (auto_review's plant).
-func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, cp reviewCopy) func(id string) string {
+// work's worktree (auto_review's plant). depth is the review's (auto_review's sample): a deep one asks for a deep check.
+func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, depth string, cp reviewCopy) func(id string) string {
 	prev, _ := reviewMade(byID, root.ID, round-1)
 	if prev.Review == nil || prev.Review.Verdict != task.VerdictReject {
 		prev = task.Task{}
@@ -404,7 +426,7 @@ func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 
 	return func(id string) string {
 		return reviewAsked(reviewText{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp})
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp, Deep: depth == task.DepthDeep})
 	}
 }
 
@@ -457,9 +479,10 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 		byID[t.ID] = t
 	}
 
-	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round}
+	// The review taken up again keeps the depth the sample gave it, and so its rounds.
+	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round, Depth: from.Review.Depth}
 	n.Title = reviewTitle(root)
-	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, rounds, reviewCopy{})
+	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, sampledRounds(byID, root, rounds), from.Review.Depth, reviewCopy{})
 
 	if n.Repo == "" {
 		n.Repo, n.Project = from.Repo, from.Project
@@ -638,7 +661,14 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 
 	var why string
 
+	light := round == 1 && rounds == 1 && rev.Review.Depth == task.DepthLight
+
 	switch {
+	case light:
+		// A trusted author's work had one round (auto_review's sample): its reject is the last, and the dispatcher decides.
+		why = fmt.Sprintf("%s had one round of review, its author %s being trusted (auto_review sample), and %s rejected it: %s (zmina task show %s); "+
+			"%s is done, its worktree is as %s left it; zmina task set %s open has its fix reviewed in round 2",
+			root.ID, route.Base(root.Role), rev.ID, closeNote(rev)+v.counted(), rev.ID, root.ID, root.Role, root.ID)
 	case round >= rounds:
 		why = fmt.Sprintf("review of %s did not converge after %d %s: %s rejected: %s (zmina task show %s); %s is done, its worktree is as %s left it",
 			root.ID, round, plural(round, "round", "rounds"), rev.ID, closeNote(rev)+v.counted(), rev.ID, root.ID, root.Role)
@@ -652,7 +682,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 		if told {
 			s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("reject, round %d: %s", round, closeNote(rev)))
 
-			if round >= rounds {
+			if round >= rounds && !light {
 				a.workLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
 					plural(round, "round", "rounds")), why)
 			}
@@ -775,6 +805,8 @@ type reviewText struct {
 	// Copy is the checkout the review reads instead of the work's worktree (auto_review's plant); zero reads the worktree. The text
 	// names it as it names a worktree, and says nothing of a plant.
 	Copy reviewCopy
+	// Deep asks for a deep check (auto_review's sample): past the diff, before the verdict.
+	Deep bool
 }
 
 // reviewCopy is a review copy as a review's text names it: its directory, and its head, which the text names where it would
@@ -851,6 +883,11 @@ func reviewAsked(x reviewText) string {
 	}
 
 	b.WriteString(heldBeforeText(x.Held))
+
+	if x.Deep {
+		b.WriteString("This review is a deep check: read past the diff before the verdict. Run the task's check yourself in the worktree, " +
+			"read the callers of what it changed, and try the edge cases its criteria name.\n")
+	}
 
 	b.WriteString("Read only: change nothing in that worktree, commit nothing, merge nothing.\n")
 	b.WriteString("Give one verdict and close this task with it:\n")

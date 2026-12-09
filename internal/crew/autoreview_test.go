@@ -127,3 +127,27 @@ func TestAutoReviewPlantKey(t *testing.T) {
 		assert.ErrorContains(t, err, want, body)
 	}
 }
+
+// sample is off unless the block names it, takes a number from 2 to 20, and does nothing without the loop.
+func TestAutoReviewSampleKey(t *testing.T) {
+	for body, want := range map[string]int{
+		"auto_review: on\n":                          0,
+		"auto_review: {sample: off}\n":               0,
+		"auto_review: {sample: 4}\n":                 4,
+		"auto_review: {rounds: 3, sample: 2}\n":      2,
+		"auto_review:\n  verify: on\n  sample: 20\n": 20,
+	} {
+		c, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		require.NoError(t, err, body)
+		assert.Equal(t, want, c.AutoReviewSample(), body)
+	}
+
+	c, err := Load(write(t, "auto_review: {sample: 4}\n"+autoReviewRoles))
+	require.NoError(t, err)
+	assert.Zero(t, c.AutoReviewSample(), "no review rule: the loop is off, and the sample with it")
+
+	for _, body := range []string{"auto_review: {sample: 1}\n", "auto_review: {sample: 21}\n", "auto_review: {sample: on}\n"} {
+		_, err := Load(write(t, body+autoReviewRoutes+autoReviewRoles))
+		assert.ErrorContains(t, err, "sample is off or a number from 2 to 20", body)
+	}
+}
