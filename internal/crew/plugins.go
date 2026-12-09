@@ -9,7 +9,7 @@ import (
 
 // The events a plugin is told of (plugins[].on). A plugin is a program zmina runs with one JSON line on its stdin when
 // something reaches the owner's todo or a role's screen, so that the owner can be reached, and answer, somewhere zmina
-// has no channel of its own (see cmd/skill.md, Plugins).
+// has no channel of its own (see cmd/skill_*.md, Plugins).
 const (
 	// PluginAsk is a question put on the owner's todo: an ask, a decision or check, a task that waits on him.
 	PluginAsk = "ask"

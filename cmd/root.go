@@ -142,7 +142,7 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
 		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.antigravityCommand(), a.antigravityHookCommand(), a.passCommand(), a.terminalAliases(),
 		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.seatScreenCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.worktreeSweepCommand(), a.rulesGroup(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand(), a.learnCommand(), a.memoryCommand(), a.plainCommand())
+		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.worktreeSweepCommand(), a.rulesGroup(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand(), a.learnCommand(), a.memoryCommand(), a.plainCommand(), a.flowCommand())
 	root.AddCommand(a.crewCommand(), a.kitCommand(), a.criteriaCommand())
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
@@ -163,8 +163,8 @@ var commandGroups = []struct {
 	id, title string
 	names     []string
 }{
-	// learn is the owner's too, read now and then: in his group of help all, not on his short page.
-	{"owner", "For the owner: what waits, who works, what it costs:", append(slices.Clone(ownerCommands), "learn")},
+	// learn and flow are the owner's too, read now and then: in his group of help all, not on his short page.
+	{"owner", "For the owner: what waits, who works, what it costs:", append(slices.Clone(ownerCommands), "learn", "flow")},
 	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart",
 		"seat", "lines"}},
 	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack",

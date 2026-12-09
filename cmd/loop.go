@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -434,6 +435,70 @@ func (lc *loopCrew) AskOpen(id string) bool {
 	})
 
 	return open
+}
+
+// File makes the task of mending what the gate found that is not t's own work, as a failed check after merge does: for the role
+// that does t's work (its base; through its lead when it has one), in t's repository, with a worktree from main, handed out at
+// once when the role is up.
+func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
+	var id string
+
+	err := lc.a.withState(func(s *shift.Shift) error {
+		s.By = "zmina"
+		role, text := throughLead(s, route.Base(t.Role), asked)
+
+		pick, err := lc.a.pickRole(s, routeAsk{}, false, "the merge loop: "+title, []string{role, text})
+		if err != nil {
+			return err
+		}
+
+		made, pane, err := lc.a.openTask(s, pick, ledger.NewTask{
+			Asked: text, Title: title, Project: t.Project, Repo: t.Repo, Worktree: t.Worktree != "", Base: loop.Main,
+			Note: "filed by the merge loop", Works: t.Works, Class: task.Urgent,
+		})
+		id = made.ID
+
+		if err != nil {
+			return err
+		}
+
+		if pane.State == tmux.Up {
+			_, err = lc.a.handOut(s, made)
+
+			return err
+		}
+
+		lc.a.assignTo(s, made, pane)
+
+		return nil
+	})
+
+	return id, err
+}
+
+// Active says the id of a task with this title that is not closed, if there is one.
+func (lc *loopCrew) Active(title string) (string, bool) {
+	tasks, err := lc.Tasks()
+	if err != nil {
+		return "", false
+	}
+
+	for _, t := range tasks {
+		if t.Title == title && (t.State == task.Open || t.State == task.Waiting) {
+			return t.ID, true
+		}
+	}
+
+	return "", false
+}
+
+// Tell queues a line for role about the task id; the ticker types it when the role is idle.
+func (lc *loopCrew) Tell(role, id, text string) error {
+	return lc.a.withState(func(s *shift.Shift) error {
+		s.By = "zmina"
+
+		return s.QueueFrom(role, text, shift.Facts{From: "zmina", Task: id})
+	})
 }
 
 func (lc *loopCrew) Log(role, kind, id, detail string) {

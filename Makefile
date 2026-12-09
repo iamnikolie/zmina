@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev ui-build ui-vite
+.PHONY: build install uninstall test test-fast test-slow verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev ui-build ui-vite
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -29,9 +29,10 @@ uninstall:
 # more at once; a caller that holds the turn passes it down in ZMINA_TEST_TURN; CI set: no turn.
 TURN := go tool testturn
 
-# The gate before a push, as CI runs it: the race detector on, nothing taken from the test cache.
+# The gate before a push, as CI runs it: the race detector on, nothing taken from the test cache, and the slow tests in
+# (-tags slow, see test-slow).
 test: public-check fmt-check
-	$(TURN) go test -race -count=1 -timeout 40m ./...
+	$(TURN) go test -tags slow -race -count=1 -timeout 40m ./...
 
 # The gate a task closes on (the crew's done_check runs it in the task's worktree): what CI fails on, with cached test
 # results and no race detector, so it fits the check's time; make test stays the gate before a push.
@@ -40,6 +41,12 @@ verify: public-check fmt-check vet lint test-fast
 lint:
 	golangci-lint run --allow-parallel-runners
 
+# The fast gate (test-fast, so verify) leaves out the slow tests, the files tagged //go:build slow: tests that run a real
+# program outside this repository (the Codex CLI, go, a second zmina), end process groups, or wait on real time, so a
+# loaded machine moves what they wait for. make test and make test-slow run them. A new test of that kind goes behind
+# the tag, in a file of its own; a test that waits on real time and can be made to poll or take a fake clock is fixed
+# instead.
+#
 # A quicker loop while working: cached results, no race detector. 25m keeps make verify inside a done_check's 30m at
 # most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN). Package cmd,
 # most of the time, runs as SHARDS processes beside the other packages, all under the one turn (tools/testshard: each
@@ -50,6 +57,16 @@ FAST := -timeout=25m
 test-fast:
 	$(TURN) $(SHARD) -- $(FAST) ./...
 
+# Only the slow tests (see test-fast), under the turn, nothing taken from the test cache, the race detector off: in each
+# package that has files tagged slow, the tests those files declare (a few names come from Go sources held in strings
+# and match no test); the rest of the package is test-fast's. make test runs them with everything else, under the race
+# detector. The lists are read from the files when this target runs, not kept anywhere.
+SLOW_FILES = $(shell grep -rl --include='*_test.go' --exclude-dir=node_modules --exclude-dir=.git '^//go:build slow' .)
+SLOW_PKGS = $(sort $(dir $(SLOW_FILES)))
+SLOW_RUN = ^($(shell grep -hoE '^func Test[A-Za-z0-9_]+' $(SLOW_FILES) | sed 's/^func //' | sort -u | paste -s -d'|' -))$$
+test-slow:
+	$(TURN) go test -tags slow -count=1 -timeout 40m -run '$(SLOW_RUN)' $(SLOW_PKGS)
+
 # A fix round's one run at its final commit, BASE the reviewed head (tools/verifychanged): a small fix runs the packages
 # it touched whole with test-fast's own commands and flags (the same go test runs as make verify's, cached by go only
 # while what the tests read is unchanged), then vet, lint, public-check and fmt-check, and ends on a proof line; any
@@ -58,7 +75,7 @@ verify-changed:
 	go run ./tools/verifychanged -base '$(BASE)' -turn '$(TURN)' -shard '$(SHARD)' -flags '$(FAST)' -make '$(MAKE)'
 
 # The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
-# move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill.md, Sim).
+# move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill_*.md, Sim).
 SEED ?= 213
 SEEDS ?= 30
 sim:
@@ -93,8 +110,9 @@ ui-vite:
 tmux-left:
 	@go run ./tools/tmuxleft
 
+# With the slow tag, so the slow tests' files are vetted too.
 vet:
-	go vet ./...
+	go vet -tags slow ./...
 
 fmt:
 	gofmt -l -w .

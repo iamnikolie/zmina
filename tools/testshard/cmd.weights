@@ -93,7 +93,6 @@ TestMoveThereAndBackAgain 7.6
 TestMoveThereAndBackWithAnUncommittedWorktree 9.9
 TestMoveWhenTheOwnerNodeIsTheTarget 4.1
 TestMovingRoleGetsNoWorkAndIsNotStartedByTheTicker 3.1
-TestNativeCodexApprovalCompatibility 7.6
 TestNodeEnrollMeetsTheNode 1.2
 TestNodeRenewOfAPeer 1.1
 TestOwnRestartLeavesAReplacementAlone 1.4
@@ -116,8 +115,6 @@ TestPushFailedSendStaysDue 1.4
 TestRelocateAfterTheRepositoryMoved 1.7
 TestRemindTheOwner 1.4
 TestReminderWhoseNotifyFailedIsNotRungAndIsTriedAgain 1.6
-TestRemoteDefaultIsTheDefaultCrew 3.2
-TestRemoteOlderFarZmina 1.8
 TestReportStatusReturningToHistoricalContentIsANewPublication 1.6
 TestReportWarnsOfACrewNotRunning 2.1
 TestRestartCopyPreservesContinuationBeforeTeardown 2.7

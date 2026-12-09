@@ -251,7 +251,8 @@ func (s *Shift) remindOwner(a *alarm.Alarm, now time.Time, late string) string {
 
 	line := a.ID + ": reminded you: " + a.Text + late
 
-	if s.Asks != nil {
+	// A stood-still shift is news to push, not a check for the owner to close: it does not go on the todo.
+	if s.Asks != nil && a.By != beatGapBy {
 		ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Title: a.Text, Text: text + late, Role: from, By: "alarm"}, now)
 		if err != nil {
 			a.Err = "todo: " + err.Error()

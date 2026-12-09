@@ -113,7 +113,12 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 			Crew: &loopCrew{a: a, c: c}}
 	}
 
-	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `"}`
+	// Main as the test repository has it is known green: a red gate is the task's own, as before a main checked alone.
+	main, err := exec.Command("git", "-C", c.LoopRepo(), "rev-parse", "--verify", "main").Output()
+	require.NoError(t, err)
+
+	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `", "main_green": "` +
+		strings.TrimSpace(string(main)) + `"}`
 	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(raw), 0o600))
 
 	return a, env, &out
@@ -401,4 +406,31 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, real, filepath.Dir(dir))
 	require.NoError(t, e.Remove(dir))
+}
+
+// Through the crew: a gate red on a main that fails make verify alone files one fix for the task's role, and sends nothing back.
+func TestLoopRedMainFilesAFixThroughTheCrew(t *testing.T) {
+	file, _ := loopCrewFile(t, "")
+	a, env, _ := testLoop(t, file)
+	env.verify = &loop.Failed{Err: errors.New("exit 2"), Lines: "--- FAIL: TestOne (0.01s)"}
+
+	c := mustCrew(t, file)
+	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `"}`
+	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(raw), 0o600))
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "fails alone")
+
+	assert.Equal(t, task.Done, afterMergeTask(t, file, "T-1").State, "not sent back")
+
+	fix := afterMergeTask(t, file, "T-3")
+	assert.Equal(t, "Main fails make verify on this machine: TestOne", fix.Title)
+	assert.Equal(t, "dev", fix.Role)
+	assert.Equal(t, task.Urgent, fix.Class)
+	assert.Contains(t, loopEvents(t, file), `"event":"loop-main-red"`)
+
+	loopPass(t, a)
+	_, err := os.Stat(filepath.Join(c.Layout().Tasks(), "T-4.json"))
+	assert.True(t, os.IsNotExist(err), "filed once")
 }
