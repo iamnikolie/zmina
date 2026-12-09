@@ -9,6 +9,7 @@ import { cardRef } from "./Seat";
 import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
 import { NeedBox } from "./WorkPanel";
+import { screenCard, step, tell } from "../screen";
 import t from "./Todo.module.css";
 
 interface Props {
@@ -30,6 +31,18 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
   const c = list[i];
 
   const move = useCallback((d: number) => list.length && setAt(list[(i + d + list.length) % list.length].key), [list, i]);
+  // The card in front of him, told to the session.
+  const said = c ? JSON.stringify({ at: i + 1, of: list.length, card: screenCard(c) }) : "";
+  useEffect(() => tell({ todo: said ? JSON.parse(said) : undefined }), [said]);
+  useEffect(() => () => tell({ todo: undefined }), []);
+  const cid = c ? c.id || c.key : "";
+  // After the page's own step to the Todo view, which its effect says after this one.
+  useEffect(() => {
+    if (!cid) return;
+    const t = window.setTimeout(() => step("Todo card " + cid));
+    return () => clearTimeout(t);
+  }, [cid]);
+
   const done = useCallback(() => {
     if (!c) return;
     const next = list[i + 1] || list[i - 1];

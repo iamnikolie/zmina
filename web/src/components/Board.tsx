@@ -82,7 +82,7 @@ export function Board(p: Props) {
           ];
         }
         return (
-          <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name}>
+          <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name} data-col={col.key}>
             <header className={css.colH}>
               <h2>{col.name}</h2>
               <b className={mine.length ? "" : css.zero}>{mine.length}</b>
@@ -108,7 +108,7 @@ interface ItemProps extends Props {
 // long. The id, crew and place are in the panel.
 function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) {
   const sel = c.key === openKey ? css.sel : "";
-  const common = { draggable: true, onDragStart, onClick: () => onOpen(c) };
+  const common = { draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
   if (c.column === "done") {
     return (
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>

@@ -11,6 +11,7 @@ import css from "./Drawer.module.css";
 import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
 import { Row } from "./Row";
+import { partCard, tellPart } from "../screen";
 import { Mark, type MarkKind } from "./Mark";
 import w from "./WorkPanel.module.css";
 
@@ -338,6 +339,13 @@ const partMark = (p: Part): MarkKind =>
 
 function PartRow({ p, crew }: { p: Part; crew: string }) {
   const [open, setOpen] = useState(false);
+  // An open part is told to the session with the open work.
+  const said = open ? JSON.stringify(partCard(p, crew)) : "";
+  useEffect(() => {
+    if (!said) return;
+    tellPart(p.id, JSON.parse(said));
+    return () => tellPart(p.id);
+  }, [p.id, said]);
   const n = p.status.steps + p.status.parts;
   return (
     <div className={open ? w.branch : ""}>
