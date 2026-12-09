@@ -85,7 +85,7 @@ export function Face(p: Props) {
 
 function Disc({ seat, size, state, breath }: Props) {
   const face = seat?.face ? ((seat.face - 1) % FACES) + 1 : 0;
-  const cls = [css.face, state ? css[state] : "", size <= 20 ? css.small : "", breath && state === "work" ? css.breath : ""].join(" ");
+  const cls = [css.face, state ? css[state] : "", size <= 20 ? css.small : "", breath && state === "work" ? css.breath : "", face ? "" : css.letter].join(" ");
   return (
     <span className={cls} style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden="true">
       {face ? (

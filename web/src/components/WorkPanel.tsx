@@ -392,7 +392,7 @@ function Leg({ leg, at }: { leg: Leg; at: string }) {
               <span key={i} className={w.hop}>
                 {i > 0 && <span className={w.arrow}>→</span>}
                 <span className={w.hopWho} title={x.role + (v ? " · " + v : "") + (x.plain?.did ? " — " + x.plain.did : "")}>
-                  <StepFace at={at} role={x.role} />
+                  <StepFace at={at} role={x.role} now={isOpen(x)} />
                   {v === "accept" && <span className={w.ok} aria-label="accepted">✓</span>}
                   {v === "reject" && <span className={w.back} aria-label="sent back">↩</span>}
                 </span>
@@ -410,39 +410,47 @@ function Leg({ leg, at }: { leg: Leg; at: string }) {
   );
 }
 
-// StepFace is the face of the role that did a step; a copy gone from the board wears its role's face.
-function StepFace({ at, role }: { at: string; role: string }) {
+// usePastSeat is a role as history shows it: the board's seat when it is there, else its role's face, the copy number read
+// from dev#2 or dev2 alike. History has no live state; live is the seat's state now, for a step that is going now.
+function usePastSeat(at: string, role: string) {
+  const copy = /^(.*?)#?(\d+)$/.exec(role);
+  const named = copy ? copy[1] + "#" + copy[2] : role;
   const own = useSeat(at, role);
-  const base = useSeat(at, role.replace(/#\d+$/, ""));
-  const seat = own || (base && { ...base, role, state: "off" as const });
-  return <Face seat={seat ? seat : { at, role }} size={24} state={seat?.state} />;
+  const same = useSeat(at, named);
+  const base = useSeat(at, copy ? copy[1] : role);
+  const seat = own || same;
+  return { at, role: seat || base ? named : role, face: seat?.face || base?.face, live: seat?.state };
+}
+
+// StepFace is the face of the role that did a step. Only a step going now shows its seat's live ring.
+function StepFace({ at, role, now }: { at: string; role: string; now: boolean }) {
+  const seat = usePastSeat(at, role);
+  return <Face seat={seat} size={24} state={now ? seat.live : undefined} />;
 }
 
 // StepWho is the role that did a step, as a person: its face and name.
 function StepWho({ at, role }: { at: string; role: string }) {
-  // A copy no longer on the board wears its role's face, as every copy does.
-  const own = useSeat(at, role);
-  const base = useSeat(at, role.replace(/#\d+$/, ""));
-  const seat = own || (base && { ...base, role, state: "off" as const });
+  const seat = usePastSeat(at, role);
   return (
     <span className={w.who}>
-      <Face seat={seat ? seat : { at, role }} size={20} state={seat?.state} />
-      {role}
+      <Face seat={seat} size={20} />
+      <span className={w.whoName}>{role}</span>
     </span>
   );
 }
 
-// Cast is who worked on the work: each role once, with how many steps it took, how long and what they cost.
+// Cast is who worked on the work: each role once, in the order it first stepped in, with its steps, time and cost.
 function Cast({ steps, at }: { steps: Step[]; at: string }) {
-  const by = new Map<string, { n: number; took: number; cost: number }>();
+  const by = new Map<string, { n: number; took: number; cost: number; first: string }>();
   for (const x of steps) {
-    const r = by.get(x.role) || { n: 0, took: 0, cost: 0 };
+    const r = by.get(x.role) || { n: 0, took: 0, cost: 0, first: x.start };
     r.n++;
     r.took += x.took || 0;
     r.cost += x.cost || 0;
+    if (x.start < r.first) r.first = x.start;
     by.set(x.role, r);
   }
-  const rows = [...by].sort((a, b) => b[1].n - a[1].n);
+  const rows = [...by].sort((a, b) => a[1].first.localeCompare(b[1].first));
   return (
     <section className={css.sec}>
       <h3>Who worked on it</h3>
