@@ -682,7 +682,9 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *v
 		if told {
 			s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("reject, round %d: %s", round, closeNote(rev)))
 
-			if round >= rounds && !light {
+			// The last round, light included: a step of a work that is not reopened would let its work close as done with
+			// the step rejected, so the work waits on the owner, as with rounds: 1.
+			if round >= rounds {
 				a.workLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
 					plural(round, "round", "rounds")), why)
 			}

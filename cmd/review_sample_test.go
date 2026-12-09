@@ -3,14 +3,17 @@ package cmd
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // setSampleDraw has the sample's draw give v, as long as the test runs.
@@ -243,4 +246,46 @@ func TestDoctorSaysTheSample(t *testing.T) {
 	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {sample: 4}\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev · " +
 		"sample 1 in 4 (a trusted role's work gets one round; 1 in 4 of it a deep check on the full rounds)"}, got)
+}
+
+// A light reject of a work's step reopens nothing, so, as with rounds: 1, the owner is asked about the work, and the work waits
+// on him rather than closing as done with the step rejected.
+func TestALightRejectOfAWorksStepAsksTheOwner(t *testing.T) {
+	setSampleDraw(t, 1)
+
+	file := reviewCrew(t, reviewSeats, "auto_review: {sample: 4}\n")
+	acceptedRuns(t, file, trustWindow)
+	newWork(t, file)
+
+	as(t, "")
+
+	out, _, err := zm(t, file, "task", "new", "dev", "--repo", "api", "--worktree", "--work", "W-1", "build the release")
+	require.NoError(t, err)
+
+	id := strings.Fields(out)[0]
+	commit(t, readTask(t, file, id).Worktree, "work-"+id)
+	assert.Contains(t, closeAs(t, file, "dev", id, "--note", "shipped"), "round 1 of 1\n")
+
+	rev := readTask(t, file, readTask(t, file, id).Closed.Review.Task)
+	require.Equal(t, task.DepthLight, rev.Review.Depth)
+
+	closeAs(t, file, "reviewer", rev.ID, "--verdict", "reject", "--note", "the limit is off by one")
+	assert.Equal(t, task.Done, readTask(t, file, id).State, "a light reject reopens nothing")
+
+	items, _, err := askStore(mustCrew(t, file)).Scan()
+	require.NoError(t, err)
+
+	var held []asks.Ask
+
+	for _, a := range items {
+		if a.Work == "W-1" && a.Kind == asks.Decision {
+			held = append(held, a)
+		}
+	}
+
+	require.Len(t, held, 1, "the owner is asked about the work")
+	assert.Contains(t, held[0].Title, "did not agree after 1 round")
+
+	workBeatRun(t, file, time.Now())
+	assert.NotEqual(t, work.Done, getWork(t, file, "W-1").State, "the work does not close with a rejected step")
 }

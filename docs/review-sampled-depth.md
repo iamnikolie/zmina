@@ -51,15 +51,19 @@ crew's rounds.
 | trusted role, not drawn (`light`)          | 1                                   | as today                   |
 | trusted role, drawn (`deep`)               | crew's                              | as today plus a deep check |
 
-The decision is made once, when the round-1 review is made, and kept on it (`review.depth: light|deep`; absent for a
+The decision is made when the round-1 review is made, and kept on it (`review.depth: light|deep`; absent for a
 task the key did not touch), so a later change of trust or of the key does not change a review under way. `task show`
-of the review says it.
+of the review says it. A review that waits for a seat is not made yet: trust and the draw are read again on each try,
+and only the try that makes it counts (still one in N per review made, and only its `sample:` reason is logged).
 
 **Light.** One round: an accept ends the loop as always. A reject in that round is the last, as with `rounds: 1`:
 the author's task stays done and the dispatcher gets one note (`T-1 had one round of review, its author dev being
 trusted (auto_review sample), and T-2 rejected it: …`), which says that reopening the task (`zmina task set T-1 open`)
-has its fix reviewed in round 2. A work's limit is not asked of the owner for it. The reject also ends
-the role's trust for its next tasks.
+has its fix reviewed in round 2. As with `rounds: 1`, the owner is also asked about each open work the task is a step
+of (a decision that holds the work): a step that is not reopened would otherwise let its work close as done with the
+step rejected. Every task made with `task new` is a step of a work (its own when no other), so this is the usual case;
+it stays rare, since the reject ends the role's trust: at most one light reject per five passed reviews. The dispatcher
+reopening the task carries the work on. The reject also ends the role's trust for its next tasks.
 
 **Deep.** The crew's rounds; the review's text adds a paragraph: this review is a deep check, so beyond the diff run
 the task's check yourself, read the callers of what changed, and try the edge cases the criteria name before the
