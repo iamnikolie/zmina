@@ -897,8 +897,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 					return nil
 				}
 
-				w.State, w.Closed, w.Updated = work.Going, nil, s.Now()
-				w.Trees, w.TreesAt = nil, time.Time{}
+				w.Reopen(s.Now())
 				if err := store.Put(w); err != nil {
 					return err
 				}

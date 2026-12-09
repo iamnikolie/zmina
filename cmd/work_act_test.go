@@ -4,10 +4,12 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -180,4 +182,34 @@ func TestWorkActServeRefusalWritesNothing(t *testing.T) {
 
 	assert.Equal(t, before, treeOf(t, home, ""))
 	assert.Equal(t, work.Going, getWork(t, ops, "W-1").State)
+}
+
+// A reopen from another node is the local reopen: the branches the first close as done looked at are forgotten, so a second
+// close as done has them looked at again.
+func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
+	ops, a := farWorks(t, 1)
+
+	_, err := a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	require.NoError(t, err)
+
+	// The close's look at its branches: one kept.
+	c, err := crew.Load(ops)
+	require.NoError(t, err)
+
+	w := getWork(t, ops, "W-1")
+	w.Trees = []work.Tree{{Task: "T-1", Repo: "/r", Branch: "next", State: "kept", Why: "not landed"}}
+	w.TreesAt = time.Now()
+	require.NoError(t, workStore(c).Put(w))
+	require.False(t, treesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
+
+	_, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))
+	require.NoError(t, err)
+
+	w = getWork(t, ops, "W-1")
+	assert.Empty(t, w.Trees)
+	assert.True(t, w.TreesAt.IsZero())
+
+	_, err = a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	require.NoError(t, err)
+	assert.True(t, treesDue(getWork(t, ops, "W-1"), time.Now()), "the second close as done looks at its branches again")
 }

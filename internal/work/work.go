@@ -173,6 +173,13 @@ func (w Work) Stays() bool {
 	return false
 }
 
+// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, and its branches not
+// looked at since a close, so the next close as done looks at them again.
+func (w *Work) Reopen(now time.Time) {
+	w.State, w.Closed, w.Updated = Going, nil, now
+	w.Trees, w.TreesAt = nil, time.Time{}
+}
+
 // WasTold reports whether the owner was told of what.
 func (w Work) WasTold(what string) bool { return slices.Contains(w.Told, what) }
 
