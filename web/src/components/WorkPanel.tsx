@@ -13,6 +13,7 @@ import { MoreContext } from "./MoreContext";
 import { Row } from "./Row";
 import { partCard, tellPart } from "../screen";
 import { Mark, type MarkKind } from "./Mark";
+import { Face, useSeat } from "./Face";
 import w from "./WorkPanel.module.css";
 
 const STATE_WORDS: Record<string, string> = { going: "going", waiting: "waiting", done: "done", dropped: "dropped" };
@@ -97,7 +98,8 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
   const st = page.status;
   const pl = page.plain;
   const met = new Set(page.met || []);
-  const did = page.steps.filter((x) => x.plain?.did);
+  // Every step that has ended is said, its own plain line where it has one, else what kind of step it was and its title.
+  const finished = page.steps.filter((x) => x.plain?.did || (x.end && x.state !== "open" && x.state !== "waiting"));
   const closed = page.work.closed;
   return (
     <>
@@ -146,14 +148,17 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
           </div>
         </section>
       )}
-      {did.length > 0 && (
+      {page.steps.length > 0 && <Cast steps={page.steps} at={page.crew} />}
+      {finished.length > 0 && (
         <section className={css.sec}>
           <h3>Done so far</h3>
           <ul className={w.did}>
-            {did.map((x, i) => (
+            {finished.map((x, i) => (
               <li key={i}>
                 <span className={w.when}>{when(x.end || x.start)}</span>
-                <span>{x.plain!.did}</span>
+                <StepWho at={page.crew} role={x.role} />
+                <span>{x.plain?.did || stepLine(x)}</span>
+                <span className={w.stepCost}>{x.cost ? money(x.cost) : ""}</span>
               </li>
             ))}
           </ul>
@@ -333,6 +338,53 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
         <span className={w.needS}>{said}</span>
       </div>
     </div>
+  );
+}
+
+// stepLine says a step that has no plain line of its own: its kind (a review says its verdict) and its title.
+function stepLine(x: Step): string {
+  const kind = x.kind === "review" ? "Review" + (x.verdict ? " " + x.verdict : "") : x.kind ? x.kind[0].toUpperCase() + x.kind.slice(1) : "Step";
+  return kind + ": " + x.title.replace(/^Review of T-\d+:\s*/, "");
+}
+
+// StepWho is the role that did a step, as a person: its face and name.
+function StepWho({ at, role }: { at: string; role: string }) {
+  const seat = useSeat(at, role);
+  return (
+    <span className={w.who}>
+      <Face seat={seat ? seat : { at, role }} size={18} state={seat?.state} />
+      {role}
+    </span>
+  );
+}
+
+// Cast is who worked on the work: each role once, with how many steps it took, how long and what they cost.
+function Cast({ steps, at }: { steps: Step[]; at: string }) {
+  const by = new Map<string, { n: number; took: number; cost: number }>();
+  for (const x of steps) {
+    const r = by.get(x.role) || { n: 0, took: 0, cost: 0 };
+    r.n++;
+    r.took += x.took || 0;
+    r.cost += x.cost || 0;
+    by.set(x.role, r);
+  }
+  const rows = [...by].sort((a, b) => b[1].n - a[1].n);
+  return (
+    <section className={css.sec}>
+      <h3>Who worked on it</h3>
+      <div className={w.cast}>
+        {rows.map(([role, r]) => (
+          <span key={role} className={w.castOne}>
+            <StepWho at={at} role={role} />
+            <span className={w.castNums}>
+              {r.n} {r.n === 1 ? "step" : "steps"}
+              {r.took > 0 && " · " + took(r.took)}
+              {r.cost > 0 && " · " + money(r.cost)}
+            </span>
+          </span>
+        ))}
+      </div>
+    </section>
   );
 }
 

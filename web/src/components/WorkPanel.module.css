@@ -85,7 +85,13 @@
 .met .tick { background: var(--work); border-color: var(--work); }
 .met { color: var(--muted); }
 .unclear { margin: .5rem 0 0; font-size: 15px; color: var(--you); }
-.did li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .8rem; align-items: baseline; color: var(--ink); }
+.did li { display: grid; grid-template-columns: 6.5rem 7rem minmax(0, 1fr) 4rem; gap: .8rem; align-items: baseline; color: var(--ink); }
+.stepCost { font: 12px var(--mono); color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+/* Who did a step, and who worked on the work at all: a face and a name. */
+.who { --gap: var(--panel); display: inline-flex; align-items: center; gap: .35rem; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cast { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.castOne { display: inline-flex; align-items: center; gap: .5rem; }
+.castNums { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); font: 14px var(--mono); overflow-wrap: anywhere; }
 .links a:hover { text-decoration-color: var(--muted); }
 
