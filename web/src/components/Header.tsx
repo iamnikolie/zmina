@@ -67,8 +67,6 @@ export function Header({ place, go, board, waiting, lost, newer }: Props) {
         <span>{lost ? "connection lost" : board ? "live" : "reading crews"}</span>
       </div>
       <nav className={css.links}>
-        <a href="chat.html">Talk</a>
-        <a href="terminals.html">Terminals</a>
         <a href="settings.html" title="Settings">
           Settings <b>{lang}</b>
         </a>

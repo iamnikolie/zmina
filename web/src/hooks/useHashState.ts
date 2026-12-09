@@ -7,10 +7,22 @@ export interface Place {
   card: string;
 }
 
+// The organization last chosen is kept between visits: an address that names none opens on it ("" is all of them).
+const ORG = "zmina.org";
+
+function stored(): string {
+  try {
+    return localStorage.getItem(ORG) || "";
+  } catch {
+    return "";
+  }
+}
+
 function read(): Place {
   const h = new URLSearchParams(location.hash.slice(1));
   const v = h.get("view");
-  return { view: v === "today" || v === "todo" ? v : "board", org: h.get("org") || "", card: h.get("card") || "" };
+  const org = h.has("org") ? h.get("org") || "" : stored();
+  return { view: v === "today" || v === "todo" ? v : "board", org, card: h.get("card") || "" };
 }
 
 function write(p: Place) {
@@ -19,6 +31,11 @@ function write(p: Place) {
   if (p.org) h.set("org", p.org);
   if (p.card) h.set("card", p.card);
   history.replaceState(null, "", "#" + h.toString());
+  try {
+    localStorage.setItem(ORG, p.org);
+  } catch {
+    // A browser that keeps nothing opens on all of them.
+  }
 }
 
 export function useHashState(): [Place, (change: Partial<Place>) => void] {
