@@ -109,7 +109,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 	type crewAt struct{ name, org, node string }
 
 	crews := map[string]crewAt{}
-	at := map[[2]string]time.Time{} // crew key, task id → since its role is at it
+	at := map[[2]string]time.Time{}  // crew key, task id → since its role is at it
 	atRole := map[[2]string]string{} // crew key, task id → the role at it
 
 	for _, c := range m.Crews {
