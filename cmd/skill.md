@@ -719,15 +719,34 @@ refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only 
 `keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
 Antigravity alone: a Claude or Codex role that sets it is refused.
 
-An Antigravity role's kit applies its `skills`, `rules` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
+An Antigravity role's kit applies its `skills`, `rules`, `hooks` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
 linked into `.agents/skills` of the dir it starts in, as a Codex role's are (agy reads a workspace's skills there),
 `rules.md`, and `antigravity-config.json`, `{"rules": "<text>", "mcpServers": [...]}`, which its bridge reads
 (`--kit-config`): the rules go on the session's system prompt, the servers into each session's start and resume as
 ACP's list (`{"name", "command", "args": [...], "env": [{"name", "value"}]}`, or `{"type": "http", "name", "url",
 "headers": [...]}`). A server agy acp cannot be given as written refuses the start, by name: another type (`sse`), a
-key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `hooks`, `agents` or `settings`
-is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
+key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `agents` or `settings` is
+refused its start (`role pat: kit names agents, which this zmina does not apply to an Antigravity role yet`). agy's
 built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
+
+Its `hooks`, Claude Code's hook files, are translated into agy's: `kits/<role>/hooks.json` holds one agy hook,
+`zmina-kit:<role>`, and each start copies it to `.agents/hooks.json` of the dir it starts in (a copy: agy does not read
+that file through a link; its path goes into zmina's block of the repo's `info/exclude`, as the skills' links do). A
+start whose kit dropped its hooks removes zmina's file (`kit-hooks-removed` in the log). agy reads one hooks file per
+workspace, so a `.agents/hooks.json` of the dir's own, or another role's, refuses a start with kit hooks by its path and
+is never touched. Events: `SessionStart`, `UserPromptSubmit` (agy's `PreInvocation`, run before a turn's first model
+call only), `PreToolUse`, `PostToolUse`, `Stop`. A tool matcher is `""` or `*` (every tool) or names joined by `|` among
+`Bash`, `Read`, `Write`, `Edit` (agy's `run_command`, `read_file`, `write_file`, `edit_file`). Each handler runs
+zmina's adapter (`zmina _agyhook`, hidden), which gives the hook's command what Claude Code would on stdin (the tool
+under its Claude name and keys), with `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_ROOT` (the kit dir), its `timeout`
+(default 600 seconds), and tells agy its answer in agy's words. What differs from Claude Code: `SessionStart` runs only
+for a new session (`source` is always `startup`); `tool_response` is agy's result text; a PreToolUse `allow` or `ask`
+does not change agy's own permission prompt (a deny, exit 2 or `continue: false` denies the call; `updatedInput`
+rewrites it, a key agy's tool has no argument for denies it); PostToolUse context and a block's reason are appended to
+the result the model reads; a Stop block continues the turn (agy stops after 11). A start is refused, naming the file
+and event, for what would not run as written: another event (`SessionEnd`, `Notification`, ...), another tool or an
+expression in a matcher (`mcp__.*`, `Edit.*`), a `SessionStart` matcher without `startup`, a hook not of type
+`command`, an `async` one. `kit show` names the translated file.
 
 The bridge (`zmina _agy`, hidden; zmina does not start it yet) runs `agy acp --stdio` in the role's pane: the
 boot is the session's first prompt, zmina's lines come through its inbox, and a permission agy asks for waits at the

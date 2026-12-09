@@ -202,6 +202,17 @@ func ForeignSkills(dir, owned string, names []string) []string {
 // that is a link stays one: the file it points to is written. It gives the file; empty, with nothing written, for a dir
 // outside git.
 func ExcludeSkills(dir string, names []string) (string, error) {
+	rels := make([]string, 0, len(names))
+	for _, n := range names {
+		rels = append(rels, AgentSkills+"/"+n)
+	}
+
+	return excludeAt(dir, rels)
+}
+
+// excludeAt adds the lines /<prefix><rel> for rels, paths below dir, to zmina's block of the repo's info/exclude, as
+// ExcludeSkills says.
+func excludeAt(dir string, rels []string) (string, error) {
 	// Outside git is told by git's English words: a localized git (LANG, LC_ALL) would say them otherwise.
 	out, err := gitEnv(context.Background(), dir, []string{"LC_ALL=C"}, "rev-parse", "--path-format=absolute",
 		"--git-common-dir", "--show-prefix")
@@ -222,9 +233,9 @@ func ExcludeSkills(dir string, names []string) (string, error) {
 
 	file := filepath.Join(common, "info", "exclude")
 
-	want := make([]string, 0, len(names))
-	for _, n := range names {
-		want = append(want, "/"+excludeEscape(prefix)+AgentSkills+"/"+n)
+	want := make([]string, 0, len(rels))
+	for _, r := range rels {
+		want = append(want, "/"+excludeEscape(prefix)+r)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

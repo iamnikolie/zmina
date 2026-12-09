@@ -147,9 +147,10 @@ func (k Kit) Check() error {
 	case RuntimeCodex:
 		return errors.Join(k.checkCodex(), k.Refused())
 	case RuntimeAntigravity:
-		_, err := k.antigravityMCP()
+		_, merr := k.antigravityMCP()
+		_, herr := k.AntigravityHooks("zmina", "kit")
 
-		return err
+		return errors.Join(herr, merr)
 	}
 
 	_, herr := k.Hooks()
