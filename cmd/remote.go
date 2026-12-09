@@ -66,6 +66,14 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 		if len(rest) != 1 {
 			return false, nil, errors.New("task show takes a task after the address: zmina task show <node>/<crew> <id>")
 		}
+	case "work ls":
+		if len(rest) != 0 {
+			return false, nil, errors.New("work ls takes nothing after the address: zmina work ls <node>/<crew>")
+		}
+	case "work show":
+		if len(rest) != 1 {
+			return false, nil, errors.New("work show takes a work after the address: zmina work show <node>/<crew> <id>")
+		}
 	case "attach":
 		if d, _ := cmd.Flags().GetBool("dispatcher"); d && len(rest) != 0 {
 			return false, nil, errors.New("attach --dispatcher takes no role: zmina attach <node>/<crew> --dispatcher")

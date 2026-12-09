@@ -234,3 +234,23 @@ func TestRemoteOlderFarZmina(t *testing.T) {
 		assert.NotContains(t, got, "alpha")
 	}
 }
+
+// work ls and work show take an address as task ls and task show do: ls nothing after it, show one work.
+func TestRemoteWorkCommands(t *testing.T) {
+	file, _ := remoteCrew(t)
+
+	out, _, err := zm(t, file, "work", "ls", "far/ops")
+	require.NoError(t, err, "work ls takes no role after the address")
+	assert.Equal(t, "far: --config ops work ls\n", out)
+
+	out, _, err = zm(t, file, "work", "ls", "far/ops", "--all")
+	require.NoError(t, err)
+	assert.Equal(t, "far: --config ops work ls --all=true\n", out)
+
+	out, _, err = zm(t, file, "work", "show", "far/ops", "W-5")
+	require.NoError(t, err)
+	assert.Equal(t, "far: --config ops work show W-5\n", out)
+
+	_, _, err = zm(t, file, "work", "show", "far/ops")
+	require.ErrorContains(t, err, "work show takes a work after the address")
+}
