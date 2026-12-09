@@ -94,13 +94,17 @@
 .cast { display: grid; grid-template-columns: max-content minmax(120px, 1fr) repeat(3, max-content); column-gap: 1.25rem; row-gap: .4rem; align-items: center; }
 /* Each role's track: its steps as bars on the work's one clock; a step going now is the work colour. */
 .track { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 50%, transparent); }
-.span, .spanOpen { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; background: var(--muted); }
+.span, .spanOpen { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 2px; background: var(--muted); }
 .spanOpen { background: var(--work); }
 .axis { grid-column: 2; position: relative; height: 14px; font: 11px var(--mono); color: var(--faint); }
 .axis b { position: absolute; top: 0; font-weight: 400; transform: translateX(-50%); white-space: nowrap; }
-.axis b:first-child { transform: none; }
-.axis b:last-child { transform: translateX(-100%); }
-@media (max-width: 600px) { .cast { grid-template-columns: max-content minmax(60px, 1fr) max-content; } .cast .castNum:nth-of-type(n+2) { display: none; } }
+.castLine { display: none; font: 12px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* On a phone the timeline has no room: one row a role, its name on the left and its numbers on the right. */
+@media (max-width: 600px) {
+  .cast { grid-template-columns: minmax(0, 1fr) max-content; }
+  .track, .axis, .axisGap, .castNum { display: none; }
+  .castLine { display: block; }
+}
 .castOne { display: contents; }
 .castOne .who { gap: 9px; }
 .castNum { font: 12px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

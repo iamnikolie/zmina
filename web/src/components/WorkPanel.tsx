@@ -467,7 +467,10 @@ function Cast({ steps, at }: { steps: Step[]; at: string }) {
   const t0 = Math.min(...steps.map((x) => Date.parse(x.start)));
   const t1 = Math.max(t0 + 60e3, ...steps.map((x) => Date.parse(x.end || now)));
   const pos = (t: string) => Math.min(100, Math.max(0, ((Date.parse(t) - t0) / (t1 - t0)) * 100));
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ f, at: new Date(t0 + f * (t1 - t0)).toISOString() }));
+  // Ticks fall on round clock times: the first of 15m, 30m, 1h, 2h that gives six or fewer over the span.
+  const every = [15, 30, 60, 120].map((m) => m * 60e3).find((d) => Math.floor(t1 / d) - Math.ceil(t0 / d) + 1 <= 6) || 240 * 60e3;
+  const ticks: { f: number; at: string }[] = [];
+  for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push({ f: (t - t0) / (t1 - t0), at: new Date(t).toISOString() });
   return (
     <section className={css.sec}>
       <h3>Who worked on it</h3>
@@ -488,9 +491,14 @@ function Cast({ steps, at }: { steps: Step[]; at: string }) {
             <span className={w.castNum}>{r.n} {r.n === 1 ? "step" : "steps"}</span>
             <span className={w.castNum}>{r.took > 0 ? took(r.took) : ""}</span>
             <span className={w.castNum}>{r.cost > 0 ? money(r.cost) : ""}</span>
+            <span className={w.castLine}>
+              {r.n} {r.n === 1 ? "step" : "steps"}
+              {r.took > 0 && " · " + took(r.took)}
+              {r.cost > 0 && " · " + money(r.cost)}
+            </span>
           </div>
         ))}
-        <span />
+        <span className={w.axisGap} />
         <span className={w.axis}>
           {ticks.map((k) => (
             <b key={k.f} style={{ left: k.f * 100 + "%" }}>
