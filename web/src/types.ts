@@ -1,4 +1,4 @@
-// The shapes zmina ui sends the board page (cmd/ui_board.go, ui_today.go, ui_work.go).
+// The shapes zmina ui sends the board page (cmd/ui_board.go, ui_work.go).
 
 export type ColumnKey = "you" | "work" | "queue" | "done";
 
@@ -34,23 +34,31 @@ export interface BoardState {
   cards: Card[];
 }
 
-export interface Explained {
-  title?: string;
-  gist?: string;
+// Plain is a record said for the owner (zmina plain): made by a small model once for each version of the record, in his
+// language, with no ids or paths. Which fields are set depends on the record.
+export interface Plain {
+  lang?: string;
+  gets?: string;
+  checks?: { ears: string; how?: string; plain: string }[];
+  unclear?: string;
   now?: string;
-  you?: string;
-  needs_you?: boolean;
-  next?: string;
+  did?: string;
+  met?: number[];
+  question?: string;
+  options?: string[];
+  rec?: string;
 }
 
 export interface Need {
   id: string;
+  kind?: string; // decision, check (a look), …
   title?: string;
   text: string;
   note?: string;
   rec?: string;
   reason?: string;
   options?: string[];
+  plain?: Plain;
 }
 
 export interface CardInfo {
@@ -83,6 +91,8 @@ export interface Part {
   status: WorkStatus;
   totals?: { cost?: number };
   parts?: Part[];
+  gets?: string;
+  now_plain?: string;
 }
 
 export interface Step {
@@ -98,6 +108,7 @@ export interface Step {
   handoff?: Record<string, string>;
   keys?: string[];
   note?: string;
+  plain?: Plain;
 }
 
 export interface Totals {
@@ -114,6 +125,8 @@ export interface WorkPage {
     done_when?: string;
     closed?: { state: string; at: string; note?: string } | null;
     out?: { at: string; what: string; to: string; answer?: string }[];
+    // trees are its steps' branches and what its close as done did with each: went, or stayed and why.
+    trees?: { task: string; branch: string; state: "went" | "stayed"; why?: string }[];
   };
   status: WorkStatus;
   needs: Need[];
@@ -121,41 +134,7 @@ export interface WorkPage {
   steps: Step[];
   totals: Totals;
   own: Totals;
-}
-
-export interface TodayRole {
-  key: string;
-  role: string;
-  crew: string;
-  org?: string;
-  done: number;
-  busy?: boolean;
-}
-
-export interface TodayLine {
-  role: string;
-  text: string;
-  at: string;
-}
-
-export interface TodayProject {
-  key: string;
-  name: string;
-  crew: string;
-  org?: string;
-  last: TodayLine;
-  marks: string[];
-  roles: string[];
-  done: number;
-  out: { kind: string; text: string }[];
-  outs: number;
-  items: TodayLine[];
-  at: string;
-}
-
-export interface Today {
-  now: string;
-  roles: TodayRole[];
-  projects: TodayProject[];
-  more?: number;
+  plain?: Plain;
+  met: number[];
+  links: string[];
 }

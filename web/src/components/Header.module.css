@@ -39,3 +39,4 @@
   .links { display: none; }
   .filter { order: 5; margin-left: 0; }
 }
+.waiting { margin-left: .4rem; font: 600 11px var(--mono); color: var(--you); }

@@ -131,6 +131,46 @@ type Work struct {
 	Told []string `json:"told,omitempty"`
 	// Out is what went outside for the work (sent, published, paid), each with the owner's yes it went on.
 	Out []Outward `json:"out,omitempty"`
+	// Trees are the branches and worktrees of its steps and what its close as done did with each: removed once its landing is
+	// recorded and its worktree is clean, else kept with why. TreesAt is when zmina last looked at them; zero: not yet since the
+	// close. A reopen clears both. An older zmina drops them from a work file it rewrites.
+	Trees   []Tree    `json:"trees,omitempty"`
+	TreesAt time.Time `json:"trees_at,omitzero"`
+	// Adopted are the branches and worktrees made outside its steps that the work owns: an integration branch a step landed
+	// in, one adopted by hand, one the pass over the ownerless put here. A step's own branch and worktree are on its task. An
+	// older zmina drops it from a work file it rewrites.
+	Adopted []Owned `json:"adopted,omitempty"`
+}
+
+// What became of a branch and worktree a work owns when it closed (Tree.State).
+const (
+	// TreeWent: the branch and its worktree were removed (or were gone already).
+	TreeWent = "went"
+	// TreeStayed: they stay; Tree.Why says why (not landed, uncommitted changes, another branch builds on it, a step still open).
+	TreeStayed = "stayed"
+)
+
+// Tree is a branch and worktree of one of a work's steps, and what the work's close did with it: the step (Task), the
+// repository, branch and worktree, whether it went or stayed, why, and when zmina said so.
+type Tree struct {
+	Task     string    `json:"task"`
+	Repo     string    `json:"repo"`
+	Branch   string    `json:"branch"`
+	Worktree string    `json:"worktree,omitempty"`
+	State    string    `json:"state"`
+	Why      string    `json:"why,omitempty"`
+	At       time.Time `json:"at"`
+}
+
+// Stays reports whether any of the work's trees stayed when it was last looked at.
+func (w Work) Stays() bool {
+	for _, t := range w.Trees {
+		if t.State == TreeStayed {
+			return true
+		}
+	}
+
+	return false
 }
 
 // WasTold reports whether the owner was told of what.

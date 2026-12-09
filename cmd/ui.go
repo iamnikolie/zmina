@@ -30,6 +30,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -376,13 +377,13 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { a.uiStream(w, r, hub.get) })
 	a.uiMapRoutes(mux, hub.get)
 	a.uiBoardRoutes(mux, hub.get)
-	a.uiTodayRoute(mux, hub.get)
-	a.uiExplainRoute(mux, hub.get)
 	a.uiTalkRoute(mux, hub.get)
+	a.uiContextRoute(mux, hub.get)
 	uiSettingsRoutes(mux)
 	a.uiWorkRoute(mux, hub.get)
 	a.uiTerminals(mux)
 	a.uiSeatRoutes(mux)
+	a.uiSeatViewRoute(mux)
 	a.uiChat(mux)
 	a.uiItems(mux)
 	a.uiDocs(mux)
@@ -802,11 +803,8 @@ type uiDone struct {
 	Title string    `json:"title"`
 	Role  string    `json:"role,omitempty"`
 	At    time.Time `json:"at"`
-	// Project is where the task was done; Did the first line of what its handoff says was done; Out what came of it, read
-	// from the handoff's artifacts (a merge request, a commit, a branch, a link, a file). For the day's map.
-	Project string  `json:"project,omitempty"`
-	Did     string  `json:"did,omitempty"`
-	Out     []uiOut `json:"out,omitempty"`
+	// Project is where the task was done.
+	Project string `json:"project,omitempty"`
 	// Review is a review or a verify: a check of a step, not a step of its own.
 	Review bool `json:"review,omitempty"`
 }
@@ -1083,9 +1081,10 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	items, _ := todo(s.Crew, now, views)
 	withPushed(items, s.State)
 	needs := map[string]todoItem{}
+	ps := plainStore(s.Crew)
 
 	for _, it := range items {
-		it.Crew = key
+		it.Crew, it.Plain = key, plainOf(ps, plain.Ask, it.ID)
 		snap.Todo = append(snap.Todo, it)
 
 		// A decided item waits on nobody: it is not counted as waiting, and is no work's need.
@@ -1112,9 +1111,8 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 		// Closed today, by when it closed: a later touch (a move into works, a note) does not make it today's.
 		if end := endOf(t); t.State == task.Done && !end.Before(today) {
 			cv.DoneToday++
-			did, out := handoffDigest(s.Crew.StateDir(), t)
 			cv.Done = append(cv.Done, uiDone{ID: t.ID, Title: t.Headline(), Role: t.Role, At: end, Project: t.Where(),
-				Did: did, Out: out, Review: t.Review != nil || t.Verify != nil})
+				Review: t.Review != nil || t.Verify != nil})
 		}
 
 		if !t.State.Active() {

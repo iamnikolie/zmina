@@ -1,19 +1,18 @@
-/* The panel stands over the board's right edge, beside the session. */
+/* The panel covers the whole field left of the session (the board's columns and the room beside them), and its text has
+   no width of its own. */
 .drawer {
-  position: absolute; top: 0; right: 0; bottom: 0; width: min(640px, 38vw, 100%); z-index: 5; display: flex; flex-direction: column;
-  background: var(--panel); border-left: 1px solid var(--line2); box-shadow: -24px 0 48px rgba(0, 0, 0, .35);
-  animation: slide .25s var(--ease);
+  grid-column: 1 / 3; grid-row: 1; z-index: 5; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: var(--panel); animation: slide .25s var(--ease);
 }
-.wide { width: min(760px, 48vw, 100%); }
-@media (max-width: 900px) { .drawer, .wide { position: fixed; inset: 0; width: 100vw; z-index: 7; } }
+@media (max-width: 900px) { .drawer { position: fixed; inset: 0; width: 100vw; z-index: 7; } }
 
 .head {
-  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1rem; padding: 1.1rem 1.5rem .9rem;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem 1.5rem; padding: 1.5rem 2.5rem 1.25rem;
   border-bottom: 1px solid var(--line);
 }
-.id { font: 12px var(--mono); color: var(--faint); min-width: 0; }
-.head h2 { grid-column: 1; margin: 0; font-size: 19px; line-height: 1.3; font-weight: 600; }
-.meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: 13px; color: var(--faint); }
+.id { font: 13px var(--mono); color: var(--faint); min-width: 0; }
+.head h2 { grid-column: 1; margin: 0; font-size: 26px; line-height: 1.3; font-weight: 600; }
+.meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: 14px; color: var(--faint); }
 .role { color: var(--muted); }
 .close {
   grid-column: 2; grid-row: 1 / span 3; align-self: start; width: 32px; height: 32px; border-radius: 6px;
@@ -21,33 +20,33 @@
 }
 .close:hover { color: var(--ink); border-color: var(--muted); }
 
-.body { flex: 1 1 auto; overflow-y: auto; padding: .4rem 1.5rem 1rem; scrollbar-width: thin; }
+.body { flex: 1 1 auto; overflow-y: auto; padding: .75rem 2.5rem 2rem; scrollbar-width: thin; }
 .body.short { flex: 0 1 auto; max-height: 46%; border-bottom: 1px solid var(--line); }
 .talk { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--panel); }
 
-.sec h3 { margin: .9rem 0 .35rem; font-size: 12px; font-weight: 600; color: var(--muted); }
+.sec h3 { margin: 1.5rem 0 .6rem; font-size: 14px; font-weight: 600; color: var(--muted); }
 .sec.need h3 { color: var(--you); }
-.text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.5; color: var(--ink); }
 .wait { color: var(--faint); }
 .link a { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 
 .plain { padding: .6rem 0 .4rem; }
-.row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1.5rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .row:last-of-type { border-bottom: 0; }
-.k { font-size: 12px; font-weight: 600; color: var(--faint); padding-top: .2rem; }
-.v { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.k { font-size: 13px; font-weight: 600; color: var(--faint); padding-top: .2rem; }
+.v { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .row.need .k, .row.need .v { color: var(--you); }
 .row.none .v { color: var(--muted); }
 
 .raw { margin-top: .75rem; }
-.raw summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--faint); padding: .3rem 0; }
+.raw summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--faint); padding: .3rem 0; }
 .raw summary:hover { color: var(--muted); }
-.raw .text { font-size: 13px; color: var(--muted); }
+.raw .text { font-size: 15px; color: var(--muted); }
 
 .foot { display: flex; align-items: center; gap: 1rem; padding-top: .6rem; }
 .again {
   padding: .3rem .7rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--muted);
-  font: 500 12px var(--sans); cursor: pointer;
+  font: 500 13px var(--sans); cursor: pointer;
 }
 .again:hover { color: var(--ink); border-color: var(--muted); }
 .lang { font-size: 12px; color: var(--faint); text-decoration: none; }

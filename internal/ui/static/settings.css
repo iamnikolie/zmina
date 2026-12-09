@@ -14,3 +14,10 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .lang:first-child { grid-column: 1 / -1; }
 .saved { min-height: 1.2em; margin-top: 1rem; font-size: 13px; color: var(--muted); }
 .top .links { margin-left: auto; }
+.cap { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; }
+.cap label { font-size: 14px; color: var(--muted); }
+.cap input { width: 6rem; padding: .4rem .6rem; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); font: 15px var(--mono); }
+.cap button { padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
+.cap button:hover { border-color: var(--muted); }
+.spent { font: 13px var(--mono); color: var(--faint); }
+.set + .set { margin-top: 2.25rem; }

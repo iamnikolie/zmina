@@ -4,25 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
-// worktreeSweepTimeout is the most one sweep may take. What it did not reach waits for the next day's: a sweep that
-// keeps hitting a slow disk or a hung git costs the ticker this long once a day, not at every beat.
-var worktreeSweepTimeout = time.Minute
+// worktreeSweepStart starts the daily sweep's pass for crew c off the beat (spawnWorktreeSweep); the package's tests run
+// it in the beat instead, or count it.
+var worktreeSweepStart = spawnWorktreeSweep
 
-// worktreeBeat is the ticker's daily sweep (worktree_gc: daily): what plain `zmina task gc` does, never --force, so
-// only closed tasks whose branch is merged into its base and whose worktree is clean lose theirs. It runs after the
-// beat's locked phases, like meshTick, and holds no state lock while git reads: the lock is taken twice for a moment,
-// to see whether the sweep is due and to write that it began, and then for each removal alone. The sweep's own end is
-// not written: a day is counted from its start, and a beat that overlaps one that sweeps finds it claimed.
-//
-// It fails nothing: what goes wrong is a line in the ticker's output and the next sweep is tomorrow's. Each removal
-// is an event in the log, as `task gc` makes it. It never drops a worktree record (task gc --drop-gone is by hand).
+// worktreeBeat is the ticker's daily sweep (worktree_gc: daily). The beat only claims it: in a short locked step it sees
+// whether the sweep is due and writes that it began, then starts the pass (zmina _worktree-sweep) in a process of its own
+// and goes on. A day is counted from that start, and a beat that overlaps a pass finds it claimed.
 func (a *app) worktreeBeat(now time.Time) {
 	due := false
 
@@ -35,31 +35,99 @@ func (a *app) worktreeBeat(now time.Time) {
 		return
 	}
 
-	claimed := false
+	var c *crew.Crew
 
 	err := a.withState(func(s *shift.Shift) error {
 		if s.Crew.WorktreeGCOn() && s.State.WorktreeGCDue(now) {
-			s.State.WorktreeGCAt, claimed = now, true
+			s.State.WorktreeGCAt, c = now, s.Crew
 		}
 
 		return nil
 	})
-	if err != nil || !claimed {
+	if err != nil || c == nil {
 		return
 	}
 
-	// No lock from here on.
+	if err := worktreeSweepStart(a, c); err != nil {
+		a.printTick([]string{"worktree sweep: not started: " + err.Error()})
+	}
+}
+
+// spawnWorktreeSweep starts zmina _worktree-sweep for the crew in a session of its own, its output going to the ticker's log.
+func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
+	bin := self()
+	if bin == "" {
+		return errors.New("this zmina's path is not known")
+	}
+
+	logf, err := os.OpenFile(tickLog(c), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = logf.Close() }()
+
+	cmd := exec.Command(bin, "--crew", c.Path, "_worktree-sweep")
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+
+	return cmd.Process.Release()
+}
+
+// worktreeSweepCommand is the daily sweep's pass, as the ticker starts it.
+func (a *app) worktreeSweepCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:    "_worktree-sweep",
+		Short:  "The daily worktree sweep's pass (the ticker starts it)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			ctx, stop := signalContext(checkSignals...)
+			lines := a.worktreeSweepPass(ctx)
+			sig := stop()
+
+			a.printTick(lines)
+
+			if sig != nil {
+				raise(sig)
+			}
+
+			return nil
+		},
+	}
+}
+
+// worktreeSweepPass is what plain `zmina task gc` does, never --force: only closed tasks whose branch is merged into its
+// base and whose worktree is clean lose theirs. It has no deadline of its own and runs to the end of the closed tasks:
+// each git call that reads ends after worktree.Timeout (ctx can end, so even one whose pipes a child of git holds), and
+// such a task is kept with that error while the pass goes on. It holds the state lock for each removal alone, as task gc
+// does, and the sweep's own lock for the whole pass, so two passes never run side by side.
+//
+// It fails nothing: what it did and what went wrong are its lines, for the ticker's log, and one worktree-sweep event
+// counts what it removed and what it kept and why. Each removal is an event too, as `task gc` makes it. It never drops a
+// worktree record (task gc --drop-gone is by hand).
+func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	s, err := a.newShift()
 	if err != nil {
-		a.printTick([]string{"worktree sweep: " + err.Error()})
-
-		return
+		return []string{"worktree sweep: " + err.Error()}
 	}
 
-	s.By = "ticker"
+	unlock, err := tryLockFile(s.Crew.Layout().WorktreeSweepLock())
+	if errors.Is(err, errBusy) {
+		return []string{"worktree sweep: another pass is running, this one does nothing"}
+	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), worktreeSweepTimeout)
-	defer cancel()
+	if err != nil {
+		return []string{"worktree sweep: " + err.Error()}
+	}
+
+	defer unlock()
+
+	s.By = "ticker"
 
 	// The lock for one removal at a time, as task gc takes it: no task is reopened while its worktree goes.
 	l := a.ledger(s)
@@ -68,19 +136,8 @@ func (a *app) worktreeBeat(now time.Time) {
 	got, err := l.GCContext(ctx, false, false)
 
 	rest, missing := ledger.GroupMissing(got)
-	removed := 0
-
-	for _, c := range rest {
-		if c.Removed {
-			removed++
-		}
-	}
 
 	var lines []string
-
-	if removed > 0 {
-		lines = append(lines, fmt.Sprintf("worktree sweep: removed %d", removed))
-	}
 
 	// A repository that moved is one line, not a line for each of its tasks; the same words are the day's one event.
 	var gone []string
@@ -97,13 +154,78 @@ func (a *app) worktreeBeat(now time.Time) {
 		s.Log("", "worktree-sweep", "", strings.Join(gone, "; ")+" (zmina task relocate)")
 	}
 
+	// A git that failed is a line of its own: the kinds a count goes by say nothing of what it said.
+	for _, c := range rest {
+		if !c.Removed && c.Why == "" {
+			lines = append(lines, fmt.Sprintf("worktree sweep: kept %s: %s", c.ID, c.Kept))
+		}
+	}
+
+	sum := sweepSummary(rest, missing)
+
 	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		lines = append(lines, fmt.Sprintf("worktree sweep: stopped at its %s deadline, the rest waits for the next sweep",
-			worktreeSweepTimeout))
+	case errors.Is(err, context.Canceled):
+		sum += "; stopped by a signal, the rest waits for the next sweep"
 	case err != nil:
 		lines = append(lines, "worktree sweep: "+err.Error())
 	}
 
-	a.printTick(lines)
+	s.Log("", "worktree-sweep", "", sum)
+	lines = append(lines, "worktree sweep: "+sum)
+
+	// What no task and no work owns is the dispatcher's to hear of, once; its git reads have their own deadline.
+	if ctx.Err() == nil {
+		lines = append(lines, a.ownerlessBeat(ctx, s)...)
+	}
+
+	return lines
+}
+
+// sweepSummary counts what a pass removed and what it kept, by why: `removed 3, kept 5 (3 not merged, 1 uncommitted
+// changes, 1 failed)`. The tasks of a moved repository are kept too.
+func sweepSummary(rest []ledger.Collected, missing []ledger.MissingRepo) string {
+	removed, kept := 0, 0
+	by := map[ledger.KeptWhy]int{}
+	failed, repoGone := 0, 0
+
+	for _, c := range rest {
+		switch {
+		case c.Removed:
+			removed++
+		case c.Why != "":
+			kept++
+			by[c.Why]++
+		default:
+			kept++
+			failed++
+		}
+	}
+
+	for _, m := range missing {
+		kept += len(m.Tasks)
+		repoGone += len(m.Tasks)
+	}
+
+	out := fmt.Sprintf("removed %d, kept %d", removed, kept)
+	if kept == 0 {
+		return out
+	}
+
+	var parts []string
+
+	for _, why := range []ledger.KeptWhy{ledger.KeptUnmerged, ledger.KeptDirty} {
+		if by[why] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", by[why], why))
+		}
+	}
+
+	if repoGone > 0 {
+		parts = append(parts, fmt.Sprintf("%d repository moved or gone", repoGone))
+	}
+
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	}
+
+	return out + " (" + strings.Join(parts, ", ") + ")"
 }

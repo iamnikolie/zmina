@@ -992,7 +992,10 @@ type Collected struct {
 	// Removed is set when the worktree and branch went (or would, on a dry run); Kept says why not.
 	Removed bool
 	Kept    string
-	Detail  string
+	// Why is the kind of Kept a count goes by (KeptDirty, KeptUnmerged); empty for any other, a git that failed among them,
+	// whose words Kept has.
+	Why    KeptWhy
+	Detail string
 	// Preserved is where the work the removal would have lost was kept first (GCOptions.Force); Repo is the repository it
 	// is kept in, Path the worktree's directory, for the words that say how to restore it. WouldPreserve is set on a dry
 	// run of a forced removal: the work, if there is any, is kept first.
@@ -1008,6 +1011,16 @@ type Collected struct {
 	// GCOptions.DropGone.
 	Dropped bool
 }
+
+// KeptWhy is the kind of reason a collection kept a task's worktree.
+type KeptWhy string
+
+const (
+	// KeptDirty is a worktree with uncommitted changes.
+	KeptDirty KeptWhy = "uncommitted changes"
+	// KeptUnmerged is a branch not merged into its base.
+	KeptUnmerged KeptWhy = "not merged"
+)
 
 // GCOptions is what a collection may do.
 type GCOptions struct {
@@ -1031,9 +1044,10 @@ func (l *Ledger) GC(dryRun, force bool) ([]Collected, error) {
 	return l.GCWith(context.Background(), GCOptions{DryRun: dryRun, Force: force})
 }
 
-// GCContext is GC under a deadline, for a caller that cannot wait for git (the ticker's daily sweep). Once ctx is
-// done no task is begun and no removal started, a git call that only reads is ended, and what was collected so far
-// comes back with ctx's error. A removal already under way is let finish (see worktree.Tree.Ctx).
+// GCContext is GC that ctx ends (a signal to the daily sweep's pass). Once ctx is done no task is begun and no removal
+// started, a git call that only reads is ended, and what was collected so far comes back with ctx's error. A removal
+// already under way is let finish (see worktree.Tree.Ctx). A ctx that can end also bounds each git call that only reads
+// by worktree.Timeout even when a process git started holds its pipes, so one hung call costs its task, not the pass.
 func (l *Ledger) GCContext(ctx context.Context, dryRun, force bool) ([]Collected, error) {
 	return l.GCWith(ctx, GCOptions{DryRun: dryRun, Force: force})
 }
@@ -1149,9 +1163,9 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 
 	switch {
 	case dirty != "" && !force:
-		c.Kept = "uncommitted changes in " + t.Worktree
+		c.Kept, c.Why = "uncommitted changes in "+t.Worktree, KeptDirty
 	case !merged && !force:
-		c.Kept = fmt.Sprintf("branch %s is not merged into %s", t.Branch, t.Base)
+		c.Kept, c.Why = fmt.Sprintf("branch %s is not merged into %s", t.Branch, t.Base), KeptUnmerged
 	case dryRun:
 		c.Removed = true
 		c.WouldPreserve = force && !o.NoPreserve

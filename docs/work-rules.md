@@ -32,6 +32,27 @@ Everything that happened, in order:
 - the parts (child works) with their state, time and cost;
 - totals: time from start to now, cost of all steps and parts.
 
+## What the owner reads
+
+Every record has two layers. The roles' text is for the roles: precise, with ids, paths, commits, the full handoff. The
+owner's is a few short lines in his language with none of that, made by zmina (a small model, once for each version of a
+record) so that no role fills in anything more:
+
+| Record | The owner reads |
+|---|---|
+| a work | what he gets, one sentence; the done check as a list, ticked as steps meet it |
+| a step going | what is being done, one sentence |
+| a step closed | what was done, one sentence; these make the work's history |
+| an ask | the question, its options, the recommendation |
+| a result | the links handed over, taken from the handoffs as they are |
+
+The same pass splits the done check into EARS lines for the roles ("When …, … shall …"), each with how it is checked; the
+steps and their reviews are held to them. A done check that does not say how to tell the work is done is marked unclear
+on the work page.
+
+The board shows the owner's layer and folds the roles' text under it. A line that names an id, a hash, a path or a command
+is refused and made again; one that still fails leaves the roles' text in its place.
+
 ## Example
 
 ```

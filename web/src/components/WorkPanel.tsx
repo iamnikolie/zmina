@@ -1,13 +1,17 @@
-// A work's page: what changes and why, the done check, what happens now and what it asks of the owner (answered here),
-// the works it is made of, every step in order (when, who, how long, what it cost, what it handed over), totals. A part
-// opens in place; the way back is the line over the title.
+// A work's page, in the owner's plain text (zmina plain) where it is made: what he gets, what is going on now, what it
+// asks of him (answered here), the done check as a list ticked as steps meet it, the works it is made of (a part opens in
+// place under its row, a branch of a tree), what was done, the links handed over. The roles' own text, every step with its
+// handoff, is folded under "For the roles". The totals stand in the head.
 import { useCallback, useEffect, useState } from "react";
 import { errText, get, post } from "../api";
 import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
 import { away, Head } from "./Drawer";
 import css from "./Drawer.module.css";
-import { Explain, Row } from "./Explain";
+import { Loading } from "./Loading";
+import { MoreContext } from "./MoreContext";
+import { Row } from "./Row";
+import { partCard, tellPart } from "../screen";
 import { Mark, type MarkKind } from "./Mark";
 import w from "./WorkPanel.module.css";
 
@@ -21,59 +25,22 @@ const HANDOFF_WORDS: Record<string, string> = {
   next_step: "Next",
 };
 
-export function WorkPanel({ card, self, onClose }: { card: Card; self: string; onClose: () => void }) {
-  // trail is the works opened here before the one shown, for the way back.
-  const [trail, setTrail] = useState<Card[]>([]);
-  const [c, setC] = useState(card);
-  const [page, setPage] = useState<WorkPage | null>(null);
-  const [failed, setFailed] = useState("");
+export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
   const [round, setRound] = useState(0);
-  const [plain, setPlain] = useState(false);
-
-  useEffect(() => {
-    let gone = false;
-    setFailed("");
-    get<WorkPage>("api/work", { crew: c.at, id: c.id || "" }).then(
-      (p) => !gone && setPage(p),
-      (e) => !gone && setFailed(errText(e)),
-    );
-    return () => {
-      gone = true;
-    };
-  }, [c.at, c.id, round]);
+  const { page, failed } = useWork(c.at, c.id || "", round);
   const reload = useCallback(() => setRound((r) => r + 1), []);
-
-  const show = (next: Card, back: Card[]) => {
-    setPage(null);
-    setPlain(false);
-    setTrail(back);
-    setC(next);
-  };
-  const openPart = (q: Part) => {
-    const at = q.crew || page!.crew;
-    show({ key: at + "/" + q.id, at, id: q.id, kind: "work", column: c.column, title: q.title, org: c.org, crew: c.crew, node: c.node }, [...trail, c]);
-  };
-  const back = trail.length ? trail[trail.length - 1] : null;
-
   const st = page?.status;
   return (
     <>
       <Head
-        small={
-          back ? (
-            <button type="button" className={w.back} onClick={() => show(back, trail.slice(0, -1))}>
-              ← {back.title}
-            </button>
-          ) : (
-            "work"
-          )
-        }
-        title={page?.work.title || c.title}
+        small="work"
+        title={page?.plain?.gets || page?.work.title || c.title}
         meta={
           <>
             {st && <span className={`${w.state} ${w[st.state] || ""}`}>{STATE_WORDS[st.state] || st.state}</span>}
             <span>{crewLine(c.org, c.crew)}</span>
             {away(c, self) && <span>{away(c, self)}</span>}
+            {page && <span className={w.headTot}>{total(page)}</span>}
           </>
         }
         onClose={onClose}
@@ -81,106 +48,224 @@ export function WorkPanel({ card, self, onClose }: { card: Card; self: string; o
       <div className={css.body}>
         {failed ? (
           <p className={css.wait}>Could not read it: {failed}</p>
-        ) : !page || !st ? (
-          <p className={css.wait}>reading…</p>
+        ) : !page ? (
+          <Loading />
         ) : (
-          <>
-            <div className={css.plain}>
-              <Row name="Why" text={page.work.why} />
-              <Row name="Done when" text={page.work.done_when} />
-              <Row
-                name="Now"
-                text={st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "")}
-              />
-              {page.work.closed && (
-                <Row
-                  name="Closed"
-                  text={(page.work.closed.state === "done" ? "done" : "dropped") + " " + when(page.work.closed.at) + (page.work.closed.note ? " — " + page.work.closed.note : "")}
-                />
-              )}
-            </div>
-            {page.needs.length > 0 && (
-              <section className={`${css.sec} ${css.need}`}>
-                <h3>From you</h3>
-                {page.needs.map((n) => (
-                  <NeedBox key={n.id} n={n} crew={page.crew} reload={reload} />
-                ))}
-              </section>
-            )}
-            {plain ? (
-              <Explain card={c} />
-            ) : (
-              <div className={css.foot}>
-                <button type="button" className={css.again} onClick={() => setPlain(true)}>
-                  Explain plainly
-                </button>
-              </div>
-            )}
-            {!!page.work.out?.length && (
-              <section className={css.sec}>
-                <h3>Went out</h3>
-                <ul className={w.out}>
-                  {page.work.out.map((o, i) => (
-                    <li key={i}>
-                      <span className={w.when}>{when(o.at)}</span>
-                      <span>
-                        {o.what} → {o.to}
-                      </span>
-                      <span className={w.yesBy}>your yes{o.answer ? ": " + o.answer : ""}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {page.parts.length > 0 && (
-              <section className={css.sec}>
-                <h3>
-                  Made of ({st.parts_done}/{st.parts} done)
-                </h3>
-                <div className={w.parts}>
-                  {page.parts.map((q) => (
-                    <PartRow key={q.id} p={q} open={openPart} />
-                  ))}
-                </div>
-              </section>
-            )}
-            <section className={css.sec}>
-              <h3>
-                Steps ({st.steps_done}/{st.steps} done)
-              </h3>
-              {page.steps.length ? (
-                <ol className={w.steps}>
-                  {page.steps.map((x, i) => (
-                    <StepRow key={i} st={x} />
-                  ))}
-                </ol>
-              ) : (
-                <p className={css.wait}>No step yet.</p>
-              )}
-            </section>
-            <section className={`${css.sec} ${w.tot}`}>
-              <h3>Total{page.parts.length ? " with its parts" : ""}</h3>
-              <p>{[page.totals.steps + " steps", took(page.totals.took), page.totals.cost ? money(page.totals.cost) : "cost not known"].join(" · ")}</p>
-              {page.parts.length > 0 && page.own.steps > 0 && (
-                <p className={w.own}>
-                  its own steps: {[page.own.steps, took(page.own.took), page.own.cost ? money(page.own.cost) : ""].filter(Boolean).join(" · ")}
-                </p>
-              )}
-            </section>
-          </>
+          <WorkBody page={page} reload={reload} />
         )}
       </div>
     </>
   );
 }
 
-// NeedBox is one thing the work asks of the owner, with the answers it can take: the recommended one, the offered ones,
-// or his own words.
-function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => void }) {
+// useWork reads a work's page; round asks again.
+function useWork(at: string, id: string, round = 0) {
+  const [page, setPage] = useState<WorkPage | null>(null);
+  const [failed, setFailed] = useState("");
+  useEffect(() => {
+    let gone = false;
+    setFailed("");
+    get<WorkPage>("api/work", { crew: at, id }).then(
+      (p) => !gone && setPage(p),
+      (e) => !gone && setFailed(errText(e)),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [at, id, round]);
+  return { page, failed };
+}
+
+// total is a work's totals with its parts: 9 steps · 34m · $21.75.
+const total = (p: WorkPage) =>
+  [p.totals.steps + " steps", took(p.totals.took), p.totals.cost ? money(p.totals.cost) : "cost not known"].join(" · ");
+
+// nowOf is what the work is doing now, plainly: its newest open step's line; the roles' now line when no step says, and
+// none for a work whose parts say it.
+function nowOf(page: WorkPage): string {
+  const open = page.steps.filter((x) => (x.state === "open" || x.state === "waiting") && x.plain?.now);
+  if (open.length) return open[open.length - 1].plain!.now!;
+  if (page.parts.length || page.work.closed) return "";
+  const st = page.status;
+  return st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "");
+}
+
+// WorkBody is a work's page under its head.
+function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; part?: boolean }) {
+  const st = page.status;
+  const pl = page.plain;
+  const met = new Set(page.met || []);
+  const did = page.steps.filter((x) => x.plain?.did);
+  const closed = page.work.closed;
+  return (
+    <>
+      <div className={css.plain}>
+        {part && pl?.gets && <Row name="Gets" text={pl.gets} />}
+        <Row name="Now" text={nowOf(page)} />
+        {closed && (
+          <Row name="Closed" text={(closed.state === "done" ? "done" : "dropped") + " " + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
+        )}
+      </div>
+      {page.needs.length > 0 && (
+        <section className={`${css.sec} ${css.need}`}>
+          <h3>From you</h3>
+          {page.needs.map((n) => (
+            <NeedBox key={n.id} n={n} crew={page.crew} reload={reload} />
+          ))}
+        </section>
+      )}
+      {!!pl?.checks?.length && (
+        <section className={css.sec}>
+          <h3>
+            Done when ({met.size}/{pl.checks.length})
+          </h3>
+          <ul className={w.checks}>
+            {pl.checks.map((c, i) => (
+              <li key={i} className={met.has(i) ? w.met : ""}>
+                <span className={w.tick} aria-label={met.has(i) ? "met" : "not yet"}>
+                  {met.has(i) ? "✓" : ""}
+                </span>
+                {c.plain}
+              </li>
+            ))}
+          </ul>
+          {pl.unclear && <p className={w.unclear}>{pl.unclear}</p>}
+        </section>
+      )}
+      {page.parts.length > 0 && (
+        <section className={css.sec}>
+          <h3>
+            Made of ({st.parts_done}/{st.parts} done)
+          </h3>
+          <div className={w.parts}>
+            {page.parts.map((q) => (
+              <PartRow key={q.id} p={q} crew={page.crew} />
+            ))}
+          </div>
+        </section>
+      )}
+      {did.length > 0 && (
+        <section className={css.sec}>
+          <h3>Done so far</h3>
+          <ul className={w.did}>
+            {did.map((x, i) => (
+              <li key={i}>
+                <span className={w.when}>{when(x.end || x.start)}</span>
+                <span>{x.plain!.did}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(page.links?.length > 0 || !!page.work.out?.length) && (
+        <section className={css.sec}>
+          <h3>Result</h3>
+          {page.links?.length > 0 && (
+            <ul className={w.links}>
+              {page.links.map((l) => (
+                <li key={l}>
+                  <a href={l} target="_blank" rel="noopener">
+                    {shortLink(l)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!page.work.out?.length && (
+            <ul className={w.out}>
+              {page.work.out.map((o, i) => (
+                <li key={i}>
+                  <span className={w.when}>{when(o.at)}</span>
+                  <span>
+                    {o.what} → {o.to}
+                  </span>
+                  <span className={w.yesBy}>your yes{o.answer ? ": " + o.answer : ""}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      <details className={w.more}>
+        <summary>
+          For the roles <span>{page.steps.length} {page.steps.length === 1 ? "step" : "steps"}, their handoffs</span>
+          {part && <span className={w.moreTot}>{total(page)}</span>}
+        </summary>
+        <dl className={w.roles}>
+          {(
+            [
+              ["Title", pl?.gets ? page.work.title : ""],
+              ["Why", page.work.why],
+              ["Done when", page.work.done_when],
+              ["Now line", page.status.now],
+            ] as [string, string | undefined][]
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className={w.handRow}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          {!!pl?.checks?.length && (
+            <div className={w.handRow}>
+              <dt>Line by line</dt>
+              <dd>
+                <ol className={w.ears}>
+                  {pl.checks.map((c, i) => (
+                    <li key={i}>
+                      {c.ears}
+                      {c.how && <span className={w.how}> — {c.how}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {!!page.work.trees?.length && (
+          <section className={css.sec}>
+            <h3>Branches</h3>
+            <ul className={w.out}>
+              {page.work.trees.map((t) => (
+                <li key={t.task + " " + t.branch}>
+                  <span className={w.when}>{t.task}</span>
+                  <span>
+                    {t.branch} {t.state}
+                  </span>
+                  <span className={w.yesBy}>{t.why}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {page.steps.length ? (
+          <ol className={w.steps}>
+            {page.steps.map((x, i) => (
+              <StepRow key={i} st={x} />
+            ))}
+          </ol>
+        ) : (
+          <p className={css.wait}>No step yet.</p>
+        )}
+      </details>
+    </>
+  );
+}
+
+// shortLink is an address without its scheme, cut to its first 70 characters.
+function shortLink(l: string): string {
+  const s = l.replace(/^https?:\/\//, "");
+  return s.length > 70 ? s.slice(0, 69) + "…" : s;
+}
+
+// NeedBox is one thing asked of the owner, with the answers it can take: the recommended one, the offered ones, yes or no
+// when none is offered, seen for a look, or his own words. bare leaves the question out (the panel's head says it).
+export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; reload: () => void; bare?: boolean }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const send = async (action: "yes" | "answer", answer = "") => {
+  const send = async (action: "yes" | "answer" | "done", answer = "") => {
     setBusy(true);
     setSaid("sending…");
     try {
@@ -195,18 +280,39 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
   const answer = () => text.trim() && send("answer", text.trim());
   return (
     <div className={w.need}>
-      <p className={w.needT}>{n.title || n.text}</p>
-      {n.title && n.text && n.text !== n.title && <p className={w.needX}>{n.note || n.text}</p>}
-      {n.rec && <p className={w.needR}>Recommended: {n.rec + (n.reason ? " — " + n.reason : "")}</p>}
+      {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}
+      {(n.plain?.question || (!bare && n.title && n.text && n.text !== n.title)) && (
+        <details className={w.needMore}>
+          <summary>as the role wrote it</summary>
+          <p className={w.needX}>{[n.title, n.note || n.text].filter(Boolean).join("\n\n")}</p>
+        </details>
+      )}
+      <MoreContext key={n.id} at={crew} id={n.id} />
+      {(n.plain?.rec || n.rec) && <p className={w.needR}>Recommended: {n.plain?.rec || n.rec + (n.reason ? " — " + n.reason : "")}</p>}
       <div className={w.needA}>
         {n.rec && (
           <button type="button" className={w.yes} disabled={busy} title="Take the recommendation" onClick={() => send("yes")}>
             Yes
           </button>
         )}
-        {(n.options || []).map((o) => (
-          <button key={o} type="button" disabled={busy} onClick={() => send("answer", o)}>
-            {o}
+        {!n.rec && !n.options?.length && (
+          <>
+            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes")}>
+              Yes
+            </button>
+            <button type="button" disabled={busy} onClick={() => send("answer", "no")}>
+              No
+            </button>
+          </>
+        )}
+        {n.kind === "check" && (
+          <button type="button" disabled={busy} title="Seen, nothing to answer" onClick={() => send("done")}>
+            Seen
+          </button>
+        )}
+        {(n.options || []).map((o, i) => (
+          <button key={o} type="button" disabled={busy} title={o} onClick={() => send("answer", o)}>
+            {n.plain?.options?.length === n.options!.length ? n.plain.options[i] : o}
           </button>
         ))}
         <input
@@ -231,59 +337,96 @@ function NeedBox({ n, crew, reload }: { n: Need; crew: string; reload: () => voi
 const partMark = (p: Part): MarkKind =>
   p.status.state === "done" ? "done" : p.status.state === "waiting" ? (p.status.waits_on === "owner" ? "you" : "queue") : "work";
 
-function PartRow({ p, open }: { p: Part; open: (p: Part) => void }) {
+function PartRow({ p, crew }: { p: Part; crew: string }) {
+  const [open, setOpen] = useState(false);
+  // An open part is told to the session with the open work.
+  const said = open ? JSON.stringify(partCard(p, crew)) : "";
+  useEffect(() => {
+    if (!said) return;
+    tellPart(p.id, JSON.parse(said));
+    return () => tellPart(p.id);
+  }, [p.id, said]);
   const n = p.status.steps + p.status.parts;
-  const row = (
-    <button type="button" className={w.part} onClick={() => open(p)}>
-      <Mark kind={partMark(p)} className={w.partMark} />
-      <span className={w.partT}>{p.title}</span>
-      <span className={w.partN}>{p.status.now || ""}</span>
-      <span className={w.partM}>
-        {n ? p.status.steps_done + p.status.parts_done + "/" + n : ""}
-        {p.totals?.cost ? " · " + money(p.totals.cost) : ""}
-      </span>
-    </button>
-  );
-  if (!p.parts?.length) return row;
   return (
-    <div>
-      {row}
-      <div className={w.kids}>
-        {p.parts.map((k) => (
-          <PartRow key={k.id} p={k} open={open} />
-        ))}
-      </div>
+    <div className={open ? w.branch : ""}>
+      <button type="button" className={`${w.part} ${open ? w.partOpen : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={w.caret} aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <Mark kind={partMark(p)} className={w.partMark} />
+        <span className={w.partT}>{p.gets || p.title}</span>
+        <span className={w.partN}>{p.status.state === "done" ? "done" : p.now_plain || p.status.now || ""}</span>
+        <span className={w.partM}>
+          {n ? p.status.steps_done + p.status.parts_done + "/" + n : ""}
+          {p.totals?.cost ? " · " + money(p.totals.cost) : ""}
+        </span>
+      </button>
+      {open && <PartPage at={p.crew || crew} id={p.id} />}
+      {!open && !!p.parts?.length && (
+        <div className={w.kids}>
+          {p.parts.map((k) => (
+            <PartRow key={k.id} p={k} crew={p.crew || crew} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
+// PartPage is a part's own page, open under its row.
+function PartPage({ at, id }: { at: string; id: string }) {
+  const [round, setRound] = useState(0);
+  const { page, failed } = useWork(at, id, round);
+  return (
+    <div className={w.kidPage}>
+      {failed ? (
+        <p className={css.wait}>Could not read it: {failed}</p>
+      ) : !page ? (
+        <Loading />
+      ) : (
+        <WorkBody page={page} reload={() => setRound((r) => r + 1)} part />
+      )}
+    </div>
+  );
+}
+
+// StepRow is one step on one line (when, who, what, how long, what it cost); it opens to what it handed over.
 function StepRow({ st }: { st: Step }) {
   const kind =
     st.kind === "review" ? "review" + (st.verdict ? ": " + (st.verdict === "accept" ? "ok" : "back") : "") : st.kind === "verify" ? "check of a review" : "";
   const end = st.end ? " – " + (new Date(st.end).toDateString() === new Date(st.start).toDateString() ? clock(st.end) : when(st.end)) : " – now";
   const h = st.handoff;
   const keys = h ? (st.keys?.length ? st.keys : Object.keys(h)).filter((k) => (h[k] || "").trim()) : [];
+  const note = (st.state === "open" || st.state === "waiting") && st.note ? st.note : "";
+  const line = (
+    <div className={w.stepH}>
+      <span className={w.when}>{when(st.start) + end}</span>
+      <span className={w.role}>{st.role}</span>
+      <span className={w.stepT}>{(kind ? kind + " · " : "") + (st.plain?.did || st.plain?.now || st.title)}</span>
+      <span className={w.when}>{took(st.took)}</span>
+      <span className={w.cost}>{st.cost ? money(st.cost) : ""}</span>
+    </div>
+  );
+  const cls = `${w.step} ${st.kind === "review" ? w.review : ""} ${w["s-" + st.state] || ""}`;
+  if (!keys.length && !note && !st.plain) return <li className={cls}>{line}</li>;
   return (
-    <li className={`${w.step} ${st.kind === "review" ? w.review : ""} ${w["s-" + st.state] || ""}`}>
-      <div className={w.stepH}>
-        <span className={w.when}>{when(st.start) + end}</span>
-        <span className={w.role}>{st.role}</span>
-        <span className={w.when}>{took(st.took)}</span>
-        <span className={w.cost}>{st.cost ? money(st.cost) : ""}</span>
-      </div>
-      <p className={w.stepT}>{(kind ? kind + " · " : "") + st.title}</p>
-      {keys.length > 0 ? (
-        <dl className={w.hand}>
-          {keys.map((k) => (
-            <div key={k} className={w.handRow}>
-              <dt>{HANDOFF_WORDS[k] || k.replace(/_/g, " ")}</dt>
-              <dd>{h![k]}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        (st.state === "open" || st.state === "waiting") && st.note && <p className={w.stepN}>{st.note}</p>
-      )}
+    <li className={cls}>
+      <details>
+        <summary>{line}</summary>
+        {(st.plain?.did || st.plain?.now) && <p className={w.stepN}>{st.title}</p>}
+        {keys.length > 0 ? (
+          <dl className={w.hand}>
+            {keys.map((k) => (
+              <div key={k} className={w.handRow}>
+                <dt>{HANDOFF_WORDS[k] || k.replace(/_/g, " ")}</dt>
+                <dd>{h![k]}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className={w.stepN}>{note}</p>
+        )}
+      </details>
     </li>
   );
 }

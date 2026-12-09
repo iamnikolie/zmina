@@ -60,7 +60,7 @@ func (a *app) workCommand() *cobra.Command {
 
 	c.AddCommand(a.workNewCommand(), a.workLsCommand(), a.workShowCommand(), a.workAddCommand(), a.workPartCommand(),
 		a.workSetCommand(), a.workWaitCommand(), a.workCloseCommand("done", work.Done), a.workCloseCommand("drop", work.Dropped),
-		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand())
+		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand(), a.workAdoptCommand(), a.workOwnerlessCommand())
 
 	return c
 }
@@ -294,12 +294,13 @@ func (a *app) workLsCommand() *cobra.Command {
 	return c
 }
 
-// workView is work show --json: the work, what it is now, its steps and its parts.
+// workView is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
 type workView struct {
-	Work   work.Work   `json:"work"`
-	Status work.Status `json:"status"`
-	Steps  []task.Task `json:"steps"`
-	Parts  []workRow   `json:"parts"`
+	Work     work.Work    `json:"work"`
+	Status   work.Status  `json:"status"`
+	Steps    []task.Task  `json:"steps"`
+	Parts    []workRow    `json:"parts"`
+	Branches []workBranch `json:"branches"`
 }
 
 func (a *app) workShowCommand() *cobra.Command {
@@ -338,6 +339,8 @@ func (a *app) workShowCommand() *cobra.Command {
 				if v.Steps == nil {
 					v.Steps = []task.Task{}
 				}
+
+				v.Branches = workBranches(v.Steps, b.Tasks)
 
 				if asJSON {
 					return a.printJSON(v)
@@ -389,6 +392,33 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		}
 	}
 
+	if len(w.Trees) > 0 {
+		fmt.Fprintln(a.out, "\nbranches (on its close)")
+
+		for _, t := range w.Trees {
+			why := ""
+			if t.Why != "" {
+				why = ": " + t.Why
+			}
+
+			fmt.Fprintf(a.out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
+		}
+	}
+
+	if len(w.Adopted) > 0 {
+		fmt.Fprintln(a.out, "\nowns")
+
+		for _, o := range w.Adopted {
+			what := looseItem{Branch: o.Branch, Worktree: o.Worktree}.name()
+			from := o.How
+			if o.From != "" {
+				from += ": " + o.From
+			}
+
+			fmt.Fprintf(a.out, "  %s in %s (%s)\n", what, o.Repo, from)
+		}
+	}
+
 	if len(v.Parts) > 0 {
 		fmt.Fprintf(a.out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
 
@@ -405,6 +435,14 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 
 	for _, t := range v.Steps {
 		fmt.Fprintf(a.out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), clip(t.Headline(), 70))
+	}
+
+	if len(v.Branches) > 0 {
+		fmt.Fprintln(a.out, "\nbranches")
+
+		for _, b := range v.Branches {
+			fmt.Fprintf(a.out, "  %s  %-8s %s\n", b.Task, b.State, branchLine(b))
+		}
 	}
 }
 
@@ -781,7 +819,9 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 		Short: map[work.State]string{work.Done: "Close a work as done: the owner has the result", work.Dropped: "Drop a work: it is not wanted any more"}[st],
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			closed := ""
+
+			err := a.withState(func(s *shift.Shift) error {
 				w, err := workStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
@@ -805,8 +845,22 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 				s.Log("", "work", w.ID, string(st)+noteSuffix(note))
 				fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st, w.Title)
 
+				if st == work.Done {
+					closed = w.ID
+				}
+
 				return nil
 			})
+			if err != nil || closed == "" {
+				return err
+			}
+
+			// Its branches go now, outside the lock; a pass already running, or what this one could not judge, is the beat's.
+			for _, l := range a.workTrees(time.Now(), closed) {
+				fmt.Fprintln(a.out, l)
+			}
+
+			return nil
 		},
 	}
 
@@ -844,6 +898,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 				}
 
 				w.State, w.Closed, w.Updated = work.Going, nil, s.Now()
+				w.Trees, w.TreesAt = nil, time.Time{}
 				if err := store.Put(w); err != nil {
 					return err
 				}

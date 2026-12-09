@@ -1,23 +1,24 @@
-// The panel over the board's right edge: a card opens to what was asked and what it needs of the owner, said plainly,
+// The panel: an open card covers the whole field left of the session. A card opens to what was asked and what it needs of the owner, said plainly,
 // with a talk with its role on demand; a work opens to its page (WorkPanel).
 import { useEffect, useState, type ReactNode } from "react";
 import { errText, get } from "../api";
 import { crewLine, place, subject } from "../format";
 import type { Card, CardInfo } from "../types";
 import css from "./Drawer.module.css";
-import { Explain } from "./Explain";
+import { Loading } from "./Loading";
+import { Row } from "./Row";
+import { NeedBox } from "./WorkPanel";
 import { WorkPanel } from "./WorkPanel";
 
 interface Props {
   card: Card;
   self: string;
-  wide: boolean; // no session beside it: the panel may take more room
   onClose: () => void;
 }
 
-export function Drawer({ card, self, wide, onClose }: Props) {
+export function Drawer({ card, self, onClose }: Props) {
   return (
-    <aside className={`${css.drawer} ${wide ? css.wide : ""}`} aria-label="Work">
+    <aside className={css.drawer} aria-label="Work">
       {card.kind === "work" ? <WorkPanel card={card} self={self} onClose={onClose} /> : <CardPanel card={card} self={self} onClose={onClose} />}
     </aside>
   );
@@ -52,7 +53,7 @@ function Section({ name, text, need }: { name: string; text?: string; need?: boo
 function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [failed, setFailed] = useState("");
-  const [title, setTitle] = useState(subject(c.title));
+  const title = subject(c.title);
   const [talking, setTalking] = useState(false);
   useEffect(() => {
     get<CardInfo>("api/board/card", { at: c.at, id: c.id || "" }).then(setInfo, (e) => setFailed(errText(e)));
@@ -92,13 +93,18 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
         {failed ? (
           <p className={css.wait}>Could not read it: {failed}</p>
         ) : !info ? (
-          <p className={css.wait}>reading…</p>
+          <Loading />
         ) : (
           <>
-            <Explain card={c} onTitle={setTitle} />
+            {n && (
+              <div className={css.plain}>
+                {info.kind !== "ask" && <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />}
+                <NeedBox n={n} crew={c.at} reload={onClose} bare={info.kind === "ask"} />
+              </div>
+            )}
             {(need || (info.kind === "talk" ? info.title : info.asked) || info.note || info.url) && (
               <details className={css.raw}>
-                <summary>Details</summary>
+                <summary>For the roles</summary>
                 <Section name="Asked of you" text={need} />
                 <Section name={info.kind === "talk" ? "The line it is on" : "As written for the role"} text={info.kind === "talk" ? info.title : info.asked} />
                 <Section name="Latest note" text={info.note} />

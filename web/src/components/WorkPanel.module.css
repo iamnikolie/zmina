@@ -1,16 +1,12 @@
-.back {
-  max-width: 100%; border: 0; background: none; padding: 0; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.back:hover { color: var(--ink); }
+.headTot { margin-left: auto; font: 14px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .state { font-weight: 600; color: var(--muted); }
 .going { color: var(--work); }
 .waiting { color: var(--you); }
 
 .need { margin: .4rem 0; padding: .7rem .8rem; border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-radius: 8px; }
-.needT { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink); font-weight: 500; white-space: pre-wrap; }
-.needX { margin: .35rem 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
-.needR { margin: .35rem 0 0; font-size: 13px; color: var(--you); }
+.needT { margin: 0; font-size: 17px; line-height: 1.45; color: var(--ink); font-weight: 500; white-space: pre-wrap; }
+.needX { margin: .35rem 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
+.needR { margin: .35rem 0 0; font-size: 15px; color: var(--you); }
 .needA { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .6rem; }
 .needA button {
   padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--ink);
@@ -26,39 +22,78 @@
 
 .parts { display: flex; flex-direction: column; gap: .3rem; }
 .part {
-  display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: .6rem; align-items: baseline; width: 100%;
-  padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink);
-  font: 14px var(--sans); text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: auto auto minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: .6rem; align-items: baseline; width: 100%;
+  padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink);
+  font: 15px var(--sans); text-align: left; cursor: pointer;
 }
 .part:hover { border-color: var(--line2); background: var(--panel2); }
 .partMark { margin-top: 0; align-self: center; }
 .partT { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.partN { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.partM { font: 11px var(--mono); color: var(--faint); white-space: nowrap; }
+.partN { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.partM { font: 12px var(--mono); color: var(--faint); white-space: nowrap; }
 .kids { margin: .3rem 0 0 1.1rem; padding-left: .7rem; border-left: 1px solid var(--line2); display: flex; flex-direction: column; gap: .3rem; }
 
 .steps { list-style: none; margin: 0; padding: 0; }
-.step { position: relative; margin-left: .3rem; padding: .6rem 0 .7rem 1.1rem; border-left: 2px solid var(--line2); }
+.step { position: relative; margin-left: .3rem; padding: .45rem 0 .45rem 1.1rem; border-left: 2px solid var(--line2); }
 .step::before {
-  content: ""; position: absolute; left: -6px; top: .85rem; width: 10px; height: 10px; border-radius: 50%;
+  content: ""; position: absolute; left: -6px; top: .75rem; width: 10px; height: 10px; border-radius: 50%;
   background: var(--panel); border: 2px solid var(--muted);
 }
 .s-done::before { background: var(--muted); }
 .s-open::before, .s-waiting::before { border-color: var(--work); }
 .review::before { border-radius: 2px; }
-.stepH { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; font-size: 12px; color: var(--faint); }
-.when, .cost { font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.stepH { display: grid; grid-template-columns: 8.5rem 5.5rem minmax(0, 1fr) 3rem 4rem; align-items: baseline; gap: .8rem; font-size: 13px; color: var(--faint); }
+.stepH > span:nth-child(4) { text-align: right; }
+.role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.when, .cost { font: 13px var(--mono); font-variant-numeric: tabular-nums; }
 .role { color: var(--muted); font-weight: 500; }
-.cost { margin-left: auto; color: var(--muted); }
-.stepT { margin: .2rem 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-.stepN { margin: .25rem 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
-.hand { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .2rem .8rem; margin: .45rem 0 0; font-size: 13px; line-height: 1.5; }
+.cost { color: var(--muted); text-align: right; }
+.stepT { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stepN { margin: .25rem 0 0; font-size: 15px; color: var(--muted); white-space: pre-wrap; }
+.hand { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .3rem 1rem; margin: .6rem 0 0; font-size: 14px; line-height: 1.5; }
 .handRow { display: contents; }
-.hand dt { color: var(--faint); font-weight: 600; font-size: 12px; padding-top: .1rem; }
+.hand dt { color: var(--faint); font-weight: 600; font-size: 13px; padding-top: .1rem; }
 .hand dd { margin: 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.tot p { margin: 0; font: 14px var(--mono); color: var(--ink); }
-.tot .own { margin-top: .25rem; font-size: 12px; color: var(--faint); }
-.out { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: 14px; }
+.own { margin: .5rem 0 0; font: 13px var(--mono); color: var(--faint); }
+.out { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: 16px; }
 .out li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .8rem; align-items: baseline; }
 .yesBy { font-size: 12px; color: var(--faint); }
+
+.caret { color: var(--muted); font-size: 14px; width: 1rem; text-align: center; }
+.partOpen { border-color: var(--line2); background: var(--panel2); }
+/* An open part: its page under its row, a branch of the tree. */
+.kidPage { margin: .2rem 0 .6rem 1.1rem; padding: .2rem 0 .4rem 1.2rem; border-left: 2px solid var(--line2); }
+
+.step summary { list-style: none; cursor: pointer; }
+.step summary::-webkit-details-marker { display: none; }
+.step summary:hover .stepT { text-decoration: underline; text-decoration-color: var(--line2); }
+.step details[open] .stepT { white-space: normal; }
+.more { margin-top: 1.5rem; }
+.more > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); padding: .3rem 0; }
+.more > summary span { font-weight: 400; color: var(--faint); margin-left: .5rem; }
+.more > summary .moreTot { font-family: var(--mono); }
+.more > summary:hover { color: var(--ink); }
+.needMore summary { cursor: pointer; font-size: 13px; color: var(--faint); margin-top: .35rem; }
+
+.checks, .did, .links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: 16px; line-height: 1.45; }
+.checks li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: baseline; color: var(--ink); }
+.tick {
+  display: inline-grid; place-items: center; width: 1rem; height: 1rem; border: 1.5px solid var(--line2); border-radius: 4px;
+  font-size: 11px; line-height: 1; color: var(--bg); transform: translateY(2px);
+}
+.met .tick { background: var(--work); border-color: var(--work); }
+.met { color: var(--muted); }
+.unclear { margin: .5rem 0 0; font-size: 15px; color: var(--you); }
+.did li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .8rem; align-items: baseline; color: var(--ink); }
+.links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); font: 14px var(--mono); overflow-wrap: anywhere; }
+.links a:hover { text-decoration-color: var(--muted); }
+
+/* The roles' text: small and dense, it is read only when looked for. */
+.roles {
+  display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .45rem 1.2rem; margin: .8rem 0 1rem; font-size: 14px; line-height: 1.5;
+}
+.roles dt { color: var(--faint); font-weight: 600; font-size: 12px; padding-top: .15rem; }
+.roles dd { margin: 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ears { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
+.how { color: var(--faint); }

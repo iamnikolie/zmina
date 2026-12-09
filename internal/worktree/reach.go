@@ -107,3 +107,33 @@ func Commit(ctx context.Context, repo, rev string) (string, error) {
 
 	return strings.TrimSpace(out), nil
 }
+
+// Ref is a branch of a repository and the commit it points at.
+type Ref struct {
+	Name string
+	Head string
+}
+
+// Containing are the local branches of repo whose head holds commit (git for-each-ref --contains), each with its head. It is
+// bounded by ctx and Timeout.
+func Containing(ctx context.Context, repo, commit string) ([]Ref, error) {
+	if commit == "" || strings.HasPrefix(commit, "-") {
+		return nil, fmt.Errorf("%q names no commit", commit)
+	}
+
+	out, err := gitCtx(ctx, repo, "for-each-ref", "--contains", commit, "--format=%(objectname) %(refname:short)", "refs/heads/")
+	if err != nil {
+		return nil, err
+	}
+
+	var refs []Ref
+
+	for l := range strings.Lines(out) {
+		head, name, ok := strings.Cut(strings.TrimSpace(l), " ")
+		if ok && name != "" {
+			refs = append(refs, Ref{Name: name, Head: head})
+		}
+	}
+
+	return refs, nil
+}

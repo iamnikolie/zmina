@@ -118,6 +118,10 @@ func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.j
 // overlap do not run a check twice.
 func (l Layout) AfterMergeLock() string { return filepath.Join(l.Dir, "after-merge.lock") }
 
+// WorkTreesLock is the lock a pass that removes the branches of closed works holds (see cmd's workTrees): two passes that overlap
+// do not judge and remove the same branches.
+func (l Layout) WorkTreesLock() string { return filepath.Join(l.Dir, "work-trees.lock") }
+
 // FarClose is the mark that a close as done asked from another node waits on its task's check (see cmd's farCloseBeat): while it
 // is there the ticker looks for such closes; a pass that finds none takes it away. Empty.
 func (l Layout) FarClose() string { return filepath.Join(l.Dir, "far-close.pending") }
@@ -139,6 +143,9 @@ func (l Layout) Loop() string { return filepath.Join(l.Dir, "loop.json") }
 
 // LoopLock is the lock a pass of the merge loop holds while it runs: one pass at a time.
 func (l Layout) LoopLock() string { return filepath.Join(l.Dir, "loop.lock") }
+
+// WorktreeSweepLock is the lock the daily worktree sweep's pass (zmina _worktree-sweep) holds while it runs: one pass at a time.
+func (l Layout) WorktreeSweepLock() string { return filepath.Join(l.Dir, "worktree-sweep.lock") }
 
 // RulesLock is the lock a pass that gathers the facts of typed asks holds while it runs (zmina _rules): one pass at a time.
 func (l Layout) RulesLock() string { return filepath.Join(l.Dir, "rules.lock") }

@@ -41,7 +41,7 @@ type Tree struct {
 	// Branch is the task's branch; Base is the branch (or commit) it started from.
 	Branch string
 	Base   string
-	// Ctx, when set, ends the git calls of Dirty and Merged when it is done (a sweep with a deadline). Remove does
+	// Ctx, when set, ends the git calls of Dirty and Merged when it is done (a sweep a signal stops). Remove does
 	// not take it: a removal cut in the middle leaves a half-deleted worktree that no check can read, a slow one
 	// only leaves the tick waiting, and each of its calls has Timeout.
 	Ctx context.Context
@@ -260,6 +260,30 @@ func (t *Tree) Remove(force bool) error {
 	}
 
 	_, err = git(t.Repo, "branch", flag, t.Branch)
+
+	return err
+}
+
+// RemoveLanded deletes the worktree and its branch once the branch's work is recorded in its line some other way than ancestry
+// (a rebase, a batch, a squash), which git branch -d cannot see: the branch goes with -D, but the worktree is removed only when
+// clean (git worktree remove refuses one with changes), and then the branch is left alone.
+func (t *Tree) RemoveLanded() error {
+	if t.Path != "" {
+		if _, err := os.Stat(t.Path); err == nil {
+			if _, err := git(t.Repo, "worktree", "remove", t.Path); err != nil {
+				return err
+			}
+		} else if _, err := git(t.Repo, "worktree", "prune"); err != nil {
+			return err
+		}
+	}
+
+	exists, err := branchExists(context.Background(), t.Repo, t.Branch)
+	if err != nil || !exists {
+		return err
+	}
+
+	_, err = git(t.Repo, "branch", "-D", t.Branch)
 
 	return err
 }

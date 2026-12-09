@@ -69,12 +69,11 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - [x] 30. Move live crews one at a time, with a way back.
 - [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
 
-## 7. The day's map (Today view) — concept accepted, details open
+## 7. The day's map (Today view) — dropped
 
-- [x] 32. Today beside Board: roles, projects, what came out, lines between them (on main).
-- [ ] 33. Details, with the owner: what a project card says (now the last step's first line), what counts as an output
-  and which to name first, how many projects and roles, a ninth role's colour, the map on a phone, a project card
-  opening its works on the board. Experiments stay on the trial crew until he says.
+- [x] 32. Today beside Board: roles, projects, what came out, lines between them.
+- [x] 33. Dropped by the owner (9 Dec): it told who worked where, which he does not need. The view, its route and the
+  done items' digest are gone; Todo took its place beside Board.
 
 ## 8. Branches and worktrees belong to a work (tear up / tear down)
 
@@ -105,7 +104,7 @@ What the code does today (read 9 Dec):
       work lists its steps' records and those it adopted, with each one's repository, branch, worktree and what made
       it. `zmina work show` lists them, each with its state: live, landed (where, at which commit, how zmina knows),
       kept (which live branch builds on it), or removed.
-- [ ] 35. Nothing is ownerless. A branch or worktree made outside a task is adopted by a work: `task land --into
+- [x] 35. Nothing is ownerless. A branch or worktree made outside a task is adopted by a work: `task land --into
       <batch>` adopts the batch branch for the works of the tasks landed in it; `zmina work adopt W-n --branch
       <name> | --worktree <dir>` adopts one by hand (the lead's `next-*`, `ui/*`, an agent's worktree, a branch
       made by hand). A listing of the crew's repositories names every branch and worktree no work owns, and the daily
@@ -121,7 +120,7 @@ What the code does today (read 9 Dec):
       landing zmina cannot see (a squash) is recorded by the lander with one command. The task file gets one new
       optional field; an older zmina drops it. The after-merge check reads the same record, so a rebased merge
       starts its window too.
-- [ ] 37. Closing a work removes its branches and worktrees. When a work closes as done, each branch and worktree it
+- [x] 37. Closing a work removes its branches and worktrees. When a work closes as done, each branch and worktree it
       owns goes once its landing is recorded and its worktree is clean; one that did not land stays and is named on
       the work page. A branch that another live branch or an open batch builds on stays (that branch's base is it,
       or its tip is in that branch and not in main) and goes when that one is gone. The removal runs outside the
@@ -167,3 +166,5 @@ change needs nothing else and can go in parallel.
 - 2026-12-08: the last client crew to move, moved on the owner's word: server binary rolled with a full copy, 55 works hold its tasks. Item 30 is done for every crew but the one the owner keeps on the old zmina while a client depends on it.
 - 2026-12-08: 31 is set as a reminder to the owner on 15 Dec, 09:00.
 - 2026-12-09: item 8 planned (W-40): branches and worktrees belong to a work; a landing record that survives rebase and stacking; a work's close removes what it owns, a dropped one preserved first; the daily sweep stays as a fallback and finishes its pass (34-39).
+- 2026-12-09: 37: a work closed as done removes its steps' branches and worktrees, judged by the landing record (one seen at the close is recorded then); what stays (not landed, changes, a step open, a live branch or open batch on it) is named on `work show` and the work's page, and looked at again hourly for 14 days after the close.
+- 2026-12-09: 35: a work owns the branches and worktrees made outside its steps (`adopted` in its file, `owns` in `work show`); `task land --into` adopts the batch branch for the task's works, `work adopt` one by hand, `work ownerless` lists the rest with where each stands and `--adopt` places them (unsure ones kept by one work, the owner asked once); the daily sweep tells the dispatcher of new ones once.

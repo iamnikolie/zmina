@@ -3,6 +3,7 @@ package shift
 import (
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/handoff"
+	plaintext "github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 	"path/filepath"
@@ -27,6 +28,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	}
 	instructions += branchReviewRule(s.Crew.Path, t)
 	instructions += s.worksRule(t)
+	instructions += s.reviewChecksRule(t)
 	instructions += s.scoutRule(t)
 	return handoff.Packet{Brief: brief, Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
 }
@@ -76,13 +78,62 @@ func (s *Shift) worksRule(t task.Task) string {
 
 	for _, ref := range t.Works {
 		if w, err := store.Get(ref); err == nil {
-			named = append(named, fmt.Sprintf("%s %q (done when: %s)", w.ID, w.Title, w.DoneWhen))
+			named = append(named, fmt.Sprintf("%s %q (done when: %s%s)", w.ID, w.Title, w.DoneWhen, s.doneChecks(w)))
 		} else {
 			named = append(named, ref)
 		}
 	}
 
 	return fmt.Sprintf(WorksRule, strings.Join(named, "; "), shellWord(s.Crew.Path), t.ID, t.Works[0])
+}
+
+// doneChecks is a work's done check as zmina split it into requirements (plain.Check), each with how it is checked; ""
+// until they are made, or once the done check changed since.
+func (s *Shift) doneChecks(w work.Work) string {
+	checks := plaintext.In(s.Crew.StateDir()).ChecksFor(w.ID, w.DoneWhen)
+	if len(checks) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+
+	b.WriteString("; line by line:")
+
+	for i, c := range checks {
+		fmt.Fprintf(&b, " %d) %s", i+1, c.EARS)
+
+		if c.How != "" {
+			fmt.Fprintf(&b, " [checked by: %s]", c.How)
+		}
+	}
+
+	return b.String()
+}
+
+// reviewChecksRule gives a review or a check of one the done check of the work its step belongs to, line by line, to
+// hold the step to; nothing until zmina split the done check, or for a task of no work.
+func (s *Shift) reviewChecksRule(t task.Task) string {
+	if len(t.Works) == 0 || t.Review == nil && t.Verify == nil {
+		return ""
+	}
+
+	store := &work.Store{Dir: s.Crew.Layout().Works()}
+
+	var named []string
+
+	for _, ref := range t.Works {
+		if w, err := store.Get(ref); err == nil {
+			if c := s.doneChecks(w); c != "" {
+				named = append(named, fmt.Sprintf("%s %q%s", w.ID, w.Title, c))
+			}
+		}
+	}
+
+	if len(named) == 0 {
+		return ""
+	}
+
+	return "The step is part of the work " + strings.Join(named, "; ") + ". Say which of these lines the change meets and which it does not.\n"
 }
 
 // WorksRule is what the seat of a step of a work is told: the work, that the step closes with its result, and where a

@@ -31,9 +31,20 @@
 <main class="settings">
   <section class="set" aria-labelledby="lang-h">
     <h2 id="lang-h">Language</h2>
-    <p class="hint">The language the board explains work to you in. Roles keep writing as their crew file says.</p>
+    <p class="hint">The language the board says work to you in. Roles keep writing to each other as their crew file says.</p>
     <div class="langs" id="langs" role="radiogroup" aria-labelledby="lang-h"></div>
     <p class="saved" id="saved" aria-live="polite"></p>
+  </section>
+  <section class="set" aria-labelledby="cap-h">
+    <h2 id="cap-h">Plain text: daily cap</h2>
+    <p class="hint">A small model says every work, step and question plainly for you, once each time it changes. This is what it may cost a day on this machine; past it the rest waits until tomorrow. 0 turns it off.</p>
+    <form class="cap" id="cap">
+      <label for="cap-v">Dollars a day</label>
+      <input id="cap-v" type="number" min="0" max="50" step="0.5" inputmode="decimal" required>
+      <button type="submit">Save</button>
+      <span class="spent" id="spent"></span>
+    </form>
+    <p class="saved" id="cap-saved" aria-live="polite"></p>
   </section>
 </main>
 <script src="settings.js"></script>

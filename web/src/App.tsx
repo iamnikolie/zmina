@@ -1,5 +1,5 @@
-// zmina ui — the board. Every piece of work is a card in one of four columns: what waits on the owner, what a role is
-// at now, what is handed and waits, what was done today; or the day's map. The owner's own session is the column at
+// zmina ui — the board. Every piece of work is a card in one of three columns: what a role is at now, what is handed
+// and waits, what was done today; what waits on the owner is the Todo view, one card at a time. The owner's own session is the column at
 // the right. The organization shown, the view and the open card stay in the address.
 import { useCallback, useEffect, useRef, useState } from "react";
 import css from "./App.module.css";
@@ -7,13 +7,17 @@ import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
 import { Seat, type SeatHandle } from "./components/Seat";
-import { TodayMap } from "./components/TodayMap";
+import { Todo } from "./components/Todo";
+import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
 import { useStoredSet } from "./hooks/useStoredSet";
 import { useWidth } from "./hooks/useWidth";
 import { NARROW, split } from "./layout";
+import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
+
+const VIEW_NAMES = { board: "Board", todo: "Todo", today: "Today" } as const;
 
 export function App() {
   const live = useBoard();
@@ -47,6 +51,66 @@ export function App() {
   }, [close]);
 
   const shown = (live.board?.cards || []).filter((c) => !place.org || c.org === place.org);
+
+  // What he looks at, told to the session (screen.ts): where he is and his steps there.
+  useEffect(startScreen, []);
+  const openRef = open ? screenCard(open) : undefined;
+  const openSaid = JSON.stringify(openRef);
+  useEffect(() => {
+    tell({ view: place.view, org: place.org, narrow, open: openSaid ? JSON.parse(openSaid) : undefined });
+  }, [place.view, place.org, narrow, openSaid]);
+  // His steps, in the order he took them: a card closed before the view it left for.
+  const openId = open ? open.id || open.key : "";
+  const was = useRef({ where: "", open: "" });
+  useEffect(() => {
+    const where = VIEW_NAMES[place.view] + ", " + (place.org || "all");
+    if (was.current.open && was.current.open !== openId) step("closed " + was.current.open);
+    if (where !== was.current.where) step(where);
+    if (openId && openId !== was.current.open) step("opened " + openId);
+    was.current = { where, open: openId };
+  }, [place.view, place.org, openId]);
+
+  // The cards in sight: on the board with no panel over it, each column's cards inside the column's visible box.
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const boardKey = shown.map((c) => c.key + c.column).join(",");
+  const foldKey = [...folded].join(",");
+  useEffect(() => {
+    if (place.view !== "board" || openId) {
+      tell({ columns: undefined });
+      return;
+    }
+    const scan = () => {
+      const cards = shownRef.current;
+      const columns: ScreenColumn[] = COLUMNS.map((col) => {
+        const mine = cards.filter((c) => c.column === col.key);
+        if (folded.has(col.key)) return { name: col.name, count: mine.length, folded: true };
+        const box = document.querySelector(`[data-col="${col.key}"]`)?.getBoundingClientRect();
+        if (!box) return { name: col.name, count: mine.length };
+        const top = Math.max(box.top, 0);
+        const bottom = Math.min(box.bottom, innerHeight);
+        const sight = mine.filter((c) => {
+          const r = document.querySelector(`[data-card="${CSS.escape(c.key)}"]`)?.getBoundingClientRect();
+          return !!r && r.height > 0 && r.bottom > top + 8 && r.top < bottom - 8;
+        });
+        return { name: col.name, count: mine.length, shown: sight.map(screenCard) };
+      });
+      tell({ columns });
+    };
+    let t = 0;
+    const later = () => {
+      clearTimeout(t);
+      t = window.setTimeout(scan, 250);
+    };
+    later();
+    addEventListener("scroll", later, true);
+    addEventListener("resize", later);
+    return () => {
+      clearTimeout(t);
+      removeEventListener("scroll", later, true);
+      removeEventListener("resize", later);
+    };
+  }, [place.view, openId, boardKey, foldKey, folded]);
   const openCols = COLUMNS.filter((c) => !folded.has(c.key)).length;
   const s = split(width, place.view, seatOpen, openCols, COLUMNS.length - openCols);
 
@@ -56,10 +120,11 @@ export function App() {
         place={place}
         go={go}
         board={live.board}
+        waiting={shown.filter((c) => c.column === "you").length}
         lost={live.lost}
         newer={live.newer}
       />
-      <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px ${s.seat}px minmax(0, 1fr)` }}>
+      <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
         <div className={css.left}>
           {place.view === "board" ? (
             <Board
@@ -74,10 +139,20 @@ export function App() {
               onDrag={() => setSeatOpen(true)}
             />
           ) : (
-            <TodayMap org={place.org} />
+            <Todo
+              cards={shown}
+              ready={!!live.board}
+              onAsk={(c) => {
+                setSeatOpen(true);
+                seat.current?.type(cardRef(c));
+              }}
+              onOpen={(c) => go({ view: "board", card: c.key })}
+              onDrag={() => setSeatOpen(true)}
+            />
           )}
-          {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} wide={!seatOpen} onClose={close} />}
         </div>
+        {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
+        {!s.narrow && <div className={css.gap} />}
         <Seat ref={seat} open={seatOpen} narrow={s.narrow} onOpen={setSeatOpen} named={open} />
       </div>
       {s.narrow && !seatOpen && (

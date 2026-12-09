@@ -1,5 +1,5 @@
-// The four columns. A folded column is a narrow strip with its name and count; the owner's column is split into what
-// holds a role, the decisions asked and the looks (folded); today's done list shows its newest and folds the rest.
+// The three columns: at work, queued, done today. What waits on the owner is on the Todo view, not here. A folded
+// column is a narrow strip with its name and count; today's done list shows its newest and folds the rest.
 import { useState, type DragEvent } from "react";
 import { ago, clock, STALE, subject, who } from "../format";
 import { COL_MAX, STRIP } from "../layout";
@@ -9,17 +9,9 @@ import { Mark } from "./Mark";
 import css from "./Board.module.css";
 
 export const COLUMNS: { key: ColumnKey; name: string; empty: string }[] = [
-  { key: "you", name: "Waits on you", empty: "Nothing waits on you." },
   { key: "work", name: "At work", empty: "No role is at work." },
   { key: "queue", name: "Queued", empty: "Nothing waits its turn." },
   { key: "done", name: "Done today", empty: "Nothing done yet today." },
-];
-
-const GROUPS: { name: string; has: (c: Card) => boolean; fold?: boolean }[] = [
-  { name: "Works", has: (c) => c.kind === "work" },
-  { name: "Holds a role", has: (c) => c.kind === "task" },
-  { name: "Decide", has: (c) => c.kind === "ask" && !!c.decide },
-  { name: "Look", has: (c) => c.kind === "ask" && !c.decide, fold: true },
 ];
 
 // DONE_SHOWN is how many of today's finished pieces show before the rest fold.
@@ -89,33 +81,8 @@ export function Board(p: Props) {
             </button>,
           ];
         }
-        if (col.key === "you" && mine.length) {
-          body = GROUPS.flatMap((g) => {
-            const of = mine.filter(g.has);
-            if (!of.length) return [];
-            if (!g.fold) {
-              return [
-                <h3 key={"g:" + g.name} className={css.group}>
-                  {g.name} <b>{of.length}</b>
-                </h3>,
-                ...of.map(item),
-              ];
-            }
-            const open = opened.has(g.name);
-            const newest = of.reduce((t, c) => Math.max(t, new Date(c.since || 0).getTime()), 0);
-            return [
-              <button key={"g:" + g.name} type="button" className={css.fold} aria-expanded={open} onClick={() => flip(g.name)}>
-                <span>{g.name}</span>
-                <b>{of.length}</b>
-                <span className={css.foldN}>{newest ? "newest " + ago(newest, p.now) : ""}</span>
-                <span className={css.foldW}>{open ? "hide" : "show"}</span>
-              </button>,
-              ...(open ? of.map(item) : []),
-            ];
-          });
-        }
         return (
-          <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name}>
+          <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name} data-col={col.key}>
             <header className={css.colH}>
               <h2>{col.name}</h2>
               <b className={mine.length ? "" : css.zero}>{mine.length}</b>
@@ -141,7 +108,7 @@ interface ItemProps extends Props {
 // long. The id, crew and place are in the panel.
 function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) {
   const sel = c.key === openKey ? css.sel : "";
-  const common = { draggable: true, onDragStart, onClick: () => onOpen(c) };
+  const common = { draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
   if (c.column === "done") {
     return (
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>
