@@ -132,6 +132,22 @@ export function WorkPanel({ card, self, onClose }: { card: Card; self: string; o
                 </ul>
               </section>
             )}
+            {!!page.work.trees?.length && (
+              <section className={css.sec}>
+                <h3>Branches</h3>
+                <ul className={w.out}>
+                  {page.work.trees.map((t) => (
+                    <li key={t.task + " " + t.branch}>
+                      <span className={w.when}>{t.task}</span>
+                      <span>
+                        {t.branch} {t.state}
+                      </span>
+                      <span className={w.yesBy}>{t.why}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {page.parts.length > 0 && (
               <section className={css.sec}>
                 <h3>

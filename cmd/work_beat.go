@@ -39,15 +39,16 @@ func (a *app) workBeat(now time.Time) {
 	}
 
 	works, _, _ := workStore(c).Scan()
-	if !hasOpenWork(works) {
-		return
+	if hasOpenWork(works) {
+		_ = a.withState(func(s *shift.Shift) error {
+			a.moveWorks(s, now)
+
+			return nil
+		})
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
-		a.moveWorks(s, now)
-
-		return nil
-	})
+	// A work closed as done, by this pass or since the last, takes its branches with it; outside the lock.
+	a.printTick(a.workTrees(now, ""))
 }
 
 func hasOpenWork(works []work.Work) bool {

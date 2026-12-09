@@ -118,6 +118,10 @@ func (l Layout) AfterMerge() string { return filepath.Join(l.Dir, "after-merge.j
 // overlap do not run a check twice.
 func (l Layout) AfterMergeLock() string { return filepath.Join(l.Dir, "after-merge.lock") }
 
+// WorkTreesLock is the lock a pass that removes the branches of closed works holds (see cmd's workTrees): two passes that overlap
+// do not judge and remove the same branches.
+func (l Layout) WorkTreesLock() string { return filepath.Join(l.Dir, "work-trees.lock") }
+
 // FarClose is the mark that a close as done asked from another node waits on its task's check (see cmd's farCloseBeat): while it
 // is there the ticker looks for such closes; a pass that finds none takes it away. Empty.
 func (l Layout) FarClose() string { return filepath.Join(l.Dir, "far-close.pending") }

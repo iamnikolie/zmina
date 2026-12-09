@@ -114,6 +114,8 @@ export interface WorkPage {
     done_when?: string;
     closed?: { state: string; at: string; note?: string } | null;
     out?: { at: string; what: string; to: string; answer?: string }[];
+    // trees are its steps' branches and what its close as done did with each: went, or stayed and why.
+    trees?: { task: string; branch: string; state: "went" | "stayed"; why?: string }[];
   };
   status: WorkStatus;
   needs: Need[];

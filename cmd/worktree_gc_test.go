@@ -65,7 +65,7 @@ func newSweepCrew(t *testing.T, key string) *sweepCrew {
 	sc := &sweepCrew{file: crewFile, repo: repo, wt: map[string]string{}, branch: map[string]string{}}
 
 	for _, id := range []string{"T-1", "T-2", "T-3", "T-4"} {
-		out, _, err := zm(t, crewFile, "task", "new", "dev", "--repo", "api", "--worktree", "work "+id)
+		out, _, err := zm(t, crewFile, "task", "new", "dev", "--work", "-", "--repo", "api", "--worktree", "work "+id)
 		require.NoError(t, err)
 
 		sc.wt[id] = strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]

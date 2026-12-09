@@ -392,6 +392,19 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		}
 	}
 
+	if len(w.Trees) > 0 {
+		fmt.Fprintln(a.out, "\nbranches (on its close)")
+
+		for _, t := range w.Trees {
+			why := ""
+			if t.Why != "" {
+				why = ": " + t.Why
+			}
+
+			fmt.Fprintf(a.out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
+		}
+	}
+
 	if len(v.Parts) > 0 {
 		fmt.Fprintf(a.out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
 
@@ -792,7 +805,9 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 		Short: map[work.State]string{work.Done: "Close a work as done: the owner has the result", work.Dropped: "Drop a work: it is not wanted any more"}[st],
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			closed := ""
+
+			err := a.withState(func(s *shift.Shift) error {
 				w, err := workStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
@@ -816,8 +831,22 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 				s.Log("", "work", w.ID, string(st)+noteSuffix(note))
 				fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st, w.Title)
 
+				if st == work.Done {
+					closed = w.ID
+				}
+
 				return nil
 			})
+			if err != nil || closed == "" {
+				return err
+			}
+
+			// Its branches go now, outside the lock; a pass already running, or what this one could not judge, is the beat's.
+			for _, l := range a.workTrees(time.Now(), closed) {
+				fmt.Fprintln(a.out, l)
+			}
+
+			return nil
 		},
 	}
 
@@ -855,6 +884,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 				}
 
 				w.State, w.Closed, w.Updated = work.Going, nil, s.Now()
+				w.Trees, w.TreesAt = nil, time.Time{}
 				if err := store.Put(w); err != nil {
 					return err
 				}

@@ -121,7 +121,7 @@ What the code does today (read 9 Dec):
       landing zmina cannot see (a squash) is recorded by the lander with one command. The task file gets one new
       optional field; an older zmina drops it. The after-merge check reads the same record, so a rebased merge
       starts its window too.
-- [ ] 37. Closing a work removes its branches and worktrees. When a work closes as done, each branch and worktree it
+- [x] 37. Closing a work removes its branches and worktrees. When a work closes as done, each branch and worktree it
       owns goes once its landing is recorded and its worktree is clean; one that did not land stays and is named on
       the work page. A branch that another live branch or an open batch builds on stays (that branch's base is it,
       or its tip is in that branch and not in main) and goes when that one is gone. The removal runs outside the
@@ -167,3 +167,4 @@ change needs nothing else and can go in parallel.
 - 2026-12-08: the last client crew to move, moved on the owner's word: server binary rolled with a full copy, 55 works hold its tasks. Item 30 is done for every crew but the one the owner keeps on the old zmina while a client depends on it.
 - 2026-12-08: 31 is set as a reminder to the owner on 15 Dec, 09:00.
 - 2026-12-09: item 8 planned (W-40): branches and worktrees belong to a work; a landing record that survives rebase and stacking; a work's close removes what it owns, a dropped one preserved first; the daily sweep stays as a fallback and finishes its pass (34-39).
+- 2026-12-09: 37: a work closed as done removes its steps' branches and worktrees, judged by the landing record (one seen at the close is recorded then); what stays (not landed, changes, a step open, a live branch or open batch on it) is named on `work show` and the work's page, and looked at again hourly for 14 days after the close.

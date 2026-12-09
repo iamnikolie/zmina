@@ -3100,6 +3100,19 @@ one of its steps), answered yes or in his words by the owner himself (his hand, 
 role), and not the yes of something that went out already. `work show` and the work's page list what went out, when, to
 whom, on which yes.
 
+**A work closed as done takes its branches and worktrees with it** (the work beat's close, or `work done`), in a crew
+that collects worktrees (`worktree_gc: daily`; off or unset, they stay as before): each of its
+steps' branches goes once its landing is recorded on the task (`reached`, which survives a rebase, a stack and a batch;
+never ancestry) and its worktree is clean; the branch goes with `-D`, the worktree only clean. One stays, with why: its
+step is still open, its check after merge has not seen the merge or its review is under way (as the sweep holds them),
+its work did not land, its worktree has changes, or another live branch or open batch builds on it (a
+task's branch whose base it is, or, while its head is not in main, any branch that holds its head and has work of its
+own past it; a batch an accept record took in at the head it has is not open). What stayed is looked at again each hour
+for 14 days after the close, so one kept for the branch built on it goes once that one is gone; the daily sweep has the
+rest. The removal runs outside the state lock, each branch under the lock alone, each an event (`worktree removed`), and
+the work keeps the record (`trees`): `work show` and the work's page list what went and what stayed and why. A reopen
+clears it; a dropped work keeps its branches.
+
 A task filed with no work becomes a work of its own (`task new` makes one from its text): what the owner sees and receives
 is works. Not wrapped: `--work -`, loop work and reviews. So a role closes every step with its handoff (`task result`
 first, or `task done --result`); `task done --note` alone is refused for a step.
@@ -3127,12 +3140,12 @@ the task a failed check after merge makes are steps of the works of the task the
 |---|---|
 | `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
 | `zmina work ls [<node>/<crew>] [--all] [--top] [--json]` | open works (`--all`: closed too; `--top`: no part of another work of this crew): id, state, steps done/all, parts done/all, age, title, now line. |
-| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps; its branches (below). |
+| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps; its branches (below), and once it closed as done what its close did with each (`branches (on its close)`). |
 | `zmina work add <work> <task>... [--remove]` | make tasks steps of a work (any reference; a local one must exist), or take them out. |
 | `zmina work part <work> <parent> [--remove]` | make a work a part of another, or not. |
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
 | `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
-| `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. |
+| `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. Done removes its steps' landed, clean branches and worktrees at once and prints `W-n branches: …`. |
 | `zmina work new … --review off\|1-5` / `work set <id> --review off\|1-5\|crew` | how its steps are reviewed: not at all, or at most that many rounds (never more than `auto_review`'s); default the crew file's. The fewest any of a step's works allows counts. |
 | `zmina work out <id> --what "<what>" --to "<whom>" --yes <A-n>` | record what went outside for the work, on the owner's yes (above). |
 | `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |

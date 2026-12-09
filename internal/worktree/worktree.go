@@ -264,6 +264,30 @@ func (t *Tree) Remove(force bool) error {
 	return err
 }
 
+// RemoveLanded deletes the worktree and its branch once the branch's work is recorded in its line some other way than ancestry
+// (a rebase, a batch, a squash), which git branch -d cannot see: the branch goes with -D, but the worktree is removed only when
+// clean (git worktree remove refuses one with changes), and then the branch is left alone.
+func (t *Tree) RemoveLanded() error {
+	if t.Path != "" {
+		if _, err := os.Stat(t.Path); err == nil {
+			if _, err := git(t.Repo, "worktree", "remove", t.Path); err != nil {
+				return err
+			}
+		} else if _, err := git(t.Repo, "worktree", "prune"); err != nil {
+			return err
+		}
+	}
+
+	exists, err := branchExists(context.Background(), t.Repo, t.Branch)
+	if err != nil || !exists {
+		return err
+	}
+
+	_, err = git(t.Repo, "branch", "-D", t.Branch)
+
+	return err
+}
+
 // branchExists tells "no such branch" (git exit 1) from a git that failed.
 func branchExists(parent context.Context, repo, branch string) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, Timeout)

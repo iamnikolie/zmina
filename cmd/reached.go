@@ -334,10 +334,11 @@ func closedAt(t task.Task) time.Time {
 	return t.Updated
 }
 
-// reachedFound is a landing a look saw: the task and its record.
+// reachedFound is a landing a look saw: the task and its record, with the record it found stale and writes over (nil: none).
 type reachedFound struct {
-	id string
-	r  *task.Reached
+	id    string
+	r     *task.Reached
+	stale *task.Reached
 }
 
 // reachedLook is the beat's look with no lock for the landings of candidates, newest first, bounded by ctx: what it saw. A task
