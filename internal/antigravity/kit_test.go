@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/kit"
 )
 
 func TestLoadKitConfig(t *testing.T) {
@@ -48,4 +50,25 @@ func TestLoadKitConfig(t *testing.T) {
 
 	_, err = LoadKitConfig(filepath.Join(t.TempDir(), "missing.json"))
 	assert.ErrorContains(t, err, "antigravity kit config")
+}
+
+// What zmina's kit builder writes is what the bridge reads: an empty kit, and one with every kind of server it makes.
+func TestLoadKitConfigReadsWhatTheBuilderWrites(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pat")
+	require.NoError(t, kit.BuildAntigravity(dir, kit.ResolveAntigravity(nil, kit.Names{})))
+
+	k, err := LoadKitConfig(filepath.Join(dir, kit.AntigravityFile))
+	require.NoError(t, err)
+	assert.Empty(t, k.rules())
+	assert.Empty(t, k.servers())
+
+	path := filepath.Join(t.TempDir(), kit.AntigravityFile)
+	require.NoError(t, os.WriteFile(path, []byte(`{"rules": "House rule.\n", "mcpServers": [
+		{"name": "bare", "command": "bare-mcp", "args": [], "env": []},
+		{"name": "docs", "command": "docs-mcp", "args": ["--port", "0"], "env": [{"name": "A", "value": "1"}]},
+		{"type": "http", "name": "search", "url": "https://search.example", "headers": [{"name": "X-Team", "value": "acme"}]}]}`), 0o600))
+
+	k, err = LoadKitConfig(path)
+	require.NoError(t, err)
+	assert.Len(t, k.servers(), 3)
 }
