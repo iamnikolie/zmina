@@ -560,7 +560,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().StringVar(&kind, "kind", "", "decision or check (default: decision with --rec, else check)")
 	c.Flags().StringVar(&ask.Role, "from", "", "the role that asks (default $ZMINA_ROLE, else hand)")
 	c.Flags().StringVar(&ask.Task, "task", "", "the task it is about")
-	c.Flags().StringVar(&ask.Work, "work", "", "the work it is about (W-<n>; default: the work of --task, when it has one): it waits on you until answered")
+	c.Flags().StringVar(&ask.Work, "work", "", "the work it is about (W-<n>, or <node>/<crew>/W-<n> of another node, taken as written; default: the work of --task, when it has one): it waits on you until answered")
 	c.Flags().StringVar(&ask.Rec, "rec", "", "the recommended answer: yes takes it (also --recommend)")
 	c.Flags().StringArrayVar(&ask.Options, "option", nil, "an answer the owner can pick, in a few words (repeat it for each; a phone shows them as buttons)")
 	c.Flags().SetNormalizeFunc(recommendIsRec)

@@ -76,6 +76,10 @@ type TerminalServices struct {
 	OrgPut func(org string, payload []byte, by string) (OrgPutResult, error)
 	// Space is the home of the shared spaces whose declarations name this node their home (space/...): nil when none is served.
 	Space SpaceHome
+	// WorkAct is the owner's write to a work of one of the node's crews (work/act: done, drop, reopen). The mesh has checked the
+	// request's form, that the node that sent it is the one the owner signed it for, its time, and its fields; the node checks the
+	// crew, the work and the move of its state, writes it with its event, and returns the receipt. A refusal writes nothing.
+	WorkAct func(WorkCall) (WorkActResult, error)
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a
@@ -117,6 +121,12 @@ type TerminalRequest struct {
 	// wire before carry neither, so what they sign is what it was.
 	From     []byte `json:"from,omitempty"`
 	NotAfter int64  `json:"not_after,omitempty"`
+	// Session is who asked on the owner's node for a write to a work (work/act): "terminal", "seat ui", "cockpit", "role dispatcher
+	// of crew default". Yes is the ask of the owner's node whose yes a role's write goes on, Answer the owner's words on it. All
+	// inside what the owner signs.
+	Session string `json:"session,omitempty"`
+	Yes     string `json:"yes,omitempty"`
+	Answer  string `json:"answer,omitempty"`
 }
 
 // How long a request that changes what a node runs stays good: the owner signs it for requestLife, and the target takes it until
@@ -129,9 +139,12 @@ const (
 )
 
 // boundCaller reports an op whose request names the node that sends it and the time it is good until: a push of a crew file or of an
-// organization's declaration, and the steps of a move. They run code on the target, so a request for one is useless to anyone who got hold of it on the way: a relay
-// that kept it and sends it on a session of its own (where the key proved is the relay's) is refused, and so is one it sends late.
-func boundCaller(op string) bool { return op == "crew/put" || op == "org/put" || roleOp(op) }
+// organization's declaration, the steps of a move, and a write to a work. They change what the target runs or holds, so a request for
+// one is useless to anyone who got hold of it on the way: a relay that kept it and sends it on a session of its own (where the key
+// proved is the relay's) is refused, and so is one it sends late.
+func boundCaller(op string) bool {
+	return op == "crew/put" || op == "org/put" || op == "work/act" || roleOp(op)
+}
 
 // terminalMessage is what an owner request in the old form signs: the operation, the challenge the serving node chose
 // and the request. It names no node, so it is accepted only while strict_requests is off.
@@ -275,8 +288,12 @@ func (n *Node) serveTerminal(ctx context.Context, c *conn, w wire, s *TerminalSe
 	case form == formNone:
 		return fail(errors.New("terminal access requires the owner's signature"))
 	case boundCaller(w.Op) && form != formBound:
-		// Whatever strict_requests says: a push or a move changes what the node runs, and only a request bound to this node, to the
-		// key it proved and to this session's challenge may.
+		// Whatever strict_requests says: a push, a move or a write to a work changes what the node runs or holds, and only a request
+		// bound to this node, to the key it proved and to this session's challenge may.
+		if w.Op == "work/act" {
+			return fail(errors.New("a write to a work takes only a request bound to this node: update zmina on the owner's node"))
+		}
+
 		return fail(fmt.Errorf("%s takes only an owner request bound to this node: update zmina on the owner's node", w.Op))
 	case form == formLegacy && n.StrictRequests:
 		return fail(errors.New("this node takes only owner requests addressed to it (strict_requests is on): update zmina on the owner's node"))
@@ -302,6 +319,10 @@ func (n *Node) serveTerminal(ctx context.Context, c *conn, w wire, s *TerminalSe
 
 	if w.Op == "org/put" {
 		return n.serveOrgPut(c, req, s)
+	}
+
+	if w.Op == "work/act" {
+		return n.serveWorkAct(c, req, s)
 	}
 
 	if roleOp(w.Op) {

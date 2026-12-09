@@ -70,6 +70,10 @@ type wire struct {
 	// its signature, over the other side's nonce, is CrewSyncSig (in the server's hello, in the client's auth).
 	CrewSync    bool   `json:"crew_sync,omitempty"`
 	CrewSyncSig []byte `json:"crew_sync_sig,omitempty"`
+	// WorkAct, in a hello, says the node takes (and, for the owner, sends) the owner's write to a work of one of its crews
+	// (work/act); its signature, over the other side's nonce, is WorkActSig (in the server's hello, in the client's auth).
+	WorkAct    bool   `json:"work_act,omitempty"`
+	WorkActSig []byte `json:"work_act_sig,omitempty"`
 	// CrewLines, in a hello, says the node takes typed bodies between roles (CrewBody), for itself and to carry on; its
 	// signature, over the other side's nonce and the body cap it told, is CrewLinesSig (in the server's hello, in the
 	// client's auth).
@@ -232,6 +236,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		TellReceipts: true, TellReceiptsSig: ed25519.Sign(n.Key, tellReceiptCapabilityMessage("server", hi.Nonce, BodyMax)),
 		TerminalV2: true, TerminalV2Sig: ed25519.Sign(n.Key, terminalV2CapabilityMessage("server", hi.Nonce)),
 		CrewSync: true, CrewSyncSig: ed25519.Sign(n.Key, crewSyncCapabilityMessage("server", hi.Nonce)),
+		WorkAct: true, WorkActSig: n.workActSig("server", hi.Nonce),
 		CrewLines: n.CrewLines != nil, CrewLinesSig: n.crewLinesSig("server", hi.Nonce),
 		OrgLines: n.saysOrgLines(), OrgLinesSig: n.orgLinesSig("server", hi.Nonce),
 		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs),
@@ -269,6 +274,9 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if hi.CrewSync && !ed25519.Verify(hi.Cert.Key, crewSyncCapabilityMessage("client", mine), auth.CrewSyncSig) {
 		return fail(errors.New("unauthenticated crew_sync capability"))
 	}
+	if hi.WorkAct && !ed25519.Verify(hi.Cert.Key, workActCapabilityMessage("client", mine), auth.WorkActSig) {
+		return fail(errors.New("unauthenticated work_act capability"))
+	}
 	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("client", mine, hi.BodyMax), auth.CrewLinesSig) {
 		return fail(errors.New("unauthenticated crew_lines capability"))
 	}
@@ -287,7 +295,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
 		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
-		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace}
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -314,7 +322,7 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 
 		switch w.Op {
 		case "terminal/list", "terminal/open", "terminal/history", "chat/read", "chat/send", "chat/action", "chat/upload", "chat/file", "chat/paths", "chat/rolefile", "chat/looked",
-			"crew/status", "todo/act", "alarm/act", "item/read", "crew/put", "org/put", "role/move", "role/take":
+			"crew/status", "todo/act", "alarm/act", "item/read", "crew/put", "org/put", "role/move", "role/take", "work/act":
 			return n.serveTerminal(ctx, c, w, services)
 		case opSpacePublish, opSpaceStage, opSpaceHead, opSpaceLog, opSpaceRead:
 			// A refresh asks several things on one session: it goes on after each answer.
@@ -493,7 +501,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	orgs := n.orgData()
 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
-		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true,
+		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true, WorkAct: true,
 		CrewLines: n.CrewLines != nil, OrgLines: n.saysOrgLines(), OrgV1: true, Orgs: orgs, OrgSpace: true}); err != nil {
 		return "", err
 	}
@@ -535,6 +543,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if hi.CrewSync && !ed25519.Verify(hi.Cert.Key, crewSyncCapabilityMessage("server", mine), hi.CrewSyncSig) {
 		return "", errors.New("unauthenticated crew_sync capability")
 	}
+	if hi.WorkAct && !ed25519.Verify(hi.Cert.Key, workActCapabilityMessage("server", mine), hi.WorkActSig) {
+		return "", errors.New("unauthenticated work_act capability")
+	}
 	if hi.CrewLines && !ed25519.Verify(hi.Cert.Key, crewLinesCapabilityMessage("server", mine, hi.BodyMax), hi.CrewLinesSig) {
 		return "", errors.New("unauthenticated crew_lines capability")
 	}
@@ -558,6 +569,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		TellReceiptsSig: ed25519.Sign(n.Key, tellReceiptCapabilityMessage("client", hi.Nonce, BodyMax)),
 		TerminalV2Sig:   ed25519.Sign(n.Key, terminalV2CapabilityMessage("client", hi.Nonce)),
 		CrewSyncSig:     ed25519.Sign(n.Key, crewSyncCapabilityMessage("client", hi.Nonce)),
+		WorkActSig:      n.workActSig("client", hi.Nonce),
 		CrewLinesSig:    n.crewLinesSig("client", hi.Nonce),
 		OrgLinesSig:     n.orgLinesSig("client", hi.Nonce),
 		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews)),
@@ -575,7 +587,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
 		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
-		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace}
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -762,6 +774,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.Crews, p.CrewsAt = caps.Crews, now
 			p.OrgV1, p.Orgs = caps.OrgV1, caps.Orgs
 			p.OrgSpace = caps.OrgSpace
+			p.WorkAct = caps.WorkAct
 		})
 		// Only a relay the owner named may carry: a peer's own claim that it reaches a node is not enough.
 		relay := isRelay(ps, cert.Name)

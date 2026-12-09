@@ -369,6 +369,9 @@ type Peer struct {
 	// OrgSpace: the peer authenticated org_space in its last session with this node — it speaks the shared space of an
 	// organization (a home serves it, a member node refreshes from it).
 	OrgSpace bool `json:"org_space,omitempty"`
+	// WorkAct: the peer authenticated work_act in its last session with this node — it takes the owner's write to a work of one
+	// of its crews (zmina work done|drop|reopen <node>/<crew>/W-n).
+	WorkAct bool `json:"work_act,omitempty"`
 }
 
 // Takes is the longest body the peer takes: what it told, else what an older zmina takes.
