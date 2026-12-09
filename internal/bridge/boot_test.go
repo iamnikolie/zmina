@@ -1,4 +1,4 @@
-package codex
+package bridge
 
 import (
 	"os"

@@ -728,6 +728,11 @@ key besides those, a `${...}` (Claude Code expands it, agy would not). A kit nam
 is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
 built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
 
+The bridge (`zmina _agy`, hidden; zmina does not start it yet) runs `agy acp --stdio` in the role's pane: the
+boot is the session's first prompt, zmina's lines come through its inbox, and a permission agy asks for waits at the
+console for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `args` carrying `--sandbox` or
+`--dangerously-skip-permissions` is refused: they come only from `sandbox` and `approval_policy`.
+
 ### Delivery: the agent's own channel
 
 With `delivery: native` (the default) zmina gives a role its lines on its agent's own channel, not typed into its
@@ -882,7 +887,7 @@ A role started by an earlier zmina has neither hook until its next start and sho
 
 A start also records the zmina version that made it. After an install the roles keep the hook command lines the
 earlier zmina wrote and run them with the new executable: the hidden commands and flags those lines name
-(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, `_context-check`, the `_codex` bridge's flags) stay valid across versions, a renamed one
+(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, `_context-check`, the `_codex`/`_agy` bridges' flags) stay valid across versions, a renamed one
 keeps its old name. A Codex role's bridge and a running `zmina ui` keep the earlier zmina's code until they are started
 again. `zmina doctor` says which (`versions`): a cockpit or a Codex bridge of another version warns, Claude roles
 started by another version are listed without a warning; `zmina restart <role> --continue` starts one with this
