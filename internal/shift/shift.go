@@ -170,6 +170,8 @@ type Shift struct {
 	Peer Peer
 	// CodexInbox queues lines for a Codex role's bridge; nil types them into its console.
 	CodexInbox Peer
+	// AntigravityInbox queues lines for an Antigravity role's bridge; nil types them into its console.
+	AntigravityInbox Peer
 	// Rules are the screen rules this crew's panes are read by: the embedded tables with the crew's own screen-rules.yaml over
 	// them. Nil reads by the embedded ones. It is the shift's own, never shared between crews (ScreenRules).
 	Rules *screenrules.Table
@@ -601,7 +603,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	if v.State == PresenceUp {
 		v.Now, v.NowAt = rs.Now, rs.NowAt
 
-		if s.isCodex(name) {
+		if s.isBridge(name) {
 			v.Prompt = sess != nil && sess.Status == "waiting"
 		} else {
 			_, ok, err := s.Tmux.Prompt(name)
@@ -618,7 +620,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		why.Screen, why.ScreenErr = text, err
 
 		if err == nil {
-			if v.Prompt && !s.isCodex(name) {
+			if v.Prompt && !s.isBridge(name) {
 				screen = s.dialogOf(name, sess, text)
 			}
 			if line := s.NowLine(text); line != "" {
@@ -651,7 +653,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		}
 
 		// The question its hook recorded, when that is the one on screen; else what the screen reads as.
-		if v.Prompt && !s.isCodex(name) {
+		if v.Prompt && !s.isBridge(name) {
 			q, qcur, qwhy := s.askedLook(name, sess)
 			why.Question, why.QuestionCurrent, why.QuestionWhy = q, qcur, qwhy
 
@@ -681,6 +683,9 @@ func (s *Shift) Command(r *crew.Role, resume string) []string {
 func (s *Shift) commandIn(r *crew.Role, resume, dir string) ([]string, error) {
 	if r.IsCodex() {
 		return s.codexCommand(r, resume), nil
+	}
+	if r.IsAntigravity() {
+		return s.antigravityCommand(r, resume), nil
 	}
 	argv := []string{s.Crew.Claude}
 	if r.Model != "" {
@@ -1049,7 +1054,8 @@ func (s *Shift) Env(r *crew.Role) []string {
 			home = crew.ExpandHome("~/.codex")
 		}
 		env = append(env, "CODEX_HOME="+home)
-	} else {
+	} else if !r.IsAntigravity() {
+		// An Antigravity seat keeps agy's own home (~/.gemini): it gets zmina's names, the path and the locale only.
 		env = append([]string{"CLAUDE_CONFIG_DIR=" + s.Crew.Namespace}, env...)
 		env = append(env, r.Env()...)
 	}
@@ -1110,12 +1116,6 @@ func (s *Shift) start(name string, o UpOptions) error {
 	// A role the crew file places on another node is never started here: every start of every kind passes this line.
 	if err := s.errPlacedAway(name); err != nil {
 		return err
-	}
-
-	// An Antigravity seat is in the crew file before its bridge is in zmina: it is refused here, so nothing of it
-	// half-starts (a Claude command line in its pane).
-	if r.IsAntigravity() {
-		return fmt.Errorf("%s: runtime antigravity: the bridge is not built yet", name)
 	}
 
 	// Nothing starts from a crew file that is not committed in git as it is: the file is the crew's settings, and git is where
@@ -1251,7 +1251,7 @@ func (s *Shift) start(name string, o UpOptions) error {
 		return fmt.Errorf("%s: not started: %w", name, err)
 	}
 
-	boot, err := s.codexBoot(r)
+	boot, err := s.bridgeBoot(r)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -1358,7 +1358,7 @@ func (s *Shift) BeginDown(name string, o DownOptions) (bool, error) {
 	// A line typed into it that it took is closed while its status can still be read.
 	s.closeTakenTyped(name)
 
-	if s.isCodex(name) && o.Clear {
+	if s.isBridge(name) && o.Clear {
 		s.remember(name, p)
 		rs.Up, rs.Held, rs.Downing = false, name != s.Crew.Dispatcher, s.Now()
 		// The bridge uses canonical terminal input: C-u discards a draft without answering a pending request.

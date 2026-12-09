@@ -49,6 +49,7 @@ const (
 	AcceptedTyped      = "typed"
 	AcceptedSocket     = "socket"
 	AcceptedCodexInbox = "codex-inbox"
+	AcceptedAgyInbox   = "agy-inbox"
 
 	SeenTranscript = "transcript"
 	SeenTaken      = "taken"
@@ -102,7 +103,7 @@ type CardBell struct {
 	Shown time.Time `json:"shown,omitzero"`
 }
 
-// CardAccepted is when and how the role's input or inbox took the line: How is typed, socket or codex-inbox.
+// CardAccepted is when and how the role's input or inbox took the line: How is typed, socket, codex-inbox or agy-inbox.
 type CardAccepted struct {
 	At      time.Time `json:"at"`
 	How     string    `json:"how"`
@@ -888,10 +889,14 @@ func (s *Shift) seenBy(name string) string {
 	return SeenTranscript
 }
 
-// acceptedBy is how a post is accepted: by the Claude role's inbox socket, or by the Codex bridge's inbox.
+// acceptedBy is how a post is accepted: by the Claude role's inbox socket, or by the Codex or Antigravity bridge's inbox.
 func (s *Shift) acceptedBy(name string) string {
 	if r, err := s.Role(name); err == nil && r.IsCodex() {
 		return AcceptedCodexInbox
+	}
+
+	if s.isAntigravity(name) {
+		return AcceptedAgyInbox
 	}
 
 	return AcceptedSocket

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -480,6 +481,10 @@ func (s *Shift) orphanIdle(info tmux.SessionInfo, holds []string, stopped bool, 
 	if sess == nil {
 		codexReg := &codex.Registry{Dir: filepath.Join(s.Crew.StateDir(), "codex")}
 		sess, _ = codexReg.ByPID(pane.PID)
+	}
+
+	if sess == nil {
+		sess, _ = (&antigravity.Registry{Dir: s.antigravityDir()}).ByPID(pane.PID)
 	}
 
 	if sess == nil || sess.Status != "idle" || now.Sub(sess.StatusSince()) < time.Duration(s.Crew.IdleMinutes)*time.Minute {

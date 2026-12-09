@@ -39,6 +39,10 @@ func (s *Shift) engineOf(name string) string {
 		return screenrules.Codex
 	}
 
+	if s.isAntigravity(name) {
+		return screenrules.Antigravity
+	}
+
 	return screenrules.Claude
 }
 
@@ -122,13 +126,13 @@ func (s *Shift) watchScreen(name string, now time.Time) []string {
 	rs := s.State.Role(name)
 
 	_, ok, err := s.Tmux.Prompt(name)
-	if s.isCodex(name) {
+	if s.isBridge(name) {
 		// The bridge hides its input line during normal work. Only a structured
 		// waiting status proves that an approval or question blocks the turn.
 		sess := s.session(name)
 		ok, err = sess == nil || sess.Status != "waiting", nil
 	}
-	if err == nil && !ok && !s.isCodex(name) && s.trust(name) {
+	if err == nil && !ok && !s.isBridge(name) && s.trust(name) {
 		// Answered at once: the boot goes on.
 		return nil
 	}

@@ -562,7 +562,7 @@ func (s *Shift) screenFacts(v View, r Reasoning) ScreenFacts {
 		}
 	}
 
-	if v.Prompt && !s.isCodex(v.Role) {
+	if v.Prompt && !s.isBridge(v.Role) {
 		f.Dialog = r.dialogFact(v)
 	}
 
@@ -606,7 +606,7 @@ func (s *Shift) queueFacts(v View, r Reasoning, rs *RoleState) QueueFacts {
 	// Held for a failed turn: the test the delivery makes (failureHeld) — a record of this session, the turn it is idle since,
 	// within its hold — over the session this very look read, so that what ls shows of the hold (turn_error_held_until) and
 	// this can never differ.
-	if f := r.Failure; r.FailureCurrent && f.holds(r.At) && !s.isCodex(v.Role) {
+	if f := r.Failure; r.FailureCurrent && f.holds(r.At) && !s.isBridge(v.Role) {
 		c := f.Class()
 		q.Held = &HoldFact{Kind: string(c.Kind), Text: quote(f.Text()), Why: HoldWords(f, s.Crew.Location()),
 			Until: f.holdEnd().In(s.Crew.Location()), At: f.At}

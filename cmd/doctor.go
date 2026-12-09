@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/peer"
@@ -263,7 +264,7 @@ func (a *app) diagnose() []check {
 // checkBoot shows what zmina adds to every fresh role session's prefix: its standing rules, by what the crew file
 // turns on, and whether the skill list (Claude Code's own, usually larger) is trimmed.
 func checkBoot(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, Self: self(), State: shift.NewState()}
+	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, AntigravityInbox: antigravity.Inbox{}, Self: self(), State: shift.NewState()}
 
 	most, mostRole, total, n := 0, "", 0, 0
 	for _, name := range c.Names() {

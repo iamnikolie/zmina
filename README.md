@@ -35,7 +35,7 @@ zmina tell box-ops/ops "the dump is ready"   # a crew on another machine or user
 Reference: `zmina skill` (`cmd/skill.md`, embedded in the binary). An example crew with five roles
 and their boot documents, ready to copy: `examples/`. A ready watch source: `contrib/disk-free.sh`.
 
-## Mixed Claude and Codex crews
+## Mixed Claude, Codex and Antigravity crews
 
 Set `runtime: codex` on selected roles; omitted runtime keeps Claude Code:
 
@@ -65,6 +65,23 @@ Profiles apply through per-thread overrides; explicit role settings win. Token u
 and feeds `usage`, task costs and budgets at API-equivalent rates. Claude Remote Control/tool filters
 remain Claude-only. Full adapter
 settings and limitations: `zmina skill` → **Codex roles**.
+
+Set `runtime: antigravity` to run a seat on Antigravity (`agy acp`) behind zmina's bridge, with the
+owner's own agy login:
+
+```yaml
+roles:
+  architect:
+    runtime: antigravity
+    model: your-model-high      # an id from `agy models`
+    mode: auto                  # accept-edits | auto | plan
+    approval_policy: on-request # asked in the bridge console; never: skip permissions
+    kit: {skills: [review], rules: [house], mcp: [tracker]}
+```
+
+The same `up`, `ls`, `send`, `restart --continue` and `down` work; `zmina attach <role> --raw` opens
+the bridge console. Its kit applies skills, rules and MCP servers; hooks, agents and settings are
+refused. Details: `zmina skill` → **Antigravity roles**.
 
 ## Install
 

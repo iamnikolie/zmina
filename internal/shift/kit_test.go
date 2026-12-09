@@ -410,9 +410,9 @@ roles:
 	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"))
 }
 
-// An Antigravity role's kit is built as its start builds it (the start itself waits for its bridge): its session
-// config holds the rules and the MCP servers as ACP's list, and its skills are linked into the dir it starts in, their
-// paths in the repo's info/exclude. A kit naming hooks or subagents, not applied to it, is refused and builds nothing.
+// An Antigravity role's kit is built at its start: its session config holds the rules and the MCP servers as ACP's
+// list, its bridge's command line points at it, and its skills are linked into the dir it starts in, their paths in
+// the repo's info/exclude. A kit naming hooks or subagents, not applied to it, refuses the start and builds nothing.
 func TestAnAntigravityKitRoleGetsItsSessionConfigAndSkills(t *testing.T) {
 	lib := kitLibrary(t)
 
@@ -435,10 +435,10 @@ roles:
     kit: {hooks: [recall], agents: [scout], skills: [notes]}
 `)
 
-	pat := f.s.Crew.Roles["pat"]
-	require.NoError(t, f.s.buildKit(pat))
+	require.NoError(t, f.s.Up("pat"))
 
 	dir := f.s.Crew.Layout().Kit("pat")
+	assert.Subset(t, f.tm.argv["pat"], []string{"_agy", "--kit-config", filepath.Join(dir, "antigravity-config.json")})
 	assert.Equal(t, []string{"antigravity-config.json", "rules.md", "skills"}, names(t, dir))
 
 	raw, err := os.ReadFile(filepath.Join(dir, "antigravity-config.json"))
@@ -446,8 +446,6 @@ roles:
 	assert.JSONEq(t, `{"rules": "House rule.\n", "mcpServers": [
 		{"type": "http", "name": "docs", "url": "https://docs.example.com/mcp", "headers": []},
 		{"name": "tracker", "command": "tracker-mcp", "args": ["--quiet"], "env": []}]}`, string(raw))
-
-	require.NoError(t, f.s.linkKitSkills(pat, repo))
 
 	link, err := os.Readlink(filepath.Join(repo, ".agents", "skills", "review"))
 	require.NoError(t, err)
@@ -458,7 +456,7 @@ roles:
 	assert.Contains(t, string(exclude), "\n/.agents/skills/review\n")
 	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
 
-	require.ErrorContains(t, f.s.buildKit(f.s.Crew.Roles["lee"]), "its kit names agents, hooks, which this zmina does "+
+	require.ErrorContains(t, f.s.Up("lee"), "its kit names agents, hooks, which this zmina does "+
 		"not apply to an Antigravity role yet; a start without them is refused")
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
 }
