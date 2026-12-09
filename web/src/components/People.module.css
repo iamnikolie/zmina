@@ -24,23 +24,31 @@
 .crewName:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
 .line { color: var(--muted); font-variant-numeric: tabular-nums; }
 .faces { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: .9rem .5rem; }
-.person, .offPile {
+.person {
   --gap: var(--bg);
   display: flex; flex-direction: column; align-items: center; gap: .3rem; min-width: 0; padding: .45rem .1rem; border: 0; border-radius: 10px;
   background: none; color: var(--muted); font: 11px var(--sans); text-align: center; cursor: pointer; transition: background .15s var(--ease);
 }
-.person:hover, .offPile:hover { --gap: var(--panel2); background: var(--panel2); }
+.person:hover { --gap: var(--panel2); background: var(--panel2); }
 .person b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px var(--sans); color: var(--muted); }
 .person b em, .times { font-style: normal; font-family: var(--mono); color: var(--faint); }
 .person > span:last-child { color: var(--faint); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.offPile { justify-content: center; color: var(--faint); }
-.offPile > span { display: flex; margin-bottom: .2rem; }
-.offPile > span > span + span { margin-left: -10px; }
+/* r6: who is off is a plain count; at this size their faces only blur together. */
+.offChip { align-self: center; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--faint); font: 12px var(--sans); cursor: pointer; }
+.offChip:hover { color: var(--muted); border-color: var(--line2); }
 /* A family is one face with the edges of its copies behind it, as the deck on the board. */
 .deckFace { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 4px -3px 0 -1px var(--line2), 8px -6px 0 -2px var(--line); }
 
 /* n3 and a2: a page under its head. */
 .page { display: flex; flex-direction: column; gap: 1.5rem; max-width: 880px; }
+.page.full { max-width: none; }
+/* r1: a crew's working seats fill the pane; r2: the idle ones fold into one row under them. */
+.crewTiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 0 -8px; }
+.crewTiles:empty { display: none; }
+.idleRow { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin-top: -.5rem; }
+.idleWord { font-size: 12px; color: var(--faint); }
+.idleSeat { --gap: var(--bg); display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .4rem .15rem .15rem; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 12px var(--sans); cursor: pointer; }
+.idleSeat:hover { --gap: var(--panel2); background: var(--panel2); color: var(--ink); }
 .back { align-self: flex-start; margin-bottom: -.75rem; padding: 0; border: 0; background: none; color: var(--muted); font: 13px var(--sans); cursor: pointer; }
 .back::before { content: "‹ "; color: var(--faint); }
 .back:hover { color: var(--ink); }
@@ -103,6 +111,14 @@
 .week { display: flex; align-items: center; gap: .75rem; margin-top: .5rem; color: var(--muted); font-size: 13px; }
 .week b { margin-left: .35rem; font: 500 13px var(--mono); color: var(--ink); }
 
+/* r4: a phone stacks a crew's tiles one per row, full width. */
+@media (max-width: 600px) {
+  .crewTiles { grid-template-columns: minmax(0, 1fr); margin: 0; }
+}
+/* The board's narrow tile is a fixed 250px in a sideways row; in a crew's grid it takes its cell. */
+@media (max-width: 900px) {
+  .crewTiles > * { width: auto; }
+}
 @media (max-width: 900px) {
   .view { padding: .8rem 1rem 5rem; }
   .head { flex-wrap: wrap; }

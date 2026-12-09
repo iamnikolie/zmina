@@ -218,7 +218,7 @@ export interface CostState {
 
 // A task as api/task tells it: the task, its result, its history and its cost line.
 export interface TaskStory {
-  task: { id: string; role: string; title?: string; asked: string; note?: string; url?: string; state: string; closed?: { note?: string; at: string } | null };
+  task: { id: string; role: string; title?: string; asked: string; created?: string; note?: string; url?: string; state: string; closed?: { note?: string; at: string } | null };
   result?: { values: Record<string, string> } | null;
   log: { ts: string; role?: string; by?: string; event: string; detail?: string }[] | null;
   cost?: string;

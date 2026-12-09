@@ -52,6 +52,9 @@ function groups(seats: Seat[]): Group[] {
 // DONE_SHOWN is how many of today's finished tasks show before «Show all».
 const DONE_SHOWN = 3;
 
+// short says a path by its last segment: «Spec: /Users/…/antigravity-runtime-spec.md» reads «Spec: antigravity-runtime-spec.md».
+export const short = (t: string) => t.replace(/(^|[\s(«"'`=:])(?:~|\/)[^\s/]*(?:\/[^\s/]+)*\/([^\s/]+)/g, "$1$2");
+
 // hm is minutes as «6h 10m».
 const hm = (min: number) => (min < 60 ? min + "m" : Math.floor(min / 60) + "h" + (min % 60 ? " " + (min % 60) + "m" : ""));
 
@@ -130,7 +133,7 @@ function stateLine(s: Seat | undefined, b: Busy | undefined, now: number): React
       <>
         <span className={s.state === "you" ? css.you : css.work}>{head}</span>
         {(b?.since || s.since) && <span className={css.faint}> · {ago((b?.since || s.since)!, now)}</span>}
-        {b && <span className={css.faint}> · on {b.id ? b.id + " " : ""}{subject(b.title)}</span>}
+        {b && <span className={css.faint}> · on {b.id ? b.id + " " : ""}{short(subject(b.title))}</span>}
       </>
     );
   }
@@ -353,12 +356,7 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
             );
           })}
           {off.length > 0 && (
-            <button type="button" className={css.offPile} onClick={() => p.go({ crew: at })} title={"Off: " + off.map((s) => s.role).join(", ")}>
-              <span>
-                {off.slice(0, 4).map((s) => (
-                  <Face key={s.role} seat={s} size={28} state="off" still />
-                ))}
-              </span>
+            <button type="button" className={css.offChip} onClick={() => p.go({ crew: at })} title={"Off: " + off.map((s) => s.role).join(", ")}>
               +{off.length} off
             </button>
           )}
@@ -387,7 +385,9 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
   const at = p.place.crew;
   const [offOpen, setOffOpen] = useState(false);
   if (!p.seats.length) return <p className={css.empty}>This crew is not on the board now.</p>;
-  const on = p.seats.filter((s) => s.state !== "off").sort((a, b) => RANK[a.state] - RANK[b.state] || a.role.localeCompare(b.role));
+  const ranked = [...p.seats].sort((a, b) => RANK[a.state] - RANK[b.state] || a.role.localeCompare(b.role));
+  const on = ranked.filter((s) => s.state === "work" || s.state === "you");
+  const idle = ranked.filter((s) => s.state === "idle");
   const off = p.seats.filter((s) => s.state === "off");
   const work = p.seats.filter((s) => s.state === "work").length;
   const you = p.seats.filter((s) => s.state === "you").length;
@@ -396,7 +396,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
 
   const tile = (s: Seat) => {
     const b = busyOf(board, at, s.role);
-    const line = b ? subject(b.title) : s.state === "idle" ? "idle" + (s.since ? " since " + clock(s.since) : "") : "off";
+    const line = b ? short(subject(b.title)) : s.state === "idle" ? "idle" + (s.since ? " since " + clock(s.since) : "") : "off";
     return (
       <button key={s.role} type="button" className={bar.tile} onClick={() => p.go({ seat: s.role })}>
         <Face seat={s} size={44} state={s.state} breath still />
@@ -408,7 +408,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
   };
 
   return (
-    <div className={css.page}>
+    <div className={`${css.page} ${css.full}`}>
       <header className={css.head}>
         <div className={css.who}>
           <h2>{p.seats[0].crew}</h2>
@@ -424,17 +424,26 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
           <Readout value={money(usd)} label="today" zero={!usd} />
         </div>
       </header>
-      <div className={bar.tiles}>
+      <div className={css.crewTiles}>
         {on.map(tile)}
-        {off.length > 0 &&
-          (offOpen ? (
-            off.map(tile)
-          ) : (
-            <button type="button" className={bar.fold} onClick={() => setOffOpen(true)}>
-              +{off.length} off
+        {offOpen && off.map(tile)}
+      </div>
+      {(idle.length > 0 || off.length > 0) && (
+        <div className={css.idleRow}>
+          {idle.length > 0 && <span className={css.idleWord}>idle</span>}
+          {idle.map((s) => (
+            <button key={s.role} type="button" className={css.idleSeat} onClick={() => p.go({ seat: s.role })} title={s.since ? "idle since " + clock(s.since) : "idle"}>
+              <Face seat={s} size={24} state="idle" still />
+              {s.role}
             </button>
           ))}
-      </div>
+          {off.length > 0 && !offOpen && (
+            <button type="button" className={css.offChip} onClick={() => setOffOpen(true)} title={"Off: " + off.map((s) => s.role).join(", ")}>
+              +{off.length} off
+            </button>
+          )}
+        </div>
+      )}
       <DoneRows p={p} done={doneOf(p.people, at)} faces />
     </div>
   );
@@ -492,7 +501,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
             <CardView c={card} now={p.now} onOpen={p.onCard} />
           </div>
         ) : b ? (
-          <p className={css.nowLine}>{subject(b.title)}</p>
+          <p className={css.nowLine}>{short(subject(b.title))}</p>
         ) : (
           <p className={css.nowLine}>
             {s?.state === "off" ? "Off" : "Idle" + (s?.since ? " since " + clock(s.since) : "")}
@@ -561,7 +570,7 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
             <button key={s.role} type="button" className={css.row} onClick={() => p.go({ seat: s.role })}>
               <Face seat={s} size={20} state={s.state} still />
               <span className={css.rowRole}>{s.role}</span>
-              <span className={css.rowTitle}>{b ? subject(b.title) : s.state === "off" ? "off" : "idle"}</span>
+              <span className={css.rowTitle}>{b ? short(subject(b.title)) : s.state === "off" ? "off" : "idle"}</span>
               <span className={css.mono}>{b?.since ? ago(b.since, p.now) : s.since ? ago(s.since, p.now) : ""}</span>
             </button>
           );

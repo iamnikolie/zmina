@@ -3,7 +3,7 @@
 // it; a work opens to its page (WorkPanel).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errText, get } from "../api";
-import { ago, crewLine, place, subject, when } from "../format";
+import { ago, crewLine, place, subject, took, when } from "../format";
 import { useMinute } from "../hooks/useMinute";
 import type { Card, CardInfo, SeatState, TaskStory } from "../types";
 import css from "./Drawer.module.css";
@@ -266,31 +266,36 @@ function Story({ s }: { s: TaskStory }) {
   const result = Object.entries(s.result?.values || {}).filter(([, v]) => v.trim());
   const closing = s.task.closed?.note;
   const steps = [...(s.log || [])].sort((a, b) => a.ts.localeCompare(b.ts));
+  const t = s.task;
+  const took_ = t.closed?.at && t.created ? took(Math.max(0, Math.round((new Date(t.closed.at).getTime() - new Date(t.created).getTime()) / 1000))) : "";
   return (
     <>
+      <p className={css.outcome}>
+        <b className={t.state === "done" ? css.okWord : ""}>{t.state}</b>
+        {s.cost && <span title={s.cost}>{s.cost.split(" · ")[0].replace(" API-equivalent", "")}</span>}
+        {took_ && <span>{took_} from start to close</span>}
+      </p>
       {(result.length > 0 || closing) && (
         <section className={css.asked}>
           <h3>What came of it</h3>
           {result.map(([k, v]) => (
             <div key={k} className={css.result}>
               <b>{k.replace(/_/g, " ")}</b>
-              <p>{v}</p>
+              <p>{chips(v)}</p>
             </div>
           ))}
-          {closing && !result.length && <p className={css.result}>{closing}</p>}
+          {closing && !result.length && <p className={css.result}>{chips(closing)}</p>}
         </section>
       )}
       {steps.length > 0 && (
         <section className={css.asked}>
-          <h3>
-            How it went{s.cost && <span className={css.storyCost}> · {s.cost}</span>}
-          </h3>
+          <h3>How it went</h3>
           <ol className={css.steps}>
             {steps.map((e, i) => (
               <li key={i}>
                 <span className={css.stepAt}>{when(e.ts)}</span>
                 <span className={css.stepWho}>{e.role || e.by || ""}</span>
-                <span className={css.stepWhat}>{e.detail || e.event}</span>
+                <span className={css.stepWhat}>{chips(e.detail || e.event)}</span>
               </li>
             ))}
           </ol>
@@ -298,4 +303,9 @@ function Story({ s }: { s: TaskStory }) {
       )}
     </>
   );
+}
+
+// chips sets commit ids in prose apart as mono chips: a run of 7 to 40 hex characters with a digit in it.
+function chips(text: string): ReactNode[] {
+  return text.split(/\b((?=[0-9a-f]*\d)[0-9a-f]{7,40})\b/).map((part, i) => (i % 2 ? <code key={i} className={css.chip}>{part}</code> : part));
 }

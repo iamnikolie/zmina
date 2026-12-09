@@ -85,7 +85,11 @@
 .result { margin: .5rem 0 0; }
 .result b { display: block; font: 600 12px var(--sans); color: var(--muted); text-transform: capitalize; }
 .result p, p.result { margin: .2rem 0 0; white-space: pre-wrap; font-size: 14px; line-height: 1.5; color: var(--ink); }
-.storyCost { font: 500 13px var(--mono); color: var(--faint); }
+/* r5: how it ended, what it cost and how long it took, on one line over the story. */
+.outcome { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin: 1.25rem 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.outcome b { font-weight: 600; color: var(--faint); text-transform: capitalize; }
+.outcome b.okWord { color: var(--work); }
+.chip { padding: 0 .3rem; border-radius: 4px; background: var(--panel2); font: 12px var(--mono); color: var(--muted); }
 .steps { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
 .steps li { display: grid; grid-template-columns: 6.5rem 6rem minmax(0, 1fr); gap: .75rem; font-size: 13px; line-height: 1.45; }
 .stepAt { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
