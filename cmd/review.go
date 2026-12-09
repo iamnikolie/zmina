@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -564,7 +565,7 @@ func (a *app) reviewNoVerdict(s *shift.Shift, root, rev task.Task) ([]string, er
 	return []string{"review of " + root.ID + " has no verdict: " + why}, err
 }
 
-// reviewAccepted tells the dispatcher, quietly, that the review accepted the task.
+// reviewAccepted tells the dispatcher, quietly, that the review accepted the task, and the task's filer too (reviewFiler).
 func (a *app) reviewAccepted(s *shift.Shift, root, rev task.Task) ([]string, error) {
 	text := fmt.Sprintf("%s accepted in review %s (round %d): %s (zmina task show %s)", root.ID, rev.ID, rev.Review.Round,
 		closeNote(rev), root.ID)
@@ -576,7 +577,52 @@ func (a *app) reviewAccepted(s *shift.Shift, root, rev task.Task) ([]string, err
 
 	s.Log(rev.Role, "review-verdict", rev.ID, fmt.Sprintf("accept, round %d: %s", rev.Review.Round, closeNote(rev)))
 
-	return []string{fmt.Sprintf("review %s accepted %s", rev.ID, root.ID)}, err
+	lines := []string{fmt.Sprintf("review %s accepted %s", rev.ID, root.ID)}
+
+	if filer := reviewFiler(s, root); filer != "" {
+		line := fmt.Sprintf("%s accepted in review %s at %s: %s; %s (zmina task show %s)", root.ID, rev.ID,
+			shortHead(rev.Review.Head), root.Title, landingWords(s.Crew, root), root.ID)
+
+		// A line the queue refuses (a full inbox) is the filer's loss only: the dispatcher heard it above.
+		if _, qerr := s.QueueTrackedFrom(filer, line, shift.Facts{From: "zmina", Task: root.ID}); qerr != nil {
+			s.Log("zmina", "review-filer", root.ID, "not told "+filer+": "+qerr.Error())
+		} else {
+			lines = append(lines, fmt.Sprintf("told %s, who filed %s", filer, root.ID))
+		}
+	}
+
+	return lines, err
+}
+
+// reviewFiler is the role an accept of root is told to besides the dispatcher: the one that ran task new, when it is a role of
+// this crew here (a copy of one only while it lives), other than the dispatcher and the task's author. Empty for the owner's
+// hand, zmina itself, a role gone from the crew file or a copy gone down, one that lives on another node or is moving there.
+func reviewFiler(s *shift.Shift, root task.Task) string {
+	switch root.By {
+	case "", "hand", "ui", "owner", "zmina", "ticker", "courier", "turn-end":
+		return ""
+	}
+
+	filer := s.Crew.Canonical(root.By)
+
+	switch {
+	case filer == s.Crew.Dispatcher, filer == s.Crew.Canonical(root.Role), !s.Known(filer):
+		return ""
+	case s.PlacedAway(filer) != "", s.MovingLine(filer) != "":
+		return ""
+	}
+
+	return filer
+}
+
+// landingWords says what becomes of an accepted task next: the crew's merge loop takes one of its repository with a worktree,
+// any other waits for a merge.
+func landingWords(c *crew.Crew, root task.Task) string {
+	if loopRunsHere(c) && root.Worktree != "" && sameRepo(c)(root.Repo, c.LoopRepo()) {
+		return "the merge loop takes it"
+	}
+
+	return "it is not merged yet"
 }
 
 // reviewRejected hands a reject back: the author's task is reopened with the reviewer's notes, and the author gets it. A
