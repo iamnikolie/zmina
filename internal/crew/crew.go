@@ -58,7 +58,7 @@ var (
 // Role is one long-lived named session.
 type Role struct {
 	Handoff *HandoffShape `yaml:"handoff"`
-	// Runtime selects claude (default) or codex.
+	// Runtime selects claude (default), codex or antigravity.
 	Runtime        string `yaml:"runtime"`
 	Profile        string `yaml:"profile"`
 	CodexTransport string `yaml:"codex_transport"`
@@ -70,6 +70,8 @@ type Role struct {
 	ServiceTier    string `yaml:"service_tier"`
 	Sandbox        string `yaml:"sandbox"`
 	ApprovalPolicy string `yaml:"approval_policy"`
+	// Mode is an Antigravity seat's agent mode: accept-edits, auto or plan; empty is agy's default.
+	Mode string `yaml:"mode"`
 
 	// Name is the role's key in the crew file; it is also its tmux session.
 	Name string `yaml:"-"`
@@ -360,6 +362,8 @@ type Crew struct {
 	// Claude is the claude binary (default: claude from PATH).
 	Claude string `yaml:"claude"`
 	Codex  string `yaml:"codex"`
+	// Antigravity is the agy binary an antigravity role's bridge runs (default: agy from PATH).
+	Antigravity string `yaml:"antigravity"`
 	// Dispatcher names the role that never sleeps and hears the ticker's notes.
 	Dispatcher string `yaml:"dispatcher"`
 	// StuckMinutes is how long a role may stay busy before the dispatcher hears of it.
@@ -973,6 +977,7 @@ func (c *Crew) complete() {
 	}
 	c.Claude = ExpandHome(or(c.Claude, "claude"))
 	c.Codex = ExpandHome(or(c.Codex, "codex"))
+	c.Antigravity = ExpandHome(or(c.Antigravity, "agy"))
 	c.Dispatcher = or(c.Dispatcher, defaultDispatcher)
 	c.Prefix = or(c.Prefix, defaultPrefix)
 

@@ -1105,6 +1105,12 @@ func (s *Shift) start(name string, o UpOptions) error {
 		return err
 	}
 
+	// An Antigravity seat is in the crew file before its bridge is in zmina: it is refused here, so nothing of it
+	// half-starts (a Claude command line in its pane).
+	if r.IsAntigravity() {
+		return fmt.Errorf("%s: runtime antigravity: the bridge is not built yet", name)
+	}
+
 	// Nothing starts from a crew file that is not committed in git as it is: the file is the crew's settings, and git is where
 	// they live.
 	if err := s.errSource(name); err != nil {

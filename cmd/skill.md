@@ -116,6 +116,7 @@ namespace: ~/.claude                     # CLAUDE_CONFIG_DIR of Claude roles (de
 owner: [alex, alex.k]                    # the names the owner goes by in --on: a task waiting on one of them is on his todo
 dir: ~/work                              # default working directory (default ~)
 # claude: /opt/bin/claude                # the claude binary (default: claude from PATH)
+# antigravity: /opt/bin/agy              # the agy binary of runtime: antigravity roles (default: agy from PATH)
 agents: ~/.zmina/agents                  # <role>/AGENT.md boot documents (default: agents/ next to this file)
 dispatcher: dispatcher                   # this role is always kept up
 stuck_minutes: 90                        # busy longer -> the dispatcher hears of it
@@ -686,6 +687,36 @@ that. `zmina seat remote <role> on|off` writes the role's key (a copy is refused
 opens a running session at once: `/remote-control <session>` is queued, one at a time, and typed when it is idle with
 an empty input line, no restart; dropped unsent when the session is open by then. Off withdraws one still waiting; an
 open session is not closed from outside: its next start goes without the flag.
+
+### Antigravity roles
+
+`runtime: antigravity` runs a seat on Antigravity (`agy acp`) behind a bridge of zmina's, as a Codex seat runs behind
+its own. The crew file takes it now; the bridge is not in this build, so `zmina up` (and every start: restart, a copy,
+the ticker) refuses such a role with `<role>: runtime antigravity: the bridge is not built yet` and nothing of it
+starts.
+
+```yaml
+# antigravity: /opt/bin/agy  # optional executable; default agy from PATH (a per-node key too)
+roles:
+  dispatcher: {}
+  architect:
+    runtime: antigravity
+    model: your-model-high        # an id from `agy models`; the id names the reasoning level
+    mode: auto                    # accept-edits | auto | plan; default: agy's own
+    sandbox: workspace-write      # workspace-write: agy --sandbox; danger-full-access or none: no sandbox
+    approval_policy: on-request   # on-request (default): asked in the bridge; never: --dangerously-skip-permissions
+    resume: always
+    kit: {skills: [review], rules: [house], mcp: [tracker]}
+    # args: [--add-dir, /extra/path]  # extra agy acp flags
+```
+
+An Antigravity role takes `model`, `mode`, `sandbox`, `approval_policy`, `resume`, `kit` and `args`; the crew file
+refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only mode), as is any other value than
+`workspace-write` and `danger-full-access`; `approval_policy` is `on-request` or `never` (Codex's `untrusted` and
+`on-failure` are refused). Codex's own keys (`codex_transport`, `codex_home`, `profile`, `service_tier`,
+`reasoning_effort`) are refused: agy names the reasoning level in the model's id. Claude's (`drop_tools`,
+`keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
+Antigravity alone: a Claude or Codex role that sets it is refused.
 
 ### Delivery: the agent's own channel
 
@@ -1521,7 +1552,7 @@ roles:
   <node>/<crew>` (a default crew: `<node>`), which only queues a line for that dispatcher. A `place:` on the dispatcher
   is ignored, with a warning.
 - **Per-node keys** sit under `nodes.<node>` and are merged over the top-level keys when that node loads the file:
-  `prefix, claude, codex, namespace, dir, agents, notify, notify_on, quiet_hours, plugins, drop_env, timezone, courier,
+  `prefix, claude, codex, antigravity, namespace, dir, agents, notify, notify_on, quiet_hours, plugins, drop_env, timezone, courier,
   worktree_gc, lessons, spare, retired, moved_to, go_cache`. A key a node names replaces the crew's whole (a `notify` string over
   a list, a list over a string; `""` or `[]` says none), one it does not name stays; a key with nothing under it (`notify:`) is null and
   changes nothing. There are no per-node role keys: paths are the same on every node, and session names follow `prefix`.
@@ -5082,7 +5113,7 @@ is marked `"bulk": true` (a script sweeping files, not an agent reading them); a
 | Command | Does |
 |---|---|
 | `zmina seat add <role> [--about … --dir … --boot … --model … --keep … --args=--chrome,--x --resume always --schedule "…" --prompt "…" --expires 3d]` | add a role. `--expires` takes `12h`, `3d`, a date or a date and time. |
-| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, handoff (a block, as in the crew file), schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, batch (`batch=5m`, The batch window), budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `rank` or `rules`: keys of the crew the owner writes by hand in the file, refused whoever runs it. Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
+| `zmina seat set <role> key=value …` | change keys; `key=` removes one. Keys: runtime, profile, codex_transport, codex_home, reasoning_effort, service_tier (`default`/`priority`), sandbox, approval_policy, mode (Antigravity roles), session, dir, boot, builtin, keep, model, args (`[--a, --b]` or `--a,--b`), about, remote_control, read_guard (`true`/`false`), delivery (`native`/`tmux`), resume, handoff (a block, as in the crew file), schedule, prompt, pace (`on`/`off`), fresh_each_run (`true`/`false`), expires, context_max, context_action, drop_tools, keep_tools (lists, like args), release_idle_minutes, restart_at, restart_idle, restart_done, batch (`batch=5m`, The batch window), budget (dollars a day, a number: `budget=20`, written unquoted), instances (`instances=6`, Routes), lead (`lead=research-lead`, the role it works under; the file's checks refuse a lead that is no role, the role itself, the dispatcher or a role with a lead of its own). Not `rank` or `rules`: keys of the crew the owner writes by hand in the file, refused whoever runs it. Not `place`: where a role runs is one declaration for every node (Placement), so on a crew with `nodes:` `place=` is refused: use `zmina seat move`. A role's own session (or a copy's of it) is refused its own restart_at, restart_idle, restart_done, fresh_each_run, context_max and context_action: the owner or the dispatcher changes them. |
 | `zmina seat remote <role> on\|off` | open a Claude role to Remote Control or close it: its `remote_control` key, and a running session opened at once with no restart; off withdraws an activation still waiting and otherwise leaves the flag out at its next start, a requested policy only (see The crew file). A copy (`dev#2`) and a Codex role are refused. |
 | `zmina seat rm <role>` | remove a role that is down and holds no active task (`--force` despite tasks). |
 | `zmina seat merge <pair> --into <role>` | fold a hand-made pair (a second entry of a role for another node) into the role: the pair's place joins the role's (`place: [alpha, beta]`, each node once, on a crew with `nodes:`), the pair's name and its own old names join the role's `was:`, and the pair's entry goes, its other keys with it (said, and kept in `zmina crew history`). What the pair held is then the role's as Old names says: its tasks, queued lines, state, delivery, rotations and last conversation, so `up <role>` there resumes it. Made on the pair's node: refused elsewhere, for a pair placed on more than one node, while the pair or the role's copy there is up (`zmina down` it first), and for the dispatcher or a copy (`dev#2`). Then `zmina crew push` sends the file to the other nodes. |
