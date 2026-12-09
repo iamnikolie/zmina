@@ -92,7 +92,7 @@
 .whoName { overflow: hidden; text-overflow: ellipsis; }
 .cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .35rem 1rem; }
 .castOne { display: flex; align-items: center; gap: .5rem; min-width: 0; }
-.castOne .who { flex: none; }
+.castOne .who { flex: none; gap: 9px; }
 .castOne .castNums { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .castNums { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); font: 14px var(--mono); overflow-wrap: anywhere; }
