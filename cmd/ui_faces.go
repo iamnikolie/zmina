@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/route"
 )
 
 // faceCount is how many drawn faces the board has (web/src/assets/faces/face-01..24.svg).
@@ -18,7 +19,7 @@ var uiFacesPath = func() string { return crew.ExpandHome("~/.zmina/ui-faces.json
 
 var uiFacesMu sync.Mutex
 
-// uiFaces is crew key → seat → face (1..faceCount).
+// uiFaces is crew key → role → face (1..faceCount). A role's copies (dev#2) are the same person: they take its face.
 type uiFaces map[string]map[string]int
 
 // faceFor is where a seat starts looking: FNV-1a of its name, 1..faceCount.
@@ -29,7 +30,7 @@ func faceFor(seat string) int {
 	return int(h.Sum32()%faceCount) + 1
 }
 
-// give hands every seat of the board that has no face one (FNV-1a of its name, the next free on a collision inside its
+// give hands every role of the board that has no face one (FNV-1a of its name, the next free on a collision inside its
 // crew) and reports whether it gave any. A face once given never moves; a crew past faceCount seats shares them.
 func (f uiFaces) give(seats []uiSeat) bool {
 	gave := false
@@ -41,7 +42,8 @@ func (f uiFaces) give(seats []uiSeat) bool {
 			f[s.At] = m
 		}
 
-		if m[s.Role] != 0 {
+		role := route.Base(s.Role)
+		if m[role] != 0 {
 			continue
 		}
 
@@ -50,12 +52,12 @@ func (f uiFaces) give(seats []uiSeat) bool {
 			taken[n] = true
 		}
 
-		n := faceFor(s.Role)
+		n := faceFor(role)
 		for i := 0; i < faceCount && taken[n]; i++ {
 			n = n%faceCount + 1
 		}
 
-		m[s.Role], gave = n, true
+		m[role], gave = n, true
 	}
 
 	return gave
@@ -85,10 +87,10 @@ func withFaces(b *uiBoard) {
 	}
 
 	for i, s := range b.Seats {
-		b.Seats[i].Face = f[s.At][s.Role]
+		b.Seats[i].Face = f[s.At][route.Base(s.Role)]
 	}
 
 	for i, r := range b.Busy {
-		b.Busy[i].Face = f[r.At][r.Role]
+		b.Busy[i].Face = f[r.At][route.Base(r.Role)]
 	}
 }

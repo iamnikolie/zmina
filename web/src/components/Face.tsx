@@ -37,8 +37,23 @@ interface Props {
   breath?: boolean;
 }
 
+// copyOf is a seat's copy number: 2 for dev#2, 0 for the role itself.
+const copyOf = (role?: string) => Number(/#(\d+)$/.exec(role || "")?.[1] || 0);
+
 // Face is one role's disc. The gap between disc and ring is the colour of what it sits on (--gap, the page's by default).
-export function Face({ seat, size, state, breath }: Props) {
+// A copy of a role (dev#2) is the same person: it wears the role's face, and a disc of 20 px or more shows its number.
+export function Face(p: Props) {
+  const copy = copyOf(p.seat?.role);
+  if (!copy || p.size < 20) return <Disc {...p} />;
+  return (
+    <span className={css.copy} style={{ width: p.size, height: p.size }}>
+      <Disc {...p} />
+      <b className={p.size >= 40 ? css.big : ""}>{copy}</b>
+    </span>
+  );
+}
+
+function Disc({ seat, size, state, breath }: Props) {
   const face = seat?.face ? ((seat.face - 1) % FACES) + 1 : 0;
   const cls = [css.face, state ? css[state] : "", size <= 20 ? css.small : "", breath && state === "work" ? css.breath : ""].join(" ");
   return (
