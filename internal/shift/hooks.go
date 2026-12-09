@@ -16,7 +16,7 @@ const hooksNone = "-"
 // startHooks is what a role's start records of its hooks: the zmina they run, hooksNone for none, "" for a role
 // whose lines are not on its own channel (a Codex bridge, a typed role), which has no such hooks to miss.
 func (s *Shift) startHooks(r *crew.Role) string {
-	if r.IsCodex() || !s.inbound(r) {
+	if r.IsBridge() || !s.inbound(r) {
 		return ""
 	}
 
@@ -36,7 +36,7 @@ func (s *Shift) startHooks(r *crew.Role) string {
 // hooks has its process asked (ProcArgs). Once per session.
 func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
 	rs := s.State.Role(name)
-	if !rs.Inbound || r.IsCodex() || s.Self == "" {
+	if !rs.Inbound || r.IsBridge() || s.Self == "" {
 		return ""
 	}
 

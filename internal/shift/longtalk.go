@@ -31,7 +31,7 @@ const (
 // conversation that shrank below what is long and grows long again is told again. The dispatcher is left out: its
 // recovery pack and context_max keep it. It returns a line for the log.
 func (s *Shift) longTalk(name string, r *crew.Role, now time.Time, tasks []string) string {
-	if name == s.Crew.Dispatcher || r.IsCodex() {
+	if name == s.Crew.Dispatcher || r.IsBridge() {
 		return ""
 	}
 

@@ -386,7 +386,7 @@ func (s *Shift) BeginAbort(name string, o DownOptions, force bool) (RotationAbor
 			"(zmina sys rotation show %s)", name, rot.ID, rot.Closed.Outcome, rot.ID)
 	}
 
-	if err := s.abortable(name, r.IsCodex(), rot); err != nil {
+	if err := s.abortable(name, r.IsBridge(), rot); err != nil {
 		return RotationAbort{}, false, err
 	}
 
@@ -510,7 +510,7 @@ func (s *Shift) ownDir(name, dir string) bool {
 }
 
 // abortable checks what the conversation a rotation took the role from needs to be started again.
-func (s *Shift) abortable(name string, codex bool, rot Rotation) error {
+func (s *Shift) abortable(name string, bridge bool, rot Rotation) error {
 	from := rot.From
 
 	if from.Session == "" {
@@ -528,7 +528,7 @@ func (s *Shift) abortable(name string, codex bool, rot Rotation) error {
 			"starts a new one", name, from.Session, name)
 	}
 
-	if !codex && s.HasTranscript != nil && !s.HasTranscript(s.Crew.Namespace, from.Session) {
+	if !bridge && s.HasTranscript != nil && !s.HasTranscript(s.Crew.Namespace, from.Session) {
 		return fmt.Errorf("%s: its old conversation %s is gone (no transcript of it under %s: deleted, or recorded under another "+
 			"CLAUDE_CONFIG_DIR); zmina up %s --fresh starts a new one", name, from.Session, s.Crew.Namespace, name)
 	}

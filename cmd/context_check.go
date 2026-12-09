@@ -123,7 +123,7 @@ func (a *app) contextCheck(role, session, transcript string) string {
 	base, _, _ := shift.SplitInstance(role)
 
 	r, ok := cr.Roles[base]
-	if !ok || r.IsCodex() {
+	if !ok || r.IsBridge() {
 		return ""
 	}
 

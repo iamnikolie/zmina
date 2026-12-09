@@ -325,7 +325,7 @@ func (s *Shift) trust(name string) bool {
 // be resolved.
 func (s *Shift) kitDirTrusted(name string) string {
 	r, err := s.Role(name)
-	if err != nil || r.IsCodex() || !s.Crew.KitHere(r) || !r.OwnDir() {
+	if err != nil || r.IsBridge() || !s.Crew.KitHere(r) || !r.OwnDir() {
 		return ""
 	}
 

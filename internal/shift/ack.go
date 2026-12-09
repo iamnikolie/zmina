@@ -783,7 +783,7 @@ func (s *Shift) readGuard(name string) bool {
 
 	r, ok := s.Crew.Roles[base]
 
-	return ok && !r.IsCodex() && s.Crew.ReadGuardFor(r)
+	return ok && r.IsClaude() && s.Crew.ReadGuardFor(r)
 }
 
 // turnEndTimeout is the Stop hook's timeout in seconds; the hook itself returns in milliseconds (TurnEnd).
@@ -817,7 +817,7 @@ func (s *Shift) inboundSettings(name, dir string) map[string]any {
 
 	// skills: the skill list trimmed (description cap, skills by name only or left out); output_cap.bash
 	role, _, _ := strings.Cut(name, "#")
-	if r, ok := s.Crew.Roles[role]; ok && !r.IsCodex() {
+	if r, ok := s.Crew.Roles[role]; ok && r.IsClaude() {
 		maps.Copy(settings, r.Settings())
 
 		if s.Crew.KitHere(r) {

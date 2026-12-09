@@ -836,7 +836,7 @@ func (c *Crew) ReadGuardFor(r *Role) bool {
 // (remoteControlAtStartup in its settings) may still open the session.
 func (c *Crew) RemoteControlFor(r *Role) bool {
 	switch {
-	case r.IsCodex():
+	case r.IsBridge():
 		return false
 	case r.RemoteControl != nil:
 		return *r.RemoteControl
@@ -858,7 +858,7 @@ const (
 // DeliveryFor is how lines reach a role: its own delivery, else the crew's, else native. A Claude role whose args
 // pass their own --settings is typed into, since zmina's settings open its inbox socket.
 func (c *Crew) DeliveryFor(r *Role) string {
-	if !r.IsCodex() && r.ownsSettings() {
+	if r.IsClaude() && r.ownsSettings() {
 		return DeliveryTmux
 	}
 
@@ -1018,7 +1018,7 @@ func (c *Crew) complete() {
 			r.Boot = c.defaultBoot(r)
 		}
 
-		if r.ownsSettings() && !r.IsCodex() && or(r.Delivery, or(c.Delivery, DeliveryNative)) == DeliveryNative {
+		if r.ownsSettings() && r.IsClaude() && or(r.Delivery, or(c.Delivery, DeliveryNative)) == DeliveryNative {
 			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --settings, so zmina's own settings "+
 				"are not passed and lines are typed into it (delivery tmux)", name))
 		}
@@ -1600,7 +1600,7 @@ func (c *Crew) resolve(strict bool) error {
 		}
 
 		switch {
-		case r.IsCodex():
+		case r.IsBridge():
 			r.skills, r.outputCap = SkillList{}, OutputCaps{}
 		case r.ownsSettings() && len(r.Settings()) > 0:
 			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --settings, so skills desc_max, off, "+

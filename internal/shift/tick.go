@@ -614,12 +614,12 @@ func (s *Shift) trim(name string, r *crew.Role, now time.Time, tasks []string) s
 
 	// The boot again, without the tag: queued, it is a line the log, the queue and the recovery pack show; the
 	// clear's hook gives the tag.
-	if boot := s.bootText(r, false); do == crew.ContextClear && !r.IsCodex() && boot != "" {
+	if boot := s.bootText(r, false); do == crew.ContextClear && r.IsClaude() && boot != "" {
 		s.enqueue(name, boot, Facts{From: "zmina"})
 		rs.QueuedBoot = boot
 	}
 
-	if recoveryPath != "" && (do != crew.ContextClear || r.IsCodex()) {
+	if recoveryPath != "" && (do != crew.ContextClear || r.IsBridge()) {
 		s.queueRecovery(recoveryPath)
 	}
 	event := "compacted"
@@ -1557,7 +1557,7 @@ func (s *Shift) boundLine(name, line string, limit int) (string, error) {
 func (s *Shift) midTurn(d string, sess *registry.Session) bool {
 	r, err := s.Role(d)
 
-	return err == nil && s.Crew.MidTurn() && !r.IsCodex() && sess.Status != "waiting"
+	return err == nil && s.Crew.MidTurn() && r.IsClaude() && sess.Status != "waiting"
 }
 
 // isBoot reports whether a queued line is the role's boot line, queued after a clear (a state written before

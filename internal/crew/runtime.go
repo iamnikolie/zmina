@@ -8,8 +8,18 @@ import (
 
 var codexProfileName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// IsCodex reports whether this seat uses the Codex adapter.
+// IsCodex reports whether this seat uses the Codex adapter: what only Codex has (codex_home, profile, the shared
+// transport, service_tier, its registry and plan).
 func (r *Role) IsCodex() bool { return r.Runtime == "codex" }
+
+// IsBridge reports whether this seat runs behind a JSON-RPC bridge of zmina's rather than Claude Code in its pane: its
+// own registry, a file inbox, its boot in a --boot-file, and none of Claude's hooks, settings, status line or
+// transcript. Codex is the only one so far.
+func (r *Role) IsBridge() bool { return r.IsCodex() }
+
+// IsClaude reports whether this seat runs Claude Code itself (runtime claude, or none given): every seat that is not
+// a bridge.
+func (r *Role) IsClaude() bool { return !r.IsBridge() }
 
 // CheckRuntime rejects settings that would otherwise be silently ignored.
 func (r *Role) CheckRuntime() error {

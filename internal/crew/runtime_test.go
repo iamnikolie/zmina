@@ -31,3 +31,21 @@ func TestRuntimeSettings(t *testing.T) {
 		assert.Error(t, err, body)
 	}
 }
+
+// TestRuntimePredicates pins which runtime is which: Claude Code itself, or a bridge of zmina's (Codex so far).
+func TestRuntimePredicates(t *testing.T) {
+	for _, c := range []struct {
+		runtime               string
+		claude, bridge, codex bool
+	}{
+		{"", true, false, false},
+		{"claude", true, false, false},
+		{"codex", false, true, true},
+	} {
+		r := &Role{Runtime: c.runtime}
+		assert.Equal(t, c.claude, r.IsClaude(), c.runtime)
+		assert.Equal(t, c.bridge, r.IsBridge(), c.runtime)
+		assert.Equal(t, c.codex, r.IsCodex(), c.runtime)
+		assert.NotEqual(t, r.IsClaude(), r.IsBridge(), c.runtime)
+	}
+}
