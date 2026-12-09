@@ -339,6 +339,56 @@ func TestGCRemovesOnlyMergedCleanWork(t *testing.T) {
 	assert.NotContains(t, trees.removed, dirty.Branch, "force never takes a done task's work")
 }
 
+// A collection has no deadline of its own: over a pile of closed tasks (as many as a live crew left, 95) it runs to the
+// end, and says of each kept one why.
+func TestGCRunsToTheEndOfAPile(t *testing.T) {
+	l, trees := fixture(t, "")
+
+	const pile = 95
+
+	var merged []string
+
+	for i := range pile {
+		tk, err := l.New(NewTask{Role: "dev", Asked: fmt.Sprintf("work %d", i), Repo: "api", Worktree: true})
+		require.NoError(t, err)
+
+		switch i % 3 {
+		case 0, 1:
+			trees.merged[tk.Branch] = true
+			merged = append(merged, tk.Branch)
+		}
+
+		if i%3 == 1 {
+			trees.dirty[tk.Worktree] = " M a"
+		}
+
+		_, err = l.Set(tk.ID, Change{State: task.Done, Force: true})
+		require.NoError(t, err)
+	}
+
+	got, err := l.GCContext(t.Context(), false, false)
+	require.NoError(t, err)
+	require.Len(t, got, pile, "every closed task is reached")
+
+	by := map[KeptWhy]int{}
+	removed := 0
+
+	for _, c := range got {
+		if c.Removed {
+			removed++
+
+			continue
+		}
+
+		by[c.Why]++
+	}
+
+	assert.Equal(t, 32, removed)
+	assert.Equal(t, map[KeptWhy]int{KeptDirty: 32, KeptUnmerged: 31}, by)
+	assert.Len(t, trees.removed, 32)
+	assert.Subset(t, merged, trees.removed)
+}
+
 // A collection holds no state lock while git reads: a task reopened after it was read keeps its worktree, and one
 // whose record did not change goes.
 func TestGCLeavesATaskReopenedWhileItWasCollected(t *testing.T) {

@@ -2771,12 +2771,12 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | `zmina task relocate <old-repo-path> <new-repo-path> [--dry-run]` | a repository moved: every task record (closed and open) whose repo is `<old-repo-path>` gets `<new-repo-path>`, which must be the top level of a git repository (refused otherwise). Only the repo field is rewritten, each record through the task store; an event `relocate` carries the count. Then `git worktree repair` runs in the new repository (one minute at most) and what it said is printed, so worktrees that stayed in `~/.zmina/worktrees` find their repository again. Nothing is deleted. `--dry-run` prints each task that would change and what would run. `task gc` then judges the tasks in their repository's new place. |
 
 **Daily sweep.** `worktree_gc: daily` in the crew file has the ticker run `zmina task gc` (never `--force`) at most
-once every 24 h: closed tasks whose branch is merged and whose worktree is clean lose theirs, nothing else. It runs
-after the beat's locked steps and locks per removal only, so a slow git blocks no other zmina command; it stops at a 60 s
-deadline and what it did not reach waits for the next day's sweep. Each removal is a `worktree removed` event in
-`zmina log`; closed tasks of a repository that moved are one line each in the beat's output (`worktree sweep:
-repository moved or gone: <path>, N closed tasks`) and one `worktree-sweep` event, and the sweep never drops a worktree
-record (`task gc --drop-gone` is by hand); `zmina doctor` shows the last sweep. Default off (`off` or absent).
+once every 24 h: closed tasks whose branch is merged and worktree clean lose theirs, nothing else. The beat claims
+it and spawns `zmina _worktree-sweep` (output to the ticker's log, one pass at a time), with no deadline: a
+hung git call ends after a minute, its task kept, and the pass goes on. It locks per removal only. Each removal is a
+`worktree removed` event; the pass ends on a line and a `worktree-sweep` event counting removed and kept, by why; a
+moved repository is one line (`worktree sweep: repository moved or gone: <path>, N closed tasks`) and one event. It
+never drops a worktree record (`task gc --drop-gone` is by hand); `zmina doctor` shows the last sweep. Default off.
 
 **What the work is.** `--title` is the work in one short plain sentence in the owner's language ("Landing page —
 rework"), `--project` the project or product it is for (default: the repo's directory name), `--url` the live thing

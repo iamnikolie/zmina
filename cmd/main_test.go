@@ -37,6 +37,9 @@ func sandboxed(m *testing.M) int {
 	sourceOf = nil
 	crew.SourceCommits = false
 
+	// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
+	worktreeSweepStart = sweepInBeat
+
 	if os.Getenv(sandboxMark) != "" {
 		return m.Run()
 	}

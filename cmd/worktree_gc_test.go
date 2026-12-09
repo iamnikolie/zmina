@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +15,18 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
+
+// sweepInBeat runs the sweep's pass in the beat that claims it, for the package's tests (see TestMain).
+func sweepInBeat(a *app, _ *crew.Crew) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	a.printTick(a.worktreeSweepPass(ctx))
+
+	return nil
+}
 
 // sweepCrew is a crew with an api repo and four tasks that have worktrees: T-1 done and merged, T-2 done with a
 // commit main does not have, T-3 done with changes left in its worktree, T-4 still open.
@@ -223,9 +236,8 @@ exec '` + real + `' "$@"
 	return started
 }
 
-// The sweep holds no state lock: while git is slow in it, every other zmina can take the lock, and the beat has
-// already written that it began.
-func TestTickHoldsNoStateLockWhileItSweeps(t *testing.T) {
+// The sweep's pass holds no state lock: while git is slow in it, every other zmina can take the lock.
+func TestSweepPassHoldsNoStateLockWhileGitReads(t *testing.T) {
 	sc := newSweepCrew(t, "worktree_gc: daily\n")
 
 	c, err := crew.Load(sc.file)
@@ -241,31 +253,27 @@ func TestTickHoldsNoStateLockWhileItSweeps(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, _, err := zm(t, sc.file, "tick")
+		_, _, err := zm(t, sc.file, "_worktree-sweep")
 		done <- err
 	}()
 
 	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, 20*time.Second,
-		20*time.Millisecond, "the beat never began its sweep")
+		20*time.Millisecond, "the pass never began")
 
 	l, err := shift.Lock(c.StateDir())
-	require.NoError(t, err, "the beat holds the state lock while it sweeps")
+	require.NoError(t, err, "the pass holds the state lock while git reads")
 	l.Release()
-
-	assert.False(t, sc.sweptAt(t).IsZero(), "the sweep was claimed in a short locked step before it began")
 
 	select {
 	case err := <-done:
-		t.Fatalf("the beat ended (%v) before git did: the test proved nothing", err)
+		t.Fatalf("the pass ended (%v) before git did: the test proved nothing", err)
 	default:
 	}
 
 	require.NoError(t, <-done)
-	assert.False(t, sc.exists("T-1"), "the sweep went on to the end")
+	assert.False(t, sc.exists("T-1"), "the pass went on to the end")
 }
 
-// task gc holds no state lock for its whole run (minutes for many worktrees): between one removal and the next, while git
-// reads, every other zmina takes the lock, and the collection goes on to the end.
 func TestTaskGCLetsTheLockGoBetweenRemovals(t *testing.T) {
 	sc := newSweepCrew(t, "")
 
@@ -354,38 +362,94 @@ func TestTaskGCRemovalAndAReopenDoNotCross(t *testing.T) {
 	assert.Contains(t, out, "· open ·")
 }
 
-// The sweep ends at its deadline even when git leaves a process holding its pipes; what it did not reach waits for
-// the next sweep, and the beat does not fail.
-func TestTickSweepStopsAtItsDeadline(t *testing.T) {
+// The beat only claims the sweep and starts its pass off the beat, once a day; the pass, started on its own, does the
+// work and counts what it removed and kept and why.
+func TestTheBeatClaimsTheSweepAndItsPassRunsOffTheBeat(t *testing.T) {
 	sc := newSweepCrew(t, "worktree_gc: daily\n")
 
-	was := worktreeSweepTimeout
-	worktreeSweepTimeout = 500 * time.Millisecond
+	var started []string
 
-	t.Cleanup(func() { worktreeSweepTimeout = was })
+	worktreeSweepStart = func(_ *app, c *crew.Crew) error { started = append(started, c.Path); return nil }
 
-	// A child of git that outlives it holding the pipes, for longer than the test allows the beat to take.
+	t.Cleanup(func() { worktreeSweepStart = sweepInBeat })
+
+	out, _, err := zm(t, sc.file, "tick")
+	require.NoError(t, err)
+	assert.Equal(t, []string{sc.file}, started, "the pass was started for the crew")
+	assert.NotContains(t, out, "worktree sweep", "the beat itself sweeps nothing")
+	assert.True(t, sc.exists("T-1"))
+	assert.False(t, sc.sweptAt(t).IsZero(), "claimed")
+
+	_, _, err = zm(t, sc.file, "tick")
+	require.NoError(t, err)
+	assert.Len(t, started, 1, "a beat that comes while it is claimed starts none")
+
+	out, _, err = zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err)
+	assert.Contains(t, out, "worktree sweep: removed 1, kept 2 (1 not merged, 1 uncommitted changes)\n")
+	assert.False(t, sc.exists("T-1"))
+	assert.True(t, sc.exists("T-2"))
+	assert.True(t, sc.exists("T-3"))
+
+	out, _, err = zm(t, sc.file, "log")
+	require.NoError(t, err)
+	assert.Contains(t, out, "worktree-sweep  by ticker  removed 1, kept 2 (1 not merged, 1 uncommitted changes)")
+
+	// A beat whose start failed says so and fails nothing.
+	worktreeSweepStart = func(*app, *crew.Crew) error { return errors.New("no binary") }
+
+	sc.setSweptAt(t, time.Now().Add(-25*time.Hour))
+
+	out, _, err = zm(t, sc.file, "tick")
+	require.NoError(t, err)
+	assert.Contains(t, out, "worktree sweep: not started: no binary")
+}
+
+// A pass has no deadline of its own: a git call that hangs (a process it started holds its pipes) ends after its own
+// timeout, its task is kept with git's words, and the pass goes on to the end.
+func TestSweepPassGoesOnPastAHungGitCall(t *testing.T) {
+	sc := newSweepCrew(t, "worktree_gc: daily\n")
+
+	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
+
+	was := worktree.Timeout
+	worktree.Timeout = 500 * time.Millisecond
+
+	t.Cleanup(func() { worktree.Timeout = was })
+
+	// The first task's first show-ref: a child of git that outlives it holding the pipes.
 	slowGit(t, "sleep 10")
 
 	begin := time.Now()
 
-	out, _, err := zm(t, sc.file, "tick")
-	require.NoError(t, err, "a sweep fails nothing")
-	assert.Less(t, time.Since(begin), 8*time.Second, "the deadline held")
-	assert.Contains(t, out, "worktree sweep: stopped at its 500ms deadline")
-	assert.True(t, sc.exists("T-1"), "cut before it was known to be merged: kept")
-	assert.False(t, sc.sweptAt(t).IsZero())
+	out, _, err := zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err, "a pass fails nothing")
+	assert.Less(t, time.Since(begin), 8*time.Second, "the hung call ended by its own timeout")
+	assert.Contains(t, out, "worktree sweep: kept T-1: git show-ref")
+	assert.Contains(t, out, "worktree sweep: removed 1, kept 2 (1 uncommitted changes, 1 failed)\n")
+	assert.True(t, sc.exists("T-1"), "what git could not say is kept")
+	assert.False(t, sc.exists("T-2"), "the pass went on past it")
+	assert.True(t, sc.exists("T-3"))
+}
 
-	// Not again today; tomorrow's sweep (git is fast now) does the rest.
-	out, _, err = zm(t, sc.file, "tick")
+// Two passes never run side by side: one that finds another's lock does nothing.
+func TestSweepPassIsOneAtATime(t *testing.T) {
+	sc := newSweepCrew(t, "worktree_gc: daily\n")
+
+	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
-	assert.NotContains(t, out, "worktree sweep")
+
+	unlock, err := tryLockFile(c.Layout().WorktreeSweepLock())
+	require.NoError(t, err)
+
+	out, _, err := zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err)
+	assert.Contains(t, out, "worktree sweep: another pass is running, this one does nothing")
 	assert.True(t, sc.exists("T-1"))
 
-	sc.setSweptAt(t, time.Now().Add(-25*time.Hour))
-	worktreeSweepTimeout = time.Minute
+	unlock()
 
-	out, _, err = zm(t, sc.file, "tick")
+	out, _, err = zm(t, sc.file, "_worktree-sweep")
 	require.NoError(t, err)
 	assert.Contains(t, out, "worktree sweep: removed 1")
 	assert.False(t, sc.exists("T-1"))

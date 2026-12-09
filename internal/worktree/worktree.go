@@ -41,7 +41,7 @@ type Tree struct {
 	// Branch is the task's branch; Base is the branch (or commit) it started from.
 	Branch string
 	Base   string
-	// Ctx, when set, ends the git calls of Dirty and Merged when it is done (a sweep with a deadline). Remove does
+	// Ctx, when set, ends the git calls of Dirty and Merged when it is done (a sweep a signal stops). Remove does
 	// not take it: a removal cut in the middle leaves a half-deleted worktree that no check can read, a slow one
 	// only leaves the tick waiting, and each of its calls has Timeout.
 	Ctx context.Context
