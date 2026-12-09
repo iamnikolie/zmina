@@ -3,6 +3,7 @@
 // the right. The organization shown, the view and the open card stay in the address.
 import { useCallback, useEffect, useRef, useState } from "react";
 import css from "./App.module.css";
+import { Bar, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
@@ -11,6 +12,7 @@ import { Todo } from "./components/Todo";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
+import { useStoredFilter } from "./hooks/useStoredFilter";
 import { useStoredSet } from "./hooks/useStoredSet";
 import { useWidth } from "./hooks/useWidth";
 import { NARROW, split } from "./layout";
@@ -24,6 +26,7 @@ export function App() {
   const [place, go] = useHashState();
   // The columns shown as a narrow strip until the owner opens them: Done today at first; the choice is kept.
   const [folded, toggleFold] = useStoredSet("zmina-folded", ["done"]);
+  const [filter, setFilter] = useStoredFilter();
   const width = useWidth();
   const narrow = width <= NARROW;
   // The session is open from the start; only a narrow screen folds it behind its button.
@@ -51,6 +54,8 @@ export function App() {
   }, [close]);
 
   const shown = (live.board?.cards || []).filter((c) => !place.org || c.org === place.org);
+  const busy = (live.board?.busy || []).filter((r) => !place.org || r.org === place.org);
+  const now = live.board ? new Date(live.board.now).getTime() : Date.now();
 
   // What he looks at, told to the session (screen.ts): where he is and his steps there.
   useEffect(startScreen, []);
@@ -127,17 +132,29 @@ export function App() {
       <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
         <div className={css.left}>
           {place.view === "board" ? (
-            <Board
-              cards={shown}
-              ready={!!live.board}
-              now={live.board ? new Date(live.board.now).getTime() : Date.now()}
-              allOrgs={!place.org}
-              folded={folded}
-              toggleFold={toggleFold}
-              openKey={open?.key || ""}
-              onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
-              onDrag={() => setSeatOpen(true)}
-            />
+            <>
+              <Bar
+                busy={busy}
+                cards={shown}
+                now={now}
+                allOrgs={!place.org}
+                filter={filter}
+                setFilter={setFilter}
+                openKey={open?.key || ""}
+                onOpen={(key) => go({ card: key === place.card ? "" : key })}
+              />
+              <Board
+                cards={shown.filter((c) => pass(c, filter))}
+                ready={!!live.board}
+                now={now}
+                allOrgs={!place.org}
+                folded={folded}
+                toggleFold={toggleFold}
+                openKey={open?.key || ""}
+                onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
+                onDrag={() => setSeatOpen(true)}
+              />
+            </>
           ) : (
             <Todo
               cards={shown}

@@ -1,0 +1,44 @@
+/* The bar over the board: Busy now, then the filters. Quiet: the chips carry the one colour of work at work. */
+.bar { flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
+
+.busy { display: flex; align-items: baseline; gap: .75rem; min-width: 0; }
+.busy h2 { flex: none; margin: 0; font-size: 13px; font-weight: 600; color: var(--work); }
+.busy h2 b { margin-left: .35rem; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+.busy h2 b.zero, .busy h2:has(b.zero) { color: var(--faint); }
+.none { font-size: 13px; color: var(--faint); }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.chip {
+  display: inline-flex; align-items: baseline; gap: .45rem; max-width: 340px; padding: .28rem .6rem; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); color: var(--muted); font: 13px var(--sans); cursor: pointer; text-align: left;
+  transition: border-color .15s var(--ease), background .15s var(--ease);
+}
+.chip:hover { border-color: var(--line2); background: var(--panel2); color: var(--ink); }
+.chip.sel { border-color: var(--muted); background: var(--panel2); }
+.dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--work); }
+.role { flex: none; font-weight: 600; color: var(--ink); }
+.what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.age { flex: none; font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.project { display: inline-flex; align-items: center; gap: .5rem; font-size: 12px; color: var(--faint); }
+.project select {
+  max-width: 220px; padding: .25rem 1.6rem .25rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  color: var(--ink); font: 13px var(--sans); cursor: pointer;
+}
+.project select:hover { border-color: var(--line2); }
+.waits { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px .35rem; }
+.k { margin-right: .25rem; font-size: 12px; color: var(--faint); }
+.waits button {
+  display: inline-flex; align-items: baseline; gap: .35rem; padding: .22rem .55rem; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.waits button:hover { color: var(--ink); background: var(--panel2); }
+.waits button[aria-pressed="true"] { color: var(--ink); background: var(--line2); }
+.waits b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .bar { padding: .7rem 1rem; }
+  .busy { flex-direction: column; gap: .4rem; }
+  .chip { max-width: 100%; }
+}

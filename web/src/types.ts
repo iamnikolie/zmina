@@ -24,6 +24,22 @@ export interface Card {
   of?: number;
   asked?: string;
   since?: string;
+  // roles are the roles at work on it now (a work's: on any of its steps or its parts' steps).
+  roles?: string[];
+  // waits is why a queued card waits: later, owner, outside, date, work, pace, role, turn.
+  waits?: string;
+}
+
+// Busy is one role at work now; card is the board card that holds what it is on.
+export interface Busy {
+  org?: string;
+  crew: string;
+  node?: string;
+  role: string;
+  id?: string;
+  title: string;
+  card?: string;
+  since?: string;
 }
 
 export interface BoardState {
@@ -32,6 +48,7 @@ export interface BoardState {
   self?: string;
   orgs: string[];
   cards: Card[];
+  busy?: Busy[];
 }
 
 // Plain is a record said for the owner (zmina plain): made by a small model once for each version of the record, in his

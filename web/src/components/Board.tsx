@@ -122,6 +122,7 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
   const meta = (
     <div className={css.meta}>
       {c.kind === "work" && <Progress c={c} />}
+      {c.kind === "work" && c.roles?.map((r) => <span key={r} className={css.role}>{r}</span>)}
       {c.kind !== "work" && c.role && <span className={css.role}>{c.role}</span>}
       {c.kind === "talk" && <span>talk with {who(c.from)}</span>}
       {allOrgs && c.org && <span>{c.org}</span>}

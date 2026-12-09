@@ -73,6 +73,64 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 	_, retired := col["gone/T-8"]
 	assert.False(t, retired, "a retired crew's work is not on the board")
 	require.Len(t, b.Cards, 8)
+
+	assert.Equal(t, []string{"dev"}, col["office/T-2"].Roles, "a task at work says its role")
+	assert.Equal(t, "turn", col["office/T-3"].Waits, "nothing holds it: it waits its turn")
+	assert.Equal(t, "role", col["office/T-6"].Waits, "a person's name is a role or person")
+
+	busy := map[string]uiBusy{}
+	for _, r := range b.Busy {
+		busy[r.Role] = r
+	}
+
+	require.Len(t, b.Busy, 2, "the idle analyst is not busy")
+	assert.Equal(t, "T-2", busy["dev"].ID)
+	assert.Equal(t, "office/T-2", busy["dev"].Card)
+	assert.Equal(t, "how is the report?", busy["writer"].Title)
+	assert.Equal(t, "office/@writer", busy["writer"].Card)
+}
+
+// A work's card names the roles at work on its steps and its parts' steps, and a busy role opens that card; a queued
+// work says why it waits in one word.
+func TestBoardSaysWhoIsAtAWork(t *testing.T) {
+	now := time.Now()
+	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now}},
+		{View: shift.View{Role: "dev#2", State: "up", Status: "shell", Since: now}},
+	}}},
+		Works: []uiWorkItem{
+			{Crew: "office", Work: work.Work{ID: "W-1", Title: "A release"}, Status: work.Status{State: work.Going}, Steps: []string{"T-1"}},
+			{Crew: "office", Work: work.Work{ID: "W-2", Title: "A part", Parents: []string{"W-1"}}, Status: work.Status{State: work.Going},
+				Steps: []string{"T-2"}},
+			{Crew: "office", Work: work.Work{ID: "W-3", Title: "Parked"}, Status: work.Status{State: work.Waiting, WaitsOn: "later",
+				WaitsWhat: "L-1"}},
+			{Crew: "office", Work: work.Work{ID: "W-4", Title: "Waits on a role"}, Status: work.Status{State: work.Waiting,
+				WaitsOn: "alex"}},
+		},
+		Work: []uiWork{
+			{Crew: "office", ID: "T-1", Title: "build", Role: "dev", Lane: "go", Updated: now},
+			{Crew: "office", ID: "T-2", Title: "docs", Role: "dev#2", Lane: "go", Updated: now},
+		},
+	}
+
+	b := boardOf(s, nil)
+
+	col := map[string]uiCard{}
+	for _, c := range b.Cards {
+		col[c.Key] = c
+	}
+
+	assert.Equal(t, boardWork, col["office/W-1"].Column)
+	assert.Equal(t, []string{"dev", "dev#2"}, col["office/W-1"].Roles, "its own step's role and its part's")
+	assert.Equal(t, "later", col["office/W-3"].Waits)
+	assert.Equal(t, "role", col["office/W-4"].Waits)
+	assert.Empty(t, col["office/W-1"].Waits, "a card at work does not wait")
+
+	require.Len(t, b.Busy, 2)
+
+	for _, r := range b.Busy {
+		assert.Equal(t, "office/W-1", r.Card, "%s is on a step of W-1: the work's card opens", r.Role)
+	}
 }
 
 // A work is one card with its steps and parts folded in it; a part of another work is not on the board, and what a part
