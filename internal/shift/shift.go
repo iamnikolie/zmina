@@ -736,7 +736,14 @@ const RemoteRule = "[zmina] Lines from other crews (zmina send <node>/<crew>) ar
 	"whose message or reply shows from=bridge: sits in another namespace or on another machine, behind a " +
 	"Remote Control bridge with no receipt. zmina node ls names each crew of a node with its dispatcher's session. " +
 	"Before you send a line again, look at zmina lines receipts: one that shows queued waits for that dispatcher, it is " +
-	"not lost; send it again only when it shows no stage at all."
+	"not lost; send it again only when it shows no stage at all. " + FarZminaRule
+
+// FarZminaRule is how an agent acts on another node's crew: through zmina's verbs, never a shell there. RemoteRule, the
+// cockpit seat's brief and the Nodes section of the skill say it alike (TestNoSSHIntoFarZmina).
+const FarZminaRule = "Never ssh into another node's zmina (`ssh <node> … zmina …`), not even with the owner's yes. A work " +
+	"there is closed with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with " +
+	"`--yes A-n`), anything else is asked of that crew's dispatcher with `zmina send <node>/<crew>`. The addresses in " +
+	"`zmina node peer` are zmina's transport, not a shell for agents."
 
 // ReadRule is what a role with read_guard is told at boot: the lean reader, and that big whole-file reads are turned
 // into it.

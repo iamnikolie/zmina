@@ -1458,6 +1458,16 @@ stops: an honest seat, and a seat talked into writing elsewhere by what it read.
 binary without its role's environment. The node's key is the Linux user's, so such a run signs as the crew does; the
 rule is the CLI's, not a key's.
 
+**Never ssh into another node's zmina.** The boot rule, the cockpit seat's brief and this section say it alike:
+
+> Never ssh into another node's zmina (`ssh <node> … zmina …`), not even with the owner's yes. A work there is closed
+> with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with `--yes A-n`), anything else
+> is asked of that crew's dispatcher with `zmina send <node>/<crew>`. The addresses in `zmina node peer` are zmina's
+> transport, not a shell for agents.
+
+zmina itself runs each peer's address, still an ssh command line, for the mesh session and for the owner's reads of
+another node (`zmina ls <node>/<crew>` and the like); an agent never runs one as a shell.
+
 **Another crew is reached with `zmina send <node>/<crew>` (old name `zmina tell`), never SendMessage.** SendMessage is for the roles of one crew. To a
 session in another Claude namespace or on another machine it goes over the Remote Control cloud bridge (its message
 or reply shows `from=bridge:…`), with no receipt and no trail; a `tell` goes over the mesh, waits on the node that
