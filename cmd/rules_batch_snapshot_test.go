@@ -53,6 +53,10 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 	assert.Equal(t, c3, item.Rule.Head)
 	assert.Equal(t, base, item.Rule.Base)
 
+	// The repository is kept as routeRepo names it, links resolved (macOS's /var is /private/var).
+	repo, err := filepath.EvalSymlinks(f.repo)
+	require.NoError(t, err)
+
 	none := valueSum(nil) // no criteria and no check of its own: the digest of none, never empty
 	want := &asks.Snapshot{
 		Landed: []asks.LandedTask{
@@ -63,7 +67,7 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 		},
 		Reviews:  []asks.BranchReview{{Task: "T-4", Head: c3, Round: 1, Seat: "designer", Closer: "designer", Bound: true, Passes: true}},
 		Landings: []asks.Landing{{Task: "T-5", Commit: c3}},
-		Repo:     f.repo,
+		Repo:     repo,
 	}
 	assert.Equal(t, want, item.Rule.Snapshot)
 

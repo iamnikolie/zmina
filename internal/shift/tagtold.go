@@ -90,7 +90,7 @@ func (s *Shift) RecordTagTold(role, sessionID, source string) error {
 // A Codex role's boot names its tag (codexBoot), and is always known.
 func (s *Shift) tagKnown(name string, r *crew.Role, sess *registry.Session) bool {
 	rs := s.State.Role(name)
-	if r.IsCodex() {
+	if r.IsBridge() {
 		return true
 	}
 
@@ -267,7 +267,7 @@ func (s *Shift) tagHeld(name string) bool {
 	}
 
 	r, err := s.Role(name)
-	if err != nil || r.IsCodex() {
+	if err != nil || r.IsBridge() {
 		return false
 	}
 

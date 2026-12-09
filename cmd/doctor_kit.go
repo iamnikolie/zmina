@@ -194,7 +194,7 @@ func checkKitProbe(c *crew.Crew, release string, add func(name, level, format st
 	var roles []string
 
 	for _, n := range c.Names() {
-		if r := c.Roles[n]; c.KitHere(r) && !r.IsCodex() {
+		if r := c.Roles[n]; c.KitHere(r) && r.IsClaude() {
 			roles = append(roles, n)
 		}
 	}

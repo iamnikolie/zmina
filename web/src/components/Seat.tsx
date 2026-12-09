@@ -13,8 +13,17 @@ export interface SeatHandle {
   type: (text: string) => boolean;
 }
 
-// cardRef is how a card is named to the session: [W-26 · default] its title.
-export const cardRef = (c: Card) => "[" + (c.id || "") + " · " + c.at + "] " + subject(c.title).slice(0, 120) + " ";
+// cardRef is how a card is named to the session: [W-26 · default] «its title», cut at a word with … when long, so what
+// he types after it stands apart from the title.
+const REF_MAX = 80;
+const refTitle = (title: string) => {
+  const t = subject(title).replace(/\s+/g, " ").trim();
+  if (t.length <= REF_MAX) return t;
+  const cut = t.slice(0, REF_MAX);
+  const word = cut.lastIndexOf(" ");
+  return (word > REF_MAX / 2 ? cut.slice(0, word) : cut).replace(/[\s.,:;!?—–-]+$/, "") + "…";
+};
+export const cardRef = (c: Card) => "[" + (c.id || "") + " · " + c.at + "] «" + refTitle(c.title) + "» ";
 
 const enc = new TextEncoder();
 const clampSize = (t: Terminal) => ({ cols: Math.max(2, Math.min(t.cols, 500)), rows: Math.max(2, Math.min(t.rows, 300)) });

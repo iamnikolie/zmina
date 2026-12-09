@@ -2,9 +2,10 @@
 // column is a narrow strip with its name and count; today's done list shows its newest and folds the rest.
 import { useState, type DragEvent } from "react";
 import { ago, clock, STALE, subject, who } from "../format";
-import { COL_MAX, STRIP } from "../layout";
+import { STRIP } from "../layout";
 import { cardRef } from "./Seat";
 import type { Card, ColumnKey } from "../types";
+import { Face, useSeat } from "./Face";
 import { Mark } from "./Mark";
 import css from "./Board.module.css";
 
@@ -22,6 +23,7 @@ interface Props {
   ready: boolean;
   now: number;
   allOrgs: boolean;
+  col: number; // how wide an open column may be (layout.ts)
   folded: Set<string>;
   toggleFold: (key: string) => void;
   openKey: string;
@@ -57,7 +59,7 @@ export function Board(p: Props) {
     <main
       className={css.board}
       aria-label="Board"
-      style={{ gridTemplateColumns: COLUMNS.map((c) => (p.folded.has(c.key) ? STRIP + "px" : `minmax(0, ${COL_MAX}px)`)).join(" ") }}
+      style={{ gridTemplateColumns: COLUMNS.map((c) => (p.folded.has(c.key) ? STRIP + "px" : `minmax(0, ${p.col}px)`)).join(" ") }}
     >
       {COLUMNS.map((col) => {
         const mine = p.cards.filter((c) => c.column === col.key);
@@ -90,7 +92,7 @@ export function Board(p: Props) {
                 ‹›
               </button>
             </header>
-            <div className={css.cards}>{mine.length ? body : <p className={css.empty}>{p.ready ? col.empty : "reading"}</p>}</div>
+            <div className={css.cards}>{mine.length ? body : p.ready ? <p className={css.empty}>{col.empty}</p> : <Ghosts n={col.key === "done" ? 6 : 3} />}</div>
           </section>
         );
       })}
@@ -114,18 +116,23 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>
         <span className={css.age}>{c.since ? clock(c.since) : ""}</span>
         <span className={css.lt}>{subject(c.title)}</span>
-        <span className={`${css.role} ${c.kind === "work" ? css.mono : ""}`}>{c.kind === "work" ? (c.of ? (c.done || 0) + "/" + c.of : "work") : c.role}</span>
+        {c.kind === "work" ? (
+          <span className={`${css.role} ${css.mono}`}>{c.of ? (c.done || 0) + "/" + c.of : "work"}</span>
+        ) : (
+          c.role && <Who at={c.at} role={c.role} size={16} />
+        )}
       </div>
     );
   }
   const old = c.since && c.column === "you" && now - new Date(c.since).getTime() > STALE;
   const meta = (
     <div className={css.meta}>
+      {c.kind === "work" && <Roles at={c.at} roles={c.roles || []} />}
       {c.kind === "work" && <Progress c={c} />}
-      {c.kind !== "work" && c.role && <span className={css.role}>{c.role}</span>}
-      {c.kind === "talk" && <span>talk with {who(c.from)}</span>}
+      {c.kind !== "work" && c.role && <Who at={c.at} role={c.role} size={20} />}
+      {c.kind === "talk" && <span>talking with {who(c.from)}</span>}
       {allOrgs && c.org && <span>{c.org}</span>}
-      {c.on && <span className={css.on} title={"waits on " + c.on}>→ {c.on}</span>}
+      {c.on && <span className={css.on} title={"waits on " + c.on}>→ {words(c)}</span>}
       {old && <span className={`${css.age} ${css.old}`}>{ago(c.since!, now)}</span>}
     </div>
   );
@@ -138,6 +145,34 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
       {c.kind === "work" && <WorkNow c={c} />}
       {meta}
     </article>
+  );
+}
+
+// words is what a card waits on as the filter says it: pace reads plan limits.
+const words = (c: Card) => (c.waits === "pace" ? c.on!.replace(/^pace\b/, "plan limits") : c.on);
+
+// Who is a role as a person: its face, with the ring while it is at work now, and its name; bare, the face alone.
+function Who({ at, role, size, bare }: { at: string; role: string; size: number; bare?: boolean }) {
+  const seat = useSeat(at, role);
+  return (
+    <span className={css.who} title={bare ? role : undefined}>
+      {seat && <Face seat={seat} size={size} state={seat.state} />}
+      {!bare && <span className={css.role}>{role}</span>}
+    </span>
+  );
+}
+
+// Roles are the roles at work on a work: up to two as persons, three or more as a pile of faces, their names in its title.
+function Roles({ at, roles }: { at: string; roles: string[] }) {
+  if (roles.length < 3) return roles.map((r) => <Who key={r} at={at} role={r} size={20} />);
+  return (
+    <span className={css.pile} title={roles.join(", ")}>
+      {roles.map((r) => (
+        <span key={r} className={css.pileItem}>
+          <Who at={at} role={r} size={20} bare />
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -162,5 +197,28 @@ function Progress({ c }: { c: Card }) {
       </i>
       {done}/{c.of}
     </span>
+  );
+}
+
+// Ghosts are a column's cards before the first board: their shapes, a light passing over them.
+function Ghosts({ n }: { n: number }) {
+  return (
+    <div role="status" aria-label="Reading the crews" className={css.ghosts}>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={css.ghost} style={{ animationDelay: i * 90 + "ms" }}>
+          <i style={{ width: 70 - (i % 3) * 12 + "%" }} />
+          <i style={{ width: 45 + (i % 2) * 20 + "%" }} />
+          <i />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// CardView is one board card outside the board (People's Now): the same card, opening its panel on the board.
+export function CardView({ c, now, onOpen }: { c: Card; now: number; onOpen: (c: Card) => void }) {
+  const none = () => {};
+  return (
+    <CardItem c={c} now={now} allOrgs={false} openKey="" onOpen={onOpen} onDragStart={none} cards={[]} ready col={0} folded={new Set()} toggleFold={none} onDrag={none} />
   );
 }

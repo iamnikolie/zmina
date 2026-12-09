@@ -258,7 +258,7 @@ func (s *Shift) failureRecord(name string, now time.Time) (*TurnFailure, bool) {
 	}
 
 	r, err := s.Role(name)
-	if err != nil || r.IsCodex() {
+	if err != nil || r.IsBridge() {
 		return nil, false
 	}
 

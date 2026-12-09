@@ -617,7 +617,7 @@ keep their configuration and flags.
 
 `up`, `send`, `queue`, `attach`, `down`, scheduling and task worktrees use the same commands for both
 runtimes. In mixed crews every role's boot includes the instruction to use `zmina send <role> --when-idle <text>`
-for inter-role messages: Claude SendMessage cannot reach a Codex seat. Restart existing Claude roles after
+for inter-role messages: Claude SendMessage cannot reach a seat that does not run Claude Code (a Codex one). Restart existing Claude roles after
 switching the crew to mixed runtimes so they receive that instruction. Codex idle/busy/waiting, thread ID, context and turn errors come from protocol events, recorded
 atomically under the crew's state directory in `codex/`. `resume: always` resumes its recorded thread;
 switching runtime starts a fresh conversation. Put a role and its copies down before changing `runtime`
@@ -3138,7 +3138,7 @@ first, or `task done --result`); `task done --note` alone is refused for a step.
 `zmina ui` in tmux (socket `zmina-ui`, folder `~/.zmina/ui-seat`, its brief in CLAUDE.md there; `ZMINA_SEAT=ui`). It
 continues its last conversation, and keeps running when the column closes or the page goes. He clears the board and
 changes works and tasks there; it talks to the roles through zmina. A card dragged onto it, or the open work's chip,
-types `[W-n · <crew>] <title>`; a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
+types `[W-n · <crew>] «<title>»` (the title cut at a word with … past 80 characters); a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
 It knows what the owner looks at: each board page says what it shows (`POST api/seat/view`: the view, the organization,
 the open card and its open parts, the Todo card in front of him, the cards in sight in each column, the text he selected,
 his last steps) on every change and every 25 seconds while in front, kept one record a page in `view.json` there; the
@@ -5656,6 +5656,12 @@ its lines is held back any more.
   recorded as `unchecked` (it is then a review with no verdict, below).
 - **Accept.** One quiet line for the dispatcher, an `FYI` that waits up to 6 hours for another line to go with: `reviewer: T-14
   accepted in review T-15 (round 1): <note> (zmina task show T-14)`. The task stays done; merging is the dispatcher's.
+  The task's filer (the role that ran `task new`) is told too, once, when it is a role of this crew here other than the
+  dispatcher and the author: one line queued for it from zmina about the task, as `send --when-idle --task` queues one (acked
+  by its S-id, marked when it crossed a newer line on the task): `T-14 accepted in review T-15 at 1a2b3c4d: <title>; it is not
+  merged yet (zmina task show T-14)`, or `the merge loop takes it` when the crew's loop runs for the task's repository. No
+  line for the owner's hand, zmina itself, a role gone from the crew file, a copy gone down, or one on another node or moving
+  there; a line the queue refuses is an event (`review-filer`), and the close prints `review: told lead, who filed T-14`.
 - **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2,
   reviewed at 0123456789ab): …`), hands it out again and starts the author's seat when it is down. `reviewed at` is the first 12
   hex of the head the review was of (its `review.head`): the base the author's fix is measured from, `git diff <it>..HEAD`. A

@@ -142,7 +142,7 @@ func withLevels(rs []diskReading) []diskReading {
 // hasClaudeRole reports whether a role of the crew runs Claude Code.
 func hasClaudeRole(c *crew.Crew) bool {
 	for _, r := range c.Roles {
-		if !r.IsCodex() {
+		if r.IsClaude() {
 			return true
 		}
 	}

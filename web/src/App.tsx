@@ -1,29 +1,35 @@
 // zmina ui — the board. Every piece of work is a card in one of three columns: what a role is at now, what is handed
 // and waits, what was done today; what waits on the owner is the Todo view, one card at a time. The owner's own session is the column at
 // the right. The organization shown, the view and the open card stay in the address.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
+import { Bar, Filters, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
-import { Header } from "./components/Header";
+import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
+import { Header, Orgs } from "./components/Header";
+import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
 import { Todo } from "./components/Todo";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
+import { usePeople } from "./hooks/usePeople";
+import { useStoredFilter } from "./hooks/useStoredFilter";
 import { useStoredSet } from "./hooks/useStoredSet";
 import { useWidth } from "./hooks/useWidth";
 import { NARROW, split } from "./layout";
 import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
 
-const VIEW_NAMES = { board: "Board", todo: "Todo", today: "Today" } as const;
+const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", today: "Today" } as const;
 
 export function App() {
   const live = useBoard();
   const [place, go] = useHashState();
   // The columns shown as a narrow strip until the owner opens them: Done today at first; the choice is kept.
   const [folded, toggleFold] = useStoredSet("zmina-folded", ["done"]);
+  const [filter, setFilter] = useStoredFilter();
   const width = useWidth();
   const narrow = width <= NARROW;
   // The session is open from the start; only a narrow screen folds it behind its button.
@@ -35,9 +41,28 @@ export function App() {
   const last = useRef<Card | undefined>(undefined);
   const found = place.card ? live.board?.cards.find((c) => c.key === place.card) : undefined;
   if (found) last.current = found;
-  const open = place.card && place.view === "board" ? found || (last.current?.key === place.card ? last.current : undefined) : undefined;
+  // People opens finished tasks the board no longer shows: their card is made there and kept here while open.
+  const [picked, setPicked] = useState<Card | undefined>(undefined);
+  const open =
+    place.card && place.view !== "todo"
+      ? found || (last.current?.key === place.card ? last.current : picked?.key === place.card ? picked : undefined)
+      : undefined;
 
-  const close = useCallback(() => go({ card: "" }), [go]);
+  // Esc closes an open card; on People it goes one step up, and from the top back to the board.
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const close = useCallback(() => {
+    const p = placeRef.current;
+    if (p.view === "people" && !p.card) {
+      if (p.seat) go({ seat: "" });
+      else if (p.crew) go({ crew: "" });
+      else go({ view: "board" });
+      return;
+    }
+    go({ card: "" });
+  }, [go]);
+  const { people, cost } = usePeople(place.view === "people");
+  const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     // The talk inside a panel asks to close it.
@@ -51,6 +76,10 @@ export function App() {
   }, [close]);
 
   const shown = (live.board?.cards || []).filter((c) => !place.org || c.org === place.org);
+  const busy = (live.board?.busy || []).filter((r) => !place.org || r.org === place.org);
+  const seats = (live.board?.seats || []).filter((x) => !place.org || x.org === place.org);
+  const allSeats = useMemo(() => new Map((live.board?.seats || []).map((x) => [seatKey(x.at, x.role), x])), [live.board?.seats]);
+  const now = live.board ? new Date(live.board.now).getTime() : Date.now();
 
   // What he looks at, told to the session (screen.ts): where he is and his steps there.
   useEffect(startScreen, []);
@@ -115,51 +144,92 @@ export function App() {
   const s = split(width, place.view, seatOpen, openCols, COLUMNS.length - openCols);
 
   return (
-    <div className={css.app}>
-      <Header
-        place={place}
-        go={go}
-        board={live.board}
-        waiting={shown.filter((c) => c.column === "you").length}
-        lost={live.lost}
-        newer={live.newer}
-      />
-      <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
-        <div className={css.left}>
-          {place.view === "board" ? (
-            <Board
+    <SeatsContext value={allSeats}>
+      <PersonContext value={openPerson}>
+      <div className={css.app}>
+        <FaceSprite />
+        <Header
+          place={place}
+          go={go}
+          board={live.board}
+          waiting={shown.filter((c) => c.column === "you").length}
+          lost={live.lost}
+          newer={live.newer}
+        >
+          {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
+        </Header>
+        <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
+          {place.view === "board" && (
+            <Bar
+              busy={busy}
+              seats={seats}
               cards={shown}
-              ready={!!live.board}
-              now={live.board ? new Date(live.board.now).getTime() : Date.now()}
+              now={now}
               allOrgs={!place.org}
-              folded={folded}
-              toggleFold={toggleFold}
               openKey={open?.key || ""}
-              onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
-              onDrag={() => setSeatOpen(true)}
-            />
-          ) : (
-            <Todo
-              cards={shown}
+              onOpen={(key) => go({ card: key === place.card ? "" : key })}
               ready={!!live.board}
-              onAsk={(c) => {
-                setSeatOpen(true);
-                seat.current?.type(cardRef(c));
-              }}
-              onOpen={(c) => go({ view: "board", card: c.key })}
-              onDrag={() => setSeatOpen(true)}
+              narrow={
+                live.board && (
+                  <>
+                    <Orgs board={live.board} place={place} go={go} />
+                    <Filters cards={shown} filter={filter} setFilter={setFilter} />
+                  </>
+                )
+              }
             />
           )}
+          <div className={css.left}>
+            {place.view === "board" ? (
+              <Board
+                cards={shown.filter((c) => pass(c, filter))}
+                ready={!!live.board}
+                now={now}
+                allOrgs={!place.org}
+                col={s.col}
+                folded={folded}
+                toggleFold={toggleFold}
+                openKey={open?.key || ""}
+                onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
+                onDrag={() => setSeatOpen(true)}
+              />
+            ) : place.view === "people" ? (
+              <People
+                board={live.board}
+                people={people}
+                cost={cost}
+                place={place}
+                go={go}
+                now={now}
+                onCard={(c) => {
+                  setPicked(c);
+                  go({ card: c.key });
+                }}
+              />
+            ) : (
+              <Todo
+                cards={shown}
+                ready={!!live.board}
+                onAsk={(c) => {
+                  setSeatOpen(true);
+                  seat.current?.type(cardRef(c));
+                }}
+                onOpen={(c) => go({ view: "board", card: c.key })}
+                onDrag={() => setSeatOpen(true)}
+              />
+            )}
+          </div>
+          {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
+          {!s.narrow && <div className={css.gap} />}
+          <Seat ref={seat} open={seatOpen} narrow={s.narrow} onOpen={setSeatOpen} named={open} />
         </div>
-        {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
-        {!s.narrow && <div className={css.gap} />}
-        <Seat ref={seat} open={seatOpen} narrow={s.narrow} onOpen={setSeatOpen} named={open} />
+        {s.narrow && !seatOpen && (
+          <button type="button" className={css.seatOpen} onClick={() => setSeatOpen(true)}>
+            Session
+          </button>
+        )}
       </div>
-      {s.narrow && !seatOpen && (
-        <button type="button" className={css.seatOpen} onClick={() => setSeatOpen(true)}>
-          Session
-        </button>
-      )}
-    </div>
+      </PersonContext>
+    </SeatsContext>
   );
 }

@@ -755,7 +755,7 @@ const ReadGuardRule = "Under your working directory, a Read of a Go, Markdown, Y
 // can read (ps) for the session's whole life, so the start's tag reaches the session by its session-start hook
 // (PendingBrief), as after a trim. A Codex role, which runs no such hook, has its tag named: its boot goes to the
 // bridge in a file only the bridge reads, and removes (codexBoot), never in a command line.
-func (s *Shift) BootText(r *crew.Role) string { return s.bootText(r, r.IsCodex()) }
+func (s *Shift) BootText(r *crew.Role) string { return s.bootText(r, r.IsBridge()) }
 
 // bootText is the boot, naming the start's tag or not: a Claude start's, and the boot queued after a clear — a line
 // like any other, seen in the log, the queue and the recovery pack — leave the tag to the session-start hook
@@ -792,7 +792,7 @@ func (s *Shift) RulesSize(r *crew.Role) int {
 	text := s.rulesText(r, r.Boot)
 	if s.inbound(r) {
 		tag := "" // as BootText: a Codex boot names a tag, a Claude one leaves it to the hook
-		if r.IsCodex() {
+		if r.IsBridge() {
 			tag = strings.Repeat("x", 12)
 		}
 
@@ -812,7 +812,7 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 		text += fmt.Sprintf("\n[zmina] Shared-runtime tools may not inherit role environment. Your role is %s; pass --crew %s on zmina commands and --role %s on task accept.", r.Name, shellWord(s.Crew.Path), shellWord(r.Name))
 	}
 	for _, role := range s.Crew.Roles {
-		if role.IsCodex() {
+		if role.IsBridge() {
 			text = strings.TrimSpace(text + "\n\n" + MixedRuntimeRule)
 			break
 		}
@@ -834,7 +834,7 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	}
 	if s.Crew.ReadGuardFor(r) {
 		rule := ReadRule
-		if !r.IsCodex() && s.inbound(r) && s.Self != "" {
+		if r.IsClaude() && s.inbound(r) && s.Self != "" {
 			rule += " " + ReadGuardRule
 		}
 
@@ -898,7 +898,6 @@ func (s *Shift) ackRuleFor(r *crew.Role) string {
 	return s.ackRule()
 }
 
-// MixedRuntimeRule gives both engines a transport they can use to reach every seat.
 // AsksRule is what zmina tells every role at boot about questions for the owner: they go on his list, and his answers
 // in chat are recorded there, so nothing he answered stays open and nothing he was asked is lost in a conversation.
 const AsksRule = registry.BootMark + " one only he can answer (a decision, a check only he can do) goes on " +
@@ -970,7 +969,7 @@ const DecideRule = "[zmina] Deciding: do not stop on a question you can answer y
 	"or access rights, deleting what cannot be brought back, anything that leaves the crew (a release, a push to a public " +
 	"place, a message to a person), or a choice you cannot recommend on."
 
-// RoleRules are the rules every Claude role hears at boot; CodexRoleRules every Codex role's. A crew with crossing: off
+// RoleRules are the rules every Claude role hears at boot; CodexRoleRules every bridge role's (Codex's so far). A crew with crossing: off
 // leaves CrossingRule out (roleRules).
 const (
 	RoleRules      = OwnerRules + "\n\n" + WaitRule + "\n\n" + CrossingRule
@@ -984,9 +983,9 @@ const (
 // crew has them off.
 func (s *Shift) roleRules(r *crew.Role) string {
 	switch {
-	case r.IsCodex() && !s.Crew.CrossingOn():
+	case r.IsBridge() && !s.Crew.CrossingOn():
 		return ownerCodexWaitRules
-	case r.IsCodex():
+	case r.IsBridge():
 		return CodexRoleRules
 	case !s.Crew.CrossingOn():
 		return ownerWaitRules
@@ -995,9 +994,10 @@ func (s *Shift) roleRules(r *crew.Role) string {
 	return RoleRules
 }
 
-const MixedRuntimeRule = "[zmina] This crew includes Codex seats. For inter-role messages use " +
+// MixedRuntimeRule gives every seat of a crew with a bridge seat (IsBridge) a transport that reaches every other.
+const MixedRuntimeRule = "[zmina] This crew includes seats that do not run Claude Code. For inter-role messages use " +
 	"`zmina send <role> --when-idle <text>` with a role key from `zmina ls`; Claude SendMessage cannot reach " +
-	"Codex seats. Your role key is $ZMINA_ROLE; $ZMINA_CREW selects this crew."
+	"them. Your role key is $ZMINA_ROLE; $ZMINA_CREW selects this crew."
 
 // Env is what a role runs with on top of the tmux server's environment.
 // RolePath is the PATH a role starts with: the caller's, less directories under the temp dir. A terminal app puts
@@ -1224,7 +1224,7 @@ func (s *Shift) start(name string, o UpOptions) error {
 	if rs.Inbound {
 		s.tag(name)
 
-		if !r.IsCodex() {
+		if r.IsClaude() {
 			s.flush()
 
 			if s.flushErr != nil {

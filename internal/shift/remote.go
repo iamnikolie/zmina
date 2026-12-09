@@ -21,8 +21,8 @@ func (s *Shift) RemoteLive(name string, on bool) (string, error) {
 		return "", err
 	}
 
-	if r.IsCodex() {
-		return "", fmt.Errorf("%s runs codex: Remote Control is Claude-only", name)
+	if r.IsBridge() {
+		return "", fmt.Errorf("%s runs %s: Remote Control is Claude-only", name, r.Runtime)
 	}
 
 	line := remoteLine(r.Session)
@@ -83,7 +83,7 @@ func (s *Shift) dropRemote(name, line, why string) {
 // running now is open to Remote Control already (opened by hand, or started open after the line was queued).
 func (s *Shift) pruneRemoteInbox(name string) {
 	r, err := s.Role(name)
-	if err != nil || r.IsCodex() {
+	if err != nil || r.IsBridge() {
 		return
 	}
 

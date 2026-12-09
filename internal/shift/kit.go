@@ -278,7 +278,7 @@ type KitClash struct {
 // own dir, sets to another value, then env.BASH_MAX_OUTPUT_LENGTH when zmina caps a Bash result (capOutput); in key
 // order. None for a role without a kit here or whose settings do not read.
 func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
-	if r.IsCodex() || !s.Crew.KitHere(r) {
+	if r.IsBridge() || !s.Crew.KitHere(r) {
 		return nil
 	}
 
@@ -314,7 +314,7 @@ func (s *Shift) KitSettingsClashes(r *crew.Role) []KitClash {
 // are others). Replaced: a key its --settings sets, from the kit or zmina, to another value. The status line counts as
 // kept when zmina's tap runs it, as the tap runs the owner's. None without a kit here, or without a settings.json to read.
 func (s *Shift) KitUserKeys(r *crew.Role) (dropped, replaced []string, err error) {
-	if r.IsCodex() || !s.Crew.KitHere(r) {
+	if r.IsBridge() || !s.Crew.KitHere(r) {
 		return nil, nil, nil
 	}
 

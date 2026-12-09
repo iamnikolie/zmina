@@ -24,6 +24,38 @@ export interface Card {
   of?: number;
   asked?: string;
   since?: string;
+  // roles are the roles at work on it now (a work's: on any of its steps or its parts' steps).
+  roles?: string[];
+  // waits is why a queued card waits: later, owner, outside, date, work, pace, role, turn.
+  waits?: string;
+}
+
+// Busy is one role at work now; card is the board card that holds what it is on.
+export interface Busy {
+  at: string; // the crew's key, as a card's
+  face?: number; // the role's face, 1..24
+  org?: string;
+  crew: string;
+  node?: string;
+  role: string;
+  id?: string;
+  title: string;
+  card?: string;
+  since?: string;
+}
+
+// SeatState is what a role is doing: at work, waiting on the owner's screen, up with nothing to do, or down.
+export type SeatState = "work" | "you" | "idle" | "off";
+
+// Seat is one role of one crew shown as a person: the face the cockpit gave it once and keeps.
+export interface Seat {
+  at: string;
+  org?: string;
+  crew: string;
+  role: string;
+  state: SeatState;
+  face?: number;
+  since?: string;
 }
 
 export interface BoardState {
@@ -32,6 +64,8 @@ export interface BoardState {
   self?: string;
   orgs: string[];
   cards: Card[];
+  busy?: Busy[];
+  seats?: Seat[];
 }
 
 // Plain is a record said for the owner (zmina plain): made by a small model once for each version of the record, in his
@@ -137,4 +171,55 @@ export interface WorkPage {
   plain?: Plain;
   met: number[];
   links: string[];
+}
+
+// A run of one seat's replies on one task today (task is "untasked" when it had none).
+export interface Span {
+  from: string;
+  to: string;
+  task: string;
+  cost: number;
+  turns: number;
+}
+
+// What the People view knows of one seat beyond the board (api/people).
+export interface Person {
+  today: number;
+  days: number[]; // the last seven days, the oldest first
+  active: number; // minutes at work today
+  turns: number;
+  model?: string;
+  lane: Span[];
+  tasks: Record<string, number>; // what each task cost it this week
+}
+
+export interface Finished {
+  at: string;
+  id: string;
+  title: string;
+  role: string;
+  closed: string;
+  cost: number;
+}
+
+export interface PeopleState {
+  at: string;
+  ready: boolean;
+  seats: Record<string, Person> | null;
+  done: Finished[] | null;
+}
+
+// The page's cost (api/cost): every crew's spend, peers' included, keyed as the board keys crews.
+export interface CostState {
+  ready: boolean;
+  crews: Record<string, { today: number; week: number }> | null;
+  roles: Record<string, number> | null;
+}
+
+// A task as api/task tells it: the task, its result, its history and its cost line.
+export interface TaskStory {
+  task: { id: string; role: string; title?: string; asked: string; created?: string; note?: string; url?: string; state: string; closed?: { note?: string; at: string } | null };
+  result?: { values: Record<string, string> } | null;
+  log: { ts: string; role?: string; by?: string; event: string; detail?: string }[] | null;
+  cost?: string;
 }
