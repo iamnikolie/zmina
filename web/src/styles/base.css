@@ -1,0 +1,32 @@
+/* zmina ui — the tokens every part of the page uses, and the page itself. Warm charcoal neutrals; colour only on
+   state, a closed set: work (at work), you (waits on the owner, the one accent), warn (needs a look), bad (not read).
+   Each component's own styles sit beside it (*.module.css). */
+:root {
+  --bg: #121110; --panel: #181614; --panel2: #1f1c19; --line: #2a2622; --line2: #3a352f;
+  --ink: #ece6dc; --muted: #a39b8f; --faint: #6f685f;
+  --work: #7cc49a; --you: #e0a948; --warn: #e3875a; --bad: #ec6b62;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --head-h: 62px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f2ed; --panel: #fbf9f6; --panel2: #efebe4; --line: #e2ddd4; --line2: #d2ccc1;
+    --ink: #1d1a16; --muted: #5f584e; --faint: #8f877b;
+    --work: #2e8653; --you: #9a6410; --warn: #b4521f; --bad: #c0362c;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font: 14px/1.4 var(--sans); -webkit-font-smoothing: antialiased;
+}
+
+/* Something that just appeared settles in: the arrival is the change it reports. */
+@keyframes come { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}

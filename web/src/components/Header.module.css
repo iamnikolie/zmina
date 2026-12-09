@@ -1,0 +1,41 @@
+.top {
+  height: var(--head-h); flex: none; display: flex; align-items: center; gap: 1.75rem; padding: 0 1.75rem;
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; font-weight: 600; }
+.brand svg { width: 22px; height: 22px; color: var(--you); }
+.top h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+
+/* A segmented control: Board | Today, and the organizations. */
+.seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.seg button {
+  display: inline-flex; align-items: baseline; gap: .4rem; padding: .3rem .65rem; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.seg button:hover { color: var(--ink); background: var(--panel2); }
+.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--line2); color: var(--ink); }
+.seg b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.seg button[aria-pressed="true"] b { color: var(--muted); }
+.filter { margin-left: auto; }
+
+.live { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: 13px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); transition: background .4s var(--ease); }
+.on .dot { background: var(--work); }
+.lost { color: var(--bad); }
+.lost .dot { background: var(--bad); }
+
+.links { display: flex; gap: .35rem; }
+.links a, .reload {
+  color: var(--muted); text-decoration: none; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: 6px;
+  font: 13px var(--sans); background: none; cursor: pointer;
+}
+.links a:hover, .reload:hover { color: var(--ink); border-color: var(--muted); }
+.links b { font: 600 11px var(--mono); color: var(--faint); margin-left: .25rem; }
+.reload { color: var(--you); border-color: var(--you); }
+
+@media (max-width: 900px) {
+  .top { height: auto; flex-wrap: wrap; gap: .75rem 1.25rem; padding: .8rem 1rem; }
+  .links { display: none; }
+  .filter { order: 5; margin-left: 0; }
+}

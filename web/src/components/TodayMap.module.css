@@ -1,0 +1,63 @@
+.today { flex: 1; min-height: 0; overflow: auto; padding: 1.5rem 1.5rem 3rem; }
+.empty { color: var(--faint); font-size: 13px; text-align: center; margin-top: 4rem; }
+/* A role keeps one colour on the whole map. */
+.r0 { --rc: #e0a948; } .r1 { --rc: #7cc49a; } .r2 { --rc: #7aa7e6; } .r3 { --rc: #c98be0; }
+.r4 { --rc: #e3875a; } .r5 { --rc: #5cc2c2; } .r6 { --rc: #e07a9b; } .r7 { --rc: #b5b35a; }
+@media (prefers-color-scheme: light) {
+  .r0 { --rc: #9a6410; } .r1 { --rc: #2e8653; } .r2 { --rc: #2f62b0; } .r3 { --rc: #8a3fa8; }
+  .r4 { --rc: #b4521f; } .r5 { --rc: #1f7f80; } .r6 { --rc: #b03a62; } .r7 { --rc: #6f6d1c; }
+}
+.map { position: relative; display: flex; flex-direction: column; gap: 3.25rem; min-width: min(100%, 900px); }
+.wires { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: visible; }
+.wires path { fill: none; stroke: var(--rc, var(--line2)); stroke-width: 1.25; opacity: .55; }
+.wires path.plain { stroke: var(--line2); opacity: 1; }
+.wires path.on { opacity: .9; stroke-width: 1.5; }
+.role, .proj, .out { transition: opacity .15s var(--ease); }
+.dim { opacity: .35; }
+.roles { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-bottom: 2.5rem; }
+.grid { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(180px, 1fr)); gap: .75rem; align-items: start; }
+
+.role {
+  display: grid; grid-template-columns: auto 1fr; column-gap: .5rem; align-items: center; min-width: 140px;
+  padding: .55rem .8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+.dot { grid-row: span 2; width: 8px; height: 8px; border-radius: 50%; background: var(--rc); }
+.busy .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--rc) 25%, transparent); }
+.name { font-weight: 600; font-size: 13px; }
+.sub { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.proj {
+  display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: .8rem .9rem; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .15s var(--ease), opacity .15s var(--ease);
+}
+.proj:hover, .proj:focus-visible { border-color: var(--line2); outline: none; }
+.proj.open { border-color: var(--muted); }
+.ph { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.ph b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last {
+  display: flex; flex-direction: column; gap: .2rem; min-height: 3.6em; padding: .55rem .65rem; border-radius: 6px;
+  background: var(--panel2); font-size: 12.5px; line-height: 1.4;
+}
+.last > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.who { color: var(--rc); font: 500 11px var(--mono); }
+.marks { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 12px; }
+.marks i { border-radius: 2px; background: var(--line); }
+.marks i[class]:not([class=""]) { background: var(--rc); }
+.pf { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--faint); font-size: 12px; }
+.dots { display: flex; gap: 3px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); }
+.items { margin: 0; padding: .5rem 0 0; border-top: 1px solid var(--line); list-style: none; display: flex; flex-direction: column; gap: .3rem; }
+.items li { display: grid; grid-template-columns: auto 1fr auto; gap: .5rem; font-size: 12px; }
+.lt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.age { color: var(--faint); font: 11px var(--mono); }
+
+.out {
+  display: flex; gap: .6rem; align-items: flex-start; min-width: 0; padding: .6rem .8rem; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+}
+.out > div { display: flex; flex-direction: column; min-width: 0; }
+.out .sub { font-family: var(--mono); font-size: 11.5px; }
+.out.none { opacity: .55; }
+.folder { flex: none; width: 14px; height: 11px; margin-top: 3px; border-radius: 2px; background: var(--work); opacity: .8; }
+.out.none .folder { background: var(--line2); }
+.more { margin: 0; color: var(--faint); font-size: 12px; text-align: center; }

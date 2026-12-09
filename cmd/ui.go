@@ -77,6 +77,16 @@ func (a *app) uiCommand() *cobra.Command {
 				return errors.New("--code-command needs --token (or $ZMINA_UI_TOKEN): a code signs a device in to it")
 			}
 
+			if a.uiVite != "" {
+				if a.uiDev != "" {
+					return errors.New("--vite and --dev do not go together: --vite serves the built-in pages beside Vite's")
+				}
+
+				if _, err := uiViteTarget(a.uiVite); err != nil {
+					return err
+				}
+			}
+
 			// A page under work has a port of its own, beside the cockpit that runs.
 			if a.uiDev != "" && !cmd.Flags().Changed("addr") {
 				addr = uiDevAddr
@@ -167,6 +177,8 @@ func (a *app) uiCommand() *cobra.Command {
 			switch {
 			case a.uiDev != "":
 				fmt.Fprintln(a.out, "  the page reloads itself on every change under", a.uiDev)
+			case a.uiVite != "":
+				fmt.Fprintln(a.out, "  the board page comes from Vite at", a.uiVite, "while it runs (make ui-vite), else the built one")
 			case made:
 				fmt.Fprintln(a.out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
 			}
@@ -201,6 +213,8 @@ func (a *app) uiCommand() *cobra.Command {
 		"one-time code)")
 	c.Flags().StringVar(&a.uiDev, "dev", "", "serve the page's files from this folder (internal/ui/static of a checkout) "+
 		"and reload an open page when one changes; it listens on "+uiDevAddr+" unless --addr says otherwise")
+	c.Flags().StringVar(&a.uiVite, "vite", "", "take the board page from the Vite dev server at this loopback address "+
+		"(http://127.0.0.1:5173, make ui-vite), so a change to it shows at once; the built page while Vite is not running")
 	c.Flags().BoolVar(&noOpen, "no-open", false, "print the address, do not open a browser")
 	c.Flags().StringSliceVar(&allowHosts, "allow-host", nil, "additional exact Host for a private reverse proxy; requires a token")
 	c.Flags().StringVar(&codeCommand, "code-command", "", "shell command that sends a sign-in code to the owner (the "+
@@ -331,17 +345,24 @@ var openBrowser = func(url string) {
 func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ...string) http.Handler {
 	mux := http.NewServeMux()
 
-	if a.uiDev != "" {
+	switch {
+	case a.uiDev != "":
 		uiDevRoutes(mux, a.uiDev)
-	} else {
+	default:
 		static, _ := fs.Sub(ui.Files, "static")
 		// The page's files carry no date (they are embedded): without no-cache a browser may keep an old app.css next
 		// to a new chat.js — the home-screen app did. They are small and local; each load asks again.
 		files := http.FileServerFS(static)
-		mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var page http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")
 			files.ServeHTTP(w, r)
-		}))
+		})
+
+		if target, err := uiViteTarget(a.uiVite); a.uiVite != "" && err == nil {
+			page = uiVite(target, page)
+		}
+
+		mux.Handle("GET /", page)
 	}
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "zmina") })
 	peers := a.cockpitPeers

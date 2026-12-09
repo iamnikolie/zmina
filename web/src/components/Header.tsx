@@ -1,0 +1,80 @@
+// The header line, across the whole page: the mark, Board | Today, the organizations, whether the page is live, the
+// other pages.
+import { useEffect, useState } from "react";
+import { get } from "../api";
+import type { Place } from "../hooks/useHashState";
+import type { BoardState } from "../types";
+import css from "./Header.module.css";
+
+interface Props {
+  place: Place;
+  go: (c: Partial<Place>) => void;
+  board: BoardState | null;
+  lost: boolean;
+  newer: boolean;
+}
+
+export function Header({ place, go, board, lost, newer }: Props) {
+  // The Settings link says the language work is explained in, so the choice is in sight.
+  const [lang, setLang] = useState("");
+  useEffect(() => {
+    get<{ lang?: string }>("api/settings").then((s) => setLang((s.lang || "auto").toUpperCase()), () => {});
+  }, []);
+
+  const all = board?.cards || [];
+  const orgs = [...(board?.orgs || [])];
+  for (const c of all) if (c.org && !orgs.includes(c.org)) orgs.push(c.org);
+  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done").length;
+
+  return (
+    <header className={css.top}>
+      <a className={css.brand} href="./" aria-label="zmina">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M5.6 7.6C5.4 3.9 18.6 3.7 18.1 7.4L6.2 16.8C5.4 20.4 18.6 20.2 18.4 16.4" />
+          <circle cx="5.6" cy="7.6" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="18.4" cy="16.4" r="1.6" fill="currentColor" stroke="none" />
+        </svg>
+        <span>zmina</span>
+      </a>
+      <h1>Board</h1>
+      <div className={css.seg} role="tablist" aria-label="View">
+        {(["board", "today"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={place.view === v}
+            onClick={() => go(v === "today" ? { view: v, card: "" } : { view: v })}
+          >
+            {v === "board" ? "Board" : "Today"}
+          </button>
+        ))}
+      </div>
+      {board && (
+        <div className={`${css.seg} ${css.filter}`} role="toolbar" aria-label="Organization">
+          {["", ...orgs].map((o) => (
+            <button key={o || "all"} type="button" aria-pressed={place.org === o} onClick={() => go({ org: o })}>
+              {o || "All"} <b>{count(o)}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`}>
+        <span className={css.dot} />
+        <span>{lost ? "connection lost" : board ? "live" : "reading crews"}</span>
+      </div>
+      <nav className={css.links}>
+        <a href="chat.html">Talk</a>
+        <a href="terminals.html">Terminals</a>
+        <a href="settings.html" title="Settings">
+          Settings <b>{lang}</b>
+        </a>
+        {newer && (
+          <button type="button" className={css.reload} onClick={() => location.reload()}>
+            New version: reload
+          </button>
+        )}
+      </nav>
+    </header>
+  );
+}

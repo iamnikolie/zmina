@@ -1,0 +1,38 @@
+import { useCallback, useEffect, useState } from "react";
+
+// Place is what the address keeps: the view, the organization shown and the open card (#view=today&org=imn&card=…).
+export interface Place {
+  view: "board" | "today";
+  org: string;
+  card: string;
+}
+
+function read(): Place {
+  const h = new URLSearchParams(location.hash.slice(1));
+  return { view: h.get("view") === "today" ? "today" : "board", org: h.get("org") || "", card: h.get("card") || "" };
+}
+
+function write(p: Place) {
+  const h = new URLSearchParams();
+  if (p.view === "today") h.set("view", p.view);
+  if (p.org) h.set("org", p.org);
+  if (p.card) h.set("card", p.card);
+  history.replaceState(null, "", "#" + h.toString());
+}
+
+export function useHashState(): [Place, (change: Partial<Place>) => void] {
+  const [place, setPlace] = useState(read);
+  useEffect(() => {
+    const on = () => setPlace(read());
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  const change = useCallback((c: Partial<Place>) => {
+    setPlace((p) => {
+      const next = { ...p, ...c };
+      write(next);
+      return next;
+    });
+  }, []);
+  return [place, change];
+}

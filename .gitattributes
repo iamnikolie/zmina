@@ -1,0 +1,3 @@
+# The board page as built from web/ (make ui-build): minified, with its libraries inside. Its sources are reviewed
+# and checked in web/; the build is not diffed (a test proves it is built from them, internal/ui/web_test.go).
+internal/ui/static/app/** -diff linguist-generated

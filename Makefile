@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev
+.PHONY: build install uninstall test test-fast verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev ui-build ui-vite
 
 BIN := zmina
 PREFIX ?= $(HOME)/.local
@@ -77,6 +77,16 @@ public-check:
 # change; a Go change rebuilds zmina and restarts it (tools/uidev). The cockpit on 7517 stays as it is.
 ui-dev:
 	@go run ./tools/uidev
+
+# The board page is React and TypeScript under web/. ui-build typechecks it and builds it into internal/ui/static
+# (committed with the change, so go build needs no Node; a test fails when web/ changed and was not built).
+ui-build:
+	cd web && { [ -d node_modules ] || npm ci; } && npm run build
+
+# Work on the board page with hot reload: Vite on 127.0.0.1:5173, and zmina ui --vite http://127.0.0.1:5173 takes the
+# page from it, so a saved change shows in the open page at once. Without Vite running zmina ui serves the built page.
+ui-vite:
+	cd web && { [ -d node_modules ] || npm ci; } && npm run dev
 
 # The tmux servers zmina's tests left running, found by the socket each holds (tools/tmuxleft): none prints nothing and
 # exits 0. Not part of test or verify.

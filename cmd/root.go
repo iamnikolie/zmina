@@ -59,6 +59,8 @@ type app struct {
 	uiSessions *uiSessions
 	// uiDev is the folder zmina ui --dev serves the page's files from ("": the ones built in).
 	uiDev string
+	// uiVite is the Vite dev server zmina ui --vite takes the board page from ("": the page built in).
+	uiVite string
 	// spawn starts a detached zmina with these arguments (nil: spawnDetached; tests set a fake).
 	spawn func(args []string) error
 	// loopSpawn starts a pass of the merge loop, loopNew builds one (nil: zmina _loop in a session of its own, the loop of this

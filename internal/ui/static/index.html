@@ -8,50 +8,10 @@
 <title>zmina</title>
 <link rel="icon" href="assets/mark.svg">
 <link rel="apple-touch-icon" href="assets/touch-icon.png">
-<link rel="stylesheet" href="map.css">
-<link rel="stylesheet" href="vendor/xterm.css">
-<link rel="stylesheet" href="board.css">
+  <script type="module" crossorigin src="./app/board.js"></script>
+  <link rel="stylesheet" crossorigin href="./app/index.css">
 </head>
-<body class="loading">
-<header class="top">
-  <a class="brand" href="./" aria-label="zmina">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-      <path d="M5.6 7.6C5.4 3.9 18.6 3.7 18.1 7.4L6.2 16.8C5.4 20.4 18.6 20.2 18.4 16.4"/>
-      <circle cx="5.6" cy="7.6" r="1.6" fill="currentColor" stroke="none"/>
-      <circle cx="18.4" cy="16.4" r="1.6" fill="currentColor" stroke="none"/>
-    </svg>
-    <span>zmina</span>
-  </a>
-  <h1>Board</h1>
-  <div class="views" id="views" role="tablist" aria-label="View">
-    <button type="button" role="tab" data-view="board">Board</button>
-    <button type="button" role="tab" data-view="today">Today</button>
-  </div>
-  <div class="filter" id="filter" role="toolbar" aria-label="Organization"></div>
-  <div class="live" id="live"><span class="dot"></span><span class="word">connecting</span></div>
-  <nav class="links">
-    <a href="chat.html">Talk</a>
-    <a href="terminals.html">Terminals</a>
-    <a href="settings.html" class="set-link" title="Settings">Settings <b id="lang-now"></b></a>
-  </nav>
-</header>
-<main class="board" id="board" aria-label="Board"></main>
-<main class="today" id="today" aria-label="Today" hidden></main>
-<aside class="drawer" id="drawer" aria-label="Work" hidden></aside>
-<button type="button" class="seat-open" id="seat-open" aria-expanded="false" aria-controls="seat">Session</button>
-<aside class="seat" id="seat" aria-label="Your session" hidden>
-  <header class="seat-h">
-    <b>Session</b><span class="seat-status" id="seat-status">starting</span>
-    <button type="button" class="seat-ref" id="seat-ref" hidden></button>
-    <button type="button" class="seat-x" id="seat-x" aria-label="Close" title="Close (the session keeps running)">×</button>
-  </header>
-  <div class="seat-term" id="seat-term"></div>
-  <div class="seat-drop" id="seat-drop" hidden>Drop a file to hand it to the session, or a card to name it</div>
-</aside>
-<script src="vendor/xterm.js"></script>
-<script src="vendor/addon-fit.js"></script>
-<script src="patch.js"></script>
-<script src="board.js"></script>
-<script src="nav.js"></script>
+<body>
+<div id="root"></div>
 </body>
 </html>

@@ -1,0 +1,6 @@
+.st { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; border: 1.5px solid var(--faint); }
+.you { border-color: var(--you); background: radial-gradient(circle, var(--you) 0 3px, transparent 3.5px); }
+.work { border-color: var(--work); background: conic-gradient(var(--work) 0 50%, transparent 50% 100%); background-clip: content-box; padding: 1.5px; }
+.queue { border-style: dashed; }
+.talk { border-color: var(--work); border-radius: 50% 50% 50% 2px; }
+.done { border-color: var(--muted); background: var(--muted); }
