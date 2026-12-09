@@ -26,3 +26,9 @@
   font: 600 9px/14px var(--mono); text-align: center; font-variant-numeric: tabular-nums;
 }
 .copy b.big { right: -3px; bottom: -2px; min-width: 18px; height: 18px; border-radius: 9px; font-size: 11px; line-height: 18px; }
+
+/* A face that opens its person: the disc lifts a little under the pointer; the focus ring is the page's. */
+.link { display: inline-flex; flex: none; border-radius: 50%; cursor: pointer; transition: transform .15s var(--ease); }
+.link:hover { transform: scale(1.06); }
+.link:focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .link:hover { transform: none; } }

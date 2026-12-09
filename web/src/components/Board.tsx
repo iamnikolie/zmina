@@ -214,3 +214,11 @@ function Ghosts({ n }: { n: number }) {
     </div>
   );
 }
+
+// CardView is one board card outside the board (People's Now): the same card, opening its panel on the board.
+export function CardView({ c, now, onOpen }: { c: Card; now: number; onOpen: (c: Card) => void }) {
+  const none = () => {};
+  return (
+    <CardItem c={c} now={now} allOrgs={false} openKey="" onOpen={onOpen} onDragStart={none} cards={[]} ready col={0} folded={new Set()} toggleFold={none} onDrag={none} />
+  );
+}

@@ -6,13 +6,15 @@ import css from "./App.module.css";
 import { Bar, Filters, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
-import { FaceSprite, seatKey, SeatsContext } from "./components/Face";
+import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
 import { Header, Orgs } from "./components/Header";
+import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
 import { Todo } from "./components/Todo";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
+import { usePeople } from "./hooks/usePeople";
 import { useStoredFilter } from "./hooks/useStoredFilter";
 import { useStoredSet } from "./hooks/useStoredSet";
 import { useWidth } from "./hooks/useWidth";
@@ -20,7 +22,7 @@ import { NARROW, split } from "./layout";
 import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
 
-const VIEW_NAMES = { board: "Board", todo: "Todo", today: "Today" } as const;
+const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", today: "Today" } as const;
 
 export function App() {
   const live = useBoard();
@@ -39,9 +41,28 @@ export function App() {
   const last = useRef<Card | undefined>(undefined);
   const found = place.card ? live.board?.cards.find((c) => c.key === place.card) : undefined;
   if (found) last.current = found;
-  const open = place.card && place.view === "board" ? found || (last.current?.key === place.card ? last.current : undefined) : undefined;
+  // People opens finished tasks the board no longer shows: their card is made there and kept here while open.
+  const [picked, setPicked] = useState<Card | undefined>(undefined);
+  const open =
+    place.card && place.view !== "todo"
+      ? found || (last.current?.key === place.card ? last.current : picked?.key === place.card ? picked : undefined)
+      : undefined;
 
-  const close = useCallback(() => go({ card: "" }), [go]);
+  // Esc closes an open card; on People it goes one step up, and from the top back to the board.
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const close = useCallback(() => {
+    const p = placeRef.current;
+    if (p.view === "people" && !p.card) {
+      if (p.seat) go({ seat: "" });
+      else if (p.crew) go({ crew: "" });
+      else go({ view: "board" });
+      return;
+    }
+    go({ card: "" });
+  }, [go]);
+  const { people, cost } = usePeople(place.view === "people");
+  const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     // The talk inside a panel asks to close it.
@@ -124,6 +145,7 @@ export function App() {
 
   return (
     <SeatsContext value={allSeats}>
+      <PersonContext value={openPerson}>
       <div className={css.app}>
         <FaceSprite />
         <Header
@@ -171,6 +193,19 @@ export function App() {
                 onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
                 onDrag={() => setSeatOpen(true)}
               />
+            ) : place.view === "people" ? (
+              <People
+                board={live.board}
+                people={people}
+                cost={cost}
+                place={place}
+                go={go}
+                now={now}
+                onCard={(c) => {
+                  setPicked(c);
+                  go({ card: c.key });
+                }}
+              />
             ) : (
               <Todo
                 cards={shown}
@@ -194,6 +229,7 @@ export function App() {
           </button>
         )}
       </div>
+      </PersonContext>
     </SeatsContext>
   );
 }

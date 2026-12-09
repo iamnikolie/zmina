@@ -172,3 +172,54 @@ export interface WorkPage {
   met: number[];
   links: string[];
 }
+
+// A run of one seat's replies on one task today (task is "untasked" when it had none).
+export interface Span {
+  from: string;
+  to: string;
+  task: string;
+  cost: number;
+  turns: number;
+}
+
+// What the People view knows of one seat beyond the board (api/people).
+export interface Person {
+  today: number;
+  days: number[]; // the last seven days, the oldest first
+  active: number; // minutes at work today
+  turns: number;
+  model?: string;
+  lane: Span[];
+  tasks: Record<string, number>; // what each task cost it this week
+}
+
+export interface Finished {
+  at: string;
+  id: string;
+  title: string;
+  role: string;
+  closed: string;
+  cost: number;
+}
+
+export interface PeopleState {
+  at: string;
+  ready: boolean;
+  seats: Record<string, Person> | null;
+  done: Finished[] | null;
+}
+
+// The page's cost (api/cost): every crew's spend, peers' included, keyed as the board keys crews.
+export interface CostState {
+  ready: boolean;
+  crews: Record<string, { today: number; week: number }> | null;
+  roles: Record<string, number> | null;
+}
+
+// A task as api/task tells it: the task, its result, its history and its cost line.
+export interface TaskStory {
+  task: { id: string; role: string; title?: string; asked: string; note?: string; url?: string; state: string; closed?: { note?: string; at: string } | null };
+  result?: { values: Record<string, string> } | null;
+  log: { ts: string; role?: string; by?: string; event: string; detail?: string }[] | null;
+  cost?: string;
+}

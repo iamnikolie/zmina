@@ -3,9 +3,9 @@
 // it; a work opens to its page (WorkPanel).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errText, get } from "../api";
-import { ago, crewLine, place, subject } from "../format";
+import { ago, crewLine, place, subject, when } from "../format";
 import { useMinute } from "../hooks/useMinute";
-import type { Card, CardInfo, SeatState } from "../types";
+import type { Card, CardInfo, SeatState, TaskStory } from "../types";
 import css from "./Drawer.module.css";
 import { Face, useSeat } from "./Face";
 import { Loading } from "./Loading";
@@ -165,9 +165,26 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [failed, setFailed] = useState("");
   const title = subject(c.title);
+  // A finished task also tells its story; one the board no longer has (People opens the week's) is read from it alone.
+  const finished = c.column === "done" && c.kind === "task" && !!c.id;
+  const [story, setStory] = useState<TaskStory | null>(null);
   useEffect(() => {
-    get<CardInfo>("api/board/card", { at: c.at, id: c.id || "" }).then(setInfo, (e) => setFailed(errText(e)));
-  }, [c.at, c.id]);
+    const board = get<CardInfo>("api/board/card", { at: c.at, id: c.id || "" });
+    if (!finished) {
+      board.then(setInfo, (e) => setFailed(errText(e)));
+      return;
+    }
+    const told = get<TaskStory>("api/task", { crew: c.at, id: c.id || "" }).then(
+      (s) => (setStory(s), s),
+      () => null,
+    );
+    board.then(setInfo, async (e) => {
+      const s = await told;
+      if (!s) return setFailed(errText(e));
+      const t = s.task;
+      setInfo({ kind: "task", id: t.id, title: t.title || t.asked, asked: t.asked, note: t.closed?.note || t.note, url: t.url, talk: { crew: c.at, role: t.role } });
+    });
+  }, [c.at, c.id, finished]);
 
   const n = info?.needs;
   const need = n
@@ -220,6 +237,7 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
               </div>
             )}
             {open && <Asked name={talk ? "The line it is on" : "What it is asked to do"} text={asked} />}
+            {story && <Story s={story} />}
             {(need || (!open && asked) || info.note || info.url) && (
               <details className={css.raw}>
                 <summary>For the roles</summary>
@@ -239,6 +257,45 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
         )}
       </div>
       {info && t?.role && <Talk src={talkSrc()} role={t.role} card={c} />}
+    </>
+  );
+}
+
+// Story is how a finished task went: what came of it (its result and closing word), each step it took and what it cost.
+function Story({ s }: { s: TaskStory }) {
+  const result = Object.entries(s.result?.values || {}).filter(([, v]) => v.trim());
+  const closing = s.task.closed?.note;
+  const steps = [...(s.log || [])].sort((a, b) => a.ts.localeCompare(b.ts));
+  return (
+    <>
+      {(result.length > 0 || closing) && (
+        <section className={css.asked}>
+          <h3>What came of it</h3>
+          {result.map(([k, v]) => (
+            <div key={k} className={css.result}>
+              <b>{k.replace(/_/g, " ")}</b>
+              <p>{v}</p>
+            </div>
+          ))}
+          {closing && !result.length && <p className={css.result}>{closing}</p>}
+        </section>
+      )}
+      {steps.length > 0 && (
+        <section className={css.asked}>
+          <h3>
+            How it went{s.cost && <span className={css.storyCost}> · {s.cost}</span>}
+          </h3>
+          <ol className={css.steps}>
+            {steps.map((e, i) => (
+              <li key={i}>
+                <span className={css.stepAt}>{when(e.ts)}</span>
+                <span className={css.stepWho}>{e.role || e.by || ""}</span>
+                <span className={css.stepWhat}>{e.detail || e.event}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </>
   );
 }

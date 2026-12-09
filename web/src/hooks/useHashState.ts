@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 
-// Place is what the address keeps: the view, the organization shown and the open card (#view=todo&org=imn&card=…).
+// Place is what the address keeps: the view, the organization shown, the open card, and on People the crew and the
+// seat looked at (#view=people&org=imn&crew=default&seat=dev%233). A seat ending in * is a role's family (dev*).
 export interface Place {
-  view: "board" | "todo";
+  view: "board" | "todo" | "people";
   org: string;
   card: string;
+  crew: string;
+  seat: string;
 }
 
 // The organization last chosen is kept between visits: an address that names none opens on it ("" is all of them).
@@ -22,15 +25,23 @@ function read(): Place {
   const h = new URLSearchParams(location.hash.slice(1));
   const v = h.get("view");
   const org = h.has("org") ? h.get("org") || "" : stored();
-  return { view: v === "todo" ? v : "board", org, card: h.get("card") || "" };
+  const view = v === "todo" || v === "people" ? v : "board";
+  const people = view === "people";
+  return { view, org, card: h.get("card") || "", crew: people ? h.get("crew") || "" : "", seat: people ? h.get("seat") || "" : "" };
 }
 
-function write(p: Place) {
+// write keeps the place in the address. A step between views or People's levels is a step of the browser's history, so
+// Back returns to where he was; a change inside one (the organization, an open card) replaces it.
+function write(p: Place, was: Place) {
   const h = new URLSearchParams();
   if (p.view !== "board") h.set("view", p.view);
   if (p.org) h.set("org", p.org);
   if (p.card) h.set("card", p.card);
-  history.replaceState(null, "", "#" + h.toString());
+  if (p.view === "people" && p.crew) h.set("crew", p.crew);
+  if (p.view === "people" && p.seat) h.set("seat", p.seat);
+  const step = p.view !== was.view || p.crew !== was.crew || p.seat !== was.seat;
+  if (step) history.pushState(null, "", "#" + h.toString());
+  else history.replaceState(null, "", "#" + h.toString());
   try {
     localStorage.setItem(ORG, p.org);
   } catch {
@@ -43,12 +54,20 @@ export function useHashState(): [Place, (change: Partial<Place>) => void] {
   useEffect(() => {
     const on = () => setPlace(read());
     addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
+    addEventListener("popstate", on);
+    return () => {
+      removeEventListener("hashchange", on);
+      removeEventListener("popstate", on);
+    };
   }, []);
   const change = useCallback((c: Partial<Place>) => {
     setPlace((p) => {
       const next = { ...p, ...c };
-      write(next);
+      if (next.view !== "people") {
+        next.crew = "";
+        next.seat = "";
+      }
+      write(next, p);
       return next;
     });
   }, []);

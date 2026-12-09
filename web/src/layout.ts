@@ -17,7 +17,7 @@ export interface Split {
   col: number; // how wide an open column of the board may be
 }
 
-export function split(width: number, view: "board" | "todo", seatOpen: boolean, open: number, folded: number): Split {
+export function split(width: number, view: "board" | "todo" | "people", seatOpen: boolean, open: number, folded: number): Split {
   if (width <= NARROW) return { narrow: true, left: width, seat: seatOpen ? width : 0, col: COL_MAX };
   const base = Math.min(720, width * 0.44);
   if (view !== "board") {

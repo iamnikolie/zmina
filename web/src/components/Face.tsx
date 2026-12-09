@@ -29,8 +29,15 @@ export const seatKey = (at: string, role: string) => at + "/" + role;
 export const SeatsContext = createContext<Map<string, Seat>>(new Map());
 export const useSeat = (at: string, role?: string): Seat | undefined => useContext(SeatsContext).get(seatKey(at, role || ""));
 
+// PersonContext opens People at a seat (dev#3) or a role's family (dev*): any face on the board that knows its crew opens it.
+export const PersonContext = createContext<((at: string, seat: string) => void) | null>(null);
+
 interface Props {
-  seat?: Pick<Seat, "role" | "face">;
+  seat?: Pick<Seat, "role" | "face"> & { at?: string };
+  // family: the face stands for every copy of its role (the deck), and opens the family's page.
+  family?: boolean;
+  // still: the face opens nothing itself, the thing around it does.
+  still?: boolean;
   size: number;
   state?: SeatState;
   // breath: the ring at work breathes, which only the busy strip does.
@@ -43,12 +50,35 @@ const copyOf = (role?: string) => Number(/#(\d+)$/.exec(role || "")?.[1] || 0);
 // Face is one role's disc. The gap between disc and ring is the colour of what it sits on (--gap, the page's by default).
 // A copy of a role (dev#2) is the same person: it wears the role's face, and a disc of 20 px or more shows its number.
 export function Face(p: Props) {
+  const open = useContext(PersonContext);
   const copy = copyOf(p.seat?.role);
-  if (!copy || p.size < 20) return <Disc {...p} />;
-  return (
-    <span className={css.copy} style={{ width: p.size, height: p.size }}>
+  const face =
+    !copy || p.size < 20 ? (
       <Disc {...p} />
-      <b className={p.size >= 40 ? css.big : ""}>{copy}</b>
+    ) : (
+      <span className={css.copy} style={{ width: p.size, height: p.size }}>
+        <Disc {...p} />
+        <b className={p.size >= 40 ? css.big : ""}>{copy}</b>
+      </span>
+    );
+  const at = p.seat?.at;
+  if (!open || !at || p.still || !p.seat?.role) return face;
+  const seat = p.family ? p.seat.role.replace(/#\d+$/, "") + "*" : p.seat.role;
+  const go = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    e.stopPropagation();
+    e.preventDefault();
+    open(at, seat);
+  };
+  return (
+    <span
+      className={css.link}
+      role="link"
+      tabIndex={0}
+      title={"Open " + (p.family ? seat.slice(0, -1) + " family" : seat)}
+      onClick={go}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && go(e)}
+    >
+      {face}
     </span>
   );
 }

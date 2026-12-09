@@ -35,17 +35,17 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
         </svg>
         <span>zmina</span>
       </a>
-      <h1>Board</h1>
+      <h1>{place.view === "people" ? "People" : place.view === "todo" ? "Todo" : "Board"}</h1>
       <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "todo"] as const).map((v) => (
+        {(["board", "todo", "people"] as const).map((v) => (
           <button
             key={v}
             type="button"
             role="tab"
             aria-selected={place.view === v}
-            onClick={() => go(v === "board" ? { view: v } : { view: v, card: "" })}
+            onClick={() => go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : { view: v, card: "" })}
           >
-            {v === "board" ? "Board" : "Todo"}
+            {v === "board" ? "Board" : v === "todo" ? "Todo" : "People"}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
           </button>
         ))}

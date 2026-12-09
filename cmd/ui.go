@@ -393,6 +393,10 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, a.cockpitCost(costs.get(), peers))
 	})
+	people := &uiPeopleCache{read: a.readUIPeople}
+	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, people.get())
+	})
 	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
 		var text string
 

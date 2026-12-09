@@ -1,12 +1,12 @@
 // The bar over the board: who is at work now, each a tile with the role's face that opens the card it is on; under them
 // the roles that are idle or down; and the quick filters, by project and, for what is queued, by what it waits on. The
 // filters are kept between visits.
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { useStoredSet } from "../hooks/useStoredSet";
 import { ago, subject } from "../format";
 import type { Busy, Card, Seat } from "../types";
 import css from "./Bar.module.css";
-import { Face } from "./Face";
+import { Face, PersonContext } from "./Face";
 
 // WAITS are the reasons a queued card waits, in the order the bar says them.
 export const WAITS: { key: string; name: string }[] = [
@@ -102,12 +102,13 @@ const family = (role: string) => role.replace(/#\d+$/, "");
 
 export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, narrow }: Props) {
   const [offOpen, setOffOpen] = useState(false);
+  const person = useContext(PersonContext);
   // The families opened out of their deck (`${at}/${role}`), kept between visits like the column folds.
   const [spread, flip] = useStoredSet("zmina-spread", []);
   const idle = seats.filter((x) => x.state === "idle");
   const off = seats.filter((x) => x.state === "off");
   const idleNames = [...new Set(idle.map((x) => x.role))].sort();
-  // A face of a role that is not at work opens the card it has, if any; with none it only names the role.
+  // A face of a role that is not at work opens that person on People.
   const face = (x: Seat, size: number) => {
     const c = cardOf(cards, x);
     const name = x.role + (allOrgs && x.org ? " · " + x.org : "");
@@ -117,11 +118,10 @@ export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, 
         type="button"
         className={`${css.seat} ${c && c.key === openKey ? css.sel : ""}`}
         title={c ? `${name}: ${subject(c.title)}` : name}
-        aria-label={name}
-        aria-disabled={!c}
-        onClick={() => c && onOpen(c.key)}
+        aria-label={"Open " + name}
+        onClick={() => person?.(x.at, x.role)}
       >
-        <Face seat={x} size={size} state={x.state} />
+        <Face seat={x} size={size} state={x.state} still />
       </button>
     );
   };
@@ -178,7 +178,7 @@ export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, 
                 aria-expanded="false"
                 onClick={() => flip(k)}
               >
-                <Face seat={{ role: family(f[0].role), face: f[0].face }} size={44} state="work" breath />
+                <Face seat={{ at: f[0].at, role: family(f[0].role), face: f[0].face }} family size={44} state="work" breath />
                 <span className={css.role}>
                   {family(f[0].role)} <b className={css.count}>×{f.length}</b>
                 </span>
