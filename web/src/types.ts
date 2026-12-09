@@ -1,4 +1,4 @@
-// The shapes zmina ui sends the board page (cmd/ui_board.go, ui_today.go, ui_work.go).
+// The shapes zmina ui sends the board page (cmd/ui_board.go, ui_work.go).
 
 export type ColumnKey = "you" | "work" | "queue" | "done";
 
@@ -137,41 +137,4 @@ export interface WorkPage {
   plain?: Plain;
   met: number[];
   links: string[];
-}
-
-export interface TodayRole {
-  key: string;
-  role: string;
-  crew: string;
-  org?: string;
-  done: number;
-  busy?: boolean;
-}
-
-export interface TodayLine {
-  role: string;
-  text: string;
-  at: string;
-}
-
-export interface TodayProject {
-  key: string;
-  name: string;
-  crew: string;
-  org?: string;
-  last: TodayLine;
-  marks: string[];
-  roles: string[];
-  done: number;
-  out: { kind: string; text: string }[];
-  outs: number;
-  items: TodayLine[];
-  at: string;
-}
-
-export interface Today {
-  now: string;
-  roles: TodayRole[];
-  projects: TodayProject[];
-  more?: number;
 }

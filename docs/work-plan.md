@@ -69,12 +69,11 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - [x] 30. Move live crews one at a time, with a way back.
 - [ ] 31. Check a week later: how many works were filed right, and where pages and explanations are still unclear.
 
-## 7. The day's map (Today view) — concept accepted, details open
+## 7. The day's map (Today view) — dropped
 
-- [x] 32. Today beside Board: roles, projects, what came out, lines between them (on main).
-- [ ] 33. Details, with the owner: what a project card says (now the last step's first line), what counts as an output
-  and which to name first, how many projects and roles, a ninth role's colour, the map on a phone, a project card
-  opening its works on the board. Experiments stay on the trial crew until he says.
+- [x] 32. Today beside Board: roles, projects, what came out, lines between them.
+- [x] 33. Dropped by the owner (9 Dec): it told who worked where, which he does not need. The view, its route and the
+  done items' digest are gone; Todo took its place beside Board.
 
 ## 8. Branches and worktrees belong to a work (tear up / tear down)
 

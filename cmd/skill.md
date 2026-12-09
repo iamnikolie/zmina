@@ -3071,16 +3071,18 @@ until he answers. The ticker's **work beat** (each beat, on a node that runs the
 
 Going to the owner is a decision in `todo` that names the work, which holds it waiting on him.
 
-The cockpit's **board** (`zmina ui`) shows each work no other work holds as one card, its steps and parts folded in it: in
-the owner's column while it or a part waits on him (the card says what is asked), at work while a role is at one of its
-steps, queued otherwise (with what it waits on), done today once closed. A task of no work and an ask of no work are cards
+The cockpit's **board** (`zmina ui`) shows each work no other work holds as one card, its steps and parts folded in it: at
+work while a role is at one of its steps, queued otherwise (with what it waits on), done today once closed; while it or a
+part waits on the owner it is on **Todo** (`#view=todo`) instead. A task of no work and an ask of no work are cards
 of their own as before. A work's card opens its page: what changes, why, the done check, the now line; what it asks of the
 owner, answered there (yes, an offered answer, or his words); the works it is made of, each opening its own page, those of
 other crews and nodes too; every step in order with when it started and ended, the role, how long, what it cost and what it
 handed over; the totals of the whole tree. The board says each in its plain text (Plain text, below). Works of every node come with
-the nodes' snapshots; a page of another node's work is read from that node. **Today** (`#view=today`) maps the day: the
-roles that closed tasks, the projects they worked in (the last thing done, a mark per task), what came out (merge requests,
-commits, branches, links, files, read from the handoffs' artifacts).
+the nodes' snapshots; a page of another node's work is read from that node. **Todo** shows what waits on the owner one
+card at a time, in the middle of the page: the question plainly with its answers, More context (a small model says it at
+more length in his language, counted in the plain text's daily spend), the next card once one is answered; ← and → move
+between them, and a card goes to the session by its button or by dragging it there. The organization last chosen is
+kept in the browser.
 
 A role at work on a step closes it with its handoff (`task result`, then `task done`); a follow-up it files lands in the
 same work; it files a new work only for an outcome the owner did not ask for yet, as a part (`--parent`) when it serves

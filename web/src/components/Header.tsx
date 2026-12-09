@@ -1,4 +1,4 @@
-// The header line, across the whole page: the mark, Board | Todo | Today, the organizations, whether the page is live, the
+// The header line, across the whole page: the mark, Board | Todo, the organizations, whether the page is live, the
 // other pages.
 import { useEffect, useState } from "react";
 import { get } from "../api";
@@ -40,7 +40,7 @@ export function Header({ place, go, board, waiting, lost, newer }: Props) {
       </a>
       <h1>Board</h1>
       <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "todo", "today"] as const).map((v) => (
+        {(["board", "todo"] as const).map((v) => (
           <button
             key={v}
             type="button"
@@ -48,7 +48,7 @@ export function Header({ place, go, board, waiting, lost, newer }: Props) {
             aria-selected={place.view === v}
             onClick={() => go(v === "board" ? { view: v } : { view: v, card: "" })}
           >
-            {v === "board" ? "Board" : v === "todo" ? "Todo" : "Today"}
+            {v === "board" ? "Board" : "Todo"}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
           </button>
         ))}

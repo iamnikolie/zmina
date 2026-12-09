@@ -1,5 +1,5 @@
 // zmina ui — the board. Every piece of work is a card in one of three columns: what a role is at now, what is handed
-// and waits, what was done today; what waits on the owner is the Todo view, one card at a time; or the day's map. The owner's own session is the column at
+// and waits, what was done today; what waits on the owner is the Todo view, one card at a time. The owner's own session is the column at
 // the right. The organization shown, the view and the open card stay in the address.
 import { useCallback, useEffect, useRef, useState } from "react";
 import css from "./App.module.css";
@@ -8,7 +8,6 @@ import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
 import { Seat, type SeatHandle } from "./components/Seat";
 import { Todo } from "./components/Todo";
-import { TodayMap } from "./components/TodayMap";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
@@ -76,7 +75,7 @@ export function App() {
               onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
               onDrag={() => setSeatOpen(true)}
             />
-          ) : place.view === "todo" ? (
+          ) : (
             <Todo
               cards={shown}
               ready={!!live.board}
@@ -87,8 +86,6 @@ export function App() {
               onOpen={(c) => go({ view: "board", card: c.key })}
               onDrag={() => setSeatOpen(true)}
             />
-          ) : (
-            <TodayMap org={place.org} />
           )}
         </div>
         {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
