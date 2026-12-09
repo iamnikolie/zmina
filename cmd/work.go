@@ -294,12 +294,13 @@ func (a *app) workLsCommand() *cobra.Command {
 	return c
 }
 
-// workView is work show --json: the work, what it is now, its steps and its parts.
+// workView is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
 type workView struct {
-	Work   work.Work   `json:"work"`
-	Status work.Status `json:"status"`
-	Steps  []task.Task `json:"steps"`
-	Parts  []workRow   `json:"parts"`
+	Work     work.Work    `json:"work"`
+	Status   work.Status  `json:"status"`
+	Steps    []task.Task  `json:"steps"`
+	Parts    []workRow    `json:"parts"`
+	Branches []workBranch `json:"branches"`
 }
 
 func (a *app) workShowCommand() *cobra.Command {
@@ -338,6 +339,8 @@ func (a *app) workShowCommand() *cobra.Command {
 				if v.Steps == nil {
 					v.Steps = []task.Task{}
 				}
+
+				v.Branches = workBranches(v.Steps, b.Tasks)
 
 				if asJSON {
 					return a.printJSON(v)
@@ -405,6 +408,14 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 
 	for _, t := range v.Steps {
 		fmt.Fprintf(a.out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), clip(t.Headline(), 70))
+	}
+
+	if len(v.Branches) > 0 {
+		fmt.Fprintln(a.out, "\nbranches")
+
+		for _, b := range v.Branches {
+			fmt.Fprintf(a.out, "  %s  %-8s %s\n", b.Task, b.State, branchLine(b))
+		}
 	}
 }
 

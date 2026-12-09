@@ -3112,6 +3112,13 @@ types `[W-n · <crew>] <title>`; a file dropped on it is kept in `files/` and it
 It is not the owner: it never answers an ask `--from hand` or `--from ui`, and his yes to something going outside is his
 own tap on the work's page. The one-shot talker it replaced (`api/talk`) is still served; the board no longer uses it.
 
+**Branches.** `work show` (and the work's page data, `branches`) lists each branch and worktree its steps made: the step and
+role that made it, its repository, branch, worktree and head, and its state: `landed` while the step's landing record
+(`reached` in `task show`) covers the branch (where, at which commit, how zmina knows, who recorded it), `live` while the step
+is open, `kept` while an open task's branch builds on it (which), `removed` when the branch is gone and nothing records it
+landed, else `unlanded`. Landing is read from the record, never from ancestry; a branch that went on past its record is not
+landed for the work after it (`went on past its landing at …`). The worktree is named, or said `removed`.
+
 A step filed by a role (`$ZMINA_ROLE`) that holds one active task with works is a step of those works too, unless `--work`
 names others or `-`; the dispatcher's and the owner's are steps of nothing unless they say. A review, a verify of a review and
 the task a failed check after merge makes are steps of the works of the task they are of.
@@ -3120,7 +3127,7 @@ the task a failed check after merge makes are steps of the works of the task the
 |---|---|
 | `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
 | `zmina work ls [<node>/<crew>] [--all] [--top] [--json]` | open works (`--all`: closed too; `--top`: no part of another work of this crew): id, state, steps done/all, parts done/all, age, title, now line. |
-| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps. |
+| `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; its parts and its steps; its branches (below). |
 | `zmina work add <work> <task>... [--remove]` | make tasks steps of a work (any reference; a local one must exist), or take them out. |
 | `zmina work part <work> <parent> [--remove]` | make a work a part of another, or not. |
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |

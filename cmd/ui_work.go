@@ -111,6 +111,8 @@ type uiWorkPage struct {
 	Needs []todoItem   `json:"needs"`
 	Parts []uiWorkPart `json:"parts"`
 	Steps []uiWorkStep `json:"steps"`
+	// Branches are the branches and worktrees its steps made, each with what it is now.
+	Branches []workBranch `json:"branches"`
 	// Own are its own steps' totals; Totals with every part here.
 	Own    uiWorkTotals `json:"own"`
 	Totals uiWorkTotals `json:"totals"`
@@ -121,7 +123,7 @@ type uiWorkPage struct {
 // workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
 // crew, for the parts kept elsewhere.
 func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}}
+	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}, Branches: []workBranch{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
@@ -141,9 +143,12 @@ func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
 		p.Work, p.Status = w, b.Status(w.ID, now)
 		p.costs = a.treeCosts(s, b, w.ID)
 
-		for _, t := range b.Steps(w.ID) {
+		own := b.Steps(w.ID)
+		for _, t := range own {
 			p.Steps = append(p.Steps, stepOf(s, t, p.costs[t.ID], now))
 		}
+
+		p.Branches = workBranches(own, tasks)
 
 		sort.SliceStable(p.Steps, func(i, j int) bool { return p.Steps[i].Start.Before(p.Steps[j].Start) })
 		p.Own = totalsOf(p.Steps, now)
