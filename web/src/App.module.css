@@ -1,7 +1,8 @@
 .app { height: 100%; display: flex; flex-direction: column; }
-/* Under the header: the board (or the map), the session, and whatever width is left. */
-.stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.left { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Under the header: the board (or the map), whatever width is left, and the session pinned to the right edge. */
+.stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.gap { grid-column: 2; grid-row: 1; min-width: 0; }
+.left { grid-column: 1; grid-row: 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .seatOpen {
   position: fixed; right: 1rem; bottom: 1rem; z-index: 6; padding: .6rem 1.1rem; border-radius: 999px;
   border: 1px solid var(--work); background: var(--panel); color: var(--work); font: 600 14px var(--sans); cursor: pointer;

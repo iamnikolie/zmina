@@ -59,7 +59,7 @@ export function App() {
         lost={live.lost}
         newer={live.newer}
       />
-      <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px ${s.seat}px minmax(0, 1fr)` }}>
+      <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
         <div className={css.left}>
           {place.view === "board" ? (
             <Board
@@ -76,8 +76,9 @@ export function App() {
           ) : (
             <TodayMap org={place.org} />
           )}
-          {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} wide={!seatOpen} onClose={close} />}
         </div>
+        {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
+        {!s.narrow && <div className={css.gap} />}
         <Seat ref={seat} open={seatOpen} narrow={s.narrow} onOpen={setSeatOpen} named={open} />
       </div>
       {s.narrow && !seatOpen && (

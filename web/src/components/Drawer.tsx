@@ -1,4 +1,4 @@
-// The panel over the board's right edge: a card opens to what was asked and what it needs of the owner, said plainly,
+// The panel: an open card covers the whole field left of the session. A card opens to what was asked and what it needs of the owner, said plainly,
 // with a talk with its role on demand; a work opens to its page (WorkPanel).
 import { useEffect, useState, type ReactNode } from "react";
 import { errText, get } from "../api";
@@ -11,13 +11,12 @@ import { WorkPanel } from "./WorkPanel";
 interface Props {
   card: Card;
   self: string;
-  wide: boolean; // no session beside it: the panel may take more room
   onClose: () => void;
 }
 
-export function Drawer({ card, self, wide, onClose }: Props) {
+export function Drawer({ card, self, onClose }: Props) {
   return (
-    <aside className={`${css.drawer} ${wide ? css.wide : ""}`} aria-label="Work">
+    <aside className={css.drawer} aria-label="Work">
       {card.kind === "work" ? <WorkPanel card={card} self={self} onClose={onClose} /> : <CardPanel card={card} self={self} onClose={onClose} />}
     </aside>
   );

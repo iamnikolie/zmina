@@ -1,14 +1,14 @@
-/* The panel stands over the board's right edge, beside the session. */
+/* The panel covers the whole field left of the session (the board's columns and the room beside them); its text keeps
+   a readable measure. */
 .drawer {
-  position: absolute; top: 0; right: 0; bottom: 0; width: min(640px, 38vw, 100%); z-index: 5; display: flex; flex-direction: column;
-  background: var(--panel); border-left: 1px solid var(--line2); box-shadow: -24px 0 48px rgba(0, 0, 0, .35);
-  animation: slide .25s var(--ease);
+  grid-column: 1 / 3; grid-row: 1; z-index: 5; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: var(--panel); animation: slide .25s var(--ease);
 }
-.wide { width: min(760px, 48vw, 100%); }
-@media (max-width: 900px) { .drawer, .wide { position: fixed; inset: 0; width: 100vw; z-index: 7; } }
+.head > *, .body > * { max-width: 1040px; }
+@media (max-width: 900px) { .drawer { position: fixed; inset: 0; width: 100vw; z-index: 7; } }
 
 .head {
-  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1rem; padding: 1.1rem 1.5rem .9rem;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1040px) auto; gap: .25rem 1rem; padding: 1.1rem 1.5rem .9rem;
   border-bottom: 1px solid var(--line);
 }
 .id { font: 12px var(--mono); color: var(--faint); min-width: 0; }

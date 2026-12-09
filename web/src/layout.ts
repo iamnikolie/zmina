@@ -1,6 +1,6 @@
 // How the width is shared under the header: the board (its open columns at most COL_MAX each, a folded one a STRIP),
-// then the session, which takes the room the board does not need up to SEAT_MAX; a screen wider than both leaves the
-// rest empty at the right. On the day's map the session keeps its usual width. A narrow screen shows one thing at a
+// and the session at the right edge, which takes the room the board does not need up to SEAT_MAX; a screen wider than
+// both leaves the rest empty between them. On the day's map the session keeps its usual width. A narrow screen shows one thing at a
 // time: the session covers the board when it is open.
 
 export const COL_MAX = 520;
