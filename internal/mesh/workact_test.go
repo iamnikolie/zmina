@@ -288,6 +288,7 @@ func TestWorkActResultSigned(t *testing.T) {
 
 		_, err := owner.WorkAct(putCtx(t), transport, "worker", goodWork())
 		require.ErrorContains(t, err, "no receipt")
+		require.ErrorAs(t, err, new(*WorkNoReceipt), "the service ran: the owner is not told it was refused")
 
 		svc.res = WorkActResult{State: "done", Title: "a\x1b[31mred", Line: "W-3 done\x1b]0;x\a"}
 		res, err := owner.WorkAct(putCtx(t), transport, "worker", goodWork())

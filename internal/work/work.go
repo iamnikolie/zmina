@@ -91,6 +91,11 @@ type Closure struct {
 	At    time.Time `json:"at"`
 	State State     `json:"state"`
 	Note  string    `json:"note,omitempty"`
+	// From is the node the owner closed it from, when he did so from another node over the mesh (work/act); Yes the ask of that
+	// node whose yes a role closed it on, Answer the owner's words on it. All optional: a closure made here has none.
+	From   string `json:"from,omitempty"`
+	Yes    string `json:"yes,omitempty"`
+	Answer string `json:"answer,omitempty"`
 }
 
 // Work is one outcome the owner receives.

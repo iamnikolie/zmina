@@ -1,6 +1,6 @@
 # Closing a work of another node's crew: plan
 
-Status: part 1 (the mesh op, internal/mesh/workact.go) is built; parts 2 to 4 are not. Names here are examples (nodes `acme-mac`, the owner's node, and `acme-box`; crew `ops`).
+Status: parts 1 (the mesh op, internal/mesh/workact.go) and 2 (the far side, cmd/work_act.go) are built; parts 3 and 4 are not. Names here are examples (nodes `acme-mac`, the owner's node, and `acme-box`; crew `ops`).
 
 ## The gap
 

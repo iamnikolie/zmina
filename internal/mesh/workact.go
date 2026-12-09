@@ -174,21 +174,23 @@ func (n *Node) serveWorkAct(c *conn, req *TerminalRequest, s *TerminalServices) 
 		return fail(err)
 	}
 
+	// From here the service may have written: no err line, which the caller takes for a refusal with nothing written. The session
+	// ends without a receipt instead, and the caller says that none came.
 	res.ID, res.Action = call.ID, call.Action
 
 	if err := res.check(call.ID, call.Action); err != nil {
-		return fail(fmt.Errorf("work/act: this node's answer is no receipt: %w", err))
+		return fmt.Errorf("work/act: this node's answer is no receipt: %w", err)
 	}
 
 	data, err := json.Marshal(res)
 	if err != nil {
-		return fail(err)
+		return err
 	}
 
 	// What is signed is the receipt as the caller will read it from the JSON.
 	var sent WorkActResult
 	if err := json.Unmarshal(data, &sent); err != nil {
-		return fail(err)
+		return err
 	}
 
 	return c.send(wire{Op: "work/act-result", Data: data, ResultSig: n.resultSig(c, "work/act-result", sent.State, sent.digest())})
@@ -212,8 +214,9 @@ func (e *WorkNoReceipt) Unwrap() error { return e.Err }
 // signature over the whole of it, bound to that node, to this session and to this node as its sender, good for requestLife: a relay
 // that carries it can neither alter it nor send it later on a session of its own. It is refused before anything is sent when its
 // fields are not what they claim to be, when this node holds no owner key, and when the peer did not say work_act in this session,
-// so an older zmina is never sent an op it does not know. A refusal of the peer comes back as its error, and nothing was written
-// there; a request that left and got no receipt comes back as a *WorkNoReceipt.
+// so an older zmina is never sent an op it does not know. A refusal of the peer comes back as its error: the node writes nothing
+// when it refuses, but an err line is not signed, so over a relay it is no proof that nothing was written (a relay may drop the
+// receipt and send one); a retry is safe either way. A request that left and got no receipt comes back as a *WorkNoReceipt.
 func (n *Node) WorkAct(ctx context.Context, t Transport, node string, req TerminalRequest) (WorkActResult, error) {
 	if err := CheckWorkCall(WorkCall{Crew: req.Crew, ID: req.ID, Action: req.Action, Note: req.Text, Session: req.Session, Yes: req.Yes,
 		Answer: req.Answer}); err != nil {
@@ -246,7 +249,7 @@ func (n *Node) WorkAct(ctx context.Context, t Transport, node string, req Termin
 
 	switch {
 	case err != nil && w.Op == "err":
-		// The node refused before its service wrote anything.
+		// The node refused: it sends an err line only before its service ran.
 		return WorkActResult{}, fmt.Errorf("%s: %w", node, err)
 	case err != nil:
 		return WorkActResult{}, &WorkNoReceipt{Node: node, Err: err}

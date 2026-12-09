@@ -180,3 +180,38 @@ func TestDeriveKeepsAClosedWorkAndANewerNowLine(t *testing.T) {
 	st = Derive(w, []task.Task{step("T-1", "dev", task.Open, t0.Add(2*time.Hour))}, nil, t0)
 	assert.Equal(t, "dev: dev work", st.Now, "a now line older than the latest step gives way")
 }
+
+// A work file written before closures named the node they came from reads as it did, and one closed from another node keeps
+// From, Yes and Answer; a closure made here writes none of them.
+func TestWorkFileReadsWithoutFarClosure(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+
+	old := `{"id":"W-3","title":"Invoices go out on time","why":"alex asked","done_when":"d","state":"done",` +
+		`"created":"2026-12-01T09:00:00Z","updated":"2026-12-02T09:00:00Z",` +
+		`"closed":{"by":"hand","at":"2026-12-02T09:00:00Z","state":"done","note":"shipped"}}`
+	require.NoError(t, os.WriteFile(filepath.Join(s.Dir, "W-3.json"), []byte(old), 0o600))
+
+	w, err := s.Get("W-3")
+	require.NoError(t, err)
+	require.NotNil(t, w.Closed)
+	assert.Equal(t, Closure{By: "hand", At: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), State: Done, Note: "shipped"}, *w.Closed)
+
+	w.Closed.From, w.Closed.Yes, w.Closed.Answer = "acme-mac", "A-12", "close it"
+	require.NoError(t, s.Put(w))
+
+	back, err := s.Get("W-3")
+	require.NoError(t, err)
+	assert.Equal(t, *w.Closed, *back.Closed)
+
+	local, err := s.Add(Work{Title: "b"}, t0)
+	require.NoError(t, err)
+
+	_, err = s.Close(local.ID, Dropped, "hand", "", t0)
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(filepath.Join(s.Dir, local.ID+".json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"from"`)
+	assert.NotContains(t, string(raw), `"yes"`)
+	assert.NotContains(t, string(raw), `"answer"`)
+}
