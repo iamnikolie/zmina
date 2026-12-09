@@ -734,10 +734,9 @@ The bridge (`zmina _agy`, hidden) runs `agy acp --stdio` in the role's pane: `zm
 start's tag, is written 0600 under `<crew state>/antigravity/boot/` and named by `--boot-file`, never on the command
 line; the bridge reads and removes it and gives it as the session's first prompt. Its record
 `<crew state>/antigravity/<pid>.json` is the role's status (`busy`, `idle`, `waiting` while a permission is asked),
-session id and context, as a Codex bridge's is; zmina's lines go to its inbox `<crew state>/antigravity/inbox/<session>/`
-and wait there while a turn runs or a permission is asked, never answering one. A permission agy asks for waits at the
-console for `y`, `n` or `cancel` (Ctrl-C cancels the turn; a second within a second ends the bridge). Console
-commands: `/clear` (a new session), `/exit`; any other line, a slash command among them, is a prompt for agy. `args`
+session id and context; zmina's lines go to its inbox `<crew state>/antigravity/inbox/<session>/` and wait there while
+a turn runs or a permission is asked. A permission waits at the console for `y`, `n` or `cancel` (Ctrl-C cancels the
+turn). Console commands: `/clear` (a new session), `/exit`; any other line, slash commands too, is a prompt for agy. `args`
 carrying `--sandbox` or `--dangerously-skip-permissions` is refused: they come only from `sandbox` and
 `approval_policy`.
 
@@ -748,7 +747,7 @@ itself: `agy --resume <session-id>` (`zmina ls --json` names it); while the role
 ### Delivery: the agent's own channel
 
 With `delivery: native` (the default) zmina gives a role its lines on its agent's own channel, not typed into its
-input line: a Claude session's inbox socket, a Codex or Antigravity bridge's inbox (below). For Claude, zmina posts the role's lines — signals, task packets, `zmina send`, alarms,
+input line: a Claude session's inbox socket, a bridge's inbox (below). For Claude, zmina posts the role's lines — signals, task packets, `zmina send`, alarms,
 release notices — to the session's own inbox socket (Claude Code's cross-session messaging, v2.1.224 or later,
 `messagingSocketPath` in its registry entry), not into its input line. The line arrives as a message from another
 session, shown apart from what the owner types: a draft in the input line neither blocks it nor gets sent with it,
