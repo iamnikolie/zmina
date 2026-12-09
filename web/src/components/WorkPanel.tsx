@@ -10,7 +10,6 @@ import { away, Head, Person, roleOf } from "./Drawer";
 import css from "./Drawer.module.css";
 import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
-import { Row } from "./Row";
 import { partCard, tellPart } from "../screen";
 import { Mark, type MarkKind } from "./Mark";
 import { Face, useSeat } from "./Face";
@@ -103,13 +102,12 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
   const closed = page.work.closed;
   return (
     <>
-      <div className={css.plain}>
-        {part && pl?.gets && <Row name="Gets" text={pl.gets} />}
-        <Row name="Now" text={nowOf(page)} />
-        {closed && (
-          <Row name="Closed" text={(closed.state === "done" ? "done" : "dropped") + " " + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
-        )}
-      </div>
+      {part && pl?.gets && <Said name="Gets" text={pl.gets} />}
+      {/* What is going on now is said once: by the going cards in Done so far when there are any, else here. */}
+      {!closed && !legs.some((l) => !l.to) && <Said name="Now" text={nowOf(page)} />}
+      {closed && (
+        <Said name="Closed" text={(closed.state === "done" ? "Done " : "Dropped ") + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
+      )}
       {page.needs.length > 0 && (
         <section className={`${css.sec} ${css.need}`}>
           <h3>From you</h3>
@@ -336,6 +334,17 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
   );
 }
 
+// Said is a short section of the page: its name as a heading, then the text, like every other section.
+function Said({ name, text }: { name: string; text?: string }) {
+  if (!text) return null;
+  return (
+    <section className={css.sec}>
+      <h3>{name}</h3>
+      <p className={w.said}>{text}</p>
+    </section>
+  );
+}
+
 // A leg is one piece of the work and its route between roles: the step that made it, then every step that looked at it
 // (a review, a send-back, the round after a fix), in the order they began. The work's own step, the one its owner holds
 // open for the whole work, is no leg: it is in who worked on it.
@@ -439,32 +448,56 @@ function StepWho({ at, role }: { at: string; role: string }) {
   );
 }
 
-// Cast is who worked on the work: each role once, in the order it first stepped in, with its steps, time and cost.
+// Cast is who worked on the work, as a timeline: each role once, in the order it first stepped in, its steps drawn on
+// one clock from the work's first step to now (or its last end), then its steps, time and cost.
 function Cast({ steps, at }: { steps: Step[]; at: string }) {
-  const by = new Map<string, { n: number; took: number; cost: number; first: string }>();
+  const now = new Date().toISOString();
+  const by = new Map<string, { n: number; took: number; cost: number; first: string; spans: { from: string; to: string; open: boolean }[] }>();
   for (const x of steps) {
-    const r = by.get(x.role) || { n: 0, took: 0, cost: 0, first: x.start };
+    const r = by.get(x.role) || { n: 0, took: 0, cost: 0, first: x.start, spans: [] };
     r.n++;
     r.took += x.took || 0;
     r.cost += x.cost || 0;
     if (x.start < r.first) r.first = x.start;
+    r.spans.push({ from: x.start, to: x.end || now, open: isOpen(x) });
     by.set(x.role, r);
   }
   const rows = [...by].sort((a, b) => a[1].first.localeCompare(b[1].first));
+  // The clock is read as numbers: the steps' times and now are not written alike, so their strings do not compare.
+  const t0 = Math.min(...steps.map((x) => Date.parse(x.start)));
+  const t1 = Math.max(t0 + 60e3, ...steps.map((x) => Date.parse(x.end || now)));
+  const pos = (t: string) => Math.min(100, Math.max(0, ((Date.parse(t) - t0) / (t1 - t0)) * 100));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ f, at: new Date(t0 + f * (t1 - t0)).toISOString() }));
   return (
     <section className={css.sec}>
       <h3>Who worked on it</h3>
       <div className={w.cast}>
         {rows.map(([role, r]) => (
-          <span key={role} className={w.castOne}>
+          <div key={role} className={w.castOne}>
             <StepWho at={at} role={role} />
-            <span className={w.castNums}>
-              {r.n} {r.n === 1 ? "step" : "steps"}
-              {r.took > 0 && " · " + took(r.took)}
-              {r.cost > 0 && " · " + money(r.cost)}
+            <span className={w.track}>
+              {r.spans.map((x, i) => (
+                <i
+                  key={i}
+                  className={x.open ? w.spanOpen : w.span}
+                  style={{ left: pos(x.from) + "%", width: Math.min(Math.max(pos(x.to) - pos(x.from), 0.6), 100 - pos(x.from)) + "%" }}
+                  title={clock(x.from) + "–" + (x.open ? "now" : clock(x.to))}
+                />
+              ))}
             </span>
-          </span>
+            <span className={w.castNum}>{r.n} {r.n === 1 ? "step" : "steps"}</span>
+            <span className={w.castNum}>{r.took > 0 ? took(r.took) : ""}</span>
+            <span className={w.castNum}>{r.cost > 0 ? money(r.cost) : ""}</span>
+          </div>
         ))}
+        <span />
+        <span className={w.axis}>
+          {ticks.map((k) => (
+            <b key={k.f} style={{ left: k.f * 100 + "%" }}>
+              {clock(k.at)}
+            </b>
+          ))}
+        </span>
       </div>
     </section>
   );
