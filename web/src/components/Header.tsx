@@ -1,6 +1,6 @@
 // The header line, across the whole page: the mark, Board | Todo, the organizations, whether the page is live, the
 // other pages.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { get } from "../api";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState } from "../types";
@@ -14,9 +14,11 @@ interface Props {
   board: BoardState | null;
   lost: boolean;
   newer: boolean;
+  // children are the view's own controls, after Board | Todo: the board's filters.
+  children?: ReactNode;
 }
 
-export function Header({ place, go, board, waiting, lost, newer }: Props) {
+export function Header({ place, go, board, waiting, lost, newer, children }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
@@ -53,6 +55,7 @@ export function Header({ place, go, board, waiting, lost, newer }: Props) {
           </button>
         ))}
       </div>
+      {children}
       {board && (
         <div className={`${css.seg} ${css.filter}`} role="toolbar" aria-label="Organization">
           {["", ...orgs].map((o) => (

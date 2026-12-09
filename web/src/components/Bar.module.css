@@ -7,7 +7,8 @@
 .busy h2 b { margin-left: .35rem; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
 .busy h2 b.zero, .busy h2:has(b.zero) { color: var(--faint); }
 .none { padding-top: .9rem; font-size: 13px; color: var(--faint); }
-.tiles { flex: 1; min-width: 0; max-width: 1480px; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 6px 10px; }
+/* Tiles keep one size whatever the bar's width (folded columns or not): 270px each, as many as fit in a row. */
+.tiles { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 270px); gap: 12px 10px; }
 .tiles:empty { display: none; }
 .tile {
   --gap: var(--bg);
@@ -19,6 +20,29 @@
 .tile > span:first-child { grid-row: 1 / span 2; }
 .role { font: 600 14px/1.25 var(--sans); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .age { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+/* A role's copies as one deck (D-22 b2''): the tile is a card, two edges of the cards under it peek above. */
+.deck { --gap: var(--panel); position: relative; margin-top: 8px; background: var(--panel); }
+.deck::before, .deck::after { content: ""; position: absolute; z-index: -1; height: 100%; border-radius: 10px; }
+.deck::before { inset: -4px 6px auto; background: var(--panel2); }
+.deck::after { inset: -8px 12px auto; background: var(--line); }
+.deck:hover { --gap: var(--panel2); background: var(--panel2); }
+.count { font: 500 13px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.deck .age { font-family: var(--sans); }
+.arrive { animation: come .5s var(--ease) both; }
+.fold {
+  display: flex; align-items: center; justify-content: center; gap: .35rem; border: 1px dashed var(--line2); border-radius: 10px;
+  background: none; color: var(--faint); font: 500 12px var(--sans); cursor: pointer;
+}
+.fold:hover { color: var(--muted); border-color: var(--muted); }
+.fold b { font: 500 12px var(--mono); }
+
+/* Before the first board: tiles in outline with a light passing over them. */
+.ghost { cursor: default; pointer-events: none; animation: come .5s var(--ease) both; }
+.ghost i { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--panel) 0%, var(--panel2) 40%, var(--panel) 80%) 0 0 / 300% 100%; animation: shine 1.6s ease-in-out infinite; }
+.gFace { grid-row: 1 / span 2; width: 44px; height: 44px; border-radius: 50% !important; }
+.gLine { width: 40%; height: 12px; }
+.gLine2 { grid-column: 2 / 4; width: 85%; height: 10px; margin-top: 6px; }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .what {
   grid-column: 2 / 4; font-size: 12px; line-height: 1.3; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
@@ -41,8 +65,9 @@
 .offN b { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; }
 .offList { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.5; color: var(--faint); overflow-wrap: anywhere; }
 
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding-left: 8.25rem; }
-.project { display: inline-flex; align-items: center; gap: .5rem; font-size: 12px; color: var(--faint); }
+/* The filters sit in the header, between the views and the organizations. */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
+.project { display: inline-flex; align-items: center; }
 .project select {
   max-width: 220px; height: 28px; padding: 0 1.8rem 0 .6rem; border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
   color: var(--ink); font: 13px var(--sans); cursor: pointer;
@@ -50,7 +75,6 @@
 .project select:hover { border-color: var(--line2); }
 /* Queued waits on: one segmented control, its label inside at the left. */
 .waits { display: flex; flex-wrap: wrap; align-items: center; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.k { padding: 0 .5rem 0 .45rem; font-size: 12px; color: var(--faint); }
 .waits button {
   display: inline-flex; align-items: center; gap: .35rem; height: 24px; padding: 0 .6rem; border: 0; border-radius: 6px;
   background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
@@ -69,8 +93,7 @@
   .tiles { display: flex; max-width: none; width: 100%; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .tile { --gap: var(--panel); flex: none; width: 250px; background: var(--panel); scroll-snap-align: start; }
   .tile:hover, .tile.sel { --gap: var(--panel2); background: var(--panel2); }
-  .rest, .filters { padding-left: 0; }
-  .project > span { display: none; }
+  .rest { padding-left: 0; }
   .waits { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .k, .waits button { flex: none; white-space: nowrap; }
+  .waits button { flex: none; white-space: nowrap; }
 }

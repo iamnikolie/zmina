@@ -3,7 +3,7 @@
 // the right. The organization shown, the view and the open card stay in the address.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
-import { Bar, pass } from "./components/Bar";
+import { Bar, Filters, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, seatKey, SeatsContext } from "./components/Face";
@@ -133,7 +133,9 @@ export function App() {
           waiting={shown.filter((c) => c.column === "you").length}
           lost={live.lost}
           newer={live.newer}
-        />
+        >
+          {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
+        </Header>
         <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
           {place.view === "board" && (
             <Bar
@@ -142,10 +144,9 @@ export function App() {
               cards={shown}
               now={now}
               allOrgs={!place.org}
-              filter={filter}
-              setFilter={setFilter}
               openKey={open?.key || ""}
               onOpen={(key) => go({ card: key === place.card ? "" : key })}
+              ready={!!live.board}
             />
           )}
           <div className={css.left}>

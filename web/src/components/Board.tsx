@@ -92,7 +92,7 @@ export function Board(p: Props) {
                 ‹›
               </button>
             </header>
-            <div className={css.cards}>{mine.length ? body : <p className={css.empty}>{p.ready ? col.empty : "reading"}</p>}</div>
+            <div className={css.cards}>{mine.length ? body : p.ready ? <p className={css.empty}>{col.empty}</p> : <Ghosts n={col.key === "done" ? 6 : 3} />}</div>
           </section>
         );
       })}
@@ -197,5 +197,20 @@ function Progress({ c }: { c: Card }) {
       </i>
       {done}/{c.of}
     </span>
+  );
+}
+
+// Ghosts are a column's cards before the first board: their shapes, a light passing over them.
+function Ghosts({ n }: { n: number }) {
+  return (
+    <div role="status" aria-label="Reading the crews" className={css.ghosts}>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={css.ghost} style={{ animationDelay: i * 90 + "ms" }}>
+          <i style={{ width: 70 - (i % 3) * 12 + "%" }} />
+          <i style={{ width: 45 + (i % 2) * 20 + "%" }} />
+          <i />
+        </div>
+      ))}
+    </div>
   );
 }
