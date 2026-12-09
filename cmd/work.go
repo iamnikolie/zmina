@@ -812,17 +812,26 @@ func contains(list []string, v string) bool {
 }
 
 func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
-	var note string
+	var note, yes string
 
 	c := &cobra.Command{
-		Use:   use + " <id>",
+		Use:   use + " <id> | <node>/<crew>/<id> | <node>/<crew> <id>",
 		Short: map[work.State]string{work.Done: "Close a work as done: the owner has the result", work.Dropped: "Drop a work: it is not wanted any more"}[st],
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			ref, far, err := a.workTarget(args)
+			if err != nil {
+				return err
+			}
+
+			if far {
+				return a.farWorkWrite(ref, use, note, yes)
+			}
+
 			closed := ""
 
-			err := a.withState(func(s *shift.Shift) error {
-				w, err := workStore(s.Crew).Get(args[0])
+			err = a.withState(func(s *shift.Shift) error {
+				w, err := workStore(s.Crew).Get(ref.ID)
 				if err != nil {
 					return err
 				}
@@ -865,6 +874,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 	}
 
 	c.Flags().StringVar(&note, "note", "", "why, in a line")
+	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
 
 	return c
 }
@@ -878,15 +888,26 @@ func noteSuffix(note string) string {
 }
 
 func (a *app) workReopenCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "reopen <id>",
+	var yes string
+
+	c := &cobra.Command{
+		Use:   "reopen <id> | <node>/<crew>/<id> | <node>/<crew> <id>",
 		Short: "Open a done or dropped work again",
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			ref, far, err := a.workTarget(args)
+			if err != nil {
+				return err
+			}
+
+			if far {
+				return a.farWorkWrite(ref, mesh.WorkReopen, "", yes)
+			}
+
 			return a.withState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
-				w, err := store.Get(args[0])
+				w, err := store.Get(ref.ID)
 				if err != nil {
 					return err
 				}
@@ -909,6 +930,10 @@ func (a *app) workReopenCommand() *cobra.Command {
 			})
 		},
 	}
+
+	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
+
+	return c
 }
 
 // taskWorks is the works a new task is a step of: those given with --work (checked; - for none), else those of the task
@@ -972,7 +997,20 @@ func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error
 // of this crew.
 func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 	if ask.Work != "" {
-		w, err := workStore(s.Crew).Get(ask.Work)
+		// A work of another crew is taken as written: this crew cannot look it up, and its write (work done <node>/<crew>/W-n
+		// --yes) names it so.
+		r, err := work.ParseRef(ask.Work)
+		if err != nil {
+			return err
+		}
+
+		if !r.Local(nodeHere(), a.crewKey()) {
+			ask.Work = r.String()
+
+			return nil
+		}
+
+		w, err := workStore(s.Crew).Get(r.ID)
 		if err != nil {
 			return err
 		}
