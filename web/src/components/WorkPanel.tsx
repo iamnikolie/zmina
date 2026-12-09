@@ -99,7 +99,9 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
   const pl = page.plain;
   const met = new Set(page.met || []);
   // Every step that has ended is said, its own plain line where it has one, else what kind of step it was and its title.
-  const finished = page.steps.filter((x) => x.plain?.did || (x.end && x.state !== "open" && x.state !== "waiting"));
+  const finished = page.steps
+    .filter((x) => x.plain?.did || (x.end && x.state !== "open" && x.state !== "waiting"))
+    .sort((a, b) => (a.end || a.start).localeCompare(b.end || b.start));
   const closed = page.work.closed;
   return (
     <>
@@ -343,16 +345,21 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
 
 // stepLine says a step that has no plain line of its own: its kind (a review says its verdict) and its title.
 function stepLine(x: Step): string {
-  const kind = x.kind === "review" ? "Review" + (x.verdict ? " " + x.verdict : "") : x.kind ? x.kind[0].toUpperCase() + x.kind.slice(1) : "Step";
-  return kind + ": " + x.title.replace(/^Review of T-\d+:\s*/, "");
+  const title = x.title.replace(/^Review of T-\d+:\s*/, "");
+  if (x.kind !== "review") return title;
+  const said = x.verdict === "accept" ? "Review accepted" : x.verdict === "reject" ? "Review sent it back" : "Reviewed";
+  return said + ": " + title;
 }
 
 // StepWho is the role that did a step, as a person: its face and name.
 function StepWho({ at, role }: { at: string; role: string }) {
-  const seat = useSeat(at, role);
+  // A copy no longer on the board wears its role's face, as every copy does.
+  const own = useSeat(at, role);
+  const base = useSeat(at, role.replace(/#\d+$/, ""));
+  const seat = own || (base && { ...base, role, state: "off" as const });
   return (
     <span className={w.who}>
-      <Face seat={seat ? seat : { at, role }} size={18} state={seat?.state} />
+      <Face seat={seat ? seat : { at, role }} size={20} state={seat?.state} />
       {role}
     </span>
   );
