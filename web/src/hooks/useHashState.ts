@@ -2,19 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 
 // Place is what the address keeps: the view, the organization shown and the open card (#view=today&org=imn&card=…).
 export interface Place {
-  view: "board" | "today";
+  view: "board" | "todo" | "today";
   org: string;
   card: string;
 }
 
 function read(): Place {
   const h = new URLSearchParams(location.hash.slice(1));
-  return { view: h.get("view") === "today" ? "today" : "board", org: h.get("org") || "", card: h.get("card") || "" };
+  const v = h.get("view");
+  return { view: v === "today" || v === "todo" ? v : "board", org: h.get("org") || "", card: h.get("card") || "" };
 }
 
 function write(p: Place) {
   const h = new URLSearchParams();
-  if (p.view === "today") h.set("view", p.view);
+  if (p.view !== "board") h.set("view", p.view);
   if (p.org) h.set("org", p.org);
   if (p.card) h.set("card", p.card);
   history.replaceState(null, "", "#" + h.toString());

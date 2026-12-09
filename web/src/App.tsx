@@ -7,7 +7,9 @@ import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
 import { Seat, type SeatHandle } from "./components/Seat";
+import { Todo } from "./components/Todo";
 import { TodayMap } from "./components/TodayMap";
+import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { useHashState } from "./hooks/useHashState";
 import { useStoredSet } from "./hooks/useStoredSet";
@@ -56,6 +58,7 @@ export function App() {
         place={place}
         go={go}
         board={live.board}
+        waiting={shown.filter((c) => c.column === "you").length}
         lost={live.lost}
         newer={live.newer}
       />
@@ -71,6 +74,17 @@ export function App() {
               toggleFold={toggleFold}
               openKey={open?.key || ""}
               onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
+              onDrag={() => setSeatOpen(true)}
+            />
+          ) : place.view === "todo" ? (
+            <Todo
+              cards={shown}
+              ready={!!live.board}
+              onAsk={(c) => {
+                setSeatOpen(true);
+                seat.current?.type(cardRef(c));
+              }}
+              onOpen={(c) => go({ view: "board", card: c.key })}
               onDrag={() => setSeatOpen(true)}
             />
           ) : (

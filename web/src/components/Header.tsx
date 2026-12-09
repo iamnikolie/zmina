@@ -1,4 +1,4 @@
-// The header line, across the whole page: the mark, Board | Today, the organizations, whether the page is live, the
+// The header line, across the whole page: the mark, Board | Todo | Today, the organizations, whether the page is live, the
 // other pages.
 import { useEffect, useState } from "react";
 import { get } from "../api";
@@ -7,6 +7,8 @@ import type { BoardState } from "../types";
 import css from "./Header.module.css";
 
 interface Props {
+  // waiting is how many cards wait on the owner, shown on the Todo tab.
+  waiting: number;
   place: Place;
   go: (c: Partial<Place>) => void;
   board: BoardState | null;
@@ -14,7 +16,7 @@ interface Props {
   newer: boolean;
 }
 
-export function Header({ place, go, board, lost, newer }: Props) {
+export function Header({ place, go, board, waiting, lost, newer }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
@@ -38,15 +40,16 @@ export function Header({ place, go, board, lost, newer }: Props) {
       </a>
       <h1>Board</h1>
       <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "today"] as const).map((v) => (
+        {(["board", "todo", "today"] as const).map((v) => (
           <button
             key={v}
             type="button"
             role="tab"
             aria-selected={place.view === v}
-            onClick={() => go(v === "today" ? { view: v, card: "" } : { view: v })}
+            onClick={() => go(v === "board" ? { view: v } : { view: v, card: "" })}
           >
-            {v === "board" ? "Board" : "Today"}
+            {v === "board" ? "Board" : v === "todo" ? "Todo" : "Today"}
+            {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
           </button>
         ))}
       </div>

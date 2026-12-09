@@ -278,7 +278,7 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
   return (
     <div className={w.need}>
       {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}
-      {(n.plain?.question || (n.title && n.text && n.text !== n.title)) && (
+      {(n.plain?.question || (!bare && n.title && n.text && n.text !== n.title)) && (
         <details className={w.needMore}>
           <summary>as the role wrote it</summary>
           <p className={w.needX}>{[n.title, n.note || n.text].filter(Boolean).join("\n\n")}</p>
