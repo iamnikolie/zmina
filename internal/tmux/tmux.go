@@ -913,7 +913,7 @@ func processGone(pid int, wait time.Duration) bool {
 }
 
 // bridgeMarks are the line starts a bridge of zmina's prints its mode under: idle, busy or waiting.
-var bridgeMarks = []string{"[zmina codex: ", "[zmina agy: "}
+var bridgeMarks = []string{"[zmina codex: ", "[zmina agy: ", "[zmina pass: "}
 
 // bridgeMode is the mode a bridge's marker line says, and whether the line is one.
 func bridgeMode(plain string) (string, bool) {

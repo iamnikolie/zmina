@@ -15,10 +15,14 @@ func (r *Role) IsCodex() bool { return r.Runtime == "codex" }
 // IsAntigravity reports whether this seat runs Antigravity (agy acp): what only it has (its ACP flags, its kit config).
 func (r *Role) IsAntigravity() bool { return r.Runtime == "antigravity" }
 
-// IsBridge reports whether this seat runs behind a JSON-RPC bridge of zmina's rather than Claude Code in its pane: its
-// own registry, a file inbox, its boot in a --boot-file, and none of Claude's hooks, settings, status line or
-// transcript. Codex and Antigravity.
-func (r *Role) IsBridge() bool { return r.IsCodex() || r.IsAntigravity() }
+// IsPass reports whether this seat is zmina's own dispatcher pass (runtime: pass): a bridge with no model session behind
+// it, where every line that reaches it is one fresh headless run that remembers nothing of the last.
+func (r *Role) IsPass() bool { return r.Runtime == "pass" }
+
+// IsBridge reports whether this seat runs behind a bridge of zmina's rather than Claude Code in its pane: its own
+// registry, a file inbox, its boot in a --boot-file, and none of Claude's hooks, settings, status line or transcript.
+// Codex, Antigravity and the dispatcher pass.
+func (r *Role) IsBridge() bool { return r.IsCodex() || r.IsAntigravity() || r.IsPass() }
 
 // IsClaude reports whether this seat runs Claude Code itself (runtime claude, or none given): every seat that is not
 // a bridge.
@@ -26,8 +30,8 @@ func (r *Role) IsClaude() bool { return !r.IsBridge() }
 
 // CheckRuntime rejects settings that would otherwise be silently ignored.
 func (r *Role) CheckRuntime() error {
-	if !slices.Contains([]string{"", "claude", "codex", "antigravity"}, r.Runtime) {
-		return fmt.Errorf("runtime is claude, codex or antigravity, not %q", r.Runtime)
+	if !slices.Contains([]string{"", "claude", "codex", "antigravity", "pass"}, r.Runtime) {
+		return fmt.Errorf("runtime is claude, codex, antigravity or pass, not %q", r.Runtime)
 	}
 	switch {
 	case r.IsCodex():
@@ -37,6 +41,16 @@ func (r *Role) CheckRuntime() error {
 	case r.IsAntigravity():
 		if err := r.checkAntigravity(); err != nil {
 			return err
+		}
+	case r.IsPass():
+		if r.CodexTransport+r.CodexHome+r.Profile+r.ServiceTier+r.ReasoningEffort+r.Sandbox+r.ApprovalPolicy+r.Mode != "" {
+			return fmt.Errorf("runtime pass takes a model and a budget, no Codex or Antigravity settings")
+		}
+		if len(r.Args) > 0 {
+			return fmt.Errorf("runtime pass takes no args")
+		}
+		if r.Delivery == DeliveryTmux {
+			return fmt.Errorf("runtime pass reads only its inbox: delivery: tmux would lose its lines")
 		}
 	default:
 		if r.CodexTransport+r.Profile+r.CodexHome+r.ReasoningEffort+r.Sandbox+r.ApprovalPolicy+r.ServiceTier != "" {

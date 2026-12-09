@@ -562,7 +562,7 @@ func (s *Shift) screenFacts(v View, r Reasoning) ScreenFacts {
 		}
 	}
 
-	if v.Prompt && !s.isCodex(v.Role) {
+	if v.Prompt && !s.isCodex(v.Role) && !s.isPass(v.Role) {
 		f.Dialog = r.dialogFact(v)
 	}
 

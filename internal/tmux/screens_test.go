@@ -108,6 +108,10 @@ var wantInput = map[string]inputRead{
 	"antigravity-busy.ansi":     {"", "", false},
 	"antigravity-approval.ansi": {"", "", false},
 
+	// The dispatcher pass: the same marker under its own name, [zmina pass: …].
+	"pass-idle.ansi": {"", "", true},
+	"pass-busy.ansi": {"", "", false},
+
 	// Nothing of Claude Code's.
 	"shell.ansi": {"", "", false},
 

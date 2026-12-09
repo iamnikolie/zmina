@@ -55,6 +55,10 @@ func readStart(r *crew.Role, reg Registry, id string) (registry.Start, bool) {
 		err error
 	)
 
+	if r.IsPass() {
+		return registry.Start{}, false
+	}
+
 	if r.IsCodex() {
 		home := r.CodexHome
 		if home == "" {
