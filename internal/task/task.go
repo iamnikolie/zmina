@@ -583,7 +583,16 @@ type Review struct {
 	Branch string `json:"branch,omitempty"`
 	// Verify is what became of the findings of a reject under auto_review's verify; nil without it.
 	Verify *ReviewVerify `json:"verify,omitempty"`
+	// Depth is what auto_review's sample decided for a round-1 review: DepthLight (its author trusted, one round) or DepthDeep
+	// (drawn for a deep check, the crew's rounds); empty when the sample did not decide it.
+	Depth string `json:"depth,omitempty"`
 }
+
+// The depths of a round-1 review under auto_review's sample.
+const (
+	DepthLight = "light"
+	DepthDeep  = "deep"
+)
 
 // Passes reports whether the review lets the work's head through: it accepted, or it rejected and its verify held back every
 // finding (VerifyPass), which counts as an accept everywhere a head is judged: the merge loop and a close at the same head.

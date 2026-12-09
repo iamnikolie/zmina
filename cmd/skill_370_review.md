@@ -150,6 +150,12 @@ its lines is held back any more.
     work's. The copy is removed with the outcome, and the record moved to done. Event `review-plant` on the review, e.g. `caught: lt-to-le at api/limit.go:3, by
     reviewer (gpt-6) in F1`. The ticker's beat sweeps the plants of reviews the loop did not reach (a review whose task was
     reopened by hand, or is gone) and removes any decided plant's copy that is still there.
+- **Sample** (`auto_review: {sample: 4}`, off by default; docs/review-sampled-depth.md). A round-1 review's author (its base seat)
+  is **trusted** when the round-1 reviews of its last 5 reviewed tasks each passed it (an accept, or all findings held back by
+  verify) and none of its tasks failed a check after merge in 7 days. Its work gets one round (`review.depth: light`): a reject
+  reopens nothing and is told once (`T-1 had one round of review, its author dev being trusted …; zmina task set T-1 open has its
+  fix reviewed in round 2`); its works ask the owner, as with `rounds: 1`. One in `sample` (2 to 20) is drawn for a deep
+  check (`deep`): the crew's rounds, and a text to run the check and read past the diff. Others: the crew's rounds.
 - **Waits for a seat.** No seat takes the review: one note to act on, once, `review of T-1 waits for a seat: <why>; zmina makes it
   when one is free, and gives up after 24h (…)`. Do not make the review by hand: the one zmina makes would come on top of it. The
   ticker asks again each beat for 24 hours from the close, and `task gc` leaves the worktree meanwhile; then one last note,

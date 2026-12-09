@@ -234,6 +234,9 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 	if p := c.AutoReview.Plant; p > 0 {
 		verify += fmt.Sprintf(" · plant 1 in %d (a round-1 review reads a copy with a known defect; the catches are scored in zmina usage)", p)
 	}
+	if n := c.AutoReview.Sample; n > 0 {
+		verify += fmt.Sprintf(" · sample 1 in %d (a trusted role's work gets one round; 1 in %d of it a deep check on the full rounds)", n, n)
+	}
 
 	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "), verify)
