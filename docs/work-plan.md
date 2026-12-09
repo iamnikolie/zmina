@@ -76,6 +76,72 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
   and which to name first, how many projects and roles, a ninth role's colour, the map on a phone, a project card
   opening its works on the board. Experiments stay on the trial crew until he says.
 
+## 8. Branches and worktrees belong to a work (tear up / tear down)
+
+The owner, 9 Dec: branches and worktrees pile up with no owner. About 20 landings that were rebased onto main and about
+30 branches stacked on another task's branch are never collected, and the daily sweep stopped at 43 of 95. This is
+work W-40; each item below that is not done is one of its parts.
+
+What the code does today (read 9 Dec):
+
+- A task with its own worktree records `worktree`, `branch`, `base` and `fork` (`internal/task`). Nothing else owns
+  a branch: the lead's batches (`next-*`), `ui/*`, worktrees an agent made, branches made by hand are nobody's.
+- `task gc` and the daily sweep (`cmd/worktree_gc.go`) remove a closed task's worktree and branch when it is clean
+  and `worktree.MergedHead` says merged: the branch head, or a head recorded on the task, is an ancestor of `base`.
+  A rebased landing is never an ancestor, so it stays. A stacked branch's `base` is the other task's branch, which
+  is gone or never reaches main, so it stays too. The after-merge check (`cmd/after_merge.go`) judges by the same
+  ancestry and never sees a rebased merge.
+- `task land` records `landed: {into, commit, prev, at}` on a task, and `todo decided --rule accept --branch`
+  records a batch's branch, head and base when it is taken into main. No record says that a task's work reached
+  main itself.
+- `task gc --force` keeps a dropped task's unmerged commits and changes in git first (`worktree.Tree.Preserve`),
+  and refuses the removal if they cannot be kept.
+- Closing a work (the work beat when every step and part is done, `work done`, `work drop`) touches no git.
+- The sweep runs `task gc` under one deadline of one minute for the whole pass; what it did not reach waits a day.
+
+### Tear up
+
+- [ ] 34. A work owns its branches and worktrees. A step that makes a worktree records it on the task, as today; the
+      work lists its steps' records and those it adopted, with each one's repository, branch, worktree and what made
+      it. `zmina work show` lists them, each with its state: live, landed (where, at which commit, how zmina knows),
+      kept (which live branch builds on it), or removed.
+- [ ] 35. Nothing is ownerless. A branch or worktree made outside a task is adopted by a work: `task land --into
+      <batch>` adopts the batch branch for the works of the tasks landed in it; `zmina work adopt W-n --branch
+      <name> | --worktree <dir>` adopts one by hand (the lead's `next-*`, `ui/*`, an agent's worktree, a branch
+      made by hand). A listing of the crew's repositories names every branch and worktree no work owns, and the daily
+      sweep tells the lead of new ones once. The pile there today is adopted in one pass, the unsure ones put to
+      the owner as one check, as `work backfill` did for tasks.
+
+### Tear down
+
+- [ ] 36. zmina records where a task's work reached its base, and judges by that record, not by ancestry. The record
+      is written once, when zmina sees the landing: the branch head is in the base (a merge or fast-forward), every
+      commit of the branch has an equal patch in the base (`git cherry`: a rebase, a branch stacked on another
+      task's), or the batch it landed in was taken into main (the accept record's head, and main holding it). A
+      landing zmina cannot see (a squash) is recorded by the lander with one command. The task file gets one new
+      optional field; an older zmina drops it. The after-merge check reads the same record, so a rebased merge
+      starts its window too.
+- [ ] 37. Closing a work removes its branches and worktrees. When a work closes as done, each branch and worktree it
+      owns goes once its landing is recorded and its worktree is clean; one that did not land stays and is named on
+      the work page. A branch that another live branch or an open batch builds on stays (that branch's base is it,
+      or its tip is in that branch and not in main) and goes when that one is gone. The removal runs outside the
+      state lock, like the sweep, one removal under the lock at a time, and each is an event; the work page says
+      what went and what stayed and why.
+- [ ] 38. Dropping a work keeps its work in git first. Its branches and worktrees that did not land are kept by the
+      existing preserve (`zmina-preserve/<id>-<tip8>` and the `refs/zmina-preserve-dirty/` refs), then removed; what
+      cannot be kept stays and is named, as `task gc --force` does today.
+
+### Fallback
+
+- [ ] 39. The daily sweep finishes its pass. It stays for tasks filed before works and for a close that was cut off
+      (the machine slept, the ticker restarted); it judges by the same landing record as 36. The one-minute deadline
+      for the whole pass goes: each git call keeps its own timeout, the pass runs off the beat so the ticker is not
+      held, and a pass that overlaps the next beat is found claimed. It reports what it removed and what it kept and
+      why; a pass over a pile the size of today's (95) runs to its end.
+
+Each part is small enough for one review. 36 comes first: 37 and 39 need its record, and 34 shows it. 39's deadline
+change needs nothing else and can go in parallel.
+
 ## Log
 
 - 2026-12-08: plan rewritten around outcomes; owner decided 23 (reviewers per work) and widened 24.
@@ -97,3 +163,4 @@ on a date), done, or dropped. The rules are in [work-rules.md](work-rules.md).
 - 2026-12-08: the first client crews' server copies moved on the owner's own word (that server only): the new binary rolled with a full copy for the way back, the tasks put into works (13 and 11), the change recorded in the operator's changelog. Left for 30: the last client crew, when the owner says; the crew kept on the old zmina stays so.
 - 2026-12-08: the last client crew to move, moved on the owner's word: server binary rolled with a full copy, 55 works hold its tasks. Item 30 is done for every crew but the one the owner keeps on the old zmina while a client depends on it.
 - 2026-12-08: 31 is set as a reminder to the owner on 15 Dec, 09:00.
+- 2026-12-09: item 8 planned (W-40): branches and worktrees belong to a work; a landing record that survives rebase and stacking; a work's close removes what it owns, a dropped one preserved first; the daily sweep stays as a fallback and finishes its pass (34-39).
