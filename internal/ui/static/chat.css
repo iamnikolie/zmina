@@ -197,6 +197,12 @@ html.chat-document { height: 100%; overflow: hidden; }
 /* Inside the cockpit's side panel: its head names the role and holds the picker, so Chat's own header goes. */
 .chat-page.embed .term-head { display: none; }
 .chat-page.embed { background: var(--panel); }
+/* D-22 p2 · in the card panel the talk keeps the panel's left edge: its column is 760px between gutters of 2.5rem, as the
+   card's text above it (the frame is 760px + 5rem). The phone layout keeps its own. */
+.chat-page.embed:not(.phone) #conversation { padding-inline: 2.5rem; }
+.chat-page.embed:not(.phone) .chat-composer { --side: 2.5rem; padding-inline: 2.5rem; }
+.chat-page.embed:not(.phone) :is(#messages, .composer-box, .chat-question, .chat-working, #composer-status, #empty-chat) { max-width: 760px; }
+.chat-page.embed:not(.phone) #chat-latest { right: calc(var(--side) + max(0px, (100% - 2 * var(--side) - 760px) / 2) + 16px); }
 /* k5 · touch: 44 px targets; phone: 16 px gutters */
 @media (pointer: coarse) { .chat-page .ib, .chat-page .send, .message-meta .ib { width: 44px; height: 44px; } .chat-state button { height: 44px; } }
 @media (max-width: 600px) {
