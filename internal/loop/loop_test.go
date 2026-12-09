@@ -166,6 +166,10 @@ func (c *fakeCrew) Put(t task.Task) error {
 	cur := c.tasks[t.ID]
 	cur.Loop = t.Loop
 
+	if cur.Reached == nil && t.Reached != nil && t.Reached.By == "loop" {
+		cur.Reached = t.Reached
+	}
+
 	if t.AfterMerge != nil && t.AfterMerge.Ended != "" && cur.AfterMerge.Pending() {
 		cur.AfterMerge.Ended = t.AfterMerge.Ended
 	}

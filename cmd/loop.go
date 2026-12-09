@@ -279,8 +279,8 @@ func wholeLedger(tasks []task.Task, bad map[string]string, err error) ([]task.Ta
 
 func (lc *loopCrew) Get(id string) (task.Task, error) { return taskStore(lc.c).Get(id) }
 
-// Put records what the loop did on the task as it is now: its loop record. The rest of the task is not the loop's, and stays as
-// whoever changed it meanwhile left it.
+// Put records what the loop did on the task as it is now: its loop record, and where its merge put the work when the task has no
+// record of that yet. The rest of the task is not the loop's, and stays as whoever changed it meanwhile left it.
 func (lc *loopCrew) Put(t task.Task) error {
 	return lc.a.withState(func(s *shift.Shift) error {
 		cur, err := s.Tasks.Get(t.ID)
@@ -288,10 +288,18 @@ func (lc *loopCrew) Put(t task.Task) error {
 			return err
 		}
 
-		cur.Loop = t.Loop
+		loopTake(&cur, t)
 
 		return s.Tasks.Put(cur)
 	})
+}
+
+// loopTake puts on cur what the loop recorded on t: its loop record, and its landing when cur has none.
+func loopTake(cur *task.Task, t task.Task) {
+	cur.Loop = t.Loop
+	if cur.Reached == nil && t.Reached != nil && t.Reached.By == "loop" {
+		cur.Reached = t.Reached
+	}
 }
 
 // Merge runs fn holding the state's lock, which every change of the ledger takes: with the tasks as they are, and whether the
@@ -315,7 +323,7 @@ func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error 
 			return err
 		}
 
-		cur.Loop = t.Loop
+		loopTake(&cur, *t)
 
 		return s.Tasks.Put(cur)
 	})
