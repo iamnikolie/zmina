@@ -36,7 +36,9 @@ func (s *Shift) noticeMeta(text string) NoticeMeta {
 	if !ok {
 		return n
 	}
-	if strings.HasPrefix(body, "idle for ") {
+	if strings.HasPrefix(body, "idle for ") && strings.HasSuffix(body, idleHoldingTail) {
+		n.Kind = "idle-holding"
+	} else if strings.HasPrefix(body, "idle for ") {
 		n.Kind = "idle"
 	} else if strings.HasPrefix(body, "busy for ") {
 		n.Kind = "busy"
@@ -131,6 +133,10 @@ func (s *Shift) noticeCurrent(n NoticeMeta) bool {
 	}
 	if n.Kind == "idle" {
 		return sess.Status == "idle" && len(s.held()[n.Role]) == 0 && len(s.State.Role(n.Role).Inbox) == 0
+	}
+	if n.Kind == "idle-holding" {
+		open, err := s.openHeld(n.Role)
+		return sess.Status == "idle" && (err != nil || len(open) > 0) && len(s.State.Role(n.Role).Inbox) == 0
 	}
 	return n.Kind != "busy" || sess.Status == "busy"
 }
