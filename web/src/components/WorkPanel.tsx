@@ -99,9 +99,7 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
   const pl = page.plain;
   const met = new Set(page.met || []);
   // Every step that has ended is said, its own plain line where it has one, else what kind of step it was and its title.
-  const finished = page.steps
-    .filter((x) => x.plain?.did || (x.end && x.state !== "open" && x.state !== "waiting"))
-    .sort((a, b) => (a.end || a.start).localeCompare(b.end || b.start));
+  const legs = legsOf(page.steps);
   const closed = page.work.closed;
   return (
     <>
@@ -151,19 +149,14 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
         </section>
       )}
       {page.steps.length > 0 && <Cast steps={page.steps} at={page.crew} />}
-      {finished.length > 0 && (
+      {legs.length > 0 && (
         <section className={css.sec}>
           <h3>Done so far</h3>
-          <ul className={w.did}>
-            {finished.map((x, i) => (
-              <li key={i}>
-                <span className={w.when}>{when(x.end || x.start)}</span>
-                <StepWho at={page.crew} role={x.role} />
-                <span>{x.plain?.did || stepLine(x)}</span>
-                <span className={w.stepCost}>{x.cost ? money(x.cost) : ""}</span>
-              </li>
+          <div className={w.legs}>
+            {legs.map((l) => (
+              <Leg key={l.id} leg={l} at={page.crew} />
             ))}
-          </ul>
+          </div>
         </section>
       )}
       {(page.links?.length > 0 || !!page.work.out?.length) && (
@@ -343,12 +336,86 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
   );
 }
 
-// stepLine says a step that has no plain line of its own: its kind (a review says its verdict) and its title.
-function stepLine(x: Step): string {
-  const title = x.title.replace(/^Review of T-\d+:\s*/, "");
-  if (x.kind !== "review") return title;
-  const said = x.verdict === "accept" ? "Review accepted" : x.verdict === "reject" ? "Review sent it back" : "Reviewed";
-  return said + ": " + title;
+// A leg is one piece of the work and its route between roles: the step that made it, then every step that looked at it
+// (a review, a send-back, the round after a fix), in the order they began. The work's own step, the one its owner holds
+// open for the whole work, is no leg: it is in who worked on it.
+interface Leg {
+  id: string;
+  steps: Step[];
+  did: string;
+  from: string;
+  to?: string;
+  cost: number;
+}
+
+const idOf = (x: Step) => (x.plain as { id?: string } | undefined)?.id || "";
+const isOpen = (x: Step) => x.state === "open" || x.state === "waiting";
+// verdictOf is what a step that looked at a piece said of it; a step that made something says nothing.
+const verdictOf = (x: Step) => x.verdict || x.handoff?.verdict || "";
+
+function legsOf(steps: Step[]): Leg[] {
+  const sorted = [...steps].sort((a, b) => a.start.localeCompare(b.start));
+  const ids = new Set(sorted.map(idOf).filter(Boolean));
+  const legs = new Map<string, Leg>();
+  for (const x of sorted) {
+    const own = idOf(x);
+    const of = (x.title.match(/T-\d+/g) || []).find((t) => t !== own && ids.has(t) && legs.has(t));
+    const leg = of ? legs.get(of)! : undefined;
+    if (leg) {
+      leg.steps.push(x);
+    } else {
+      if (isOpen(x) && sorted.indexOf(x) === 0 && sorted.length > 1) continue;
+      legs.set(own || x.start + x.role, { id: own || x.start + x.role, steps: [x], did: "", from: x.start, cost: 0 });
+    }
+  }
+  const out = [...legs.values()];
+  for (const l of out) {
+    const made = l.steps[0];
+    l.did = made.plain?.did || (isOpen(made) ? made.plain?.now : "") || made.handoff?.summary || made.title;
+    l.cost = l.steps.reduce((n, x) => n + (x.cost || 0), 0);
+    l.to = l.steps.some(isOpen) ? undefined : l.steps.map((x) => x.end || x.start).sort().pop();
+  }
+  return out;
+}
+
+// Leg is a card: the route's faces with what each look said, when it ran and what it cost, then what was made.
+function Leg({ leg, at }: { leg: Leg; at: string }) {
+  const [open, setOpen] = useState(false);
+  const going = !leg.to;
+  return (
+    <div className={`${w.leg} ${going ? w.legGoing : ""}`} onClick={() => setOpen(!open)}>
+      <div className={w.legTop}>
+        <span className={w.route}>
+          {leg.steps.map((x, i) => {
+            const v = verdictOf(x);
+            return (
+              <span key={i} className={w.hop}>
+                {i > 0 && <span className={w.arrow}>→</span>}
+                <span className={w.hopWho} title={x.role + (v ? " · " + v : "") + (x.plain?.did ? " — " + x.plain.did : "")}>
+                  <StepFace at={at} role={x.role} />
+                  {v === "accept" && <span className={w.ok} aria-label="accepted">✓</span>}
+                  {v === "reject" && <span className={w.back} aria-label="sent back">↩</span>}
+                </span>
+              </span>
+            );
+          })}
+        </span>
+        <span className={w.legWhen}>
+          {going ? "now" : clock(leg.to!)}
+          {leg.cost > 0 && " · " + money(leg.cost)}
+        </span>
+      </div>
+      <p className={`${w.legDid} ${open ? w.legAll : ""}`}>{leg.did}</p>
+    </div>
+  );
+}
+
+// StepFace is the face of the role that did a step; a copy gone from the board wears its role's face.
+function StepFace({ at, role }: { at: string; role: string }) {
+  const own = useSeat(at, role);
+  const base = useSeat(at, role.replace(/#\d+$/, ""));
+  const seat = own || (base && { ...base, role, state: "off" as const });
+  return <Face seat={seat ? seat : { at, role }} size={24} state={seat?.state} />;
 }
 
 // StepWho is the role that did a step, as a person: its face and name.
