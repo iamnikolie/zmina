@@ -45,7 +45,7 @@ func (s *Shift) buildKit(r *crew.Role) error {
 	case r.IsCodex():
 		return s.buildCodexKit(r, dir, k)
 	case r.IsAntigravity():
-		build = kit.BuildAntigravity
+		build = func(dir string, k kit.Kit) error { return kit.BuildAntigravity(dir, k, hookBin()) }
 	}
 
 	if err := build(dir, k); err != nil {
@@ -86,6 +86,52 @@ func runtimeName(r *crew.Role) string {
 // codexAdminSkills is the admin skills root a Codex role's kit switches off too (kit.CodexAdminSkills); a test points it
 // at a fixture.
 var codexAdminSkills = kit.CodexAdminSkills
+
+// hookBin is the zmina an Antigravity role's kit hooks run (kit.AntigravityHookCommand): this one; a test names
+// another.
+var hookBin = func() string {
+	bin, err := os.Executable()
+	if err != nil {
+		return "zmina"
+	}
+
+	return bin
+}
+
+// placeKitHooks copies an Antigravity role's kit hooks (built by buildKit into its kit dir, agy's format) to
+// dir/.agents/hooks.json, the dir its session starts in, where agy reads them; a role whose kit names no hooks has the
+// file zmina put there for it at an earlier start taken away, never the dir's own or another role's. Another role's
+// or the dir's own file there refuses a start with kit hooks (worktree.PlaceHooks). Any other role writes nothing.
+func (s *Shift) placeKitHooks(r *crew.Role, dir string) error {
+	if !r.IsAntigravity() {
+		return nil
+	}
+
+	kitDir := s.Crew.Layout().Kit(r.Name)
+
+	var content []byte
+
+	if s.Crew.KitHere(r) && len(r.ResolvedKit().Of(kit.Hooks)) > 0 {
+		raw, err := os.ReadFile(filepath.Join(kitDir, kit.AntigravityHooksFile))
+		if err != nil {
+			return fmt.Errorf("its kit hooks: %w", err)
+		}
+
+		content = raw
+	}
+
+	h, err := worktree.PlaceHooks(dir, kit.AntigravityHookName(kitDir), kit.AntigravityHookPrefix, content)
+	if err != nil {
+		return fmt.Errorf("its kit hooks could not be put into %s: %w", dir, err)
+	}
+
+	if h.Removed {
+		s.log(r.Name, "kit-hooks-removed", "", fmt.Sprintf("%s: no longer in its kit",
+			filepath.Join(dir, worktree.AgentHooks)))
+	}
+
+	return nil
+}
 
 // linkKitSkills links a Codex or Antigravity role's kit skills (built by buildKit) into dir/.agents/skills, the dir its
 // session starts in (its own, or a task's worktree), where both find a workspace's skills, and takes zmina's links of
