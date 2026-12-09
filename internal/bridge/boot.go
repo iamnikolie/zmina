@@ -1,4 +1,6 @@
-package codex
+// Package bridge holds what zmina's JSON-RPC bridges (Codex, Antigravity) share on disk: the inbox zmina queues a
+// seat's lines in, and the boot file a start hands its bridge.
+package bridge
 
 import (
 	"errors"
