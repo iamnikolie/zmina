@@ -78,10 +78,10 @@ func TestWorkActServeDoneDropReopen(t *testing.T) {
 
 	out, _, err := zm(t, ops, "log")
 	require.NoError(t, err)
-	assert.Contains(t, out, "work W-1 done, by the owner from acme-mac (seat ui), note: shipped")
-	assert.Contains(t, out, `work W-2 dropped, by the owner from acme-mac (dispatcher of crew default, on A-12: "drop it")`)
-	assert.Contains(t, out, "work W-2 reopened, by the owner from acme-mac (terminal)")
-	assert.Contains(t, out, "owner via acme-mac", "the event is the owner's, from that node")
+	// The log shows each as: work W-n, who ran it (the owner via that node), and the event's words.
+	assert.Contains(t, out, "work W-1  by owner via acme-mac  done, by the owner from acme-mac (seat ui), note: shipped")
+	assert.Contains(t, out, `work W-2  by owner via acme-mac  dropped, by the owner from acme-mac (dispatcher of crew default, on A-12: "drop it")`)
+	assert.Contains(t, out, "work W-2  by owner via acme-mac  reopened, by the owner from acme-mac (terminal)")
 
 	out, _, err = zm(t, ops, "work", "show", "W-1")
 	require.NoError(t, err)
