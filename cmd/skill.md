@@ -1201,7 +1201,7 @@ goes over the crew's field by field; a change applies at the role's next start. 
 Where Claude Code's session file and the hooks do not say, zmina reads a role's screen (the text tmux captures): a usage-limit
 notice, the last words a role said (`now`), the folder-trust and exit questions, a dialog's choices and footer, the footer
 `peek` cuts. Every marker is a row of a table embedded in the binary, one file per engine
-(`internal/screenrules/rules/claude.yaml`, `codex.yaml`): `id`; `engine`; `sets`, the flag a reader looks for
+(`internal/screenrules/rules/claude.yaml`, `codex.yaml`, `antigravity.yaml`): `id`; `engine`; `sets`, the flag a reader looks for
 (`usage_limit`, `say_mark`, `tool_call`, `trust_option`, `exit_dialog`, `dialog_option`, `dialog_footer`, `footer_hint`, …);
 `means`, in words; `match`, one of `regexp`, `contains` or `prefix` with `trim`, `lower` and `skip_prefix`; `region`
 (`last_lines: N`, the rows from the bottom the reader captures, or `input_box`; none: the rows it was given); `scope` (`line`,
@@ -1230,7 +1230,7 @@ of the file compiles to at most 250 instructions once its repeats are unrolled (
 together to at most 1000, a file lists at most 64 rows, a row reads only the first 512 characters of each line, `last_lines` is at most 80 (the capture the ticker and `zmina peek --why` both take), an id is letters, digits, `.`, `-` and `_`,
 starting with a letter or digit (64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag but `say_tail` and `chat_dialog_frame`, which are removed where they match: their `match` is a `regexp` alone; `scope`
 is the flag's own (`text` for `trust_question` and `exit_dialog`, `line` for the rest) and may be left out; `region.last_lines`
-only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex table
+only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex or antigravity table
 only sets `usage_limit` (every other flag is read for Claude screens). A row that names what its flag ignores is refused at load,
 with its id, like a bad regexp.
 

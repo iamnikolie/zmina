@@ -441,11 +441,11 @@ func (c *Client) InputPane(id string) (draft, suggestion string, ok bool, err er
 	}
 
 	lines := strings.Split(out, "\n")
-	// Codex bridge marks its current mode. Never mistake an old input line for a live prompt.
+	// A bridge (Codex, Antigravity) marks its current mode. Never mistake an old input line for a live prompt.
 	for i := len(lines) - 1; i >= 0; i-- {
 		plain := strings.TrimSpace(sgr.ReplaceAllString(lines[i], ""))
-		if strings.HasPrefix(plain, "[zmina codex: ") {
-			if plain != "[zmina codex: idle]" {
+		if mode, ok := bridgeMode(plain); ok {
+			if mode != "idle" {
 				return "", "", false, nil
 			}
 			break
@@ -910,4 +910,18 @@ func processGone(pid int, wait time.Duration) bool {
 			return false
 		}
 	}
+}
+
+// bridgeMarks are the line starts a bridge of zmina's prints its mode under: idle, busy or waiting.
+var bridgeMarks = []string{"[zmina codex: ", "[zmina agy: "}
+
+// bridgeMode is the mode a bridge's marker line says, and whether the line is one.
+func bridgeMode(plain string) (string, bool) {
+	for _, mark := range bridgeMarks {
+		if rest, ok := strings.CutPrefix(plain, mark); ok {
+			return strings.TrimSuffix(rest, "]"), true
+		}
+	}
+
+	return "", false
 }
