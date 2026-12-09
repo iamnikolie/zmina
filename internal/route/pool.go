@@ -72,10 +72,10 @@ func (e *engine) pool(r Rule) outcome {
 			continue
 		}
 
-		used, ok := e.env.used(s.Runtime)
+		used, ok := e.env.used(s)
 		if ok {
-			if b := e.env.band(s.Runtime, used); b != limits.Open {
-				why := planText(s.Runtime, used) + bandText(b)
+			if b := e.env.band(s, used); b != limits.Open {
+				why := planText(s.plan(), used) + bandText(b)
 				out = append(out, Alternative{To: name, Why: why})
 				pinned = append(pinned, why)
 
@@ -128,7 +128,7 @@ func (e *engine) pool(r Rule) outcome {
 	case compare:
 		why = e.versus(win, in)
 	case known:
-		why = planText(win.seat.Runtime, win.used)
+		why = planText(win.seat.plan(), win.used)
 	default:
 		why = "limits unknown: fewest open tasks"
 	}
@@ -139,7 +139,7 @@ func (e *engine) pool(r Rule) outcome {
 	var passed []string
 
 	for _, p := range in[1:] {
-		if p.idx < win.idx && p.seat.Runtime == win.seat.Runtime && p.seat.State == StateBusy && len(passed) < 2 {
+		if p.idx < win.idx && p.seat.plan() == win.seat.plan() && p.seat.State == StateBusy && len(passed) < 2 {
 			passed = append(passed, p.seat.Name+" is "+p.seat.why())
 		}
 	}
@@ -150,8 +150,8 @@ func (e *engine) pool(r Rule) outcome {
 
 	for _, p := range in[1:] {
 		reason := p.seat.why()
-		if compare && p.seat.Runtime != win.seat.Runtime {
-			reason = planText(p.seat.Runtime, p.used)
+		if compare && p.seat.plan() != win.seat.plan() {
+			reason = planText(p.seat.plan(), p.used)
 		}
 
 		alts = append(alts, Alternative{To: p.seat.Name, Why: reason})
@@ -164,7 +164,7 @@ func (e *engine) pool(r Rule) outcome {
 func planCount(in []poolSeat) int {
 	seen := map[string]bool{}
 	for _, p := range in {
-		seen[p.seat.Runtime] = true
+		seen[p.seat.plan()] = true
 	}
 
 	return len(seen)
@@ -173,7 +173,7 @@ func planCount(in []poolSeat) int {
 // versus says how the winner's plan compares with the best other plan in the pool: claude 7d 41% < codex week 50%.
 func (e *engine) versus(win poolSeat, ranked []poolSeat) string {
 	for _, p := range ranked {
-		if p.seat.Runtime == win.seat.Runtime {
+		if p.seat.plan() == win.seat.plan() {
 			continue
 		}
 
@@ -182,10 +182,10 @@ func (e *engine) versus(win poolSeat, ranked []poolSeat) string {
 			op = "="
 		}
 
-		return fmt.Sprintf("%s %s %s", planText(win.seat.Runtime, win.used), op, planText(p.seat.Runtime, p.used))
+		return fmt.Sprintf("%s %s %s", planText(win.seat.plan(), win.used), op, planText(p.seat.plan(), p.used))
 	}
 
-	return planText(win.seat.Runtime, win.used)
+	return planText(win.seat.plan(), win.used)
 }
 
 func dedupe(in []string) []string {

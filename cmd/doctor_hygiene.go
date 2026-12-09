@@ -261,8 +261,8 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		return
 	}
 
-	// A review goes to the other model family than its author's: a family the rule's seats lack leaves the other one's work
-	// unreviewed, waiting.
+	// A review goes to another model family than its author's: a role whose family is the only one the rule's seats run (or
+	// that they do not run at all) has its work unreviewed, waiting.
 	listed := map[string]bool{}
 
 	for _, name := range append([]string{rule.First}, rule.Again...) {
@@ -278,21 +278,24 @@ func checkReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		}
 
 		fam := route.Family(r.Runtime, pinnedModel(r))
-		if other := otherFamily(fam); !listed[other] {
-			add("review", "warn", "the review rule lists no seat of the %s family: work by %s (%s) waits for a reviewer", other, name, fam)
+		if !listsOther(listed, fam) {
+			add("review", "warn", "the review rule lists no seat of another family than %s: work by %s (%s) waits for a reviewer", fam,
+				name, fam)
 
 			return
 		}
 	}
 }
 
-// otherFamily is the model family a review of fam's work goes to.
-func otherFamily(fam string) string {
-	if fam == route.FamilyCodex {
-		return route.FamilyClaude
+// listsOther is whether the families listed hold one a review of fam's work may go to: any other than fam.
+func listsOther(listed map[string]bool, fam string) bool {
+	for f := range listed {
+		if f != fam {
+			return true
+		}
 	}
 
-	return route.FamilyCodex
+	return false
 }
 
 // checkReconcile is the crew file's reconcile: which parts are on and what each does. Nothing when it is off. A spare crew has no

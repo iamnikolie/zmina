@@ -4,8 +4,9 @@ import "fmt"
 
 // Verifier is the seat that verifies the findings of a review (auto_review's verify): a seat the table's review rule names
 // (first, then again, in order), never the reviewer, the author or a copy of either, nor a seat placed on another node or one
-// that cannot take work. A seat of another model family than the reviewer's comes first; only when there is none is one of the
-// reviewer's family taken (a fresh conversation, still), same says so, and why too. Among each, an idle seat before a down one
+// that cannot take work. A seat of a third model family, neither the reviewer's nor the author's, comes first (claude's work
+// reviewed by codex is verified by gemini); then one of another family than the reviewer's; only when there is none is one of
+// the reviewer's family taken (a fresh conversation, still), same says so, and why too. Among each, an idle seat before a down one
 // before a busy one. ok is false when no seat may verify; why says why then too.
 func Verifier(t Table, env Env, author, reviewer string) (seat Seat, same bool, why string, ok bool) {
 	var rule *Rule
@@ -29,7 +30,12 @@ func Verifier(t Table, env Env, author, reviewer string) (seat Seat, same bool, 
 		return Seat{}, false, "the reviewer " + reviewer + " is not a seat of this crew", false
 	}
 
-	var other, mine []Seat
+	// authorFam is the author's family. Unknown, or the reviewer's own (same_family), there is no third family: the order is
+	// the reviewer's family's and the others'.
+	authorFam, authorKnown := e.familyOf(author)
+	triangle := authorKnown && authorFam != fam
+
+	var third, other, mine []Seat
 
 	seen := map[string]bool{}
 
@@ -45,11 +51,19 @@ func Verifier(t Table, env Env, author, reviewer string) (seat Seat, same bool, 
 			continue
 		}
 
-		if s.family() == fam {
+		switch f := s.family(); {
+		case f == fam:
 			mine = append(mine, s)
-		} else {
+		case triangle && f != authorFam:
+			third = append(third, s)
+		default:
 			other = append(other, s)
 		}
+	}
+
+	if s, found := firstFree(third); found {
+		return s, false, fmt.Sprintf("%s (%s) %s, neither the reviewer's model family (%s) nor the author's (%s)", s.Name, s.family(),
+			s.State, fam, authorFam), true
 	}
 
 	if s, found := firstFree(other); found {
