@@ -1397,6 +1397,37 @@ Safe from launchd and systemd: no TTY needed, the state lock is the one every co
 in `/opt/homebrew/bin` or `/usr/local/bin` when PATH is `/usr/bin:/bin`. Pass the crew explicitly
 (`--config ops`): such a job has no `$ZMINA_CREW`.
 
+### The dispatcher pass
+
+`runtime: pass` (the dispatcher's entry only; any other role is refused) puts zmina's own bridge in the dispatcher's
+seat instead of a Claude session. It takes what the shift posts to the dispatcher (signals, notes, its queue, by the
+same delivery, batch window and acks) from its file inbox, and answers each batch with one fresh `claude -p` run
+(`model:`, sonnet by default) that remembers nothing of the last: the crew is read anew for it (`zmina ls`, `zmina
+task ls`, `zmina peek` of the roles the batch names). The run returns actions, which the pass does through zmina's
+commands as the dispatcher: `tell` (`send --when-idle`), `restart`, `reassign` (`task set --role`), `task` (`task new
+--route`, or a role the request names), `owner` (`todo add`), `none`. The batch's ids are acked once done; a run
+with no answer, a crew that could not be read, or steps that all broke on their command ack nothing, so the lines are
+said again (renotify).
+
+The ladder is code's, kept in `state/pass/rungs.json`: about one role in 4h, at most two nudges, then one restart
+after a nudge, then one hand-over after a restart, past that only the owner; one step about a role a batch; at
+most 4 questions to the owner a day. A step the ladder does not allow is refused and shown on the seat's screen.
+`budget:` on the entry is what the runs may cost a day ($10 when none; one run at most $0.30), kept in
+`state/pass/spend.json`; past it nothing is acked, and the owner's todo hears once a day that the lines wait. A run
+that printed nothing (no login, no network) costs nothing. Each run's
+cost is logged (`pass-cost`) and `zmina usage` shows `Dispatcher pass $x: <crew> $y (n times)`. A batch of FYI lines
+alone has no run. A pass
+takes `model`, `budget` and `keep`; Claude's, Codex's and Antigravity's keys, `args` and `delivery: tmux` are refused. No context
+grows, so nothing is compacted or restarted for it.
+
+```yaml
+roles:
+  dispatcher:
+    runtime: pass
+    model: sonnet
+    budget: 10
+```
+
 ## Nodes — crews on other machines
 
 A **node** is one `~/.zmina` (one machine, or one user on a shared server) with every crew under it. Nodes reach

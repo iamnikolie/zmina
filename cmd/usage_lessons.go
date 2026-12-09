@@ -18,7 +18,8 @@ type usageLesson struct {
 	Crew string    `json:"crew"`
 	At   time.Time `json:"at"`
 	Cost float64   `json:"cost"`
-	// Kind is learn for a weekly pass of zmina learn (learn-cost), empty for a lessons triage run.
+	// Kind is learn for a weekly pass of zmina learn (learn-cost), pass for a dispatcher pass run (pass-cost), empty for
+	// a lessons triage run.
 	Kind string `json:"kind,omitempty"`
 }
 
@@ -39,6 +40,8 @@ func usageLessons(crews []uiCrew, node string, since time.Time) []usageLesson {
 			case "lessons-cost":
 			case "learn-cost":
 				kind = "learn"
+			case "pass-cost":
+				kind = "pass"
 			default:
 				continue
 			}
@@ -57,11 +60,14 @@ func usageLessons(crews []uiCrew, node string, since time.Time) []usageLesson {
 
 // printLessons says what the lessons triage, and zmina learn's weekly passes, cost in the window, by crew.
 func printLessons(out io.Writer, runs []usageLesson) {
-	var learnRuns []usageLesson
+	var learnRuns, passRuns []usageLesson
 
 	runs = slices.DeleteFunc(slices.Clone(runs), func(r usageLesson) bool {
-		if r.Kind == "learn" {
+		switch r.Kind {
+		case "learn":
 			learnRuns = append(learnRuns, r)
+		case "pass":
+			passRuns = append(passRuns, r)
 		}
 
 		return r.Kind != ""
@@ -69,6 +75,7 @@ func printLessons(out io.Writer, runs []usageLesson) {
 
 	printRuns(out, "Lessons triage", runs)
 	printRuns(out, "zmina learn", learnRuns)
+	printRuns(out, "Dispatcher pass", passRuns)
 }
 
 // printRuns is one line of what a kind of run cost, by crew.

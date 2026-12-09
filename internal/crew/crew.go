@@ -871,6 +871,11 @@ func (c *Crew) DeliveryFor(r *Role) string {
 		return DeliveryTmux
 	}
 
+	// The pass reads only its inbox: a line typed into its console would be lost.
+	if r.IsPass() {
+		return DeliveryNative
+	}
+
 	return or(r.Delivery, or(c.Delivery, DeliveryNative))
 }
 
@@ -1287,6 +1292,10 @@ func (c *Crew) check() error {
 
 		if err := r.CheckRuntime(); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
+		}
+
+		if r.IsPass() && name != c.Dispatcher {
+			return fmt.Errorf("role %s: runtime pass is the dispatcher's only", name)
 		}
 
 		if err := checkDelivery(r.Delivery); err != nil {
