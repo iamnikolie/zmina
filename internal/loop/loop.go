@@ -580,6 +580,14 @@ func (l *Loop) failing(rec *Record) ([]string, error) {
 	return []string{line}, l.save(rec)
 }
 
+// reachedMain records on t that its work reached main with the loop's merge, unless it has a record already: the loop is a
+// landing zmina makes itself, so it writes down where.
+func reachedMain(t *task.Task, rec *Record, now time.Time) {
+	if t.Reached == nil {
+		t.Reached = &task.Reached{Into: Main, Commit: rec.Merge, Head: rec.Head, How: task.ReachedMerge, By: "loop", At: now}
+	}
+}
+
 // merging moves main to the merge, once the task is still what the gate took: done, its last review accepting the head its
 // worktree is at, the loop still on, main where the gate found it. All of that is looked at and main moved holding the
 // ledger, and the task records the merge in the same hold.
@@ -627,6 +635,7 @@ func (l *Loop) merging(ctx context.Context, rec *Record) ([]string, error) {
 			t := tasks[i]
 			now := l.Env.Now()
 			t.Loop = &task.Loop{Head: rec.Head, Gate: task.GateGreen, GateAt: now, Merge: rec.Merge, Merged: now}
+			reachedMain(&t, rec, now)
 
 			return &t, nil
 		})
@@ -655,6 +664,7 @@ func (l *Loop) merging(ctx context.Context, rec *Record) ([]string, error) {
 	if t.Loop == nil || t.Loop.Merge != rec.Merge {
 		now := l.Env.Now()
 		t.Loop = &task.Loop{Head: rec.Head, Gate: task.GateGreen, GateAt: now, Merge: rec.Merge, Merged: now}
+		reachedMain(&t, rec, now)
 
 		if err := l.Crew.Put(t); err != nil {
 			return lines, err

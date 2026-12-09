@@ -207,6 +207,38 @@ type Task struct {
 	// While the branch holds its Commit it holds a batch whose base..head holds it, and no land writes over it; one whose branch
 	// does not hold it never moved, and the task's next land writes over it.
 	Landing *Landed `json:"landing,omitempty"`
+	// Reached is where the task's work reached its main line (the base it goes onto, past a base that is another task's
+	// branch), written once, when zmina saw it there; nil: not seen yet. The check after merge reads it rather than ancestry, which
+	// a rebase or a branch stacked on another loses. An older zmina drops it from a task file it rewrites.
+	Reached *Reached `json:"reached,omitempty"`
+}
+
+// How zmina knew the work reached its line (Reached.How).
+const (
+	// ReachedMerge: the task's head is in the line (a merge or a fast-forward).
+	ReachedMerge = "merge"
+	// ReachedPatch: every commit of the task's own (not a merge) has a commit of equal patch in the line (git cherry): a
+	// rebase, a cherry-pick, a branch stacked on another task's.
+	ReachedPatch = "patch"
+	// ReachedBatch: the task landed in an integration branch (Landed), and the batch its accept record names was taken into
+	// the line.
+	ReachedBatch = "batch"
+	// ReachedHand: the lander said so (zmina task reached), for a landing git cannot show (a squash).
+	ReachedHand = "hand"
+)
+
+// Reached is where a task's work reached its main line: the line (Into), the line's commit zmina read when it saw the work there
+// (Commit, which holds it), the task's head that reached it (Head), how zmina knew (How), with a batch landing the integration
+// branch (Batch) and the accept item that took it (Ask), who recorded it and when.
+type Reached struct {
+	Into   string    `json:"into"`
+	Commit string    `json:"commit"`
+	Head   string    `json:"head,omitempty"`
+	How    string    `json:"how"`
+	Batch  string    `json:"batch,omitempty"`
+	Ask    string    `json:"ask,omitempty"`
+	By     string    `json:"by,omitempty"`
+	At     time.Time `json:"at,omitzero"`
 }
 
 // Landed is a landing of a task's work into an integration branch: the branch (Into), the commit the branch was set to (Commit) and
