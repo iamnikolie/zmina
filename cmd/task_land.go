@@ -21,8 +21,8 @@ import (
 // landGit bounds the git calls of a landing, run under the state lock.
 var landGit = 30 * time.Second
 
-// taskLandCommand is zmina task land T-n --into <branch>: the task's work, checked out in this worktree with the branch merged
-// in, becomes the branch's head. The branch moves only from the commit it had when read, and only to a HEAD that holds it; the
+// taskLandCommand is zmina task land T-n --into <branch>: the task's work, checked out in this worktree (the task's own, when it
+// has one) with the branch merged in, becomes the branch's head. The branch moves only from the commit it had when read, and only to a HEAD that holds it; the
 // task records the landing, which is what tells zmina which tasks a batch on that branch is made of.
 func (a *app) taskLandCommand() *cobra.Command {
 	var into, handoff string
@@ -84,6 +84,11 @@ func (a *app) taskLandCommand() *cobra.Command {
 				ctx, cancel := context.WithTimeout(cmd.Context(), landGit)
 				defer cancel()
 
+				// The landing is the HEAD of the checkout it runs in: only the task's own worktree holds the task's work.
+				if err := ownCheckout(ctx, dir, t); err != nil {
+					return err
+				}
+
 				l, err := worktree.PlanLand(ctx, dir, into, t.Repo)
 				if errors.Is(err, worktree.ErrAtHead) {
 					return a.landedAtHead(s, t, l, err)
@@ -131,6 +136,26 @@ func (a *app) taskLandCommand() *cobra.Command {
 	handoffFlag(c, &handoff)
 
 	return c
+}
+
+// ownCheckout refuses a land of t run outside its own worktree, when it has one: another checkout's HEAD is another seat's work,
+// and a batch would read it as t's.
+func ownCheckout(ctx context.Context, dir string, t task.Task) error {
+	if t.Worktree == "" {
+		return nil
+	}
+
+	own, err := worktree.InCheckout(ctx, dir, t.Worktree)
+	if err != nil {
+		return fmt.Errorf("%s not landed: %w", t.ID, err)
+	}
+
+	if !own {
+		return fmt.Errorf("%s not landed: %s is not its worktree (%s); a task lands from its own worktree, whose HEAD is its work",
+			t.ID, dir, t.Worktree)
+	}
+
+	return nil
 }
 
 // landState refuses a land of t at head unless t is still in work, or done with its closing check run at head: a task closed

@@ -17,7 +17,7 @@ import (
 )
 
 // A batch item keeps, when it is filed, what zmina reads of the branch: three members with their seats, closers, landed commits and
-// the decided item still open on one, the review within base..head (not one of main), the landing still under way and the
+// the decided item still open on one, each landing with the commit it was made on, the review within base..head (not one of main), the landing still under way and the
 // repository. Its rule's branch, head and base are as before, the snapshot reads back from the ask file as stored, and a pass keeps it.
 func TestBatchFilingStoresSnapshot(t *testing.T) {
 	f := newBatchFixture(t)
@@ -60,10 +60,10 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 	none := valueSum(nil) // no criteria and no check of its own: the digest of none, never empty
 	want := &asks.Snapshot{
 		Landed: []asks.LandedTask{
-			{Task: "T-1", Status: "done", Seat: "dev", Closer: "dev", Commit: c1, CriteriaSum: none, CheckSum: none,
+			{Task: "T-1", Status: "done", Seat: "dev", Closer: "dev", Commit: c1, Prev: base, CriteriaSum: none, CheckSum: none,
 				OpenDecided: []string{"designer"}},
-			{Task: "T-2", Status: "done", Seat: "dev#2", Closer: "dev#2", Commit: c2, CriteriaSum: none, CheckSum: none},
-			{Task: "T-3", Status: "done", Seat: "dev", Closer: "dev", Commit: c3, CriteriaSum: none, CheckSum: none},
+			{Task: "T-2", Status: "done", Seat: "dev#2", Closer: "dev#2", Commit: c2, Prev: c1, CriteriaSum: none, CheckSum: none},
+			{Task: "T-3", Status: "done", Seat: "dev", Closer: "dev", Commit: c3, Prev: c2, CriteriaSum: none, CheckSum: none},
 		},
 		Reviews:  []asks.BranchReview{{Task: "T-4", Head: c3, Round: 1, Seat: "designer", Closer: "designer", Bound: true, Passes: true}},
 		Landings: []asks.Landing{{Task: "T-5", Commit: c3}},
