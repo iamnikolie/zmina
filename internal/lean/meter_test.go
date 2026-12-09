@@ -91,8 +91,13 @@ func TestArchiveOlderMovesOnlyOldRecords(t *testing.T) {
 	assert.Equal(t, 3, lineCount(t, archive))
 }
 
-// Calls metered while old lines are archived are not lost: the rewrite and the appends take turns.
+// Calls metered while old lines are archived are not lost: the rewrite and the appends take turns. The appends wait
+// as long as it takes here: with the real second, a rewrite slowed past it by a loaded machine let an append go
+// in without the lock and lose its line, which is the trade the meter makes on purpose, not what this test is about.
 func TestMeteredCallsSurviveTheArchiving(t *testing.T) {
+	defer func(w time.Duration) { appendWait = w }(appendWait)
+	appendWait = time.Minute
+
 	dir := t.TempDir()
 	meter, archive := filepath.Join(dir, "reads.jsonl"), filepath.Join(dir, "archive", "reads.jsonl")
 	now := time.Now().UTC()
@@ -133,6 +138,10 @@ func TestMeteredCallsSurviveTheArchiving(t *testing.T) {
 
 		_, err := ArchiveOlder(meter, archive, now.Add(-30*24*time.Hour))
 		require.NoError(t, err)
+
+		// A breath between rounds: flock is not fair, and an archiver that takes the lock back at once starves
+		// the appends that poll for it.
+		time.Sleep(time.Millisecond)
 	}
 
 	assert.Equal(t, 50, lineCount(t, archive))
