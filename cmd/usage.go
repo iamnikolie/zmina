@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -332,23 +333,34 @@ func usageSessions(crews []uiCrew, node string, since time.Time, fills *time.Tim
 
 		evs, _ := eventLog(c).Read(events.Filter{})
 		ledgers[key] = cost.NewLedger(tasks, evs)
-		us, usageErr := (&codex.Registry{Dir: filepath.Join(c.StateDir(), "codex")}).UsageSessions(since)
-		if usageErr != nil {
-			problems = append(problems, fmt.Sprintf("crew %s: Codex usage: %v", key, usageErr))
-		}
 		noticeOnly := noticeReplies(c)
-		for _, u := range us {
-			if workOnly && noticeOnly(u.Message) {
-				continue
+		// A bridge's turns (Codex, Antigravity) come from its own usage journal, one reply each.
+		bridged := func(engine, role, group string, m registry.Message) {
+			if workOnly && noticeOnly(m) {
+				return
 			}
-			if u.Message.UnpricedReason != "" {
-				problem := fmt.Sprintf("crew %s: Codex role %s: %s", key, u.Role, u.Message.UnpricedReason)
+			if m.UnpricedReason != "" {
+				problem := fmt.Sprintf("crew %s: %s role %s: %s", key, engine, role, m.UnpricedReason)
 				if !slices.Contains(problems, problem) {
 					problems = append(problems, problem)
 				}
 			}
-			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: u.Role, Group: u.Group,
-				Dispatcher: dispatcherSession(c), Loc: clock, Messages: []registry.Message{u.Message}})
+			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: role, Group: group,
+				Dispatcher: dispatcherSession(c), Loc: clock, Messages: []registry.Message{m}})
+		}
+		us, usageErr := (&codex.Registry{Dir: filepath.Join(c.StateDir(), "codex")}).UsageSessions(since)
+		if usageErr != nil {
+			problems = append(problems, fmt.Sprintf("crew %s: Codex usage: %v", key, usageErr))
+		}
+		for _, u := range us {
+			bridged("Codex", u.Role, u.Group, u.Message)
+		}
+		ag, usageErr := (antigravity.Registry{Dir: filepath.Join(c.StateDir(), "antigravity")}).UsageSessions(since)
+		if usageErr != nil {
+			problems = append(problems, fmt.Sprintf("crew %s: Antigravity usage: %v", key, usageErr))
+		}
+		for _, u := range ag {
+			bridged("Antigravity", u.Role, u.Group, u.Message)
 		}
 
 		names := crewSessions(c)
