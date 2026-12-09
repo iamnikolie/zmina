@@ -2,13 +2,14 @@
    the ring of a role at work. Under the tiles the rows line up with them (8.25rem is the label and its gap). */
 .bar { grid-column: 1 / 3; grid-row: 1; min-width: 0; flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
 
-.busy { display: flex; align-items: flex-start; gap: .75rem; min-width: 0; }
-.busy h2 { flex: none; width: 7.5rem; margin: 0; padding-top: .9rem; font-size: 13px; font-weight: 600; color: var(--work); }
-.busy h2 b { margin-left: .35rem; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+/* «Busy now N» heads the tiles, as each column's name heads its cards; the tiles take the bar's whole width. */
+.busy { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+.busy h2 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--work); }
+.busy h2 b { margin-left: .5rem; font: 600 15px var(--mono); font-variant-numeric: tabular-nums; }
 .busy h2 b.zero, .busy h2:has(b.zero) { color: var(--faint); }
-.none { padding-top: .9rem; font-size: 13px; color: var(--faint); }
-/* Tiles keep one size whatever the bar's width (folded columns or not): 270px each, as many as fit in a row. */
-.tiles { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 270px); gap: 12px 10px; }
+.none { font-size: 13px; color: var(--faint); }
+/* Tiles keep one size whatever the bar's width (folded columns or not): 250px each, as many as fit in a row. */
+.tiles { flex: 1; min-width: 0; margin-left: -8px; display: grid; grid-template-columns: repeat(auto-fill, 250px); gap: 12px 10px; padding-top: 10px; }
 .tiles:empty { display: none; }
 .tile {
   --gap: var(--bg);
@@ -21,10 +22,10 @@
 .role { font: 600 14px/1.25 var(--sans); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .age { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 /* A role's copies as one deck (D-22 b2''): the tile is a card, two edges of the cards under it peek above. */
-.deck { --gap: var(--panel); position: relative; margin-top: 8px; background: var(--panel); }
+.deck { --gap: var(--panel); position: relative; background: var(--panel); }
 .deck::before, .deck::after { content: ""; position: absolute; z-index: -1; height: 100%; border-radius: 10px; }
-.deck::before { inset: -4px 6px auto; background: var(--panel2); }
-.deck::after { inset: -8px 12px auto; background: var(--line); }
+.deck::before { inset: -5px 8px auto; background: var(--line2); }
+.deck::after { inset: -10px 16px auto; background: var(--line); }
 .deck:hover { --gap: var(--panel2); background: var(--panel2); }
 .count { font: 500 13px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .deck .age { font-family: var(--sans); }
@@ -49,7 +50,7 @@
 }
 
 /* Idle and down: faces in a pile that closes up, each with a gap of the page's colour. */
-.rest { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.5rem; padding-left: 8.25rem; min-width: 0; }
+.rest { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.5rem; min-width: 0; }
 .group { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .pile { display: inline-flex; padding-left: 6px; }
 .seat {
@@ -84,9 +85,15 @@
 .waits button[aria-pressed="true"] { color: var(--ink); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2); }
 .waits b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 
+/* The line a narrow screen moves out of the header: organizations and filters, scrolling sideways. */
+.narrowTop { display: none; }
+
 /* A narrow screen: the tiles run in one row that scrolls sideways; the rows under them and the filters wrap. */
 @media (max-width: 900px) {
   .bar { padding: .7rem 1rem; }
+  .narrowTop { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; }
+  .narrowTop > * { flex: none; }
+  .tiles { padding-top: 0; margin-left: 0; }
   .busy { flex-direction: column; gap: .3rem; }
   .busy h2 { width: auto; padding-top: 0; }
   .none { padding-top: 0; }

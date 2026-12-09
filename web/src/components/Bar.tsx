@@ -1,7 +1,7 @@
 // The bar over the board: who is at work now, each a tile with the role's face that opens the card it is on; under them
 // the roles that are idle or down; and the quick filters, by project and, for what is queued, by what it waits on. The
 // filters are kept between visits.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useStoredSet } from "../hooks/useStoredSet";
 import { ago, subject } from "../format";
 import type { Busy, Card, Seat } from "../types";
@@ -78,6 +78,8 @@ interface Props {
   openKey: string;
   onOpen: (key: string) => void;
   ready: boolean; // the first board has come; until then the bar shows where its people will be
+  // narrow is what a narrow screen moves out of the header into one line at the top of the bar: organizations, filters.
+  narrow?: ReactNode;
 }
 
 // Loading is the bar before the first board: four tiles drawn in outline, shimmering.
@@ -98,7 +100,7 @@ function Loading() {
 // family is a role without its copy number: dev#3 is of dev's family.
 const family = (role: string) => role.replace(/#\d+$/, "");
 
-export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready }: Props) {
+export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, narrow }: Props) {
   const [offOpen, setOffOpen] = useState(false);
   // The families opened out of their deck (`${at}/${role}`), kept between visits like the column folds.
   const [spread, flip] = useStoredSet("zmina-spread", []);
@@ -146,6 +148,7 @@ export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready }
 
   return (
     <div className={css.bar}>
+      {narrow && <div className={css.narrowTop}>{narrow}</div>}
       <section className={css.busy} aria-label="Busy now">
         <h2>
           Busy now {ready && <b className={busy.length ? "" : css.zero}>{busy.length}</b>}
@@ -235,7 +238,7 @@ export function Filters({ cards, filter, setFilter }: FilterProps) {
     <div className={css.filters} role="toolbar" aria-label="Filters">
       <label className={css.project} title="Project">
         <select aria-label="Project" value={filter.project} onChange={(e) => setFilter({ project: e.target.value })}>
-          <option value="">All</option>
+          <option value="">All projects</option>
           {names.map((n) => (
             <option key={n} value={n}>
               {n} {projects.get(n) || 0}

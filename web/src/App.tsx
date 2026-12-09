@@ -7,7 +7,7 @@ import { Bar, Filters, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, seatKey, SeatsContext } from "./components/Face";
-import { Header } from "./components/Header";
+import { Header, Orgs } from "./components/Header";
 import { Seat, type SeatHandle } from "./components/Seat";
 import { Todo } from "./components/Todo";
 import { cardRef } from "./components/Seat";
@@ -147,6 +147,14 @@ export function App() {
               openKey={open?.key || ""}
               onOpen={(key) => go({ card: key === place.card ? "" : key })}
               ready={!!live.board}
+              narrow={
+                live.board && (
+                  <>
+                    <Orgs board={live.board} place={place} go={go} />
+                    <Filters cards={shown} filter={filter} setFilter={setFilter} />
+                  </>
+                )
+              }
             />
           )}
           <div className={css.left}>

@@ -35,7 +35,10 @@
 .links b { font: 600 11px var(--mono); color: var(--faint); margin-left: .25rem; }
 .reload { color: var(--you); border-color: var(--you); }
 
+.wide { display: contents; }
+.wide:empty { display: none; }
 @media (max-width: 900px) {
+  .wide { display: none !important; }
   .top { height: auto; flex-wrap: wrap; gap: .75rem 1.25rem; padding: .8rem 1rem; }
   .links { display: none; }
   .filter { order: 5; margin-left: 0; }

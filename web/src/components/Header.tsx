@@ -25,11 +25,6 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
     get<{ lang?: string }>("api/settings").then((s) => setLang((s.lang || "auto").toUpperCase()), () => {});
   }, []);
 
-  const all = board?.cards || [];
-  const orgs = [...(board?.orgs || [])];
-  for (const c of all) if (c.org && !orgs.includes(c.org)) orgs.push(c.org);
-  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done").length;
-
   return (
     <header className={css.top}>
       <a className={css.brand} href="./" aria-label="zmina">
@@ -55,14 +50,11 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
           </button>
         ))}
       </div>
-      {children}
+      {/* A narrow screen keeps the mark, the views and the live dot here; the bar takes the filters and the organizations. */}
+      <div className={css.wide}>{children}</div>
       {board && (
-        <div className={`${css.seg} ${css.filter}`} role="toolbar" aria-label="Organization">
-          {["", ...orgs].map((o) => (
-            <button key={o || "all"} type="button" aria-pressed={place.org === o} onClick={() => go({ org: o })}>
-              {o || "All"} <b>{count(o)}</b>
-            </button>
-          ))}
+        <div className={css.wide}>
+          <Orgs board={board} place={place} go={go} className={css.filter} />
         </div>
       )}
       <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`}>
@@ -80,5 +72,22 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
         )}
       </nav>
     </header>
+  );
+}
+
+// Orgs is the organization switch: All and each organization with how many of its cards are not done.
+export function Orgs({ board, place, go, className }: { board: BoardState; place: Place; go: (c: Partial<Place>) => void; className?: string }) {
+  const all = board.cards;
+  const orgs = [...board.orgs];
+  for (const c of all) if (c.org && !orgs.includes(c.org)) orgs.push(c.org);
+  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done").length;
+  return (
+    <div className={`${css.seg} ${className || ""}`} role="toolbar" aria-label="Organization">
+      {["", ...orgs].map((o) => (
+        <button key={o || "all"} type="button" aria-pressed={place.org === o} onClick={() => go({ org: o })}>
+          {o || "All"} <b>{count(o)}</b>
+        </button>
+      ))}
+    </div>
   );
 }
