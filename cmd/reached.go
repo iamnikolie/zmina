@@ -19,7 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// Where a task's work reached its main line (task.Reached): zmina sees it in git and writes it once, and what asks whether the work
+// Where a task's work reached its main line (task.Reached): zmina sees it in git and writes it, and what asks whether the work
 // is in reads that record instead of ancestry, which a rebased landing, a branch stacked on another task's and a batch taken in
 // rebased all lose.
 
@@ -280,7 +280,7 @@ func sameReached(a, b task.Reached) bool {
 	return a.Into == b.Into && a.Commit == b.Commit && a.Head == b.Head && a.How == b.How && a.At.Equal(b.At)
 }
 
-// keepReached records r on the task id under the lock, unless it has a record already (it is written once) or is gone; a record
+// keepReached records r on the task id under the lock, unless it has a record already or is gone; a record
 // the caller found stale (it no longer covers the branch) is written over while it is still the task's. It logs it and says
 // whether it did.
 func keepReached(s *shift.Shift, id string, r, stale *task.Reached) bool {
@@ -360,7 +360,7 @@ func reachedLook(ctx context.Context, v reachView, candidates []task.Task, now t
 }
 
 // taskReachedCommand is zmina task reached T-n <commit>: the lander records a landing git cannot show (a squash, a merge that
-// rewrote the work), the commit of the line that holds it. It is written once.
+// rewrote the work), the commit of the line that holds it. It is refused while the task has a record.
 func (a *app) taskReachedCommand() *cobra.Command {
 	var into string
 
@@ -384,7 +384,7 @@ func (a *app) taskReachedCommand() *cobra.Command {
 				}
 
 				if r := t.Reached; r != nil {
-					return fmt.Errorf("%s reached %s already (%s): it is recorded once", t.ID, r.Into, reachedWords(*r))
+					return fmt.Errorf("%s reached %s already (%s): a record is not written over by hand", t.ID, r.Into, reachedWords(*r))
 				}
 
 				if t.Repo == "" {

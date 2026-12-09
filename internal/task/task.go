@@ -208,8 +208,10 @@ type Task struct {
 	// does not hold it never moved, and the task's next land writes over it.
 	Landing *Landed `json:"landing,omitempty"`
 	// Reached is where the task's work reached its main line (the base it goes onto, past a base that is another task's
-	// branch), written once, when zmina saw it there; nil: not seen yet. The check after merge reads it rather than ancestry, which
-	// a rebase or a branch stacked on another loses. An older zmina drops it from a task file it rewrites.
+	// branch), written when zmina saw it there; nil: not seen yet. It says where the work it saw went: a reopen clears it, and
+	// the check after merge counts it only while the branch's head is its head or one before it, else looks again and writes the
+	// new landing over it. The check after merge reads it rather than ancestry, which a rebase or a branch stacked on another
+	// loses. An older zmina drops it from a task file it rewrites.
 	Reached *Reached `json:"reached,omitempty"`
 }
 

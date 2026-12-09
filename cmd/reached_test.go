@@ -72,7 +72,7 @@ func TestReachedRecordsARebasedLanding(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "reached: main "+shortSHA(r.Commit)+" by patch")
 
-	// Written once: main moving on changes nothing of it.
+	// main moving on changes nothing of a record that covers the branch.
 	reachedCommit(t, git, repo, "later")
 	afterMergeBeatAt(t, file, time.Now())
 	assert.Equal(t, r.Commit, afterMergeTask(t, file, "T-1").Reached.Commit)
@@ -145,7 +145,7 @@ func TestReachedRecordsABatchTakenIn(t *testing.T) {
 }
 
 // A squash is no landing git can show: the beat records nothing, and the lander records it by hand with the commit of main that
-// holds it, once; a commit main does not hold is refused.
+// holds it, not again over a record; a commit main does not hold is refused.
 func TestReachedBySquashIsRecordedByHand(t *testing.T) {
 	file, git := afterMergeCrew(t)
 	repo := filepath.Join(filepath.Dir(file), "api")
@@ -177,7 +177,7 @@ func TestReachedBySquashIsRecordedByHand(t *testing.T) {
 
 	_, _, err = zm(t, file, "task", "reached", "T-1", squash)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "recorded once")
+	assert.Contains(t, err.Error(), "not written over by hand")
 }
 
 // The check after merge reads the landing: a rebased merge, never an ancestor of main, starts its window, and the landing it saw is

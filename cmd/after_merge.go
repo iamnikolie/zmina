@@ -700,7 +700,8 @@ func afterMergeSpec(s donecheck.Spec) donecheck.Spec {
 // afterMergeRecord records under the lock what the look found of one task's check, unless the check was set again or taken away
 // meanwhile; a failed run makes the new task first. It says the line for the beat's output.
 func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
-	// What the look saw of the landing is the task's whatever became of its check: it is written once, where it is not yet.
+	// What the look saw of the landing is the task's whatever became of its check: written where there is none, or over the
+	// stale one the look set aside.
 	keepReached(s, f.id, f.reached, f.stale)
 
 	t, err := s.Tasks.Get(f.id)
