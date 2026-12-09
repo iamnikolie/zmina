@@ -83,9 +83,12 @@ type BatchMember struct {
 	// zmina): both are the batch's author side.
 	Seat   string
 	Closer string
-	// Into is the branch the task landed into, Commit the commit it set that branch to.
+	// Into is the branch the task landed into, Commit the commit it set that branch to and Prev the commit the branch had before
+	// ("" in an item filed before it was kept): a landing is made on base or on another member's landing, never on a commit that
+	// came into the branch some other way.
 	Into   string
 	Commit string
+	Prev   string
 	// Reaches is every commit of base..head its landing commit reaches (itself and its ancestors there).
 	Reaches []string
 	// Criteria and Check are whether the task has criteria and a check of its own, CriteriaBy and CheckBy who set them.
@@ -339,7 +342,8 @@ func memberFields(m BatchMember, was map[string]string) []recField {
 	}
 
 	return []recField{{"task", m.Task, false}, {"status", m.Status, false}, {"seat", nameNow(was, m.Seat), false},
-		{"closer", nameNow(was, m.Closer), false}, {"commit", short(m.Commit), false}, {"criteria", fmt.Sprint(m.Criteria), false},
+		{"closer", nameNow(was, m.Closer), false}, {"commit", short(m.Commit), false}, {"prev", short(m.Prev), false},
+		{"criteria", fmt.Sprint(m.Criteria), false},
 		{"criteria by", nameNow(was, m.CriteriaBy), false}, {"criteria", m.CriteriaSum, true}, {"check", fmt.Sprint(m.Check), false},
 		{"check by", nameNow(was, m.CheckBy), false}, {"check", m.CheckSum, true}, {"check set by", nameNow(was, m.CheckSetBy), false},
 		{"open decided", strings.Join(decided, ", "), false}, {"repo", m.Repo, false}}
@@ -423,20 +427,39 @@ func membersFact(branch string, members []BatchMember) Fact {
 	return f
 }
 
-// coveredFact is the fact that every commit in base..head is reached by a member's landing: a commit no landing reaches came
-// into the branch some other way (a stray commit), and the rule cannot say whose it is.
+// coveredFact is the fact that every commit in base..head is reached by a member's landing, and that each landing was made on
+// base or on another member's landing (its Prev outside base..head, or a member's commit): a commit no landing reaches came into
+// the branch some other way (a stray commit), and so did the commit a landing was made on when it is neither, though the
+// landing reaches it. The rule cannot say whose either is.
 func coveredFact(commits []string, members []BatchMember) Fact {
-	f := Fact{Name: "covered", Want: "every commit in base..head reached by a member's landing"}
+	f := Fact{Name: "covered", Want: "every commit in base..head reached by a member's landing, each landing made on base or on a member's"}
 
+	in := make(map[string]bool, len(commits))
+	for _, c := range commits {
+		in[c] = true
+	}
+
+	landed := map[string]bool{}
 	reached := map[string]bool{}
 
 	for _, m := range members {
+		landed[m.Commit] = true
+
 		for _, c := range m.Reaches {
 			reached[c] = true
 		}
 	}
 
-	var stray []string
+	var stray, made []string
+
+	for _, m := range members {
+		switch {
+		case m.Prev == "":
+			made = append(made, orNone(m.Task)+" made on a commit not kept")
+		case in[m.Prev] && !landed[m.Prev]:
+			made = append(made, orNone(m.Task)+" made on "+short(m.Prev))
+		}
+	}
 
 	for _, c := range commits {
 		if !reached[c] {
@@ -447,6 +470,8 @@ func coveredFact(commits []string, members []BatchMember) Fact {
 	switch {
 	case len(commits) == 0:
 		f.Got = "no commits"
+	case len(made) > 0:
+		f.Got = "not on a member's landing: " + hits(made)
 	case len(stray) > 0:
 		f.Got = "not reached: " + hits(stray)
 	default:

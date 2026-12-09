@@ -73,13 +73,15 @@ func (f *batchFixture) commit(path string) string {
 	return f.git(f.next, "rev-parse", "HEAD")
 }
 
-// land is a task of role, done, whose work (a commit of path) landed into next.
+// land is a task of role, done, whose work (a commit of path) landed into next on its head before.
 func (f *batchFixture) land(id, role, path string) {
 	f.t.Helper()
 
+	prev := f.git(f.next, "rev-parse", "HEAD")
 	head := f.commit(path)
 	_, err := taskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: role, Asked: "slice " + id, Repo: "api", State: task.Done,
-		Closed: &task.Closure{By: role, At: time.Now(), State: task.Done}, Landed: &task.Landed{Into: "next", Commit: head}}, time.Now())
+		Closed: &task.Closure{By: role, At: time.Now(), State: task.Done},
+		Landed: &task.Landed{Into: "next", Commit: head, Prev: prev}}, time.Now())
 	require.NoError(f.t, err)
 }
 

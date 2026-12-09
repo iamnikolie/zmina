@@ -17,7 +17,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 
 	snap := &Snapshot{
 		Landed: []LandedTask{
-			{Task: "T-1", Status: "done", Seat: "alex", Closer: "alex-2", Commit: "c1", Criteria: true, CriteriaBy: "lead",
+			{Task: "T-1", Status: "done", Seat: "alex", Closer: "alex-2", Commit: "c1", Prev: "c0", Criteria: true, CriteriaBy: "lead",
 				Check: true, CheckBy: "alex", CriteriaSum: "a1", CheckSum: "b2", CheckSetBy: "lead", OpenDecided: []string{"alex"}},
 			{Task: "T-2", Status: "done", Seat: "sam", Commit: "c2"},
 		},

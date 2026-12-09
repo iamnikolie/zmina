@@ -19,9 +19,9 @@ func goodBatch() BatchFacts {
 		head    = sha("l3")
 	)
 
-	member := func(task, seat, landed string, reaches int) BatchMember {
+	member := func(task, seat, landed, prev string, reaches int) BatchMember {
 		return BatchMember{
-			Task: task, Status: "done", Seat: seat, Closer: "lead", Into: "next", Commit: landed,
+			Task: task, Status: "done", Seat: seat, Closer: "lead", Into: "next", Commit: landed, Prev: prev,
 			Reaches: commits[:reaches], Criteria: true, CriteriaBy: "dispatcher",
 		}
 	}
@@ -32,9 +32,9 @@ func goodBatch() BatchFacts {
 		Base:    base,
 		Commits: commits,
 		Landed: []BatchMember{
-			member("T-1", "dev", sha("l1"), 2),
-			member("T-2", "dev#2", sha("l2"), 4),
-			member("T-3", "ops", sha("l3"), 6),
+			member("T-1", "dev", sha("l1"), base, 2),
+			member("T-2", "dev#2", sha("l2"), sha("l1"), 4),
+			member("T-3", "ops", sha("l3"), sha("l2"), 6),
 		},
 		Review:      &BatchReview{Reviewer: "reviewer", Assignee: "reviewer", Bound: true, Passes: true, Head: head},
 		Reviews:     []string{head},
@@ -278,6 +278,17 @@ func TestAcceptBatchOneFactFails(t *testing.T) {
 			s := sha("s1")
 			f.Commits = append(f.Commits, s)
 			f.Head, f.Review.Head, f.Reviews, f.Gate.Head = s, s, []string{s}, s
+		}},
+		// A commit put on the branch by hand between two landings: the later landing merged it in and reaches it, but was made on
+		// it, and it is no member's landing.
+		{"stray commit between landings", "covered", "not on a member's landing: T-3 made on s10000000000", func(f *BatchFacts) {
+			s := sha("s1")
+			f.Commits = append(f.Commits[:4:4], s, sha("c3"), sha("l3"))
+			f.Landed[2].Prev, f.Landed[2].Reaches = s, f.Commits
+		}},
+		// A member stored before the commit its landing was made on was kept: the chain cannot be read.
+		{"landing made on a commit not kept", "covered", "not on a member's landing: T-2 made on a commit not kept", func(f *BatchFacts) {
+			f.Landed[1].Prev = ""
 		}},
 		// A ledger file that did not load fails on its own, whatever the facts read from the rest say.
 		{"ledger not read whole", "ledger", "not read: task T-2.json", func(f *BatchFacts) { f.Unreadable = []string{"task T-2.json"} }},
