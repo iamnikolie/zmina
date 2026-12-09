@@ -32,6 +32,8 @@ export interface Card {
 
 // Busy is one role at work now; card is the board card that holds what it is on.
 export interface Busy {
+  at: string; // the crew's key, as a card's
+  face?: number; // the role's face, 1..24
   org?: string;
   crew: string;
   node?: string;
@@ -42,6 +44,20 @@ export interface Busy {
   since?: string;
 }
 
+// SeatState is what a role is doing: at work, waiting on the owner's screen, up with nothing to do, or down.
+export type SeatState = "work" | "you" | "idle" | "off";
+
+// Seat is one role of one crew shown as a person: the face the cockpit gave it once and keeps.
+export interface Seat {
+  at: string;
+  org?: string;
+  crew: string;
+  role: string;
+  state: SeatState;
+  face?: number;
+  since?: string;
+}
+
 export interface BoardState {
   version: string;
   now: string;
@@ -49,6 +65,7 @@ export interface BoardState {
   orgs: string[];
   cards: Card[];
   busy?: Busy[];
+  seats?: Seat[];
 }
 
 // Plain is a record said for the owner (zmina plain): made by a small model once for each version of the record, in his

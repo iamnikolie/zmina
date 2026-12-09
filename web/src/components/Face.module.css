@@ -1,0 +1,19 @@
+/* The disc; at work and waits on you add a ring outside it, idle and off are only paler. */
+.face {
+  --ring: var(--work); --w: 2px;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden;
+  background: var(--face-bg); color: var(--face-ink); font: 600 12px/1 var(--sans);
+  box-shadow: inset 0 0 0 1px var(--face-edge);
+}
+.face svg { display: block; width: 100%; height: 100%; }
+.small { --w: 1.5px; }
+.work, .you { box-shadow: inset 0 0 0 1px var(--face-edge), 0 0 0 2px var(--gap, var(--bg)), 0 0 0 calc(2px + var(--w)) var(--ring); }
+.you { --ring: var(--you); }
+.idle { opacity: .72; }
+.off { opacity: .32; filter: grayscale(1); }
+
+/* The busy strip's rings breathe down to 40 %; reduced motion stops it (base.css). */
+@keyframes breath {
+  to { box-shadow: inset 0 0 0 1px var(--face-edge), 0 0 0 2px var(--gap, var(--bg)), 0 0 0 calc(2px + var(--w)) color-mix(in srgb, var(--work) 40%, transparent); }
+}
+.breath { animation: breath 1.6s ease-in-out infinite alternate; }

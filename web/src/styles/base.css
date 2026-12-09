@@ -5,6 +5,7 @@
   --bg: #121110; --panel: #181614; --panel2: #1f1c19; --line: #2a2622; --line2: #3a352f;
   --ink: #ece6dc; --muted: #a39b8f; --faint: #6f685f;
   --work: #7cc49a; --you: #e0a948; --warn: #e3875a; --bad: #ec6b62;
+  --face-bg: var(--ink); --face-ink: var(--bg); --face-edge: transparent;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -15,6 +16,7 @@
     --bg: #f5f2ed; --panel: #fbf9f6; --panel2: #efebe4; --line: #e2ddd4; --line2: #d2ccc1;
     --ink: #1d1a16; --muted: #5f584e; --faint: #8f877b;
     --work: #2e8653; --you: #9a6410; --warn: #b4521f; --bad: #c0362c;
+    --face-bg: #ffffff; --face-ink: var(--ink); --face-edge: var(--line2);
   }
 }
 
