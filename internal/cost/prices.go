@@ -98,6 +98,15 @@ func Builtin() Table {
 			"claude-sonnet-4-5": r(3, 15, 0.30),
 			"claude-haiku-5-5":  haiku55,
 			"claude-haiku-4-5":  r(1, 5, 0.10),
+			// Gemini 4 paid-tier standard rates, checked on 2026-12-09 against
+			// https://ai.google.dev/gemini-api/docs/pricing. Output includes thinking; caching is implicit only,
+			// so a cache write costs what the input does. The models agy offers are priced under these ids
+			// (antigravity.PriceModel); its claude-* models under the Claude rates above.
+			"gemini-4-carbon":   geminiPrice(4, 20, 0.20),
+			"gemini-4-neon":     geminiPrice(3, 15, 0.15),
+			"gemini-4-hydrogen": geminiPrice(1.50, 7.50, 0.075),
+			// Deprecated; from 2026-12-15 Google routes it to gemini-4-carbon at Carbon's rates, which are its own.
+			"gemini-4-argon": geminiPrice(4, 20, 0.20),
 		},
 	}
 }
@@ -238,4 +247,8 @@ func or(v, def float64) float64 {
 
 func openAIPrice(in, out, read float64) Price {
 	return Price{Rates: Rates{Input: in, Output: out, Read: read}, Above: 272_000, Over: &Rates{Input: 2 * in, Output: 1.5 * out, Read: 2 * read}, Fast: 2, Multipliers: map[string]float64{"flex": 0.5, "ultrafast": 6}}
+}
+
+func geminiPrice(in, out, read float64) Price {
+	return Price{Rates: Rates{Input: in, Write: &in, Output: out, Read: read}}
 }

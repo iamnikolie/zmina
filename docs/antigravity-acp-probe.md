@@ -177,6 +177,13 @@ Yes, tokens come back, in two places:
 - The `session/prompt` result carries `usage` for the turn: `inputTokens`, `outputTokens`, `cachedReadTokens`,
   `cachedWriteTokens`, `thoughtTokens`, `totalTokens`. In the samples `totalTokens` is not the sum of the
   others (`11680+263+7039+212 = 19194`, reported `18982`), so take `totalTokens` as given and do not recompute it.
+- A second probe settled what the counts hold. One turn on `gemini-4-neon-high` that thought, then answered one
+  word, came back with `inputTokens` 9430, `outputTokens` 862, `thoughtTokens` 860, `totalTokens` 10292; the next
+  turn `inputTokens` 3154, `cachedReadTokens` 7216, `outputTokens` 23, `totalTokens` 10393. So `outputTokens`
+  holds the thinking, `inputTokens` leaves the cache reads out, and `totalTokens` is input + cache reads + output
+  (which is also how the first sample adds up). The counts are the turn's own, not the session's running total,
+  and the transcript's per-step counts were the same numbers. A `claude-sonnet-5-5-low` session came back in the
+  same shape (`thoughtTokens` 0, `cachedWriteTokens` 0).
 - `usage_update` notifications carry the context window: `used` (tokens now in the context) and `size`
   (1048576 for this model). They come before and after tool calls and after the answer; `used` after the turn
   equalled the turn's `totalTokens` on a resumed session's turn (9944 and 9944) but not on the first turn of

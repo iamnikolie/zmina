@@ -733,6 +733,12 @@ boot is the session's first prompt, zmina's lines come through its inbox, and a 
 console for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `args` carrying `--sandbox` or
 `--dangerously-skip-permissions` is refused: they come only from `sandbox` and `approval_policy`.
 
+The bridge journals each turn's usage, as agy gives it with the turn's answer, under the crew's
+`antigravity/usage/` directory; it feeds `usage`, task cost, UI totals and budget notifications as Codex's does, and
+survives `down`. A turn is priced under its model's family (`gemini-4-neon-high` as `gemini-4-neon`, an orchestrator
+as the model it names): Gemini at Google's paid API rates, output with its thinking, a cache write at the input rate;
+a `claude-*` model agy runs at the Claude API's rates, its cache writes as five-minute writes.
+
 ### Delivery: the agent's own channel
 
 With `delivery: native` (the default) zmina gives a role its lines on its agent's own channel, not typed into its
