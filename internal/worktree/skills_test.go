@@ -390,7 +390,9 @@ func TestWithBlock(t *testing.T) {
 
 // An info/exclude that is a link stays one, the file it points to written, and the mode it had stays.
 func TestExcludeSkillsKeepsALinkAndTheMode(t *testing.T) {
-	repo := t.TempDir()
+	// git gives the common dir with links resolved (macOS's /var is /private/var): the repo is named so too.
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
 	run(t, repo, "init", "-q", "-b", "main")
 
 	shared := filepath.Join(t.TempDir(), "exclude")
