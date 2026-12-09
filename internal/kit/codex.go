@@ -136,8 +136,8 @@ func enabledPlugins(path string, cfg map[string]any) ([]string, error) {
 // (a start links them into the dir it runs in: LinkSkills), agents/<name>.toml copied from the Codex agent files that
 // won, rules.md, and CodexFile, the thread config its bridge lays over the profile (CodexConfig).
 func BuildCodex(dir string, k Kit, h CodexHome) error {
-	if !k.Codex {
-		return errors.New("kit: a Claude role's kit is built by Build")
+	if !k.codex() {
+		return errors.New("kit: a Claude or Antigravity role's kit is not built by BuildCodex")
 	}
 
 	return build(dir, k, func(tmp string) error {

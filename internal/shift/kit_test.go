@@ -410,6 +410,59 @@ roles:
 	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"))
 }
 
+// An Antigravity role's kit is built as its start builds it (the start itself waits for its bridge): its session
+// config holds the rules and the MCP servers as ACP's list, and its skills are linked into the dir it starts in, their
+// paths in the repo's info/exclude. A kit naming hooks or subagents, not applied to it, is refused and builds nothing.
+func TestAnAntigravityKitRoleGetsItsSessionConfigAndSkills(t *testing.T) {
+	lib := kitLibrary(t)
+
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+
+	f, _ := nativeFixture(t, `namespace: /ns
+claude: claude
+kit_from: [`+lib+`]
+roles:
+  dispatcher:
+    boot: read d and boot
+  pat:
+    runtime: antigravity
+    dir: `+repo+`
+    kit: {skills: [review], rules: [house], mcp: [tracker, docs]}
+  lee:
+    runtime: antigravity
+    kit: {hooks: [recall], agents: [scout], skills: [notes]}
+`)
+
+	pat := f.s.Crew.Roles["pat"]
+	require.NoError(t, f.s.buildKit(pat))
+
+	dir := f.s.Crew.Layout().Kit("pat")
+	assert.Equal(t, []string{"antigravity-config.json", "rules.md", "skills"}, names(t, dir))
+
+	raw, err := os.ReadFile(filepath.Join(dir, "antigravity-config.json"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rules": "House rule.\n", "mcpServers": [
+		{"type": "http", "name": "docs", "url": "https://docs.example.com/mcp", "headers": []},
+		{"name": "tracker", "command": "tracker-mcp", "args": ["--quiet"], "env": []}]}`, string(raw))
+
+	require.NoError(t, f.s.linkKitSkills(pat, repo))
+
+	link, err := os.Readlink(filepath.Join(repo, ".agents", "skills", "review"))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dir, "skills", "review"), link)
+
+	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	require.NoError(t, err)
+	assert.Contains(t, string(exclude), "\n/.agents/skills/review\n")
+	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
+
+	require.ErrorContains(t, f.s.buildKit(f.s.Crew.Roles["lee"]), "its kit names agents, hooks, which this zmina does "+
+		"not apply to an Antigravity role yet; a start without them is refused")
+	assert.NoDirExists(t, f.s.Crew.Layout().Kit("lee"))
+}
+
 // A Codex role whose kit is gone loses zmina's links of its old kit skills at its next start, and only those: a role
 // without a kit starting in the same dir leaves another role's links where they are.
 func TestACodexRoleThatLostItsKitLosesItsSkillLinks(t *testing.T) {

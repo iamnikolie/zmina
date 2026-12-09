@@ -447,6 +447,72 @@ kit_from: [library]
 	assert.NotRegexp(t, `fail +kit +role pat`, out)
 }
 
+// An Antigravity role's kit goes to its bridge as a session config: kit show names the file, says what the bridge does
+// with it, that its skills are linked into the dir it starts in, and that agy's own customizations stay; a kit naming
+// hooks, an MCP server agy acp cannot be given, are not applied: kit show exits 1 and doctor fails, the start refused.
+func TestKitShowOfAnAntigravityRole(t *testing.T) {
+	crewFile := kitTestCrew(t, `  pat:
+    runtime: antigravity
+    kit: {skills: [review], rules: [house], mcp: [tracker]}
+  lee:
+    runtime: antigravity
+    kit: {hooks: [recall]}
+  kim:
+    runtime: antigravity
+    kit: {mcp: [stream]}
+kit_from: [library]
+`)
+	dir := filepath.Dir(crewFile)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library", "mcp", "stream.json"),
+		[]byte(`{"mcpServers": {"stream": {"type": "sse", "url": "https://stream.example"}}}`), 0o600))
+
+	kitDir := filepath.Join(dir, "kits", "pat")
+
+	out, _, err := zm(t, crewFile, "kit", "show", "pat")
+	require.NoError(t, err)
+	assert.Contains(t, out, "flags: --kit-config "+filepath.Join(kitDir, "antigravity-config.json")+"\n")
+	assert.Contains(t, out, "  to its bridge, which appends its rules to the session's system prompt and opens the session "+
+		"with its MCP servers, at each start and resume\n")
+	assert.Contains(t, out, "skills: linked at each start into .agents/skills of the dir it starts in")
+	assert.Contains(t, out, "not switched off: agy's built-in skills and the user's own (~/.gemini/config) stay beside the kit's\n")
+	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
+
+	raw, _, err := zm(t, crewFile, "kit", "show", "pat", "--json")
+	require.NoError(t, err)
+
+	var v struct {
+		Runtime string   `json:"runtime"`
+		Flags   []string `json:"flags"`
+		Applied bool     `json:"applied"`
+		Unbuilt []string `json:"unbuilt"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Equal(t, "antigravity", v.Runtime)
+	assert.Equal(t, []string{"--kit-config", filepath.Join(kitDir, "antigravity-config.json")}, v.Flags)
+	assert.True(t, v.Applied)
+
+	out, _, err = zm(t, crewFile, "kit", "show", "lee")
+	assert.Contains(t, out, "not started: this zmina does not apply kit hooks to an Antigravity role yet, and refuses to "+
+		"start it without them\n")
+	assertExitCode(t, err, 1)
+
+	raw, _, err = zm(t, crewFile, "kit", "show", "lee", "--json")
+	assertExitCode(t, err, 1)
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Equal(t, []string{"hooks"}, v.Unbuilt)
+	assert.False(t, v.Applied)
+
+	out, _, err = zm(t, crewFile, "kit", "show", "kim")
+	assert.Contains(t, out, "not started: kit mcp server stream: type sse, which an Antigravity role is not given")
+	assertExitCode(t, err, 1)
+
+	out, _, err = zm(t, crewFile, "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `fail +kit +role lee: kit names hooks, which this zmina does not apply to an Antigravity role yet: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role kim: kit mcp server stream: type sse, .*: its start is refused`, out)
+	assert.NotRegexp(t, `fail +kit +role pat`, out)
+}
+
 // doctor looks at the dir a Codex kit role starts in: a skill of its kit that the dir's own .agents/skills holds wins
 // over the kit's, a warning naming it; two Codex kit roles that start in one dir take each other's skill links away, a
 // warning naming both; a dir whose .agents/skills is a link fails the role whose kit has skills.
@@ -467,7 +533,7 @@ kit_from: [library]
 	out, _, _ := zm(t, crewFile, "doctor")
 	assert.Regexp(t, `warn +kit +role pat: `+regexp.QuoteMeta(filepath.Join(work, ".agents", "skills", "review"))+
 		` is the dir's own, not zmina's link: it wins over the kit's skill review`, out)
-	assert.Regexp(t, `warn +kit +roles (lee, pat|pat, lee) are Codex roles with a kit that start in one dir`, out)
+	assert.Regexp(t, `warn +kit +roles (lee, pat|pat, lee) are Codex or Antigravity roles with a kit that start in one dir`, out)
 
 	require.NoError(t, os.Remove(filepath.Join(work, ".agents", "skills", "review")))
 	require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(crewFile), "kits", "pat", "skills", "review"),

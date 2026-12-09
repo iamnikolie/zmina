@@ -344,9 +344,10 @@ unknown keys and starts those roles on the namespace's whole set. So every node 
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
 <kit>/rules.md --strict-mcp-config` (and `--mcp-config <kit>/mcp.json` with `mcp` entries), beside zmina's own
-`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge, and with skills that they are
-linked into `.agents/skills` of the dir it starts in. It exits 1 while its start is
-refused: a name in no folder, a file not well formed, or a Codex kit naming a kind not applied to it yet.
+`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge (an Antigravity role's:
+`--kit-config <kit>/antigravity-config.json`), and with skills that they are linked into `.agents/skills` of the dir it
+starts in. It exits 1 while its start is refused: a name in no folder, a file not well formed, or a Codex or
+Antigravity kit naming a kind not applied to it yet.
 
 A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
 Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
@@ -501,8 +502,8 @@ key past the kit rule (above), refuses the start too: the build, `kit show` and 
 agents critic: <file> is not a Codex agent file (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
-`broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in
-JSON), and exits 1 when not started, with
+`broken` in JSON, a Codex home whose hooks do not read too, or a Codex or Antigravity kit's kind not applied yet:
+`unbuilt` in JSON), and exits 1 when not started, with
 `--json` too. A role with no `kit:` starts exactly as before: a Codex one's bridge line and thread config are as they
 were.
 
@@ -716,6 +717,16 @@ refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only 
 `reasoning_effort`) are refused: agy names the reasoning level in the model's id. Claude's (`drop_tools`,
 `keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
 Antigravity alone: a Claude or Codex role that sets it is refused.
+
+An Antigravity role's kit applies its `skills`, `rules` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
+linked into `.agents/skills` of the dir it starts in, as a Codex role's are (agy reads a workspace's skills there),
+`rules.md`, and `antigravity-config.json`, `{"rules": "<text>", "mcpServers": [...]}`, which its bridge reads
+(`--kit-config`): the rules go on the session's system prompt, the servers into each session's start and resume as
+ACP's list (`{"name", "command", "args": [...], "env": [{"name", "value"}]}`, or `{"type": "http", "name", "url",
+"headers": [...]}`). A server agy acp cannot be given as written refuses the start, by name: another type (`sse`), a
+key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `hooks`, `agents` or `settings`
+is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
+built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
 
 ### Delivery: the agent's own channel
 

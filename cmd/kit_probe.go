@@ -206,6 +206,8 @@ func unprobable(c *crew.Crew, r *crew.Role) string {
 		return "it is placed on " + c.WhereIs(r) + ": its kit is probed there"
 	case r.IsCodex():
 		return "a Codex role: the probe runs Claude Code only"
+	case r.IsAntigravity():
+		return "an Antigravity role: the probe runs Claude Code only"
 	case r.KitErr() != nil:
 		return r.KitErr().Error()
 	}

@@ -167,7 +167,7 @@ func TestTheKitRuleCoversACodexKitsAgentFiles(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 			require.NoError(t, os.WriteFile(p, []byte("name = \"scout\"\ndescription = \"Scouts.\"\n"+text+"\n"), 0o600))
 
-			k := Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}
+			k := Kit{Runtime: RuntimeCodex, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}
 			assert.ErrorContains(t, k.Check(), "kit agents scout: "+p+" sets "+key+", which a kit's agent file may not set")
 		})
 	}
@@ -184,7 +184,7 @@ model_reasoning_effort = "high"
 model_reasoning_summary = "auto"
 model_verbosity = "low"
 `), 0o600))
-	assert.NoError(t, Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check())
+	assert.NoError(t, Kit{Runtime: RuntimeCodex, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check())
 }
 
 // Codex names a subagent by its file's name: a kit agent file may set it only to its entry's own name, or leave it out,
@@ -202,7 +202,7 @@ func TestACodexKitAgentFileKeepsItsEntrysName(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 			require.NoError(t, os.WriteFile(p, []byte(text+"\ndescription = \"Scouts.\"\n"), 0o600))
 
-			k := Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}
+			k := Kit{Runtime: RuntimeCodex, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}
 			assert.ErrorContains(t, k.Check(), "kit agents scout: "+p+" sets name ")
 			assert.ErrorContains(t, k.Check(), "which must be the entry's own, scout")
 		})
@@ -212,6 +212,6 @@ func TestACodexKitAgentFileKeepsItsEntrysName(t *testing.T) {
 	p := filepath.Join(dir, "agents", "scout.toml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 	require.NoError(t, os.WriteFile(p, []byte("description = \"Scouts.\"\n"), 0o600))
-	assert.NoError(t, Kit{Codex: true, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check(),
+	assert.NoError(t, Kit{Runtime: RuntimeCodex, Entries: []Entry{{Kind: Agents, Name: "scout", Path: p, From: dir}}}.Check(),
 		"no name: Codex takes the entry's")
 }

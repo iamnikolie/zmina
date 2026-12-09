@@ -19,16 +19,23 @@ const PluginName = "kit"
 var CodexBuilt = []string{Skills, Agents, Rules, Hooks}
 
 // Unbuilt are the kinds the kit names that a start does not apply yet, in the order they are listed: none for a Claude
-// role's kit.
+// role's kit; for a Codex or Antigravity one each kind not in CodexBuilt or AntigravityBuilt.
 func (k Kit) Unbuilt() []string {
-	if !k.Codex {
+	var built []string
+
+	switch k.Runtime {
+	case RuntimeCodex:
+		built = CodexBuilt
+	case RuntimeAntigravity:
+		built = AntigravityBuilt
+	default:
 		return nil
 	}
 
 	var out []string
 
 	for _, e := range k.Entries {
-		if !slices.Contains(CodexBuilt, e.Kind) && !slices.Contains(out, e.Kind) {
+		if !slices.Contains(built, e.Kind) && !slices.Contains(out, e.Kind) {
 			out = append(out, e.Kind)
 		}
 	}
@@ -44,8 +51,11 @@ func (k Kit) Unbuilt() []string {
 // entry dropped from the kit is gone at the next build, and a subagent's copy is as its file reads at that build. dir
 // must be zmina's own: the build removes it.
 func Build(dir string, k Kit) error {
-	if k.Codex {
+	switch k.Runtime {
+	case RuntimeCodex:
 		return errors.New("kit: a Codex role's kit is built by BuildCodex")
+	case RuntimeAntigravity:
+		return errors.New("kit: an Antigravity role's kit is built by BuildAntigravity")
 	}
 
 	return build(dir, k, func(tmp string) error { return fill(tmp, k) })
