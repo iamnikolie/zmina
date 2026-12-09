@@ -6,6 +6,8 @@
   box-shadow: inset 0 0 0 1px var(--face-edge);
 }
 .face svg { display: block; width: 100%; height: 100%; }
+/* A name with no role's face behind it: its first letter, quiet, so it never outweighs a face. */
+.letter { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
 .small { --w: 1.5px; }
 .work, .you { box-shadow: inset 0 0 0 1px var(--face-edge), 0 0 0 2px var(--gap, var(--bg)), 0 0 0 calc(2px + var(--w)) var(--ring); }
 .you { --ring: var(--you); }

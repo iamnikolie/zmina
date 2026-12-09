@@ -261,7 +261,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 		// or broken message goes to the crew's inbox and the line says whose words they are and where.
 		r, _ := s.Role(role)
 		line := strings.Join(strings.Fields(delivered), " ")
-		if !r.IsCodex() {
+		if r.IsClaude() {
 			line = strings.Trim(strings.ReplaceAll(delivered, "\r\n", "\n"), "\n")
 		} else if strings.ContainsAny(delivered, "\r\n") || len(line) > 1000 {
 			entry, err := inbox.NewID()

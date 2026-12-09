@@ -89,7 +89,7 @@ func checkContext(c *crew.Crew, add func(name, level, format string, args ...any
 
 		for _, name := range c.Names() {
 			r := c.Roles[name]
-			if r.IsCodex() || name == c.Dispatcher && !k.dispatcher {
+			if r.IsBridge() || name == c.Dispatcher && !k.dispatcher {
 				continue
 			}
 

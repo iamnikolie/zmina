@@ -8,21 +8,56 @@ import (
 
 var codexProfileName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// IsCodex reports whether this seat uses the Codex adapter.
+// IsCodex reports whether this seat uses the Codex adapter: what only Codex has (codex_home, profile, the shared
+// transport, service_tier, its registry and plan).
 func (r *Role) IsCodex() bool { return r.Runtime == "codex" }
+
+// IsAntigravity reports whether this seat runs Antigravity (agy acp): what only it has (its ACP flags, its kit config).
+func (r *Role) IsAntigravity() bool { return r.Runtime == "antigravity" }
+
+// IsBridge reports whether this seat runs behind a JSON-RPC bridge of zmina's rather than Claude Code in its pane: its
+// own registry, a file inbox, its boot in a --boot-file, and none of Claude's hooks, settings, status line or
+// transcript. Codex and Antigravity.
+func (r *Role) IsBridge() bool { return r.IsCodex() || r.IsAntigravity() }
+
+// IsClaude reports whether this seat runs Claude Code itself (runtime claude, or none given): every seat that is not
+// a bridge.
+func (r *Role) IsClaude() bool { return !r.IsBridge() }
 
 // CheckRuntime rejects settings that would otherwise be silently ignored.
 func (r *Role) CheckRuntime() error {
-	if !slices.Contains([]string{"", "claude", "codex"}, r.Runtime) {
-		return fmt.Errorf("runtime is claude or codex, not %q", r.Runtime)
+	if !slices.Contains([]string{"", "claude", "codex", "antigravity"}, r.Runtime) {
+		return fmt.Errorf("runtime is claude, codex or antigravity, not %q", r.Runtime)
 	}
-	if !r.IsCodex() {
+	switch {
+	case r.IsCodex():
+		if err := r.checkCodex(); err != nil {
+			return err
+		}
+	case r.IsAntigravity():
+		if err := r.checkAntigravity(); err != nil {
+			return err
+		}
+	default:
 		if r.CodexTransport+r.Profile+r.CodexHome+r.ReasoningEffort+r.Sandbox+r.ApprovalPolicy+r.ServiceTier != "" {
 			return fmt.Errorf("codex_transport, profile, codex_home, reasoning_effort, sandbox, approval_policy and service_tier require runtime: codex")
 		}
+		if r.Mode != "" {
+			return fmt.Errorf("mode requires runtime: antigravity")
+		}
 		return nil
 	}
+	if len(r.DropTools)+len(r.KeepTools) > 0 || (r.RemoteControl != nil && *r.RemoteControl) || r.Skills != nil ||
+		r.OutputCap != nil {
+		return fmt.Errorf("drop_tools, keep_tools, skills, output_cap and remote_control: true are Claude-only settings")
+	}
+	return nil
+}
 
+func (r *Role) checkCodex() error {
+	if r.Mode != "" {
+		return fmt.Errorf("mode requires runtime: antigravity")
+	}
 	if !slices.Contains([]string{"", "stdio", "shared"}, r.CodexTransport) {
 		return fmt.Errorf("codex_transport is stdio or shared, not %q", r.CodexTransport)
 	}
@@ -44,9 +79,46 @@ func (r *Role) CheckRuntime() error {
 			return fmt.Errorf("invalid %s %q", key, pair.value)
 		}
 	}
-	if len(r.DropTools)+len(r.KeepTools) > 0 || (r.RemoteControl != nil && *r.RemoteControl) || r.Skills != nil ||
-		r.OutputCap != nil {
-		return fmt.Errorf("drop_tools, keep_tools, skills, output_cap and remote_control: true are Claude-only settings")
+	return nil
+}
+
+// checkAntigravity holds an Antigravity seat to what agy acp has: a model, a mode, its one sandbox and two approval
+// policies; Codex's own settings are refused (agy names the reasoning level in the model's id).
+func (r *Role) checkAntigravity() error {
+	if r.CodexTransport+r.CodexHome+r.Profile+r.ServiceTier+r.ReasoningEffort != "" {
+		return fmt.Errorf("codex_transport, codex_home, profile, service_tier and reasoning_effort are Codex-only " +
+			"settings (an Antigravity model's id names its reasoning level)")
+	}
+	if !slices.Contains([]string{"", "accept-edits", "auto", "plan"}, r.Mode) {
+		return fmt.Errorf("mode is accept-edits, auto or plan, not %q", r.Mode)
+	}
+	if _, err := AntigravityAccess(r.Sandbox, r.ApprovalPolicy); err != nil {
+		return err
 	}
 	return nil
+}
+
+// AntigravityAccess is the agy acp flags a seat's sandbox and approval_policy come to, the one mapping the bridge
+// starts agy with. sandbox: workspace-write is --sandbox, danger-full-access or none no flag; read-only is refused,
+// agy having no read-only mode. approval_policy: on-request (or none) asks in the bridge and adds nothing, never is
+// --dangerously-skip-permissions.
+func AntigravityAccess(sandbox, approvalPolicy string) ([]string, error) {
+	var flags []string
+	switch sandbox {
+	case "", "danger-full-access":
+	case "workspace-write":
+		flags = append(flags, "--sandbox")
+	case "read-only":
+		return nil, fmt.Errorf("sandbox read-only: agy has no read-only mode; use workspace-write (agy --sandbox) or danger-full-access")
+	default:
+		return nil, fmt.Errorf("sandbox is workspace-write or danger-full-access for antigravity, not %q", sandbox)
+	}
+	switch approvalPolicy {
+	case "", "on-request":
+	case "never":
+		flags = append(flags, "--dangerously-skip-permissions")
+	default:
+		return nil, fmt.Errorf("approval_policy is on-request or never for antigravity, not %q", approvalPolicy)
+	}
+	return flags, nil
 }

@@ -95,7 +95,7 @@ func roleRoots(s *shift.Shift, role string) ([]string, error) {
 // claudeSession is the Claude conversation Chat reads for a role: its current one, else its last; "" for a Codex role.
 func claudeSession(s *shift.Shift, role string) string {
 	r, err := s.Role(role)
-	if err != nil || r.IsCodex() {
+	if err != nil || r.IsBridge() {
 		return ""
 	}
 

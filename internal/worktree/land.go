@@ -168,3 +168,14 @@ func commonDir(ctx context.Context, dir string) (string, error) {
 
 	return filepath.Clean(p), nil
 }
+
+// InCheckout says whether dir is in the checkout whose top is top: its own top, with links resolved, is that one. A worktree of
+// the same repository elsewhere is not.
+func InCheckout(ctx context.Context, dir, top string) (bool, error) {
+	out, err := gitCtx(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return false, fmt.Errorf("%s is not in a git checkout", dir)
+	}
+
+	return oneDir(strings.TrimSpace(out), top), nil
+}

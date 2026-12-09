@@ -38,7 +38,7 @@ func newestStarts(c *crew.Crew, now time.Time) []measuredStart {
 			continue
 		}
 
-		if r := c.Roles[who[1]]; r == nil || r.IsCodex() {
+		if r := c.Roles[who[1]]; r == nil || r.IsBridge() {
 			continue
 		}
 

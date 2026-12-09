@@ -103,7 +103,7 @@ func batchSnapshot(repo string, commits []string, l batchLedger) *asks.Snapshot 
 
 		m := batchMember(t, l.items)
 		s.Landed = append(s.Landed, asks.LandedTask{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Commit: m.Commit,
-			Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum,
+			Prev: m.Prev, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy, CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum,
 			CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided, Repo: m.Repo})
 	}
 
@@ -283,7 +283,7 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 
 	for _, m := range s.Landed {
 		rec.Members = append(rec.Members, rule.BatchMember{Task: m.Task, Status: m.Status, Seat: m.Seat, Closer: m.Closer, Into: branch,
-			Commit: m.Commit, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy,
+			Commit: m.Commit, Prev: m.Prev, Criteria: m.Criteria, CriteriaBy: m.CriteriaBy, Check: m.Check, CheckBy: m.CheckBy,
 			CriteriaSum: m.CriteriaSum, CheckSum: m.CheckSum, CheckSetBy: m.CheckSetBy, OpenDecided: m.OpenDecided, Repo: m.Repo})
 	}
 
@@ -304,7 +304,7 @@ func batchRecord(s *asks.Snapshot, branch string) *rule.BatchRecord {
 // repository its task names when that is not the batch's (as readBatchLedger leaves it).
 func batchMember(t task.Task, items []asks.Ask) rule.BatchMember {
 	m := rule.BatchMember{Task: t.ID, Status: string(t.State), Seat: t.Role, Into: t.Landed.Into, Commit: t.Landed.Commit,
-		Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy,
+		Prev: t.Landed.Prev, Criteria: len(t.Criteria) > 0, CriteriaBy: t.CriteriaBy, Check: t.Check != nil, CheckBy: t.CheckBy,
 		CriteriaSum: valueSum(t.Criteria), CheckSum: valueSum(t.Check), CheckSetBy: t.CheckBy, Repo: t.Repo}
 
 	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {

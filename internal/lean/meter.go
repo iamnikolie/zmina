@@ -108,12 +108,11 @@ func Append(path string, r Record) {
 	_ = f.Close()
 }
 
-// appendWait is how long a metered call waits for the meter file's lock; archiveWait how long the archiving of old
-// lines does.
-const (
-	appendWait  = time.Second
-	archiveWait = 10 * time.Second
-)
+// appendWait is how long a metered call waits for the meter file's lock (a variable so a test can wait longer than
+// a loaded machine's slowest rewrite); archiveWait how long the archiving of old lines does.
+var appendWait = time.Second
+
+const archiveWait = 10 * time.Second
 
 // lockFile takes an exclusive lock on the file at path (made when it is not there), waiting up to wait. It returns
 // the function that gives the lock up, or nil when the lock was not taken.
