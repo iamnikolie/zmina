@@ -11,7 +11,7 @@ a verdict out, only yes or owner, every fact kept with what it wanted and got; n
 keys signed by the owner's key, signed envelopes, the stdio protocol peers speak over ssh; tested over pipes).
 
 - `make verify-changed BASE=<reviewed head>` is a fix round's one run at its final commit: the touched packages when the fix is small, else `make verify`.
-- `make test`, `make install`; `golangci-lint run` is clean (config in `.golangci.yml`). go.mod follows the current stable Go (`go 1.27.0`, `toolchain go1.27.4`): bump both when a stable or patch release ships; CI and release builds read them from go.mod. Dependencies stay on their latest stable line (goldmark stays on v1 while its v2 calls itself early).
+- `make test`, `make install`; `golangci-lint run` is clean (config in `.golangci.yml`). go.mod follows the current stable Go (`go 1.27.0`, `toolchain go1.27.5`): bump both when a stable or patch release ships; CI and release builds read them from go.mod. Dependencies stay on their latest stable line (goldmark stays on v1 while its v2 calls itself early).
 - Any change to commands or the crew file updates `cmd/skill.md` in the same commit.
 - Files the live crews have written must stay readable: `state.json` (versioned; decodeV1 reads the first format),
   `tasks/*.json`, `crew.yaml`. A new field is optional; a renamed value keeps its old name readable. A field added
