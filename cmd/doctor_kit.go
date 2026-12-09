@@ -35,7 +35,7 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	replaced := map[string][]string{} // the user settings keys a kit role gets with another value, joined: the roles
 
 	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, Self: self(), State: shift.NewState()}
-	codexDirs := map[string][]string{} // a dir Codex kit roles start in: the roles
+	codexDirs := map[string][]string{} // a dir Codex or Antigravity kit roles start in: the roles
 
 	for _, n := range c.Names() {
 		r := c.Roles[n]
@@ -58,8 +58,8 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		if kinds := k.Unbuilt(); len(kinds) > 0 {
 			failed = true
 
-			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply to a Codex role yet: its start is "+
-				"refused", n, strings.Join(kinds, ", "))
+			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply to %s role yet: its start is "+
+				"refused", n, strings.Join(kinds, ", "), runtimeArticle(roleRuntime(r)))
 		}
 
 		for _, e := range k.Clashes() {
@@ -75,17 +75,19 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			}
 		}
 
-		if r.IsCodex() {
-			if !codexKitDir(c, n, r, k, codexDirs, add) {
+		if r.IsBridge() {
+			if !bridgeKitDir(c, n, r, k, codexDirs, add) {
 				failed = true
 			}
 
 			// What the kit switches off is read at each start: a Codex home whose hooks.json or config.toml does not
 			// read would leave hooks running that the kit cannot switch off, so the start is refused.
-			if _, err := s.CodexKitHome(r); err != nil {
-				failed = true
+			if r.IsCodex() {
+				if _, err := s.CodexKitHome(r); err != nil {
+					failed = true
 
-				add("kit", "fail", "role %s: %v: its start is refused", n, err)
+					add("kit", "fail", "role %s: %v: its start is refused", n, err)
+				}
 			}
 
 			continue
@@ -135,7 +137,7 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 
 	for _, dir := range slices.Sorted(maps.Keys(codexDirs)) {
 		if who := codexDirs[dir]; len(who) > 1 {
-			add("kit", "warn", "roles %s are Codex roles with a kit that start in one dir, %s: each start links its own "+
+			add("kit", "warn", "roles %s are Codex or Antigravity roles with a kit that start in one dir, %s: each start links its own "+
 				"kit skills into %s and takes the other's away", strings.Join(who, ", "), dir, worktree.AgentSkills)
 		}
 	}
@@ -148,11 +150,11 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	}
 }
 
-// codexKitDir is doctor's look at the dir a Codex kit role starts in (its own, the crew file's dir:): a skill of its kit
+// bridgeKitDir is doctor's look at the dir a Codex or Antigravity kit role starts in (its own, the crew file's dir:): a skill of its kit
 // the dir's own .agents/skills holds (a folder, a file, a link zmina did not make) wins over the kit's, a warning; a
 // kit with skills and a dir whose .agents or .agents/skills is a link or no folder (worktree.CheckSkillsFolder) fails,
 // as its start is refused, and it says false. The dir is counted in dirs, to warn of roles that share one.
-func codexKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[string][]string,
+func bridgeKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[string][]string,
 	add func(name, level, format string, args ...any)) bool {
 	if r.Dir == "" {
 		return true

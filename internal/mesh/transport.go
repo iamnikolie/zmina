@@ -270,8 +270,9 @@ func (b *lockedBuffer) String() string {
 
 func (s *cmdStream) Read(p []byte) (int, error) {
 	n, err := s.out.Read(p)
-	if errors.Is(err, os.ErrClosed) && s.ctx.Err() != nil {
-		// Closed under this Read by abortWith: the context's end is the reason, not a closed file.
+	if (errors.Is(err, os.ErrClosed) || errors.Is(err, io.EOF)) && s.ctx.Err() != nil {
+		// Closed under this Read by abortWith, or the command killed by exec at the context's end before abortWith closed
+		// it (its stdout then ends first): the context's end is the reason, not a closed file nor the peer's end.
 		return n, s.ctx.Err()
 	}
 

@@ -26,8 +26,9 @@ import (
 
 // The engines a table is written for: the CLI whose screen its rows describe.
 const (
-	Claude = "claude"
-	Codex  = "codex"
+	Claude      = "claude"
+	Codex       = "codex"
+	Antigravity = "antigravity"
 )
 
 // The kinds of a row. A match row is evaluated by the matcher; a builtin row names logic that stays in Go and has no
@@ -78,7 +79,7 @@ var idForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 type Rule struct {
 	// ID names the row: engine.topic.what, unique over all tables. An override file refers to a row by it.
 	ID string `yaml:"id" json:"id"`
-	// Engine is the CLI whose screen the row describes: claude or codex.
+	// Engine is the CLI whose screen the row describes: claude, codex or antigravity.
 	Engine string `yaml:"engine" json:"engine"`
 	// Kind is match (the default) or builtin.
 	Kind string `yaml:"kind,omitempty" json:"kind"`
@@ -165,8 +166,9 @@ type effectInfo struct {
 	doc string
 	// groups is the fewest groups a regexp row of the effect must have: the reader indexes them.
 	groups int
-	// codex is that the Codex readers read the effect too; every other effect is read only for a Claude screen.
-	codex bool
+	// bridge is that the readers of a bridge's screen (Codex, Antigravity) read the effect too; every other effect is read
+	// only for a Claude screen.
+	bridge bool
 	// text is that the reader tests the effect on the region's text as a whole, not a row at a time: the only scope a row of
 	// it may name.
 	text bool
@@ -212,7 +214,7 @@ const (
 
 var effects = map[string]effectInfo{
 	UsageLimit: {doc: "a line of the screen's bottom that tells a usage limit stops the role (the ticker's usage-limit note)",
-		codex: true, lastLines: true, inputBox: true, note: true},
+		bridge: true, lastLines: true, inputBox: true, note: true},
 	SayMark:  {doc: "the start of a line the role says in words (NowLine); Rest is what follows", note: true},
 	ToolCall: {doc: "the words after a say mark that are a tool call, not words (NowLine skips such a line)"},
 	SayCont:  {doc: "a row wrapped under a say line (NowLine joins it), tested as it stands on the screen", note: true},
@@ -247,6 +249,8 @@ const (
 	BuiltinInputLine = "claude.input.line"
 	// BuiltinBridgeMode is the Codex bridge's own mode marker, which internal/tmux reads as the input line's presence.
 	BuiltinBridgeMode = "codex.bridge.mode"
+	// BuiltinAgyBridgeMode is the Antigravity bridge's mode marker, read by internal/tmux as the Codex one is.
+	BuiltinAgyBridgeMode = "antigravity.bridge.mode"
 	// BuiltinNowLine is shift.NowLine: the last words the role said, with the rows wrapped under them.
 	BuiltinNowLine = "claude.now.line"
 	// BuiltinDialogParse is shift.ParseDialog: the last numbered list and the words above it, geometry and all.
@@ -344,9 +348,9 @@ func compile(r Rule) (*compiled, error) {
 	}
 
 	switch r.Engine {
-	case Claude, Codex:
+	case Claude, Codex, Antigravity:
 	default:
-		return fail("engine is %s or %s, not %q", Claude, Codex, r.Engine)
+		return fail("engine is %s, %s or %s, not %q", Claude, Codex, Antigravity, r.Engine)
 	}
 
 	if r.Means == "" {
@@ -383,8 +387,8 @@ func compile(r Rule) (*compiled, error) {
 		return fail("sets %q is no flag zmina reads (%s)", r.Sets, strings.Join(Effects(), ", "))
 	}
 
-	if r.Engine == Codex && !info.codex {
-		return fail("%s is read only for a Claude screen: a row of the codex table that sets it would never be evaluated", r.Sets)
+	if r.Engine != Claude && !info.bridge {
+		return fail("%s is read only for a Claude screen: a row of the %s table that sets it would never be evaluated", r.Sets, r.Engine)
 	}
 
 	// The scope a reader tests an effect at is the effect's: a row may say it, never choose another.

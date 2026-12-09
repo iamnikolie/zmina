@@ -17,11 +17,11 @@ import (
 )
 
 // buildKit builds the kit of a role that has one in its dir under the crew's kits/, afresh at each start, for the
-// flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config and skill links (the
-// start links them into its dir: linkKitSkills). A kit with a name no folder holds, a hooks, MCP server or settings
-// file that is not well formed, a key the kit rule refuses (kit.Kit.Refused), or a Codex kit naming what its start
-// does not apply yet (MCP servers, settings), refuses the start: a role never starts on part of its kit, nor falls
-// back to the namespace's set.
+// flags its command carries (commandIn): a Claude role's plugin dir, a Codex role's thread config or an Antigravity
+// role's session config, with their skill links (the start links them into its dir: linkKitSkills). A kit with a name
+// no folder holds, a hooks, MCP server or settings file that is not well formed, a key the kit rule refuses
+// (kit.Kit.Refused), or a Codex or Antigravity kit naming what its start does not apply yet (kit.Kit.Unbuilt),
+// refuses the start: a role never starts on part of its kit, nor falls back to the namespace's set.
 func (s *Shift) buildKit(r *crew.Role) error {
 	if !s.Crew.KitHere(r) {
 		return nil
@@ -33,16 +33,22 @@ func (s *Shift) buildKit(r *crew.Role) error {
 
 	k := r.ResolvedKit()
 	if kinds := k.Unbuilt(); len(kinds) > 0 {
-		return fmt.Errorf("its kit names %s, which this zmina does not apply to a Codex role yet; a start without "+
-			"them is refused", strings.Join(kinds, ", "))
+		return fmt.Errorf("its kit names %s, which this zmina does not apply to %s role yet; a start without "+
+			"them is refused", strings.Join(kinds, ", "), runtimeName(r))
 	}
 
 	dir := s.Crew.Layout().Kit(r.Name)
-	if r.IsCodex() {
+
+	build := kit.Build
+
+	switch {
+	case r.IsCodex():
 		return s.buildCodexKit(r, dir, k)
+	case r.IsAntigravity():
+		build = kit.BuildAntigravity
 	}
 
-	if err := kit.Build(dir, k); err != nil {
+	if err := build(dir, k); err != nil {
 		return fmt.Errorf("its kit could not be built: %w", err)
 	}
 
@@ -65,18 +71,30 @@ func (s *Shift) buildCodexKit(r *crew.Role, dir string, k kit.Kit) error {
 	return nil
 }
 
+// runtimeName is the role's runtime as a start's refusal names it, with its article.
+func runtimeName(r *crew.Role) string {
+	switch {
+	case r.IsCodex():
+		return "a Codex"
+	case r.IsAntigravity():
+		return "an Antigravity"
+	}
+
+	return "a Claude"
+}
+
 // codexAdminSkills is the admin skills root a Codex role's kit switches off too (kit.CodexAdminSkills); a test points it
 // at a fixture.
 var codexAdminSkills = kit.CodexAdminSkills
 
-// linkKitSkills links a Codex role's kit skills (built by buildKit) into dir/.agents/skills, the dir its session starts
-// in (its own, or a task's worktree), and takes zmina's links of skills its kit no longer names away there; in a git
-// checkout their paths go into zmina's block of the repo's info/exclude first. An entry of the dir's own with a kit
-// skill's name wins and is logged (kit-skill-kept). A Codex role without a kit here only has zmina's links of its own
-// old kit taken away (a kit dropped from the crew file leaves none behind for its session to see), never another
-// role's in the same dir. A Claude role writes nothing.
+// linkKitSkills links a Codex or Antigravity role's kit skills (built by buildKit) into dir/.agents/skills, the dir its
+// session starts in (its own, or a task's worktree), where both find a workspace's skills, and takes zmina's links of
+// skills its kit no longer names away there; in a git checkout their paths go into zmina's block of the repo's
+// info/exclude first. An entry of the dir's own with a kit skill's name wins and is logged (kit-skill-kept). Such a role
+// without a kit here only has zmina's links of its own old kit taken away (a kit dropped from the crew file leaves none
+// behind for its session to see), never another role's in the same dir. A Claude role writes nothing.
 func (s *Shift) linkKitSkills(r *crew.Role, dir string) error {
-	if !r.IsCodex() {
+	if !r.IsBridge() {
 		return nil
 	}
 

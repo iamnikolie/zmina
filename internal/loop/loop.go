@@ -28,6 +28,16 @@ import (
 // nothing of the work, and the loop waits instead of sending the task back.
 var ErrEnv = errors.New("could not run")
 
+// Failed is an Env's error for a check that failed, with Lines: what its output says failed (test failures, a panic, the
+// failing packages), bounded, for the author the task goes back to.
+type Failed struct {
+	Err   error
+	Lines string
+}
+
+func (f *Failed) Error() string { return f.Err.Error() }
+func (f *Failed) Unwrap() error { return f.Err }
+
 // gateEnv is a gate that judged nothing: the machine could not run it.
 const gateEnv = "env"
 
@@ -39,7 +49,7 @@ type Env interface {
 	// Git runs git in dir; out is what it printed, err set when it exited other than 0.
 	Git(ctx context.Context, dir string, args ...string) (out string, err error)
 	// Make runs make target in dir; out is the end of what it printed, err set when it failed or ran out of time.
-	Make(ctx context.Context, dir, target string) (out string, err error)
+	Make(ctx context.Context, dir, target string) (out string, err error) // err a *Failed when it can say what failed
 	// TempDir is a new empty directory for the gate's worktree; Remove takes it away.
 	TempDir() (string, error)
 	Remove(dir string) error
@@ -107,10 +117,11 @@ type Record struct {
 	Head  string `json:"head,omitempty"`
 	Base  string `json:"base,omitempty"`
 	Merge string `json:"merge,omitempty"`
-	// Gate, Why and Fails are a failed gate's.
-	Gate  string `json:"gate,omitempty"`
-	Why   string `json:"why,omitempty"`
-	Fails int    `json:"fails,omitempty"`
+	// Gate, Why and Fails are a failed gate's; Detail what its check said failed, for the author.
+	Gate   string `json:"gate,omitempty"`
+	Why    string `json:"why,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Fails  int    `json:"fails,omitempty"`
 	// The failed gate's steps.
 	Recorded bool `json:"recorded,omitempty"`
 	SentBack bool `json:"sent_back,omitempty"`
@@ -340,31 +351,31 @@ func (l *Loop) next(ctx context.Context, rec *Record) ([]string, error) {
 		return l.waits(rec, c.t, why)
 	}
 
-	merge, gate, out := l.gate(ctx, c, base)
+	g := Gate(ctx, l.Env, l.Repo, base, c.head, MergeMessage(c.t))
 
 	switch {
 	case ctx.Err() != nil:
 		// Cut short (the ticker was told to end): no verdict on the work; the next pass gates it again.
 		return []string{fmt.Sprintf("loop %s: the gate was cut short; it is gated again", c.t.ID)}, nil
-	case gate == gateEnv:
-		return l.waits(rec, c.t, out)
+	case g.Gate == gateEnv:
+		return l.waits(rec, c.t, g.Why)
 	}
 
 	t := c.t
 
-	if gate != task.GateGreen {
+	if g.Gate != task.GateGreen {
 		fails := 1
 		if t.Loop != nil && t.Loop.Gate != "" && t.Loop.Gate != task.GateGreen {
 			fails = t.Loop.Fails + 1
 		}
 
-		*rec = Record{Since: rec.Since, Phase: Failing, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Gate: gate, Why: out,
-			Fails: fails}
+		*rec = Record{Since: rec.Since, Phase: Failing, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Gate: g.Gate, Why: g.Why,
+			Detail: g.Detail, Fails: fails}
 
 		return nil, l.save(rec)
 	}
 
-	*rec = Record{Since: rec.Since, Phase: Merging, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Merge: merge}
+	*rec = Record{Since: rec.Since, Phase: Merging, Task: t.ID, Role: t.Role, Head: c.head, Base: base, Merge: g.Merge}
 
 	return nil, l.save(rec)
 }
@@ -434,21 +445,11 @@ func (l *Loop) waits(rec *Record, t task.Task, why string) ([]string, error) {
 	return []string{fmt.Sprintf("loop %s: waits: %s", t.ID, why)}, l.save(rec)
 }
 
-// gate builds the merge of the candidate's head with main at base in a worktree of its own, and runs make verify there. It
-// says the merge commit and green, or red or conflict with why.
-func (l *Loop) gate(ctx context.Context, c candidate, base string) (merge, gate, why string) {
-	r := Gate(ctx, l.Env, l.Repo, base, c.head, MergeMessage(c.t))
-	if r.Gate != task.GateGreen {
-		return "", r.Gate, r.Why
-	}
-
-	return r.Merge, r.Gate, ""
-}
-
 // GateRun is what the gate came to: the merge commit it built (set whenever the merge built, green or red), the gate (green,
-// red, conflict, or env when the machine could not run it and it judged nothing), and why when it is not green.
+// red, conflict, or env when the machine could not run it and it judged nothing), and why when it is not green; Detail, of a red
+// one, what its check said failed (Failed.Lines).
 type GateRun struct {
-	Merge, Gate, Why string
+	Merge, Gate, Why, Detail string
 }
 
 // GateEnv is the gate of a run that judged nothing: the machine could not run it.
@@ -517,6 +518,10 @@ func GateWith(ctx context.Context, env Env, repo, base, head, message string, ch
 		r.Gate, r.Why = gateEnv, check.Name+" could not run: "+err.Error()+tailWords(out)
 	} else if err != nil {
 		r.Gate, r.Why = task.GateRed, check.Name+" on the merge with main failed: "+err.Error()+tailWords(out)
+
+		if f := (*Failed)(nil); errors.As(err, &f) {
+			r.Detail = strings.TrimSpace(f.Lines)
+		}
 	}
 
 	return r
@@ -566,6 +571,9 @@ func (l *Loop) failing(rec *Record) ([]string, error) {
 		if t.State == task.Done && t.Loop.Took(rec.Head) {
 			note := "The merge loop did not merge it: " + rec.Why + ". Make it merge with local main and pass make verify, then " +
 				"close it again."
+			if rec.Detail != "" {
+				note += "\nWhat failed:\n" + rec.Detail
+			}
 			if err := l.Crew.SendBack(t, note); err != nil {
 				return nil, err
 			}

@@ -40,11 +40,32 @@ func TestEveryFlagTheCodeReadsHasARow(t *testing.T) {
 	}
 
 	assert.True(t, tb.Has(Codex, UsageLimit))
+	assert.True(t, tb.Has(Antigravity, UsageLimit))
+}
+
+// The Antigravity table reads a quota or usage limit at the screen's bottom in agy's and Gemini's words, and not the
+// owner's own words after the prompt.
+func TestAntigravityLimitNotice(t *testing.T) {
+	tb := Default()
+	for _, line := range []string{
+		"Error: Quota exceeded for quota metric 'Generate Content API requests per minute'",
+		"429 RESOURCE_EXHAUSTED: You have exhausted your capacity on this model.",
+		"You've hit your usage limit. Try again in 3 hours.",
+		"Rate limit exceeded, retry later",
+	} {
+		_, ok := tb.Test(Antigravity, UsageLimit, line)
+		assert.True(t, ok, line)
+	}
+	for _, line := range []string{"❯ why did we hit the quota exceeded error yesterday", "the parser has no limit on depth"} {
+		_, ok := tb.Test(Antigravity, UsageLimit, line)
+		assert.False(t, ok, line)
+	}
+	assert.Equal(t, 8, tb.Window(Antigravity, UsageLimit, 0))
 }
 
 // The builtin ids the code names are the builtin rows of the tables, and no builtin row is left unnamed.
 func TestBuiltinRowsAreTheOnesTheCodeNames(t *testing.T) {
-	named := []string{BuiltinInputLine, BuiltinBridgeMode, BuiltinNowLine, BuiltinDialogParse, BuiltinTrustAnswer,
+	named := []string{BuiltinInputLine, BuiltinBridgeMode, BuiltinAgyBridgeMode, BuiltinNowLine, BuiltinDialogParse, BuiltinTrustAnswer,
 		BuiltinPeekFooter, BuiltinChatDialog, BuiltinExcerpt}
 
 	var have []string
@@ -190,7 +211,7 @@ func TestInvalidRowsFailAtLoadNamingTheRow(t *testing.T) {
 		"no matcher": {Rule{ID: "claude.none", Engine: Claude, Sets: UsageLimit, Means: "m"},
 			`rule "claude.none": match has exactly one`},
 		"engine": {Rule{ID: "gemini.x", Engine: "gemini", Sets: UsageLimit, Means: "m", Match: Match{Contains: "x"}},
-			`rule "gemini.x": engine is claude or codex`},
+			`rule "gemini.x": engine is claude, codex or antigravity`},
 		"no means": {Rule{ID: "claude.nomeans", Engine: Claude, Sets: UsageLimit, Match: Match{Contains: "x"}},
 			`rule "claude.nomeans": no means`},
 		"scope": {Rule{ID: "claude.scope", Engine: Claude, Sets: UsageLimit, Means: "m", Match: Match{Contains: "x"}, Scope: "page"},

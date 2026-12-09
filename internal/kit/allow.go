@@ -59,12 +59,17 @@ var refusedWhy = map[string]string{
 }
 
 // Refused is what the rule refuses in the kit: each key of a settings entry (a Claude kit) or an agent file (a Codex
-// kit) not among those listed, one line each naming the entry and the key; nil when there is none. A file that does
-// not read is not its to say (Check says so).
+// kit) not among those listed, one line each naming the entry and the key; nil when there is none, and always for an
+// Antigravity kit, which applies neither (Unbuilt refuses them). A file that does not read is not its to say (Check
+// says so).
 func (k Kit) Refused() error {
 	var errs []error
 
-	if k.Codex {
+	if k.Runtime == RuntimeAntigravity {
+		return nil
+	}
+
+	if k.codex() {
 		for _, e := range k.Of(Agents) {
 			raw, err := os.ReadFile(e.Path)
 			if err != nil {

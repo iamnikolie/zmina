@@ -91,6 +91,11 @@ type Closure struct {
 	At    time.Time `json:"at"`
 	State State     `json:"state"`
 	Note  string    `json:"note,omitempty"`
+	// From is the node the owner closed it from, when he did so from another node over the mesh (work/act); Yes the ask of that
+	// node whose yes a role closed it on, Answer the owner's words on it. All optional: a closure made here has none.
+	From   string `json:"from,omitempty"`
+	Yes    string `json:"yes,omitempty"`
+	Answer string `json:"answer,omitempty"`
 }
 
 // Work is one outcome the owner receives.
@@ -166,6 +171,13 @@ func (w Work) Stays() bool {
 	}
 
 	return false
+}
+
+// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, and its branches not
+// looked at since a close, so the next close as done looks at them again.
+func (w *Work) Reopen(now time.Time) {
+	w.State, w.Closed, w.Updated = Going, nil, now
+	w.Trees, w.TreesAt = nil, time.Time{}
 }
 
 // WasTold reports whether the owner was told of what.

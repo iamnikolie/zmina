@@ -30,19 +30,19 @@ func TestACodexKitTakesCodexAgentFiles(t *testing.T) {
 	roots := []Root{{As: "a", Dir: a}}
 	k := ResolveCodex(roots, Names{Agents: []string{"scout", "critic"}})
 
-	assert.True(t, k.Codex)
+	assert.Equal(t, RuntimeCodex, k.Runtime)
 	assert.Equal(t, []Entry{{Kind: Agents, Name: "critic", Path: filepath.Join(a, "agents", "critic.toml"), From: "a"}}, k.Entries)
 	assert.Equal(t, []Missing{{Kind: Agents, Name: "scout"}}, k.Missing)
-	assert.False(t, Resolve(roots, Names{Agents: []string{"scout"}}).Codex)
+	assert.Empty(t, Resolve(roots, Names{Agents: []string{"scout"}}).Runtime)
 }
 
 // A Codex kit applies its skills, subagents, rules and hooks; its MCP servers and settings are not applied yet. A
 // Claude kit applies every kind.
 func TestACodexKitAppliesSkillsAgentsRulesAndHooksOnly(t *testing.T) {
-	k := Kit{Codex: true, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: MCP}, {Kind: Settings}, {Kind: MCP}}}
+	k := Kit{Runtime: RuntimeCodex, Entries: []Entry{{Kind: Agents}, {Kind: Rules}, {Kind: Skills}, {Kind: Hooks}, {Kind: MCP}, {Kind: Settings}, {Kind: MCP}}}
 	assert.Equal(t, []string{MCP, Settings}, k.Unbuilt())
 
-	k.Codex = false
+	k.Runtime = ""
 	assert.Empty(t, k.Unbuilt())
 }
 

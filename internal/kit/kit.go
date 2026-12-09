@@ -187,23 +187,35 @@ type Missing struct {
 	Name string `json:"name"`
 }
 
+// The runtimes a kit is resolved for besides Claude's (Kit.Runtime empty): the crew file's runtime: words.
+const (
+	RuntimeCodex       = "codex"
+	RuntimeAntigravity = "antigravity"
+)
+
 // Kit is a role's kit resolved.
 type Kit struct {
 	Entries []Entry   `json:"entries"`
 	Missing []Missing `json:"missing,omitempty"`
-	// Codex marks a Codex role's kit: its subagents are agents/<name>.toml, and it goes into the thread config.
-	Codex bool `json:"codex,omitempty"`
+	// Runtime is the runtime the kit is built for: empty for a Claude role (a plugin dir), RuntimeCodex (its
+	// subagents are agents/<name>.toml, and it goes into the thread config) or RuntimeAntigravity (its bridge's
+	// session config).
+	Runtime string `json:"runtime,omitempty"`
 }
+
+// codex says the kit is a Codex role's.
+func (k Kit) codex() bool { return k.Runtime == RuntimeCodex }
 
 // Resolve looks every name up in roots, in their order: the first root that holds a name gives it, and the later ones
 // that hold it too are kept in Also. A name no root holds is Missing.
-func Resolve(roots []Root, want Names) Kit { return resolve(roots, want, false) }
+func Resolve(roots []Root, want Names) Kit { return resolve(roots, want, "") }
 
 // ResolveCodex is Resolve for a Codex role: a subagent is looked up as agents/<name>.toml, Codex's own agent file.
-func ResolveCodex(roots []Root, want Names) Kit { return resolve(roots, want, true) }
+func ResolveCodex(roots []Root, want Names) Kit { return resolve(roots, want, RuntimeCodex) }
 
-func resolve(roots []Root, want Names, codex bool) Kit {
-	k := Kit{Codex: codex}
+func resolve(roots []Root, want Names, runtime string) Kit {
+	k := Kit{Runtime: runtime}
+	codex := k.codex()
 
 	for _, kind := range Kinds {
 		for _, name := range want.Of(kind) {

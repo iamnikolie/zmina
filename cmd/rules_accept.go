@@ -463,7 +463,7 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 // ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's), git on the objects alone. The
 // gate's done_check is told so too (GIT_NO_REPLACE_OBJECTS=1): a git it runs reads the objects as the rule's own git does.
 func (a *app) ruleEnv(c *crew.Crew) loop.Env {
-	var env loop.Env = &loopEnv{c: c, env: append(tmux.CleanEnv(os.Environ(), c.DropEnv), "GIT_NO_REPLACE_OBJECTS=1")}
+	var env loop.Env = newLoopEnv(c, append(tmux.CleanEnv(os.Environ(), c.DropEnv), "GIT_NO_REPLACE_OBJECTS=1"))
 	if a.ruleEnvFor != nil {
 		env = a.ruleEnvFor(c)
 	}

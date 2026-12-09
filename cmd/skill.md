@@ -344,9 +344,10 @@ unknown keys and starts those roles on the namespace's whole set. So every node 
 from (and the later folders that hold it too), the dir zmina builds it in (`<crew dir>/kits/<role>/`) and the flags a
 Claude role's start carries with it: `--setting-sources project,local --plugin-dir <kit> --append-system-prompt-file
 <kit>/rules.md --strict-mcp-config` (and `--mcp-config <kit>/mcp.json` with `mcp` entries), beside zmina's own
-`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge, and with skills that they are
-linked into `.agents/skills` of the dir it starts in. It exits 1 while its start is
-refused: a name in no folder, a file not well formed, or a Codex kit naming a kind not applied to it yet.
+`--settings`; a Codex role's: `--kit-config <kit>/codex-config.json` to its bridge (an Antigravity role's:
+`--kit-config <kit>/antigravity-config.json`), and with skills that they are linked into `.agents/skills` of the dir it
+starts in. It exits 1 while its start is refused: a name in no folder, a file not well formed, or a Codex or
+Antigravity kit naming a kind not applied to it yet.
 
 A Claude role with a kit starts on it. Each start builds its dir afresh (an instance has its own, `kits/<role>#2/`): a
 Claude plugin named `kit` (`.claude-plugin/plugin.json`), `skills/<name>` linking to the skill folders that won (never
@@ -501,8 +502,8 @@ key past the kit rule (above), refuses the start too: the build, `kit show` and 
 agents critic: <file> is not a Codex agent file (TOML): ...: its start is refused`).
 
 `kit show` says `applied` (each start passes the kit) or `not started` (a name in no folder, a file not well formed:
-`broken` in JSON, a Codex home whose hooks do not read too, or a Codex kit's kind not applied yet: `unbuilt` in
-JSON), and exits 1 when not started, with
+`broken` in JSON, a Codex home whose hooks do not read too, or a Codex or Antigravity kit's kind not applied yet:
+`unbuilt` in JSON), and exits 1 when not started, with
 `--json` too. A role with no `kit:` starts exactly as before: a Codex one's bridge line and thread config are as they
 were.
 
@@ -717,11 +718,20 @@ refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only 
 `keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
 Antigravity alone: a Claude or Codex role that sets it is refused.
 
+An Antigravity role's kit applies its `skills`, `rules` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
+linked into `.agents/skills` of the dir it starts in, as a Codex role's are (agy reads a workspace's skills there),
+`rules.md`, and `antigravity-config.json`, `{"rules": "<text>", "mcpServers": [...]}`, which its bridge reads
+(`--kit-config`): the rules go on the session's system prompt, the servers into each session's start and resume as
+ACP's list (`{"name", "command", "args": [...], "env": [{"name", "value"}]}`, or `{"type": "http", "name", "url",
+"headers": [...]}`). A server agy acp cannot be given as written refuses the start, by name: another type (`sse`), a
+key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `hooks`, `agents` or `settings`
+is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
+built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
+
 The bridge (`zmina _agy`, hidden; zmina does not start it yet) runs `agy acp --stdio` in the role's pane: the
-boot is the session's first prompt, the kit's rules go to its system prompt and its MCP servers into the session,
-zmina's lines come through its inbox as a Codex bridge's do, and a permission agy asks for waits at the console
-for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `--sandbox` and `--dangerously-skip-permissions` come only from
-`sandbox` and `approval_policy`; `args` carrying either is refused.
+boot is the session's first prompt, zmina's lines come through its inbox, and a permission agy asks for waits at the
+console for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `args` carrying `--sandbox` or
+`--dangerously-skip-permissions` is refused: they come only from `sandbox` and `approval_policy`.
 
 ### Delivery: the agent's own channel
 
@@ -1207,7 +1217,7 @@ goes over the crew's field by field; a change applies at the role's next start. 
 Where Claude Code's session file and the hooks do not say, zmina reads a role's screen (the text tmux captures): a usage-limit
 notice, the last words a role said (`now`), the folder-trust and exit questions, a dialog's choices and footer, the footer
 `peek` cuts. Every marker is a row of a table embedded in the binary, one file per engine
-(`internal/screenrules/rules/claude.yaml`, `codex.yaml`): `id`; `engine`; `sets`, the flag a reader looks for
+(`internal/screenrules/rules/claude.yaml`, `codex.yaml`, `antigravity.yaml`): `id`; `engine`; `sets`, the flag a reader looks for
 (`usage_limit`, `say_mark`, `tool_call`, `trust_option`, `exit_dialog`, `dialog_option`, `dialog_footer`, `footer_hint`, …);
 `means`, in words; `match`, one of `regexp`, `contains` or `prefix` with `trim`, `lower` and `skip_prefix`; `region`
 (`last_lines: N`, the rows from the bottom the reader captures, or `input_box`; none: the rows it was given); `scope` (`line`,
@@ -1236,7 +1246,7 @@ of the file compiles to at most 250 instructions once its repeats are unrolled (
 together to at most 1000, a file lists at most 64 rows, a row reads only the first 512 characters of each line, `last_lines` is at most 80 (the capture the ticker and `zmina peek --why` both take), an id is letters, digits, `.`, `-` and `_`,
 starting with a letter or digit (64 at most). Which fields apply to which flags: `match`, `trim`, `lower`, `skip_prefix` and `priority` to every flag but `say_tail` and `chat_dialog_frame`, which are removed where they match: their `match` is a `regexp` alone; `scope`
 is the flag's own (`text` for `trust_question` and `exit_dialog`, `line` for the rest) and may be left out; `region.last_lines`
-only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex table
+only to `usage_limit`, `trust_question` and `exit_dialog`; `region.input_box` only to `usage_limit`; a row of the codex or antigravity table
 only sets `usage_limit` (every other flag is read for Claude screens). A row that names what its flag ignores is refused at load,
 with its id, like a bad regexp.
 
@@ -1463,6 +1473,16 @@ id, never a task (a task for that crew goes to its dispatcher by `tell`); `remin
 stops: an honest seat, and a seat talked into writing elsewhere by what it read. What it does not: a seat that runs the
 binary without its role's environment. The node's key is the Linux user's, so such a run signs as the crew does; the
 rule is the CLI's, not a key's.
+
+**Never ssh into another node's zmina.** The boot rule, the cockpit seat's brief and this section say it alike:
+
+> Never ssh into another node's zmina (`ssh <node> … zmina …`), not even with the owner's yes. A work there is closed
+> with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with `--yes A-n`), anything else
+> is asked of that crew's dispatcher with `zmina send <node>/<crew>`. The addresses in `zmina node peer` are zmina's
+> transport, not a shell for agents.
+
+zmina itself runs each peer's address, still an ssh command line, for the mesh session and for the owner's reads of
+another node (`zmina ls <node>/<crew>` and the like); an agent never runs one as a shell.
 
 **Another crew is reached with `zmina send <node>/<crew>` (old name `zmina tell`), never SendMessage.** SendMessage is for the roles of one crew. To a
 session in another Claude namespace or on another machine it goes over the Remote Control cloud bridge (its message
@@ -2800,7 +2820,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 | `zmina task set <id> [state] [--on <who>] [--note …] [--role r] [--title …] [--project …] [--url …] [--budget …] [--class …] [--criteria …] [--check …]` | change state, note, title, project, url, budget or class (`-` clears one), or hand it to another role. `--criteria "<one line>"`, repeated, replaces the task's criteria; an empty `--criteria ""` alone clears them. `waiting --on <who>`: it waits on someone other than the owner — a role of the crew or a person (`--on -`: the owner again); it stays off the owner's todo. Any other state clears it. `--check "<command>" [--check-timeout 10m] [--check-commit] [--check-env-rc 3]` gives the task its own check, `--check -` clears it (the owner and the dispatcher only; set it before closing, not with it; see What checked means). A change of only the note and the state (`open`, `waiting`, with `--on`) by the task's own role (`$ZMINA_ROLE`, or the copy `dev#2` its packet went to) keeps a checkpoint that was current right before it current; any other change voids it (Checkpointed release). |
 | `zmina task done <id> [--no-review]` / `task drop <id>` | close it (`--no-review`: the dispatcher's close makes no review, see Review), and print its cost line when turns are found for it; closed by a role, the dispatcher gets a signal with the note (see results). Refuses while its worktree has uncommitted changes (`--force` closes anyway; the worktree stays). `done` also refuses a task that has criteria and no saved result (`task result`, or `done --result <file>`); `--force` closes it anyway. `done` (and `task set <id> done`) on a task with a check runs it first and refuses the close when it fails or times out: exit code 4, the end of its output in the message, the task stays open; a check that could not run at all (the shell's 126 or 127, a shell that did not start, or the check's `env_fault_rc`) is no failed check: exit code 6, the task stays open (see What checked means). Closing, or any change, from a session that does not hold the task's hand-out is refused as a late report: exit code 5, nothing changes (see Late reports, under Task results). Done again with nothing new: `… done already`, exit 0, no event, no line. A dropped task is not closed as done (`--force` too) nor given a result: reopen it first; `drop` takes its waiting packet out and tells a seat that has it (A dropped task, under Task results). |
 | `zmina task after-merge <id> ["<command>"] [--window 24h] [--deploy <name>] [--clear] [--handoff <id>]` | a check the ticker runs once, with no model, a while after the task's branch is merged; a failure makes a new task for the same role (see After merge). Without a command it shows it. |
-| `zmina task land <id> --into <branch> [--handoff <id>]` | from the task's worktree, the branch merged in and verified: moves the branch (`next`) to HEAD only from the commit it read; refused, nothing moved: `--into main` (merged by hand after the batch rule); the branch not in HEAD, already at HEAD, moved since, checked out, missing; another repository; a dropped, parked or landed task, or done with its closing check not at HEAD; a late hand-out; a caller not the task's role, dispatcher or owner. Records `landed: {into, commit, prev, at}` (event and `task show` line `landed`); |
+| `zmina task land <id> --into <branch> [--handoff <id>]` | from the task's worktree, the branch merged in and verified: moves the branch (`next`) to HEAD only from the commit it read; refused, nothing moved: `--into main` (merged by hand after the batch rule); the branch not in HEAD, already at HEAD, moved since, checked out, missing; another repository; not the task's worktree; a dropped, parked or landed task, or done with its closing check not at HEAD; a late hand-out; a caller not the task's role, dispatcher or owner. Records `landed: {into, commit, prev, at}` (event and `task show` line `landed`); |
 | `zmina task reached <id> <commit>` | a squash's landing, by hand (Where the work reached main) |
 | `zmina task park <id> [--note "<what remains>"]` | move an active task to the later list: a new `L-n` with what remains (default: the task's title), note `from T-48 (designer)`, and the role and its conversation (the running one, else its last) for `later take --resume`. The task closes as `parked L-n`; its worktree stays as it is. `task set <id> parked` is refused: parking goes through here. Prints `T-48 · designer · parked L-15`, then its cost line. |
 | `zmina task gc [--dry-run]` | remove worktrees and branches of closed tasks once clean and merged into their base. `--force` also removes dropped tasks' unmerged branches and uncommitted changes, the only thing zmina does that throws git work away (`task drop` and `done --force` leave the worktree and branch as they are, and `rotation abort --force` touches no git state): first the work is kept in git, the commits the base lacks on a branch `zmina-preserve/<id>-<tip8>` (for the task's branch, and for the worktree's HEAD when it is elsewhere), the uncommitted changes (tracked and untracked, not ignored) as a commit over the worktree's HEAD under `refs/zmina-preserve-dirty/<id>-<tree8>`, named by the snapshot's tree so that keeping the same changes again is the same ref. They are found by comparing trees, not by `git status`, so a `status.showUntrackedFiles=no` in the user's config hides nothing; the snapshot is made with a temporary index and plumbing (`git add -A` into `GIT_INDEX_FILE`, `commit-tree`, `update-ref`) so the worktree's own index and files, other worktrees and the shared stash stack are not touched. What lives in the worktree's own index alone (a file staged then deleted from the disk, an ignored file added with force, a staged version since edited) is kept too, when its tree is neither HEAD's nor the files', as a second commit under `refs/zmina-preserve-dirty/<id>-index-<tree8>`; the index is read from a copy, never touched. The output says where each is and how to restore it (`git -C <repo> worktree add <dir> <branch>`; `git -C <repo> worktree add --detach <dir> <ref>`), and the event log has `work kept before removal`. A task whose work could not be kept is not removed: it is a kept line that says why, until `--no-preserve` (only with `--force`) removes it anyway. That is so for the base being gone, a name taken, git failing, an index with conflicts, a path that cannot be read, and what a snapshot of the parent does not hold: a nested git repository, a submodule at a commit HEAD does not record or with uncommitted changes; the line names the path. A repository that merely has submodules, uninitialised or clean, is preserved. Only a directory that is gone means nothing to keep: one that exists and is not the checkout git sees there is refused, and the worktree is found by file identity, not by the spelling of its path (case, Unicode form, symlinks). `--dry-run` says the work would be kept first. Nothing prunes the kept branches and refs (delete by hand: `git branch -D`, `git update-ref -d`). Tasks whose repository is no longer at the path they record (moved, deleted) are one plain line for each repository, `repository moved or gone: <path>, N closed tasks`, not a git error for each: git cannot say whether their work is merged, so a worktree directory that exists stays (point the records at the new place with `task relocate`). `--drop-gone` also drops the worktree record (worktree, branch and base) of a done or dropped task whose repository and worktree directory are both gone: nothing is left to lose, and the record stops being listed. The lock is held per removal only; a changed task waits for the next run. A last line counts what was removed, dropped and kept. |
@@ -3206,11 +3226,12 @@ the task a failed check after merge makes are steps of the works of the task the
 | `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
 | `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
 | `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. Done removes its steps' landed, clean branches and worktrees at once and prints `W-n branches: …`. |
+| `zmina work done <node>/<crew>/W-n [--note] [--yes A-n]` / `work drop …` / `work reopen <node>/<crew>/W-n [--yes A-n]` (or `<node>/<crew> W-n`) | the same on a work of another node's crew: a request the owner's key signs, over the mesh session to that node (never a zmina command line there); that node checks it, writes the work and its `work` event with who asked and from where (`done, by the owner from acme-mac (seat ui)`), and signs a receipt. Prints `acme-box/ops/W-3 · done · <title> (receipt from acme-box)` (`done already`: it was, a retry is safe) and logs `work-far` here. This node's own name, or `<crew>/W-n` of a crew here, is the local verb. Only on the owner's node, and only from his own console (a plain terminal, the cockpit seat: no `$ZMINA_ROLE`, no `$ZMINA_CREW`) or with `--yes A-n`: an ask of the caller's own crew about that work (`todo add --decide --work acme-box/ops/W-3`, or of a step of it), answered yes or in words by the owner himself (not by a role, not entered by a session of another crew), and not spent: one yes, one write. Each refusal comes before anything is sent and says why. No receipt (the link died): `sent to acme-box, no receipt: see zmina work show acme-box/ops W-3; running it again is safe`. A node that takes no work writes over the mesh is named (`update zmina there`). |
 | `zmina work new … --review off\|1-5` / `work set <id> --review off\|1-5\|crew` | how its steps are reviewed: not at all, or at most that many rounds (never more than `auto_review`'s); default the crew file's. The fewest any of a step's works allows counts. |
 | `zmina work out <id> --what "<what>" --to "<whom>" --yes <A-n>` | record what went outside for the work, on the owner's yes (above). |
 | `zmina work adopt <id> --branch <name> [--repo <dir>]` / `work adopt <id> --worktree <dir>` | the work owns a branch or worktree made outside its steps (above). Refused: both or neither flag, a branch the repository lacks, `main`, the main checkout, a directory git lists as no worktree. Prints `W-3 adopted branch ui/board in <repo>`, and `W-9 let go of it` for a work the pass had put it in; `owns … already` when it does. |
 | `zmina work ownerless [--adopt] [--json]` | the branches and worktrees no task and no work owns, by repository, each with where its work stands and the work it would go to; `--adopt` adopts them (above). |
-| `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |
+| `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. A work of another node, `<node>/<crew>/W-n`, is taken as written: the ask a role's `work done <node>/<crew>/W-n --yes A-n` needs. |
 
 ## Plain text — what the owner reads
 
@@ -3454,8 +3475,13 @@ jobs that cannot be listed for certain) are parked, not shipped.
   a make verify.
 - **The gate.** The checkout of the repository must be on `main` and clean (`git status --porcelain` empty), else the loop waits
   and says why once (`loop-waits`). The merge is built in a temporary worktree of local main: `git merge --no-ff -m "Merge <the
-  task's title>" <head>`, then `make verify` there (30m at most). A conflict or a red gate merges nothing: the task is reopened
-  for its author with why (`The merge loop did not merge it: …`, the files that conflict or the end of make verify's output) and
+  task's title>" <head>`, then `make verify` there (30m at most). The worktree and the check's `TMPDIR` are in the machine's temp
+  dir with its links resolved (macOS's `/var` is `/private/var`, and git gives paths resolved): a test that compares the two
+  passes in the gate as it does in a check run elsewhere. A conflict or a red gate merges nothing: the task is reopened
+  for its author with why (`The merge loop did not merge it: …`, the files that conflict or the last line of make verify's output)
+  and, for a red gate, under `What failed:` the lines of its whole output that say what (each `--- FAIL` with what the test
+  printed, under it or with `-v` before it, a `panic:` and what follows, a package's `FAIL` line, a package that did not build; with none of them, the
+  last 10 lines), about 4 KiB at most; the loop's own events and the owner's check keep the one line. The task is then
   handed out, as a reject in review is (`loop-gate`; background work: it waits on pace while that waits, Limits: Class). The second failure of the task in a row reopens nothing: a check on the
   owner's list, and the loop takes nothing more until he closed it (`loop-held`, then `loop-released`). A gate the machine could
   not run (make not found) judges nothing and is run again.
@@ -3772,8 +3798,8 @@ task new --kind review --branch` (Review); the ask fields by `zmina todo decided
 These records, never a note or a commit message, say which tasks a batch holds. A review of a whole branch keeps
 `review: {branch, head, round, verdict}`, with `head` the branch's head when it was filed and no `of`; it is a review of that
 head only, and a branch that moved before its close is a head it does not count for. A typed ask keeps `rule.branch` and `rule.head` when it is about a branch, and `rule.base`, the commit the work
-goes onto: all three read by zmina when the ask is made, never taken from the role's words. Its `rule.snapshot` (`landed`,
-`reviews`, `landings`, `repo`) is what the branch held when filed: `todo decided --branch` reads it under the state lock from the
+goes onto: all three read by zmina when the ask is made, never taken from the role's words. Its `rule.snapshot` (`landed`, each
+member with its landing's `commit` and `prev`, `reviews`, `landings`, `repo`) is what the branch held when filed: `todo decided --branch` reads it under the state lock from the
 ledger and git (members, reviews within base..head, landings under way, the repository); when a task or ask file does not
 read it stores none and says `nothing stored: the rule will say owner`. The pass judges what it stored (below).
 
@@ -3793,7 +3819,7 @@ changed`), owner; an item that stored none, or a member's criteria and check as 
 at filing`, filed by an older build), is owner too. `landings`: no landing under way (moved, not recorded) into
 the branch at a commit in base..head, nor one whose commit is no full id of a commit in that repository (short, empty,
 absent: `T-1 commit … not read`); one is named, owner, and the lander answers the item by hand: zmina never records a landing after its branch went on. `members`: tasks whose `landed` names the branch at a commit in base..head, at least one;
-`covered`: every commit there reached by a member's landing (one put in by hand is not: owner); `task state`: all done;
+`covered`: every commit there reached by a member's landing (one put in by hand is not: owner), and each landing made on the base or on another member's landing, as its stored `prev` says (one made on a commit put in by hand between landings reaches it, and is named: `T-2 made on 1234567890ab`; a member stored with no `prev`, by an older build, too): owner; `task state`: all done;
 `author side`: every member's seat and closer, a copy counting as its role, each also as the role it stands for now (`was:`); `review`: the branch's last review within
 base..head passed exactly the head, and no other review of that head is a reject, open or unfinished (two seats on one
 head: the later accept does not outvote the reject); `reviewer`: its own seat, bound, none of the author side, as stored or as its role now; `review rounds`: the

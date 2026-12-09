@@ -138,12 +138,18 @@ func (k Kit) Settings() (values map[string]any, by map[string]string, overlaps [
 }
 
 // Check reads the kit's files as a start would, and changes nothing: a Claude kit's hooks, MCP server and settings
-// files, a Codex kit's agent and hooks files (the kinds it does not apply yet are Unbuilt's). Nil when each is well formed and
-// sets no key the rule refuses (Refused), else what is wrong with them, each naming its kind and name. Build, kit show
-// and doctor all go by it.
+// files, a Codex kit's agent and hooks files, an Antigravity kit's MCP server files as its bridge is given them
+// (antigravityMCP); the kinds it does not apply yet are Unbuilt's. Nil when each is well formed and sets no key the
+// rule refuses (Refused), else what is wrong with them, each naming its kind and name. Build, kit show and doctor all
+// go by it.
 func (k Kit) Check() error {
-	if k.Codex {
+	switch k.Runtime {
+	case RuntimeCodex:
 		return errors.Join(k.checkCodex(), k.Refused())
+	case RuntimeAntigravity:
+		_, err := k.antigravityMCP()
+
+		return err
 	}
 
 	_, herr := k.Hooks()

@@ -42,10 +42,11 @@ type kitShow struct {
 	// Bypasses says the role skips permission prompts: zmina's --settings carries skipDangerousModePermissionPrompt.
 	Bypasses bool `json:"bypasses,omitempty"`
 	// Applied says whether a start passes the kit: it does, unless a name is in no folder, a hooks, MCP server,
-	// settings or Codex agent file is not well formed (Broken), or a Codex role's kit names a kind not applied to it
-	// yet (Unbuilt), each of which refuses the start.
+	// settings or Codex agent file is not well formed (Broken), or a Codex or Antigravity role's kit names a kind not
+	// applied to it yet (Unbuilt), each of which refuses the start.
 	Applied bool `json:"applied"`
-	// Unbuilt are the kinds a Codex role's kit names that its start does not apply yet; with any, it is not started.
+	// Unbuilt are the kinds a Codex or Antigravity role's kit names that its start does not apply yet; with any, it is
+	// not started.
 	Unbuilt []string `json:"unbuilt,omitempty"`
 	// Broken says what is wrong with the kit's hooks, MCP server, settings or Codex agent files, or with a Codex role's
 	// Codex home (a hooks.json or config.toml that does not read); with it the role is not started.
@@ -94,7 +95,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 
 			if len(v.Unbuilt) > 0 {
 				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": kit " +
-					strings.Join(v.Unbuilt, ", ") + ": not applied to a Codex role by this zmina yet"}
+					strings.Join(v.Unbuilt, ", ") + ": not applied to " + runtimeArticle(v.Runtime) + " role by this zmina yet"}
 			}
 
 			return nil
@@ -108,10 +109,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 
 // kitView is a role's kit as this node resolves it; name is the role or one of its instances.
 func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
-	v := kitShow{Role: name, Kit: r.HasKit(), Runtime: "claude"}
-	if r.IsCodex() {
-		v.Runtime = "codex"
-	}
+	v := kitShow{Role: name, Kit: r.HasKit(), Runtime: roleRuntime(r)}
 
 	if !v.Kit {
 		return v
@@ -130,9 +128,12 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 	v.Entries, v.Missing = k.Entries, k.Missing
 	v.Dir = c.Layout().Kit(name)
 
-	if r.IsCodex() {
+	switch {
+	case r.IsCodex():
 		v.Flags = kit.CodexFlags(v.Dir)
-	} else {
+	case r.IsAntigravity():
+		v.Flags = kit.AntigravityFlags(v.Dir)
+	default:
 		v.Flags = k.Flags(v.Dir)
 		v.Bypasses = r.Bypasses()
 	}
@@ -229,8 +230,13 @@ func writeKit(w io.Writer, v kitShow) {
 
 	fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))
 
-	if v.Runtime == "codex" {
-		fmt.Fprintln(w, "  to its bridge, which lays that thread config over the profile's at each thread start and resume")
+	if v.Runtime == "codex" || v.Runtime == "antigravity" {
+		if v.Runtime == "codex" {
+			fmt.Fprintln(w, "  to its bridge, which lays that thread config over the profile's at each thread start and resume")
+		} else {
+			fmt.Fprintln(w, "  to its bridge, which appends its rules to the session's system prompt and opens the session with "+
+				"its MCP servers, at each start and resume")
+		}
 
 		if slices.ContainsFunc(v.Entries, func(e kit.Entry) bool { return e.Kind == kit.Skills }) {
 			fmt.Fprintf(w, "skills: linked at each start into %s of the dir it starts in, their paths in the repo's "+
@@ -239,6 +245,10 @@ func writeKit(w io.Writer, v kitShow) {
 
 		if len(v.HooksOff) > 0 {
 			fmt.Fprintf(w, "hooks off: %s\n", strings.Join(v.HooksOff, ", "))
+		}
+
+		if v.Runtime == "antigravity" {
+			fmt.Fprintln(w, "not switched off: agy's built-in skills and the user's own (~/.gemini/config) stay beside the kit's")
 		}
 	} else {
 		settings := "  and zmina's own --settings"
@@ -255,8 +265,8 @@ func writeKit(w io.Writer, v kitShow) {
 
 	switch {
 	case len(v.Unbuilt) > 0:
-		fmt.Fprintf(w, "not started: this zmina does not apply kit %s to a Codex role yet, and refuses to start it "+
-			"without them\n", strings.Join(v.Unbuilt, ", "))
+		fmt.Fprintf(w, "not started: this zmina does not apply kit %s to %s role yet, and refuses to start it "+
+			"without them\n", strings.Join(v.Unbuilt, ", "), runtimeArticle(v.Runtime))
 	case len(v.Missing) > 0:
 		fmt.Fprintln(w, "not started while a name is in no folder of kit_from")
 	case v.Broken != "":
@@ -264,4 +274,28 @@ func writeKit(w io.Writer, v kitShow) {
 	default:
 		fmt.Fprintln(w, "applied: each start builds the dir afresh and passes these flags")
 	}
+}
+
+// roleRuntime is the role's runtime by name: claude, codex or antigravity.
+func roleRuntime(r *crew.Role) string {
+	switch {
+	case r.IsCodex():
+		return "codex"
+	case r.IsAntigravity():
+		return "antigravity"
+	}
+
+	return "claude"
+}
+
+// runtimeArticle is a runtime as a sentence names it, with its article: "a Codex", "an Antigravity".
+func runtimeArticle(runtime string) string {
+	switch runtime {
+	case "codex":
+		return "a Codex"
+	case "antigravity":
+		return "an Antigravity"
+	}
+
+	return "a Claude"
 }

@@ -247,3 +247,18 @@ func readPid(t *testing.T, path string) int {
 
 	return pid
 }
+
+// A command exec killed at the context's end may close its stdout before abortWith closes ours: the Read that sees its end
+// says the context ended, not that the peer did.
+func TestReadAfterTheContextEndedSaysSoNotEOF(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	s := &cmdStream{out: io.NopCloser(strings.NewReader("")), ctx: ctx}
+	_, err := s.Read(make([]byte, 1))
+	require.ErrorIs(t, err, context.Canceled)
+
+	s.ctx = context.Background()
+	_, err = s.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.EOF, "with the context still on, the end is the peer's")
+}
