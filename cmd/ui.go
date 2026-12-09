@@ -32,6 +32,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/ui"
@@ -790,6 +791,8 @@ type uiRole struct {
 	Stuck     bool       `json:"stuck,omitempty"`
 	Milestone *milestone `json:"milestone,omitempty"`
 	Icon      string     `json:"icon"`
+	// Booting is set while the turn the role is in began with its own boot line: it is starting up, not on a talk.
+	Booting bool `json:"booting,omitempty"`
 }
 
 type milestone struct {
@@ -1063,7 +1066,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	views := shift.FoldUnderLeads(s.Views())
 
 	for _, v := range views {
-		r := uiRole{View: v, Icon: roleIcon(v.Role)}
+		r := uiRole{View: v, Icon: roleIcon(v.Role), Booting: booting(s, v)}
 		r.Stuck = v.Status == "busy" && !v.Since.IsZero() && s.Crew.StuckMinutes > 0 &&
 			now.Sub(v.Since) >= time.Duration(s.Crew.StuckMinutes)*time.Minute
 
@@ -1250,4 +1253,21 @@ func roleIcon(role string) string {
 	}
 
 	return "generic"
+}
+
+// booting reports whether the line the role's turn began with is its boot line (the crew file's boot:, or the default
+// pointer at its AGENT.md): the line kept is clipped, and zmina may add to the boot, so either may start the other.
+func booting(s *shift.Shift, v shift.View) bool {
+	if v.Opened == nil || s.Crew == nil {
+		return false
+	}
+
+	r, err := s.Crew.Role(route.Base(v.Role))
+	if err != nil {
+		return false
+	}
+
+	boot, head := strings.TrimSpace(r.Boot), strings.TrimSpace(v.Opened.Head)
+
+	return boot != "" && head != "" && (strings.HasPrefix(head, boot) || strings.HasPrefix(boot, head))
 }

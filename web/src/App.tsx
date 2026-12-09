@@ -130,31 +130,31 @@ export function App() {
         newer={live.newer}
       />
       <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
+        {place.view === "board" && (
+          <Bar
+            busy={busy}
+            cards={shown}
+            now={now}
+            allOrgs={!place.org}
+            filter={filter}
+            setFilter={setFilter}
+            openKey={open?.key || ""}
+            onOpen={(key) => go({ card: key === place.card ? "" : key })}
+          />
+        )}
         <div className={css.left}>
           {place.view === "board" ? (
-            <>
-              <Bar
-                busy={busy}
-                cards={shown}
-                now={now}
-                allOrgs={!place.org}
-                filter={filter}
-                setFilter={setFilter}
-                openKey={open?.key || ""}
-                onOpen={(key) => go({ card: key === place.card ? "" : key })}
-              />
-              <Board
-                cards={shown.filter((c) => pass(c, filter))}
-                ready={!!live.board}
-                now={now}
-                allOrgs={!place.org}
-                folded={folded}
-                toggleFold={toggleFold}
-                openKey={open?.key || ""}
-                onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
-                onDrag={() => setSeatOpen(true)}
-              />
-            </>
+            <Board
+              cards={shown.filter((c) => pass(c, filter))}
+              ready={!!live.board}
+              now={now}
+              allOrgs={!place.org}
+              folded={folded}
+              toggleFold={toggleFold}
+              openKey={open?.key || ""}
+              onOpen={(c) => go({ card: c.key === place.card ? "" : c.key })}
+              onDrag={() => setSeatOpen(true)}
+            />
           ) : (
             <Todo
               cards={shown}

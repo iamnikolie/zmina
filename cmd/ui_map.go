@@ -205,9 +205,12 @@ func mapOf(s uiSnapshot, orgs []uiMapOrg) uiMap {
 				// The line its turn started from says what the turn is about: a task still open, else a talk when it holds
 				// no task in progress.
 				if o := r.Opened; o != nil {
-					if t := active[[2]string{c.Key, o.Task}]; t != nil {
+					switch t := active[[2]string{c.Key, o.Task}]; {
+					case t != nil:
 						mr.Task = t
-					} else if mr.Task == nil && o.Head != "" {
+					case mr.Task == nil && r.Booting:
+						mr.On = &uiMapLine{From: "zmina", Head: "Starting up: reading its brief"}
+					case mr.Task == nil && o.Head != "":
 						mr.On = &uiMapLine{From: lineFrom(o), Head: o.Head}
 					}
 				}
