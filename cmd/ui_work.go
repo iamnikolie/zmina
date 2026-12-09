@@ -175,7 +175,7 @@ var linkRe = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+`)
 // workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
 // crew, for the parts kept elsewhere.
 func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}, Met: []int{}, Links: []string{}}
+	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}, Branches: []workBranch{}, Met: []int{}, Links: []string{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
@@ -196,7 +196,8 @@ func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
 		p.Work, p.Status, p.Plain = w, b.Status(w.ID, now), plainOf(p.ps, plain.Work, w.ID)
 		p.costs = a.treeCosts(s, b, w.ID)
 
-		for _, t := range b.Steps(w.ID) {
+		own := b.Steps(w.ID)
+		for _, t := range own {
 			st := stepOf(s, t, p.costs[t.ID], now)
 			st.Plain = plainOf(p.ps, plain.Step, t.ID)
 			p.Steps = append(p.Steps, st)

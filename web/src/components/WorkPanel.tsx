@@ -195,6 +195,22 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
           <Row name="Line by line" text={pl?.checks?.map((c, i) => i + 1 + ") " + c.ears + (c.how ? " [" + c.how + "]" : "")).join("\n")} />
           <Row name="Now line" text={page.status.now} />
         </div>
+        {!!page.work.trees?.length && (
+          <section className={css.sec}>
+            <h3>Branches</h3>
+            <ul className={w.out}>
+              {page.work.trees.map((t) => (
+                <li key={t.task + " " + t.branch}>
+                  <span className={w.when}>{t.task}</span>
+                  <span>
+                    {t.branch} {t.state}
+                  </span>
+                  <span className={w.yesBy}>{t.why}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {page.steps.length ? (
           <ol className={w.steps}>
             {page.steps.map((x, i) => (
