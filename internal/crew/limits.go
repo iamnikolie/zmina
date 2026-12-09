@@ -22,6 +22,8 @@ import (
 //	  #   hold: {five_hour: 97, seven_day: 98}
 //	  # pace: on (the default) or off: background work (scheduled, loop, a scout's) waits while the long window is spent ahead of pace
 //	  # pace_normal: off (the default) or points, 10 suggested: normal work waits too from that many points ahead of the pace line
+//	  antigravity: {warn: 75, checkpoint: 90, hold: 97}   # both of agy's pools; hold windows: five_hour, week
+//	  antigravity_gemini: {hold: off}                     # one pool over what antigravity: says (also antigravity_3p)
 //
 // pinned and stop are percent of the 7-day (Claude) and the weekly (Codex) window and route work. warn and checkpoint are
 // percent of every window the plan reports and say what the crew does as it fills; hold is percent of the windows it names.
@@ -29,6 +31,18 @@ import (
 type Limits struct {
 	Claude *ClaudeLimits `yaml:"claude"`
 	Codex  *CodexLimits  `yaml:"codex"`
+	// Antigravity is the thresholds of both of agy's pools; AntigravityGemini and Antigravity3P say one pool's over it.
+	Antigravity       *AntigravityLimits `yaml:"antigravity"`
+	AntigravityGemini *AntigravityLimits `yaml:"antigravity_gemini"`
+	Antigravity3P     *AntigravityLimits `yaml:"antigravity_3p"`
+}
+
+// AntigravityLimits are the thresholds of agy's pools: warn and checkpoint on both windows, hold per window (a number holds the
+// 5-hour one). They route nothing yet.
+type AntigravityLimits struct {
+	Warn       *Share      `yaml:"warn"`
+	Checkpoint *Share      `yaml:"checkpoint"`
+	Hold       *HoldShares `yaml:"hold"`
 }
 
 // ClaudeLimits: from Pinned percent of the 7-day window only work that needs Claude goes to it, from Stop percent
@@ -228,8 +242,17 @@ func (c *Crew) LimitsPolicy() limits.Policy {
 // LimitsThresholds are the thresholds the crew file states over the defaults (limits.DefaultThresholds: warn 75 and checkpoint 90
 // for every window of both plans, a hold at 97 on Claude's 5-hour window and none on a long one), a share at a time. A share that is
 // off is off.
+//
+// agy's pools are there when a role runs antigravity or the file names them (antigravity:, antigravity_gemini:, antigravity_3p:):
+// antigravity: over their defaults, then each pool's own key over it.
 func (c *Crew) LimitsThresholds() limits.Thresholds {
 	t := limits.DefaultThresholds()
+
+	if c.HasAntigravity() || (c.Limits != nil && (c.Limits.Antigravity != nil || c.Limits.AntigravityGemini != nil || c.Limits.Antigravity3P != nil)) {
+		g, p := limits.DefaultShares(limits.PlanAntigravityGemini), limits.DefaultShares(limits.PlanAntigravity3P)
+		t.AntigravityGemini, t.Antigravity3P = &g, &p
+	}
+
 	if c.Limits == nil {
 		return t
 	}
@@ -263,6 +286,23 @@ func (c *Crew) LimitsThresholds() limits.Thresholds {
 
 	if cx := c.Limits.Codex; cx != nil {
 		apply(&t.Codex, "", cx.Warn, cx.Checkpoint, cx.Hold)
+	}
+
+	for _, p := range []struct {
+		plan limits.Plan
+		to   **limits.Shares
+		own  *AntigravityLimits
+	}{{limits.PlanAntigravityGemini, &t.AntigravityGemini, c.Limits.AntigravityGemini},
+		{limits.PlanAntigravity3P, &t.Antigravity3P, c.Limits.Antigravity3P}} {
+		if *p.to == nil {
+			continue
+		}
+
+		for _, l := range []*AntigravityLimits{c.Limits.Antigravity, p.own} {
+			if l != nil {
+				apply(*p.to, limits.WindowFiveHour, l.Warn, l.Checkpoint, l.Hold)
+			}
+		}
 	}
 
 	return t
@@ -336,6 +376,15 @@ func (c *Crew) checkThresholds() error {
 		plans = append(plans, plan{limits.PlanCodex, cx.Warn, cx.Checkpoint, cx.Hold})
 	}
 
+	for _, a := range []struct {
+		key string
+		l   *AntigravityLimits
+	}{{"antigravity", c.Limits.Antigravity}, {"antigravity_gemini", c.Limits.AntigravityGemini}, {"antigravity_3p", c.Limits.Antigravity3P}} {
+		if a.l != nil {
+			plans = append(plans, plan{limits.Plan(a.key), a.l.Warn, a.l.Checkpoint, a.l.Hold})
+		}
+	}
+
 	inRange := func(key string, s *Share) error {
 		if s != nil && !s.Off && (s.N < 1 || s.N > 100) {
 			return fmt.Errorf("limits.%s is a share of the window, 1 to 100, or off, not %d", key, s.N)
@@ -368,6 +417,9 @@ func (c *Crew) checkThresholds() error {
 		}
 
 		windows := limits.PlanWindows(p.plan)
+		if strings.HasPrefix(string(p.plan), "antigravity") {
+			windows = limits.PlanWindows(limits.PlanAntigravityGemini)
+		}
 
 		for _, w := range slices.Sorted(maps.Keys(p.hold.Windows)) {
 			if !slices.Contains(windows, w) {
@@ -385,13 +437,35 @@ func (c *Crew) checkThresholds() error {
 	for _, p := range []struct {
 		name   string
 		shares limits.Shares
-	}{{"claude", t.Claude}, {"codex", t.Codex}} {
+	}{{"claude", t.Claude}, {"codex", t.Codex}, {"antigravity_gemini", t.For(limits.PlanAntigravityGemini)},
+		{"antigravity_3p", t.For(limits.PlanAntigravity3P)}} {
 		if err := p.shares.Order(); err != nil {
 			return fmt.Errorf("limits.%s: %w", p.name, err)
 		}
 	}
 
 	return nil
+}
+
+// HasAntigravity reports whether a role of the crew runs antigravity.
+func (c *Crew) HasAntigravity() bool {
+	for _, r := range c.Roles {
+		if r.IsAntigravity() {
+			return true
+		}
+	}
+
+	return false
+}
+
+// AgyBin is the agy binary whose `agy usage --json` says how full agy's pools are: the crew's antigravity: binary when a role runs
+// antigravity, else empty, and agy is not asked.
+func (c *Crew) AgyBin() string {
+	if !c.HasAntigravity() {
+		return ""
+	}
+
+	return c.Antigravity
 }
 
 // CodexHomeOf is the Codex home a Codex seat runs with: its own codex_home, else ~/.codex. Seats of different homes bill

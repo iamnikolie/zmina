@@ -21,7 +21,7 @@ func (a *app) limitsCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "limits",
-		Short: "How full the plans are: Claude's 5h and 7d, Codex's week, how old each reading is, the weekly pace, the crew's policy, and what it does as a window fills",
+		Short: "How full the plans are: Claude's 5h and 7d, Codex's week, agy's Gemini and third-party pools (5h and week), how old each reading is, the weekly pace, the crew's policy, and what it does as a window fills",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.loadCrew()
@@ -33,6 +33,11 @@ func (a *app) limitsCommand() *cobra.Command {
 
 			r, err := limits.Collect(c.Layout().Limits(), c.CodexHomes(), c.LimitsPolicy(), now)
 			if err != nil {
+				fmt.Fprintln(a.err, "zmina: warning:", err)
+			}
+
+			// agy is asked now, by a crew with an antigravity role only.
+			if err := r.AddAntigravity(c.Layout().Limits(), c.AgyBin(), true, now); err != nil {
 				fmt.Fprintln(a.err, "zmina: warning:", err)
 			}
 
@@ -110,12 +115,12 @@ func (a *app) limitsReleaseCommand() *cobra.Command {
 	}
 }
 
-// parseHoldTarget reads the plan and the optional window zmina limits release names: claude or codex, and a window of that plan by the names
-// the limits data uses (five_hour, seven_day, week), 5h and 7d for the first two.
+// parseHoldTarget reads the plan and the optional window zmina limits release names: claude, codex, antigravity-gemini or antigravity-3p,
+// and a window of that plan by the names the limits data uses (five_hour, seven_day, week), 5h and 7d for the first two.
 func parseHoldTarget(args []string) (limits.Plan, string, error) {
 	plan := limits.Plan(strings.ToLower(args[0]))
-	if plan != limits.PlanClaude && plan != limits.PlanCodex {
-		return "", "", fmt.Errorf("a plan is claude or codex, not %q", args[0])
+	if !slices.Contains(limits.Plans(), plan) {
+		return "", "", fmt.Errorf("a plan is claude, codex, antigravity-gemini or antigravity-3p, not %q", args[0])
 	}
 
 	if len(args) == 1 {
@@ -180,6 +185,34 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 		fmt.Fprintf(w, "codex\t%s\t%s\t%s\n", used, resets, seen(c.At, now, strings.TrimPrefix(c.Source, "rollout ")))
 	}
 
+	for _, p := range []struct {
+		plan limits.Plan
+		a    *limits.Antigravity
+	}{{limits.PlanAntigravityGemini, r.AntigravityGemini}, {limits.PlanAntigravity3P, r.Antigravity3P}} {
+		if p.a == nil {
+			continue
+		}
+
+		var used, resets []string
+
+		for _, win := range []struct {
+			label string
+			w     *limits.Window
+		}{{"5h", p.a.FiveHour}, {"week", p.a.Week}} {
+			if win.w == nil {
+				continue
+			}
+
+			used = append(used, win.label+" "+windowUsed(win.w, p.a.At, now))
+
+			if !win.w.Stale && win.w.Resets != nil {
+				resets = append(resets, win.label+" resets "+clock(*win.w.Resets, now))
+			}
+		}
+
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.plan, strings.Join(used, "  "), strings.Join(resets, " · "), seen(p.a.At, now, ""))
+	}
+
 	fmt.Fprintf(w, "policy\t%s\n", r.Policy)
 	fmt.Fprintf(w, "pace\t%s\n", paceLine(r))
 
@@ -200,11 +233,21 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 }
 
 // paceLine is each plan's weekly pace and what it keeps back: `claude 41% with 37% of the week gone: ahead of pace, background work
-// waits · codex off`. A plan with no reset to read the line against is unknown, and keeps nothing back.
+// waits · codex off`. A plan with no reset to read the line against is unknown, and keeps nothing back. agy's pools are said only when
+// read, and none is paced.
 func paceLine(r limits.Report) string {
 	var parts []string
 
-	for _, plan := range []limits.Plan{limits.PlanClaude, limits.PlanCodex} {
+	plans := []limits.Plan{limits.PlanClaude, limits.PlanCodex}
+	if r.AntigravityGemini != nil {
+		plans = append(plans, limits.PlanAntigravityGemini)
+	}
+
+	if r.Antigravity3P != nil {
+		plans = append(plans, limits.PlanAntigravity3P)
+	}
+
+	for _, plan := range plans {
 		p, ok := r.PaceOf(plan)
 		_, waits := r.PaceWaits(plan)
 

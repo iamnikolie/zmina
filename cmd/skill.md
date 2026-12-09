@@ -176,10 +176,10 @@ rank: 1                                  # your order of your crews for the next
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build first; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
-limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
+limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; antigravity: agy pools; see Limits
   claude: {pinned: 80, stop: 99, warn: 75, checkpoint: 90, hold: 97}   # from pinned only work that needs Claude goes to it, from stop nothing (defaults 80 and 99); warn, checkpoint: % of every window the plan reports, tell the dispatcher / ask for checkpoints; hold: deliver nothing until the reset, a number for the short window, off, or {five_hour: 97, seven_day: off} (defaults 75, 90, 97 on the 5-hour window only)
   codex: {pinned: 80, warn: 75, checkpoint: 90}                        # from pinned only work that needs Codex goes to it (default 80); the same warn and checkpoint for its weekly window; hold: {week: 97} to hold it (Codex has no short window, so by default nothing is held)
-  # pace: on (default) or off, either plan: background work (scheduled, --loop, scouts) waits while its long window is spent ahead of the weekly pace
+  # pace: on (default) or off: background work (scheduled, --loop, scouts) waits while the long window runs ahead of pace
 routes:                                  # the dispatcher's routing rules in order, the first that matches and yields a seat wins; see Routes
   - other_crew: {repo_under: ~/work/acme-lg, tell: box/acme}   # a repo under it is another crew's: tell its dispatcher
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
@@ -719,15 +719,34 @@ refuses the rest by name. `sandbox: read-only` is refused (agy has no read-only 
 `keep_tools`, `skills`, `output_cap`, `remote_control: true`) are refused as on a Codex role. `mode` belongs to
 Antigravity alone: a Claude or Codex role that sets it is refused.
 
-An Antigravity role's kit applies its `skills`, `rules` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
+An Antigravity role's kit applies its `skills`, `rules`, `hooks` and `mcp`. Each start builds `kits/<role>/`: `skills/<name>`
 linked into `.agents/skills` of the dir it starts in, as a Codex role's are (agy reads a workspace's skills there),
 `rules.md`, and `antigravity-config.json`, `{"rules": "<text>", "mcpServers": [...]}`, which its bridge reads
 (`--kit-config`): the rules go on the session's system prompt, the servers into each session's start and resume as
 ACP's list (`{"name", "command", "args": [...], "env": [{"name", "value"}]}`, or `{"type": "http", "name", "url",
 "headers": [...]}`). A server agy acp cannot be given as written refuses the start, by name: another type (`sse`), a
-key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `hooks`, `agents` or `settings`
-is refused its start (`role pat: kit names hooks, which this zmina does not apply to an Antigravity role yet`). agy's
+key besides those, a `${...}` (Claude Code expands it, agy would not). A kit naming `agents` or `settings` is
+refused its start (`role pat: kit names agents, which this zmina does not apply to an Antigravity role yet`). agy's
 built-in skills and the user's `~/.gemini/config` stay beside the kit's (`kit show` says so).
+
+Its `hooks`, Claude Code's hook files, are translated into agy's: `kits/<role>/hooks.json` holds one agy hook,
+`zmina-kit:<role>`, and each start copies it to `.agents/hooks.json` of the dir it starts in (a copy: agy does not read
+that file through a link; its path goes into zmina's block of the repo's `info/exclude`, as the skills' links do). A
+start whose kit dropped its hooks removes zmina's file (`kit-hooks-removed` in the log). agy reads one hooks file per
+workspace, so a `.agents/hooks.json` of the dir's own, or another role's, refuses a start with kit hooks by its path and
+is never touched. Events: `SessionStart`, `UserPromptSubmit` (agy's `PreInvocation`, run before a turn's first model
+call only), `PreToolUse`, `PostToolUse`, `Stop`. A tool matcher is `""` or `*` (every tool) or names joined by `|` among
+`Bash`, `Read`, `Write`, `Edit` (agy's `run_command`, `read_file`, `write_file`, `edit_file`). Each handler runs
+zmina's adapter (`zmina _agyhook`, hidden), which gives the hook's command what Claude Code would on stdin (the tool
+under its Claude name and keys), with `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_ROOT` (the kit dir), its `timeout`
+(default 600 seconds), and tells agy its answer in agy's words. What differs from Claude Code: `SessionStart` runs only
+for a new session (`source` is always `startup`); `tool_response` is agy's result text; a PreToolUse `allow` or `ask`
+does not change agy's own permission prompt (a deny, exit 2 or `continue: false` denies the call; `updatedInput`
+rewrites it, a key agy's tool has no argument for denies it); PostToolUse context and a block's reason are appended to
+the result the model reads; a Stop block continues the turn (agy stops after 11). A start is refused, naming the file
+and event, for what would not run as written: another event (`SessionEnd`, `Notification`, ...), another tool or an
+expression in a matcher (`mcp__.*`, `Edit.*`), a `SessionStart` matcher without `startup`, a hook not of type
+`command`, an `async` one. `kit show` names the translated file.
 
 The bridge (`zmina _agy`, hidden) runs `agy acp --stdio` in the role's pane: `zmina _agy --bin <agy> --session
 <session> --role <role> --state-dir <crew state>/antigravity [--kit-config <kit>/antigravity-config.json] [--resume
@@ -1413,6 +1432,37 @@ Identical consecutive ticker output is folded across commands: the first line pr
 Safe from launchd and systemd: no TTY needed, the state lock is the one every command takes, and tmux is found
 in `/opt/homebrew/bin` or `/usr/local/bin` when PATH is `/usr/bin:/bin`. Pass the crew explicitly
 (`--config ops`): such a job has no `$ZMINA_CREW`.
+
+### The dispatcher pass
+
+`runtime: pass` (the dispatcher's entry only; any other role is refused) puts zmina's own bridge in the dispatcher's
+seat instead of a Claude session. It takes what the shift posts to the dispatcher (signals, notes, its queue, by the
+same delivery, batch window and acks) from its file inbox, and answers each batch with one fresh `claude -p` run
+(`model:`, sonnet by default) that remembers nothing of the last: the crew is read anew for it (`zmina ls`, `zmina
+task ls`, `zmina peek` of the roles the batch names). The run returns actions, which the pass does through zmina's
+commands as the dispatcher: `tell` (`send --when-idle`), `restart`, `reassign` (`task set --role`), `task` (`task new
+--route`, or a role the request names), `owner` (`todo add`), `none`. The batch's ids are acked once done; a run
+with no answer, a crew that could not be read, or steps that all broke on their command ack nothing, so the lines are
+said again (renotify).
+
+The ladder is code's, kept in `state/pass/rungs.json`: about one role in 4h, at most two nudges, then one restart
+after a nudge, then one hand-over after a restart, past that only the owner; one step about a role a batch; at
+most 4 questions to the owner a day. A step the ladder does not allow is refused and shown on the seat's screen.
+`budget:` on the entry is what the runs may cost a day ($10 when none; one run at most $0.30), kept in
+`state/pass/spend.json`; past it nothing is acked, and the owner's todo hears once a day that the lines wait. A run
+that printed nothing (no login, no network) costs nothing. Each run's
+cost is logged (`pass-cost`) and `zmina usage` shows `Dispatcher pass $x: <crew> $y (n times)`. A batch of FYI lines
+alone has no run. A pass
+takes `model`, `budget` and `keep`; Claude's, Codex's and Antigravity's keys, `args` and `delivery: tmux` are refused. No context
+grows, so nothing is compacted or restarted for it.
+
+```yaml
+roles:
+  dispatcher:
+    runtime: pass
+    model: sonnet
+    budget: 10
+```
 
 ## Nodes — crews on other machines
 
@@ -5301,12 +5351,14 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
 
 ## Limits — how full the plans are
 
-`zmina limits [--json]` — how full the Claude and Codex plans are, how old each reading is, and the crew's policy for
+`zmina limits [--json]` — how full the Claude and Codex plans and agy's two pools are, how old each reading is, and the crew's policy for
 spending them. The dispatcher reads it before it routes work by plan; no status line or Codex rollout needs grepping.
 
 ```
 claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Tue 13:15   seen 2m ago
 codex    week 50%         resets Thu 09:00                        seen 3h ago (codex-dev)
+antigravity-gemini   5h 45%  week 11%   5h resets 18:35 · week resets Wed 13:35   seen just now
+antigravity-3p       5h 0%  week 0%                                                 seen just now
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
 pace     claude 41% with 18% of the week gone: ahead of pace, background work waits · codex 50% with 64% of the week gone: under pace, all work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week off
@@ -5328,6 +5380,14 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   window in this data. The beat does not walk a home's tree every minute: it keeps what it found in `limits/codex-cache.json`,
   looks at the newest rollout alone (a stat; read again only when it grew) and walks a home again after 5 minutes; `zmina limits`
   and `zmina route` read afresh.
+- **Antigravity** (agy) bills two pools apart, each with a 5-hour window and a week: its Gemini models (plan `antigravity-gemini`)
+  and the third-party ones it also runs, Claude and GPT (`antigravity-3p`). Both are read from `agy usage --json` (the buckets
+  `gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`; used is `(1 - remaining_fraction) * 100`, a window nothing was spent of has no
+  reset), by the crew's `antigravity:` binary, with a 10-second limit. agy is run only by a crew with an antigravity seat. `zmina limits` asks it each time; the beat,
+  `zmina route` and the seat rules take the reading kept in `limits/antigravity-cache.json` for 5 minutes (a failed ask keeps the last
+  reading, which goes stale on its own). An antigravity seat bills the pool of its `model:`: a `gemini…` model or none (agy's default)
+  the Gemini pool, any other the third-party pool. A pool that was not read is left out (`--json`: `antigravity_gemini`,
+  `antigravity_3p`); neither is paced.
 - **Nothing is guessed.** A window is stale when its reset has passed since the reading, or when the reading is older
   than 6 hours. A stale window prints `unknown (last 41% at Tue 14:02)` and carries `"stale": true` in `--json`, and its
   reset is not shown. A plan with no reading at all prints `unknown (…)` and is `null` in `--json`. Unknown stays
@@ -5382,7 +5442,11 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   1 to 100 or `off`; where set they must read `warn <= checkpoint <= each hold share` (a crew file that breaks this, names a window the plan
   does not report, or sets a share outside 1 to 100, is refused; a share left out has its default, so `warn: 95` alone is refused for
   its default checkpoint of 90). They do not touch `pinned` and `stop`: routing is as it was. A plan no role of the crew bills is
-  not judged.
+  not judged. agy's pools have the three marks and no routing shares: `antigravity:` sets both pools, `antigravity_gemini:` and
+  `antigravity_3p:` one pool over it; their windows are `five_hour` and `week`, and the defaults are Claude's (warn 75, checkpoint 90,
+  hold 97 on the 5-hour window). A hold of one pool keeps only the antigravity seats on that pool's models: one on `antigravity-gemini`
+  leaves a seat on `claude-…` under agy alone, and the other way round. `marks` and `--json` `thresholds` show the pools only for a crew
+  with an antigravity seat or one of these keys.
 
   ```
   limits:
@@ -5449,7 +5513,7 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
     the delivery, the courier's included, the schedules, the alarms and the ticker's starts hold the role until then exactly as for a hold
     (`ls` says `release: claude plan: 6 roles let go in turn …`). A release by the clock with no fresh reading lets the dispatcher and
     one role go and keeps the rest until a fresh reading of the new period (a reset after the old one's), or 10 minutes.
-  - **By hand**: `zmina limits release <plan> [<window>]` (the owner and the dispatcher; a role is refused) is the way out when the owner
+  - **By hand**: `zmina limits release <plan> [<window>]` (`claude`, `codex`, `antigravity-gemini`, `antigravity-3p`; the owner and the dispatcher; a role is refused) is the way out when the owner
     knows better than the readings (an account that changed with the same reset, a figure he knows is old): it lifts the holds of the plan
     that are on, those of one window when it is named (`five_hour`, `seven_day`, `week`, or `5h`, `7d`). The period is marked lifted in
     the book: it is not held again, whatever the window reads, and a later period (a later reset) may be. The roles go in turn as after

@@ -132,6 +132,10 @@ func (a *app) decideRoute(s *shift.Shift, ask routeAsk) (route.Decision, error) 
 		fmt.Fprintln(a.err, "zmina: warning:", err)
 	}
 
+	if err := rep.AddAntigravity(s.Crew.Layout().Limits(), s.Crew.AgyBin(), false, now); err != nil {
+		fmt.Fprintln(a.err, "zmina: warning:", err)
+	}
+
 	return route.Decide(table, in, route.Env{
 		Seats:      a.routeSeats(s, now),
 		Limits:     rep,

@@ -14,14 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const agyCrew = crewYAML + "  architect:\n    runtime: antigravity\n    model: test-model-high\n    mode: plan\n" +
+const agyBridgeCrew = crewYAML + "  architect:\n    runtime: antigravity\n    model: test-model-high\n    mode: plan\n" +
 	"    sandbox: workspace-write\n    approval_policy: never\n    args: [--add-dir, /extra]\n"
 
 // An Antigravity seat starts as zmina's bridge over agy acp: its fields go on the bridge's command line, its boot in a
 // 0600 file the command line names (never the boot itself), and its pane gets zmina's names without a Claude or Codex
 // home.
 func TestAntigravityCommandBootAndEnv(t *testing.T) {
-	f, _ := nativeFixture(t, agyCrew)
+	f, _ := nativeFixture(t, agyBridgeCrew)
 	f.s.AntigravityInbox = newFakePeer()
 	f.s.Crew.Antigravity = "/opt/bin/agy"
 
@@ -64,7 +64,7 @@ func TestAntigravityCommandBootAndEnv(t *testing.T) {
 
 // A start that fails takes the boot file it wrote away with it.
 func TestAntigravityBootFileGoesWhenTheStartFails(t *testing.T) {
-	f, _ := nativeFixture(t, agyCrew)
+	f, _ := nativeFixture(t, agyBridgeCrew)
 	f.s.AntigravityInbox = newFakePeer()
 	f.tm.startErr = errors.New("no server")
 
@@ -76,7 +76,7 @@ func TestAntigravityBootFileGoesWhenTheStartFails(t *testing.T) {
 // bridge's own record says it is idle: a turn that waits for an approval takes none. Its status, its presence and how
 // its line was accepted come from the bridge's registry.
 func TestAntigravityLinesGoToItsBridgeInbox(t *testing.T) {
-	f, _ := nativeFixture(t, agyCrew)
+	f, _ := nativeFixture(t, agyBridgeCrew)
 	ap := newFakePeer()
 	f.s.AntigravityInbox = ap
 

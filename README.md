@@ -80,8 +80,8 @@ roles:
 ```
 
 The same `up`, `ls`, `send`, `restart --continue` and `down` work; `zmina attach <role> --raw` opens
-the bridge console. Its kit applies skills, rules and MCP servers; hooks, agents and settings are
-refused. Details: `zmina skill` → **Antigravity roles**.
+the bridge console. Its kit applies skills, rules, MCP servers and hooks (translated into agy's);
+agents and settings are refused. Details: `zmina skill` → **Antigravity roles**.
 
 ## Install
 

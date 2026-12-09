@@ -34,6 +34,9 @@ func (s *Shift) channel(r *crew.Role) (Peer, string) {
 	if r.IsAntigravity() {
 		return s.AntigravityInbox, antigravity.InboxDir(s.antigravityDir(), r.Session)
 	}
+	if r.IsPass() {
+		return s.CodexInbox, codex.InboxDir(s.PassDir(), r.Session)
+	}
 
 	return s.Peer, s.Crew.Namespace
 }

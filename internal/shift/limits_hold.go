@@ -24,10 +24,14 @@ import (
 // When the last hold of a plan ends its roles are let go in turn, not all in one beat: the book keeps for each a time it waits until
 // (limits.Wait), and the gate holds a role until then exactly as it holds it for a hold.
 
-// PlanOf is the plan a role bills.
+// PlanOf is the plan a role bills: an antigravity seat bills one of agy's two pools by its model (limits.AntigravityPlan), so a hold
+// of one pool keeps only the seats on its models.
 func PlanOf(r *crew.Role) limits.Plan {
-	if r.IsCodex() {
+	switch {
+	case r.IsCodex():
 		return limits.PlanCodex
+	case r.IsAntigravity():
+		return limits.AntigravityPlan(r.Model)
 	}
 
 	return limits.PlanClaude
@@ -169,7 +173,7 @@ func (s *Shift) planLines(roles []string) int {
 }
 
 // PlanHolds are the plan holds that are on at now, each with the roles it keeps and the lines that wait, its times in the
-// crew's location; the plans in the order claude, codex, and a plan's windows by their reset. It reads the holds file and the
+// crew's location; the plans in the order claude, codex, agy's pools (limits.Plans), and a plan's windows by their reset. It reads the holds file and the
 // state loaded, and asks tmux nothing.
 func (s *Shift) PlanHolds(now time.Time) []limits.HoldInfo {
 	var out []limits.HoldInfo
@@ -184,11 +188,7 @@ func (s *Shift) PlanHolds(now time.Time) []limits.HoldInfo {
 
 	slices.SortStableFunc(out, func(a, b limits.HoldInfo) int {
 		if a.Plan != b.Plan {
-			if a.Plan == limits.PlanClaude {
-				return -1
-			}
-
-			return 1
+			return slices.Index(limits.Plans(), a.Plan) - slices.Index(limits.Plans(), b.Plan)
 		}
 
 		return a.Reset.Compare(b.Reset)

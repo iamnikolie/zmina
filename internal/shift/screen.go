@@ -126,13 +126,14 @@ func (s *Shift) watchScreen(name string, now time.Time) []string {
 	rs := s.State.Role(name)
 
 	_, ok, err := s.Tmux.Prompt(name)
-	if s.isBridge(name) {
+	bridged := s.isBridge(name)
+	if bridged {
 		// The bridge hides its input line during normal work. Only a structured
-		// waiting status proves that an approval or question blocks the turn.
+		// waiting status proves that an approval or question blocks the turn (the pass never asks).
 		sess := s.session(name)
 		ok, err = sess == nil || sess.Status != "waiting", nil
 	}
-	if err == nil && !ok && !s.isBridge(name) && s.trust(name) {
+	if err == nil && !ok && !bridged && s.trust(name) {
 		// Answered at once: the boot goes on.
 		return nil
 	}
@@ -187,9 +188,10 @@ func (s *Shift) watchScreen(name string, now time.Time) []string {
 		notes = append(notes, note)
 	}
 
-	// The usage limit notice: the bottom of the screen, as the engine's rules say how many rows.
+	// The usage limit notice: the bottom of the screen, as the engine's rules say how many rows. The pass's screen shows
+	// the batches it was given, other roles' words among them, and no CLI of its own: it is not read for one.
 	eng, rules := s.engineOf(name), s.ScreenRules()
-	if text, err := s.Tmux.Capture(name, rules.Window(eng, screenrules.UsageLimit, limitLines)); err == nil {
+	if text, err := s.Tmux.Capture(name, rules.Window(eng, screenrules.UsageLimit, limitLines)); err == nil && !s.isPass(name) {
 		limit := limitLine(rules, eng, text)
 
 		if limit == "" {

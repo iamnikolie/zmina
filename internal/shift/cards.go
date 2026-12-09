@@ -891,7 +891,7 @@ func (s *Shift) seenBy(name string) string {
 
 // acceptedBy is how a post is accepted: by the Claude role's inbox socket, or by the Codex or Antigravity bridge's inbox.
 func (s *Shift) acceptedBy(name string) string {
-	if r, err := s.Role(name); err == nil && r.IsCodex() {
+	if r, err := s.Role(name); err == nil && (r.IsCodex() || r.IsPass()) {
 		return AcceptedCodexInbox
 	}
 

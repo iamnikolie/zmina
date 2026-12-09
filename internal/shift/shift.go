@@ -687,6 +687,9 @@ func (s *Shift) commandIn(r *crew.Role, resume, dir string) ([]string, error) {
 	if r.IsAntigravity() {
 		return s.antigravityCommand(r, resume), nil
 	}
+	if r.IsPass() {
+		return s.passCommand(r), nil
+	}
 	argv := []string{s.Crew.Claude}
 	if r.Model != "" {
 		argv = append(argv, "--model", r.Model)
@@ -824,7 +827,8 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 		text += fmt.Sprintf("\n[zmina] Shared-runtime tools may not inherit role environment. Your role is %s; pass --crew %s on zmina commands and --role %s on task accept.", r.Name, shellWord(s.Crew.Path), shellWord(r.Name))
 	}
 	for _, role := range s.Crew.Roles {
-		if role.IsBridge() {
+		// The dispatcher pass is reached by zmina send as every dispatcher is: it alone does not make the crew mixed.
+		if role.IsBridge() && !role.IsPass() {
 			text = strings.TrimSpace(text + "\n\n" + MixedRuntimeRule)
 			break
 		}
@@ -1171,6 +1175,10 @@ func (s *Shift) start(name string, o UpOptions) error {
 	}
 
 	if err := s.linkKitSkills(r, dir); err != nil {
+		return fmt.Errorf("%s: not started: %w", name, err)
+	}
+
+	if err := s.placeKitHooks(r, dir); err != nil {
 		return fmt.Errorf("%s: not started: %w", name, err)
 	}
 

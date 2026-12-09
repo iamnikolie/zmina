@@ -448,15 +448,16 @@ kit_from: [library]
 }
 
 // An Antigravity role's kit goes to its bridge as a session config: kit show names the file, says what the bridge does
-// with it, that its skills are linked into the dir it starts in, and that agy's own customizations stay; a kit naming
-// hooks, an MCP server agy acp cannot be given, are not applied: kit show exits 1 and doctor fails, the start refused.
+// with it, that its skills are linked and its hooks copied into the dir it starts in, and that agy's own customizations
+// stay; a kit naming settings, an MCP server agy acp cannot be given, are not applied: kit show exits 1 and doctor
+// fails, the start refused.
 func TestKitShowOfAnAntigravityRole(t *testing.T) {
 	crewFile := kitTestCrew(t, `  pat:
     runtime: antigravity
-    kit: {skills: [review], rules: [house], mcp: [tracker]}
+    kit: {skills: [review], rules: [house], mcp: [tracker], hooks: [recall]}
   lee:
     runtime: antigravity
-    kit: {hooks: [recall]}
+    kit: {hooks: [recall], settings: [quiet]}
   kim:
     runtime: antigravity
     kit: {mcp: [stream]}
@@ -474,6 +475,8 @@ kit_from: [library]
 	assert.Contains(t, out, "  to its bridge, which appends its rules to the session's system prompt and opens the session "+
 		"with its MCP servers, at each start and resume\n")
 	assert.Contains(t, out, "skills: linked at each start into .agents/skills of the dir it starts in")
+	assert.Contains(t, out, "hooks: translated into agy's ("+filepath.Join(kitDir, "hooks.json")+"), copied at each start "+
+		"to .agents/hooks.json of the dir it starts in, each run through zmina's adapter\n")
 	assert.Contains(t, out, "not switched off: agy's built-in skills and the user's own (~/.gemini/config) stay beside the kit's\n")
 	assert.Contains(t, out, "applied: each start builds the dir afresh and passes these flags\n")
 
@@ -492,14 +495,14 @@ kit_from: [library]
 	assert.True(t, v.Applied)
 
 	out, _, err = zm(t, crewFile, "kit", "show", "lee")
-	assert.Contains(t, out, "not started: this zmina does not apply kit hooks to an Antigravity role yet, and refuses to "+
+	assert.Contains(t, out, "not started: this zmina does not apply kit settings to an Antigravity role yet, and refuses to "+
 		"start it without them\n")
 	assertExitCode(t, err, 1)
 
 	raw, _, err = zm(t, crewFile, "kit", "show", "lee", "--json")
 	assertExitCode(t, err, 1)
 	require.NoError(t, json.Unmarshal([]byte(raw), &v))
-	assert.Equal(t, []string{"hooks"}, v.Unbuilt)
+	assert.Equal(t, []string{"settings"}, v.Unbuilt)
 	assert.False(t, v.Applied)
 
 	out, _, err = zm(t, crewFile, "kit", "show", "kim")
@@ -508,7 +511,7 @@ kit_from: [library]
 
 	out, _, err = zm(t, crewFile, "doctor")
 	require.Error(t, err)
-	assert.Regexp(t, `fail +kit +role lee: kit names hooks, which this zmina does not apply to an Antigravity role yet: its start is refused`, out)
+	assert.Regexp(t, `fail +kit +role lee: kit names settings, which this zmina does not apply to an Antigravity role yet: its start is refused`, out)
 	assert.Regexp(t, `fail +kit +role kim: kit mcp server stream: type sse, .*: its start is refused`, out)
 	assert.NotRegexp(t, `fail +kit +role pat`, out)
 }

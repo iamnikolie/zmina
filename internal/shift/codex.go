@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
@@ -13,6 +14,9 @@ import (
 
 func (s *Shift) isCodex(name string) bool { r, err := s.Role(name); return err == nil && r.IsCodex() }
 
+// isPass reports whether a role is the dispatcher pass (runtime: pass).
+func (s *Shift) isPass(name string) bool { r, err := s.Role(name); return err == nil && r.IsPass() }
+
 func (s *Shift) registryFor(name string) Registry {
 	if s.isCodex(name) {
 		return &codex.Registry{Dir: filepath.Join(s.Crew.StateDir(), "codex")}
@@ -20,7 +24,29 @@ func (s *Shift) registryFor(name string) Registry {
 	if s.isAntigravity(name) {
 		return &antigravity.Registry{Dir: s.antigravityDir()}
 	}
+	if r, err := s.Role(name); err == nil && r.IsPass() {
+		return &codex.Registry{Dir: s.PassDir()}
+	}
 	return s.Reg
+}
+
+// PassDir is where the dispatcher pass (runtime: pass) keeps its registry record, its inbox, its rungs and its spend.
+func (s *Shift) PassDir() string { return filepath.Join(s.Crew.StateDir(), "pass") }
+
+// passCommand is the command line of the dispatcher pass: zmina's own bridge (_pass), no model session behind it.
+func (s *Shift) passCommand(r *crew.Role) []string {
+	bin, err := os.Executable()
+	if err != nil {
+		bin = "zmina"
+	}
+	argv := []string{bin, "_pass", "--session", r.Session, "--role", r.Name, "--state-dir", s.PassDir()}
+	if r.Model != "" {
+		argv = append(argv, "--model", r.Model)
+	}
+	if r.Budget > 0 {
+		argv = append(argv, "--budget", strconv.FormatFloat(r.Budget, 'f', -1, 64))
+	}
+	return argv
 }
 
 func (s *Shift) codexCommand(r *crew.Role, resume string) []string {
