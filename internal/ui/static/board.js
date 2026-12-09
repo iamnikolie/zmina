@@ -120,6 +120,22 @@ const GROUPS = [
 // first; the choice is kept.
 let folded = new Set(["done"]);
 try { const f = localStorage.getItem("zmina-folded"); if (f !== null) folded = new Set(JSON.parse(f)); } catch { /* the default */ }
+// COL_MAX is the widest an open column grows, SEAT_MAX the widest the session does. The session sits right after the
+// board and takes the room the board does not need, up to its own width; a screen wider than both leaves the rest empty
+// at the right.
+const COL_MAX = 520, SEAT_MAX = 960;
+function fitSeat() {
+  const root = document.documentElement.style;
+  if (view !== "board" || !seat.open || innerWidth <= 900) { root.removeProperty("--seat-w"); root.removeProperty("--seat-left"); return; }
+  const open = COLUMNS.filter((c) => !folded.has(c.key)).length;
+  const need = open * COL_MAX + (COLUMNS.length - open) * 44;
+  const base = Math.min(720, innerWidth * .44);
+  const w = Math.min(SEAT_MAX, Math.max(base, innerWidth - need));
+  root.setProperty("--seat-w", w + "px");
+  root.setProperty("--seat-left", Math.min(need, innerWidth - w) + "px");
+}
+window.addEventListener("resize", () => { if (typeof seat !== "undefined") fitSeat(); });
+
 function toggleFold(key) {
   folded.has(key) ? folded.delete(key) : folded.add(key);
   try { localStorage.setItem("zmina-folded", JSON.stringify([...folded])); } catch { /* the choice lives in the page */ }
@@ -462,12 +478,13 @@ function render() {
   $("today").hidden = view !== "today";
   for (const b of $("views").children) b.setAttribute("aria-selected", String(b.dataset.view === view));
   if (view === "board") {
-    $("board").style.gridTemplateColumns = COLUMNS.map((c) => (folded.has(c.key) ? "44px" : "minmax(0, " + c.fr + "fr)")).join(" ");
+    $("board").style.gridTemplateColumns = COLUMNS.map((c) => (folded.has(c.key) ? "44px" : "minmax(0, " + COL_MAX + "px)")).join(" ");
+    fitSeat();
     patch($("board"), COLUMNS.map((col) => column(col, shown(), now)));
     for (const n of $("board").querySelectorAll(".card, .line")) n.draggable = true;
   }
   if (typeof renderSeatRef === "function" && seat.open) renderSeatRef();
-  else loadToday();
+  else { loadToday(); fitSeat(); }
   renderFilter();
   renderLive();
 }
@@ -689,6 +706,7 @@ function openSeat(open) {
   $("seat").hidden = !open;
   $("seat-open").setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("with-seat", open);
+  fitSeat();
   if (!open) { clearTimeout(seat.timer); const w = seat.ws; seat.ws = null; if (w) w.close(); if (view === "today") requestAnimationFrame(wire); return; }
   if (!seat.term) {
     const css = getComputedStyle(document.documentElement);

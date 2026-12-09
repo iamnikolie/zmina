@@ -262,11 +262,12 @@
 .seat-open:hover { background: color-mix(in srgb, var(--work) 14%, var(--panel)); }
 .seat-open, .seat-open[aria-expanded="true"] { display: none; }
 body.drawer-open .seat-open { right: calc(min(760px, 48vw) + 1rem); }
-body.with-seat { padding-right: var(--seat-w); }
-body.with-seat .drawer { right: var(--seat-w); width: min(640px, 38vw); }
+/* The header line runs the whole width; the board and the session sit under it, side by side. */
+body.with-seat > main { margin-right: calc(100vw - var(--seat-left, calc(100vw - var(--seat-w)))); }
+body.with-seat .drawer { right: calc(100vw - var(--seat-left, calc(100vw - var(--seat-w)))); width: min(640px, 38vw); }
 .seat {
-  position: fixed; top: 0; right: 0; bottom: 0; width: var(--seat-w); z-index: 6; display: flex; flex-direction: column;
-  background: var(--bg); border-left: 1px solid var(--line2);
+  position: fixed; top: var(--head-h); left: var(--seat-left, calc(100vw - var(--seat-w))); bottom: 0; width: var(--seat-w); z-index: 6; display: flex; flex-direction: column;
+  background: var(--bg); border-left: 1px solid var(--line2); border-right: 1px solid var(--line2);
 }
 .seat[hidden] { display: none; }
 .seat-h { box-sizing: border-box; height: var(--head-h); display: flex; align-items: center; gap: .6rem; padding: 0 .9rem; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
@@ -288,8 +289,8 @@ body.with-seat .drawer { right: var(--seat-w); width: min(640px, 38vw); }
 .seat-drop[hidden] { display: none; }
 .card[draggable="true"], .line[draggable="true"] { -webkit-user-drag: element; }
 @media (max-width: 900px) {
-  body.with-seat { padding-right: 0; }
-  .seat { width: 100vw; }
+  body.with-seat > main { margin-right: 0; }
+  .seat { width: 100vw; left: 0; top: 0; }
   body.drawer-open .seat-open { right: 1rem; }
 }
 
