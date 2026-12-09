@@ -471,11 +471,20 @@ func TestLimitsReleaseLiftsAHoldByHand(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "limits", "release", "gemini")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "claude or codex")
+	assert.Contains(t, err.Error(), "claude, codex, antigravity-gemini or antigravity-3p")
 
 	_, _, err = zm(t, crewFile, "limits", "release", "claude", "weekly")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "five_hour, seven_day")
+
+	// agy's pools are plans too, with their windows.
+	_, _, err = zm(t, crewFile, "limits", "release", "antigravity-3p", "seven_day")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "five_hour, week")
+
+	out, _, err = zm(t, crewFile, "limits", "release", "antigravity-gemini", "5h")
+	require.NoError(t, err)
+	assert.Contains(t, out, "nothing is held for antigravity-gemini")
 }
 
 func TestDoctorSaysAHoldsFileThatDoesNotReadOrIsNewer(t *testing.T) {

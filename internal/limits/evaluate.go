@@ -124,6 +124,20 @@ func (r Report) judged(now time.Time) Report {
 		r.Codex = &cp
 	}
 
+	pool := func(a *Antigravity) *Antigravity {
+		if a == nil {
+			return nil
+		}
+
+		cp := *a
+		cp.FiveHour, cp.Week = copyWindow(a.FiveHour), copyWindow(a.Week)
+		cp.Judge(now)
+
+		return &cp
+	}
+
+	r.AntigravityGemini, r.Antigravity3P = pool(r.AntigravityGemini), pool(r.Antigravity3P)
+
 	return r
 }
 
@@ -141,7 +155,7 @@ func copyWindow(w *Window) *Window {
 	return &cp
 }
 
-// readings lists every window the report has, Claude's then Codex's.
+// readings lists every window the report has, Claude's, Codex's, then agy's pools'.
 func (r Report) readings() []windowReading {
 	var out []windowReading
 
@@ -158,6 +172,24 @@ func (r Report) readings() []windowReading {
 
 	if c := r.Codex; c != nil && c.Week != nil {
 		out = append(out, windowReading{plan: PlanCodex, name: WindowWeek, home: c.Home, w: c.Week, at: c.At})
+	}
+
+	for _, p := range []struct {
+		plan Plan
+		a    *Antigravity
+	}{{PlanAntigravityGemini, r.AntigravityGemini}, {PlanAntigravity3P, r.Antigravity3P}} {
+		if p.a == nil {
+			continue
+		}
+
+		for _, w := range []struct {
+			name string
+			w    *Window
+		}{{WindowFiveHour, p.a.FiveHour}, {WindowWeek, p.a.Week}} {
+			if w.w != nil {
+				out = append(out, windowReading{plan: p.plan, name: w.name, w: w.w, at: p.a.At})
+			}
+		}
 	}
 
 	return out

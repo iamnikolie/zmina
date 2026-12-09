@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -153,6 +154,12 @@ type agyCache struct {
 // ReadAntigravityCached is ReadAntigravity for the beat: agy is asked at most once every agyReread, and in between the reading kept
 // in dir (AntigravityCacheFile) stands. An empty bin asks nothing.
 func ReadAntigravityCached(dir, bin string, now time.Time) (gemini, thirdParty *Antigravity, err error) {
+	return readAntigravity(dir, bin, false, now)
+}
+
+// readAntigravity asks agy (bin) unless fresh is false and the reading kept in dir is younger than agyReread, and keeps what it got.
+// A failed ask keeps the last reading, which stands until it is stale on its own (Judge), and is not made again sooner either.
+func readAntigravity(dir, bin string, fresh bool, now time.Time) (gemini, thirdParty *Antigravity, err error) {
 	if bin == "" {
 		return nil, nil, nil
 	}
@@ -160,14 +167,13 @@ func ReadAntigravityCached(dir, bin string, now time.Time) (gemini, thirdParty *
 	path := filepath.Join(dir, AntigravityCacheFile)
 
 	var c agyCache
-	if raw, rerr := os.ReadFile(path); rerr == nil && json.Unmarshal(raw, &c) == nil &&
+	if raw, rerr := os.ReadFile(path); rerr == nil && json.Unmarshal(raw, &c) == nil && !fresh &&
 		now.Sub(c.Asked) >= 0 && now.Sub(c.Asked) < agyReread {
 		return c.Gemini, c.ThirdParty, nil
 	}
 
 	gemini, thirdParty, err = ReadAntigravity(bin, now)
 	if err != nil {
-		// The last reading stands until it is stale on its own (Judge); agy is asked again after agyReread.
 		gemini, thirdParty = c.Gemini, c.ThirdParty
 	}
 
@@ -177,4 +183,33 @@ func ReadAntigravityCached(dir, bin string, now time.Time) (gemini, thirdParty *
 	}
 
 	return gemini, thirdParty, err
+}
+
+// AddAntigravity puts agy's two pools in the report, judged as of now, and reads the pace again with them. bin is the agy binary,
+// empty when the crew has no antigravity role and agy is not to be asked; fresh asks it now (zmina limits), else the reading kept in
+// dir stands for agyReread (the beat, routing). The cache is written either way. A failed ask leaves the last reading, and says why.
+func (r *Report) AddAntigravity(dir, bin string, fresh bool, now time.Time) error {
+	gemini, thirdParty, err := readAntigravity(dir, bin, fresh, now)
+
+	for _, a := range []*Antigravity{gemini, thirdParty} {
+		if a != nil {
+			a.Judge(now)
+		}
+	}
+
+	r.AntigravityGemini, r.Antigravity3P = gemini, thirdParty
+	r.Pace = r.Paces(now)
+
+	return err
+}
+
+// AntigravityPlan is the pool an antigravity seat on model bills: Gemini for a gemini model and for none given (agy's default is
+// Gemini), the third-party pool for any other (claude-*, gpt-*).
+func AntigravityPlan(model string) Plan {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if m == "" || strings.HasPrefix(m, "gemini") {
+		return PlanAntigravityGemini
+	}
+
+	return PlanAntigravity3P
 }

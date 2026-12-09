@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The lengths of the long windows the pace is read on: Claude's 7 days and Codex's week are both a week.
+// The lengths of the long windows the pace is read on: Claude's 7 days, Codex's week and agy's are all a week.
 const weekLength = 7 * 24 * time.Hour
 
 // Pace is how a plan's long window (Claude's 7 days, Codex's week) is spent against the share of it gone: the pace line is the
@@ -75,7 +75,7 @@ func paceOf(plan Plan, window string, w *Window, now time.Time) (Pace, bool) {
 	return p, true
 }
 
-// Paces are the paces of both plans' long windows as of now, Claude's first; a plan with no reading or no reset has none. The
+// Paces are the paces of the plans' long windows as of now, Claude's first, then Codex's and agy's pools'; a plan with no reading or no reset has none. The
 // report's windows must already be judged (Collect does it).
 func (r Report) Paces(now time.Time) []Pace {
 	var out []Pace
@@ -88,6 +88,19 @@ func (r Report) Paces(now time.Time) []Pace {
 
 	if c := r.Codex; c != nil {
 		if p, ok := paceOf(PlanCodex, WindowWeek, c.Week, now); ok {
+			out = append(out, p)
+		}
+	}
+
+	for _, a := range []struct {
+		plan Plan
+		a    *Antigravity
+	}{{PlanAntigravityGemini, r.AntigravityGemini}, {PlanAntigravity3P, r.Antigravity3P}} {
+		if a.a == nil {
+			continue
+		}
+
+		if p, ok := paceOf(a.plan, WindowWeek, a.a.Week, now); ok {
 			out = append(out, p)
 		}
 	}
