@@ -3139,6 +3139,13 @@ first, or `task done --result`); `task done --note` alone is refused for a step.
 continues its last conversation, and keeps running when the column closes or the page goes. He clears the board and
 changes works and tasks there; it talks to the roles through zmina. A card dragged onto it, or the open work's chip,
 types `[W-n · <crew>] <title>`; a file dropped on it is kept in `files/` and its path typed. No ticker hands it work.
+It knows what the owner looks at: each board page says what it shows (`POST api/seat/view`: the view, the organization,
+the open card and its open parts, the Todo card in front of him, the cards in sight in each column, the text he selected,
+his last steps) on every change and every 25 seconds while in front, kept one record a page in `view.json` there; the
+seat's UserPromptSubmit hook (`zmina _seat-screen`, given by `--settings` at its start) puts the page he used last, of
+those still open, before each of his messages as an `<owner-screen>` block. Where he is goes every time; what is in
+sight, the selection and his steps only when they changed since the conversation was last told. A page closed or quiet
+for 75 seconds is said so. A seat started by an older zmina has no hook until it is started again.
 It is not the owner: it never answers an ask `--from hand` or `--from ui`, and his yes to something going outside is his
 own tap on the work's page. The one-shot talker it replaced (`api/talk`) is still served; the board no longer uses it.
 
