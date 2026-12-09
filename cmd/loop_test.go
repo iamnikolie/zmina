@@ -230,13 +230,36 @@ func TestLoopRedGateReopensTheTask(t *testing.T) {
 	before := git(repo, "rev-parse", "main")
 
 	a, env, _ := testLoop(t, file)
-	env.verify = errors.New("exit 2")
+	env.verify = &loop.Failed{Err: errors.New("exit 2"), Lines: "--- FAIL: TestOne (0.01s)\n    one_test.go:3: want 1\nFAIL\tacme/one\t0.1s"}
 
 	lines := loopPass(t, a)
 	require.Len(t, lines, 1)
 	assert.Contains(t, lines[0], "loop T-1: red, back to dev")
 	assert.Equal(t, before, git(repo, "rev-parse", "main"))
-	assert.Equal(t, task.Open, afterMergeTask(t, file, "T-1").State)
+
+	back := afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Open, back.State)
+	assert.Contains(t, back.Note, "make verify on the merge with main failed: exit 2")
+	assert.Contains(t, back.Note, "\nWhat failed:\n--- FAIL: TestOne (0.01s)\n    one_test.go:3: want 1\nFAIL\tacme/one\t0.1s")
+	assert.Contains(t, loopEvents(t, file), `"event":"loop-reopened","task":"T-1","by":"ticker","detail":"The merge loop did not merge `+
+		`it: make verify on the merge with main failed: exit 2: FAIL. Make it merge with local main and pass make verify, then close it again."}`,
+		"the loop's event keeps the one line")
+}
+
+// make verify that fails says what failed from its whole output: the failing tests' lines, though the tail ends in make's own.
+func TestLoopMakeSaysWhatFailed(t *testing.T) {
+	dir := t.TempDir()
+	mk := "verify:\n\t@echo '--- FAIL: TestOne (0.01s)'\n\t@echo '    one_test.go:3: want 1'\n\t@printf 'FAIL\\tacme/one\\t0.1s\\n'\n" +
+		"\t@for i in $$(seq 1 60); do echo ok acme/p$$i; done\n\t@exit 1\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Makefile"), []byte(mk), 0o600))
+
+	out, err := newLoopEnv(nil, os.Environ()).Make(context.Background(), dir, "verify")
+	assert.NotContains(t, out, "TestOne", "the tail alone misses it")
+
+	var failed *loop.Failed
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, "exit 2", err.Error())
+	assert.Equal(t, "--- FAIL: TestOne (0.01s)\n    one_test.go:3: want 1\nFAIL\tacme/one\t0.1s", failed.Lines)
 }
 
 // A red merge sends the task back as background work: while its plan is ahead of pace it waits on the pace, not handed, and the beat
@@ -359,4 +382,23 @@ func TestLoopMergeTakesNothingFromAPartlyReadLedger(t *testing.T) {
 	assert.Equal(t, before, git(repo, "rev-parse", "main"), "nothing merged")
 	assert.Nil(t, afterMergeTask(t, file, "T-1").Loop)
 	assert.Equal(t, loop.Merging, loop.ReadRecord(mustCrew(t, file).Layout().Loop()).Phase, "the merge waits in hand")
+}
+
+// The gate builds and its checks write their temporary files in the machine's temp dir with its links resolved (macOS's /var is
+// /private/var), the paths git and the code under test give.
+func TestLoopEnvResolvesTheTempDir(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "tmp")
+	require.NoError(t, os.Symlink(real, link))
+	real, err := filepath.EvalSymlinks(real)
+	require.NoError(t, err)
+	t.Setenv("TMPDIR", link)
+
+	e := newLoopEnv(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
+	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.env)
+
+	dir, err := e.TempDir()
+	require.NoError(t, err)
+	assert.Equal(t, real, filepath.Dir(dir))
+	require.NoError(t, e.Remove(dir))
 }

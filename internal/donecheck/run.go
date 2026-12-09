@@ -68,6 +68,7 @@ func Run(ctx context.Context, s Spec, dir string, env []string) Result {
 
 	res.DurationMS = time.Since(res.At).Milliseconds()
 	res.Output, res.Truncated = out.summary(secrets)
+	res.Failures = out.fail.summary(secrets)
 
 	switch {
 	case cmd.ProcessState != nil && cmd.ProcessState.Success():
@@ -98,9 +99,11 @@ func Run(ctx context.Context, s Spec, dir string, env []string) Result {
 type tail struct {
 	buf   []byte
 	total int64
+	fail  failing
 }
 
 func (t *tail) Write(p []byte) (int, error) {
+	t.fail.write(p)
 	t.total += int64(len(p))
 	t.buf = append(t.buf, p...)
 

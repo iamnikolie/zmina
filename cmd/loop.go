@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -162,7 +163,7 @@ func (a *app) newLoop(c *crew.Crew) *loop.Loop {
 
 	return &loop.Loop{
 		Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)},
-		Env:    &loopEnv{c: c, env: tmux.CleanEnv(os.Environ(), c.DropEnv)},
+		Env:    newLoopEnv(c, tmux.CleanEnv(os.Environ(), c.DropEnv)),
 		Crew:   &loopCrew{a: a, c: c},
 	}
 }
@@ -172,10 +173,23 @@ func sameRepo(c *crew.Crew) func(a, b string) bool {
 	return func(x, y string) bool { return crew.ResolvePath(c.Dir, x) == crew.ResolvePath(c.Dir, y) }
 }
 
-// loopEnv is the loop's world on this machine: git and make.
+// loopEnv is the loop's world on this machine: git and make; tmp is where its gates build ("": the machine's temp dir).
 type loopEnv struct {
 	c   *crew.Crew
 	env []string
+	tmp string
+}
+
+// newLoopEnv is the loop's world with env, the gate's worktree and its checks' TMPDIR in the machine's temp dir with its links
+// resolved. macOS's is under /var, a link to /private/var, and git and the code under test give paths with links resolved: a test
+// that compares one with a path under the unresolved TMPDIR fails in the gate and passes in a check run elsewhere.
+func newLoopEnv(c *crew.Crew, env []string) *loopEnv {
+	tmp := os.TempDir()
+	if real, err := filepath.EvalSymlinks(tmp); err == nil {
+		tmp = real
+	}
+
+	return &loopEnv{c: c, env: append(tmux.WithoutEnv(env, []string{"TMPDIR"}), "TMPDIR="+tmp), tmp: tmp}
 }
 
 func (e *loopEnv) Git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -202,7 +216,7 @@ func (e *loopEnv) Make(ctx context.Context, dir, target string) (string, error) 
 		return r.Tail(), fmt.Errorf("%w: %s", loop.ErrEnv, r.Fault())
 	}
 
-	return r.Tail(), errors.New(r.Failure(spec.Limit()))
+	return r.Tail(), &loop.Failed{Err: errors.New(r.Failure(spec.Limit())), Lines: r.Failing()}
 }
 
 // DoneCheck runs the crew's done_check s in dir, as closing a task runs it: in the machine's test turn when s asks for one (and
@@ -241,10 +255,10 @@ func (e *loopEnv) DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (
 		return r.Tail(), fmt.Errorf("%w: %s", loop.ErrEnv, r.Fault())
 	}
 
-	return r.Tail(), errors.New(r.Failure(s.Limit()))
+	return r.Tail(), &loop.Failed{Err: errors.New(r.Failure(s.Limit())), Lines: r.Failing()}
 }
 
-func (e *loopEnv) TempDir() (string, error) { return os.MkdirTemp("", "zmina-loop-") }
+func (e *loopEnv) TempDir() (string, error) { return os.MkdirTemp(e.tmp, "zmina-loop-") }
 func (e *loopEnv) Remove(dir string) error  { return os.RemoveAll(dir) }
 
 func (e *loopEnv) Now() time.Time { return time.Now() }
@@ -347,7 +361,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 			return err
 		}
 
-		s.Log(back.Role, "loop-reopened", back.ID, why)
+		s.Log(back.Role, "loop-reopened", back.ID, loopLogLine(why))
 
 		var notHanded string
 
@@ -364,6 +378,13 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 
 		return nil
 	})
+}
+
+// loopLogLine is a send-back's note as the event log keeps it: its first line, without the failing lines under it.
+func loopLogLine(why string) string {
+	line, _, _ := strings.Cut(why, "\n")
+
+	return line
 }
 
 // paceBack is SendBack while background work waits for the pace: the task is reopened waiting on the pace, as background work, with
@@ -383,7 +404,7 @@ func (lc *loopCrew) paceBack(s *shift.Shift, t task.Task, why string, p task.Pac
 		return err
 	}
 
-	s.Log(back.Role, "loop-reopened", back.ID, why)
+	s.Log(back.Role, "loop-reopened", back.ID, loopLogLine(why))
 	s.Log(back.Role, "task-paced", back.ID, p.Why)
 
 	return nil
