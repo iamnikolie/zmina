@@ -57,6 +57,9 @@ func learnLockWait(ctx context.Context, c *crew.Crew, wait time.Duration) (func(
 	}
 }
 
+// learnNow is the pass's clock: a test steps it.
+var learnNow = time.Now
+
 // learnMonday is the Monday of the week now is in, on the clock, as 2006-01-02.
 func learnMonday(now time.Time, loc *time.Location) string {
 	local := now.In(loc)
@@ -161,7 +164,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		return err
 	}
 
-	now := time.Now()
+	now := learnNow()
 
 	// A dry run reads and prints, with learn on or off: no lock, no state, no model.
 	if dry {
@@ -239,7 +242,8 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		}
 	}
 
-	// The week's spend is the larger of the log's and the state's: a log rotated, cut or lost gives nothing back.
+	// The log's sum for the week is folded into the state's, saved with this pass's hold: a cost only the log holds (an
+	// older zmina's) is kept once it has been read, and a log rotated, cut or lost later gives nothing back.
 	spent, err := learnWeekSpend(c, now)
 	if err != nil {
 		unlock()
@@ -247,7 +251,8 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		return fmt.Errorf("learn: the pass is not started: %w", err)
 	}
 
-	budget := c.Learn.RunWeekBudget() - max(spent, st.weekSpent(monday))
+	st.raise(monday, spent)
+	budget := c.Learn.RunWeekBudget() - st.weekSpent(monday)
 
 	st.Running, st.Reserved = now, max(budget, 0)
 	if err := saveLearnState(c, st); err != nil {

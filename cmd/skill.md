@@ -4939,9 +4939,12 @@ keeps the day counted and the counts each rise was reported at.
 only when something rose and the week's budget is not spent, the beat starts `zmina learn pass` in a process of its own
 (none while the Claude plan is held). One pass at a time: a pass, scheduled or by hand, refuses while another runs
 (`a pass is going since 07:02`), and the budget it is given is held in `learn/state.json` until it comes back; one that
-never does (an hour later) is counted at that budget. The week's spend is kept in `learn/state.json` too, keyed by its
-Monday (a new week starts from nothing), and a pass is given the budget less the larger of that and the log's
-`learn-cost` lines: a log rotated, cut or lost gives nothing back. A cost the log does not take stays held there and is
+never does (an hour later) is counted at that budget. The spend is kept in `learn/state.json` too, a total per week
+keyed by its Monday (`weeks`, the last 104): a pass, as it starts, raises its week's total to the log's `learn-cost`
+lines when they hold more (a cost an older zmina wrote to the log only is kept from then on), saves it with its hold,
+and is given the budget less that total; its cost is added when it ends. A week's total only rises: a log rotated, cut
+or lost gives nothing back, and a clock that steps into another week and back finds the week as it left it. An older
+state's one `week`/`spent` reads into its week and is not written again. A cost the log does not take stays held there and is
 written before the next pass starts; one that cannot be written, a week's spend that does not read, or a state that
 does not read (the beat leaves it as it is, `zmina doctor` names it) starts no pass. One
 question at a time: while the last pass's question waits on the owner (or its pick on its task), no pass starts. One model run, as the lessons triage's seat: `claude -p` under the crew's
