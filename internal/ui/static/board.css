@@ -237,7 +237,9 @@
 .w-yes-by { font-size: 12px; color: var(--faint); }
 
 /* ---- the session: the owner's own terminal, a column at the right; the board and an open work's panel make room. */
-:root { --seat-w: min(720px, 44vw); }
+:root { --seat-w: min(720px, 44vw); --head-h: 62px; }
+/* One header line across the page: the board's and the session's are the same height, whatever loads into them. */
+.top { box-sizing: border-box; height: var(--head-h); }
 .seat-open {
   position: fixed; right: 1rem; bottom: 1rem; z-index: 6; padding: .6rem 1.1rem; border-radius: 999px;
   border: 1px solid var(--work); background: var(--panel); color: var(--work); font: 600 14px var(--sans); cursor: pointer;
@@ -253,7 +255,7 @@ body.with-seat .drawer { right: var(--seat-w); width: min(640px, 38vw); }
   background: var(--bg); border-left: 1px solid var(--line2);
 }
 .seat[hidden] { display: none; }
-.seat-h { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
+.seat-h { box-sizing: border-box; height: var(--head-h); display: flex; align-items: center; gap: .6rem; padding: 0 .9rem; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
 .seat-status { flex: 1; min-width: 0; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat-status.on { color: var(--work); }
 .seat-status.bad { color: var(--you); }
