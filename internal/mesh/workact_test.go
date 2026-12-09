@@ -134,7 +134,7 @@ func TestWorkActRefusesLegacyForm(t *testing.T) {
 // A relay that kept the owner's write and sends it on its own session is refused: the request names the owner's node as its
 // sender. So is one whose sender is another node, and one with none.
 func TestWorkActRefusesAnotherSessionsRequest(t *testing.T) {
-	owner, worker, _, _, h := relayWorld(t)
+	owner, _, _, _, h := relayWorld(t)
 	svc := &workService{res: WorkActResult{State: "done", Line: "W-3 done"}}
 	h.via.services["worker"] = svc.services()
 
@@ -149,13 +149,13 @@ func TestWorkActRefusesAnotherSessionsRequest(t *testing.T) {
 	assert.Contains(t, w.Err, "signed for a session of another node")
 	assert.Empty(t, svc.seen(), "the write was not done, then or later")
 
-	_, _, wsvc, transport := workWorld(t)
+	owner2, worker2, wsvc, transport := workWorld(t)
 
-	for name, from := range map[string][]byte{"another node": worker.Cert.Key, "none": nil} {
+	for name, from := range map[string][]byte{"another node": worker2.Cert.Key, "none": nil} {
 		req := goodWork()
 		req.From, req.NotAfter = from, time.Now().Add(requestLife).Unix()
 
-		w := rawSigned(t, owner, transport, "work/act", req)
+		w := rawSigned(t, owner2, transport, "work/act", req)
 		assert.Equal(t, "err", w.Op, name)
 		assert.Contains(t, w.Err, "signed for a session of another node", name)
 	}
