@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # The slow tests (files tagged //go:build slow) are linted with the rest: make test-fast leaves them out, the linter does not.
+  build-tags:
+    - slow
+
 linters:
   settings:
     errcheck:

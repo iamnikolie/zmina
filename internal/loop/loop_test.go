@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -31,6 +32,9 @@ type fakeGit struct {
 	onGate               func() // runs while the gate merges, as if it took long
 	ffs                  []string
 	calls                []string
+	lastMerged           string            // the head the gate's last merge took
+	trees                map[string]string // commit -> tree, for rev-parse <c>^{tree}
+	mergeTree            map[string]string // head -> what merge-tree says of it (a conflict)
 }
 
 func newGit() *fakeGit {
@@ -63,6 +67,7 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 		return "", nil
 	case dir == g.gateDir && args[0] == "merge" && args[1] == "--no-ff":
 		g.merges++
+		g.lastMerged = args[len(args)-1]
 		g.mergeOf[fmt.Sprintf("merge%d", g.merges)] = args[len(args)-1]
 
 		if g.onGate != nil {
@@ -76,6 +81,20 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 		return "", nil
 	case dir == g.gateDir && cmd == "diff --name-only --diff-filter=U":
 		return g.conflict, nil
+	case dir == g.gateDir && cmd == "rev-parse --verify HEAD^{tree}":
+		if tree, ok := g.trees[g.lastMerged]; ok {
+			return tree + "\n", nil
+		}
+	case args[0] == "rev-parse" && strings.HasSuffix(args[2], "^{tree}"):
+		if tree, ok := g.trees[strings.TrimSuffix(args[2], "^{tree}")]; ok {
+			return tree + "\n", nil
+		}
+	case args[0] == "merge-tree":
+		if out, ok := g.mergeTree[args[len(args)-1]]; ok {
+			return out, errors.New("exit status 1")
+		}
+
+		return "abc1234\n", nil
 	case dir == g.gateDir && cmd == "rev-parse --verify HEAD":
 		return fmt.Sprintf("merge%d\n", g.merges), nil
 	case args[0] == "merge" && args[1] == "--abort":
@@ -95,12 +114,15 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 }
 
 type fakeEnv struct {
-	git     *fakeGit
-	now     time.Time
-	verify  error
-	onMake  func(target string)
-	made    []string
-	removed []string
+	git    *fakeGit
+	now    time.Time
+	verify error
+	// verifies, when set, are the errors of the gate's make verify runs in turn (nil passes); mainRed is make verify on main alone.
+	verifies []error
+	mainRed  error
+	onMake   func(target string)
+	made     []string
+	removed  []string
 }
 
 func (e *fakeEnv) Git(_ context.Context, dir string, args ...string) (string, error) {
@@ -112,6 +134,25 @@ func (e *fakeEnv) Make(_ context.Context, dir, target string) (string, error) {
 
 	if e.onMake != nil {
 		e.onMake(target)
+	}
+
+	if target == "verify" && e.git.lastMerged == e.git.main {
+		if e.mainRed != nil {
+			return "--- FAIL: TestSomething\nFAIL\n", &Failed{Err: e.mainRed, Lines: "--- FAIL: TestSomething"}
+		}
+
+		return "ok\n", nil
+	}
+
+	if target == "verify" && len(e.verifies) > 0 {
+		err := e.verifies[0]
+		e.verifies = e.verifies[1:]
+
+		if err != nil {
+			return "--- FAIL: TestSomething\nFAIL\n", &Failed{Err: err, Lines: "--- FAIL: TestSomething"}
+		}
+
+		return "ok\n", nil
 	}
 
 	if target == "verify" && e.verify != nil {
@@ -134,6 +175,32 @@ type fakeCrew struct {
 	sentBack    []string
 	asks        map[string]bool
 	events      []string
+	filed       []string
+	told        []string
+}
+
+func (c *fakeCrew) File(t task.Task, title, _ string) (string, error) {
+	id := fmt.Sprintf("T-%d", 9+len(c.filed))
+	c.filed = append(c.filed, id+" "+title)
+	c.tasks[id] = task.Task{ID: id, Title: title, State: task.Open, Role: "dev", Repo: t.Repo}
+
+	return id, nil
+}
+
+func (c *fakeCrew) Active(title string) (string, bool) {
+	for _, t := range c.tasks {
+		if t.Title == title && t.State == task.Open {
+			return t.ID, true
+		}
+	}
+
+	return "", false
+}
+
+func (c *fakeCrew) Tell(role, id, text string) error {
+	c.told = append(c.told, role+" "+id+" "+text)
+
+	return nil
 }
 
 func (c *fakeCrew) Tasks() ([]task.Task, error) {
@@ -469,7 +536,12 @@ func TestFailedGateSendsTheTaskBackThenHoldsForTheOwner(t *testing.T) {
 			f.git.conflict, f.env.verify = "", nil
 			f.another()
 			assert.Empty(t, f.pass(t))
-			assert.Equal(t, 2, f.git.merges)
+			// A red gate runs twice, and the first red one also runs main alone once (main not known green yet).
+			if f.git.mergeOf["merge3"] != "" {
+				assert.Equal(t, 5, f.git.merges)
+			} else {
+				assert.Equal(t, 2, f.git.merges)
+			}
 
 			f.crew.asks["A-1"] = false
 			assert.Empty(t, f.pass(t), "released; the next pass takes the next task")
@@ -580,7 +652,7 @@ func TestPassThatDiedIsFinished(t *testing.T) {
 		require.Len(t, lines, 1)
 		assert.Contains(t, lines[0], "back to dev")
 		assert.Equal(t, task.Open, f.crew.tasks["T-1"].State)
-		assert.Equal(t, 1, f.git.merges, "not gated again")
+		assert.Equal(t, 3, f.git.merges, "not gated again: twice the merge and once main alone, all in the first pass")
 	})
 }
 
@@ -651,4 +723,118 @@ func TestGateCutShortRecordsNothing(t *testing.T) {
 	assert.Empty(t, f.crew.sentBack)
 	assert.Nil(t, f.crew.tasks["T-1"].Loop)
 	assert.Empty(t, f.git.ffs)
+}
+
+// A gate red on its first run and green on its second, on the same merge, is a flake: the task is merged, not sent back, and
+// one fix of the tests that failed is filed once main has it.
+func TestAFlakyGateMergesAndFilesAFix(t *testing.T) {
+	f := fixture(t)
+	f.env.verifies = []error{errors.New("exit 2"), nil}
+
+	lines := f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "loop T-1: merged")
+	assert.Empty(t, f.crew.sentBack)
+	assert.Equal(t, []string{"T-9 Flaky in the merge gate: TestSomething"}, f.crew.filed)
+	assert.True(t, f.crew.logged("loop-flaky"))
+	assert.Empty(t, f.record().Flaky, "the flake is filed once and not kept")
+	assert.Equal(t, "merge2", f.record().MainGreen, "main the loop moved to passed make verify")
+
+	// The same tests flake again while the fix is open: nothing more is filed.
+	f.another()
+	f.env.verifies = []error{errors.New("exit 2"), nil}
+	lines = f.pass(t)
+	assert.Contains(t, strings.Join(lines, "\n"), "flaky again, T-9 is open for it")
+	assert.Len(t, f.crew.filed, 1)
+}
+
+// A gate that stays red on a main that fails make verify alone is not the task's: nothing is sent back, one fix is filed, and the
+// loop gates only that fix until main moves.
+func TestARedMainHoldsTheMergesForItsFix(t *testing.T) {
+	f := fixture(t)
+	f.env.verify = &Failed{Err: errors.New("exit 2"), Lines: "--- FAIL: TestSomething"}
+	f.env.mainRed = errors.New("exit 2")
+
+	lines := f.pass(t)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "main base1 fails alone")
+	assert.Empty(t, f.crew.sentBack, "the red is main's, not T-1's")
+	assert.Equal(t, task.Done, f.crew.tasks["T-1"].State)
+	assert.Equal(t, []string{"T-9 Main fails make verify on this machine: TestSomething"}, f.crew.filed)
+	rec := f.record()
+	assert.Equal(t, "base1", rec.MainRed)
+	assert.Equal(t, "T-9", rec.Fix)
+	assert.True(t, f.crew.logged("loop-main-red"))
+
+	merges := f.git.merges
+	lines = f.pass(t)
+	assert.Contains(t, strings.Join(lines, "\n"), "waits: main fails make verify alone at base1")
+	assert.Equal(t, merges, f.git.merges, "nothing gated while main is red and its fix is not accepted")
+
+	// Main moves (the fix landed by hand): the loop gates again.
+	f.git.main, f.git.has["base2"] = "base2", true
+	f.env.verify, f.env.mainRed = nil, nil
+	lines = f.pass(t)
+	assert.True(t, f.crew.logged("loop-main-moved"))
+	assert.Contains(t, strings.Join(lines, "\n"), "loop T-1: merged")
+	assert.Empty(t, f.record().MainRed)
+}
+
+// A red gate on a main the loop knows green is the task's own: sent back, main is not run alone again.
+func TestARedGateOnAGreenMainIsTheTasks(t *testing.T) {
+	f := fixture(t)
+	require.NoError(t, f.l.save(&Record{Since: start.Add(-time.Hour), MainGreen: "base1"}))
+	f.env.verify = errors.New("exit 2")
+
+	lines := f.pass(t)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "back to dev")
+	assert.Equal(t, 2, f.git.merges, "the merge twice, main alone never")
+	assert.Equal(t, "T-1", f.record().LastRed)
+}
+
+// The merge of a head whose tree the crew's own check passed on at close is not checked again.
+func TestTheCheckedTreeIsNotVerifiedAgain(t *testing.T) {
+	f := fixture(t)
+	tk := f.crew.tasks["T-1"]
+	tk.Closed.Check = &donecheck.Result{Run: "done-check", Source: donecheck.FromCrew, Commit: "h1", Exit: 0}
+	f.crew.tasks["T-1"] = tk
+	f.git.trees = map[string]string{"h1": "tree1"}
+
+	lines := f.pass(t)
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[0], "loop T-1: merged")
+	assert.Empty(t, f.env.made, "make verify did not run")
+
+	// A merge that is another tree than the checked one is verified.
+	f2 := fixture(t)
+	tk2 := f2.crew.tasks["T-1"]
+	tk2.Closed.Check = &donecheck.Result{Run: "done-check", Source: donecheck.FromCrew, Commit: "h0", Exit: 0}
+	f2.crew.tasks["T-1"] = tk2
+	f2.git.trees = map[string]string{"h1": "tree1", "h0": "tree0"}
+	f2.pass(t)
+	assert.Len(t, f2.env.made, 1)
+}
+
+// Once main moved, each branch still out that no longer merges with it is told now, once per main.
+func TestABranchThatNoLongerMergesIsToldEarly(t *testing.T) {
+	f := fixture(t)
+	f.git.heads["/wt/T-3"] = "h3"
+	f.git.mergeTree = map[string]string{"h3": "4b825dc642cb\ncmd/skill.md\n"}
+	f.crew.tasks["T-3"] = task.Task{ID: "T-3", Role: "dev#2", State: task.Open, Repo: repo, Worktree: "/wt/T-3"}
+	f.git.heads["/wt/T-4"] = "h4"
+	f.crew.tasks["T-4"] = task.Task{ID: "T-4", Role: "dev#3", State: task.Open, Repo: repo, Worktree: "/wt/T-4"}
+
+	lines := f.pass(t)
+	assert.Contains(t, strings.Join(lines, "\n"), "loop T-3: told dev#2 its branch conflicts with main in cmd/skill.md")
+	require.Len(t, f.crew.told, 1)
+	assert.Contains(t, f.crew.told[0], "dev#2 T-3 [zmina T-3] main moved to merge1")
+	assert.True(t, f.crew.logged("loop-conflict-ahead"))
+	assert.Equal(t, map[string]string{"T-3": "merge1"}, f.record().Told)
+}
+
+func TestFailingTests(t *testing.T) {
+	out := "=== RUN   TestA\n--- FAIL: TestA (0.1s)\n    --- FAIL: TestA/sub (0.0s)\n--- FAIL: TestB (2s)\nFAIL\tacme/x\n--- FAIL: TestA (0.1s)"
+	assert.Equal(t, []string{"TestA", "TestB"}, FailingTests(out))
+	assert.Empty(t, FailingTests("ok\tacme/x\t0.1s"))
 }

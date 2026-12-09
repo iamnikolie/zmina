@@ -184,6 +184,10 @@ func TestAcceptOneFactFails(t *testing.T) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/skill.md", Lines: []string{"x"},
 				Headings: []string{"zmina — agent reference", "## Rules — decisions without the owner", "### Kinds"}})
 		}},
+		{"skill rules section file", "rules", "cmd/skill_230_rules.md (Rules section)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "cmd/skill_230_rules.md", Lines: []string{"x"},
+				Headings: []string{"Rules — how a kind did in shadow"}})
+		}},
 		{"skill sections unknown", "rules", "cmd/skill.md (sections unknown)", func(f *AcceptFacts) {
 			f.Diff[1].Headings = nil
 		}},

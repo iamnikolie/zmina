@@ -74,15 +74,16 @@ jobs:
             exit 1
           fi
 
+      # -tags slow: the slow tests (files tagged //go:build slow, left out of make test-fast) are vetted and run here.
       - name: go vet
-        run: go vet ./...
+        run: go vet -tags slow ./...
 
       - name: go build
         run: go build ./...
 
       # The command tests alone take more than go test's default ten minutes on the macOS runner: the same limit make test sets.
       - name: go test
-        run: go test -race -count=1 -timeout 40m ./...
+        run: go test -tags slow -race -count=1 -timeout 40m ./...
 
   # The cockpit's browser fixtures (internal/ui/testdata) in headless Chrome, which the runner has; a page that
   # fails or never reports fails the job.
