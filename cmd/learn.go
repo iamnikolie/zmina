@@ -48,8 +48,11 @@ type learnState struct {
 	// is counted at it when the next one finds it gone. With no pass running it is a cost the log did not take: the
 	// next pass writes it before it starts, or does not start.
 	Reserved float64 `json:"reserved,omitempty"`
-	// Spent is what the passes of the week of Monday Week cost, kept here as well as in the log: the log's lines go
-	// with its rotation, and the week's budget is read from the larger of the two. A new week starts from nothing.
+	// Weeks is what the passes of each week cost, keyed by its Monday, kept here as well as in the log: the log's lines
+	// go with its rotation. A week's total is only ever raised (by a pass's cost, or to the log's sum when a pass
+	// starts), never reset or written over: a clock that steps into another week and back finds the week as it left it.
+	Weeks map[string]float64 `json:"weeks,omitempty"`
+	// Week and Spent are the one week an older zmina kept: read into Weeks, never written again.
 	Week  string  `json:"week,omitempty"`
 	Spent float64 `json:"spent,omitempty"`
 	// Open is the week's question while it waits; Picks the candidates the owner picked; Past every candidate
@@ -83,25 +86,52 @@ func readLearnState(c *crew.Crew) (learnState, error) {
 		return learnState{}, fmt.Errorf("learn/state.json: %w", err)
 	}
 
+	// An older zmina's one week folds into Weeks: its spend kept, the pair not written again.
+	if st.Week != "" {
+		st.raise(st.Week, st.Spent)
+	}
+
+	st.Week, st.Spent = "", 0
+
 	return st, nil
 }
 
-// weekSpent is what the state holds the week of monday cost.
-func (st learnState) weekSpent(monday string) float64 {
-	if st.Week != monday {
-		return 0
-	}
+// learnKeepWeeks is how many weeks the state keeps the spend of: the newest by their Monday. A clock stepped far
+// ahead adds one week, and does not push out the ones before it.
+const learnKeepWeeks = 104
 
-	return st.Spent
-}
+// weekSpent is what the state holds the week of monday cost.
+func (st learnState) weekSpent(monday string) float64 { return st.Weeks[monday] }
 
 // charge adds a cost to the week of monday.
 func (st *learnState) charge(monday string, usd float64) {
-	if st.Week != monday {
-		st.Week, st.Spent = monday, 0
+	st.raise(monday, st.Weeks[monday]+usd)
+}
+
+// raise takes the week of monday up to usd, when it holds less: a week's total never goes down.
+func (st *learnState) raise(monday string, usd float64) {
+	if monday == "" || usd <= st.Weeks[monday] {
+		return
 	}
 
-	st.Spent += usd
+	if st.Weeks == nil {
+		st.Weeks = map[string]float64{}
+	}
+
+	st.Weeks[monday] = usd
+
+	if len(st.Weeks) > learnKeepWeeks {
+		keys := make([]string, 0, len(st.Weeks))
+		for k := range st.Weeks {
+			keys = append(keys, k)
+		}
+
+		sort.Strings(keys)
+
+		for _, k := range keys[:len(keys)-learnKeepWeeks] {
+			delete(st.Weeks, k)
+		}
+	}
 }
 
 func saveLearnState(c *crew.Crew, st learnState) error {
