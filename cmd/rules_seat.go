@@ -116,6 +116,10 @@ func seatHostFacts(f *rule.SeatFacts, c *crew.Crew, h ruleHost, pids []int, now 
 	rep, _ := limits.Collect(c.Layout().Limits(), c.CodexHomes(), c.LimitsPolicy(), now)
 	plan := limits.Plan(f.Plan)
 
+	if plan.IsAntigravity() {
+		_ = rep.AddAntigravity(c.Layout().Limits(), c.AgyBin(), false, now)
+	}
+
 	if p, ok := rep.PaceOf(plan); ok {
 		f.Pace = &rule.SeatPace{Used: p.Used, Line: p.Line, Estimated: p.Estimated}
 	}
@@ -135,6 +139,18 @@ func seatHostFacts(f *rule.SeatFacts, c *crew.Crew, h ruleHost, pids []int, now 
 
 		if cx := rep.Codex; cx != nil {
 			f.Windows = seatWindows(map[string]*limits.Window{limits.WindowWeek: cx.Week}, limits.WindowWeek)
+		}
+	case limits.PlanAntigravityGemini, limits.PlanAntigravity3P:
+		f.Checkpoint = int(shares.For(plan).Checkpoint)
+
+		a := rep.AntigravityGemini
+		if plan == limits.PlanAntigravity3P {
+			a = rep.Antigravity3P
+		}
+
+		if a != nil {
+			f.Windows = seatWindows(map[string]*limits.Window{limits.WindowFiveHour: a.FiveHour, limits.WindowWeek: a.Week},
+				limits.WindowFiveHour, limits.WindowWeek)
 		}
 	}
 }

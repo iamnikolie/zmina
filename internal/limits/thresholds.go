@@ -97,6 +97,9 @@ func (s Shares) HoldOf(window string) Share { return s.Hold[window] }
 type Thresholds struct {
 	Claude Shares `json:"claude"`
 	Codex  Shares `json:"codex"`
+	// AntigravityGemini and Antigravity3P are agy's two pools: nil for a crew with no antigravity role whose file names neither.
+	AntigravityGemini *Shares `json:"antigravity_gemini,omitempty"`
+	Antigravity3P     *Shares `json:"antigravity_3p,omitempty"`
 }
 
 // The default thresholds: warn and checkpoint on every window of both plans, hold on the short window only.
@@ -106,21 +109,29 @@ const (
 	DefaultHold       = 97
 )
 
+// Plans are every plan zmina reads, in the order it names them.
+func Plans() []Plan { return []Plan{PlanClaude, PlanCodex, PlanAntigravityGemini, PlanAntigravity3P} }
+
+// IsAntigravity reports whether the plan is one of agy's two pools.
+func (p Plan) IsAntigravity() bool { return p == PlanAntigravityGemini || p == PlanAntigravity3P }
+
 // PlanWindows are the windows a plan reports, short first: Claude's 5-hour and 7-day, Codex's week (its rollouts carry no
-// short window yet, so by default Codex holds nothing).
+// short window yet, so by default Codex holds nothing), each agy pool's 5-hour window and week.
 func PlanWindows(plan Plan) []string {
 	switch plan {
 	case PlanClaude:
 		return []string{WindowFiveHour, WindowSevenDay}
 	case PlanCodex:
 		return []string{WindowWeek}
+	case PlanAntigravityGemini, PlanAntigravity3P:
+		return []string{WindowFiveHour, WindowWeek}
 	}
 
 	return nil
 }
 
 // DefaultShares are the thresholds of a crew file that says nothing of them: warn 75 and checkpoint 90, and a hold at 97 on the
-// plan's short window (Claude's 5-hour window) and none on a long one.
+// plan's short window (the 5-hour window of Claude and of agy's pools) and none on a long one.
 func DefaultShares(plan Plan) Shares {
 	s := Shares{Warn: DefaultWarn, Checkpoint: DefaultCheckpoint, Hold: map[string]Share{}}
 
@@ -128,32 +139,48 @@ func DefaultShares(plan Plan) Shares {
 		s.Hold[w] = 0
 	}
 
-	if plan == PlanClaude {
+	if plan == PlanClaude || plan.IsAntigravity() {
 		s.Hold[WindowFiveHour] = DefaultHold
 	}
 
 	return s
 }
 
-// DefaultThresholds are the thresholds of a crew file with no limits: key.
+// DefaultThresholds are the thresholds of a crew file with no limits: key. agy's pools are left out: For gives them their
+// defaults, and a crew with an antigravity role states them (crew.LimitsThresholds).
 func DefaultThresholds() Thresholds {
 	return Thresholds{Claude: DefaultShares(PlanClaude), Codex: DefaultShares(PlanCodex)}
 }
 
-// For is the shares of one plan; none (all off) for a plan that is not known.
+// For is the shares of one plan: an agy pool the thresholds leave out has its defaults; none (all off) for a plan that is not known.
 func (t Thresholds) For(plan Plan) Shares {
+	pool := func(s *Shares) Shares {
+		if s == nil {
+			return DefaultShares(plan)
+		}
+
+		return *s
+	}
+
 	switch plan {
 	case PlanClaude:
 		return t.Claude
 	case PlanCodex:
 		return t.Codex
+	case PlanAntigravityGemini:
+		return pool(t.AntigravityGemini)
+	case PlanAntigravity3P:
+		return pool(t.Antigravity3P)
 	}
 
 	return Shares{}
 }
 
 // Any reports whether any threshold of any plan is set.
-func (t Thresholds) Any() bool { return t.Claude.any() || t.Codex.any() }
+func (t Thresholds) Any() bool {
+	return t.Claude.any() || t.Codex.any() || (t.AntigravityGemini != nil && t.AntigravityGemini.any()) ||
+		(t.Antigravity3P != nil && t.Antigravity3P.any())
+}
 
 func (s Shares) any() bool {
 	if s.Warn.On() || s.Checkpoint.On() {
@@ -214,9 +241,20 @@ func (s Shares) String() string {
 	return part("warn", s.Warn) + ", " + part("checkpoint", s.Checkpoint) + ", " + hold
 }
 
-// String is the thresholds in one line, as `zmina limits` prints them.
+// String is the thresholds in one line, as `zmina limits` prints them; an agy pool only when the thresholds have it.
 func (t Thresholds) String() string {
-	return "claude: " + t.Claude.String() + " · codex: " + t.Codex.String()
+	out := "claude: " + t.Claude.String() + " · codex: " + t.Codex.String()
+
+	for _, p := range []struct {
+		plan Plan
+		s    *Shares
+	}{{PlanAntigravityGemini, t.AntigravityGemini}, {PlanAntigravity3P, t.Antigravity3P}} {
+		if p.s != nil {
+			out += " · " + string(p.plan) + ": " + p.s.String()
+		}
+	}
+
+	return out
 }
 
 // Order reports what is wrong with the order of the shares: warn above checkpoint, or either above the hold share of a window,

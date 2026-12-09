@@ -249,3 +249,58 @@ func TestRolePaceKey(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `want on or off, not "later"`)
 }
+
+// agy's pools are in the thresholds of a crew with an antigravity seat, at Claude's defaults; antigravity: sets both and each pool's
+// own key one over it.
+func TestAntigravityThresholds(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	seat := "  gem:\n    runtime: antigravity\n    model: gemini-4-neon-high\n"
+	def := limits.DefaultShares(limits.PlanAntigravityGemini)
+
+	c, err := Load(write(t, limitsBase))
+	require.NoError(t, err)
+	assert.False(t, c.HasAntigravity())
+	assert.Empty(t, c.AgyBin())
+	assert.Nil(t, c.LimitsThresholds().AntigravityGemini)
+
+	c, err = Load(write(t, limitsBase+seat))
+	require.NoError(t, err)
+	assert.True(t, c.HasAntigravity())
+	assert.Equal(t, "agy", c.AgyBin())
+	require.NotNil(t, c.LimitsThresholds().AntigravityGemini)
+	assert.Equal(t, def, *c.LimitsThresholds().AntigravityGemini)
+	assert.Equal(t, def, *c.LimitsThresholds().Antigravity3P)
+
+	c, err = Load(write(t, "limits:\n  antigravity: {warn: 60, hold: {week: 99}}\n  antigravity_3p: {hold: off, checkpoint: 80}\n"+limitsBase))
+	require.NoError(t, err)
+	assert.Empty(t, c.Warnings)
+
+	got := c.LimitsThresholds()
+	require.NotNil(t, got.AntigravityGemini)
+	assert.Equal(t, shares(60, 90, map[string]limits.Share{limits.WindowFiveHour: 97, limits.WindowWeek: 99}), *got.AntigravityGemini)
+	assert.Equal(t, shares(60, 80, map[string]limits.Share{limits.WindowFiveHour: 0, limits.WindowWeek: 99}), *got.Antigravity3P)
+	assert.Equal(t, limits.DefaultShares(limits.PlanClaude), got.Claude, "other plans keep theirs")
+}
+
+func TestAntigravityThresholdsAreChecked(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	cases := map[string]string{
+		"limits:\n  antigravity: {warn: 0}\n":                      "limits.antigravity.warn is a share of the window, 1 to 100, or off, not 0",
+		"limits:\n  antigravity_gemini: {hold: {seven_day: 97}}\n": `limits.antigravity_gemini.hold: no window "seven_day": the windows are five_hour, week`,
+		"limits:\n  antigravity_3p: {checkpoint: 98}\n":            "limits.antigravity_3p: checkpoint 98 is above the hold of the 5h window 97",
+	}
+
+	for in, want := range cases {
+		_, err := Load(write(t, in+limitsBase))
+		require.Error(t, err, in)
+		assert.Contains(t, err.Error(), want, in)
+	}
+
+	// The pools route nothing: a routing share is a key it does not know.
+	c, err := Load(write(t, "limits:\n  antigravity: {pinned: 80}\n"+limitsBase))
+	require.NoError(t, err)
+	require.Len(t, c.Warnings, 1)
+	assert.Contains(t, c.Warnings[0], `unknown key "pinned"`)
+}

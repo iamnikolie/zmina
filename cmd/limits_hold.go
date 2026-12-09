@@ -12,8 +12,8 @@ import (
 )
 
 // limitsSnapshot is how full the plans are as the beat judges the crew's thresholds by: read here, outside the state lock,
-// because a Codex rollout is found by walking a directory. A plan no role of the crew bills is not read (a crew with no Codex
-// seat never walks ~/.codex). A crew whose thresholds are all off and that paces no scheduled run reads nothing, and the report is
+// because a Codex rollout is found by walking a directory and agy is a program to run. A plan no role of the crew bills is not read (a
+// crew with no Codex seat never walks ~/.codex, one with no antigravity seat never runs agy). A crew whose thresholds are all off and that paces no scheduled run reads nothing, and the report is
 // empty: the beat still ends a hold that is on the book (the share was turned off, or its reset time passed). Nil: the beat judges none, because the crew
 // file does not load; the holds already on the book still hold until their reset time.
 func (a *app) limitsSnapshot(now time.Time) *limits.Report {
@@ -41,6 +41,11 @@ func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 
 	r, err := limits.CollectCached(c.Layout().Limits(), homes, c.LimitsPolicy(), now)
 	if err != nil {
+		fmt.Fprintln(a.err, "zmina: warning:", err)
+	}
+
+	// agy is asked only by a crew with an antigravity seat, and at most once every five minutes.
+	if err := r.AddAntigravity(c.Layout().Limits(), c.AgyBin(), false, now); err != nil {
 		fmt.Fprintln(a.err, "zmina: warning:", err)
 	}
 
@@ -104,7 +109,7 @@ func holdFooter(s *shift.Shift) []string {
 func waitLines(waits []limits.Wait, now time.Time) []string {
 	var out []string
 
-	for _, plan := range []limits.Plan{limits.PlanClaude, limits.PlanCodex} {
+	for _, plan := range limits.Plans() {
 		n := 0
 
 		var last time.Time

@@ -173,7 +173,11 @@ type Report struct {
 	// Claude and Codex are nil when no reading was ever found.
 	Claude *Claude `json:"claude"`
 	Codex  *Codex  `json:"codex"`
-	Policy Policy  `json:"policy"`
+	// AntigravityGemini and Antigravity3P are agy's two pools (AddAntigravity); nil when agy was not asked or named neither of
+	// the pool's windows.
+	AntigravityGemini *Antigravity `json:"antigravity_gemini,omitempty"`
+	Antigravity3P     *Antigravity `json:"antigravity_3p,omitempty"`
+	Policy            Policy       `json:"policy"`
 	// Pace is each plan's long window against the share of it gone (Paces), Claude's first; a plan with no reset has none.
 	Pace []Pace `json:"pace,omitempty"`
 	// Thresholds and Holds are what the commands add after Collect: the shares the crew acts on as a window fills, and the
@@ -257,6 +261,19 @@ func (r Report) In(loc *time.Location) Report {
 		c.Week, c.At = window(c.Week), c.At.In(loc)
 		r.Codex = &c
 	}
+
+	pool := func(a *Antigravity) *Antigravity {
+		if a == nil {
+			return nil
+		}
+
+		cp := *a
+		cp.FiveHour, cp.Week, cp.At = window(a.FiveHour), window(a.Week), a.At.In(loc)
+
+		return &cp
+	}
+
+	r.AntigravityGemini, r.Antigravity3P = pool(r.AntigravityGemini), pool(r.Antigravity3P)
 
 	if len(r.Pace) > 0 {
 		paces := make([]Pace, len(r.Pace))

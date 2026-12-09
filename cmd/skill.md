@@ -176,10 +176,10 @@ rank: 1                                  # your order of your crews for the next
 reconcile: on                            # a seat that holds an open task should be up: a task or a line for a seat that is down starts it (assign), the beat starts one found down with an open task (restart; tries: 1-5 failed starts before it is marked broken) and reports, with orphans: down also takes down, a session no role names (orphans: down|report|off); or a block naming only the parts it wants: {assign: true}; default off; every zmina must be this build first; see Reconcile
 courier: off                             # no courier service beside the ticker: a line for a role waits for the beat, up to a minute (on or off; default on; see The ticker)
 retention: 45d                           # how long finished work stays where it is before the ticker's daily pass moves it to archive/ (30d at least, or off; default 30d; see Retention)
-limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; see Limits
+limits:                                  # how the crew spends its plans; pinned and stop in % of the 7-day (Claude) and weekly (Codex) window; antigravity: agy pools; see Limits
   claude: {pinned: 80, stop: 99, warn: 75, checkpoint: 90, hold: 97}   # from pinned only work that needs Claude goes to it, from stop nothing (defaults 80 and 99); warn, checkpoint: % of every window the plan reports, tell the dispatcher / ask for checkpoints; hold: deliver nothing until the reset, a number for the short window, off, or {five_hour: 97, seven_day: off} (defaults 75, 90, 97 on the 5-hour window only)
   codex: {pinned: 80, warn: 75, checkpoint: 90}                        # from pinned only work that needs Codex goes to it (default 80); the same warn and checkpoint for its weekly window; hold: {week: 97} to hold it (Codex has no short window, so by default nothing is held)
-  # pace: on (default) or off, either plan: background work (scheduled, --loop, scouts) waits while its long window is spent ahead of the weekly pace
+  # pace: on (default) or off: background work (scheduled, --loop, scouts) waits while the long window runs ahead of pace
 routes:                                  # the dispatcher's routing rules in order, the first that matches and yields a seat wins; see Routes
   - other_crew: {repo_under: ~/work/acme-lg, tell: box/acme}   # a repo under it is another crew's: tell its dispatcher
   - continuation: {fresh_over: 80}       # --after T-n: the seat that did it, a fresh copy once its context is over 80%
@@ -5340,12 +5340,14 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
 
 ## Limits — how full the plans are
 
-`zmina limits [--json]` — how full the Claude and Codex plans are, how old each reading is, and the crew's policy for
+`zmina limits [--json]` — how full the Claude and Codex plans and agy's two pools are, how old each reading is, and the crew's policy for
 spending them. The dispatcher reads it before it routes work by plan; no status line or Codex rollout needs grepping.
 
 ```
 claude   5h 12%  7d 41%   5h resets 21:40 · 7d resets Tue 13:15   seen 2m ago
 codex    week 50%         resets Thu 09:00                        seen 3h ago (codex-dev)
+antigravity-gemini   5h 45%  week 11%   5h resets 18:35 · week resets Wed 13:35   seen just now
+antigravity-3p       5h 0%  week 0%                                                 seen just now
 policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
 pace     claude 41% with 18% of the week gone: ahead of pace, background work waits · codex 50% with 64% of the week gone: under pace, all work runs
 marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week off
@@ -5367,6 +5369,14 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   window in this data. The beat does not walk a home's tree every minute: it keeps what it found in `limits/codex-cache.json`,
   looks at the newest rollout alone (a stat; read again only when it grew) and walks a home again after 5 minutes; `zmina limits`
   and `zmina route` read afresh.
+- **Antigravity** (agy) bills two pools apart, each with a 5-hour window and a week: its Gemini models (plan `antigravity-gemini`)
+  and the third-party ones it also runs, Claude and GPT (`antigravity-3p`). Both are read from `agy usage --json` (the buckets
+  `gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`; used is `(1 - remaining_fraction) * 100`, a window nothing was spent of has no
+  reset), by the crew's `antigravity:` binary, with a 10-second limit. agy is run only by a crew with an antigravity seat. `zmina limits` asks it each time; the beat,
+  `zmina route` and the seat rules take the reading kept in `limits/antigravity-cache.json` for 5 minutes (a failed ask keeps the last
+  reading, which goes stale on its own). An antigravity seat bills the pool of its `model:`: a `gemini…` model or none (agy's default)
+  the Gemini pool, any other the third-party pool. A pool that was not read is left out (`--json`: `antigravity_gemini`,
+  `antigravity_3p`); neither is paced.
 - **Nothing is guessed.** A window is stale when its reset has passed since the reading, or when the reading is older
   than 6 hours. A stale window prints `unknown (last 41% at Tue 14:02)` and carries `"stale": true` in `--json`, and its
   reset is not shown. A plan with no reading at all prints `unknown (…)` and is `null` in `--json`. Unknown stays
@@ -5421,7 +5431,11 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
   1 to 100 or `off`; where set they must read `warn <= checkpoint <= each hold share` (a crew file that breaks this, names a window the plan
   does not report, or sets a share outside 1 to 100, is refused; a share left out has its default, so `warn: 95` alone is refused for
   its default checkpoint of 90). They do not touch `pinned` and `stop`: routing is as it was. A plan no role of the crew bills is
-  not judged.
+  not judged. agy's pools have the three marks and no routing shares: `antigravity:` sets both pools, `antigravity_gemini:` and
+  `antigravity_3p:` one pool over it; their windows are `five_hour` and `week`, and the defaults are Claude's (warn 75, checkpoint 90,
+  hold 97 on the 5-hour window). A hold of one pool keeps only the antigravity seats on that pool's models: one on `antigravity-gemini`
+  leaves a seat on `claude-…` under agy alone, and the other way round. `marks` and `--json` `thresholds` show the pools only for a crew
+  with an antigravity seat or one of these keys.
 
   ```
   limits:
@@ -5488,7 +5502,7 @@ hold     claude 5h window at 97%, until 21:40 (6 roles, 14 lines waiting); the o
     the delivery, the courier's included, the schedules, the alarms and the ticker's starts hold the role until then exactly as for a hold
     (`ls` says `release: claude plan: 6 roles let go in turn …`). A release by the clock with no fresh reading lets the dispatcher and
     one role go and keeps the rest until a fresh reading of the new period (a reset after the old one's), or 10 minutes.
-  - **By hand**: `zmina limits release <plan> [<window>]` (the owner and the dispatcher; a role is refused) is the way out when the owner
+  - **By hand**: `zmina limits release <plan> [<window>]` (`claude`, `codex`, `antigravity-gemini`, `antigravity-3p`; the owner and the dispatcher; a role is refused) is the way out when the owner
     knows better than the readings (an account that changed with the same reset, a figure he knows is old): it lifts the holds of the plan
     that are on, those of one window when it is named (`five_hour`, `seven_day`, `week`, or `5h`, `7d`). The period is marked lifted in
     the book: it is not held again, whatever the window reads, and a later period (a later reset) may be. The roles go in turn as after
