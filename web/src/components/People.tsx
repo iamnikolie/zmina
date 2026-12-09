@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { ago, clock, money, subject } from "../format";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState, Busy, Card, CostState, Finished, PeopleState, Person, Seat, SeatState, Span } from "../types";
+import { Loading } from "./Bar";
 import bar from "./Bar.module.css";
 import { CardView } from "./Board";
 import { Face, useSeat } from "./Face";
@@ -60,7 +61,16 @@ const hm = (min: number) => (min < 60 ? min + "m" : Math.floor(min / 60) + "h" +
 
 export function People(p: Props) {
   const { board, place } = p;
-  if (!board) return <div className={css.view} />;
+  // Before the first board, the shapes of its people shimmer where they will be.
+  if (!board)
+    return (
+      <div className={css.view}>
+        <div className={css.page}>
+          <Loading />
+          <Loading />
+        </div>
+      </div>
+    );
   const seats = (board.seats || []).filter((s) => !place.org || s.org === place.org);
   const crewSeats = place.crew ? (board.seats || []).filter((s) => s.at === place.crew) : [];
   const crewName = crewSeats[0]?.crew || place.crew;

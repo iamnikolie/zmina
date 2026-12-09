@@ -83,7 +83,7 @@ interface Props {
 }
 
 // Loading is the bar before the first board: four tiles drawn in outline, shimmering.
-function Loading() {
+export function Loading() {
   return (
     <div className={css.tiles} aria-label="Reading the crews" role="status">
       {[0, 1, 2, 3].map((i) => (
