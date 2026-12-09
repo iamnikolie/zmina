@@ -3195,7 +3195,7 @@ the next day. The language is the cockpit's choice, else the crew's `owner_lang`
 
 | Command | Does |
 |---|---|
-| `zmina plain index [--max <n>] [--dry-run]` | make the plain text of the live records that lack it now (open works and those closed today, their steps, open asks to the owner); `--max` how many at most (default 12); `--dry-run` lists them and runs no model |
+| `zmina plain index [<id>...] [--max <n>] [--dry-run]` | make the plain text of the live records that lack it now (open works and those closed today, their steps, open asks to the owner), or of only the records named; `--max` how many at most (default 12); `--dry-run` lists them and runs no model |
 | `zmina plain show <W-n\|T-n\|A-n>` | the plain text kept for a work, a step or an ask, as JSON |
 
 ## Self-judged — where a role judges its own case

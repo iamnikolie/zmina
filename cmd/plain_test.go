@@ -105,6 +105,8 @@ func TestTheOwnersTextIsMadeOnceForEachVersionOfARecord(t *testing.T) {
 	require.GreaterOrEqual(t, len(prompts), 2)
 	assert.Contains(t, prompts[1], "Your last answer was refused: gets: it names an id (T-12)")
 	assert.Contains(t, prompts[0], `"ru"`)
+	assert.Contains(t, prompts[0], "are teams, not servers")
+	assert.NotContains(t, prompts[0], "%!", "the head is filled")
 
 	n := len(prompts)
 	out, _, err = zm(t, path, "plain", "index")
@@ -124,6 +126,10 @@ func TestTheOwnersTextIsMadeOnceForEachVersionOfARecord(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "work W-1", "another language: made again")
 	assert.Contains(t, out, "to make in en")
+
+	out, _, err = zm(t, path, "plain", "index", "--dry-run", "W-9")
+	require.NoError(t, err)
+	assert.Contains(t, out, "nothing to say", "only the records named")
 
 	show, _, err := zm(t, path, "plain", "show", "w-1")
 	require.NoError(t, err)

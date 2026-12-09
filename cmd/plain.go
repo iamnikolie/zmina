@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -96,10 +97,16 @@ type plainJob struct {
 	at    time.Time
 }
 
+// plainVersion is the prompts' version: a change to them that should remake what was made raises it.
+const plainVersion = "4:"
+
 const plainHead = "You write for the owner of an AI team: a busy person who does not read the team's internal notes. " +
 	"Write every field meant for him in the language with the code %q: everyday words, short, concrete. Never write task, " +
 	"work or ask ids (like T-12, W-3, A-5), commit hashes, file names, paths, commands, flags or role names: say what it " +
-	"means for him instead. Product names are fine. Do not invent what the text does not say.\n\n"
+	"means for him instead. Product and tool names are fine. Do not invent what the text does not say: no condition, " +
+	"result, blocker or decision that is not written there. Names: %s are teams, not servers; dev, lead, devops, " +
+	"reviewer, dispatcher and the like are members of a team, not systems; a name you do not know stays as written. Keep " +
+	"what the text says it is about (the project, the product) so he knows where it is.\n\n"
 
 const plainWorkSchema = `{"type":"object","properties":{"gets":{"type":"string"},"checks":{"type":"array","items":{"type":"object",` +
 	`"properties":{"ears":{"type":"string"},"how":{"type":"string"},"plain":{"type":"string"}},"required":["ears","how","plain"],` +
@@ -108,7 +115,7 @@ const plainWorkSchema = `{"type":"object","properties":{"gets":{"type":"string"}
 func plainWorkPrompt(lang string, w work.Work) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, plainHead, lang)
+	b.WriteString(plainHeadFor(lang))
 	b.WriteString("This is a work: an outcome the owner receives, done in steps by the team.\n\nFields:\n" +
 		"- gets: what the owner has when it is done, one sentence of at most 140 characters, as a result and not as an " +
 		"activity. Good: \"Old branches and working copies are removed by themselves when a work closes.\" Bad: \"Work on branch cleanup.\"\n" +
@@ -117,8 +124,11 @@ func plainWorkPrompt(lang string, w work.Work) string {
 		"<who> shall <response>.\" or \"<who> shall <response>.\"), precise, it may name anything; how, how the team checks it " +
 		"(a test, a command, a look), in English; plain, the same line for the owner, at most 120 characters.\n" +
 		"- unclear: empty when the done check says how to tell the work is done. Otherwise one short line for the owner on what " +
-		"is missing. A check such as \"the task is done and handed over\" or \"it works\" is unclear; then still write the " +
-		"checks you can read from the title.\n\nThe work:\n")
+		"is missing.\n" +
+		"A done check such as \"the task is done and handed over\" or \"it works\" says nothing: then checks holds only " +
+		"what the title and why state outright, in their scope (\"plan it, do not build it\" makes the outcome a plan, not a " +
+		"working thing; an order such as \"first A, then B\" is kept), at most 2 lines, or none, and unclear says the done " +
+		"check is missing. Never make up a test, a threshold, a report or a closing step.\n\nThe work:\n")
 	fmt.Fprintf(&b, "Title: %s\nWhy: %s\nDone when: %s\n", w.Title, w.Why, w.DoneWhen)
 
 	return b.String()
@@ -133,7 +143,7 @@ const (
 func plainStepPrompt(lang string, w work.Work, checks []plain.Check, t task.Task, handoff map[string]string, keys []string) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, plainHead, lang)
+	b.WriteString(plainHeadFor(lang))
 	fmt.Fprintf(&b, "This is one step of the work %q: one member of the team does it.\n\nFields:\n", w.Title)
 
 	if t.State.Active() {
@@ -141,8 +151,11 @@ func plainStepPrompt(lang string, w work.Work, checks []plain.Check, t task.Task
 			"without the doer. Good: \"Writing how the work page shows its branches.\"\n")
 	} else {
 		b.WriteString("- did: what this step achieved, one sentence of at most 140 characters, past tense, without the doer. " +
-			"A review says whether it was accepted or what it sent back, in plain words. A step that was dropped or failed says so.\n" +
-			"- met: the numbers of the work's done-check lines below that what was handed over shows met, only those it plainly shows; [] when none.\n")
+			"Say which project or product it is about. A review says its verdict as given (accepted, or what it sent back) and the " +
+			"one finding that matters; a step that was dropped or failed says so. Keep what qualifies a result: checks that failed " +
+			"before and are not from this step, tests skipped instead of fixed, what is not done yet.\n" +
+			"- met: the numbers of the work's done-check lines below that what was handed over shows met, line by line: a line " +
+			"the handover says is not met, or says nothing about, is left out; [] when none.\n")
 	}
 
 	fmt.Fprintf(&b, "\nThe step: %s\nState: %s\n", t.Headline(), t.State)
@@ -188,12 +201,29 @@ const plainAskSchema = `{"type":"object","properties":{"question":{"type":"strin
 func plainAskPrompt(lang string, a asks.Ask) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, plainHead, lang)
-	b.WriteString("This is a question the team asks the owner.\n\nFields:\n" +
-		"- question: what he must decide or do, at most 280 characters, with only the context he needs to answer.\n" +
+	b.WriteString(plainHeadFor(lang))
+	b.WriteString("This is something the team puts to the owner.\n\nFields:\n" +
+		"- question: what he must decide or do, at most 280 characters, with only the context he needs to answer, and why " +
+		"it is asked when a reason is given. When it is a report and not a question (something done, changed or found, " +
+		"for him to see), say what was done and why, and end with what is wanted of him: to see it, or to say if he is " +
+		"against it. Never turn a report into a question it does not ask (\"fix this bug?\" of a change made on purpose), " +
+		"and never end with an empty one (\"what to do?\", \"anything to decide?\").\n" +
 		"- options: the asker's options below, each said again in at most 6 words, as many and in the same order; [] when there are none.\n" +
 		"- rec: the recommended answer and why, one line of at most 140 characters; empty when none is given.\n\nThe question:\n")
-	fmt.Fprintf(&b, "Title: %s\nText: %s\n", a.Title, a.Text)
+	text := "Text"
+	if a.Kind == asks.Decided {
+		text = "What the team decided and now does (a change made, not a fault found)"
+	}
+
+	fmt.Fprintf(&b, "Kind: %s\nTitle: %s\n%s: %s\n", askKindWords(a), a.Title, text, a.Text)
+
+	if a.Project != "" {
+		fmt.Fprintf(&b, "Project: %s\n", a.Project)
+	}
+
+	if a.Rec == "" && a.Reason != "" {
+		fmt.Fprintf(&b, "Why: %s\n", a.Reason)
+	}
 
 	if len(a.Options) > 0 {
 		fmt.Fprintf(&b, "Options: %s\n", strings.Join(a.Options, " | "))
@@ -204,6 +234,54 @@ func plainAskPrompt(lang string, a asks.Ask) string {
 	}
 
 	return b.String()
+}
+
+// plainHeadFor is the head of every prompt, in lang, naming this machine's teams.
+func plainHeadFor(lang string) string {
+	return fmt.Sprintf(plainHead, lang, plainTeams())
+}
+
+// plainTeams are the names of the teams the owner has here (organizations and crews), as the model is to read them.
+var plainTeams = func() string {
+	var n names
+
+	n.read()
+
+	seen := map[string]bool{}
+
+	for o, crews := range n.orgs() {
+		seen[o] = true
+
+		for _, c := range crews {
+			seen[c] = true
+		}
+	}
+
+	delete(seen, "default")
+
+	if len(seen) == 0 {
+		return "the short names of the owner's teams"
+	}
+
+	return strings.Join(slices.Sorted(maps.Keys(seen)), ", ")
+}
+
+// askKindWords says what kind of thing an ask is, for the model.
+func askKindWords(a asks.Ask) string {
+	switch {
+	case a.Kind == asks.Check:
+		return "a check: something for him to do or confirm by hand"
+	case a.Kind == asks.Decided:
+		return "a decision the team took itself and has carried out already, told to him to see; he answers only if he is against it"
+	case len(a.Options) > 0:
+		return "a decision he must take, between the options below"
+	case a.Looks():
+		return "a report for him to see (a look); he answers only if he is against it"
+	case a.Decides():
+		return "a decision he must take"
+	default:
+		return "a question to him"
+	}
 }
 
 // plainQueue is every live record whose entry is missing or stale, in the order they are made: works, steps going, asks to
@@ -223,7 +301,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 	if items, _, err := askStore(s.Crew).Scan(); err == nil {
 		for _, a := range items {
 			if a.Open() && a.ForOwner() {
-				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
+				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(plainVersion+lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
 					prompt: plainAskPrompt(lang, a), schema: plainAskSchema, options: len(a.Options), order: 3, at: a.Created})
 			}
 		}
@@ -294,10 +372,10 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 			ears = append(ears, c.EARS)
 		}
 
-		j.print = plain.Print(lang, string(t.State), t.Headline(), t.Asked, rev, t.Note, strings.Join(ears, "\x1f"))
+		j.print = plain.Print(plainVersion+lang, string(t.State), t.Headline(), t.Asked, rev, t.Note, strings.Join(ears, "\x1f"))
 		if !j.closed {
 			// A step going is said once: its note moves with every turn.
-			j.print = plain.Print(lang, "going", t.Headline(), t.Asked)
+			j.print = plain.Print(plainVersion+lang, "going", t.Headline(), t.Asked)
 		}
 
 		j.prompt = plainStepPrompt(lang, w, checks, t, handoff, keys)
@@ -316,7 +394,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 }
 
 func plainWorkPrint(lang string, w work.Work) string {
-	return plain.Print(lang, w.Title, w.Why, w.DoneWhen)
+	return plain.Print(plainVersion+lang, w.Title, w.Why, w.DoneWhen)
 }
 
 // plainAsk runs the model once on a job, in an empty directory of its own: it is given everything it reads.
@@ -424,7 +502,7 @@ func plainMake(namespace string, j plainJob) (plain.Entry, float64, error) {
 }
 
 // plainIndex makes up to max entries the crew is missing, within the day's cap; it prints one line for each.
-func (a *app) plainIndex(out io.Writer, max int, dry bool) error {
+func (a *app) plainIndex(out io.Writer, max int, dry bool, only ...string) error {
 	c, err := a.loadCrew()
 	if err != nil {
 		return err
@@ -437,6 +515,10 @@ func (a *app) plainIndex(out io.Writer, max int, dry bool) error {
 
 	if err := a.readState(func(s *shift.Shift) error {
 		jobs = plainQueue(s, lang, time.Now())
+
+		if len(only) > 0 {
+			jobs = slices.DeleteFunc(jobs, func(j plainJob) bool { return !slices.Contains(only, j.id) })
+		}
 
 		return nil
 	}); err != nil {
@@ -588,10 +670,11 @@ func (a *app) plainIndexCommand() *cobra.Command {
 	)
 
 	c := &cobra.Command{
-		Use:   "index",
-		Short: "Make the plain text of the live records that lack it (the ticker runs it every two minutes); --dry-run lists them",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Use: "index [W-n|T-n|A-n ...]",
+		Short: "Make the plain text of the live records that lack it, or of only those named (the ticker runs it every two " +
+			"minutes); --dry-run lists them",
+		Args: cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, ids []string) error {
 			out := cmd.OutOrStdout()
 
 			if scheduled {
@@ -610,7 +693,7 @@ func (a *app) plainIndexCommand() *cobra.Command {
 				fmt.Fprintf(out, "-- %s\n", time.Now().Format(time.RFC3339))
 			}
 
-			return a.plainIndex(out, max, dry)
+			return a.plainIndex(out, max, dry, ids...)
 		},
 	}
 
