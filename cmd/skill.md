@@ -3077,7 +3077,7 @@ steps, queued otherwise (with what it waits on), done today once closed. A task 
 of their own as before. A work's card opens its page: what changes, why, the done check, the now line; what it asks of the
 owner, answered there (yes, an offered answer, or his words); the works it is made of, each opening its own page, those of
 other crews and nodes too; every step in order with when it started and ended, the role, how long, what it cost and what it
-handed over; the totals of the whole tree. "Explain plainly" says it from the work record. Works of every node come with
+handed over; the totals of the whole tree. The board says each in its plain text (Plain text, below). Works of every node come with
 the nodes' snapshots; a page of another node's work is read from that node. **Today** (`#view=today`) maps the day: the
 roles that closed tasks, the projects they worked in (the last thing done, a mark per task), what came out (merge requests,
 commits, branches, links, files, read from the handoffs' artifacts).
@@ -3166,6 +3166,35 @@ the task a failed check after merge makes are steps of the works of the task the
 | `zmina work adopt <id> --branch <name> [--repo <dir>]` / `work adopt <id> --worktree <dir>` | the work owns a branch or worktree made outside its steps (above). Refused: both or neither flag, a branch the repository lacks, `main`, the main checkout, a directory git lists as no worktree. Prints `W-3 adopted branch ui/board in <repo>`, and `W-9 let go of it` for a work the pass had put it in; `owns … already` when it does. |
 | `zmina work ownerless [--adopt] [--json]` | the branches and worktrees no task and no work owns, by repository, each with where its work stands and the work it would go to; `--adopt` adopts them (above). |
 | `zmina todo add --work <id> …` | an ask about the work (default: the work of `--task` when it is a step of one): the work waits on the owner until it is answered. |
+
+## Plain text — what the owner reads
+
+Every record has two layers. The roles' own text (title, why, done check, brief, handoff, findings) is what they read and
+write as before. The owner's is a few short lines in his language with no ids, paths, hashes or commands: zmina makes it
+with a small model (haiku) once for each version of a record, keeps it in `plain/` of the crew's state, and the board shows
+it; the roles' text is folded under it. A record that changed, or a new language, is made again.
+
+- a work: what the owner gets (one sentence), its done check as lines for him, and why the check is unclear when it is;
+- a step: what it is doing while open, what it did once closed, and which done-check lines its handoff showed met;
+- an ask to the owner: the question, its options in the asker's order, the recommendation.
+
+The same pass splits a work's done check into EARS lines (`When …, … shall …`), each with how it is checked. A step's
+packet gives them after the done check (`line by line: 1) …`), and a review's asks which of them the change meets; only
+while the done check reads as it did when they were made.
+
+Each line is checked without a model: no id (`T-12`), no commit hash, no path or file name, no command or flag, within
+its length. A refused answer is asked for once more with what was wrong; then the record is kept as failed and the board
+shows the roles' text until the record changes. The links a step handed over are taken from its handoff without a model.
+
+The ticker starts a run every two minutes (`plain/run.log`), up to 12 records a run: works first, then steps going, asks,
+steps closed, newest first. None while the Claude plan is held. The cost a day is capped for the machine: the cockpit's
+Settings (`plain_cap` in `~/.zmina/ui-settings.json`, dollars a day; absent: $3; 0: off); past it the rest waits until
+the next day. The language is the cockpit's choice, else the crew's `owner_lang`, else English.
+
+| Command | Does |
+|---|---|
+| `zmina plain index [--max <n>] [--dry-run]` | make the plain text of the live records that lack it now (open works and those closed today, their steps, open asks to the owner); `--max` how many at most (default 12); `--dry-run` lists them and runs no model |
+| `zmina plain show <W-n\|T-n\|A-n>` | the plain text kept for a work, a step or an ask, as JSON |
 
 ## Self-judged — where a role judges its own case
 

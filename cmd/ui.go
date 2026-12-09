@@ -30,6 +30,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -377,7 +378,6 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiMapRoutes(mux, hub.get)
 	a.uiBoardRoutes(mux, hub.get)
 	a.uiTodayRoute(mux, hub.get)
-	a.uiExplainRoute(mux, hub.get)
 	a.uiTalkRoute(mux, hub.get)
 	uiSettingsRoutes(mux)
 	a.uiWorkRoute(mux, hub.get)
@@ -1083,9 +1083,10 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	items, _ := todo(s.Crew, now, views)
 	withPushed(items, s.State)
 	needs := map[string]todoItem{}
+	ps := plainStore(s.Crew)
 
 	for _, it := range items {
-		it.Crew = key
+		it.Crew, it.Plain = key, plainOf(ps, plain.Ask, it.ID)
 		snap.Todo = append(snap.Todo, it)
 
 		// A decided item waits on nobody: it is not counted as waiting, and is no work's need.

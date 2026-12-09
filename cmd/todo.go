@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -74,6 +75,8 @@ type todoItem struct {
 	Holds   bool      `json:"holds,omitempty"`
 	Created time.Time `json:"created"`
 	Overdue bool      `json:"overdue,omitempty"`
+	// Plain is an ask said for the owner (zmina plain), set on the ui page.
+	Plain *plain.Entry `json:"plain,omitempty"`
 	// Pushed is when it last went through the notify command (see pushTick).
 	Pushed time.Time `json:"pushed,omitzero"`
 	// byAlarm: an ask a reminder made when it rang (its push went with the reminder).

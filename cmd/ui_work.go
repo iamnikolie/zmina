@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -27,6 +29,38 @@ type uiWorkItem struct {
 	Status work.Status `json:"status"`
 	// Steps are the ids of its steps, so that the board folds them into the work's card.
 	Steps []string `json:"steps"`
+	// Plain is the work said for the owner (zmina plain), PlainNow what its newest open step is doing, said alike.
+	Plain    *plain.Entry `json:"plain,omitempty"`
+	PlainNow string       `json:"plain_now,omitempty"`
+}
+
+// plainOf is a record's plain text when there is one that passed.
+func plainOf(ps *plain.Store, kind, id string) *plain.Entry {
+	if e, ok := ps.Get(kind, id); ok && e.OK() {
+		return &e
+	}
+
+	return nil
+}
+
+// plainNow is what the newest open step of a work is doing, said for the owner; "" when none says.
+func plainNow(ps *plain.Store, steps []task.Task) string {
+	var (
+		now string
+		at  time.Time
+	)
+
+	for _, t := range steps {
+		if !t.State.Active() || t.Created.Before(at) {
+			continue
+		}
+
+		if e := plainOf(ps, plain.Step, t.ID); e != nil && e.Now != "" {
+			now, at = e.Now, t.Created
+		}
+	}
+
+	return now
 }
 
 // worksOf is a crew's works for the snapshot: the open ones and those closed today.
@@ -37,6 +71,7 @@ func worksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []uiW
 	}
 
 	b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}
+	ps := plainStore(s.Crew)
 
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
@@ -48,8 +83,11 @@ func worksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []uiW
 			continue
 		}
 
-		it := uiWorkItem{Crew: key, Work: w, Status: b.Status(w.ID, now), Steps: []string{}}
-		for _, t := range b.Steps(w.ID) {
+		steps := b.Steps(w.ID)
+		it := uiWorkItem{Crew: key, Work: w, Status: b.Status(w.ID, now), Steps: []string{}, Plain: plainOf(ps, plain.Work, w.ID),
+			PlainNow: plainNow(ps, steps)}
+
+		for _, t := range steps {
 			it.Steps = append(it.Steps, t.ID)
 		}
 
@@ -79,6 +117,8 @@ type uiWorkStep struct {
 	Note    string            `json:"note,omitempty"`
 	Handoff map[string]string `json:"handoff,omitempty"`
 	Keys    []string          `json:"keys,omitempty"`
+	// Plain is the step said for the owner: what it is doing, or what it did.
+	Plain *plain.Entry `json:"plain,omitempty"`
 }
 
 // uiWorkTotals are a work's totals with its parts here: steps, what they cost, how long from the first start to the last
@@ -99,7 +139,10 @@ type uiWorkPart struct {
 	// Here is false for a part kept in another crew: its page is that crew's, and its totals are not counted here.
 	Here   bool         `json:"here"`
 	Totals uiWorkTotals `json:"totals"`
-	Parts  []uiWorkPart `json:"parts"`
+	// Gets and Now are the part said for the owner: what he gets, what its newest open step is doing.
+	Gets  string       `json:"gets,omitempty"`
+	Now   string       `json:"now_plain,omitempty"`
+	Parts []uiWorkPart `json:"parts"`
 }
 
 // uiWorkPage is everything the work page shows.
@@ -116,14 +159,23 @@ type uiWorkPage struct {
 	// Own are its own steps' totals; Totals with every part here.
 	Own    uiWorkTotals `json:"own"`
 	Totals uiWorkTotals `json:"totals"`
+	// Plain is the work said for the owner; Met the lines of its done check (Plain.Checks) a closed step showed met; Links
+	// the addresses its steps handed over, oldest first.
+	Plain *plain.Entry `json:"plain,omitempty"`
+	Met   []int        `json:"met"`
+	Links []string     `json:"links"`
 
 	costs map[string]cost.Row
+	ps    *plain.Store
 }
+
+// linkRe is an address in a handoff.
+var linkRe = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+`)
 
 // workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
 // crew, for the parts kept elsewhere.
 func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}, Branches: []workBranch{}}
+	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []uiWorkPart{}, Steps: []uiWorkStep{}, Met: []int{}, Links: []string{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
@@ -140,17 +192,20 @@ func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
 		}
 
 		now := s.Now()
-		p.Work, p.Status = w, b.Status(w.ID, now)
+		p.ps = plainStore(s.Crew)
+		p.Work, p.Status, p.Plain = w, b.Status(w.ID, now), plainOf(p.ps, plain.Work, w.ID)
 		p.costs = a.treeCosts(s, b, w.ID)
 
-		own := b.Steps(w.ID)
-		for _, t := range own {
-			p.Steps = append(p.Steps, stepOf(s, t, p.costs[t.ID], now))
+		for _, t := range b.Steps(w.ID) {
+			st := stepOf(s, t, p.costs[t.ID], now)
+			st.Plain = plainOf(p.ps, plain.Step, t.ID)
+			p.Steps = append(p.Steps, st)
 		}
 
 		p.Branches = workBranches(own, tasks)
 
 		sort.SliceStable(p.Steps, func(i, j int) bool { return p.Steps[i].Start.Before(p.Steps[j].Start) })
+		p.metAndLinks()
 		p.Own = totalsOf(p.Steps, now)
 		p.Totals = p.Own
 
@@ -175,7 +230,7 @@ func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
 		items, _ := todo(s.Crew, now, s.Views())
 		for _, it := range items {
 			if !it.decided() && (it.Work == w.ID || it.Task != "" && steps[it.Task]) {
-				it.Crew = key
+				it.Crew, it.Plain = key, plainOf(p.ps, plain.Ask, it.ID)
 				p.Needs = append(p.Needs, it)
 			}
 		}
@@ -184,6 +239,35 @@ func (a *app) workPage(key, id string, far []uiWorkItem) (uiWorkPage, error) {
 	})
 
 	return p, err
+}
+
+// metAndLinks gathers what the closed steps showed: the done-check lines they met, while the work's lines are the ones
+// they were held to, and the addresses they handed over.
+func (p *uiWorkPage) metAndLinks() {
+	met, seen := map[int]bool{}, map[string]bool{}
+
+	for _, st := range p.Steps {
+		if st.Plain != nil && p.Plain != nil {
+			for _, i := range st.Plain.Met {
+				if i >= 0 && i < len(p.Plain.Checks) && !met[i] {
+					met[i] = true
+					p.Met = append(p.Met, i)
+				}
+			}
+		}
+
+		for _, k := range st.Keys {
+			for _, l := range linkRe.FindAllString(st.Handoff[k], -1) {
+				l = strings.TrimRight(l, ".,;:!?")
+				if !seen[l] {
+					seen[l] = true
+					p.Links = append(p.Links, l)
+				}
+			}
+		}
+	}
+
+	sort.Ints(p.Met)
 }
 
 // namesParent reports whether w names work id of crew key as its parent (crew/W-n or node/crew/W-n).
@@ -199,7 +283,12 @@ func namesParent(w work.Work, key, id string) bool {
 
 // partOf is a part kept here with its own parts, and the totals of its tree.
 func (p *uiWorkPage) partOf(b *work.Book, key string, w work.Work, now time.Time, seen map[string]bool) uiWorkPart {
-	pp := uiWorkPart{Crew: key, ID: w.ID, Title: w.Title, Status: b.Status(w.ID, now), Here: true, Parts: []uiWorkPart{}}
+	pp := uiWorkPart{Crew: key, ID: w.ID, Title: w.Title, Status: b.Status(w.ID, now), Here: true, Parts: []uiWorkPart{},
+		Now: plainNow(p.ps, b.Steps(w.ID))}
+	if e := plainOf(p.ps, plain.Work, w.ID); e != nil {
+		pp.Gets = e.Gets
+	}
+
 	if seen[w.ID] {
 		return pp
 	}

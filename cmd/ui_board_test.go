@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -130,4 +131,35 @@ func TestBoardShowsTopWorks(t *testing.T) {
 	assert.Contains(t, d.Asked, "Parts done: 0 of 0")
 	assert.Contains(t, d.Asked, "Part: The fix is in (waiting")
 	assert.Equal(t, "dev", d.Talk.Role)
+}
+
+// A work's card and an ask's card say them in the owner's plain text once it is made, and in the roles' words until then.
+func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
+	now := time.Now()
+	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office"}},
+		Works: []uiWorkItem{
+			{Crew: "office", Work: work.Work{ID: "W-1", Title: "Old branches go away", State: work.Waiting, Updated: now},
+				Status: work.Status{State: work.Waiting, WaitsOn: work.OnOwner, Now: "waiting on you: merge T-9?", Asked: "merge T-9?"},
+				Steps:  []string{"T-9"}, Plain: &plain.Entry{Gets: "Старые ветки убираются сами"}, PlainNow: "Пишет уборку"},
+			{Crew: "office", Work: work.Work{ID: "W-2", Title: "A report", State: work.Going, Updated: now},
+				Status: work.Status{State: work.Going, Now: "dev: T-10"}, Steps: []string{"T-10"}},
+		},
+		Todo: []todoItem{
+			{Crew: "office", ID: "A-1", Kind: "decision", Title: "merge T-9?", Task: "T-9", Plain: &plain.Entry{Question: "Сливать уборку веток?"}},
+			{Crew: "office", ID: "A-2", Kind: "check", Title: "look at A-2", Plain: &plain.Entry{Question: "Посмотри отчёт"}},
+		},
+	}
+
+	col := map[string]uiCard{}
+	for _, c := range boardOf(s, nil).Cards {
+		col[c.Key] = c
+	}
+
+	w := col["office/W-1"]
+	assert.Equal(t, "Старые ветки убираются сами", w.Title)
+	assert.Equal(t, "Пишет уборку", w.Now)
+	assert.Equal(t, "Сливать уборку веток?", w.Asked, "the owner's column says the ask plainly")
+	assert.Equal(t, "A report", col["office/W-2"].Title, "no plain text yet: the roles' words")
+	assert.Equal(t, "dev: T-10", col["office/W-2"].Now)
+	assert.Equal(t, "Посмотри отчёт", col["office/A-2"].Title)
 }

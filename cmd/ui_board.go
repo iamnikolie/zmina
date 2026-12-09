@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -116,11 +117,23 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			continue
 		}
 
+		// The card says the work in the owner's plain text when it is made (zmina plain), else in the roles' words.
 		c := card(w.Crew, "work", w.ID, w.Title)
 		c.Project, c.Now, c.Since = w.Project, w.Status.Now, w.Updated
 		c.Done, c.Of = w.Status.StepsDone+w.Status.PartsDone, w.Status.Steps+w.Status.Parts
 
+		if w.Plain != nil && w.Plain.Gets != "" {
+			c.Title = w.Plain.Gets
+		}
+
+		if w.PlainNow != "" && w.Status.State.Open() {
+			c.Now = w.PlainNow
+		}
+
 		asked := treeAsked(s.Works, w, map[string]bool{})
+		if q := treeQuestion(s, w, map[string]bool{}); q != "" && asked != "" {
+			asked = q
+		}
 
 		switch {
 		case !w.Status.State.Open():
@@ -175,6 +188,10 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 		title := t.Title
 		if title == "" {
 			title = t.Text
+		}
+
+		if t.Plain != nil && t.Plain.Question != "" {
+			title = t.Plain.Question
 		}
 
 		c := card(t.Crew, "ask", t.ID, title)
@@ -422,6 +439,34 @@ func treeAsked(works []uiWorkItem, w uiWorkItem, seen map[string]bool) string {
 
 	for _, p := range partsOf(works, w) {
 		if q := treeAsked(works, p, seen); q != "" {
+			return q
+		}
+	}
+
+	return ""
+}
+
+// treeQuestion is an open ask to the owner about w, one of its steps or an open part of it, in its plain text; "" when
+// none has one.
+func treeQuestion(s uiSnapshot, w uiWorkItem, seen map[string]bool) string {
+	if seen[w.Crew+"/"+w.ID] || !w.Status.State.Open() {
+		return ""
+	}
+
+	seen[w.Crew+"/"+w.ID] = true
+
+	for _, t := range s.Todo {
+		if t.Crew != w.Crew || t.decided() || t.Plain == nil || t.Plain.Question == "" {
+			continue
+		}
+
+		if t.Work == w.ID || t.Task != "" && slices.Contains(w.Steps, t.Task) {
+			return t.Plain.Question
+		}
+	}
+
+	for _, p := range partsOf(s.Works, w) {
+		if q := treeQuestion(s, p, seen); q != "" {
 			return q
 		}
 	}

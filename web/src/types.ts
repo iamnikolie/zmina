@@ -34,13 +34,19 @@ export interface BoardState {
   cards: Card[];
 }
 
-export interface Explained {
-  title?: string;
-  gist?: string;
+// Plain is a record said for the owner (zmina plain): made by a small model once for each version of the record, in his
+// language, with no ids or paths. Which fields are set depends on the record.
+export interface Plain {
+  lang?: string;
+  gets?: string;
+  checks?: { ears: string; how?: string; plain: string }[];
+  unclear?: string;
   now?: string;
-  you?: string;
-  needs_you?: boolean;
-  next?: string;
+  did?: string;
+  met?: number[];
+  question?: string;
+  options?: string[];
+  rec?: string;
 }
 
 export interface Need {
@@ -51,6 +57,7 @@ export interface Need {
   rec?: string;
   reason?: string;
   options?: string[];
+  plain?: Plain;
 }
 
 export interface CardInfo {
@@ -83,6 +90,8 @@ export interface Part {
   status: WorkStatus;
   totals?: { cost?: number };
   parts?: Part[];
+  gets?: string;
+  now_plain?: string;
 }
 
 export interface Step {
@@ -98,6 +107,7 @@ export interface Step {
   handoff?: Record<string, string>;
   keys?: string[];
   note?: string;
+  plain?: Plain;
 }
 
 export interface Totals {
@@ -123,6 +133,9 @@ export interface WorkPage {
   steps: Step[];
   totals: Totals;
   own: Totals;
+  plain?: Plain;
+  met: number[];
+  links: string[];
 }
 
 export interface TodayRole {

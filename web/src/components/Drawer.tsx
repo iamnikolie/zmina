@@ -5,7 +5,7 @@ import { errText, get } from "../api";
 import { crewLine, place, subject } from "../format";
 import type { Card, CardInfo } from "../types";
 import css from "./Drawer.module.css";
-import { Explain } from "./Explain";
+import { Row } from "./Row";
 import { WorkPanel } from "./WorkPanel";
 
 interface Props {
@@ -51,7 +51,7 @@ function Section({ name, text, need }: { name: string; text?: string; need?: boo
 function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [failed, setFailed] = useState("");
-  const [title, setTitle] = useState(subject(c.title));
+  const title = subject(c.title);
   const [talking, setTalking] = useState(false);
   useEffect(() => {
     get<CardInfo>("api/board/card", { at: c.at, id: c.id || "" }).then(setInfo, (e) => setFailed(errText(e)));
@@ -94,10 +94,15 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
           <p className={css.wait}>reading…</p>
         ) : (
           <>
-            <Explain card={c} onTitle={setTitle} />
+            {n && (
+              <div className={css.plain}>
+                <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />
+                <Row name="Recommended" text={n.plain?.rec || (n.rec ? n.rec + (n.reason ? " — " + n.reason : "") : "")} />
+              </div>
+            )}
             {(need || (info.kind === "talk" ? info.title : info.asked) || info.note || info.url) && (
               <details className={css.raw}>
-                <summary>Details</summary>
+                <summary>For the roles</summary>
                 <Section name="Asked of you" text={need} />
                 <Section name={info.kind === "talk" ? "The line it is on" : "As written for the role"} text={info.kind === "talk" ? info.title : info.asked} />
                 <Section name="Latest note" text={info.note} />
