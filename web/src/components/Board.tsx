@@ -127,8 +127,8 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
   const old = c.since && c.column === "you" && now - new Date(c.since).getTime() > STALE;
   const meta = (
     <div className={css.meta}>
-      {c.kind === "work" && <Progress c={c} />}
       {c.kind === "work" && <Roles at={c.at} roles={c.roles || []} />}
+      {c.kind === "work" && <Progress c={c} />}
       {c.kind !== "work" && c.role && <Who at={c.at} role={c.role} size={20} />}
       {c.kind === "talk" && <span>talking with {who(c.from)}</span>}
       {allOrgs && c.org && <span>{c.org}</span>}
