@@ -692,9 +692,9 @@ open session is not closed from outside: its next start goes without the flag.
 ### Antigravity roles
 
 `runtime: antigravity` runs a seat on Antigravity (`agy acp`) behind a bridge of zmina's, as a Codex seat runs behind
-its own. The crew file takes it now; the bridge is not in this build, so `zmina up` (and every start: restart, a copy,
-the ticker) refuses such a role with `<role>: runtime antigravity: the bridge is not built yet` and nothing of it
-starts.
+its own. `up`, `ls`, `send`, `queue`, `restart` (with `--continue` too), `down`, copies, schedules and worktrees work as
+for a Codex role. It uses the owner's own agy login and home (`~/.gemini`): its pane gets `ZMINA_ROLE`, `ZMINA_CREW`,
+the path and the locale, no `CLAUDE_CONFIG_DIR` or `CODEX_HOME`.
 
 ```yaml
 # antigravity: /opt/bin/agy  # optional executable; default agy from PATH (a per-node key too)
@@ -748,10 +748,21 @@ and event, for what would not run as written: another event (`SessionEnd`, `Noti
 expression in a matcher (`mcp__.*`, `Edit.*`), a `SessionStart` matcher without `startup`, a hook not of type
 `command`, an `async` one. `kit show` names the translated file.
 
-The bridge (`zmina _agy`, hidden; zmina does not start it yet) runs `agy acp --stdio` in the role's pane: the
-boot is the session's first prompt, zmina's lines come through its inbox, and a permission agy asks for waits at the
-console for `y`, `n` or `cancel` (Ctrl-C cancels the turn). `args` carrying `--sandbox` or
-`--dangerously-skip-permissions` is refused: they come only from `sandbox` and `approval_policy`.
+The bridge (`zmina _agy`, hidden) runs `agy acp --stdio` in the role's pane: `zmina _agy --bin <agy> --session
+<session> --role <role> --state-dir <crew state>/antigravity [--kit-config <kit>/antigravity-config.json] [--resume
+<id>] [--boot-file <file>] [--model m] [--mode m] [--sandbox s] [--approval a] -- <args>`. The boot, which names the
+start's tag, is written 0600 under `<crew state>/antigravity/boot/` and named by `--boot-file`, never on the command
+line; the bridge reads and removes it and gives it as the session's first prompt. Its record
+`<crew state>/antigravity/<pid>.json` is the role's status (`busy`, `idle`, `waiting` while a permission is asked),
+session id and context; zmina's lines go to its inbox `<crew state>/antigravity/inbox/<session>/` and wait there while
+a turn runs or a permission is asked. A permission waits at the console for `y`, `n` or `cancel` (Ctrl-C cancels the
+turn). Console commands: `/clear` (a new session), `/exit`; any other line, slash commands too, is a prompt for agy. `args`
+carrying `--sandbox` or `--dangerously-skip-permissions` is refused: they come only from `sandbox` and
+`approval_policy`.
+
+`zmina attach <role> --raw` opens the bridge console in the role's tmux pane; a bare `attach` of an Antigravity role
+says so (agy has no client that can share the bridge's session). After `zmina down` the conversation goes on in agy
+itself: `agy --resume <session-id>` (`zmina ls --json` names it); while the role is up, leave it to the bridge.
 
 The bridge journals each turn's usage, as agy gives it with the turn's answer, under the crew's
 `antigravity/usage/` directory; it feeds `usage`, task cost, UI totals and budget notifications as Codex's does, and
@@ -762,7 +773,7 @@ a `claude-*` model agy runs at the Claude API's rates, its cache writes as five-
 ### Delivery: the agent's own channel
 
 With `delivery: native` (the default) zmina gives a role its lines on its agent's own channel, not typed into its
-input line: a Claude session's inbox socket, a Codex bridge's inbox (below). For Claude, zmina posts the role's lines — signals, task packets, `zmina send`, alarms,
+input line: a Claude session's inbox socket, a bridge's inbox (below). For Claude, zmina posts the role's lines — signals, task packets, `zmina send`, alarms,
 release notices — to the session's own inbox socket (Claude Code's cross-session messaging, v2.1.224 or later,
 `messagingSocketPath` in its registry entry), not into its input line. The line arrives as a message from another
 session, shown apart from what the owner types: a draft in the input line neither blocks it nor gets sent with it,

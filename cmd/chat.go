@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -76,6 +77,9 @@ func chatSnapshot(s *shift.Shift, role string) (chat.Snapshot, error) {
 	reg := s.Reg
 	if r.IsCodex() {
 		reg = &codex.Registry{Dir: s.Crew.StateDir() + "/codex"}
+	}
+	if r.IsAntigravity() {
+		reg = &antigravity.Registry{Dir: s.Crew.StateDir() + "/antigravity"}
 	}
 	if out.Session != "" {
 		turn, err := reg.Last(out.Session)

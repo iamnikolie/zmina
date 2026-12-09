@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
@@ -34,7 +35,7 @@ func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 	dropped := map[string][]string{}  // the user settings keys a kit role no longer gets, joined: the roles
 	replaced := map[string][]string{} // the user settings keys a kit role gets with another value, joined: the roles
 
-	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, Self: self(), State: shift.NewState()}
+	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, AntigravityInbox: antigravity.Inbox{}, Self: self(), State: shift.NewState()}
 	codexDirs := map[string][]string{} // a dir Codex or Antigravity kit roles start in: the roles
 
 	for _, n := range c.Names() {

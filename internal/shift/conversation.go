@@ -17,6 +17,9 @@ func (s *Shift) runtimeScope(r *crew.Role) (string, string) {
 	if runtime == "" {
 		runtime = "claude"
 	}
+	if runtime == "antigravity" {
+		home = crew.ExpandHome("~/.gemini/antigravity-cli")
+	}
 	if runtime == "codex" {
 		home = r.CodexHome
 		if home == "" {

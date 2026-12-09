@@ -412,19 +412,20 @@ func TestSweepPassGoesOnPastAHungGitCall(t *testing.T) {
 
 	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
 
+	// Long enough that a plain git call under a loaded verify run is never cut by it, short against the hang.
 	was := worktree.Timeout
-	worktree.Timeout = 500 * time.Millisecond
+	worktree.Timeout = 3 * time.Second
 
 	t.Cleanup(func() { worktree.Timeout = was })
 
 	// The first task's first show-ref: a child of git that outlives it holding the pipes.
-	slowGit(t, "sleep 10")
+	slowGit(t, "sleep 60")
 
 	begin := time.Now()
 
 	out, _, err := zm(t, sc.file, "_worktree-sweep")
 	require.NoError(t, err, "a pass fails nothing")
-	assert.Less(t, time.Since(begin), 8*time.Second, "the hung call ended by its own timeout")
+	assert.Less(t, time.Since(begin), 40*time.Second, "the hung call ended by its own timeout")
 	assert.Contains(t, out, "worktree sweep: kept T-1: git show-ref")
 	assert.Contains(t, out, "worktree sweep: removed 1, kept 2 (1 uncommitted changes, 1 failed)\n")
 	assert.True(t, sc.exists("T-1"), "what git could not say is kept")

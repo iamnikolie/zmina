@@ -521,7 +521,7 @@ func (d *simDriver) random(n int) string {
 
 func (d *simDriver) app(out, errb io.Writer) *app {
 	return &app{out: out, err: errb, crew: d.file, shiftSeams: func(s *shift.Shift) {
-		s.Tmux, s.Reg, s.Peer, s.CodexInbox = d.w, d.w, d.peer, nil
+		s.Tmux, s.Reg, s.Peer, s.CodexInbox, s.AntigravityInbox = d.w, d.w, d.peer, nil, nil
 		s.Now, s.Pause, s.Random = d.w.Now, func(time.Duration) {}, d.random
 		s.ProcArgs, s.Parent, s.HasTranscript, s.OtherCrews, s.PeerHeld, s.ReconcileMessages, s.Admitted = nil, nil, nil, nil, nil, nil, nil
 		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", d.self, ""

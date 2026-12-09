@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
@@ -19,6 +20,9 @@ func (s *Shift) isPass(name string) bool { r, err := s.Role(name); return err ==
 func (s *Shift) registryFor(name string) Registry {
 	if s.isCodex(name) {
 		return &codex.Registry{Dir: filepath.Join(s.Crew.StateDir(), "codex")}
+	}
+	if s.isAntigravity(name) {
+		return &antigravity.Registry{Dir: s.antigravityDir()}
 	}
 	if r, err := s.Role(name); err == nil && r.IsPass() {
 		return &codex.Registry{Dir: s.PassDir()}

@@ -135,6 +135,10 @@ func (a *app) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 			command := attachCommandLine([]string{"zmina", "--crew", s.Crew.Path, "attach", name, "--raw"})
 			return fmt.Errorf("%s uses codex_transport: stdio; native TUI attachment requires codex_transport: shared and its daemon. For the current bridge console run: %s. Change transport only after stopping the role and its copies", name, command)
 		}
+		if r.IsAntigravity() && !raw {
+			command := attachCommandLine([]string{"zmina", "--crew", s.Crew.Path, "attach", name, "--raw"})
+			return fmt.Errorf("%s runs Antigravity behind zmina's bridge, which has no native client to attach; for the bridge console run: %s. After zmina down its conversation goes on in agy itself: agy --resume <session-id> (zmina ls --json names it)", name, command)
+		}
 		if r.IsCodex() && r.CodexTransport == "shared" && !raw {
 			p, err := s.Tmux.Probe(name)
 			if err != nil {

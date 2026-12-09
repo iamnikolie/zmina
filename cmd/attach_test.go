@@ -144,3 +144,19 @@ func TestStdioCodexAttachExplainsRawInsteadOfOpeningAnotherWriter(t *testing.T) 
 	assert.Contains(t, process.Args, "attach-session")
 	assert.NotContains(t, process.Args, "resume")
 }
+
+// An Antigravity role has no native client to attach to: without --raw zmina names the bridge console's command; with
+// it, the role's tmux pane, as any other.
+func TestAntigravityAttachNeedsRaw(t *testing.T) {
+	file := testCrew(t, "  architect:\n    runtime: antigravity\n")
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+
+	_, err := a.attachProcess("architect", false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "'attach' 'architect' '--raw'")
+	assert.Contains(t, err.Error(), "agy --resume")
+
+	process, err := a.attachProcess("architect", true)
+	require.NoError(t, err)
+	assert.Contains(t, process.Args, "attach-session")
+}

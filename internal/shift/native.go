@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/peer"
@@ -24,12 +25,15 @@ const postedWait = 10 * time.Minute
 const postedNever = "posted to its inbox socket, never seen in its conversation (held or dropped); inspect before retry"
 
 // channel is a role's agent's own channel and the place its deliveries are looked up in: a Claude session's inbox
-// socket (the namespace), a Codex bridge's inbox (its directory). Nil: lines are typed.
+// socket (the namespace), a Codex or Antigravity bridge's inbox (its directory). Nil: lines are typed.
 func (s *Shift) channel(r *crew.Role) (Peer, string) {
 	if r.IsCodex() {
 		return s.CodexInbox, codex.InboxDir(filepath.Join(s.Crew.StateDir(), "codex"), r.Session)
 	}
 
+	if r.IsAntigravity() {
+		return s.AntigravityInbox, antigravity.InboxDir(s.antigravityDir(), r.Session)
+	}
 	if r.IsPass() {
 		return s.CodexInbox, codex.InboxDir(s.PassDir(), r.Session)
 	}

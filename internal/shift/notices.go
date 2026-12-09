@@ -65,7 +65,7 @@ func (s *Shift) noticeCurrent(n NoticeMeta) bool {
 		if n.Session != "" && (sess == nil || sess.SessionID != n.Session) {
 			return false
 		}
-		if s.isCodex(n.Role) {
+		if s.isBridge(n.Role) {
 			return sess != nil && sess.Status == "waiting"
 		}
 		p, err := s.probe(n.Role)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
@@ -339,6 +340,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Reg:               &registry.Registry{Namespace: c.Namespace},
 		Peer:              peer.Inbox{},
 		CodexInbox:        codex.Inbox{},
+		AntigravityInbox:  antigravity.Inbox{},
 		Self:              self(),
 		Version:           version,
 		ProcArgs:          procArgs,
