@@ -228,3 +228,26 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 	assert.Equal(t, "dev: T-10", col["office/W-2"].Now)
 	assert.Equal(t, "Посмотри отчёт", col["office/A-2"].Title)
 }
+
+// A role whose turn began with a task's handoff line is taking that task up: the board says the task, not the line.
+func TestBoardReadsAHandoffLineAsItsTask(t *testing.T) {
+	now := time.Now()
+	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now,
+			Opened: &registry.Opening{Trigger: registry.TriggerHandoff, Head: `Read handoff packet "/home/alex/.zmina/handoffs/T-7/ab12.md"`}}},
+	}}},
+		Work: []uiWork{{Crew: "office", ID: "T-7", Title: "the fix", Role: "dev2", Lane: "go", Updated: now}},
+	}
+
+	b := boardOf(s, nil)
+	require.Len(t, b.Busy, 1)
+	assert.Equal(t, "T-7", b.Busy[0].ID)
+	assert.Equal(t, "the fix", b.Busy[0].Title)
+
+	for _, c := range b.Cards {
+		assert.NotEqual(t, "talk", c.Kind, "no talk card for a handoff line")
+		if c.ID == "T-7" {
+			assert.Equal(t, boardWork, c.Column)
+		}
+	}
+}

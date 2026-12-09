@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -96,6 +97,25 @@ type uiBusy struct {
 	Since time.Time `json:"since,omitzero"`
 }
 
+// handoffRe finds the task a handoff line hands: zmina types "[zmina T-5] Read handoff packet \".../handoffs/T-5/…\"".
+var handoffRe = regexp.MustCompile(`^(?:\[zmina (T-\d+)\] )?Read handoff packet "[^"]*/handoffs/(T-\d+)/`)
+
+// handedTask is the open task of the crew a turn's first line hands over, or nil when the line is no handoff.
+func handedTask(s uiSnapshot, crewKey, head string) *uiWork {
+	m := handoffRe.FindStringSubmatch(head)
+	if m == nil {
+		return nil
+	}
+
+	for i, w := range s.Work {
+		if w.Crew == crewKey && w.ID == m[2] {
+			return &s.Work[i]
+		}
+	}
+
+	return nil
+}
+
 // waitWord is the board's one word for what a queued card waits on: work.Status.WaitsOn's own words, a role's or a
 // person's name as role, and nothing as turn.
 func waitWord(on string) string {
@@ -156,6 +176,13 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 				atRole[[2]string{c.Key, r.Task.ID}] = r.Role
 				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: r.Task.ID, Title: r.Task.Title,
 					Card: c.Key + "/" + r.Task.ID, Since: r.Since})
+			case r.On != nil && handedTask(s, c.Key, r.On.Head) != nil:
+				// The turn began with the task's handoff line: the role is taking the task up, not on a talk.
+				t := handedTask(s, c.Key, r.On.Head)
+				at[[2]string{c.Key, t.ID}] = r.Since
+				atRole[[2]string{c.Key, t.ID}] = r.Role
+				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: t.ID, Title: t.Title,
+					Card: c.Key + "/" + t.ID, Since: r.Since})
 			case r.On != nil:
 				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, Title: r.On.Head,
 					Card: c.Key + "/@" + r.Role, Since: r.Since})
