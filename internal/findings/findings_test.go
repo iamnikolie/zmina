@@ -161,3 +161,43 @@ func TestSplitSaysWhenThereIsNoFindingApart(t *testing.T) {
 	require.ErrorIs(t, err, ErrSplit)
 	assert.NotErrorIs(t, err, ErrNone, "a malformed result is not an empty one")
 }
+
+// The form the packet asks an accept's minors in is the one Minors reads.
+func TestMinorFormIsWhatMinorsRead(t *testing.T) {
+	line := strings.NewReplacer("<n>", "3", "<file:line>", "api/login.go:12", "<text>", "The comment lags the code.").Replace(MinorForm)
+
+	found, err := Split("Good to go.\n" + line)
+	require.NoError(t, err)
+	assert.Equal(t, []Minor{{ID: "F3", Where: "api/login.go:12", Text: "The comment lags the code."}}, Minors(found))
+}
+
+func TestNamesMinorsHearsADeferral(t *testing.T) {
+	for _, text := range []string{
+		"1 minor deferred: comment lags the code",
+		"good to go; 3 minor findings, none blocks",
+		"2 Minor Deferred",
+		"approved, minor deferred",
+		"minors deferred",
+		"minor findings deferred to later",
+		"deferred 2 minors",
+		"deferred minor nits",
+		"Looks fine.\n\n10 minor findings.",
+	} {
+		assert.True(t, NamesMinors(text), text)
+	}
+
+	assert.True(t, NamesMinors("good to go", "result: 1 minor deferred"), "any part of the review")
+
+	for _, text := range []string{
+		"",
+		"good to go",
+		"0 minor findings",
+		"no minor findings deferred",
+		"without minor deferred ones",
+		"minor ones deferred", // not the words zmina listens for
+		"the minor version is bumped",
+		"1 minority view",
+	} {
+		assert.False(t, NamesMinors(text), text)
+	}
+}

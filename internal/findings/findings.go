@@ -160,6 +160,38 @@ func Minors(found []task.Finding) []Minor {
 	return out
 }
 
+// MinorForm is the line a reviewer writes for each minor finding of an accept, so that zmina parks it: Minors reads it.
+const MinorForm = "F<n> — minor — <file:line> — <text>"
+
+// countedMinors is a count of minor findings the text gives, `1 minor deferred`, `3 minor findings`; wordedMinors is the words with
+// none: `minor deferred`, `minor findings deferred`, `deferred minors`.
+var (
+	countedMinors = regexp.MustCompile(`(?i)\b([0-9]+)\s+minors?\s+(?:deferred|findings?)\b`)
+	wordedMinors  = regexp.MustCompile(`(?i)\bminors?\s+(?:findings?\s+)?deferred\b|\bdeferred\s+(?:[0-9]+\s+)?minors?\b`)
+	negated       = regexp.MustCompile(`(?i)\b(?:no|zero|without|not)\s+$`)
+)
+
+// NamesMinors reports whether the text of a review (its result's sections, its note) says that minor findings were deferred, as
+// `1 minor deferred: the comment lags the code` or `minor deferred`, with no way to tell which: a count of 0 and a phrase after
+// "no" or "without" say there are none. It is for a review whose Minors are empty, to tell the reviewer the form (MinorForm).
+func NamesMinors(texts ...string) bool {
+	for _, text := range texts {
+		for _, m := range countedMinors.FindAllStringSubmatch(text, -1) {
+			if n, err := strconv.Atoi(m[1]); err != nil || n > 0 {
+				return true
+			}
+		}
+
+		for _, loc := range wordedMinors.FindAllStringIndex(text, -1) {
+			if !negated.MatchString(text[:loc[0]]) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // Line is the minor as one line of a list, bulleted, about task id: `- T-12 a.go:12 [security] — The lock is taken twice.`
 func (m Minor) Line(id string) string {
 	line := "- " + id

@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -470,6 +471,8 @@ func Asked(x Text) string {
 	b.WriteString("Read only: change nothing in that worktree, commit nothing, merge nothing.\n")
 	b.WriteString("Give one verdict and close this task with it:\n")
 	fmt.Fprintf(&b, "- accept: %s task done %s --verdict accept --note \"<one line: why it is good to go>\"\n", x.Crew, x.ID)
+	fmt.Fprintf(&b, "  with minor findings, write each as its own line: %s (in the note, or in the result if you give one). "+
+		"zmina parks each such line in the later list; a note that only says \"1 minor deferred\" parks nothing.\n", findings.MinorForm)
 	b.WriteString("- reject: write what is wrong (file:line, what to change) as your result, then\n")
 
 	fmt.Fprintf(&b, "  %s task done %s --verdict reject --result <json file> --note \"<one line: the main reason>\"\n", x.Crew, x.ID)

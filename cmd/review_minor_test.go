@@ -2,15 +2,19 @@ package cmd
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
@@ -217,4 +221,126 @@ func TestAMalformedResultNeverBlocksTheAccept(t *testing.T) {
 	require.Len(t, ev, 1)
 	assert.Contains(t, ev[0].Detail, "not read, nothing parked")
 	assert.Contains(t, ev[0].Detail, "F1 comes twice")
+}
+
+// acceptNote closes review id as reviewer with an accept that has only the note, and returns what the command printed and said.
+func acceptNote(t *testing.T, file, id, note string) (out, errOut string) {
+	t.Helper()
+
+	as(t, "reviewer")
+
+	out, errOut, err := zm(t, file, "task", "done", id, "--verdict", "accept", "--note", note)
+	require.NoError(t, err, errOut)
+	as(t, "")
+
+	return out, errOut
+}
+
+const namedNotInForm = "minors named but not in F-line form, nothing parked"
+
+// A note that says it deferred minors, in no F line, parks nothing: the event says so, and the reviewer who closed it is told the form
+// on stderr, one line. The verdict is acted on as ever, and a retry says nothing again.
+func TestAnAcceptThatNamesMinorsInNoFLineSaysSo(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	closedWorkTask(t, file, "api")
+
+	out, errOut := acceptNote(t, file, "T-2", "1 minor deferred: comment lags the code")
+	assert.Contains(t, out, "review: review T-2 accepted T-1\n")
+	assert.NotContains(t, out, "parked")
+	assert.Equal(t, 1, strings.Count(errOut, "\n"), "one line: %q", errOut)
+	assert.Contains(t, errOut, "review T-2")
+	assert.Contains(t, errOut, "F<n> — minor — <file:line> — <text>")
+	assert.Contains(t, errOut, "nothing was parked")
+
+	ev := eventsNamed(t, file, "review-minors")
+	require.Len(t, ev, 1)
+	assert.Equal(t, "T-2", ev[0].Task)
+	assert.Equal(t, namedNotInForm, ev[0].Detail)
+
+	assert.Empty(t, parkedItems(t, file))
+	assert.Equal(t, "accept", readTask(t, file, "T-2").Review.Verdict)
+	assert.Len(t, dispatcherLines(t, file), 1)
+
+	// The step again (a retry of the telling, which a queue that refused left to the beat) says nothing twice.
+	var again strings.Builder
+
+	a := &app{out: io.Discard, err: &again, crew: file}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		root, rev := readTask(t, file, "T-1"), readTask(t, file, "T-2")
+		assert.Empty(t, a.parkMinors(s, root, rev))
+
+		return nil
+	}))
+	assert.Empty(t, again.String())
+	assert.Len(t, eventsNamed(t, file, "review-minors"), 1)
+}
+
+// The result's words count as much as the note's, and a phrase that says there are none does not.
+func TestTheNamedMinorsAreHeardInTheResultToo(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+
+	closedWorkTask(t, file, "api")
+	raw, err := json.Marshal(map[string]string{"summary": "good to go", "done": "read the diff", "remaining": "3 minor findings deferred",
+		"open_questions": "none", "artifacts": "none", "next_step": "merge"})
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "review.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+
+	as(t, "reviewer")
+
+	_, errOut, err := zm(t, file, "task", "done", "T-2", "--verdict", "accept", "--result", path, "--note", "good to go")
+	require.NoError(t, err, errOut)
+	as(t, "")
+
+	assert.Contains(t, errOut, "F<n> — minor — <file:line> — <text>")
+	require.Len(t, eventsNamed(t, file, "review-minors"), 1)
+	assert.Equal(t, namedNotInForm, eventsNamed(t, file, "review-minors")[0].Detail)
+
+	for i, note := range []string{"0 minor findings", "no minor findings deferred", "good to go"} {
+		closedWorkTask(t, file, "api")
+
+		id := "T-" + strconv.Itoa(4+2*i)
+		_, errOut = acceptNote(t, file, id, note)
+		assert.Empty(t, errOut, note)
+	}
+
+	assert.Len(t, eventsNamed(t, file, "review-minors"), 1, "no event for an accept that names none")
+}
+
+// Minors in F lines of the note are parked also when the accept gave a result that has none: the packet says the note or the result.
+func TestAnAcceptsNoteIsReadBesideItsResult(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	closedWorkTask(t, file, "api")
+
+	raw, err := json.Marshal(map[string]string{"summary": "good to go", "done": "read the diff", "remaining": "nothing",
+		"open_questions": "none", "artifacts": "none", "next_step": "merge"})
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "review.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+
+	out := closeAs(t, file, "reviewer", "T-2", "--verdict", "accept", "--result", path, "--note",
+		"1 minor deferred\nF1 — minor — api/login.go:12 — The comment lags the code.")
+	assert.Contains(t, out, "review: 1 minor finding of T-1 parked in L-1 ")
+
+	items := parkedItems(t, file)
+	require.Len(t, items, 1)
+	assert.Equal(t, "Minor review findings: api\n- T-1 api/login.go:12 — The comment lags the code.", items[0].Text)
+
+	for _, e := range eventsNamed(t, file, "review-minors") {
+		assert.NotContains(t, e.Detail, "not in F-line form")
+	}
+}
+
+// The form the packet asks for, written in the note, is parked and is not said to be wrong.
+func TestAnAcceptInTheFormThePacketAsksForParks(t *testing.T) {
+	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
+	closedWorkTask(t, file, "api")
+
+	line := strings.NewReplacer("<n>", "1", "<file:line>", "api/login.go:12", "<text>", "The comment lags the code.").Replace(findings.MinorForm)
+	out, errOut := acceptNote(t, file, "T-2", "good to go, 1 minor deferred\n"+line)
+	assert.Contains(t, out, "review: 1 minor finding of T-1 parked in L-1 ")
+	assert.Empty(t, errOut)
+	assert.Equal(t, "Minor review findings: api\n- T-1 api/login.go:12 — The comment lags the code.", parkedItems(t, file)[0].Text)
 }

@@ -44,7 +44,12 @@ its lines is held back any more.
   there; a line the queue refuses is an event (`review-filer`), and the close prints `review: told lead, who filed T-14`.
   The accept's F lines marked `minor` are not lost: zmina parks them in one open item per repository in `zmina later`, `Minor review
   findings: <repo>`, a line each (`- T-14 api/login.go:40 — text`); see them with `zmina later ls --full`. Event `review-minors`; a
-  result that does not split never holds the verdict back.
+  result that does not split never holds the verdict back. The review's text asks for it: with minor findings the reviewer writes
+  each as its own line, `F<n> — minor — <file:line> — <text>`, in the note (one per line) or in the result; the note is read beside
+  a result that has none. Only that form parks anything: a note that says `1 minor deferred: the comment lags the code` and no F line
+  parks nothing, and zmina says so, once for the review: the event `review-minors` (`minors named but not in F-line form, nothing
+  parked`) and one line on the closing command's stderr that tells the form. It listens for `<n> minor deferred`, `<n> minor
+  findings` and `minor(s) deferred` (not `0 minor findings`, nor after `no` or `without`) in the note and in the result's sections.
 - **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2,
   reviewed at 0123456789ab): …`), hands it out again and starts the author's seat when it is down. `reviewed at` is the first 12
   hex of the head the review was of (its `review.head`): the base the author's fix is measured from, `git diff <it>..HEAD`. A
