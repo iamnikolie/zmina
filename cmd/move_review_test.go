@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -698,7 +699,9 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 
 	t.Cleanup(func() { moveLockWait = keep })
 
-	locked, finished := make(chan struct{}), make(chan struct{})
+	locked, asking, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+
+	var saved atomic.Bool
 
 	go func() {
 		defer close(finished)
@@ -711,10 +714,16 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 		}
 
 		close(locked)
-		time.Sleep(400 * time.Millisecond)
+
+		// The step is slow from when the commit is asked: it saves what it read, then lets the lock go. The pause gives a commit that
+		// did not wait for the lock the time to close the journal first, so that the save would bring it back; it is a window for
+		// that wrong order, and the check is of order, not of how long it took.
+		<-asking
+		time.Sleep(200 * time.Millisecond)
 
 		_ = move.Save(layout, stale)
 
+		saved.Store(true)
 		slow()
 	}()
 
@@ -725,7 +734,7 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 
 	var commit move.PollAnswer
 
-	start := time.Now()
+	close(asking)
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
@@ -736,7 +745,7 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 		require.NoError(t, json.Unmarshal(raw, &commit))
 	})
 
-	assert.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "the commit waited for the step that was running")
+	assert.True(t, saved.Load(), "the commit waited for the step that was running")
 	assert.Equal(t, move.StateCommitted, commit.State)
 
 	<-finished
