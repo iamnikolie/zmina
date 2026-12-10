@@ -36,7 +36,7 @@ func LimitAskFor(s *shift.Shift, w work.Work, kind, title, text string) {
 
 // Costs is what each work with a budget cost so far: the turns of its steps, read once since the oldest of them; nil when
 // the prices or the transcripts cannot be read. It is read at most every workBudgetEvery (the beat's marker).
-func Costs(s *shift.Shift, b *work.Book, now time.Time, crewKey string) map[string]cost.Row {
+func Costs(s *shift.Shift, b *work.Book, now time.Time, crewKey func() string) map[string]cost.Row {
 	out := map[string]cost.Row{}
 
 	marker := filepath.Join(s.Crew.Layout().Works(), ".costs")
@@ -71,7 +71,7 @@ func Costs(s *shift.Shift, b *work.Book, now time.Time, crewKey string) map[stri
 		return out
 	}
 
-	cells, _ := usage.Cells([]usage.Crew{{Key: crewKey, Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]usage.Crew{{Key: crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
 
 	by := map[string][]cost.Cell{}
 	for _, c := range cells {

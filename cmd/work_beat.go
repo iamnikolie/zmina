@@ -75,7 +75,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 
 		if w.Budget > 0 && !w.WasTold("budget") {
 			if costs == nil {
-				costs = workops.Costs(s, b, now, a.crewKey())
+				costs = workops.Costs(s, b, now, a.crewKey)
 			}
 
 			if spent := costs[w.ID]; spent.Cost > w.Budget {
