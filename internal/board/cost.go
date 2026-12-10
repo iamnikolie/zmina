@@ -3,6 +3,10 @@ package board
 import (
 	"sync"
 	"time"
+
+	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // uiCostEvery is how long the page's cost figures are kept before they are read again: reading a week of
@@ -59,4 +63,49 @@ func (c *CostCache) Get() Cost {
 	}
 
 	return c.last
+}
+
+// ReadCost reads every crew's week and sums it the page's way.
+func ReadCost(crews []usage.Crew) Cost {
+	now := time.Now()
+	out := Cost{At: now, Ready: true, Crews: map[string]Spend{}, Roles: map[string]float64{},
+		Tasks: map[string]float64{}}
+
+	prices, err := cost.Load(crew.ExpandHome("~/.zmina/prices.json"))
+	if err != nil {
+		return out
+	}
+
+	out.Prices = prices.Date
+
+	cells, _ := usage.Cells(crews, "", now.Add(-CostWeek), prices)
+
+	// A cell's day is its crew's, so today is too.
+	today := map[string]string{}
+
+	for _, uc := range crews {
+		if c, err := crew.Load(uc.Path); err == nil {
+			today[uc.Key] = now.In(c.Location()).Format(time.DateOnly)
+		}
+	}
+
+	for _, c := range cells {
+		s := out.Crews[c.Crew]
+		s.Week += c.Cost
+		out.Week += c.Cost
+
+		if c.Day == today[c.Crew] {
+			s.Today += c.Cost
+			out.Today += c.Cost
+			out.Roles[c.Crew+"/"+c.Role] += c.Cost
+		}
+
+		out.Crews[c.Crew] = s
+
+		if c.How == cost.ByCwd || c.How == cost.ByWindow {
+			out.Tasks[c.Crew+"/"+c.Task] += c.Cost
+		}
+	}
+
+	return out
 }

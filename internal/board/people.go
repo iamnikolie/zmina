@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -249,4 +250,46 @@ func PriceDone(done []Finished, seats map[string]*Person) {
 	for i := range done {
 		done[i].Cost = spent[done[i].At+"/"+done[i].ID]
 	}
+}
+
+// ReadPeople reads this node's crews: a week of replies, priced and given to tasks the way usage does.
+func ReadPeople(crews []usage.Crew) People {
+	now := time.Now()
+	out := People{At: now, Ready: true, Seats: map[string]*Person{}, Done: []Finished{}}
+
+	prices, err := cost.Load(crew.ExpandHome("~/.zmina/prices.json"))
+	if err != nil {
+		return out
+	}
+
+	since := StartOfDay(now).AddDate(0, 0, -(PeopleDays - 1)).Add(-24 * time.Hour)
+	sessions, ledgers, _, _, _ := usage.Sessions(crews, "", since, nil, nil, false)
+
+	clocks := map[string]*time.Location{}
+	for _, uc := range crews {
+		if c, err := crew.Load(uc.Path); err == nil {
+			clocks[uc.Key] = c.Location()
+		}
+	}
+
+	out.Seats = PeopleOf(sessions, ledgers, prices, clocks, now)
+
+	for _, uc := range crews {
+		c, err := crew.Load(uc.Path)
+		if err != nil {
+			continue
+		}
+
+		tasks, err := (&task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}).All()
+		if err != nil {
+			continue
+		}
+
+		out.Done = append(out.Done, DoneOf(uc.Key, tasks, now.Add(-PeopleDays*24*time.Hour))...)
+	}
+
+	PriceDone(out.Done, out.Seats)
+	sort.SliceStable(out.Done, func(i, j int) bool { return out.Done[i].Closed.After(out.Done[j].Closed) })
+
+	return out
 }
