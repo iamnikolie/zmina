@@ -37,6 +37,8 @@ const (
 	syncHold = 40 * time.Second
 )
 
+func init() { register(groupSetup, (*app).nodeCommand) }
+
 func (a *app) nodeCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "node",
@@ -816,6 +818,8 @@ type stdioRW struct {
 	io.Reader
 	io.Writer
 }
+
+func init() { register(groupSetup, (*app).tellCommand) }
 
 func (a *app) tellCommand() *cobra.Command {
 	var reportKey, reportTask, file string

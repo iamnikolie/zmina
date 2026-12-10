@@ -16,6 +16,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupSetup, (*app).crewCommand) }
+
 // crewCommand is the crew file itself, as against the roles in it (zmina seat).
 func (a *app) crewCommand() *cobra.Command {
 	c := &cobra.Command{

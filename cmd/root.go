@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,17 +138,23 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 	_ = root.PersistentFlags().MarkHidden("config")
 	root.CompletionOptions.HiddenDefaultCmd = true
 
-	root.AddCommand(a.roleCommands()...)
-	root.AddCommand(a.showCommand(), a.lessonCommand(), a.taskCommand(), a.workCommand(), a.todoCommand(), a.laterCommand(), a.remindCommand(), a.sleepCommand(), a.seatCommand(), a.logCommand(), a.aliasCommand("note", "send", dispatcherWord, "--when-idle", "--signal"), a.inboxAliases(), a.watchCommand(),
-		a.aliasCommand("stop", "down", "--shift"), a.aliasCommand("start", "up", "--shift"), a.linesCommand(), a.queueAliases(), a.tickerCommand(),
-		a.launchdCommand(), a.doctorCommand(), a.usageCommand(), a.limitsCommand(), a.routeCommand(), a.skillCommand(), a.versionCommand(), a.uiCommand(),
-		a.messageAliases(), a.reportCommand(), a.nodeCommand(), a.tellCommand(), a.codexCommand(), a.antigravityCommand(), a.antigravityHookCommand(), a.passCommand(), a.terminalAliases(),
-		a.ackCommand(), a.aliasCommand("pending", "lines", "unacked"), a.turnEndCommand(), a.permissionRequestCommand(), a.seatScreenCommand(), a.stopFailureCommand(), a.limitsTapCommand(), a.readCommand(), a.grepCommand(), a.readGuardCommand(), a.contextCheckCommand(),
-		a.courierCommand(), a.loopCommand(), a.rulesCommand(), a.worktreeSweepCommand(), a.rulesGroup(), a.explainAlias("explain"), a.explainAlias("why"), a.pluginCommand(), a.chooseCommand(), a.docCommand(), a.orgCommand(), a.learnCommand(), a.memoryCommand(), a.plainCommand(), a.flowCommand())
-	root.AddCommand(a.crewCommand(), a.kitCommand(), a.criteriaCommand())
+	a.addTopCommands(root)
+	// The old names kept for commands that moved or were renamed: each runs the new command.
+	root.AddCommand(
+		a.aliasCommand("note", "send", dispatcherWord, "--when-idle", "--signal"),
+		a.inboxAliases(),
+		a.aliasCommand("stop", "down", "--shift"),
+		a.aliasCommand("start", "up", "--shift"),
+		a.queueAliases(),
+		a.messageAliases(),
+		a.terminalAliases(),
+		a.aliasCommand("pending", "lines", "unacked"),
+		a.explainAlias("explain"),
+		a.explainAlias("why"),
+	)
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
-	groupCommands(root)
+	groupRest(root)
 	refuseStrayWords(root)
 	a.ownerHelp(root)
 
@@ -157,47 +162,12 @@ Run 'zmina skill' for the agent reference: its topics and the dispatcher's part;
 }
 
 // ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
-// help all.
+// help all. Each registers in groupOwner, and so do learn and flow, which he reads now and then: in his group of help all, not on his
+// short page.
 var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
 	"up", "down"}
 
-// commandGroups sorts zmina help all by who types a command: the owner, the dispatcher, the roles' plumbing, setup.
-var commandGroups = []struct {
-	id, title string
-	names     []string
-}{
-	// learn and flow are the owner's too, read now and then: in his group of help all, not on his short page.
-	{"owner", "For the owner: what waits, who works, what it costs:", append(slices.Clone(ownerCommands), "learn", "flow")},
-	{"dispatcher", "For the dispatcher: tasks, seats, lines:", []string{"task", "route", "restart",
-		"seat", "lines"}},
-	{"plumbing", "Plumbing (roles, hooks and the ticker run these):", []string{"ack",
-		"keys", "read", "grep", "watch", "lesson"}},
-	{"setup", "Setup:", []string{"init", "doctor", "kit", "ticker", "plugin", "node", "skill", "version"}},
-}
-
-// groupCommands puts every top-level command in its help group; one in none is listed under Setup.
-func groupCommands(root *cobra.Command) {
-	group := map[string]string{}
-
-	for _, g := range commandGroups {
-		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
-
-		for _, n := range g.names {
-			group[n] = g.id
-		}
-	}
-
-	for _, c := range root.Commands() {
-		if id, ok := group[c.Name()]; ok {
-			c.GroupID = id
-		} else {
-			c.GroupID = "setup"
-		}
-	}
-
-	root.SetHelpCommandGroupID("setup")
-	root.SetCompletionCommandGroupID("setup")
-}
+func init() { register(groupSetup, (*app).versionCommand) }
 
 func (a *app) versionCommand() *cobra.Command {
 	return &cobra.Command{

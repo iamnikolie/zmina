@@ -47,6 +47,8 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}, nil
 }
 
+func init() { register(groupSetup, (*app).workCommand) }
+
 func (a *app) workCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "work",

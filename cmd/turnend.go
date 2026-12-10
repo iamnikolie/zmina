@@ -17,6 +17,8 @@ var turnEndWait = 10 * time.Second
 // turnEndPoll is how often it looks.
 const turnEndPoll = 250 * time.Millisecond
 
+func init() { register(groupSetup, (*app).turnEndCommand) }
+
 // turnEndCommand is the Stop hook of a role on its own channel (roleSettings). Run by Claude Code it reads the
 // session id, starts its own detached copy and returns at once: no output, exit 0 whatever happens, so the end of
 // a turn costs the role no tokens and no wait. The copy (--wait) waits for the session to go idle and posts what

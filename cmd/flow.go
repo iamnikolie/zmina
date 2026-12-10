@@ -65,6 +65,8 @@ type flowRow struct {
 	RedGates    int    `json:"red_gates"`
 }
 
+func init() { register(groupOwner, (*app).flowCommand) }
+
 func (a *app) flowCommand() *cobra.Command {
 	var (
 		since  string

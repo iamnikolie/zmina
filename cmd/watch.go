@@ -14,6 +14,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
+func init() { register(groupPlumbing, (*app).watchCommand) }
+
 func (a *app) watchCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "watch",

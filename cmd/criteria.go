@@ -16,6 +16,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupSetup, (*app).criteriaCommand) }
+
 // criteriaCommand is the owner's criteria for kinds of work read by meaning: he writes them, a checker will hold a draft to
 // them, a verdict will name the version and its sum.
 func (a *app) criteriaCommand() *cobra.Command {

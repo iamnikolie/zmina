@@ -13,6 +13,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
+func init() { register(groupDispatcher, (*app).seatCommand) }
+
 func (a *app) seatCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "seat",

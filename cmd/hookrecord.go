@@ -53,6 +53,8 @@ func ownHook(role string) bool {
 	return env == "" || env == role
 }
 
+func init() { register(groupSetup, (*app).permissionRequestCommand) }
+
 // permissionRequestCommand is the PermissionRequest hook of a Claude role (roleSettings). Claude Code runs it when a
 // dialog is about to be shown, with the tool and its input on stdin. For AskUserQuestion it writes the questions and
 // their options as the role's record (shift.RecordQuestion), which is how zmina knows the question on a screen without
@@ -91,6 +93,8 @@ func (a *app) permissionRequestCommand() *cobra.Command {
 
 	return c
 }
+
+func init() { register(groupSetup, (*app).stopFailureCommand) }
 
 // stopFailureCommand is the StopFailure hook of a Claude role (roleSettings): Claude Code runs it when a turn ends on an
 // API error, which runs no Stop hook. It only records: the error for the role (shift.RecordFailure), so the role's view

@@ -18,6 +18,8 @@ import (
 	"golang.org/x/term"
 )
 
+func init() { register(groupOwner, (*app).attachCommand) }
+
 func (a *app) attachCommand() *cobra.Command {
 	var raw, dispatcher, asJSON bool
 	var node, crewKey string

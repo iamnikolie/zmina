@@ -19,6 +19,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/limits"
 )
 
+func init() { register(groupSetup, (*app).limitsTapCommand) }
+
 // limitsTapCommand is the status line of a role (inboundSettings wraps the owner's own): Claude Code runs it on every
 // redraw with its JSON on stdin. It writes what that JSON says about the plan's limits to the crew's limits file
 // (zmina limits reads it), then runs the command it wraps with the same bytes on stdin and prints its output as it

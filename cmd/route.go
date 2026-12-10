@@ -55,6 +55,8 @@ func (r routeAsk) checkBranch() error {
 	return worktree.CheckBranch(r.branch)
 }
 
+func init() { register(groupDispatcher, (*app).routeCommand) }
+
 func (a *app) routeCommand() *cobra.Command {
 	var (
 		ask             routeAsk

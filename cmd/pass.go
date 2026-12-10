@@ -20,6 +20,8 @@ const passSeatTimeout = 3 * time.Minute
 // passZminaTimeout is how long one zmina command of the pass may take.
 const passZminaTimeout = 2 * time.Minute
 
+func init() { register(groupSetup, (*app).passCommand) }
+
 // passCommand is the console process of the dispatcher pass (runtime: pass) in its tmux pane.
 func (a *app) passCommand() *cobra.Command {
 	var o pass.Options

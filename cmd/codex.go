@@ -6,6 +6,8 @@ import (
 	"os"
 )
 
+func init() { register(groupSetup, (*app).codexCommand) }
+
 // codexCommand is the console process owned by a Codex role's tmux pane.
 func (a *app) codexCommand() *cobra.Command {
 	var (

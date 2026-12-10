@@ -56,6 +56,8 @@ func cleanOptions(in []string) ([]string, error) {
 	return out, nil
 }
 
+func init() { register(groupOwner, (*app).todoCommand) }
+
 func (a *app) todoCommand() *cobra.Command {
 	var (
 		asJSON, full, all bool

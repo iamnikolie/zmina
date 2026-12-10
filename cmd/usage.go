@@ -75,6 +75,8 @@ type peerCells struct {
 // peerUsageTimeout is how long --all waits for one peer's answer.
 const peerUsageTimeout = 90 * time.Second
 
+func init() { register(groupOwner, (*app).usageCommand) }
+
 func (a *app) usageCommand() *cobra.Command {
 	var (
 		since, by, role string

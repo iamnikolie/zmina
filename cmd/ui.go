@@ -47,6 +47,8 @@ const (
 	uiTokenMin = 16
 )
 
+func init() { register(groupOwner, (*app).uiCommand) }
+
 func (a *app) uiCommand() *cobra.Command {
 	var (
 		addr, token string

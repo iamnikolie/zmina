@@ -15,6 +15,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupOwner, (*app).logCommand) }
+
 func (a *app) logCommand() *cobra.Command {
 	var (
 		since, role, taskID string

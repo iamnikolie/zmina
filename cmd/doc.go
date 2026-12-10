@@ -17,6 +17,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
+func init() { register(groupOwner, (*app).docCommand) }
+
 func (a *app) docCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "doc",

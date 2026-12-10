@@ -305,6 +305,8 @@ func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error)
 	return learn.Cells{}, firstLine(errors.Join(errs...))
 }
 
+func init() { register(groupOwner, (*app).learnCommand) }
+
 func (a *app) learnCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "learn",

@@ -79,6 +79,8 @@ type linesView struct {
 	Queues  []shift.QueueView `json:"queues"`
 }
 
+func init() { register(groupDispatcher, (*app).linesCommand) }
+
 // linesCommand is zmina lines: a role's lines, the ones delivered and not acked and the ones waiting to be typed or failed
 // (once zmina pending and zmina queue, whose old names run these).
 func (a *app) linesCommand() *cobra.Command {

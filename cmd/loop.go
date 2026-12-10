@@ -102,6 +102,8 @@ func (a *app) spawnLoop(c *crew.Crew) error {
 	return cmd.Process.Release()
 }
 
+func init() { register(groupSetup, (*app).loopCommand) }
+
 // loopCommand is one pass of the merge loop (see internal/loop), as the ticker spawns it; the one that holds the loop's lock is
 // the only one that runs.
 func (a *app) loopCommand() *cobra.Command {

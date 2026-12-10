@@ -14,6 +14,8 @@ import (
 // answers of whoever decides today, and whether the kind is ready to be turned on. It only reads the asks: it never turns a kind
 // on (the crew file is the owner's), never writes an ask and keeps nothing.
 
+func init() { register(groupSetup, (*app).rulesGroup) }
+
 // rulesGroup is zmina rules: what the crew's rules did. Its pass, _rules, is the ticker's and stays a command of its own.
 func (a *app) rulesGroup() *cobra.Command {
 	c := &cobra.Command{

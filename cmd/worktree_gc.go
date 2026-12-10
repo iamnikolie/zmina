@@ -78,6 +78,8 @@ func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
 	return cmd.Process.Release()
 }
 
+func init() { register(groupSetup, (*app).worktreeSweepCommand) }
+
 // worktreeSweepCommand is the daily sweep's pass, as the ticker starts it.
 func (a *app) worktreeSweepCommand() *cobra.Command {
 	return &cobra.Command{

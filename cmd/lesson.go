@@ -35,6 +35,8 @@ func lessonStore(c *crew.Crew) *lesson.Store {
 	return &lesson.Store{Dir: filepath.Join(lessonDir(c), "items")}
 }
 
+func init() { register(groupPlumbing, (*app).lessonCommand) }
+
 func (a *app) lessonCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "lesson",

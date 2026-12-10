@@ -36,6 +36,8 @@ func tickerBackend() (backend, error) {
 	}
 }
 
+func init() { register(groupSetup, (*app).tickerCommand) }
+
 func (a *app) tickerCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "ticker",

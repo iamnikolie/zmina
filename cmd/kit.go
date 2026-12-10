@@ -17,6 +17,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
+func init() { register(groupSetup, (*app).kitCommand) }
+
 // kitCommand is a role's kit: the skills, subagents, rules, hooks, MCP servers and settings the crew file gives it by name.
 func (a *app) kitCommand() *cobra.Command {
 	c := &cobra.Command{

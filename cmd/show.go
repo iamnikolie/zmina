@@ -27,6 +27,8 @@ var anyIDRe = regexp.MustCompile(`^(?i)(T|A|L|S|R|LS)-?([0-9]{1,7})$`)
 const idFamilies = "T-n (task), A-n (question or check for the owner), L-n (parked), S-n (a line waiting for an ack), " +
 	"R-n (reminder or alarm), LS-n (lesson)"
 
+func init() { register(groupOwner, (*app).showCommand) }
+
 func (a *app) showCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <id>...",

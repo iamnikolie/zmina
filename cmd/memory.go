@@ -192,6 +192,8 @@ func (a *app) memoryBeat(now time.Time) {
 	}
 }
 
+func init() { register(groupSetup, (*app).memoryCommand) }
+
 func (a *app) memoryCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "memory",

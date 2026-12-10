@@ -652,6 +652,8 @@ func (a *app) plainBeat(now time.Time) {
 	}
 }
 
+func init() { register(groupSetup, (*app).plainCommand) }
+
 func (a *app) plainCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "plain",

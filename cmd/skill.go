@@ -53,6 +53,8 @@ const skillCap = 25000
 // skillFront is the topic printed whole after the index, the one the dispatcher needs at every boot.
 const skillFront = "for-the-dispatcher"
 
+func init() { register(groupSetup, (*app).skillCommand) }
+
 func (a *app) skillCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "skill [topic...]",

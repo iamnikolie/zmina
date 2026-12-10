@@ -30,6 +30,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/workops"
 )
 
+func init() { register(groupDispatcher, (*app).taskCommand) }
+
 func (a *app) taskCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "task",

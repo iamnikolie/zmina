@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+func init() { register(groupSetup, (*app).reportCommand) }
+
 func (a *app) reportCommand() *cobra.Command {
 	var key string
 	// An old name: zmina send dispatcher --key records the report. Its ls and drop have no new name yet.

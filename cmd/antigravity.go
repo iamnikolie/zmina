@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() { register(groupSetup, (*app).antigravityCommand) }
+
 // antigravityCommand is the console process owned by an Antigravity role's tmux pane: zmina's bridge over agy acp.
 func (a *app) antigravityCommand() *cobra.Command {
 	var (
@@ -62,6 +64,8 @@ func (a *app) antigravityCommand() *cobra.Command {
 
 	return c
 }
+
+func init() { register(groupSetup, (*app).antigravityHookCommand) }
 
 // antigravityHookCommand is what agy runs for an Antigravity role's kit hook (kit.AntigravityHooks): zmina's adapter
 // between agy's hook contract and Claude Code's, which the kit's hook was written for.

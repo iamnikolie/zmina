@@ -16,6 +16,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() { register(groupPlumbing, (*app).readCommand) }
+
 // readCommand is zmina read: a file the way an agent should pay for it. Needs no crew file.
 func (a *app) readCommand() *cobra.Command {
 	var (
@@ -93,6 +95,8 @@ func readWhat(t lean.Target, o lean.Options) string {
 	return "whole"
 }
 
+func init() { register(groupPlumbing, (*app).grepCommand) }
+
 // grepCommand is zmina grep: hits grouped by file and by the function or section they sit in, within a budget.
 func (a *app) grepCommand() *cobra.Command {
 	var (
@@ -139,6 +143,8 @@ how to see them. -c counts instead: a line a file, and under it a line a section
 
 	return c
 }
+
+func init() { register(groupSetup, (*app).readGuardCommand) }
 
 // readGuardCommand is the PreToolUse hook of a role with read_guard (roleSettings): it reads the hook's JSON and
 // answers only when it steps in. Any error, any doubt: no output, exit 0, the call goes as typed.

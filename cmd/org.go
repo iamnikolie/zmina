@@ -20,6 +20,8 @@ import (
 // orgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
 func orgStore() org.Store { return orgops.Store() }
 
+func init() { register(groupSetup, (*app).orgCommand) }
+
 func (a *app) orgCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "org",

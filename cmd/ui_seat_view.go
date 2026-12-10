@@ -41,6 +41,8 @@ func (a *app) uiSeatViewRoute(mux *http.ServeMux) {
 	})
 }
 
+func init() { register(groupSetup, (*app).seatScreenCommand) }
+
 // seatScreenCommand is the seat's UserPromptSubmit hook: it prints what the owner's page shows, which Claude Code puts
 // before his message. It never refuses a message: it exits 0 whatever goes wrong, printing nothing then. Its name is an
 // API: a running seat keeps the command it started with.

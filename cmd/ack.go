@@ -14,6 +14,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupPlumbing, (*app).ackCommand) }
+
 func (a *app) ackCommand() *cobra.Command {
 	var (
 		all  bool

@@ -32,6 +32,8 @@ type check struct {
 	Detail string `json:"detail"`
 }
 
+func init() { register(groupSetup, (*app).doctorCommand) }
+
 func (a *app) doctorCommand() *cobra.Command {
 	var asJSON bool
 

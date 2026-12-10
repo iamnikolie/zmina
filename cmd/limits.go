@@ -17,6 +17,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupOwner, (*app).limitsCommand) }
+
 func (a *app) limitsCommand() *cobra.Command {
 	var asJSON bool
 

@@ -18,6 +18,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
+func init() { register(groupSetup, (*app).launchdCommand) }
+
 // launchdCommand is the macOS name of 'zmina ticker', kept for scripts that use it.
 func (a *app) launchdCommand() *cobra.Command {
 	c := &cobra.Command{

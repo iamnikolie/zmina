@@ -19,6 +19,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupOwner, (*app).laterCommand) }
+
 func (a *app) laterCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "later",

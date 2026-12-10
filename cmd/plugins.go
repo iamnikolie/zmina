@@ -20,6 +20,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+func init() { register(groupSetup, (*app).pluginCommand) }
+
 func (a *app) pluginCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "plugin",
@@ -318,6 +320,8 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 
 	return c
 }
+
+func init() { register(groupSetup, (*app).chooseCommand) }
 
 // chooseCommand is zmina choose, the old name of zmina keys <role> --choice <n>: it keeps its own words, <role> <n>.
 func (a *app) chooseCommand() *cobra.Command {

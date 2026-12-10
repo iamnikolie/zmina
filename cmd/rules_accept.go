@@ -66,6 +66,8 @@ func (a *app) ruleBeat() {
 	}
 }
 
+func init() { register(groupSetup, (*app).rulesCommand) }
+
 // rulesCommand is one pass that gathers the facts of the typed asks waiting for them, as the ticker spawns it.
 func (a *app) rulesCommand() *cobra.Command {
 	return &cobra.Command{

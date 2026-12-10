@@ -69,6 +69,8 @@ func at(s *shift.Shift, t time.Time) string {
 	return out
 }
 
+func init() { register(groupOwner, (*app).remindCommand) }
+
 func (a *app) remindCommand() *cobra.Command {
 	var (
 		note, role, to string
@@ -313,6 +315,8 @@ func alarmOff(s *shift.Shift, id string) (string, error) {
 
 	return al.ID + " · off", nil
 }
+
+func init() { register(groupSetup, (*app).sleepCommand) }
 
 // sleepCommand is the old name of zmina down <role> --until: it keeps its own run, for without --until it refuses what down
 // would do, put the role down. Its help is down's, as an old name's is.

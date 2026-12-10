@@ -23,6 +23,8 @@ type contextTold struct {
 	Context int    `json:"context"`
 }
 
+func init() { register(groupSetup, (*app).contextCheckCommand) }
+
 // contextCheckCommand is the PostToolUse hook of a Claude role (roleSettings): the ticker compacts or restarts a role only
 // between turns, so a long turn ran on past context_max (329k at 250k). After each tool call it reads the size the turn has
 // reached from the transcript, and past the role's bound tells the model, in the hook's additionalContext, to finish the step

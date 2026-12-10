@@ -27,9 +27,16 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func (a *app) roleCommands() []*cobra.Command {
-	return []*cobra.Command{a.initCommand(), a.lsCommand(), a.upCommand(), a.downCommand(), a.restartCommand(),
-		a.sendCommand(), a.peekCommand(), a.keysCommand(), a.attachCommand()}
+// The role commands, and the group each is listed in (attach registers in its own file).
+func init() {
+	register(groupSetup, (*app).initCommand)
+	register(groupOwner, (*app).lsCommand)
+	register(groupOwner, (*app).upCommand)
+	register(groupOwner, (*app).downCommand)
+	register(groupDispatcher, (*app).restartCommand)
+	register(groupOwner, (*app).sendCommand)
+	register(groupOwner, (*app).peekCommand)
+	register(groupPlumbing, (*app).keysCommand)
 }
 
 func (a *app) initCommand() *cobra.Command {

@@ -325,6 +325,8 @@ func lifeText(d time.Duration) string {
 	return d.String()
 }
 
+func init() { register(groupSetup, (*app).courierCommand) }
+
 // courierCommand is zmina _courier: a resident loop that repeats the delivery pass (zmina tick --deliver) the moment
 // state.json changes, so a line that waits for a role goes when the role can take it, not at the next minute's beat.
 // It runs in the foreground until it is ended. The ticker's install puts a service beside the ticker that starts it
