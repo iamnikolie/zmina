@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,8 +29,13 @@ type fakeGit struct {
 	mergeOf              map[string]string // the gate's merge -> the head it merged
 	conflict             string            // files a merge conflicts in
 	merges               int
-	gateDir              string
-	onGate               func() // runs while the gate merges, as if it took long
+	gates                map[string]bool // the gate worktrees git lists
+	adds, prunes         int             // worktrees added, worktree prune runs
+	stray                string          // what git status --porcelain --ignored says in a gate worktree until clean runs
+	resetErr             error           // checkout --detach --force fails in a gate worktree
+	addErr               error           // worktree add fails
+	leave, keepHead      bool            // clean leaves what stray says; checkout leaves HEAD where it is
+	onGate               func()          // runs while the gate merges, as if it took long
 	ffs                  []string
 	calls                []string
 	lastMerged           string            // the head the gate's last merge took
@@ -39,7 +45,7 @@ type fakeGit struct {
 
 func newGit() *fakeGit {
 	return &fakeGit{main: "base1", branch: "main", has: map[string]bool{"base1": true}, heads: map[string]string{},
-		mergeOf: map[string]string{}}
+		mergeOf: map[string]string{}, gates: map[string]bool{}}
 }
 
 func (g *fakeGit) run(dir string, args ...string) (string, error) {
@@ -60,15 +66,54 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 
 		return "", errors.New("exit status 1")
 	case args[0] == "worktree" && args[1] == "add":
-		g.gateDir = args[3]
+		if g.addErr != nil {
+			return "fatal: cannot add", g.addErr
+		}
+
+		g.adds++
+		g.gates[args[3]], g.heads[args[3]] = true, args[4]
+
+		return "", nil
+	case dir == repo && cmd == "worktree list --porcelain":
+		out := "worktree " + repo + "\nHEAD " + g.main + "\nbranch refs/heads/main\n\n"
+		for _, d := range slices.Sorted(maps.Keys(g.gates)) {
+			out += "worktree " + d + "\nHEAD " + g.heads[d] + "\ndetached\n\n"
+		}
+
+		return out, nil
+	case args[0] == "worktree" && args[1] == "prune":
+		g.prunes++
 
 		return "", nil
 	case args[0] == "worktree":
 		return "", nil
-	case dir == g.gateDir && args[0] == "merge" && args[1] == "--no-ff":
+	case g.gates[dir] && cmd == "rev-parse --show-toplevel":
+		return dir + "\n", nil
+	case g.gates[dir] && cmd == "checkout --detach --force "+args[len(args)-1]:
+		if g.resetErr != nil {
+			return "fatal: cannot checkout", g.resetErr
+		}
+
+		if !g.keepHead {
+			g.heads[dir] = args[len(args)-1]
+		}
+
+		return "", nil
+	case g.gates[dir] && cmd == "clean -ffdx":
+		if !g.leave {
+			g.stray = ""
+		}
+
+		return "", nil
+	case g.gates[dir] && cmd == "status --porcelain --ignored":
+		return g.stray, nil
+	case g.gates[dir] && args[0] == "rev-parse" && strings.HasSuffix(args[2], "^{commit}"):
+		return strings.TrimSuffix(args[2], "^{commit}") + "\n", nil
+	case g.gates[dir] && args[0] == "merge" && args[1] == "--no-ff":
 		g.merges++
 		g.lastMerged = args[len(args)-1]
 		g.mergeOf[fmt.Sprintf("merge%d", g.merges)] = args[len(args)-1]
+		g.heads[dir] = fmt.Sprintf("merge%d", g.merges)
 
 		if g.onGate != nil {
 			g.onGate()
@@ -79,9 +124,9 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 		}
 
 		return "", nil
-	case dir == g.gateDir && cmd == "diff --name-only --diff-filter=U":
+	case g.gates[dir] && cmd == "diff --name-only --diff-filter=U":
 		return g.conflict, nil
-	case dir == g.gateDir && cmd == "rev-parse --verify HEAD^{tree}":
+	case g.gates[dir] && cmd == "rev-parse --verify HEAD^{tree}":
 		if tree, ok := g.trees[g.lastMerged]; ok {
 			return tree + "\n", nil
 		}
@@ -95,8 +140,8 @@ func (g *fakeGit) run(dir string, args ...string) (string, error) {
 		}
 
 		return "abc1234\n", nil
-	case dir == g.gateDir && cmd == "rev-parse --verify HEAD":
-		return fmt.Sprintf("merge%d\n", g.merges), nil
+	case g.gates[dir] && cmd == "rev-parse --verify HEAD":
+		return g.heads[dir] + "\n", nil
 	case args[0] == "merge" && args[1] == "--abort":
 		return "", nil
 	case dir == repo && args[0] == "merge" && args[1] == "--ff-only":
@@ -123,7 +168,15 @@ type fakeEnv struct {
 	onMake   func(target string)
 	made     []string
 	removed  []string
+	// locked says the gate's fixed directory is held by another gate: this one gets a directory of its own, which release takes
+	// away. gateDirs is the directory each gate got, in turn.
+	locked   bool
+	gateDirs []string
+	released int
 }
+
+// gateDir is the gate's fixed directory in the fake.
+const gateDir = "/tmp/zmina-gate/acme-1a2b3c4d"
 
 func (e *fakeEnv) Git(_ context.Context, dir string, args ...string) (string, error) {
 	return e.git.run(dir, args...)
@@ -162,8 +215,31 @@ func (e *fakeEnv) Make(_ context.Context, dir, target string) (string, error) {
 	return "ok\n", nil
 }
 
-func (e *fakeEnv) TempDir() (string, error) { return "/tmp/gate", nil }
-func (e *fakeEnv) Remove(dir string) error  { e.removed = append(e.removed, dir); return nil }
+func (e *fakeEnv) GateDir(string) (string, func(), error) {
+	dir := gateDir
+	if e.locked {
+		dir = fmt.Sprintf("/tmp/zmina-loop-%d", len(e.gateDirs))
+	}
+
+	e.gateDirs = append(e.gateDirs, dir)
+
+	return dir, func() {
+		e.released++
+
+		if e.locked {
+			_ = e.Remove(dir)
+		}
+	}, nil
+}
+
+// Remove takes dir away, and the worktree in it with it.
+func (e *fakeEnv) Remove(dir string) error {
+	e.removed = append(e.removed, dir)
+	delete(e.git.gates, dir)
+	delete(e.git.heads, dir)
+
+	return nil
+}
 
 func (e *fakeEnv) Now() time.Time { return e.now }
 
@@ -353,9 +429,11 @@ func TestAcceptedTaskIsMerged(t *testing.T) {
 	assert.Equal(t, []string{"loop T-1: merged into main at merge1"}, lines)
 
 	assert.Equal(t, []string{"merge1"}, f.git.ffs, "main fast-forwarded to the gated merge")
-	assert.Equal(t, []string{"verify in /tmp/gate"}, f.env.made, "make verify on the merge, no make install")
-	assert.Contains(t, f.git.calls, "/tmp/gate: git merge --no-ff -m Merge Make the widget faster h1")
-	assert.Contains(t, f.git.calls, repo+": git worktree remove --force /tmp/gate", "the gate's worktree is removed")
+	assert.Equal(t, []string{"verify in " + gateDir}, f.env.made, "make verify on the merge, no make install")
+	assert.Contains(t, f.git.calls, gateDir+": git merge --no-ff -m Merge Make the widget faster h1")
+	assert.NotContains(t, f.git.calls, repo+": git worktree remove --force "+gateDir, "the gate's worktree stays for the next run")
+	assert.Equal(t, 1, f.git.adds)
+	assert.Equal(t, 1, f.env.released)
 
 	tk := f.crew.tasks["T-1"]
 	require.NotNil(t, tk.Loop)
@@ -504,7 +582,7 @@ func TestFailedGateSendsTheTaskBackThenHoldsForTheOwner(t *testing.T) {
 			if name == "conflict" {
 				assert.Equal(t, task.GateConflict, tk.Loop.Gate)
 				assert.Contains(t, f.crew.sentBack[0], "conflicts in cmd/skill.md, internal/shift/tick.go")
-				assert.Contains(t, f.git.calls, "/tmp/gate: git merge --abort")
+				assert.Contains(t, f.git.calls, gateDir+": git merge --abort")
 			} else {
 				assert.Equal(t, task.GateRed, tk.Loop.Gate)
 				assert.Contains(t, f.crew.sentBack[0], "make verify on the merge with main failed: exit 2: FAIL")
@@ -837,4 +915,139 @@ func TestFailingTests(t *testing.T) {
 	out := "=== RUN   TestA\n--- FAIL: TestA (0.1s)\n    --- FAIL: TestA/sub (0.0s)\n--- FAIL: TestB (2s)\nFAIL\tacme/x\n--- FAIL: TestA (0.1s)"
 	assert.Equal(t, []string{"TestA", "TestB"}, FailingTests(out))
 	assert.Empty(t, FailingTests("ok\tacme/x\t0.1s"))
+}
+
+// callsIn is what git was asked in dir since call from.
+func (g *fakeGit) callsIn(dir string, from int) []string {
+	var out []string
+
+	for _, c := range g.calls[from:] {
+		if rest, ok := strings.CutPrefix(c, dir+": git "); ok {
+			out = append(out, rest)
+		}
+	}
+
+	return out
+}
+
+// The gate builds in one directory for the repository, kept between runs: the second run finds the worktree the first left, resets
+// it to the new base (the merge left undone, the files the run wrote taken away, base checked out) and builds there, with no
+// new worktree made and nothing removed, so that what a build keeps by its directory stays warm.
+func TestGateReusesItsDirectoryAndResetsIt(t *testing.T) {
+	f := fixture(t)
+	ctx := context.Background()
+
+	first := GateWith(ctx, f.env, repo, "base1", "h1", "Merge one", Check{})
+	assert.Equal(t, GateRun{Merge: "merge1", Gate: task.GateGreen}, first)
+	assert.Equal(t, 1, f.git.adds, "the first run makes the worktree")
+	assert.Equal(t, "merge1", f.git.heads[gateDir], "and leaves it where it is")
+
+	f.env.removed, f.git.prunes = nil, 0 // the first run took away what was not there, and pruned
+	f.git.stray = "?? out.txt\n!! build/\n"
+	mark := len(f.git.calls)
+
+	second := GateWith(ctx, f.env, repo, "base2", "h2", "Merge two", Check{})
+	assert.Equal(t, GateRun{Merge: "merge2", Gate: task.GateGreen}, second)
+
+	assert.Equal(t, []string{gateDir, gateDir}, f.env.gateDirs, "one directory for both runs")
+	assert.Equal(t, 2, f.env.released)
+	assert.Equal(t, 1, f.git.adds, "the second run makes no worktree")
+	assert.Empty(t, f.env.removed, "nothing is taken away")
+	assert.Zero(t, f.git.prunes)
+	assert.Empty(t, f.git.stray, "what the first run left is gone")
+
+	assert.Equal(t, []string{
+		"merge --abort",
+		"checkout --detach --force base2",
+		"clean -ffdx",
+		"status --porcelain --ignored",
+		"rev-parse --verify HEAD",
+		"rev-parse --verify base2^{commit}",
+		"merge --no-ff -m Merge two h2",
+		"rev-parse --verify HEAD",
+	}, f.git.callsIn(gateDir, mark)[1:], "the reset, then the merge, in the gate's directory (after the check that it is a worktree)")
+	assert.Contains(t, f.git.calls[mark:], repo+": git worktree list --porcelain", "the worktree is the repository's")
+	assert.Equal(t, "rev-parse --show-toplevel", f.git.callsIn(gateDir, mark)[0])
+}
+
+// A gate whose directory another gate holds builds in a directory of its own and takes it away; the held one is not touched.
+func TestGateFallsBackToADirectoryOfItsOwnWhenTheFixedOneIsHeld(t *testing.T) {
+	f := fixture(t)
+	f.env.locked = true
+
+	first := GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+	second := GateWith(context.Background(), f.env, repo, "base1", "h2", "Merge two", Check{})
+
+	assert.Equal(t, task.GateGreen, first.Gate)
+	assert.Equal(t, task.GateGreen, second.Gate)
+	assert.Equal(t, []string{"/tmp/zmina-loop-0", "/tmp/zmina-loop-1"}, f.env.gateDirs)
+	assert.NotContains(t, f.env.gateDirs, gateDir)
+	assert.Equal(t, 2, f.git.adds, "each a worktree of its own")
+	assert.Contains(t, f.env.removed, "/tmp/zmina-loop-0")
+	assert.Contains(t, f.env.removed, "/tmp/zmina-loop-1")
+	assert.Equal(t, 2, f.env.released)
+	assert.Empty(t, f.git.gates, "none is left")
+}
+
+// A gate worktree that does not reset to a clean base is made again: its directory taken away, the stale entries pruned, a new one added.
+func TestGateRemakesAWorktreeThatDoesNotReset(t *testing.T) {
+	for name, damage := range map[string]func(g *fakeGit){
+		"checkout fails":    func(g *fakeGit) { g.resetErr = errors.New("exit status 128") },
+		"a file is left":    func(g *fakeGit) { g.leave = true; g.stray = "!! locked.file\n" },
+		"head is elsewhere": func(g *fakeGit) { g.heads[gateDir] = "elsewhere"; g.keepHead = true },
+		"not listed":        func(g *fakeGit) { delete(g.gates, gateDir) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t)
+
+			GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+			require.Equal(t, 1, f.git.adds)
+
+			f.env.removed, f.git.prunes = nil, 0
+			damage(f.git)
+
+			g := GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+			assert.Equal(t, task.GateGreen, g.Gate, g.Why)
+			assert.Equal(t, 2, f.git.adds, "made again")
+			assert.Equal(t, 1, f.git.prunes)
+			assert.Equal(t, []string{gateDir}, f.env.removed)
+			assert.Equal(t, []string{gateDir, gateDir}, f.env.gateDirs)
+		})
+	}
+}
+
+// A gate that cannot make its worktree judged nothing.
+func TestGateThatCannotMakeItsWorktreeIsTheEnvs(t *testing.T) {
+	f := fixture(t)
+	f.git.addErr = errors.New("exit status 128")
+
+	g := GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+	assert.Equal(t, GateEnv, g.Gate)
+	assert.Contains(t, g.Why, "git worktree add for the gate")
+	assert.Equal(t, 1, f.env.released, "the directory is let go")
+}
+
+// A merge that conflicts is aborted, and the worktree is left clean for the next run, which reuses it.
+func TestGateAbortsAConflictAndKeepsTheWorktree(t *testing.T) {
+	f := fixture(t)
+	f.git.conflict = "a.go\n"
+
+	g := GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+	assert.Equal(t, task.GateConflict, g.Gate)
+	assert.Contains(t, f.git.callsIn(gateDir, 0), "merge --abort")
+
+	f.env.removed = nil
+	f.git.conflict = ""
+	g = GateWith(context.Background(), f.env, repo, "base1", "h1", "Merge one", Check{})
+	assert.Equal(t, task.GateGreen, g.Gate)
+	assert.Equal(t, 1, f.git.adds)
+	assert.Empty(t, f.env.removed)
+}
+
+func TestIsGateDir(t *testing.T) {
+	assert.True(t, IsGateDir("/var/folders/x/T/zmina-gate/acme-1a2b3c4d"))
+	assert.True(t, IsGateDir("/tmp/zmina-gate/acme-1a2b3c4d/"))
+	assert.False(t, IsGateDir("/tmp/zmina-gate"))
+	assert.False(t, IsGateDir("/home/alex/work/acme"))
+	assert.False(t, IsGateDir("/tmp/zmina-loop-1234"))
 }

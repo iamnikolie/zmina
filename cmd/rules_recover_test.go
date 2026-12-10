@@ -146,7 +146,7 @@ func acceptOnCrew(t *testing.T) (string, *app) {
 	var out bytes.Buffer
 
 	return file, &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ()}}
+		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
 	}}
 }
 

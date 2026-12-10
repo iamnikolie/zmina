@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/iamnikolie/zmina/internal/turn"
 )
 
 // testLoopEnv is the loop's world with real git in the test's repository, and a fake make.
@@ -99,7 +101,7 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 	var out bytes.Buffer
 
 	c := mustCrew(t, file)
-	env := &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ()}}
+	env := &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
 	a := &app{out: &out, err: &out, crew: file}
 	a.loopNew = func(c *crew.Crew) *loop.Loop {
 		return &loop.Loop{Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)}, Env: env,
@@ -244,6 +246,8 @@ func TestLoopRedGateReopensTheTask(t *testing.T) {
 
 // make verify that fails says what failed from its whole output: the failing tests' lines, though the tail ends in make's own.
 func TestLoopMakeSaysWhatFailed(t *testing.T) {
+	machineTurn(t)
+
 	dir := t.TempDir()
 	mk := "verify:\n\t@echo '--- FAIL: TestOne (0.01s)'\n\t@echo '    one_test.go:3: want 1'\n\t@printf 'FAIL\\tacme/one\\t0.1s\\n'\n" +
 		"\t@for i in $$(seq 1 60); do echo ok acme/p$$i; done\n\t@exit 1\n"
@@ -393,10 +397,183 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	e := newLoopEnv(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
 	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.env)
 
-	dir, err := e.TempDir()
+	repo := t.TempDir()
+	dir, release, err := e.GateDir(repo)
 	require.NoError(t, err)
-	assert.Equal(t, real, filepath.Dir(dir))
-	require.NoError(t, e.Remove(dir))
+	defer release()
+	assert.Equal(t, filepath.Join(real, loop.GateDirName), filepath.Dir(dir))
+
+	// Held, the next gate gets a directory of its own in the same temp dir, and takes it away.
+	fresh, releaseFresh, err := e.GateDir(repo)
+	require.NoError(t, err)
+	assert.Equal(t, real, filepath.Dir(fresh))
+	assert.DirExists(t, fresh)
+	releaseFresh()
+	assert.NoDirExists(t, fresh)
+}
+
+// A repository's gate directory is named by its last name and 8 hex of its resolved path's hash: one path one directory (a link to
+// it too), two repositories of one name two.
+func TestLoopGateDirIsOnePerRepository(t *testing.T) {
+	a, b := filepath.Join(t.TempDir(), "acme"), filepath.Join(t.TempDir(), "acme")
+	require.NoError(t, os.MkdirAll(a, 0o700))
+	require.NoError(t, os.MkdirAll(b, 0o700))
+
+	link := filepath.Join(t.TempDir(), "to-acme")
+	require.NoError(t, os.Symlink(a, link))
+
+	assert.Regexp(t, `^acme-[0-9a-f]{8}$`, gateName(a))
+	assert.Equal(t, gateName(a), gateName(a))
+	assert.Equal(t, gateName(a), gateName(link))
+	assert.NotEqual(t, gateName(a), gateName(b))
+	assert.Regexp(t, `^repo-[0-9a-f]{8}$`, gateName("/"))
+	assert.Regexp(t, `^my_repo-[0-9a-f]{8}$`, gateName("/srv/my repo"))
+
+	e := &loopEnv{tmp: t.TempDir()}
+	dirA, relA, err := e.GateDir(a)
+	require.NoError(t, err)
+	dirB, relB, err := e.GateDir(b)
+	require.NoError(t, err)
+	assert.NotEqual(t, dirA, dirB, "two repositories do not hold each other's directory")
+	assert.Equal(t, gateName(a), filepath.Base(dirA))
+	assert.Equal(t, gateName(b), filepath.Base(dirB))
+	relA()
+	relB()
+
+	again, relAgain, err := e.GateDir(a)
+	require.NoError(t, err)
+	defer relAgain()
+	assert.Equal(t, dirA, again, "released, the directory is the next gate's")
+}
+
+// The gate's worktree stays between runs: the second run, on a new base, finds it, takes away what the first left (an untracked
+// file, an ignored one, a merge left undone) and builds there; nothing is made again.
+func TestLoopGateReusesItsWorktree(t *testing.T) {
+	git := testgit.For(t)
+	repo := t.TempDir()
+	write := func(dir, name, text string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+	}
+
+	git(repo, "init", "-q", "-b", "main")
+	write(repo, ".gitignore", "*.o\n")
+	write(repo, "shared", "one\n")
+	git(repo, "add", ".")
+	git(repo, "commit", "-q", "-m", "base")
+	base1 := git(repo, "rev-parse", "main")
+
+	git(repo, "checkout", "-q", "-b", "feature-1")
+	write(repo, "one", "1\n")
+	git(repo, "add", ".")
+	git(repo, "commit", "-q", "-m", "one")
+	head1 := git(repo, "rev-parse", "HEAD")
+
+	git(repo, "checkout", "-q", "-b", "feature-2", "main")
+	write(repo, "shared", "two\n")
+	git(repo, "add", ".")
+	git(repo, "commit", "-q", "-m", "two")
+	head2 := git(repo, "rev-parse", "HEAD")
+
+	git(repo, "checkout", "-q", "main")
+	write(repo, "shared", "main\n")
+	git(repo, "commit", "-q", "-am", "main moves")
+	base2 := git(repo, "rev-parse", "main")
+
+	tmp := t.TempDir()
+	e := &loopEnv{tmp: tmp, env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t",
+		"GIT_COMMITTER_EMAIL=t@t")}
+
+	real, err := filepath.EvalSymlinks(tmp)
+	require.NoError(t, err)
+
+	dir := filepath.Join(real, loop.GateDirName, gateName(repo))
+	ctx := context.Background()
+
+	// Run one writes what a build leaves: an untracked file, an ignored one, a folder of them.
+	one := loop.GateWith(ctx, e, repo, base1, head1, "Merge one", loop.Check{Name: "build", Run: func(_ context.Context, d string) (string, error) {
+		assert.Equal(t, dir, d)
+		write(d, "stray.txt", "x")
+		write(d, "obj/main.o", "x")
+		write(d, "out/deep/log", "x")
+
+		return "", nil
+	}})
+	require.Equal(t, task.GateGreen, one.Gate, one.Why)
+	assert.Equal(t, one.Merge, git(dir, "rev-parse", "HEAD"), "the worktree stands at the merge")
+	assert.Equal(t, base1, git(dir, "rev-parse", "HEAD^1"))
+
+	// A mark inside the worktree's own git folder: a worktree made again has none.
+	admin := git(dir, "rev-parse", "--absolute-git-dir")
+	write(admin, "kept", "mark")
+	write(dir, "note.txt", "x") // untracked, taken away as the rest
+
+	// A killed run's leftover: a merge half done, with a conflict.
+	git(dir, "checkout", "-q", "--detach", base2)
+	cmd := exec.Command("git", "-C", dir, "merge", "--no-ff", "--no-commit", head2)
+	cmd.Env = e.env
+	require.Error(t, cmd.Run(), "a conflict, left undone")
+	require.FileExists(t, filepath.Join(admin, "MERGE_HEAD"))
+
+	var seen []string
+
+	two := loop.GateWith(ctx, e, repo, base2, head1, "Merge two", loop.Check{Name: "build", Run: func(_ context.Context, d string) (string, error) {
+		assert.Equal(t, dir, d)
+
+		for _, gone := range []string{"stray.txt", "note.txt", "obj/main.o", "obj", "out/deep/log", "out"} {
+			_, err := os.Lstat(filepath.Join(d, gone))
+			assert.ErrorIs(t, err, os.ErrNotExist, "%s was left by an earlier run: gone", gone)
+		}
+
+		seen = append(seen, git(d, "status", "--porcelain", "--ignored"))
+		assert.NoFileExists(t, filepath.Join(admin, "MERGE_HEAD"))
+
+		return "", nil
+	}})
+	require.Equal(t, task.GateGreen, two.Gate, two.Why)
+	assert.Equal(t, []string{""}, seen, "the merge is the only change: nothing untracked or ignored")
+	assert.FileExists(t, filepath.Join(admin, "kept"), "the worktree was reset in place, not made again")
+	assert.Equal(t, two.Merge, git(dir, "rev-parse", "HEAD"))
+	assert.Equal(t, base2, git(dir, "rev-parse", "HEAD^1"), "built on the new base")
+	assert.Equal(t, head1, git(dir, "rev-parse", "HEAD^2"))
+	assert.NotEqual(t, one.Merge, two.Merge)
+
+	// One entry for the gate in the repository's worktree list, however many runs.
+	assert.Equal(t, 1, strings.Count(git(repo, "worktree", "list", "--porcelain"), "worktree "+dir+"\n"))
+
+	// A directory that is no worktree (leftovers of an earlier zmina, a folder made by hand) is made again.
+	require.NoError(t, os.RemoveAll(admin))
+	write(dir, "foreign", "x")
+
+	three := loop.GateWith(ctx, e, repo, base2, head1, "Merge three", loop.Check{})
+	require.Equal(t, task.GateGreen, three.Gate, three.Why)
+	assert.NoFileExists(t, filepath.Join(dir, "foreign"))
+	assert.Equal(t, three.Merge, git(dir, "rev-parse", "HEAD"))
+	assert.Equal(t, 1, strings.Count(git(repo, "worktree", "list", "--porcelain"), "worktree "+dir+"\n"))
+}
+
+// The gate takes the machine's test turn for the whole of make verify, waiting for it in the queue; a turn it does not get in the
+// wait is the machine's fault (loop.ErrEnv), not a red gate, and nothing ran.
+func TestLoopMakeThatGetsNoTurnIsTheEnvs(t *testing.T) {
+	prefix := machineTurn(t)
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Makefile"), []byte("verify:\n\ttouch ran\n"), 0o600))
+
+	holdSlot(t, prefix+".1")
+
+	e := newLoopEnv(nil, os.Environ())
+	e.turnWait = 100 * time.Millisecond
+
+	started := time.Now()
+	out, err := e.Make(context.Background(), dir, "verify")
+
+	assert.Empty(t, out)
+	require.ErrorIs(t, err, loop.ErrEnv)
+	require.ErrorIs(t, err, turn.ErrNoTurn)
+	assert.ErrorContains(t, err, "the machine's test turn")
+	assert.NoFileExists(t, filepath.Join(dir, "ran"))
+	assert.Less(t, time.Since(started), 30*time.Second)
 }
 
 // Through the crew: a gate red on a main that fails make verify alone files one fix for the task's role, and sends nothing back.

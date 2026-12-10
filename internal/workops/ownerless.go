@@ -189,7 +189,8 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 	looseTree := map[string]bool{}
 
 	for _, wt := range trees {
-		if wt.Main {
+		// The merge gate's worktree stays between its runs (loop.GateDirName); it holds no work.
+		if wt.Main || loop.IsGateDir(wt.Path) {
 			continue
 		}
 

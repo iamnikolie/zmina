@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -126,6 +127,8 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	git(repo, "branch", "zmina-preserve/T-9-abcdef12", "main") // a dropped task's kept work
 	agent := filepath.Join(filepath.Dir(file), "agent-x")
 	git(repo, "worktree", "add", "-q", "-b", "worktree-agent-x", agent, "main") // an agent's worktree
+	gate := filepath.Join(filepath.Dir(file), loop.GateDirName, "api-1a2b3c4d")
+	git(repo, "worktree", "add", "-q", "--detach", gate, "main") // the merge gate's, kept between its runs: no work
 
 	items := listLoose(t, file)
 	assert.Equal(t, []string{"branch next-t-1", "branch old", "branch ui/board", "worktree agent-x (branch worktree-agent-x)"},

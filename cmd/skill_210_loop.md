@@ -28,10 +28,19 @@ jobs that cannot be listed for certain) are parked, not shipped.
   log) only when there is something to look at; a pass holds `loop.lock`, so one runs at a time, and the beat is never held up by
   a make verify.
 - **The gate.** The checkout of the repository must be on `main` and clean (`git status --porcelain` empty), else the loop waits
-  and says why once (`loop-waits`). The merge is built in a temporary worktree of local main: `git merge --no-ff -m "Merge <the
-  task's title>" <head>`, then `make verify` there (30m at most). The worktree and the check's `TMPDIR` are in the machine's temp
-  dir with its links resolved (macOS's `/var` is `/private/var`, and git gives paths resolved): a test that compares the two
-  passes in the gate as it does in a check run elsewhere. A conflict or a red gate merges nothing: the task is reopened
+  and says why once (`loop-waits`). The merge is built in the repository's gate worktree, on local main: `git merge --no-ff -m
+  "Merge <the task's title>" <head>`, then `make verify` there (30m at most), the whole of it in the machine's test turn (the one
+  `make test` and `make verify` take, `tools/testturn`, in order of arrival; shown to a run that waits as `make verify (merge
+  gate)`; up to 1h of waiting; a turn not got in that time is a gate the machine could not run, below), so lint and vet queue
+  as the tests do. The gate worktree is one directory for each repository, `zmina-gate/<the repository's name>-<8 hex of
+  the hash of its path>` in the machine's temp dir, kept between runs, so that Go's build and test cache, keyed by the package
+  directory, stays warm; each run holds `<dir>.lock` and resets the worktree first (a merge left undone aborted, main checked out,
+  every untracked and ignored file taken away, then checked to be clean and at main), and makes it again when it is not a worktree
+  of the repository or does not reset. A gate that finds the lock held (another gate of the repository, a rule's) builds in a new
+  temporary worktree instead and takes it away after; two gates never share a directory. The worktree and the check's `TMPDIR` are
+  in the machine's temp dir with its links resolved (macOS's `/var` is `/private/var`, and git gives paths resolved): a test that
+  compares the two passes in the gate as it does in a check run elsewhere. The gate's worktree is no work of a crew: `zmina work
+  ownerless` does not list it. A conflict or a red gate merges nothing: the task is reopened
   for its author with why (`The merge loop did not merge it: …`, the files that conflict or the last line of make verify's output)
   and, for a red gate, under `What failed:` the lines of its whole output that say what (each `--- FAIL` with what the test
   printed, under it or with `-v` before it, a `panic:` and what follows, a package's `FAIL` line, a package that did not build; with none of them, the
@@ -51,7 +60,7 @@ jobs that cannot be listed for certain) are parked, not shipped.
   author merges main in while the change is fresh, not when its turn at the gate comes (`loop-conflict-ahead`). The task is then
   handed out, as a reject in review is (`loop-gate`; background work: it waits on pace while that waits, Limits: Class). The second failure of the task in a row reopens nothing: a check on the
   owner's list, and the loop takes nothing more until he closed it (`loop-held`, then `loop-released`). A gate the machine could
-  not run (make not found) judges nothing and is run again.
+  not run (make not found, no turn in an hour) judges nothing and is run again.
 - **The merge.** A green gate moves main, decided holding the state's lock (every change of the ledger takes it): the task still
   `done`, its last review still accepting the head its worktree is still at, the loop still on and the crew not stopped, the
   checkout on main, clean and where the gate found it. Then `git merge --ff-only <merge>` in the checkout, and the task records
