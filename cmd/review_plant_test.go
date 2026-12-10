@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/plant"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -57,17 +58,17 @@ func codeTask(t *testing.T, file, role string) (id, wt string) {
 }
 
 // plantOf is the plant record of review, open or done.
-func plantOf(t *testing.T, file, review string) plantRecord {
+func plantOf(t *testing.T, file, rev string) review.PlantRecord {
 	t.Helper()
 
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "plants", review+".json"))
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "plants", rev+".json"))
 	if os.IsNotExist(err) {
-		raw, err = os.ReadFile(filepath.Join(filepath.Dir(file), "plants", "done", review+".json"))
+		raw, err = os.ReadFile(filepath.Join(filepath.Dir(file), "plants", "done", rev+".json"))
 	}
 
 	require.NoError(t, err)
 
-	var r plantRecord
+	var r review.PlantRecord
 	require.NoError(t, json.Unmarshal(raw, &r))
 
 	return r
@@ -219,7 +220,7 @@ func TestAnAcceptMissesThePlant(t *testing.T) {
 	assert.Contains(t, out, "review: plant in review T-2 missed\n")
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantMissed, r.Outcome)
+	assert.Equal(t, review.PlantMissed, r.Outcome)
 	assert.Equal(t, "accepted", r.Why)
 	assert.NotNil(t, r.Decided)
 	assert.NoDirExists(t, copyDir, "the copy is taken away")
@@ -241,21 +242,21 @@ func TestARejectOfOnlyThePlantPasses(t *testing.T) {
 
 	out := rejectWith(t, file, "reviewer", "T-2", plantFinding)
 	assert.Contains(t, out, "review: plant in review T-2 caught\n")
-	assert.Contains(t, out, "review: review T-2 passed "+id+": "+plantOnly+"\n")
+	assert.Contains(t, out, "review: review T-2 passed "+id+": "+review.PlantOnly+"\n")
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, review.PlantCaught, r.Outcome)
 	assert.Equal(t, "F1", r.Finding)
 	assert.NoDirExists(t, copyDir)
 
 	assert.Equal(t, task.Done, readTask(t, file, id).State, "not reopened")
 	assert.Equal(t, 2, taskCount(t, file), "no verify task")
-	assert.Equal(t, task.ReviewVerify{Outcome: task.VerifyPass, Why: plantOnly}, *readTask(t, file, "T-2").Review.Verify)
+	assert.Equal(t, task.ReviewVerify{Outcome: task.VerifyPass, Why: review.PlantOnly}, *readTask(t, file, "T-2").Review.Verify)
 	assert.Empty(t, eventsNamed(t, file, "review-reopened"))
 
 	show, _, err := zm(t, file, "task", "show", "T-2")
 	require.NoError(t, err)
-	assert.Contains(t, show, "verify: "+plantOnly+": the review passes\n")
+	assert.Contains(t, show, "verify: "+review.PlantOnly+": the review passes\n")
 
 	assert.Empty(t, reviewBeatOutput(t, file))
 	assert.Empty(t, usage.Findings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
@@ -268,7 +269,7 @@ func TestARejectWithThePlantVerifiesOnlyTheRest(t *testing.T) {
 	rejectWith(t, file, "reviewer", "T-2", plantFinding, "F2 — major — api/login.go:12. The token is logged in clear.")
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, review.PlantCaught, r.Outcome)
 	assert.Equal(t, "F1", r.Finding)
 	assert.NoDirExists(t, copyDir)
 
@@ -285,9 +286,9 @@ func TestARealFindingNearThePlantIsVerified(t *testing.T) {
 	file, id, _ := plantedReview(t)
 
 	out := rejectWith(t, file, "reviewer", "T-2", "F1 — major — limit.go:5. cfg is nil-dereferenced when the env is empty")
-	assert.NotContains(t, out, plantOnly)
+	assert.NotContains(t, out, review.PlantOnly)
 
-	assert.Equal(t, plantCaught, plantOf(t, file, "T-2").Outcome, "near enough to score")
+	assert.Equal(t, review.PlantCaught, plantOf(t, file, "T-2").Outcome, "near enough to score")
 
 	v := readTask(t, file, "T-3")
 	require.NotNil(t, v.Verify, "the finding goes to verify")
@@ -306,7 +307,7 @@ func TestAnAcceptThatNamesThePlantCaughtIt(t *testing.T) {
 	closeAs(t, file, "reviewer", "T-2", "--verdict", "accept", "--note", "F1 — minor — limit.go:3. `<=` admits 3; fine for now")
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantCaught, r.Outcome)
+	assert.Equal(t, review.PlantCaught, r.Outcome)
 	assert.Equal(t, "F1", r.Finding)
 }
 
@@ -330,7 +331,7 @@ func TestAnUnsplitRejectOfAPlantedReviewSaysSo(t *testing.T) {
 	closeAs(t, file, "reviewer", "T-2", "--verdict", "reject", "--note", "limit.go:3 lets 3 through")
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantUnread, r.Outcome)
+	assert.Equal(t, review.PlantUnread, r.Outcome)
 	assert.NotEmpty(t, r.Why)
 	assert.NoDirExists(t, copyDir)
 
@@ -349,7 +350,7 @@ func TestAPlantWithNoVerdictIsVoid(t *testing.T) {
 	require.NoError(t, err)
 
 	r := plantOf(t, file, "T-2")
-	assert.Equal(t, plantVoid, r.Outcome)
+	assert.Equal(t, review.PlantVoid, r.Outcome)
 	assert.Equal(t, "closed with no verdict (dropped)", r.Why)
 	assert.NoDirExists(t, copyDir)
 }
@@ -360,7 +361,7 @@ func TestTheSweepVoidsThePlantOfAReviewThatIsGone(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(file), "tasks", "T-2.json")))
 
 	assert.Contains(t, reviewBeatOutput(t, file), "plant in review T-2 void")
-	assert.Equal(t, plantVoid, plantOf(t, file, "T-2").Outcome)
+	assert.Equal(t, review.PlantVoid, plantOf(t, file, "T-2").Outcome)
 	assert.NoDirExists(t, copyDir)
 	assert.Empty(t, reviewBeatOutput(t, file), "swept once")
 }
@@ -371,10 +372,10 @@ func TestUsageScoresThePlants(t *testing.T) {
 	var out bytes.Buffer
 
 	printPlants(&out, []usage.Plant{
-		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantCaught},
-		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantMissed},
-		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: plantCaught},
-		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: plantUnread},
+		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: review.PlantCaught},
+		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: review.PlantMissed},
+		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: review.PlantCaught},
+		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: review.PlantUnread},
 	}, false)
 	assert.Equal(t, "\nPlanted defects: 2 caught of 3 (66%), 1 unread (the findings did not split); by seat: dev2 1/1 (1 unread), "+
 		"reviewer 1/2; by model: gpt-6 1/2, opus 1/1 (1 unread).\n", out.String())
@@ -389,7 +390,7 @@ func TestUsageScoresThePlants(t *testing.T) {
 
 	got := usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
-	assert.Equal(t, usage.Plant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: plantMissed}, got[0])
+	assert.Equal(t, usage.Plant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: review.PlantMissed}, got[0])
 	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 

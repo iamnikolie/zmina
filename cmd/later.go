@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -282,7 +283,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 				}
 
 				if isReview {
-					if err := reviewLink(s, reviewed, t); err != nil {
+					if err := review.Link(s, reviewed, t); err != nil {
 						return err
 					}
 				}

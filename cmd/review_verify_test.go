@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -264,7 +265,7 @@ func TestUnverifiedFindingsGoAsWritten(t *testing.T) {
 			reject: func(t *testing.T, file string) { rejectWithFindings(t, file, "reviewer", "T-2") },
 			after: func(t *testing.T, file string) {
 				v := readTask(t, file, "T-3")
-				v.Created = time.Now().Add(-verifyWait - time.Minute)
+				v.Created = time.Now().Add(-review.VerifyWait - time.Minute)
 				require.NoError(t, taskStore(mustCrew(t, file)).Put(v))
 				assert.Contains(t, reviewBeatOutput(t, file), "review T-2 rejected T-1: reopened for dev")
 				assert.Equal(t, task.Dropped, readTask(t, file, "T-3").State, "the verify is dropped")

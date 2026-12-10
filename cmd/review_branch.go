@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/worktree"
@@ -14,7 +14,7 @@ import (
 // branchReview makes n a review of a whole branch (task new --kind review --branch): zmina reads the branch's head itself, now,
 // and the review is of that head only. The repo is --repo, else the repository of the current directory (its main checkout, so
 // that a review filed from a worktree names the repository, not the worktree). Its round is one more than the earlier reviews of
-// the branch in this batch (branchRound).
+// the branch in this batch (review.BranchRound).
 func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 	if n.Repo == "" {
 		wd, err := os.Getwd()
@@ -41,7 +41,7 @@ func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 		return fmt.Errorf("--branch %s: %s has no such branch", branch, repo)
 	}
 
-	round, err := branchRound(s, repo, branch, head)
+	round, err := review.BranchRound(s, repo, branch, head)
 	if err != nil {
 		return fmt.Errorf("--branch %s: %w", branch, err)
 	}
@@ -53,45 +53,6 @@ func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 	}
 
 	return nil
-}
-
-// branchRound is the round of a new review of branch at head in repo: one more than the reviews of it filed before (dropped ones
-// aside) whose head the branch still has and the repository's current branch does not, that is the reviews of this batch: once a
-// batch is merged, its reviews' heads are on the current branch and the next batch starts at round 1 again.
-func branchRound(s *shift.Shift, repo, branch, head string) (int, error) {
-	base, err := worktree.RevParse(repo, "HEAD")
-	if err != nil {
-		return 0, err
-	}
-
-	all, err := s.Tasks.All()
-	if err != nil {
-		return 0, err
-	}
-
-	round := 1
-
-	for _, t := range all {
-		r := t.Review
-		if r == nil || r.Branch != branch || t.State == task.Dropped || !worktree.IsSHA(r.Head) || t.Repo == "" ||
-			crew.ResolvePath("", t.Repo) != repo {
-			continue
-		}
-
-		if in, err := worktree.IsAncestor(repo, r.Head, head); err != nil || !in {
-			continue
-		}
-
-		if base != "" {
-			if merged, err := worktree.IsAncestor(repo, r.Head, base); err == nil && merged {
-				continue
-			}
-		}
-
-		round++
-	}
-
-	return round, nil
 }
 
 // branchReviewClosed says, when a review of a branch is closed with its verdict, whether the branch still stands at the head the
