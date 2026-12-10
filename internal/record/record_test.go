@@ -33,7 +33,7 @@ func TestRoleRecordIdempotencyRevisionAndCorruption(t *testing.T) {
 	delete(d.Values, "commit")
 	delete(d.Values, "draft")
 	_, err = Save(dir, d)
-	require.ErrorContains(t, err, "missing section")
+	require.ErrorContains(t, err, `missing "draft"`)
 	p, err := path(dir, "result", "T-1", next.Revision)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(p, []byte("broken"), 0600))
@@ -41,6 +41,59 @@ func TestRoleRecordIdempotencyRevisionAndCorruption(t *testing.T) {
 	require.Error(t, err)
 	_, err = Load(dir, "result", "../x", ref.Revision)
 	require.Error(t, err)
+}
+
+// A record that does not fit the role's shape is told all of it at once, with the sections to use in their order, so that one
+// refusal is enough to put it right.
+func TestValidateNamesEveryUnknownAndMissingSectionAndListsTheShape(t *testing.T) {
+	var shape crew.HandoffShape
+	for _, n := range []string{"summary", "done", "remaining", "open_questions", "artifacts", "next_step"} {
+		shape.Sections = append(shape.Sections, crew.Section{Name: n})
+	}
+
+	all := map[string]string{"summary": "s", "done": "d", "remaining": "r", "open_questions": "q", "artifacts": "a", "next_step": "n"}
+	require.NoError(t, Validate(shape, all))
+
+	const listed = "the sections are: summary, done, remaining, open_questions, artifacts, next_step"
+
+	with := func(edit func(map[string]string)) map[string]string {
+		v := map[string]string{}
+		for k, x := range all {
+			v[k] = x
+		}
+		edit(v)
+
+		return v
+	}
+
+	cases := []struct {
+		name   string
+		values map[string]string
+		want   string
+	}{
+		{"one unknown", with(func(v map[string]string) { v["criteria"] = "c" }),
+			`unknown section "criteria"; ` + listed},
+		{"one missing", with(func(v map[string]string) { delete(v, "open_questions") }),
+			`missing "open_questions"; ` + listed},
+		{"unknown and missing, each named in full",
+			with(func(v map[string]string) {
+				delete(v, "done")
+				delete(v, "artifacts")
+				v["criteria"], v["zeta"] = "c", "z"
+			}),
+			`unknown sections "criteria", "zeta"; missing "done", "artifacts"; ` + listed},
+		{"missing in the shape's order, not the alphabet", map[string]string{"remaining": "r", "summary": "s"},
+			`missing "done", "open_questions", "artifacts", "next_step"; ` + listed},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.EqualError(t, Validate(shape, tc.values), tc.want)
+		})
+	}
+
+	require.EqualError(t, Validate(crew.HandoffShape{}, map[string]string{"x": "1"}),
+		`unknown section "x"; this role's shape has no sections`)
 }
 
 func TestResolveAndShortName(t *testing.T) {

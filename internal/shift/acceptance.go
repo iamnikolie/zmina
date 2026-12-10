@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/task"
 	"slices"
@@ -30,6 +31,16 @@ func (s *Shift) submittedTask(name, line string) {
 	}
 }
 
+// ErrSubmissionPending marks AcceptTask's refusal whose only cause is that the submission of the packet is not recorded yet:
+// everything else matches (the active task, the handoff, its role, runtime and home, the live session), but the beat has not
+// seen the line typed (submittedTask sets the delivery's SentAt and session). The caller may wait and ask again; a session
+// that is not this one is never this error.
+var ErrSubmissionPending = errors.New("submission not recorded yet")
+
+type submissionPending struct{ error }
+
+func (p submissionPending) Unwrap() []error { return []error{p.error, ErrSubmissionPending} }
+
 // AcceptTask binds explicit acceptance to the exact task packet, assigned role and live runtime session.
 func (s *Shift) AcceptTask(id, handoff string) error {
 	t, err := s.Tasks.Get(id)
@@ -54,7 +65,15 @@ func (s *Shift) AcceptTask(id, handoff string) error {
 	}
 	runtime, home := s.runtimeScope(r)
 	if sess == nil || sess.SessionID == "" || d.Session == "" || sess.SessionID != d.Session || d.Runtime != runtime || d.Home != home || d.SentAt.IsZero() {
-		return fmt.Errorf("%s: handoff is not confirmed for this live session; refresh with zmina task handoff %s --queue", t.ID, t.ID)
+		err := fmt.Errorf("%s: handoff is not confirmed for this live session; refresh with zmina task handoff %s --queue", t.ID, t.ID)
+		// The one refusal that is only early: the packet is this live session's, the beat has not yet seen its line typed and
+		// recorded it (submittedTask). A recorded session that is not this one, or another runtime or home, is the binding
+		// itself refusing, and stays refused at once.
+		if sess != nil && sess.SessionID != "" && d.Runtime == runtime && d.Home == home && (d.Session == "" || d.Session == sess.SessionID) {
+			return submissionPending{err}
+		}
+
+		return err
 	}
 	if !s.packetCurrent(t, d) {
 		return fmt.Errorf("%s: task changed; refresh with zmina task handoff %s --queue", t.ID, t.ID)

@@ -4,6 +4,10 @@
   state) and call it with `--config ops`; it is named `ops` (tmux -L zmina-ops, its own ticker, prefix
   `ops-`) unless its file says otherwise. Two crew files that end up with the same name share one
   tmux server: `doctor` says so.
+- A command line zmina refuses (a flag the command has not, a flag with no value, a wrong number of words) fails exit 1 with
+  cobra's words and then how the command is used, on the one line: `Error: unknown flag: --state for zmina task set; usage:
+  zmina task set <id> [state] [flags]; flags: --budget, --check, ..., --note, --on, --role`. A command with many flags names the
+  first ones (`zmina <command> --help` lists all), a group of commands its commands; a refusal in a command's own words is left as it is.
 - Roles inherit nothing from the session that ran `zmina up`: its session variables are dropped, so
   a role started by the dispatcher is not its child.
 - Typing into a prompt is at-least-once: a line typed just before a crash may be typed again. The
@@ -63,7 +67,7 @@ For a worker's repeated conclusion use `zmina send dispatcher --key T-1/directio
 
 A scheduled task (`by: schedule`) finished as done without a note sends no closure signal; its ledger and log remain.
 
-`zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
+`zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected: the refusal names every unknown and every missing section at once and lists the role's sections in order, as `unknown section "criteria"; missing "done", "artifacts"; the sections are: summary, done, artifacts`). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
 
 Read the latest with `task result T-1 [--full] [--json]`, or a previous `--revision <hash>` (the hash or its first 8
 or more hex digits, as long as one record starts so among the task's own and those of the task its current one was
@@ -212,7 +216,7 @@ Dispatcher boot includes a recovery locator when there is open data. Zmina-manag
 
 ### Explicit task acceptance
 
-Task packet locator lines include `zmina task accept T-1 --handoff <revision>`. Run it after reading the packet and verifying the current task, before doing work. Acceptance requires the exact current packet, assigned `ZMINA_ROLE`, unchanged task revision and the live runtime session to which that packet was submitted. A checkpoint saved after the hand-out is no change of revision here (the delivery keeps `body`, the packet's id without the checkpoint): the session the packet went to accepts it after saving one. A missing/superseded/session-mismatched packet gives `task handoff T-1 --queue` as the refresh path. A packet a live session was submitted and has not accepted, of an open task that changed since in more than its checkpoint, is handed again by the beat itself (`packet-refreshed`): a new packet queued for the same session, no refresh asked of anyone. Repeating valid acceptance is idempotent; generic busy status is not acceptance.
+Task packet locator lines include `zmina task accept T-1 --handoff <revision>`. Run it after reading the packet and verifying the current task, before doing work. Acceptance requires the exact current packet, assigned `ZMINA_ROLE`, unchanged task revision and the live runtime session to which that packet was submitted. A checkpoint saved after the hand-out is no change of revision here (the delivery keeps `body`, the packet's id without the checkpoint): the session the packet went to accepts it after saving one. A missing/superseded/session-mismatched packet gives `task handoff T-1 --queue` as the refresh path. A packet whose submission zmina has not recorded yet (its beat has not seen the line typed) is no mismatch: `task accept` asks again every second for up to 30 s, holding no lock between tries, then fails with the same words and how long it waited; a session recorded that is not the live one fails at once. A packet a live session was submitted and has not accepted, of an open task that changed since in more than its checkpoint, is handed again by the beat itself (`packet-refreshed`): a new packet queued for the same session, no refresh asked of anyone. Repeating valid acceptance is idempotent; generic busy status is not acceptance.
 
 Optional task `delivery` fields retain queued/sent/accepted/alerted times and session/role/runtime/home binding independently of task state. `task show` and cockpit details show the handoff state. The five-minute acceptance clock starts at successful submission to a live session (`sent_at`), never at queue time. Only an open task with the current packet/session/runtime/home binding and a live idle role can raise an acceptance alert. Down, held, sleeping, stopping, busy or dialog-bound roles, waiting/closed tasks, queued packets and failed submissions raise no acceptance alert. Pending notices bind to the delivery generation and exact submitted session/time and recheck these conditions before delivery.
 
