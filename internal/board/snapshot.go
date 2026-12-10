@@ -192,7 +192,7 @@ func Booting(s *shift.Shift, v shift.View) bool {
 type Node struct {
 	Name string `json:"name"`
 	Self bool   `json:"self,omitempty"`
-	// State: self, fresh (read within uiPeerStale), stale (an older read is shown), offline (never read).
+	// State: self, fresh (read within PeerStale), stale (an older read is shown), offline (never read).
 	State string `json:"state"`
 	// Seen is the last good read of its crews (for a peer, the later of that and the last mesh session).
 	Seen  time.Time `json:"seen,omitzero"`

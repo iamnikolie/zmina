@@ -772,7 +772,7 @@ func (a *app) uiStream(w http.ResponseWriter, r *http.Request, snapshot func() [
 	}
 }
 
-// board.Snapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
+// uiSnapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
 // one list across crews in the todo order; tasks, the parked list and the log are merged, newest first.
 func (a *app) uiSnapshot() board.Snapshot {
 	snap := board.Snapshot{Version: version, Now: time.Now(), Work: []board.Work{}, Works: []board.WorkItem{}, Crews: []board.CrewView{}, Todo: []todolist.Item{},
