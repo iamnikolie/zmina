@@ -4,6 +4,10 @@
   state) and call it with `--config ops`; it is named `ops` (tmux -L zmina-ops, its own ticker, prefix
   `ops-`) unless its file says otherwise. Two crew files that end up with the same name share one
   tmux server: `doctor` says so.
+- A command line zmina refuses (a flag the command has not, a flag with no value, a wrong number of words) fails exit 1 with
+  cobra's words and then how the command is used, on the one line: `Error: unknown flag: --state for zmina task set; usage:
+  zmina task set <id> [state] [flags]; flags: --budget, --check, ..., --note, --on, --role`. A command with many flags names the
+  first ones (`zmina <command> --help` lists all), a group of commands its commands; a refusal in a command's own words is left as it is.
 - Roles inherit nothing from the session that ran `zmina up`: its session variables are dropped, so
   a role started by the dispatcher is not its child.
 - Typing into a prompt is at-least-once: a line typed just before a crash may be typed again. The
