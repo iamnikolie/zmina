@@ -581,317 +581,504 @@ var ErrAlreadyDone = errors.New("already done")
 
 // apply is what Set does to t before it writes it: t as it becomes, and what changed. A preflight does all of it but
 // ask for the run of the check a close needs (PlanCheck uses one to refuse, before a check runs, what Set would refuse
-// after it); it writes nothing either way.
+// after it); it writes nothing either way. It is a run of steps, one for each group of fields a Change carries, in the
+// order their checks are made; the first to refuse ends it, with t as the steps before it left it.
 func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []string, error) {
-	var (
-		err       error
-		changes   []string
-		checked   *donecheck.Result
-		unchecked *task.Unchecked
-	)
+	a := &applying{l: l, c: c, preflight: preflight, t: t, was: t, alreadyDone: t.State == task.Done && c.State == task.Done}
 
-	was := t
-	alreadyDone := t.State == task.Done && c.State == task.Done
+	if err := a.refuseEarly(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyState(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyOn(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyRole(); err != nil {
+		return a.t, nil, err
+	}
+
+	a.applyNote()
+	a.applyLabels()
+
+	if err := a.applyBudget(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyClass(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyCriteria(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.applyCheck(); err != nil {
+		return a.t, nil, err
+	}
+
+	if err := a.refuseNoChange(); err != nil {
+		return a.t, nil, err
+	}
+
+	a.applyStamps()
+
+	if err := a.applyClosure(); err != nil {
+		return a.t, nil, err
+	}
+
+	return a.t, a.changes, nil
+}
+
+// applying is one apply in progress: the task as it becomes, what changed so far, and what its steps hand each other.
+type applying struct {
+	l         *Ledger
+	c         Change
+	preflight bool
+
+	// t is the task as the steps before left it; was is the task as it came; alreadyDone is a done task closed as done
+	// again.
+	t           task.Task
+	was         task.Task
+	alreadyDone bool
+	changes     []string
+
+	// checked, unchecked and verdicts are what closing as done found (applyState), for the closing to keep (applyClosure)
+	// and for the verify task to be given (setState).
+	checked   *donecheck.Result
+	unchecked *task.Unchecked
+	verdicts  []task.FindingVerdict
+}
+
+// refuseEarly is the refusals made before any field is read: a dropped task closed as done or opened again by its own
+// seat, and a verdict or findings given to a change that does not close as done.
+func (a *applying) refuseEarly() error {
+	t, c := a.t, a.c
 
 	// A dropped task is not closed as done, by anyone, Force or not: no check runs and no review is made for it.
 	if c.State == task.Done {
 		if err := RefuseDropped(t, "it is not closed as done"); err != nil {
-			return t, nil, err
+			return err
 		}
 	}
 
-	if err := l.refuseOwnReopen(t, c); err != nil {
-		return t, nil, err
+	if err := a.l.refuseOwnReopen(t, c); err != nil {
+		return err
 	}
 
 	if c.Verdict != "" && c.State != task.Done {
-		return t, nil, errors.New("a verdict goes with closing a review task as done")
+		return errors.New("a verdict goes with closing a review task as done")
 	}
 
 	if c.Findings != nil && c.State != task.Done {
-		return t, nil, errors.New("--findings goes with closing a verify task as done")
+		return errors.New("--findings goes with closing a verify task as done")
 	}
 
-	var verdicts []task.FindingVerdict
+	return nil
+}
 
-	if c.State != "" {
-		if err := l.refuseClose(t, c); err != nil {
-			return t, nil, err
-		}
+// applyState is the change of the state: what refuses a close, the checks a close as done runs, and the state itself.
+func (a *applying) applyState() error {
+	if a.c.State == "" {
+		return nil
+	}
 
-		if !c.State.Active() && t.Worktree != "" && !c.Force {
-			if err := l.refuseDirty(t); err != nil {
-				return t, nil, err
-			}
-		}
+	if err := a.refuseState(); err != nil {
+		return err
+	}
 
-		if c.State == task.Done && !c.Force {
-			if err := refuseNoResult(t); err != nil {
-				return t, nil, err
-			}
+	if err := a.closeChecks(); err != nil {
+		return err
+	}
 
-			if err := l.refuseNoHandoff(t, c); err != nil {
-				return t, nil, err
-			}
-		}
+	a.setState()
 
-		switch {
-		case alreadyDone && t.Closed != nil:
-			// It closed once, on the check it had then: closing it again, to say more, runs nothing and keeps that.
-			checked, unchecked = t.Closed.Check, t.Closed.Unchecked
+	return nil
+}
 
-			if err := sameVerdict(t, c); err != nil {
-				return t, nil, err
-			}
+// refuseState is what refuses to close a task, or to open a closed one: the setter, a worktree with uncommitted changes,
+// and a close as done with no result or no handoff.
+func (a *applying) refuseState() error {
+	t, c := a.t, a.c
 
-			if c.Findings != nil {
-				return t, nil, fmt.Errorf("%s: %w: it was closed already", t.ID, ErrVerdict)
-			}
-		case c.State == task.Done && !alreadyDone:
-			if checked, unchecked, err = l.closeCheck(t, c, preflight); err != nil {
-				return t, nil, err
-			}
+	if err := a.l.refuseClose(t, c); err != nil {
+		return err
+	}
 
-			// A sweep has no worktree to run a check in: its check is zmina later swept, asked here.
-			var early *task.Unchecked
-
-			if early, err = l.closeSweep(t, c); err != nil {
-				return t, nil, err
-			}
-
-			if unchecked == nil {
-				unchecked = early
-			}
-
-			// A review task closes on a verdict, as a sweep on its items.
-			if early, err = l.closeReview(t, c); err != nil {
-				return t, nil, err
-			}
-
-			if unchecked == nil {
-				unchecked = early
-			}
-
-			// A verify task closes on a verdict for each finding.
-			if verdicts, early, err = l.closeVerify(t, c); err != nil {
-				return t, nil, err
-			}
-
-			if unchecked == nil {
-				unchecked = early
-			}
-		}
-
-		if c.Verdict != "" && !alreadyDone {
-			review := *t.Review
-			review.Verdict = c.Verdict
-			t.Review = &review
-		}
-
-		if verdicts != nil && !alreadyDone {
-			v := *t.Verify
-			v.Verdicts = verdicts
-			t.Verify = &v
-		}
-
-		t.State = c.State
-
-		// Done again says nothing new of the state: only what else the change carries is a change.
-		if !alreadyDone {
-			changes = append(changes, string(c.State))
-		}
-
-		if t.State != task.Waiting {
-			t.On = ""
+	if !c.State.Active() && t.Worktree != "" && !c.Force {
+		if err := a.l.refuseDirty(t); err != nil {
+			return err
 		}
 	}
+
+	if c.State == task.Done && !c.Force {
+		if err := refuseNoResult(t); err != nil {
+			return err
+		}
+
+		if err := a.l.refuseNoHandoff(t, c); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// closeChecks is what a close as done runs or keeps: the check, the sweep, the review and the verification, with what
+// each leaves for the closing; a task closed as done again keeps what its first close found, and runs nothing.
+func (a *applying) closeChecks() error {
+	var err error
+
+	t, c := a.t, a.c
+
+	switch {
+	case a.alreadyDone && t.Closed != nil:
+		// It closed once, on the check it had then: closing it again, to say more, runs nothing and keeps that.
+		a.checked, a.unchecked = t.Closed.Check, t.Closed.Unchecked
+
+		if err := sameVerdict(t, c); err != nil {
+			return err
+		}
+
+		if c.Findings != nil {
+			return fmt.Errorf("%s: %w: it was closed already", t.ID, ErrVerdict)
+		}
+	case c.State == task.Done && !a.alreadyDone:
+		if a.checked, a.unchecked, err = a.l.closeCheck(t, c, a.preflight); err != nil {
+			return err
+		}
+
+		// A sweep has no worktree to run a check in: its check is zmina later swept, asked here.
+		var early *task.Unchecked
+
+		if early, err = a.l.closeSweep(t, c); err != nil {
+			return err
+		}
+
+		if a.unchecked == nil {
+			a.unchecked = early
+		}
+
+		// A review task closes on a verdict, as a sweep on its items.
+		if early, err = a.l.closeReview(t, c); err != nil {
+			return err
+		}
+
+		if a.unchecked == nil {
+			a.unchecked = early
+		}
+
+		// A verify task closes on a verdict for each finding.
+		if a.verdicts, early, err = a.l.closeVerify(t, c); err != nil {
+			return err
+		}
+
+		if a.unchecked == nil {
+			a.unchecked = early
+		}
+	}
+
+	return nil
+}
+
+// setState gives the task the state, with the verdicts a close as done was given, and says it in the changes.
+func (a *applying) setState() {
+	c := a.c
+
+	if c.Verdict != "" && !a.alreadyDone {
+		review := *a.t.Review
+		review.Verdict = c.Verdict
+		a.t.Review = &review
+	}
+
+	if a.verdicts != nil && !a.alreadyDone {
+		v := *a.t.Verify
+		v.Verdicts = a.verdicts
+		a.t.Verify = &v
+	}
+
+	a.t.State = c.State
+
+	// Done again says nothing new of the state: only what else the change carries is a change.
+	if !a.alreadyDone {
+		a.changes = append(a.changes, string(c.State))
+	}
+
+	if a.t.State != task.Waiting {
+		a.t.On = ""
+	}
+}
+
+// applyOn is the change of who a waiting task waits on, and the end of a wait for the pace that no longer holds.
+func (a *applying) applyOn() error {
+	c := a.c
 
 	switch {
 	case c.On == "":
 		if c.State == task.Waiting {
-			t.On = ""
+			a.t.On = ""
 		}
-	case t.State != task.Waiting:
-		return t, nil, fmt.Errorf("%s: --on goes with waiting (it is %s)", t.ID, t.State)
+	case a.t.State != task.Waiting:
+		return fmt.Errorf("%s: --on goes with waiting (it is %s)", a.t.ID, a.t.State)
 	case c.On == "-":
-		t.On = ""
-		changes = append(changes, "on the owner")
+		a.t.On = ""
+		a.changes = append(a.changes, "on the owner")
 	default:
-		t.On = c.On
-		changes = append(changes, "on "+c.On)
+		a.t.On = c.On
+		a.changes = append(a.changes, "on "+c.On)
 	}
 
 	// A task no longer waiting on the pace (opened, closed, or waiting on someone else) keeps no wait for it.
-	if t.Paced != nil && !t.WaitsForPace() {
-		t.Paced = nil
+	if a.t.Paced != nil && !a.t.WaitsForPace() {
+		a.t.Paced = nil
 	}
+
+	return nil
+}
+
+// applyRole is the change of the role the task is handed to.
+func (a *applying) applyRole() error {
+	c := a.c
 
 	if c.Role != "" {
 		// Handing a task to a worker of another role is filing work for it: only its lead, or the owner's hand. Moving it
 		// between the copies of one role is not.
-		if baseOf(t.Role) != baseOf(c.Role) {
-			if err := l.RefuseFiler(c.Role, c.By); err != nil {
-				return t, nil, err
+		if baseOf(a.t.Role) != baseOf(c.Role) {
+			if err := a.l.RefuseFiler(c.Role, c.By); err != nil {
+				return err
 			}
 		}
 
-		t.Role = c.Role
-		changes = append(changes, "role "+c.Role)
+		a.t.Role = c.Role
+		a.changes = append(a.changes, "role "+c.Role)
 	}
 
+	return nil
+}
+
+// applyNote is the change of the note.
+func (a *applying) applyNote() {
+	c := a.c
+
 	if c.Note != "" {
-		t.Note = c.Note
-		changes = append(changes, "note: "+c.Note)
+		a.t.Note = c.Note
+		a.changes = append(a.changes, "note: "+c.Note)
 	}
+}
+
+// applyLabels is the change of the title, the project and the URL, which a "-" clears.
+func (a *applying) applyLabels() {
+	c := a.c
 
 	for _, f := range []struct {
 		name, value string
 		field       *string
-	}{{"title", c.Title, &t.Title}, {"project", c.Project, &t.Project}, {"url", c.URL, &t.URL}} {
+	}{{"title", c.Title, &a.t.Title}, {"project", c.Project, &a.t.Project}, {"url", c.URL, &a.t.URL}} {
 		switch f.value {
 		case "":
 		case "-":
 			*f.field = ""
-			changes = append(changes, f.name+" cleared")
+			a.changes = append(a.changes, f.name+" cleared")
 		default:
 			*f.field = f.value
-			changes = append(changes, f.name+": "+f.value)
+			a.changes = append(a.changes, f.name+": "+f.value)
 		}
 	}
+}
+
+// applyBudget is the change of the budget, in dollars; "-" or 0 clears it.
+func (a *applying) applyBudget() error {
+	c := a.c
 
 	switch c.Budget {
 	case "":
 	case "-", "0":
-		t.Budget = 0
-		changes = append(changes, "budget cleared")
+		a.t.Budget = 0
+		a.changes = append(a.changes, "budget cleared")
 	default:
 		v, err := strconv.ParseFloat(strings.TrimPrefix(c.Budget, "$"), 64)
 		if err != nil || v < 0 {
-			return t, nil, fmt.Errorf("budget %q: a number of dollars, or - to clear it", c.Budget)
+			return fmt.Errorf("budget %q: a number of dollars, or - to clear it", c.Budget)
 		}
 
-		t.Budget = v
-		changes = append(changes, fmt.Sprintf("budget $%g", v))
+		a.t.Budget = v
+		a.changes = append(a.changes, fmt.Sprintf("budget $%g", v))
 	}
+
+	return nil
+}
+
+// applyClass is the change of the class; "-" gives the task its default back.
+func (a *applying) applyClass() error {
+	c := a.c
 
 	switch c.Class {
 	case "":
 	case "-":
-		if t.Class != "" {
-			t.Class = ""
-			changes = append(changes, "class "+string(t.ClassOf())+" (its default)")
+		if a.t.Class != "" {
+			a.t.Class = ""
+			a.changes = append(a.changes, "class "+string(a.t.ClassOf())+" (its default)")
 		}
 	default:
 		class, err := task.ParseClass(c.Class)
 		if err != nil {
-			return t, nil, err
+			return err
 		}
 
-		if t.Class != class {
-			t.Class = class
-			changes = append(changes, "class "+string(class))
+		if a.t.Class != class {
+			a.t.Class = class
+			a.changes = append(a.changes, "class "+string(class))
 		}
 	}
+
+	return nil
+}
+
+// applyCriteria is the change of the criteria, and of who set them; an empty list clears them.
+func (a *applying) applyCriteria() error {
+	c := a.c
 
 	if c.Criteria != nil {
 		criteria, err := task.CleanCriteria(*c.Criteria)
 		if err != nil {
-			return t, nil, err
+			return err
 		}
 
-		t.Criteria, t.CriteriaBy = criteria, c.By
+		a.t.Criteria, a.t.CriteriaBy = criteria, c.By
 
 		if len(criteria) == 0 {
-			t.CriteriaBy = ""
-			changes = append(changes, "criteria cleared")
+			a.t.CriteriaBy = ""
+			a.changes = append(a.changes, "criteria cleared")
 		} else {
-			changes = append(changes, fmt.Sprintf("criteria: %d", len(criteria)))
+			a.changes = append(a.changes, fmt.Sprintf("criteria: %d", len(criteria)))
 		}
 	}
 
-	said, err := l.setCheck(&t, c)
+	return nil
+}
+
+// applyCheck is the change of the task's check (setCheck), and what it said.
+func (a *applying) applyCheck() error {
+	said, err := a.l.setCheck(&a.t, a.c)
 	if err != nil {
-		return t, nil, err
+		return err
 	}
 
 	if said != "" {
-		changes = append(changes, said)
+		a.changes = append(a.changes, said)
 	}
 
-	if len(changes) == 0 && alreadyDone {
-		return t, nil, ErrAlreadyDone
+	return nil
+}
+
+// refuseNoChange refuses a change that changed nothing: closing a done task again with nothing else to say, or no field
+// given at all.
+func (a *applying) refuseNoChange() error {
+	if len(a.changes) == 0 && a.alreadyDone {
+		return ErrAlreadyDone
 	}
 
-	if len(changes) == 0 {
-		return t, nil, errors.New("nothing to change: give a state, --note, --role, --title, --project, --url, --budget, " +
+	if len(a.changes) == 0 {
+		return errors.New("nothing to change: give a state, --note, --role, --title, --project, --url, --budget, " +
 			"--criteria or --check")
 	}
 
-	t.Updated = l.Now()
+	return nil
+}
 
-	if t.State != was.State {
-		t.StateAt = t.Updated
+// applyStamps is what a change that changed something leaves on the task: when it was updated, when it came to its
+// state, the far close it applied, and its checkpoint kept current.
+func (a *applying) applyStamps() {
+	c := a.c
+
+	a.t.Updated = a.l.Now()
+
+	if a.t.State != a.was.State {
+		a.t.StateAt = a.t.Updated
 	}
 
 	if c.Far != nil {
 		far := *c.Far
-		far.At, far.Outcome, far.Why = t.Updated, task.FarApplied, ""
-		t.KeepFarClose(far)
+		far.At, far.Outcome, far.Why = a.t.Updated, task.FarApplied, ""
+		a.t.KeepFarClose(far)
 	}
 
-	if keepsCheckpoint(was, t, c) {
-		t.CheckpointTaskUpdated = t.Updated
+	if keepsCheckpoint(a.was, a.t, c) {
+		a.t.CheckpointTaskUpdated = a.t.Updated
 	}
+}
+
+// applyClosure is what the new state does to the task's closure: a task made active has none, and one closed by a hand
+// is given one (recordClosure).
+func (a *applying) applyClosure() error {
+	c := a.c
 
 	switch {
 	case c.State == "":
 	case c.State.Active():
-		t.Closed = nil
+		a.t.Closed = nil
 
 		// A task reopened gets work of its own again: where its earlier work landed says nothing of that, and is looked for anew.
-		if !was.State.Active() {
-			t.Reached = nil
+		if !a.was.State.Active() {
+			a.t.Reached = nil
 		}
 	default:
 		// A fault of the environment the check met is no part of a closed task, whoever closed it, or none is said to have.
-		t.CheckEnv, t.CheckEnvTold = nil, nil
+		a.t.CheckEnv, a.t.CheckEnvTold = nil, nil
 
 		if c.By != "" {
-			was := t.Closed
-			t.Closed = &task.Closure{By: c.By, At: t.Updated, State: c.State, Note: c.Note, Check: checked, Unchecked: unchecked,
-				Unbound: c.unbound}
-			if t.Delivery != nil {
-				t.Closed.Gen = t.Delivery.Gen
-			}
-
-			// Who set the check that ran is kept with its run: the task's own setter may be changed after the close. Closing it again
-			// runs nothing, and keeps who set the check the first close ran and the role it judged, as that close kept them.
-			switch {
-			case alreadyDone && was != nil:
-				t.Closed.CheckBy, t.Closed.CheckRole = was.CheckBy, was.CheckRole
-			case checked != nil && checked.Source == donecheck.FromTask:
-				t.Closed.CheckBy, t.Closed.CheckRole = t.CheckBy, t.Role
-			}
-
-			switch {
-			case alreadyDone && was != nil && (c.By == Hand || c.By == l.Dispatcher):
-				// The owner or the dispatcher closing it again, to say more, takes the loop into their hands: the review it is
-				// due is dropped, and nothing waits on one.
-				if was.Review != nil {
-					changes = append(changes, "review ended")
-				}
-			case alreadyDone && was != nil:
-				// A role closing it again, to say more, keeps the review it is due.
-				t.Closed.Review = was.Review
-			case c.State == task.Done && !alreadyDone && !preflight:
-				if t.Closed.Review, err = l.reviewDue(t, c); err != nil {
-					return t, nil, err
-				}
+			if err := a.recordClosure(); err != nil {
+				return err
 			}
 		}
 	}
 
-	return t, changes, nil
+	return nil
+}
+
+// recordClosure writes the closure of a task closed by c.By: what it was closed on, who set the check that ran, and the
+// review the close is due.
+func (a *applying) recordClosure() error {
+	var err error
+
+	c := a.c
+	was := a.t.Closed
+	a.t.Closed = &task.Closure{By: c.By, At: a.t.Updated, State: c.State, Note: c.Note, Check: a.checked, Unchecked: a.unchecked,
+		Unbound: c.unbound}
+	if a.t.Delivery != nil {
+		a.t.Closed.Gen = a.t.Delivery.Gen
+	}
+
+	// Who set the check that ran is kept with its run: the task's own setter may be changed after the close. Closing it again
+	// runs nothing, and keeps who set the check the first close ran and the role it judged, as that close kept them.
+	switch {
+	case a.alreadyDone && was != nil:
+		a.t.Closed.CheckBy, a.t.Closed.CheckRole = was.CheckBy, was.CheckRole
+	case a.checked != nil && a.checked.Source == donecheck.FromTask:
+		a.t.Closed.CheckBy, a.t.Closed.CheckRole = a.t.CheckBy, a.t.Role
+	}
+
+	switch {
+	case a.alreadyDone && was != nil && (c.By == Hand || c.By == a.l.Dispatcher):
+		// The owner or the dispatcher closing it again, to say more, takes the loop into their hands: the review it is
+		// due is dropped, and nothing waits on one.
+		if was.Review != nil {
+			a.changes = append(a.changes, "review ended")
+		}
+	case a.alreadyDone && was != nil:
+		// A role closing it again, to say more, keeps the review it is due.
+		a.t.Closed.Review = was.Review
+	case c.State == task.Done && !a.alreadyDone && !a.preflight:
+		if a.t.Closed.Review, err = a.l.reviewDue(a.t, c); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // keepsCheckpoint reports whether a change leaves the task's checkpoint current (task.Task.CheckpointTaskUpdated moves on
