@@ -366,7 +366,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "zmina") })
 	peers := a.cockpitPeers
 	if peers == nil {
-		peers = newUIPeerCache()
+		peers = board.NewPeerCache(meshPeers, meshFetch)
 	}
 
 	snapshot := func() board.Snapshot { return a.cockpitSnapshot(peers) }
@@ -388,7 +388,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 
 	costs := &board.CostCache{Read: a.readUICost}
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, a.cockpitCost(costs.Get(), peers))
+		writeJSON(w, board.CockpitCost(costs.Get(), peers))
 	})
 	people := &board.PeopleCache{Read: a.readUIPeople}
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {

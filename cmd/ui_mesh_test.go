@@ -27,13 +27,13 @@ type fakeMesh struct {
 	fetch func(node, kind string) ([]byte, error)
 }
 
-func (f *fakeMesh) cache() *uiPeerCache {
-	c := newUIPeerCache()
-	c.now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
-	c.peers = func() (string, []mesh.Peer, string) {
+func (f *fakeMesh) cache() *board.PeerCache {
+	c := board.NewPeerCache(meshPeers, meshFetch)
+	c.Now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
+	c.Peers = func() (string, []mesh.Peer, string) {
 		return "node-a", []mesh.Peer{{Name: "node-b"}, {Name: "node-c", OK: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}}, f.why
 	}
-	c.fetch = func(ctx context.Context, node, kind string) ([]byte, error) {
+	c.Fetch = func(ctx context.Context, node, kind string) ([]byte, error) {
 		// The callback is copied under the lock (a test swaps it) and called outside it:
 		// a read the test blocks must not hold the fake's other readers.
 		f.mu.Lock()
@@ -47,7 +47,7 @@ func (f *fakeMesh) cache() *uiPeerCache {
 	return c
 }
 
-func cockpitServer(t *testing.T, peers *uiPeerCache) *httptest.Server {
+func cockpitServer(t *testing.T, peers *board.PeerCache) *httptest.Server {
 	t.Helper()
 
 	a := &app{out: io.Discard, err: io.Discard, cockpitPeers: peers}
@@ -173,7 +173,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 
 	// Two minutes on with the peer unread: its crews stay, marked stale.
 	f.mu.Lock()
-	f.now = f.now.Add(uiPeerStale + time.Second)
+	f.now = f.now.Add(board.PeerStale + time.Second)
 	f.fetch = func(string, string) ([]byte, error) { return nil, errors.New("no route") }
 	f.mu.Unlock()
 
@@ -227,11 +227,11 @@ func TestOnlyACrewStoppedOnPurposeLeavesAll(t *testing.T) {
 	snap := board.Snapshot{Now: now, Crews: []board.CrewView{
 		{Key: "stopped", Stopped: now.Add(-time.Hour), LastTick: now.Add(-time.Hour)},
 		{Key: "live", LastTick: now.Add(-time.Minute)},
-		{Key: "silent", LastTick: now.Add(-uiDormant - time.Minute)},
+		{Key: "silent", LastTick: now.Add(-board.Dormant - time.Minute)},
 		{Key: "stopped-but-asks", Stopped: now.Add(-time.Hour), Waiting: 1},
 	}}
 
-	markDormant(&snap)
+	board.MarkDormant(&snap)
 
 	got := map[string][2]bool{}
 	for _, c := range snap.Crews {

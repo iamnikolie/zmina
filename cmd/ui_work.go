@@ -181,7 +181,7 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 		if err != nil {
 			// A crew of another node: that node reads the page.
 			if node, crew, far := strings.Cut(key, "/"); far {
-				ctx, cancel := context.WithTimeout(r.Context(), uiPeerCostTimeout)
+				ctx, cancel := context.WithTimeout(r.Context(), board.PeerCostTimeout)
 				defer cancel()
 
 				raw, ferr := meshFetch(ctx, node, "work:"+crew+"/"+id)
