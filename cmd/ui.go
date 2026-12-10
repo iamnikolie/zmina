@@ -36,6 +36,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/ui"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 const (
@@ -271,9 +272,7 @@ func runningUI(addr, token string) string {
 }
 
 // uiCrew is one crew the page shows: Key names it in the page's calls (default, or its ~/.zmina/<key>/ config).
-type uiCrew struct {
-	Key, Path string
-}
+type uiCrew = usage.Crew
 
 // uiCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call
 // so a new crew shows without a restart; extra is a crew file given with --crew or $ZMINA_CREW.

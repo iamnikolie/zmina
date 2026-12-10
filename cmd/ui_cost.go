@@ -6,6 +6,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // uiCostEvery is how long the page's cost figures are kept before they are read again: reading a week of
@@ -76,7 +77,7 @@ func (a *app) readUICost() uiCost {
 	out.Prices = prices.Date
 
 	crews := uiCrews(a.extraCrew())
-	cells, _ := usageCells(crews, "", now.Add(-uiCostWeek), prices)
+	cells, _ := usage.Cells(crews, "", now.Add(-uiCostWeek), prices)
 
 	// A cell's day is its crew's, so today is too.
 	today := map[string]string{}

@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -447,7 +448,7 @@ func (a *app) treeCosts(s *shift.Shift, b *work.Book, id string) map[string]cost
 		return out
 	}
 
-	cells, problems := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
+	cells, problems := usage.Cells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
 
 	by := map[string][]cost.Cell{}
 	for _, c := range cells {

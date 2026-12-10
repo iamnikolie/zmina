@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // startWindow is how far back doctor looks for a role's newest conversation to measure its fresh start.
@@ -28,7 +29,7 @@ func newestStarts(c *crew.Crew, now time.Time) []measuredStart {
 		return nil
 	}
 
-	names := crewSessions(c)
+	names := usage.CrewSessions(c)
 	newest := map[string]registry.Transcript{}
 	at := map[string]time.Time{}
 

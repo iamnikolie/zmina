@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/sim"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // simTurnGap is the longest pause within one turn: replies further apart are two turns. simWaitCap is the longest wait
@@ -91,7 +92,7 @@ func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
 		}
 	}
 
-	sessions, ledgers, _, _, problems := usageSessions([]uiCrew{{Key: a.crewKey(), Path: a.crewPath()}}, "", readFrom, nil, nil, false)
+	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.crewKey(), Path: a.crewPath()}}, "", readFrom, nil, nil, false)
 	p.Notes = append(p.Notes, problems...)
 
 	tasks, err := taskStore(c).All()

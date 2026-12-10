@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // usageCrew is a crew with one role, alpha; tail is added to its crew file after the roles (a timezone). It returns
@@ -134,6 +135,6 @@ func TestUsageOutsideSessionThroughALinkedDirectory(t *testing.T) {
 	var rep usageReport
 	require.NoError(t, json.Unmarshal([]byte(out), &rep))
 	require.Len(t, rep.Rows, 1)
-	assert.Equal(t, outsideRole, rep.Rows[0].Key)
+	assert.Equal(t, usage.OutsideRole, rep.Rows[0].Key)
 	assert.Equal(t, 2, rep.Total.Turns, "each turn once")
 }

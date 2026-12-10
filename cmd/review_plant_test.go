@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // plantKey is the loop with verify and a plant in every two round-1 reviews.
@@ -256,7 +257,7 @@ func TestARejectOfOnlyThePlantPasses(t *testing.T) {
 	assert.Contains(t, show, "verify: "+plantOnly+": the review passes\n")
 
 	assert.Empty(t, reviewBeatOutput(t, file))
-	assert.Empty(t, usageFindings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
+	assert.Empty(t, usage.Findings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
 }
 
 // A reject with the plant's finding and another sends only the other to verify, and the plant is caught.
@@ -368,7 +369,7 @@ func TestTheSweepVoidsThePlantOfAReviewThatIsGone(t *testing.T) {
 func TestUsageScoresThePlants(t *testing.T) {
 	var out bytes.Buffer
 
-	printPlants(&out, []usagePlant{
+	printPlants(&out, []usage.Plant{
 		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantCaught},
 		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: plantMissed},
 		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: plantCaught},
@@ -387,7 +388,7 @@ func TestUsageScoresThePlants(t *testing.T) {
 
 	got := usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
-	assert.Equal(t, usagePlant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: plantMissed}, got[0])
+	assert.Equal(t, usage.Plant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: plantMissed}, got[0])
 	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 

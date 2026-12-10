@@ -7,6 +7,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // A seat's day is its replies on one task in a row as one span, a quiet past uiSpanGap or another task as the next;
@@ -27,12 +28,12 @@ func TestPeopleSplitsADayIntoSpansBySeat(t *testing.T) {
 			msg(at(10, 0), "/wt/t2/sub"), msg(now.Add(-24*time.Hour), "/wt/t1"),
 		}},
 		{Crew: "default", Role: "dev", Group: "dev", Loc: loc, Messages: []registry.Message{msg(at(11, 0), "")}},
-		{Crew: "default", Role: outsideRole, Group: outsideRole, Loc: loc, Messages: []registry.Message{msg(at(11, 0), "")}},
+		{Crew: "default", Role: usage.OutsideRole, Group: usage.OutsideRole, Loc: loc, Messages: []registry.Message{msg(at(11, 0), "")}},
 	}
 
 	seats := peopleOf(sessions, ledgers, cost.Builtin(), nil, now)
 
-	if _, ok := seats["default/"+outsideRole]; ok {
+	if _, ok := seats["default/"+usage.OutsideRole]; ok {
 		t.Fatal("an outside session is not a seat")
 	}
 

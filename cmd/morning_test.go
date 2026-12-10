@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 func TestMorningLine(t *testing.T) {
@@ -29,9 +30,9 @@ func TestMorningLine(t *testing.T) {
 		cell(day.AddDate(0, 0, 1), "dev", 500, 900_000, 99), // today: not yesterday's
 	}
 	cells[0].Compacts = 2
-	stretches := []usageStretch{{Role: "dev", Stretches: []int64{cost.StretchOf(day.Add(time.Hour)),
+	stretches := []usage.Stretch{{Role: "dev", Stretches: []int64{cost.StretchOf(day.Add(time.Hour)),
 		cost.StretchOf(day.Add(2 * time.Hour)), cost.StretchOf(before)}}}
-	fills := []usageFill{{Role: "dev", Fill: registry.Fill{Tool: "Bash: cat/sed/head/tail", Chars: 300}},
+	fills := []usage.Fill{{Role: "dev", Fill: registry.Fill{Tool: "Bash: cat/sed/head/tail", Chars: 300}},
 		{Role: "dev", Fill: registry.Fill{Tool: "Read", Chars: 100}}}
 
 	assert.Equal(t, "morning: yesterday $14.00 API-equivalent, 140 turns, 0.2 h at work (7.0 sessions at once); "+
@@ -119,7 +120,7 @@ func TestMorningIgnoresNoticeReplies(t *testing.T) {
 			usageWrite(t, filepath.Join(projects, "-work", "s1.jsonl"), body)
 			crews := []uiCrew{{Key: "acme", Path: file}}
 			until := at.Add(12 * time.Hour)
-			cells, fills, stretches, problems := usageReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
+			cells, fills, stretches, problems := usage.ReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
 			require.Empty(t, problems)
 			want := 0
 			if work {
@@ -134,7 +135,7 @@ func TestMorningIgnoresNoticeReplies(t *testing.T) {
 				assert.Equal(t, 1, fills[0].Calls)
 				assert.Len(t, stretches[0].Stretches, 1)
 			}
-			all, _, _, _ := usageRead(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
+			all, _, _, _ := usage.Read(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
 			assert.Equal(t, want+1, cost.Total(all).Turns, "ordinary accounting keeps the notices")
 			a := &app{crew: file, out: io.Discard, err: io.Discard}
 			a.morningTick(until.Add(8 * time.Hour))

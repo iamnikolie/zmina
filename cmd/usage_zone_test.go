@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // usageZoneCrew is usageCrew with one reply at a time in its session, the machine's zone set to local for the test.
@@ -68,7 +69,7 @@ func TestUsageDaysOfSeveralCrewsAreEachOwn(t *testing.T) {
 	prices, err := cost.Load(pricesPath())
 	require.NoError(t, err)
 
-	cells, problems := usageCells([]uiCrew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)
+	cells, problems := usage.Cells([]uiCrew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)
 	require.Empty(t, problems)
 
 	days := map[string]string{}

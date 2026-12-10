@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -18,25 +17,18 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/antigravity"
-	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // pricesPath is the override file of the price table.
 func pricesPath() string { return crew.ExpandHome("~/.zmina/prices.json") }
-
-// outsideRole is the row of sessions that are no crew's role but ran in a task's worktree: the owner's own, a
-// headless claude -p a role started there.
-const outsideRole = "(outside)"
 
 // usageReport is what usage --json prints.
 type usageReport struct {
@@ -47,15 +39,15 @@ type usageReport struct {
 	Prices  string     `json:"prices"`
 	Missing []string   `json:"missing,omitempty"`
 	// Restarts are the roles' restarts for their context in the window (restart_at, restart_idle).
-	Restarts []usageRestart `json:"restarts,omitempty"`
+	Restarts []usage.Restart `json:"restarts,omitempty"`
 	// Lessons are the lessons triage runs in the window and their cost.
-	Lessons []usageLesson `json:"lessons,omitempty"`
+	Lessons []usage.Lesson `json:"lessons,omitempty"`
 	// ReviewFindings are the rejects of the window whose findings auto_review's verify checked, or could not.
-	ReviewFindings []usageReview `json:"review_findings,omitempty"`
+	ReviewFindings []usage.Review `json:"review_findings,omitempty"`
 	// Asks are each role's questions to the owner in the last 7 days against its ask_budget, whatever the window.
-	Asks []usageAsk `json:"asks,omitempty"`
+	Asks []usage.Ask `json:"asks,omitempty"`
 	// Plants are the planted reviews of the window that were scored (auto_review's plant).
-	Plants []usagePlant `json:"plants,omitempty"`
+	Plants []usage.Plant `json:"plants,omitempty"`
 	// Fills are what the tools put into the roles' context, by tool kind, with --by tool.
 	Fills []registry.Fill `json:"fills,omitempty"`
 	// WallHours is the time any of the counted roles was at work; SessionHours their sessions' time together.
@@ -65,19 +57,19 @@ type usageReport struct {
 
 // peerCells is what a peer answers usage --cells with.
 type peerCells struct {
-	Cells    []cost.Cell    `json:"cells"`
-	Problems []string       `json:"problems,omitempty"`
-	Restarts []usageRestart `json:"restarts,omitempty"`
-	Lessons  []usageLesson  `json:"lessons,omitempty"`
-	Fills    []usageFill    `json:"fills,omitempty"`
+	Cells    []cost.Cell     `json:"cells"`
+	Problems []string        `json:"problems,omitempty"`
+	Restarts []usage.Restart `json:"restarts,omitempty"`
+	Lessons  []usage.Lesson  `json:"lessons,omitempty"`
+	Fills    []usage.Fill    `json:"fills,omitempty"`
 	// ReviewFindings are absent from a peer older than them.
-	ReviewFindings []usageReview `json:"review_findings,omitempty"`
+	ReviewFindings []usage.Review `json:"review_findings,omitempty"`
 	// Plants are absent from a peer older than them.
-	Plants []usagePlant `json:"plants,omitempty"`
+	Plants []usage.Plant `json:"plants,omitempty"`
 	// Stretches are absent from a peer older than them: its hours are not in the wall-clock time.
-	Stretches []usageStretch `json:"stretches,omitempty"`
+	Stretches []usage.Stretch `json:"stretches,omitempty"`
 	// Asks are absent from a peer older than them.
-	Asks []usageAsk `json:"asks,omitempty"`
+	Asks []usage.Ask `json:"asks,omitempty"`
 }
 
 // peerUsageTimeout is how long --all waits for one peer's answer.
@@ -127,11 +119,11 @@ func (a *app) usageCommand() *cobra.Command {
 				upTo = &time.Time{}
 			}
 
-			got, fills, stretches, problems := usageRead(crews, node, from, prices, upTo, nil)
-			restarts := usageRestarts(crews, node, from)
-			lessons := usageLessons(crews, node, from)
-			reviews := usageFindings(crews, node, from)
-			askSpend := usageAsks(crews, node, time.Now())
+			got, fills, stretches, problems := usage.Read(crews, node, from, prices, upTo, nil)
+			restarts := usage.Restarts(crews, node, from)
+			lessons := usage.Lessons(crews, node, from)
+			reviews := usage.Findings(crews, node, from)
+			askSpend := usage.Asks(crews, node, time.Now())
 			plants := usagePlants(crews, node, from)
 
 			if cells {
@@ -155,16 +147,16 @@ func (a *app) usageCommand() *cobra.Command {
 
 			if role != "" {
 				got = slices.DeleteFunc(got, func(c cost.Cell) bool { return c.Role != role })
-				restarts = slices.DeleteFunc(restarts, func(r usageRestart) bool { return r.Role != role })
-				fills = slices.DeleteFunc(fills, func(f usageFill) bool { return f.Role != role })
-				stretches = slices.DeleteFunc(stretches, func(s usageStretch) bool { return s.Role != role })
-				reviews = slices.DeleteFunc(reviews, func(r usageReview) bool { return r.Reviewer != route.Base(role) })
-				askSpend = slices.DeleteFunc(askSpend, func(u usageAsk) bool { return u.Role != route.Base(role) })
-				plants = slices.DeleteFunc(plants, func(p usagePlant) bool { return p.Seat != route.Base(role) })
+				restarts = slices.DeleteFunc(restarts, func(r usage.Restart) bool { return r.Role != role })
+				fills = slices.DeleteFunc(fills, func(f usage.Fill) bool { return f.Role != role })
+				stretches = slices.DeleteFunc(stretches, func(s usage.Stretch) bool { return s.Role != role })
+				reviews = slices.DeleteFunc(reviews, func(r usage.Review) bool { return r.Reviewer != route.Base(role) })
+				askSpend = slices.DeleteFunc(askSpend, func(u usage.Ask) bool { return u.Role != route.Base(role) })
+				plants = slices.DeleteFunc(plants, func(p usage.Plant) bool { return p.Seat != route.Base(role) })
 			}
 
 			if by == toolView {
-				rows := groupFills(fills)
+				rows := usage.GroupFills(fills)
 				if asJSON {
 					return a.printJSON(usageReport{By: by, Since: from, Rows: []cost.Row{}, Total: cost.Total(got),
 						Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Fills: rows})
@@ -182,7 +174,7 @@ func (a *app) usageCommand() *cobra.Command {
 				}
 
 				return a.printJSON(usageReport{By: by, Since: from, Rows: rows, Total: total,
-					WallHours: wallHours(stretches), SessionHours: stretchHours(total.Active),
+					WallHours: usage.WallHours(stretches), SessionHours: usage.StretchHours(total.Active),
 					Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Restarts: restarts, Lessons: lessons,
 					ReviewFindings: reviews, Asks: askSpend, Plants: plants})
 			}
@@ -192,7 +184,7 @@ func (a *app) usageCommand() *cobra.Command {
 			}
 
 			printRestarts(a.out, restarts, len(crewsOf(got)) > 1)
-			printHours(a.out, got, total, wallHours(stretches), len(crewsOf(got)) > 1)
+			printHours(a.out, got, total, usage.WallHours(stretches), len(crewsOf(got)) > 1)
 			printLessons(a.out, lessons)
 			printFindings(a.out, reviews, len(crewsOf(got)) > 1)
 			printAsks(a.out, askSpend, len(crewsOf(got)) > 1)
@@ -226,286 +218,6 @@ func crewsOf(cells []cost.Cell) map[string]bool {
 	return out
 }
 
-// usageCells reads, prices and attributes the crews' sessions since a time. A crew that cannot be read is a
-// problem, not a failure: the others still count.
-func usageCells(crews []uiCrew, node string, since time.Time, prices cost.Table) ([]cost.Cell, []string) {
-	cells, _, _, problems := usageRead(crews, node, since, prices, nil, nil)
-
-	return cells, problems
-}
-
-// usageFill is what one tool kind put into one role's context (usage --by tool).
-type usageFill struct {
-	Node string `json:"node,omitempty"`
-	Crew string `json:"crew,omitempty"`
-	Role string `json:"role"`
-	registry.Fill
-}
-
-// usageStretch is the stretches (cost.Stretch) in which a role's sessions replied: the wall-clock time it was at
-// work, which no sum of cells gives.
-type usageStretch struct {
-	Node      string  `json:"node,omitempty"`
-	Crew      string  `json:"crew,omitempty"`
-	Role      string  `json:"role"`
-	Stretches []int64 `json:"stretches"`
-}
-
-// usageRead is usageCells, the roles' stretches, and with fills what the tools put into the roles' context up to
-// *fills (zero: up to now). loc is the clock the cells' days are counted in; nil: each crew's own, its timezone when
-// its file sets one, else this machine's.
-func usageRead(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
-	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
-	return usageReadMatching(crews, node, since, prices, fills, loc, false)
-}
-
-// usageReadForMorning leaves notice replies out of the day's work; ordinary usage still accounts for their cost.
-func usageReadForMorning(crews []uiCrew, since time.Time, prices cost.Table, fills *time.Time,
-	loc *time.Location) ([]cost.Cell, []usageFill, []usageStretch, []string) {
-	return usageReadMatching(crews, "", since, prices, fills, loc, true)
-}
-
-func usageReadMatching(crews []uiCrew, node string, since time.Time, prices cost.Table, fills *time.Time,
-	loc *time.Location, workOnly bool) ([]cost.Cell, []usageFill, []usageStretch, []string) {
-	sessions, ledgers, filled, stretches, problems := usageSessions(crews, node, since, fills, loc, workOnly)
-
-	return cost.Cells(sessions, ledgers, prices, loc), filled, stretches, problems
-}
-
-// usageSessions reads the crews' sessions since a time, unpriced, with each crew's task ledger: what usageReadMatching
-// prices and gives to tasks, and what zmina sim profile reads a role's turns from.
-func usageSessions(crews []uiCrew, node string, since time.Time, fills *time.Time, loc *time.Location,
-	workOnly bool) ([]cost.Session, map[string]cost.Ledger, []usageFill, []usageStretch, []string) {
-	var (
-		filled   []usageFill
-		problems []string
-		loaded   []*crew.Crew
-		keys     []string
-	)
-
-	for _, uc := range crews {
-		c, err := crew.Load(uc.Path)
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("crew %s: %v", uc.Key, err))
-
-			continue
-		}
-
-		loaded = append(loaded, c)
-		keys = append(keys, uc.Key)
-	}
-
-	// Every crew's session names, so one crew's role is never another's outside session.
-	roleOf := map[string]bool{}
-	for _, c := range loaded {
-		for s := range crewSessions(c) {
-			roleOf[s] = true
-		}
-	}
-
-	transcripts := map[string][]registry.Transcript{}
-	ledgers := map[string]cost.Ledger{}
-
-	var sessions []cost.Session
-
-	for i, c := range loaded {
-		key := keys[i]
-
-		clock := loc
-		if clock == nil {
-			clock = c.Location()
-		}
-
-		ts, ok := transcripts[c.Namespace]
-		if !ok {
-			var err error
-			if ts, err = (&registry.Registry{Namespace: c.Namespace}).Transcripts(since); err != nil {
-				problems = append(problems, fmt.Sprintf("crew %s: %v", key, err))
-			}
-
-			transcripts[c.Namespace] = ts
-		}
-
-		tasks, err := taskStore(c).All()
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("crew %s: tasks: %v", key, err))
-		}
-
-		evs, _ := eventLog(c).Read(events.Filter{})
-		ledgers[key] = cost.NewLedger(tasks, evs)
-		noticeOnly := noticeReplies(c)
-		// A bridge's turns (Codex, Antigravity) come from its own usage journal, one reply each.
-		bridged := func(engine, role, group string, m registry.Message) {
-			if workOnly && noticeOnly(m) {
-				return
-			}
-			if m.UnpricedReason != "" {
-				problem := fmt.Sprintf("crew %s: %s role %s: %s", key, engine, role, m.UnpricedReason)
-				if !slices.Contains(problems, problem) {
-					problems = append(problems, problem)
-				}
-			}
-			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: role, Group: group,
-				Dispatcher: dispatcherSession(c), Loc: clock, Messages: []registry.Message{m}})
-		}
-		us, usageErr := (&codex.Registry{Dir: filepath.Join(c.StateDir(), "codex")}).UsageSessions(since)
-		if usageErr != nil {
-			problems = append(problems, fmt.Sprintf("crew %s: Codex usage: %v", key, usageErr))
-		}
-		for _, u := range us {
-			bridged("Codex", u.Role, u.Group, u.Message)
-		}
-		ag, usageErr := (antigravity.Registry{Dir: filepath.Join(c.StateDir(), "antigravity")}).UsageSessions(since)
-		if usageErr != nil {
-			problems = append(problems, fmt.Sprintf("crew %s: Antigravity usage: %v", key, usageErr))
-		}
-		for _, u := range ag {
-			bridged("Antigravity", u.Role, u.Group, u.Message)
-		}
-
-		names := crewSessions(c)
-		outside := worktreeDirs(c, tasks)
-
-		// One session can lie in two files (a conversation resumed from another directory is copied there): each reply
-		// and tool call of the crew is counted once.
-		replies, calls := map[string]bool{}, map[string]bool{}
-
-		for _, t := range ts {
-			who, mine := names[t.Name]
-			if !mine {
-				if roleOf[t.Name] || !outside[filepath.Dir(t.Path)] && !outside[realDir(filepath.Dir(t.Path))] {
-					continue
-				}
-
-				who = [2]string{outsideRole, outsideRole}
-			}
-
-			ms, err := registry.MessagesOnce(t, since, replies)
-			if err != nil {
-				problems = append(problems, fmt.Sprintf("crew %s: %s: %v", key, t.ID, err))
-
-				continue
-			}
-
-			if workOnly {
-				ms = slices.DeleteFunc(ms, noticeOnly)
-				if len(ms) == 0 {
-					continue
-				}
-			}
-
-			if fills != nil {
-				var fs map[string]registry.Fill
-				var err error
-				if workOnly {
-					fs, err = registry.WorkFillsOnce(t, since, *fills, calls, noticeOnly)
-				} else {
-					fs, err = registry.FillsOnce(t, since, *fills, calls)
-				}
-				if err != nil {
-					problems = append(problems, fmt.Sprintf("crew %s: %s: %v", key, t.ID, err))
-				}
-
-				for _, f := range fs {
-					filled = append(filled, usageFill{Node: node, Crew: key, Role: who[1], Fill: f})
-				}
-			}
-
-			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: who[0], Group: who[1],
-				Dispatcher: dispatcherSession(c), Loc: clock, Messages: ms})
-		}
-	}
-
-	byRole := map[[2]string][]cost.Session{}
-	for _, s := range sessions {
-		k := [2]string{s.Crew, s.Group}
-		byRole[k] = append(byRole[k], s)
-	}
-
-	var stretches []usageStretch
-	for k, ss := range byRole {
-		stretches = append(stretches, usageStretch{Node: node, Crew: k[0], Role: k[1], Stretches: cost.Stretches(ss)})
-	}
-
-	return sessions, ledgers, filled, stretches, problems
-}
-
-// noticeReplies resolves doorbells through this crew's stored bodies. Missing or unreadable bodies stay
-// work: a transport envelope alone is no evidence that its contents were notices. Cache each lookup for this read.
-func noticeReplies(c *crew.Crew) func(registry.Message) bool {
-	store := inbox.Store{Dir: c.Layout().Inbox()}
-	bodies := map[string]bool{}
-	return func(m registry.Message) bool {
-		if m.Trigger == registry.TriggerNotice {
-			return true
-		}
-		if m.Trigger != registry.TriggerDelivery || m.DeliveryBody == "" {
-			return false
-		}
-		if notice, ok := bodies[m.DeliveryBody]; ok {
-			return notice
-		}
-		e, err := store.Get(m.DeliveryBody)
-		notice := false
-		if err == nil && !e.Remote && e.Role != "" {
-			trigger, _ := registry.TextTrigger(e.Body)
-			notice = trigger == registry.TriggerNotice
-		}
-		bodies[m.DeliveryBody] = notice
-		return notice
-	}
-}
-
-func dispatcherSession(c *crew.Crew) string {
-	if r := c.Roles[c.Dispatcher]; r != nil {
-		return r.Session
-	}
-
-	return ""
-}
-
-// crewSessions maps the crew's session names to the role or instance each runs and the row it is counted under:
-// zm-dev to dev, zm-dev-2 to dev#2 under dev.
-func crewSessions(c *crew.Crew) map[string][2]string {
-	out := map[string][2]string{}
-
-	for _, name := range c.Names() {
-		r := c.Roles[name]
-		out[r.Session] = [2]string{name, name}
-
-		for n := 2; n <= crew.MaxInstance; n++ {
-			out[r.Session+"-"+strconv.Itoa(n)] = [2]string{name + "#" + strconv.Itoa(n), name}
-		}
-	}
-
-	return out
-}
-
-// worktreeDirs are the transcript directories of sessions started in one of the crew's task worktrees, by the name
-// they are reached under and by the directory that name leads to.
-func worktreeDirs(c *crew.Crew, tasks []task.Task) map[string]bool {
-	reg := &registry.Registry{Namespace: c.Namespace}
-	out := map[string]bool{}
-
-	for _, t := range tasks {
-		if t.Worktree != "" {
-			dir := reg.ProjectDir(filepath.Clean(t.Worktree))
-			out[dir], out[realDir(dir)] = true, true
-		}
-	}
-
-	return out
-}
-
-// realDir is a directory with its links followed, as it is when they cannot be.
-func realDir(dir string) string {
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		return real
-	}
-
-	return dir
-}
-
 // peersUsage asks every peer with an address for its crews' cells, all at once; a peer that does not answer is
 // missing, with why.
 func peersUsage(ctx context.Context, since string, fills bool) peerCells {
@@ -524,13 +236,13 @@ func peersUsage(ctx context.Context, since string, fills bool) peerCells {
 		wg       sync.WaitGroup
 		out      []cost.Cell
 		missing  []string
-		restarts []usageRestart
-		lessons  []usageLesson
-		reviews  []usageReview
-		plants   []usagePlant
-		filled   []usageFill
-		spans    []usageStretch
-		asked    []usageAsk
+		restarts []usage.Restart
+		lessons  []usage.Lesson
+		reviews  []usage.Review
+		plants   []usage.Plant
+		filled   []usage.Fill
+		spans    []usage.Stretch
+		asked    []usage.Ask
 	)
 
 	for _, p := range peers {
@@ -830,7 +542,7 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 		return "cost: " + err.Error()
 	}
 
-	cells, _ := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
 
 	var own, shared []cost.Cell
 
@@ -875,36 +587,6 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 
 // toolView is usage --by tool: not a cost view, the tools' results that fill the context.
 const toolView = "tool"
-
-// groupFills sums the fills by tool kind across roles and crews, the most characters first.
-func groupFills(fills []usageFill) []registry.Fill {
-	by := map[string]*registry.Fill{}
-
-	for _, f := range fills {
-		r := by[f.Tool]
-		if r == nil {
-			r = &registry.Fill{Tool: f.Tool}
-			by[f.Tool] = r
-		}
-
-		r.Add(f.Fill)
-	}
-
-	out := make([]registry.Fill, 0, len(by))
-	for _, r := range by {
-		out = append(out, *r)
-	}
-
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Chars != out[j].Chars {
-			return out[i].Chars > out[j].Chars
-		}
-
-		return out[i].Tool < out[j].Tool
-	})
-
-	return out
-}
 
 // printFills is the --by tool table: what each kind of tool call put into the context, which every later turn reads
 // again until a compaction or a restart.
@@ -961,26 +643,11 @@ func printFills(out io.Writer, rows []registry.Fill, problems []string) error {
 	return nil
 }
 
-// stretchHours is n stretches in hours.
-func stretchHours(n int) float64 { return float64(n) * cost.Stretch.Hours() }
-
-// wallHours is the time any of the roles was at work: their stretches together, each once.
-func wallHours(ss []usageStretch) float64 {
-	seen := map[int64]bool{}
-	for _, s := range ss {
-		for _, st := range s.Stretches {
-			seen[st] = true
-		}
-	}
-
-	return stretchHours(len(seen))
-}
-
 // printHours says how long the roles worked, wall-clock and in session-hours, and how often their conversations
 // were compacted, by role.
 func printHours(out io.Writer, cells []cost.Cell, total cost.Row, wall float64, manyCrews bool) {
 	if total.Active > 0 && wall > 0 {
-		sess := stretchHours(total.Active)
+		sess := usage.StretchHours(total.Active)
 		fmt.Fprintf(out, "\nAt work %.1f h wall-clock, %.1f session-hours: %.1f sessions at once.\n", wall, sess, sess/wall)
 	}
 

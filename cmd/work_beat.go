@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -290,7 +291,7 @@ func (a *app) workCosts(s *shift.Shift, b *work.Book, now time.Time) map[string]
 		return out
 	}
 
-	cells, _ := usageCells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
 
 	by := map[string][]cost.Cell{}
 	for _, c := range cells {

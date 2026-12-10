@@ -9,23 +9,12 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/route"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
-// usagePlant is a planted review (auto_review's plant) decided in the window: the seat that read it, its model, and what became of
-// the plant. A void one scores nothing and is left out.
-type usagePlant struct {
-	Node    string    `json:"node,omitempty"`
-	Crew    string    `json:"crew"`
-	Review  string    `json:"review"`
-	Seat    string    `json:"seat"`
-	Model   string    `json:"model"`
-	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"`
-}
-
 // usagePlants reads the crews' plant records for the plants decided since a time.
-func usagePlants(crews []uiCrew, node string, since time.Time) []usagePlant {
-	var out []usagePlant
+func usagePlants(crews []uiCrew, node string, since time.Time) []usage.Plant {
+	var out []usage.Plant
 
 	for _, uc := range crews {
 		c, err := crew.Load(uc.Path)
@@ -38,7 +27,7 @@ func usagePlants(crews []uiCrew, node string, since time.Time) []usagePlant {
 				continue
 			}
 
-			out = append(out, usagePlant{Node: node, Crew: uc.Key, Review: r.Review, Seat: route.Base(r.Seat), Model: r.Model,
+			out = append(out, usage.Plant{Node: node, Crew: uc.Key, Review: r.Review, Seat: route.Base(r.Seat), Model: r.Model,
 				At: *r.Decided, Outcome: r.Outcome})
 		}
 	}
@@ -70,7 +59,7 @@ func (p plantScore) String() string {
 }
 
 // printPlants says how many of the planted defects the reviewers caught, in all, by seat and by model.
-func printPlants(out io.Writer, plants []usagePlant, manyCrews bool) {
+func printPlants(out io.Writer, plants []usage.Plant, manyCrews bool) {
 	if len(plants) == 0 {
 		return
 	}
