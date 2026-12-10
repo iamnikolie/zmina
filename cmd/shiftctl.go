@@ -105,180 +105,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.readState(func(s *shift.Shift) error {
-				qs := s.Queues()
-
-				var unacked []shift.Ack
-
-				if mine {
-					who := linesRole(s, role, every)
-					qs, unacked = slices.DeleteFunc(qs, func(q shift.QueueView) bool { return who != "" && q.Role != who }), s.Pending(who)
-
-					if asJSON {
-						v := linesView{Unacked: unacked, Queues: qs}
-						if v.Unacked == nil {
-							v.Unacked = []shift.Ack{}
-						}
-
-						if v.Queues == nil {
-							v.Queues = []shift.QueueView{}
-						}
-
-						return a.printJSON(v)
-					}
-
-					if len(unacked) > 0 {
-						fmt.Fprintln(a.out, "unacked (zmina ack <ids> once handled):")
-						a.printUnacked(unacked, "  ", full)
-					}
-				}
-
-				if asJSON {
-					if qs == nil {
-						qs = []shift.QueueView{}
-					}
-
-					return a.printJSON(qs)
-				}
-
-				if len(qs) == 0 {
-					if len(unacked) == 0 {
-						fmt.Fprintln(a.out, "nothing waits")
-					}
-
-					return nil
-				}
-
-				// The words of a line come first and its ids after them; rest is what zmina adds to a posted or failed
-				// line, never clipped away.
-				line := func(kind, text, rest string) {
-					fmt.Fprintln(a.out, "  "+kind+queueLine(text, full)+rest)
-				}
-
-				// What zmina saw of a line (its card, the one that is its own: QueueView.resolveCards), in one indented
-				// line under it; nothing when it has none.
-				facts := func(c *shift.Card) {
-					if words := queueFacts(c); words != "" {
-						fmt.Fprintln(a.out, queueFactsIndent+words)
-					}
-				}
-
-				now := s.Now()
-
-				for _, q := range qs {
-					fmt.Fprintln(a.out, q.Role+":")
-
-					if q.PlanHeld != "" {
-						fmt.Fprintf(a.out, "  held: the %s is at its hold share, nothing is delivered until %s (the owner's own line goes through)\n",
-							q.PlanHeld, q.PlanHeldUntil.Format("Mon 15:04 MST"))
-					}
-
-					if !q.BatchUntil.IsZero() {
-						fmt.Fprintf(a.out, "  batched: routine lines only, they go together at %s (its batch window; a line of the owner's goes at once)\n",
-							q.BatchUntil.Format("15:04 MST"))
-					}
-
-					for _, l := range q.Signals {
-						line("signal   ", l, "")
-					}
-
-					for _, l := range q.Notes {
-						line("note     ", l, "")
-					}
-
-					for i, l := range q.Inbox {
-						line("inbox    ", l, "")
-						facts(q.InboxFacts(i))
-					}
-
-					if q.Sent != nil {
-						// A doorbell typed is shown as the lines it is for, each with its own facts.
-						if q.Bell(q.Sent.Line, q.Sent.Parts) {
-							for j, part := range q.Sent.Parts {
-								line("typed    ", part.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it, %d of %d in one bell)",
-									q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At)), j+1, len(q.Sent.Parts)))
-								facts(q.SentPartFacts(j))
-							}
-						} else {
-							line("typed    ", q.Sent.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it)",
-								q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At))))
-							facts(q.SentFacts())
-						}
-					}
-
-					for i, p := range q.Posted {
-						// The lines a role's queue gave to one numbered message are shown as the lines they are, each with
-						// its own facts; a doorbell the same, said to be one.
-						if q.Joined(p.Parts) {
-							one := "one post"
-							if q.Bell(p.Line, p.Parts) {
-								one = "one bell"
-							}
-
-							for j, part := range p.Parts {
-								line("posted   ", part.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen, %d of %d in %s)",
-									p.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(p.At)), j+1, len(p.Parts), one))
-								facts(q.PostedPartFacts(i, j))
-							}
-
-							continue
-						}
-
-						line("posted   ", p.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen)",
-							p.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(p.At))))
-						facts(q.PostedFacts(i))
-					}
-
-					// The lines of a doorbell the role was shown and has not read: the bell is no record in flight, and its lines
-					// wait for the role to fetch them.
-					for i := range q.Unfetched {
-						c := q.Unfetched[i]
-						line("bell     ", c.Head, fmt.Sprintf(" (a bell shown %s, %s ago, its text not fetched by %s)",
-							c.Bell.Shown.Local().Format("01-02 15:04"), txt.Age(now.Sub(c.Bell.Shown)), q.Role))
-						facts(&c)
-					}
-
-					// Two groups in words: what may have reached the role is looked at before it is sent again; what
-					// did not is safe to send again.
-					failed := func(unclear bool, heading string) {
-						first := true
-
-						for i, f := range q.Failed {
-							if f.Unclear != unclear {
-								continue
-							}
-
-							if first {
-								fmt.Fprintln(a.out, "  "+heading)
-
-								first = false
-							}
-
-							if q.Joined(f.Parts) {
-								one := "one post"
-								if q.Bell(f.Line, f.Parts) {
-									one = "one bell"
-								}
-
-								for j, part := range f.Parts {
-									line("  ", part.Line, fmt.Sprintf(" (%s, %s, %s ago, %d of %d in %s)", f.Error,
-										f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At)), j+1, len(f.Parts), one))
-									facts(q.FailedPartFacts(i, j))
-								}
-
-								continue
-							}
-
-							line("  ", f.Line, fmt.Sprintf(" (%s, %s, %s ago)", f.Error,
-								f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At))))
-							facts(q.FailedFacts(i))
-						}
-					}
-
-					failed(true, "attention required (may have reached "+q.Role+"; look before retrying, zmina lines retry "+q.Role+" --unclear sends it again):")
-					failed(false, "failed (nothing reached "+q.Role+"; zmina lines retry "+q.Role+" is safe):")
-				}
-
-				return nil
+				return a.linesLs(s, linesLsOpts{asJSON: asJSON, full: full, mine: mine, every: every, role: role})
 			})
 		},
 	}
@@ -293,18 +120,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.withState(func(s *shift.Shift) error {
-				n, skipped, err := s.Retry(args[0], unclear)
-				if err == nil {
-					fmt.Fprintf(a.out, "%s: %d lines back in the inbox\n", args[0], n)
-
-					if skipped > 0 {
-						fmt.Fprintf(a.out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
-							"look at them (zmina lines ls), then zmina --crew %s lines retry %s --unclear sends them again, or lines drop clears them\n",
-							args[0], skipped, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(args[0]))
-					}
-				}
-
-				return err
+				return a.linesRetry(s, args[0], unclear)
 			})
 		},
 	}
@@ -316,15 +132,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.withState(func(s *shift.Shift) error {
-				n, err := s.Drop(args[0], all)
-				if err == nil {
-					fmt.Fprintf(a.out, "%s: %d lines dropped\n", args[0], n)
-					if waiting := len(s.State.Role(args[0]).Inbox); !all && waiting > 0 {
-						fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(args[0]))
-					}
-				}
-
-				return err
+				return a.linesDrop(s, args[0], all)
 			})
 		},
 	}
@@ -342,6 +150,264 @@ func (a *app) linesCommand() *cobra.Command {
 	c.AddCommand(ls, retry, drop, a.unackedCommand(), a.linesShowCommand(), a.receiptsCommand())
 
 	return c
+}
+
+// linesLsOpts is what lines ls (and lines itself, which is a run of it for one role) was asked.
+type linesLsOpts struct {
+	asJSON, full, mine, every bool
+	role                      string
+}
+
+// linesLs is lines ls: the queues, and with mine the caller's unacked lines before them.
+func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
+	qs := s.Queues()
+
+	var unacked []shift.Ack
+
+	if o.mine {
+		who := linesRole(s, o.role, o.every)
+		qs, unacked = slices.DeleteFunc(qs, func(q shift.QueueView) bool { return who != "" && q.Role != who }), s.Pending(who)
+
+		if o.asJSON {
+			v := linesView{Unacked: unacked, Queues: qs}
+			if v.Unacked == nil {
+				v.Unacked = []shift.Ack{}
+			}
+
+			if v.Queues == nil {
+				v.Queues = []shift.QueueView{}
+			}
+
+			return a.printJSON(v)
+		}
+
+		if len(unacked) > 0 {
+			fmt.Fprintln(a.out, "unacked (zmina ack <ids> once handled):")
+			a.printUnacked(unacked, "  ", o.full)
+		}
+	}
+
+	if o.asJSON {
+		if qs == nil {
+			qs = []shift.QueueView{}
+		}
+
+		return a.printJSON(qs)
+	}
+
+	if len(qs) == 0 {
+		if len(unacked) == 0 {
+			fmt.Fprintln(a.out, "nothing waits")
+		}
+
+		return nil
+	}
+
+	p := linesPrinter{a: a, full: o.full, now: s.Now()}
+
+	for _, q := range qs {
+		p.queue(q)
+	}
+
+	return nil
+}
+
+// linesRetry is lines retry: a role's failed lines back at the head of its inbox.
+func (a *app) linesRetry(s *shift.Shift, role string, unclear bool) error {
+	n, skipped, err := s.Retry(role, unclear)
+	if err == nil {
+		fmt.Fprintf(a.out, "%s: %d lines back in the inbox\n", role, n)
+
+		if skipped > 0 {
+			fmt.Fprintf(a.out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
+				"look at them (zmina lines ls), then zmina --crew %s lines retry %s --unclear sends them again, or lines drop clears them\n",
+				role, skipped, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(role))
+		}
+	}
+
+	return err
+}
+
+// linesDrop is lines drop: a role's failed lines dropped, and with all its inbox too.
+func (a *app) linesDrop(s *shift.Shift, role string, all bool) error {
+	n, err := s.Drop(role, all)
+	if err == nil {
+		fmt.Fprintf(a.out, "%s: %d lines dropped\n", role, n)
+		if waiting := len(s.State.Role(role).Inbox); !all && waiting > 0 {
+			fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(role))
+		}
+	}
+
+	return err
+}
+
+// linesPrinter writes a role's queue as lines ls shows it: now is the time its ages are told from, full says every line whole.
+type linesPrinter struct {
+	a    *app
+	full bool
+	now  time.Time
+}
+
+// line writes one line of a queue. The words of a line come first and its ids after them; rest is what zmina adds to a posted
+// or failed line, never clipped away.
+func (p linesPrinter) line(kind, text, rest string) {
+	fmt.Fprintln(p.a.out, "  "+kind+queueLine(text, p.full)+rest)
+}
+
+// facts writes what zmina saw of a line (its card, the one that is its own: QueueView.resolveCards), in one indented
+// line under it; nothing when it has none.
+func (p linesPrinter) facts(c *shift.Card) {
+	if words := queueFacts(c); words != "" {
+		fmt.Fprintln(p.a.out, queueFactsIndent+words)
+	}
+}
+
+// queue writes one role's queue: its holds, the lines waiting, typed, posted, unfetched and failed ones.
+func (p linesPrinter) queue(q shift.QueueView) {
+	p.held(q)
+	p.waiting(q)
+	p.typed(q)
+	p.posted(q)
+	p.unfetched(q)
+
+	p.failed(q, true, "attention required (may have reached "+q.Role+"; look before retrying, zmina lines retry "+q.Role+" --unclear sends it again):")
+	p.failed(q, false, "failed (nothing reached "+q.Role+"; zmina lines retry "+q.Role+" is safe):")
+}
+
+// held writes the role's name and what holds or batches its lines.
+func (p linesPrinter) held(q shift.QueueView) {
+	a := p.a
+
+	fmt.Fprintln(a.out, q.Role+":")
+
+	if q.PlanHeld != "" {
+		fmt.Fprintf(a.out, "  held: the %s is at its hold share, nothing is delivered until %s (the owner's own line goes through)\n",
+			q.PlanHeld, q.PlanHeldUntil.Format("Mon 15:04 MST"))
+	}
+
+	if !q.BatchUntil.IsZero() {
+		fmt.Fprintf(a.out, "  batched: routine lines only, they go together at %s (its batch window; a line of the owner's goes at once)\n",
+			q.BatchUntil.Format("15:04 MST"))
+	}
+}
+
+// waiting writes the lines that wait to be typed: signals, notes and the inbox.
+func (p linesPrinter) waiting(q shift.QueueView) {
+	for _, l := range q.Signals {
+		p.line("signal   ", l, "")
+	}
+
+	for _, l := range q.Notes {
+		p.line("note     ", l, "")
+	}
+
+	for i, l := range q.Inbox {
+		p.line("inbox    ", l, "")
+		p.facts(q.InboxFacts(i))
+	}
+}
+
+// typed writes the line typed into the role's prompt that has not landed yet.
+func (p linesPrinter) typed(q shift.QueueView) {
+	now := p.now
+
+	if q.Sent != nil {
+		// A doorbell typed is shown as the lines it is for, each with its own facts.
+		if q.Bell(q.Sent.Line, q.Sent.Parts) {
+			for j, part := range q.Sent.Parts {
+				p.line("typed    ", part.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it, %d of %d in one bell)",
+					q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At)), j+1, len(q.Sent.Parts)))
+				p.facts(q.SentPartFacts(j))
+			}
+		} else {
+			p.line("typed    ", q.Sent.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it)",
+				q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At))))
+			p.facts(q.SentFacts())
+		}
+	}
+}
+
+// posted writes the lines posted to the role's inbox socket and not yet seen.
+func (p linesPrinter) posted(q shift.QueueView) {
+	now := p.now
+
+	for i, post := range q.Posted {
+		// The lines a role's queue gave to one numbered message are shown as the lines they are, each with
+		// its own facts; a doorbell the same, said to be one.
+		if q.Joined(post.Parts) {
+			one := "one post"
+			if q.Bell(post.Line, post.Parts) {
+				one = "one bell"
+			}
+
+			for j, part := range post.Parts {
+				p.line("posted   ", part.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen, %d of %d in %s)",
+					post.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(post.At)), j+1, len(post.Parts), one))
+				p.facts(q.PostedPartFacts(i, j))
+			}
+
+			continue
+		}
+
+		p.line("posted   ", post.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen)",
+			post.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(post.At))))
+		p.facts(q.PostedFacts(i))
+	}
+}
+
+// unfetched writes the lines of a doorbell the role was shown and has not read.
+func (p linesPrinter) unfetched(q shift.QueueView) {
+	now := p.now
+
+	// The lines of a doorbell the role was shown and has not read: the bell is no record in flight, and its lines
+	// wait for the role to fetch them.
+	for i := range q.Unfetched {
+		c := q.Unfetched[i]
+		p.line("bell     ", c.Head, fmt.Sprintf(" (a bell shown %s, %s ago, its text not fetched by %s)",
+			c.Bell.Shown.Local().Format("01-02 15:04"), txt.Age(now.Sub(c.Bell.Shown)), q.Role))
+		p.facts(&c)
+	}
+}
+
+// failed writes one group of the role's failed lines under heading: the ones that may have reached the role (unclear), or the
+// ones that did not.
+func (p linesPrinter) failed(q shift.QueueView, unclear bool, heading string) {
+	a, now := p.a, p.now
+
+	// Two groups in words: what may have reached the role is looked at before it is sent again; what
+	// did not is safe to send again.
+	first := true
+
+	for i, f := range q.Failed {
+		if f.Unclear != unclear {
+			continue
+		}
+
+		if first {
+			fmt.Fprintln(a.out, "  "+heading)
+
+			first = false
+		}
+
+		if q.Joined(f.Parts) {
+			one := "one post"
+			if q.Bell(f.Line, f.Parts) {
+				one = "one bell"
+			}
+
+			for j, part := range f.Parts {
+				p.line("  ", part.Line, fmt.Sprintf(" (%s, %s, %s ago, %d of %d in %s)", f.Error,
+					f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At)), j+1, len(f.Parts), one))
+				p.facts(q.FailedPartFacts(i, j))
+			}
+
+			continue
+		}
+
+		p.line("  ", f.Line, fmt.Sprintf(" (%s, %s, %s ago)", f.Error,
+			f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At))))
+		p.facts(q.FailedFacts(i))
+	}
 }
 
 // queueAliases are the old names of lines ls, retry and drop, under zmina queue as they were.
