@@ -654,36 +654,63 @@ func TestMoveOfARoleThatHoldsNothingOnlyPlacesIt(t *testing.T) {
 }
 
 // The crash tests: the process dies at a phase (the step ends there with what was written left as it is), and --resume goes on from
-// where the move stood, to the same end as an uninterrupted one.
-func TestMoveCrashAtEachPhaseThenResume(t *testing.T) {
-	for _, phase := range []string{"begun", "asked", "released", "ready", "owner-before-take", "taking", "taken-git", "taken-import", "taken-flip", "taken",
-		"owner-after-take", "commit-items", "commit-flip"} {
-		t.Run(phase, func(t *testing.T) {
-			w := newMoveWorld(t, "alpha")
-			_, _, branch := w.work(true)
+// where the move stood, to the same end as an uninterrupted one. One test a phase, so the shards can spread them.
+func moveCrashAtThenResume(t *testing.T, phase string) {
+	t.Helper()
 
-			w.crash(phase)
+	w := newMoveWorld(t, "alpha")
+	_, _, branch := w.work(true)
 
-			out, _, err := w.move("dev", "beta")
-			require.ErrorContains(t, err, "the process died here", "the move was cut short at "+phase)
+	w.crash(phase)
 
-			id := w.idOf(out)
+	out, _, err := w.move("dev", "beta")
+	require.ErrorContains(t, err, "the process died here", "the move was cut short at "+phase)
 
-			assert.True(t, w.journal("alpha", "dev"), "the journal is open, whatever phase it stopped at: the role stays refused")
+	id := w.idOf(out)
 
-			// The role is not started on alpha meanwhile, by any road.
-			_, uperr := w.on("alpha", "up", "dev")
-			require.Error(t, uperr)
-			assert.Contains(t, uperr.Error(), "its move to beta is open ("+id)
+	assert.True(t, w.journal("alpha", "dev"), "the journal is open, whatever phase it stopped at: the role stays refused")
 
-			out, errOut, err := w.move("dev", "beta", "--resume", id)
-			require.NoError(t, err, out+errOut)
+	// The role is not started on alpha meanwhile, by any road.
+	_, uperr := w.on("alpha", "up", "dev")
+	require.Error(t, uperr)
+	assert.Contains(t, uperr.Error(), "its move to beta is open ("+id)
 
-			w.assertMoved(branch)
-			assert.Contains(t, out, "crew files equal on alpha and beta")
-		})
-	}
+	out, errOut, err := w.move("dev", "beta", "--resume", id)
+	require.NoError(t, err, out+errOut)
+
+	w.assertMoved(branch)
+	assert.Contains(t, out, "crew files equal on alpha and beta")
 }
+
+func TestMoveCrashAtBegunThenResume(t *testing.T) { moveCrashAtThenResume(t, "begun") }
+
+func TestMoveCrashAtAskedThenResume(t *testing.T) { moveCrashAtThenResume(t, "asked") }
+
+func TestMoveCrashAtReleasedThenResume(t *testing.T) { moveCrashAtThenResume(t, "released") }
+
+func TestMoveCrashAtReadyThenResume(t *testing.T) { moveCrashAtThenResume(t, "ready") }
+
+func TestMoveCrashAtOwnerBeforeTakeThenResume(t *testing.T) {
+	moveCrashAtThenResume(t, "owner-before-take")
+}
+
+func TestMoveCrashAtTakingThenResume(t *testing.T) { moveCrashAtThenResume(t, "taking") }
+
+func TestMoveCrashAtTakenGitThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-git") }
+
+func TestMoveCrashAtTakenImportThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-import") }
+
+func TestMoveCrashAtTakenFlipThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-flip") }
+
+func TestMoveCrashAtTakenThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken") }
+
+func TestMoveCrashAtOwnerAfterTakeThenResume(t *testing.T) {
+	moveCrashAtThenResume(t, "owner-after-take")
+}
+
+func TestMoveCrashAtCommitItemsThenResume(t *testing.T) { moveCrashAtThenResume(t, "commit-items") }
+
+func TestMoveCrashAtCommitFlipThenResume(t *testing.T) { moveCrashAtThenResume(t, "commit-flip") }
 
 // --abort puts the role back: its tasks are open on their own ids, its item closed, the journal gone, and the role is started on its work
 // again on the node it left. beta, which was never asked to take, is as it was.
