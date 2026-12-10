@@ -48,6 +48,44 @@ const (
 	unstartedFor = 5 * time.Minute
 )
 
+// tickBeat is what one Tick carries from phase to phase: the clock it read once, what it did and what it noted for the
+// dispatcher, and what its phases look at in turn.
+type tickBeat struct {
+	now time.Time
+	// held is the lines each role has waiting; stopped is whether the crew is stopped or retired.
+	held    map[string][]string
+	stopped bool
+	// gap is how long nobody ran a beat, when it was past beatGapMax; gapEnded the seats found ended meanwhile.
+	gap      time.Duration
+	gapEnded []string
+	// limited is what the plans' thresholds did before anything was delivered or started.
+	limited []string
+	// did is what the beat did, for the log (Tick's result); notes the health notes waiting for the dispatcher.
+	did, notes []string
+	// probedUp is the roles this beat probed up, for the age sweep: a role skipped (tmux did not answer) is not among them.
+	probedUp map[string]bool
+	// restarts is the seats other than the dispatcher this beat started, which reconcile: restart holds to reconcileBeatMax.
+	restarts int
+	// spent is the seats of roles with instances that closed their task: each goes down for a fresh one.
+	spent map[string]string
+	// from and prev tell a worker's health notes from the rest: each role's notes are notes[from:] once the loop is past it
+	// (leadNotes).
+	from int
+	prev string
+	// typed is the roles a line was typed or posted into this beat.
+	typed map[string]bool
+}
+
+// roleBeat is the roles pass's look at one role while the steps for it run: the role, its state and its pane, and whether
+// it is up as the steps go on.
+type roleBeat struct {
+	name string
+	r    *crew.Role
+	rs   *RoleState
+	p    tmux.Pane
+	up   bool
+}
+
 // Tick is one beat of the clock: it rings the alarms that are due (Rang: the caller runs their notify commands and
 // tells), collects roles that ended (keeping their last screen), starts the always-roles
 // that are down, runs schedules, notes roles busy or idle too long and seats past their expiry, releases roles idle
@@ -67,7 +105,7 @@ func (s *Shift) Tick() []string {
 
 	defer func() { unlook(); s.Tasks = tasks }()
 
-	now := s.Now()
+	b := &tickBeat{now: s.Now()}
 
 	// The crew file's source is read afresh each beat: a commit made since lets the seats start.
 	s.sourceRead = nil
@@ -75,16 +113,50 @@ func (s *Shift) Tick() []string {
 	// A machine that runs nothing of a crew over nodes (its node name cannot be read, or the file does not list it) does nothing
 	// of the beat: no role, no dispatcher, no job, none of the notes.
 	if !s.Crew.Runs() {
-		return s.notRunning(now)
+		return s.notRunning(b.now)
 	}
 
-	s.rotationBook = nil
-	s.mark("reconcile", "")
+	s.tickReconcile()
+	s.tickNotices(b)
+	s.tickGap(b)
+	s.tickLimits(b)
+	s.tickAlarms(b)
+	s.tickSweeps(b)
+	s.tickRoles(b)
+	s.tickGapNote(b)
+	s.tickTwice(b)
+	s.tickSource(b)
+	s.tickOrphans(b)
+	s.tickRotations(b)
+	s.tickNotes(b)
+	s.tickDeliver(b)
+	s.tickTrims(b)
+	s.tickStartSize(b)
+	s.tickReconcileEnd()
+
+	return b.did
+}
+
+// reconcileMessages runs the ReconcileMessages hook when there is one; its error is a warning.
+func (s *Shift) reconcileMessages() {
 	if s.ReconcileMessages != nil {
 		if err := s.ReconcileMessages(s); err != nil && s.Warn != nil {
 			s.Warn(err)
 		}
 	}
+}
+
+// tickReconcile is the beat's first reconcile of the messages.
+func (s *Shift) tickReconcile() {
+	s.rotationBook = nil
+	s.mark("reconcile", "")
+	s.reconcileMessages()
+}
+
+// tickNotices prunes the task inboxes, tells the records and closed tasks, releases waiters, refreshes stale packets and
+// raises the acceptance alerts; then it takes what the beat's later phases read: the lines each role has waiting, whether
+// the crew is stopped, and the beat's time on the state.
+func (s *Shift) tickNotices(b *tickBeat) {
 	s.mark("notices", "")
 	for _, name := range s.Names() {
 		s.pruneTaskInbox(name)
@@ -94,294 +166,395 @@ func (s *Shift) Tick() []string {
 	s.ReleaseWaiters()
 	s.refreshStalePackets()
 	s.acceptanceAlerts()
-	held := s.held()
-	stopped := !s.State.Stopped.IsZero() || s.Crew.IsRetired()
+	b.held = s.held()
+	b.stopped = !s.State.Stopped.IsZero() || s.Crew.IsRetired()
 	s.lastBeat = s.State.LastTick
-	s.State.LastTick = now
+	s.State.LastTick = b.now
+}
 
+// tickGap records a gap since the beat before, rearms the priority and memory notes and prunes roles that are gone.
+func (s *Shift) tickGap(b *tickBeat) {
 	// A gap between beats is on the record: the machine slept or the ticker stood still, and whatever waited did so
 	// for that long with nobody to move it. It is told after the roles are looked at, with the seats that ended (beatGap).
-	var (
-		gap      time.Duration
-		gapEnded []string
-	)
-
-	if d := now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
-		gap = d
+	if d := b.now.Sub(s.lastBeat); !s.lastBeat.IsZero() && d > beatGapMax {
+		b.gap = d
 	}
 	s.priorityRearm()
 	s.memoryRearm()
-	s.pruneAbsent(now)
+	s.pruneAbsent(b.now)
+}
 
+// tickLimits takes the plans' thresholds.
+func (s *Shift) tickLimits(b *tickBeat) {
 	// The plans' thresholds before anything is delivered or started: a hold that begins now is on the book for every step below.
-	limited := s.limitsStep(now)
+	b.limited = s.limitsStep(b.now)
+}
 
+// tickAlarms rings the alarms that are due and starts what they start; the beat's did and notes begin here.
+func (s *Shift) tickAlarms(b *tickBeat) {
 	// Alarms first: a role an alarm starts is up for the rest of the beat.
 	s.mark("alarms", "")
-	did, notes := s.ring(now, stopped)
-	did = append(limited, did...)
-	did = append(did, s.reportUnreadable(now)...)
+	b.did, b.notes = s.ring(b.now, b.stopped)
+	b.did = append(b.limited, b.did...)
+	b.did = append(b.did, s.reportUnreadable(b.now)...)
+}
 
-	// The roles this beat probed up, for the age sweep: a role skipped below (tmux did not answer) is not among them.
-	probedUp := map[string]bool{}
+// tickSweeps runs the sweeps that come before the roles: restarts, away, and the seats that are spent.
+func (s *Shift) tickSweeps(b *tickBeat) {
+	b.probedUp = map[string]bool{}
 
-	// The seats other than the dispatcher this beat started, which reconcile: restart holds to reconcileBeatMax.
-	restarts := 0
 	if s.Crew.Reconcile.Restart {
-		s.sweepRestarts(now)
+		s.sweepRestarts(b.now)
 	}
 
 	if s.Crew.Spread() {
-		s.sweepAway(now)
+		s.sweepAway(b.now)
 	}
 
 	// The seats of roles with instances: that closed their task: each goes down for a fresh one. Only on a ledger read whole:
 	// a task file that does not read may be the one a seat works, and a seat that looks spent without it is mid-work.
-	spent := s.spent(s.wholeLedger)
+	b.spent = s.spent(s.wholeLedger)
+}
 
+// tickRoles runs the steps for each role in turn, and moves each worker's notes to its lead as the loop passes it.
+func (s *Shift) tickRoles(b *tickBeat) {
 	// A worker's health notes (busy too long, ended, not started) go to its lead, not the dispatcher: each role's notes are
 	// notes[from:] once the loop is past it.
-	from, prev := len(notes), ""
-	toLead := func(next string) {
-		var moved []string
-
-		notes, moved = s.notesToLead(prev, notes, from)
-		did = append(did, moved...)
-		from, prev = len(notes), next
-	}
+	b.from, b.prev = len(b.notes), ""
 
 	for _, name := range s.Names() {
-		toLead(name)
+		s.leadNotes(b, name)
 		s.mark("roles", name)
-		r, err := s.Role(name)
-		if err != nil {
-			continue
+		s.tickRole(b, name)
+	}
+
+	s.leadNotes(b, "")
+}
+
+// leadNotes moves the notes of the role before next, which the loop is now past, to its lead.
+func (s *Shift) leadNotes(b *tickBeat, next string) {
+	var moved []string
+
+	b.notes, moved = s.notesToLead(b.prev, b.notes, b.from)
+	b.did = append(b.did, moved...)
+	b.from, b.prev = len(b.notes), next
+}
+
+// tickRole runs one role's steps in order; a step that leaves the role alone for the beat ends them.
+func (s *Shift) tickRole(b *tickBeat, name string) {
+	st, ok := s.tickRoleAdmit(b, name)
+	if !ok {
+		return
+	}
+
+	s.tickRoleProbed(b, st)
+
+	if s.tickRoleEnded(b, st) {
+		return
+	}
+
+	s.tickRoleSettle(b, st)
+	s.tickRoleReopen(b, st)
+	s.tickRoleSchedule(b, st)
+	s.tickRoleHealth(b, st)
+	s.tickRoleDowns(b, st)
+	s.tickRoleWatch(b, st)
+}
+
+// tickRoleAdmit finds the role and its pane, and says whether the beat goes on with it: a role that is not here, is
+// moving, belongs to another node, is going down or that tmux cannot be asked about is left alone.
+func (s *Shift) tickRoleAdmit(b *tickBeat, name string) (*roleBeat, bool) {
+	r, err := s.Role(name)
+	if err != nil {
+		return nil, false
+	}
+
+	// A role whose move to another node is open is left alone: the move parks it, puts it down and keeps it down, and nothing
+	// here starts, restarts, releases or puts it down meanwhile (the file may already place it on the other node).
+	if s.MoveOpen(name) != "" {
+		s.moveUp(name)
+
+		return nil, false
+	}
+
+	// A role the crew file places on another node is that node's: this beat does nothing for it (its state is kept, it
+	// is no orphan) and puts nothing down. Up here, it is told to the dispatcher once a day.
+	if !s.Crew.PlacedHere(r) {
+		b.did = append(b.did, s.awayUp(name, r, b.now)...)
+
+		return nil, false
+	}
+
+	rs := s.State.Role(name)
+
+	if !rs.Downing.IsZero() && b.now.Sub(rs.Downing) < downingFor {
+		return nil, false
+	}
+
+	// Past downingFor a begun down should be over: the process that began it died during its wait.
+	if !rs.Downing.IsZero() {
+		if line := s.finishStale(name, rs, b.now); line != "" {
+			b.did = append(b.did, line)
+
+			return nil, false
 		}
+	}
 
-		// A role whose move to another node is open is left alone: the move parks it, puts it down and keeps it down, and nothing
-		// here starts, restarts, releases or puts it down meanwhile (the file may already place it on the other node).
-		if s.MoveOpen(name) != "" {
-			s.moveUp(name)
+	p, err := s.probe(name)
+	if err != nil {
+		b.did = append(b.did, name+": left alone this beat, tmux did not answer: "+err.Error())
 
-			continue
+		return nil, false
+	}
+
+	return &roleBeat{name: name, r: r, rs: rs, p: p}, true
+}
+
+// tickRoleProbed reads whether the role is up and, if it is, remembers its pane and its recovery.
+func (s *Shift) tickRoleProbed(b *tickBeat, st *roleBeat) {
+	st.up = st.p.State == tmux.Up
+	if st.up {
+		b.probedUp[st.name] = true
+
+		s.remember(st.name, st.p)
+		s.closeTakenTyped(st.name)
+		s.observeRecovery(st.name)
+		// A role started by an older zmina would vanish without a screen. One this crew's start tagged has it already:
+		// three tmux calls a role a beat, under the lock, for nothing.
+		if !st.p.Kept {
+			_ = s.Tmux.KeepScreens(st.name)
 		}
+	}
+}
 
-		// A role the crew file places on another node is that node's: this beat does nothing for it (its state is kept, it
-		// is no orphan) and puts nothing down. Up here, it is told to the dispatcher once a day.
-		if !s.Crew.PlacedHere(r) {
-			did = append(did, s.awayUp(name, r, now)...)
+// tickRoleEnded collects a role that was up and is not, kills a dead pane, and forgets an instance that is no longer
+// wanted. It returns true when the instance was forgotten and the beat is done with the role.
+func (s *Shift) tickRoleEnded(b *tickBeat, st *roleBeat) bool {
+	name, r, rs, p, up := st.name, st.r, st.rs, st.p, st.up
 
-			continue
-		}
+	if !up && rs.Up {
+		b.gapEnded = append(b.gapEnded, name)
+		b.notes = append(b.notes, s.ended(name, r, b.now, b.held[name], p)...)
 
-		rs := s.State.Role(name)
-
-		if !rs.Downing.IsZero() && now.Sub(rs.Downing) < downingFor {
-			continue
-		}
-
-		// Past downingFor a begun down should be over: the process that began it died during its wait.
-		if !rs.Downing.IsZero() {
-			if line := s.finishStale(name, rs, now); line != "" {
-				did = append(did, line)
-
-				continue
-			}
-		}
-
-		p, err := s.probe(name)
-		if err != nil {
-			did = append(did, name+": left alone this beat, tmux did not answer: "+err.Error())
-
-			continue
-		}
-
-		up := p.State == tmux.Up
-		if up {
-			probedUp[name] = true
-
-			s.remember(name, p)
-			s.closeTakenTyped(name)
-			s.observeRecovery(name)
-			// A role started by an older zmina would vanish without a screen. One this crew's start tagged has it already:
-			// three tmux calls a role a beat, under the lock, for nothing.
-			if !p.Kept {
-				_ = s.Tmux.KeepScreens(name)
-			}
-		}
-
-		if !up && rs.Up {
-			gapEnded = append(gapEnded, name)
-			notes = append(notes, s.ended(name, r, now, held[name], p)...)
-
-			if isInstance(name) && !s.keepsInstance(name) {
-				s.forget(name)
-
-				continue
-			}
-		} else if p.State == tmux.Dead {
-			// Ended while zmina was not looking (state lost or a down that did not finish): nothing to report.
-			_ = s.Tmux.Kill(name)
-		} else if !up && !rs.Up && rs.Downing.IsZero() && isInstance(name) && s.instanced(name) && !s.keepsInstance(name) {
-			// An instance kept down for the task it held is forgotten once that task is no longer its.
+		if isInstance(name) && !s.keepsInstance(name) {
 			s.forget(name)
 
-			continue
+			return true
 		}
+	} else if p.State == tmux.Dead {
+		// Ended while zmina was not looking (state lost or a down that did not finish): nothing to report.
+		_ = s.Tmux.Kill(name)
+	} else if !up && !rs.Up && rs.Downing.IsZero() && isInstance(name) && s.instanced(name) && !s.keepsInstance(name) {
+		// An instance kept down for the task it held is forgotten once that task is no longer its.
+		s.forget(name)
 
-		// A role with no session leaves nothing posted or typed behind: settled once, here, whether it ended, was put
-		// down or released, or its state was kept from before. Only when it is really gone: a probe that fails to see
-		// a live session (tmux answered "no server") must not settle what is posted to it. So the beat before saw it
-		// not up either (rs.Up is still what that beat left; a down by command leaves it false), and no session of its
-		// name lives in the registry, the evidence start asks for.
-		if !up && !rs.Up && s.registryFor(name).LiveByName(r.Session) == nil {
-			s.settleEnded(name, now)
+		return true
+	}
+
+	return false
+}
+
+// tickRoleSettle settles what is posted or typed to a role with no session, and lets a session outside zmina that is
+// gone be told of again.
+func (s *Shift) tickRoleSettle(b *tickBeat, st *roleBeat) {
+	name, r, up := st.name, st.r, st.up
+
+	// A role with no session leaves nothing posted or typed behind: settled once, here, whether it ended, was put
+	// down or released, or its state was kept from before. Only when it is really gone: a probe that fails to see
+	// a live session (tmux answered "no server") must not settle what is posted to it. So the beat before saw it
+	// not up either (rs.Up is still what that beat left; a down by command leaves it false), and no session of its
+	// name lives in the registry, the evidence start asks for.
+	if !up && !st.rs.Up && s.registryFor(name).LiveByName(r.Session) == nil {
+		s.settleEnded(name, b.now)
+	}
+
+	// A session outside zmina that kept a seat down and is gone may be told of again.
+	if s.Crew.Reconcile.Restart && !up && s.State.RecordNotified[outsideKey(name)] && s.registryFor(name).LiveByName(r.Session) == nil {
+		s.forgetOutside(name)
+	}
+}
+
+// tickRoleReopen starts a role that is down and wanted up.
+func (s *Shift) tickRoleReopen(b *tickBeat, st *roleBeat) {
+	// A role of a held plan is not started: a fresh start's boot line is a model call (planHeld). A keep: always role is wanted up
+	// always; with reconcile: restart a seat that holds an open task is too (wantedUp).
+	if !st.up && !b.stopped && !st.rs.Held && !st.rs.Broken && s.flushErr == nil {
+		if why := s.wantedUp(st.name, st.r, b.now); why != "" {
+			reopened, lines, more := s.reopen(st.name, st.r, st.rs, why, b.now, &b.restarts)
+			st.up = st.up || reopened
+
+			b.did = append(b.did, lines...)
+			b.notes = append(b.notes, more...)
 		}
+	}
+}
 
-		// A session outside zmina that kept a seat down and is gone may be told of again.
-		if s.Crew.Reconcile.Restart && !up && s.State.RecordNotified[outsideKey(name)] && s.registryFor(name).LiveByName(r.Session) == nil {
-			s.forgetOutside(name)
-		}
+// tickRoleSchedule marks the role up on its state and runs its schedule.
+func (s *Shift) tickRoleSchedule(b *tickBeat, st *roleBeat) {
+	name, rs := st.name, st.rs
 
-		// A role of a held plan is not started: a fresh start's boot line is a model call (planHeld). A keep: always role is wanted up
-		// always; with reconcile: restart a seat that holds an open task is too (wantedUp).
-		if !up && !stopped && !rs.Held && !rs.Broken && s.flushErr == nil {
-			if why := s.wantedUp(name, r, now); why != "" {
-				reopened, lines, more := s.reopen(name, r, rs, why, now, &restarts)
-				up = up || reopened
+	rs.Up = st.up
 
-				did = append(did, lines...)
-				notes = append(notes, more...)
-			}
-		}
+	line, note, started := s.schedule(name, st.r, b.now, b.held[name], st.up, b.stopped)
+	if line != "" {
+		b.did = append(b.did, line)
+	}
 
-		rs.Up = up
+	if note != "" {
+		b.notes = append(b.notes, note)
+	}
 
-		line, note, started := s.schedule(name, r, now, held[name], up, stopped)
-		if line != "" {
-			did = append(did, line)
-		}
+	if started {
+		st.up, rs.Up = true, true
+	}
+
+	st.up = st.up && rs.Downing.IsZero() // a scheduled run of fresh_each_run began a restart
+}
+
+// tickRoleHealth notes a role that is stuck, idle, holding while idle or stalled, and sends a due go-on.
+func (s *Shift) tickRoleHealth(b *tickBeat, st *roleBeat) {
+	name, r := st.name, st.r
+
+	if note := s.stuck(name, b.now, b.held[name]); note != "" {
+		b.notes = append(b.notes, note)
+	}
+
+	if note := s.idle(name, r, b.now, b.held[name]); note != "" {
+		b.notes = append(b.notes, note)
+	}
+
+	if note := s.idleHolding(name, r, b.now, b.held[name]); note != "" {
+		b.notes = append(b.notes, note)
+	}
+
+	if line := s.goOnDue(name, b.now); line != "" {
+		b.did = append(b.did, line)
+	}
+
+	if note := s.stalled(name, b.now); note != "" {
+		b.notes = append(b.notes, note)
+	}
+}
+
+// tickRoleDowns puts the role down when it is spent, is due a restart, dozes or is released; each down updates whether
+// it is still up.
+func (s *Shift) tickRoleDowns(b *tickBeat, st *roleBeat) {
+	name, r, rs := st.name, st.r, st.rs
+
+	if line := s.downSpent(name, r, b.spent[name], b.now); line != "" {
+		b.did = append(b.did, line)
+		st.up = st.up && rs.Up
+	}
+
+	if line := s.restart(name, r, b.now, b.held[name], true); line != "" {
+		b.did = append(b.did, line)
+		st.up = st.up && rs.Downing.IsZero()
+	}
+
+	if line := s.doze(name, r, b.now); line != "" {
+		b.did = append(b.did, line)
+		st.up = st.up && rs.Up
+	}
+
+	if line, note := s.release(name, r, b.now); line != "" {
+		b.did = append(b.did, line)
 
 		if note != "" {
-			notes = append(notes, note)
+			b.notes = append(b.notes, note)
 		}
 
-		if started {
-			up, rs.Up = true, true
-		}
+		st.up = st.up && rs.Up
+	}
+}
 
-		up = up && rs.Downing.IsZero() // a scheduled run of fresh_each_run began a restart
+// tickRoleWatch notes a seat past its expiry or never started, and watches the screen and hooks of one that is up.
+func (s *Shift) tickRoleWatch(b *tickBeat, st *roleBeat) {
+	name, r, rs, up := st.name, st.r, st.rs, st.up
 
-		if note := s.stuck(name, now, held[name]); note != "" {
-			notes = append(notes, note)
-		}
-
-		if note := s.idle(name, r, now, held[name]); note != "" {
-			notes = append(notes, note)
-		}
-
-		if note := s.idleHolding(name, r, now, held[name]); note != "" {
-			notes = append(notes, note)
-		}
-
-		if line := s.goOnDue(name, now); line != "" {
-			did = append(did, line)
-		}
-
-		if note := s.stalled(name, now); note != "" {
-			notes = append(notes, note)
-		}
-
-		if line := s.downSpent(name, r, spent[name], now); line != "" {
-			did = append(did, line)
-			up = up && rs.Up
-		}
-
-		if line := s.restart(name, r, now, held[name], true); line != "" {
-			did = append(did, line)
-			up = up && rs.Downing.IsZero()
-		}
-
-		if line := s.doze(name, r, now); line != "" {
-			did = append(did, line)
-			up = up && rs.Up
-		}
-
-		if line, note := s.release(name, r, now); line != "" {
-			did = append(did, line)
-
-			if note != "" {
-				notes = append(notes, note)
-			}
-
-			up = up && rs.Up
-		}
-
-		if note := s.expired(name, r, now, up); note != "" {
-			notes = append(notes, note)
-		}
-
-		notes = append(notes, s.unstarted(name, now, up || stopped || !rs.Downing.IsZero(), held[name])...)
-
-		if up {
-			notes = append(notes, s.watchScreen(name, now)...)
-
-			if note := s.hooksNote(name, r, now); note != "" {
-				notes = append(notes, note)
-			}
-		}
+	if note := s.expired(name, r, b.now, up); note != "" {
+		b.notes = append(b.notes, note)
 	}
 
-	toLead("")
+	b.notes = append(b.notes, s.unstarted(name, b.now, up || b.stopped || !rs.Downing.IsZero(), b.held[name])...)
 
-	if gap > 0 {
-		notes = append(notes, s.beatGap(gap, now, gapEnded)...)
+	if up {
+		b.notes = append(b.notes, s.watchScreen(name, b.now)...)
+
+		if note := s.hooksNote(name, r, b.now); note != "" {
+			b.notes = append(b.notes, note)
+		}
 	}
+}
 
+// tickGapNote tells the gap between beats, with the seats that ended.
+func (s *Shift) tickGapNote(b *tickBeat) {
+	if b.gap > 0 {
+		b.notes = append(b.notes, s.beatGap(b.gap, b.now, b.gapEnded)...)
+	}
+}
+
+// tickTwice notes a role up here that another node told up too.
+func (s *Shift) tickTwice(b *tickBeat) {
 	// A role up here that another node lately told up too: one role on two nodes (nothing is taken down).
-	did = append(did, s.roleTwice(now)...)
+	b.did = append(b.did, s.roleTwice(b.now)...)
+}
 
+// tickSource tells what the crew file's source says against git.
+func (s *Shift) tickSource(b *tickBeat) {
 	// The crew file against git: why nothing starts, a clone behind or ahead of its remote; told once for each change.
-	did = append(did, s.sourceBeat()...)
+	b.did = append(b.did, s.sourceBeat()...)
+}
 
+// tickOrphans reports the sessions no role names, and takes down those nothing says are in use.
+func (s *Shift) tickOrphans(b *tickBeat) {
 	// Sessions of the crew's tmux server that no role names (reconcile: orphans): reported once, and taken down when nothing says
 	// someone is using them.
-	orphanDid, orphanNotes := s.reconcileOrphans(now, stopped)
-	did = append(did, orphanDid...)
-	notes = append(notes, orphanNotes...)
+	orphanDid, orphanNotes := s.reconcileOrphans(b.now, b.stopped)
+	b.did = append(b.did, orphanDid...)
+	b.notes = append(b.notes, orphanNotes...)
+}
 
+// tickRotations works the open rotations.
+func (s *Shift) tickRotations(b *tickBeat) {
 	// The rotations that are open: what the fresh conversations did is noted, and each closes when it has its context or its
 	// time ran out.
 	s.mark("rotations", "")
-	did = append(did, s.reconcileRotations(now)...)
+	b.did = append(b.did, s.reconcileRotations(b.now)...)
+}
 
+// tickNotes sweeps the delivery records, watches the doorbells, queues the beat's notes for the dispatcher, adds them to
+// what the beat did and renotifies.
+func (s *Shift) tickNotes(b *tickBeat) {
 	s.mark("notes", "")
 	// Delivery records past their age limit go, told once (one more note).
 	// The beat after a gap judges no record by age (beatGapMax): nobody could have looked at it or retried it meanwhile.
-	if !s.lastBeat.IsZero() && now.Sub(s.lastBeat) <= beatGapMax {
-		notes = append(notes, s.sweepDelivery(now, probedUp)...)
+	if !s.lastBeat.IsZero() && b.now.Sub(s.lastBeat) <= beatGapMax {
+		b.notes = append(b.notes, s.sweepDelivery(b.now, b.probedUp)...)
 	}
 
 	// The doorbells rung and not read: what the roles fetched is put on the cards, and a bell shown and left alone for long
 	// is told to the dispatcher once.
-	notes = append(notes, s.bellWatch(now)...)
+	b.notes = append(b.notes, s.bellWatch(b.now)...)
 
-	s.addNotes(notes)
-	did = append(did, notes...)
+	s.addNotes(b.notes)
+	b.did = append(b.did, b.notes...)
 
-	s.renotify(now)
+	s.renotify(b.now)
+}
 
+// tickDeliver types or posts what waits: the dispatcher's queue first, then each role's inbox.
+func (s *Shift) tickDeliver(b *tickBeat) {
 	// Each line typed or posted is saved at once (flush): a beat killed after it, or a save that fails at its end,
 	// does not type it again. After a failed flush nothing more is typed this beat.
-	typed := map[string]bool{}
+	b.typed = map[string]bool{}
 	s.mark("deliver", "")
-	if line := s.deliver(now); line != "" {
-		typed[s.Crew.Dispatcher] = true
-		did = append(did, "told the dispatcher: "+line)
+	if line := s.deliver(b.now); line != "" {
+		b.typed[s.Crew.Dispatcher] = true
+		b.did = append(b.did, "told the dispatcher: "+line)
 	}
 
 	for _, name := range s.Names() {
-		if typed[name] || s.flushErr != nil {
+		if b.typed[name] || s.flushErr != nil {
 			continue
 		}
 
@@ -391,39 +564,42 @@ func (s *Shift) Tick() []string {
 		}
 
 		s.mark("deliver", name)
-		if line := s.deliverInbox(name, now); line != "" {
-			typed[name] = true
-			did = append(did, line)
+		if line := s.deliverInbox(name, b.now); line != "" {
+			b.typed[name] = true
+			b.did = append(b.did, line)
 		}
 	}
+}
 
-	did = append(did, s.staleLongTalks(now)...)
+// tickTrims notes long talks gone stale, then trims each role placed here that nothing was typed into, and notes its long talk.
+func (s *Shift) tickTrims(b *tickBeat) {
+	b.did = append(b.did, s.staleLongTalks(b.now)...)
 
 	for _, name := range s.Names() {
-		if r, err := s.Role(name); err == nil && !typed[name] && s.Crew.PlacedHere(r) {
+		if r, err := s.Role(name); err == nil && !b.typed[name] && s.Crew.PlacedHere(r) {
 			s.mark("trim", name)
-			if line := s.trim(name, r, now, held[name]); line != "" {
-				did = append(did, line)
+			if line := s.trim(name, r, b.now, b.held[name]); line != "" {
+				b.did = append(b.did, line)
 			}
 
-			if line := s.longTalk(name, r, now, held[name]); line != "" {
-				did = append(did, line)
+			if line := s.longTalk(name, r, b.now, b.held[name]); line != "" {
+				b.did = append(b.did, line)
 			}
 		}
 	}
+}
 
+// tickStartSize checks the size of the roles' starts.
+func (s *Shift) tickStartSize(b *tickBeat) {
 	s.mark("start-size", "")
-	did = append(did, s.startSize(now)...)
+	b.did = append(b.did, s.startSize(b.now)...)
+}
 
+// tickReconcileEnd is the beat's second reconcile of the messages.
+func (s *Shift) tickReconcileEnd() {
 	// Again after delivery, which it sees: a report note refused for a full queue is queued once this beat drained it.
 	s.mark("reconcile-end", "")
-	if s.ReconcileMessages != nil {
-		if err := s.ReconcileMessages(s); err != nil && s.Warn != nil {
-			s.Warn(err)
-		}
-	}
-
-	return did
+	s.reconcileMessages()
 }
 
 // trimBase records the first size the conversation a trim left shows (TrimBase), and whether a turn has shown one yet. Over the
@@ -1270,6 +1446,28 @@ func (s *Shift) deliverOnce(now time.Time) string {
 // postMax is the most one post to the dispatcher carries, in bytes; what does not fit goes in the next.
 const postMax = 12 << 10
 
+// postDraft is a post to the dispatcher as it is put together: what it is for, what was picked to go, the lines so far
+// and what they took.
+type postDraft struct {
+	d     string
+	sess  *registry.Session
+	rs    *RoleState
+	quiet bool
+	now   time.Time
+	// own is its queued lines that go; local, remote and info the signals (info the ones with no id), notes the notices.
+	own, local, remote, info, notes []string
+	// nOwn is how many of own the post carries.
+	nOwn int
+	// lines are the post's lines, size their bytes; ids the ids they carry; fresh the ids given to signals while it was
+	// put together; sigParts the signals that go, kept as parts.
+	lines, ids, fresh []string
+	sigParts          []Part
+	size              int
+	// took is what went: the signals, and "\x00notes" for the notices.
+	took map[string]bool
+	full bool
+}
+
 // postDispatcher posts what waits for the dispatcher as one message, a line each: its own queued lines (the recovery
 // line), this crew's signals, each other crew's line on a line of its own (a remote body holds no line break, so it
 // cannot start a line that reads as zmina's), the notices last. It goes once the post before it showed and the
@@ -1278,222 +1476,269 @@ const postMax = 12 << 10
 // for the turn's end. A boot line queued after a clear goes alone first (deliverInbox): the lines belong to a
 // dispatcher that knows its job.
 func (s *Shift) postDispatcher(d string, sess *registry.Session, local, remote, notes []string, now time.Time) string {
+	pd := s.postReady(d, sess, local, remote, notes, now)
+	if pd == nil {
+		return ""
+	}
+
+	s.postPick(pd)
+	s.postOwn(pd)
+	s.postLocal(pd)
+	s.postRemote(pd)
+	s.postNotices(pd)
+
+	return s.postSend(pd)
+}
+
+// postReady starts a post's draft when the dispatcher can be posted to now: the post before it showed, and it is
+// between turns, or in one with delivery_mid_turn. It returns nil when the post waits.
+func (s *Shift) postReady(d string, sess *registry.Session, local, remote, notes []string, now time.Time) *postDraft {
 	rs := s.State.Role(d)
 	if rs.QueuedBoot != "" && !slices.Contains(rs.Inbox, rs.QueuedBoot) {
 		rs.QueuedBoot = ""
 	}
 
 	if s.followPosted(d, now) || slices.ContainsFunc(rs.Inbox, func(l string) bool { return s.isBoot(d, l) }) {
-		return ""
+		return nil
 	}
 
 	quiet := s.quiet(d, sess)
 	if !quiet && !s.midTurn(d, sess) {
-		return ""
+		return nil
 	}
 
 	// A post that would start a turn, of routine lines only, waits for the dispatcher's batch window (batch.go); one into a
 	// turn it is in starts none and goes.
 	if quiet && s.batchHeld(d, now) {
-		return ""
+		return nil
 	}
 
-	var own []string
+	return &postDraft{
+		d: d, sess: sess, rs: rs, quiet: quiet, now: now,
+		local: local, remote: remote, notes: notes,
+		took: map[string]bool{},
+	}
+}
 
-	if quiet {
-		for _, l := range rs.Inbox {
-			if !s.postableFor(d, l) {
+// postPick picks what the post carries: between turns its own queued lines that can be posted, into a turn only the
+// signals that wait for an ack; info lines alone wait for a line that goes anyway and are split from the signals.
+func (s *Shift) postPick(pd *postDraft) {
+	if pd.quiet {
+		for _, l := range pd.rs.Inbox {
+			if !s.postableFor(pd.d, l) {
 				break
 			}
 
-			own = append(own, l)
+			pd.own = append(pd.own, l)
 		}
 	} else {
 		// Into a turn: only what waits for an ack.
 		acked := func(sig string) bool { return !signalID.MatchString(sig) }
-		local = slices.DeleteFunc(slices.Clone(local), acked)
-		remote = slices.DeleteFunc(slices.Clone(remote), acked)
-		notes = nil
+		pd.local = slices.DeleteFunc(slices.Clone(pd.local), acked)
+		pd.remote = slices.DeleteFunc(slices.Clone(pd.remote), acked)
+		pd.notes = nil
 	}
 
 	// Info lines alone wait a while for a line that goes anyway (infoRide); they go on the notices' line.
-	if len(own) == 0 && len(remote) == 0 && s.infoWaits(local, now) {
-		local, notes = nil, nil
+	if len(pd.own) == 0 && len(pd.remote) == 0 && s.infoWaits(pd.local, pd.now) {
+		pd.local, pd.notes = nil, nil
 	}
 
-	local, info := s.splitInfo(local)
+	pd.local, pd.info = s.splitInfo(pd.local)
+}
 
-	var (
-		lines, ids, fresh []string
-		parts             []Part
-		size              int
-		took              = map[string]bool{}
-		full              bool
-	)
+// add puts a line in the post and says whether it fitted: the first line always does, the rest while the post is
+// within postMax.
+func (pd *postDraft) add(line string) bool {
+	if pd.full || len(pd.lines) > 0 && pd.size+len(line)+1 > postMax {
+		pd.full = true
 
-	add := func(line string) bool {
-		if full || len(lines) > 0 && size+len(line)+1 > postMax {
-			full = true
-
-			return false
-		}
-
-		lines = append(lines, line)
-		size += len(line) + 1
-
-		return true
+		return false
 	}
 
-	// Each signal that goes is kept as a part, with its id at its head, for it to go back as it waited.
-	var sigParts []Part
-	part := func(sig string) (string, string) {
-		p, id := s.signalPart(sig)
-		if id != "" && !signalID.MatchString(sig) {
-			fresh = append(fresh, id)
-		}
+	pd.lines = append(pd.lines, line)
+	pd.size += len(line) + 1
 
-		kept := Part{Signal: p, Count: s.State.SignalCounts[sig], Sent: s.State.SignalSent[sig]}
-		if id != "" {
-			kept.IDs = []string{id}
-		}
-		sigParts = append(sigParts, kept)
+	return true
+}
 
-		return repeated(p, s.State.SignalCounts[sig]), id
+// postPart keeps a signal that goes as a part, with its id at its head, for it to go back as it waited. It returns the
+// signal's text as the post carries it and its id.
+func (s *Shift) postPart(pd *postDraft, sig string) (string, string) {
+	p, id := s.signalPart(sig)
+	if id != "" && !signalID.MatchString(sig) {
+		pd.fresh = append(pd.fresh, id)
 	}
 
-	nOwn := 0
-	for _, l := range own {
+	kept := Part{Signal: p, Count: s.State.SignalCounts[sig], Sent: s.State.SignalSent[sig]}
+	if id != "" {
+		kept.IDs = []string{id}
+	}
+	pd.sigParts = append(pd.sigParts, kept)
+
+	return repeated(p, s.State.SignalCounts[sig]), id
+}
+
+// postOwn puts the dispatcher's own queued lines in the post, as many as fit.
+func (s *Shift) postOwn(pd *postDraft) {
+	for _, l := range pd.own {
 		// A queued line that no post could carry goes as a bounded one: its whole text stored, the line its head
 		// and where the rest is, still the same line (its ids).
-		bounded, err := s.boundLine(d, l, postMax)
+		bounded, err := s.boundLine(pd.d, l, postMax)
 		if err != nil {
-			s.log(d, "post-failed", "", "a queued line over "+strconv.Itoa(postMax)+" bytes could not be stored: "+err.Error())
+			s.log(pd.d, "post-failed", "", "a queued line over "+strconv.Itoa(postMax)+" bytes could not be stored: "+err.Error())
 
 			break
 		}
 
-		if !add(bounded) {
+		if !pd.add(bounded) {
 			break
 		}
-		nOwn++
+		pd.nOwn++
 	}
+}
 
+// postLocal puts this crew's signals in the post on one line, as many as fit.
+func (s *Shift) postLocal(pd *postDraft) {
 	// This crew's signals share a line, as many as fit: the line is measured whole, its separators, ids and
 	// wrapper included, against what the post has left.
 	var localParts, partIDs []string
 	localLine := func(parts, ids []string) string { return "[zmina] " + strings.Join(parts, " · ") + ackTail(ids) }
-	for _, sig := range local {
-		p, id := part(sig)
+	for _, sig := range pd.local {
+		p, id := s.postPart(pd, sig)
 		withIDs := partIDs
 		if id != "" {
 			withIDs = append(slices.Clone(partIDs), id)
 		}
 
-		if size+len(localLine(append(slices.Clone(localParts), p), withIDs))+1 > postMax && (len(lines) > 0 || len(localParts) > 0) {
-			sigParts = sigParts[:len(sigParts)-1]
-			full = true
+		if pd.size+len(localLine(append(slices.Clone(localParts), p), withIDs))+1 > postMax && (len(pd.lines) > 0 || len(localParts) > 0) {
+			pd.sigParts = pd.sigParts[:len(pd.sigParts)-1]
+			pd.full = true
 
 			break
 		}
 
 		localParts, partIDs = append(localParts, p), withIDs
-		took[sig] = true
+		pd.took[sig] = true
 	}
 
 	if len(localParts) > 0 {
 		line := localLine(localParts, partIDs)
-		lines = append(lines, line)
-		size += len(line) + 1
-		ids = append(ids, partIDs...)
+		pd.lines = append(pd.lines, line)
+		pd.size += len(line) + 1
+		pd.ids = append(pd.ids, partIDs...)
 	}
+}
 
-	for _, sig := range remote {
-		p, id := part(sig)
+// postRemote puts each other crew's line in the post, a line each, as many as fit.
+func (s *Shift) postRemote(pd *postDraft) {
+	for _, sig := range pd.remote {
+		p, id := s.postPart(pd, sig)
 		var tail []string
 		if id != "" {
 			tail = []string{id}
 		}
 
-		if !add("[zmina] " + p + s.lateness(sig, now) + ackTail(tail)) {
-			sigParts = sigParts[:len(sigParts)-1]
+		if !pd.add("[zmina] " + p + s.lateness(sig, pd.now) + ackTail(tail)) {
+			pd.sigParts = pd.sigParts[:len(pd.sigParts)-1]
 
 			break
 		}
 
-		took[sig] = true
-		ids = append(ids, tail...)
+		pd.took[sig] = true
+		pd.ids = append(pd.ids, tail...)
 	}
+}
 
+// postNotices puts the notices' line last in the post: it goes whole or waits whole.
+func (s *Shift) postNotices(pd *postDraft) {
 	// The notices' line: the info lines (signals with no id, each kept as a part to go back as it waited), then the
 	// notes. It goes whole or waits whole.
 	var last []string
-	for _, sig := range info {
-		p, _ := part(sig)
+	for _, sig := range pd.info {
+		p, _ := s.postPart(pd, sig)
 		last = append(last, s.fyi(sig, p))
 	}
 
-	last = append(last, notes...)
+	last = append(last, pd.notes...)
 
-	if len(last) > 0 && add("[zmina] "+strings.Join(last, " · ")) {
-		for _, sig := range info {
-			took[sig] = true
+	if len(last) > 0 && pd.add("[zmina] "+strings.Join(last, " · ")) {
+		for _, sig := range pd.info {
+			pd.took[sig] = true
 		}
 
-		if len(notes) > 0 {
-			took["\x00notes"] = true
+		if len(pd.notes) > 0 {
+			pd.took["\x00notes"] = true
 		}
 	} else {
-		sigParts = sigParts[:len(sigParts)-len(info)]
+		pd.sigParts = pd.sigParts[:len(pd.sigParts)-len(pd.info)]
 	}
+}
 
-	if len(lines) == 0 {
-		for _, id := range fresh {
+// postSend sends the post, if it has a line, and returns its text. A post that is empty or fails gives back the ids it
+// was given; one that fails is noted on the dispatcher's state, so it is not tried again at once.
+func (s *Shift) postSend(pd *postDraft) string {
+	d, rs := pd.d, pd.rs
+
+	if len(pd.lines) == 0 {
+		for _, id := range pd.fresh {
 			delete(s.State.Acks, id)
 		}
 
 		return ""
 	}
 
-	text := strings.Join(lines, "\n")
+	text := strings.Join(pd.lines, "\n")
 
-	if err := s.post(d, sess, text, now); err != nil {
-		rs.dispatchTried(now)
+	if err := s.post(d, pd.sess, text, pd.now); err != nil {
+		rs.dispatchTried(pd.now)
 		s.log(d, "post-failed", "", err.Error())
 
-		for _, id := range fresh {
+		for _, id := range pd.fresh {
 			delete(s.State.Acks, id)
 		}
 
 		return ""
 	}
 
+	s.postSent(pd, text)
+
+	return text
+}
+
+// postSent takes what a post carried off the dispatcher's queue and the signals, and records what was told.
+func (s *Shift) postSent(pd *postDraft, text string) {
+	d, rs, now := pd.d, pd.rs, pd.now
+
 	// An id given here to a signal queued without one that did not fit goes with it: it gets one when it goes.
-	for _, id := range fresh {
-		if !slices.Contains(ids, id) {
+	for _, id := range pd.fresh {
+		if !slices.Contains(pd.ids, id) {
 			delete(s.State.Acks, id)
 		}
 	}
 
-	for _, l := range own[:nOwn] {
+	var parts []Part
+
+	for _, l := range pd.own[:pd.nOwn] {
 		lineIDs := s.takeIDs(d, l)
 		parts = append(parts, Part{Line: l, IDs: lineIDs})
-		ids = append(ids, lineIDs...)
+		pd.ids = append(pd.ids, lineIDs...)
 		s.submittedTask(d, l)
 	}
 
-	parts = append(parts, sigParts...)
-	if took["\x00notes"] {
-		parts = append(parts, Part{Notes: slices.Clone(notes)})
+	parts = append(parts, pd.sigParts...)
+	if pd.took["\x00notes"] {
+		parts = append(parts, Part{Notes: slices.Clone(pd.notes)})
 	}
 
-	rs.Inbox = rs.Inbox[nOwn:]
+	rs.Inbox = rs.Inbox[pd.nOwn:]
 	rs.clearTries()
-	rs.Posted[len(rs.Posted)-1].IDs = slices.Clone(ids)
+	rs.Posted[len(rs.Posted)-1].IDs = slices.Clone(pd.ids)
 	rs.Posted[len(rs.Posted)-1].Parts = parts
-	s.delivered(ids, now)
-	s.cardsAccepted(d, text, parts, s.acceptedBy(d), sess.SessionID, now)
+	s.delivered(pd.ids, now)
+	s.cardsAccepted(d, text, parts, s.acceptedBy(d), pd.sess.SessionID, now)
 
-	for sig := range took {
+	for sig := range pd.took {
 		if sig == "\x00notes" {
 			continue
 		}
@@ -1503,7 +1748,7 @@ func (s *Shift) postDispatcher(d string, sess *registry.Session, local, remote, 
 		delete(s.State.SignalSent, sig)
 	}
 
-	if took["\x00notes"] {
+	if pd.took["\x00notes"] {
 		s.State.Notes, s.State.NoticeMeta = nil, nil
 	}
 
@@ -1512,11 +1757,9 @@ func (s *Shift) postDispatcher(d string, sess *registry.Session, local, remote, 
 	s.log(d, "told", "", text)
 
 	// Posted between turns, it starts one: the batch window starts again.
-	if quiet {
+	if pd.quiet {
 		s.batched(d, now)
 	}
-
-	return text
 }
 
 // boundLine is a queued line as a post can carry it, within limit bytes: whole when it fits, else its text stored
