@@ -98,7 +98,9 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	var out bytes.Buffer
 
 	a := &app{crew: file, out: &out, err: &out, shiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } },
-		ruleEnvFor: func(c *crew.Crew) loop.Env { return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ()}} }}
+		ruleEnvFor: func(c *crew.Crew) loop.Env {
+			return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
+		}}
 	todo := func(args ...string) error {
 		c := a.todoCommand()
 		c.SetArgs(args)

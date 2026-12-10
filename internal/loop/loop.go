@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,8 +53,12 @@ type Env interface {
 	Git(ctx context.Context, dir string, args ...string) (out string, err error)
 	// Make runs make target in dir; out is the end of what it printed, err set when it failed or ran out of time.
 	Make(ctx context.Context, dir, target string) (out string, err error) // err a *Failed when it can say what failed
-	// TempDir is a new empty directory for the gate's worktree; Remove takes it away.
-	TempDir() (string, error)
+	// GateDir is the directory for the gate's worktree of repo, and release, which the gate calls when it is done with it: one
+	// fixed directory per repository, kept between runs so that what a build caches by its path (Go's build and test cache is
+	// keyed by the package directory) stays warm, and held for the run alone. When another gate holds it, a new empty directory
+	// instead, which release takes away.
+	GateDir(repo string) (dir string, release func(), err error)
+	// Remove takes dir away with all that is in it.
 	Remove(dir string) error
 	Now() time.Time
 }
@@ -664,29 +669,33 @@ func Verify(env Env) Check {
 	return Check{Name: "make verify", Run: func(ctx context.Context, dir string) (string, error) { return env.Make(ctx, dir, "verify") }}
 }
 
-// Gate is the loop's gate: the merge of head into base, message its message, built in a worktree of repo's own in a new temporary
-// directory, then make verify there. The worktree is taken away after; the merge commit stays in the repository's objects,
-// unreferenced, for a diff of it.
+// Gate is the loop's gate: the merge of head into base, message its message, built in the repository's gate worktree (one
+// directory kept for it, reset to base for each run), then make verify there. The merge commit stays in the repository's objects,
+// for a diff of it, and is what the gate worktree stands at until the next run.
 func Gate(ctx context.Context, env Env, repo, base, head, message string) GateRun {
 	return GateWith(ctx, env, repo, base, head, message, Verify(env))
 }
 
+// GateDirName is the folder of the machine's temp dir that holds the gate worktrees, one for each repository.
+const GateDirName = "zmina-gate"
+
+// IsGateDir reports whether path is a gate worktree (a directory of GateDirName's folder): nothing of the crew's work.
+func IsGateDir(path string) bool {
+	return filepath.Base(filepath.Dir(filepath.Clean(path))) == GateDirName
+}
+
 // GateWith is the gate with check in place of make verify, as a rule that judges a merge runs it: the crew's own check.
 func GateWith(ctx context.Context, env Env, repo, base, head, message string, check Check) GateRun {
-	dir, err := env.TempDir()
+	dir, release, err := env.GateDir(repo)
 	if err != nil {
 		return GateRun{Gate: gateEnv, Why: "no directory for the gate: " + err.Error()}
 	}
 
-	defer func() { _ = env.Remove(dir) }()
+	defer release()
 
-	if out, err := env.Git(ctx, repo, "worktree", "add", "--detach", dir, base); err != nil {
-		return GateRun{Gate: gateEnv, Why: "git worktree add for the gate: " + lastLine(out)}
+	if why := gateWorktree(ctx, env, repo, dir, base); why != "" {
+		return GateRun{Gate: gateEnv, Why: why}
 	}
-
-	defer func() {
-		_, _ = env.Git(context.WithoutCancel(ctx), repo, "worktree", "remove", "--force", dir)
-	}()
 
 	if out, err := env.Git(ctx, dir, "merge", "--no-ff", "-m", message, head); err != nil {
 		files, _ := env.Git(ctx, dir, "diff", "--name-only", "--diff-filter=U")
@@ -721,6 +730,63 @@ func GateWith(ctx context.Context, env Env, repo, base, head, message string, ch
 	}
 
 	return r
+}
+
+// gateWorktree makes dir a clean worktree of repo at base, "" when it is, else why it could not. The one a run before left is
+// reset in place, so that what a build keeps by its directory stays warm; one that is not a worktree of repo, or does not reset
+// to a clean base (a run killed half way, a stale lock), is made again.
+func gateWorktree(ctx context.Context, env Env, repo, dir, base string) string {
+	if worktreeOf(ctx, env, repo, dir) && resetGate(ctx, env, dir, base) {
+		return ""
+	}
+
+	_ = env.Remove(dir)
+	_, _ = env.Git(ctx, repo, "worktree", "prune")
+
+	if out, err := env.Git(ctx, repo, "worktree", "add", "--detach", dir, base); err != nil {
+		return "git worktree add for the gate: " + lastLine(out)
+	}
+
+	return ""
+}
+
+// worktreeOf reports whether dir is a worktree of repo that git lists, and the top of its own checkout: git run in a folder that
+// is none would go on to the repository above it.
+func worktreeOf(ctx context.Context, env Env, repo, dir string) bool {
+	out, err := env.Git(ctx, repo, "worktree", "list", "--porcelain")
+	if err != nil || !slices.Contains(strings.Split(out, "\n"), "worktree "+dir) {
+		return false
+	}
+
+	top, err := env.Git(ctx, dir, "rev-parse", "--show-toplevel")
+
+	return err == nil && strings.TrimSpace(top) == dir
+}
+
+// resetGate puts the worktree dir back to base as a new one is: a merge left half done is aborted, base checked out over
+// whatever the last run changed, every untracked and ignored file taken away; false when it is not so then (git failed, a file
+// is left, HEAD is elsewhere).
+func resetGate(ctx context.Context, env Env, dir, base string) bool {
+	_, _ = env.Git(ctx, dir, "merge", "--abort")
+
+	for _, args := range [][]string{{"checkout", "--detach", "--force", base}, {"clean", "-ffdx"}} {
+		if _, err := env.Git(ctx, dir, args...); err != nil {
+			return false
+		}
+	}
+
+	if left, err := env.Git(ctx, dir, "status", "--porcelain", "--ignored"); err != nil || strings.TrimSpace(left) != "" {
+		return false
+	}
+
+	head, err := env.Git(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return false
+	}
+
+	want, err := env.Git(ctx, dir, "rev-parse", "--verify", base+"^{commit}")
+
+	return err == nil && strings.TrimSpace(head) != "" && strings.TrimSpace(head) == strings.TrimSpace(want)
 }
 
 // MergeMessage is the merge's message: Merge and the task's title on one line, nothing of the crew's own (its ids, its roles).

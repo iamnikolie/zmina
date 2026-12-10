@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -177,14 +179,16 @@ func sameRepo(c *crew.Crew) func(a, b string) bool {
 	return func(x, y string) bool { return crew.ResolvePath(c.Dir, x) == crew.ResolvePath(c.Dir, y) }
 }
 
-// loopEnv is the loop's world on this machine: git and make; tmp is where its gates build ("": the machine's temp dir).
+// loopEnv is the loop's world on this machine: git and make; tmp is where its gates build ("": the machine's temp dir); turnWait
+// is how long a gate waits for the machine's test turn (0: donecheck.DefaultWait).
 type loopEnv struct {
-	c   *crew.Crew
-	env []string
-	tmp string
+	c        *crew.Crew
+	env      []string
+	tmp      string
+	turnWait time.Duration
 }
 
-// newLoopEnv is the loop's world with env, the gate's worktree and its checks' TMPDIR in the machine's temp dir with its links
+// newLoopEnv is the loop's world with env, the gate's worktrees and its checks' TMPDIR in the machine's temp dir with its links
 // resolved. macOS's is under /var, a link to /private/var, and git and the code under test give paths with links resolved: a test
 // that compares one with a path under the unresolved TMPDIR fails in the gate and passes in a check run elsewhere.
 func newLoopEnv(c *crew.Crew, env []string) *loopEnv {
@@ -208,10 +212,24 @@ func (e *loopEnv) Git(ctx context.Context, dir string, args ...string) (string, 
 	return string(out), err
 }
 
+// Make runs make target in dir (the gate's worktree) in the machine's test turn, for the whole of it: lint and vet run in the
+// queue as the tests do, not beside other checks. A turn not got is the machine's fault (loop.ErrEnv), not a failed gate.
 func (e *loopEnv) Make(ctx context.Context, dir, target string) (string, error) {
 	spec := donecheck.Spec{Run: "make " + target, Timeout: loopVerifyTimeout}
 
-	r := donecheck.Run(ctx, spec, dir, e.env)
+	wait := e.turnWait
+	if wait <= 0 {
+		wait = donecheck.DefaultWait
+	}
+
+	env, release, err := e.takeTurn(ctx, dir, spec.Run+" (merge gate)", wait)
+	if err != nil {
+		return "", err
+	}
+
+	defer release()
+
+	r := donecheck.Run(ctx, spec, dir, env)
 
 	switch {
 	case r.Passed():
@@ -229,25 +247,17 @@ func (e *loopEnv) Make(ctx context.Context, dir, target string) (string, error) 
 func (e *loopEnv) DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (string, error) {
 	env := e.env
 
-	if held := os.Getenv(turn.EnvTurn); s.Turn && (held == "" || !turn.Held(held)) {
-		m, err := turn.FromEnv(os.Getenv)
-		if err != nil {
-			return "", fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
+	if s.Turn {
+		var (
+			release func()
+			err     error
+		)
+
+		if env, release, err = e.takeTurn(ctx, dir, donecheck.Line(s.Run), s.WaitLimit()); err != nil {
+			return "", err
 		}
 
-		var crewPath string
-		if e.c != nil {
-			crewPath = e.c.Path
-		}
-
-		t, err := m.Take(ctx, turn.Who{Crew: crewPath, Dir: dir, Cmd: donecheck.Line(s.Run)}, s.WaitLimit(), func(turn.Status) {})
-		if err != nil {
-			return "", fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
-		}
-
-		defer func() { _ = t.Release() }()
-
-		env = turn.Env(env, t.Path)
+		defer release()
 	}
 
 	r := donecheck.Run(ctx, s, dir, env)
@@ -262,8 +272,113 @@ func (e *loopEnv) DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (
 	return r.Tail(), &loop.Failed{Err: errors.New(r.Failure(s.Limit())), Lines: r.Failing()}
 }
 
-func (e *loopEnv) TempDir() (string, error) { return os.MkdirTemp(e.tmp, "zmina-loop-") }
-func (e *loopEnv) Remove(dir string) error  { return os.RemoveAll(dir) }
+// takeTurn takes the machine's test turn (internal/turn) for cmd, run in dir, waiting up to wait for it in order of arrival: the
+// env to run it in, with the turn passed down in ZMINA_TEST_TURN, and release, which gives the turn back. A run that holds a turn
+// already (the process's env names it) takes none, and runs in e.env. A turn not got is the machine's fault (loop.ErrEnv), not
+// a failed check. Who.Cmd is what a waiting run shows of the one that holds it.
+func (e *loopEnv) takeTurn(ctx context.Context, dir, cmd string, wait time.Duration) (env []string, release func(), err error) {
+	if held := os.Getenv(turn.EnvTurn); held != "" && turn.Held(held) {
+		return e.env, func() {}, nil
+	}
+
+	m, err := turn.FromEnv(os.Getenv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
+	}
+
+	var crewPath string
+	if e.c != nil {
+		crewPath = e.c.Path
+	}
+
+	t, err := m.Take(ctx, turn.Who{Crew: crewPath, Dir: dir, Cmd: cmd}, wait, func(turn.Status) {})
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: the machine's test turn: %w", loop.ErrEnv, err)
+	}
+
+	return turn.Env(e.env, t.Path), func() { _ = t.Release() }, nil
+}
+
+// GateDir is the gate's directory for repo: one for each repository under the temp dir, loop.GateDirName/<the repository's last
+// name>-<the first 8 hex of the sha256 of its path with links resolved>, kept between runs (Go's build and test cache is keyed by
+// the package directory, so a gate in a new one builds and tests cold). The run holds an exclusive lock on <dir>.lock until
+// release. When the lock is held (another gate of the repository, in this process or another), or cannot be taken, the gate gets a
+// new empty directory of its own, which release takes away with its worktree: two gates never share one.
+func (e *loopEnv) GateDir(repo string) (string, func(), error) {
+	root := e.tmp
+	if root == "" {
+		root = os.TempDir()
+	}
+
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+
+	dir := filepath.Join(root, loop.GateDirName, gateName(repo))
+
+	if unlock, ok := lockGateDir(dir); ok {
+		return dir, unlock, nil
+	}
+
+	fresh, err := os.MkdirTemp(root, "zmina-loop-")
+	if err != nil {
+		return "", nil, err
+	}
+
+	return fresh, func() {
+		_, _ = e.Git(context.Background(), repo, "worktree", "remove", "--force", fresh)
+		_ = os.RemoveAll(fresh)
+	}, nil
+}
+
+// gateName is the name of repo's gate directory: the repository's last name and 8 hex of the hash of its path as it resolves, so
+// that one path gives one directory, and two repositories of one name two.
+func gateName(repo string) string {
+	path := repo
+	if real, err := filepath.EvalSymlinks(repo); err == nil {
+		path = real
+	}
+
+	path = filepath.Clean(path)
+	sum := sha256.Sum256([]byte(path))
+
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' {
+			return r
+		}
+
+		return '_'
+	}, filepath.Base(path))
+
+	if name = strings.Trim(name, "._"); name == "" {
+		name = "repo"
+	}
+
+	return name + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
+// lockGateDir takes dir's lock, <dir>.lock, exclusively and without waiting: unlock lets go of it; ok is false when it is held or
+// cannot be taken. The lock file stays where it is: taking a lock off a file that is removed races with the one who opens it.
+func lockGateDir(dir string) (unlock func(), ok bool) {
+	if os.MkdirAll(filepath.Dir(dir), 0o700) != nil {
+		return nil, false
+	}
+
+	f, err := os.OpenFile(dir+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false
+	}
+
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		_ = f.Close()
+
+		return nil, false
+	}
+
+	return func() { _ = f.Close() }, true
+}
+
+func (e *loopEnv) Remove(dir string) error { return os.RemoveAll(dir) }
 
 func (e *loopEnv) Now() time.Time { return time.Now() }
 

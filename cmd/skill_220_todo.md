@@ -278,7 +278,7 @@ is no work of a pass: nothing is gathered for it, no checker, gate or peer read 
 its answer as any ask; the pass reads the crew file again just before it gathers each ask, so a kind set off (or a crew
 stopped or retired) after the pass began gathers nothing either. It reads the task, its last review,
 `auto_review`'s rounds, who set its criteria and check, the check that closed it, the author's open decided items on it,
-the head of its worktree, then builds the merge loop's gate merge of that head with main (a temporary worktree) and runs
+the head of its worktree, then builds the merge loop's gate merge of that head with main (in the gate's worktree, as in the loop) and runs
 the crew's own `done_check` there, as closing a task runs it (in the machine's test turn when it asks for one): where the
 crew sends its checks, never a `make verify` of the machine that runs the crew. A crew with no `done_check` has no check
 a rule may trust: the merge is still built for its diff, and the `verify` fact fails (`no done_check in the crew file`).

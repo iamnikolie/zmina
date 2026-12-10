@@ -77,7 +77,7 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 	var out bytes.Buffer
 
 	a := &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		env.loopEnv = &loopEnv{c: c, env: os.Environ()}
+		env.loopEnv = &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}
 
 		return env
 	}}
