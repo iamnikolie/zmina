@@ -835,7 +835,8 @@ func (s *Shift) RulesSize(r *crew.Role) int {
 	return max(len(text)-len(strings.TrimSpace(r.Boot)), 0)
 }
 
-// rulesText is text, the role's boot, with the rules every start of r is told after it.
+// rulesText is text, the role's boot, with the rules every start of r is told after it: the command sheet, for a role that
+// is not the dispatcher, comes last.
 func (s *Shift) rulesText(r *crew.Role, text string) string {
 	if r.IsCodex() && r.CodexTransport == "shared" {
 		text += fmt.Sprintf("\n[zmina] Shared-runtime tools may not inherit role environment. Your role is %s; pass --crew %s on zmina commands and --role %s on task accept.", r.Name, shellWord(s.Crew.Path), shellWord(r.Name))
@@ -872,6 +873,10 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	}
 	if s.Crew.Lessons.On && text != "" {
 		text = strings.TrimSpace(text + "\n\n" + LessonRule)
+	}
+	// The dispatcher reads the whole reference; every other role gets the short sheet of what it runs all day, last.
+	if text != "" && (r.Name == "" || r.Name != s.Crew.Dispatcher) {
+		text = strings.TrimSpace(text + "\n\n" + CommandSheet)
 	}
 	return text
 }
