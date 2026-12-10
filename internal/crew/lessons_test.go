@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -110,4 +111,45 @@ func TestLessonsPruneKey(t *testing.T) {
 		_, err := Load(write(t, "dir: "+dir+"\n"+body+"roles:\n  dispatcher:\n"))
 		assert.ErrorContains(t, err, "lessons", body)
 	}
+}
+
+// The file a role's lessons land in: its own AGENT.md or AGENTS.md in the agents dir, else the crew file's target, else
+// the repository's AGENTS.md, else its CLAUDE.md; the repository is lessons.repo, else the one the agents dir is in.
+func TestLessonFile(t *testing.T) {
+	repo := t.TempDir()
+	real, err := filepath.EvalSymlinks(repo)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, "agents", "dev"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, "agents", "qa"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "agents", "dev", "AGENT.md"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "agents", "qa", "AGENTS.md"), nil, 0o644))
+
+	path := write(t, "dir: "+t.TempDir()+"\nagents: "+filepath.Join(repo, "agents")+"\nlessons:\n  targets: {ops: docs/ops.md, dev: docs/dev.md}\n"+
+		"roles:\n  dispatcher:\n  dev:\n  qa:\n  ops:\n  seo:\n")
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, real, c.LessonsRepo(), "the repository the agents dir is in")
+
+	file, own := c.LessonFile("dev", real)
+	assert.True(t, own, "its AGENT.md wins over a target")
+	assert.Equal(t, filepath.Join(repo, "agents", "dev", "AGENT.md"), file)
+
+	file, own = c.LessonFile("qa#2", real)
+	assert.True(t, own, "AGENTS.md too, and a copy follows its role")
+	assert.Equal(t, filepath.Join(repo, "agents", "qa", "AGENTS.md"), file)
+
+	file, own = c.LessonFile("ops", real)
+	assert.False(t, own)
+	assert.Equal(t, "docs/ops.md", file)
+
+	file, _ = c.LessonFile("seo", real)
+	assert.Equal(t, "CLAUDE.md", file)
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "AGENTS.md"), nil, 0o644))
+	file, _ = c.LessonFile("seo", real)
+	assert.Equal(t, "AGENTS.md", file)
+
+	c.Lessons.Repo = "/elsewhere"
+	assert.Equal(t, "/elsewhere", c.LessonsRepo(), "lessons.repo names it")
 }

@@ -2,7 +2,9 @@ package crew
 
 import (
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -311,4 +313,61 @@ func (l Lessons) check() error {
 	}
 
 	return nil
+}
+
+// LessonsRepo is the crew's instruction repository as a path, found without git: lessons.repo, else the nearest
+// directory at or above the agents dir (symlinks resolved) that holds a .git. Empty when there is none.
+func (c *Crew) LessonsRepo() string {
+	if c.Lessons.Repo != "" {
+		return c.Lessons.Repo
+	}
+
+	if c.Agents == "" {
+		return ""
+	}
+
+	dir := ExpandHome(c.Agents)
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+
+		dir = up
+	}
+}
+
+// LessonFile is where the lessons of role land. A role with an AGENT.md (or AGENTS.md) in the agents dir has it: the
+// answer is that file's absolute path and own is true. Any other role's file is in repo, the lessons repository: the
+// crew file's lessons.targets entry for it, else the repository's AGENTS.md, else its CLAUDE.md; the answer is that
+// path relative to repo and own is false.
+func (c *Crew) LessonFile(role, repo string) (file string, own bool) {
+	base, _, _ := strings.Cut(role, "#")
+
+	if c.Agents != "" {
+		dir := filepath.Join(ExpandHome(c.Agents), base)
+
+		for _, name := range []string{"AGENT.md", "AGENTS.md"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				return filepath.Join(dir, name), true
+			}
+		}
+	}
+
+	fallback := "CLAUDE.md"
+	if repo != "" {
+		if _, err := os.Stat(filepath.Join(repo, "AGENTS.md")); err == nil {
+			fallback = "AGENTS.md"
+		}
+	}
+
+	return or(c.Lessons.Targets[base], fallback), false
 }

@@ -874,11 +874,43 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	if s.Crew.Lessons.On && text != "" {
 		text = strings.TrimSpace(text + "\n\n" + LessonRule)
 	}
-	// The dispatcher reads the whole reference; every other role gets the short sheet of what it runs all day, last.
+	// The dispatcher reads the whole reference; every other role gets the short sheet of what it runs all day, last,
+	// and, when its landed lessons are in a file, where that file is.
 	if text != "" && (r.Name == "" || r.Name != s.Crew.Dispatcher) {
+		if file := s.lessonsFile(r); file != "" {
+			text = strings.TrimSpace(text + "\n\n" + LessonsAtRule(file))
+		}
+
 		text = strings.TrimSpace(text + "\n\n" + CommandSheet)
 	}
 	return text
+}
+
+// lessonsFile is the absolute path of the instruction file the landed lessons of r are in, when the crew has lessons
+// on and the file is there: r's own AGENT.md, else its lessons.targets file, else the lessons repository's AGENTS.md or
+// CLAUDE.md. Empty otherwise.
+func (s *Shift) lessonsFile(r *crew.Role) string {
+	c := s.Crew
+	if !c.Lessons.On || r.Name == "" {
+		return ""
+	}
+
+	repo := c.LessonsRepo()
+
+	file, own := c.LessonFile(r.Name, repo)
+	if !own {
+		if repo == "" {
+			return ""
+		}
+
+		file = filepath.Join(repo, file)
+	}
+
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+
+	return file
 }
 
 // InboxRule is what zmina tells a role whose lines go to its own channel. Claude Code shows them as messages from
@@ -975,6 +1007,13 @@ const LessonRule = "[zmina] Lessons: a lasting rule you learned (a trap, a corre
 	"or a lessons section in your checkpoint (### rule / Why: / Applies to: / In a file already:). Never edit " +
 	"CLAUDE.md, AGENTS.md, an AGENT.md or your memory for it yourself: a daily triage offers the lessons to the " +
 	"owner as one draft merge request, and his merge applies them. No secrets or customer data in a lesson."
+
+// LessonsAtRule is what a role of a crew with lessons on is told at boot about the file its landed lessons are in: a
+// developer seat works in another repository, which loads only its own instruction files, so it is sent to the crew's.
+func LessonsAtRule(file string) string {
+	return "[zmina] Your landed lessons are in `" + file + "`: read it before your first task, and again when a task " +
+		"starts in another repository, whose own files do not have them."
+}
 
 // CodexWaitRule is the same rule for a Codex role, whose runtime has no background command that wakes it: it waits
 // inside one command instead of in a series of calls, and that call's own timeout must outlast the wait.

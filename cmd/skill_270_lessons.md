@@ -27,7 +27,10 @@ does not have, is refused), `merge` (`mr`, the default: the draft MR the owner m
 nothing of him, below; another value is refused), `probation` (how long a lesson zmina landed stays on trial: `14d`,
 `72h`; default 14d), `prune` (the weekly pass that offers rules to take out, below; off by default), `enabled: false`
 (keep the block, off). Its roles hear a boot line: lessons go to
-`zmina lesson add` or the checkpoint's lessons section.
+`zmina lesson add` or the checkpoint's lessons section. Every role but the dispatcher is also pointed, at boot, to the
+file its landed lessons are in (its own `AGENT.md`, else its `targets` file, else the repository's `AGENTS.md` or
+`CLAUDE.md`) as an absolute path, to read before its first task and again when a task starts in another repository, since
+a seat working there loads only that repository's files; no line while the file does not exist.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
 ticker starts it as a process of its own, output in `<state>/lessons/run.log`): fetch origin, cut `lessons/<date>`
