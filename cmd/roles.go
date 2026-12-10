@@ -1227,7 +1227,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 			// The owner's words through a plugin are folded to one line whatever they hold; any other line is one.
 			if via == "" && strings.ContainsAny(text, "\r\n") {
-				return errors.New(`send takes one line: join the points with " · " (a long line is kept whole), or for more use SendMessage from a session`)
+				return errors.New(`send takes one line: join the points with " · " (a long line is kept whole), or put a long text in a file and send its path`)
 			}
 
 			// A plugin's answer is the owner's own words to the question a role's turn ended on, and to that question only: both flags or none.

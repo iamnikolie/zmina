@@ -147,7 +147,7 @@ func TestSendDispatcherPlainLineIsTracked(t *testing.T) {
 
 		_, _, err = zm(t, file, "send", "dispatcher", "--when-idle", "two\nlines")
 		require.ErrorContains(t, err, "send takes one line", who)
-		assert.Equal(t, `send takes one line: join the points with " · " (a long line is kept whole), or for more use SendMessage from a session`, err.Error(), who)
+		assert.Equal(t, `send takes one line: join the points with " · " (a long line is kept whole), or put a long text in a file and send its path`, err.Error(), who)
 
 		st := stateOf(t, file)
 		assert.Empty(t, st.Signals, who)
