@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 const (
@@ -102,7 +103,7 @@ func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 
 	line := turnAnswerLine(via, f.Since.In(s.Crew.Location()).Format("15:04"), f.Question, words)
 
-	if err := s.SendNow(role, line, answeredBy(nil, s.By, via)); err != nil {
+	if err := s.SendNow(role, line, todoflow.AnsweredBy(nil, s.By, via)); err != nil {
 		// Nothing was given: the card is as it was. Not when tmux did not answer in time, which may have typed it.
 		if !tmux.NoAnswer(err) {
 			_ = armed.Rearm(mark, now)
@@ -117,7 +118,7 @@ func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 
 	// Given: what the owner said is in the ledger, as the answer to a todo item is, and no other card of the question answers it again.
 	s.Log(role, "answered", f.Task, fmt.Sprintf("its turn's question: «%s» (answered through plugin %s)", quoted(words, 200), via))
-	noteDecision(s, plugin.EventDialogID(role, fingerprint, mark), answeredBy(nil, s.By, via), 0, quoted(words, plugin.AnswerMax))
+	noteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, quoted(words, plugin.AnswerMax))
 
 	for _, pl := range s.Crew.Plugins {
 		other := plugin.Armed{Path: s.Crew.Layout().PluginArmed(pl.Name), Lock: s.Crew.Layout().PluginArmedLock(pl.Name)}

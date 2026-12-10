@@ -1,0 +1,99 @@
+package todoflow
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/shift"
+)
+
+// LeadOf is the lead the role asking works under (the crew file's lead:), "" when it has none, is no role of the file, or its
+// lead is not run on this node (placed elsewhere, or moving there): a question for a lead this node cannot reach goes to the
+// owner, as every question did before leads.
+func LeadOf(s *shift.Shift, role string) string {
+	r, err := s.Role(role)
+	if err != nil || r.Lead == "" {
+		return ""
+	}
+
+	if _, err := s.Role(r.Lead); err != nil || s.PlacedAway(r.Lead) != "" || s.MovingLine(r.Lead) != "" {
+		return ""
+	}
+
+	return r.Lead
+}
+
+// BaseRole is a role's name without its copy's number or its node: researcher#2 and lead@alpha (a role on another node, as a
+// close or a reply from there names it) are researcher and lead.
+func BaseRole(name string) string {
+	base, _, _ := strings.Cut(name, "#")
+	base, _, _ = strings.Cut(base, "@")
+
+	return base
+}
+
+// CmpTitle is an ask's title, or its text when it has none.
+func CmpTitle(a asks.Ask) string {
+	if a.Title != "" {
+		return a.Title
+	}
+
+	return a.Text
+}
+
+// SettleAsker queues the line closed ask still owes its asker (CloseOwing) and, once state.json holds it, takes the debt off the
+// ask; what could not be queued or saved stays owed for the next beat (SettleLapses). It reports whether the asker is told.
+func SettleAsker(s *shift.Shift, ask asks.Ask) bool {
+	if ask.Lapse == nil {
+		return true
+	}
+
+	l := *ask.Lapse
+	if !tellLapsedAsker(s, ask, l) {
+		return false
+	}
+
+	s.Deliver()
+
+	ask.Lapse = nil
+	if err := askStore(s.Crew).Put(ask); err != nil {
+		s.Log("zmina", "lapse-failed", l.Task, ask.ID+": "+err.Error())
+	}
+
+	return true
+}
+
+// AddressedAnswer is the check an answer to an ask addressed to a role passes: that role answers it (leadAnswer), and so does the
+// owner (his hand, the page, a plugin in his voice), as any ask of his; nobody else does, nor records an answer for him on it.
+// lead reports whether it is the addressee's own answer.
+func AddressedAnswer(ask asks.Ask, from, via string) (lead bool, err error) {
+	to := ask.Addressee()
+
+	switch {
+	case to == "" || !ask.Open():
+		return false, nil
+	case BaseRole(from) == to && via == "":
+		return true, nil
+	case from == "hand" || from == "ui" || via != "":
+		return false, nil
+	}
+
+	return false, fmt.Errorf("%s is addressed to %s: %s answers it or lifts it to the owner (zmina todo lift %s)", ask.ID, to, to, ask.ID)
+}
+
+// LeadWaiting is how many open asks are addressed to role, the base of who runs the command: "" when none is or no role runs it.
+func LeadWaiting(s *shift.Shift) (role string, n int) {
+	role = BaseRole(s.Crew.Canonical(s.By))
+	if role == "" || role == "hand" || role == "ui" {
+		return "", 0
+	}
+
+	for _, a := range askStore(s.Crew).Pending() {
+		if a.Addressee() == role {
+			n++
+		}
+	}
+
+	return role, n
+}

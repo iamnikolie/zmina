@@ -125,7 +125,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 				for _, it := range out {
 					line := it.ID + "\t" + age(s.Now().Sub(it.Created)) + "\t"
 					if all {
-						line += laterState(it) + "\t"
+						line += later.StateText(it) + "\t"
 					}
 
 					text := it.Text
@@ -167,15 +167,6 @@ func (a *app) laterLsCommand() *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
-}
-
-// laterState is parked, done, dropped, or taken with the task it became.
-func laterState(it later.Item) string {
-	if it.State == later.Taken && it.Task != "" {
-		return "taken " + it.Task
-	}
-
-	return string(it.State)
 }
 
 func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
@@ -249,7 +240,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 				}
 
 				if !it.Open() {
-					return fmt.Errorf("%s is already %s", it.ID, laterState(it))
+					return fmt.Errorf("%s is already %s", it.ID, later.StateText(it))
 				}
 
 				if resume {

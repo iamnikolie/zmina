@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // untilT0 is the fixed time the until tests ask at; their asks are due three hours on.
@@ -353,9 +354,9 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 	// whole run: every step it takes under the lock.
 	err = a.withState(func(s *shift.Shift) error {
 		require.NoError(t, os.Chmod(dir, 0o500))
-		expireDecided(s)
-		closeTwins(s)
-		moveLessonQuestions(s)
+		todoflow.ExpireDecided(s)
+		todoflow.CloseTwins(s)
+		todoflow.MoveLessonQuestions(s)
 		passUntil(s)
 		lapseAsks(s)
 
@@ -402,7 +403,7 @@ func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
 		all, _, err := store.Scan()
 		require.NoError(t, err)
 
-		return recordPassed(s, store, all, it, untilClause(it.Until, now, c.Location()))
+		return todoflow.RecordPassed(s, store, all, it, todoflow.UntilClause(it.Until, now, c.Location()))
 	}))
 	require.Len(t, decidedOf(t, store), 1)
 

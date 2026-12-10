@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
@@ -51,7 +52,7 @@ func ownerDecided(a asks.Ask) bool {
 		return a.State == asks.Answered
 	}
 
-	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+baseRole(a.To))
+	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+todoflow.BaseRole(a.To))
 }
 
 // ruleSettled is what follows a shadow rule's comparison: the rule-shadow event; on a look, its answer carried to the item it is
@@ -116,7 +117,7 @@ func lookRole(s *shift.Shift, a asks.Ask) string {
 func ruleLook(a asks.Ask, role string) asks.Ask {
 	took, _ := a.Baseline()
 
-	decider, did := baseRole(a.Role), "took it"
+	decider, did := todoflow.BaseRole(a.Role), "took it"
 	if a.Kind != asks.Decided {
 		decider = strings.TrimPrefix(a.ClosedBy, "role ")
 	}
@@ -581,7 +582,7 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 			continue
 		}
 
-		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && baseRole(it.Role) == baseRole(t.Role) {
+		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && todoflow.BaseRole(it.Role) == todoflow.BaseRole(t.Role) {
 			f.OpenDecided++
 		}
 	}
