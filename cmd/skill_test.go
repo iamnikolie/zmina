@@ -23,18 +23,66 @@ func skill(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errb.String(), err
 }
 
-// A role reads zmina skill at boot as one tool result, cut near 30k characters: what it prints with no topic fits,
-// lists every topic and carries the dispatcher's section whole.
-func TestSkillFrontFitsOneResultAndListsEveryTopic(t *testing.T) {
+// skillFrontCap is the most characters what zmina skill prints with no topic may have: every Codex seat prints it first
+// each session, so it is an index, not a section.
+const skillFrontCap = 4000
+
+// A role reads zmina skill first each session: what it prints with no topic is a short introduction and the list of
+// the sections, under 4k characters. It says how to read the rest, where the dispatcher's section and the command
+// line's are, and carries no section's text.
+func TestSkillFrontIsAShortIndexOfEverySection(t *testing.T) {
 	out, _, err := skill(t)
 	require.NoError(t, err)
 
-	assert.LessOrEqual(t, utf8.RuneCountInString(out), skillCap)
-	assert.Contains(t, out, "## For the dispatcher\n")
+	assert.Less(t, utf8.RuneCountInString(out), skillFrontCap)
+	assert.NotContains(t, out, "## For the dispatcher\n", "the dispatcher's section is not in the front")
+	assert.Contains(t, out, "`zmina skill for-the-dispatcher`")
+	assert.Contains(t, out, "`zmina skill basics`")
+	assert.Contains(t, out, "zmina skill all | grep")
 
 	ref := parseSkill(skillDoc)
+	assert.True(t, strings.HasPrefix(out, ref.Intro), "the front opens with the introduction")
+
 	for _, topic := range ref.Topics {
-		assert.Contains(t, out, "`"+topic.Key+"`", topic.Heading)
+		if topic.Level == 2 {
+			assert.Contains(t, out, "- `"+topic.Key+"` (", topic.Heading)
+		}
+	}
+}
+
+// A part of a section is not in the index, and a word of it still finds it.
+func TestSkillPartsAreNotIndexedButFound(t *testing.T) {
+	ref := parseSkill(skillDoc)
+
+	out, _, err := skill(t)
+	require.NoError(t, err)
+
+	parts := 0
+
+	for _, topic := range ref.Topics {
+		if topic.Level != 3 {
+			continue
+		}
+
+		parts++
+
+		assert.NotContains(t, out, "- `"+topic.Key+"` (", topic.Heading)
+	}
+
+	require.NotZero(t, parts)
+
+	kits, _, err := skill(t, "kits")
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(kits, "### Kits"))
+}
+
+// The command line's paragraphs moved out of the introduction whole: the section holds the help, names and ids text.
+func TestSkillBasicsHoldsTheCommandLinePrimer(t *testing.T) {
+	out, _, err := skill(t, "basics")
+	require.NoError(t, err)
+
+	for _, want := range []string{"**A name first runs the command in that crew**", "**Any id in words**", "**Output is compact by default**"} {
+		assert.Contains(t, out, want)
 	}
 }
 
