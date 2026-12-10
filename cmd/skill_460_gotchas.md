@@ -63,7 +63,7 @@ For a worker's repeated conclusion use `zmina send dispatcher --key T-1/directio
 
 A scheduled task (`by: schedule`) finished as done without a note sends no closure signal; its ledger and log remain.
 
-`zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
+`zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected: the refusal names every unknown and every missing section at once and lists the role's sections in order, as `unknown section "criteria"; missing "done", "artifacts"; the sections are: summary, done, artifacts`). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
 
 Read the latest with `task result T-1 [--full] [--json]`, or a previous `--revision <hash>` (the hash or its first 8
 or more hex digits, as long as one record starts so among the task's own and those of the task its current one was

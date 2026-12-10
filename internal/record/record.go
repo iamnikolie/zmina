@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/claim"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Ref identifies an immutable record. Paths are reconstructed from the crew layout.
@@ -170,21 +171,49 @@ func path(dir, kind, id, revision string) (string, error) {
 	return filepath.Join(dir, kind+"s", id, revision+".json"), nil
 }
 
-// Validate checks named values against the supplied role shape, including unknown sections.
+// Validate checks named values against the supplied role shape, including unknown sections. One error names every unknown
+// and every missing section and lists the shape's, in its order, so that one reading of it is enough to give the right ones:
+// `unknown section "criteria"; missing "done", "artifacts"; the sections are: summary, done, artifacts`.
 func Validate(shape crew.HandoffShape, values map[string]string) error {
+	var names, missing, unknown []string
 	expected := map[string]bool{}
 	for _, s := range shape.Sections {
+		names = append(names, s.Name)
 		expected[s.Name] = true
-		if _, ok := values[s.Name]; !ok {
-			return fmt.Errorf("missing section %q; use the role handoff shape", s.Name)
+		if _, ok := values[s.Name]; !ok && !slices.Contains(missing, s.Name) {
+			missing = append(missing, s.Name)
 		}
 	}
 	for k := range values {
 		if !expected[k] {
-			return fmt.Errorf("unknown section %q", k)
+			unknown = append(unknown, k)
 		}
 	}
-	return nil
+	if len(missing) == 0 && len(unknown) == 0 {
+		return nil
+	}
+	slices.Sort(unknown)
+	var said []string
+	if len(unknown) > 0 {
+		said = append(said, "unknown section"+txt.Plural(len(unknown), "", "s")+" "+quoted(unknown))
+	}
+	if len(missing) > 0 {
+		said = append(said, "missing "+quoted(missing))
+	}
+	if len(names) == 0 {
+		said = append(said, "this role's shape has no sections")
+	} else {
+		said = append(said, "the sections are: "+strings.Join(names, ", "))
+	}
+	return errors.New(strings.Join(said, "; "))
+}
+
+func quoted(names []string) string {
+	q := make([]string, len(names))
+	for i, n := range names {
+		q[i] = fmt.Sprintf("%q", n)
+	}
+	return strings.Join(q, ", ")
 }
 
 // Save is content-addressed, excluding observation time, so retries keep the first revision/time.

@@ -44,6 +44,22 @@ func TestRoleResultSavedShownAndNotifiedOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "Revised response")
 }
+
+// A result that does not fit the role's shape is refused once, naming every section wrong and the ones the role has, in order.
+func TestRoleResultShapeErrorNamesEverySectionAtOnce(t *testing.T) {
+	file := testCrew(t, "  support:\n    handoff:\n      sections:\n        - name: draft\n          guidance: Proposed response\n        - name: sources\n          guidance: Where it came from\n        - name: risk\n          guidance: What could go wrong\n")
+	_, _, err := zm(t, file, "task", "new", "support", "Answer the question")
+	require.NoError(t, err)
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"draft":"x","criteria":"y","notes":"z"}`), 0600))
+
+	for _, args := range [][]string{{"task", "result", "1", "--file", body}, {"task", "done", "1", "--result", body}} {
+		_, _, err = zm(t, file, args...)
+		require.Error(t, err, "%v", args)
+		assert.Contains(t, err.Error(), `unknown sections "criteria", "notes"; missing "sources", "risk"; the sections are: draft, sources, risk`, "%v", args)
+	}
+}
+
 func TestUITaskIncludesLatestRoleShapedResult(t *testing.T) {
 	uiHome(t)
 	file := crewPathOf(t, "default")
