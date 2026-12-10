@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -17,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 )
@@ -34,69 +33,26 @@ func (a *app) orgOverviewCommand() *cobra.Command {
 	}
 }
 
-// orgPlace is one member crew on one node, where the organization's pages read it: file is its crew file when the node
-// is this one; err says why it cannot be read at all. The overview reads each place; the organization's lists build on
-// the same places.
-type orgPlace struct {
-	crew, node, file string
-	err              error
-}
-
-// orgPlaces are the places of members: a crew on each node the declaration binds it to, in its order, else (a crew bound
-// to no node, a lone crew) here. A crew is read here only from its one file on this node.
-func orgPlaces(decl *org.Declaration, members []string, paths map[string][]string, here string) []orgPlace {
-	var out []orgPlace
-
-	for _, c := range members {
-		var nodes []string
-		if decl != nil {
-			nodes = decl.Crews[c].Nodes
-		}
-
-		if len(nodes) == 0 {
-			nodes = []string{here}
-		}
-
-		for _, n := range nodes {
-			p := orgPlace{crew: c, node: n}
-
-			switch files := paths[c]; {
-			case n != here:
-			case len(files) == 1:
-				p.file = files[0]
-			case len(files) > 1:
-				p.err = fmt.Errorf("two crews are named %s here, %s", c, strings.Join(files, " and "))
-			default:
-				p.err = errors.New("its crew file is not on this node")
-			}
-
-			out = append(out, p)
-		}
-	}
-
-	return out
-}
-
 // farPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
 // the owner's command line to that node, the one zmina ls <node>/<crew> takes. me is nil when this machine is no node.
-func farPlace(me *mesh.Node, p orgPlace) (mesh.Addr, []string, error) {
+func farPlace(me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
 	if me == nil {
-		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.node)
+		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.Node)
 	}
 
-	addr, err := peerAddr(me, p.node)
+	addr, err := peerAddr(me, p.Node)
 	if err != nil {
 		return mesh.Addr{}, nil, err
 	}
 
-	sel, err := farCrew(addr, mesh.Address{Node: p.node, Crew: p.crew})
+	sel, err := farCrew(addr, mesh.Address{Node: p.Node, Crew: p.Crew})
 
 	return addr, sel, err
 }
 
 // farAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
 // data, printed and never run; its error names the node.
-func farAsk(me *mesh.Node, p orgPlace) (ask func(v any, words ...string) error, err error) {
+func farAsk(me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
 	addr, sel, err := farPlace(me, p)
 	if err != nil {
 		return nil, err
@@ -104,33 +60,11 @@ func farAsk(me *mesh.Node, p orgPlace) (ask func(v any, words ...string) error, 
 
 	return func(v any, words ...string) error {
 		if err := farJSON(addr, append(slices.Clone(sel), words...), v); err != nil {
-			return fmt.Errorf("%s: %w", p.node, err)
+			return fmt.Errorf("%s: %w", p.Node, err)
 		}
 
 		return nil
 	}, nil
-}
-
-// atPlaces reads every place with read, a result each in the same order: the places here (and those not to be read at
-// all) one after another, the far ones at once, so nodes that do not answer cost one wait, not one each.
-func atPlaces[T any](places []orgPlace, read func(orgPlace) T) []T {
-	out := make([]T, len(places))
-
-	var wg sync.WaitGroup
-
-	for i, p := range places {
-		if p.err != nil || p.file != "" {
-			out[i] = read(p)
-
-			continue
-		}
-
-		wg.Go(func() { out[i] = read(p) })
-	}
-
-	wg.Wait()
-
-	return out
 }
 
 // orgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
@@ -138,7 +72,7 @@ func atPlaces[T any](places []orgPlace, read func(orgPlace) T) []T {
 type orgAt struct {
 	name   string
 	decl   *org.Declaration
-	places []orgPlace
+	places []orgops.Place
 	me     *mesh.Node
 }
 
@@ -163,7 +97,7 @@ func openOrg(name string) (orgAt, error) {
 		here = o.me.Name
 	}
 
-	o.places = orgPlaces(o.decl, members, paths, here)
+	o.places = orgops.Places(o.decl, members, paths, here)
 
 	return o, nil
 }
@@ -173,15 +107,15 @@ func (o orgAt) labels() []string {
 	rows := map[string]int{}
 
 	for _, p := range o.places {
-		rows[p.crew]++
+		rows[p.Crew]++
 	}
 
 	out := make([]string, len(o.places))
 
 	for i, p := range o.places {
-		out[i] = shortOf(o.name, p.crew)
-		if rows[p.crew] > 1 {
-			out[i] += " on " + p.node
+		out[i] = shortOf(o.name, p.Crew)
+		if rows[p.Crew] > 1 {
+			out[i] += " on " + p.Node
 		}
 	}
 
@@ -219,10 +153,10 @@ func (a *app) orgOverview(name string) error {
 	var unread []string
 
 	for i, p := range o.places {
-		g, short, label := glances[i], shortOf(name, p.crew), labels[i]
+		g, short, label := glances[i], shortOf(name, p.Crew), labels[i]
 
 		if g.err != nil {
-			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.node)
+			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.Node)
 			unread = append(unread, fmt.Sprintf("%s not read: %s", label, clip(printableLine(g.err.Error()), 200)))
 
 			continue
@@ -240,7 +174,7 @@ func (a *app) orgOverview(name string) error {
 				clip(printableLine(strings.Join(g.partial, "; ")), 200)))
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", short, p.node, up, asks)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", short, p.Node, up, asks)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -261,12 +195,12 @@ func (a *app) orgOverview(name string) error {
 // glances reads every place, a glance each in the same order: the ones here one after another, the far ones at once, so
 // nodes that do not answer cost one wait, not one each.
 func (a *app) glances(o orgAt) []glance {
-	return atPlaces(o.places, func(p orgPlace) glance {
+	return orgops.AtPlaces(o.places, func(p orgops.Place) glance {
 		switch {
-		case p.err != nil:
-			return glance{err: p.err}
-		case p.file != "":
-			return a.glanceHere(p.file)
+		case p.Err != nil:
+			return glance{err: p.Err}
+		case p.File != "":
+			return a.glanceHere(p.File)
 		}
 
 		return glanceFar(o.me, p)
@@ -284,7 +218,7 @@ func (a *app) glanceHere(file string) glance {
 		views := s.Views()
 		items, problems := todo(s.Crew, s.Now(), views)
 
-		g.up, g.partial = rolesUp(views), problems
+		g.up, g.partial = orgops.RolesUp(views), problems
 		g.asks = openAsks(items)
 
 		return nil
@@ -294,7 +228,7 @@ func (a *app) glanceHere(file string) glance {
 }
 
 // glanceFar asks p's node for its ls --json and todo ls --json. What that node answers is data, printed and never run.
-func glanceFar(me *mesh.Node, p orgPlace) glance {
+func glanceFar(me *mesh.Node, p orgops.Place) glance {
 	var g glance
 
 	ask, err := farAsk(me, p)
@@ -319,7 +253,7 @@ func glanceFar(me *mesh.Node, p orgPlace) glance {
 		return g
 	}
 
-	g.up, g.asks = rolesUp(views), openAsks(list.Items)
+	g.up, g.asks = orgops.RolesUp(views), openAsks(list.Items)
 	if list.Complete != nil && !*list.Complete {
 		g.partial = list.Problems
 		if len(g.partial) == 0 {
@@ -365,19 +299,6 @@ func farJSON(addr mesh.Addr, words []string, v any) error {
 	return nil
 }
 
-// rolesUp are the roles of views that are up.
-func rolesUp(views []shift.View) []string {
-	var out []string
-
-	for _, v := range views {
-		if v.State == shift.PresenceUp {
-			out = append(out, v.Role)
-		}
-	}
-
-	return out
-}
-
 // openAsks are the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
 func openAsks(items []todoItem) []todoItem {
 	var out []todoItem
@@ -404,7 +325,7 @@ func (a *app) printRecentShared(o orgAt) {
 		return
 	}
 
-	files := liveFiles(revs)
+	files := orgops.LiveFiles(revs)
 	cards := map[string]int{}
 
 	for p := range files {

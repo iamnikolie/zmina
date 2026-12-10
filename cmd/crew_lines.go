@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -394,7 +395,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		// The files of the shared space a line between crews names: it goes to its role once this node's copy has them.
 		var files []string
 		if from.Crew != key {
-			files = orgSpaceNames(p)
+			files = orgops.SpaceNames(p)
 		}
 
 		if _, ok := s.State.MessageIDs[marker]; ok {
@@ -966,7 +967,7 @@ func loadCrewLineOut(s *shift.Shift, id string) (message.CrewLineOut, error) {
 
 // keptAt says where this node keeps the file a line taken names, as it was at the revision named, once it does.
 func keptAt(name, orgName string) string {
-	refs, why := orgSpaceRefs(name, orgName)
+	refs, why := orgops.SpaceRefs(name, orgName)
 	if why != "" || len(refs) != 1 {
 		return ""
 	}

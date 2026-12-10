@@ -268,3 +268,10 @@ func (d Declaration) Describe() string {
 
 	return out
 }
+
+// SameDeclaration reports whether next declares what held does, its rev and signature aside.
+func SameDeclaration(held, next Declaration) bool {
+	next.Rev, next.Sig = held.Rev, held.Sig
+
+	return slices.Equal(held.Message(), next.Message())
+}

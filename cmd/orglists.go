@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -39,15 +40,15 @@ func (a *app) orgTasks(name string) error {
 		return err
 	}
 
-	got := atPlaces(o.places, func(p orgPlace) (g placeRows) {
+	got := orgops.AtPlaces(o.places, func(p orgops.Place) (g placeRows) {
 		var tasks []task.Task
 
 		switch {
-		case p.err != nil:
-			g.err = p.err
-		case p.file != "":
+		case p.Err != nil:
+			g.err = p.Err
+		case p.File != "":
 			sub := *a
-			sub.crew, sub.config = p.file, ""
+			sub.crew, sub.config = p.File, ""
 			g.err = sub.readState(func(s *shift.Shift) error {
 				all, problems, err := taskStore(s.Crew).Scan()
 				tasks, g.partial = all, problems
@@ -124,7 +125,7 @@ func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
 		}
 
 		for _, r := range g.rows {
-			rows = append(rows, append([]string{shortOf(o.name, p.crew), p.node}, r...))
+			rows = append(rows, append([]string{shortOf(o.name, p.Crew), p.Node}, r...))
 		}
 	}
 
@@ -178,7 +179,7 @@ func (a *app) orgFiles(name string) error {
 		return a.printOrgRows("", "shared files not read: "+clip(printableLine(err.Error()), 300), nil, nil)
 	}
 
-	live := liveFiles(revs)
+	live := orgops.LiveFiles(revs)
 
 	var rows [][]string
 
@@ -191,32 +192,10 @@ func (a *app) orgFiles(name string) error {
 	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)
 }
 
-// liveFiles replays revs, oldest first, to the files the space holds after them, each with the revision that changed it
-// last.
-func liveFiles(revs []space.Revision) map[string]space.Revision {
-	live := map[string]space.Revision{}
-
-	for _, r := range revs {
-		for _, it := range r.Items {
-			switch it.Action {
-			case "mv":
-				delete(live, it.From)
-				live[it.Path] = r
-			case "put":
-				live[it.Path] = r
-			case "rm":
-				delete(live, it.Path)
-			}
-		}
-	}
-
-	return live
-}
-
 // spaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
 // place's that answers; notes name the places asked that did not.
 func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
-	if slices.ContainsFunc(o.places, func(p orgPlace) bool { return p.file != "" }) {
+	if slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" }) {
 		revs, err := space.Open(orgStore().Dir, o.name).Log()
 
 		return revs, nil, err
@@ -227,7 +206,7 @@ func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
 	for i, label := range o.labels() {
 		var revs []space.Revision
 
-		err := o.places[i].err
+		err := o.places[i].Err
 		if err == nil {
 			var ask func(any, ...string) error
 			if ask, err = farAsk(o.me, o.places[i]); err == nil {

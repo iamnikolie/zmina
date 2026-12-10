@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 )
@@ -30,44 +31,15 @@ import (
 // (shift.Admitted): a revocation in between drops it, and a rejected receipt tells its writer. The address names the
 // node and crew; the roles are the body's.
 
-// orgTarget is a role of another crew an address names: <crew>/<role>, or <node>/<crew>/<role>.
-type orgTarget struct{ node, crew, role string }
-
-func (t orgTarget) String() string { return t.crew + "/" + t.role }
-
 // isOrgTarget reports an address of another crew's role rather than a role of this crew: a role's name has no slash.
 func isOrgTarget(arg string) bool { return strings.Contains(arg, "/") }
-
-func parseOrgTarget(arg string) (orgTarget, error) {
-	var t orgTarget
-
-	parts := strings.Split(arg, "/")
-
-	switch len(parts) {
-	case 2:
-		t.crew, t.role = parts[0], parts[1]
-	case 3:
-		t.node, t.crew, t.role = parts[0], parts[1], parts[2]
-		if !mesh.ValidName(t.node) {
-			return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
-		}
-	default:
-		return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
-	}
-
-	if !org.ValidName(t.crew) || t.role == "" {
-		return t, fmt.Errorf("%q: another crew's role is <crew>/<role>, or <node>/<crew>/<role>", arg)
-	}
-
-	return t, nil
-}
 
 // lineOrg writes and queues a line from the calling role to a role of another member crew of this crew's organization:
 // the record first, then the envelope. On this node it is checked first as the receiving crew checks it, so a line that
 // would be refused there is refused here, with why; on another node the receiving crew's file is out of reach, and the
 // declaration's binding of its node is what this side checks.
 func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, error) {
-	t, err := parseOrgTarget(arg)
+	t, err := orgops.ParseTarget(arg)
 	if err != nil {
 		return nil, err
 	}
@@ -92,8 +64,8 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
 	}
 
-	if t.crew == key {
-		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.role)
+	if t.Crew == key {
+		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.Role)
 	}
 
 	d, err := orgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
@@ -101,13 +73,13 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
 	}
 
-	node, err := orgNode(d, t)
+	node, err := orgops.TargetNode(d, t)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: %w", arg, err)
 	}
 
 	// The line is written under d: a rev newer than it known here (a peer told one) is evidence d is stale, and opens nothing.
-	if _, wait := orgLineWait(me, d.Name, d.Rev, node); wait != "" {
+	if _, wait := orgops.LineWait(me, d.Name, d.Rev, node); wait != "" {
 		return nil, fmt.Errorf("send to %s: not sent: %s; send it again then", arg, wait)
 	}
 
@@ -116,7 +88,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 			return nil, fmt.Errorf("send to %s: %s", arg, why)
 		}
 	} else if err := org.Reaches(s.Crew.Org, d, nil, org.Side{Crew: key, Node: me.Name, Says: s.Crew.Org, Read: true},
-		org.Side{Crew: t.crew, Node: node}); err != nil {
+		org.Side{Crew: t.Crew, Node: node}); err != nil {
 		return nil, fmt.Errorf("send to %s: %w", arg, err)
 	}
 
@@ -144,12 +116,12 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, err
 	}
 
-	b, err := mesh.NewCrewBody(mesh.KindCrewLine, rid, from, t.role, "", mesh.CrewLine{Text: text, Task: about, Org: d.Name, Rev: d.Rev})
+	b, err := mesh.NewCrewBody(mesh.KindCrewLine, rid, from, t.Role, "", mesh.CrewLine{Text: text, Task: about, Org: d.Name, Rev: d.Rev})
 	if err != nil {
 		return nil, err
 	}
 
-	to := mesh.Address{Node: node, Crew: t.crew}
+	to := mesh.Address{Node: node, Crew: t.Crew}
 
 	e, err := me.NewCrewEnvelope(key, to, b, now)
 	if err != nil {
@@ -165,7 +137,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 	}
 
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
-		FromRole: from, To: to.String(), ToRole: t.role, Task: about, Org: d.Name, Rev: d.Rev, Head: tellHead(text), Sent: now.UTC()}
+		FromRole: from, To: to.String(), ToRole: t.Role, Task: about, Org: d.Name, Rev: d.Rev, Head: tellHead(text), Sent: now.UTC()}
 
 	for _, r := range refs {
 		rec.Space = append(rec.Space, r.String())
@@ -214,72 +186,26 @@ func (a *app) handOrg(x *acrossLine) {
 	fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
 }
 
-// orgNode is the node a target names, or the one node the declaration binds its crew to; never the first of several.
-func orgNode(d org.Declaration, t orgTarget) (string, error) {
-	c, ok := d.Crews[t.crew]
-	if !ok {
-		return "", fmt.Errorf("organization %s rev %d does not list crew %s (crews: %s)", d.Name, d.Rev, t.crew,
-			strings.Join(d.CrewNames(), ", "))
-	}
-
-	switch {
-	case t.node != "" && !slices.Contains(c.Nodes, t.node):
-		return "", fmt.Errorf("organization %s rev %d binds crew %s to %s, not to node %s", d.Name, d.Rev, t.crew,
-			strings.Join(c.Nodes, ", "), t.node)
-	case t.node != "":
-		return t.node, nil
-	case len(c.Nodes) != 1:
-		named := make([]string, 0, len(c.Nodes))
-		for _, n := range c.Nodes {
-			named = append(named, n+"/"+t.String())
-		}
-
-		return "", fmt.Errorf("organization %s rev %d binds crew %s to %s: name the node, %s", d.Name, d.Rev, t.crew,
-			strings.Join(c.Nodes, ", "), strings.Join(named, " or "))
-	}
-
-	return c.Nodes[0], nil
-}
-
 // orgReceiver is the receiving crew's check as the writer can make it on this node: the crew is here, its file reads and
 // stands in the organization with the writer's, and the role is one of its own, not its dispatcher, placed here. "" when
 // a line would be taken.
-func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t orgTarget) string {
-	lc, err := localCrew(t.crew)
+func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t orgops.Target) string {
+	lc, err := localCrew(t.Crew)
 	if err != nil {
 		return err.Error()
 	}
 
 	tc, err := crew.Load(lc.Path)
 	if err != nil {
-		return fmt.Sprintf("crew %s's file does not load here, so nothing opens for it: %v", t.crew, err)
+		return fmt.Sprintf("crew %s's file does not load here, so nothing opens for it: %v", t.Crew, err)
 	}
 
 	if err := org.Admit(tc.Org, d, nil, org.Side{Crew: key, Node: me.Name, Says: cr.Org, Read: true},
-		org.Side{Crew: t.crew, Node: me.Name, Says: tc.Org, Read: true}); err != nil {
+		org.Side{Crew: t.Crew, Node: me.Name, Says: tc.Org, Read: true}); err != nil {
 		return err.Error()
 	}
 
-	return orgRoleHere(&shift.Shift{Crew: tc}, t.crew, t.role, me.Name)
-}
-
-// orgRoleHere says why role of crew key (s is its shift) does not take a line from another crew's role on node here: no
-// such role, its dispatcher (reached by zmina tell), or a role placed on another node. "" when it does.
-func orgRoleHere(s *shift.Shift, key, role, here string) string {
-
-	tr, err := s.Role(role)
-
-	switch {
-	case err != nil:
-		return fmt.Sprintf("no role %s in crew %s on %s", role, key, here)
-	case tr.Name == s.Crew.Dispatcher:
-		return fmt.Sprintf("%s is crew %s's dispatcher: a line from another crew goes to it by zmina send %s, not to a role", role, key,
-			key)
-	case !s.Crew.PlacedHere(tr):
-		return fmt.Sprintf("%s is placed on %s, not on %s: a line for it is not carried on", role, s.Crew.WhereIs(tr), here)
-	}
-
-	return ""
+	return orgops.RoleHere(&shift.Shift{Crew: tc}, t.Crew, t.Role, me.Name)
 }
 
 // The one rule of a line between the crews of an organization. Every decision about one — its writer's node handing it
@@ -291,87 +217,9 @@ func orgRoleHere(s *shift.Shift, key, role, here string) string {
 // than a rev this node knows of (the line's own, one a peer told) opens nothing and refuses nothing: the line waits
 // where it is, with why (zmina lines receipts show). Only current evidence that says no refuses it.
 
-// orgLineWait is the evidence the rule reads on node me for a line written under rev of organization name and bound for
-// node dest: the declaration this node holds of it, or why the line waits. It waits when the line names no
-// organization (a record from before lines carried one), when this node holds no declaration of it or one that does not
-// read, when that declaration is older than the line's rev or a rev a peer told, or, for another node, when a rev newer
-// than the line's is known here and dest has not told it holds one as new. A dest that told a rev as new as any known
-// here reads the line on that rev itself, so the line goes to it even while this node's own is behind.
-func orgLineWait(me *mesh.Node, name string, rev int64, dest string) (org.Declaration, string) {
-	if name == "" || rev < 1 {
-		return org.Declaration{}, "it carries no organization and rev of its own (written before a line between crews did), so " +
-			"nothing decides on it: it is held; write it again"
-	}
-
-	d, err := orgStore().Load(name, me.Owner)
-
-	held := int64(0)
-	if err == nil {
-		held = d.Rev
-	}
-
-	told, by := orgToldNewest(me, name)
-	known := max(held, told, rev)
-
-	switch {
-	case err != nil && !errors.Is(err, org.ErrNone):
-		return d, fmt.Sprintf("this node's declaration of organization %s does not read, so a line between its crews waits "+
-			"until it does: %v", name, err)
-	case err == nil && dest != me.Name && orgToldBy(me, name, dest) >= known:
-		return d, ""
-	case held < known && told == known:
-		return d, orgWaitWords(by, told, name, me.Name, held)
-	case held < known:
-		return d, fmt.Sprintf("the line was written under rev %d of organization %s and %s holds %s: it waits until the "+
-			"owner's push brings that rev here (zmina org push %s --org %s)", rev, name, me.Name, orgRevWord(held), me.Name, name)
-	case dest != me.Name && held > rev:
-		return d, fmt.Sprintf("rev %d of organization %s is newer than rev %d the line was written under, and %s told %s: it "+
-			"waits until %s holds rev %d (zmina org push %s --org %s)", held, name, rev, dest, orgRevWord(orgToldBy(me, name, dest)),
-			dest, held, dest, name)
-	}
-
-	return d, ""
-}
-
-// orgWaitWords is why a line between the crews of organization name waits on node here, which holds rev held: peer by
-// told rev, a newer one.
-func orgWaitWords(by string, rev int64, name, here string, held int64) string {
-	return fmt.Sprintf("%s told rev %d of organization %s and %s holds %s: a line between its crews waits until the owner's push "+
-		"brings that rev here (zmina org push %s --org %s)", by, rev, name, here, orgRevWord(held), here, name)
-}
-
-// orgToldNewest is the newest rev of organization name a peer told this node in its last session with it (signed under
-// org_v1), and the first peer that told it; 0 and "" when none told one. Any peer's word counts, the writer's node, a
-// relay or another member's: each proves an older rev stale.
-func orgToldNewest(me *mesh.Node, name string) (int64, string) {
-	book, _ := me.Peers()
-	newest, by := int64(0), ""
-
-	for _, p := range book {
-		if p.OrgV1 && p.RevOf(name) > newest {
-			newest, by = p.RevOf(name), p.Name
-		}
-	}
-
-	return newest, by
-}
-
-// orgToldBy is the rev of organization name node told this node in its last session with it under org_v1; 0 for none.
-func orgToldBy(me *mesh.Node, name, node string) int64 {
-	book, _ := me.Peers()
-
-	for _, p := range book {
-		if p.Name == node && p.OrgV1 {
-			return p.RevOf(name)
-		}
-	}
-
-	return 0
-}
-
 // orgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
 // outbox, whether it goes to a peer or to a crew on this node, unless the rule reads it on: its own organization and rev
-// can be read on here (orgLineWait, toward its destination node), and its writing crew is registered here, its file
+// can be read on here (orgops.LineWait, toward its destination node), and its writing crew is registered here, its file
 // loads and still names that organization (orgWriterHere). Receipts go: they report, they open nothing. A line carried
 // for another node is its writer's to hold, and is read again where it lands.
 func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
@@ -399,12 +247,12 @@ func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 		return "its payload does not read here: " + err.Error()
 	}
 
-	if _, wait := orgLineWait(me, p.Org, p.Rev, to.Node); wait != "" {
+	if _, wait := orgops.LineWait(me, p.Org, p.Rev, to.Node); wait != "" {
 		return wait
 	}
 
 	// Its writer made every file it names whole before it went; one that is not is not handed over on a guess.
-	if _, why := orgSpaceRefs(p.Text, p.Org); why != "" {
+	if _, why := orgops.SpaceRefs(p.Text, p.Org); why != "" {
 		return why
 	}
 
@@ -444,7 +292,7 @@ func orgSays(name string) string {
 
 // orgLineCheck is the receiving crew's (key, its shift s) decision on a line crew from's fromRole wrote under rev of
 // organization name: this crew's own file names that organization (else refused); the evidence here can be read on
-// (orgLineWait; else it waits); the organization admits both crews on this node (org.Admit: this crew's file read
+// (orgops.LineWait; else it waits); the organization admits both crews on this node (org.Admit: this crew's file read
 // here, the writer's too when it is registered here, as it must be when it wrote on this node, else taken on the
 // envelope's node and crew, which the declaration must bind to each other); and fromRole is one of the writing crew's
 // roles, placed on the node the envelope came from, where that crew's file is read here, else the sending node's word.
@@ -464,7 +312,7 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 			"one organization's line opens nothing for another's crew", key, s.Crew.Org, name), false
 	}
 
-	d, wait := orgLineWait(me, name, rev, me.Name)
+	d, wait := orgops.LineWait(me, name, rev, me.Name)
 	if wait != "" {
 		return d, me.Name, wait, true
 	}
@@ -513,15 +361,6 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 	return d, me.Name, "", false
 }
 
-// orgRevWord is a rev a node holds, as a line says it: none when it holds no declaration.
-func orgRevWord(rev int64) string {
-	if rev == 0 {
-		return "none"
-	}
-
-	return fmt.Sprintf("rev %d", rev)
-}
-
 // orgLineRefusal is crewLineRefusal for a line from a role of another crew, written under rev of organization name:
 // orgLineCheck, then the role it is for. It returns, when the line is taken, the address its reader answers it at:
 // <crew>/<role>, with the node in front when the declaration binds the writing crew to more than one; and this node's
@@ -532,7 +371,7 @@ func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBo
 		return why, "", "", hold
 	}
 
-	if why := orgRoleHere(s, key, b.ToRole, here); why != "" {
+	if why := orgops.RoleHere(s, key, b.ToRole, here); why != "" {
 		return why, "", "", false
 	}
 
@@ -542,7 +381,7 @@ func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBo
 		return "its payload does not read here: " + err.Error(), "", "", false
 	}
 
-	if _, why := orgSpaceRefs(p.Text, name); why != "" {
+	if _, why := orgops.SpaceRefs(p.Text, name); why != "" {
 		return why, "", "", false
 	}
 
@@ -694,41 +533,6 @@ func orgSpaceText(name, text string) (string, []space.Ref, error) {
 	return text, out, nil
 }
 
-// orgSpaceRefs are the files of the space the text of a line written under organization name names; or why it is not
-// handed over or taken: a reference that does not read, a file of another organization's space, a revision not whole.
-func orgSpaceRefs(text, name string) ([]space.Ref, string) {
-	refs, err := space.ParseRefs(text)
-	if err != nil {
-		return nil, "it names a file of the shared space that does not read: " + err.Error()
-	}
-
-	for _, r := range refs {
-		switch {
-		case r.Org != name:
-			return nil, fmt.Sprintf("it names %s, a file of organization %s's space, and was written under organization %s: "+
-				"one organization's line names nothing of another's", r, r.Org, name)
-		case !r.Full():
-			return nil, fmt.Sprintf("it names %s by a prefix of its revision, which its writer's node makes whole: it was not "+
-				"sent by zmina send", r)
-		}
-	}
-
-	return refs, ""
-}
-
-// orgSpaceNames are the files of the space a line taken names, as its record keeps them; the take checked them
-// (orgLineRefusal).
-func orgSpaceNames(p mesh.CrewLine) []string {
-	refs, _ := orgSpaceRefs(p.Text, p.Org)
-
-	out := make([]string, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, r.String())
-	}
-
-	return out
-}
-
 // orgSpaceWait is the wait for the files the record of a line taken names: why it waits (hold) while this node does not
 // keep the content of one as it was at the revision named (space.Org.Pin: from the copy's view, or read from home by the
 // next refresh once the copy has the revision, either once the space has room for it within budget), or its copy cannot
@@ -736,7 +540,7 @@ func orgSpaceNames(p mesh.CrewLine) []string {
 // not a whole revision of the record's organization, or names no file at that revision. "" when every one is kept.
 func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 	for _, name := range t.Space {
-		refs, why := orgSpaceRefs(name, t.Org)
+		refs, why := orgops.SpaceRefs(name, t.Org)
 
 		switch {
 		case why != "":

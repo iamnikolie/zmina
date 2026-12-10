@@ -13,11 +13,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/space"
 )
 
 // orgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
-func orgStore() org.Store { return org.Store{Dir: crew.ExpandHome("~/.zmina/orgs")} }
+func orgStore() org.Store { return orgops.Store() }
 
 func (a *app) orgCommand() *cobra.Command {
 	c := &cobra.Command{
@@ -93,7 +94,7 @@ func (a *app) orgSetCommand() *cobra.Command {
 				return errors.New("a new organization names its home node: --home <node>")
 			}
 
-			if !fresh && sameDeclaration(held, next) {
+			if !fresh && org.SameDeclaration(held, next) {
 				return fmt.Errorf("nothing changes: %s", held.Describe())
 			}
 
@@ -193,13 +194,6 @@ func applyOrgFlags(d *org.Declaration, home string, crews, drops []string) error
 	}
 
 	return nil
-}
-
-// sameDeclaration reports whether next declares what held does, its rev and signature aside.
-func sameDeclaration(held, next org.Declaration) bool {
-	next.Rev, next.Sig = held.Rev, held.Sig
-
-	return slices.Equal(held.Message(), next.Message())
 }
 
 // warnOrgNodes says which nodes of the declaration this node has never met: a name mistyped binds a crew to no machine.

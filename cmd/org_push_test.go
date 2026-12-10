@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"io"
 	"net"
@@ -18,10 +17,11 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
 )
 
 // orgPushWorld is the owner node alpha (orgWorld: crews web and office) and beta, a node of its own whose declarations are kept in
-// a directory of their own (store), reached over pipes and serving org/put with keepOrg, as a node does.
+// a directory of their own (store), reached over pipes and serving org/put with orgops.KeepOrg, as a node does.
 type orgPushWorld struct {
 	t     *testing.T
 	web   string
@@ -53,7 +53,7 @@ func (w *orgPushWorld) service(name string, payload []byte, by string) (mesh.Org
 		return mesh.OrgPutResult{}, w.fail
 	}
 
-	res, _, err := keepOrg(w.store, w.beta.Owner, name, payload)
+	res, _, err := orgops.KeepOrg(w.store, w.beta.Owner, name, payload)
 
 	return res, err
 }
@@ -272,64 +272,6 @@ func ownerSigned(t *testing.T, d org.Declaration) []byte {
 	return raw
 }
 
-// What a node keeps of a push: the owner's declaration of the organization named, above the rev held. Anything else is refused or
-// answered, and nothing is written.
-func TestKeepOrgOnTheTargetNode(t *testing.T) {
-	owner, key, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-
-	store := org.Store{Dir: t.TempDir()}
-
-	decl := func(rev int64, sign ed25519.PrivateKey, crews map[string]org.Crew) []byte {
-		d := org.Declaration{V: org.Version, Name: "acme", Rev: rev, Home: "alpha", Crews: crews}
-		d.Sign(sign)
-		raw, err := d.Encode()
-		require.NoError(t, err)
-
-		return raw
-	}
-
-	two := map[string]org.Crew{"web": {Nodes: []string{"alpha"}}, "office": {Nodes: []string{"beta"}}}
-
-	res, _, err := keepOrg(store, owner, "acme", decl(2, key, two))
-	require.NoError(t, err)
-	assert.Equal(t, mesh.OrgPutResult{Status: mesh.OrgPutDone, Rev: 2, Line: "declaration kept"}, res)
-
-	res, _, err = keepOrg(store, owner, "acme", decl(2, key, two))
-	require.NoError(t, err)
-	assert.Equal(t, mesh.OrgPutSame, res.Status)
-
-	// A lower rev, or the same rev saying something else: the node keeps what it holds.
-	for _, raw := range [][]byte{decl(1, key, two), decl(2, key, map[string]org.Crew{"web": {Nodes: []string{"alpha"}}})} {
-		res, _, err = keepOrg(store, owner, "acme", raw)
-		require.NoError(t, err)
-		assert.Equal(t, mesh.OrgPutHeld, res.Status)
-		assert.Equal(t, int64(2), res.Rev)
-	}
-
-	_, other, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-
-	_, _, err = keepOrg(store, owner, "acme", decl(3, other, two))
-	require.ErrorContains(t, err, "not signed by this node's owner")
-
-	_, _, err = keepOrg(store, owner, "other", decl(3, key, two))
-	require.ErrorContains(t, err, "of organization acme, not other")
-
-	_, _, err = keepOrg(store, owner, "acme", []byte(`{"v": 2, "name": "acme"}`))
-	require.ErrorContains(t, err, "v 2")
-
-	// The revocation rev: a crew dropped is out on this node.
-	res, d, err := keepOrg(store, owner, "acme", decl(3, key, map[string]org.Crew{"web": {Nodes: []string{"alpha"}}}))
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), res.Was)
-	assert.Error(t, org.Member(d, org.Side{Crew: "office", Node: "beta", Says: "acme", Read: true}))
-
-	held, err := store.Load("acme", owner)
-	require.NoError(t, err)
-	assert.Equal(t, int64(3), held.Rev)
-}
-
 // A push taken on this node leaves org-changed in the log of each crew of it that the declaration lists, with who sent it.
 func TestLocalOrgPutLogsTheChange(t *testing.T) {
 	web, office := orgWorld(t)
@@ -353,79 +295,12 @@ func TestLocalOrgPutLogsTheChange(t *testing.T) {
 	assert.Empty(t, none, "office is not listed and does not name it")
 }
 
-// What each node told of the organization, against the rev this node holds.
-func TestOrgDriftNotes(t *testing.T) {
-	d := org.Declaration{V: org.Version, Name: "acme", Rev: 3, Home: "alpha",
-		Crews: map[string]org.Crew{"web": {Nodes: []string{"alpha", "beta", "gamma"}}, "office": {Nodes: []string{"delta", "eps", "zeta"}}}}
-
-	cert := &mesh.Cert{}
-	now := time.Now()
-	peer := func(name string, v1 bool, rev int64) mesh.Peer {
-		p := mesh.Peer{Name: name, Cert: cert, OK: now, OrgV1: v1}
-		if rev > 0 {
-			p.Orgs = []mesh.OrgRev{{Name: "acme", Rev: rev}}
-		}
-
-		return p
-	}
-
-	peers := []mesh.Peer{peer("beta", true, 3), peer("gamma", true, 2), peer("delta", true, 4), peer("eps", false, 0),
-		peer("zeta", true, 0), peer("old", true, 1), peer("other", true, 0)}
-
-	var lines []string
-	for _, n := range orgDriftNotes("acme", "alpha", &d, nil, peers, nil) {
-		lines = append(lines, n.Level+" "+n.Text)
-	}
-
-	assert.Equal(t, []string{
-		"warn delta holds acme rev 4, above rev 3 here: this node is behind; zmina org push alpha --org acme on the owner's node",
-		"warn eps does not say org_v1: a zmina from before org push, which holds no declaration; update it, then zmina org push eps --org acme",
-		"warn zeta holds no declaration of acme, and nothing of it opens there: zmina org push zeta --org acme on the owner's node",
-		"ok rev 3, in sync with beta",
-		"warn rev 3 here; behind: gamma (rev 2), old (rev 1, runs none of its crews now): zmina org push --org acme on the owner's node sends it to each",
-	}, lines)
-
-	// A node of the declaration this one never met.
-	notes := orgDriftNotes("acme", "alpha", &d, nil, nil, nil)
-	assert.Contains(t, notes[0].Text, "no word from beta")
-
-	// No declaration here, a peer that holds one: this node is the one behind.
-	notes = orgDriftNotes("acme", "alpha", nil, os.ErrNotExist, peers, nil)
-	require.Len(t, notes, 1)
-	assert.Equal(t, "this node holds no declaration of it, and nothing of it opens here; beta rev 3, gamma rev 2, delta rev 4, old rev 1: "+
-		"zmina org push alpha --org acme on the owner's node", notes[0].Text)
-
-	// No declaration here and no peer that tells one: still said, a crew here names it and nothing opens.
-	notes = orgDriftNotes("acme", "alpha", nil, os.ErrNotExist, nil, nil)
-	require.Len(t, notes, 1)
-	assert.Equal(t, "warn", notes[0].Level)
-	assert.Equal(t, "this node holds no declaration of it, and nothing of it opens here: zmina org set acme on the owner's node declares it, "+
-		"zmina org push alpha --org acme there sends it here", notes[0].Text)
-
-	// One that does not count says why, peers or none.
-	notes = orgDriftNotes("acme", "alpha", nil, errors.New("org.json: bad signature"), nil, nil)
-	require.Len(t, notes, 1)
-	assert.Contains(t, notes[0].Text, "the declaration here does not count, and nothing of it opens here: org.json: bad signature")
-
-	// A push's signed answer newer than the peer's last hello is what the node holds; a node pushed to that runs none of its crews and
-	// gave no answer may still hold an older rev.
-	sent := map[string]org.Sent{"zeta": {Rev: 3, At: now.Add(time.Minute)}, "gamma": {Rev: 1, At: now.Add(-time.Hour)}, "far": {Sending: 2, At: now}}
-	lines = nil
-	for _, n := range orgDriftNotes("acme", "alpha", &d, nil, peers, sent) {
-		lines = append(lines, n.Level+" "+n.Text)
-	}
-
-	assert.Contains(t, lines, "ok rev 3, in sync with beta, zeta")
-	assert.Contains(t, lines, "warn rev 3 here; behind: gamma (rev 2), far (sent rev 2, no answer; runs none of its crews now), "+
-		"old (rev 1, runs none of its crews now): zmina org push --org acme on the owner's node sends it to each")
-}
-
 // The first push to a node that held nothing, then a rev that takes its last crew away before any other session: the node took rev 1
 // (its push's hello told none), so a push that names no node still reaches it with the drop, and node ls says it was in sync.
 func TestOrgPushFirstPushThenDropWithoutSync(t *testing.T) {
 	w := newOrgPushWorld(t)
 	// beta tells in its hellos what it holds, as openNode makes a node do.
-	w.beta.Orgs = func() []mesh.OrgRev { return heldRevs(w.store, w.beta.Owner) }
+	w.beta.Orgs = func() []mesh.OrgRev { return orgops.HeldRevs(w.store, w.beta.Owner) }
 
 	_, errOut, err := w.push()
 	require.NoError(t, err, errOut)
@@ -487,7 +362,7 @@ func TestOrgPushInterruptedAfterItsHelloStillShowsDrift(t *testing.T) {
 	// What the sender left when it died: the push noted, then the hello of its session (rev none), then beta kept rev 1.
 	require.NoError(t, orgStore().NoteSending("acme", "beta", 1, time.Now().Add(-time.Minute)))
 	w.meet(true, nil)
-	_, _, err = keepOrg(w.store, w.beta.Owner, "acme", raw)
+	_, _, err = orgops.KeepOrg(w.store, w.beta.Owner, "acme", raw)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), w.betaRev())
 

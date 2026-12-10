@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
 )
 
 // orgTells says whether who, a role of the crew cr this command runs for, may tell the crew at to because both stand in the
@@ -160,7 +161,7 @@ func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
 			return mesh.Address{}, false, nil
 		}
 
-		if orgCrew(me, cr, to.Node) {
+		if orgops.OrgCrew(me, cr, to.Node) {
 			return to, false, fmt.Errorf("send %s: %s is both a node and a crew of organization %s: for the dispatcher of crew %s "+
 				"on node %s, zmina tell %s; for role %s of crew %s, zmina send <node>/%s", arg, to.Node, cr.Org, to.Crew, to.Node, arg,
 				to.Crew, to.Node, arg)
@@ -189,20 +190,4 @@ func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
 	}
 
 	return mesh.Address{}, false, nil
-}
-
-// orgCrew reports whether name is a member crew of the organization cr's file names, in the declaration this node holds.
-func orgCrew(me *mesh.Node, cr *crew.Crew, name string) bool {
-	if cr.Org == "" {
-		return false
-	}
-
-	d, err := orgStore().Load(cr.Org, me.Owner)
-	if err != nil {
-		return false
-	}
-
-	_, ok := d.Crews[name]
-
-	return ok
 }
