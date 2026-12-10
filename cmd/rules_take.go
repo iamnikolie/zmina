@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -41,11 +42,11 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 		return nil, why, nil
 	}
 
-	by := ruleVersion(ask.Rule)
+	by := rulework.RuleVersion(ask.Rule)
 	run := &actionRun{id: ask.ID, via: by, task: ask.Task, act: *act, set: set}
 	run.act.Result = actionPushing
 
-	if err := ruleIntent(s, ask, rulesEntry{}); err != nil {
+	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{}); err != nil {
 		return nil, "", err
 	}
 
@@ -100,19 +101,19 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 			return err
 		}
 
-		return ruleEnd(s, rule.KindCrewSync, run.id, ruleNotTaken, "the push "+result)
+		return rulework.RuleEnd(s, rule.KindCrewSync, run.id, rulework.RuleNotTaken, "the push "+result)
 	}
 
 	if err := ruleRecordedOnce(s, ask, crewSyncRecord(act, result)); err != nil {
 		return err
 	}
 
-	return ruleEnd(s, rule.KindCrewSync, run.id, ruleTaken, "")
+	return rulework.RuleEnd(s, rule.KindCrewSync, run.id, rulework.RuleTaken, "")
 }
 
 // crewSyncRecord is how a crew push the rule ran is told to the owner.
-func crewSyncRecord(act asks.Action, result string) ruleTake {
-	return ruleTake{
+func crewSyncRecord(act asks.Action, result string) rulework.RuleTake {
+	return rulework.RuleTake{
 		Title: "Pushed the crew file to " + act.Node + " by rule",
 		Did:   fmt.Sprintf("Pushed this crew's file (%s) to %s: %s replaced by %s", act.Crew, act.Node, short12(act.Target), short12(act.Source)),
 		Why: "signed with owner.key for the diff the rule checked; to undo, push " + act.Node + "'s file before (" + short12(act.Target) +
@@ -133,17 +134,17 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) 
 		return "the task is gone", nil //nolint:nilerr // a task gone is a reason to take nothing
 	}
 
-	j := readRulesJournal(s.Crew)
-	if j.unread {
+	j := rulework.ReadRulesJournal(s.Crew)
+	if j.Unread {
 		return "rules.json does not read", nil
 	}
 
 	now := rule.SeatFacts{Decide: f.Decide, Security: f.Security, Host: f.Host, Avail: f.Avail, Seats: f.Seats, Full: f.Full,
 		Level: f.Level, Pace: f.Pace, Windows: f.Windows, Checkpoint: f.Checkpoint}
-	seatLedgerFacts(&now, s, t)
+	rulework.SeatLedgerFacts(&now, s, t)
 
 	// The mode and the max from one read of the file: a max a role raised after the mode was read never passes for the owner's.
-	r := readRule(s.Crew, rule.KindSeat)
+	r := rulework.ReadRule(s.Crew, rule.KindSeat)
 	if r.Mode != crew.RuleOn {
 		return "seat reads as " + string(r.Mode) + ": " + r.Why, nil
 	}
@@ -154,9 +155,9 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) 
 		return "the role or its queue changed since the facts were gathered", nil
 	}
 
-	by, to := ruleVersion(ask.Rule), now.Instances+1
+	by, to := rulework.RuleVersion(ask.Rule), now.Instances+1
 
-	if err := ruleIntent(s, ask, rulesEntry{Role: now.Role, From: now.Instances, To: to}); err != nil {
+	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{Role: now.Role, From: now.Instances, To: to}); err != nil {
 		return "", err
 	}
 
@@ -165,7 +166,7 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) 
 			return "", err
 		}
 
-		return why, ruleEnd(s, ask.Rule.Kind, ask.ID, ruleNotTaken, why)
+		return why, rulework.RuleEnd(s, ask.Rule.Kind, ask.ID, rulework.RuleNotTaken, why)
 	}
 
 	if err := stop("effect"); err != nil {
@@ -176,7 +177,7 @@ func takeSeat(s *shift.Shift, ask asks.Ask, f rule.SeatFacts, stop func(string) 
 		return "", err
 	}
 
-	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
+	return "", rulework.RuleEnd(s, ask.Rule.Kind, ask.ID, rulework.RuleTaken, "")
 }
 
 // seatRecorded is the trail of the instance the seat rule added, each part written when it is not there yet: the ask closed by the
@@ -190,7 +191,7 @@ func seatRecorded(s *shift.Shift, ask asks.Ask, role string, from, to int) error
 	t := closed.Task
 	item := fmt.Sprintf("%s instances %d -> %d", role, from, to)
 
-	if err := ruleRecordedOnce(s, closed, ruleTake{
+	if err := ruleRecordedOnce(s, closed, rulework.RuleTake{
 		Title: "One more " + role + " for " + t + " by rule",
 		Did:   fmt.Sprintf("Set %s's instances to %d (from %d) for %s, queued at a busy one", role, to, from, t),
 		Why: fmt.Sprintf("the rule takes it back once nothing waits at %s for %s; zmina seat set %s instances=%d takes it back now",
@@ -201,12 +202,12 @@ func seatRecorded(s *shift.Shift, ask asks.Ask, role string, from, to int) error
 		return err
 	}
 
-	j := readRulesJournal(s.Crew)
-	if slices.ContainsFunc(j.Entries, func(e rulesEntry) bool { return e.What == seatAdded && e.Item == closed.ID }) {
+	j := rulework.ReadRulesJournal(s.Crew)
+	if slices.ContainsFunc(j.Entries, func(e rulework.RulesEntry) bool { return e.What == rulework.SeatAdded && e.Item == closed.ID }) {
 		return nil
 	}
 
-	return ruleJournalAdd(s, rulesEntry{Kind: rule.KindSeat, What: seatAdded, Item: closed.ID, By: ruleVersion(closed.Rule),
+	return rulework.RuleJournalAdd(s, rulework.RulesEntry{Kind: rule.KindSeat, What: rulework.SeatAdded, Item: closed.ID, By: rulework.RuleVersion(closed.Rule),
 		Role: role, From: from, To: to})
 }
 
@@ -248,8 +249,8 @@ func (a *app) seatBackBeat() {
 	due := false
 
 	if a.readState(func(s *shift.Shift) error {
-		j := readRulesJournal(s.Crew)
-		due = !j.unread && len(j.seatsOut()) > 0 && s.State.Stopped.IsZero() && !s.Crew.IsRetired()
+		j := rulework.ReadRulesJournal(s.Crew)
+		due = !j.Unread && len(j.SeatsOut()) > 0 && s.State.Stopped.IsZero() && !s.Crew.IsRetired()
 
 		return nil
 	}) != nil || !due {
@@ -261,36 +262,15 @@ func (a *app) seatBackBeat() {
 	}
 }
 
-// seatsOut are the indexes of the instances the seat rule added that are neither taken back nor left.
-func (j rulesJournal) seatsOut() []int {
-	ended := map[string]bool{}
-
-	for _, e := range j.Entries {
-		if e.Kind == rule.KindSeat && (e.What == seatBack || e.What == seatLeft) {
-			ended[e.Item] = true
-		}
-	}
-
-	var out []int
-
-	for i, e := range j.Entries {
-		if e.Kind == rule.KindSeat && e.What == seatAdded && !ended[e.Item] {
-			out = append(out, i)
-		}
-	}
-
-	return out
-}
-
 // seatBackPass is one look at each instance the seat rule added, under the state lock (seatBackBeat).
 func seatBackPass(s *shift.Shift) error {
-	j := readRulesJournal(s.Crew)
-	if j.unread {
+	j := rulework.ReadRulesJournal(s.Crew)
+	if j.Unread {
 		return nil
 	}
 
 	now, wrote := s.Now(), false
-	out := j.seatsOut()
+	out := j.SeatsOut()
 
 	for n, i := range out {
 		e := &j.Entries[i]
@@ -306,7 +286,7 @@ func seatBackPass(s *shift.Shift) error {
 				got = strconv.Itoa(r.Instances)
 			}
 
-			j.Entries = append(j.Entries, seatEnd(*e, seatLeft, now, "instances: is "+got+" now, not the "+strconv.Itoa(e.To)+
+			j.Entries = append(j.Entries, seatEnd(*e, rulework.SeatLeft, now, "instances: is "+got+" now, not the "+strconv.Itoa(e.To)+
 				" the rule set: left to whoever changed it"))
 			wrote = true
 
@@ -342,7 +322,7 @@ func seatBackPass(s *shift.Shift) error {
 		return nil
 	}
 
-	return j.write(s.Crew)
+	return j.Write(s.Crew)
 }
 
 // seatBusy reports whether a task waits at role, or its newest instance (the to-th) holds one.
@@ -362,7 +342,7 @@ func seatBusy(s *shift.Shift, role string, to int) bool {
 // seatTakeBack takes back the instance entry e records, once nothing has waited for seatBackAfter: instances: back to what it was,
 // when the kind still reads on, with a decided item for the owner's digest (his redo of it demotes the kind, as any rule-taken item);
 // otherwise the instance is left and the dispatcher told how to take it back by hand. It is the journal's entry that ends e.
-func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
+func seatTakeBack(s *shift.Shift, e rulework.RulesEntry) (rulework.RulesEntry, error) {
 	now, by := s.Now(), fmt.Sprintf("rule %s v%d", rule.KindSeat, rule.SeatVersion)
 	since := e.Empty.Local().Format("2006-01-02 15:04")
 
@@ -372,7 +352,7 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 		tk = a.Task
 	}
 
-	if r := readRule(s.Crew, rule.KindSeat); r.Mode != crew.RuleOn {
+	if r := rulework.ReadRule(s.Crew, rule.KindSeat); r.Mode != crew.RuleOn {
 		why := "seat reads as " + string(r.Mode)
 		if r.Why != "" {
 			why += ": " + r.Why
@@ -384,12 +364,12 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 		_, err := s.Note("zmina", fmt.Sprintf("%s · the instance of %s the seat rule added stays: %s. Nothing waits at it since %s: "+
 			"zmina seat set %s instances=%d takes it back", e.Item, e.Role, why, since, e.Role, e.From), false)
 
-		return seatEnd(e, seatLeft, now, why), err
+		return seatEnd(e, rulework.SeatLeft, now, why), err
 	}
 
 	if why, err := seatInstances(s, e.Role, e.From, by+", taking back "+e.Item); why != "" || err != nil {
 		if err != nil {
-			return rulesEntry{}, err
+			return rulework.RulesEntry{}, err
 		}
 
 		s.Log("zmina", "rule-not-taken", tk, fmt.Sprintf("%s · %s not taken back: %s", e.Item, e.Role, why))
@@ -397,7 +377,7 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 		_, err := s.Note("zmina", fmt.Sprintf("%s · the instance of %s the seat rule added was not taken back: %s; zmina seat set %s "+
 			"instances=%d takes it back", e.Item, e.Role, why, e.Role, e.From), false)
 
-		return seatEnd(e, seatLeft, now, why), err
+		return seatEnd(e, rulework.SeatLeft, now, why), err
 	}
 
 	top := e.Role + "#" + strconv.Itoa(e.To)
@@ -420,7 +400,7 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 			"wrong: the kind goes back to shadow",
 		Rule: &rr}, now)
 	if err != nil {
-		return rulesEntry{}, err
+		return rulework.RulesEntry{}, err
 	}
 
 	s.Log("zmina", "rule-taken", tk, fmt.Sprintf("%s · %s took back %s's instance %d (idle since %s); %s for the owner's digest", e.Item,
@@ -429,10 +409,10 @@ func seatTakeBack(s *shift.Shift, e rulesEntry) (rulesEntry, error) {
 	_, err = s.Note("zmina", fmt.Sprintf("%s · %s took back the instance of %s it added (%d -> %d, idle since %s); %s records it for the "+
 		"owner", e.Item, by, e.Role, e.To, e.From, since, item.ID), false)
 
-	return seatEnd(e, seatBack, now, item.ID), err
+	return seatEnd(e, rulework.SeatBack, now, item.ID), err
 }
 
 // seatEnd is the journal's entry that ends the added instance e: taken back (why: the decided item) or left (why: the reason).
-func seatEnd(e rulesEntry, what string, at time.Time, why string) rulesEntry {
-	return rulesEntry{Kind: rule.KindSeat, What: what, At: at, Item: e.Item, Role: e.Role, From: e.From, To: e.To, Why: why}
+func seatEnd(e rulework.RulesEntry, what string, at time.Time, why string) rulework.RulesEntry {
+	return rulework.RulesEntry{Kind: rule.KindSeat, What: what, At: at, Item: e.Item, Role: e.Role, From: e.From, To: e.To, Why: why}
 }

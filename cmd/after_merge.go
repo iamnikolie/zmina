@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/route"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -263,7 +264,7 @@ func (a *app) deployedCommand() *cobra.Command {
 
 			if err := a.readState(func(s *shift.Shift) error {
 				tasks, bad, err := taskStore(s.Crew).ScanFiles()
-				unread = unreadableLedger(bad, nil)
+				unread = rulework.UnreadableLedger(bad, nil)
 
 				items, _, _ := askStore(s.Crew).Scan()
 				view = newReachView(tasks, items)
@@ -434,7 +435,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 			return err
 		}
 
-		unread = unreadableLedger(bad, nil)
+		unread = rulework.UnreadableLedger(bad, nil)
 
 		for _, t := range tasks {
 			if t.AfterMerge.Pending() {

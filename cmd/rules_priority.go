@@ -6,6 +6,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -30,7 +31,7 @@ func priorityFor(c *crew.Crew) *shift.Priority {
 // hand set it, and only for a kind this build acts on: priority is not one of them yet, so on reads as shadow and nothing is held back
 // by the rule).
 func priorityMode(c *crew.Crew) crew.RuleMode {
-	return readRule(c, rule.KindPriority).Mode
+	return rulework.ReadRule(c, rule.KindPriority).Mode
 }
 
 // priorityOthers is every other crew of this machine that holds a seat start now (shift.State.HoldsStart), with its rank and oldest

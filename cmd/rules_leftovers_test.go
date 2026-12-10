@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -37,7 +38,7 @@ func TestRuleUnreadableAskNamesTheFileToMend(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(bad, []byte("{"), 0o600))
 
-	r := readRule(mustCrew(t, file), "accept")
+	r := rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, bad)
 	assert.NotContains(t, r.Why, "rules resume")
@@ -52,7 +53,7 @@ func TestRuleUnreadableAskNamesTheFileToMend(t *testing.T) {
 	assert.Equal(t, string(before), string(after), "a resume that cannot end it writes nothing")
 
 	require.NoError(t, os.WriteFile(bad, good, 0o600))
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode, "mended, the demotion ends")
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode, "mended, the demotion ends")
 
 	out, _, err := zm(t, file, "rules", "resume", "accept")
 	require.NoError(t, err)
@@ -121,7 +122,7 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	require.NoError(t, todo("add", "--rule", "accept", "--task", "T-1", "--from", "dev"))
 	_, err = a.rulesPass(context.Background())
 	require.NoError(t, err)
-	require.True(t, ruleRedoable(ruleAskOf(t, file, "A-12")))
+	require.True(t, rulework.RuleRedoable(ruleAskOf(t, file, "A-12")))
 
 	demoted := now.Add(-8 * 24 * time.Hour)
 	clock = demoted
@@ -142,15 +143,15 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	assert.Equal(t, string(before), string(after), "a refused answer writes no demotion")
 
 	c := mustCrew(t, file)
-	_, ok := ruleDemotion(c, rule.KindAccept)
+	_, ok := rulework.RuleDemotion(c, rule.KindAccept)
 	assert.False(t, ok, "the kind stays resumed")
-	assert.True(t, readRulesJournal(c).lastDemoted(rule.KindAccept).Equal(demoted))
+	assert.True(t, rulework.ReadRulesJournal(c).LastDemoted(rule.KindAccept).Equal(demoted))
 
 	items, problems, err := askStore(c).Scan()
 	require.NoError(t, err)
 	require.Empty(t, problems)
 
-	r := ruleReports(items, c.Rules, readRulesJournal(c), rule.KindAccept, time.Time{}, now)
+	r := ruleReports(items, c.Rules, rulework.ReadRulesJournal(c), rule.KindAccept, time.Time{}, now)
 	require.Len(t, r, 1)
 	assert.True(t, r[0].First.Equal(demoted), "from the real demotion, not the refused repeat")
 	assert.Equal(t, 8, r[0].Days)
@@ -180,14 +181,14 @@ func TestRuleShadowDaysFromAJournalOnlyDemotion(t *testing.T) {
 	older := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, day(30))
 	assert.True(t, older.First.Equal(day(20)), "a demotion before the first typed ask: from the ask")
 
-	j := rulesJournal{Entries: []rulesEntry{
-		{Kind: rule.KindAccept, What: ruleDemoted, At: day(5)},
-		{Kind: rule.KindAccept, What: ruleDemoted, At: day(3)},
-		{Kind: rule.KindAccept, What: ruleResumed, At: day(2)},
-		{Kind: rule.KindSeat, What: ruleDemoted, At: day(1)},
+	j := rulework.RulesJournal{Entries: []rulework.RulesEntry{
+		{Kind: rule.KindAccept, What: rulework.RuleDemoted, At: day(5)},
+		{Kind: rule.KindAccept, What: rulework.RuleDemoted, At: day(3)},
+		{Kind: rule.KindAccept, What: rulework.RuleResumed, At: day(2)},
+		{Kind: rule.KindSeat, What: rulework.RuleDemoted, At: day(1)},
 	}}
-	assert.True(t, j.lastDemoted(rule.KindAccept).Equal(day(3)))
-	assert.True(t, rulesJournal{}.lastDemoted(rule.KindAccept).IsZero())
+	assert.True(t, j.LastDemoted(rule.KindAccept).Equal(day(3)))
+	assert.True(t, rulework.RulesJournal{}.LastDemoted(rule.KindAccept).IsZero())
 
 	tallies := ruleReports(items, crew.Rules{}, j, rule.KindAccept, time.Time{}, now)
 	require.Len(t, tallies, 1)

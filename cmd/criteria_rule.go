@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -30,93 +31,13 @@ import (
 // instead, at once (a decide) while rules.pings allows that day. His answer in words to a sample, or his redo of the decided item,
 // demotes the kind.
 
-// sampleFirst is how many drafts a rule accepts, from the kind's start or its last resume, that all go to the owner as samples;
-// after them, one of every sampleEvery does, which one drawn as they come.
-const (
-	sampleFirst = 10
-	sampleEvery = 5
-)
-
-// meaningAsk is what todo add --rule criteria:<k> (and todo decided) makes of an ask about a draft: the draft's absolute path and
-// the sum of its text now, and its default words and recommendation.
-func meaningAsk(c *crew.Crew, k string, ask *asks.Ask, noText bool, draft string) (string, string, error) {
-	if draft == "" {
-		return "", "", fmt.Errorf("--rule %s is about a draft: --draft <path>", rule.Meaning(k))
-	}
-
-	path, err := filepath.Abs(draft)
-	if err != nil {
-		return "", "", err
-	}
-
-	text, err := os.ReadFile(path)
-	if err != nil {
-		return "", "", fmt.Errorf("--draft: %w", err)
-	}
-
-	if err := criteria.CheckDraft(text); err != nil {
-		return "", "", fmt.Errorf("--draft %s: %w", path, err)
-	}
-
-	if ask.Task != "" {
-		if _, err := taskStore(c).Get(ask.Task); err != nil {
-			return "", "", fmt.Errorf("--rule %s: %w", rule.Meaning(k), err)
-		}
-	}
-
-	switch {
-	case ask.Kind == asks.Decided && noText:
-		ask.Text = "Accepted the " + k + " draft " + path
-	case ask.Kind == asks.Decided:
-	case noText:
-		ask.Text = "Accept the " + k + " draft " + path + ": does it meet the owner's criteria?"
-	}
-
-	if ask.Rec == "" && ask.Kind != asks.Decided {
-		ask.Rec = "accept it"
-	}
-
-	return path, criteria.Sum(text), nil
-}
-
-// criteriaStoreOf is the crew's criteria and their checks.
-func criteriaStoreOf(c *crew.Crew) criteria.Store { return criteria.Store{Dir: c.Layout().Criteria()} }
-
-// checkCriteria warns of each kind whose latest criteria version the owner's zmina criteria set did not write (a file written
-// or rewritten by another hand): no rule holds a draft to it, every ask of the kind goes to the owner. Nothing when every kind's
-// latest is his, or none is written.
-func checkCriteria(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	store := criteriaStoreOf(c)
-
-	kinds, err := store.Kinds()
-	if err != nil {
-		add("criteria", "warn", "criteria: %s does not read: %v", c.Layout().Criteria(), err)
-
-		return
-	}
-
-	for _, k := range kinds {
-		v, err := store.Latest(k)
-		if err != nil {
-			add("criteria", "warn", "criteria: %s does not read: %v", k, err)
-
-			continue
-		}
-
-		if why := store.Owned(v); why != "" {
-			add("criteria", "warn", "criteria: %s %s; no rule holds a draft to it, its asks go to the owner: zmina criteria set %s "+
-				"--file <the text> from his shell writes the text he means", k, why, k)
-		}
-	}
-}
-
 // criteriaGather runs zmina's checker on the draft a typed ask of a kind read by meaning names, and reads what the rule needs: the
 // check (nil when none ran), the kind's latest version, the version file's sum now, the draft's sum now, and the earlier checks of
 // the same text under the same version that failed. It runs with no lock but the rules' own: the checker may take minutes.
 func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, now time.Time) (rule.CriteriaFacts, *criteria.Check) {
 	f := rule.CriteriaFacts{Decide: held.Class == asks.Decide, Security: held.Security, Asked: held.Rule.DraftSum}
 	k, _ := rule.MeaningOf(held.Rule.Kind)
-	store := criteriaStoreOf(c)
+	store := rulework.CriteriaStoreOf(c)
 
 	if v, err := store.Latest(k); err == nil {
 		f.Latest, f.NotOwners = v.N, store.Owned(v)
@@ -224,7 +145,7 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 		return "no check ran", nil
 	}
 
-	store := criteriaStoreOf(s.Crew)
+	store := rulework.CriteriaStoreOf(s.Crew)
 
 	why, err := store.Stale(*ch)
 	if err != nil {
@@ -252,8 +173,8 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 		return "the draft checked is not the text asked about", nil
 	}
 
-	j := readRulesJournal(s.Crew)
-	if j.unread {
+	j := rulework.ReadRulesJournal(s.Crew)
+	if j.Unread {
 		return "rules.json does not read", nil
 	}
 
@@ -262,14 +183,14 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 		return "", err
 	}
 
-	n, _ := acceptedSince(items, ask.Rule.Kind, resumedAt(j, ask.Rule.Kind))
+	n, _ := rulework.AcceptedSince(items, ask.Rule.Kind, rulework.ResumedAt(j, ask.Rule.Kind))
 	n++
 
-	if err := ruleIntent(s, ask, rulesEntry{N: n}); err != nil {
+	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{N: n}); err != nil {
 		return "", err
 	}
 
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", ruleVersion(ask.Rule), s.Now())
+	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, "", rulework.RuleVersion(ask.Rule), s.Now())
 	if err != nil {
 		return "", err
 	}
@@ -282,7 +203,7 @@ func takeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(st
 		return "", err
 	}
 
-	return "", ruleEnd(s, ask.Rule.Kind, ask.ID, ruleTaken, "")
+	return "", rulework.RuleEnd(s, ask.Rule.Kind, ask.ID, rulework.RuleTaken, "")
 }
 
 // criteriaRecorded is the trail of the n-th draft a meaning rule accepted, closed: the owner's item (a sample, the first ones and
@@ -295,12 +216,12 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 		return err
 	}
 
-	by := ruleVersion(closed.Rule)
+	by := rulework.RuleVersion(closed.Rule)
 	draft := ch.Draft
 	met := fmt.Sprintf("%d of %d criteria of %s v%d met (check %d, checker %s for %s, %s)", len(ch.Results), len(ch.Results), ch.Kind,
 		ch.Version, ch.N, ch.Family, ch.Author, ch.AuthorFamily)
 
-	tk := ruleTake{
+	tk := rulework.RuleTake{
 		Title: "Accepted the " + ch.Kind + " draft " + filepath.Base(draft) + " by rule",
 		Did:   "Accepted the " + ch.Kind + " draft " + draft + ": " + met,
 		Why:   "accepted no. " + strconv.Itoa(n) + " of the kind since its start or last resume",
@@ -308,14 +229,14 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 		Told:  "your draft " + draft + " is accepted: " + met + ".",
 	}
 
-	_, samples := acceptedSince(items, closed.Rule.Kind, resumedAt(readRulesJournal(s.Crew), closed.Rule.Kind))
+	_, samples := rulework.AcceptedSince(items, closed.Rule.Kind, rulework.ResumedAt(rulework.ReadRulesJournal(s.Crew), closed.Rule.Kind))
 
-	if sampled(n, sampleTaken(n, samples), rand.IntN) {
+	if rulework.Sampled(n, rulework.SampleTaken(n, samples), rand.IntN) {
 		tk.Sample = true
 		tk.Class = asks.Look
 
 		// rules.pings as the owner's hand last wrote it: a cap raised by anyone else reads as none.
-		if pings, _ := rulePings(s.Crew); samplesAtOnce(items, s.Now()) < pings {
+		if pings, _ := rulework.RulePings(s.Crew); rulework.SamplesAtOnce(items, s.Now()) < pings {
 			tk.Class = asks.Decide
 		}
 
@@ -326,83 +247,13 @@ func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int
 	return ruleRecordedOnce(s, closed, tk)
 }
 
-// sampled reports whether the n-th draft a rule accepted goes to the owner as a sample: each of the first ten, then one of each
-// five after (11-15, 16-20, ...), drawn as they come so that the count tells no role which draft he reads: none when taken (one
-// of n's five was a sample already), else one chance in the drafts left in the five, the last of them sure. draw(k) is a random
-// number in [0, k).
-func sampled(n int, taken bool, draw func(int) int) bool {
-	switch {
-	case n <= sampleFirst:
-		return true
-	case taken:
-		return false
-	}
-
-	return draw(sampleEvery-(n-sampleFirst-1)%sampleEvery) == 0
-}
-
-// sampleTaken reports whether one of the five the n-th accepted draft is in was a sample already, out of the samples the rule
-// added since the kind's start or last resume: one a five after the first ten.
-func sampleTaken(n, samples int) bool {
-	return n > sampleFirst && samples > sampleFirst+(n-sampleFirst-1)/sampleEvery
-}
-
-// acceptedSince is how many drafts the rule of kind accepted at or after since (the decided items and the samples it added), and
-// how many of them were samples.
-func acceptedSince(items []asks.Ask, kind string, since time.Time) (int, int) {
-	n, samples := 0, 0
-
-	for _, it := range items {
-		r := it.Rule
-		if r == nil || r.Kind != kind || r.Mode != asks.RuleOn || r.Of == "" || it.Created.Before(since) {
-			continue
-		}
-
-		if it.Kind == asks.Decided || r.Sampled() {
-			n++
-		}
-
-		if r.Sampled() {
-			samples++
-		}
-	}
-
-	return n, samples
-}
-
-// resumedAt is when kind was last resumed (zero: never): the count of accepted drafts starts again there, the first ten sampled
-// again.
-func resumedAt(j rulesJournal, kind string) time.Time {
-	for _, e := range slices.Backward(j.Entries) {
-		if e.Kind == kind && e.What == ruleResumed {
-			return e.At
-		}
-	}
-
-	return time.Time{}
-}
-
-// samplesAtOnce is how many samples of accepted drafts went to the owner at once (decides) in the 24 hours before now, every kind
-// read by meaning together: rules.pings caps them.
-func samplesAtOnce(items []asks.Ask, now time.Time) int {
-	n := 0
-
-	for _, it := range items {
-		if it.Rule.Sampled() && it.Class == asks.Decide && it.Created.After(now.Add(-24*time.Hour)) {
-			n++
-		}
-	}
-
-	return n
-}
-
 // sampleText is a sample as the owner reads it: what was accepted and by which check, each criterion the checker answered with
 // its quote, how to answer, and the draft whole as the checker read it.
 func sampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "%s accepted the %s draft %s answering %s (accepted no. %d; the first %d come to you, then one of each %d, "+
-		"drawn at random). Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, sampleFirst, sampleEvery,
+		"drawn at random). Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, rulework.SampleFirst, rulework.SampleEvery,
 		ch.Version, short12(ch.Sum), ch.N, ch.Family, ch.Author, ch.AuthorFamily)
 
 	for _, r := range ch.Results {
@@ -557,7 +408,7 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 			}
 
 			return a.readState(func(s *shift.Shift) error {
-				checks, err := criteriaStoreOf(s.Crew).Checks(args[0])
+				checks, err := rulework.CriteriaStoreOf(s.Crew).Checks(args[0])
 				if err != nil {
 					return err
 				}

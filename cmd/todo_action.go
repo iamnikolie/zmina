@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -190,7 +191,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 
 		var ruleSaid string
 		if typed {
-			ruleSaid = ruleCrewSyncAsk(s.Crew, &ask)
+			ruleSaid = rulework.RuleCrewSyncAsk(s.Crew, &ask)
 		}
 
 		store := askStore(s.Crew)

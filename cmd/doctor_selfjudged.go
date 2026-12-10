@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
+	"github.com/iamnikolie/zmina/internal/rulework"
 )
 
 // checkSelfJudged is zmina doctor's self-judged section: each place this crew's file and ledger let a role judge its own case, with
@@ -19,7 +20,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 	items, badAsks, _ := askStore(c).Scan()
 
 	// The counts below leave out what did not read: said, so that none of them reads as the whole.
-	if unread := unreadableLedger(badTasks, badAsks); len(unread) > 0 {
+	if unread := rulework.UnreadableLedger(badTasks, badAsks); len(unread) > 0 {
 		files := "files"
 		if len(unread) == 1 {
 			files = "file"

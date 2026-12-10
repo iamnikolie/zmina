@@ -8,6 +8,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -74,7 +75,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	doctor.CheckReview(c, add)
 	doctor.CheckReconcile(c, add)
 	checkRules(c, add)
-	checkCriteria(c, add)
+	rulework.CheckCriteria(c, add)
 	checkRank(c, add)
 }
 
@@ -107,7 +108,7 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 	var acts []string
 
 	for _, k := range c.Rules.Kinds() {
-		r := readRule(c, k)
+		r := rulework.ReadRule(c, k)
 		if r.File == crew.RuleOff {
 			continue
 		}
@@ -123,7 +124,7 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 	if n := c.Rules.Pings(); n > 0 {
 		pings = fmt.Sprintf(" · pings %d a day", n)
 
-		if got, why := rulePings(c); why != "" {
+		if got, why := rulework.RulePings(c); why != "" {
 			pings = fmt.Sprintf(" · pings %d a day", got)
 
 			add("rules", "warn", "rules: pings %d in the file, read as 0: %s", n, why)

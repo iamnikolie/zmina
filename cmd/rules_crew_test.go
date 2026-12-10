@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/rulework"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,7 +101,7 @@ func TestCrewHistoryRestoreOfOnIsNotTheOwnersOn(t *testing.T) {
 	sayRules(t, crewFile, "{accept: on}")
 	_, _, err = zm(t, crewFile, "ls")
 	require.NoError(t, err)
-	require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, crewFile), "accept").Mode)
+	require.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, crewFile), "accept").Mode)
 
 	_, _, err = zm(t, crewFile, "rules", "set", "accept", "off")
 	require.NoError(t, err)
@@ -127,7 +128,7 @@ func TestCrewHistoryRestoreOfOnIsNotTheOwnersOn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "reads as shadow until zmina rules set <kind> on")
 
-	r := readRule(mustCrew(t, crewFile), "accept")
+	r := rulework.ReadRule(mustCrew(t, crewFile), "accept")
 	assert.Equal(t, crew.RuleOn, r.File)
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "carrying in a whole file")
@@ -135,5 +136,5 @@ func TestCrewHistoryRestoreOfOnIsNotTheOwnersOn(t *testing.T) {
 	// His own write makes it his.
 	_, _, err = zm(t, crewFile, "rules", "set", "accept", "on")
 	require.NoError(t, err)
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, crewFile), "accept").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, crewFile), "accept").Mode)
 }

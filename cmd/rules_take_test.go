@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -36,7 +37,7 @@ func syncOnWorld(t *testing.T, there func(string) string) *pushWorld {
 
 	_, errOut, err := w.zmAct("rules", "set", "crew-sync", "on")
 	require.NoError(t, err, errOut)
-	require.Equal(t, crew.RuleOn, readRule(mustCrew(t, w.file), rule.KindCrewSync).Mode)
+	require.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, w.file), rule.KindCrewSync).Mode)
 
 	return w
 }
@@ -78,7 +79,7 @@ func TestRuleCrewSyncOnPushesAndARedoDemotes(t *testing.T) {
 	_, errOut, err := w.zmAct("todo", "answer", "A-2", "ask me first")
 	require.NoError(t, err, errOut)
 
-	r := readRule(mustCrew(t, w.file), rule.KindCrewSync)
+	r := rulework.ReadRule(mustCrew(t, w.file), rule.KindCrewSync)
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "A-2")
 
@@ -139,13 +140,13 @@ func idleFor(t *testing.T, file string, d time.Duration) {
 	t.Helper()
 
 	c := mustCrew(t, file)
-	j := readRulesJournal(c)
-	out := j.seatsOut()
+	j := rulework.ReadRulesJournal(c)
+	out := j.SeatsOut()
 	require.Len(t, out, 1)
 	require.False(t, j.Entries[out[0]].Empty.IsZero(), "the beat saw it idle")
 
 	j.Entries[out[0]].Empty = time.Now().Add(-d)
-	require.NoError(t, j.write(c))
+	require.NoError(t, j.Write(c))
 }
 
 // T-2 leaves dev's queue.
@@ -181,13 +182,13 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 	assert.Equal(t, asks.Decided, item.Kind)
 	assert.Equal(t, "A-1", item.Rule.Of)
 	assert.Contains(t, item.Text, "Set dev's instances to 3 (from 2) for T-2")
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), rule.KindSeat).Mode, "an instances: edit leaves the kind as the owner set it")
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), rule.KindSeat).Mode, "an instances: edit leaves the kind as the owner set it")
 
 	// While T-2 waits nothing is taken back.
 	seatBackNow(t, file)
-	j := readRulesJournal(mustCrew(t, file))
-	require.Len(t, j.seatsOut(), 1)
-	assert.True(t, j.Entries[j.seatsOut()[0]].Empty.IsZero())
+	j := rulework.ReadRulesJournal(mustCrew(t, file))
+	require.Len(t, j.SeatsOut(), 1)
+	assert.True(t, j.Entries[j.SeatsOut()[0]].Empty.IsZero())
 
 	queueEmpty(t, file)
 	seatBackNow(t, file)
@@ -200,7 +201,7 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 	idleFor(t, file, 3*time.Hour)
 	seatBackNow(t, file)
 	assert.Equal(t, 2, mustCrew(t, file).Roles["dev"].Instances, "taken back")
-	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut())
+	assert.Empty(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut())
 
 	back := ruleAskOf(t, file, "A-3")
 	assert.Equal(t, asks.Decided, back.Kind)
@@ -212,7 +213,7 @@ func TestRuleSeatOnAddsAnInstanceAndTakesItBack(t *testing.T) {
 	// The owner's redo of the take-back demotes the kind as any item a rule took.
 	_, _, err = zm(t, file, "todo", "answer", "A-3", "keep three")
 	require.NoError(t, err)
-	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), rule.KindSeat).Mode)
+	assert.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), rule.KindSeat).Mode)
 }
 
 // The instance stays when the kind no longer reads on by the time the role is idle, and when instances: is not what the rule set: the
@@ -229,7 +230,7 @@ func TestRuleSeatOnLeavesTheInstance(t *testing.T) {
 
 		seatBackNow(t, file)
 		assert.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)
-		assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut())
+		assert.Empty(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut())
 		assert.Equal(t, 2, askCount(t, file), "no item: nothing taken")
 		assert.Contains(t, loopEvents(t, file), "rule-not-taken")
 	})
@@ -243,8 +244,8 @@ func TestRuleSeatOnLeavesTheInstance(t *testing.T) {
 		seatBackNow(t, file)
 		assert.Equal(t, 4, mustCrew(t, file).Roles["dev"].Instances)
 
-		j := readRulesJournal(mustCrew(t, file))
-		assert.Empty(t, j.seatsOut())
+		j := rulework.ReadRulesJournal(mustCrew(t, file))
+		assert.Empty(t, j.SeatsOut())
 
 		raw, err := json.Marshal(j.Entries[len(j.Entries)-1])
 		require.NoError(t, err)
@@ -259,21 +260,21 @@ func TestRuleSeatTakesBackStackedAdditionsNewestFirst(t *testing.T) {
 	require.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)
 
 	c := mustCrew(t, file)
-	j := readRulesJournal(c)
-	j.Entries = append([]rulesEntry{{Kind: rule.KindSeat, What: seatAdded, Item: "A-9", By: "rule seat v1", Role: "dev", From: 1,
+	j := rulework.ReadRulesJournal(c)
+	j.Entries = append([]rulework.RulesEntry{{Kind: rule.KindSeat, What: rulework.SeatAdded, Item: "A-9", By: "rule seat v1", Role: "dev", From: 1,
 		To: 2}}, j.Entries...)
-	require.NoError(t, j.write(c))
+	require.NoError(t, j.Write(c))
 
 	aged := func() {
 		c := mustCrew(t, file)
-		j := readRulesJournal(c)
+		j := rulework.ReadRulesJournal(c)
 
-		for _, i := range j.seatsOut() {
+		for _, i := range j.SeatsOut() {
 			require.False(t, j.Entries[i].Empty.IsZero(), "the beat saw %s idle", j.Entries[i].Item)
 			j.Entries[i].Empty = time.Now().Add(-3 * time.Hour)
 		}
 
-		require.NoError(t, j.write(c))
+		require.NoError(t, j.Write(c))
 	}
 
 	queueEmpty(t, file)
@@ -283,16 +284,16 @@ func TestRuleSeatTakesBackStackedAdditionsNewestFirst(t *testing.T) {
 	seatBackNow(t, file)
 	assert.Equal(t, 2, mustCrew(t, file).Roles["dev"].Instances, "the newer addition taken back")
 
-	j = readRulesJournal(mustCrew(t, file))
-	require.Len(t, j.seatsOut(), 1, "the older one still waits")
-	assert.Equal(t, "A-9", j.Entries[j.seatsOut()[0]].Item)
+	j = rulework.ReadRulesJournal(mustCrew(t, file))
+	require.Len(t, j.SeatsOut(), 1, "the older one still waits")
+	assert.Equal(t, "A-9", j.Entries[j.SeatsOut()[0]].Item)
 
 	seatBackNow(t, file)
 	assert.Equal(t, 1, mustCrew(t, file).Roles["dev"].Instances, "the older one taken back")
-	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut())
+	assert.Empty(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut())
 
-	for _, e := range readRulesJournal(mustCrew(t, file)).Entries {
-		assert.NotEqual(t, seatLeft, e.What, "%+v", e)
+	for _, e := range rulework.ReadRulesJournal(mustCrew(t, file)).Entries {
+		assert.NotEqual(t, rulework.SeatLeft, e.What, "%+v", e)
 	}
 }
 
@@ -327,11 +328,11 @@ func TestRulesJournalUnreadDemotesEveryActingKind(t *testing.T) {
 	require.NoError(t, os.WriteFile(mustCrew(t, file).Layout().RulesJournal(), []byte("{"), 0o600))
 
 	for _, k := range []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat} {
-		_, ok := readRulesJournal(mustCrew(t, file)).demoted(k)
+		_, ok := rulework.ReadRulesJournal(mustCrew(t, file)).Demoted(k)
 		assert.True(t, ok, k)
 	}
 
-	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), rule.KindSeat).Mode)
+	assert.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), rule.KindSeat).Mode)
 
 	seatBackNow(t, file)
 	assert.Equal(t, "{", string(must(os.ReadFile(mustCrew(t, file).Layout().RulesJournal()))), "nothing written over it")
@@ -356,9 +357,9 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 	edited := strings.Replace(strings.Replace(string(raw), "instances: 2", "instances: 3", 1), "max: 3", "max: 9", 1)
 	require.NoError(t, os.WriteFile(file, []byte(edited), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file, ruleHost: &ruleHost{
-		figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
-		rss:     func(int) (int64, bool) { return 0, false },
+	a := &app{out: io.Discard, err: io.Discard, crew: file, ruleHost: &rulework.RuleHost{
+		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
+		RSS:     func(int) (int64, bool) { return 0, false },
 	}}
 
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
@@ -367,8 +368,8 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 
 		var f rule.SeatFacts
 
-		pids := seatLedgerFacts(&f, s, tk)
-		seatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
+		pids := rulework.SeatLedgerFacts(&f, s, tk)
+		rulework.SeatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
 
 		ask, err := askStore(s.Crew).Get("A-1")
 		require.NoError(t, err)

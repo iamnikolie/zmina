@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/route"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -286,7 +287,7 @@ func (e errLedgerPartial) Error() string {
 // wholeLedger is what ScanFiles read, or errLedgerPartial when a file did not.
 func wholeLedger(tasks []task.Task, bad map[string]string, err error) ([]task.Task, error) {
 	if err == nil && len(bad) > 0 {
-		return nil, errLedgerPartial(unreadableLedger(bad, nil))
+		return nil, errLedgerPartial(rulework.UnreadableLedger(bad, nil))
 	}
 
 	return tasks, err

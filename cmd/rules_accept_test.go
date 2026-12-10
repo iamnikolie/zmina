@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -249,22 +250,22 @@ func TestShadowHidden(t *testing.T) {
 		return &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleShadow, Agreed: agreed, Answer: answer, Of: of}
 	}
 
-	assert.True(t, shadowHidden(shadow, take(accept("", "", ""), time.Hour), now), "no verdict yet")
-	assert.True(t, shadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, ""), 3*24*time.Hour), now), "agreed")
-	assert.False(t, shadowHidden(shadow, take(accept("", "", ""), verdictWait+time.Minute), now), "no verdict in a day: shown")
-	assert.False(t, shadowHidden(shadow, take(accept(asks.RuleMissed, asks.AnswerOwner, ""), time.Hour), now), "disagreed")
-	assert.False(t, shadowHidden(off, take(accept("", "", ""), time.Hour), now), "the kind set off: shown")
-	assert.False(t, shadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, "A-0"), time.Hour), now), "a rule's own take")
-	assert.False(t, shadowHidden(shadow, take(&asks.Rule{Kind: rule.KindSeat, Mode: asks.RuleShadow}, time.Hour), now), "seat")
-	assert.False(t, shadowHidden(shadow, take(nil, time.Hour), now), "an untyped decided item")
+	assert.True(t, rulework.ShadowHidden(shadow, take(accept("", "", ""), time.Hour), now), "no verdict yet")
+	assert.True(t, rulework.ShadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, ""), 3*24*time.Hour), now), "agreed")
+	assert.False(t, rulework.ShadowHidden(shadow, take(accept("", "", ""), rulework.VerdictWait+time.Minute), now), "no verdict in a day: shown")
+	assert.False(t, rulework.ShadowHidden(shadow, take(accept(asks.RuleMissed, asks.AnswerOwner, ""), time.Hour), now), "disagreed")
+	assert.False(t, rulework.ShadowHidden(off, take(accept("", "", ""), time.Hour), now), "the kind set off: shown")
+	assert.False(t, rulework.ShadowHidden(shadow, take(accept(asks.RuleAgree, asks.AnswerYes, "A-0"), time.Hour), now), "a rule's own take")
+	assert.False(t, rulework.ShadowHidden(shadow, take(&asks.Rule{Kind: rule.KindSeat, Mode: asks.RuleShadow}, time.Hour), now), "seat")
+	assert.False(t, rulework.ShadowHidden(shadow, take(nil, time.Hour), now), "an untyped decided item")
 
 	closed := take(accept(asks.RuleAgree, asks.AnswerYes, ""), time.Hour)
 	closed.State = asks.Answered
-	assert.False(t, shadowHidden(shadow, closed, now))
+	assert.False(t, rulework.ShadowHidden(shadow, closed, now))
 
 	ask := take(accept("", "", ""), time.Hour)
 	ask.Kind = asks.Decision
-	assert.False(t, shadowHidden(shadow, ask, now), "an ask is never hidden")
+	assert.False(t, rulework.ShadowHidden(shadow, ask, now), "an ask is never hidden")
 }
 
 // A batch item (a branch into main) stays on the owner's list whatever the verdict, while a task's take the rule agreed with is
@@ -283,11 +284,11 @@ func TestShadowHiddenBatchShown(t *testing.T) {
 			Rule: &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleShadow, Agreed: agreed, Answer: answer, Branch: branch}}
 	}
 
-	assert.True(t, shadowHidden(c, take("T-1", "", asks.RuleAgree, asks.AnswerYes), now), "a task's agreed take: hidden")
+	assert.True(t, rulework.ShadowHidden(c, take("T-1", "", asks.RuleAgree, asks.AnswerYes), now), "a task's agreed take: hidden")
 
 	for _, v := range [][2]string{{"", ""}, {asks.RuleAgree, asks.AnswerYes}, {asks.RuleAgree, asks.AnswerOwner},
 		{asks.RuleMissed, asks.AnswerOwner}, {asks.RuleFalseYes, asks.AnswerYes}} {
-		assert.False(t, shadowHidden(c, take("", "next", v[0], v[1]), now), "a batch item is never hidden: %v", v)
+		assert.False(t, rulework.ShadowHidden(c, take("", "next", v[0], v[1]), now), "a batch item is never hidden: %v", v)
 	}
 }
 
@@ -346,7 +347,7 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
 
 	c := mustCrew(t, file)
-	check := acceptCheck(c, (&app{}).ruleEnv(c))
+	check := rulework.AcceptCheck(c, (&app{}).ruleEnv(c))
 	require.NotNil(t, check.Run)
 
 	out, err := check.Run(context.Background(), t.TempDir())
@@ -371,7 +372,7 @@ func TestRuleAcceptCarriedStaysShadowPastTheRing(t *testing.T) {
 		require.NoError(t, err, "%v", args)
 	}
 
-	require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+	require.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 
 	as(t, "dev")
 
@@ -380,7 +381,7 @@ func TestRuleAcceptCarriedStaysShadowPastTheRing(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	r := readRule(mustCrew(t, file), "accept")
+	r := rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleShadow, r.Mode, "seat edits must not turn a carried accept on: %+v", r)
 
 	_, _, err := zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
