@@ -14,33 +14,39 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/turn"
 )
 
-// bin is testturn built once for the tests, which run it as a process: it execs its command.
-var bin string
+// bin is testturn for the tests, which run it as a process: this test binary again, which TestMain makes testturn when
+// asMain is set. No go build runs in the fast tests: a build is a real program a loaded machine stretches, and the one
+// code is tested either way.
+var bin = func() string {
+	if self, err := os.Executable(); err == nil {
+		return self
+	}
 
-// TestMain builds testturn once and keeps the tests' tmux sockets in testtmux's sandbox, which no server of the run
-// outlives.
+	return os.Args[0]
+}()
+
+// asMain, set, makes this test binary run testturn's main with the arguments it was given instead of the tests.
+const asMain = "TESTTURN_AS_MAIN"
+
+// runTests runs the tests; the slow file puts the tmux sandbox around them.
+var runTests = func(m *testing.M) int { return m.Run() }
+
+// TestMain runs this test binary as testturn (asMain) or as a guard (TESTTURN_GUARD names its file), else the tests.
 func TestMain(m *testing.M) {
 	if f := os.Getenv("TESTTURN_GUARD"); f != "" {
 		os.Exit(guardFor(f))
 	}
 
-	dir, err := os.MkdirTemp("", "testturn-")
-	if err != nil {
-		panic(err)
+	if os.Getenv(asMain) != "" {
+		turn.PollEvery = 50 * time.Millisecond // a handoff between runs is not what the tests wait two seconds for
+
+		os.Exit(run(os.Args[1:]))
 	}
 
-	bin = filepath.Join(dir, "testturn")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		panic(string(out))
-	}
-
-	code := testtmux.Main(m)
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(runTests(m))
 }
 
 // turn runs testturn with only the environment it is given, the slot files under lock.
@@ -48,7 +54,7 @@ func turnRun(t *testing.T, lock string, env []string, args ...string) *exec.Cmd 
 	t.Helper()
 
 	c := exec.Command(bin, args...)
-	c.Env = append([]string{"PATH=" + os.Getenv("PATH"), turn.EnvLock + "=" + lock, envWait + "=1m"}, env...)
+	c.Env = append([]string{"PATH=" + os.Getenv("PATH"), asMain + "=1", turn.EnvLock + "=" + lock, envWait + "=1m"}, env...)
 
 	return c
 }
@@ -145,7 +151,7 @@ func TestATurnNotGotInTimeIsNotATestFailure(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	c := turnRun(t, lock, []string{envWait + "=1s"}, "true")
+	c := turnRun(t, lock, []string{envWait + "=100ms"}, "true")
 	c.Stderr = &stderr
 	err := c.Run()
 
@@ -153,59 +159,8 @@ func TestATurnNotGotInTimeIsNotATestFailure(t *testing.T) {
 		t.Fatalf("status %d, want %d; %s", got, exitNoTurn, stderr.String())
 	}
 
-	if !strings.Contains(stderr.String(), "no turn in 1s") || !strings.Contains(stderr.String(), "slot 1 held") {
+	if !strings.Contains(stderr.String(), "no turn in 100ms") || !strings.Contains(stderr.String(), "slot 1 held") {
 		t.Fatalf("stderr: %s", stderr.String())
-	}
-}
-
-func TestAWaitingRunSaysWhoHoldsTheTurn(t *testing.T) {
-	dir := t.TempDir()
-	lock := filepath.Join(dir, "turn")
-
-	holder := turnRun(t, lock, nil, "sleep", "30")
-	holder.Dir = dir
-	holder.SysProcAttr = &unix.SysProcAttr{Setpgid: true} // its sleep, too, is stopped at the end
-
-	if err := holder.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = unix.Kill(-holder.Process.Pid, unix.SIGKILL); _ = holder.Wait() })
-	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
-
-	var stderr bytes.Buffer
-
-	c := turnRun(t, lock, []string{envWait + "=1s"}, "true")
-	c.Stderr = &stderr
-	_ = c.Run()
-
-	for _, want := range []string{"waiting for the machine's test turn", "slot 1 held by pid", "(sleep 30 in "} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr lacks %q: %s", want, stderr.String())
-		}
-	}
-}
-
-func TestATurnIsFreedWhenItsHolderDies(t *testing.T) {
-	lock := filepath.Join(t.TempDir(), "turn")
-
-	holder := turnRun(t, lock, nil, "sleep", "30")
-	holder.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-
-	if err := holder.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = unix.Kill(-holder.Process.Pid, unix.SIGKILL) }) // the sleep it ran
-
-	waitFor(t, func() bool { b, _ := os.ReadFile(lock + ".1"); return len(b) > 0 })
-
-	_ = holder.Process.Signal(os.Kill)
-	_ = holder.Wait()
-
-	c := turnRun(t, lock, []string{envWait + "=0"}, "true")
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
 	}
 }
 
@@ -246,35 +201,6 @@ func TestTheCommandsStatusIsReturned(t *testing.T) {
 	c := turnRun(t, filepath.Join(t.TempDir(), "turn"), nil, "sh", "-c", "exit 3")
 	if got := status(c.Run()); got != 3 {
 		t.Fatalf("status %d, want 3", got)
-	}
-}
-
-// A command a signal ended says so in the status, as a shell would; SIGTERM sent to testturn alone reaches it.
-func TestASignalReachesTheCommandAndItsStatusSaysSo(t *testing.T) {
-	lock := filepath.Join(t.TempDir(), "turn")
-
-	if got := status(turnRun(t, lock, nil, "sh", "-c", "kill -TERM $$").Run()); got != 128+int(unix.SIGTERM) {
-		t.Fatalf("status %d, want %d", got, 128+int(unix.SIGTERM))
-	}
-
-	started := filepath.Join(t.TempDir(), "started")
-	c := turnRun(t, lock, nil, "sh", "-c", `: >"$0"; exec sleep 30`, started)
-	c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-
-	if err := c.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = unix.Kill(-c.Process.Pid, unix.SIGKILL) })
-	waitFor(t, func() bool { _, err := os.Stat(started); return err == nil }) // the command runs: testturn listens
-
-	_ = c.Process.Signal(unix.SIGTERM)
-
-	ended := time.AfterFunc(time.Minute, func() { _ = unix.Kill(-c.Process.Pid, unix.SIGKILL) })
-	err := c.Wait()
-
-	if !ended.Stop() || status(err) != 128+int(unix.SIGTERM) {
-		t.Fatalf("SIGTERM did not end the command: %v", err)
 	}
 }
 
@@ -336,18 +262,6 @@ func TestBadSettingsAreUsageErrors(t *testing.T) {
 	}
 }
 
-func waitFor(t *testing.T, ok func() bool) {
-	t.Helper()
-
-	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if ok() {
-			return
-		}
-	}
-
-	t.Fatal("timed out")
-}
-
 // The reviewer's runs: a pipe planted as the slot or as a ticket in the queue, with no wait. The run ends at once,
 // refused or run, never blocked.
 func TestAPipeInTheSharedNamesDoesNotHangTheRun(t *testing.T) {
@@ -397,88 +311,6 @@ func TestAPipeInTheSharedNamesDoesNotHangTheRun(t *testing.T) {
 	}
 }
 
-// pids reads the pids a command wrote to path, waiting up to wait for it.
-func pids(t *testing.T, path string, n int, wait time.Duration) []int {
-	t.Helper()
-
-	for deadline := time.Now().Add(wait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		b, _ := os.ReadFile(path)
-		if f := strings.Fields(string(b)); len(f) == n && strings.HasSuffix(string(b), "\n") {
-			var out []int
-
-			for _, s := range f {
-				p, err := strconv.Atoi(s)
-				if err != nil {
-					t.Fatalf("%s: %q", path, b)
-				}
-
-				out = append(out, p)
-			}
-
-			return out
-		}
-	}
-
-	t.Fatalf("no %d pids in %s within %s", n, path, wait)
-
-	return nil
-}
-
-// killAtEnd stops each of pids at the end of the test, by its pid.
-func killAtEnd(t *testing.T, pids ...int) {
-	t.Cleanup(func() {
-		for _, p := range pids {
-			_ = unix.Kill(p, unix.SIGCONT)
-			_ = unix.Kill(p, unix.SIGKILL)
-		}
-	})
-}
-
-func gone(pid int) bool { return errors.Is(unix.Kill(pid, 0), unix.ESRCH) }
-
-// turnFree says whether a run can take the turn at once.
-func turnFree(t *testing.T, lock string) bool {
-	t.Helper()
-
-	return turnRun(t, lock, []string{envWait + "=0"}, "true").Run() == nil
-}
-
-// SIGINT and SIGQUIT sent to testturn alone, not by a terminal to its whole group, end its command and give the turn
-// back, as they did when testturn exec'd it.
-func TestAnInterruptSentToTheRunAloneEndsItsCommand(t *testing.T) {
-	for _, sig := range []unix.Signal{unix.SIGINT, unix.SIGQUIT} {
-		t.Run(unix.SignalName(sig), func(t *testing.T) {
-			dir := t.TempDir()
-			lock, pidFile := filepath.Join(dir, "turn"), filepath.Join(dir, "pid")
-
-			c := turnRun(t, lock, nil, "sh", "-c", `echo $$ >"$0"; exec sleep 30`, pidFile)
-			c.SysProcAttr = &unix.SysProcAttr{Setpgid: true}
-
-			if err := c.Start(); err != nil {
-				t.Fatal(err)
-			}
-
-			killAtEnd(t, c.Process.Pid)
-
-			cmd := pids(t, pidFile, 1, time.Minute)[0]
-			killAtEnd(t, cmd)
-
-			_ = c.Process.Signal(sig)
-
-			hung := time.AfterFunc(time.Minute, func() { _ = c.Process.Kill() })
-			err := c.Wait()
-
-			if !hung.Stop() {
-				t.Fatalf("%v sent to testturn alone did not end it in 1m; its command, pid %d, gone: %v", sig, cmd, gone(cmd))
-			}
-
-			if got := status(err); got != 128+int(sig) || !gone(cmd) || !turnFree(t, lock) {
-				t.Fatalf("status %d (want %d), command gone %v, turn free %v", got, 128+int(sig), gone(cmd), turnFree(t, lock))
-			}
-		})
-	}
-}
-
 // guardFor is this test binary run as a guard (TESTTURN_GUARD names its file): it holds the guards file as testshard's
 // guard does, writes "held" to its file, holds it for a second and writes "done" just before it ends.
 func guardFor(file string) int {
@@ -495,31 +327,4 @@ func guardFor(file string) int {
 	_ = os.WriteFile(file, []byte("done\n"), 0o600)
 
 	return 0
-}
-
-// The turn is given back only once no guard of a process group the command started apart from its own holds the
-// guards file: a guard outlives the command here, and testturn waits for it.
-func TestTheTurnWaitsForTheGuardsOfTheCommand(t *testing.T) {
-	dir := t.TempDir()
-	lock, guardFile := filepath.Join(dir, "turn"), filepath.Join(dir, "guard")
-
-	// The guard is started in the background, and the command ends once it holds the guards file.
-	script := `TESTTURN_GUARD="$1" "$0" & until [ -s "$1" ]; do sleep 0.05; done`
-
-	var out bytes.Buffer
-
-	c := turnRun(t, lock, nil, "sh", "-c", script, os.Args[0], guardFile)
-	c.Stderr = &out
-
-	if err := c.Run(); err != nil {
-		t.Fatalf("%v: %s", err, out.String())
-	}
-
-	if b, _ := os.ReadFile(guardFile); string(b) != "done\n" {
-		t.Fatalf("testturn gave the turn back while the guard was at %q: %s", b, out.String())
-	}
-
-	if !turnFree(t, lock) {
-		t.Fatal("the turn was not given back")
-	}
 }
