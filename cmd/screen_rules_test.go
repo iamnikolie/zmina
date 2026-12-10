@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 )
@@ -189,13 +188,4 @@ func TestRefusedScreenRulesAreToldOnTheErrorStreamAndInTheLog(t *testing.T) {
 	// A good file says nothing and logs nothing.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "screen-rules.yaml"), []byte("rules: []\n"), 0o600))
 	assert.NotContains(t, run(), "screen-rules")
-}
-
-func mustCrew(t *testing.T, file string) *crew.Crew {
-	t.Helper()
-
-	c, err := crew.Load(file)
-	require.NoError(t, err)
-
-	return c
 }
