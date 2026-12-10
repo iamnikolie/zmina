@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // The crew file's auto_review: when a role closes a task that has a worktree as done, zmina makes the review task for the
@@ -64,7 +65,7 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 	}
 
 	// The work the task is a step of may say fewer rounds, or none.
-	if rounds = workRounds(s.Crew, root, rounds); rounds == 0 && root.Closed != nil && root.Closed.Review != nil && root.Closed.Review.Task == "" {
+	if rounds = workops.Rounds(s.Crew, root, rounds); rounds == 0 && root.Closed != nil && root.Closed.Review != nil && root.Closed.Review.Task == "" {
 		return nil, nil
 	}
 
@@ -498,7 +499,7 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 	var ids []string
 
 	for _, t := range all {
-		r := workRounds(s.Crew, t, rounds)
+		r := workops.Rounds(s.Crew, t, rounds)
 		if r == 0 && t.Closed != nil && t.Closed.Review != nil && t.Closed.Review.Task == "" {
 			continue
 		}

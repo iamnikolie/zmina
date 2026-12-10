@@ -1,4 +1,4 @@
-package cmd
+package workops
 
 import (
 	"context"
@@ -8,31 +8,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// What a work's branch or worktree is now (workBranch.State).
+// What a work's branch or worktree is now (WorkBranch.State).
 const (
-	// branchLive: its step is still open and the branch is there.
-	branchLive = "live"
-	// branchLanded: the step's landing record (task.Reached) covers the branch: the work it saw reached its line.
-	branchLanded = "landed"
-	// branchKept: the step is closed and its work is not landed, and an open task's branch builds on it (its base).
-	branchKept = "kept"
-	// branchRemoved: the branch is gone and nothing records its work landed.
-	branchRemoved = "removed"
-	// branchUnlanded: the step is closed, the branch is there, and nothing records its work landed.
-	branchUnlanded = "unlanded"
+	// BranchLive: its step is still open and the branch is there.
+	BranchLive = "live"
+	// BranchLanded: the step's landing record (task.Reached) covers the branch: the work it saw reached its line.
+	BranchLanded = "landed"
+	// BranchKept: the step is closed and its work is not landed, and an open task's branch builds on it (its base).
+	BranchKept = "kept"
+	// BranchRemoved: the branch is gone and nothing records its work landed.
+	BranchRemoved = "removed"
+	// BranchUnlanded: the step is closed, the branch is there, and nothing records its work landed.
+	BranchUnlanded = "unlanded"
 )
 
 // workBranchesFor bounds the git reads of one listing.
 const workBranchesFor = 20 * time.Second
 
-// workBranch is a branch and worktree a step of a work made, with what it is now. Whether its work landed is read from the step's
+// WorkBranch is a branch and worktree a step of a work made, with what it is now. Whether its work landed is read from the step's
 // landing record, never from ancestry, which a rebased landing or a branch stacked on another's loses.
-type workBranch struct {
+type WorkBranch struct {
 	// Task and Role are the step that made it.
 	Task     string `json:"task"`
 	Role     string `json:"role"`
@@ -54,13 +55,13 @@ type workBranch struct {
 	Unread string `json:"unread,omitempty"`
 }
 
-// workBranches lists the branches and worktrees steps made, in their order, one per branch; all are every task of the crew, for
+// WorkBranches lists the branches and worktrees steps made, in their order, one per branch; all are every task of the crew, for
 // the open ones that build on a branch.
-func workBranches(steps, all []task.Task) []workBranch {
+func WorkBranches(steps, all []task.Task) []WorkBranch {
 	ctx, cancel := context.WithTimeout(context.Background(), workBranchesFor)
 	defer cancel()
 
-	out := []workBranch{}
+	out := []WorkBranch{}
 	seen := map[[2]string]bool{}
 
 	for _, t := range steps {
@@ -86,8 +87,8 @@ func workBranches(steps, all []task.Task) []workBranch {
 }
 
 // branchOf is what t's branch and worktree are now.
-func branchOf(ctx context.Context, t task.Task, all []task.Task) workBranch {
-	b := workBranch{Task: t.ID, Role: t.Role, Repo: t.Repo, Branch: t.Branch, Worktree: t.Worktree, KeptBy: builders(t, all)}
+func branchOf(ctx context.Context, t task.Task, all []task.Task) WorkBranch {
+	b := WorkBranch{Task: t.ID, Role: t.Role, Repo: t.Repo, Branch: t.Branch, Worktree: t.Worktree, KeptBy: builders(t, all)}
 
 	if t.Worktree != "" {
 		_, err := os.Stat(t.Worktree)
@@ -116,7 +117,7 @@ func branchOf(ctx context.Context, t task.Task, all []task.Task) workBranch {
 
 		if read && b.Unread == "" {
 			var err error
-			if covers, err = reachedCovers(ctx, t, *r); err != nil {
+			if covers, err = reached.Covers(ctx, t, *r); err != nil {
 				b.Unread, covers = gitWhy(err), true
 			}
 		}
@@ -135,20 +136,20 @@ func branchOf(ctx context.Context, t task.Task, all []task.Task) workBranch {
 
 // branchState is the state of b, made by t: landed by its record first, then live while t is open, then kept while an open task
 // builds on it, removed when it is gone, else unlanded.
-func branchState(t task.Task, b workBranch) string {
+func branchState(t task.Task, b WorkBranch) string {
 	gone := b.BranchGone || t.Branch == "" && b.WorktreeGone
 
 	switch {
 	case b.Reached != nil:
-		return branchLanded
+		return BranchLanded
 	case gone:
-		return branchRemoved
+		return BranchRemoved
 	case t.State.Active():
-		return branchLive
+		return BranchLive
 	case len(b.KeptBy) > 0:
-		return branchKept
+		return BranchKept
 	default:
-		return branchUnlanded
+		return BranchUnlanded
 	}
 }
 
@@ -176,8 +177,8 @@ func gitWhy(err error) string {
 	return line
 }
 
-// branchLine is b in words, for work show: `T-1  landed    api zmina/t-1 · main 1234567 by patch, recorded by ticker · …`.
-func branchLine(b workBranch) string {
+// BranchLine is b in words, for work show: `T-1  landed    api zmina/t-1 · main 1234567 by patch, recorded by ticker · …`.
+func BranchLine(b WorkBranch) string {
 	name := b.Branch
 	if name == "" {
 		name = "(no branch)"
@@ -186,7 +187,7 @@ func branchLine(b workBranch) string {
 	parts := []string{filepath.Base(b.Repo) + " " + name}
 
 	if r := b.Reached; r != nil {
-		w := reachedWords(*r)
+		w := reached.Words(*r)
 		if r.By != "" {
 			w += ", recorded by " + r.By
 		}
@@ -198,7 +199,7 @@ func branchLine(b workBranch) string {
 		parts = append(parts, "went on past its landing at "+txt.ShortSHA(r.Head))
 	}
 
-	if b.Head != "" && b.State != branchLanded {
+	if b.Head != "" && b.State != BranchLanded {
 		parts = append(parts, "head "+txt.ShortSHA(b.Head))
 	}
 
@@ -219,7 +220,7 @@ func branchLine(b workBranch) string {
 		parts = append(parts, "worktree "+b.Worktree)
 	}
 
-	if b.BranchGone && b.Branch != "" && b.State != branchRemoved {
+	if b.BranchGone && b.Branch != "" && b.State != BranchRemoved {
 		parts = append(parts, "branch removed")
 	}
 

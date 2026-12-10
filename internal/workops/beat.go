@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -144,4 +145,22 @@ func LastHandoff(s *shift.Shift, steps []task.Task) *record.Document {
 	}
 
 	return &d
+}
+
+// OwnerQuestions are the open asks to the owner that name a work, the first of each work's.
+func OwnerQuestions(c *crew.Crew) map[string]string {
+	all, _, _ := (&asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}).Scan()
+	out := map[string]string{}
+
+	for _, it := range all {
+		if it.Work == "" || it.To != "" || !it.Open() || it.Looks() {
+			continue
+		}
+
+		if _, ok := out[it.Work]; !ok {
+			out[it.Work] = strings.TrimSpace(txt.Or(it.Title, it.Text))
+		}
+	}
+
+	return out
 }

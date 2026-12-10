@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Status is what a work is now, worked out from what it says, its steps and its parts, with no model.
@@ -112,14 +113,14 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 	case len(waitingOwner) > 0:
 		t := waitingOwner[0]
 		st.State, st.WaitsOn, st.WaitsWhat, st.Asked = Waiting, OnOwner, t.Role, t.Note
-		st.Now = "waiting on you: " + firstLine(orElse(t.Note, t.Headline()))
+		st.Now = "waiting on you: " + firstLine(txt.Or(t.Note, t.Headline()))
 	case len(open) > 0:
 		st.State = Going
 		st.Now = goingNow(open)
 	case len(waitingOther) > 0:
 		t := waitingOther[0]
 		st.State, st.WaitsOn, st.WaitsWhat = Waiting, t.On, t.Role
-		st.Now = fmt.Sprintf("%s waits on %s: %s", t.Role, t.On, firstLine(orElse(t.Note, t.Headline())))
+		st.Now = fmt.Sprintf("%s waits on %s: %s", t.Role, t.On, firstLine(txt.Or(t.Note, t.Headline())))
 	case len(openParts) > 0:
 		st.State, st.Now = partsNow(openParts)
 		if st.State == Waiting {
@@ -227,14 +228,6 @@ func firstLine(s string) string {
 	}
 
 	return s
-}
-
-func orElse(a, b string) string {
-	if strings.TrimSpace(a) != "" {
-		return a
-	}
-
-	return b
 }
 
 // came reports whether a wait on a date has come: the date is past, and the work waits no more.

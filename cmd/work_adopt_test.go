@@ -32,7 +32,7 @@ func ownedNames(w work.Work) []string {
 	var out []string
 
 	for _, o := range w.Adopted {
-		out = append(out, looseItem{Branch: o.Branch, Worktree: baseOf(o.Worktree)}.name()+" "+o.How)
+		out = append(out, workops.LooseItem{Branch: o.Branch, Worktree: baseOf(o.Worktree)}.Name()+" "+o.How)
 	}
 
 	return out
@@ -47,23 +47,23 @@ func baseOf(dir string) string {
 	return filepath.Base(dir)
 }
 
-func listLoose(t *testing.T, file string) []looseItem {
+func listLoose(t *testing.T, file string) []workops.LooseItem {
 	t.Helper()
 
 	out, _, err := zm(t, file, "work", "ownerless", "--json")
 	require.NoError(t, err)
 
-	var items []looseItem
+	var items []workops.LooseItem
 	require.NoError(t, json.Unmarshal([]byte(out), &items))
 
 	return items
 }
 
-func looseNames(items []looseItem) []string {
+func looseNames(items []workops.LooseItem) []string {
 	var out []string
 
 	for _, l := range items {
-		out = append(out, looseItem{Branch: l.Branch, Worktree: baseOf(l.Worktree)}.name())
+		out = append(out, workops.LooseItem{Branch: l.Branch, Worktree: baseOf(l.Worktree)}.Name())
 	}
 
 	slices.Sort(out)
@@ -130,7 +130,7 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	assert.Equal(t, []string{"branch next-t-1", "branch old", "branch ui/board", "worktree agent-x (branch worktree-agent-x)"},
 		looseNames(items))
 
-	byName := map[string]looseItem{}
+	byName := map[string]workops.LooseItem{}
 	for _, l := range items {
 		byName[l.Branch] = l
 	}
@@ -233,7 +233,7 @@ func TestWorkOwnerlessPlacesByLandingAndNeedsAWork(t *testing.T) {
 	tk.Landed = &task.Landed{Into: "batch-a", Commit: strings.Repeat("a", 40)}
 	require.NoError(t, taskStore(c).Put(tk))
 
-	byName := map[string]looseItem{}
+	byName := map[string]workops.LooseItem{}
 	for _, l := range listLoose(t, file) {
 		byName[l.Branch] = l
 	}
@@ -244,7 +244,7 @@ func TestWorkOwnerlessPlacesByLandingAndNeedsAWork(t *testing.T) {
 	tk.Works = nil
 	require.NoError(t, taskStore(c).Put(tk))
 
-	byName = map[string]looseItem{}
+	byName = map[string]workops.LooseItem{}
 	for _, l := range listLoose(t, file) {
 		byName[l.Branch] = l
 	}

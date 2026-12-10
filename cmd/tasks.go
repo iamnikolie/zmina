@@ -20,12 +20,14 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 func (a *app) taskCommand() *cobra.Command {
@@ -214,7 +216,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 				// A task of no work (none given, none inherited, not - , not loop work, not a review) is a work of its own: what
 				// the owner sees and receives is works.
 				if len(t.Works) == 0 && len(works) == 0 && !loop && t.Review == nil {
-					w, err := a.wrapWork(s, t)
+					w, err := workops.WrapWork(s, t)
 					if err != nil {
 						return err
 					}
@@ -804,7 +806,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 						by = ", recorded by " + r.By
 					}
 
-					fmt.Fprintf(a.out, "reached: %s at %s%s\n", reachedWords(*r), r.At.In(s.Crew.Location()).Format("2006-01-02 15:04"), by)
+					fmt.Fprintf(a.out, "reached: %s at %s%s\n", reached.Words(*r), r.At.In(s.Crew.Location()).Format("2006-01-02 15:04"), by)
 				}
 
 				if t.Delivery != nil {

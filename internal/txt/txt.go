@@ -58,6 +58,15 @@ func OrNone(s string) string {
 	return s
 }
 
+// Or is a, or b when a is empty or only spaces.
+func Or(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+
+	return b
+}
+
 // Short12 is the first 12 characters of a sum or commit.
 func Short12(sum string) string {
 	if len(sum) > 12 {

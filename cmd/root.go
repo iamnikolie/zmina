@@ -34,6 +34,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…).
@@ -515,7 +516,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 		AutoReview: s.Crew.AutoReviewRounds(),
 
 		AutoReviewVerify: s.Crew.AutoReviewVerify(),
-		ReviewRounds:     func(t task.Task, crew int) int { return workRounds(s.Crew, t, crew) },
+		ReviewRounds:     func(t task.Task, crew int) int { return workops.Rounds(s.Crew, t, crew) },
 		Lead:             s.Crew.LeadOf,
 	}
 }

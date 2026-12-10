@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -259,7 +260,7 @@ func (a *app) deployedCommand() *cobra.Command {
 			var (
 				waiting []task.Task
 				unread  []string
-				view    reachView
+				view    reached.View
 			)
 
 			if err := a.readState(func(s *shift.Shift) error {
@@ -267,7 +268,7 @@ func (a *app) deployedCommand() *cobra.Command {
 				unread = rulework.UnreadableLedger(bad, nil)
 
 				items, _, _ := askStore(s.Crew).Scan()
-				view = newReachView(tasks, items)
+				view = reached.NewView(tasks, items)
 
 				for _, t := range tasks {
 					if am := t.AfterMerge; am.Pending() && am.Deploy == name && am.Deployed.IsZero() && t.State != task.Dropped {
@@ -331,7 +332,7 @@ type afterMergeSeen struct {
 
 // afterMergeMergedNow is which of these tasks' work is in its line now: by its landing's record, else as seeReached sees it in
 // git, each bounded; one git cannot read is left out.
-func afterMergeMergedNow(parent context.Context, v reachView, tasks []task.Task) []afterMergeSeen {
+func afterMergeMergedNow(parent context.Context, v reached.View, tasks []task.Task) []afterMergeSeen {
 	if len(tasks) == 0 {
 		return nil
 	}
@@ -349,7 +350,7 @@ func afterMergeMergedNow(parent context.Context, v reachView, tasks []task.Task)
 			continue
 		}
 
-		r, _, stale, err := reachedNow(ctx, v, t, "ticker", time.Now())
+		r, _, stale, err := reached.Now(ctx, v, t, "ticker", time.Now())
 		if err != nil || r == nil {
 			continue
 		}
@@ -368,7 +369,7 @@ func afterMergeMergedNow(parent context.Context, v reachView, tasks []task.Task)
 // afterMergeDeployed starts the window of one check at the deploy marked at mark, under the lock, unless the check was set again
 // or started meanwhile. A merge not yet recorded is recorded as found at looked, and a landing seen with it as the task's.
 func (a *app) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark time.Time) {
-	keepReached(s, w.id, w.reached, w.stale)
+	reached.Keep(s, w.id, w.reached, w.stale)
 
 	t, err := s.Tasks.Get(w.id)
 	if err != nil || !t.AfterMerge.Pending() || !t.AfterMerge.Set.Equal(w.set) || !t.AfterMerge.Deployed.IsZero() {
@@ -408,7 +409,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 		c       *crew.Crew
 		pending []task.Task
 		look    []task.Task
-		view    reachView
+		view    reached.View
 		unread  []string
 		unlock  func()
 	)
@@ -445,8 +446,8 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		// The accept items say which batch was taken in; a list that does not read finds no landing by a batch this pass.
 		items, _, _ := askStore(c).Scan()
-		view = newReachView(tasks, items)
-		look = reachedCandidates(tasks, now)
+		view = reached.NewView(tasks, items)
+		look = reached.Candidates(tasks, now)
 
 		return nil
 	}) != nil || c == nil {
@@ -463,7 +464,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 	found, next := afterMergeLookAt(ctx, c, view, pending, now)
 
 	lctx, lcancel := context.WithTimeout(ctx, afterMergeGit)
-	landings := reachedLook(lctx, view, look, now)
+	landings := reached.Look(lctx, view, look, now)
 
 	lcancel()
 
@@ -484,7 +485,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 			s.By = "ticker"
 
 			for _, l := range landings {
-				keepReached(s, l.id, l.r, nil)
+				reached.Keep(s, l.ID, l.R, nil)
 			}
 
 			for _, f := range found {
@@ -509,7 +510,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 // seeReached sees it now) and deploy, and its run when due. It says when to look again: at the next check due, at most
 // afterMergeLook on, and at once while checks wait for a beat with a run to spare or a run was cut short. Once ctx is done it starts
 // nothing more.
-func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reachView, pending []task.Task, now time.Time) ([]afterMergeFound, time.Time) {
+func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reached.View, pending []task.Task, now time.Time) ([]afterMergeFound, time.Time) {
 	next := now.Add(afterMergeLook)
 	deploys := readDeploys(c.Layout().Deploys())
 	env := tmux.CleanEnv(os.Environ(), c.DropEnv)
@@ -536,7 +537,7 @@ func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reachView, pending []
 			am.Ended, changed = "the task was dropped", true
 		case am.Merged.IsZero():
 			// The record counts while it covers the branch: a task reopened and given more work is looked for again.
-			r, head, stale, err := reachedNow(gctx, v, t, "ticker", now)
+			r, head, stale, err := reached.Now(gctx, v, t, "ticker", now)
 			if err != nil && ctx.Err() == nil {
 				f.line = fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
 			}
@@ -703,7 +704,7 @@ func afterMergeSpec(s donecheck.Spec) donecheck.Spec {
 func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 	// What the look saw of the landing is the task's whatever became of its check: written where there is none, or over the
 	// stale one the look set aside.
-	keepReached(s, f.id, f.reached, f.stale)
+	reached.Keep(s, f.id, f.reached, f.stale)
 
 	t, err := s.Tasks.Get(f.id)
 	if err != nil || t.AfterMerge == nil || !t.AfterMerge.Pending() || !t.AfterMerge.Set.Equal(f.set) {

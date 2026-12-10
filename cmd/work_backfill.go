@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // Backfill puts the tasks of no work into works: a task with its reviews, their verifies and the tasks a failed check
@@ -64,7 +65,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 						continue
 					}
 
-					w, err := a.wrapWork(s, head)
+					w, err := workops.WrapWork(s, head)
 					if err != nil {
 						fmt.Fprintf(a.err, "zmina: %s: %v\n", head.ID, err)
 

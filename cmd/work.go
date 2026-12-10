@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // A work is an outcome the owner receives; its steps are tasks that name it, its parts works that name it as their
@@ -50,7 +51,7 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 		return nil, err
 	}
 
-	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}, nil
+	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}, nil
 }
 
 func (a *app) workCommand() *cobra.Command {
@@ -297,11 +298,11 @@ func (a *app) workLsCommand() *cobra.Command {
 
 // workView is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
 type workView struct {
-	Work     work.Work    `json:"work"`
-	Status   work.Status  `json:"status"`
-	Steps    []task.Task  `json:"steps"`
-	Parts    []workRow    `json:"parts"`
-	Branches []workBranch `json:"branches"`
+	Work     work.Work            `json:"work"`
+	Status   work.Status          `json:"status"`
+	Steps    []task.Task          `json:"steps"`
+	Parts    []workRow            `json:"parts"`
+	Branches []workops.WorkBranch `json:"branches"`
 }
 
 func (a *app) workShowCommand() *cobra.Command {
@@ -341,7 +342,7 @@ func (a *app) workShowCommand() *cobra.Command {
 					v.Steps = []task.Task{}
 				}
 
-				v.Branches = workBranches(v.Steps, b.Tasks)
+				v.Branches = workops.WorkBranches(v.Steps, b.Tasks)
 
 				if asJSON {
 					return a.printJSON(v)
@@ -410,7 +411,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintln(a.out, "\nowns")
 
 		for _, o := range w.Adopted {
-			what := looseItem{Branch: o.Branch, Worktree: o.Worktree}.name()
+			what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
 			from := o.How
 			if o.From != "" {
 				from += ": " + o.From
@@ -442,7 +443,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintln(a.out, "\nbranches")
 
 		for _, b := range v.Branches {
-			fmt.Fprintf(a.out, "  %s  %-8s %s\n", b.Task, b.State, branchLine(b))
+			fmt.Fprintf(a.out, "  %s  %-8s %s\n", b.Task, b.State, workops.BranchLine(b))
 		}
 	}
 }
@@ -1029,50 +1030,6 @@ func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 	return nil
 }
 
-// wrapWork files the work of its own a task of no work is: its title is the task's (as the filer wrote it), why who asked
-// and what, done when its criteria hold or it is done and handed over.
-func (a *app) wrapWork(s *shift.Shift, n task.Task) (*work.Work, error) {
-	title := strings.TrimSpace(n.Headline())
-	if title == "" {
-		title = n.ID
-	}
-
-	by := s.By
-	if by == "" || by == crew.ByHand {
-		by = "the owner"
-	}
-
-	w := work.Work{Title: txt.ClipRunes(title, work.TitleMax), Why: txt.ClipRunes("asked by "+by+": "+firstLineOf(n.Asked), 300),
-		DoneWhen: "the task is done and handed over", Project: n.Project, By: s.By, Lang: s.Crew.OwnerLang}
-	if len(n.Criteria) > 0 {
-		w.DoneWhen = txt.ClipRunes(strings.Join(n.Criteria, "; "), 300)
-	}
-
-	if err := work.Check(w, true); err != nil {
-		return nil, fmt.Errorf("the task's own work: %w", err)
-	}
-
-	made, err := workStore(s.Crew).Add(w, s.Now())
-	if err != nil {
-		return nil, err
-	}
-
-	s.Log("", "work", made.ID, "new, of its own task: "+made.Title)
-
-	return &made, nil
-}
-
-// firstLineOf is the first line of text with words, trimmed.
-func firstLineOf(text string) string {
-	for _, l := range strings.Split(text, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			return l
-		}
-	}
-
-	return ""
-}
-
 // workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.
 func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Task, error) {
 	if _, err := s.Crew.Role(role); err != nil {
@@ -1116,7 +1073,7 @@ func (a *app) workOutCommand() *cobra.Command {
 					return err
 				}
 
-				if err := outwardYes(w, ask, taskStore(s.Crew)); err != nil {
+				if err := workops.OutwardYes(w, ask, taskStore(s.Crew)); err != nil {
 					return err
 				}
 
@@ -1140,54 +1097,4 @@ func (a *app) workOutCommand() *cobra.Command {
 	c.Flags().StringVar(&out.Yes, "yes", "", "the ask (A-n) about this work the owner said yes to")
 
 	return c
-}
-
-// outwardYes checks that ask is the owner's yes for work w to go outside: a decision about it (the work, or one of its
-// steps), closed by the owner himself (his hand, the cockpit, a plugin in his voice) with yes or his words, and not
-// spent on something that went out already.
-func outwardYes(w work.Work, ask asks.Ask, tasks *task.Store) error {
-	about := ask.Work == w.ID
-	if !about && ask.Task != "" {
-		if t, err := tasks.Get(ask.Task); err == nil {
-			for _, r := range t.Works {
-				about = about || work.SameRef(r, w.ID)
-			}
-		}
-	}
-
-	switch {
-	case !about:
-		return fmt.Errorf("%s is not about %s: ask the owner about this work (zmina todo add --decide --work %s …)", ask.ID, w.ID, w.ID)
-	case ask.Open():
-		return fmt.Errorf("%s is not answered yet: nothing goes out before the owner says yes", ask.ID)
-	case ask.State != asks.Yes && ask.State != asks.Answered:
-		return fmt.Errorf("%s was closed as %s, not a yes: nothing goes out", ask.ID, ask.State)
-	case !strings.HasPrefix(ask.ClosedBy, "owner") && !strings.HasPrefix(ask.ClosedBy, "plugin "):
-		return fmt.Errorf("%s was answered by %s, not by the owner: a yes to go outside is his own", ask.ID, orText(ask.ClosedBy, "zmina"))
-	}
-
-	for _, o := range w.Out {
-		if o.Yes == ask.ID {
-			return fmt.Errorf("%s was the yes for %q already: one yes, one thing out; ask again", ask.ID, o.What)
-		}
-	}
-
-	return nil
-}
-
-// workRounds is the review rounds task t gets out of the crew file's: the fewest its works here allow.
-func workRounds(c *crew.Crew, t task.Task, rounds int) int {
-	if len(t.Works) == 0 {
-		return rounds
-	}
-
-	var ws []work.Work
-
-	for _, ref := range t.Works {
-		if w, err := workStore(c).Get(ref); err == nil {
-			ws = append(ws, w)
-		}
-	}
-
-	return work.ReviewRounds(ws, rounds)
 }

@@ -5,365 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
-	"slices"
-	"sort"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
-	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
-	"github.com/iamnikolie/zmina/internal/worktree"
 )
-
-// Every branch and worktree of the crew's repositories has an owner: a task (its own branch and worktree, recorded on it) or a
-// work (Work.Adopted: an integration branch a step landed in, one adopted by hand, one the pass over the ownerless put there).
-// A line (main, the main checkout's branch, a task's base) and a kept copy of dropped work (zmina-preserve/) need none.
-
-// looseItem is a branch or worktree no task and no work owns: its repository, branch, worktree (when there is one on it),
-// head, how its work stands against the repository's main line, and the works the pass would give it (Works, sure) or why it
-// is unsure.
-type looseItem struct {
-	Repo     string   `json:"repo"`
-	Branch   string   `json:"branch,omitempty"`
-	Worktree string   `json:"worktree,omitempty"`
-	Head     string   `json:"head,omitempty"`
-	Prunable bool     `json:"prunable,omitempty"`
-	In       string   `json:"in,omitempty"`
-	Works    []string `json:"works,omitempty"`
-	Why      string   `json:"why"`
-}
-
-// owned is the item as a work owns it.
-func (l looseItem) owned(how, from, by string, at time.Time) work.Owned {
-	return work.Owned{Repo: l.Repo, Branch: l.Branch, Worktree: l.Worktree, How: how, From: from, By: by, At: at}
-}
-
-// name is the item in words: `branch ui/board`, `worktree /x (branch ui/board)`, `worktree /x (detached)`.
-func (l looseItem) name() string {
-	switch {
-	case l.Worktree == "":
-		return "branch " + l.Branch
-	case l.Branch == "":
-		return "worktree " + l.Worktree + " (detached)"
-	}
-
-	return "worktree " + l.Worktree + " (branch " + l.Branch + ")"
-}
-
-// key names the item once, for the sweep's tell-once mark.
-func (l looseItem) key() string { return l.Repo + "\x00" + l.Branch + "\x00" + l.Worktree }
-
-// repoTops maps each repository the crew's tasks name (as written on the task) to its main checkout; one gone is left out.
-func repoTops(tasks []task.Task) map[string]string {
-	tops := map[string]string{}
-	seen := map[string]bool{}
-
-	for _, t := range tasks {
-		if t.Repo == "" || seen[t.Repo] {
-			continue
-		}
-
-		seen[t.Repo] = true
-
-		if fi, err := os.Stat(t.Repo); err != nil || !fi.IsDir() {
-			continue
-		}
-
-		if top, err := worktree.MainCheckout(t.Repo); err == nil {
-			tops[t.Repo] = worktree.Resolved(top)
-		}
-	}
-
-	return tops
-}
-
-// ownerless lists the branches and worktrees of the crew's repositories (those its tasks name) that no task and no work owns,
-// each with how its work stands against the main line and the works the pass would give it. A repository git cannot read is a
-// problem, and the rest are listed.
-func ownerless(ctx context.Context, tasks []task.Task, works []work.Work) (items []looseItem, problems []string) {
-	tops := repoTops(tasks)
-
-	var repos []string
-
-	for _, top := range tops {
-		if !slices.Contains(repos, top) {
-			repos = append(repos, top)
-		}
-	}
-
-	sort.Strings(repos)
-
-	for _, repo := range repos {
-		var here []task.Task
-
-		for _, t := range tasks {
-			if tops[t.Repo] == repo {
-				here = append(here, t)
-			}
-		}
-
-		got, err := ownerlessIn(ctx, repo, here, works)
-		if err != nil {
-			problems = append(problems, repo+": "+err.Error())
-
-			if ctx.Err() != nil {
-				break
-			}
-
-			continue
-		}
-
-		items = append(items, got...)
-	}
-
-	return items, problems
-}
-
-// ownerlessIn is ownerless for one repository, its main checkout, and the tasks of it.
-func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []work.Work) ([]looseItem, error) {
-	branches, err := worktree.Branches(ctx, repo)
-	if err != nil {
-		return nil, err
-	}
-
-	trees, err := worktree.Worktrees(ctx, repo)
-	if err != nil {
-		return nil, err
-	}
-
-	mainLine := ""
-	lines := map[string]bool{loop.Main: true, "master": true}
-
-	if len(trees) > 0 && trees[0].Branch != "" {
-		lines[trees[0].Branch] = true
-		mainLine = trees[0].Branch
-	}
-
-	if slices.ContainsFunc(branches, func(b worktree.BranchAt) bool { return b.Name == loop.Main }) {
-		mainLine = loop.Main
-	}
-
-	// Paths are compared as the files are, links resolved, and a task's worktree that is gone as written.
-	ownBranch, ownTree := map[string]bool{}, map[string]bool{}
-
-	for _, t := range tasks {
-		if t.Branch != "" {
-			ownBranch[t.Branch] = true
-		}
-
-		if t.Base != "" {
-			lines[t.Base] = true
-		}
-
-		if t.Worktree != "" {
-			ownTree[worktree.Resolved(t.Worktree)] = true
-		}
-	}
-
-	for _, w := range works {
-		for _, o := range w.Adopted {
-			if !workops.SameDir(o.Repo, repo) {
-				continue
-			}
-
-			if o.Branch != "" {
-				ownBranch[o.Branch] = true
-			}
-
-			if o.Worktree != "" {
-				ownTree[worktree.Resolved(o.Worktree)] = true
-			}
-		}
-	}
-
-	owned := func(b string) bool {
-		return lines[b] || ownBranch[b] || strings.HasPrefix(b, "zmina-preserve/")
-	}
-
-	var items []looseItem
-
-	looseTree := map[string]bool{}
-
-	for _, wt := range trees {
-		if wt.Main {
-			continue
-		}
-
-		if ownTree[worktree.Resolved(wt.Path)] {
-			// A branch checked out in a worktree a task or a work owns goes with it.
-			if wt.Branch != "" {
-				ownBranch[wt.Branch] = true
-			}
-
-			continue
-		}
-
-		if wt.Branch != "" && owned(wt.Branch) {
-			continue
-		}
-
-		looseTree[wt.Branch] = wt.Branch != ""
-		items = append(items, looseItem{Repo: repo, Branch: wt.Branch, Worktree: wt.Path, Head: wt.Head, Prunable: wt.Prunable})
-	}
-
-	for _, b := range branches {
-		if owned(b.Name) || looseTree[b.Name] {
-			continue
-		}
-
-		items = append(items, looseItem{Repo: repo, Branch: b.Name, Head: b.Head})
-	}
-
-	for i := range items {
-		items[i].In = standing(ctx, repo, mainLine, items[i].Head)
-		items[i].Works, items[i].Why = placeLoose(items[i], tasks, works)
-	}
-
-	return items, nil
-}
-
-// standing says how head's work stands against line, as the landing record judges it (a merge, or every commit's patch in
-// it): `in main (merge)`, `in main (patch)`, `3 commits not in main`; empty when git cannot tell.
-func standing(ctx context.Context, repo, line, head string) string {
-	if line == "" || head == "" || strings.Trim(head, "0") == "" {
-		return ""
-	}
-
-	how, _, err := worktree.Reach(ctx, repo, line, head, "")
-	if err != nil {
-		return ""
-	}
-
-	if how != "" {
-		return "in " + line + " (" + how + ")"
-	}
-
-	n, err := worktree.Ahead(ctx, repo, line, head)
-	if err != nil {
-		return ""
-	}
-
-	return strconv.Itoa(n) + " " + txt.Plural(n, "commit", "commits") + " not in " + line
-}
-
-// looseIDRe is a task's id in a branch's or a worktree's name: zmina/t-12, next-T-12, zmina-T-12.
-var looseIDRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])t-(\d+)(?:$|[^0-9])`)
-
-// placeLoose is the works an item goes to when the pass is sure, else none and why not: every task its name names, or that
-// landed in it (an integration branch), is a step of works of this crew, and the item goes to them all.
-func placeLoose(l looseItem, tasks []task.Task, works []work.Work) ([]string, string) {
-	byID := map[string]task.Task{}
-	for _, t := range tasks {
-		byID[t.ID] = t
-	}
-
-	var (
-		from []string
-		why  string
-	)
-
-	for _, name := range []string{l.Branch, filepath.Base(l.Worktree)} {
-		if name == "" || name == "." {
-			continue
-		}
-
-		for _, m := range looseIDRe.FindAllStringSubmatch(name, -1) {
-			id := "T-" + m[1]
-			if _, ok := byID[id]; ok && !slices.Contains(from, id) {
-				from = append(from, id)
-			}
-		}
-	}
-
-	if len(from) > 0 {
-		why = "its name names " + strings.Join(from, ", ")
-	}
-
-	if l.Branch != "" {
-		var landed []string
-
-		for _, t := range tasks {
-			if (t.Landed != nil && t.Landed.Into == l.Branch || t.Landing != nil && t.Landing.Into == l.Branch) &&
-				!slices.Contains(from, t.ID) {
-				landed = append(landed, t.ID)
-			}
-		}
-
-		if len(landed) > 0 {
-			from = append(from, landed...)
-
-			if why != "" {
-				why += "; "
-			}
-
-			why += strings.Join(landed, ", ") + " landed in it"
-		}
-	}
-
-	if len(from) == 0 {
-		return nil, "no task names it or landed in it"
-	}
-
-	var out []string
-
-	for _, id := range from {
-		var local []string
-
-		for _, ref := range byID[id].Works {
-			if slices.ContainsFunc(works, func(w work.Work) bool { return w.ID == ref }) {
-				local = append(local, ref)
-			}
-		}
-
-		if len(local) == 0 {
-			return nil, why + ", and " + id + " is a step of no work here"
-		}
-
-		for _, ref := range local {
-			if !slices.Contains(out, ref) {
-				out = append(out, ref)
-			}
-		}
-	}
-
-	sort.Slice(out, func(i, j int) bool { return workNum(out[i]) < workNum(out[j]) })
-
-	return out, why
-}
-
-func workNum(id string) int {
-	n, _ := strconv.Atoi(strings.TrimPrefix(work.Normalize(id), "W-"))
-
-	return n
-}
-
-// readOwnerless lists the crew's ownerless branches and worktrees from the files as they are, no lock held while git reads.
-func readOwnerless(ctx context.Context, s *shift.Shift) ([]looseItem, []string, error) {
-	tasks, _, err := taskStore(s.Crew).Scan()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	works, _, err := workStore(s.Crew).Scan()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	items, problems := ownerless(ctx, tasks, works)
-
-	return items, problems, nil
-}
 
 func (a *app) workOwnerlessCommand() *cobra.Command {
 	var (
@@ -376,13 +27,13 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 			"work stands and the work it would go to; --adopt gives each its work and asks the owner once about the unsure",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var items []looseItem
+			var items []workops.LooseItem
 
 			err := a.readState(func(s *shift.Shift) error {
 				ctx, cancel := context.WithTimeout(cmd.Context(), workops.OwnerlessTimeout)
 				defer cancel()
 
-				got, problems, err := readOwnerless(ctx, s)
+				got, problems, err := workops.ReadOwnerless(ctx, s)
 				for _, p := range problems {
 					fmt.Fprintln(a.err, "zmina: "+p)
 				}
@@ -397,7 +48,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 
 			if asJSON && !adopt {
 				if items == nil {
-					items = []looseItem{}
+					items = []workops.LooseItem{}
 				}
 
 				return json.NewEncoder(a.out).Encode(items)
@@ -427,7 +78,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 }
 
 // printLoose prints the items by repository.
-func (a *app) printLoose(items []looseItem) {
+func (a *app) printLoose(items []workops.LooseItem) {
 	repo, sure := "", 0
 
 	for _, l := range items {
@@ -436,7 +87,7 @@ func (a *app) printLoose(items []looseItem) {
 			fmt.Fprintln(a.out, repo)
 		}
 
-		fmt.Fprintf(a.out, "  %s\n", looseLine(l))
+		fmt.Fprintf(a.out, "  %s\n", workops.LooseLine(l))
 
 		if len(l.Works) > 0 {
 			sure++
@@ -447,32 +98,9 @@ func (a *app) printLoose(items []looseItem) {
 		"work adopt W-n --branch <name> | --worktree <dir> one\n", len(items), sure)
 }
 
-// looseLine is an item in one line: what it is, its head, where its work stands, where it goes.
-func looseLine(l looseItem) string {
-	line := l.name()
-
-	if l.Head != "" {
-		line += " " + txt.ShortSHA(l.Head)
-	}
-
-	if l.Prunable {
-		line += " · prunable"
-	}
-
-	if l.In != "" {
-		line += " · " + l.In
-	}
-
-	if len(l.Works) > 0 {
-		return line + " → " + strings.Join(l.Works, ", ") + " (" + l.Why + ")"
-	}
-
-	return line + " → unsure: " + l.Why
-}
-
 // adoptPile gives each item its work: a sure one the works it names, the unsure ones one work filed to keep them, with one
 // check for the owner listing them. Nothing is removed. It runs under the state lock, on the works as they are now.
-func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
+func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 	store := workStore(s.Crew)
 
 	adopt := func(id string, o work.Owned, what string) error {
@@ -495,7 +123,7 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 		return nil
 	}
 
-	var unsure []looseItem
+	var unsure []workops.LooseItem
 
 	for _, l := range items {
 		if len(l.Works) == 0 {
@@ -505,13 +133,13 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 		}
 
 		for _, id := range l.Works {
-			if err := adopt(id, l.owned(work.OwnedPile, l.Why, s.By, s.Now()), l.name()); err != nil {
-				fmt.Fprintf(a.err, "zmina: %s: %s: %v\n", id, l.name(), err)
+			if err := adopt(id, l.Owned(work.OwnedPile, l.Why, s.By, s.Now()), l.Name()); err != nil {
+				fmt.Fprintf(a.err, "zmina: %s: %s: %v\n", id, l.Name(), err)
 
 				continue
 			}
 
-			fmt.Fprintf(a.out, "%s adopted %s (%s)\n", id, l.name(), l.Why)
+			fmt.Fprintf(a.out, "%s adopted %s (%s)\n", id, l.Name(), l.Why)
 		}
 	}
 
@@ -527,12 +155,12 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 	lines := make([]string, 0, len(unsure))
 
 	for _, l := range unsure {
-		if err := adopt(keep.ID, l.owned(work.OwnedPile, l.Why, s.By, s.Now()), l.name()); err != nil {
+		if err := adopt(keep.ID, l.Owned(work.OwnedPile, l.Why, s.By, s.Now()), l.Name()); err != nil {
 			return err
 		}
 
-		fmt.Fprintf(a.out, "%s keeps %s (%s)\n", keep.ID, l.name(), l.Why)
-		lines = append(lines, l.Repo+": "+looseLine(l))
+		fmt.Fprintf(a.out, "%s keeps %s (%s)\n", keep.ID, l.Name(), l.Why)
+		lines = append(lines, l.Repo+": "+workops.LooseLine(l))
 	}
 
 	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work ownerless", Work: keep.ID,
@@ -574,7 +202,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				}
 
 				o.By, o.At = s.By, s.Now()
-				what := looseItem{Branch: o.Branch, Worktree: o.Worktree}.name()
+				what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
 
 				if !w.Adopt(o, workops.SameDir) {
 					fmt.Fprintf(a.out, "%s owns %s already\n", w.ID, what)
@@ -628,7 +256,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	ctx, cancel := context.WithTimeout(parent, workops.OwnerlessTimeout)
 	defer cancel()
 
-	items, problems, err := readOwnerless(ctx, s)
+	items, problems, err := workops.ReadOwnerless(ctx, s)
 	if err != nil {
 		return []string{"ownerless: " + err.Error()}
 	}
@@ -638,10 +266,10 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 		lines = append(lines, "ownerless: "+p)
 	}
 
-	var fresh []looseItem
+	var fresh []workops.LooseItem
 
 	for _, l := range items {
-		if firstNoiseNotice(s.Crew.StateDir(), "ownerless", l.key()) {
+		if firstNoiseNotice(s.Crew.StateDir(), "ownerless", l.Key()) {
 			fresh = append(fresh, l)
 		}
 	}
@@ -652,7 +280,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 
 	names := make([]string, 0, len(fresh))
 	for _, l := range fresh[:min(len(fresh), 5)] {
-		names = append(names, l.name())
+		names = append(names, l.Name())
 	}
 
 	if len(fresh) > 5 {

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
@@ -52,7 +51,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 		return
 	}
 
-	b.Owner = ownerQuestions(s.Crew)
+	b.Owner = workops.OwnerQuestions(s.Crew)
 	store := workStore(s.Crew)
 
 	var costs map[string]cost.Row
@@ -117,37 +116,11 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 	}
 }
 
-// ownerQuestions are the open asks to the owner that name a work, the first of each work's.
-func ownerQuestions(c *crew.Crew) map[string]string {
-	all, _, _ := askStore(c).Scan()
-	out := map[string]string{}
-
-	for _, it := range all {
-		if it.Work == "" || it.To != "" || !it.Open() || it.Looks() {
-			continue
-		}
-
-		if _, ok := out[it.Work]; !ok {
-			out[it.Work] = strings.TrimSpace(orText(it.Title, it.Text))
-		}
-	}
-
-	return out
-}
-
-func orText(a, b string) string {
-	if strings.TrimSpace(a) != "" {
-		return a
-	}
-
-	return b
-}
-
 // followUp deals with an answer from outside that did not come by its follow-up date: a reminder step for the role that
 // worked on the work last, up to RemindersMax; then the owner.
 func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time) {
 	wt := w.Wait
-	what := orText(wt.What, "the answer from outside")
+	what := txt.Or(wt.What, "the answer from outside")
 
 	if wt.Reminders >= work.RemindersMax {
 		workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s after %d reminders: what now?", what, wt.Reminders),

@@ -152,7 +152,7 @@ func talkArgs(x talkAction) ([]string, error) {
 			return nil, err
 		}
 
-		return []string{"work", "drop", x.ID, "--note", orText(x.Note, "the owner said so in the talk")}, nil
+		return []string{"work", "drop", x.ID, "--note", txt.Or(x.Note, "the owner said so in the talk")}, nil
 	case "answer":
 		if err := errors.Join(need(x.Ask, "ask"), need(x.Answer, "answer")); err != nil {
 			return nil, err

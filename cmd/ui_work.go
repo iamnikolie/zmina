@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // The board shows works, the outcomes the owner receives; a work's page says what happened in it: each step in order,
@@ -29,7 +30,7 @@ func worksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []boa
 		return nil
 	}
 
-	b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}
+	b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}
 	ps := plainStore(s.Crew)
 
 	y, m, d := now.Date()
@@ -66,7 +67,7 @@ type uiWorkPage struct {
 	Parts []board.WorkPart `json:"parts"`
 	Steps []board.WorkStep `json:"steps"`
 	// Branches are the branches and worktrees its steps made, each with what it is now.
-	Branches []workBranch `json:"branches"`
+	Branches []workops.WorkBranch `json:"branches"`
 	// Own are its own steps' totals; Totals with every part here.
 	Own    board.WorkTotals `json:"own"`
 	Totals board.WorkTotals `json:"totals"`
@@ -86,7 +87,7 @@ var linkRe = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+`)
 // workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
 // crew, for the parts kept elsewhere.
 func (a *app) workPage(key, id string, far []board.WorkItem) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workBranch{}, Met: []int{}, Links: []string{}}
+	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
@@ -95,7 +96,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (uiWorkPage, error)
 		}
 
 		tasks, _, _ := taskStore(s.Crew).Scan()
-		b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: ownerQuestions(s.Crew)}
+		b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}
 
 		w, ok := b.Get(id)
 		if !ok {
@@ -114,7 +115,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (uiWorkPage, error)
 			p.Steps = append(p.Steps, st)
 		}
 
-		p.Branches = workBranches(own, tasks)
+		p.Branches = workops.WorkBranches(own, tasks)
 
 		sort.SliceStable(p.Steps, func(i, j int) bool { return p.Steps[i].Start.Before(p.Steps[j].Start) })
 		p.metAndLinks()

@@ -3,16 +3,16 @@ package cmd
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -90,7 +90,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), work.TreesPass)
 	defer cancel()
 
-	v := newReachView(tasks, items)
+	v := reached.NewView(tasks, items)
 	b := &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: due, Tasks: tasks}
 
 	var lines []string
@@ -116,14 +116,14 @@ func (a *app) workTrees(now time.Time, only string) []string {
 
 // keepTrees records on work w (under the lock) what became of its branches, and the landings seen on the way on their tasks,
 // unless the work was reopened or closed again since it was read. It says the record in a line; empty when there was nothing.
-func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reachedFound, now time.Time) string {
+func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, now time.Time) string {
 	line := ""
 
 	_ = a.withState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
 		for _, f := range found {
-			keepReached(s, f.id, f.r, f.stale)
+			reached.Keep(s, f.ID, f.R, f.Stale)
 		}
 
 		store := workStore(s.Crew)
@@ -153,30 +153,19 @@ func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reachedFound, no
 	return line
 }
 
-// treeVerdict is what a pass made of one step's branch: the record for the work, the branch's head it was judged at, the landing
-// it was judged by when one was seen that the task does not record yet, and whether it may go or stays for a branch built on it.
-type treeVerdict struct {
-	t       task.Task
-	tree    work.Tree
-	head    string
-	found   *reachedFound
-	removes bool
-	builtOn bool
-}
-
 // tearDown judges the branches of a work's steps and removes those that may go. A branch kept only because another builds on it
 // is judged again once something went in the same pass: that one may have been it.
-func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reachView, tasks, steps []task.Task, w work.Work, now time.Time) (
-	[]work.Tree, []reachedFound) {
-	var vs []treeVerdict
+func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reached.View, tasks, steps []task.Task, w work.Work, now time.Time) (
+	[]work.Tree, []reached.Found) {
+	var vs []workops.TreeVerdict
 
-	judge := func(t task.Task) treeVerdict {
+	judge := func(t task.Task) workops.TreeVerdict {
 		if why := a.treeHeld(s, t); why != "" {
-			return treeVerdict{t: t, tree: work.Tree{Task: t.ID, Repo: t.Repo, Branch: t.Branch, Worktree: t.Worktree,
+			return workops.TreeVerdict{T: t, Tree: work.Tree{Task: t.ID, Repo: t.Repo, Branch: t.Branch, Worktree: t.Worktree,
 				State: work.TreeStayed, Why: why, At: now}}
 		}
 
-		return judgeTree(ctx, v, tasks, t, now)
+		return workops.JudgeTree(ctx, v, tasks, t, now)
 	}
 
 	for _, t := range steps {
@@ -191,12 +180,12 @@ func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reachView, tasks, 
 		went := false
 
 		for i := range vs {
-			if !vs[i].removes || vs[i].tree.State != "" {
+			if !vs[i].Removes || vs[i].Tree.State != "" {
 				continue
 			}
 
 			a.removeTree(s, w, &vs[i])
-			went = went || vs[i].tree.State == work.TreeWent
+			went = went || vs[i].Tree.State == work.TreeWent
 		}
 
 		if !went {
@@ -204,27 +193,27 @@ func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reachView, tasks, 
 		}
 
 		for i := range vs {
-			if vs[i].builtOn && vs[i].tree.State == work.TreeStayed {
-				vs[i] = judge(vs[i].t)
+			if vs[i].BuiltOn && vs[i].Tree.State == work.TreeStayed {
+				vs[i] = judge(vs[i].T)
 			}
 		}
 	}
 
 	var (
 		trees []work.Tree
-		found []reachedFound
+		found []reached.Found
 	)
 
 	for _, vd := range vs {
-		if vd.tree.State == "" {
+		if vd.Tree.State == "" {
 			// Judged to go and never removed: the pass was cut.
 			continue
 		}
 
-		trees = append(trees, vd.tree)
+		trees = append(trees, vd.Tree)
 
-		if vd.found != nil {
-			found = append(found, *vd.found)
+		if vd.Found != nil {
+			found = append(found, *vd.Found)
 		}
 	}
 
@@ -250,151 +239,13 @@ func (a *app) treeHeld(s *shift.Shift, t task.Task) string {
 	return ""
 }
 
-// judgeTree says what becomes of step t's branch and worktree, with no lock: it stays while the step is open, when its landing
-// is not seen, when its worktree has changes, or when another live branch or open batch builds on it; it went already when
-// neither is there; else it may go (removes, its State left for removeTree).
-func judgeTree(ctx context.Context, v reachView, tasks []task.Task, t task.Task, now time.Time) treeVerdict {
-	vd := treeVerdict{t: t, tree: work.Tree{Task: t.ID, Repo: t.Repo, Branch: t.Branch, Worktree: t.Worktree, At: now}}
-
-	stay := func(why string) treeVerdict {
-		vd.tree.State, vd.tree.Why = work.TreeStayed, why
-
-		return vd
-	}
-
-	if t.State.Active() || t.State == task.Parked {
-		return stay("its step " + t.ID + " is still open")
-	}
-
-	if missing(t.Repo) {
-		return stay("repository moved or gone: " + t.Repo)
-	}
-
-	head, err := worktree.BranchHead(ctx, t.Repo, t.Branch)
-	if err != nil {
-		return stay(err.Error())
-	}
-
-	vd.head = head
-
-	if head == "" && (t.Worktree == "" || missing(t.Worktree)) {
-		vd.tree.State = work.TreeWent
-
-		return vd
-	}
-
-	r, _, stale, err := reachedNow(ctx, v, t, "zmina", now)
-
-	switch {
-	case err != nil:
-		return stay(err.Error())
-	case r == nil && t.State == task.Dropped:
-		return stay("its step was dropped and its work did not land in " + v.line(t))
-	case r == nil:
-		return stay("its work did not land in " + v.line(t))
-	}
-
-	if t.Reached == nil || stale != nil {
-		vd.found = &reachedFound{id: t.ID, r: r, stale: stale}
-	}
-
-	if t.Worktree != "" {
-		tr := worktree.Tree{Repo: t.Repo, Path: t.Worktree, Branch: t.Branch, Base: t.Base, Ctx: ctx}
-
-		dirty, err := tr.Dirty()
-		if err != nil {
-			return stay(err.Error())
-		}
-
-		if dirty != "" {
-			return stay("uncommitted changes in " + t.Worktree)
-		}
-	}
-
-	on, err := buildsOn(ctx, v, tasks, t, head)
-	if err != nil {
-		return stay(err.Error())
-	}
-
-	if len(on) > 0 {
-		vd.builtOn = true
-
-		return stay(strings.Join(on, ", ") + " builds on it")
-	}
-
-	vd.tree.Why = reachedWords(*r)
-	vd.removes = true
-
-	return vd
-}
-
-// buildsOn names the live branches and open batches that build on t's branch: a branch of another task whose base it is, and,
-// while its head is not in its line, every other branch that holds its head and has work of its own past it (a batch the accept
-// record took in at the head it has now is not open, and a preserve branch is zmina's own keep).
-func buildsOn(ctx context.Context, v reachView, tasks []task.Task, t task.Task, head string) ([]string, error) {
-	var out []string
-
-	name := func(branch string) string {
-		if o, ok := v.branches[[2]string{t.Repo, branch}]; ok {
-			return o.ID + " (" + branch + ")"
-		}
-
-		return "branch " + branch
-	}
-
-	for _, o := range tasks {
-		if o.ID == t.ID || o.Repo != t.Repo || o.Base != t.Branch || o.Branch == "" {
-			continue
-		}
-
-		live, err := worktree.BranchHead(ctx, o.Repo, o.Branch)
-		if err != nil {
-			return nil, err
-		}
-
-		if live != "" {
-			out = append(out, name(o.Branch))
-		}
-	}
-
-	line := v.line(t)
-	if head == "" || line == "" {
-		return out, nil
-	}
-
-	if in, err := worktree.Holds(ctx, t.Repo, head, line); err != nil || in {
-		return out, err
-	}
-
-	refs, err := worktree.Containing(ctx, t.Repo, head)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, r := range refs {
-		if r.Name == t.Branch || r.Name == line || r.Head == head || strings.HasPrefix(r.Name, worktree.PreserveBranchPrefix) ||
-			batchTaken(v, r) || slices.Contains(out, name(r.Name)) {
-			continue
-		}
-
-		out = append(out, name(r.Name))
-	}
-
-	return out, nil
-}
-
-// batchTaken reports whether an accept record took the batch branch r in at the head it has now.
-func batchTaken(v reachView, r worktree.Ref) bool {
-	return slices.ContainsFunc(v.batches, func(a asks.Ask) bool { return a.Rule.Branch == r.Name && a.Rule.Head == r.Head })
-}
-
 // errTreeMoved is a step whose record or branch changed after it was judged.
 var errTreeMoved = errors.New("its step or branch changed while it was judged; looked at again on the next pass")
 
 // removeTree removes one judged branch and its worktree under the lock, for it alone, once the task's record and the branch's
 // head are still what it was judged by, and says in the verdict whether it went. Each removal is an event.
-func (a *app) removeTree(s *shift.Shift, w work.Work, vd *treeVerdict) {
-	t := vd.t
+func (a *app) removeTree(s *shift.Shift, w work.Work, vd *workops.TreeVerdict) {
+	t := vd.T
 
 	err := a.holdState(s)(func() error {
 		cur, err := s.Tasks.Get(t.ID)
@@ -411,7 +262,7 @@ func (a *app) removeTree(s *shift.Shift, w work.Work, vd *treeVerdict) {
 			return err
 		}
 
-		if head != vd.head {
+		if head != vd.Head {
 			return errTreeMoved
 		}
 
@@ -420,24 +271,17 @@ func (a *app) removeTree(s *shift.Shift, w work.Work, vd *treeVerdict) {
 		return tr.RemoveLanded()
 	})
 	if err != nil {
-		vd.tree.State, vd.tree.Why = work.TreeStayed, err.Error()
+		vd.Tree.State, vd.Tree.Why = work.TreeStayed, err.Error()
 
 		return
 	}
 
-	vd.tree.State = work.TreeWent
+	vd.Tree.State = work.TreeWent
 
 	what := "branch " + t.Branch
 	if t.Worktree != "" {
 		what = t.Worktree + " and " + what
 	}
 
-	s.Log(t.Role, "task", t.ID, "worktree removed: "+what+" (work "+w.ID+" done; landed "+vd.tree.Why+")")
-}
-
-// missing reports whether nothing is at path (not: it cannot be read).
-func missing(path string) bool {
-	_, err := os.Stat(path)
-
-	return errors.Is(err, os.ErrNotExist)
+	s.Log(t.Role, "task", t.ID, "worktree removed: "+what+" (work "+w.ID+" done; landed "+vd.Tree.Why+")")
 }

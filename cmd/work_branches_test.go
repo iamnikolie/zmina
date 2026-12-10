@@ -10,8 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // branchesCrew is afterMergeCrew with a work W-1 whose step is T-1 (open, a commit on its branch); it returns the crew file, the
@@ -31,7 +33,7 @@ func branchesCrew(t *testing.T) (string, string, func(dir string, args ...string
 }
 
 // workBranchesOf is the branches work show --json lists for W-1, by the task that made each.
-func workBranchesOf(t *testing.T, file string) map[string]workBranch {
+func workBranchesOf(t *testing.T, file string) map[string]workops.WorkBranch {
 	t.Helper()
 
 	out, _, err := zm(t, file, "work", "show", "W-1", "--json")
@@ -40,7 +42,7 @@ func workBranchesOf(t *testing.T, file string) map[string]workBranch {
 	var v workView
 	require.NoError(t, json.Unmarshal([]byte(out), &v))
 
-	got := map[string]workBranch{}
+	got := map[string]workops.WorkBranch{}
 	for _, b := range v.Branches {
 		got[b.Task] = b
 	}
@@ -54,7 +56,7 @@ func TestWorkBranchLive(t *testing.T) {
 	tk := afterMergeTask(t, file, "T-1")
 
 	b := workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchLive, b.State)
+	assert.Equal(t, workops.BranchLive, b.State)
 	assert.Equal(t, "dev", b.Role)
 	assert.Equal(t, tk.Branch, b.Branch)
 	assert.Equal(t, tk.Worktree, b.Worktree)
@@ -82,21 +84,21 @@ func TestWorkBranchLandedByTheRecord(t *testing.T) {
 	require.NotNil(t, r)
 
 	b := workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchLanded, b.State)
+	assert.Equal(t, workops.BranchLanded, b.State)
 	require.NotNil(t, b.Reached)
 	assert.Equal(t, *r, *b.Reached)
 	assert.Nil(t, b.Stale)
 
 	out, _, err := zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "T-1  landed   api "+tk.Branch+" · "+reachedWords(*r)+", recorded by ticker · worktree")
+	assert.Contains(t, out, "T-1  landed   api "+tk.Branch+" · "+reached.Words(*r)+", recorded by ticker · worktree")
 	assert.Contains(t, out, "main "+txt.ShortSHA(r.Commit)+" by patch")
 
 	// New work on the branch, after the record: the record says nothing of it.
 	reachedCommit(t, git, tk.Worktree, "more")
 
 	b = workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchUnlanded, b.State)
+	assert.Equal(t, workops.BranchUnlanded, b.State)
 	assert.Nil(t, b.Reached)
 	require.NotNil(t, b.Stale)
 	assert.Equal(t, r.Head, b.Stale.Head)
@@ -121,7 +123,7 @@ func TestWorkBranchLandedAndRemoved(t *testing.T) {
 	git(repo, "branch", "-D", tk.Branch)
 
 	b := workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchLanded, b.State)
+	assert.Equal(t, workops.BranchLanded, b.State)
 	assert.Equal(t, task.ReachedMerge, b.Reached.How)
 	assert.True(t, b.BranchGone)
 	assert.True(t, b.WorktreeGone)
@@ -129,7 +131,7 @@ func TestWorkBranchLandedAndRemoved(t *testing.T) {
 
 	out, _, err := zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "T-1  landed   api "+tk.Branch+" · "+reachedWords(*r)+", recorded by ticker · worktree removed · branch removed\n")
+	assert.Contains(t, out, "T-1  landed   api "+tk.Branch+" · "+reached.Words(*r)+", recorded by ticker · worktree removed · branch removed\n")
 }
 
 // A closed step whose work is not landed, with an open task's branch stacked on it, is kept, and says which task builds on it.
@@ -144,9 +146,9 @@ func TestWorkBranchKeptByAStackedBranch(t *testing.T) {
 	reachedCommit(t, git, afterMergeTask(t, file, "T-2").Worktree, "more")
 
 	got := workBranchesOf(t, file)
-	assert.Equal(t, branchKept, got["T-1"].State)
+	assert.Equal(t, workops.BranchKept, got["T-1"].State)
 	assert.Equal(t, []string{"T-2"}, got["T-1"].KeptBy)
-	assert.Equal(t, branchLive, got["T-2"].State)
+	assert.Equal(t, workops.BranchLive, got["T-2"].State)
 
 	out, _, err := zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
@@ -155,7 +157,7 @@ func TestWorkBranchKeptByAStackedBranch(t *testing.T) {
 
 	// The task on top closed: the branch under it is kept no more.
 	reachedDone(t, file, "T-2")
-	assert.Equal(t, branchUnlanded, workBranchesOf(t, file)["T-1"].State)
+	assert.Equal(t, workops.BranchUnlanded, workBranchesOf(t, file)["T-1"].State)
 }
 
 // A closed step's branch that is still there and that nothing records landed is unlanded.
@@ -164,7 +166,7 @@ func TestWorkBranchUnlanded(t *testing.T) {
 	reachedDone(t, file, "T-1")
 
 	b := workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchUnlanded, b.State)
+	assert.Equal(t, workops.BranchUnlanded, b.State)
 	assert.Nil(t, b.Reached)
 	assert.NotEmpty(t, b.Head)
 }
@@ -179,7 +181,7 @@ func TestWorkBranchRemoved(t *testing.T) {
 	git(repo, "branch", "-D", tk.Branch)
 
 	b := workBranchesOf(t, file)["T-1"]
-	assert.Equal(t, branchRemoved, b.State)
+	assert.Equal(t, workops.BranchRemoved, b.State)
 	assert.True(t, b.BranchGone)
 	assert.True(t, b.WorktreeGone)
 
@@ -219,5 +221,5 @@ func TestWorkPageListsItsBranches(t *testing.T) {
 	require.Len(t, p.Branches, 1)
 	assert.Equal(t, "T-1", p.Branches[0].Task)
 	assert.Equal(t, tk.Branch, p.Branches[0].Branch)
-	assert.Equal(t, branchLive, p.Branches[0].State)
+	assert.Equal(t, workops.BranchLive, p.Branches[0].State)
 }
