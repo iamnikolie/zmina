@@ -19,6 +19,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -99,7 +100,7 @@ func TestTaskGCLetsTheLockGoBetweenRemovals(t *testing.T) {
 	require.NoError(t, err)
 
 	// T-2 merged too: two removals, and git is slow at the first read of the second.
-	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
+	testgit.Run(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
 
 	started := slowGitOn(t, `[ "$3" = show-ref ] && [ "$6" = 'refs/heads/`+sc.branch["T-2"]+`' ]`, "sleep 3")
 
@@ -185,7 +186,7 @@ func TestTaskGCRemovalAndAReopenDoNotCross(t *testing.T) {
 func TestSweepPassGoesOnPastAHungGitCall(t *testing.T) {
 	sc := newSweepCrew(t, "worktree_gc: daily\n")
 
-	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
+	testgit.Run(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
 
 	// Long enough that a plain git call under a loaded verify run is never cut by it, short against the hang.
 	was := worktree.Timeout

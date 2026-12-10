@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestAutoLandsOnlyWhatNeedsNothingOfTheOwner(t *testing.T) {
 	var calls []string
 
 	cfg := landConfig(t, checkout)
-	start := gitT(t, checkout, "rev-parse", "origin/main")
+	start := testgit.Run(t, checkout, "rev-parse", "origin/main")
 
 	res, err := Triage(context.Background(), cfg, lessons, fakeSeat(t, plan, checks, &calls))
 	require.NoError(t, err)
@@ -69,17 +70,17 @@ func TestAutoLandsOnlyWhatNeedsNothingOfTheOwner(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"LS-2", "LS-5", "LS-6"}, held, "widening, no widens word, named by a question: the MR's")
-	assert.Equal(t, res.Merged[0].Commit, gitT(t, checkout, "rev-list", "--reverse", start+".."+res.Branch)[:40],
+	assert.Equal(t, res.Merged[0].Commit, testgit.Run(t, checkout, "rev-list", "--reverse", start+".."+res.Branch)[:40],
 		"what lands is the branch's first commit")
 
 	PushAuto(context.Background(), cfg, &res)
 	require.True(t, res.AutoPushed, res.AutoRefused)
-	assert.Equal(t, res.MergedTip, gitT(t, origin, "rev-parse", "main"), "landed as a fast-forward")
+	assert.Equal(t, res.MergedTip, testgit.Run(t, origin, "rev-parse", "main"), "landed as a fast-forward")
 	assert.Equal(t, res.MergedTip, res.Base, "the MR starts where the target now is")
-	assert.Empty(t, gitT(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
+	assert.Empty(t, testgit.Run(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
 
 	require.NoError(t, Push(cfg, &res, "Lessons", "one line"))
-	assert.Equal(t, "3", gitT(t, origin, "rev-list", "--count", "main.."+res.Branch), "the MR offers the rest only")
+	assert.Equal(t, "3", testgit.Run(t, origin, "rev-list", "--count", "main.."+res.Branch), "the MR offers the rest only")
 
 	// Without auto the same plan lands nothing: the default is as it was.
 	_, checkout2 := repoFixture(t)
@@ -103,7 +104,7 @@ func TestAutoRefusedGoesToTheMR(t *testing.T) {
 	var calls []string
 
 	cfg := landConfig(t, checkout)
-	start := gitT(t, checkout, "rev-parse", "origin/main")
+	start := testgit.Run(t, checkout, "rev-parse", "origin/main")
 
 	res, err := Triage(context.Background(), cfg, lessons, fakeSeat(t, plan, checks, &calls))
 	require.NoError(t, err)
@@ -115,10 +116,10 @@ func TestAutoRefusedGoesToTheMR(t *testing.T) {
 	assert.Empty(t, res.Merged)
 	require.Len(t, res.Applied, 4)
 	assert.Equal(t, "LS-1", res.Applied[0].ID, "what would have landed leads the MR")
-	assert.Equal(t, start, gitT(t, origin, "rev-parse", "main"))
+	assert.Equal(t, start, testgit.Run(t, origin, "rev-parse", "main"))
 
 	require.NoError(t, Push(cfg, &res, "Lessons", "one line"))
-	assert.Equal(t, "4", gitT(t, origin, "rev-list", "--count", "main.."+res.Branch))
+	assert.Equal(t, "4", testgit.Run(t, origin, "rev-list", "--count", "main.."+res.Branch))
 }
 
 func TestAutoRaceIsNotAHold(t *testing.T) {
@@ -134,11 +135,11 @@ func TestAutoRaceIsNotAHold(t *testing.T) {
 
 	// The owner pushed to main while the run went.
 	other := filepath.Join(t.TempDir(), "other")
-	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
 	require.NoError(t, os.WriteFile(filepath.Join(other, "NOTES.md"), []byte("x\n"), 0o644))
-	gitT(t, other, "add", ".")
-	gitT(t, other, "commit", "-q", "-m", "owner's own")
-	gitT(t, other, "push", "-q", "origin", "main")
+	testgit.Run(t, other, "add", ".")
+	testgit.Run(t, other, "commit", "-q", "-m", "owner's own")
+	testgit.Run(t, other, "push", "-q", "origin", "main")
 
 	PushAuto(context.Background(), cfg, &res)
 	assert.False(t, res.AutoPushed)
@@ -168,14 +169,14 @@ func TestAutoOntoAnOpenMRLandsFromTheTarget(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Merged, 1)
 	assert.Equal(t, "LS-6", res.Merged[0].ID)
-	assert.Equal(t, open.Base, gitT(t, checkout, "rev-parse", res.MergedTip+"^"), "cut from the target, not the MR")
+	assert.Equal(t, open.Base, testgit.Run(t, checkout, "rev-parse", res.MergedTip+"^"), "cut from the target, not the MR")
 
 	PushAuto(context.Background(), cfg, &res)
 	require.True(t, res.AutoPushed, res.AutoRefused)
 	assert.Equal(t, open.Base, res.Base, "an open MR keeps its base")
 	require.NoError(t, Push(cfg, &res, "Lessons", "one line"))
-	assert.Contains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "in the user's language")
-	assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file", "the MR's lesson stays in the MR")
+	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "in the user's language")
+	assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file", "the MR's lesson stays in the MR")
 	_, err = os.Stat(filepath.Join(cfg.Work, "land-"+strings.ReplaceAll(res.Branch, "/", "-")))
 	assert.True(t, os.IsNotExist(err), "the landing worktree is removed")
 }
@@ -197,9 +198,9 @@ func TestRevertTakesALandedLessonBackForGood(t *testing.T) {
 
 	sha, err := Revert(context.Background(), checkout, "origin", "main", cfg.Work, landed)
 	require.NoError(t, err)
-	assert.Equal(t, sha, gitT(t, origin, "rev-parse", "main"))
-	assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file")
-	assert.Empty(t, gitT(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
+	assert.Equal(t, sha, testgit.Run(t, origin, "rev-parse", "main"))
+	assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+	assert.Empty(t, testgit.Run(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
 
 	_, err = Revert(context.Background(), checkout, "origin", "main", cfg.Work, landed)
 	require.True(t, errors.Is(err, ErrReverted), "%v", err)
@@ -298,10 +299,10 @@ func TestASkillTriggerLandsOnlyAfterItsTest(t *testing.T) {
 	skill := "---\nname: greet\ndescription: Use when the user asks for a greeting.\n---\nWrite one.\n"
 	require.NoError(t, os.MkdirAll(filepath.Join(checkout, "skills", "greet"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "skills", "greet", "SKILL.md"), []byte(skill), 0o644))
-	gitT(t, checkout, "add", "skills")
-	gitT(t, checkout, "commit", "-q", "-m", "a skill")
-	gitT(t, checkout, "push", "-q", "origin", "HEAD:main")
-	gitT(t, checkout, "fetch", "-q")
+	testgit.Run(t, checkout, "add", "skills")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "a skill")
+	testgit.Run(t, checkout, "push", "-q", "origin", "HEAD:main")
+	testgit.Run(t, checkout, "fetch", "-q")
 
 	lessons := []Lesson{
 		{ID: "LS-1", Rule: "greet fires on cards too", Why: "missed", Applies: Every, Role: "dev"},
@@ -392,7 +393,7 @@ func TestAQuestionKeepsAnEditOffTheTarget(t *testing.T) {
 
 			PushAuto(context.Background(), cfg, &res)
 			assert.False(t, res.AutoPushed)
-			assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+			assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file")
 
 			if name == "own" {
 				assert.Contains(t, res.Questions, "LS-1 (Say which file a result is in): Does the owner still want this rule?")
@@ -416,31 +417,31 @@ func TestAutoOntoAnOpenMRAfterTheTargetMoved(t *testing.T) {
 	require.NoError(t, Push(first, &open, "Lessons", "one line"))
 
 	other := filepath.Join(t.TempDir(), "other")
-	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
 	require.NoError(t, os.WriteFile(filepath.Join(other, "NOTES.md"), []byte("owner update\n"), 0o644))
-	gitT(t, other, "add", ".")
-	gitT(t, other, "commit", "-qm", "owner update")
-	gitT(t, other, "push", "-q", "origin", "main")
+	testgit.Run(t, other, "add", ".")
+	testgit.Run(t, other, "commit", "-qm", "owner update")
+	testgit.Run(t, other, "push", "-q", "origin", "main")
 
 	cfg := landConfig(t, checkout)
 	cfg.Onto = &Open{Branch: open.Branch, Base: open.Base, Tip: open.Tip}
 	safe := []Check{{ID: "LS-5", OK: true, Widens: no(), Reason: "fine"}, {ID: "LS-6", OK: true, Widens: no(), Reason: "fine"}}
 
 	for _, it := range []Item{plan.Items[4], plan.Items[3]} {
-		tip := gitT(t, origin, "rev-parse", "main")
+		tip := testgit.Run(t, origin, "rev-parse", "main")
 
 		res, err := Triage(context.Background(), cfg, lessons[1:], fakeSeat(t, Plan{Items: []Item{it}}, safe, &calls))
 		require.NoError(t, err)
 		require.Len(t, res.Merged, 1, it.ID)
-		assert.Equal(t, tip, gitT(t, checkout, "rev-parse", res.MergedTip+"^"), "%s follows the target's tip", it.ID)
+		assert.Equal(t, tip, testgit.Run(t, checkout, "rev-parse", res.MergedTip+"^"), "%s follows the target's tip", it.ID)
 
 		PushAuto(context.Background(), cfg, &res)
 		require.True(t, res.AutoPushed, "%s: %s", it.ID, res.AutoRefused)
 		assert.Equal(t, open.Base, res.Base, "the open MR keeps its base")
-		assert.Equal(t, res.MergedTip, gitT(t, origin, "rev-parse", "main"))
+		assert.Equal(t, res.MergedTip, testgit.Run(t, origin, "rev-parse", "main"))
 	}
 
-	assert.Contains(t, gitT(t, origin, "show", "main:NOTES.md"), "owner update")
+	assert.Contains(t, testgit.Run(t, origin, "show", "main:NOTES.md"), "owner update")
 }
 
 // Trigger tests spend only what the run has left: with the seats near the budget, a skill edit gets what remains and
@@ -459,9 +460,9 @@ func TestTriggerTestsStayInTheRunBudget(t *testing.T) {
 			[]byte("---\nname: "+s+"\ndescription: Use for "+s+"s.\n---\nWrite one.\n"), 0o644))
 	}
 
-	gitT(t, checkout, "add", "skills")
-	gitT(t, checkout, "commit", "-q", "-m", "skills")
-	gitT(t, checkout, "push", "-q", "origin", "HEAD:main")
+	testgit.Run(t, checkout, "add", "skills")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "skills")
+	testgit.Run(t, checkout, "push", "-q", "origin", "HEAD:main")
 
 	lessons := []Lesson{
 		{ID: "LS-1", Rule: "greet fires on cards", Why: "missed", Applies: Every, Role: "dev"},
@@ -554,7 +555,7 @@ func TestEveryQuestionSourceKeepsAnEditOffTheTarget(t *testing.T) {
 
 			PushAuto(context.Background(), cfg, &res)
 			assert.False(t, res.AutoPushed)
-			assert.NotContains(t, gitT(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+			assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file")
 
 			if c.want != "" {
 				assert.Contains(t, res.Questions, c.want, "the seat's question is not lost")

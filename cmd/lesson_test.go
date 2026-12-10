@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // withTop puts top-level keys into a test crew file (testCrew writes roles last).
@@ -236,10 +236,7 @@ func lessonsRepo(t *testing.T) (origin, checkout string) {
 	root := t.TempDir()
 	origin, checkout = filepath.Join(root, "origin.git"), filepath.Join(root, "agentic-os")
 
-	run := func(dir string, args ...string) {
-		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-		require.NoError(t, err, "%v: %s", args, out)
-	}
+	run := testgit.For(t)
 
 	run(root, "init", "-q", "--bare", "-b", "main", origin)
 	run(root, "clone", "-q", origin, checkout)
@@ -314,7 +311,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lessons MR to review")
 
-	branch := gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
+	branch := testgit.Run(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
 	require.NotEmpty(t, branch)
 
 	a := &app{out: os.Stdout, err: os.Stderr, crew: file}
@@ -337,13 +334,13 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	out, _, err = zm(t, file, "lesson", "triage")
 	require.NoError(t, err)
 	assert.Contains(t, out, "LS-3 -> CLAUDE.md")
-	assert.Equal(t, []string{branch}, strings.Fields(gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")))
-	assert.Equal(t, "2", gitOut(t, origin, "rev-list", "--count", "main.."+branch))
+	assert.Equal(t, []string{branch}, strings.Fields(testgit.Run(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")))
+	assert.Equal(t, "2", testgit.Run(t, origin, "rev-list", "--count", "main.."+branch))
 
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		st, _ = lesson.LoadState(lessonDir(s.Crew))
 		assert.Equal(t, []string{"LS-1", "LS-3"}, st.Open.Applied)
-		assert.Equal(t, gitOut(t, origin, "rev-parse", branch), st.Open.Tip)
+		assert.Equal(t, testgit.Run(t, origin, "rev-parse", branch), st.Open.Tip)
 		ask, err := askStore(s.Crew).Get(st.Open.Todo)
 		require.NoError(t, err)
 		assert.Contains(t, ask.Text, "LS-3 -> CLAUDE.md: A third")
@@ -358,9 +355,9 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 	// The owner merges it on the forge and the source branch goes.
 	other := filepath.Join(t.TempDir(), "other")
-	gitOut(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitOut(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/"+branch)
-	gitOut(t, other, "push", "-q", "origin", "main", ":"+branch)
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/"+branch)
+	testgit.Run(t, other, "push", "-q", "origin", "main", ":"+branch)
 
 	// He ticks the todo before the hourly check: the forge still says it was merged, and the checkout catches up.
 	_, _, err = zm(t, file, "todo", "done", st.Open.Todo)
@@ -376,7 +373,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	todo, _, err = zm(t, file, "todo", "ls")
 	require.NoError(t, err)
 	assert.NotContains(t, todo, "Lessons MR to review", "done once merged")
-	assert.Contains(t, gitOut(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file a result is in", "caught up")
+	assert.Contains(t, testgit.Run(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file a result is in", "caught up")
 
 	usage, _, err := zm(t, file, "usage", "--since", "24h")
 	require.NoError(t, err)
@@ -391,15 +388,6 @@ func mustLessonState(t *testing.T, file string) lesson.RunState {
 	require.NoError(t, err)
 
 	return st
-}
-
-func gitOut(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	require.NoError(t, err, "%v: %s", args, out)
-
-	return strings.TrimSpace(string(out))
 }
 
 func TestLessonDraftLine(t *testing.T) {

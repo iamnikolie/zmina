@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // spreadDecl is the declaration of a crew over two nodes, appended after the roles of a test crew.
@@ -190,12 +191,7 @@ func TestSeatSetPlaceIsRefusedOnASpreadCrew(t *testing.T) {
 func TestTaskBranchNamesTheNodeOfASpreadCrew(t *testing.T) {
 	file := spreadCrew(t, "alpha")
 	repo := filepath.Join(filepath.Dir(file), "api")
-	git := func(dir string, args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	git := testgit.For(t)
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 	git(repo, "init", "-q", "-b", "main")
@@ -572,10 +568,10 @@ func TestAutoReviewWithOnlyAnAwaySeatSaysWhichCrewToTell(t *testing.T) {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	out := closeAs(t, file, "dev", id)

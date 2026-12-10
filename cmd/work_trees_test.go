@@ -18,7 +18,7 @@ import (
 )
 
 // treesCrew is afterMergeCrew whose crew file asks for worktrees to be collected (worktree_gc: daily).
-func treesCrew(t *testing.T) (string, func(dir string, args ...string)) {
+func treesCrew(t *testing.T) (string, func(dir string, args ...string) string) {
 	t.Helper()
 
 	file, git := afterMergeCrew(t)

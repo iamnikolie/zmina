@@ -18,7 +18,7 @@ import (
 
 // branchesCrew is afterMergeCrew with a work W-1 whose step is T-1 (open, a commit on its branch); it returns the crew file, the
 // repository and the git runner.
-func branchesCrew(t *testing.T) (string, string, func(dir string, args ...string)) {
+func branchesCrew(t *testing.T) (string, string, func(dir string, args ...string) string) {
 	t.Helper()
 
 	file, git := afterMergeCrew(t)

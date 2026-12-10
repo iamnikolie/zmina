@@ -26,6 +26,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -124,7 +125,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	require.NoError(t, os.MkdirAll(filepath.Dir(claude), 0o700))
 	require.NoError(t, os.WriteFile(claude, []byte(fakeClaude), 0o700))
 
-	gitIn(t, root, "init", "-q", "--bare", "-b", "main", w.remote)
+	testgit.Run(t, root, "init", "-q", "--bare", "-b", "main", w.remote)
 
 	for i, node := range []string{"alpha", "beta"} {
 		home := w.homes[node]
@@ -135,15 +136,15 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 		require.NoError(t, os.MkdirAll(filepath.Dir(repo), 0o700))
 
 		if i == 0 {
-			gitIn(t, root, "init", "-q", "-b", "main", repo)
+			testgit.Run(t, root, "init", "-q", "-b", "main", repo)
 			require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o600))
 			require.NoError(t, os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("*.log\n"), 0o600))
-			gitIn(t, repo, "add", ".")
-			gitIn(t, repo, "commit", "-q", "-m", "first")
-			gitIn(t, repo, "remote", "add", "origin", w.remote)
-			gitIn(t, repo, "push", "-q", "origin", "main")
+			testgit.Run(t, repo, "add", ".")
+			testgit.Run(t, repo, "commit", "-q", "-m", "first")
+			testgit.Run(t, repo, "remote", "add", "origin", w.remote)
+			testgit.Run(t, repo, "push", "-q", "origin", "main")
 		} else {
-			gitIn(t, root, "clone", "-q", w.remote, repo)
+			testgit.Run(t, root, "clone", "-q", w.remote, repo)
 		}
 	}
 
@@ -344,8 +345,8 @@ func (w *moveWorld) work(dirty bool) (id, worktreePath, branch string) {
 	branch = "zmina/alpha-" + w.name + "-t-2"
 
 	require.NoError(w.t, os.WriteFile(filepath.Join(worktreePath, "form.txt"), []byte("form v1\n"), 0o600))
-	gitIn(w.t, worktreePath, "add", ".")
-	gitIn(w.t, worktreePath, "commit", "-q", "-m", "the form")
+	testgit.Run(w.t, worktreePath, "add", ".")
+	testgit.Run(w.t, worktreePath, "commit", "-q", "-m", "the form")
 
 	if dirty {
 		require.NoError(w.t, os.WriteFile(filepath.Join(worktreePath, "form.txt"), []byte("form v2, not committed\n"), 0o600))
@@ -533,10 +534,10 @@ func TestMoveCarriesARoleWithItsTaskToTheOtherNode(t *testing.T) {
 	assert.Equal(t, "T-1", moved.ID, "a new local id: beta's ledger is its own")
 
 	// The work: the branch is on beta, its worktree has the commit, and the tip is the one alpha pushed.
-	assert.Equal(t, gitIn(t, wt, "rev-parse", "HEAD"), gitIn(t, moved.Worktree, "rev-parse", "HEAD"))
+	assert.Equal(t, testgit.Run(t, wt, "rev-parse", "HEAD"), testgit.Run(t, moved.Worktree, "rev-parse", "HEAD"))
 	assert.Equal(t, "form v1\n", readFile(t, filepath.Join(moved.Worktree, "form.txt")))
-	assert.Equal(t, branch, gitIn(t, moved.Worktree, "rev-parse", "--abbrev-ref", "HEAD"))
-	assert.Empty(t, gitIn(t, moved.Worktree, "status", "--short"))
+	assert.Equal(t, branch, testgit.Run(t, moved.Worktree, "rev-parse", "--abbrev-ref", "HEAD"))
+	assert.Empty(t, testgit.Run(t, moved.Worktree, "status", "--short"))
 
 	// The checkpoint was saved again under the new task's id, its provenance in By.
 	require.NotNil(t, moved.Checkpoint)
@@ -571,7 +572,7 @@ func TestMoveCarriesARoleWithItsTaskToTheOtherNode(t *testing.T) {
 	}
 
 	// The first branch's private refs are gone on beta.
-	assert.Empty(t, gitIn(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
 }
 
 func readFile(t *testing.T, path string) string {
@@ -591,8 +592,8 @@ func TestMoveCarriesUncommittedWorkByAPrivateRefAndNotOnTheBranch(t *testing.T) 
 	w := newMoveWorld(t, "alpha")
 	_, wt, branch := w.work(true)
 
-	before := gitIn(t, wt, "rev-parse", "HEAD")
-	statusBefore := gitIn(t, wt, "status", "--porcelain")
+	before := testgit.Run(t, wt, "rev-parse", "HEAD")
+	statusBefore := testgit.Run(t, wt, "status", "--porcelain")
 
 	out, errOut, err := w.move("dev", "beta")
 	require.NoError(t, err, out+errOut)
@@ -601,25 +602,25 @@ func TestMoveCarriesUncommittedWorkByAPrivateRefAndNotOnTheBranch(t *testing.T) 
 	moved := w.assertMoved(branch)
 
 	// alpha: nothing was committed, staged or touched.
-	assert.Equal(t, before, gitIn(t, wt, "rev-parse", "HEAD"), "alpha's branch did not move")
-	assert.Equal(t, statusBefore, gitIn(t, wt, "status", "--porcelain"), "alpha's worktree is as it was")
+	assert.Equal(t, before, testgit.Run(t, wt, "rev-parse", "HEAD"), "alpha's branch did not move")
+	assert.Equal(t, statusBefore, testgit.Run(t, wt, "status", "--porcelain"), "alpha's worktree is as it was")
 	assert.Equal(t, "form v2, not committed\n", readFile(t, filepath.Join(wt, "form.txt")))
 
 	// origin: the branch at the tip it was, no commit of the move on it, no private ref left.
-	assert.Equal(t, before, gitIn(t, w.remote, "rev-parse", "refs/heads/"+branch), "the branch on origin never carried the commit")
-	assert.NotContains(t, gitIn(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
-	assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"), "the private ref is gone from origin")
-	assert.Empty(t, gitIn(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
-	assert.Empty(t, gitIn(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
+	assert.Equal(t, before, testgit.Run(t, w.remote, "rev-parse", "refs/heads/"+branch), "the branch on origin never carried the commit")
+	assert.NotContains(t, testgit.Run(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
+	assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"), "the private ref is gone from origin")
+	assert.Empty(t, testgit.Run(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
 
 	// beta: the branch is origin's, the work is in the files, uncommitted, and git status says what it said on alpha.
-	assert.Equal(t, before, gitIn(t, moved.Worktree, "rev-parse", "HEAD"))
-	assert.Equal(t, gitIn(t, w.remote, "rev-parse", "refs/heads/"+branch), gitIn(t, w.repo("beta"), "rev-parse", "refs/heads/"+branch),
+	assert.Equal(t, before, testgit.Run(t, moved.Worktree, "rev-parse", "HEAD"))
+	assert.Equal(t, testgit.Run(t, w.remote, "rev-parse", "refs/heads/"+branch), testgit.Run(t, w.repo("beta"), "rev-parse", "refs/heads/"+branch),
 		"the local branch equals origin's: the role's next push is a fast-forward")
 	assert.Equal(t, "form v2, not committed\n", readFile(t, filepath.Join(moved.Worktree, "form.txt")))
 	assert.Equal(t, "new file\n", readFile(t, filepath.Join(moved.Worktree, "extra.txt")))
 	assert.NoFileExists(t, filepath.Join(moved.Worktree, "debug.log"))
-	assert.Equal(t, statusBefore, gitIn(t, moved.Worktree, "status", "--porcelain"))
+	assert.Equal(t, statusBefore, testgit.Run(t, moved.Worktree, "status", "--porcelain"))
 }
 
 // The owner's node can be the one the role goes to: its own steps are the target's, and the other node is asked for the source's.
@@ -653,36 +654,63 @@ func TestMoveOfARoleThatHoldsNothingOnlyPlacesIt(t *testing.T) {
 }
 
 // The crash tests: the process dies at a phase (the step ends there with what was written left as it is), and --resume goes on from
-// where the move stood, to the same end as an uninterrupted one.
-func TestMoveCrashAtEachPhaseThenResume(t *testing.T) {
-	for _, phase := range []string{"begun", "asked", "released", "ready", "owner-before-take", "taking", "taken-git", "taken-import", "taken-flip", "taken",
-		"owner-after-take", "commit-items", "commit-flip"} {
-		t.Run(phase, func(t *testing.T) {
-			w := newMoveWorld(t, "alpha")
-			_, _, branch := w.work(true)
+// where the move stood, to the same end as an uninterrupted one. One test a phase, so the shards can spread them.
+func moveCrashAtThenResume(t *testing.T, phase string) {
+	t.Helper()
 
-			w.crash(phase)
+	w := newMoveWorld(t, "alpha")
+	_, _, branch := w.work(true)
 
-			out, _, err := w.move("dev", "beta")
-			require.ErrorContains(t, err, "the process died here", "the move was cut short at "+phase)
+	w.crash(phase)
 
-			id := w.idOf(out)
+	out, _, err := w.move("dev", "beta")
+	require.ErrorContains(t, err, "the process died here", "the move was cut short at "+phase)
 
-			assert.True(t, w.journal("alpha", "dev"), "the journal is open, whatever phase it stopped at: the role stays refused")
+	id := w.idOf(out)
 
-			// The role is not started on alpha meanwhile, by any road.
-			_, uperr := w.on("alpha", "up", "dev")
-			require.Error(t, uperr)
-			assert.Contains(t, uperr.Error(), "its move to beta is open ("+id)
+	assert.True(t, w.journal("alpha", "dev"), "the journal is open, whatever phase it stopped at: the role stays refused")
 
-			out, errOut, err := w.move("dev", "beta", "--resume", id)
-			require.NoError(t, err, out+errOut)
+	// The role is not started on alpha meanwhile, by any road.
+	_, uperr := w.on("alpha", "up", "dev")
+	require.Error(t, uperr)
+	assert.Contains(t, uperr.Error(), "its move to beta is open ("+id)
 
-			w.assertMoved(branch)
-			assert.Contains(t, out, "crew files equal on alpha and beta")
-		})
-	}
+	out, errOut, err := w.move("dev", "beta", "--resume", id)
+	require.NoError(t, err, out+errOut)
+
+	w.assertMoved(branch)
+	assert.Contains(t, out, "crew files equal on alpha and beta")
 }
+
+func TestMoveCrashAtBegunThenResume(t *testing.T) { moveCrashAtThenResume(t, "begun") }
+
+func TestMoveCrashAtAskedThenResume(t *testing.T) { moveCrashAtThenResume(t, "asked") }
+
+func TestMoveCrashAtReleasedThenResume(t *testing.T) { moveCrashAtThenResume(t, "released") }
+
+func TestMoveCrashAtReadyThenResume(t *testing.T) { moveCrashAtThenResume(t, "ready") }
+
+func TestMoveCrashAtOwnerBeforeTakeThenResume(t *testing.T) {
+	moveCrashAtThenResume(t, "owner-before-take")
+}
+
+func TestMoveCrashAtTakingThenResume(t *testing.T) { moveCrashAtThenResume(t, "taking") }
+
+func TestMoveCrashAtTakenGitThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-git") }
+
+func TestMoveCrashAtTakenImportThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-import") }
+
+func TestMoveCrashAtTakenFlipThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken-flip") }
+
+func TestMoveCrashAtTakenThenResume(t *testing.T) { moveCrashAtThenResume(t, "taken") }
+
+func TestMoveCrashAtOwnerAfterTakeThenResume(t *testing.T) {
+	moveCrashAtThenResume(t, "owner-after-take")
+}
+
+func TestMoveCrashAtCommitItemsThenResume(t *testing.T) { moveCrashAtThenResume(t, "commit-items") }
+
+func TestMoveCrashAtCommitFlipThenResume(t *testing.T) { moveCrashAtThenResume(t, "commit-flip") }
 
 // --abort puts the role back: its tasks are open on their own ids, its item closed, the journal gone, and the role is started on its work
 // again on the node it left. beta, which was never asked to take, is as it was.
@@ -693,7 +721,7 @@ func TestMoveAbortAtEachPhaseRestartsTheRoleHere(t *testing.T) {
 			_, wt, branch := w.work(true)
 
 			alphaBefore, betaBefore := w.sums()
-			tipBefore, statusBefore := gitIn(t, wt, "rev-parse", "HEAD"), gitIn(t, wt, "status", "--porcelain")
+			tipBefore, statusBefore := testgit.Run(t, wt, "rev-parse", "HEAD"), testgit.Run(t, wt, "status", "--porcelain")
 
 			w.crash(phase)
 
@@ -733,11 +761,11 @@ func TestMoveAbortAtEachPhaseRestartsTheRoleHere(t *testing.T) {
 			// The uncommitted work is where it was: in the files, uncommitted, whatever phase the move stopped at. The move never commits it
 			// on the branch, so there is nothing to undo, and the private refs it made (a pushed one included) are gone.
 			assert.Equal(t, "form v2, not committed\n", readFile(t, filepath.Join(wt, "form.txt")))
-			assert.NotContains(t, gitIn(t, wt, "log", "-1", "--format=%B"), "Zmina-Move")
-			assert.Equal(t, tipBefore, gitIn(t, wt, "rev-parse", "HEAD"), "the branch is where it was")
-			assert.Equal(t, statusBefore, gitIn(t, wt, "status", "--porcelain"))
-			assert.Empty(t, gitIn(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
-			assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"), "nothing of the move is left on origin")
+			assert.NotContains(t, testgit.Run(t, wt, "log", "-1", "--format=%B"), "Zmina-Move")
+			assert.Equal(t, tipBefore, testgit.Run(t, wt, "rev-parse", "HEAD"), "the branch is where it was")
+			assert.Equal(t, statusBefore, testgit.Run(t, wt, "status", "--porcelain"))
+			assert.Empty(t, testgit.Run(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
+			assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"), "nothing of the move is left on origin")
 
 			_, _ = branch, id
 		})
@@ -949,7 +977,7 @@ func TestMoveRefusedBeforeAnythingIsBegunWhenTheNodesDiffer(t *testing.T) {
 	w.work(false)
 
 	// The origin of the repository on beta is another one.
-	gitIn(t, w.repo("beta"), "remote", "set-url", "origin", filepath.Join(t.TempDir(), "other.git"))
+	testgit.Run(t, w.repo("beta"), "remote", "set-url", "origin", filepath.Join(t.TempDir(), "other.git"))
 
 	_, _, err := w.move("dev", "beta")
 	require.Error(t, err)
@@ -957,7 +985,7 @@ func TestMoveRefusedBeforeAnythingIsBegunWhenTheNodesDiffer(t *testing.T) {
 	assert.False(t, w.journal("alpha", "dev"), "nothing was begun")
 	assert.True(t, w.up("alpha", "dev"), "the role was not touched")
 
-	gitIn(t, w.repo("beta"), "remote", "set-url", "origin", w.remote)
+	testgit.Run(t, w.repo("beta"), "remote", "set-url", "origin", w.remote)
 
 	// The file on beta differs (an edit there).
 	require.NoError(t, os.WriteFile(w.file("beta"), []byte(readFile(t, w.file("beta"))+"lessons: off\n"), 0o600))
@@ -1244,8 +1272,8 @@ func TestMoveThereAndBackAgain(t *testing.T) {
 	// dev works on beta: a commit, and what it was handed is delivered.
 	w.as("beta", func() { withRole(t, w.file("beta"), "dev", func(rs *shift.RoleState) { rs.Inbox = nil }) })
 	require.NoError(t, os.WriteFile(filepath.Join(moved.Worktree, "more.txt"), []byte("done on beta\n"), 0o600))
-	gitIn(t, moved.Worktree, "add", ".")
-	gitIn(t, moved.Worktree, "commit", "-q", "-m", "more")
+	testgit.Run(t, moved.Worktree, "add", ".")
+	testgit.Run(t, moved.Worktree, "commit", "-q", "-m", "more")
 
 	// Back: the earlier task's worktree on alpha, which has the branch checked out, is in the way and is said so.
 	_, _, err = w.move("dev", "alpha")
@@ -1254,7 +1282,7 @@ func TestMoveThereAndBackAgain(t *testing.T) {
 	assert.Contains(t, err.Error(), "an earlier task's worktree")
 
 	// With it gone, the branch goes forward and the role is placed back and started.
-	gitIn(t, w.repo("alpha"), "worktree", "remove", "--force", wt)
+	testgit.Run(t, w.repo("alpha"), "worktree", "remove", "--force", wt)
 
 	id := w.idOf(readJournalID(t, w))
 

@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // pruneCrew is a crew with lessons and pruning per top, its agentic-os carrying two merged lessons on origin.
@@ -32,15 +33,15 @@ func pruneCrew(t *testing.T, top string) (file, origin, checkout string) {
 		raw, err := os.ReadFile(full)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(full, append(raw, []byte(line+"\n")...), 0o644))
-		gitOut(t, checkout, "commit", "-q", "-am", "A rule\n\nWhy: once\nLesson: "+id)
+		testgit.Run(t, checkout, "commit", "-q", "-am", "A rule\n\nWhy: once\nLesson: "+id)
 	}
 
 	add("LS-1", "CLAUDE.md", "- Run tools/old.sh before a release.")
 	add("LS-2", "agents/dev/AGENT.md", "- Name the worktree in a result.")
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "RELEASE.md"), []byte("make release; old.sh is gone\n"), 0o644))
-	gitOut(t, checkout, "add", ".")
-	gitOut(t, checkout, "commit", "-q", "-m", "release notes")
-	gitOut(t, checkout, "push", "-q", "origin", "main")
+	testgit.Run(t, checkout, "add", ".")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "release notes")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main")
 
 	return file, origin, checkout
 }
@@ -96,7 +97,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	file, origin, checkout := pruneCrew(t, "lessons:\n  prune: on\n")
 	calls := withPruneSeat(t)
 
-	before := len(gitOut(t, checkout, "show", "origin/main:CLAUDE.md")) + 1
+	before := len(testgit.Run(t, checkout, "show", "origin/main:CLAUDE.md")) + 1
 
 	out, _, err := zm(t, file, "lesson", "prune")
 	require.NoError(t, err)
@@ -105,10 +106,10 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	assert.Contains(t, out, "read 2 of 2 lesson rules, kept 1")
 	assert.Contains(t, out, "cost $1.00")
 
-	branch := gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
+	branch := testgit.Run(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
 	require.NotEmpty(t, branch)
-	assert.Equal(t, "1", gitOut(t, origin, "rev-list", "--count", "main.."+branch), "one commit a rule")
-	assert.Contains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "old.sh", "nothing merged")
+	assert.Equal(t, "1", testgit.Run(t, origin, "rev-list", "--count", "main.."+branch), "one commit a rule")
+	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "old.sh", "nothing merged")
 
 	c := mustCrew(t, file)
 	pst, err := lesson.LoadPruneState(lessonDir(c))
@@ -151,10 +152,10 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	// The owner merges it with a squash and the source branch goes; the hourly look settles it.
 	other := filepath.Join(t.TempDir(), "other")
-	gitOut(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitOut(t, other, "merge", "-q", "--squash", "origin/"+branch)
-	gitOut(t, other, "commit", "-q", "-m", "Prune rules")
-	gitOut(t, other, "push", "-q", "origin", "main", ":"+branch)
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--squash", "origin/"+branch)
+	testgit.Run(t, other, "commit", "-q", "-m", "Prune rules")
+	testgit.Run(t, other, "push", "-q", "origin", "main", ":"+branch)
 
 	a.pruneBeat(time.Now().Add(lesson.CheckEvery))
 
@@ -165,7 +166,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)
 	assert.NotContains(t, todo, lesson.PruneTodoTitle)
-	assert.NotContains(t, gitOut(t, checkout, "show", "HEAD:CLAUDE.md"), "old.sh", "caught up")
+	assert.NotContains(t, testgit.Run(t, checkout, "show", "HEAD:CLAUDE.md"), "old.sh", "caught up")
 }
 
 func TestPruneDue(t *testing.T) {
@@ -207,14 +208,14 @@ func TestLessonPruneNeverDeletesABranchItDidNotCut(t *testing.T) {
 	calls := withPruneSeat(t)
 
 	theirs := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
-	gitOut(t, checkout, "branch", theirs, "main")
-	tip := gitOut(t, checkout, "rev-parse", theirs)
-	gitOut(t, checkout, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
+	testgit.Run(t, checkout, "branch", theirs, "main")
+	tip := testgit.Run(t, checkout, "rev-parse", theirs)
+	testgit.Run(t, checkout, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
 
 	for _, args := range [][]string{{"lesson", "prune", "--dry-run"}, {"lesson", "prune"}} {
 		_, _, err := zm(t, file, args...)
 		require.Error(t, err, args)
-		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
+		assert.Equal(t, tip, testgit.Run(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
 	}
 
 	assert.Zero(t, *calls, "no seat ran")
@@ -227,8 +228,8 @@ func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
 	calls := withPruneSeat(t)
 
 	theirs := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
-	gitOut(t, checkout, "branch", theirs, "main")
-	tip := gitOut(t, checkout, "rev-parse", theirs)
+	testgit.Run(t, checkout, "branch", theirs, "main")
+	tip := testgit.Run(t, checkout, "rev-parse", theirs)
 
 	work := filepath.Join(lessonDir(mustCrew(t, file)), "work")
 	require.NoError(t, os.MkdirAll(work, 0o755))
@@ -237,8 +238,8 @@ func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
 	for _, args := range [][]string{{"lesson", "prune", "--dry-run"}, {"lesson", "prune"}} {
 		_, _, err := zm(t, file, args...)
 		require.ErrorContains(t, err, "worktree add", args)
-		assert.Equal(t, tip, gitOut(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
-		assert.Empty(t, gitOut(t, checkout, "branch", "--list", theirs+"-2"), "no branch of its own left: %v", args)
+		assert.Equal(t, tip, testgit.Run(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+theirs), args)
+		assert.Empty(t, testgit.Run(t, checkout, "branch", "--list", theirs+"-2"), "no branch of its own left: %v", args)
 	}
 
 	assert.Zero(t, *calls, "no seat ran")
@@ -252,13 +253,13 @@ func TestLessonPruneKeepsForeignWorkOnItsBranchName(t *testing.T) {
 	withPruneSeat(t)
 
 	branch := lesson.PruneBranchPrefix + time.Now().Format("2006-01-02")
-	base := gitOut(t, repo, "rev-parse", "main")
+	base := testgit.Run(t, repo, "rev-parse", "main")
 
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "foreign.txt"), []byte("Unpushed work from another creator\n"), 0o644))
-	gitOut(t, repo, "add", "foreign.txt")
-	gitOut(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
-	foreign := gitOut(t, repo, "rev-parse", "HEAD")
-	gitOut(t, repo, "reset", "-q", "--hard", base)
+	testgit.Run(t, repo, "add", "foreign.txt")
+	testgit.Run(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
+	foreign := testgit.Run(t, repo, "rev-parse", "HEAD")
+	testgit.Run(t, repo, "reset", "-q", "--hard", base)
 
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
@@ -284,8 +285,8 @@ exec "$MOVE_GIT" "$@"
 	_, _, err = zm(t, file, "lesson", "prune")
 	require.Error(t, err)
 
-	assert.Empty(t, gitOut(t, origin, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch))
-	assert.NotEmpty(t, gitOut(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
+	assert.Empty(t, testgit.Run(t, origin, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch))
+	assert.NotEmpty(t, testgit.Run(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
 		"the other creator's unpushed commit keeps a branch")
 }
 
@@ -297,7 +298,7 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	c := mustCrew(t, file)
-	landed := gitOut(t, checkout, "log", "-1", "--format=%H", "--grep=^Lesson: LS-1$", "origin/main")
+	landed := testgit.Run(t, checkout, "log", "-1", "--format=%H", "--grep=^Lesson: LS-1$", "origin/main")
 	require.NotEmpty(t, landed)
 
 	l, err := lessonStore(c).Add(lesson.Lesson{Rule: "Run tools/old.sh before a release", Why: "once", Applies: lesson.Every},
@@ -313,8 +314,8 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	assert.Equal(t, 1, *calls, "the seat only: it kept the one rule it was given")
 	assert.Contains(t, out, "read 1 of 2 lesson rules (1 more on probation, left for later), kept 1")
 	assert.NotContains(t, out, "LS-1 stale")
-	assert.Empty(t, gitOut(t, origin, "for-each-ref", "refs/heads/lessons/"), "nothing to put to the owner")
-	assert.Contains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "old.sh")
+	assert.Empty(t, testgit.Run(t, origin, "for-each-ref", "refs/heads/lessons/"), "nothing to put to the owner")
+	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "old.sh")
 
 	pst, err := lesson.LoadPruneState(lessonDir(c))
 	require.NoError(t, err)
@@ -323,11 +324,11 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	pst.Running = time.Now()
 	require.NoError(t, lesson.SavePruneState(lessonDir(c), pst))
 
-	tip := gitOut(t, origin, "rev-parse", "main")
+	tip := testgit.Run(t, origin, "rev-parse", "main")
 
 	_, _, err = zm(t, file, "lesson", "revert", "LS-1")
 	require.ErrorContains(t, err, "a prune pass is going since")
-	assert.Equal(t, tip, gitOut(t, origin, "rev-parse", "main"), "nothing pushed")
+	assert.Equal(t, tip, testgit.Run(t, origin, "rev-parse", "main"), "nothing pushed")
 
 	got, err := lessonStore(c).Get("LS-1")
 	require.NoError(t, err)

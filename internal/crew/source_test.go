@@ -2,12 +2,12 @@ package crew
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,15 +24,6 @@ func gitEnv(t *testing.T) {
 	}
 }
 
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	require.NoError(t, err, "git %v: %s", args, out)
-
-	return strings.TrimSpace(string(out))
-}
-
 // newClone makes a bare remote and a clone of it with one commit on main; it returns the clone.
 func newClone(t *testing.T) string {
 	t.Helper()
@@ -42,12 +33,12 @@ func newClone(t *testing.T) string {
 	remote := filepath.Join(root, "remote.git")
 	clone := filepath.Join(root, "office")
 
-	git(t, root, "init", "-q", "--bare", "-b", "main", remote)
-	git(t, root, "clone", "-q", remote, clone)
+	testgit.Run(t, root, "init", "-q", "--bare", "-b", "main", remote)
+	testgit.Run(t, root, "clone", "-q", remote, clone)
 	require.NoError(t, os.WriteFile(filepath.Join(clone, "README.md"), []byte("office\n"), 0o644))
-	git(t, clone, "add", "README.md")
-	git(t, clone, "commit", "-q", "-m", "start")
-	git(t, clone, "push", "-q", "-u", "origin", "main")
+	testgit.Run(t, clone, "add", "README.md")
+	testgit.Run(t, clone, "commit", "-q", "-m", "start")
+	testgit.Run(t, clone, "push", "-q", "-u", "origin", "main")
 
 	return clone
 }
@@ -79,11 +70,11 @@ func TestReadSourceStates(t *testing.T) {
 	require.Equal(t, "crew/crew.yaml", s.Rel)
 	require.ErrorContains(t, s.StartErr(), "not committed")
 
-	git(t, clone, "add", "crew/crew.yaml")
+	testgit.Run(t, clone, "add", "crew/crew.yaml")
 	s = ReadSource(link)
 	require.Equal(t, SourceModified, s.State, "staged is not committed")
 
-	git(t, clone, "commit", "-q", "-m", "crew")
+	testgit.Run(t, clone, "commit", "-q", "-m", "crew")
 	s = ReadSource(link)
 	require.Equal(t, SourceClean, s.State)
 	require.NoError(t, s.StartErr())
@@ -100,7 +91,7 @@ func TestReadSourceStates(t *testing.T) {
 	require.ErrorContains(t, s.StartErr(), "changes not committed")
 
 	// A file another change touched elsewhere in the clone does not count against the crew file.
-	git(t, clone, "checkout", "--", "crew/crew.yaml")
+	testgit.Run(t, clone, "checkout", "--", "crew/crew.yaml")
 	require.NoError(t, os.WriteFile(filepath.Join(clone, "README.md"), []byte("changed\n"), 0o644))
 	require.Equal(t, SourceClean, ReadSource(link).State)
 }
@@ -108,8 +99,8 @@ func TestReadSourceStates(t *testing.T) {
 func TestReadSourceIgnored(t *testing.T) {
 	clone := newClone(t)
 	require.NoError(t, os.WriteFile(filepath.Join(clone, ".gitignore"), []byte("crew.yaml\n"), 0o644))
-	git(t, clone, "add", ".gitignore")
-	git(t, clone, "commit", "-q", "-m", "ignore")
+	testgit.Run(t, clone, "add", ".gitignore")
+	testgit.Run(t, clone, "commit", "-q", "-m", "ignore")
 
 	file := filepath.Join(clone, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("roles: {}\n"), 0o644))
@@ -123,16 +114,16 @@ func TestReadSourceBehind(t *testing.T) {
 	clone := newClone(t)
 	file := filepath.Join(clone, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("roles: {}\n"), 0o644))
-	git(t, clone, "add", "crew.yaml")
-	git(t, clone, "commit", "-q", "-m", "crew")
-	git(t, clone, "push", "-q")
+	testgit.Run(t, clone, "add", "crew.yaml")
+	testgit.Run(t, clone, "commit", "-q", "-m", "crew")
+	testgit.Run(t, clone, "push", "-q")
 
 	// Another clone pushes a change; this one sees it only after a fetch.
 	other := filepath.Join(t.TempDir(), "other")
-	git(t, clone, "clone", "-q", git(t, clone, "remote", "get-url", "origin"), other)
+	testgit.Run(t, clone, "clone", "-q", testgit.Run(t, clone, "remote", "get-url", "origin"), other)
 	require.NoError(t, os.WriteFile(filepath.Join(other, "crew.yaml"), []byte("roles: {dev: {}}\n"), 0o644))
-	git(t, other, "commit", "-q", "-am", "dev")
-	git(t, other, "push", "-q")
+	testgit.Run(t, other, "commit", "-q", "-am", "dev")
+	testgit.Run(t, other, "push", "-q")
 
 	s := ReadSource(file)
 	require.Equal(t, 0, s.Behind)
@@ -156,14 +147,14 @@ func TestCommitSourceCommitsOnlyTheCrewFile(t *testing.T) {
 
 	// A seat's change staged in the same clone stays staged and out of the commit.
 	require.NoError(t, os.WriteFile(filepath.Join(clone, "README.md"), []byte("a seat's work\n"), 0o644))
-	git(t, clone, "add", "README.md")
+	testgit.Run(t, clone, "add", "README.md")
 
 	committed, err := CommitSource(file, "crew: added dev")
 	require.NoError(t, err)
 	require.True(t, committed)
-	require.Equal(t, "crew: added dev", git(t, clone, "log", "-1", "--format=%s"))
-	require.Equal(t, "crew.yaml", git(t, clone, "show", "--name-only", "--format=", "HEAD"))
-	require.Equal(t, "M  README.md", git(t, clone, "status", "--porcelain", "README.md"))
+	require.Equal(t, "crew: added dev", testgit.Run(t, clone, "log", "-1", "--format=%s"))
+	require.Equal(t, "crew.yaml", testgit.Run(t, clone, "show", "--name-only", "--format=", "HEAD"))
+	require.Equal(t, "M  README.md", testgit.Run(t, clone, "status", "--porcelain", "README.md"))
 	require.Equal(t, SourceClean, ReadSource(file).State)
 
 	committed, err = CommitSource(file, "again")
@@ -182,8 +173,8 @@ func TestHistoryCommitGoesToTheSource(t *testing.T) {
 	clone := newClone(t)
 	file := filepath.Join(clone, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("roles:\n  dev: {}\n"), 0o644))
-	git(t, clone, "add", "crew.yaml")
-	git(t, clone, "commit", "-q", "-m", "crew")
+	testgit.Run(t, clone, "add", "crew.yaml")
+	testgit.Run(t, clone, "commit", "-q", "-m", "crew")
 
 	// The crew's own folder holds a link and the history, as ~/.zmina/<crew>/ does.
 	home := t.TempDir()
@@ -200,7 +191,7 @@ func TestHistoryCommitGoesToTheSource(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, fi.Mode()&os.ModeSymlink)
 	require.Equal(t, SourceClean, ReadSource(link).State)
-	require.Contains(t, git(t, clone, "log", "-1", "--format=%B"), "by zmina seat set dev (hand)")
+	require.Contains(t, testgit.Run(t, clone, "log", "-1", "--format=%B"), "by zmina seat set dev (hand)")
 
 	// The history stays in the crew's folder, not in the clone.
 	_, err = os.Stat(filepath.Join(home, "crew.d", "history"))
@@ -214,8 +205,8 @@ func TestReadFolder(t *testing.T) {
 	agents := filepath.Join(clone, "agents")
 	require.NoError(t, os.MkdirAll(filepath.Join(agents, "dev"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(agents, "dev", "AGENT.md"), []byte("dev\n"), 0o644))
-	git(t, clone, "add", "agents")
-	git(t, clone, "commit", "-q", "-m", "agents")
+	testgit.Run(t, clone, "add", "agents")
+	testgit.Run(t, clone, "commit", "-q", "-m", "agents")
 
 	f := ReadFolder("agents", agents)
 	require.NoError(t, f.Err)
@@ -224,7 +215,7 @@ func TestReadFolder(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(agents, "dev", "AGENT.md"), []byte("dev, changed\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(agents, "new.md"), []byte("x\n"), 0o644))
-	git(t, clone, "mv", "README.md", "READ.md")
+	testgit.Run(t, clone, "mv", "README.md", "READ.md")
 
 	f = ReadFolder("agents", agents)
 	require.ElementsMatch(t, []string{"dev/AGENT.md", "new.md"}, f.Changed, "only the folder's own files")

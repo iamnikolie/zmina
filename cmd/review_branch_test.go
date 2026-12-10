@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // branchCrew is a review crew whose api repo has an integration branch next one commit past main; it returns the crew file, the
@@ -20,14 +21,14 @@ func branchCrew(t *testing.T) (file, repo string, advance func(name string) stri
 	repo = filepath.Join(filepath.Dir(file), "api")
 
 	advance = func(name string) string {
-		gitIn(t, repo, "checkout", "-q", "next")
+		testgit.Run(t, repo, "checkout", "-q", "next")
 		commit(t, repo, name)
-		gitIn(t, repo, "checkout", "-q", "main")
+		testgit.Run(t, repo, "checkout", "-q", "main")
 
-		return gitIn(t, repo, "rev-parse", "next")
+		return testgit.Run(t, repo, "rev-parse", "next")
 	}
 
-	gitIn(t, repo, "branch", "next")
+	testgit.Run(t, repo, "branch", "next")
 	advance("slice-1")
 
 	return file, repo, advance
@@ -50,14 +51,14 @@ func fileBranchReview(t *testing.T, file string, args ...string) string {
 // dispatcher with its verdict, and the review loop, which is about tasks, has nothing to do with it.
 func TestABranchReviewIsOfTheHeadItWasFiledAt(t *testing.T) {
 	file, repo, _ := branchCrew(t)
-	head := gitIn(t, repo, "rev-parse", "next")
+	head := testgit.Run(t, repo, "rev-parse", "next")
 
 	id := fileBranchReview(t, file)
 
 	rev := readTask(t, file, id)
 	assert.Equal(t, &task.Review{Branch: "next", Head: head, Round: 1}, rev.Review)
 	assert.Equal(t, "Review of next at "+head[:12], rev.Title)
-	assert.Equal(t, gitIn(t, repo, "rev-parse", "--show-toplevel"), rev.Repo)
+	assert.Equal(t, testgit.Run(t, repo, "rev-parse", "--show-toplevel"), rev.Repo)
 
 	out := closeAs(t, file, "reviewer", id, "--verdict", "accept", "--note", "reads well")
 	assert.NotContains(t, out, "moved")
@@ -75,7 +76,7 @@ func TestABranchReviewIsOfTheHeadItWasFiledAt(t *testing.T) {
 // count for it. A second review of the same batch is round 2; once the batch is merged the next one starts at round 1 again.
 func TestABranchReviewDoesNotCountForAHeadTheBranchMovedTo(t *testing.T) {
 	file, repo, advance := branchCrew(t)
-	x := gitIn(t, repo, "rev-parse", "next")
+	x := testgit.Run(t, repo, "rev-parse", "next")
 
 	closeAs(t, file, "reviewer", fileBranchReview(t, file), "--verdict", "reject", "--note", "one finding")
 
@@ -91,7 +92,7 @@ func TestABranchReviewDoesNotCountForAHeadTheBranchMovedTo(t *testing.T) {
 
 	assert.Equal(t, 3, readTask(t, file, fileBranchReview(t, file)).Review.Round)
 
-	gitIn(t, repo, "merge", "-q", "--ff-only", "next")
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", "next")
 	advance("slice-next-batch")
 	assert.Equal(t, 1, readTask(t, file, fileBranchReview(t, file)).Review.Round)
 }
@@ -122,7 +123,7 @@ func TestABranchReviewRefusesWhatDoesNotFit(t *testing.T) {
 // A branch review put away and taken from the later list is the same review: of the branch at the head it was filed at, its round.
 func TestAParkedBranchReviewKeepsItsBranchAndHead(t *testing.T) {
 	file, repo, advance := branchCrew(t)
-	x := gitIn(t, repo, "rev-parse", "next")
+	x := testgit.Run(t, repo, "rev-parse", "next")
 	id := fileBranchReview(t, file)
 
 	as(t, "reviewer")
@@ -138,6 +139,6 @@ func TestAParkedBranchReviewKeepsItsBranchAndHead(t *testing.T) {
 	taken := readTask(t, file, strings.Fields(out)[0])
 	assert.Equal(t, &task.Review{Branch: "next", Head: x, Round: 1}, taken.Review)
 	assert.Equal(t, "Review of next at "+x[:12], taken.Title)
-	assert.Equal(t, gitIn(t, repo, "rev-parse", "--show-toplevel"), taken.Repo)
+	assert.Equal(t, testgit.Run(t, repo, "rev-parse", "--show-toplevel"), taken.Repo)
 	assert.Empty(t, reviewBeatOutput(t, file))
 }

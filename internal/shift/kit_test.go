@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // kitLibrary is a kit_from folder holding two skills, two subagents, two rules, hooks, MCP servers and settings, some
@@ -306,16 +306,6 @@ roles:
 	assert.NoDirExists(t, f.s.Crew.Layout().Kit("kim"))
 }
 
-// gitIn runs git in dir, failing the test on an error, and gives its output.
-func gitIn(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-	require.NoError(t, err, string(out))
-
-	return string(out)
-}
-
 // A Codex role's kit skills are linked into the dir its session starts in, its own or a task's worktree, each a link to
 // the skill in its kit dir, and its thread config leaves them on; their paths go into zmina's block of the repo's
 // info/exclude, so git status of the worktree and of the main checkout stays clean. A skill dropped from the kit loses
@@ -335,16 +325,16 @@ func TestACodexKitRoleGetsItsSkillsInTheDirItStartsIn(t *testing.T) {
 	t.Cleanup(func() { codexAdminSkills = was })
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".agents", "skills", "notes"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".agents", "skills", "notes", "SKILL.md"), []byte("own"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	wt := filepath.Join(t.TempDir(), "repo-T-1")
-	gitIn(t, repo, "worktree", "add", "-q", "-b", "zmina/t-1", wt)
+	testgit.Run(t, repo, "worktree", "add", "-q", "-b", "zmina/t-1", wt)
 
-	exclude := filepath.Join(strings.TrimSpace(gitIn(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")),
+	exclude := filepath.Join(strings.TrimSpace(testgit.Run(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")),
 		"info", "exclude")
 	before, _ := os.ReadFile(exclude)
 
@@ -390,8 +380,8 @@ roles:
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "\n/.agents/skills/review\n")
 	assert.NotContains(t, string(raw), "/.agents/skills/notes")
-	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"), "the worktree stays clean")
-	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the main checkout stays clean")
+	assert.Empty(t, testgit.Run(t, wt, "status", "--porcelain", "--untracked-files=all"), "the worktree stays clean")
+	assert.Empty(t, testgit.Run(t, repo, "status", "--porcelain", "--untracked-files=all"), "the main checkout stays clean")
 
 	// review dropped from the kit: its link goes at the next start.
 	require.NoError(t, f.s.Down("pat", DownOptions{}))
@@ -407,7 +397,7 @@ roles:
 	assert.ErrorIs(t, err, os.ErrNotExist)
 	assert.True(t, f.ev.has("pat", "kit-skill-unlinked"))
 	assert.FileExists(t, filepath.Join(wt, ".agents", "skills", "notes", "SKILL.md"))
-	assert.Empty(t, gitIn(t, wt, "status", "--porcelain", "--untracked-files=all"))
+	assert.Empty(t, testgit.Run(t, wt, "status", "--porcelain", "--untracked-files=all"))
 }
 
 // An Antigravity role's kit is built at its start: its session config holds the rules and the MCP servers as ACP's
@@ -417,8 +407,8 @@ func TestAnAntigravityKitRoleGetsItsSessionConfigAndSkills(t *testing.T) {
 	lib := kitLibrary(t)
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
-	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	f, _ := nativeFixture(t, `namespace: /ns
 claude: claude
@@ -454,7 +444,7 @@ roles:
 	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
 	require.NoError(t, err)
 	assert.Contains(t, string(exclude), "\n/.agents/skills/review\n")
-	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
+	assert.Empty(t, testgit.Run(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
 
 	require.ErrorContains(t, f.s.buildKit(f.s.Crew.Roles["lee"]), "its kit names agents, which this zmina does "+
 		"not apply to an Antigravity role yet; a start without them is refused")
@@ -468,8 +458,8 @@ func TestAnAntigravityKitRoleGetsItsHooksInItsDir(t *testing.T) {
 	lib := kitLibrary(t)
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
-	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	defer func(old func() string) { hookBin = old }(hookBin)
 	hookBin = func() string { return "/bin/zmina" }
@@ -519,7 +509,7 @@ roles:
 	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
 	require.NoError(t, err)
 	assert.Contains(t, string(exclude), "\n/.agents/hooks.json\n")
-	assert.Empty(t, gitIn(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
+	assert.Empty(t, testgit.Run(t, repo, "status", "--porcelain", "--untracked-files=all"), "the checkout stays clean")
 
 	f, _ = nativeFixture(t, crewFile(`{rules: [house]}`))
 	pat = f.s.Crew.Roles["pat"]

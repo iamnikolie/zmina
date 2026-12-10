@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // zmina task land moves the integration branch only to a HEAD that holds it, records the landing on the task and in the log, and
@@ -25,24 +26,19 @@ func TestTaskLandMovesTheBranchOnlyOverItsOwnHead(t *testing.T) {
 	rev := func(dir, ref string) string {
 		t.Helper()
 
-		out, err := exec.Command("git", "-C", dir, "rev-parse", ref).Output()
-		require.NoError(t, err)
-
-		return strings.TrimSpace(string(out))
+		return testgit.Run(t, dir, "rev-parse", ref)
 	}
 
 	// next has a commit the worktree does not hold yet.
 	git(repo, "branch", "next", "main")
-	other, err := exec.Command("git", "-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit-tree", "main^{tree}", "-p", "main",
-		"-m", "other").Output()
-	require.NoError(t, err)
-	git(repo, "update-ref", "refs/heads/next", strings.TrimSpace(string(other)))
+	other := git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "other")
+	git(repo, "update-ref", "refs/heads/next", other)
 	old := rev(repo, "next")
 
 	t.Chdir(wt)
 
 	t.Setenv("ZMINA_ROLE", "designer")
-	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
+	_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.ErrorContains(t, err, "only the task's role (dev), the dispatcher or the owner lands it")
 	t.Setenv("ZMINA_ROLE", "dev")
 
@@ -102,8 +98,8 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 	repo := filepath.Join(filepath.Dir(file), "api")
 	wt := afterMergeTask(t, file, "T-1").Worktree
 	git(repo, "branch", "next", "main")
-	old := gitOut(t, repo, "rev-parse", "next")
-	head := gitOut(t, wt, "rev-parse", "HEAD")
+	old := testgit.Run(t, repo, "rev-parse", "next")
+	head := testgit.Run(t, wt, "rev-parse", "HEAD")
 
 	_, _, err := zm(t, file, "task", "new", "dev", "--repo", "api", "--title", "Fix the logout", "fix the logout")
 	require.NoError(t, err)
@@ -119,7 +115,7 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 
 	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.ErrorContains(t, err, "landing is not recorded")
-	assert.Equal(t, head, gitOut(t, repo, "rev-parse", "next"), "the branch moved")
+	assert.Equal(t, head, testgit.Run(t, repo, "rev-parse", "next"), "the branch moved")
 
 	landMoved = func() {}
 	require.NoError(t, os.Chmod(dir, 0o700))
@@ -167,9 +163,9 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	repo := filepath.Join(filepath.Dir(file), "api")
 	tk := afterMergeTask(t, file, "T-1")
 	git(repo, "branch", "next", "main")
-	old := gitOut(t, repo, "rev-parse", "next")
-	head := gitOut(t, tk.Worktree, "rev-parse", "HEAD")
-	aside := gitOut(t, repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit-tree", old+"^{tree}", "-p", old, "-m", "aside")
+	old := testgit.Run(t, repo, "rev-parse", "next")
+	head := testgit.Run(t, tk.Worktree, "rev-parse", "HEAD")
+	aside := testgit.Run(t, repo, "commit-tree", old+"^{tree}", "-p", old, "-m", "aside")
 
 	prior := &task.Landed{Into: "next", Commit: aside, Prev: old}
 	tk.Landing = prior
@@ -188,7 +184,7 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1 landed: next "+head[:7]+" (was "+old[:7]+")\n", out)
-	assert.Equal(t, head, gitOut(t, repo, "rev-parse", "next"))
+	assert.Equal(t, head, testgit.Run(t, repo, "rev-parse", "next"))
 
 	tk = afterMergeTask(t, file, "T-1")
 	assert.Nil(t, tk.Landing)
@@ -204,7 +200,7 @@ func TestTaskLandIntoMainIsRefused(t *testing.T) {
 	wt := afterMergeTask(t, file, "T-1").Worktree
 	git(repo, "branch", "next", "main")
 	git(repo, "checkout", "-q", "--detach")
-	mainWas, nextWas := gitOut(t, repo, "rev-parse", "main"), gitOut(t, repo, "rev-parse", "next")
+	mainWas, nextWas := testgit.Run(t, repo, "rev-parse", "main"), testgit.Run(t, repo, "rev-parse", "next")
 
 	t.Chdir(wt)
 	t.Setenv("ZMINA_ROLE", "dev")
@@ -215,8 +211,8 @@ func TestTaskLandIntoMainIsRefused(t *testing.T) {
 			"lander merges main by hand after the batch rule", into)
 	}
 
-	assert.Equal(t, mainWas, gitOut(t, repo, "rev-parse", "main"), "main stays where it was")
-	assert.Equal(t, nextWas, gitOut(t, repo, "rev-parse", "next"), "next stays where it was")
+	assert.Equal(t, mainWas, testgit.Run(t, repo, "rev-parse", "main"), "main stays where it was")
+	assert.Equal(t, nextWas, testgit.Run(t, repo, "rev-parse", "next"), "next stays where it was")
 
 	tk := afterMergeTask(t, file, "T-1")
 	assert.Nil(t, tk.Landed)
@@ -230,8 +226,8 @@ func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
 	repo := filepath.Join(filepath.Dir(file), "api")
 	tk := afterMergeTask(t, file, "T-1")
 	git(repo, "branch", "next", "main")
-	old := gitOut(t, repo, "rev-parse", "next")
-	head := gitOut(t, tk.Worktree, "rev-parse", "HEAD")
+	old := testgit.Run(t, repo, "rev-parse", "next")
+	head := testgit.Run(t, tk.Worktree, "rev-parse", "HEAD")
 	store := taskStore(mustCrew(t, file))
 
 	t.Chdir(tk.Worktree)
@@ -246,7 +242,7 @@ func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
 
 		_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 		require.ErrorContains(t, err, "T-1 not landed: it is done and its closing check did not run at "+head[:7])
-		assert.Equal(t, old, gitOut(t, repo, "rev-parse", "next"), "next stays where it was")
+		assert.Equal(t, old, testgit.Run(t, repo, "rev-parse", "next"), "next stays where it was")
 
 		got := afterMergeTask(t, file, "T-1")
 		assert.Nil(t, got.Landing, "nothing is written")
@@ -258,7 +254,7 @@ func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
 	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1 landed: next "+head[:7]+" (was "+old[:7]+")\n", out)
-	assert.Equal(t, head, gitOut(t, repo, "rev-parse", "next"))
+	assert.Equal(t, head, testgit.Run(t, repo, "rev-parse", "next"))
 }
 
 // checkedAtHead gives done task id the closing check a close at this directory's HEAD writes, so that it may land there.
@@ -270,7 +266,7 @@ func checkedAtHead(t *testing.T, file, id string) {
 	require.NoError(t, err)
 	require.NotNil(t, tk.Closed)
 
-	tk.Closed.Check = &donecheck.Result{Run: "true", Commit: gitOut(t, ".", "rev-parse", "HEAD")}
+	tk.Closed.Check = &donecheck.Result{Run: "true", Commit: testgit.Run(t, ".", "rev-parse", "HEAD")}
 	require.NoError(t, store.Put(tk))
 }
 

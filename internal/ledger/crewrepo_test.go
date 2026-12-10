@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -153,12 +154,7 @@ func TestAddWorktreeRecoversWithRealGit(t *testing.T) {
 	repo := filepath.Join(dir, "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 
-	run := func(d string, args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", d, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	run := testgit.For(t)
 
 	run(repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // sweepInBeat runs the sweep's pass in the beat that claims it, for the package's tests (see TestMain).
@@ -35,16 +35,6 @@ type sweepCrew struct {
 	branch     map[string]string
 }
 
-func gitIn(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"},
-		args...)...).CombinedOutput()
-	require.NoError(t, err, string(out))
-
-	return strings.TrimSpace(string(out))
-}
-
 // newSweepCrew makes the crew; key is a line of the crew file ("worktree_gc: daily\n", or nothing).
 func newSweepCrew(t *testing.T, key string) *sweepCrew {
 	t.Helper()
@@ -56,10 +46,10 @@ func newSweepCrew(t *testing.T, key string) *sweepCrew {
 
 	repo := filepath.Join(filepath.Dir(crewFile), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	sc := &sweepCrew{file: crewFile, repo: repo, wt: map[string]string{}, branch: map[string]string{}}
 
@@ -68,17 +58,17 @@ func newSweepCrew(t *testing.T, key string) *sweepCrew {
 		require.NoError(t, err)
 
 		sc.wt[id] = strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]
-		sc.branch[id] = gitIn(t, sc.wt[id], "rev-parse", "--abbrev-ref", "HEAD")
+		sc.branch[id] = testgit.Run(t, sc.wt[id], "rev-parse", "--abbrev-ref", "HEAD")
 	}
 
 	commit := func(id string) {
 		require.NoError(t, os.WriteFile(filepath.Join(sc.wt[id], "b-"+id), []byte(id), 0o600))
-		gitIn(t, sc.wt[id], "add", ".")
-		gitIn(t, sc.wt[id], "commit", "-q", "-m", id)
+		testgit.Run(t, sc.wt[id], "add", ".")
+		testgit.Run(t, sc.wt[id], "commit", "-q", "-m", id)
 	}
 
 	commit("T-1")
-	gitIn(t, repo, "merge", "-q", "--ff-only", sc.branch["T-1"])
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", sc.branch["T-1"])
 	_, _, err := zm(t, crewFile, "task", "done", "T-1")
 	require.NoError(t, err)
 
@@ -102,7 +92,7 @@ func (sc *sweepCrew) exists(id string) bool {
 func (sc *sweepCrew) hasBranch(t *testing.T, id string) bool {
 	t.Helper()
 
-	return gitIn(t, sc.repo, "branch", "--list", sc.branch[id]) != ""
+	return testgit.Run(t, sc.repo, "branch", "--list", sc.branch[id]) != ""
 }
 
 // sweptAt is when the ticker last began its sweep, from the saved state.
@@ -161,7 +151,7 @@ func TestTickSweepsMergedClosedWorktreesOnceADay(t *testing.T) {
 	assert.Contains(t, out, "by ticker  worktree removed: ", "an event for the removal, the beat's own")
 
 	// T-2 is merged now, but the sweep has run today.
-	gitIn(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
+	testgit.Run(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
 
 	out, _, err = zm(t, sc.file, "tick")
 	require.NoError(t, err)

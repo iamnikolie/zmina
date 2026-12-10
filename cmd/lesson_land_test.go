@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // landSeat: LS-1 is an edit the checker passes and finds widening nothing (widens says so unless widen), LS-2 written.
@@ -59,9 +60,9 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "LS-1 -> CLAUDE.md")
 
-	assert.Contains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "Say which file a result is in", "landed on main")
-	assert.Empty(t, gitOut(t, origin, "for-each-ref", "refs/heads/lessons/"), "no MR branch")
-	assert.Contains(t, gitOut(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file a result is in", "caught up")
+	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file a result is in", "landed on main")
+	assert.Empty(t, testgit.Run(t, origin, "for-each-ref", "refs/heads/lessons/"), "no MR branch")
+	assert.Contains(t, testgit.Run(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file a result is in", "caught up")
 
 	out, _, err = zm(t, file, "lesson", "ls", "--all")
 	require.NoError(t, err)
@@ -73,7 +74,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error {
 		l, err := lessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
-		assert.Equal(t, gitOut(t, origin, "rev-parse", "main"), l.Commit)
+		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
 
 		all, _, err := askStore(s.Crew).Scan()
 		require.NoError(t, err)
@@ -133,8 +134,8 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	out, _, err = zm(t, file, "lesson", "revert", "LS-1")
 	require.NoError(t, err)
 	assert.Contains(t, out, "LS-1 reverted on main")
-	assert.NotContains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "Say which file")
-	assert.NotContains(t, gitOut(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file", "caught up")
+	assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file")
+	assert.NotContains(t, testgit.Run(t, checkout, "show", "HEAD:CLAUDE.md"), "Say which file", "caught up")
 
 	out, _, err = zm(t, file, "lesson", "ls", "--all")
 	require.NoError(t, err)
@@ -164,8 +165,8 @@ func TestLessonsAutoMergeKeepsAWideningLessonForTheOwner(t *testing.T) {
 	_, _, err = zm(t, file, "lesson", "triage")
 	require.NoError(t, err)
 
-	assert.NotContains(t, gitOut(t, origin, "show", "main:CLAUDE.md"), "Say which file", "nothing landed")
-	assert.NotEmpty(t, gitOut(t, origin, "for-each-ref", "refs/heads/lessons/"), "the draft MR's branch")
+	assert.NotContains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "Say which file", "nothing landed")
+	assert.NotEmpty(t, testgit.Run(t, origin, "for-each-ref", "refs/heads/lessons/"), "the draft MR's branch")
 
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)

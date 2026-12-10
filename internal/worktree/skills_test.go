@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,13 +48,13 @@ func kitSkills(t *testing.T, owned, role string, names ...string) map[string]str
 // with a kit skill's name among them, are never touched, and the lines outside zmina's block stay as they were.
 func TestLinkSkillsInAWorktree(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".agents", "skills", "house"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".agents", "skills", "house", "SKILL.md"), []byte("x"), 0o600))
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".agents", "skills", "review"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".agents", "skills", "review", "SKILL.md"), []byte("x"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	exclude := filepath.Join(repo, ".git", "info", "exclude")
 	require.NoError(t, os.MkdirAll(filepath.Dir(exclude), 0o755))
@@ -154,7 +155,7 @@ func TestLinkSkillsInAWorktree(t *testing.T) {
 // links all the same, with no exclude file; a dir with no kit skills and no links gets nothing at all.
 func TestLinkSkillsBelowTheTopAndOutsideGit(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 
 	sub := filepath.Join(repo, "svc", "a[1]")
 	require.NoError(t, os.MkdirAll(sub, 0o700))
@@ -233,7 +234,7 @@ func TestLinkSkillsRefusesALinkedFolder(t *testing.T) {
 	for _, linked := range []string{".agents", AgentSkills} {
 		t.Run(linked, func(t *testing.T) {
 			repo := t.TempDir()
-			run(t, repo, "init", "-q", "-b", "main")
+			testgit.Run(t, repo, "init", "-q", "-b", "main")
 
 			exclude := filepath.Join(repo, ".git", "info", "exclude")
 			require.NoError(t, os.MkdirAll(filepath.Dir(exclude), 0o755))
@@ -295,8 +296,8 @@ func TestExcludeSkillsAcrossProcesses(t *testing.T) {
 	}
 
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
-	run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	// Lines of others, many of them, so that each process reads and writes for a while.
 	var pre strings.Builder
@@ -393,7 +394,7 @@ func TestExcludeSkillsKeepsALinkAndTheMode(t *testing.T) {
 	// git gives the common dir with links resolved (macOS's /var is /private/var): the repo is named so too.
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 
 	shared := filepath.Join(t.TempDir(), "exclude")
 	require.NoError(t, os.WriteFile(shared, []byte("*.log\n"), 0o600))

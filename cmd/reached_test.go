@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -21,10 +20,7 @@ import (
 func reachedRev(t *testing.T, dir, ref string) string {
 	t.Helper()
 
-	out, err := exec.Command("git", "-C", dir, "rev-parse", ref).Output()
-	require.NoError(t, err)
-
-	return strings.TrimSpace(string(out))
+	return testgit.Run(t, dir, "rev-parse", ref)
 }
 
 // reachedDone closes the task id as done in its file, as a close by its role leaves it.
@@ -40,7 +36,7 @@ func reachedDone(t *testing.T, file, id string) {
 }
 
 // reachedCommit writes name in dir's checkout and commits it.
-func reachedCommit(t *testing.T, git func(string, ...string), dir, name string) {
+func reachedCommit(t *testing.T, git func(string, ...string) string, dir, name string) {
 	t.Helper()
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600))

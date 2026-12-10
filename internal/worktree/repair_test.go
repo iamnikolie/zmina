@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,10 +17,10 @@ func TestRepairAfterTheRepositoryMoved(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "old", "repo")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	path := filepath.Join(parent, "wt", "repo-T-1")
 	_, err := Add(repo, path, "zmina/t-1", "")
@@ -49,7 +50,7 @@ func TestRepairAfterTheRepositoryMoved(t *testing.T) {
 // A context that is done ends the call.
 func TestRepairEndsWithItsContext(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

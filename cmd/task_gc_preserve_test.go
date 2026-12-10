@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,8 +37,8 @@ func droppedWork(t *testing.T) (c *checkCrew, wt, tip string) {
 
 	c = newCheckCrew(t, "")
 	require.NoError(t, os.WriteFile(filepath.Join(c.repo, ".gitignore"), []byte("*.log\n"), 0o600))
-	gitIn(t, c.repo, "add", ".")
-	gitIn(t, c.repo, "commit", "-q", "-m", "ignore logs")
+	testgit.Run(t, c.repo, "add", ".")
+	testgit.Run(t, c.repo, "commit", "-q", "-m", "ignore logs")
 
 	wt = c.task(t)
 	tip = commit(t, wt, "b")
@@ -57,8 +58,8 @@ func TestTaskDropDiscardsNoGitWork(t *testing.T) {
 	c, wt, tip := droppedWork(t)
 
 	assert.DirExists(t, wt)
-	assert.Equal(t, tip, gitIn(t, c.repo, "rev-parse", taskBranch(t, c)))
-	assert.Empty(t, gitIn(t, c.repo, "branch", "--list", "zmina-preserve/*"))
+	assert.Equal(t, tip, testgit.Run(t, c.repo, "rev-parse", taskBranch(t, c)))
+	assert.Empty(t, testgit.Run(t, c.repo, "branch", "--list", "zmina-preserve/*"))
 	assert.Equal(t, "a changed", mustReadString(t, filepath.Join(wt, "a")))
 }
 
@@ -74,7 +75,7 @@ func TestTaskGCForceKeepsTheWorkBeforeRemovingIt(t *testing.T) {
 	assert.Contains(t, out, "T-1: would remove ")
 	assert.Contains(t, out, "would be kept in git first (ignored files are not)")
 	assert.DirExists(t, wt, "a dry run removes nothing")
-	assert.Empty(t, gitIn(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"), "and keeps nothing")
+	assert.Empty(t, testgit.Run(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"), "and keeps nothing")
 
 	out, _, err = zm(t, c.file, "task", "gc", "--force")
 	require.NoError(t, err)
@@ -87,15 +88,15 @@ func TestTaskGCForceKeepsTheWorkBeforeRemovingIt(t *testing.T) {
 	assert.Contains(t, out, "(a commit over "+tip[:8]+"); restore: git -C "+repo+" worktree add --detach <a new directory> refs/zmina-preserve-dirty/t-1-")
 
 	assert.NoDirExists(t, wt)
-	assert.Empty(t, gitIn(t, c.repo, "branch", "--list", task))
-	assert.Equal(t, tip, gitIn(t, c.repo, "rev-parse", branch), "its commits did not")
+	assert.Empty(t, testgit.Run(t, c.repo, "branch", "--list", task))
+	assert.Equal(t, tip, testgit.Run(t, c.repo, "rev-parse", branch), "its commits did not")
 
-	ref := strings.TrimSpace(gitIn(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
+	ref := strings.TrimSpace(testgit.Run(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
 	require.True(t, strings.HasPrefix(ref, "refs/zmina-preserve-dirty/t-1-"), ref)
-	assert.Equal(t, "a changed", gitIn(t, c.repo, "show", ref+":a"))
-	assert.Equal(t, "wip", gitIn(t, c.repo, "show", ref+":wip.txt"))
-	assert.NotContains(t, gitIn(t, c.repo, "ls-tree", "-r", "--name-only", ref), "noise.log")
-	assert.Empty(t, gitIn(t, c.repo, "stash", "list"), "the shared stash stack")
+	assert.Equal(t, "a changed", testgit.Run(t, c.repo, "show", ref+":a"))
+	assert.Equal(t, "wip", testgit.Run(t, c.repo, "show", ref+":wip.txt"))
+	assert.NotContains(t, testgit.Run(t, c.repo, "ls-tree", "-r", "--name-only", ref), "noise.log")
+	assert.Empty(t, testgit.Run(t, c.repo, "stash", "list"), "the shared stash stack")
 
 	log, _, err := zm(t, c.file, "log", "--task", "1")
 	require.NoError(t, err)
@@ -103,7 +104,7 @@ func TestTaskGCForceKeepsTheWorkBeforeRemovingIt(t *testing.T) {
 
 	// What was kept comes back with the command it printed.
 	restored := filepath.Join(t.TempDir(), "restored")
-	gitIn(t, c.repo, "worktree", "add", "--detach", restored, ref)
+	testgit.Run(t, c.repo, "worktree", "add", "--detach", restored, ref)
 	assert.Equal(t, "wip", mustReadString(t, filepath.Join(restored, "wip.txt")))
 }
 
@@ -113,7 +114,7 @@ func TestTaskGCForceRefusesWhatItCannotKeepUnlessNoPreserve(t *testing.T) {
 	c, wt, tip := droppedWork(t)
 
 	// The name the work would be kept under is taken by something else.
-	gitIn(t, c.repo, "branch", "zmina-preserve/t-1-"+tip[:8], "main")
+	testgit.Run(t, c.repo, "branch", "zmina-preserve/t-1-"+tip[:8], "main")
 	task := taskBranch(t, c)
 
 	out, _, err := zm(t, c.file, "task", "gc", "--force")
@@ -121,7 +122,7 @@ func TestTaskGCForceRefusesWhatItCannotKeepUnlessNoPreserve(t *testing.T) {
 	assert.Contains(t, out, "T-1: kept: its work could not be kept first (")
 	assert.Contains(t, out, "so nothing was removed; --no-preserve removes it anyway")
 	assert.DirExists(t, wt)
-	assert.NotEmpty(t, gitIn(t, c.repo, "branch", "--list", task))
+	assert.NotEmpty(t, testgit.Run(t, c.repo, "branch", "--list", task))
 
 	_, _, err = zm(t, c.file, "task", "gc", "--no-preserve")
 	require.ErrorContains(t, err, "--no-preserve goes with --force")
@@ -131,7 +132,7 @@ func TestTaskGCForceRefusesWhatItCannotKeepUnlessNoPreserve(t *testing.T) {
 	assert.Contains(t, out, "T-1: removed ")
 	assert.NotContains(t, out, "T-1: kept")
 	assert.NoDirExists(t, wt)
-	assert.Empty(t, gitIn(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"), "nothing was kept")
+	assert.Empty(t, testgit.Run(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"), "nothing was kept")
 }
 
 // Work that is merged and committed has nothing to keep: a forced collection is what it was, and says nothing of keeping.
@@ -147,8 +148,8 @@ func TestTaskGCForceOfCleanMergedWorkKeepsNothing(t *testing.T) {
 	assert.Contains(t, out, "T-1: removed ")
 	assert.NotContains(t, out, "T-1: kept")
 	assert.NoDirExists(t, wt)
-	assert.Empty(t, gitIn(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"))
-	assert.Empty(t, gitIn(t, c.repo, "branch", "--list", "zmina-preserve/*"))
+	assert.Empty(t, testgit.Run(t, c.repo, "for-each-ref", "refs/zmina-preserve-dirty/"))
+	assert.Empty(t, testgit.Run(t, c.repo, "branch", "--list", "zmina-preserve/*"))
 }
 
 func mustReadString(t *testing.T, path string) string {
@@ -165,10 +166,10 @@ func TestTaskGCForceRefusesANestedRepositoryAndKeepsWhatStatusConfigHides(t *tes
 
 	nested := filepath.Join(wt, "vendor", "lib")
 	require.NoError(t, os.MkdirAll(nested, 0o700))
-	gitIn(t, nested, "init", "-q", "-b", "main")
+	testgit.Run(t, nested, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(nested, "f.txt"), []byte("f"), 0o600))
-	gitIn(t, nested, "add", ".")
-	gitIn(t, nested, "commit", "-q", "-m", "f")
+	testgit.Run(t, nested, "add", ".")
+	testgit.Run(t, nested, "commit", "-q", "-m", "f")
 
 	_, _, err := zm(t, c.file, "task", "drop", "1", "--force")
 	require.NoError(t, err)
@@ -181,16 +182,16 @@ func TestTaskGCForceRefusesANestedRepositoryAndKeepsWhatStatusConfigHides(t *tes
 
 	// Without the nested repository, and with git status told to show no untracked file: they are kept all the same.
 	require.NoError(t, os.RemoveAll(nested))
-	gitIn(t, c.repo, "config", "status.showUntrackedFiles", "no")
+	testgit.Run(t, c.repo, "config", "status.showUntrackedFiles", "no")
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "only-untracked.txt"), []byte("work"), 0o600))
 
 	out, _, err = zm(t, c.file, "task", "gc", "--force")
 	require.NoError(t, err)
 	assert.Contains(t, out, "T-1: kept its uncommitted changes")
 
-	ref := strings.TrimSpace(gitIn(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
+	ref := strings.TrimSpace(testgit.Run(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
 	require.NotEmpty(t, ref)
-	assert.Equal(t, "work", gitIn(t, c.repo, "show", ref+":only-untracked.txt"))
+	assert.Equal(t, "work", testgit.Run(t, c.repo, "show", ref+":only-untracked.txt"))
 	assert.NoDirExists(t, wt)
 }
 
@@ -201,7 +202,7 @@ func TestTaskGCForceKeepsAndSaysWhatTheIndexAloneHolds(t *testing.T) {
 	wt := c.task(t)
 
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "gone.txt"), []byte("staged then deleted"), 0o600))
-	gitIn(t, wt, "add", "gone.txt")
+	testgit.Run(t, wt, "add", "gone.txt")
 	require.NoError(t, os.Remove(filepath.Join(wt, "gone.txt")))
 
 	_, _, err := zm(t, c.file, "task", "drop", "1", "--force")
@@ -216,9 +217,9 @@ func TestTaskGCForceKeepsAndSaysWhatTheIndexAloneHolds(t *testing.T) {
 	assert.Contains(t, out, "restore: git -C '"+taskRepo(t, c)+"' worktree add --detach <a new directory> refs/zmina-preserve-dirty/t-1-index-")
 	assert.NoDirExists(t, wt)
 
-	ref := strings.TrimSpace(gitIn(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
+	ref := strings.TrimSpace(testgit.Run(t, c.repo, "for-each-ref", "--format=%(refname)", "refs/zmina-preserve-dirty/"))
 	require.True(t, strings.HasPrefix(ref, "refs/zmina-preserve-dirty/t-1-index-"), ref)
-	assert.Equal(t, "staged then deleted", gitIn(t, c.repo, "show", ref+":gone.txt"))
+	assert.Equal(t, "staged then deleted", testgit.Run(t, c.repo, "show", ref+":gone.txt"))
 
 	log, _, err := zm(t, c.file, "log", "--task", "1")
 	require.NoError(t, err)

@@ -3,28 +3,20 @@ package worktree
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func run(t *testing.T, dir string, args ...string) {
-	t.Helper()
-
-	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
-}
-
 func TestWorktreeLifecycle(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	path := filepath.Join(t.TempDir(), "wt", "repo-T-1")
 
@@ -42,15 +34,15 @@ func TestWorktreeLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, dirty, "b.txt")
 
-	run(t, path, "add", ".")
-	run(t, path, "commit", "-q", "-m", "b")
+	testgit.Run(t, path, "add", ".")
+	testgit.Run(t, path, "commit", "-q", "-m", "b")
 
 	merged, err = tree.Merged()
 	require.NoError(t, err)
 	assert.False(t, merged)
 	assert.Error(t, tree.Remove(false), "an unmerged branch is not deleted without force (the clean worktree goes)")
 
-	run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
 
 	merged, err = tree.Merged()
 	require.NoError(t, err)
@@ -73,10 +65,10 @@ func TestNotARepo(t *testing.T) {
 // branch is unmerged or a worktree clean; Remove does not take it.
 func TestTreeCtxEndsTheReadingCalls(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	path := filepath.Join(t.TempDir(), "wt", "repo-T-1")
 
@@ -106,10 +98,10 @@ func TestTreeCtxEndsTheReadingCalls(t *testing.T) {
 
 func TestHeadAndAhead(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	tree, err := Add(repo, filepath.Join(t.TempDir(), "wt", "repo-T-1"), "zmina/t-1", "")
 	require.NoError(t, err)
@@ -123,8 +115,8 @@ func TestHeadAndAhead(t *testing.T) {
 	assert.Zero(t, n, "a fresh branch has nothing beyond its base")
 
 	require.NoError(t, os.WriteFile(filepath.Join(tree.Path, "b.txt"), []byte("b"), 0o600))
-	run(t, tree.Path, "add", ".")
-	run(t, tree.Path, "commit", "-q", "-m", "b")
+	testgit.Run(t, tree.Path, "add", ".")
+	testgit.Run(t, tree.Path, "commit", "-q", "-m", "b")
 
 	head, err := tree.Head()
 	require.NoError(t, err)
@@ -135,7 +127,7 @@ func TestHeadAndAhead(t *testing.T) {
 	assert.Equal(t, 1, n)
 
 	// The work reached its base: nothing is beyond it any more.
-	run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
 
 	n, err = tree.Ahead()
 	require.NoError(t, err)
@@ -153,10 +145,10 @@ func TestHeadAndAhead(t *testing.T) {
 // A branch that was merged into its base is told from one nothing was committed on by the commit it was made at.
 func TestCreatedAndSince(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	tree, err := Add(repo, filepath.Join(t.TempDir(), "wt", "repo-T-1"), "zmina/t-1", "")
 	require.NoError(t, err)
@@ -173,9 +165,9 @@ func TestCreatedAndSince(t *testing.T) {
 	assert.Zero(t, n)
 
 	require.NoError(t, os.WriteFile(filepath.Join(tree.Path, "b.txt"), []byte("b"), 0o600))
-	run(t, tree.Path, "add", ".")
-	run(t, tree.Path, "commit", "-q", "-m", "b")
-	run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
+	testgit.Run(t, tree.Path, "add", ".")
+	testgit.Run(t, tree.Path, "commit", "-q", "-m", "b")
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", "zmina/t-1")
 
 	ahead, err := tree.Ahead()
 	require.NoError(t, err)
@@ -193,7 +185,7 @@ func TestCreatedAndSince(t *testing.T) {
 	assert.Error(t, err, "a commit the repository does not have")
 
 	// A branch with no reflog entry that made it says it does not know.
-	run(t, repo, "reflog", "expire", "--expire=now", "--all")
+	testgit.Run(t, repo, "reflog", "expire", "--expire=now", "--all")
 
 	created, err = tree.Created()
 	require.NoError(t, err)

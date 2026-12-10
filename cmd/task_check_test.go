@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // checkCrew is a crew with an api repo, for tasks that have worktrees and a check to close on.
@@ -34,10 +35,10 @@ func newCheckCrew(t *testing.T, key string) *checkCrew {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	return &checkCrew{file: file, repo: repo}
 }
@@ -58,10 +59,10 @@ func commit(t *testing.T, wt, name string) string {
 	t.Helper()
 
 	require.NoError(t, os.WriteFile(filepath.Join(wt, name), []byte(name), 0o600))
-	gitIn(t, wt, "add", ".")
-	gitIn(t, wt, "commit", "-q", "-m", name)
+	testgit.Run(t, wt, "add", ".")
+	testgit.Run(t, wt, "commit", "-q", "-m", name)
 
-	return gitIn(t, wt, "rev-parse", "HEAD")
+	return testgit.Run(t, wt, "rev-parse", "HEAD")
 }
 
 // exitCodeOf is the exit code an error ends the command with: its own, else 1.
@@ -806,7 +807,7 @@ func TestTaskDoneCommitCheckAfterTheBranchWasMerged(t *testing.T) {
 	c.task(t)
 
 	commit(t, wt, "b")
-	gitIn(t, c.repo, "merge", "-q", "--ff-only", gitIn(t, wt, "rev-parse", "--abbrev-ref", "HEAD"))
+	testgit.Run(t, c.repo, "merge", "-q", "--ff-only", testgit.Run(t, wt, "rev-parse", "--abbrev-ref", "HEAD"))
 
 	assert.NotContains(t, readTaskFile(t, c.file, "T-1"), "check", "the crew's check, not the task's")
 	assert.NotEmpty(t, readTaskFile(t, c.file, "T-1")["fork"], "the commit the worktree was made at is in the task file")

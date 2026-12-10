@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,10 +18,10 @@ const hookPrefix = "zmina-kit:"
 // status stays clean. The same content again writes nothing, a new one replaces it, none removes it.
 func TestPlaceHooksInAWorktree(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "README"), []byte("x"), 0o600))
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	wt := filepath.Join(t.TempDir(), "repo-T-1")
 	_, err := Add(repo, wt, "zmina/t-1", "")

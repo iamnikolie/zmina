@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,82 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// zm runs one command line against a crew file, as a fresh process would.
-func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
-	t.Helper()
-
-	var out, errb bytes.Buffer
-
-	root := NewRoot(&out, &errb)
-	root.SetArgs(append([]string{"--crew", crewFile}, args...))
-	err := root.Execute()
-
-	return out.String(), errb.String(), err
-}
-
-// fakeClaude prints its arguments and an input line (a ❯ under a rule), logs every line it takes to typed.log next
-// to itself, echoes it and ends on /exit. C-c drops what is typed and draws a fresh input line, as Claude Code does.
-// bash, not sh: dash (Debian's sh) runs the INT trap only once read returns, so C-c would draw nothing.
-const fakeClaude = `#!/usr/bin/env bash
-echo "claude $*"
-prompt() { printf '───\n❯ '; }
-trap 'echo; prompt' INT
-prompt
-while :; do
-  read l || { [ $? -gt 128 ] && continue; exit 0; }
-  echo "$l" >> "$(dirname "$0")/typed.log"
-  [ "$l" = /exit ] && exit 0
-  echo "got: $l"
-  prompt
-done
-`
-
-// testCrew writes a crew file in a temp dir with its own tmux server and a fake claude (fakeClaude), and returns
-// its path. The tmux server is killed after the test.
-func testCrew(t *testing.T, roles string) string {
-	t.Helper()
-	// Tests must not discover the operator's mesh or crew files through HOME.
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	t.Setenv("ZMINA_ROLE", "")
-
-	dir := t.TempDir()
-	name := fmt.Sprintf("t%d", time.Now().UnixNano()%1_000_000_000)
-
-	claude := filepath.Join(dir, "claude")
-	require.NoError(t, os.WriteFile(claude, []byte(fakeClaude), 0o700))
-
-	path := filepath.Join(dir, "crew.yaml")
-	require.NoError(t, os.WriteFile(path, []byte(fmt.Sprintf(`name: %s
-namespace: %s
-dir: %s
-claude: %s
-remote_control: false
-roles:
-  dispatcher:
-    boot: hello
-%s`, name, filepath.Join(dir, "ns"), dir, claude, roles)), 0o600))
-
-	t.Cleanup(func() { tmux.KillServer("zmina-" + name) })
-
-	// The fake claude keeps no transcripts: a resume test names any session it likes. TestUpResumeThatEndsAtOnce puts
-	// the real check back.
-	keep := hasTranscript
-	hasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { hasTranscript = keep })
-
-	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
-	keepFree := diskFree
-	diskFree = func(string) (diskSpace, error) { return diskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil }
-	t.Cleanup(func() { diskFree = keepFree })
-
-	return path
-}
 
 func TestWatchDryRunWritesNothing(t *testing.T) {
 	crewFile := testCrew(t, `watch:
@@ -164,13 +91,7 @@ func TestWatchLsAndAck(t *testing.T) {
 func TestTaskWorktreeFlow(t *testing.T) {
 	crewFile := testCrew(t, "  dev:\n")
 	repo := filepath.Join(filepath.Dir(crewFile), "api")
-	git := func(dir string, args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"},
-			args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	git := testgit.For(t)
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 	git(repo, "init", "-q", "-b", "main")
@@ -361,15 +282,6 @@ func TestDoctorReports(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err)
-
-	return raw
-}
-
 func TestUpWithTask(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
@@ -380,11 +292,8 @@ func TestUpWithTask(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "a"}} {
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=t"},
-			args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	out, _, err := zm(t, crewFile, "task", "new", "dev", "--repo", "api", "--worktree", "fix the login")
 	require.NoError(t, err)

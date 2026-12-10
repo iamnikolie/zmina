@@ -3,11 +3,10 @@ package worktree
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,22 +17,19 @@ func reachRepo(t *testing.T) (repo string, rev func(string) string, head string)
 	t.Helper()
 
 	repo = t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
-	run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	rev = func(ref string) string {
 		t.Helper()
 
-		out, err := exec.Command("git", "-C", repo, "rev-parse", ref).Output()
-		require.NoError(t, err)
-
-		return strings.TrimSpace(string(out))
+		return testgit.Run(t, repo, "rev-parse", ref)
 	}
 
-	run(t, repo, "checkout", "-q", "-b", "work")
+	testgit.Run(t, repo, "checkout", "-q", "-b", "work")
 	commitFile(t, repo, "one", "1")
 	commitFile(t, repo, "two", "2")
-	run(t, repo, "checkout", "-q", "main")
+	testgit.Run(t, repo, "checkout", "-q", "main")
 
 	return repo, rev, rev("work")
 }
@@ -43,8 +39,8 @@ func commitFile(t *testing.T, dir, name, body string) {
 	t.Helper()
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600))
-	run(t, dir, "add", name)
-	run(t, dir, "commit", "-q", "-m", name)
+	testgit.Run(t, dir, "add", name)
+	testgit.Run(t, dir, "commit", "-q", "-m", name)
 }
 
 // A head merged into the line is in by merge; one rebased onto it (its commits applied again, the branch left where it was) by
@@ -54,7 +50,7 @@ func TestReachTellsAMergeFromARebaseAndSeesNoSquash(t *testing.T) {
 
 	t.Run("merge", func(t *testing.T) {
 		repo, rev, head := reachRepo(t)
-		run(t, repo, "merge", "-q", "--no-ff", "-m", "merge", "work")
+		testgit.Run(t, repo, "merge", "-q", "--no-ff", "-m", "merge", "work")
 
 		how, at, err := Reach(ctx, repo, "main", head, rev("main~1"))
 		require.NoError(t, err)
@@ -66,7 +62,7 @@ func TestReachTellsAMergeFromARebaseAndSeesNoSquash(t *testing.T) {
 		repo, rev, head := reachRepo(t)
 		fork := rev("main")
 		commitFile(t, repo, "other", "o")
-		run(t, repo, "cherry-pick", fork+"..work")
+		testgit.Run(t, repo, "cherry-pick", fork+"..work")
 
 		how, at, err := Reach(ctx, repo, "main", head, fork)
 		require.NoError(t, err)
@@ -81,8 +77,8 @@ func TestReachTellsAMergeFromARebaseAndSeesNoSquash(t *testing.T) {
 	t.Run("squash", func(t *testing.T) {
 		repo, rev, head := reachRepo(t)
 		fork := rev("main")
-		run(t, repo, "merge", "-q", "--squash", "work")
-		run(t, repo, "commit", "-q", "-m", "squash")
+		testgit.Run(t, repo, "merge", "-q", "--squash", "work")
+		testgit.Run(t, repo, "commit", "-q", "-m", "squash")
 
 		how, _, err := Reach(ctx, repo, "main", head, fork)
 		require.NoError(t, err)
@@ -92,7 +88,7 @@ func TestReachTellsAMergeFromARebaseAndSeesNoSquash(t *testing.T) {
 	t.Run("part of it", func(t *testing.T) {
 		repo, rev, head := reachRepo(t)
 		fork := rev("main")
-		run(t, repo, "cherry-pick", "work~1")
+		testgit.Run(t, repo, "cherry-pick", "work~1")
 
 		how, _, err := Reach(ctx, repo, "main", head, fork)
 		require.NoError(t, err)
@@ -124,15 +120,15 @@ func TestReachFindsAStackedBranchRebasedIn(t *testing.T) {
 	repo, rev, parent := reachRepo(t)
 	base := rev("main")
 
-	run(t, repo, "checkout", "-q", "-b", "child", "work")
+	testgit.Run(t, repo, "checkout", "-q", "-b", "child", "work")
 	commitFile(t, repo, "three", "3")
-	run(t, repo, "checkout", "-q", "main")
+	testgit.Run(t, repo, "checkout", "-q", "main")
 
 	head := rev("child")
 
 	commitFile(t, repo, "other", "o")
-	run(t, repo, "cherry-pick", base+"..child")
-	run(t, repo, "branch", "-D", "work")
+	testgit.Run(t, repo, "cherry-pick", base+"..child")
+	testgit.Run(t, repo, "branch", "-D", "work")
 
 	how, _, err := Reach(ctx, repo, "main", head, parent)
 	require.NoError(t, err)

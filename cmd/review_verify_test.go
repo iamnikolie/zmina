@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -33,10 +34,10 @@ func verifyCrew(t *testing.T, key string) string {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	return file
 }
@@ -284,10 +285,10 @@ func TestUnverifiedFindingsGoAsWritten(t *testing.T) {
 				file = testCrew(t, reviewSeats+"  alex: {}\n"+c.routes+"auto_review: {verify: on}\n")
 				repo := filepath.Join(filepath.Dir(file), "api")
 				require.NoError(t, os.MkdirAll(repo, 0o700))
-				gitIn(t, repo, "init", "-q", "-b", "main")
+				testgit.Run(t, repo, "init", "-q", "-b", "main")
 				require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-				gitIn(t, repo, "add", ".")
-				gitIn(t, repo, "commit", "-q", "-m", "a")
+				testgit.Run(t, repo, "add", ".")
+				testgit.Run(t, repo, "commit", "-q", "-m", "a")
 			}
 
 			id := workTask(t, file, "dev")
@@ -512,10 +513,10 @@ func TestAVerifierOfTheReviewersFamilyIsRecorded(t *testing.T) {
 		"auto_review: {verify: on}\n")
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)

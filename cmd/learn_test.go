@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -24,6 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -175,11 +175,8 @@ func TestLearnCountsTable(t *testing.T) {
 
 func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 	repo := t.TempDir()
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "start"}} {
-		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com"}, args...)...)
-		out, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "start")
 
 	now := time.Now()
 	evs := []events.Event{{TS: now.AddDate(0, 0, -40), Event: "up"}}
@@ -330,13 +327,7 @@ func learnRepo(t *testing.T) (string, func(args ...string) string) {
 	t.Helper()
 
 	repo := t.TempDir()
-	git := func(args ...string) string {
-		c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com"}, args...)...)
-		b, err := c.CombinedOutput()
-		require.NoError(t, err, string(b))
-
-		return strings.TrimSpace(string(b))
-	}
+	git := testgit.In(t, repo)
 
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "-m", "start")
