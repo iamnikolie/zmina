@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -166,7 +167,7 @@ func TestRuleAcceptBatchOnNeverTaken(t *testing.T) {
 	require.NoError(t, err)
 
 	c := mustCrew(t, f.file)
-	require.Equal(t, crew.RuleOn, readRule(c, rule.KindAccept).Mode)
+	require.Equal(t, crew.RuleOn, rulework.ReadRule(c, rule.KindAccept).Mode)
 
 	mainWas, nextWas := f.git(f.repo, "rev-parse", "main"), f.git(f.repo, "rev-parse", "next")
 

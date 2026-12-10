@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -37,21 +38,21 @@ func TestRuleSeatMaxRaisedByARoleReadsAsShadow(t *testing.T) {
 
 	_, _, err := zm(t, file, "rules", "set", "seat", "on")
 	require.NoError(t, err)
-	require.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), rule.KindSeat).Mode)
+	require.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), rule.KindSeat).Mode)
 
 	rewriteBy(t, file, "dev", "max: 3", "max: 9")
 
 	c := mustCrew(t, file)
 	require.Equal(t, 9, c.Rules.SeatMax())
 
-	r := readRule(c, rule.KindSeat)
+	r := rulework.ReadRule(c, rule.KindSeat)
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "by dev")
 
 	out, _, err := zm(t, file, "rules", "set", "seat", "on")
 	require.NoError(t, err)
 	assert.Contains(t, out, "seat max 9")
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), rule.KindSeat).Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), rule.KindSeat).Mode)
 }
 
 // rules.pings acts only as the owner's hand last wrote it: raised by a role it reads as 0, every sample a look for his digest, and
@@ -64,13 +65,13 @@ func TestRulePingsRaisedByARoleReadsAsNone(t *testing.T) {
 	_, _, err := zm(t, file, "rules", "set", "pings", "2")
 	require.NoError(t, err)
 
-	n, why := rulePings(mustCrew(t, file))
+	n, why := rulework.RulePings(mustCrew(t, file))
 	assert.Equal(t, 2, n)
 	assert.Empty(t, why)
 
 	rewriteBy(t, file, "dev", "pings: 2", "pings: 9")
 
-	n, why = rulePings(mustCrew(t, file))
+	n, why = rulework.RulePings(mustCrew(t, file))
 	assert.Equal(t, 0, n)
 	assert.Contains(t, why, "by dev")
 
@@ -80,7 +81,7 @@ func TestRulePingsRaisedByARoleReadsAsNone(t *testing.T) {
 	_, _, err = zm(t, file, "rules", "set", "pings", "9")
 	require.NoError(t, err)
 
-	n, why = rulePings(mustCrew(t, file))
+	n, why = rulework.RulePings(mustCrew(t, file))
 	assert.Equal(t, 9, n, why)
 }
 
@@ -95,12 +96,12 @@ func TestReadRuleTakesTheModeFromTheFileNow(t *testing.T) {
 	require.NoError(t, err)
 
 	stale := mustCrew(t, file)
-	require.Equal(t, crew.RuleOn, readRule(stale, rule.KindAccept).Mode)
+	require.Equal(t, crew.RuleOn, rulework.ReadRule(stale, rule.KindAccept).Mode)
 
 	_, _, err = zm(t, file, "rules", "set", "accept", "off")
 	require.NoError(t, err)
 
-	r := readRule(stale, rule.KindAccept)
+	r := rulework.ReadRule(stale, rule.KindAccept)
 	assert.Equal(t, crew.RuleOff, r.Mode, "the owner's off wins over the crew loaded before it")
 	assert.Equal(t, crew.RuleOff, r.File)
 }

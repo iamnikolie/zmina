@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -801,7 +802,7 @@ func TestCrewPullOfRulesReadsAsShadow(t *testing.T) {
 	require.NoError(t, err, errOut)
 	assert.Contains(t, out, "reads as shadow until zmina rules set <kind> on")
 
-	r := readRule(mustCrew(t, w.file), "accept")
+	r := rulework.ReadRule(mustCrew(t, w.file), "accept")
 	assert.Equal(t, crew.RuleOn, r.File)
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "carrying in a whole file")

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -15,9 +14,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
-	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -28,147 +27,6 @@ import (
 // itself, never from the role's words, and keeps the rule's verdict on the ask, out of every view until the ask is answered;
 // the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). A kind on by the owner's hand acts instead (rules_on.go):
 // accept's yes merges into local main as the merge loop does; nothing is pushed or installed by a rule.
-
-// ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
-var ruleKindsGathered = []string{rule.KindAccept, rule.KindCrewSync, rule.KindSeat}
-
-// ruleAsk is what todo add --rule <kind> (and todo decided --rule <kind>, ask.Kind decided) makes of an ask before it is added:
-// its default words and recommendation, and its rule in the mode the crew file gives the kind. It says what to tell the asker when
-// the kind does not run (off: an ordinary ask). accept is about the task's reviewed work; seat about one more instance of the
-// task's role, which must have instances:; criteria:<kind> about the draft at draft (its task optional).
-func ruleAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool, draft string) (string, error) {
-	var path, sum string
-
-	k, meaning := rule.MeaningOf(kind)
-
-	switch {
-	case !crew.ValidKind(kind):
-		return "", fmt.Errorf("--rule %s: no such kind (%s)", kind, crew.KindsWord())
-	case meaning:
-		var err error
-		if path, sum, err = meaningAsk(c, k, ask, noText, draft); err != nil {
-			return "", err
-		}
-	case draft != "":
-		return "", fmt.Errorf("--draft is the draft of a kind read by meaning: --rule criteria:<kind>, not %s", kind)
-	default:
-		if err := typedTaskAsk(c, kind, ask, noText); err != nil {
-			return "", err
-		}
-	}
-
-	var said string
-
-	// On only where the owner's hand set it and nothing demoted it (readRule); a decided item is the role's own take, compared in
-	// shadow whatever the mode.
-	mode := asks.RuleShadow
-
-	// The batch form's branch, head and base, read when it was filed (todo decided --branch), stay on the rule.
-	where := ask.Rule
-	ask.Rule = nil
-
-	switch r := readRule(c, kind); {
-	case r.Mode == crew.RuleOff:
-		return "rules: " + kind + " is off in the crew file: asked as any question, no rule ran", nil
-	case r.Mode == crew.RuleOn && ask.Kind != asks.Decided:
-		mode = asks.RuleOn
-	case r.Mode == crew.RuleOn:
-		said = "rules: " + kind + " is on: a decided item is compared with the rule in shadow, as before"
-	case r.File == crew.RuleOn:
-		said = "rules: " + kind + " is on in the crew file, read as shadow: " + r.Why
-	}
-
-	ask.Rule = &asks.Rule{Kind: kind, Mode: mode, Draft: path, DraftSum: sum}
-
-	switch {
-	case where != nil:
-		ask.Rule.Branch, ask.Rule.Head, ask.Rule.Base = where.Branch, where.Head, where.Base
-	case kind == rule.KindAccept:
-		ask.Rule.Base = taskBase(c, ask.Task)
-	}
-
-	return said, nil
-}
-
-// typedTaskAsk is ruleAsk for the kinds about a task (accept, seat): its words and recommendation.
-func typedTaskAsk(c *crew.Crew, kind string, ask *asks.Ask, noText bool) error {
-	switch {
-	case !slices.Contains(ruleKindsGathered, kind):
-		return fmt.Errorf("--rule %s: this build gathers the facts of %s and criteria:<kind> only", kind,
-			strings.Join(ruleKindsGathered, ", "))
-	case kind == rule.KindCrewSync:
-		return errors.New("--rule crew-sync is a crew push the owner is asked: zmina todo add --rule crew-sync --action crew-push <node>")
-	case ask.Rule != nil && ask.Rule.Branch != "":
-		acceptBatchText(ask, noText)
-
-		return nil
-	case ask.Task == "":
-		return fmt.Errorf("--rule %s is about a task: --task T-n", kind)
-	}
-
-	t, err := taskStore(c).Get(ask.Task)
-	if err != nil {
-		return fmt.Errorf("--rule %s: %w", kind, err)
-	}
-
-	switch kind {
-	case rule.KindSeat:
-		role, err := seatAskRole(c, t)
-		if err != nil {
-			return err
-		}
-
-		seatRuleText(ask, role, noText)
-	default:
-		acceptRuleText(ask, noText)
-	}
-
-	return nil
-}
-
-// acceptRuleText is what a typed accept ask says when it is given no words, and its recommendation.
-func acceptRuleText(ask *asks.Ask, noText bool) {
-	switch {
-	case ask.Kind == asks.Decided && noText:
-		ask.Text = "Took " + ask.Task + "'s reviewed work into local main"
-	case ask.Kind == asks.Decided:
-	case noText:
-		ask.Text = "Accept " + ask.Task + ": merge its reviewed work into local main?"
-	}
-
-	if ask.Rec == "" && ask.Kind != asks.Decided {
-		ask.Rec = "merge it into local main"
-	}
-}
-
-// ruleWords is a typed ask's verdict as a card says it, "accept v1: owner (review, verify) · agree"; empty while it may not be
-// shown (a shadow ask still open) or before the rule ran.
-func ruleWords(a asks.Ask) string {
-	r := a.Rule
-	if r == nil || a.RuleHidden() || !r.Gathered() {
-		return ""
-	}
-
-	w := fmt.Sprintf("%s v%d: %s", r.Kind, r.Version, r.Answer)
-
-	var failed []string
-
-	for _, f := range r.Facts {
-		if !f.Held {
-			failed = append(failed, f.Name)
-		}
-	}
-
-	if len(failed) > 0 {
-		w += " (" + strings.Join(failed, ", ") + ")"
-	}
-
-	if r.Agreed != "" {
-		w += " · " + r.Agreed
-	}
-
-	return w
-}
 
 // ruleShadowLog writes the event that an answer was compared with the rule's verdict: what the rule said, who answered and how,
 // and whether they agree. Nothing when it was not compared.
@@ -194,32 +52,6 @@ func ownerDecided(a asks.Ask) bool {
 	}
 
 	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+baseRole(a.To))
-}
-
-// verdictWait is how long a role's typed accept take stays off the owner's list waiting for the rule's verdict: a pass waits one
-// done_check run (30m) and the machine's test turn (1h at most). Past it with no verdict (the pass could not run, or failed) the
-// item shows as any decided item, for what is left of its week.
-const verdictWait = 24 * time.Hour
-
-// shadowHidden reports whether a decided item is kept off the owner's list (todo ls, its JSON, the page, what plugins and pushes
-// read of it): a role's take recorded with --rule accept, while the crew file does not set accept off, that the rule agreed with or
-// has not judged yet (verdictWait at most). A disagreement shows it, beside its one look; todo ls --all shows them all. A batch
-// item (a branch into main) always shows, whatever the verdict: his list is the one place a shadow yes on a merge reaches him.
-func shadowHidden(c *crew.Crew, a asks.Ask, now time.Time) bool {
-	r := a.Rule
-	if a.Kind != asks.Decided || !a.Open() || r == nil || r.Kind != rule.KindAccept || r.Of != "" || r.Branch != "" ||
-		c.Rules.Mode(rule.KindAccept) == crew.RuleOff {
-		return false
-	}
-
-	switch r.Agreed {
-	case asks.RuleAgree:
-		return true
-	case "":
-		return !r.Gathered() && now.Sub(a.Created) <= verdictWait
-	}
-
-	return false
 }
 
 // ruleSettled is what follows a shadow rule's comparison: the rule-shadow event; on a look, its answer carried to the item it is
@@ -304,14 +136,14 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 	switch {
 	case rr.Branch != "":
 		// A batch: how many tasks only; which, and the facts that failed, he sees after he answers.
-		n := batchMembers(rr.Facts)
+		n := rulework.BatchMembers(rr.Facts)
 		batch := fmt.Sprintf("%s (%d %s)", rr.Branch, n, plural(n, "task", "tasks"))
 		title, question = "Look: "+batch+" into local main?", "Should "+batch+" go into local main?"
 	case rr.Kind == rule.KindSeat:
 		role = dash(role)
 		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
 			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
-	case meaningKind(rr.Kind):
+	case rulework.MeaningKind(rr.Kind):
 		k, _ := rule.MeaningOf(rr.Kind)
 		title, question, rec = "Look: accept the "+k+" draft?", "Should the "+k+" draft "+dash(rr.Draft)+" be accepted?", "accept it"
 	case rr.Kind == rule.KindCrewSync:
@@ -345,7 +177,7 @@ func (a *app) ruleBeat() {
 		}
 
 		// A take that stopped before its end is ended by a pass, whatever the crew file says now.
-		due = len(readRulesJournal(c).openIntents()) > 0 || len(c.Rules.Set()) > 0 && len(rulePending(c)) > 0
+		due = len(rulework.ReadRulesJournal(c).OpenIntents()) > 0 || len(c.Rules.Set()) > 0 && len(rulework.RulePending(c)) > 0
 
 		return nil
 	}) != nil || !due {
@@ -367,25 +199,6 @@ func (a *app) ruleBeat() {
 	if err := spawn([]string{"--crew", c.Path, "_rules"}); err != nil {
 		a.printTick([]string{"rules: no pass started: " + err.Error()})
 	}
-}
-
-// rulePending is the typed asks of crew c whose facts are not gathered yet and whose kind the crew file does not set off, oldest
-// first: an ask of a kind set off waits for the owner as any other, and nothing is gathered or spent for it.
-func rulePending(c *crew.Crew) []string {
-	items, _, err := askStore(c).Scan()
-	if err != nil {
-		return nil
-	}
-
-	var ids []string
-
-	for _, it := range items {
-		if it.Rule != nil && !it.Rule.Gathered() && c.Rules.Mode(it.Rule.Kind) != crew.RuleOff {
-			ids = append(ids, it.ID)
-		}
-	}
-
-	return ids
 }
 
 // rulesCommand is one pass that gathers the facts of the typed asks waiting for them, as the ticker spawns it.
@@ -440,7 +253,7 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 		lines = append(lines, "rules: a stopped take was not ended: "+err.Error())
 	}
 
-	for _, id := range rulePending(c) {
+	for _, id := range rulework.RulePending(c) {
 		if ctx.Err() != nil {
 			break
 		}
@@ -468,22 +281,14 @@ func (a *app) ruleEnv(c *crew.Crew) loop.Env {
 		env = a.ruleEnvFor(c)
 	}
 
-	if dc, ok := env.(doneChecker); ok {
+	if dc, ok := env.(rulework.DoneChecker); ok {
 		return struct {
-			noReplace
-			doneChecker
-		}{noReplace{env}, dc}
+			rulework.NoReplace
+			rulework.DoneChecker
+		}{rulework.NoReplace{Env: env}, dc}
 	}
 
-	return noReplace{env}
-}
-
-// noReplace is env whose every git command reads a repository's own objects: git --no-replace-objects, which also passes
-// GIT_NO_REPLACE_OBJECTS=1 to what it runs. A replace ref over a commit never changes what a rule reads of it.
-type noReplace struct{ loop.Env }
-
-func (e noReplace) Git(ctx context.Context, dir string, args ...string) (string, error) {
-	return e.Env.Git(ctx, dir, append([]string{"--no-replace-objects"}, args...)...)
+	return rulework.NoReplace{Env: env}
 }
 
 // errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them, or its kind is off now, or the
@@ -496,7 +301,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	var (
 		f    rule.AcceptFacts
 		bf   rule.BatchFacts
-		bl   *batchLedger
+		bl   *rulework.BatchLedger
 		sf   rule.SeatFacts
 		cf   rule.CriteriaFacts
 		chk  *criteria.Check
@@ -505,7 +310,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		kind string
 		now  time.Time
 		held asks.Ask
-		gate acceptGate
+		gate rulework.AcceptGate
 		// acts: an item the rule acts on if it says yes: on as asked and as the crew reads it now, still open.
 		acts bool
 	)
@@ -528,7 +333,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		kind, held, now = ask.Rule.Kind, ask, s.Now()
-		acts = ask.Open() && ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode == crew.RuleOn
+		acts = ask.Open() && ask.Rule.Mode == asks.RuleOn && rulework.ReadRule(s.Crew, kind).Mode == crew.RuleOn
 		f.Decide, f.Security = ask.Class == asks.Decide, ask.Security
 		sf.Decide, sf.Security = f.Decide, f.Security
 
@@ -552,7 +357,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 				repo = r.Snapshot.Repo
 			}
 
-			l := readBatchLedger(s.Crew, repo, r.Branch, tasks, items, unreadableLedger(badTasks, badAsks))
+			l := readBatchLedger(s.Crew, repo, r.Branch, tasks, items, rulework.UnreadableLedger(badTasks, badAsks))
 			bl = &l
 
 			return nil
@@ -567,7 +372,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 				return err
 			}
 
-			if f.Unreadable = unreadableLedger(badTasks, badAsks); i >= 0 {
+			if f.Unreadable = rulework.UnreadableLedger(badTasks, badAsks); i >= 0 {
 				t = tasks[i]
 				acceptLedgerFacts(&f, s.Crew, t, tasks, items)
 			}
@@ -577,7 +382,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		if i >= 0 {
 			t = tasks[i]
-			pids = seatLedgerFacts(&sf, s, t)
+			pids = rulework.SeatLedgerFacts(&sf, s, t)
 		}
 
 		return nil
@@ -593,7 +398,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	var v rule.Verdict
 
 	switch {
-	case meaningKind(kind):
+	case rulework.MeaningKind(kind):
 		cf, chk = a.criteriaGather(ctx, c, held, now)
 		v = rule.Criteria(kind, cf)
 	case kind == rule.KindAccept && bl != nil:
@@ -604,7 +409,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		// No gate runs on a ledger read in part: the rule says owner on it whatever git says. An item the rule takes gates on main
 		// as it is now, the merge the take makes; one it only judges keeps the base it was filed on.
 		if t.ID != "" && len(f.Unreadable) == 0 {
-			gate = acceptGitFacts(ctx, &f, c, env, t, held.Rule.Base, acts)
+			gate = rulework.AcceptGitFacts(ctx, &f, c, env, t, held.Rule.Base, acts)
 		}
 
 		v = rule.Accept(f)
@@ -612,7 +417,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		v = rule.CrewSync(a.crewSyncFacts(ctx, c, held))
 	case kind == rule.KindSeat:
 		if t.ID != "" {
-			seatHostFacts(&sf, c, a.hostForRules(), pids, now)
+			rulework.SeatHostFacts(&sf, c, a.hostForRules(), pids, now)
 		}
 
 		v = rule.Seat(sf)
@@ -642,20 +447,20 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		}
 
 		// Set off while its facts were gathered (a checker run is minutes): the ask is an ordinary one now, no verdict kept.
-		if readRule(s.Crew, kind).File == crew.RuleOff {
+		if rulework.ReadRule(s.Crew, kind).File == crew.RuleOff {
 			s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s is off now: its facts gathered, no verdict kept", ask.ID, kind))
 
 			return nil
 		}
 
-		keepVerdict(ask.Rule, v, s.Now())
+		rulework.KeepVerdict(ask.Rule, v, s.Now())
 
 		if chk != nil {
 			ask.Rule.Check = chk.N
 		}
 
 		// Asked while the kind was on, and on no more (the owner set it otherwise, or his redo demoted it): shadow, as asked now.
-		if ask.Rule.Mode == asks.RuleOn && readRule(s.Crew, kind).Mode != crew.RuleOn {
+		if ask.Rule.Mode == asks.RuleOn && rulework.ReadRule(s.Crew, kind).Mode != crew.RuleOn {
 			ask.Rule.Mode = asks.RuleShadow
 		}
 
@@ -683,7 +488,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		var why string
 
 		switch {
-		case meaningKind(kind):
+		case rulework.MeaningKind(kind):
 			why, err = takeCriteria(s, ask, chk, a.ruleStop)
 		case bl != nil:
 			why = "a batch goes into local main by its lander's merge, never by the rule"
@@ -724,7 +529,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	case err != nil:
 	case taken && kind == rule.KindAccept:
 		line = "rules " + id + ": " + v.By() + " took it into local main"
-	case taken && meaningKind(kind):
+	case taken && rulework.MeaningKind(kind):
 		line = "rules " + id + ": " + v.By() + " accepted the draft"
 	case taken:
 		line = "rules " + id + ": " + v.By() + " took it"
@@ -733,16 +538,6 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	}
 
 	return line, err
-}
-
-// keepVerdict writes the rule's verdict on the ask's rule, when it ran.
-func keepVerdict(r *asks.Rule, v rule.Verdict, now time.Time) {
-	r.Kind, r.Version, r.Answer, r.At = v.Kind, v.Version, string(v.Answer), now
-	r.Facts = make([]asks.Fact, 0, len(v.Facts))
-
-	for _, f := range v.Facts {
-		r.Facts = append(r.Facts, asks.Fact{Name: f.Name, Want: f.Want, Got: f.Got, Held: f.Held})
-	}
 }
 
 // acceptLedgerFacts are the accept rule's facts zmina keeps itself: the task's state and author, its last review, auto_review's
@@ -754,11 +549,11 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 
 	// Who closed the work and who closed its review, not only whom each was given to: a role with no lead may close another's
 	// task, so the author could close its own review with an accept.
-	if cl := t.Closed; cl != nil && !ownerOrZmina(cl.By) {
+	if cl := t.Closed; cl != nil && !rulework.OwnerOrZmina(cl.By) {
 		f.Closer = cl.By
 	}
 
-	if rev, ok := lastReviewOf(t.ID, tasks); ok {
+	if rev, ok := rulework.LastReviewOf(t.ID, tasks); ok {
 		f.Review = &rule.AcceptReview{Assignee: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
 			Head: rev.Review.Head, Round: rev.Review.Round}
 
@@ -790,142 +585,4 @@ func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []t
 			f.OpenDecided++
 		}
 	}
-}
-
-// unreadableLedger names each task file (by its file name) and each ask file (by the head of what the scan said of it) that did not
-// load, tasks first.
-func unreadableLedger(tasks map[string]string, askProblems []string) []string {
-	var out []string
-
-	for _, name := range slices.Sorted(maps.Keys(tasks)) {
-		out = append(out, "task "+name)
-	}
-
-	for _, p := range askProblems {
-		head, _, _ := strings.Cut(p, ": ")
-		out = append(out, head)
-	}
-
-	return out
-}
-
-// ownerOrZmina reports whether by is the owner (his hand, his cockpit) or zmina's own machinery: no seat.
-func ownerOrZmina(by string) bool { return by == "" || by == "hand" || by == "ui" || by == "zmina" }
-
-// lastReviewOf is the review task of id in the highest round, as the merge loop takes it.
-func lastReviewOf(id string, tasks []task.Task) (task.Task, bool) {
-	var (
-		last  task.Task
-		found bool
-	)
-
-	for _, t := range tasks {
-		if r := t.Review; r != nil && r.Of == id && (!found || r.Round > last.Review.Round) {
-			last, found = t, true
-		}
-	}
-
-	return last, found
-}
-
-// acceptGitFacts are the accept rule's facts from git: the head the task's worktree stands at, the merge loop's gate run on that
-// head merged with main (clean, the crew's done_check), and the diff the merge makes against main, with the heading of every Markdown
-// section it touches. stored is main as the ask read it when filed: the gate merges onto it, so a pass after the merge still sees the
-// work's own changes; "" (an older ask) reads main now, and so does current (an item the rule takes: main moved by another landing
-// since the filing would refuse the take, so the gate and its check run on the merge the take makes).
-func acceptGitFacts(ctx context.Context, f *rule.AcceptFacts, c *crew.Crew, env loop.Env, t task.Task, stored string,
-	current bool) acceptGate {
-	git := func(dir string, args ...string) (string, bool) {
-		out, err := env.Git(ctx, dir, args...)
-
-		return out, err == nil
-	}
-
-	if t.Worktree == "" {
-		return acceptGate{}
-	}
-
-	head, ok := git(t.Worktree, "rev-parse", "--verify", "HEAD")
-	if f.Head = strings.TrimSpace(head); !ok {
-		f.Head = ""
-
-		return acceptGate{}
-	}
-
-	if t.Repo == "" {
-		return acceptGate{}
-	}
-
-	repo := crew.ResolvePath(c.Dir, t.Repo)
-
-	base := stored
-	if current || base == "" {
-		now, ok := git(repo, "rev-parse", "--verify", loop.Main)
-		if base = strings.TrimSpace(now); !ok || base == "" {
-			return acceptGate{}
-		}
-	}
-
-	check := acceptCheck(c, env)
-	g := loop.GateWith(ctx, env, repo, base, f.Head, loop.MergeMessage(t), check)
-	// An older ask (no stored base) is judged as before; on a stored base, or main now for an ask that has one, a merge that brings
-	// nothing says nothing of the work.
-	f.MergeClean, f.MergeEmpty = g.Merge != "", stored != "" && g.Merge == base
-
-	if check.Run != nil {
-		f.VerifyBy = check.Name
-
-		switch g.Gate {
-		case task.GateGreen:
-			f.Verify = &rule.CheckRun{Head: g.Merge, Pass: true}
-		case task.GateRed:
-			f.Verify = &rule.CheckRun{Head: g.Merge}
-		}
-	}
-
-	if g.Merge == "" {
-		return acceptGate{}
-	}
-
-	f.Diff = mergeDiff(ctx, env, repo, base, g.Merge)
-
-	ran, _ := crew.DoneCheckWords(c.DoneCheck)
-	if check.Run == nil {
-		ran = ""
-	}
-
-	return acceptGate{Repo: repo, Base: base, Merge: g.Merge, Head: f.Head, Check: ran}
-}
-
-// doneChecker runs a crew's done_check in a directory, as closing a task runs it: the loop's env on this machine does.
-type doneChecker interface {
-	DoneCheck(ctx context.Context, dir string, s donecheck.Spec) (out string, err error)
-}
-
-// acceptCheck is the check the accept rule's gate runs on its merge: the crew's own done_check, where the crew sends its checks
-// (a server's run, never a make verify of the crew's machine). None, no Run, when the crew has no done_check or env cannot run
-// one: the merge is still built for its diff, and the verify fact fails to the owner.
-func acceptCheck(c *crew.Crew, env loop.Env) loop.Check {
-	s := c.DoneCheck
-	if s == nil || s.Off() || strings.TrimSpace(s.Run) == "" {
-		return loop.Check{}
-	}
-
-	dc, ok := env.(doneChecker)
-	if !ok {
-		return loop.Check{}
-	}
-
-	spec := *s
-
-	return loop.Check{Name: donecheck.Line(spec.Run), Run: func(ctx context.Context, dir string) (string, error) {
-		return dc.DoneCheck(ctx, dir, spec)
-	}}
-}
-
-// meaningKind reports whether kind is read by meaning: criteria:<kind>.
-func meaningKind(kind string) bool {
-	_, ok := rule.MeaningOf(kind)
-
-	return ok
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -135,7 +136,7 @@ func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 		}
 
 		if a.Kind == asks.Decided {
-			if a.Open() && now.Sub(a.Created) <= decidedKeep && (withHidden || !shadowHidden(c, a, now)) {
+			if a.Open() && now.Sub(a.Created) <= decidedKeep && (withHidden || !rulework.ShadowHidden(c, a, now)) {
 				if a.Task != "" {
 					decidedAbout[a.Task] = append(decidedAbout[a.Task], len(items))
 				}
@@ -451,7 +452,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 					return err
 				}
 
-				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
+				if ruleSaid, err = rulework.RuleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
 					return err
 				}
 
@@ -717,7 +718,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 					}
 				}
 
-				if ruleSaid, err = ruleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
+				if ruleSaid, err = rulework.RuleAsk(cf, ruleKind, &ask, len(args) == 0, draft); err != nil {
 					return err
 				}
 			} else if draft != "" {

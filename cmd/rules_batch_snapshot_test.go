@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -57,7 +58,7 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 	repo, err := filepath.EvalSymlinks(f.repo)
 	require.NoError(t, err)
 
-	none := valueSum(nil) // no criteria and no check of its own: the digest of none, never empty
+	none := rulework.ValueSum(nil) // no criteria and no check of its own: the digest of none, never empty
 	want := &asks.Snapshot{
 		Landed: []asks.LandedTask{
 			{Task: "T-1", Status: "done", Seat: "dev", Closer: "dev", Commit: c1, Prev: base, CriteriaSum: none, CheckSum: none,

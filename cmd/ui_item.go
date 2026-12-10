@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -262,7 +263,7 @@ func (x *itemIndex) card(id string) itemCard {
 		c.Ask = &itemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
 			Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
 			State: string(a.State), ClosedBy: a.ClosedBy, Entered: a.Entered,
-			To: a.Addressee(), Rule: ruleWords(a)}
+			To: a.Addressee(), Rule: rulework.RuleWords(a)}
 		if c.Ask.Project == "" && a.Task != "" {
 			c.Ask.Project = x.tasks[a.Task].Where()
 		}

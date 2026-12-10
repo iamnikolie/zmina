@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 )
 
 // The shadow report (see Typed asks in shadow, The shadow report, in the skill reference): per kind, how the rule's verdicts compared with the
@@ -114,7 +115,7 @@ func shadowFrom(items []asks.Ask, kind string, first, demoted time.Time, restart
 	}
 
 	for _, it := range items {
-		if ruleRedoable(it) && it.State == asks.Answered && it.Rule.Kind == kind && it.Updated.After(first) {
+		if rulework.RuleRedoable(it) && it.State == asks.Answered && it.Rule.Kind == kind && it.Updated.After(first) {
 			first = it.Updated
 		}
 	}
@@ -370,7 +371,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 				return err
 			}
 
-			return a.printRuleReport(ruleReports(items, c.Rules, readRulesJournal(c), kind, from, now), asJSON)
+			return a.printRuleReport(ruleReports(items, c.Rules, rulework.ReadRulesJournal(c), kind, from, now), asJSON)
 		},
 	}
 
@@ -383,7 +384,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 
 // ruleReports is the tally of kind, or with none of every kind the crew file sets or that has shadow data (a kind read by meaning the
 // file no longer names too).
-func ruleReports(items []asks.Ask, rules crew.Rules, j rulesJournal, kind string, since, now time.Time) []ruleTally {
+func ruleReports(items []asks.Ask, rules crew.Rules, j rulework.RulesJournal, kind string, since, now time.Time) []ruleTally {
 	var out []ruleTally
 
 	kinds := rules.Kinds()
@@ -403,7 +404,7 @@ func ruleReports(items []asks.Ask, rules crew.Rules, j rulesJournal, kind string
 			continue
 		}
 
-		t := ruleReport(items, k, rules.Mode(k), since, now, j.lastDemoted(k))
+		t := ruleReport(items, k, rules.Mode(k), since, now, j.LastDemoted(k))
 		if kind == "" && t.Asks == 0 && rules.Mode(k) == crew.RuleOff {
 			continue
 		}

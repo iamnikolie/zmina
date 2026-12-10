@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -55,9 +56,9 @@ func seatRulePass(t *testing.T, file string, m host.Memory) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &ruleHost{
-		figures: func() host.Memory { return m },
-		rss:     func(int) (int64, bool) { return 0, false },
+	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+		Figures: func() host.Memory { return m },
+		RSS:     func(int) (int64, bool) { return 0, false },
 	}}
 
 	_, err := a.rulesPass(context.Background())

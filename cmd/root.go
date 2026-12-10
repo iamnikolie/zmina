@@ -29,6 +29,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -71,7 +72,7 @@ type app struct {
 	// ruleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
 	ruleEnvFor func(c *crew.Crew) loop.Env
 	// ruleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
-	ruleHost *ruleHost
+	ruleHost *rulework.RuleHost
 	// parent reads a process's parent pid (nil: procParent; tests set a fake).
 	parent func(pid int) (int, error)
 	// crewOnce is a crew the beat loaded to read the limits by: the next shift is built over it instead of parsing the crew file again (takeCrew).

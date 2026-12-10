@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
+	"github.com/iamnikolie/zmina/internal/rulework"
 )
 
 const (
@@ -83,7 +83,7 @@ func TestCriteriaRuleOnAcceptsSamplesAndDemotes(t *testing.T) {
 
 	c := mustCrew(t, file)
 	assert.Equal(t, 1, c.Rules.Pings())
-	assert.Equal(t, crew.RuleOn, readRule(c, "criteria:card").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(c, "criteria:card").Mode)
 
 	draft := cardDraft(t, "acme.md", "A card about acme, from the acme wiki.\n")
 
@@ -148,7 +148,7 @@ func TestCriteriaRuleOnAcceptsSamplesAndDemotes(t *testing.T) {
 	assert.Equal(t, asks.RuleFalseYes, ruleAskOf(t, file, "A-4").Rule.Agreed)
 	assert.Contains(t, loopEvents(t, file), "rule-demoted")
 
-	r := readRule(mustCrew(t, file), "criteria:card")
+	r := rulework.ReadRule(mustCrew(t, file), "criteria:card")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "A-4")
 
@@ -162,75 +162,7 @@ func TestCriteriaRuleOnAcceptsSamplesAndDemotes(t *testing.T) {
 
 	_, _, err = zm(t, file, "rules", "resume", "criteria:card")
 	require.NoError(t, err)
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "criteria:card").Mode)
-}
-
-// The first ten accepted since the kind's start or its last resume are samples, then one of each five, drawn as they come: the
-// count alone tells no role which draft goes to the owner.
-func TestCriteriaRuleSamples(t *testing.T) {
-	// The draw picks the given place in each five (1 to 5); the samples follow it, one a five.
-	for _, at := range []int{1, 3, 5} {
-		var got []int
-
-		samples := 0
-
-		for n := 1; n <= 25; n++ {
-			place := (n-sampleFirst-1)%sampleEvery + 1
-			draw := func(k int) int {
-				assert.Equal(t, sampleEvery-place+1, k, "n %d: one chance in the drafts left in its five", n)
-
-				if place == at {
-					return 0
-				}
-
-				return 1 % k
-			}
-
-			if sampled(n, sampleTaken(n, samples), draw) {
-				got = append(got, n)
-				samples++
-			}
-		}
-
-		want := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-		for first := sampleFirst + 1; first <= 25; first += sampleEvery {
-			want = append(want, first+at-1)
-		}
-
-		assert.Equal(t, want, got, "drawn at place %d", at)
-	}
-
-	// The last of a five with none drawn yet is sure; a five that had its sample takes no other.
-	never := func(k int) int { return k - 1 }
-	assert.True(t, sampled(15, sampleTaken(15, 10), never))
-	assert.False(t, sampled(15, sampleTaken(15, 11), func(int) int { return 0 }))
-	assert.False(t, sampleTaken(16, 11), "a new five")
-	assert.True(t, sampleTaken(16, 12))
-
-	now := time.Now()
-	item := func(kind string, k asks.Kind, sample bool, at time.Time) asks.Ask {
-		return asks.Ask{Kind: k, Created: at, Rule: &asks.Rule{Kind: kind, Mode: asks.RuleOn, Of: "A-1", Sample: sample}}
-	}
-
-	items := []asks.Ask{
-		item("criteria:card", asks.Decided, false, now.Add(-3*time.Hour)),
-		item("criteria:card", asks.Decision, true, now.Add(-2*time.Hour)),
-		item("criteria:card", asks.Decision, false, now.Add(-time.Hour)), // a shadow look on a disagreement: no accepted draft
-		item("criteria:spec", asks.Decided, false, now.Add(-time.Hour)),
-		item("criteria:card", asks.Decided, false, now),
-	}
-
-	n, samples := acceptedSince(items, "criteria:card", time.Time{})
-	assert.Equal(t, 3, n)
-	assert.Equal(t, 1, samples)
-
-	n, samples = acceptedSince(items, "criteria:card", now.Add(-90*time.Minute))
-	assert.Equal(t, 1, n, "counted again from the resume")
-	assert.Zero(t, samples)
-
-	items[1].Class = asks.Decide
-	assert.Equal(t, 1, samplesAtOnce(items, now))
-	assert.Equal(t, 0, samplesAtOnce(items, now.Add(25*time.Hour)), "a day later the cap starts again")
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "criteria:card").Mode)
 }
 
 // A sample keeps the draft whole as the checker read it, however long (within what a checker reads), the answer said before it; a
@@ -314,7 +246,7 @@ func TestCriteriaRuleOnTakesNothingItCannotStandBy(t *testing.T) {
 	assert.True(t, a.Open())
 	assert.False(t, a.RuleHidden())
 	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
-	assert.Contains(t, ruleWords(a), "draft")
+	assert.Contains(t, rulework.RuleWords(a), "draft")
 	assert.Equal(t, 1, askCount(t, file), "no sample, no decided item")
 
 	out, _, err := zm(t, file, "criteria", "drafts")
@@ -332,7 +264,7 @@ func TestCriteriaRuleOnTakesNothingItCannotStandBy(t *testing.T) {
 
 	a = ruleAskOf(t, file, "A-3")
 	assert.True(t, a.Open())
-	assert.Contains(t, ruleWords(a), "first try")
+	assert.Contains(t, rulework.RuleWords(a), "first try")
 }
 
 // Criteria a role wrote by hand (a version file the owner's zmina criteria set did not write) hold no draft: no checker is paid to
@@ -355,7 +287,7 @@ func TestCriteriaRuleHoldsOnlyTheOwnersCriteria(t *testing.T) {
 	a := ruleAskOf(t, file, "A-1")
 	assert.True(t, a.Open())
 	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
-	assert.Contains(t, ruleWords(a), "criteria by")
+	assert.Contains(t, rulework.RuleWords(a), "criteria by")
 	assert.Equal(t, 1, askCount(t, file), "no sample, no decided item")
 
 	out, _, _ := zm(t, file, "doctor")
@@ -390,7 +322,7 @@ func TestCriteriaRuleNeverRunsAnUnboundedChecker(t *testing.T) {
 	a := ruleAskOf(t, file, "A-1")
 	assert.True(t, a.Open())
 	assert.Equal(t, asks.AnswerOwner, a.Rule.Answer)
-	assert.Contains(t, ruleWords(a), "checker bounds")
+	assert.Contains(t, rulework.RuleWords(a), "checker bounds")
 }
 
 // A kind set off after its ask was made gathers nothing: no checker runs and no verdict is kept, while another kind stays shadow
@@ -408,7 +340,7 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	assert.Empty(t, rulePending(mustCrew(t, file)), "nothing waits for its facts")
+	assert.Empty(t, rulework.RulePending(mustCrew(t, file)), "nothing waits for its facts")
 
 	var runs []criteria.Run
 
@@ -419,7 +351,7 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 	assert.True(t, a.Open())
 	assert.False(t, a.Rule.Gathered(), "no verdict kept")
 
-	checks, err := criteriaStoreOf(mustCrew(t, file)).Checks("card")
+	checks, err := rulework.CriteriaStoreOf(mustCrew(t, file)).Checks("card")
 	require.NoError(t, err)
 	assert.Empty(t, checks)
 
@@ -478,9 +410,9 @@ func TestRulesJournalUnreadDemotesMeaningKinds(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(mustCrew(t, file).Layout().RulesJournal(), []byte("{"), 0o600))
 
-	_, ok := readRulesJournal(mustCrew(t, file)).demoted("criteria:card")
+	_, ok := rulework.ReadRulesJournal(mustCrew(t, file)).Demoted("criteria:card")
 	assert.True(t, ok)
-	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "criteria:card").Mode)
+	assert.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "criteria:card").Mode)
 }
 
 // A kind the owner sets off while its checker runs keeps no verdict: the ask is an ordinary one by the time the verdict would land.

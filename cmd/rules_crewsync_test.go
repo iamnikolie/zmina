@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/rule"
+	"github.com/iamnikolie/zmina/internal/rulework"
 )
 
 // devOnBeta is how the push world's file places dev.
@@ -99,14 +100,14 @@ func TestRuleCrewSyncYesInShadowComparedWithTheOwnersYes(t *testing.T) {
 	assert.Equal(t, "the one asked", factOf(t, a.Rule, "file there").Got)
 	assert.Equal(t, before, w.betaSum(), "the rule pushed nothing")
 	assert.True(t, a.Open())
-	assert.Empty(t, ruleWords(a), "hidden while the ask is open")
+	assert.Empty(t, rulework.RuleWords(a), "hidden while the ask is open")
 
 	_, errOut, err := w.yes("telegram", a.Action.Sum, id)
 	require.NoError(t, err, errOut)
 
 	a = w.askOf(id)
 	assert.Equal(t, asks.RuleAgree, a.Rule.Agreed)
-	assert.Equal(t, "crew-sync v1: yes · agree", ruleWords(a))
+	assert.Equal(t, "crew-sync v1: yes · agree", rulework.RuleWords(a))
 
 	evs, err := eventLog(mustCrew(t, w.file)).Read(events.Filter{})
 	require.NoError(t, err)

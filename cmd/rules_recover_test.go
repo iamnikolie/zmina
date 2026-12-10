@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -50,7 +51,7 @@ func passStopped(t *testing.T, a *app, step string) {
 func openIntents(t *testing.T, file string) int {
 	t.Helper()
 
-	return len(readRulesJournal(mustCrew(t, file)).openIntents())
+	return len(rulework.ReadRulesJournal(mustCrew(t, file)).OpenIntents())
 }
 
 // The seat rule set instances: and stopped before its record: the next pass finds the crew file as the intent says, closes the
@@ -68,9 +69,9 @@ func TestRuleSeatStoppedAfterItsEffectIsRecorded(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &ruleHost{
-		figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
-		rss:     func(int) (int64, bool) { return 0, false },
+	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
+		RSS:     func(int) (int64, bool) { return 0, false },
 	}}
 
 	passStopped(t, a, "effect")
@@ -78,7 +79,7 @@ func TestRuleSeatStoppedAfterItsEffectIsRecorded(t *testing.T) {
 	assert.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances, "the effect is there")
 	assert.True(t, ruleAskOf(t, file, "A-1").Open())
 	assert.Equal(t, 1, askCount(t, file), "no record yet")
-	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut())
+	assert.Empty(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut())
 	assert.Equal(t, 1, openIntents(t, file))
 
 	seatRulePass(t, file, host.Memory{OS: "darwin", Level: 1})
@@ -90,13 +91,13 @@ func TestRuleSeatStoppedAfterItsEffectIsRecorded(t *testing.T) {
 	item := ruleAskOf(t, file, "A-2")
 	assert.Equal(t, asks.Decided, item.Kind)
 	assert.Equal(t, "A-1", item.Rule.Of)
-	assert.Len(t, readRulesJournal(mustCrew(t, file)).seatsOut(), 1, "the seat to take back is kept")
+	assert.Len(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut(), 1, "the seat to take back is kept")
 	assert.Zero(t, openIntents(t, file))
 	assert.Contains(t, loopEvents(t, file), "rule-recovered")
 
 	seatRulePass(t, file, host.Memory{OS: "darwin", Level: 1})
 	assert.Equal(t, 2, askCount(t, file))
-	assert.Len(t, readRulesJournal(mustCrew(t, file)).seatsOut(), 1)
+	assert.Len(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut(), 1)
 	assert.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)
 }
 
@@ -246,9 +247,9 @@ func TestRuleSeatRecoveryLeavesANumberAPersonSet(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &ruleHost{
-		figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
-		rss:     func(int) (int64, bool) { return 0, false },
+	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
+		RSS:     func(int) (int64, bool) { return 0, false },
 	}}
 
 	passStopped(t, a, "effect")
@@ -263,7 +264,7 @@ func TestRuleSeatRecoveryLeavesANumberAPersonSet(t *testing.T) {
 
 	assert.True(t, ruleAskOf(t, file, "A-1").Open(), "the ask waits for its answer")
 	assert.Equal(t, 1, askCount(t, file), "no item of the rule's")
-	assert.Empty(t, readRulesJournal(mustCrew(t, file)).seatsOut(), "nothing to take back")
+	assert.Empty(t, rulework.ReadRulesJournal(mustCrew(t, file)).SeatsOut(), "nothing to take back")
 	assert.Zero(t, openIntents(t, file))
 	assert.Contains(t, loopEvents(t, file), "was not written by rule seat v1 for A-1")
 }

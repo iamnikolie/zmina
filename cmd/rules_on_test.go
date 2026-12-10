@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -39,7 +40,7 @@ func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "rules: accept on in")
 	assert.NotContains(t, out, "reads as")
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 
 	before := mainOf(t, file)
 
@@ -92,7 +93,7 @@ func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"demoted"`)
 
-	r := readRule(mustCrew(t, file), "accept")
+	r := rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "demoted")
 	assert.Contains(t, r.Why, "A-2")
@@ -113,7 +114,7 @@ func TestRuleAcceptOnTakesItAndARedoDemotes(t *testing.T) {
 	out, _, err = zm(t, file, "rules", "resume", "accept")
 	require.NoError(t, err)
 	assert.Contains(t, out, "rules: accept resumed: on")
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 	assert.Contains(t, loopEvents(t, file), "rule-resumed")
 }
 
@@ -146,7 +147,7 @@ func TestRuleRedoDemotesBeforeTheItemCloses(t *testing.T) {
 	require.Error(t, err, "the item does not close")
 
 	assert.True(t, ruleAskOf(t, file, "A-2").Open())
-	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode, "the kind is demoted all the same")
+	assert.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "accept").Mode, "the kind is demoted all the same")
 
 	// Answered again, it closes; the demotion is kept once.
 	_, _, err = zm(t, file, "todo", "answer", "A-2", "not without asking me")
@@ -191,17 +192,17 @@ func TestRuleRedoKeptWhateverTheJournalSays(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(journal, []byte(`{"entries": []}`), 0o600))
 
-	r := readRule(mustCrew(t, file), "accept")
+	r := rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleShadow, r.Mode, "the journal reads again")
 	assert.Contains(t, r.Why, "A-2")
 
 	require.NoError(t, os.Remove(journal))
-	assert.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode, "the journal is gone")
+	assert.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "accept").Mode, "the journal is gone")
 
 	out, _, err := zm(t, file, "rules", "resume", "accept")
 	require.NoError(t, err)
 	assert.Contains(t, out, "resumed: on")
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 }
 
 // On, an owner verdict leaves the ask to him, its verdict shown; nothing is merged.
@@ -242,7 +243,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 	_, _, err := zm(t, file, "ls")
 	require.NoError(t, err)
 
-	r := readRule(mustCrew(t, file), "accept")
+	r := rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleOn, r.File)
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "nobody zmina can name ("+crew.HowHand+")")
@@ -272,7 +273,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 	_, err = c.History().Commit(file, raw, "dev", "zmina crew pull node1")
 	require.NoError(t, err)
 
-	r = readRule(mustCrew(t, file), "accept")
+	r = rulework.ReadRule(mustCrew(t, file), "accept")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "by dev (zmina crew pull node1)")
 
@@ -285,7 +286,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 
 	_, _, err = zm(t, file, "rules", "set", "accept", "on")
 	require.NoError(t, err)
-	assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+	assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 
 	out, _, err := zm(t, file, "rules", "set", "accept", "on")
 	require.NoError(t, err)
@@ -295,7 +296,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 	_, _, err = zm(t, file, "rules", "set", "priority", "on")
 	require.NoError(t, err)
 
-	r = readRule(mustCrew(t, file), "priority")
+	r = rulework.ReadRule(mustCrew(t, file), "priority")
 	assert.Equal(t, crew.RuleShadow, r.Mode)
 	assert.Contains(t, r.Why, "acts on accept, crew-sync, seat and criteria:<kind> only")
 }
@@ -472,7 +473,7 @@ func TestRuleAcceptDamagedHistoryStaysShadow(t *testing.T) {
 				require.NoError(t, err, "%v", args)
 			}
 
-			require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+			require.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 
 			h := crew.HistoryOf(file)
 			vs, err := h.List()
@@ -482,7 +483,7 @@ func TestRuleAcceptDamagedHistoryStaysShadow(t *testing.T) {
 
 			_, _, err = zm(t, file, "seat", "set", "dev", "about=owner edit")
 			require.NoError(t, err)
-			require.Equal(t, crew.RuleShadow, readRule(mustCrew(t, file), "accept").Mode)
+			require.Equal(t, crew.RuleShadow, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 			require.NoError(t, os.WriteFile(filepath.Join(h.Dir, restored.Stem+".yaml"), []byte("rules: ["), 0o600))
 
 			as(t, "dev")
@@ -492,7 +493,7 @@ func TestRuleAcceptDamagedHistoryStaysShadow(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			r := readRule(mustCrew(t, file), "accept")
+			r := rulework.ReadRule(mustCrew(t, file), "accept")
 			assert.Equal(t, crew.RuleShadow, r.Mode, "%+v", r)
 			assert.Contains(t, r.Why, "does not read")
 
@@ -508,7 +509,7 @@ func TestRuleAcceptDamagedHistoryStaysShadow(t *testing.T) {
 
 			_, _, err = zm(t, file, "rules", "set", "accept", "on")
 			require.NoError(t, err)
-			assert.Equal(t, crew.RuleOn, readRule(mustCrew(t, file), "accept").Mode)
+			assert.Equal(t, crew.RuleOn, rulework.ReadRule(mustCrew(t, file), "accept").Mode)
 		})
 	}
 }
