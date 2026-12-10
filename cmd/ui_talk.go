@@ -167,7 +167,7 @@ func talkArgs(x talkAction) ([]string, error) {
 }
 
 // talkPrompt is what the model is given: how to talk, the works, the open one, the talk so far and the message.
-func talkPrompt(in talkIn, s board.Snapshot, open *uiWorkPage, lang string) string {
+func talkPrompt(in talkIn, s board.Snapshot, open *board.WorkPage, lang string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "You are the talker of an AI team: the owner asks you about the team's work, or has it changed. Answer in "+
@@ -288,7 +288,7 @@ func (a *app) talk(ctx context.Context, in talkIn, s board.Snapshot, lang string
 		in.History[i].Text = txt.ClipRunes(in.History[i].Text, talkLine)
 	}
 
-	var open *uiWorkPage
+	var open *board.WorkPage
 
 	if in.Crew != "" && in.ID != "" {
 		if c, err := a.crewApp(in.Crew); err == nil {

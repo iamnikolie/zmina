@@ -26,14 +26,7 @@ import (
 func workStore(c *crew.Crew) *work.Store { return &work.Store{Dir: c.Layout().Works()} }
 
 // nodeHere is this machine's node name, "" when it has none.
-func nodeHere() string {
-	n, err := mesh.Open(meshDir())
-	if err != nil || n == nil {
-		return ""
-	}
-
-	return n.Name
-}
+func nodeHere() string { return mesh.NameIn(meshDir()) }
 
 // workBook is the crew's works with its tasks, ready to say what each work is.
 func (a *app) workBook(s *shift.Shift) (*work.Book, error) {

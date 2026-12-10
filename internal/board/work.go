@@ -4,11 +4,14 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // WorkItem is a work as the snapshot carries it to the board, every node's alike.
@@ -194,4 +197,38 @@ func TotalsOf(steps []WorkStep, now time.Time) WorkTotals {
 // AddTotals adds a part's totals to its work's; the time is the longer of the two, parts running alongside.
 func AddTotals(a, b WorkTotals) WorkTotals {
 	return WorkTotals{Steps: a.Steps + b.Steps, Cost: a.Cost + b.Cost, Turns: a.Turns + b.Turns, Took: max(a.Took, b.Took)}
+}
+
+// WorksOf is a crew's works for the snapshot: the open ones and those closed today.
+func WorksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []WorkItem {
+	works, _, _ := (&work.Store{Dir: s.Crew.Layout().Works()}).Scan()
+	if len(works) == 0 {
+		return nil
+	}
+
+	b := &work.Book{Node: mesh.NameIn(crew.ExpandHome("~/.zmina/mesh")), Crew: key, Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}
+	ps := plain.In(s.Crew.StateDir())
+
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+
+	var out []WorkItem
+
+	for _, w := range works {
+		if !w.State.Open() && (w.Closed == nil || w.Closed.At.Before(today)) {
+			continue
+		}
+
+		steps := b.Steps(w.ID)
+		it := WorkItem{Crew: key, Work: w, Status: b.Status(w.ID, now), Steps: []string{}, Plain: PlainOf(ps, plain.Work, w.ID),
+			PlainNow: PlainNow(ps, steps)}
+
+		for _, t := range steps {
+			it.Steps = append(it.Steps, t.ID)
+		}
+
+		out = append(out, it)
+	}
+
+	return out
 }

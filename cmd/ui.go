@@ -828,7 +828,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *board.CrewView, snap *boa
 	byID := map[string]task.Task{}
 	byAny := map[string]task.Task{}
 
-	snap.Works = append(snap.Works, worksOf(s, key, tasks, now)...)
+	snap.Works = append(snap.Works, board.WorksOf(s, key, tasks, now)...)
 
 	for _, t := range tasks {
 		byAny[t.ID] = t
