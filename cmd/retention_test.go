@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/retention"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -120,7 +121,7 @@ func newRetentionCrew(t *testing.T, key string) *retentionCrew {
 	}
 
 	var log strings.Builder
-	for i := 0; log.Len() < tickLogMax+(1<<20); i++ {
+	for i := 0; log.Len() < retention.TickLogMax+(1<<20); i++ {
 		fmt.Fprintf(&log, "2026-01-01 00:00:00 line %06d %s\n", i, strings.Repeat("x", 80))
 	}
 
@@ -278,7 +279,7 @@ func TestRetentionPassMovesFinishedWorkAndKeepsWhatIsPointedAt(t *testing.T) {
 	assert.Len(t, strings.Fields(string(moved)), 2)
 
 	// tick.log is cut to its tail, keeping the newest line and saying that it was cut.
-	assert.LessOrEqual(t, rc.tickLogSize(t), int64(tickLogKeep+200))
+	assert.LessOrEqual(t, rc.tickLogSize(t), int64(retention.TickLogKeep+200))
 
 	log, err := os.ReadFile(rc.path("tick.log"))
 	require.NoError(t, err)
@@ -288,7 +289,7 @@ func TestRetentionPassMovesFinishedWorkAndKeepsWhatIsPointedAt(t *testing.T) {
 	assert.NotContains(t, string(log[:200]), " line 000000 ")
 
 	// courier.log, which a service that restarts often fills, is cut the same way.
-	assert.LessOrEqual(t, rc.courierLogSize(t), int64(tickLogKeep+200))
+	assert.LessOrEqual(t, rc.courierLogSize(t), int64(retention.TickLogKeep+200))
 
 	courier, err := os.ReadFile(rc.path("courier.log"))
 	require.NoError(t, err)
@@ -303,7 +304,7 @@ func TestRetentionPassMovesFinishedWorkAndKeepsWhatIsPointedAt(t *testing.T) {
 	assert.Contains(t, evs[0].Detail, "messages 1")
 	assert.Contains(t, evs[0].Detail, "tick.log cut")
 
-	st := readRetentionStamp(rc.c.StateDir())
+	st := retention.ReadStamp(rc.c.StateDir())
 	assert.False(t, st.At.IsZero())
 	assert.Equal(t, 3, st.Moved["handoffs"])
 
@@ -404,10 +405,10 @@ func TestTickCommandRunsTheRetentionPass(t *testing.T) {
 func TestRetentionPassStopsAtItsDeadline(t *testing.T) {
 	rc := newRetentionCrew(t, "")
 
-	was := retentionTimeout
-	retentionTimeout = time.Nanosecond
+	was := retention.Timeout
+	retention.Timeout = time.Nanosecond
 
-	t.Cleanup(func() { retentionTimeout = was })
+	t.Cleanup(func() { retention.Timeout = was })
 
 	out, _, err := zm(t, rc.file, "retention")
 	require.NoError(t, err)
@@ -440,13 +441,13 @@ func TestRetentionLeavesRecordsAloneWhileATaskFileDoesNotRead(t *testing.T) {
 func TestRetentionPassesDoNotOverlap(t *testing.T) {
 	rc := newRetentionCrew(t, "")
 
-	unlock, err := lockRetention(rc.c.StateDir())
+	unlock, err := retention.Lock(rc.c.StateDir())
 	require.NoError(t, err)
 
 	defer unlock()
 
 	_, _, err = zm(t, rc.file, "retention")
-	require.ErrorIs(t, err, errRetentionBusy)
+	require.ErrorIs(t, err, retention.ErrBusy)
 
 	a := &app{crew: rc.file, out: io.Discard, err: io.Discard}
 	a.retentionBeat(rc.now)
