@@ -4,19 +4,27 @@
 package testgit
 
 import (
+	"context"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+// Timeout is the most one git call may take, so a git that never answers fails its test instead of holding the run.
+const Timeout = 2 * time.Minute
 
 // Run runs git in dir with args as the author t <t@t> and fails the test on an error. It gives git's output, standard
 // output and error together, trimmed.
 func Run(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 
-	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
 
 	return strings.TrimSpace(string(out))
