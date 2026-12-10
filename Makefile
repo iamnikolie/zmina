@@ -87,7 +87,7 @@ fmt-check:
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed (make fmt):"; echo "$$out"; exit 1; fi
 
 # Unpushed commits must not carry this machine's crew names, node and ssh host names, live task ids, IPs or
-# private paths into the public repository (tools/publiccheck).
+# private paths into the public repository, nor an AI attribution line in a commit message (tools/publiccheck).
 public-check:
 	go run ./tools/publiccheck
 

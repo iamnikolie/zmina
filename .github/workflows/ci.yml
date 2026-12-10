@@ -35,7 +35,7 @@ jobs:
           version: v2.15.0
 
       # The always-on rules (addresses outside loopback and documentation ranges, home paths other than the
-      # neutral ones) over what this run brings: the pull request, the push, or since the previous tag.
+      # neutral ones, AI attribution lines in commit messages) over what this run brings: the pull request, the push, or since the previous tag.
       - name: publiccheck
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
