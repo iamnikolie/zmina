@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // uiPeopleEvery is how long the People view's figures are kept before they are read again: a week of transcripts
@@ -106,7 +107,7 @@ func (a *app) readUIPeople() uiPeople {
 
 	crews := uiCrews(a.extraCrew())
 	since := startOfDay(now).AddDate(0, 0, -(uiPeopleDays - 1)).Add(-24 * time.Hour)
-	sessions, ledgers, _, _, _ := usageSessions(crews, "", since, nil, nil, false)
+	sessions, ledgers, _, _, _ := usage.Sessions(crews, "", since, nil, nil, false)
 
 	clocks := map[string]*time.Location{}
 	for _, uc := range crews {
@@ -160,7 +161,7 @@ func peopleOf(sessions []cost.Session, ledgers map[string]cost.Ledger, prices co
 	today := map[string][]reply{}
 
 	for _, s := range sessions {
-		if s.Role == outsideRole {
+		if s.Role == usage.OutsideRole {
 			continue
 		}
 

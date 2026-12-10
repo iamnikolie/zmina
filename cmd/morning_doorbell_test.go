@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -81,7 +82,7 @@ func TestMorningDoorbellContents(t *testing.T) {
 				}
 				crews := []uiCrew{{Key: "acme", Path: file}}
 				until := at.Add(12 * time.Hour)
-				cells, fills, stretches, problems := usageReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
+				cells, fills, stretches, problems := usage.ReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
 				require.Empty(t, problems)
 				assert.Equal(t, tc.want, cost.Total(cells).Turns)
 				if tc.want == 0 {
@@ -97,7 +98,7 @@ func TestMorningDoorbellContents(t *testing.T) {
 						assert.InDelta(t, 0.080016, cost.Total(cells).Cost, 1e-9)
 					}
 				}
-				all, _, _, problems := usageRead(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
+				all, _, _, problems := usage.Read(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
 				require.Empty(t, problems)
 				allTurns := 1
 				if tc.workAfter || tc.name == "notices with subagent" && runtime != "codex" {

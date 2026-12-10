@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // Jumps: a role's average context or price per turn that grew this much from one day to the next, with at least
@@ -75,8 +76,8 @@ func (a *app) morningTick(now time.Time) {
 	}
 
 	crews := []uiCrew{{Key: a.crewKey(), Path: crewFile}}
-	cells, _, stretches, _ := usageReadForMorning(crews, day.AddDate(0, 0, -1), prices, nil, loc)
-	_, fills, _, _ := usageReadForMorning(crews, day, prices, &today, loc)
+	cells, _, stretches, _ := usage.ReadForMorning(crews, day.AddDate(0, 0, -1), prices, nil, loc)
+	_, fills, _, _ := usage.ReadForMorning(crews, day, prices, &today, loc)
 
 	line := morningLine(cells, fills, stretches, day)
 	if line == "" {
@@ -94,7 +95,7 @@ func (a *app) morningTick(now time.Time) {
 // morningLine is yesterday in one line: its cost, turns and hours, the context per turn of the costliest roles,
 // what filled the context most, and the roles whose context or price per turn jumped from the day before. Empty
 // when nobody worked.
-func morningLine(cells []cost.Cell, fills []usageFill, stretches []usageStretch, day time.Time) string {
+func morningLine(cells []cost.Cell, fills []usage.Fill, stretches []usage.Stretch, day time.Time) string {
 	y, before := day.Format(time.DateOnly), day.AddDate(0, 0, -1).Format(time.DateOnly)
 
 	var cy, cb []cost.Cell
@@ -126,7 +127,7 @@ func morningLine(cells []cost.Cell, fills []usageFill, stretches []usageStretch,
 
 	parts := []string{fmt.Sprintf("morning: yesterday %s API-equivalent, %d turns", dollars(total.Cost), total.Turns)}
 	if len(wall) > 0 {
-		parts[0] += fmt.Sprintf(", %.1f h at work (%.1f sessions at once)", stretchHours(len(wall)),
+		parts[0] += fmt.Sprintf(", %.1f h at work (%.1f sessions at once)", usage.StretchHours(len(wall)),
 			float64(total.Active)/float64(len(wall)))
 	}
 
@@ -165,8 +166,8 @@ func perTurnCtx(r cost.Row) int {
 }
 
 // topFills is the n tool kinds that put the most text into the context, with their share.
-func topFills(fills []usageFill, n int) string {
-	rows := groupFills(fills)
+func topFills(fills []usage.Fill, n int) string {
+	rows := usage.GroupFills(fills)
 
 	var total int
 	for _, r := range rows {

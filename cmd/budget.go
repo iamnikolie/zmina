@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // budgetEvery is how often the ticker checks the budgets: reading the transcripts takes a while.
@@ -68,7 +69,7 @@ func (a *app) budgetTick(now time.Time) {
 		}
 	}
 
-	cells, _, _, _ := usageRead([]uiCrew{{Key: a.crewKey(), Path: crewFile}}, "", since, prices, nil, local.Location())
+	cells, _, _, _ := usage.Read([]uiCrew{{Key: a.crewKey(), Path: crewFile}}, "", since, prices, nil, local.Location())
 	found := crossed(cells, roles, tasks, day.Format(time.DateOnly))
 
 	_ = a.withState(func(s *shift.Shift) error {

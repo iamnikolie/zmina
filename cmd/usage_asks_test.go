@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // zmina usage says each role's questions to the owner of the last 7 days against its ask_budget, and how many lapsed
@@ -50,7 +51,7 @@ func TestUsageShowsAsks(t *testing.T) {
 	var report usageReport
 	require.NoError(t, json.Unmarshal([]byte(out), &report))
 	require.Len(t, report.Asks, 3)
-	assert.Equal(t, usageAsk{Node: report.Asks[0].Node, Crew: report.Asks[0].Crew, Role: "dev", Asked: 2, Lapsed: 1, Budget: 3}, report.Asks[0])
+	assert.Equal(t, usage.Ask{Node: report.Asks[0].Node, Crew: report.Asks[0].Crew, Role: "dev", Asked: 2, Lapsed: 1, Budget: 3}, report.Asks[0])
 
 	out, _, err = zm(t, file, "usage", "--all", "--local", "--cells")
 	require.NoError(t, err)

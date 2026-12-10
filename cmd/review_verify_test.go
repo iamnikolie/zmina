@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // verifyRoutes add alex, a seat of dev's family (claude), to the seats a review may go to: the verifier of a review by reviewer
@@ -433,7 +434,7 @@ func TestDoctorSaysVerifyIsOn(t *testing.T) {
 func TestUsageSaysTheShareOfFindingsHeldBack(t *testing.T) {
 	var out bytes.Buffer
 
-	printFindings(&out, []usageReview{
+	printFindings(&out, []usage.Review{
 		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyReopen, Findings: 3, Sent: 1, Held: map[string]int{"cosmetic": 1, "fixed": 1}},
 		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyPass, Findings: 2, Held: map[string]int{"unconfirmed": 2}},
 		{Crew: "acme", Reviewer: "dev2", Outcome: task.VerifyReopen, Findings: 3, Sent: 3},
@@ -453,11 +454,11 @@ func TestUsageSaysTheShareOfFindingsHeldBack(t *testing.T) {
 	rejectWithFindings(t, file, "reviewer", "T-2")
 	closeAs(t, file, "alex", "T-3", "--findings", verdictsFile(t, heldTwo))
 
-	got := usageFindings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
-	assert.Equal(t, usageReview{Crew: "acme", Review: "T-2", Reviewer: "reviewer", At: got[0].At, Outcome: task.VerifyReopen, Findings: 3,
+	assert.Equal(t, usage.Review{Crew: "acme", Review: "T-2", Reviewer: "reviewer", At: got[0].At, Outcome: task.VerifyReopen, Findings: 3,
 		Sent: 1, Held: map[string]int{"cosmetic": 1, "fixed": 1}}, got[0])
-	assert.Empty(t, usageFindings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
+	assert.Empty(t, usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 
 // Guard 1: a finding the reviewer marked security, data loss or a broken build reaches the author whatever its verdict, marked
@@ -543,7 +544,7 @@ func TestUsageCountsUnverifiedFindingsAsSent(t *testing.T) {
 	closeAs(t, file, "dispatcher", "T-3", "--force")
 	require.Equal(t, task.Open, readTask(t, file, id).State)
 
-	got := usageFindings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
 	assert.Equal(t, task.VerifyUnverified, got[0].Outcome)
 	assert.Equal(t, 3, got[0].Findings)

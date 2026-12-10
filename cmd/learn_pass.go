@@ -25,6 +25,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // learnSeat replaces the Claude seat in tests.
@@ -625,7 +626,7 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 		return nil
 	}
 
-	cells, _ := usageCells(uiCrews(a.extraCrew()), "", since, prices)
+	cells, _ := usage.Cells(uiCrews(a.extraCrew()), "", since, prices)
 
 	byTask := map[string]float64{}
 	for _, cl := range cells {
