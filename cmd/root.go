@@ -90,6 +90,8 @@ type app struct {
 	// ruleFault is where a test makes a rule's take stop between its intent and its end: it names the step (before: the intent
 	// kept, the effect not begun; effect: the effect done, its record not) and returns the error that ends the take there.
 	ruleFault func(step string) error
+	// clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
+	clock *pollClock
 	// checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
 	checker criteria.Runner
 }

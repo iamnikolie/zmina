@@ -34,6 +34,60 @@ func TestAcceptanceRequiresSubmissionCurrentRevisionAndAssignedLiveRole(t *testi
 	f.s.By = "harvester"
 	require.ErrorContains(t, f.s.AcceptTask("T-1", d.ID), "assigned role")
 }
+
+// An accept ahead of the beat's record of the submission is early, not wrong: it says so (ErrSubmissionPending) so a caller may
+// wait and ask again, and it keeps the old words.
+func TestAcceptBeforeTheSubmissionIsRecordedIsPending(t *testing.T) {
+	f := acceptanceFixture(t)
+	d := f.tk.list[0].Delivery
+
+	err := f.s.AcceptTask("T-1", d.ID)
+	require.ErrorIs(t, err, ErrSubmissionPending)
+	require.EqualError(t, err, "T-1: handoff is not confirmed for this live session; refresh with zmina task handoff T-1 --queue")
+
+	// The submission recorded for this live session but not its time, and its time but not its session, are as early.
+	f.s.submittedTask("designer", d.Line)
+	d = f.tk.list[0].Delivery
+	sent, session := d.SentAt, d.Session
+	require.NotEmpty(t, session)
+
+	d.SentAt = time.Time{}
+	require.ErrorIs(t, f.s.AcceptTask("T-1", d.ID), ErrSubmissionPending)
+
+	d.SentAt, d.Session = sent, ""
+	require.ErrorIs(t, f.s.AcceptTask("T-1", d.ID), ErrSubmissionPending)
+
+	d.Session = session
+	require.NoError(t, f.s.AcceptTask("T-1", d.ID))
+}
+
+// What binds the packet to its session is not early when it does not hold: a session recorded that is not this live one, a runtime
+// or home that is not the packet's, a role that is not up, and every other refusal fail at once.
+func TestAcceptRefusalsOtherThanAnUnrecordedSubmissionAreNotPending(t *testing.T) {
+	f := acceptanceFixture(t)
+	d := f.tk.list[0].Delivery
+	f.s.submittedTask("designer", d.Line)
+
+	f.rg.byPID[f.tm.up["designer"]].SessionID = "new-session"
+	err := f.s.AcceptTask("T-1", d.ID)
+	require.ErrorContains(t, err, "not confirmed for this live session")
+	require.NotErrorIs(t, err, ErrSubmissionPending, "a recorded session that is not this live one is the binding refusing")
+
+	f.rg.byPID[f.tm.up["designer"]].SessionID = f.tk.list[0].Delivery.Session
+	runtime := d.Runtime
+	d.Runtime = "other-runtime"
+	err = f.s.AcceptTask("T-1", d.ID)
+	require.ErrorContains(t, err, "not confirmed for this live session")
+	require.NotErrorIs(t, err, ErrSubmissionPending)
+
+	// An unrecorded submission of a packet whose role has no live session is not early either: nothing will record it.
+	d.Runtime, d.SentAt, d.Session = runtime, time.Time{}, ""
+	f.rg.byPID[f.tm.up["designer"]].SessionID = ""
+	err = f.s.AcceptTask("T-1", d.ID)
+	require.ErrorContains(t, err, "not confirmed for this live session")
+	require.NotErrorIs(t, err, ErrSubmissionPending)
+}
+
 func TestUnacceptedTaskAlertsOnceAndStalePacketsCannotAccept(t *testing.T) {
 	f := acceptanceFixture(t)
 	d := f.tk.list[0].Delivery
