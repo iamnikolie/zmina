@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -133,7 +134,7 @@ func TestDoctorShowsTheLocksHoldersAndLongHolds(t *testing.T) {
 		lines = append(lines, name+" "+level+" "+fmt.Sprintf(format, args...))
 	}
 
-	checkLockHolds(c, now, collect)
+	doctor.CheckLockHolds(c, now, collect)
 
 	require.Len(t, lines, 2, "free now: the holds, the waits")
 	assert.Equal(t, "lock warn 2 holds over 10s in the last 24 h, longest 13m2s: tick, mostly in deliver (12m50s)", lines[0])
@@ -155,7 +156,7 @@ func TestDoctorShowsTheLocksHoldersAndLongHolds(t *testing.T) {
 
 	inPhase := (time.Minute - holder.PhaseSince.Sub(holder.Since)).Round(100 * time.Millisecond)
 
-	checkLockHolds(c, holder.Since.Add(time.Minute), collect)
+	doctor.CheckLockHolds(c, holder.Since.Add(time.Minute), collect)
 	require.Len(t, lines, 3)
 	assert.Equal(t, "lock warn holder: pid "+strconv.Itoa(os.Getpid())+" (tick), held 1m0s, in roles (dev) for "+inPhase.String(), lines[0])
 
@@ -170,7 +171,7 @@ func TestDoctorLockLineWhenNothingWasLong(t *testing.T) {
 
 	var lines []string
 
-	checkLockHolds(c, time.Now(), func(name, level, format string, args ...any) {
+	doctor.CheckLockHolds(c, time.Now(), func(name, level, format string, args ...any) {
 		lines = append(lines, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -160,10 +161,10 @@ func TestDoctorWorktreeGC(t *testing.T) {
 // A claude whose child holds stdout (in the background, or after claude exits) does not hold doctor past the
 // deadline.
 func TestDoctorLoginDeadlineHoldsForChildren(t *testing.T) {
-	oldTimeout, oldDelay := loginTimeout, loginWaitDelay
+	oldTimeout, oldDelay := doctor.LoginTimeout, doctor.LoginWaitDelay
 	// Long enough for macOS to look at a new executable before its first run.
-	loginTimeout, loginWaitDelay = 2*time.Second, 300*time.Millisecond
-	t.Cleanup(func() { loginTimeout, loginWaitDelay = oldTimeout, oldDelay })
+	doctor.LoginTimeout, doctor.LoginWaitDelay = 2*time.Second, 300*time.Millisecond
+	t.Cleanup(func() { doctor.LoginTimeout, doctor.LoginWaitDelay = oldTimeout, oldDelay })
 
 	for name, script := range map[string]string{
 		"waits for its child": "sleep 30 &\necho $! > %s\nwait\n",
@@ -175,7 +176,7 @@ func TestDoctorLoginDeadlineHoldsForChildren(t *testing.T) {
 
 			var lines []string
 			start := time.Now()
-			checkLogin(bin, "ns", time.Now(), func(name, level, format string, args ...any) {
+			doctor.CheckLogin(bin, "ns", time.Now(), func(name, level, format string, args ...any) {
 				lines = append(lines, level+" "+fmt.Sprintf(format, args...))
 			})
 
@@ -225,7 +226,7 @@ func TestCheckModelsCodexSeats(t *testing.T) {
 
 	var lines []string
 
-	checkModels(c, func(name, level, format string, args ...any) {
+	doctor.CheckModels(c, func(name, level, format string, args ...any) {
 		lines = append(lines, level+" "+name+" "+fmt.Sprintf(format, args...))
 	})
 
@@ -365,7 +366,7 @@ func TestSameModel(t *testing.T) {
 		{"opusplan", "claude-sonnet-5-5", true},
 		{"sonnet", "<synthetic>", true},
 	} {
-		assert.Equal(t, c.same, sameModel(c.want, c.got), "%s vs %s", c.want, c.got)
+		assert.Equal(t, c.same, doctor.SameModel(c.want, c.got), "%s vs %s", c.want, c.got)
 	}
 
 	assert.Equal(t, "haiku", pinnedModel(&crew.Role{Args: []string{"--model", "haiku"}}))

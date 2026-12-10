@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -243,7 +244,7 @@ func TestDoctorSaysTheSample(t *testing.T) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	}
 
-	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {sample: 4}\n")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {sample: 4}\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev · " +
 		"sample 1 in 4 (a trusted role's work gets one round; 1 in 4 of it a deep check on the full rounds)"}, got)
 }

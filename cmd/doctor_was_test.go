@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -29,7 +30,7 @@ func TestDoctorWarnsOfASessionUnderAnOldName(t *testing.T) {
 	st := shift.NewState()
 	st.Role("analyst-beta").Title = "custom-old"
 
-	checkOldSessions(c, st, list, add)
+	doctor.CheckOldSessions(c, st, list, add)
 
 	// The way given reaches the session itself on the crew's tmux server: zmina attach takes a role, and the old name is none.
 	reach := func(session string) string { return "tmux -L " + c.Socket() + " attach -t '=" + session + "'" }
@@ -49,6 +50,6 @@ func TestDoctorWarnsOfASessionUnderAnOldName(t *testing.T) {
 
 	got = nil
 
-	checkOldSessions(mustCrew(t, testCrew(t, "  analyst: {}\n  analyst-beta: {}\n")), nil, list, add)
+	doctor.CheckOldSessions(mustCrew(t, testCrew(t, "  analyst: {}\n  analyst-beta: {}\n")), nil, list, add)
 	assert.Empty(t, got, "no old names: nothing")
 }

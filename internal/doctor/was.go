@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"maps"
@@ -11,11 +11,11 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// checkOldSessions warns of a live session of this crew that still runs under a role's old name (was:): what reaches the old name
+// CheckOldSessions warns of a live session of this crew that still runs under a role's old name (was:): what reaches the old name
 // now goes to the role, and the fold that carries the old name's conversation counts on its session being gone, so it is stopped
 // by hand (the crew file's change does not stop it). The session is the one the old name's last start recorded, else the crew's
 // prefix and the old name (an instance's with -N). Another crew's session on the server is not looked at.
-func checkOldSessions(c *crew.Crew, st *shift.State, list []tmux.SessionInfo, add func(name, level, format string, args ...any)) {
+func CheckOldSessions(c *crew.Crew, st *shift.State, list []tmux.SessionInfo, add func(name, level, format string, args ...any)) {
 	was := c.Was()
 	if len(was) == 0 {
 		return

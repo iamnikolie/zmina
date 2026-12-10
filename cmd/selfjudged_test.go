@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -235,40 +236,40 @@ func TestSelfJudgedPlaces(t *testing.T) {
 		{ID: "LS-3", Role: "qa", Applies: lesson.Task, State: lesson.New},
 	}
 
-	got := map[string]selfJudgedPlace{}
-	for _, p := range selfJudged(c, tasks, items, lessons) {
-		got[p.what] = p
+	got := map[string]doctor.SelfJudgedPlace{}
+	for _, p := range doctor.SelfJudged(c, tasks, items, lessons) {
+		got[p.What] = p
 	}
 
-	at := func(what string) selfJudgedPlace {
+	at := func(what string) doctor.SelfJudgedPlace {
 		p, ok := got[what]
 		require.True(t, ok, "no place %q", what)
 
 		return p
 	}
 
-	assert.Equal(t, []string{"T-2"}, at("check after merge the task's own role set (still runs; a pass shows self-set)").tasks)
-	assert.Equal(t, []string{"T-1"}, at("criteria the task's own role wrote").tasks)
-	assert.Equal(t, []string{"T-1"}, at("tasks a role handed itself").tasks)
-	assert.Equal(t, []string{"T-1"}, at("tasks done on the worker's word (no check, no review)").tasks)
-	assert.Equal(t, []string{"A-1 on T-1"}, at("decided items a role recorded on its own task").items)
-	assert.Equal(t, []string{"A-2 on T-1", "A-6 on T-4"}, at("asks a role answered or closed on its own").items)
-	assert.Equal(t, []string{"T-3"}, at("the dispatcher's own tasks (it sets their check; its close is not reviewed)").tasks)
-	assert.Equal(t, []string{"T-4"}, at("criteria set before zmina kept who set them").tasks)
+	assert.Equal(t, []string{"T-2"}, at("check after merge the task's own role set (still runs; a pass shows self-set)").Tasks)
+	assert.Equal(t, []string{"T-1"}, at("criteria the task's own role wrote").Tasks)
+	assert.Equal(t, []string{"T-1"}, at("tasks a role handed itself").Tasks)
+	assert.Equal(t, []string{"T-1"}, at("tasks done on the worker's word (no check, no review)").Tasks)
+	assert.Equal(t, []string{"A-1 on T-1"}, at("decided items a role recorded on its own task").Items)
+	assert.Equal(t, []string{"A-2 on T-1", "A-6 on T-4"}, at("asks a role answered or closed on its own").Items)
+	assert.Equal(t, []string{"T-3"}, at("the dispatcher's own tasks (it sets their check; its close is not reviewed)").Tasks)
+	assert.Equal(t, []string{"T-4"}, at("criteria set before zmina kept who set them").Tasks)
 
 	reach := at("lessons that reach their filer's own seat")
-	assert.Equal(t, []string{"LS-1 by dev"}, reach.items)
-	assert.NotEmpty(t, reach.guarded)
+	assert.Equal(t, []string{"LS-1 by dev"}, reach.Items)
+	assert.NotEmpty(t, reach.Guarded)
 
 	answered := at("asks a role answered or closed on its own")
-	assert.Equal(t, "asks a role answered or closed on its own: 2 on 2 open tasks (A-2 on T-1, A-6 on T-4)", answered.detail())
-	assert.Equal(t, "criteria the task's own role wrote: 1 open task (T-1)", at("criteria the task's own role wrote").detail())
+	assert.Equal(t, "asks a role answered or closed on its own: 2 on 2 open tasks (A-2 on T-1, A-6 on T-4)", answered.Detail())
+	assert.Equal(t, "criteria the task's own role wrote: 1 open task (T-1)", at("criteria the task's own role wrote").Detail())
 
 	// A crew with nothing in it: every place is said, none stands in.
 	var lines []string
 
-	for _, p := range selfJudged(c, nil, nil, nil) {
-		lines = append(lines, p.detail())
+	for _, p := range doctor.SelfJudged(c, nil, nil, nil) {
+		lines = append(lines, p.Detail())
 	}
 
 	assert.Contains(t, lines, "tasks a role handed itself: none now")
@@ -429,8 +430,8 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 	withSetByFromLog(c, tasks)
 
 	places := map[string][]string{}
-	for _, p := range selfJudged(c, tasks, nil, nil) {
-		places[p.what] = p.tasks
+	for _, p := range doctor.SelfJudged(c, tasks, nil, nil) {
+		places[p.What] = p.Tasks
 	}
 
 	assert.Equal(t, []string{"T-1"}, places["criteria set before zmina kept who set them"])

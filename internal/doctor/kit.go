@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"maps"
@@ -16,11 +16,11 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// checkKits is doctor's kit line: a name no folder of kit_from holds fails, naming the role, the kind and the name, as
+// CheckKits is doctor's kit line: a name no folder of kit_from holds fails, naming the role, the kind and the name, as
 // does a hooks, MCP server, settings or Codex agent file that is not well formed; a name more than one folder holds, a folder that
 // is not there, a settings key two of a kit's settings set and one zmina sets itself (zmina's wins) are warnings; the
 // keys of the namespace's user settings a Claude kit role no longer gets are listed. Silent for a crew with no kit.
-func checkKits(c *crew.Crew, add func(name, level, format string, args ...any)) {
+func CheckKits(c *crew.Crew, add func(name, level, format string, args ...any)) {
 	if len(c.KitFrom) == 0 && c.KitBase == nil {
 		return
 	}
@@ -189,11 +189,11 @@ func bridgeKitDir(c *crew.Crew, name string, r *crew.Role, k kit.Kit, dirs map[s
 	return true
 }
 
-// checkKitProbe is doctor's kit probe line for a crew whose Claude roles here have a kit: that --setting-sources keeps
+// CheckKitProbe is doctor's kit probe line for a crew whose Claude roles here have a kit: that --setting-sources keeps
 // the namespace's own set out is Claude Code's behaviour, not its interface, so a release no probe passed on fails, as
 // does one a role's probe failed on (zmina kit probe). There is no fallback: the roles start on their kit all the same.
 // release is the installed Claude Code, empty when doctor could not read it. Silent for a crew with no Claude kit role.
-func checkKitProbe(c *crew.Crew, release string, add func(name, level, format string, args ...any)) {
+func CheckKitProbe(c *crew.Crew, release string, add func(name, level, format string, args ...any)) {
 	var roles []string
 
 	for _, n := range c.Names() {

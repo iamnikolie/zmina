@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"fmt"
@@ -70,12 +70,12 @@ func (k contextKey) problem(c *crew.Crew, v int) string {
 	}
 }
 
-// checkContext measures the crew file against the recommended context thresholds (crew.RecommendedContextMax and
+// CheckContext measures the crew file against the recommended context thresholds (crew.RecommendedContextMax and
 // the others) for its Claude roles. All three keys work on Codex roles too, but the recommendation was measured on
 // Claude, so those are left out. It is advice: a `context` line for each key whose crew-level value, which roles that
 // set none of their own get, is past it; one line naming the roles whose own value is past it; and when nothing is,
 // one ok line with the effective values. There is no way to silence it: a role's own value shows in the one line.
-func checkContext(c *crew.Crew, add func(name, level, format string, args ...any)) {
+func CheckContext(c *crew.Crew, add func(name, level, format string, args ...any)) {
 	crewWide := c.CrewContext()
 	exceptions := map[string][]string{}
 	warned := false
