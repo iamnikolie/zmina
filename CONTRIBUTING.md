@@ -36,6 +36,10 @@ the turn passes it down in `ZMINA_TEST_TURN`, so the tests inside it do not wait
 for it; where `CI` is set there is no turn. A bare `go test ./...` takes no
 turn.
 
+`make install` also builds the turn as `zmina-testturn` and links it into `~/.local/bin` beside `zmina`, for a script outside
+this repository that runs a heavy test command in a repository whose `go.mod` has no `tool` line for it: `zmina-testturn go
+test ./...` takes the same turn, with the same environment.
+
 The slow tests are the ones under the build tag `slow` (`//go:build slow`): they run a
 real program outside this repository (the Codex CLI, `go`, a second zmina), end process
 groups or wait on real time, so a loaded machine moves what they wait for. `make test-fast`

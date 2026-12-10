@@ -1,6 +1,8 @@
 # Build artifacts
 /zmina
 /zmina.new
+/zmina-testturn
+/zmina-testturn.new
 /dist/
 
 # Local tooling state

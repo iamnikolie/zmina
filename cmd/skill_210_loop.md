@@ -3,7 +3,7 @@
 `loop: {repo: <path>}` in the crew file has the ticker take an accepted task of that repository into local main, with no model:
 gated, merged, recorded. Off unless the file says so (`loop: off` is the same). `repo` is required (a path; `~` and a path
 relative to the crew's dir are taken). It installs nothing: what it merged is installed by hand (`make install` in the
-checkout), when the owner says so. `install` may be written only as `off`; any other value is refused when the file is read, and
+checkout, which also installs the machine's test turn as `zmina-testturn` for scripts outside the repository), when the owner says so. `install` may be written only as `off`; any other value is refused when the file is read, and
 so is any other key. Every zmina that works the crew's directory must be this build before it is set: an older one warns of the
 unknown key and runs no loop, and drops `loop` from a task file it rewrites (a merged head is in main all the same, so nothing is
 merged twice). It never pushes, tags or releases, and never touches a seat's session. It runs on every node that runs the crew.

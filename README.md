@@ -99,7 +99,7 @@ amd64/arm64), or **from source**:
 ```bash
 go install github.com/iamnikolie/zmina@latest
 # or from a checkout:
-make install        # builds ./zmina and symlinks ~/.local/bin/zmina (PREFIX=... to change)
+make install        # builds ./zmina and ./zmina-testturn, symlinks both into ~/.local/bin (PREFIX=... to change)
 ```
 
 ## What it is, and is not

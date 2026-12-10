@@ -1,6 +1,7 @@
-.PHONY: build install uninstall test test-fast test-slow verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev ui-build ui-vite
+.PHONY: build build-testturn install uninstall test test-fast test-slow verify verify-changed lint vet fmt fmt-check clean public-check sim tmux-left ui-dev ui-build ui-vite
 
 BIN := zmina
+TURNBIN := zmina-testturn
 PREFIX ?= $(HOME)/.local
 PKG := github.com/iamnikolie/zmina/cmd
 
@@ -15,13 +16,23 @@ build:
 	go build -ldflags "$(LDFLAGS)" -o $(BIN).new .
 	mv -f $(BIN).new $(BIN)
 
-install: build
+# The machine's test turn (tools/testturn, see TURN below) as a binary, built the same way. A script outside this
+# repository takes the turn with zmina-testturn <command>: go tool testturn works only in a module whose go.mod has a
+# tool line for it.
+build-testturn:
+	go build -ldflags "-s -w" -o $(TURNBIN).new ./tools/testturn
+	mv -f $(TURNBIN).new $(TURNBIN)
+
+# Links zmina and zmina-testturn into $(PREFIX)/bin; uninstall removes both links.
+install: build build-testturn
 	mkdir -p $(PREFIX)/bin
 	ln -sf $(CURDIR)/$(BIN) $(PREFIX)/bin/$(BIN)
+	ln -sf $(CURDIR)/$(TURNBIN) $(PREFIX)/bin/$(TURNBIN)
 	@echo "linked $(PREFIX)/bin/$(BIN) -> $(CURDIR)/$(BIN)"
+	@echo "linked $(PREFIX)/bin/$(TURNBIN) -> $(CURDIR)/$(TURNBIN)"
 
 uninstall:
-	rm -f $(PREFIX)/bin/$(BIN)
+	rm -f $(PREFIX)/bin/$(BIN) $(PREFIX)/bin/$(TURNBIN)
 
 # Heavy test runs take the machine's turn first, one at a time whatever worktree they start in (tools/testturn: a
 # flock on /tmp/zmina-test-turn.<n>, dropped by the kernel when the run ends or dies). A waiting run says who holds
@@ -119,5 +130,5 @@ fmt:
 	gofmt -l -w .
 
 clean:
-	rm -f $(BIN) $(BIN).new
+	rm -f $(BIN) $(BIN).new $(TURNBIN) $(TURNBIN).new
 	rm -rf dist
