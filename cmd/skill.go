@@ -53,54 +53,92 @@ const skillCap = 25000
 func init() { register(groupSetup, (*app).skillCommand) }
 
 func (a *app) skillCommand() *cobra.Command {
-	return &cobra.Command{
+	var page int
+
+	cmd := &cobra.Command{
 		Use:   "skill [topic...]",
 		Short: "Print the agent reference: its topics, one topic, or all of it; planner prints the planner's role text",
 		Long: `Print the agent reference for this CLI. With no topic: a short introduction and the list of topics (the
 dispatcher's section is "for-the-dispatcher"). With topics: those sections (a topic is matched by its name or a word
-of it, "task" finds "tasks"). "all" prints the whole reference, over 800k characters: pipe it (zmina skill all |
-grep -n word), a tool result is cut near 30k. "planner" alone prints the planner's role text that ships with zmina,
-whole.`,
+of it, "task" finds "tasks"). A topic longer than one tool result holds (25k characters) prints in pages, cut between
+paragraphs: every page but the last ends with the line (continued: zmina skill <topic> --page 2 of 3), and --page N
+prints page N (with several topics, page N of each). "all" prints the whole reference, over 800k characters: pipe it
+(zmina skill all | grep -n word), a tool result is cut near 30k. "planner" alone prints the planner's role text that
+ships with zmina, whole.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			doc := parseSkill(skillDoc)
-			if len(args) == 0 {
-				fmt.Fprint(a.out, doc.front())
-
-				return nil
-			}
-
-			if len(args) == 1 && strings.EqualFold(args[0], "all") {
-				fmt.Fprint(a.out, skillDoc)
-
-				return nil
-			}
-
-			if len(args) == 1 && strings.EqualFold(args[0], "planner") {
-				fmt.Fprint(a.out, plannerDoc)
-
-				return nil
-			}
-
-			var out strings.Builder
-
-			for _, arg := range args {
-				t, err := doc.find(arg)
-				if err != nil {
-					return err
-				}
-
-				out.WriteString(doc.print(t))
-			}
-
-			if n := utf8.RuneCountInString(out.String()); n > skillCap {
-				fmt.Fprintf(a.err, "zmina: %dk characters; a tool result is cut near 30k: ask for fewer topics at once\n", n/1000)
-			}
-
-			_, err := io.WriteString(a.out, out.String())
-
-			return err
+			return a.printSkill(parseSkill(skillDoc), args, page, cmd.Flags().Changed("page"))
 		},
 	}
+
+	cmd.Flags().IntVar(&page, "page", 1, "print this page of a topic that is longer than one tool result (its first page ends with the line naming the next)")
+
+	return cmd
+}
+
+// printSkill is zmina skill: the front with no topic, the whole reference or the planner's text for those words alone,
+// else each topic named, page `page` of it (the first unless asked, paged is true when it was asked).
+func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) error {
+	if page < 1 {
+		return fmt.Errorf("--page counts from 1: zmina skill <topic> --page 2")
+	}
+
+	if len(args) == 0 {
+		if paged {
+			return fmt.Errorf("--page needs a topic: zmina skill <topic> --page %d", page)
+		}
+
+		fmt.Fprint(a.out, doc.front())
+
+		return nil
+	}
+
+	if len(args) == 1 && strings.EqualFold(args[0], "all") {
+		if paged {
+			return fmt.Errorf("zmina skill all has no pages: pipe it, zmina skill all | grep -n <word>")
+		}
+
+		fmt.Fprint(a.out, skillDoc)
+
+		return nil
+	}
+
+	if len(args) == 1 && strings.EqualFold(args[0], "planner") {
+		if paged {
+			return fmt.Errorf("zmina skill planner prints whole and has no pages: drop --page")
+		}
+
+		fmt.Fprint(a.out, plannerDoc)
+
+		return nil
+	}
+
+	var out strings.Builder
+
+	for _, arg := range args {
+		t, err := doc.find(arg)
+		if err != nil {
+			return err
+		}
+
+		pages := doc.pages(t)
+
+		switch {
+		case page <= len(pages):
+			out.WriteString(pages[page-1])
+		case len(pages) == 1:
+			return fmt.Errorf("topic %s has one page: zmina skill %s prints it", t.Key, t.Key)
+		default:
+			return fmt.Errorf("topic %s has %d pages, not %d: zmina skill %s --page %d is the last", t.Key, len(pages), page, t.Key, len(pages))
+		}
+	}
+
+	if n := utf8.RuneCountInString(out.String()); n > skillCap {
+		fmt.Fprintf(a.err, "zmina: %dk characters; a tool result is cut near 30k: ask for fewer topics at once\n", n/1000)
+	}
+
+	_, err := io.WriteString(a.out, out.String())
+
+	return err
 }
 
 // skillTopic is one `##` or `###` section of the reference.
@@ -306,6 +344,128 @@ func (r skillRef) print(t skillTopic) string {
 	b.WriteString("\n")
 
 	return b.String()
+}
+
+// pages is what print gives for t, in pages of at most skillCap characters: one page, the text as it is, when it fits.
+func (r skillRef) pages(t skillTopic) []string {
+	return skillPages(r.print(t), t.Key, skillCap)
+}
+
+// skillContinued is the line that ends a page another follows: it names the topic and the next page.
+func skillContinued(key string, next, of int) string {
+	return fmt.Sprintf("(continued: zmina skill %s --page %d of %d)\n", key, next, of)
+}
+
+// skillPages cuts text into pages of at most limit characters, each but the last ending with its skillContinued line.
+// A page ends at a paragraph boundary: after a blank line outside a code fence, and not between two rows of a table or
+// right after a heading. Leaving off each page's last line gives the text back whole (a text with a block longer than a page
+// gets a line break at a cut inside a line).
+func skillPages(text, key string, limit int) []string {
+	if utf8.RuneCountInString(text) <= limit {
+		return []string{text}
+	}
+
+	// A page another follows keeps room for the longest line that ends it, and for the line break before it when the
+	// page was cut inside a line.
+	room := limit - utf8.RuneCountInString(skillContinued(key, 999, 999)) - 1
+
+	var pages []string
+
+	for utf8.RuneCountInString(text) > limit {
+		cut := skillCut(text, room)
+		pages = append(pages, text[:cut])
+		text = text[cut:]
+	}
+
+	pages = append(pages, text)
+
+	for i := range len(pages) - 1 {
+		if !strings.HasSuffix(pages[i], "\n") {
+			pages[i] += "\n"
+		}
+
+		pages[i] += skillContinued(key, i+2, len(pages))
+	}
+
+	return pages
+}
+
+// Fences as skillPages sees them: indented any depth, since a list item holds one. A fence line the reference does not
+// draw (an indented code block that shows one) only keeps a page from ending there.
+var (
+	skillPageFenceOpen  = regexp.MustCompile("^\\s*(`{3,}|~{3,})(.*)$")
+	skillPageFenceClose = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*$")
+)
+
+// skillCut is the byte offset at which text is cut for a page of at most room characters: the start of the last
+// paragraph that begins within them. A text with no paragraph boundary that fits is cut at its last line start that does,
+// and one line longer than a page where the page is full.
+func skillCut(text string, room int) int {
+	var (
+		fence     string
+		prev      string
+		prevBlank bool
+		line      int
+		at, runes int
+	)
+
+	best := 0
+
+	for _, l := range strings.SplitAfter(text, "\n") {
+		if runes > room {
+			break
+		}
+
+		trimmed := strings.TrimRight(l, "\r\n")
+		blank := strings.TrimSpace(trimmed) == ""
+
+		if at > 0 {
+			line = at
+
+			rows := strings.HasPrefix(strings.TrimSpace(prev), "|") && strings.HasPrefix(strings.TrimSpace(trimmed), "|")
+			if fence == "" && prevBlank && !blank && !rows && !strings.HasPrefix(strings.TrimSpace(prev), "#") {
+				best = at
+			}
+		}
+
+		switch {
+		case fence != "":
+			if m := skillPageFenceClose.FindStringSubmatch(trimmed); m != nil && m[1][0] == fence[0] && len(m[1]) >= len(fence) {
+				fence = ""
+			}
+		default:
+			if m := skillPageFenceOpen.FindStringSubmatch(trimmed); m != nil && (m[1][0] != '`' || !strings.Contains(m[2], "`")) {
+				fence = m[1]
+			}
+		}
+
+		prevBlank = blank
+		if !blank {
+			prev = trimmed
+		}
+
+		at += len(l)
+		runes += utf8.RuneCountInString(l)
+	}
+
+	switch {
+	case best > 0:
+		return best
+	case line > 0:
+		return line
+	}
+
+	// One line longer than the room: cut it.
+	n := 0
+	for i := range text {
+		if n == max(room, 1) {
+			return i
+		}
+
+		n++
+	}
+
+	return len(text)
 }
 
 // skillSize is a topic's length as the index shows it, in thousands of characters.
