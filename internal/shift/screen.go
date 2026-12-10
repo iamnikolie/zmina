@@ -145,6 +145,13 @@ func (s *Shift) watchScreen(name string, now time.Time) []string {
 		}
 	}
 
+	// A bridge of zmina's own (the dispatcher pass) draws no words of the role's: what its last turn said is in its record.
+	if sess := s.session(name); bridged && sess != nil {
+		if t, err := s.registryFor(name).Last(sess.SessionID); err == nil && t.Said != "" && clip(t.Said) != rs.Now {
+			rs.Now, rs.NowAt = clip(t.Said), t.At
+		}
+	}
+
 	if !s.booted(name, now) {
 		// A boot with no input line on screen waits on a dialog (a folder not trusted, a login, a permission) and
 		// reads nothing queued for it: the dispatcher hears of it now, not boot_grace and blockedAfter later.

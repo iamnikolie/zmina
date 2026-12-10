@@ -321,11 +321,22 @@ func TestRunTakesItsInboxAndKeepsItsRecord(t *testing.T) {
 		return ok && len(z.called("ack", "S-9")) == 1
 	}, 2*time.Second, 10*time.Millisecond)
 
+	require.Eventually(t, func() bool {
+		turn, err := reg.Last(sess.SessionID)
+		return err == nil && turn.Ended && turn.Said == "ok"
+	}, 2*time.Second, 10*time.Millisecond, "the run's account is the role's status line")
+
 	_, err = io.WriteString(w, "/exit\n")
 	require.NoError(t, err)
 	require.NoError(t, <-done)
 	_ = w.Close()
 	assert.Nil(t, reg.LiveByName("crew-dispatcher"), "the record goes with the pass")
+}
+
+func TestResultSaid(t *testing.T) {
+	assert.Equal(t, "Lead is idle, no action.", Result{Summary: "Lead is idle,\n no action."}.Said())
+	assert.Equal(t, "the run failed: no answer", Result{Err: errors.New("no answer")}.Said())
+	assert.Empty(t, Result{}.Said())
 }
 
 type syncWriter struct {
