@@ -43,11 +43,10 @@ func TestBudgetTick(t *testing.T) {
 	_, _, err := zm(t, crewFile, "task", "new", "dev", "--budget", "0.01", "fix", "the", "login")
 	require.NoError(t, err)
 
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second)))
-
+	// The reply's time carries its fraction, as Claude Code's does: it is after the task's, whatever second the task began in.
 	name := strings.TrimPrefix(strings.SplitN(string(mustRead(t, crewFile)), "\n", 2)[0], "name: ")
 	body := `{"type":"agent-name","agentName":"` + name + `-dev"}` + "\n" + `{"type":"assistant","timestamp":"` +
-		time.Now().UTC().Format(time.RFC3339) + `","cwd":"/work","message":{"id":"m1","model":"claude-opus-5-5",` +
+		time.Now().UTC().Format(time.RFC3339Nano) + `","cwd":"/work","message":{"id":"m1","model":"claude-opus-5-5",` +
 		`"usage":{"input_tokens":4,"cache_creation_input_tokens":0,"cache_read_input_tokens":200000,` +
 		`"output_tokens":2000}}}` + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s1.jsonl"), []byte(body), 0o600))
