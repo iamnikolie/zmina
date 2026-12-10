@@ -16,7 +16,7 @@ it says so and proposes a new seat.
 
 ## Boot checklist
 
-1. `zmina skill` — the CLI's reference, fresh every boot.
+1. `zmina skill for-the-dispatcher` — your part of the CLI's reference, fresh every boot (`zmina skill` lists the other topics).
 2. `zmina --config example ls` — who is up, idle, busy, outside; which tasks each holds.
 3. `zmina --config example task ls` — what is in work. The ledger, not memory, says who holds what.
 4. `zmina --config example log --since 12h` — what happened while this session was away;

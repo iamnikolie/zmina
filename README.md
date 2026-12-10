@@ -64,7 +64,7 @@ same server. Sharing the CLI daemon alone does not guarantee access through the 
 Profiles apply through per-thread overrides; explicit role settings win. Token usage survives role shutdown
 and feeds `usage`, task costs and budgets at API-equivalent rates. Claude Remote Control/tool filters
 remain Claude-only. Full adapter
-settings and limitations: `zmina skill` → **Codex roles**.
+settings and limitations: `zmina skill codex-roles`.
 
 Set `runtime: antigravity` to run a seat on Antigravity (`agy acp`) behind zmina's bridge, with the
 owner's own agy login:
@@ -81,7 +81,7 @@ roles:
 
 The same `up`, `ls`, `send`, `restart --continue` and `down` work; `zmina attach <role> --raw` opens
 the bridge console. Its kit applies skills, rules, MCP servers and hooks (translated into agy's);
-agents and settings are refused. Details: `zmina skill` → **Antigravity roles**.
+agents and settings are refused. Details: `zmina skill antigravity-roles`.
 
 ## Install
 
