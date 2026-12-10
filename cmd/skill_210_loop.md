@@ -32,15 +32,19 @@ jobs that cannot be listed for certain) are parked, not shipped.
   "Merge <the task's title>" <head>`, then `make verify` there (30m at most), the whole of it in the machine's test turn (the one
   `make test` and `make verify` take, `tools/testturn`, in order of arrival; shown to a run that waits as `make verify (merge
   gate)`; up to 1h of waiting; a turn not got in that time is a gate the machine could not run, below), so lint and vet queue
-  as the tests do. The gate worktree is one directory for each repository, `zmina-gate/<the repository's name>-<8 hex of
-  the hash of its path>` in the machine's temp dir, kept between runs, so that Go's build and test cache, keyed by the package
-  directory, stays warm; each run holds `<dir>.lock` and resets the worktree first (a merge left undone aborted, main checked out,
-  every untracked and ignored file taken away, then checked to be clean and at main), and makes it again when it is not a worktree
-  of the repository or does not reset. A gate that finds the lock held (another gate of the repository, a rule's) builds in a new
-  temporary worktree instead and takes it away after; two gates never share a directory. The worktree and the check's `TMPDIR` are
-  in the machine's temp dir with its links resolved (macOS's `/var` is `/private/var`, and git gives paths resolved): a test that
-  compares the two passes in the gate as it does in a check run elsewhere. The gate's worktree is no work of a crew: `zmina work
-  ownerless` does not list it. A conflict or a red gate merges nothing: the task is reopened
+  as the tests do. The gate worktree is one directory for each repository, `<the repository's name>-<8 hex of the hash of its
+  path>` in the user's cache dir (`zmina/gate/` under `os.UserCacheDir`: `~/Library/Caches` on macOS, `~/.cache` or
+  `$XDG_CACHE_HOME` on Linux), kept between runs, so that Go's build and test cache, keyed by the package directory, stays warm;
+  not in the temp dir, which macOS clears of what was not touched for about 3 days, so a gate after an idle weekend would build
+  cold. With no user cache dir (or none that can be made) the worktree is `zmina-gate/<name>` in the machine's temp dir, as it
+  was before; a worktree an earlier zmina left there is never listed by `zmina work ownerless` either. Each run holds
+  `<dir>.lock` and resets the worktree first (a merge left undone aborted, main checked out, every untracked and ignored file
+  taken away, then checked to be clean and at main), and makes it again when it is not a worktree of the repository or does not
+  reset. A gate that finds the lock held (another gate of the repository, a rule's) builds in a new temporary worktree in the
+  temp dir instead and takes it away after; two gates never share a directory. The check's `TMPDIR` is the machine's temp dir
+  and the worktree's path is a resolved one, both with their links resolved (macOS's `/var` is `/private/var`, and git gives
+  paths resolved): a test that compares the two passes in the gate as it does in a check run elsewhere. The gate's worktree is
+  no work of a crew: `zmina work ownerless` does not list it. A conflict or a red gate merges nothing: the task is reopened
   for its author with why (`The merge loop did not merge it: …`, the files that conflict or the last line of make verify's output)
   and, for a red gate, under `What failed:` the lines of its whole output that say what (each `--- FAIL` with what the test
   printed, under it or with `-v` before it, a `panic:` and what follows, a package's `FAIL` line, a package that did not build; with none of them, the

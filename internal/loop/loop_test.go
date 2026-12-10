@@ -1045,9 +1045,20 @@ func TestGateAbortsAConflictAndKeepsTheWorktree(t *testing.T) {
 }
 
 func TestIsGateDir(t *testing.T) {
+	// The user's cache dir, where the gates are kept.
+	assert.True(t, IsGateDir("/Users/alex/Library/Caches/zmina/gate/acme-1a2b3c4d"))
+	assert.True(t, IsGateDir("/home/alex/.cache/zmina/gate/acme-1a2b3c4d/"))
+	assert.True(t, IsGateDir("/Users/alex/library/caches/Zmina/Gate/acme-1a2b3c4d"), "without case")
+	assert.False(t, IsGateDir("/home/alex/.cache/zmina/gate"), "the folder is not a gate")
+	assert.False(t, IsGateDir("/home/alex/.cache/zmina/gate/acme-1a2b3c4d/sub"))
+	assert.False(t, IsGateDir("/home/alex/work/gate/acme"), "a folder named gate alone is no gate folder")
+	assert.False(t, IsGateDir("/home/alex/.cache/zmina/acme"))
+
+	// The temp dir, where an earlier zmina kept them and where they stay when there is no cache dir.
 	assert.True(t, IsGateDir("/var/folders/x/T/zmina-gate/acme-1a2b3c4d"))
 	assert.True(t, IsGateDir("/tmp/zmina-gate/acme-1a2b3c4d/"))
 	assert.False(t, IsGateDir("/tmp/zmina-gate"))
+
 	assert.False(t, IsGateDir("/home/alex/work/acme"))
 	assert.False(t, IsGateDir("/tmp/zmina-loop-1234"))
 }

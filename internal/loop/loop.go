@@ -676,12 +676,22 @@ func Gate(ctx context.Context, env Env, repo, base, head, message string) GateRu
 	return GateWith(ctx, env, repo, base, head, message, Verify(env))
 }
 
-// GateDirName is the folder of the machine's temp dir that holds the gate worktrees, one for each repository.
-const GateDirName = "zmina-gate"
+// GateDirName is the folder of the user's cache dir (os.UserCacheDir) that holds the gate worktrees, one for each repository:
+// <cache>/zmina/gate. Not the temp dir: macOS clears what it holds that was not touched for about 3 days, and a gate that finds
+// its worktree gone after an idle weekend builds cold.
+const GateDirName = "zmina/gate"
 
-// IsGateDir reports whether path is a gate worktree (a directory of GateDirName's folder): nothing of the crew's work.
+// TempGateDirName is the folder of the machine's temp dir the gate worktrees were kept in, and are kept in still when there is no
+// user cache dir to put them in.
+const TempGateDirName = "zmina-gate"
+
+// IsGateDir reports whether path is a gate worktree (a directory of GateDirName's folder, or of TempGateDirName's, where the
+// worktrees of an earlier zmina may stand yet): nothing of the crew's work. Names compare without case: macOS's volumes do not
+// tell them apart.
 func IsGateDir(path string) bool {
-	return filepath.Base(filepath.Dir(filepath.Clean(path))) == GateDirName
+	folder := "/" + strings.ToLower(filepath.ToSlash(filepath.Dir(filepath.Clean(path))))
+
+	return strings.HasSuffix(folder, "/"+GateDirName) || strings.HasSuffix(folder, "/"+TempGateDirName)
 }
 
 // GateWith is the gate with check in place of make verify, as a rule that judges a merge runs it: the crew's own check.

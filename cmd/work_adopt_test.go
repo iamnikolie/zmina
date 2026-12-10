@@ -129,6 +129,8 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	git(repo, "worktree", "add", "-q", "-b", "worktree-agent-x", agent, "main") // an agent's worktree
 	gate := filepath.Join(filepath.Dir(file), loop.GateDirName, "api-1a2b3c4d")
 	git(repo, "worktree", "add", "-q", "--detach", gate, "main") // the merge gate's, kept between its runs: no work
+	oldGate := filepath.Join(filepath.Dir(file), loop.TempGateDirName, "api-1a2b3c4d")
+	git(repo, "worktree", "add", "-q", "--detach", oldGate, "main") // one an earlier zmina left in the temp dir: no work either
 
 	items := listLoose(t, file)
 	assert.Equal(t, []string{"branch next-t-1", "branch old", "branch ui/board", "worktree agent-x (branch worktree-agent-x)"},

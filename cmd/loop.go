@@ -179,25 +179,42 @@ func sameRepo(c *crew.Crew) func(a, b string) bool {
 	return func(x, y string) bool { return crew.ResolvePath(c.Dir, x) == crew.ResolvePath(c.Dir, y) }
 }
 
-// loopEnv is the loop's world on this machine: git and make; tmp is where its gates build ("": the machine's temp dir); turnWait
-// is how long a gate waits for the machine's test turn (0: donecheck.DefaultWait).
+// loopEnv is the loop's world on this machine: git and make; tmp is the machine's temp dir, where its checks write ("": os.TempDir)
+// and a gate that cannot have its own directory builds; cache is the user's cache dir, where the gates' worktrees are kept between
+// runs ("": none, they are kept under tmp); turnWait is how long a gate waits for the machine's test turn (0:
+// donecheck.DefaultWait).
 type loopEnv struct {
 	c        *crew.Crew
 	env      []string
 	tmp      string
+	cache    string
 	turnWait time.Duration
 }
 
-// newLoopEnv is the loop's world with env, the gate's worktrees and its checks' TMPDIR in the machine's temp dir with its links
-// resolved. macOS's is under /var, a link to /private/var, and git and the code under test give paths with links resolved: a test
-// that compares one with a path under the unresolved TMPDIR fails in the gate and passes in a check run elsewhere.
+// newLoopEnv is the loop's world with env, its checks' TMPDIR in the machine's temp dir and the gate's worktrees in the user's
+// cache dir (none: in the temp dir), both with their links resolved. macOS's temp dir is under /var, a link to /private/var, and
+// git and the code under test give paths with links resolved: a test that compares one with a path under the unresolved TMPDIR
+// fails in the gate and passes in a check run elsewhere. The worktrees are not in the temp dir because macOS clears what it holds
+// that was not touched for about 3 days, and a gate whose worktree went in an idle weekend builds cold.
 func newLoopEnv(c *crew.Crew, env []string) *loopEnv {
-	tmp := os.TempDir()
-	if real, err := filepath.EvalSymlinks(tmp); err == nil {
-		tmp = real
+	tmp := resolvedDir(os.TempDir())
+
+	var cache string
+
+	if dir, err := os.UserCacheDir(); err == nil && dir != "" {
+		cache = resolvedDir(dir)
 	}
 
-	return &loopEnv{c: c, env: append(tmux.WithoutEnv(env, []string{"TMPDIR"}), "TMPDIR="+tmp), tmp: tmp}
+	return &loopEnv{c: c, env: append(tmux.WithoutEnv(env, []string{"TMPDIR"}), "TMPDIR="+tmp), tmp: tmp, cache: cache}
+}
+
+// resolvedDir is dir with its links resolved, or as it is when they cannot be.
+func resolvedDir(dir string) string {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+
+	return dir
 }
 
 func (e *loopEnv) Git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -299,22 +316,30 @@ func (e *loopEnv) takeTurn(ctx context.Context, dir, cmd string, wait time.Durat
 	return turn.Env(e.env, t.Path), func() { _ = t.Release() }, nil
 }
 
-// GateDir is the gate's directory for repo: one for each repository under the temp dir, loop.GateDirName/<the repository's last
-// name>-<the first 8 hex of the sha256 of its path with links resolved>, kept between runs (Go's build and test cache is keyed by
-// the package directory, so a gate in a new one builds and tests cold). The run holds an exclusive lock on <dir>.lock until
-// release. When the lock is held (another gate of the repository, in this process or another), or cannot be taken, the gate gets a
-// new empty directory of its own, which release takes away with its worktree: two gates never share one.
+// GateDir is the gate's directory for repo: one for each repository, loop.GateDirName/<the repository's last name>-<the first 8 hex
+// of the sha256 of its path with links resolved> under the user's cache dir (<cache>/zmina/gate; under the temp dir, as
+// loop.TempGateDirName/<name>, when there is no cache dir or the folder cannot be made), kept between runs (Go's build and test
+// cache is keyed by the package directory, so a gate in a new one builds and tests cold, and macOS clears an old temp dir). The
+// run holds an exclusive lock on <dir>.lock until release. When the lock is held (another gate of the repository, in this process
+// or another), or cannot be taken, the gate gets a new empty directory of its own under the temp dir, which release takes away
+// with its worktree: two gates never share one.
 func (e *loopEnv) GateDir(repo string) (string, func(), error) {
 	root := e.tmp
 	if root == "" {
 		root = os.TempDir()
 	}
 
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
+	root = resolvedDir(root)
+
+	folder := filepath.Join(root, loop.TempGateDirName)
+
+	if e.cache != "" {
+		if cached := filepath.Join(resolvedDir(e.cache), loop.GateDirName); os.MkdirAll(cached, 0o700) == nil {
+			folder = cached
+		}
 	}
 
-	dir := filepath.Join(root, loop.GateDirName, gateName(repo))
+	dir := filepath.Join(folder, gateName(repo))
 
 	if unlock, ok := lockGateDir(dir); ok {
 		return dir, unlock, nil

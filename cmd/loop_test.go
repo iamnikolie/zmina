@@ -384,8 +384,9 @@ func TestLoopMergeTakesNothingFromAPartlyReadLedger(t *testing.T) {
 	assert.Equal(t, loop.Merging, loop.ReadRecord(mustCrew(t, file).Layout().Loop()).Phase, "the merge waits in hand")
 }
 
-// The gate builds and its checks write their temporary files in the machine's temp dir with its links resolved (macOS's /var is
-// /private/var), the paths git and the code under test give.
+// The checks write their temporary files in the machine's temp dir, the gate builds in the user's cache dir, both with their links
+// resolved (macOS's /var is /private/var), the paths git and the code under test give. The gate's worktree is not in the temp dir,
+// which macOS clears of what was not touched for about 3 days.
 func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	real := t.TempDir()
 	link := filepath.Join(t.TempDir(), "tmp")
@@ -394,22 +395,70 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	require.NoError(t, err)
 	t.Setenv("TMPDIR", link)
 
+	home := t.TempDir()
+	homeLink := filepath.Join(t.TempDir(), "home")
+	require.NoError(t, os.Symlink(home, homeLink))
+	t.Setenv("HOME", homeLink)
+	t.Setenv("XDG_CACHE_HOME", "")
+
+	cacheDir, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(cacheDir, 0o700))
+	cacheDir, err = filepath.EvalSymlinks(cacheDir)
+	require.NoError(t, err)
+
 	e := newLoopEnv(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
-	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.env)
+	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.env, "the checks' TMPDIR stays the temp dir")
 
 	repo := t.TempDir()
 	dir, release, err := e.GateDir(repo)
 	require.NoError(t, err)
 	defer release()
-	assert.Equal(t, filepath.Join(real, loop.GateDirName), filepath.Dir(dir))
+	assert.Equal(t, filepath.Join(cacheDir, "zmina", "gate"), filepath.Dir(dir), "the gate is in the user's cache dir, links resolved")
+	assert.Equal(t, filepath.Join(cacheDir, loop.GateDirName, gateName(repo)), dir)
+	assert.NoDirExists(t, filepath.Join(real, loop.TempGateDirName), "nothing of the gate in the temp dir")
 
-	// Held, the next gate gets a directory of its own in the same temp dir, and takes it away.
+	// Held, the next gate gets a directory of its own in the temp dir, and takes it away.
 	fresh, releaseFresh, err := e.GateDir(repo)
 	require.NoError(t, err)
 	assert.Equal(t, real, filepath.Dir(fresh))
 	assert.DirExists(t, fresh)
 	releaseFresh()
 	assert.NoDirExists(t, fresh)
+}
+
+// With no user cache dir ($HOME not set), or one a folder cannot be made in, the gate is kept where it was before: in the temp dir,
+// as zmina-gate/<name>.
+func TestLoopGateDirFallsBackToTheTempDir(t *testing.T) {
+	repo := t.TempDir()
+	tmp := t.TempDir()
+	realTmp, err := filepath.EvalSymlinks(tmp)
+	require.NoError(t, err)
+
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+
+	_, err = os.UserCacheDir()
+	require.Error(t, err, "the case: no user cache dir")
+
+	e := newLoopEnv(nil, os.Environ())
+	assert.Empty(t, e.cache)
+
+	dir, release, err := e.GateDir(repo)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, gateName(repo)), dir)
+	release()
+
+	// A cache dir that is a file: no folder is made in it.
+	file := filepath.Join(t.TempDir(), "cache")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
+
+	e = &loopEnv{tmp: realTmp, cache: file}
+	dir, release, err = e.GateDir(repo)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, gateName(repo)), dir)
+	release()
 }
 
 // A repository's gate directory is named by its last name and 8 hex of its resolved path's hash: one path one directory (a link to
@@ -480,11 +529,11 @@ func TestLoopGateReusesItsWorktree(t *testing.T) {
 	git(repo, "commit", "-q", "-am", "main moves")
 	base2 := git(repo, "rev-parse", "main")
 
-	tmp := t.TempDir()
-	e := &loopEnv{tmp: tmp, env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t",
-		"GIT_COMMITTER_EMAIL=t@t")}
+	cache := t.TempDir()
+	e := &loopEnv{tmp: t.TempDir(), cache: cache, env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")}
 
-	real, err := filepath.EvalSymlinks(tmp)
+	real, err := filepath.EvalSymlinks(cache)
 	require.NoError(t, err)
 
 	dir := filepath.Join(real, loop.GateDirName, gateName(repo))
