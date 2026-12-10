@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // mainOf is where local main stands in the crew's repository api.
@@ -400,8 +401,8 @@ func TestRuleAcceptOnMainMovedAfterFiling(t *testing.T) {
 	require.Equal(t, filed, ruleAskOf(t, file, "A-1").Rule.Base)
 
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "other"), []byte("other"), 0o600))
-	gitOut(t, repo, "add", "other")
-	gitOut(t, repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "another landing")
+	testgit.Run(t, repo, "add", "other")
+	testgit.Run(t, repo, "-c", "user.name=alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "another landing")
 
 	moved := mainOf(t, file)
 
@@ -417,12 +418,12 @@ func TestRuleAcceptOnMainMovedAfterFiling(t *testing.T) {
 
 	now := mainOf(t, file)
 	assert.NotEqual(t, moved, now, "main moved on to the gate's merge")
-	assert.Equal(t, moved, gitOut(t, repo, "rev-parse", "main^1"), "the merge is onto main as it is, the other landing kept")
+	assert.Equal(t, moved, testgit.Run(t, repo, "rev-parse", "main^1"), "the merge is onto main as it is, the other landing kept")
 
 	tk := afterMergeTask(t, file, "T-1")
 	require.NotNil(t, tk.Loop)
 	assert.Equal(t, now, tk.Loop.Merge)
-	assert.Equal(t, "fix\nother", gitOut(t, repo, "ls-tree", "--name-only", "main"))
+	assert.Equal(t, "fix\nother", testgit.Run(t, repo, "ls-tree", "--name-only", "main"))
 }
 
 // On, the task's own branch went into main after the filing: on main now the merge brings nothing, and an empty merge never says yes,
@@ -439,7 +440,7 @@ func TestRuleAcceptOnWorkInMainAfterFiling(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := filepath.Join(filepath.Dir(file), "api")
-	gitOut(t, repo, "merge", "-q", "--ff-only", afterMergeTask(t, file, "T-1").Branch)
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", afterMergeTask(t, file, "T-1").Branch)
 
 	moved := mainOf(t, file)
 

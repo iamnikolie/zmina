@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // farReq is a close of a task on beta written on alpha: its envelope's id, its body and when it was written.
@@ -146,10 +147,10 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 	id := w.filedOnBeta("research-lead", "researcher", "pull", "the", "numbers")
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	w.as("beta", func(file string) {
 		c, err := crew.Load(file)
@@ -195,8 +196,8 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 
 	// The work is fixed; a task changed while its check ran is not closed on that run.
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "ok"), []byte("ok"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "ok")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "ok")
 
 	_, err = w.on("alpha", "research-lead", "task", "done", "beta/"+id)
 	require.NoError(t, err)
@@ -405,10 +406,10 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 			id := w.filedOnBeta("research-lead", "researcher", "read", "the", "sources")
 
 			repo := t.TempDir()
-			gitIn(t, repo, "init", "-q", "-b", "main")
+			testgit.Run(t, repo, "init", "-q", "-b", "main")
 			require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-			gitIn(t, repo, "add", ".")
-			gitIn(t, repo, "commit", "-q", "-m", "a")
+			testgit.Run(t, repo, "add", ".")
+			testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 			ran := filepath.Join(t.TempDir(), "ran")
 
@@ -473,10 +474,10 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 	id := w.filedOnBeta("research-lead", "researcher", "read", "the", "sources")
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	w.as("beta", func(file string) {
 		c, err := crew.Load(file)
@@ -546,10 +547,10 @@ func TestFarCloseWhoseCheckCannotRunIsTheEnvironments(t *testing.T) {
 	id := w.filedOnBeta("research-lead", "researcher", "pull", "the", "numbers")
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	w.as("beta", func(file string) {
 		c, err := crew.Load(file)
@@ -587,10 +588,10 @@ func TestFarCloseFaultIsNotMarkedToldWhenItsNoteWasNotSaved(t *testing.T) {
 	id := w.filedOnBeta("research-lead", "researcher", "pull", "the", "numbers")
 
 	repo := t.TempDir()
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	var state string
 

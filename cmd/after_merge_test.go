@@ -15,22 +15,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // afterMergeCrew is a crew with a role dev and a repository api under the crew's dir, one commit on main, and a task T-1 for dev with
 // its own worktree and a commit on its branch. It returns the crew file and a git runner.
-func afterMergeCrew(t *testing.T) (string, func(dir string, args ...string)) {
+func afterMergeCrew(t *testing.T) (string, func(dir string, args ...string) string) {
 	t.Helper()
 
 	crewFile := testCrew(t, "  dev:\n  designer:\n")
 	repo := filepath.Join(filepath.Dir(crewFile), "api")
 
-	git := func(dir string, args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	git := testgit.For(t)
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 	git(repo, "init", "-q", "-b", "main")

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -164,13 +165,7 @@ func TestWatchLsAndAck(t *testing.T) {
 func TestTaskWorktreeFlow(t *testing.T) {
 	crewFile := testCrew(t, "  dev:\n")
 	repo := filepath.Join(filepath.Dir(crewFile), "api")
-	git := func(dir string, args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"},
-			args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	git := testgit.For(t)
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 	git(repo, "init", "-q", "-b", "main")
@@ -380,11 +375,8 @@ func TestUpWithTask(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "a"}} {
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=t"},
-			args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	out, _, err := zm(t, crewFile, "task", "new", "dev", "--repo", "api", "--worktree", "fix the login")
 	require.NoError(t, err)

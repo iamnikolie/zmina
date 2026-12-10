@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // lessonsCrew is a crew with lessons on, its agentic-os with an origin, and two lessons waiting; the seat answers
@@ -166,11 +167,11 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 	require.NotNil(t, st.Open)
 
 	// The owner merges it on the forge and the source branch goes.
-	branch := gitOut(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
+	branch := testgit.Run(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
 	other := filepath.Join(t.TempDir(), "other")
-	gitOut(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitOut(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/"+branch)
-	gitOut(t, other, "push", "-q", "origin", "main", ":"+branch)
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/"+branch)
+	testgit.Run(t, other, "push", "-q", "origin", "main", ":"+branch)
 
 	_, _, err = zm(t, file, "todo", "done", st.Open.Todo)
 	require.NoError(t, err)

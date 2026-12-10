@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/iamnikolie/zmina/internal/shift"
 	"io"
 	"os"
 	"os/exec"
@@ -9,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/testgit"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,7 +130,7 @@ func TestRelocateAfterTheRepositoryMoved(t *testing.T) {
 		assert.Equal(t, moved, repoOf(t, sc, id), id)
 	}
 
-	gitIn(t, sc.wt["T-1"], "status", "--short")
+	testgit.Run(t, sc.wt["T-1"], "status", "--short")
 	assert.FileExists(t, filepath.Join(sc.wt["T-3"], "left"), "relocate deletes nothing")
 
 	out, _, err = zm(t, sc.file, "log")

@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
 )
@@ -175,7 +176,7 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	assert.Empty(t, listLoose(t, file), "every one has its work now")
 
 	for _, b := range []string{"ui/board", "next-t-1", "old", "worktree-agent-x"} {
-		assert.NotEmpty(t, gitIn(t, repo, "branch", "--list", b), "nothing removed: "+b)
+		assert.NotEmpty(t, testgit.Run(t, repo, "branch", "--list", b), "nothing removed: "+b)
 	}
 
 	assert.DirExists(t, agent)
@@ -256,7 +257,7 @@ func TestWorkOwnerlessPlacesByLandingAndNeedsAWork(t *testing.T) {
 // The daily sweep tells the dispatcher of branches and worktrees no work owns, each once.
 func TestTickSweepTellsOfTheOwnerlessOnce(t *testing.T) {
 	sc := newSweepCrew(t, "worktree_gc: daily\n")
-	gitIn(t, sc.repo, "branch", "hand-made", "main")
+	testgit.Run(t, sc.repo, "branch", "hand-made", "main")
 
 	signals := func() string {
 		st, err := shift.Read(mustCrew(t, sc.file).StateDir())
@@ -276,7 +277,7 @@ func TestTickSweepTellsOfTheOwnerlessOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, "new ownerless", "told once")
 
-	gitIn(t, sc.repo, "branch", "hand-2", "main")
+	testgit.Run(t, sc.repo, "branch", "hand-2", "main")
 	sc.setSweptAt(t, time.Now().Add(-25*time.Hour))
 
 	out, _, err = zm(t, sc.file, "tick")

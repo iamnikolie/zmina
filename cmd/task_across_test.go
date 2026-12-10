@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 var taskQueuedRe = regexp.MustCompile(`(?m)^queued (\S+): a task for (\S+) on (\S+)$`)
@@ -157,12 +157,7 @@ func TestTaskAcrossWithItsWorktree(t *testing.T) {
 	repo := filepath.Join(w.homeB, "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 
-	git := func(args ...string) {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	git := testgit.In(t, repo)
 
 	git("init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
@@ -513,10 +508,8 @@ func TestTaskAcrossRecoversItsWorktree(t *testing.T) {
 	repo := filepath.Join(w.homeB, "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
 
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "a"}} {
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
 
 	// made is the request's task made by a beat cut short before its worktree: its path recorded, the directory made with fill.
 	made := func(fill func(dir string)) (string, task.Task) {

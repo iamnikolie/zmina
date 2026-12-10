@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/claim"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // A result's checkable facts are marked when it is saved: task show prints each as checked (and how) or claimed, the handoff
@@ -104,12 +105,12 @@ func idReadsAsCommit(t *testing.T, dir string) string {
 	t.Helper()
 
 	for i := 1; ; i++ {
-		id := gitIn(t, dir, "rev-parse", "HEAD")
+		id := testgit.Run(t, dir, "rev-parse", "HEAD")
 		if strings.ContainsAny(id[:8], "0123456789") && strings.ContainsAny(id[:8], "abcdef") {
 			return id
 		}
 
-		gitIn(t, dir, "commit", "--amend", "-q", "-m", "reworded "+strconv.Itoa(i))
+		testgit.Run(t, dir, "commit", "--amend", "-q", "-m", "reworded "+strconv.Itoa(i))
 	}
 }
 
@@ -242,8 +243,8 @@ func TestTheDoneCheckCertifiesNoOtherCommandAndNoCompoundCriterion(t *testing.T)
 
 	work := readTask(t, file, id)
 	require.NoError(t, os.WriteFile(filepath.Join(work.Worktree, "Makefile"), []byte(".PHONY: test test-fast\ntest:\n\t@true\ntest-fast:\n\t@false\n"), 0o600))
-	gitIn(t, work.Worktree, "add", "Makefile")
-	gitIn(t, work.Worktree, "commit", "-m", "Add check targets")
+	testgit.Run(t, work.Worktree, "add", "Makefile")
+	testgit.Run(t, work.Worktree, "commit", "-m", "Add check targets")
 
 	body := filepath.Join(t.TempDir(), "result.json")
 	require.NoError(t, os.WriteFile(body, []byte(`{"summary":"make test-fast passed","done":"1. holds","remaining":"none",`+

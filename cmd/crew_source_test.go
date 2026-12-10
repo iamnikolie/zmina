@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // withSource turns on, for one test, what the package's tests keep off: a crew starts only from a committed crew file, and a seat
@@ -24,29 +24,20 @@ func withSource(t *testing.T) {
 	t.Cleanup(func() { sourceOf, crew.SourceCommits = keep, commits })
 }
 
-func srcGit(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	require.NoError(t, err, "git %v: %s", args, out)
-
-	return strings.TrimSpace(string(out))
-}
-
 // officeClone is a clone with one commit and a crew/ folder, its remote a bare repository beside it.
 func officeClone(t *testing.T) string {
 	t.Helper()
 
 	root := t.TempDir()
-	srcGit(t, root, "init", "-q", "--bare", "-b", "main", "remote.git")
-	srcGit(t, root, "clone", "-q", filepath.Join(root, "remote.git"), "office")
+	testgit.Run(t, root, "init", "-q", "--bare", "-b", "main", "remote.git")
+	testgit.Run(t, root, "clone", "-q", filepath.Join(root, "remote.git"), "office")
 
 	clone := filepath.Join(root, "office")
 	require.NoError(t, os.MkdirAll(filepath.Join(clone, "crew"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(clone, "README.md"), []byte("office\n"), 0o644))
-	srcGit(t, clone, "add", "README.md")
-	srcGit(t, clone, "commit", "-q", "-m", "start")
-	srcGit(t, clone, "push", "-q", "-u", "origin", "main")
+	testgit.Run(t, clone, "add", "README.md")
+	testgit.Run(t, clone, "commit", "-q", "-m", "start")
+	testgit.Run(t, clone, "push", "-q", "-u", "origin", "main")
 
 	return clone
 }
@@ -86,7 +77,7 @@ func TestACrewStartsOnlyFromACommittedFile(t *testing.T) {
 	moved, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(moved), "the bytes went as they were")
-	assert.Equal(t, "crew/crew.yaml", srcGit(t, clone, "show", "--name-only", "--format=", "HEAD"))
+	assert.Equal(t, "crew/crew.yaml", testgit.Run(t, clone, "show", "--name-only", "--format=", "HEAD"))
 
 	out, _, err = zm(t, crewFile, "crew", "source")
 	require.NoError(t, err)
@@ -104,8 +95,8 @@ func TestACrewStartsOnlyFromACommittedFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, errOut, "not committed")
 	assert.Contains(t, errOut, "committed in the crew file's clone, not pushed")
-	assert.Equal(t, "crew: dev: model", srcGit(t, clone, "log", "-1", "--format=%s"))
-	assert.Empty(t, srcGit(t, clone, "status", "--porcelain"))
+	assert.Equal(t, "crew: dev: model", testgit.Run(t, clone, "log", "-1", "--format=%s"))
+	assert.Empty(t, testgit.Run(t, clone, "status", "--porcelain"))
 
 	fi, err := os.Lstat(crewFile)
 	require.NoError(t, err)
@@ -173,8 +164,8 @@ func TestCrewSourceUseClone(t *testing.T) {
 	require.Error(t, err, "not committed in the clone")
 	assert.Contains(t, err.Error(), "not committed")
 
-	srcGit(t, clone, "add", "crew/crew.yaml")
-	srcGit(t, clone, "commit", "-q", "-m", "crew")
+	testgit.Run(t, clone, "add", "crew/crew.yaml")
+	testgit.Run(t, clone, "commit", "-q", "-m", "crew")
 
 	out, _, err := zm(t, crewFile, "crew", "source", target, "--use-clone")
 	require.NoError(t, err)

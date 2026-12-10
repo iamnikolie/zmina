@@ -2,11 +2,10 @@ package worktree
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,21 +14,18 @@ import (
 // where it is now. Planned again over the new head, it moves.
 func TestLandMovesOnlyFromTheHeadItRead(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
-	run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
-	run(t, repo, "branch", "next")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "branch", "next")
 
 	wt := filepath.Join(t.TempDir(), "wt")
-	run(t, repo, "worktree", "add", "-q", "-b", "slice", wt, "next")
-	run(t, wt, "commit", "-q", "--allow-empty", "-m", "slice")
+	testgit.Run(t, repo, "worktree", "add", "-q", "-b", "slice", wt, "next")
+	testgit.Run(t, wt, "commit", "-q", "--allow-empty", "-m", "slice")
 
 	rev := func(dir, ref string) string {
 		t.Helper()
 
-		out, err := exec.Command("git", "-C", dir, "rev-parse", ref).Output()
-		require.NoError(t, err)
-
-		return strings.TrimSpace(string(out))
+		return testgit.Run(t, dir, "rev-parse", ref)
 	}
 
 	ctx := context.Background()
@@ -41,9 +37,9 @@ func TestLandMovesOnlyFromTheHeadItRead(t *testing.T) {
 
 	// Another seat lands first: next moves on under this plan.
 	other := filepath.Join(t.TempDir(), "other")
-	run(t, repo, "worktree", "add", "-q", "-b", "other", other, "next")
-	run(t, other, "commit", "-q", "--allow-empty", "-m", "other")
-	run(t, repo, "update-ref", "refs/heads/next", rev(other, "HEAD"))
+	testgit.Run(t, repo, "worktree", "add", "-q", "-b", "other", other, "next")
+	testgit.Run(t, other, "commit", "-q", "--allow-empty", "-m", "other")
+	testgit.Run(t, repo, "update-ref", "refs/heads/next", rev(other, "HEAD"))
 
 	err = l.Move(ctx)
 	require.ErrorIs(t, err, ErrMoved)
@@ -52,7 +48,7 @@ func TestLandMovesOnlyFromTheHeadItRead(t *testing.T) {
 	_, err = PlanLand(ctx, wt, "next", repo)
 	require.ErrorIs(t, err, ErrNotIn, "the new next is not merged in yet")
 
-	run(t, wt, "merge", "-q", "--no-edit", "next")
+	testgit.Run(t, wt, "merge", "-q", "--no-edit", "next")
 
 	l, err = PlanLand(ctx, wt, "next", repo)
 	require.NoError(t, err)
@@ -70,21 +66,18 @@ func TestLandMovesOnlyFromTheHeadItRead(t *testing.T) {
 // The plan refuses it, and a move planned before it became one replaces the link and leaves main where it was.
 func TestLandNeverMovesThroughASymbolicRef(t *testing.T) {
 	repo := t.TempDir()
-	run(t, repo, "init", "-q", "-b", "main")
-	run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
-	run(t, repo, "branch", "next")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "a")
+	testgit.Run(t, repo, "branch", "next")
 
 	wt := filepath.Join(t.TempDir(), "wt")
-	run(t, repo, "worktree", "add", "-q", "-b", "slice", wt, "next")
-	run(t, wt, "commit", "-q", "--allow-empty", "-m", "slice")
+	testgit.Run(t, repo, "worktree", "add", "-q", "-b", "slice", wt, "next")
+	testgit.Run(t, wt, "commit", "-q", "--allow-empty", "-m", "slice")
 
 	rev := func(ref string) string {
 		t.Helper()
 
-		out, err := exec.Command("git", "-C", repo, "rev-parse", ref).Output()
-		require.NoError(t, err)
-
-		return strings.TrimSpace(string(out))
+		return testgit.Run(t, repo, "rev-parse", ref)
 	}
 
 	ctx := context.Background()
@@ -93,7 +86,7 @@ func TestLandNeverMovesThroughASymbolicRef(t *testing.T) {
 	l, err := PlanLand(ctx, wt, "next", repo)
 	require.NoError(t, err)
 
-	run(t, repo, "symbolic-ref", "refs/heads/next", "refs/heads/main")
+	testgit.Run(t, repo, "symbolic-ref", "refs/heads/next", "refs/heads/main")
 
 	_, err = PlanLand(ctx, wt, "next", repo)
 	require.ErrorContains(t, err, "next is a symbolic ref to refs/heads/main")

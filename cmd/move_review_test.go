@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // readyBundle stops a move of dev at the moment its work is ready on alpha and returns its id and the bundle alpha hands over.
@@ -117,40 +118,40 @@ func TestMoveThereAndBackWithAnUncommittedWorktree(t *testing.T) {
 	w := newMoveWorld(t, "alpha")
 	_, wt, branch := w.work(true)
 
-	tip := gitIn(t, wt, "rev-parse", "HEAD")
-	statusAlpha := gitIn(t, wt, "status", "--porcelain")
+	tip := testgit.Run(t, wt, "rev-parse", "HEAD")
+	statusAlpha := testgit.Run(t, wt, "status", "--porcelain")
 
 	out, errOut, err := w.move("dev", "beta")
 	require.NoError(t, err, out+errOut)
 
 	moved := w.assertMoved(branch)
 
-	assert.Equal(t, tip, gitIn(t, w.remote, "rev-parse", "refs/heads/"+branch), "origin's branch is the tip it was, not a commit of the move")
-	assert.NotContains(t, gitIn(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
-	assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"))
+	assert.Equal(t, tip, testgit.Run(t, w.remote, "rev-parse", "refs/heads/"+branch), "origin's branch is the tip it was, not a commit of the move")
+	assert.NotContains(t, testgit.Run(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
+	assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"))
 	assert.Equal(t, "form v2, not committed\n", readFile(t, filepath.Join(moved.Worktree, "form.txt")))
 	assert.Equal(t, "new file\n", readFile(t, filepath.Join(moved.Worktree, "extra.txt")))
-	assert.Equal(t, statusAlpha, gitIn(t, moved.Worktree, "status", "--porcelain"))
+	assert.Equal(t, statusAlpha, testgit.Run(t, moved.Worktree, "status", "--porcelain"))
 
 	// dev works on beta: commits what it has, goes on editing, and pushes the branch as an ordinary push (no force, no pull).
 	w.as("beta", func() { withRole(t, w.file("beta"), "dev", func(rs *shift.RoleState) { rs.Inbox = nil }) })
 
-	gitIn(t, moved.Worktree, "add", ".")
-	gitIn(t, moved.Worktree, "commit", "-q", "-m", "form v2")
-	gitIn(t, moved.Worktree, "push", "-q", "origin", branch)
+	testgit.Run(t, moved.Worktree, "add", ".")
+	testgit.Run(t, moved.Worktree, "commit", "-q", "-m", "form v2")
+	testgit.Run(t, moved.Worktree, "push", "-q", "origin", branch)
 
 	require.NoError(t, os.WriteFile(filepath.Join(moved.Worktree, "form.txt"), []byte("form v3, still uncommitted\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(moved.Worktree, "beta.txt"), []byte("only on beta\n"), 0o600))
 	require.NoError(t, os.Remove(filepath.Join(moved.Worktree, "extra.txt")))
 
-	statusBeta := gitIn(t, moved.Worktree, "status", "--porcelain")
-	betaTip := gitIn(t, moved.Worktree, "rev-parse", "HEAD")
+	statusBeta := testgit.Run(t, moved.Worktree, "status", "--porcelain")
+	betaTip := testgit.Run(t, moved.Worktree, "rev-parse", "HEAD")
 
 	// Back: the earlier task's worktree on alpha has the branch checked out and is in the way; with it gone the move goes on.
 	_, _, err = w.move("dev", "alpha")
 	require.ErrorContains(t, err, "is checked out in")
 
-	gitIn(t, w.repo("alpha"), "worktree", "remove", "--force", wt)
+	testgit.Run(t, w.repo("alpha"), "worktree", "remove", "--force", wt)
 
 	id := w.idOf(readJournalID(t, w))
 
@@ -172,15 +173,15 @@ func TestMoveThereAndBackWithAnUncommittedWorktree(t *testing.T) {
 	assert.Equal(t, "form v3, still uncommitted\n", readFile(t, filepath.Join(back.Worktree, "form.txt")))
 	assert.Equal(t, "only on beta\n", readFile(t, filepath.Join(back.Worktree, "beta.txt")))
 	assert.NoFileExists(t, filepath.Join(back.Worktree, "extra.txt"), "a file dev deleted is deleted there too")
-	assert.Equal(t, betaTip, gitIn(t, back.Worktree, "rev-parse", "HEAD"))
-	assert.Equal(t, statusBeta, gitIn(t, back.Worktree, "status", "--porcelain"))
+	assert.Equal(t, betaTip, testgit.Run(t, back.Worktree, "rev-parse", "HEAD"))
+	assert.Equal(t, statusBeta, testgit.Run(t, back.Worktree, "status", "--porcelain"))
 
-	assert.Equal(t, betaTip, gitIn(t, w.remote, "rev-parse", "refs/heads/"+branch))
-	assert.Equal(t, betaTip, gitIn(t, w.repo("alpha"), "rev-parse", "refs/heads/"+branch), "alpha's branch is origin's too")
-	assert.NotContains(t, gitIn(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
-	assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"), "no private ref is left on origin")
-	assert.Empty(t, gitIn(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
-	assert.Empty(t, gitIn(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
+	assert.Equal(t, betaTip, testgit.Run(t, w.remote, "rev-parse", "refs/heads/"+branch))
+	assert.Equal(t, betaTip, testgit.Run(t, w.repo("alpha"), "rev-parse", "refs/heads/"+branch), "alpha's branch is origin's too")
+	assert.NotContains(t, testgit.Run(t, w.remote, "log", "--format=%B", "refs/heads/"+branch), "Zmina-Move")
+	assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"), "no private ref is left on origin")
+	assert.Empty(t, testgit.Run(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
 }
 
 // A worktree whose index holds half of what the files hold (a file staged and edited again, one staged and deleted) is no state the move
@@ -190,11 +191,11 @@ func TestMoveCarriesTheFilesOfAPartlyStagedWorktree(t *testing.T) {
 	_, wt, branch := w.work(false)
 
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "staged.txt"), []byte("v1\n"), 0o600))
-	gitIn(t, wt, "add", "staged.txt")
+	testgit.Run(t, wt, "add", "staged.txt")
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "staged.txt"), []byte("v2\n"), 0o600))
 
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "gone.txt"), []byte("x\n"), 0o600))
-	gitIn(t, wt, "add", "gone.txt")
+	testgit.Run(t, wt, "add", "gone.txt")
 	require.NoError(t, os.Remove(filepath.Join(wt, "gone.txt")))
 
 	out, errOut, err := w.move("dev", "beta")
@@ -203,8 +204,8 @@ func TestMoveCarriesTheFilesOfAPartlyStagedWorktree(t *testing.T) {
 	moved := w.assertMoved(branch)
 	assert.Equal(t, "v2\n", readFile(t, filepath.Join(moved.Worktree, "staged.txt")), "what is in the files travels, not what was staged")
 	assert.NoFileExists(t, filepath.Join(moved.Worktree, "gone.txt"))
-	assert.Empty(t, gitIn(t, moved.Worktree, "diff", "--cached", "--name-only"), "nothing is staged there")
-	assert.Equal(t, "?? staged.txt", gitIn(t, moved.Worktree, "status", "--porcelain"))
+	assert.Empty(t, testgit.Run(t, moved.Worktree, "diff", "--cached", "--name-only"), "nothing is staged there")
+	assert.Equal(t, "?? staged.txt", testgit.Run(t, moved.Worktree, "status", "--porcelain"))
 }
 
 // What a worktree cannot give back (a merge, a cherry-pick or a rebase in progress, conflicts, a nested repository) is refused in the
@@ -213,8 +214,8 @@ func TestMoveRefusesBeforeParkingAWorktreeInTheMiddleOfSomething(t *testing.T) {
 	w := newMoveWorld(t, "alpha")
 	_, wt, _ := w.work(false)
 
-	head := gitIn(t, wt, "rev-parse", "HEAD")
-	mergeHead := gitIn(t, wt, "rev-parse", "--git-path", "MERGE_HEAD")
+	head := testgit.Run(t, wt, "rev-parse", "HEAD")
+	mergeHead := testgit.Run(t, wt, "rev-parse", "--git-path", "MERGE_HEAD")
 
 	if !filepath.IsAbs(mergeHead) {
 		mergeHead = filepath.Join(wt, mergeHead)
@@ -241,7 +242,7 @@ func TestMoveRefusesBeforeParkingAWorktreeInTheMiddleOfSomething(t *testing.T) {
 	// A nested repository.
 	nested := filepath.Join(wt, "vendor", "lib")
 	require.NoError(t, os.MkdirAll(nested, 0o700))
-	gitIn(t, nested, "init", "-q")
+	testgit.Run(t, nested, "init", "-q")
 	require.NoError(t, os.WriteFile(filepath.Join(nested, "x.txt"), []byte("x\n"), 0o600))
 	refuse("vendor/lib")
 	require.NoError(t, os.RemoveAll(filepath.Join(wt, "vendor")))
@@ -289,8 +290,8 @@ func TestMoveAbortAfterAPushThatFailedLeavesTheWorktreeAsItWas(t *testing.T) {
 	w := newMoveWorld(t, "alpha")
 	_, wt, branch := w.work(true)
 
-	tip := gitIn(t, wt, "rev-parse", "HEAD")
-	status := gitIn(t, wt, "status", "--porcelain")
+	tip := testgit.Run(t, wt, "rev-parse", "HEAD")
+	status := testgit.Run(t, wt, "status", "--porcelain")
 
 	hook := filepath.Join(w.remote, "hooks", "pre-receive")
 	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o700))
@@ -318,17 +319,17 @@ func TestMoveAbortAfterAPushThatFailedLeavesTheWorktreeAsItWas(t *testing.T) {
 	require.Len(t, j.Tasks, 1)
 	assert.NotEmpty(t, j.Tasks[0].WIP, "the journal knows of the commit as soon as it was made, though nothing was pushed")
 	assert.False(t, j.Tasks[0].Pushed)
-	assert.NotEmpty(t, gitIn(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
+	assert.NotEmpty(t, testgit.Run(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
 
 	out, errOut, err := w.move("dev", "beta", "--abort", id)
 	require.NoError(t, err, out+errOut)
 
-	assert.Equal(t, tip, gitIn(t, wt, "rev-parse", "HEAD"), "no commit of the move is at the tip of the branch")
-	assert.Equal(t, status, gitIn(t, wt, "status", "--porcelain"))
+	assert.Equal(t, tip, testgit.Run(t, wt, "rev-parse", "HEAD"), "no commit of the move is at the tip of the branch")
+	assert.Equal(t, status, testgit.Run(t, wt, "status", "--porcelain"))
 	assert.Equal(t, "form v2, not committed\n", readFile(t, filepath.Join(wt, "form.txt")))
-	assert.Empty(t, gitIn(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
-	assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"))
-	assert.NotContains(t, gitIn(t, w.remote, "log", "--format=%B", "--all"), "Zmina-Move")
+	assert.Empty(t, testgit.Run(t, w.repo("alpha"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"))
+	assert.NotContains(t, testgit.Run(t, w.remote, "log", "--format=%B", "--all"), "Zmina-Move")
 	assert.True(t, w.up("alpha", "dev"))
 	_ = branch
 }
@@ -620,7 +621,7 @@ func TestMovePreflightComparesTheOriginsGitResolves(t *testing.T) {
 
 	// A push URL on alpha that beta does not have.
 	other := filepath.Join(t.TempDir(), "elsewhere.git")
-	gitIn(t, w.repo("alpha"), "remote", "set-url", "--push", "origin", other)
+	testgit.Run(t, w.repo("alpha"), "remote", "set-url", "--push", "origin", other)
 
 	_, _, err := w.move("dev", "beta")
 	require.Error(t, err)
@@ -628,11 +629,11 @@ func TestMovePreflightComparesTheOriginsGitResolves(t *testing.T) {
 	assert.Contains(t, err.Error(), other)
 	assert.False(t, w.journal("alpha", "dev"), "nothing was begun")
 
-	gitIn(t, w.repo("alpha"), "config", "--unset", "remote.origin.pushurl")
+	testgit.Run(t, w.repo("alpha"), "config", "--unset", "remote.origin.pushurl")
 
 	// The same origin said through a rewrite on alpha (a spelling), which beta spells out: one origin.
-	gitIn(t, w.repo("alpha"), "config", "url."+w.remote+".insteadOf", "acme-origin:")
-	gitIn(t, w.repo("alpha"), "remote", "set-url", "origin", "acme-origin:")
+	testgit.Run(t, w.repo("alpha"), "config", "url."+w.remote+".insteadOf", "acme-origin:")
+	testgit.Run(t, w.repo("alpha"), "remote", "set-url", "origin", "acme-origin:")
 
 	out, errOut, err := w.move("dev", "beta")
 	require.NoError(t, err, out+errOut)
@@ -1403,8 +1404,8 @@ func TestMoveAbortAfterATakeCutShortLeavesNothingActiveOnTheOtherNode(t *testing
 	assert.False(t, w.up("beta", "dev"))
 	assert.True(t, w.up("alpha", "dev"))
 	assert.False(t, w.journal("alpha", "dev"))
-	assert.Empty(t, gitIn(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
-	assert.Empty(t, gitIn(t, w.remote, "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.remote, "for-each-ref", "refs/zmina-move"))
 
 	_, ok, err = move.OpenTaking(w.layout("beta"), "dev")
 	require.NoError(t, err)
@@ -1469,7 +1470,7 @@ func TestTakeThatFailsPartWayTakesBackWhatItMadeAndTheRetryStartsClean(t *testin
 	assert.False(t, ok, "no marker stays after a take that failed")
 	assert.Equal(t, "alpha", w.placed("beta", "dev"))
 	assert.True(t, w.journal("alpha", "dev"), "the move stays open on alpha")
-	assert.Empty(t, gitIn(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
+	assert.Empty(t, testgit.Run(t, w.repo("beta"), "for-each-ref", "refs/zmina-move"))
 
 	require.NoError(t, os.Remove(obstacle))
 
@@ -1514,7 +1515,7 @@ func TestATakeDoesNotReuseAClosedTaskOfAnEarlierTry(t *testing.T) {
 	assert.Contains(t, err.Error(), "is checked out in")
 	assert.Empty(t, w.active("beta", "alpha/T-2"), "no task of the work is active: the failed take made none that stayed")
 
-	gitIn(t, w.repo("beta"), "worktree", "remove", "--force", orphan[0].Worktree)
+	testgit.Run(t, w.repo("beta"), "worktree", "remove", "--force", orphan[0].Worktree)
 
 	out, errOut, err := w.move("dev", "beta", "--resume", id)
 	require.NoError(t, err, out+errOut)

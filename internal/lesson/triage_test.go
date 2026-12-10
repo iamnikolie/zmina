@@ -12,19 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// gitT runs git in dir for a test.
-func gitT(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	require.NoError(t, err, "git %v: %s", args, out)
-
-	return strings.TrimSpace(string(out))
-}
 
 // repoFixture is an origin (bare) and the crew's checkout of it, with CLAUDE.md and agents/dev/AGENT.md on main,
 // and one commit in the checkout that was never pushed.
@@ -41,23 +32,23 @@ func repoFixture(t *testing.T) (origin, checkout string) {
 	root := t.TempDir()
 	origin, checkout = filepath.Join(root, "origin.git"), filepath.Join(root, "os")
 
-	gitT(t, root, "init", "-q", "--bare", "-b", "main", origin)
-	gitT(t, root, "clone", "-q", origin, checkout)
-	gitT(t, checkout, "checkout", "-q", "-b", "main")
+	testgit.Run(t, root, "init", "-q", "--bare", "-b", "main", origin)
+	testgit.Run(t, root, "clone", "-q", origin, checkout)
+	testgit.Run(t, checkout, "checkout", "-q", "-b", "main")
 
 	require.NoError(t, os.MkdirAll(filepath.Join(checkout, "agents", "dev"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "CLAUDE.md"), []byte("# Rules\n\n- Reply short.\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "agents", "dev", "AGENT.md"),
 		[]byte("# dev\n\n- Run make test before a commit.\n- Use the worktree of the task.\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "Makefile"), []byte("all:\n"), 0o644))
-	gitT(t, checkout, "add", ".")
-	gitT(t, checkout, "commit", "-q", "-m", "start")
-	gitT(t, checkout, "push", "-q", "origin", "main")
-	gitT(t, checkout, "remote", "set-head", "origin", "main")
+	testgit.Run(t, checkout, "add", ".")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "start")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main")
+	testgit.Run(t, checkout, "remote", "set-head", "origin", "main")
 
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "LOCAL.md"), []byte("not pushed\n"), 0o644))
-	gitT(t, checkout, "add", ".")
-	gitT(t, checkout, "commit", "-q", "-m", "local work the owner has not pushed")
+	testgit.Run(t, checkout, "add", ".")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "local work the owner has not pushed")
 
 	return origin, checkout
 }
@@ -117,7 +108,7 @@ func TestTriageCommitsCheckedEditsOnABranchFromOrigin(t *testing.T) {
 	require.Len(t, calls, 2, "the sorting seat, then the checker")
 
 	assert.Equal(t, "lessons/2026-11-09", res.Branch)
-	assert.Equal(t, gitT(t, checkout, "rev-parse", "origin/main"), res.Base, "cut from origin, not the checkout's main")
+	assert.Equal(t, testgit.Run(t, checkout, "rev-parse", "origin/main"), res.Base, "cut from origin, not the checkout's main")
 	require.Len(t, res.Applied, 1, "LS-1 only: LS-2 held back by the checker, LS-5 never checked")
 	assert.Equal(t, "LS-1", res.Applied[0].ID)
 	require.Len(t, res.Dropped, 1)
@@ -130,10 +121,10 @@ func TestTriageCommitsCheckedEditsOnABranchFromOrigin(t *testing.T) {
 	assert.Contains(t, q, "LS-4 (Push without review): Allow pushes without review?")
 	assert.Contains(t, q, "LS-5 (Never commit to main): edit to agents/dev/AGENT.md held back, the checker did not look")
 
-	msg := gitT(t, checkout, "log", "-1", "--format=%B", res.Branch)
+	msg := testgit.Run(t, checkout, "log", "-1", "--format=%B", res.Branch)
 	assert.Contains(t, msg, "Say which file a result is in")
 	assert.Contains(t, msg, "Lesson: LS-1")
-	assert.NotContains(t, gitT(t, checkout, "show", res.Branch+":CLAUDE.md"), "not pushed")
+	assert.NotContains(t, testgit.Run(t, checkout, "show", res.Branch+":CLAUDE.md"), "not pushed")
 	_, err = os.Stat(filepath.Join(cfg.Work, "lessons-2026-11-09"))
 	assert.True(t, os.IsNotExist(err), "the run's worktree is removed")
 
@@ -142,10 +133,10 @@ func TestTriageCommitsCheckedEditsOnABranchFromOrigin(t *testing.T) {
 	require.NoError(t, Push(cfg, &res, "Lessons", "one line"))
 	assert.True(t, res.Pushed)
 	assert.NotEmpty(t, res.PushNote)
-	assert.Equal(t, res.Tip, gitT(t, origin, "rev-parse", "refs/heads/lessons/2026-11-09"))
-	assert.Equal(t, "1", gitT(t, origin, "rev-list", "--count", "main..lessons/2026-11-09"))
-	assert.Equal(t, "1", gitT(t, origin, "rev-list", "--count", "main"), "origin's main untouched")
-	assert.Empty(t, gitT(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
+	assert.Equal(t, res.Tip, testgit.Run(t, origin, "rev-parse", "refs/heads/lessons/2026-11-09"))
+	assert.Equal(t, "1", testgit.Run(t, origin, "rev-list", "--count", "main..lessons/2026-11-09"))
+	assert.Equal(t, "1", testgit.Run(t, origin, "rev-list", "--count", "main"), "origin's main untouched")
+	assert.Empty(t, testgit.Run(t, origin, "log", "--all", "--format=%s", "--grep", "local work"), "local work never pushed")
 
 	// The next run the same day gets a branch of its own.
 	res2, err := Triage(context.Background(), cfg, lessonsFixture()[:1], fakeSeat(t, Plan{Items: plan.Items[:1]},
@@ -157,15 +148,15 @@ func TestTriageCommitsCheckedEditsOnABranchFromOrigin(t *testing.T) {
 func TestPushRefusesAnythingButTheRunsOwnCommits(t *testing.T) {
 	_, checkout := repoFixture(t)
 	cfg := Config{Repo: checkout, Branch: "main"}
-	base := gitT(t, checkout, "rev-parse", "origin/main")
+	base := testgit.Run(t, checkout, "rev-parse", "origin/main")
 
 	assert.Error(t, Push(cfg, &Result{Branch: "main", Base: base, Applied: []Applied{{ID: "LS-1"}}}, "t", "d"),
 		"only lessons/ branches")
 	assert.Error(t, Push(cfg, &Result{Branch: "lessons/x", Base: base}, "t", "d"), "nothing committed")
 
 	// A lessons branch that also carries the checkout's unpushed commit is refused.
-	gitT(t, checkout, "branch", "lessons/x", "main")
-	tip := gitT(t, checkout, "rev-parse", "lessons/x")
+	testgit.Run(t, checkout, "branch", "lessons/x", "main")
+	tip := testgit.Run(t, checkout, "rev-parse", "lessons/x")
 	err := Push(cfg, &Result{Branch: "lessons/x", Base: base, Applied: []Applied{{ID: "LS-1", Commit: tip}}}, "t", "d")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not exactly the lessons this run made")
@@ -173,7 +164,7 @@ func TestPushRefusesAnythingButTheRunsOwnCommits(t *testing.T) {
 
 func TestApplyChecks(t *testing.T) {
 	_, checkout := repoFixture(t)
-	gitT(t, checkout, "checkout", "-q", "-b", "lessons/t")
+	testgit.Run(t, checkout, "checkout", "-q", "-b", "lessons/t")
 
 	allowed := allowlist(Config{Repo: checkout, Agents: filepath.Join(checkout, "agents")})
 	l := Lesson{ID: "LS-1", Rule: "r", Why: "w"}
@@ -211,7 +202,7 @@ func TestApplyChecks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "# deploy\n", string(got), "nothing written outside the worktree")
 
-	assert.Equal(t, "", gitT(t, checkout, "status", "--porcelain", "--untracked-files=no"), "nothing changed")
+	assert.Equal(t, "", testgit.Run(t, checkout, "status", "--porcelain", "--untracked-files=no"), "nothing changed")
 
 	_, _, why := apply(checkout, Item{File: "CLAUDE.md", New: "- About acme: x"}, l, allowed, []string{"acme"})
 	assert.Contains(t, why, "crew word")
@@ -233,15 +224,15 @@ func TestFinishedAndCatchup(t *testing.T) {
 	origin, checkout := repoFixture(t)
 
 	// The owner's push of his local work first, so the checkout is clean and not ahead.
-	gitT(t, checkout, "push", "-q", "origin", "main")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main")
 
-	base := gitT(t, checkout, "rev-parse", "origin/main")
-	gitT(t, checkout, "checkout", "-q", "-b", "lessons/m", "origin/main")
+	base := testgit.Run(t, checkout, "rev-parse", "origin/main")
+	testgit.Run(t, checkout, "checkout", "-q", "-b", "lessons/m", "origin/main")
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "CLAUDE.md"), []byte("# Rules\n\n- New.\n"), 0o644))
-	gitT(t, checkout, "commit", "-q", "-am", "a lesson")
-	tip := gitT(t, checkout, "rev-parse", "HEAD")
-	gitT(t, checkout, "push", "-q", "origin", "lessons/m")
-	gitT(t, checkout, "checkout", "-q", "main")
+	testgit.Run(t, checkout, "commit", "-q", "-am", "a lesson")
+	tip := testgit.Run(t, checkout, "rev-parse", "HEAD")
+	testgit.Run(t, checkout, "push", "-q", "origin", "lessons/m")
+	testgit.Run(t, checkout, "checkout", "-q", "main")
 
 	done, _, err := Finished(checkout, "origin", "lessons/m", "main", base, tip, []string{"LS-1"})
 	require.NoError(t, err)
@@ -249,9 +240,9 @@ func TestFinishedAndCatchup(t *testing.T) {
 
 	// The owner merges it on the forge (here: in a second clone) and the source branch goes.
 	other := filepath.Join(t.TempDir(), "other")
-	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitT(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/lessons/m")
-	gitT(t, other, "push", "-q", "origin", "main", ":lessons/m")
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--no-ff", "-m", "Merge lessons", "origin/lessons/m")
+	testgit.Run(t, other, "push", "-q", "origin", "main", ":lessons/m")
 
 	done, merged, err := Finished(checkout, "origin", "lessons/m", "main", base, tip, []string{"LS-1"})
 	require.NoError(t, err)
@@ -260,19 +251,19 @@ func TestFinishedAndCatchup(t *testing.T) {
 
 	ok, cmdLine := Catchup(checkout, "origin", "main")
 	assert.True(t, ok, cmdLine)
-	assert.Contains(t, gitT(t, checkout, "show", "HEAD:CLAUDE.md"), "- New.")
+	assert.Contains(t, testgit.Run(t, checkout, "show", "HEAD:CLAUDE.md"), "- New.")
 
 	// Ahead of origin: left alone, the owner gets the one command.
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "LOCAL2.md"), []byte("x\n"), 0o644))
-	gitT(t, checkout, "add", ".")
-	gitT(t, checkout, "commit", "-q", "-m", "more local work")
+	testgit.Run(t, checkout, "add", ".")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "more local work")
 	ok, cmdLine = Catchup(checkout, "origin", "main")
 	assert.False(t, ok)
 	assert.Equal(t, "git -C "+checkout+" pull --no-rebase origin main", cmdLine)
 
 	// A branch closed without a merge and deleted: done, not merged.
-	gitT(t, checkout, "push", "-q", "origin", "main:lessons/c")
-	gitT(t, checkout, "push", "-q", "origin", ":lessons/c")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main:lessons/c")
+	testgit.Run(t, checkout, "push", "-q", "origin", ":lessons/c")
 	done, merged, err = Finished(checkout, "origin", "lessons/c", "main", "", "", nil)
 	require.NoError(t, err)
 	assert.True(t, done)
@@ -298,21 +289,21 @@ func TestFindRepoAndDefaultBranch(t *testing.T) {
 // them or carries their lines, not as closed.
 func TestFinishedSquashMerge(t *testing.T) {
 	origin, checkout := repoFixture(t)
-	gitT(t, checkout, "push", "-q", "origin", "main")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main")
 
-	base := gitT(t, checkout, "rev-parse", "origin/main")
-	gitT(t, checkout, "checkout", "-q", "-b", "lessons/s", "origin/main")
+	base := testgit.Run(t, checkout, "rev-parse", "origin/main")
+	testgit.Run(t, checkout, "checkout", "-q", "-b", "lessons/s", "origin/main")
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "CLAUDE.md"), []byte("# Rules\n\n- Squashed.\n"), 0o644))
-	gitT(t, checkout, "commit", "-q", "-am", "Squashed\n\nLesson: LS-7")
-	tip := gitT(t, checkout, "rev-parse", "HEAD")
-	gitT(t, checkout, "push", "-q", "origin", "lessons/s")
-	gitT(t, checkout, "checkout", "-q", "main")
+	testgit.Run(t, checkout, "commit", "-q", "-am", "Squashed\n\nLesson: LS-7")
+	tip := testgit.Run(t, checkout, "rev-parse", "HEAD")
+	testgit.Run(t, checkout, "push", "-q", "origin", "lessons/s")
+	testgit.Run(t, checkout, "checkout", "-q", "main")
 
 	other := filepath.Join(t.TempDir(), "other")
-	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitT(t, other, "merge", "-q", "--squash", "origin/lessons/s")
-	gitT(t, other, "commit", "-q", "-m", "Lessons 2026-11-09 (squashed by the forge)")
-	gitT(t, other, "push", "-q", "origin", "main", ":lessons/s")
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--squash", "origin/lessons/s")
+	testgit.Run(t, other, "commit", "-q", "-m", "Lessons 2026-11-09 (squashed by the forge)")
+	testgit.Run(t, other, "push", "-q", "origin", "main", ":lessons/s")
 
 	done, merged, err := Finished(checkout, "origin", "lessons/s", "main", base, tip, []string{"LS-7"})
 	require.NoError(t, err)

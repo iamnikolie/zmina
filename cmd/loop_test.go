@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // testLoopEnv is the loop's world with real git in the test's repository, and a fake make.
@@ -69,14 +69,7 @@ func loopCrewFile(t *testing.T, change string) (string, func(dir string, args ..
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(file, append(raw, []byte("loop: {repo: api}\n")...), 0o600))
 
-	git := func(dir string, args ...string) string {
-		t.Helper()
-
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-
-		return strings.TrimSpace(string(out))
-	}
+	git := testgit.For(t)
 
 	tk := afterMergeTask(t, file, "T-1")
 	if change != "" {
@@ -114,11 +107,9 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 	}
 
 	// Main as the test repository has it is known green: a red gate is the task's own, as before a main checked alone.
-	main, err := exec.Command("git", "-C", c.LoopRepo(), "rev-parse", "--verify", "main").Output()
-	require.NoError(t, err)
+	main := testgit.Run(t, c.LoopRepo(), "rev-parse", "--verify", "main")
 
-	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `", "main_green": "` +
-		strings.TrimSpace(string(main)) + `"}`
+	raw := `{"since": "` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `", "main_green": "` + main + `"}`
 	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(raw), 0o600))
 
 	return a, env, &out

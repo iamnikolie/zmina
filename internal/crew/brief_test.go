@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,8 +18,8 @@ func TestBriefIsUnderTheCrewsFolderNotTheClone(t *testing.T) {
 	file := filepath.Join(clone, "crew", "crew.yaml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
 	require.NoError(t, os.WriteFile(file, []byte("namespace: /ns\nclaude: claude\nroles:\n  dispatcher: {}\n  dev: {}\n"), 0o644))
-	git(t, clone, "add", "crew/crew.yaml")
-	git(t, clone, "commit", "-q", "-m", "crew")
+	testgit.Run(t, clone, "add", "crew/crew.yaml")
+	testgit.Run(t, clone, "commit", "-q", "-m", "crew")
 
 	home := t.TempDir()
 	link := filepath.Join(home, "crew.yaml")
@@ -35,5 +36,5 @@ func TestBriefIsUnderTheCrewsFolderNotTheClone(t *testing.T) {
 	// Written there, it leaves the clone clean.
 	require.NoError(t, os.MkdirAll(filepath.Dir(brief), 0o700))
 	require.NoError(t, os.WriteFile(brief, []byte("brief"), 0o600))
-	assert.Empty(t, git(t, clone, "status", "--porcelain"))
+	assert.Empty(t, testgit.Run(t, clone, "status", "--porcelain"))
 }

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,9 +17,9 @@ func TestBranchesWorktreesAndAhead(t *testing.T) {
 	repo, rev, head := reachRepo(t)
 
 	other := filepath.Join(t.TempDir(), "other")
-	run(t, repo, "worktree", "add", "-q", "-b", "side", other, "main")
+	testgit.Run(t, repo, "worktree", "add", "-q", "-b", "side", other, "main")
 	detached := filepath.Join(t.TempDir(), "detached")
-	run(t, repo, "worktree", "add", "-q", "--detach", detached, "main")
+	testgit.Run(t, repo, "worktree", "add", "-q", "--detach", detached, "main")
 
 	branches, err := Branches(ctx, repo)
 	require.NoError(t, err)

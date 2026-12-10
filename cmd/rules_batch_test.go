@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
 // batchFixture is a crew with rules: {accept: shadow}, auto_review and a done_check (the tests' fake runs it), a repository api
@@ -54,10 +54,7 @@ func newBatchFixture(t *testing.T) *batchFixture {
 func (f *batchFixture) git(dir string, args ...string) string {
 	f.t.Helper()
 
-	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
-	require.NoError(f.t, err, string(out))
-
-	return strings.TrimSpace(string(out))
+	return testgit.Run(f.t, dir, args...)
 }
 
 // commit puts a file on next and returns next's head.
@@ -496,10 +493,10 @@ func TestRuleAcceptTaskStoredBase(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := filepath.Join(filepath.Dir(file), "api")
-	base := gitOut(t, repo, "rev-parse", "main")
+	base := testgit.Run(t, repo, "rev-parse", "main")
 	assert.Equal(t, base, ruleAskOf(t, file, "A-1").Rule.Base)
 
-	gitOut(t, repo, "merge", "-q", "--ff-only", tk.Branch)
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", tk.Branch)
 
 	rulesPassFake(t, file)
 

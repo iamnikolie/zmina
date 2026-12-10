@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -52,8 +53,8 @@ func codeTask(t *testing.T, file, role string) (id, wt string) {
 	wt = readTask(t, file, id).Worktree
 
 	require.NoError(t, os.WriteFile(filepath.Join(wt, "limit.go"), []byte(limitGo), 0o600))
-	gitIn(t, wt, "add", ".")
-	gitIn(t, wt, "commit", "-q", "-m", "limit")
+	testgit.Run(t, wt, "add", ".")
+	testgit.Run(t, wt, "commit", "-q", "-m", "limit")
 
 	return id, wt
 }
@@ -84,8 +85,8 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 	file := verifyCrew(t, plantKey)
 	repo := filepath.Join(filepath.Dir(file), "api")
 	id, wt := codeTask(t, file, "dev")
-	head := gitIn(t, wt, "rev-parse", "HEAD")
-	refs := gitIn(t, repo, "for-each-ref")
+	head := testgit.Run(t, wt, "rev-parse", "HEAD")
+	refs := testgit.Run(t, repo, "for-each-ref")
 
 	closeAs(t, file, "dev", id)
 
@@ -98,7 +99,7 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 	assert.NotContains(t, rev.Asked, wt+",")
 	assert.NotContains(t, copyDir, "T-2", "the path names no review")
 	assert.Equal(t, filepath.Base(wt), filepath.Base(copyDir))
-	assert.Equal(t, readTask(t, file, id).Branch, gitIn(t, copyDir, "branch", "--show-current"), "on the work's branch")
+	assert.Equal(t, readTask(t, file, id).Branch, testgit.Run(t, copyDir, "branch", "--show-current"), "on the work's branch")
 
 	r := plantOf(t, file, "T-2")
 	assert.Equal(t, plant.Plant{File: "limit.go", Line: 3, Kind: "lt-to-le", Before: "func ok(n int) bool { return n < 3 }",
@@ -112,15 +113,15 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 	assert.Equal(t, head, r.Head)
 	assert.Empty(t, r.Outcome)
 
-	assert.Equal(t, r.Planted, gitIn(t, copyDir, "rev-parse", "HEAD"))
-	assert.Contains(t, gitIn(t, copyDir, "diff", "main...HEAD"), "+func ok(n int) bool { return n <= 3 }")
-	assert.Equal(t, gitIn(t, wt, "rev-parse", "HEAD~1"), gitIn(t, copyDir, "rev-parse", "HEAD~1"), "the head amended, over its parent")
+	assert.Equal(t, r.Planted, testgit.Run(t, copyDir, "rev-parse", "HEAD"))
+	assert.Contains(t, testgit.Run(t, copyDir, "diff", "main...HEAD"), "+func ok(n int) bool { return n <= 3 }")
+	assert.Equal(t, testgit.Run(t, wt, "rev-parse", "HEAD~1"), testgit.Run(t, copyDir, "rev-parse", "HEAD~1"), "the head amended, over its parent")
 
 	got, err := os.ReadFile(filepath.Join(wt, "limit.go"))
 	require.NoError(t, err)
 	assert.Equal(t, limitGo, string(got), "the work is untouched")
-	assert.Equal(t, head, gitIn(t, wt, "rev-parse", "HEAD"))
-	assert.Equal(t, refs, gitIn(t, repo, "for-each-ref"), "no ref of the work's repository moved")
+	assert.Equal(t, head, testgit.Run(t, wt, "rev-parse", "HEAD"))
+	assert.Equal(t, refs, testgit.Run(t, repo, "for-each-ref"), "no ref of the work's repository moved")
 	assert.Error(t, exec.Command("git", "-C", repo, "cat-file", "-e", r.Planted).Run(), "the planted commit is only in the copy")
 	assert.NoFileExists(t, filepath.Join(filepath.Dir(file), "plants", "pending", id+".json"), "the pending plant is the review's now")
 

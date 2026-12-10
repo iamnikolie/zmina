@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -45,10 +46,10 @@ func reviewCrewRoutes(t *testing.T, seats, routes, key string) string {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	return file
 }
@@ -225,10 +226,10 @@ func TestReviewLoopIsInertWithoutAReviewRule(t *testing.T) {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id, "--note", "shipped")
@@ -349,7 +350,7 @@ func TestARoleClosingAWorktreeTaskMakesTheReviewAndStartsTheReviewer(t *testing.
 	assert.Contains(t, shown, "review: round 1 is T-2\n")
 
 	// The worktree stays for the reviewer: a collection leaves it while the review is open, merged or not.
-	gitIn(t, filepath.Join(filepath.Dir(file), "api"), "merge", "-q", "--ff-only", work.Branch)
+	testgit.Run(t, filepath.Join(filepath.Dir(file), "api"), "merge", "-q", "--ff-only", work.Branch)
 
 	gc, _, err := zm(t, file, "task", "gc", "--dry-run")
 	require.NoError(t, err)
@@ -610,7 +611,7 @@ func TestAnAcceptIsOneQuietLineAndNoDoneNote(t *testing.T) {
 	assert.Len(t, eventsNamed(t, file, "review-verdict"), 1)
 
 	// The review is over: the merged work is collected as any.
-	gitIn(t, filepath.Join(filepath.Dir(file), "api"), "merge", "-q", "--ff-only", readTask(t, file, id).Branch)
+	testgit.Run(t, filepath.Join(filepath.Dir(file), "api"), "merge", "-q", "--ff-only", readTask(t, file, id).Branch)
 
 	gc, _, err := zm(t, file, "task", "gc", "--dry-run")
 	require.NoError(t, err)
@@ -637,7 +638,7 @@ func TestReviewRejectReopenNoteNamesTheReviewedHead(t *testing.T) {
 
 			head := rev.Review.Head
 			require.Len(t, head, 40, "the review records the commit it is of")
-			assert.Equal(t, strings.TrimSpace(gitIn(t, readTask(t, file, id).Worktree, "rev-parse", "HEAD")), head)
+			assert.Equal(t, strings.TrimSpace(testgit.Run(t, readTask(t, file, id).Worktree, "rev-parse", "HEAD")), head)
 
 			at := ", reviewed at " + head[:12]
 
@@ -1009,10 +1010,10 @@ func TestNoSeatMeansOneNoteToTheDispatcher(t *testing.T) {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	out := closeAs(t, file, "dev", id)
@@ -1223,14 +1224,14 @@ func TestANoSeatReviewEndsAfterADay(t *testing.T) {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)
-	gitIn(t, repo, "merge", "-q", "--ff-only", readTask(t, file, id).Branch)
+	testgit.Run(t, repo, "merge", "-q", "--ff-only", readTask(t, file, id).Branch)
 
 	require.Len(t, dispatcherLines(t, file), 1, "waits for a seat: told")
 
@@ -1273,10 +1274,10 @@ func TestTheOwnerEndsAReviewThatWaitsForASeat(t *testing.T) {
 
 	repo := filepath.Join(filepath.Dir(file), "api")
 	require.NoError(t, os.MkdirAll(repo, 0o700))
-	gitIn(t, repo, "init", "-q", "-b", "main")
+	testgit.Run(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	gitIn(t, repo, "add", ".")
-	gitIn(t, repo, "commit", "-q", "-m", "a")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "a")
 
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)

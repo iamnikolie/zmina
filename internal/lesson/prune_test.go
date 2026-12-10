@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,14 +21,14 @@ func pruneFixture(t *testing.T) (origin, checkout string) {
 	t.Helper()
 
 	origin, checkout = repoFixture(t)
-	gitT(t, checkout, "reset", "-q", "--hard", "origin/main")
+	testgit.Run(t, checkout, "reset", "-q", "--hard", "origin/main")
 
 	lesson := func(id, file, add, why string) {
 		full := filepath.Join(checkout, file)
 		raw, err := os.ReadFile(full)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(full, append(raw, []byte(add+"\n")...), 0o644))
-		gitT(t, checkout, "commit", "-q", "-am", "A rule\n\nWhy: "+why+"\nFrom: dev\nLesson: "+id)
+		testgit.Run(t, checkout, "commit", "-q", "-am", "A rule\n\nWhy: "+why+"\nFrom: dev\nLesson: "+id)
 	}
 
 	lesson("LS-1", "CLAUDE.md", "- Run tools/old.sh before a release.", "the release broke")
@@ -42,9 +43,9 @@ func pruneFixture(t *testing.T) (origin, checkout string) {
 		[]byte(strings.Replace(string(raw), "- A rule edited away.\n", "", 1)), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(checkout, "tools"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "tools", "README.md"), []byte("old.sh is gone; make release does it.\n"), 0o644))
-	gitT(t, checkout, "add", ".")
-	gitT(t, checkout, "commit", "-q", "-m", "tidy by hand")
-	gitT(t, checkout, "push", "-q", "origin", "main")
+	testgit.Run(t, checkout, "add", ".")
+	testgit.Run(t, checkout, "commit", "-q", "-m", "tidy by hand")
+	testgit.Run(t, checkout, "push", "-q", "origin", "main")
 
 	return origin, checkout
 }
@@ -137,25 +138,25 @@ func TestPruneCommitsCheckedRemovalsOneARule(t *testing.T) {
 	assert.Equal(t, "CLAUDE.md", res.Sizes[0].File)
 	assert.Equal(t, int64(len("- Run tools/old.sh before a release.\n- Keep replies short.\n")), res.Saved())
 
-	msg := gitT(t, checkout, "show", "-s", "--format=%B", res.Pruned[0].Commit)
+	msg := testgit.Run(t, checkout, "show", "-s", "--format=%B", res.Pruned[0].Commit)
 	assert.Contains(t, msg, "Prune LS-1 (stale)")
 	assert.Contains(t, msg, "Evidence: old.sh is gone (tools/README.md)")
 	assert.Contains(t, msg, "\nPrune: LS-1")
-	assert.Contains(t, gitT(t, checkout, "show", "-s", "--format=%B", res.Pruned[1].Commit), "With: - Reply short.")
+	assert.Contains(t, testgit.Run(t, checkout, "show", "-s", "--format=%B", res.Pruned[1].Commit), "With: - Reply short.")
 
-	assert.Equal(t, "# Rules\n\n- Reply short.", gitT(t, checkout, "show", res.Branch+":CLAUDE.md"))
-	assert.Equal(t, gitT(t, checkout, "rev-parse", "origin/main"), gitT(t, checkout, "rev-parse", "main"), "the checkout is untouched")
+	assert.Equal(t, "# Rules\n\n- Reply short.", testgit.Run(t, checkout, "show", res.Branch+":CLAUDE.md"))
+	assert.Equal(t, testgit.Run(t, checkout, "rev-parse", "origin/main"), testgit.Run(t, checkout, "rev-parse", "main"), "the checkout is untouched")
 
 	require.NoError(t, PushPrune(pruneConfig(t, checkout), &res, "Prune", "two rules"))
 	assert.True(t, res.Pushed)
-	assert.Equal(t, res.Tip, gitT(t, origin, "rev-parse", res.Branch))
+	assert.Equal(t, res.Tip, testgit.Run(t, origin, "rev-parse", res.Branch))
 
 	// Merged by squash on the forge: the lines it took out are gone from main, and the pass knows it.
 	other := filepath.Join(t.TempDir(), "other")
-	gitT(t, filepath.Dir(other), "clone", "-q", origin, other)
-	gitT(t, other, "merge", "-q", "--squash", "origin/"+res.Branch)
-	gitT(t, other, "commit", "-q", "-m", "Pruned rules")
-	gitT(t, other, "push", "-q", "origin", "main")
+	testgit.Run(t, filepath.Dir(other), "clone", "-q", origin, other)
+	testgit.Run(t, other, "merge", "-q", "--squash", "origin/"+res.Branch)
+	testgit.Run(t, other, "commit", "-q", "-m", "Pruned rules")
+	testgit.Run(t, other, "push", "-q", "origin", "main")
 
 	done, merged, err := FinishedPrune(checkout, "origin", res.Branch, "main", res.Base, res.Tip, []string{"LS-1", "LS-2"})
 	require.NoError(t, err)
@@ -203,7 +204,7 @@ func TestPruneLeavesRulesOnProbation(t *testing.T) {
 	require.Len(t, res.Held, 2, "the hand-written verdicts on LS-1's line, whole or in part")
 	assert.Contains(t, res.Held[0], "not applied, it changes LS-1, on probation")
 	assert.Contains(t, res.Held[1], "not applied, it changes LS-1, on probation")
-	assert.Contains(t, gitT(t, checkout, "show", res.Branch+":CLAUDE.md"), rule)
+	assert.Contains(t, testgit.Run(t, checkout, "show", res.Branch+":CLAUDE.md"), rule)
 }
 
 func TestPruneNeverRunsTheSeatWithNothingToRead(t *testing.T) {
@@ -244,7 +245,7 @@ func TestApplyPruneChecks(t *testing.T) {
 	patterns := allowlist(cfg)
 
 	wt := filepath.Join(t.TempDir(), "wt")
-	gitT(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
+	testgit.Run(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
 
 	rule := Rule{ID: "LS-2", File: "CLAUDE.md", Text: "- Keep replies short.", Commit: "x"}
 	gone := Edit{File: "CLAUDE.md", Old: "- Keep replies short.\n"}
@@ -276,8 +277,8 @@ func TestApplyPruneChecks(t *testing.T) {
 		assert.Contains(t, why, c.why, name)
 	}
 
-	assert.Equal(t, gitT(t, checkout, "rev-parse", "origin/main"), gitT(t, wt, "rev-parse", "HEAD"), "nothing committed")
-	assert.Empty(t, gitT(t, wt, "status", "--porcelain"), "nothing left changed")
+	assert.Equal(t, testgit.Run(t, checkout, "rev-parse", "origin/main"), testgit.Run(t, wt, "rev-parse", "HEAD"), "nothing committed")
+	assert.Empty(t, testgit.Run(t, wt, "status", "--porcelain"), "nothing left changed")
 }
 
 func TestPushPruneRefusesAnythingButThePassesCommits(t *testing.T) {
@@ -286,9 +287,9 @@ func TestPushPruneRefusesAnythingButThePassesCommits(t *testing.T) {
 	res := PruneResult{Branch: "lessons/2026-11-30", Pruned: []Pruned{{ID: "LS-1"}}}
 	require.ErrorContains(t, PushPrune(pruneConfig(t, checkout), &res, "t", "d"), "not a prune branch")
 
-	gitT(t, checkout, "branch", "lessons/prune-x", "main")
-	res = PruneResult{Branch: "lessons/prune-x", Base: gitT(t, checkout, "rev-parse", "main~1"),
-		Pruned: []Pruned{{ID: "LS-1", Commit: gitT(t, checkout, "rev-parse", "main"), Files: []string{"CLAUDE.md"}}}}
+	testgit.Run(t, checkout, "branch", "lessons/prune-x", "main")
+	res = PruneResult{Branch: "lessons/prune-x", Base: testgit.Run(t, checkout, "rev-parse", "main~1"),
+		Pruned: []Pruned{{ID: "LS-1", Commit: testgit.Run(t, checkout, "rev-parse", "main"), Files: []string{"CLAUDE.md"}}}}
 	require.ErrorContains(t, PushPrune(pruneConfig(t, checkout), &res, "t", "d"), "not exactly the rules")
 }
 
@@ -300,7 +301,7 @@ func TestApplyPruneMergeMayWidenTheRuleThatStays(t *testing.T) {
 	patterns := allowlist(cfg)
 
 	wt := filepath.Join(t.TempDir(), "wt")
-	gitT(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
+	testgit.Run(t, checkout, "worktree", "add", "-q", "-b", "lessons/prune-test", wt, "origin/main")
 
 	rule := Rule{ID: "LS-3", File: "agents/dev/AGENT.md", Text: "- Name the worktree in a result.", Commit: "x"}
 	gone := Edit{File: "agents/dev/AGENT.md", Old: "- Name the worktree in a result.\n"}
@@ -325,11 +326,11 @@ func TestApplyPruneMergeMayWidenTheRuleThatStays(t *testing.T) {
 	require.NotEmpty(t, sha)
 	assert.Equal(t, []string{"agents/dev/AGENT.md"}, files)
 
-	text := gitT(t, wt, "show", "HEAD:agents/dev/AGENT.md")
+	text := testgit.Run(t, wt, "show", "HEAD:agents/dev/AGENT.md")
 	assert.NotContains(t, text, "- Name the worktree in a result.")
 	assert.NotContains(t, text, with)
 	assert.Contains(t, text, "- Use and name the task's worktree in results.")
-	assert.Empty(t, gitT(t, wt, "status", "--porcelain"))
+	assert.Empty(t, testgit.Run(t, wt, "status", "--porcelain"))
 }
 
 // raceGit puts a git on PATH that, at the pass's first command creating its branch (worktree add -b, or git branch),
@@ -365,8 +366,8 @@ func TestPruneNeverTakesABranchCutMeanwhileForItsOwn(t *testing.T) {
 	cfg := pruneConfig(t, checkout)
 	branch := PruneBranchPrefix + cfg.Now.Format("2006-01-02")
 
-	tree := gitT(t, checkout, "rev-parse", "HEAD^{tree}")
-	theirs := gitT(t, checkout, "commit-tree", tree, "-p", "HEAD", "-m", "Other crew unpushed work")
+	tree := testgit.Run(t, checkout, "rev-parse", "HEAD^{tree}")
+	theirs := testgit.Run(t, checkout, "commit-tree", tree, "-p", "HEAD", "-m", "Other crew unpushed work")
 	raceGit(t, theirs)
 
 	calls := 0
@@ -377,27 +378,27 @@ func TestPruneNeverTakesABranchCutMeanwhileForItsOwn(t *testing.T) {
 	assert.False(t, res.Made)
 	assert.Zero(t, calls)
 	require.NoError(t, DropPruneBranch(checkout, res))
-	assert.Equal(t, theirs, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+branch),
+	assert.Equal(t, theirs, testgit.Run(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/"+branch),
 		"another crew's branch and its unpushed tip stay")
 }
 
 // A pass's branch goes only when the pass cut it and only from where the pass left it.
 func TestDropPruneBranch(t *testing.T) {
 	_, checkout := pruneFixture(t)
-	base := gitT(t, checkout, "rev-parse", "origin/main")
-	tree := gitT(t, checkout, "rev-parse", "HEAD^{tree}")
-	moved := gitT(t, checkout, "commit-tree", tree, "-p", base, "-m", "work on it since")
+	base := testgit.Run(t, checkout, "rev-parse", "origin/main")
+	tree := testgit.Run(t, checkout, "rev-parse", "HEAD^{tree}")
+	moved := testgit.Run(t, checkout, "commit-tree", tree, "-p", base, "-m", "work on it since")
 
-	gitT(t, checkout, "branch", "lessons/prune-a", base)
-	gitT(t, checkout, "branch", "lessons/prune-b", moved)
-	gitT(t, checkout, "branch", "lessons/prune-c", base)
+	testgit.Run(t, checkout, "branch", "lessons/prune-a", base)
+	testgit.Run(t, checkout, "branch", "lessons/prune-b", moved)
+	testgit.Run(t, checkout, "branch", "lessons/prune-c", base)
 
 	require.NoError(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-a", Base: base}), "not cut by the pass")
 	require.Error(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-b", Base: base, Made: true}), "moved")
 	require.NoError(t, DropPruneBranch(checkout, PruneResult{Branch: "lessons/prune-c", Base: base, Made: true}))
 
-	assert.Equal(t, base, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-a"))
-	assert.Equal(t, moved, gitT(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-b"))
+	assert.Equal(t, base, testgit.Run(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-a"))
+	assert.Equal(t, moved, testgit.Run(t, checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-b"))
 	_, err := Git(checkout, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-c")
 	assert.Error(t, err, "the pass's own branch, where it left it, goes")
 }
@@ -408,13 +409,13 @@ func TestPruneKeepsForeignWorkMovedOntoItsBranchName(t *testing.T) {
 	_, repo := pruneFixture(t)
 	cfg := pruneConfig(t, repo)
 	branch := PruneBranchPrefix + cfg.Now.Format("2006-01-02")
-	base := gitT(t, repo, "rev-parse", "origin/main")
+	base := testgit.Run(t, repo, "rev-parse", "origin/main")
 
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "foreign.txt"), []byte("Unpushed work from another creator\n"), 0o644))
-	gitT(t, repo, "add", "foreign.txt")
-	gitT(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
-	foreign := gitT(t, repo, "rev-parse", "HEAD")
-	gitT(t, repo, "reset", "-q", "--hard", base)
+	testgit.Run(t, repo, "add", "foreign.txt")
+	testgit.Run(t, repo, "commit", "-q", "-m", "Foreign unpushed work")
+	foreign := testgit.Run(t, repo, "rev-parse", "HEAD")
+	testgit.Run(t, repo, "reset", "-q", "--hard", base)
 
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
@@ -443,27 +444,27 @@ exec "$MOVE_GIT" "$@"
 
 	_ = DropPruneBranch(repo, res)
 
-	assert.NotEmpty(t, gitT(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
+	assert.NotEmpty(t, testgit.Run(t, repo, "for-each-ref", "--format=%(objectname)", "--contains", foreign, "refs/heads/"),
 		"the other creator's unpushed commit keeps a branch")
-	assert.Equal(t, foreign, gitT(t, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch))
+	assert.Equal(t, foreign, testgit.Run(t, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch))
 }
 
 // A branch the pass cut whose history holds a commit it did not make is kept, though it sits where the pass left it.
 func TestDropPruneBranchKeepsHistoryItDidNotMake(t *testing.T) {
 	_, repo := pruneFixture(t)
-	base := gitT(t, repo, "rev-parse", "origin/main")
-	tree := gitT(t, repo, "rev-parse", base+"^{tree}")
-	foreign := gitT(t, repo, "commit-tree", tree, "-p", base, "-m", "foreign work")
-	own := gitT(t, repo, "commit-tree", tree, "-p", foreign, "-m", "Prune LS-1")
-	clean := gitT(t, repo, "commit-tree", tree, "-p", base, "-m", "Prune LS-1")
+	base := testgit.Run(t, repo, "rev-parse", "origin/main")
+	tree := testgit.Run(t, repo, "rev-parse", base+"^{tree}")
+	foreign := testgit.Run(t, repo, "commit-tree", tree, "-p", base, "-m", "foreign work")
+	own := testgit.Run(t, repo, "commit-tree", tree, "-p", foreign, "-m", "Prune LS-1")
+	clean := testgit.Run(t, repo, "commit-tree", tree, "-p", base, "-m", "Prune LS-1")
 
-	gitT(t, repo, "branch", "lessons/prune-mixed", own)
-	gitT(t, repo, "branch", "lessons/prune-clean", clean)
+	testgit.Run(t, repo, "branch", "lessons/prune-mixed", own)
+	testgit.Run(t, repo, "branch", "lessons/prune-clean", clean)
 
 	err := DropPruneBranch(repo, PruneResult{Branch: "lessons/prune-mixed", Base: base, Tip: own, Made: true,
 		Pruned: []Pruned{{ID: "LS-1", Commit: own}}})
 	require.ErrorContains(t, err, "not only this pass's commits")
-	assert.Equal(t, own, gitT(t, repo, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-mixed"))
+	assert.Equal(t, own, testgit.Run(t, repo, "rev-parse", "--verify", "-q", "refs/heads/lessons/prune-mixed"))
 
 	require.NoError(t, DropPruneBranch(repo, PruneResult{Branch: "lessons/prune-clean", Base: base, Tip: clean, Made: true,
 		Pruned: []Pruned{{ID: "LS-1", Commit: clean}}}))
