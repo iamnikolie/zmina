@@ -9,7 +9,7 @@ itself lives in a **task ledger** outside any session, and everything that happe
 
 **This reference in parts**: `zmina skill` prints this introduction, the list of topics and the dispatcher's part;
 `zmina skill <topic>` one section (`zmina skill tasks todo` several; a word of a name finds it: `task` is Tasks);
-`zmina skill all` all of it, over 200k characters, which no single tool result holds (they are cut near 30k): pipe
+`zmina skill all` all of it, over 800k characters, which no single tool result holds (they are cut near 30k): pipe
 it (`zmina skill all | grep -n <word>`). A section too long for one result prints its start and names its parts.
 
 `zmina` and `zmina --help` list the owner's commands only (ls, attach, peek, send, todo, later, remind, show, log, doc,

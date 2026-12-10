@@ -24,7 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// Decisions by rules, on (see Rules in skill.md). A kind the crew file sets on acts only when the owner's hand set it so: the newest
+// Decisions by rules, on (see Rules in the skill reference). A kind the crew file sets on acts only when the owner's hand set it so: the newest
 // version of the crew file that changed the kind's mode was made by a zmina command from his own shell (crew history, by hand). Any
 // other change, an edit zmina only noticed, or one older than the history reads as shadow, and doctor says so. On, a yes of the rule
 // closes the ask by the rule, zmina takes what was asked (accept: the merge loop's merge into local main, nothing pushed or

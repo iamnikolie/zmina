@@ -59,7 +59,7 @@ func (a *app) skillCommand() *cobra.Command {
 		Short: "Print the agent reference: its topics, one topic, or all of it; planner prints the planner's role text",
 		Long: `Print the agent reference for this CLI. With no topic: the introduction, the list of topics and the
 dispatcher's section. With topics: those sections (a topic is matched by its name or a word of it, "task" finds
-"tasks"). "all" prints the whole reference, over 200k characters: pipe it (zmina skill all | grep -n word),
+"tasks"). "all" prints the whole reference, over 800k characters: pipe it (zmina skill all | grep -n word),
 a tool result is cut near 30k. "planner" alone prints the planner's role text that ships with zmina, whole.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			doc := parseSkill(skillDoc)
@@ -326,7 +326,7 @@ func (r skillRef) front() string {
 	b.WriteString(r.Intro)
 	b.WriteString("## Topics\n\n")
 	b.WriteString("This is the start of the reference, not all of it. Print a topic with `zmina skill <topic>` (several at\n" +
-		"once: `zmina skill tasks todo`; a word of a name finds it). `zmina skill all` prints everything, over 200k\n" +
+		"once: `zmina skill tasks todo`; a word of a name finds it). `zmina skill all` prints everything, over 800k\n" +
 		"characters, more than one tool result holds: pipe it (`zmina skill all | grep -n <word>`).\n\n")
 
 	for _, t := range r.Topics {

@@ -11,7 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// The priority rule on held starts (see Rules in skill.md): when the host was short of memory, every crew of the machine held its
+// The priority rule on held starts (see Rules in the skill reference): when the host was short of memory, every crew of the machine held its
 // seat starts; the first beat memory is enough again, a crew whose rule says another crew holding a start goes first (the owner's
 // rank:, then the older waiting task) lets it: it starts nothing that beat and keeps saying it holds a start, so the crew ahead
 // starts first and the host's memory is read again before the next. In shadow the rule is judged and logged and starts go as

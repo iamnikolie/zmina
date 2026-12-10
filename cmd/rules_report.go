@@ -13,7 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 )
 
-// The shadow report (see Typed asks in shadow, The shadow report, in skill.md): per kind, how the rule's verdicts compared with the
+// The shadow report (see Typed asks in shadow, The shadow report, in the skill reference): per kind, how the rule's verdicts compared with the
 // answers of whoever decides today, and whether the kind is ready to be turned on. It only reads the asks: it never turns a kind
 // on (the crew file is the owner's), never writes an ask and keeps nothing.
 
@@ -33,7 +33,7 @@ const (
 	// shows the two forms apart.
 	batchVerdictsReady = true
 	// heldByDesignMissed (O2): a typed accept item the rule sent to the owner by design (a stored format, the rules' own code or
-	// skill.md's Rules section touched) that its decider took is no miss: it shows as held by design, outside the missed share.
+	// the skill reference's Rules section touched) that its decider took is no miss: it shows as held by design, outside the missed share.
 	heldByDesignMissed = false
 )
 
@@ -202,7 +202,7 @@ func (r *ruleTally) count(it asks.Ask, byID map[string]asks.Ask) {
 }
 
 // byDesign reports whether a verdict sent the item to the owner by design: a fact of the diff the rule never says yes on failed (a
-// stored format, the rules' own code or skill.md's Rules section).
+// stored format, the rules' own code or the skill reference's Rules section).
 func byDesign(facts []asks.Fact) bool {
 	for _, f := range facts {
 		if !f.Held && (f.Name == rule.FactStoredFormat || f.Name == rule.FactRules) {

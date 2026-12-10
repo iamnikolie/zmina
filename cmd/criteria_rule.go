@@ -21,7 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// Drafts accepted by criteria (see Rules, A kind read by meaning, in skill.md). A role asks a typed question about a draft it wrote:
+// Drafts accepted by criteria (see Rules, A kind read by meaning, in the skill reference). A role asks a typed question about a draft it wrote:
 // zmina todo add --rule criteria:<kind> --draft <path>. The ask open is the draft's mark: its readers see it is not accepted yet
 // (zmina criteria drafts). The rules' pass runs zmina's checker on it (the other model family than the author's, the owner's
 // latest criteria and the draft alone) and reads the check as the rule's facts. In shadow it is measured as any typed ask. On, by

@@ -14,7 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// What the crew-sync and seat rules take on a yes, on (see A kind on in skill.md). crew-sync: the push the ask holds, run once and
+// What the crew-sync and seat rules take on a yes, on (see A kind on in the skill reference). crew-sync: the push the ask holds, run once and
 // signed with owner.key, after the same checks the owner's yes through a plugin passes. seat: instances: one up in the crew file
 // (its history keeps the file before), and taken back by the same rule once nothing has waited at the role and its newest
 // instance has held no task for seatBackAfter, while the kind still reads on.

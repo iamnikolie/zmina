@@ -150,7 +150,7 @@ func (l Layout) WorktreeSweepLock() string { return filepath.Join(l.Dir, "worktr
 // RulesLock is the lock a pass that gathers the facts of typed asks holds while it runs (zmina _rules): one pass at a time.
 func (l Layout) RulesLock() string { return filepath.Join(l.Dir, "rules.lock") }
 
-// RulesJournal is the rules' own journal (see Rules in skill.md): each kind the owner's redo of a rule-taken item demoted to shadow,
+// RulesJournal is the rules' own journal (see Rules in the skill reference): each kind the owner's redo of a rule-taken item demoted to shadow,
 // and each zmina rules resume that put it back on, oldest first.
 func (l Layout) RulesJournal() string { return filepath.Join(l.Dir, "rules.json") }
 

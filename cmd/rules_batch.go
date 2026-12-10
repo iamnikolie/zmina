@@ -24,7 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// The accept rule's batch form (see Typed asks in shadow, A batch, in skill.md): one typed decided item about an integration branch
+// The accept rule's batch form (see Typed asks in shadow, A batch, in the skill reference): one typed decided item about an integration branch
 // rather than a task, filed by its lander before the merge. zmina reads the branch's head and main at filing and gathers every fact
 // on those two commits later, whatever the repository's checkout or main say by then.
 

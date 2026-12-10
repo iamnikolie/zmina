@@ -18,7 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 )
 
-// The crew-sync rule (see Typed asks in shadow and A kind on in skill.md): a crew push asked of the owner (todo add --rule crew-sync
+// The crew-sync rule (see Typed asks in shadow and A kind on in the skill reference): a crew push asked of the owner (todo add --rule crew-sync
 // --action crew-push <node>) carries a rule; the rules pass reads the ask's two files, the one this node sends and the one the node
 // holds as the ask kept it, and asks the node for the sum of its file now. In shadow nothing is signed or pushed by the rule: the
 // owner's yes through a plugin is the only one that pushes. On, a yes of the rule runs the push the ask holds, once, signed with

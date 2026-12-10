@@ -23,7 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// Decisions by rules, in shadow (see Rules in skill.md). A role asks a typed question (zmina todo add --rule accept --task T-n);
+// Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
 // the ask goes to whoever decides it today, as any ask does (the owner, or the asker's lead). The ticker gathers the facts
 // itself, never from the role's words, and keeps the rule's verdict on the ask, out of every view until the ask is answered;
 // the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). A kind on by the owner's hand acts instead (rules_on.go):
