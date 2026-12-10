@@ -200,9 +200,16 @@ func TestCockpitOffTheOwnersNodeReadsNoPeer(t *testing.T) {
 
 	var snap board.Snapshot
 	getJSON(t, srv.URL+"/api/state", &snap)
+
+	// A read, if the cache started one, is a goroutine of the refresh the request made. The pause is a window for it to count itself, so
+	// what is asserted can fail only on a read that was started, however slow the machine is.
 	time.Sleep(100 * time.Millisecond)
 
-	assert.Empty(t, f.reads)
+	f.mu.Lock()
+	reads := len(f.reads)
+	f.mu.Unlock()
+
+	assert.Zero(t, reads, "no peer is read off the owner's node")
 	require.Len(t, snap.Nodes, 3)
 	assert.Equal(t, "offline", snap.Nodes[1].State)
 	assert.Equal(t, "read from the owner's node", snap.Nodes[1].Error)
