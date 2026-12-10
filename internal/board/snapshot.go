@@ -1,6 +1,8 @@
 package board
 
 import (
+	"encoding/json"
+	"sort"
 	"strings"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 // Role is a role as the page shows it.
@@ -189,10 +192,151 @@ func Booting(s *shift.Shift, v shift.View) bool {
 type Node struct {
 	Name string `json:"name"`
 	Self bool   `json:"self,omitempty"`
-	// State: self, fresh (read within uiPeerStale), stale (an older read is shown), offline (never read).
+	// State: self, fresh (read within PeerStale), stale (an older read is shown), offline (never read).
 	State string `json:"state"`
 	// Seen is the last good read of its crews (for a peer, the later of that and the last mesh session).
 	Seen  time.Time `json:"seen,omitzero"`
 	Error string    `json:"error,omitempty"`
 	Crews []string  `json:"crews"`
+}
+
+func WithoutNow(raw []byte) []byte {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+
+	delete(m, "now")
+	out, _ := json.Marshal(m)
+
+	return out
+}
+
+// Work is one active piece of work as the page leads with it: what, now, where, why, and what it needs from the
+// owner.
+type Work struct {
+	Crew    string `json:"crew"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Project string `json:"project,omitempty"`
+	URL     string `json:"url,omitempty"`
+	// Why is what was asked, in the owner's words; Note the task's latest note (where it stands, what it waits on).
+	Why   string     `json:"why"`
+	Note  string     `json:"note,omitempty"`
+	State task.State `json:"state"`
+	Role  string     `json:"role"`
+	// RoleState, Status and Since are the role's (up/down/…, busy/idle); Now and NowAt what it last said it does.
+	RoleState shift.Presence `json:"role_state"`
+	Status    string         `json:"status,omitempty"`
+	Since     time.Time      `json:"since,omitzero"`
+	Now       string         `json:"now,omitempty"`
+	NowAt     time.Time      `json:"now_at,omitzero"`
+	Prompt    bool           `json:"prompt,omitempty"`
+	Milestone *Milestone     `json:"milestone,omitempty"`
+	// Needs is the todo item about this work, when it waits on the owner.
+	Needs    *todolist.Item `json:"needs,omitempty"`
+	Worktree string         `json:"worktree,omitempty"`
+	Created  time.Time      `json:"created"`
+	Updated  time.Time      `json:"updated"`
+	// Answered and Ignored are when the owner last answered the task or set it aside on the todo.
+	Answered time.Time `json:"answered,omitzero"`
+	Ignored  time.Time `json:"ignored,omitzero"`
+	// Lane is where the page shows it: you, go or others; On who it waits on (a role, a person, or empty).
+	Lane string `json:"lane"`
+	On   string `json:"on,omitempty"`
+}
+
+// Snapshot is the cockpit's state as the page reads it: every crew, its work, todo, parked items, alarms, tasks and the
+// feed, across this node and its peers.
+type Snapshot struct {
+	Version string          `json:"version"`
+	Now     time.Time       `json:"now"`
+	Work    []Work          `json:"work"`
+	Works   []WorkItem      `json:"works"`
+	Crews   []CrewView      `json:"crews"`
+	Todo    []todolist.Item `json:"todo"`
+	Later   []Later         `json:"later"`
+	Alarms  []Alarm         `json:"alarms"`
+	Tasks   []Task          `json:"tasks"`
+	Log     []Event         `json:"log"`
+	// Tints is every project the page names, with its tint (p1 … p5).
+	Tints map[string]string `json:"tints"`
+	// Self is this node's mesh name (empty without a mesh); Nodes this node and every peer, with when each was read.
+	Self  string `json:"self,omitempty"`
+	Nodes []Node `json:"nodes,omitempty"`
+}
+
+// SortAll puts every list in the page's order: the todo in its order, work by what it needs, the rest by time,
+// crews whose ticker stopped first.
+func (snap *Snapshot) SortAll() {
+	todolist.SortTodo(snap.Todo)
+	// Work that needs the owner first, then what moves (busy), then the rest; newest change first.
+	rank := func(w Work) int {
+		switch {
+		case w.Needs != nil:
+			return 0
+		case w.Status == "busy":
+			return 1
+		}
+
+		return 2
+	}
+	sort.SliceStable(snap.Work, func(i, j int) bool {
+		if ri, rj := rank(snap.Work[i]), rank(snap.Work[j]); ri != rj {
+			return ri < rj
+		}
+
+		return snap.Work[i].Updated.After(snap.Work[j].Updated)
+	})
+	sort.SliceStable(snap.Tasks, func(i, j int) bool { return snap.Tasks[i].Created.After(snap.Tasks[j].Created) })
+	sort.SliceStable(snap.Later, func(i, j int) bool { return snap.Later[i].Created.Before(snap.Later[j].Created) })
+	sort.SliceStable(snap.Alarms, func(i, j int) bool { return snap.Alarms[i].At.Before(snap.Alarms[j].At) })
+	sort.SliceStable(snap.Log, func(i, j int) bool { return snap.Log[i].TS.After(snap.Log[j].TS) })
+
+	if len(snap.Log) > FeedMax {
+		snap.Log = snap.Log[:FeedMax]
+	}
+
+	// A crew whose ticker stopped first, then the one with the most waiting on the owner, then by name.
+	dead := func(c CrewView) bool { return c.LastTick.IsZero() || snap.Now.Sub(c.LastTick) > TickerDead }
+	sort.SliceStable(snap.Crews, func(i, j int) bool {
+		ci, cj := snap.Crews[i], snap.Crews[j]
+		if dead(ci) != dead(cj) {
+			return dead(ci)
+		}
+
+		if ci.Waiting != cj.Waiting {
+			return ci.Waiting > cj.Waiting
+		}
+
+		return ci.Name < cj.Name
+	})
+}
+
+// Projects are the project names the page shows: the work's, the todo's and the feed's.
+func (s *Snapshot) Projects() []string {
+	seen := map[string]bool{}
+
+	var out []string
+
+	add := func(p string) {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+
+	for _, w := range s.Work {
+		add(w.Project)
+	}
+
+	for _, it := range s.Todo {
+		add(it.Project)
+	}
+
+	for _, e := range s.Log {
+		add(e.Project)
+	}
+
+	return out
 }

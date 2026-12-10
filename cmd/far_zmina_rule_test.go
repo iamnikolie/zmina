@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -34,7 +35,7 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 	rule := shift.FarZminaRule
 
 	assert.Contains(t, shift.RemoteRule, rule)
-	assert.Contains(t, seatBrief, rule)
+	assert.Contains(t, board.SeatBrief, rule)
 	assert.Contains(t, flat(skillDoc), flat(rule))
 
 	nodes := skillDoc[strings.Index(skillDoc, "**Another crew is reached with"):]
@@ -52,7 +53,7 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 		assert.NotRegexp(t, sshIntoZmina, fine)
 	}
 
-	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "seatBrief": seatBrief}
+	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "seatBrief": board.SeatBrief}
 
 	for _, glob := range []string{"../internal/shift/*.go", "../examples/agents/*/AGENT.md"} {
 		files, err := filepath.Glob(glob)

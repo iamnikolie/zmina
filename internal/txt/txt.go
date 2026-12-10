@@ -108,3 +108,12 @@ func IfEmpty(v, fallback string) string {
 
 	return v
 }
+
+// IfSet is prefix and s, or nothing when s is empty.
+func IfSet(prefix, s string) string {
+	if s == "" {
+		return ""
+	}
+
+	return prefix + s
+}

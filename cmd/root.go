@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
@@ -53,7 +54,7 @@ type app struct {
 	// error stream.
 	hook bool
 	// cockpitPeers reads the mesh's other nodes for zmina ui (nil: the mesh's own; tests set a fake).
-	cockpitPeers *uiPeerCache
+	cockpitPeers *board.PeerCache
 	// uiLogins hands out one-time login codes for zmina ui (nil: none).
 	uiLogins *uiLogins
 	// uiSignin sends one-time sign-in codes through the owner's notifier for zmina ui (nil: none).

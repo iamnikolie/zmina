@@ -226,7 +226,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 
 					line := words + "\t" + id + "\t" + at(s, al.At) + "\t" + al.For() + "\t" + string(al.Kind)
 					if all || al.State == alarm.Failed || al.Owed != "" {
-						line += "\t" + alarmState(al)
+						line += "\t" + alarm.StateWords(al)
 					}
 
 					fmt.Fprintln(w, line)
@@ -242,35 +242,6 @@ func (a *app) remindLsCommand() *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
-}
-
-// alarmState is set, off, or rang with what it became; failed, or set and trying again, with how often and why.
-func alarmState(al alarm.Alarm) string {
-	out := string(al.State)
-
-	switch {
-	case al.State == alarm.Failed:
-		out = "failed, not delivered after " + tries(al.Tries) + ifSet(": ", al.TryErr)
-	case al.State == alarm.Set && al.Owed != "":
-		out = "set, not delivered yet (" + tries(al.Tries) + ifSet(", last: ", al.TryErr) + ")"
-	case al.State == alarm.Rang && al.Ask != "":
-		out += " → " + al.Ask
-	}
-
-	if al.Err != "" {
-		out += " (" + al.Err + ")"
-	}
-
-	return out
-}
-
-// tries is a count of tries in words.
-func tries(n int) string {
-	if n == 1 {
-		return "1 try"
-	}
-
-	return fmt.Sprintf("%d tries", n)
 }
 
 func (a *app) remindMoveCommand() *cobra.Command {

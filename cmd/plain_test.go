@@ -174,7 +174,7 @@ func TestAClosedStepKeepsOnlyTheChecksItsWorkHas(t *testing.T) {
 
 // A work's page gathers the done-check lines its closed steps showed met, and the addresses they handed over, once each.
 func TestTheWorkPageGathersWhatTheStepsMetAndHandedOver(t *testing.T) {
-	p := uiWorkPage{Met: []int{}, Links: []string{},
+	p := board.WorkPage{Met: []int{}, Links: []string{},
 		Plain: &plain.Entry{Checks: []plain.Check{{EARS: "a"}, {EARS: "b"}, {EARS: "c"}}},
 		Steps: []board.WorkStep{
 			{Keys: []string{"artifacts"}, Handoff: map[string]string{"artifacts": "MR https://gitlab.com/x/y/-/merge_requests/7, then (https://example.org/page)."},
@@ -183,7 +183,7 @@ func TestTheWorkPageGathersWhatTheStepsMetAndHandedOver(t *testing.T) {
 				Plain: &plain.Entry{Met: []int{0, 2}}},
 		}}
 
-	p.metAndLinks()
+	p.MetAndLinks()
 
 	assert.Equal(t, []int{0, 2}, p.Met, "a line the work does not have is left out; each once")
 	assert.Equal(t, []string{"https://gitlab.com/x/y/-/merge_requests/7", "https://example.org/page"}, p.Links)

@@ -39,7 +39,7 @@ func TestACardsContextIsMadeOnceAndCountedInTheDaysSpend(t *testing.T) {
 		}
 	}
 
-	snap, _ := json.Marshal(uiSnapshot{Now: time.Now(), Crews: []board.CrewView{{Key: "office", Name: "office"}},
+	snap, _ := json.Marshal(board.Snapshot{Now: time.Now(), Crews: []board.CrewView{{Key: "office", Name: "office"}},
 		Todo: []todolist.Item{{Crew: "office", ID: "A-1", Kind: "decision", Title: "BCR notes: whose?", Text: "who owns BCR notes"}}})
 
 	mux := http.NewServeMux()

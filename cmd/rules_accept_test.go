@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -319,14 +320,14 @@ func TestRuleAcceptOffAndRefusals(t *testing.T) {
 }
 
 // itemCardOf is the page's card of id.
-func itemCardOf(t *testing.T, file, id string) itemCard {
+func itemCardOf(t *testing.T, file, id string) board.ItemCard {
 	t.Helper()
 
-	var card itemCard
+	var card board.ItemCard
 
 	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		card = readItemIndex(s).card(id)
+		card = board.ReadItemIndex(s).Card(id)
 
 		return nil
 	}))

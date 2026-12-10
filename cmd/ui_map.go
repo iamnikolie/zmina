@@ -74,77 +74,12 @@ func uiOrgs() []board.MapOrg {
 	return out
 }
 
-// mapOf cuts the snapshot down to the map. A crew's organization is the declaration that lists its name, else the one
-// its file names. Retired crews leave; a role's task is the first in-progress task it holds.
-func mapOf(s uiSnapshot, orgs []board.MapOrg) board.Map {
-	m := board.Map{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: orgs, Crews: []board.MapCrew{}, Nodes: s.Nodes}
-
-	of := map[string]string{}
-	for _, o := range orgs {
-		for _, c := range o.Crews {
-			of[c] = o.Name
-		}
-	}
-
-	held := map[[2]string]*board.MapTask{}
-	active := map[[2]string]*board.MapTask{}
-
-	for _, w := range s.Work {
-		active[[2]string{w.Crew, w.ID}] = &board.MapTask{ID: w.ID, Title: w.Title}
-
-		k := [2]string{w.Crew, w.Role}
-		if w.Lane == "go" && w.Role != "" && held[k] == nil {
-			held[k] = &board.MapTask{ID: w.ID, Title: w.Title}
-		}
-	}
-
-	for _, c := range s.Crews {
-		if c.Retired {
-			continue
-		}
-
-		mc := board.MapCrew{Key: c.Key, Name: c.Name, Org: of[c.Name], Node: c.Node, Remote: c.Remote, Stale: c.Stale,
-			Stopped: !c.Stopped.IsZero(), Dormant: c.Dormant, Silent: c.Silent, Spare: c.Spare, Error: c.Error,
-			Waiting: c.Waiting, Done: c.DoneToday, Roles: []board.MapRole{}}
-		if mc.Org == "" {
-			mc.Org = c.Org
-		}
-
-		for _, r := range c.Roles {
-			mr := board.MapRole{Role: r.Role, About: r.About, State: string(r.State), Since: r.Since, Stuck: r.Stuck,
-				Task: held[[2]string{c.Key, r.Role}]}
-			if mr.State == "up" {
-				mr.Status, mr.WaitingFor, mr.Limit = r.Status, r.WaitingFor, r.TurnErrorKind
-
-				// The line its turn started from says what the turn is about: a task still open, else a talk when it holds
-				// no task in progress.
-				if o := r.Opened; o != nil {
-					switch t := active[[2]string{c.Key, o.Task}]; {
-					case t != nil:
-						mr.Task = t
-					case mr.Task == nil && r.Booting:
-						mr.On = &board.MapLine{From: "zmina", Head: "Starting up: reading its brief"}
-					case mr.Task == nil && o.Head != "":
-						mr.On = &board.MapLine{From: board.LineFrom(o), Head: o.Head}
-					}
-				}
-			}
-
-			mc.Roles = append(mc.Roles, mr)
-		}
-
-		m.Crews = append(m.Crews, mc)
-	}
-
-	return m
-}
-
 // uiMapJSON turns the cockpit snapshot's JSON into the map's; a snapshot that does not read gives an empty map.
 func uiMapJSON(raw []byte) []byte {
-	var s uiSnapshot
+	var s board.Snapshot
 	_ = json.Unmarshal(raw, &s)
 
-	out, _ := json.Marshal(mapOf(s, uiOrgs()))
+	out, _ := json.Marshal(board.MapOf(s, uiOrgs()))
 
 	return out
 }

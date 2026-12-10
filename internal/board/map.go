@@ -90,3 +90,68 @@ type Map struct {
 	Crews   []MapCrew `json:"crews"`
 	Nodes   []Node    `json:"nodes,omitempty"`
 }
+
+// MapOf cuts the snapshot down to the map. A crew's organization is the declaration that lists its name, else the one
+// its file names. Retired crews leave; a role's task is the first in-progress task it holds.
+func MapOf(s Snapshot, orgs []MapOrg) Map {
+	m := Map{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: orgs, Crews: []MapCrew{}, Nodes: s.Nodes}
+
+	of := map[string]string{}
+	for _, o := range orgs {
+		for _, c := range o.Crews {
+			of[c] = o.Name
+		}
+	}
+
+	held := map[[2]string]*MapTask{}
+	active := map[[2]string]*MapTask{}
+
+	for _, w := range s.Work {
+		active[[2]string{w.Crew, w.ID}] = &MapTask{ID: w.ID, Title: w.Title}
+
+		k := [2]string{w.Crew, w.Role}
+		if w.Lane == "go" && w.Role != "" && held[k] == nil {
+			held[k] = &MapTask{ID: w.ID, Title: w.Title}
+		}
+	}
+
+	for _, c := range s.Crews {
+		if c.Retired {
+			continue
+		}
+
+		mc := MapCrew{Key: c.Key, Name: c.Name, Org: of[c.Name], Node: c.Node, Remote: c.Remote, Stale: c.Stale,
+			Stopped: !c.Stopped.IsZero(), Dormant: c.Dormant, Silent: c.Silent, Spare: c.Spare, Error: c.Error,
+			Waiting: c.Waiting, Done: c.DoneToday, Roles: []MapRole{}}
+		if mc.Org == "" {
+			mc.Org = c.Org
+		}
+
+		for _, r := range c.Roles {
+			mr := MapRole{Role: r.Role, About: r.About, State: string(r.State), Since: r.Since, Stuck: r.Stuck,
+				Task: held[[2]string{c.Key, r.Role}]}
+			if mr.State == "up" {
+				mr.Status, mr.WaitingFor, mr.Limit = r.Status, r.WaitingFor, r.TurnErrorKind
+
+				// The line its turn started from says what the turn is about: a task still open, else a talk when it holds
+				// no task in progress.
+				if o := r.Opened; o != nil {
+					switch t := active[[2]string{c.Key, o.Task}]; {
+					case t != nil:
+						mr.Task = t
+					case mr.Task == nil && r.Booting:
+						mr.On = &MapLine{From: "zmina", Head: "Starting up: reading its brief"}
+					case mr.Task == nil && o.Head != "":
+						mr.On = &MapLine{From: LineFrom(o), Head: o.Head}
+					}
+				}
+			}
+
+			mc.Roles = append(mc.Roles, mr)
+		}
+
+		m.Crews = append(m.Crews, mc)
+	}
+
+	return m
+}

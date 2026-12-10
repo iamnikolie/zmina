@@ -21,7 +21,7 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 		return board.Role{View: shift.View{Role: role, State: "down", Status: "idle"}}
 	}
 
-	s := uiSnapshot{Version: "v1", Now: time.Now(), Self: "lab",
+	s := board.Snapshot{Version: "v1", Now: time.Now(), Self: "lab",
 		Crews: []board.CrewView{
 			{Key: "office", Name: "office", Node: "lab", Roles: []board.Role{up("dispatcher", "idle"), down("analyst")}},
 			{Key: "box/office", Name: "office", Node: "box", Remote: true, Waiting: 3,
@@ -29,14 +29,14 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 			{Key: "solo", Name: "solo", Org: "own", Roles: []board.Role{down("dev")}},
 			{Key: "gone", Name: "gone", Retired: true},
 		},
-		Work: []uiWork{
+		Work: []board.Work{
 			{Crew: "box/office", ID: "T-2", Title: "the report", Role: "analyst", Lane: "go"},
 			{Crew: "box/office", ID: "T-3", Title: "parked", Role: "dispatcher", Lane: "others"},
 		},
 	}
 	orgs := []board.MapOrg{{Name: "acme", Home: "box", Crews: []string{"office"}}}
 
-	m := mapOf(s, orgs)
+	m := board.MapOf(s, orgs)
 	require.Len(t, m.Crews, 3, "a retired crew leaves the map")
 
 	byKey := map[string]board.MapCrew{}
@@ -72,7 +72,7 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 }
 
 func TestMapStreamIsCutFromTheSnapshot(t *testing.T) {
-	snap, err := json.Marshal(uiSnapshot{Version: "v2", Crews: []board.CrewView{{Key: "a", Name: "a"}}})
+	snap, err := json.Marshal(board.Snapshot{Version: "v2", Crews: []board.CrewView{{Key: "a", Name: "a"}}})
 	require.NoError(t, err)
 
 	var m board.Map
@@ -89,21 +89,21 @@ func TestMapSaysWhatATurnIsAbout(t *testing.T) {
 		return board.Role{View: shift.View{Role: role, State: "up", Status: "busy", Opened: o}}
 	}
 
-	s := uiSnapshot{Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
+	s := board.Snapshot{Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		opened("dev", &registry.Opening{Trigger: registry.TriggerDelivery, Task: "T-5", Head: "rebase T-5 on main"}),
 		opened("analyst", &registry.Opening{Trigger: registry.TriggerOwner, Head: "how is the report?"}),
 		opened("writer", &registry.Opening{Trigger: registry.TriggerPeer, From: "lead", Head: "merge it"}),
 		opened("lead", &registry.Opening{Trigger: registry.TriggerOwner, Head: "and this one?"}),
 		opened("idle", &registry.Opening{Trigger: registry.TriggerDelivery, Task: "T-8", Head: "an old line about T-8"}),
 	}}},
-		Work: []uiWork{
+		Work: []board.Work{
 			{Crew: "office", ID: "T-5", Title: "the rebase", Role: "dev", Lane: "others"},
 			{Crew: "office", ID: "T-7", Title: "the plan", Role: "lead", Lane: "go"},
 		},
 	}
 
 	roles := map[string]board.MapRole{}
-	for _, r := range mapOf(s, nil).Crews[0].Roles {
+	for _, r := range board.MapOf(s, nil).Crews[0].Roles {
 		roles[r.Role] = r
 	}
 
