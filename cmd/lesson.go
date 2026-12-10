@@ -231,7 +231,7 @@ func (a *app) lessonDropCommand() *cobra.Command {
 						return fmt.Errorf("%s is %s, not waiting", l.ID, l.State)
 					}
 
-					l.State, l.Reason, l.Updated = lesson.Dropped, or(reason, "dropped by "+s.By), s.Now()
+					l.State, l.Reason, l.Updated = lesson.Dropped, txt.IfEmpty(reason, "dropped by "+s.By), s.Now()
 					if err := lessonStore(s.Crew).Put(l); err != nil {
 						return err
 					}
@@ -247,14 +247,6 @@ func (a *app) lessonDropCommand() *cobra.Command {
 	c.Flags().StringVar(&reason, "reason", "", "why")
 
 	return c
-}
-
-func or(v, fallback string) string {
-	if v == "" {
-		return fallback
-	}
-
-	return v
 }
 
 func (a *app) lessonTriageCommand() *cobra.Command {
@@ -323,7 +315,7 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 				return err
 			}
 
-			branch := or(c.Lessons.Branch, lesson.DefaultBranch(repo, "origin"))
+			branch := txt.IfEmpty(c.Lessons.Branch, lesson.DefaultBranch(repo, "origin"))
 
 			ctx := cmd.Context()
 			if ctx == nil {
@@ -613,7 +605,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 		// A run folded lessons into the MR while the remote was asked: the answer is about the tip and lessons read
 		// before, and would settle the new ones, unmerged, as merged. Nothing is recorded; the next beat asks again.
 		if done && !lesson.SameOpenMR(*cur.Open, *open) {
-			s.Log("ticker", "lessons-recheck", "", "the MR moved while it was looked at: "+or(cur.Open.URL, cur.Open.Branch))
+			s.Log("ticker", "lessons-recheck", "", "the MR moved while it was looked at: "+txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 
 			return nil
 		}
@@ -686,7 +678,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 			}
 		}
 
-		s.Log("ticker", "lessons-"+what, "", or(cur.Open.URL, cur.Open.Branch))
+		s.Log("ticker", "lessons-"+what, "", txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 		cur.Open, cur.Catchup = nil, catchupCmd
 
 		return shift.Partial(errors.Join(problems.Report(s), lesson.SaveState(lessonDir(c), cur)))

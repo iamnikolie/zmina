@@ -232,7 +232,7 @@ func Start(s *shift.Shift, dry, scheduled bool) (Run, error) {
 
 	if st.Open != nil && !dry {
 		if !OpenTodo(c, st.Open) {
-			return Run{}, quiet(scheduled, "the lessons MR "+or(st.Open.URL, st.Open.Branch)+" is closing: new lessons wait for the next")
+			return Run{}, quiet(scheduled, "the lessons MR "+txt.IfEmpty(st.Open.URL, st.Open.Branch)+" is closing: new lessons wait for the next")
 		}
 
 		onto = st.Open
@@ -437,7 +437,7 @@ func Finish(s *shift.Shift, run Run, res Result, runErr error, dry bool) error {
 	}
 
 	store := lessonStore(s.Crew)
-	mr := or(res.MRURL, res.Branch)
+	mr := txt.IfEmpty(res.MRURL, res.Branch)
 
 	var (
 		ids      []string
@@ -576,11 +576,11 @@ func Finish(s *shift.Shift, run Run, res Result, runErr error, dry bool) error {
 
 		res.Questions = questions
 		if len(questions) > 0 {
-			st.Open.IDs = append(st.Open.IDs, askQuestions("The lessons run added to the MR "+or(st.Open.URL, st.Open.Branch)+
+			st.Open.IDs = append(st.Open.IDs, askQuestions("The lessons run added to the MR "+txt.IfEmpty(st.Open.URL, st.Open.Branch)+
 				" and has questions for you."+questionLines(questions))...)
 		}
 
-		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), or(st.Open.URL, st.Open.Branch)))
+		s.Log("ticker", "lessons-folded", "", fmt.Sprintf("%d lessons into %s", len(res.Applied), txt.IfEmpty(st.Open.URL, st.Open.Branch)))
 	case res.Pushed:
 		// The MR is on the remote: it is recorded as open even when the owner's todo could not be written, or the
 		// next day's run would open another.
@@ -597,7 +597,7 @@ func Finish(s *shift.Shift, run Run, res Result, runErr error, dry bool) error {
 
 		st.Open = &Open{Branch: res.Branch, Target: run.Cfg.Branch, URL: res.MRURL, Base: res.Base, Tip: res.Tip,
 			IDs: ids, Applied: applied, Todo: ask.ID, Opened: s.Now()}
-		s.Log("ticker", "lessons-mr", "", strings.TrimSpace(or(res.MRURL, res.Branch)+" "+ask.ID))
+		s.Log("ticker", "lessons-mr", "", strings.TrimSpace(txt.IfEmpty(res.MRURL, res.Branch)+" "+ask.ID))
 		s.Log("ticker", "lessons-draft", "", DraftLine(res, run.Cfg.Remote))
 	case len(res.Questions) > 0:
 		askQuestions(text)
@@ -703,7 +703,7 @@ func lessonRelapse(s *shift.Shift, of string, again Lesson, how string) error {
 		return err
 	}
 
-	s.Log(or(again.Role, "ticker"), "lesson-relapse", again.Task, fmt.Sprintf("%s again as %s: %s", orig.ID, again.ID, how))
+	s.Log(txt.IfEmpty(again.Role, "ticker"), "lesson-relapse", again.Task, fmt.Sprintf("%s again as %s: %s", orig.ID, again.ID, how))
 
 	if orig.Relapsed {
 		return nil
@@ -814,7 +814,7 @@ func questionFor(questions []string, id string) string {
 // DraftLine says what the push left on the forge: the MR read back as a draft or not, or the pushed ref when
 // nothing on this node could read the MR.
 func DraftLine(res Result, remote string) string {
-	ref := or(remote, "origin") + " refs/heads/" + res.Branch
+	ref := txt.IfEmpty(remote, "origin") + " refs/heads/" + res.Branch
 
 	switch {
 	case res.MRURL == "":
@@ -845,7 +845,7 @@ func TodoText(res Result, run Run, waiting int) string {
 		}
 
 		fmt.Fprintf(&b, "%s %s on %s: %d lessons, one commit each. Review and merge it in GitLab (zmina never "+
-			"merges); mark this done if you close it instead.", kind, or(res.MRURL, res.Branch), filepath.Base(run.Cfg.Repo),
+			"merges); mark this done if you close it instead.", kind, txt.IfEmpty(res.MRURL, res.Branch), filepath.Base(run.Cfg.Repo),
 			len(res.Applied))
 
 		if res.PushNote != "" {
@@ -1074,14 +1074,6 @@ func lessonStore(c *crew.Crew) *Store {
 // copied: cmd keeps its own, which other commands use.
 func askStore(c *crew.Crew) *asks.Store {
 	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
-}
-
-func or(v, fallback string) string {
-	if v == "" {
-		return fallback
-	}
-
-	return v
 }
 
 // quiet is a reason a run does not go: an error by hand, nothing for the ticker.

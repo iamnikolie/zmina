@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // farCloseBeat runs the checks of the closes as done that a worker's lead asked for from another node and that wait on them
@@ -250,7 +251,7 @@ func (a *app) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checked
 // the receipt first, so a close kept as refused is never one its filer was not sent (a copy of the receipt is the same envelope).
 // The task stays as it is.
 func (a *app) refuseFarClose(s *shift.Shift, t task.Task, f task.FarClose, why string) {
-	here := or(s.Crew.Here, s.Node)
+	here := txt.IfEmpty(s.Crew.Here, s.Node)
 	reason := refusedf("%s on %s: %s", t.ID, here, why).Error()
 
 	if err := farRefusal(f, reason); err != nil {

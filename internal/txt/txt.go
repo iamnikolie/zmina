@@ -99,3 +99,12 @@ func QuoteArg(v string) string { return "'" + strings.ReplaceAll(v, "'", "'\"'\"
 
 // Days is a whole number of days, as "7 days".
 func Days(d time.Duration) string { return fmt.Sprintf("%d days", int(d/(24*time.Hour))) }
+
+// IfEmpty is v, or fallback when v is empty (a v of spaces is kept; Or treats it as empty).
+func IfEmpty(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+
+	return v
+}

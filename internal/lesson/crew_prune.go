@@ -57,7 +57,7 @@ func PruneStart(s *shift.Shift, dry, hand, scheduled bool) (PruneRun, error) {
 
 	// One prune MR at a time: the next pass would offer the same removals again.
 	if pst.Open != nil && !dry {
-		return PruneRun{}, quiet(scheduled, "the prune MR "+or(pst.Open.URL, pst.Open.Branch)+" waits on the owner: the next pass waits for it")
+		return PruneRun{}, quiet(scheduled, "the prune MR "+txt.IfEmpty(pst.Open.URL, pst.Open.Branch)+" waits on the owner: the next pass waits for it")
 	}
 
 	if pst.Held != "" && scheduled {
@@ -205,7 +205,7 @@ func PruneFinish(s *shift.Shift, run PruneRun, res PruneResult, runErr error, dr
 	pst.Open = &Open{Branch: res.Branch, Target: run.Cfg.Branch, URL: res.MRURL, Base: res.Base, Tip: res.Tip,
 		IDs: ids, Applied: ids, Todo: ask.ID, Opened: s.Now()}
 
-	s.Log("ticker", "prune-mr", "", strings.TrimSpace(or(res.MRURL, res.Branch)+" "+ask.ID))
+	s.Log("ticker", "prune-mr", "", strings.TrimSpace(txt.IfEmpty(res.MRURL, res.Branch)+" "+ask.ID))
 	s.Log("ticker", "prune-draft", "", DraftLine(Result{Branch: res.Branch, MRURL: res.MRURL,
 		Draft: res.Draft, DraftVia: res.DraftVia}, run.Cfg.Remote))
 
@@ -230,7 +230,7 @@ func pruneTodoText(res PruneResult, run PruneRun) string {
 
 	fmt.Fprintf(&b, "Draft MR %s on %s: %d rules out of the instruction files, one commit each. Review and merge it "+
 		"in GitLab; zmina never merges it, whatever lessons.merge says. Mark this done if you close it instead.",
-		or(res.MRURL, res.Branch), filepath.Base(run.Cfg.Repo), len(res.Pruned))
+		txt.IfEmpty(res.MRURL, res.Branch), filepath.Base(run.Cfg.Repo), len(res.Pruned))
 
 	if res.PushNote != "" {
 		b.WriteString(" " + res.PushNote + ".")
@@ -356,7 +356,7 @@ func pruneLine(c *crew.Crew) []string {
 
 	switch {
 	case pst.Open != nil:
-		return []string{"prune MR open " + or(pst.Open.URL, pst.Open.Branch)}
+		return []string{"prune MR open " + txt.IfEmpty(pst.Open.URL, pst.Open.Branch)}
 	case !c.Lessons.On || !c.Lessons.Prune.On:
 		return nil
 	case pst.Held != "":

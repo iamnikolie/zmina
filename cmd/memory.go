@@ -23,6 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/memory"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // memorySeat replaces the Claude seat in tests.
@@ -353,7 +354,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 	}
 
 	now := time.Now().UTC()
-	inline := memory.Inline(or(mode, c.Memory.RunMode()), before)
+	inline := memory.Inline(txt.IfEmpty(mode, c.Memory.RunMode()), before)
 	run := memoryRun{ID: now.Format("20060102T150405Z"), Dir: dir, At: now, Model: model, Mode: memory.ModeName(inline)}
 
 	var plan memory.Plan

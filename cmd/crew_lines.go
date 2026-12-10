@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Lines between roles of one crew on two nodes. zmina send to a role the crew file places on another node writes a
@@ -466,7 +467,7 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 	}
 
 	c := s.Crew
-	here := or(c.Here, s.Node)
+	here := txt.IfEmpty(c.Here, s.Node)
 
 	tr, err := s.Role(b.ToRole)
 
@@ -487,7 +488,7 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 // them, and the writing role placed there.
 func crewWriterRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what string) string {
 	c := s.Crew
-	here := or(c.Here, s.Node)
+	here := txt.IfEmpty(c.Here, s.Node)
 
 	switch {
 	case !c.Spread():

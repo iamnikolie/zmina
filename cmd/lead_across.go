@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoanswer"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // A lead and its worker on two nodes of one crew. The lead files the worker's task there as any task for a role on another
@@ -186,7 +187,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 			return refusedf("%s", why)
 		}
 
-		here := or(s.Crew.Here, s.Node)
+		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
 		t, err := s.Tasks.Get(p.TaskID)
 
@@ -199,7 +200,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 			return refusedf("%s on %s is %s's, which works under no lead: it is closed on %s", t.ID, here, t.Role, here)
 		case !filedBy(t.By, b.FromRole, from.Node):
 			return refusedf("%s on %s was filed by %s: only who filed a worker's task closes or reopens it from another node, "+
-				"and %s did not", t.ID, here, or(t.By, "the owner"), by)
+				"and %s did not", t.ID, here, txt.IfEmpty(t.By, "the owner"), by)
 		}
 
 		// A copy of a request taken before comes to what it came to then.
@@ -372,7 +373,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 			return refusedf("%s", why)
 		}
 
-		here := or(s.Crew.Here, s.Node)
+		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
 		ask, err := askStore(s.Crew).Get(p.AskID)
 		if err != nil {
@@ -478,7 +479,7 @@ func (a *app) farLead(s *shift.Shift, role string) (string, *acrossFrom) {
 // tellLead says it to a lead here, with the ask named <node>/A-n. A line that cannot be queued leaves the question on the owner's
 // list. It returns what the asker is told on stderr.
 func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.Ask) string {
-	ref := or(s.Crew.Here, s.Node) + "/" + ask.ID
+	ref := txt.IfEmpty(s.Crew.Here, s.Node) + "/" + ask.ID
 
 	var text string
 

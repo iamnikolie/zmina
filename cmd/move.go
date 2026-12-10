@@ -266,7 +266,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return err
 	}
 
-	r := &moveRun{a: a, out: a.moveLine, cr: cr, me: me, key: key, role: role, target: target, from: from, id: or(resume, abort)}
+	r := &moveRun{a: a, out: a.moveLine, cr: cr, me: me, key: key, role: role, target: target, from: from, id: txt.IfEmpty(resume, abort)}
 
 	if r.dst, err = a.moveEndOf(me, target); err != nil {
 		return err
@@ -480,7 +480,7 @@ func (r *moveRun) once(ctx context.Context) (bool, error) {
 	_ = move.CloseDrive(r.cr.Layout(), r.role)
 
 	return false, fmt.Errorf("%s has no open move %s of %s (%s): it was ended or called off; zmina ls shows where %s runs", r.src.node, r.id, r.role,
-		or(ans.Why, ans.State), r.role)
+		txt.IfEmpty(ans.Why, ans.State), r.role)
 }
 
 // finish takes the work on the node the role goes to, ends the move on the node it leaves, and checks the two files are one file again.
@@ -707,7 +707,7 @@ func (r *moveRun) abort(ctx context.Context, force bool) error {
 			return fmt.Errorf("%s took the work already (%s): the role runs there; zmina seat move %s %s --resume %s ends the move", r.target, r.id, r.role, r.target, r.id)
 		case move.StateTaking:
 			return fmt.Errorf("%s is taking the work now (%s): the role may run there in a moment; wait for it, then zmina seat move %s %s --resume %s ends the move "+
-				"(or --abort again if the take was cut short)", r.target, or(ans.Why, r.id), r.role, r.target, r.id)
+				"(or --abort again if the take was cut short)", r.target, txt.IfEmpty(ans.Why, r.id), r.role, r.target, r.id)
 		case move.StateAborted:
 			r.out("  %s: %s", r.target, ans.Why)
 		default:

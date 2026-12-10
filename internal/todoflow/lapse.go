@@ -51,7 +51,7 @@ func LapseAsks(s *shift.Shift) {
 // reaches the lead through the dispatcher; nothing for the owner's.
 func leadsAsk(a asks.Ask) string {
 	if to := a.Addressee(); to != "" {
-		return " (" + txt.Or(a.Role, "a worker") + "'s question to its lead " + to + ", which left it unanswered)"
+		return " (" + txt.IfEmpty(a.Role, "a worker") + "'s question to its lead " + to + ", which left it unanswered)"
 	}
 
 	return ""

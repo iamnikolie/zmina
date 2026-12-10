@@ -232,7 +232,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 			}
 		}
 
-		s.Log("ticker", "prune-"+what, "", or(cur.Open.URL, cur.Open.Branch))
+		s.Log("ticker", "prune-"+what, "", txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 		cur.Open, cur.Catchup = nil, catchupCmd
 
 		return shift.Partial(errors.Join(problems.Report(s), lesson.SavePruneState(lessonDir(c), cur)))

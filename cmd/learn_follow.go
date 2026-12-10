@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // learnFollow is the beat's part after the count: the owner's answer to the week's question (a pick becomes a task,
@@ -129,7 +130,7 @@ func (a *app) learnAnswered(c *crew.Crew, st *learn.State, now time.Time) {
 	if picked == "" {
 		a.logCrew(c, "learn-picked", st.Open.Ask+": nothing")
 	} else {
-		a.logCrew(c, "learn-picked", fmt.Sprintf("%s: %s, task %s", st.Open.Ask, picked, or(id, "not made, the dispatcher told")))
+		a.logCrew(c, "learn-picked", fmt.Sprintf("%s: %s, task %s", st.Open.Ask, picked, txt.IfEmpty(id, "not made, the dispatcher told")))
 	}
 
 	st.Open = nil
