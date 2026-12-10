@@ -1,7 +1,6 @@
 package lesson
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -346,22 +345,12 @@ func RepoOf(c *crew.Crew) (repo, branch string, err error) {
 // the agents dir: the crew file's lessons.targets, else the repository's AGENTS.md, else its CLAUDE.md. A role with its own
 // file is not in it.
 func Targets(c *crew.Crew, repo string) map[string]string {
-	fallback := "CLAUDE.md"
-	if _, err := os.Stat(filepath.Join(repo, "AGENTS.md")); err == nil {
-		fallback = "AGENTS.md"
-	}
-
 	out := map[string]string{}
 
 	for _, r := range c.Names() {
-		base, _, _ := strings.Cut(r, "#")
-		dir := filepath.Join(crew.ExpandHome(c.Agents), base)
-
-		if c.Agents != "" && (fileExists(filepath.Join(dir, "AGENT.md")) || fileExists(filepath.Join(dir, "AGENTS.md"))) {
-			continue
+		if file, own := c.LessonFile(r, repo); !own {
+			out[r] = file
 		}
-
-		out[r] = cmp.Or(c.Lessons.Targets[base], fallback)
 	}
 
 	return out
@@ -1070,7 +1059,7 @@ func lessonStore(c *crew.Crew) *Store {
 	return &Store{Dir: filepath.Join(lessonDir(c), "items")}
 }
 
-// askStore, or, quiet, shortSHA, clip and fileExists are the tiny helpers of package cmd that the code above calls,
+// askStore, or, quiet, shortSHA and clip are the tiny helpers of package cmd that the code above calls,
 // copied: cmd keeps its own, which other commands use.
 func askStore(c *crew.Crew) *asks.Store {
 	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
@@ -1083,10 +1072,4 @@ func quiet(scheduled bool, why string) error {
 	}
 
 	return errors.New(why)
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-
-	return err == nil
 }
