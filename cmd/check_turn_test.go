@@ -53,7 +53,7 @@ func holdSlot(t *testing.T, path string) func() {
 // for itself; its timeout starts when the turn is got, not when the wait began.
 func TestTaskDoneTakesTheMachinesTurnBeforeItsCheck(t *testing.T) {
 	prefix := machineTurn(t)
-	c := newCheckCrew(t, "done_check: {run: \"sleep 1; echo turn=$ZMINA_TEST_TURN\", timeout: 2s, turn: true, wait: 30s}\n")
+	c := newCheckCrew(t, "done_check: {run: \"echo turn=$ZMINA_TEST_TURN\", timeout: 2s, turn: true, wait: 30s}\n")
 	wt := c.task(t)
 	commit(t, wt, "b")
 
@@ -61,9 +61,20 @@ func TestTaskDoneTakesTheMachinesTurnBeforeItsCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "(2s, after the machine's test turn (30s at most))")
 
-	// The slot is held for longer than the check's timeout: a timeout counted from the wait would kill it.
+	// The slot is held for longer than the check's timeout, from when the check is seen waiting for it: a timeout counted from the
+	// wait would have run out by the time it is got, and kill the check. The hold is a sleep, which only ever runs long, so a loaded
+	// machine stretches it and cannot cut it short; the check itself is an echo, with the whole timeout to spare.
 	release := holdSlot(t, prefix+".1")
-	go func() { time.Sleep(1500 * time.Millisecond); release() }()
+	go func() {
+		m := turn.Machine{Prefix: prefix, Slots: 1}
+
+		for end := time.Now().Add(30 * time.Second); len(m.Look().Waiting) == 0 && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		time.Sleep(2*time.Second + 500*time.Millisecond)
+		release()
+	}()
 
 	_, errOut, err := zm(t, c.file, "task", "done", "1")
 	require.NoError(t, err, errOut)
