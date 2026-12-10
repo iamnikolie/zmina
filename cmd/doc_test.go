@@ -108,13 +108,25 @@ func TestDocSaveShowLogDiff(t *testing.T) {
 func docCockpit(t *testing.T) (*httptest.Server, string, doc.Store) {
 	t.Helper()
 
+	return docCockpitWrapped(t, nil)
+}
+
+// docCockpitWrapped is docCockpit with the handler passed through wrap (a test that watches the requests); nil leaves it as it is.
+func docCockpitWrapped(t *testing.T, wrap func(http.Handler) http.Handler) (*httptest.Server, string, doc.Store) {
+	t.Helper()
+
 	file := testCrew(t, "  dev:\n")
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
 
 	mux := http.NewServeMux()
 	a.uiDocs(mux)
 
-	srv := httptest.NewServer(mux)
+	var h http.Handler = mux
+	if wrap != nil {
+		h = wrap(mux)
+	}
+
+	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 
 	return srv, file, doc.Store{Dir: crew.Layout{Dir: filepath.Dir(file)}.Docs()}
@@ -280,7 +292,14 @@ func TestCockpitPDFOfTheSameTextElsewhereIsItsOwn(t *testing.T) {
 
 // A print in progress is under a name of its own: a second request waits for it and gets the whole PDF, printed once.
 func TestCockpitPDFInProgressIsNeverServed(t *testing.T) {
-	srv, _, st := docCockpit(t)
+	var arrived atomic.Int32
+
+	srv, _, st := docCockpitWrapped(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			arrived.Add(1)
+			next.ServeHTTP(w, r)
+		})
+	})
 	t.Setenv("TMPDIR", t.TempDir())
 
 	_, _, err := st.Save("plan", "# Plan\n", doc.SaveOpts{At: docT0})
@@ -331,7 +350,8 @@ func TestCockpitPDFInProgressIsNeverServed(t *testing.T) {
 
 	go fetch()
 
-	time.Sleep(100 * time.Millisecond)
+	// The first print is let go once the second request is at the server, and so waits for it, or is served what it wrote so far.
+	require.Eventually(t, func() bool { return arrived.Load() == 2 }, 10*time.Second, 5*time.Millisecond, "the second request never came")
 	close(release)
 
 	assert.Equal(t, "%PDF-COMPLETE", recv(bodies))
