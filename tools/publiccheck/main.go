@@ -13,7 +13,8 @@
 //     $ZMINA_PUSH_DENYLIST, else ~/.config/zmina-push-denylist — so a name the hook would refuse is found before the
 //     history is tagged, not at the push;
 //   - always: IPv4 addresses outside loopback and the documentation ranges, paths under /Users/<name> or
-//     /home/<name> other than the neutral alex.
+//     /home/<name> other than the neutral alex;
+//   - always, in commit messages only: an AI attribution line (attributions), whose commit is to be reworded.
 //
 // The base is the merge base with origin/main, else main; -base overrides it. Exit 1 lists every finding.
 package main
@@ -117,9 +118,39 @@ func main() {
 		fmt.Println(f)
 	}
 
-	fmt.Printf("publiccheck: %d findings in %s..HEAD: use neutral names (alex, acme, box-ops, T-1), rewrite the unpushed commits\n",
-		len(findings), short(from))
+	for _, line := range summary(findings, short(from)) {
+		fmt.Println(line)
+	}
+
 	os.Exit(1)
+}
+
+// summary is what main prints after the findings: one line for the names and addresses found, which says to use
+// neutral names, and one for the AI attribution lines, which says to reword the commit.
+func summary(findings []string, from string) []string {
+	var names, credits int
+
+	for _, f := range findings {
+		if strings.Contains(f, attributionFinding) {
+			credits++
+		} else {
+			names++
+		}
+	}
+
+	var out []string
+
+	if names > 0 {
+		out = append(out, fmt.Sprintf("publiccheck: %d findings in %s..HEAD: use neutral names (alex, acme, box-ops, T-1), rewrite the unpushed commits",
+			names, from))
+	}
+
+	if credits > 0 {
+		out = append(out, fmt.Sprintf("publiccheck: %d commit message lines in %s..HEAD credit an AI assistant: reword the commit and drop the line "+
+			"(git commit --amend for the last one, git rebase -i for an older one)", credits, from))
+	}
+
+	return out
 }
 
 // gitTimeout is how long one git call may take: the check runs in a hook and in CI, where a git that never answers
@@ -423,7 +454,10 @@ func scan(base string, rules []rule) ([]string, error) {
 		rev, msg, _ := strings.Cut(parts[i], "\n")
 
 		for n, line := range strings.Split(msg, "\n") {
-			out = append(out, x.check(short(rev)+" message:"+strconv.Itoa(n+1), line)...)
+			where := short(rev) + " message:" + strconv.Itoa(n+1)
+
+			out = append(out, x.check(where, line)...)
+			out = append(out, attributed(where, line)...)
 		}
 
 		file, n := "", 0
@@ -444,6 +478,44 @@ func scan(base string, rules []rule) ([]string, error) {
 	}
 
 	return out, nil
+}
+
+// attributionFinding opens what a finding says about an AI attribution line, as main tells those from the names.
+const attributionFinding = "AI attribution"
+
+// assistant is a word that names an AI assistant or its vendor, as a whole word in a name or an address
+// (noreply@anthropic.com, copilot-swe-agent[bot], the name Claude, the address of Claude Code).
+const assistant = `(?:claude|anthropic|openai|chatgpt|gpt|codex|copilot|gemini|cursor(?:agent)?|aider|windsurf|codeium|tabnine)`
+
+// edge is what may stand beside a whole word.
+const edge = `[^\pL\pN]`
+
+// attributions are the lines of a commit message that credit an AI assistant, which a public history does not
+// carry: a trailer that names the assistant as an author, the credit line the tools add ("Generated with ..."), and
+// a trailer that links the session. A line that only talks of an assistant ("fix the claude runtime adapter") is
+// none of them, nor is a human's Co-Authored-By.
+var attributions = []struct {
+	what string
+	re   *regexp.Regexp
+}{
+	{"co-author trailer", regexp.MustCompile(`(?i)^\s*(?:co-authored-by|co-developed-by|signed-off-by|assisted-by|` +
+		`generated-by|authored-by|written-by|created-by)\s*:(?:.*` + edge + `)?` + assistant + `(?:$|` + edge + `)`)},
+	{"generated-with line", regexp.MustCompile(`(?i)^` + edge + `*(?:generated|made|created|written|authored|built|assisted)\s+` +
+		`(?:with|by|using)\s+` + edge + `{0,3}` + assistant + `(?:$|` + edge + `)`)},
+	{"session trailer", regexp.MustCompile(`(?i)^\s*(?:` + assistant + `[-_][a-z0-9_-]*(?:session|conversation|chat|thread)[a-z0-9_-]*\s*:\s*\S|` +
+		`[a-z0-9_-]*session(?:[-_](?:id|url|link))?\s*:\s*https?://)`)},
+}
+
+// attributed is what an AI attribution line says of line, a line of a commit message: the kind and the line itself,
+// so the finding names the line to drop.
+func attributed(where, line string) []string {
+	for _, a := range attributions {
+		if a.re.MatchString(line) {
+			return []string{where + ": " + attributionFinding + " (" + a.what + "): " + strings.TrimSpace(line)}
+		}
+	}
+
+	return nil
 }
 
 // check is what line names, by every rule.

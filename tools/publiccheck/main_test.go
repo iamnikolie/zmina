@@ -433,3 +433,166 @@ func TestScanIsOneGitCall(t *testing.T) {
 		t.Errorf("the scan ran git %d times, want once", n)
 	}
 }
+
+// attributionRepo is a temp repository with a main branch of one commit and git's own identity and config out of
+// the way, as the scan reads it from the working directory. run is git in it; commit adds a commit with a message.
+func attributionRepo(t *testing.T) (run func(args ...string) string, commit func(msg string) string) {
+	t.Helper()
+
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+
+	repo := t.TempDir()
+	t.Chdir(repo)
+
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": filepath.Join(repo, "no-config"), "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "alex", "GIT_AUTHOR_EMAIL": "alex@example.com",
+		"GIT_COMMITTER_NAME": "alex", "GIT_COMMITTER_EMAIL": "alex@example.com",
+	} {
+		t.Setenv(k, v)
+	}
+
+	run = func(args ...string) string {
+		t.Helper()
+
+		out, err := exec.Command(realGit, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+
+		return strings.TrimSpace(string(out))
+	}
+	commit = func(msg string) string {
+		t.Helper()
+
+		run("commit", "-q", "--allow-empty", "-m", msg)
+
+		return run("rev-parse", "HEAD")
+	}
+
+	run("init", "-q", "-b", "main")
+
+	return run, commit
+}
+
+// A commit message in the unpushed range that credits an AI assistant fails the check, naming the commit and the
+// line; the fixtures are commits of a temp repository made here, so this file holds no message of its own.
+func TestAttributionLinesFail(t *testing.T) {
+	_, commit := attributionRepo(t)
+	base := commit("base")
+
+	for _, c := range []struct{ kind, line string }{
+		{"co-author trailer", "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"},
+		{"co-author trailer", "co-authored-by: Some Helper <noreply@anthropic.com>"},
+		{"co-author trailer", "Co-authored-by: Copilot <copilot@users.noreply.github.com>"},
+		{"co-author trailer", "Co-Authored-By: ChatGPT <noreply@openai.com>"},
+		{"co-author trailer", "Co-Authored-By: Codex <codex@example.com>"},
+		{"co-author trailer", "Co-Authored-By: Gemini CLI <gemini@example.com>"},
+		{"co-author trailer", "Co-Authored-By: cursoragent <cursoragent@cursor.com>"},
+		{"generated-with line", "\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)"},
+		{"generated-with line", "Generated with Claude"},
+		{"generated-with line", "generated with claude code"},
+		{"generated-with line", "Made with Claude"},
+		{"session trailer", "Claude-Session: https://claude.ai/code/session_abc123"},
+		{"session trailer", "claude-code-session-id: 8f2a"},
+		{"session trailer", "Codex-Session: abc"},
+		{"session trailer", "Session-Url: https://example.com/code/session_abc123"},
+	} {
+		sha := commit("Fix the parser\n\nA body line.\n\n" + c.line)
+
+		got, err := scan(base, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := short(sha) + " message:5: " + attributionFinding + " (" + c.kind + "): " + c.line
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%q:\n%s\nwant:\n%s", c.line, strings.Join(got, "\n"), want)
+		}
+
+		// Each fixture is judged alone: the next commit is the only one in the range.
+		base = sha
+	}
+}
+
+// A line of a message that only talks of an assistant, and a human's Co-Authored-By, are no attribution.
+func TestAttributionProseAndHumansPass(t *testing.T) {
+	_, commit := attributionRepo(t)
+	base := commit("base")
+
+	for _, msg := range []string{
+		"fix the claude runtime adapter",
+		"Raise the Claude Code release zmina was tried with to 2.1.345\n\nThe codex and gemini adapters read it too.",
+		"Merge zmina-cli: claude Claude Code 2.1.345 is newer than the newest this zmina was tried with",
+		"Add a codex-cli probe\n\ncodex-cli: reads the transcript\nclaude: reads the screen",
+		"Co-Authored-By: Sam Rivera <sam@example.com>",
+		"Fix it\n\nCo-authored-by: Claudette Moreau <claudette@example.org>\nSigned-off-by: Alex <alex@example.com>",
+		"Explain how a model generated with a temperature of 0 answers",
+		"Session: kept in the ledger\n\nthe session link is never stored",
+	} {
+		commit(msg)
+	}
+
+	got, err := scan(base, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("scan = %v, %v; want no findings", got, err)
+	}
+}
+
+// Only the unpushed range is judged: a pushed commit (at or before the base) that carries a line is left alone,
+// and so is a clean one after it, while the next unpushed one with a line fails.
+func TestAttributionOnlyInRange(t *testing.T) {
+	_, commit := attributionRepo(t)
+	commit("old work\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_1")
+	base := commit("pushed work\n\nGenerated with Claude Code")
+	commit("new work, no credit")
+
+	got, err := scan(base, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("scan = %v, %v; want no findings", got, err)
+	}
+
+	sha := commit("later work\n\nMade with Claude")
+
+	got, err = scan(base, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := short(sha) + " message:3: " + attributionFinding + " (generated-with line): Made with Claude"
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("scan = %v, want [%s]", got, want)
+	}
+}
+
+// The summary says what to do: a finding of an attribution line is counted apart from the names and tells to reword
+// the commit, a name finding keeps its own line, and a run of both prints both.
+func TestSummaryTellsWhatToDo(t *testing.T) {
+	credit := "abc1234 message:3: " + attributionFinding + " (co-author trailer): Co-Authored-By: Claude <noreply@anthropic.com>"
+	name := "abc1234 a.txt:1: crew name zorro"
+
+	got := strings.Join(summary([]string{credit, credit}, "def5678"), "\n")
+	for _, want := range []string{"2 commit message lines in def5678..HEAD", "reword the commit and drop the line",
+		"git commit --amend", "git rebase -i"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary lacks %q:\n%s", want, got)
+		}
+	}
+
+	if strings.Contains(got, "neutral names") {
+		t.Errorf("names advice for attribution lines only:\n%s", got)
+	}
+
+	got = strings.Join(summary([]string{name}, "def5678"), "\n")
+	if !strings.Contains(got, "1 findings in def5678..HEAD: use neutral names") || strings.Contains(got, "reword") {
+		t.Errorf("name finding summary:\n%s", got)
+	}
+
+	if got = strings.Join(summary([]string{name, credit, name}, "def5678"), "\n"); !strings.Contains(got, "2 findings") ||
+		!strings.Contains(got, "1 commit message lines") {
+		t.Errorf("both kinds:\n%s", got)
+	}
+}

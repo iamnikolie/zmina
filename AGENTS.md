@@ -32,4 +32,5 @@ Where code goes:
   `go test ./internal/shift -run TestStateFieldsGolden -update` records the new set.
 - tmux targets are `=name` / `=name:`; in zsh quote them (`=word` is command-path expansion).
 - The repo is public: fixtures, examples and docs use neutral names (alex, acme, T-1). Never a real person, client,
-  ticket id, host or path from a live crew.
+  ticket id, host or path from a live crew. A commit message carries no AI attribution line (an assistant as
+  Co-Authored-By, "Generated with ...", a session-link trailer): `make public-check` fails on it.

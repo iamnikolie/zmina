@@ -45,7 +45,7 @@ own (`go test -tags slow ./pkg` runs it by hand).
 
 CI runs the tests on Linux and macOS, and once on Linux golangci-lint, a `go mod tidy`
 diff and `tools/publiccheck` (its always-on rules: no addresses outside loopback and
-documentation ranges, no home paths), so a green local run usually means a green PR.
+documentation ranges, no home paths, no AI attribution line in a commit message), so a green local run usually means a green PR.
 A release tag runs the same checks again before anything is built.
 
 House rules:
