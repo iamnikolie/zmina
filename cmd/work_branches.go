@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -194,11 +195,11 @@ func branchLine(b workBranch) string {
 	}
 
 	if r := b.Stale; r != nil && r.Head != "" {
-		parts = append(parts, "went on past its landing at "+shortSHA(r.Head))
+		parts = append(parts, "went on past its landing at "+txt.ShortSHA(r.Head))
 	}
 
 	if b.Head != "" && b.State != branchLanded {
-		parts = append(parts, "head "+shortSHA(b.Head))
+		parts = append(parts, "head "+txt.ShortSHA(b.Head))
 	}
 
 	if len(b.KeptBy) > 0 {

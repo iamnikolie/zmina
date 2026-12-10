@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -594,7 +595,7 @@ func (r *moveRun) verify(ctx context.Context) {
 	case serr != nil || derr != nil:
 		r.out("  could not read the crew files back to compare them (%v %v): zmina node ls shows whether they are in sync", serr, derr)
 	case sf.Sum == df.Sum:
-		r.out("crew files equal on %s and %s (%s)", r.src.node, r.target, short12(sf.Sum))
+		r.out("crew files equal on %s and %s (%s)", r.src.node, r.target, txt.Short12(sf.Sum))
 
 		// Both nodes told, signed, the same file: it is the file this node last confirmed on each, which the next push to either is based on.
 		for _, n := range []string{r.src.node, r.target} {
@@ -604,7 +605,7 @@ func (r *moveRun) verify(ctx context.Context) {
 		}
 	default:
 		r.out("WARNING: the crew files differ after the move: %s holds %s, %s holds %s: zmina crew push %s sends one file to the other",
-			r.src.node, short12(sf.Sum), r.target, short12(df.Sum), r.target)
+			r.src.node, txt.Short12(sf.Sum), r.target, txt.Short12(df.Sum), r.target)
 	}
 
 	var others []string

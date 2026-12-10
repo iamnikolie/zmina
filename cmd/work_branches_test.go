@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // branchesCrew is afterMergeCrew with a work W-1 whose step is T-1 (open, a commit on its branch); it returns the crew file, the
@@ -63,7 +64,7 @@ func TestWorkBranchLive(t *testing.T) {
 
 	out, _, err := zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "\nbranches\n  T-1  live     api "+tk.Branch+" · head "+shortSHA(b.Head)+" · worktree "+tk.Worktree)
+	assert.Contains(t, out, "\nbranches\n  T-1  live     api "+tk.Branch+" · head "+txt.ShortSHA(b.Head)+" · worktree "+tk.Worktree)
 }
 
 // A step whose landing record covers its branch is landed, with where, at which commit and how zmina knows, though its branch is
@@ -89,7 +90,7 @@ func TestWorkBranchLandedByTheRecord(t *testing.T) {
 	out, _, err := zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
 	assert.Contains(t, out, "T-1  landed   api "+tk.Branch+" · "+reachedWords(*r)+", recorded by ticker · worktree")
-	assert.Contains(t, out, "main "+shortSHA(r.Commit)+" by patch")
+	assert.Contains(t, out, "main "+txt.ShortSHA(r.Commit)+" by patch")
 
 	// New work on the branch, after the record: the record says nothing of it.
 	reachedCommit(t, git, tk.Worktree, "more")
@@ -102,7 +103,7 @@ func TestWorkBranchLandedByTheRecord(t *testing.T) {
 
 	out, _, err = zm(t, file, "work", "show", "W-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "T-1  unlanded api "+tk.Branch+" · went on past its landing at "+shortSHA(r.Head))
+	assert.Contains(t, out, "T-1  unlanded api "+tk.Branch+" · went on past its landing at "+txt.ShortSHA(r.Head))
 }
 
 // A landed step's branch stays landed when the branch and the worktree are gone: the record says where its work went.

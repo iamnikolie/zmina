@@ -8,6 +8,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -49,7 +50,7 @@ func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 	n.Review = &task.Review{Branch: branch, Head: head, Round: round}
 
 	if n.Title == "" {
-		n.Title = "Review of " + branch + " at " + short12(head)
+		n.Title = "Review of " + branch + " at " + txt.Short12(head)
 	}
 
 	return nil
@@ -64,7 +65,7 @@ func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
 		return
 	}
 
-	detail := fmt.Sprintf("%s, round %d: %s at %s", r.Verdict, r.Round, r.Branch, short12(r.Head))
+	detail := fmt.Sprintf("%s, round %d: %s at %s", r.Verdict, r.Round, r.Branch, txt.Short12(r.Head))
 
 	now, err := worktree.Branch(t.Repo, r.Branch)
 
@@ -77,12 +78,12 @@ func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
 
 		detail += "; " + r.Branch + " not read now: " + why
 		fmt.Fprintf(a.err, "zmina: warning: %s: %s could not be read now (%s): a review counts only for the head it is of, %s\n",
-			t.ID, r.Branch, why, short12(r.Head))
+			t.ID, r.Branch, why, txt.Short12(r.Head))
 	case now != r.Head:
-		detail += "; " + r.Branch + " is at " + short12(now) + " now: the review does not count for it"
+		detail += "; " + r.Branch + " is at " + txt.Short12(now) + " now: the review does not count for it"
 		fmt.Fprintf(a.out, "review: %s moved from %s to %s since %s was filed: the review is of %s only and does not count for %s "+
 			"(a review of the head it has now: zmina task new --route --kind review --branch %s)\n",
-			r.Branch, short12(r.Head), short12(now), t.ID, short12(r.Head), short12(now), r.Branch)
+			r.Branch, txt.Short12(r.Head), txt.Short12(now), t.ID, txt.Short12(r.Head), txt.Short12(now), r.Branch)
 	}
 
 	s.Log(t.Role, "review-verdict", t.ID, detail)

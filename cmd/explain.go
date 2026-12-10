@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // explainOut is what zmina peek --why --json prints: the explanation (shift.Explained, flat) with the words ls shows for the
@@ -103,7 +104,7 @@ func when(s *shift.Shift, at time.Time, ageSeconds int) string {
 
 	text := at.In(s.Crew.Location()).Format("15:04:05")
 	if ageSeconds > 0 {
-		text += " (" + age(time.Duration(ageSeconds)*time.Second) + " ago)"
+		text += " (" + txt.Age(time.Duration(ageSeconds)*time.Second) + " ago)"
 	}
 
 	return text
@@ -253,10 +254,10 @@ func writeQueue(w io.Writer, out explainOut) {
 
 	// The plan's hold supersedes a failed turn's while it lasts; the queue waits for whichever ends later.
 	if h := q.Held; h != nil && (q.PlanHold == nil || h.Until.After(q.PlanHold.Until)) {
-		parts = append(parts, fmt.Sprintf("held for a failed turn (%s): %s", clip(h.Text, 80), h.Why))
+		parts = append(parts, fmt.Sprintf("held for a failed turn (%s): %s", txt.Clip(h.Text, 80), h.Why))
 	}
 
-	parts = append(parts, fmt.Sprintf("%d %s waiting", q.Lines, plural(q.Lines, "line", "lines")))
+	parts = append(parts, fmt.Sprintf("%d %s waiting", q.Lines, txt.Plural(q.Lines, "line", "lines")))
 
 	if q.Attention > 0 || q.Failed > 0 {
 		parts = append(parts, strings.Join(failedMarks(shift.View{Failed: q.Failed, Attention: q.Attention}), ", "))

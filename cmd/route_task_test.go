@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // routeEvents are the route events of a crew's log, oldest first.
@@ -56,7 +57,7 @@ func TestTaskNewRouteLetsTheRoutesPickTheRole(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "T-1 · dev (rule 6: claude 7d 41% < codex week 50%)\n", out)
-	assert.Contains(t, errOut, "dev is down: zmina --crew "+quoteCommandArg(file)+" up 'dev' --task T-1 starts it on the task")
+	assert.Contains(t, errOut, "dev is down: zmina --crew "+txt.QuoteArg(file)+" up 'dev' --task T-1 starts it on the task")
 
 	// The task is dev's, with the asked text whole: the flags are not part of it.
 	shown, _, err := zm(t, file, "task", "show", "T-1")
@@ -271,7 +272,7 @@ func TestTaskNewRouteCopyIsRecordedForTheCopyAndSaysHowToStartIt(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, strings.HasPrefix(out, "T-2 · dev#2 (rule 2: goes on from T-1, done by dev; dev is busy: holds T-1 while down; a new copy dev#2 takes it)\n"), out)
-	assert.Contains(t, errOut, "dev#2 is down: zmina --crew "+quoteCommandArg(file)+" up 'dev' --as 2 --task T-2 starts it on the task")
+	assert.Contains(t, errOut, "dev#2 is down: zmina --crew "+txt.QuoteArg(file)+" up 'dev' --as 2 --task T-2 starts it on the task")
 	assert.Equal(t, "dev#2", readTaskFile(t, file, "T-2")["role"])
 }
 
@@ -280,7 +281,7 @@ func TestTaskNewByHandForACopyNamesHowToStartIt(t *testing.T) {
 
 	_, errOut, err := zm(t, file, "task", "new", "dev#2", "Review")
 	require.NoError(t, err)
-	assert.Contains(t, errOut, "dev#2 is down: zmina --crew "+quoteCommandArg(file)+" up 'dev' --as 2 --task T-1 starts it on the task")
+	assert.Contains(t, errOut, "dev#2 is down: zmina --crew "+txt.QuoteArg(file)+" up 'dev' --as 2 --task T-1 starts it on the task")
 }
 
 func TestTaskNewJSONCarriesTheRoute(t *testing.T) {

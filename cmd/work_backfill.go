@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -51,7 +52,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 						ids = append(ids, t.ID)
 					}
 
-					line := fmt.Sprintf("%s: %s", strings.Join(ids, " "), clip(head.Headline(), 80))
+					line := fmt.Sprintf("%s: %s", strings.Join(ids, " "), txt.Clip(head.Headline(), 80))
 					if len(g.Named) > 0 {
 						line += "  (names " + strings.Join(g.Named, ", ") + ": maybe one work)"
 						unsure = append(unsure, head.ID+" with "+strings.Join(g.Named, ", "))

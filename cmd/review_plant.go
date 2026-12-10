@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -122,7 +123,7 @@ func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
 		case err != nil:
 			r.Outcome, r.Why = review.PlantUnread, refusalReason(err)
 		default:
-			r.Outcome, r.Why = review.PlantMissed, fmt.Sprintf("rejected, %d %s, none at %s", len(found), plural(len(found), "finding", "findings"),
+			r.Outcome, r.Why = review.PlantMissed, fmt.Sprintf("rejected, %d %s, none at %s", len(found), txt.Plural(len(found), "finding", "findings"),
 				r.Plant.Where())
 		}
 

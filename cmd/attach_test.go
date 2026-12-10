@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -124,7 +125,7 @@ func TestAttachWithoutTTYPrintsScopedWrapperCommand(t *testing.T) {
 		root.SetArgs(args)
 		err := root.Execute()
 		require.ErrorContains(t, err, "no terminal here")
-		assert.Contains(t, err.Error(), "'zmina' '--crew' "+quoteCommandArg(a.crew)+" 'attach' 'dev'")
+		assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.crew)+" 'attach' 'dev'")
 		if raw {
 			assert.Contains(t, err.Error(), "'--raw'")
 		}
@@ -137,7 +138,7 @@ func TestStdioCodexAttachExplainsRawInsteadOfOpeningAnotherWriter(t *testing.T) 
 	require.Nil(t, process)
 	require.ErrorContains(t, err, "codex_transport: stdio")
 	assert.Contains(t, err.Error(), "codex_transport: shared")
-	assert.Contains(t, err.Error(), "'zmina' '--crew' "+quoteCommandArg(a.crew)+" 'attach' 'dev' '--raw'")
+	assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.crew)+" 'attach' 'dev' '--raw'")
 	assert.Contains(t, err.Error(), "stopping the role and its copies")
 	process, err = a.attachProcess("dev", true)
 	require.NoError(t, err)

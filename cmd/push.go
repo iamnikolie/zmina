@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Pushes to the owner. Each beat the ticker reads the owner's todo and sends what is due through the crew's notify
@@ -200,7 +201,7 @@ func pushText(items []todoItem) string {
 
 		switch {
 		case strings.TrimSpace(it.named) != "":
-			line += " " + clip(oneLine(it.named), 80)
+			line += " " + txt.Clip(oneLine(it.named), 80)
 		case it.Kind == "waiting":
 			line += " task"
 		default:

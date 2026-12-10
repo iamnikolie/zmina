@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
 )
@@ -89,7 +90,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 		st := b.Status(w.ID, now)
 
 		if key := work.StuckKey(w, st); key != "" && now.Sub(work.LastMove(w, st)) > workStuckAfter && !w.WasTold(key) {
-			workops.LimitAskFor(s, w, "stuck", fmt.Sprintf("%q has not moved for %s: go on, or drop it?", w.Title, age(now.Sub(work.LastMove(w, st)))),
+			workops.LimitAskFor(s, w, "stuck", fmt.Sprintf("%q has not moved for %s: go on, or drop it?", w.Title, txt.Age(now.Sub(work.LastMove(w, st)))),
 				"Now: "+st.Now+"\n\nGo on: say what comes next (zmina work set "+w.ID+" --now). Drop it: zmina work drop "+w.ID+".")
 			w.Tell(key)
 			changed = true

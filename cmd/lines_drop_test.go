@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func TestQueueDropExplainsRetainedInbox(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "0 lines dropped")
 	assert.Contains(t, out, "1 inbox lines remain")
-	assert.Contains(t, out, "zmina --crew "+quoteCommandArg(file)+" lines drop 'dev' --all")
+	assert.Contains(t, out, "zmina --crew "+txt.QuoteArg(file)+" lines drop 'dev' --all")
 	out, _, err = zm(t, file, "queue", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Review the change")

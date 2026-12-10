@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // reachedRev is the full name of ref in dir.
@@ -70,7 +71,7 @@ func TestReachedRecordsARebasedLanding(t *testing.T) {
 
 	out, _, err := zm(t, file, "task", "show", "T-1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "reached: main "+shortSHA(r.Commit)+" by patch")
+	assert.Contains(t, out, "reached: main "+txt.ShortSHA(r.Commit)+" by patch")
 
 	// main moving on changes nothing of a record that covers the branch.
 	reachedCommit(t, git, repo, "later")
@@ -167,7 +168,7 @@ func TestReachedBySquashIsRecordedByHand(t *testing.T) {
 	squash := reachedRev(t, repo, "main")
 	out, _, err := zm(t, file, "task", "reached", "T-1", squash[:10])
 	require.NoError(t, err)
-	assert.Contains(t, out, "T-1 reached: main "+shortSHA(squash)+" by hand")
+	assert.Contains(t, out, "T-1 reached: main "+txt.ShortSHA(squash)+" by hand")
 
 	r := afterMergeTask(t, file, "T-1").Reached
 	require.NotNil(t, r)

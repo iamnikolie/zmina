@@ -7,6 +7,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // FailureHolds are the roles whose queues are held for a failed turn at now, by the test the delivery and zmina ls use: only a
@@ -37,7 +38,7 @@ func CheckFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold,
 
 		if h.Role != c.Dispatcher {
 			add("holds", "warn", "%s: its last turn ended in an API error, %s (%s): its queued lines wait until %s, or its next turn "+
-				"or a restart", h.Role, h.Class.Words(), clip(h.Text, 80), until)
+				"or a restart", h.Role, h.Class.Words(), txt.Clip(h.Text, 80), until)
 
 			continue
 		}
@@ -50,7 +51,7 @@ func CheckFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold,
 
 		add("holds", "warn", "%s: its last turn ended in an API error, %s (%s): its queue, the crew's signals and the health notes "+
 			"wait%s until %s, or its next turn or a restart; it cannot tell you, so this is the owner's to look at: zmina peek %s",
-			h.Role, h.Class.Words(), clip(h.Text, 80), waiting, until, h.Role)
+			h.Role, h.Class.Words(), txt.Clip(h.Text, 80), waiting, until, h.Role)
 	}
 }
 

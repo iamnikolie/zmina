@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
 )
 
@@ -162,8 +163,8 @@ func (s *screens) put(v screenView, now time.Time) error {
 
 // tidy clips what a page said to what the session is told, so a page cannot fill the session's context.
 func (v *screenView) tidy() {
-	v.Tab = clipRunes(v.Tab, 64)
-	v.Selection = clipRunes(strings.TrimSpace(v.Selection), screenSelMax)
+	v.Tab = txt.ClipRunes(v.Tab, 64)
+	v.Selection = txt.ClipRunes(strings.TrimSpace(v.Selection), screenSelMax)
 
 	if len(v.Parts) > screenShownMax {
 		v.Parts = v.Parts[:screenShownMax]
@@ -367,11 +368,11 @@ func cardLine(c screenCard) string {
 	}
 
 	if c.Title != "" {
-		add(fmt.Sprintf("%q", clipRunes(strings.Join(strings.Fields(c.Title), " "), screenTitleMax)))
+		add(fmt.Sprintf("%q", txt.ClipRunes(strings.Join(strings.Fields(c.Title), " "), screenTitleMax)))
 	}
 
 	if c.Now != "" {
-		add("now: " + clipRunes(strings.Join(strings.Fields(c.Now), " "), screenTitleMax))
+		add("now: " + txt.ClipRunes(strings.Join(strings.Fields(c.Now), " "), screenTitleMax))
 	}
 
 	if c.On != "" {

@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Every id zmina prints is one of six families. zmina show reads any of them as a few plain lines — what it is in
@@ -128,7 +129,7 @@ func itemText(c itemCard, now time.Time) string {
 
 	if c.Ask != nil {
 		q := c.Ask
-		who := "from " + dash(q.Role)
+		who := "from " + txt.Dash(q.Role)
 		if q.Task != "" {
 			who += " · about " + q.Task
 		}
@@ -145,8 +146,8 @@ func itemText(c itemCard, now time.Time) string {
 			}
 		}
 
-		title := clip(firstOf(q.Title, oneLine(q.Text)), 160)
-		asks := clip(oneLine(q.Text), 300)
+		title := txt.Clip(firstOf(q.Title, oneLine(q.Text)), 160)
+		asks := txt.Clip(oneLine(q.Text), 300)
 		if asks == title {
 			asks = ""
 		}
@@ -171,7 +172,7 @@ func itemText(c itemCard, now time.Time) string {
 			}
 
 			return cardText(q.ID+" · "+title, []string{
-				"decided by " + dash(q.Role) + " · " + state + " · " + age(now.Sub(c.Since)) + about,
+				"decided by " + txt.Dash(q.Role) + " · " + state + " · " + txt.Age(now.Sub(c.Since)) + about,
 				ifSet("decided: ", asks),
 				ifSet("reason: ", q.Reason),
 				ifSet("instead: ", q.Instead),
@@ -187,7 +188,7 @@ func itemText(c itemCard, now time.Time) string {
 		}
 
 		return cardText(q.ID+" · "+title, []string{
-			string(q.Kind) + " for " + forWhom + " · " + state + " · " + age(now.Sub(c.Since)) + " · " + who,
+			string(q.Kind) + " for " + forWhom + " · " + state + " · " + txt.Age(now.Sub(c.Since)) + " · " + who,
 			ifSet("asks: ", asks),
 			ifSet("recommends: ", q.Rec),
 			ifSet("entered by: ", q.Entered),
@@ -218,14 +219,14 @@ func itemText(c itemCard, now time.Time) string {
 	}
 
 	lines := []string{
-		kind + " · " + itemState(c) + " · " + age(now.Sub(c.Since)) + where,
+		kind + " · " + itemState(c) + " · " + txt.Age(now.Sub(c.Since)) + where,
 	}
 
 	if len(chain) > 1 {
 		lines = append(lines, "one piece of work: "+strings.Join(chain, " → "))
 	}
 
-	lines = append(lines, ifSet("note: ", clip(oneLine(at.Note), 300)), ifSet("result: ", clip(oneLine(at.Result), 300)))
+	lines = append(lines, ifSet("note: ", txt.Clip(oneLine(at.Note), 300)), ifSet("result: ", txt.Clip(oneLine(at.Result), 300)))
 
 	act := "zmina task show " + head.ID
 	if head.Kind == "later" {
@@ -235,7 +236,7 @@ func itemText(c itemCard, now time.Time) string {
 		}
 	}
 
-	return cardText(at.ID+" · "+clip(firstOf(oneLine(at.Title), "(no title)"), 160), lines, act)
+	return cardText(at.ID+" · "+txt.Clip(firstOf(oneLine(at.Title), "(no title)"), 160), lines, act)
 }
 
 // itemState is where a piece of work stands, in words.
@@ -282,13 +283,13 @@ func lineCard(s *shift.Shift, id string) (textCard, bool) {
 	if ack, ok := s.State.Acks[id]; ok {
 		state := "queued for " + ack.Role + ", not delivered yet"
 		if !ack.First.IsZero() {
-			state = "delivered to " + ack.Role + " " + age(s.Now().Sub(ack.First)) + " ago, waits for its ack"
+			state = "delivered to " + ack.Role + " " + txt.Age(s.Now().Sub(ack.First)) + " ago, waits for its ack"
 			if ack.Renotes > 0 {
 				state += fmt.Sprintf(" (said again %d×)", ack.Renotes)
 			}
 		}
 
-		return textCard{Head: id + " · " + clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
+		return textCard{Head: id + " · " + txt.Clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
 			Act: "zmina lines --role " + ack.Role}, true
 	}
 
@@ -297,13 +298,13 @@ func lineCard(s *shift.Shift, id string) (textCard, bool) {
 		for _, e := range slices.Backward(evs) {
 			if (e.Event == "acked" || e.Event == "ack-dropped") && strings.HasPrefix(e.Detail, id+" ") {
 				text := strings.TrimPrefix(e.Detail, id+" ")
-				state := e.Event + " by " + dash(e.By)
+				state := e.Event + " by " + txt.Dash(e.By)
 				if e.Event == "ack-dropped" {
 					state = "dropped unacked (too many waiting)"
 				}
 
-				return textCard{Head: id + " · " + clip(oneLine(text), 120),
-					Lines: []string{"a line for " + dash(e.Role) + " · " + state + " · " + e.TS.Local().Format(time.DateTime)},
+				return textCard{Head: id + " · " + txt.Clip(oneLine(text), 120),
+					Lines: []string{"a line for " + txt.Dash(e.Role) + " · " + state + " · " + e.TS.Local().Format(time.DateTime)},
 					Act:   "zmina log --role " + e.Role}, true
 			}
 		}
@@ -327,7 +328,7 @@ func alarmCard(s *shift.Shift, id string) (textCard, bool) {
 	}
 
 	when := al.At.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
-	state := "rings " + when + " (in " + age(al.At.Sub(s.Now())) + ")"
+	state := "rings " + when + " (in " + txt.Age(al.At.Sub(s.Now())) + ")"
 
 	switch al.State {
 	case alarm.Rang:
@@ -352,7 +353,7 @@ func alarmCard(s *shift.Shift, id string) (textCard, bool) {
 		act = "zmina remind off " + al.ID
 	}
 
-	return textCard{Head: al.ID + " · " + clip(oneLine(al.Text), 160), Lines: []string{
+	return textCard{Head: al.ID + " · " + txt.Clip(oneLine(al.Text), 160), Lines: []string{
 		what + " · for " + al.For() + " · " + state,
 		ifSet("error: ", al.Err),
 		ifSet("last try failed: ", al.TryErr),
@@ -373,14 +374,14 @@ func lessonCard(s *shift.Shift, id string) (textCard, bool) {
 		return textCard{Head: id + " · " + err.Error()}, false
 	}
 
-	from := "from " + dash(l.Role)
+	from := "from " + txt.Dash(l.Role)
 	if l.Task != "" {
 		from += " · " + l.Task
 	}
 
-	return textCard{Head: l.ID + " · " + clip(oneLine(l.Rule), 160), Lines: []string{
-		"lesson · " + string(l.State) + " · " + age(s.Now().Sub(l.At)) + " · " + from,
-		ifSet("why: ", clip(oneLine(l.Why), 300)),
+	return textCard{Head: l.ID + " · " + txt.Clip(oneLine(l.Rule), 160), Lines: []string{
+		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
+		ifSet("why: ", txt.Clip(oneLine(l.Why), 300)),
 	}, Act: "zmina lesson show " + l.ID}, true
 }
 

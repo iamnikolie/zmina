@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // ruleStop is the test's stop of a take at step (ruleFault); nil when no test stops it.
@@ -171,7 +172,7 @@ func crewSyncRecover(s *shift.Shift, ask asks.Ask) (bool, string, error) {
 		tk := crewSyncRecord(*act, result)
 		tk.Title = "A crew push to " + act.Node + " by rule: whether it went is unknown"
 		tk.Did = fmt.Sprintf("Began pushing this crew's file (%s) to %s (%s to replace %s); the pass stopped before its result came "+
-			"back", act.Crew, act.Node, short12(act.Source), short12(act.Target))
+			"back", act.Crew, act.Node, txt.Short12(act.Source), txt.Short12(act.Target))
 		tk.Why = "zmina crew pull " + act.Node + " shows whether it went; it is not sent again"
 
 		return true, "", ruleRecordedOnce(s, ask, tk)
@@ -190,7 +191,7 @@ func acceptRecorded(s *shift.Shift, ask asks.Ask, g rulework.AcceptGate) error {
 		return err
 	}
 
-	merged := fmt.Sprintf("main %s -> %s", shortSHA(g.Base), shortSHA(g.Merge))
+	merged := fmt.Sprintf("main %s -> %s", txt.ShortSHA(g.Base), txt.ShortSHA(g.Merge))
 
 	if t.Loop == nil || t.Loop.Merge != g.Merge {
 		at := s.Now()

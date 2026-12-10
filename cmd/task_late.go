@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // exitLate is the exit code of a report a session made on a task after it was handed to another: a result or checkpoint is
@@ -114,7 +115,7 @@ func (a *app) printLate(t task.Task, full bool) {
 
 		line += fmt.Sprintf(" · %s · %s", oneLine(l.By), l.At.Local().Format(time.DateTime))
 		if l.Session != "" {
-			line += " · session " + clip(oneLine(l.Session), 12)
+			line += " · session " + txt.Clip(oneLine(l.Session), 12)
 		}
 
 		line += fmt.Sprintf(" · hand-out %d was current", l.Gen)

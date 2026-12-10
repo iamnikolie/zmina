@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // More context: when the owner cannot answer a card from its plain line, he asks for more and a small model says, in
@@ -70,15 +71,15 @@ func contextPrompt(d uiCardDetail, lang string) string {
 	}
 
 	if d.Asked != "" {
-		fmt.Fprintf(&b, "As written for the team:\n%s\n", clipRunes(d.Asked, 6000))
+		fmt.Fprintf(&b, "As written for the team:\n%s\n", txt.ClipRunes(d.Asked, 6000))
 	}
 
 	if d.Note != "" {
-		fmt.Fprintf(&b, "Latest note:\n%s\n", clipRunes(d.Note, 2000))
+		fmt.Fprintf(&b, "Latest note:\n%s\n", txt.ClipRunes(d.Note, 2000))
 	}
 
 	if n := d.Needs; n != nil {
-		fmt.Fprintf(&b, "Asked of the owner: %s\n", clipRunes(strings.TrimSpace(n.Title+"\n"+n.Text+"\n"+n.Note), 4000))
+		fmt.Fprintf(&b, "Asked of the owner: %s\n", txt.ClipRunes(strings.TrimSpace(n.Title+"\n"+n.Text+"\n"+n.Note), 4000))
 
 		if n.Rec != "" {
 			fmt.Fprintf(&b, "The team recommends: %s (%s)\n", n.Rec, n.Reason)

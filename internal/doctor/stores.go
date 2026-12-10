@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/retention"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // CheckStores is doctor's look at the stores that keep files: the report records (a file that does not read, a
@@ -58,7 +59,7 @@ func checkRetentionPass(c *crew.Crew, now time.Time, add func(name, level, forma
 	}
 
 	st := retention.ReadStamp(c.StateDir())
-	keep := days(c.RetentionSpan())
+	keep := txt.Days(c.RetentionSpan())
 
 	if st.At.IsZero() {
 		add("retention", "ok", "keeps %s · no pass yet: the ticker runs one a day (zmina sys retention --dry-run)", keep)
@@ -72,7 +73,7 @@ func checkRetentionPass(c *crew.Crew, now time.Time, add func(name, level, forma
 	}
 
 	if now.Sub(st.At) > 3*retention.Every {
-		add("retention", "warn", "%s · no pass for %s: is the ticker running? (zmina ticker status)", detail, days(now.Sub(st.At)))
+		add("retention", "warn", "%s · no pass for %s: is the ticker running? (zmina ticker status)", detail, txt.Days(now.Sub(st.At)))
 
 		return
 	}

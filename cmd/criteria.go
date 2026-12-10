@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // criteriaCommand is the owner's criteria for kinds of work read by meaning: he writes them, a checker will hold a draft to
@@ -122,7 +123,7 @@ func (a *app) criteriaLsCommand() *cobra.Command {
 					}
 
 					v := vs[len(vs)-1]
-					fmt.Fprintf(a.out, "%s  v%d  %s  %s  %s\n", k, v.N, v.Short(), age(max(s.Now().Sub(v.At), 0)), versionsWord(len(vs)))
+					fmt.Fprintf(a.out, "%s  v%d  %s  %s  %s\n", k, v.N, v.Short(), txt.Age(max(s.Now().Sub(v.At), 0)), versionsWord(len(vs)))
 				}
 
 				return nil
@@ -169,7 +170,7 @@ func (a *app) criteriaShowCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "criteria %s v%d %s · written %s ago\n\n", v.Kind, v.N, v.Sum, age(max(s.Now().Sub(v.At), 0)))
+				fmt.Fprintf(a.out, "criteria %s v%d %s · written %s ago\n\n", v.Kind, v.N, v.Sum, txt.Age(max(s.Now().Sub(v.At), 0)))
 				fmt.Fprint(a.out, string(v.Text))
 
 				if !strings.HasSuffix(string(v.Text), "\n") {
@@ -327,7 +328,7 @@ func seatBase(name string) string {
 
 // criteriaCheckLine is a check in one line, as the log keeps it.
 func criteriaCheckLine(c criteria.Check) string {
-	head := fmt.Sprintf("%s %d v%d %s: %s", c.Kind, c.N, c.Version, short12(c.Sum), c.Outcome)
+	head := fmt.Sprintf("%s %d v%d %s: %s", c.Kind, c.N, c.Version, txt.Short12(c.Sum), c.Outcome)
 
 	switch c.Outcome {
 	case criteria.Error:
@@ -349,7 +350,7 @@ func printCriteriaCheck(a *app, c criteria.Check) {
 	}
 
 	fmt.Fprintf(a.out, "criteria check %s %d: %s · criteria v%d %s · checker %s for %s (%s)%s\n", c.Kind, c.N, c.Outcome, c.Version,
-		short12(c.Sum), checker, c.Author, c.AuthorFamily, cost)
+		txt.Short12(c.Sum), checker, c.Author, c.AuthorFamily, cost)
 
 	for _, r := range c.Results {
 		mark := "pass"

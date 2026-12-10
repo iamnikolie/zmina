@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) limitsCommand() *cobra.Command {
@@ -101,12 +102,12 @@ func (a *app) limitsReleaseCommand() *cobra.Command {
 				}
 
 				if lifted.Waits > 0 {
-					fmt.Fprintf(a.out, "%d %s waiting their turn after an earlier release let go\n", lifted.Waits, plural(lifted.Waits, "role", "roles"))
+					fmt.Fprintf(a.out, "%d %s waiting their turn after an earlier release let go\n", lifted.Waits, txt.Plural(lifted.Waits, "role", "roles"))
 				}
 
 				if lifted.Turns > 0 {
 					fmt.Fprintf(a.out, "the dispatcher goes now, the other %d %s in turn (%d at a time, a minute apart)\n", lifted.Turns,
-						plural(lifted.Turns, "role", "roles"), limits.StaggerGroup)
+						txt.Plural(lifted.Turns, "role", "roles"), limits.StaggerGroup)
 				}
 
 				return nil
@@ -287,7 +288,7 @@ func seen(at, now time.Time, from string) string {
 
 	out := "seen just now"
 	if d >= time.Minute {
-		out = "seen " + age(d) + " ago"
+		out = "seen " + txt.Age(d) + " ago"
 	}
 
 	if from != "" {

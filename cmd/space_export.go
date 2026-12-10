@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // exportEvery is how often the beat makes the task export of a crew on this node: it reads the whole ledger and its
@@ -103,7 +104,7 @@ func taskCard(t task.Task, crewKey, node, stateDir string) []byte {
 	}
 
 	if r := t.Review; r != nil {
-		section("Review", fmt.Sprintf("- of: %s\n- round: %d\n- verdict: %s\n", r.Of, r.Round, orNone(r.Verdict)))
+		section("Review", fmt.Sprintf("- of: %s\n- round: %d\n- verdict: %s\n", r.Of, r.Round, txt.OrNone(r.Verdict)))
 	}
 
 	if v := t.Verify; v != nil {

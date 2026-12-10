@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // meshDir is this machine's (this user's) node: ~/.zmina/mesh.
@@ -583,7 +584,7 @@ func (a *app) nodeLs() *cobra.Command {
 					stuck = fmt.Sprintf(" [stuck: %s; to drop it: zmina node drop %s]", why, e.ID)
 				}
 
-				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s%s\n", e.From, e.To, ago(e.At, now), clip(e.Body, 60), stuck)
+				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s%s\n", e.From, e.To, ago(e.At, now), txt.Clip(e.Body, 60), stuck)
 			}
 
 			return nil
@@ -1097,7 +1098,7 @@ func (a *app) nodeDrop() *cobra.Command {
 				}
 
 				nodeEvent("outbox-dropped", fmt.Sprintf("%s: %s → %s, written %s, by %s", e.ID, e.From, e.To, e.At, by))
-				fmt.Fprintf(a.out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), clip(e.Body, 60))
+				fmt.Fprintf(a.out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), txt.Clip(e.Body, 60))
 			}
 
 			fmt.Fprintf(a.out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/. "+

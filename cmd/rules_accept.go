@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
@@ -41,7 +42,7 @@ func ruleShadowLog(s *shift.Shift, a asks.Ask) {
 		asks.Ignored: "set aside"}[a.State]
 
 	s.Log("zmina", "rule-shadow", a.Task, fmt.Sprintf("%s · rule %s v%d said %s, %s answered %s: %s", a.ID, r.Kind, r.Version,
-		r.Answer, dash(a.ClosedBy), dash(answered), r.Agreed))
+		r.Answer, txt.Dash(a.ClosedBy), txt.Dash(answered), r.Agreed))
 }
 
 // ownerDecided reports whether the answer an ask's rule is compared with is the owner's: his own ask answered (by him, through
@@ -125,7 +126,7 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 	if !took {
 		did = "did not take it"
 		if a.Answer != "" {
-			did = "answered «" + clip(a.Answer, 120) + "»"
+			did = "answered «" + txt.Clip(a.Answer, 120) + "»"
 		}
 	}
 
@@ -138,15 +139,15 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 	case rr.Branch != "":
 		// A batch: how many tasks only; which, and the facts that failed, he sees after he answers.
 		n := rulework.BatchMembers(rr.Facts)
-		batch := fmt.Sprintf("%s (%d %s)", rr.Branch, n, plural(n, "task", "tasks"))
+		batch := fmt.Sprintf("%s (%d %s)", rr.Branch, n, txt.Plural(n, "task", "tasks"))
 		title, question = "Look: "+batch+" into local main?", "Should "+batch+" go into local main?"
 	case rr.Kind == rule.KindSeat:
-		role = dash(role)
+		role = txt.Dash(role)
 		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
 			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
 	case rulework.MeaningKind(rr.Kind):
 		k, _ := rule.MeaningOf(rr.Kind)
-		title, question, rec = "Look: accept the "+k+" draft?", "Should the "+k+" draft "+dash(rr.Draft)+" be accepted?", "accept it"
+		title, question, rec = "Look: accept the "+k+" draft?", "Should the "+k+" draft "+txt.Dash(rr.Draft)+" be accepted?", "accept it"
 	case rr.Kind == rule.KindCrewSync:
 		node := "the node"
 		if a.Action != nil && a.Action.Node != "" {
@@ -159,7 +160,7 @@ func ruleLook(a asks.Ask, role string) asks.Ask {
 	return asks.Ask{Kind: asks.Decision, Class: asks.Look, Role: "zmina", By: "zmina rules", Task: a.Task, Project: a.Project,
 		Title: title,
 		Text: fmt.Sprintf("%s (%s) decided by %s, who %s. %s Your answer is the one the rule is measured by.", a.ID,
-			clip(oneLine(a.Text), 160), dash(decider), did, question),
+			txt.Clip(oneLine(a.Text), 160), txt.Dash(decider), did, question),
 		Rec: rec, Rule: &rr}
 }
 

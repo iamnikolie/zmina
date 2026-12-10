@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // crewCommand is the crew file itself, as against the roles in it (zmina seat).
@@ -162,7 +163,7 @@ func (a *app) listCrewVersions(vs []crew.Version, first int, asJSON bool) error 
 			text += "  (the file now)"
 		}
 
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", i+first, whenLocal(v), dash(v.By), text)
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", i+first, whenLocal(v), txt.Dash(v.By), text)
 	}
 
 	return w.Flush()

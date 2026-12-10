@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) logCommand() *cobra.Command {
@@ -59,11 +60,11 @@ func (a *app) logCommand() *cobra.Command {
 				titles := ledgerTitles(s, evs)
 
 				for _, e := range evs {
-					line := e.TS.Local().Format(time.DateTime) + "  " + dash(e.Role) + "  " + e.Event
+					line := e.TS.Local().Format(time.DateTime) + "  " + txt.Dash(e.Role) + "  " + e.Event
 					if e.Task != "" {
 						line += " " + e.Task
 						if t := titles[e.Task]; t != "" {
-							line += " (" + clip(oneLine(t), 40) + ")"
+							line += " (" + txt.Clip(oneLine(t), 40) + ")"
 						}
 					}
 
@@ -78,7 +79,7 @@ func (a *app) logCommand() *cobra.Command {
 					if e.Detail != "" && full {
 						line += "  " + e.Detail
 					} else if e.Detail != "" {
-						line = clip(line+"  "+oneLine(e.Detail), 160)
+						line = txt.Clip(line+"  "+oneLine(e.Detail), 160)
 					}
 
 					fmt.Fprintln(a.out, line)

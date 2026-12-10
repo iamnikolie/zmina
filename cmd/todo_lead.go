@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // tellLead tells a worker's lead of a question the worker asked: one on its list (to answer, or lift to the owner), or one
@@ -107,7 +108,7 @@ func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recS
 		note += ": " + words
 	}
 
-	note += " — " + clip(ask.Text, 120) + " (answered by " + todoflow.BaseRole(from) + ", the asker's lead)"
+	note += " — " + txt.Clip(ask.Text, 120) + " (answered by " + todoflow.BaseRole(from) + ", the asker's lead)"
 
 	out := ask.ID + " · " + action
 	asker := todoflow.AskerOf(s, ask, from)
@@ -226,7 +227,7 @@ func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
 		return "", err
 	}
 
-	s.Log(s.By, "lifted", ask.Task, ask.ID+": from "+to+"'s list to the owner's — "+clip(ask.Text, 120))
+	s.Log(s.By, "lifted", ask.Task, ask.ID+": from "+to+"'s list to the owner's — "+txt.Clip(ask.Text, 120))
 
 	out := ask.ID + " · lifted to the owner"
 

@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) laterCommand() *cobra.Command {
@@ -123,7 +124,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 				back := laterBack(s.Crew)
 
 				for _, it := range out {
-					line := it.ID + "\t" + age(s.Now().Sub(it.Created)) + "\t"
+					line := it.ID + "\t" + txt.Age(s.Now().Sub(it.Created)) + "\t"
 					if all {
 						line += later.StateText(it) + "\t"
 					}
@@ -137,7 +138,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 					}
 
 					if !full {
-						text = clip(oneLine(text), 100)
+						text = txt.Clip(oneLine(text), 100)
 					}
 
 					line += text
@@ -429,6 +430,6 @@ func laterSummary(items []later.Item, back map[string]time.Time, now time.Time) 
 		return ""
 	}
 
-	return fmt.Sprintf("%d parked over %s, %d with no day to come back: take, drop or keep them", old, days(parkedAge),
+	return fmt.Sprintf("%d parked over %s, %d with no day to come back: take, drop or keep them", old, txt.Days(parkedAge),
 		undated)
 }

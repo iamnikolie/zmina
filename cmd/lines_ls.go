@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // queueWords is how many characters of a queued line's words queue ls shows, unless --full.
@@ -27,7 +28,7 @@ func queueLine(text string, full bool) string {
 	words, ids := queueSplit(text)
 
 	if !full {
-		words = clip(oneLine(words), queueWords)
+		words = txt.Clip(oneLine(words), queueWords)
 	}
 
 	if len(ids) == 0 {

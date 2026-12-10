@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -375,7 +376,7 @@ func shellWord(w string) string {
 		return w
 	}
 
-	return quoteCommandArg(w)
+	return txt.QuoteArg(w)
 }
 
 // crewArgs are the flags that aim a printed command at the crew this one was aimed at; none for the default crew.
@@ -392,9 +393,9 @@ func (a *app) crewArgs() string {
 
 // routeCommands are the command lines that carry the answer out, ready to run.
 func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []string {
-	text := quoteCommandArg("…")
+	text := txt.QuoteArg("…")
 	if asked != "" {
-		text = quoteCommandArg(asked)
+		text = txt.QuoteArg(asked)
 	}
 
 	zmina := "zmina" + a.crewArgs()
@@ -433,7 +434,7 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 		line += " --kind review --branch " + shellWord(ask.branch)
 	}
 
-	line += " --title " + quoteCommandArg("…") + " " + text
+	line += " --title " + txt.QuoteArg("…") + " " + text
 	lines := []string{line}
 
 	switch d.Action {

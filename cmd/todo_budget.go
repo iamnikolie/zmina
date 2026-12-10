@@ -6,6 +6,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // budgetAsk holds a question a role puts to the owner itself against its role's ask_budget: it marks the ask as counted
@@ -53,10 +54,10 @@ func budgetAsk(s *shift.Shift, ask *asks.Ask) (said string, err error) {
 		wasted = fmt.Sprintf(" (%d of its questions lapsed unanswered)", lapsed)
 	}
 
-	s.Log(role, "ask-over-budget", ask.Task, fmt.Sprintf("%d of %d in 7 days: %s", asked, limit, clip(ask.Text, 120)))
+	s.Log(role, "ask-over-budget", ask.Task, fmt.Sprintf("%d of %d in 7 days: %s", asked, limit, txt.Clip(ask.Text, 120)))
 
 	return "", fmt.Errorf("%s has put %d %s to the owner in 7 days%s, its ask_budget is %d: decide it yourself and "+
 		"record it (zmina todo decided \"<what you decided>\" --reason \"<why>\"), or take it to the dispatcher (zmina send %s "+
 		"--when-idle …); a question only the owner may settle, now, goes with --decide", role, asked,
-		plural(asked, "question", "questions"), wasted, limit, s.Crew.Dispatcher)
+		txt.Plural(asked, "question", "questions"), wasted, limit, s.Crew.Dispatcher)
 }

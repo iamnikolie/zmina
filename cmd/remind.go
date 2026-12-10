@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // notifyWait is how long the crew's notify command may take for one reminder.
@@ -60,9 +61,9 @@ func at(s *shift.Shift, t time.Time) string {
 	out := t.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
 
 	if d := t.Sub(s.Now()); d > 0 {
-		out += " (in " + age(d) + ")"
+		out += " (in " + txt.Age(d) + ")"
 	} else {
-		out += " (" + age(-d) + " ago)"
+		out += " (" + txt.Age(-d) + " ago)"
 	}
 
 	return out
@@ -215,7 +216,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 					}
 
 					if words = oneLine(words); !full {
-						words = clip(words, remindWords)
+						words = txt.Clip(words, remindWords)
 					}
 
 					id := al.ID

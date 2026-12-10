@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -222,7 +223,7 @@ func batchHolds(ctx context.Context, t task.Task, a asks.Ask) bool {
 
 // reachedWords is a record in words: `main 1234567 by patch, head 89abcde`, `main 1234567 by batch next (A-3)`.
 func reachedWords(r task.Reached) string {
-	w := r.Into + " " + shortSHA(r.Commit) + " by " + r.How
+	w := r.Into + " " + txt.ShortSHA(r.Commit) + " by " + r.How
 	if r.Batch != "" {
 		w += " " + r.Batch
 		if r.Ask != "" {
@@ -231,7 +232,7 @@ func reachedWords(r task.Reached) string {
 	}
 
 	if r.Head != "" && r.Head != r.Commit {
-		w += ", head " + shortSHA(r.Head)
+		w += ", head " + txt.ShortSHA(r.Head)
 	}
 
 	return w
@@ -456,7 +457,7 @@ func handReached(ctx context.Context, t task.Task, into, rev string) (*task.Reac
 	}
 
 	if !in {
-		return nil, fmt.Errorf("%s is not in %s (%s): name the commit of %s that holds the work", shortSHA(commit), into, shortSHA(at), into)
+		return nil, fmt.Errorf("%s is not in %s (%s): name the commit of %s that holds the work", txt.ShortSHA(commit), into, txt.ShortSHA(at), into)
 	}
 
 	head := ""

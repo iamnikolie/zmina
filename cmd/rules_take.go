@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // What the crew-sync and seat rules take on a yes, on (see A kind on in the skill reference). crew-sync: the push the ask holds, run once and
@@ -65,7 +66,7 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 	}
 
 	s.Log("zmina", "crew-push", ask.Task, fmt.Sprintf("%s yes, %s: %s to %s, source %s, target %s, action %s", ask.ID, by, act.Crew,
-		act.Node, short12(act.Source), short12(act.Target), short12(act.Sum)))
+		act.Node, txt.Short12(act.Source), txt.Short12(act.Target), txt.Short12(act.Sum)))
 
 	return run, "", nil
 }
@@ -115,8 +116,8 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 func crewSyncRecord(act asks.Action, result string) rulework.RuleTake {
 	return rulework.RuleTake{
 		Title: "Pushed the crew file to " + act.Node + " by rule",
-		Did:   fmt.Sprintf("Pushed this crew's file (%s) to %s: %s replaced by %s", act.Crew, act.Node, short12(act.Target), short12(act.Source)),
-		Why: "signed with owner.key for the diff the rule checked; to undo, push " + act.Node + "'s file before (" + short12(act.Target) +
+		Did:   fmt.Sprintf("Pushed this crew's file (%s) to %s: %s replaced by %s", act.Crew, act.Node, txt.Short12(act.Target), txt.Short12(act.Source)),
+		Why: "signed with owner.key for the diff the rule checked; to undo, push " + act.Node + "'s file before (" + txt.Short12(act.Target) +
 			") from zmina crew history",
 		Short: fmt.Sprintf("crew push %s: %s", act.Node, result),
 		Told:  fmt.Sprintf("this crew's file is on %s (%s).", act.Node, result),
@@ -195,7 +196,7 @@ func seatRecorded(s *shift.Shift, ask asks.Ask, role string, from, to int) error
 		Title: "One more " + role + " for " + t + " by rule",
 		Did:   fmt.Sprintf("Set %s's instances to %d (from %d) for %s, queued at a busy one", role, to, from, t),
 		Why: fmt.Sprintf("the rule takes it back once nothing waits at %s for %s; zmina seat set %s instances=%d takes it back now",
-			role, age(seatBackAfter), role, from),
+			role, txt.Age(seatBackAfter), role, from),
 		Short: item,
 		Told:  fmt.Sprintf("%s has %d instances now (it had %d).", role, to, from),
 	}); err != nil {
@@ -388,7 +389,7 @@ func seatTakeBack(s *shift.Shift, e rulework.RulesEntry) (rulework.RulesEntry, e
 	rr := asks.Rule{Kind: rule.KindSeat, Version: rule.SeatVersion, Answer: string(rule.Yes), Mode: asks.RuleOn, At: now, Of: e.Item,
 		Facts: []asks.Fact{
 			{Name: "instances", Want: "the " + strconv.Itoa(e.To) + " the rule set", Got: strconv.Itoa(e.To), Held: true},
-			{Name: "idle", Want: "nothing queued at " + e.Role + " and nothing held by " + top + " for " + age(seatBackAfter), Got: "since " +
+			{Name: "idle", Want: "nothing queued at " + e.Role + " and nothing held by " + top + " for " + txt.Age(seatBackAfter), Got: "since " +
 				since, Held: true},
 		}}
 
@@ -396,7 +397,7 @@ func seatTakeBack(s *shift.Shift, e rulework.RulesEntry) (rulework.RulesEntry, e
 		" by rule",
 		Text: fmt.Sprintf("Set %s's instances back to %d (from %d): nothing waited at it and %s held no task since %s, %s taking back "+
 			"what %s added", e.Role, e.From, e.To, top, since, by, e.Item),
-		Reason: "the seat rule takes back what it added once its role is idle for " + age(seatBackAfter) + ". Redo it to say it was " +
+		Reason: "the seat rule takes back what it added once its role is idle for " + txt.Age(seatBackAfter) + ". Redo it to say it was " +
 			"wrong: the kind goes back to shadow",
 		Rule: &rr}, now)
 	if err != nil {

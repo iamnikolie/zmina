@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The prune pass: once a week (lessons.prune on), a verdict on each rule lessons added to the instruction files and
@@ -146,7 +147,7 @@ func PruneFinish(s *shift.Shift, run PruneRun, res PruneResult, runErr error, dr
 	if runErr != nil {
 		pst.LastError = runErr.Error()
 		s.Log("ticker", "prune-failed", "", runErr.Error())
-		s.AddNotes([]string{clip(fmt.Sprintf("lessons prune pass failed: %v", runErr), 300)})
+		s.AddNotes([]string{txt.Clip(fmt.Sprintf("lessons prune pass failed: %v", runErr), 300)})
 
 		if res.PushRefused {
 			pst.Held = runErr.Error()
@@ -176,7 +177,7 @@ func PruneFinish(s *shift.Shift, run PruneRun, res PruneResult, runErr error, dr
 
 		if len(res.Held) > 0 {
 			// Held back is hygiene, not the owner's: the dispatcher sees it, as the lessons run's questions.
-			s.AddNotes([]string{clip("Prune: held back (not put to the owner): "+strings.Join(res.Held, "; "), 600)})
+			s.AddNotes([]string{txt.Clip("Prune: held back (not put to the owner): "+strings.Join(res.Held, "; "), 600)})
 		}
 
 		return SavePruneState(run.Dir, pst)
@@ -245,13 +246,13 @@ func pruneLines(res PruneResult, run PruneRun) string {
 	var b strings.Builder
 
 	for _, p := range res.Pruned {
-		fmt.Fprintf(&b, "\n- %s %s (%s): %s", p.ID, p.Verdict, p.File, clip(strings.Join(strings.Fields(p.Rule), " "), 160))
+		fmt.Fprintf(&b, "\n- %s %s (%s): %s", p.ID, p.Verdict, p.File, txt.Clip(strings.Join(strings.Fields(p.Rule), " "), 160))
 
 		if p.With != "" {
-			fmt.Fprintf(&b, " With: %s.", clip(strings.Join(strings.Fields(p.With), " "), 120))
+			fmt.Fprintf(&b, " With: %s.", txt.Clip(strings.Join(strings.Fields(p.With), " "), 120))
 		}
 
-		fmt.Fprintf(&b, " Evidence: %s", clip(p.Evidence, 200))
+		fmt.Fprintf(&b, " Evidence: %s", txt.Clip(p.Evidence, 200))
 	}
 
 	if len(res.Sizes) > 0 {

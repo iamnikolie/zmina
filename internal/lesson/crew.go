@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Lessons of a crew: roles file the rules they learned; a daily triage (lessons: on in the crew file) sorts them into one
@@ -640,8 +641,8 @@ func lessonsLanded(s *shift.Shift, run Run, res Result, st *RunState, problems *
 	}
 
 	for _, r := range res.Reverted {
-		put(r.ID, func(l *Lesson) { l.State, l.Reason = Reverted, "reverted by "+shortSHA(r.Commit) })
-		s.Log("ticker", "lesson-reverted", "", r.ID+" by "+shortSHA(r.Commit))
+		put(r.ID, func(l *Lesson) { l.State, l.Reason = Reverted, "reverted by "+txt.ShortSHA(r.Commit) })
+		s.Log("ticker", "lesson-reverted", "", r.ID+" by "+txt.ShortSHA(r.Commit))
 	}
 
 	for _, r := range res.Relapses {
@@ -688,7 +689,7 @@ func lessonsLanded(s *shift.Shift, run Run, res Result, st *RunState, problems *
 	}
 
 	s.Log("ticker", "lessons-landed", "", strings.TrimSpace(fmt.Sprintf("%d onto %s at %s %s", len(res.Merged),
-		run.Cfg.Branch, shortSHA(res.MergedTip), ask.ID)))
+		run.Cfg.Branch, txt.ShortSHA(res.MergedTip), ask.ID)))
 }
 
 // lessonRelapse is a rule zmina landed that did not hold: the same mistake was filed again (again) while it was on
@@ -729,7 +730,7 @@ func lessonRelapseText(c *crew.Crew, orig, again Lesson, how string) string {
 		"again (%s), so the rule did not hold. zmina will not merge it, or a lesson saying it again, by itself."+
 		"\nMerged: %s Why: %s (from %s)\nAgain: %s Why: %s (from %s, %s)"+
 		"\nKeep it, make the rule stronger in the file by hand, or take it back: zmina lesson revert %s",
-		orig.ID, orig.Landed.In(c.Location()).Format("Mon 2 Jan"), shortSHA(orig.Commit), orig.Reason,
+		orig.ID, orig.Landed.In(c.Location()).Format("Mon 2 Jan"), txt.ShortSHA(orig.Commit), orig.Reason,
 		c.Lessons.ProbationD(), how, orig.Rule, orig.Why, from(orig), again.Rule, again.Why, from(again), again.ID, orig.ID)
 }
 
@@ -750,7 +751,7 @@ func lessonsLandedText(res Result, run Run) string {
 
 	for _, m := range res.Merged {
 		fmt.Fprintf(&b, "\n- %s -> %s: %s (commit %s). Revert: zmina lesson revert %s", m.ID, m.File, rule[m.ID],
-			shortSHA(m.Commit), m.ID)
+			txt.ShortSHA(m.Commit), m.ID)
 	}
 
 	if run.Catchup != "" {
@@ -794,7 +795,7 @@ func (p *Problems) Report(s *shift.Shift) error {
 	what := strings.ReplaceAll(err.Error(), "\n", "; ")
 
 	s.Log("ticker", "lesson-state-failed", "", what)
-	s.AddNotes([]string{clip(fmt.Sprintf("lessons: %d records could not be saved, a lesson may be offered again: %s",
+	s.AddNotes([]string{txt.Clip(fmt.Sprintf("lessons: %d records could not be saved, a lesson may be offered again: %s",
 		len(p.errs), what), 300)})
 
 	return err
@@ -1090,23 +1091,6 @@ func quiet(scheduled bool, why string) error {
 	}
 
 	return errors.New(why)
-}
-
-func shortSHA(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-
-	return s
-}
-
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-
-	return string(r[:n-1]) + "…"
 }
 
 func fileExists(path string) bool {

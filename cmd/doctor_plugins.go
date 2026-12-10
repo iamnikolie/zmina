@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // pluginStuckMargin is what a delivery may take beyond its events' deadlines (reading the todo and the screens, writing) before
@@ -31,7 +32,7 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 			add("plugins", "warn", "%s: %s — nothing is told to it", r.Name, r.Problem)
 		case r.Last != nil && !r.Last.OK:
 			add("plugins", "warn", "%s: last run failed %s (%s %s: %s)%s", r.Name, when(r.Last.At), r.Last.Event, r.Last.ID,
-				clip(oneLine(r.Last.Error), 120), waitingWords(r))
+				txt.Clip(oneLine(r.Last.Error), 120), waitingWords(r))
 		case r.Via == "PATH":
 			// Found on the PATH of whoever asks: the ticker's is the one `zmina ticker install` froze, and may not have it.
 			add("plugins", "warn", "%s: %s found on this shell's PATH; the ticker's PATH may differ (zmina ticker install froze "+

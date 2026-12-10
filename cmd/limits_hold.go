@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // limitsSnapshot is how full the plans are as the beat judges the crew's thresholds by: read here, outside the state lock,
@@ -81,10 +82,10 @@ func planHolds(c *crew.Crew, st *shift.State, now time.Time) []limits.HoldInfo {
 // holdWords is a hold in one line, as zmina limits and zmina ls say it: `claude 5h window at 97%, until 14:00 (6 roles, 14
 // lines waiting)`.
 func holdWords(h limits.HoldInfo, now time.Time) string {
-	roles := fmt.Sprintf("%d %s", len(h.Roles), plural(len(h.Roles), "role", "roles"))
+	roles := fmt.Sprintf("%d %s", len(h.Roles), txt.Plural(len(h.Roles), "role", "roles"))
 
 	return fmt.Sprintf("%s (%s, %d %s waiting)", shift.PlanHoldWords(h.Hold, now, h.Reset.Location()), roles, h.Lines,
-		plural(h.Lines, "line", "lines"))
+		txt.Plural(h.Lines, "line", "lines"))
 }
 
 // holdFooter is the line zmina ls ends with for each plan hold that is on: nothing is delivered to the plan's roles until the
@@ -125,7 +126,7 @@ func waitLines(waits []limits.Wait, now time.Time) []string {
 		}
 
 		if n > 0 {
-			out = append(out, fmt.Sprintf("%s plan: %d %s let go in turn, the last at %s (%d at a time, a minute apart)", plan, n, plural(n, "role", "roles"),
+			out = append(out, fmt.Sprintf("%s plan: %d %s let go in turn, the last at %s (%d at a time, a minute apart)", plan, n, txt.Plural(n, "role", "roles"),
 				last.Format("15:04"), limits.StaggerGroup))
 		}
 	}
@@ -156,7 +157,7 @@ func checkPlanHolds(c *crew.Crew, st *shift.State, now time.Time, add func(name,
 
 	for _, h := range planHolds(c, st, now) {
 		words := fmt.Sprintf("%s: nothing is delivered to %s until %s; %d %s wait, the owner's own line passes (zmina limits)",
-			h.Label(), strings.Join(h.Roles, ", "), h.Reset.Format("Mon 15:04 MST"), h.Lines, plural(h.Lines, "line", "lines"))
+			h.Label(), strings.Join(h.Roles, ", "), h.Reset.Format("Mon 15:04 MST"), h.Lines, txt.Plural(h.Lines, "line", "lines"))
 
 		if d := c.Roles[c.Dispatcher]; d != nil && shift.PlanOf(d) == h.Plan {
 			words += "; the dispatcher is held too and cannot tell you, so this is the owner's to look at"

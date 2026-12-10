@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) ackCommand() *cobra.Command {
@@ -85,7 +86,7 @@ func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 
 		text := p.Text
 		if !full {
-			text = clip(oneLine(text), 120)
+			text = txt.Clip(oneLine(text), 120)
 		}
 
 		fmt.Fprintf(a.out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)

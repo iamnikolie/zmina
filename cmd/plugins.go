@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) pluginCommand() *cobra.Command {
@@ -174,7 +175,7 @@ func lastWords(c *crew.Crew, r pluginRow) string {
 		if l.OK {
 			out = fmt.Sprintf("%s %s ok %s", l.Event, l.ID, when)
 		} else {
-			out = fmt.Sprintf("%s %s failed %s: %s", l.Event, l.ID, when, clip(oneLine(l.Error), 80))
+			out = fmt.Sprintf("%s %s failed %s: %s", l.Event, l.ID, when, txt.Clip(oneLine(l.Error), 80))
 		}
 	}
 

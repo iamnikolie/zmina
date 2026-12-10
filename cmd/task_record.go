@@ -3,17 +3,19 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
-	"io"
-	"os"
-	"slices"
-	"strings"
 )
 
 func (a *app) taskRecordCommand(kind string) *cobra.Command {
@@ -227,7 +229,7 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 			line += " · from " + d.Task
 		}
 		if g := recordGist(d); g != "" {
-			line += " · " + clip(oneLine(g), 200)
+			line += " · " + txt.Clip(oneLine(g), 200)
 		}
 		fmt.Fprintln(a.out, line)
 		printMarks(a.out, t, kind, revision, false)
@@ -245,14 +247,14 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 			fmt.Fprintf(a.out, "%s:\n%s\n", section.Name, v)
 			continue
 		}
-		short := clip(oneLine(v), 240)
+		short := txt.Clip(oneLine(v), 240)
 		clipped = clipped || short != v
 		fmt.Fprintf(a.out, "%s: %s\n", section.Name, short)
 	}
 	if clipped {
 		// The hint opens this revision of this crew's record, not whatever is latest by the time it is run.
 		fmt.Fprintf(a.out, "full: zmina --crew %s task %s %s --revision %s --full\n",
-			quoteCommandArg(s.Crew.Path), kind, t.ID, record.Short(record.Revisions(s.Crew.StateDir(), kind, t.RecordSources(kind)), revision))
+			txt.QuoteArg(s.Crew.Path), kind, t.ID, record.Short(record.Revisions(s.Crew.StateDir(), kind, t.RecordSources(kind)), revision))
 	}
 	return nil
 }

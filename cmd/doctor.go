@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // check is one line of the doctor's report.
@@ -349,7 +350,7 @@ func (a *app) checkTicker(c *crew.Crew, add func(name, level, format string, arg
 		case st.LastTick.IsZero():
 			add("ticker", "warn", "no beat recorded: zmina ticker install, then zmina ticker status")
 		case since > 3*time.Minute:
-			add("ticker", "fail", "no beat for %s: zmina ticker status, %s", age(since), tickLog(c))
+			add("ticker", "fail", "no beat for %s: zmina ticker status, %s", txt.Age(since), tickLog(c))
 		default:
 			add("ticker", "ok", "beat %s ago", since.Round(time.Second))
 		}

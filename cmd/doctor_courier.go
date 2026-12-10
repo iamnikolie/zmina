@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // courierFacts is everything doctor's courier line is judged from, so the judgement is a function of plain values.
@@ -80,7 +81,7 @@ func upText(now, since time.Time) string {
 		return ", up under a minute"
 	}
 
-	return ", up " + age(d)
+	return ", up " + txt.Age(d)
 }
 
 // installedUnits says whether the ticker's unit and the courier's are on disk for the crew: the files of this
@@ -102,7 +103,7 @@ func zminaFor(c *crew.Crew) string {
 		return "zmina"
 	}
 
-	return "zmina --crew " + quoteCommandArg(c.Path)
+	return "zmina --crew " + txt.QuoteArg(c.Path)
 }
 
 // checkCourier is doctor's courier line: whether the courier is expected, installed and running.

@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // stopFailure is what Claude Code hands a StopFailure hook (a live payload).
@@ -208,7 +209,7 @@ func TestLsSaysTheLastTurnEndedInAnAPIError(t *testing.T) {
 	// A model that is not there is an account problem: the owner mends it, and ls says so.
 	write("idle", 1_000_000)
 	assert.Contains(t, ls(), "dispatcher *  up idle (last turn ended in an API error, account problem, needs the owner: "+
-		clip(failureText, 60)+")")
+		txt.Clip(failureText, 60)+")")
 	assert.Contains(t, ls("--wide"), "idle (last turn ended in an API error, account problem, needs the owner: model_not_found: There's an issue")
 
 	var views []shift.View

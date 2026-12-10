@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // CallOf is the call a terminal request of a move step makes of this node itself, by hand.
@@ -37,8 +38,8 @@ func CompareFacts(role, target string, src, dst Facts, force bool) error {
 	case !dst.Known:
 		return fmt.Errorf("no role %q in the crew file on %s", role, dst.Node)
 	case src.Sum != dst.Sum:
-		return fmt.Errorf("crew file differs: %s holds %s, %s holds %s: zmina crew push %s, then move", src.Node, short12(src.Sum), dst.Node,
-			short12(dst.Sum), dst.Node)
+		return fmt.Errorf("crew file differs: %s holds %s, %s holds %s: zmina crew push %s, then move", src.Node, txt.Short12(src.Sum), dst.Node,
+			txt.Short12(dst.Sum), dst.Node)
 	case !PlacedOn(dst, src.Node) || PlacedOn(dst, dst.Node):
 		return fmt.Errorf("placed: the file on %s places %s on %s", dst.Node, role, PlacesSaid(dst))
 	case dst.Moving != "":
@@ -63,10 +64,10 @@ func CompareFacts(role, target string, src, dst Facts, force bool) error {
 		case i < 0 || !dst.Repos[i].Found:
 			return fmt.Errorf("repo %s is no repository's top level on %s (a crew's repositories are at the same place on both nodes)", sr.Top, dst.Node)
 		case dst.Repos[i].Origin != sr.Origin:
-			return fmt.Errorf("repo %s: origin differs: %s on %s, %s on %s", sr.Top, sr.Origin, src.Node, orNone(dst.Repos[i].Origin), dst.Node)
+			return fmt.Errorf("repo %s: origin differs: %s on %s, %s on %s", sr.Top, sr.Origin, src.Node, txt.OrNone(dst.Repos[i].Origin), dst.Node)
 		case dst.Repos[i].Push != sr.Push:
-			return fmt.Errorf("repo %s: the URL pushes to origin go to differs (a pushurl, or a url rewrite): %s on %s, %s on %s", sr.Top, orNone(sr.Push),
-				src.Node, orNone(dst.Repos[i].Push), dst.Node)
+			return fmt.Errorf("repo %s: the URL pushes to origin go to differs (a pushurl, or a url rewrite): %s on %s, %s on %s", sr.Top, txt.OrNone(sr.Push),
+				src.Node, txt.OrNone(dst.Repos[i].Push), dst.Node)
 		}
 	}
 
@@ -104,7 +105,7 @@ func CheckBundle(d Drive, b Bundle) error {
 	case b.From != d.From || b.To != d.To:
 		return fmt.Errorf("the work goes from %s to %s, not from %s to %s", b.From, b.To, d.From, d.To)
 	case d.Base != "" && b.Base != d.Base:
-		return fmt.Errorf("the work was made from the crew file %s, not the one the move began with (%s)", short12(b.Base), short12(d.Base))
+		return fmt.Errorf("the work was made from the crew file %s, not the one the move began with (%s)", txt.Short12(b.Base), txt.Short12(d.Base))
 	case !d.Recorded:
 		return nil
 	case b.Dir != d.Dir || b.Namespace != d.Namespace:
@@ -114,10 +115,10 @@ func CheckBundle(d Drive, b Bundle) error {
 	for _, t := range b.Tasks {
 		switch {
 		case !slices.Contains(d.Holds, t.ID):
-			return fmt.Errorf("%s handed over %s, which it did not say it holds (%s)", d.From, t.ID, orNone(strings.Join(d.Holds, ", ")))
+			return fmt.Errorf("%s handed over %s, which it did not say it holds (%s)", d.From, t.ID, txt.OrNone(strings.Join(d.Holds, ", ")))
 		case t.Repo != "" && !slices.Contains(d.Repos, t.Repo):
 			return fmt.Errorf("%s names the repository %s, which was not among the ones compared on both nodes (%s)", t.ID, t.Repo,
-				orNone(strings.Join(d.Repos, ", ")))
+				txt.OrNone(strings.Join(d.Repos, ", ")))
 		}
 	}
 
@@ -173,20 +174,4 @@ func Rotate[T any](list []T, turn int) []T {
 	i := turn % len(list)
 
 	return append(append([]T(nil), list[i:]...), list[:i]...)
-}
-
-func short12(sum string) string {
-	if len(sum) > 12 {
-		return sum[:12]
-	}
-
-	return sum
-}
-
-func orNone(s string) string {
-	if s == "" {
-		return "none"
-	}
-
-	return s
 }

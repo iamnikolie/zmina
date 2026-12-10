@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Decisions by rules, on (see Rules in the skill reference). A kind the crew file sets on acts only when the owner's hand set it so: the newest
@@ -42,7 +43,7 @@ func ruleDemote(s *shift.Shift, item asks.Ask, by, words string) error {
 	}
 
 	return j.Add(s.Crew, rulework.RulesEntry{Kind: item.Rule.Kind, What: rulework.RuleDemoted, At: s.Now(), Item: item.ID, By: by,
-		Why: clip(oneLine(words), 200)})
+		Why: txt.Clip(oneLine(words), 200)})
 }
 
 // ruleRedone is the owner's redo of an item a rule took, or his answer in words to a sample of a draft a rule accepted (a look,

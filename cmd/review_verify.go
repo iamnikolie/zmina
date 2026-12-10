@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // auto_review's verify: the findings of a review that rejects are checked against the code at the reviewed head by a second
@@ -159,9 +160,9 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 	}
 
 	s.Log(t.Role, "review-verify", t.ID, fmt.Sprintf("%d %s of %s (%s, round %d) at %s, family: %s: %s", len(found),
-		plural(len(found), "finding", "findings"), rev.ID, root.ID, rev.Review.Round, review.ShortHead(ask.Head), family, why))
+		txt.Plural(len(found), "finding", "findings"), rev.ID, root.ID, rev.Review.Round, review.ShortHead(ask.Head), family, why))
 
-	said := fmt.Sprintf("verify %s of review %s for %s: %d %s", t.ID, rev.ID, t.Role, len(found), plural(len(found), "finding", "findings"))
+	said := fmt.Sprintf("verify %s of review %s for %s: %d %s", t.ID, rev.ID, t.Role, len(found), txt.Plural(len(found), "finding", "findings"))
 
 	if err != nil {
 		return []string{said}, err

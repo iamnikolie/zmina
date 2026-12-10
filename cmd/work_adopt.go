@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
 	"github.com/iamnikolie/zmina/internal/worktree"
@@ -253,7 +254,7 @@ func standing(ctx context.Context, repo, line, head string) string {
 		return ""
 	}
 
-	return strconv.Itoa(n) + " " + plural(n, "commit", "commits") + " not in " + line
+	return strconv.Itoa(n) + " " + txt.Plural(n, "commit", "commits") + " not in " + line
 }
 
 // looseIDRe is a task's id in a branch's or a worktree's name: zmina/t-12, next-T-12, zmina-T-12.
@@ -451,7 +452,7 @@ func looseLine(l looseItem) string {
 	line := l.name()
 
 	if l.Head != "" {
-		line += " " + shortSHA(l.Head)
+		line += " " + txt.ShortSHA(l.Head)
 	}
 
 	if l.Prunable {
@@ -659,7 +660,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	}
 
 	text := fmt.Sprintf("%d new %s no work owns: %s; zmina work ownerless lists them with their work, zmina work adopt W-n "+
-		"--branch <name> gives one its work", len(fresh), plural(len(fresh), "branch or worktree", "branches and worktrees"),
+		"--branch <name> gives one its work", len(fresh), txt.Plural(len(fresh), "branch or worktree", "branches and worktrees"),
 		strings.Join(names, ", "))
 
 	err = a.withState(func(s *shift.Shift) error {

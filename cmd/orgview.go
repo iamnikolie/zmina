@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // recentShared is how many of the newest shared files the overview names.
@@ -157,21 +158,21 @@ func (a *app) orgOverview(name string) error {
 
 		if g.err != nil {
 			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.Node)
-			unread = append(unread, fmt.Sprintf("%s not read: %s", label, clip(printableLine(g.err.Error()), 200)))
+			unread = append(unread, fmt.Sprintf("%s not read: %s", label, txt.Clip(printableLine(g.err.Error()), 200)))
 
 			continue
 		}
 
 		up := fmt.Sprint(len(g.up))
 		if len(g.up) > 0 {
-			up += ": " + clip(printableLine(strings.Join(g.up, ", ")), 60)
+			up += ": " + txt.Clip(printableLine(strings.Join(g.up, ", ")), 60)
 		}
 
 		asks := fmt.Sprint(len(g.asks))
 		if len(g.partial) > 0 {
 			asks += "+?"
 			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", label,
-				clip(printableLine(strings.Join(g.partial, "; ")), 200)))
+				txt.Clip(printableLine(strings.Join(g.partial, "; ")), 200)))
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", short, p.Node, up, asks)
@@ -320,7 +321,7 @@ func openAsks(items []todoItem) []todoItem {
 func (a *app) printRecentShared(o orgAt) {
 	revs, notes, err := o.spaceLog()
 	if err != nil {
-		fmt.Fprintf(a.out, "shared files not read: %s\n", clip(printableLine(err.Error()), 300))
+		fmt.Fprintf(a.out, "shared files not read: %s\n", txt.Clip(printableLine(err.Error()), 300))
 
 		return
 	}
@@ -349,7 +350,7 @@ func (a *app) printRecentShared(o orgAt) {
 
 				exports[shelf] = true
 				name = fmt.Sprintf("%s/%s/, %d %s", printableLine(shelf), space.Tasks, cards[shelf],
-					plural(cards[shelf], "task card", "task cards"))
+					txt.Plural(cards[shelf], "task card", "task cards"))
 			} else {
 				if _, kept := files[it.Path]; !kept || seen[it.Path] || len(seen) == recentShared {
 					continue
@@ -363,7 +364,7 @@ func (a *app) printRecentShared(o orgAt) {
 			}
 
 			lines++
-			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", age(time.Since(revs[i].At)), name, printableLine(revs[i].Crew),
+			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", txt.Age(time.Since(revs[i].At)), name, printableLine(revs[i].Crew),
 				printableLine(revs[i].Role))
 		}
 	}

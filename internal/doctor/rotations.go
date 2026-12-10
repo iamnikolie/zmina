@@ -6,6 +6,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // rotationStale is how long a rotation may stay open before doctor says so: the beat tells the dispatcher of one at 15 min and
@@ -36,7 +37,7 @@ func CheckRotations(c *crew.Crew, now time.Time, add func(name, level, format st
 
 		// What it is, and where to look: an abort is the owner's to decide, never a hint of a check (the role may be at work).
 		add("rotations", "warn", "%s: rotation %s (%s) has been open for %s, %s: its fresh conversation was not confirmed to have its "+
-			"context, and the role may be at work in it; zmina sys rotation show %s", r.Role, r.ID, r.Kind, age(now.Sub(since)), r.Phase,
+			"context, and the role may be at work in it; zmina sys rotation show %s", r.Role, r.ID, r.Kind, txt.Age(now.Sub(since)), r.Phase,
 			r.Role)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // rotationWhy is how many characters of a rotation's reason rotation ls shows.
@@ -253,7 +254,7 @@ func rotationState(r shift.Rotation, now time.Time) string {
 			since = r.Started
 		}
 
-		return fmt.Sprintf("%s (open %s)", r.Phase, age(now.Sub(since)))
+		return fmt.Sprintf("%s (open %s)", r.Phase, txt.Age(now.Sub(since)))
 	}
 
 	if r.LateRebuilt() {
@@ -313,7 +314,7 @@ func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
 	for _, r := range rots {
 		fmt.Fprintf(a.out, "%-*s  %-*s  %-*s  %s  %s\n", width[0], r.ID, width[1], r.Role, width[2], r.Kind,
 			r.Prepared.Local().Format("01-02 15:04"), rotationState(r, now))
-		fmt.Fprintf(a.out, "      %s; %s\n", clip(oneLine(r.Why), rotationWhy), clip(oneLine(rotationHow(r)), 160))
+		fmt.Fprintf(a.out, "      %s; %s\n", txt.Clip(oneLine(r.Why), rotationWhy), txt.Clip(oneLine(rotationHow(r)), 160))
 	}
 }
 
@@ -372,7 +373,7 @@ func (a *app) printRotation(r shift.Rotation, now time.Time) {
 	}
 
 	for _, line := range r.Lines {
-		fmt.Fprintln(a.out, "  line:", clip(oneLine(line), 160))
+		fmt.Fprintln(a.out, "  line:", txt.Clip(oneLine(line), 160))
 	}
 
 	for _, e := range r.Evidence {
@@ -408,7 +409,7 @@ func rotationMark(v shift.View, now time.Time) string {
 		return ""
 	}
 
-	return fmt.Sprintf("rotating %s (%s %s)", r.ID, r.Phase, age(now.Sub(r.At)))
+	return fmt.Sprintf("rotating %s (%s %s)", r.ID, r.Phase, txt.Age(now.Sub(r.At)))
 }
 
 // rotationLast is a role's last rotation in a word and a time, for zmina ls --wide and ls <role>: "rebuilt 14:02 (restart_at)",

@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // linesShowCommand is zmina lines show: a text stored in the crew's inbox (a doorbell's lines, a long line's rest) or a line
@@ -97,7 +98,7 @@ func (a *app) inboxLs() error {
 
 		for _, e := range es {
 			fmt.Fprintf(a.out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
-				len([]rune(e.Body)), clip(shown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
+				len([]rune(e.Body)), txt.Clip(shown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
 		}
 
 		return nil

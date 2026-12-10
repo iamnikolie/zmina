@@ -24,6 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) roleCommands() []*cobra.Command {
@@ -193,7 +194,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 			state += " (placed: " + v.Place + ")"
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", role, state, shortSince(v), contextCell(v), dash(strings.Join(v.Tasks, ",")))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", role, state, shortSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")))
 	}
 
 	if err := w.Flush(); err != nil {
@@ -287,22 +288,14 @@ func failedMarks(v shift.View) []string {
 	var m []string
 
 	if v.Attention > 0 {
-		m = append(m, fmt.Sprintf("%d %s", v.Attention, plural(v.Attention, "line needs attention", "lines need attention")))
+		m = append(m, fmt.Sprintf("%d %s", v.Attention, txt.Plural(v.Attention, "line needs attention", "lines need attention")))
 	}
 
 	if n := v.Failed - v.Attention; n > 0 {
-		m = append(m, fmt.Sprintf("%d failed %s", n, plural(n, "line", "lines")))
+		m = append(m, fmt.Sprintf("%d failed %s", n, txt.Plural(n, "line", "lines")))
 	}
 
 	return m
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-
-	return many
 }
 
 // downMarks is what a down role's name carries in the compact view: its tasks, a broken mark, a bad dir, failed
@@ -405,7 +398,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", role, v.Session, stateCell(v),
-			dash(statusCell(v)), since(v), contextCell(v), dash(strings.Join(v.Tasks, ",")), keep(v), v.About)
+			txt.Dash(statusCell(v)), since(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")), keep(v), v.About)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -1905,7 +1898,7 @@ func statusWords(v shift.View) string {
 	case v.WaitingFor != "":
 		return v.Status + " (" + v.WaitingFor + ")"
 	case v.TurnError != "":
-		return v.Status + " (last turn ended in an API error" + turnErrorKind(v) + ": " + clip(v.TurnError, 60) + ")"
+		return v.Status + " (last turn ended in an API error" + turnErrorKind(v) + ": " + txt.Clip(v.TurnError, 60) + ")"
 	}
 
 	return v.Status
@@ -1948,7 +1941,7 @@ func shiftLine(s *shift.Shift) string {
 	case last.IsZero():
 		line += "no beat recorded yet (zmina ticker status)"
 	case time.Since(last) > 3*time.Minute:
-		line += "no beat for " + age(time.Since(last)) + " — zmina ticker status, tick.log"
+		line += "no beat for " + txt.Age(time.Since(last)) + " — zmina ticker status, tick.log"
 	default:
 		line += "beat " + time.Since(last).Round(time.Second).String() + " ago"
 	}
@@ -1976,14 +1969,6 @@ func keep(v shift.View) string {
 	}
 
 	return out
-}
-
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-
-	return s
 }
 
 // tildeHome writes a path under the home directory with ~.

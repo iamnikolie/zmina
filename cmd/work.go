@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -279,7 +280,7 @@ func (a *app) workLsCommand() *cobra.Command {
 
 				for _, r := range rows {
 					fmt.Fprintf(tw, "%s\t%s\t%d/%d\t%d/%d\t%s\t%s\t%s\n", r.ID, r.Status.State, r.Status.StepsDone, r.Status.Steps,
-						r.Status.PartsDone, r.Status.Parts, age(s.Now().Sub(r.Created)), clip(r.Title, 60), clip(r.Status.Now, 70))
+						r.Status.PartsDone, r.Status.Parts, txt.Age(s.Now().Sub(r.Created)), txt.Clip(r.Title, 60), txt.Clip(r.Status.Now, 70))
 				}
 
 				return tw.Flush()
@@ -378,7 +379,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintf(a.out, "budget:    $%.2f\n", w.Budget)
 	}
 
-	fmt.Fprintf(a.out, "since:     %s (%s)\n", at(s, st.Started), age(s.Now().Sub(st.Started)))
+	fmt.Fprintf(a.out, "since:     %s (%s)\n", at(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
 
 	if w.Closed != nil {
 		fmt.Fprintf(a.out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, at(s, w.Closed.At))
@@ -423,7 +424,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintf(a.out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
 
 		for _, p := range v.Parts {
-			fmt.Fprintf(a.out, "  %s  %-8s %s — %s\n", p.ID, p.Status.State, clip(p.Title, 60), clip(p.Status.Now, 60))
+			fmt.Fprintf(a.out, "  %s  %-8s %s — %s\n", p.ID, p.Status.State, txt.Clip(p.Title, 60), txt.Clip(p.Status.Now, 60))
 		}
 	}
 
@@ -434,7 +435,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 	}
 
 	for _, t := range v.Steps {
-		fmt.Fprintf(a.out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), clip(t.Headline(), 70))
+		fmt.Fprintf(a.out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
 	}
 
 	if len(v.Branches) > 0 {
@@ -1041,10 +1042,10 @@ func (a *app) wrapWork(s *shift.Shift, n task.Task) (*work.Work, error) {
 		by = "the owner"
 	}
 
-	w := work.Work{Title: clipRunes(title, work.TitleMax), Why: clipRunes("asked by "+by+": "+firstLineOf(n.Asked), 300),
+	w := work.Work{Title: txt.ClipRunes(title, work.TitleMax), Why: txt.ClipRunes("asked by "+by+": "+firstLineOf(n.Asked), 300),
 		DoneWhen: "the task is done and handed over", Project: n.Project, By: s.By, Lang: s.Crew.OwnerLang}
 	if len(n.Criteria) > 0 {
-		w.DoneWhen = clipRunes(strings.Join(n.Criteria, "; "), 300)
+		w.DoneWhen = txt.ClipRunes(strings.Join(n.Criteria, "; "), 300)
 	}
 
 	if err := work.Check(w, true); err != nil {
@@ -1070,16 +1071,6 @@ func firstLineOf(text string) string {
 	}
 
 	return ""
-}
-
-// clipRunes cuts s to at most n runes, an ellipsis marking the cut.
-func clipRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-
-	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
 // workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.

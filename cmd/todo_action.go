@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // A crew push asked of the owner: a role asks with todo add --action crew-push <node> and nothing else; zmina reads the file
@@ -133,10 +134,10 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 	case err != nil:
 		return fmt.Errorf("%s: %w; nothing is asked (an ask never makes a crew there)", target, err)
 	case res.Status == mesh.PutSame && res.Sum == crew.SumOf(set.raw):
-		return fmt.Errorf("%s holds this node's file already (%s): nothing to push", target, short12(res.Sum))
+		return fmt.Errorf("%s holds this node's file already (%s): nothing to push", target, txt.Short12(res.Sum))
 	default:
 		return fmt.Errorf("%s answered %q (%s) to a request based on no file: nothing is asked; zmina node ls shows what it tells", target,
-			res.Status, short12(res.Sum))
+			res.Status, txt.Short12(res.Sum))
 	}
 
 	switch {
@@ -146,7 +147,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 	case conflict.Current == nil:
 		return fmt.Errorf("%s's file is too big to show (over %d bytes): nothing is asked", target, mesh.CrewFileMax)
 	case crew.SumOf(conflict.Current) != conflict.Have:
-		return fmt.Errorf("%s sent a file that is not the one it names (%s): nothing is asked", target, short12(conflict.Have))
+		return fmt.Errorf("%s sent a file that is not the one it names (%s): nothing is asked", target, txt.Short12(conflict.Have))
 	}
 
 	diff, whole := todoflow.ActionDiff(target, set.key, conflict.Current, set.raw)
@@ -165,7 +166,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 
 		ask.Kind, ask.Title = asks.Decision, "crew push "+target
 		ask.Text = fmt.Sprintf("Push this crew's file (%s) to %s: the file there (%s) is replaced by this node's (%s). The diff is what "+
-			"%s gets; a yes runs the push once.", act.Crew, target, short12(act.Target), short12(act.Source), target)
+			"%s gets; a yes runs the push once.", act.Crew, target, txt.Short12(act.Target), txt.Short12(act.Source), target)
 		ask.Action = &act
 
 		var ruleSaid string
@@ -192,7 +193,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 
 		s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
 		s.Log(added.Role, "crew-push", added.Task, fmt.Sprintf("%s asked: %s to %s, source %s, target %s, action %s", added.ID, act.Crew,
-			target, short12(act.Source), short12(act.Target), short12(act.Sum)))
+			target, txt.Short12(act.Source), txt.Short12(act.Target), txt.Short12(act.Sum)))
 		fmt.Fprintln(a.out, added.ID)
 
 		if ruleSaid != "" {
@@ -266,9 +267,9 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 			return fmt.Errorf("%s is not a crew push: --action-sum says yes to nothing else", ask.ID)
 		case sum != ask.Action.Sum || asks.ActionSum(ask.ID, *ask.Action) != ask.Action.Sum:
 			s.Log("hand", "crew-push", ask.Task, fmt.Sprintf("%s refused: a yes through plugin %s that names %s, not this ask's diff", ask.ID,
-				via, short12(sum)))
+				via, txt.Short12(sum)))
 
-			return fmt.Errorf("%s: the yes names %s, which is not this ask's diff: nothing is pushed, the ask stays open", ask.ID, short12(sum))
+			return fmt.Errorf("%s: the yes names %s, which is not this ask's diff: nothing is pushed, the ask stays open", ask.ID, txt.Short12(sum))
 		case !ask.Action.Whole:
 			// No plugin was shown this diff whole, so none was offered its yes.
 			return fmt.Errorf("%s: its diff does not go whole to a plugin, so its yes is not given there: zmina crew push %s in a terminal",
@@ -300,7 +301,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		}
 
 		s.Log("hand", "crew-push", ask.Task, fmt.Sprintf("%s yes, owner via plugin %s: %s to %s, source %s, target %s, action %s", ask.ID, via,
-			act.Crew, act.Node, short12(act.Source), short12(act.Target), short12(act.Sum)))
+			act.Crew, act.Node, txt.Short12(act.Source), txt.Short12(act.Target), txt.Short12(act.Sum)))
 
 		if why == "" {
 			return nil
@@ -374,8 +375,8 @@ func (a *app) actionWhy(act asks.Action) (pushSetup, string) {
 	case set.key != act.Crew:
 		return set, fmt.Sprintf("the ask is for crew %s, this is %s", act.Crew, set.key)
 	case crew.SumOf(set.raw) != act.Source:
-		return set, fmt.Sprintf("drift: this node's file is %s now, not %s the yes was given to", short12(crew.SumOf(set.raw)),
-			short12(act.Source))
+		return set, fmt.Sprintf("drift: this node's file is %s now, not %s the yes was given to", txt.Short12(crew.SumOf(set.raw)),
+			txt.Short12(act.Source))
 	case crew.SumOf(act.TargetFile) != act.Target:
 		return set, "the ask does not hold together: its target file is not the one of its sum"
 	}
@@ -410,12 +411,12 @@ func (a *app) actionPush(ctx context.Context, run *actionRun) (result, diff stri
 		}
 
 		return fmt.Sprintf("refused: drift: %s's file is %s now, not %s the yes was given to; nothing was written", act.Node,
-			short12(orNone(conflict.Have)), short12(act.Target)), diff
+			txt.Short12(txt.OrNone(conflict.Have)), txt.Short12(act.Target)), diff
 	case err != nil:
 		return "failed: " + mesh.Plain(err.Error()), ""
 	case res.Sum != crew.SumOf(set.raw):
-		return fmt.Sprintf("failed: %s answers that it holds %s after the push, which is not the file sent (%s)", act.Node, short12(res.Sum),
-			short12(crew.SumOf(set.raw))), ""
+		return fmt.Sprintf("failed: %s answers that it holds %s after the push, which is not the file sent (%s)", act.Node, txt.Short12(res.Sum),
+			txt.Short12(crew.SumOf(set.raw))), ""
 	}
 
 	for _, w := range res.Warnings {

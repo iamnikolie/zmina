@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // stopShift stops the shift (zmina down --shift): the ticker starts nothing, then every role goes down, the dispatcher too.
@@ -192,12 +193,12 @@ func (a *app) linesCommand() *cobra.Command {
 						if q.Bell(q.Sent.Line, q.Sent.Parts) {
 							for j, part := range q.Sent.Parts {
 								line("typed    ", part.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it, %d of %d in one bell)",
-									q.Sent.At.Local().Format("01-02 15:04"), age(now.Sub(q.Sent.At)), j+1, len(q.Sent.Parts)))
+									q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At)), j+1, len(q.Sent.Parts)))
 								facts(q.SentPartFacts(j))
 							}
 						} else {
 							line("typed    ", q.Sent.Line, fmt.Sprintf(" (typed into its prompt %s, %s ago, not landed yet: it may have it)",
-								q.Sent.At.Local().Format("01-02 15:04"), age(now.Sub(q.Sent.At))))
+								q.Sent.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(q.Sent.At))))
 							facts(q.SentFacts())
 						}
 					}
@@ -213,7 +214,7 @@ func (a *app) linesCommand() *cobra.Command {
 
 							for j, part := range p.Parts {
 								line("posted   ", part.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen, %d of %d in %s)",
-									p.At.Local().Format("01-02 15:04"), age(now.Sub(p.At)), j+1, len(p.Parts), one))
+									p.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(p.At)), j+1, len(p.Parts), one))
 								facts(q.PostedPartFacts(i, j))
 							}
 
@@ -221,7 +222,7 @@ func (a *app) linesCommand() *cobra.Command {
 						}
 
 						line("posted   ", p.Line, fmt.Sprintf(" (to its inbox socket %s, %s ago, not yet seen)",
-							p.At.Local().Format("01-02 15:04"), age(now.Sub(p.At))))
+							p.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(p.At))))
 						facts(q.PostedFacts(i))
 					}
 
@@ -230,7 +231,7 @@ func (a *app) linesCommand() *cobra.Command {
 					for i := range q.Unfetched {
 						c := q.Unfetched[i]
 						line("bell     ", c.Head, fmt.Sprintf(" (a bell shown %s, %s ago, its text not fetched by %s)",
-							c.Bell.Shown.Local().Format("01-02 15:04"), age(now.Sub(c.Bell.Shown)), q.Role))
+							c.Bell.Shown.Local().Format("01-02 15:04"), txt.Age(now.Sub(c.Bell.Shown)), q.Role))
 						facts(&c)
 					}
 
@@ -258,7 +259,7 @@ func (a *app) linesCommand() *cobra.Command {
 
 								for j, part := range f.Parts {
 									line("  ", part.Line, fmt.Sprintf(" (%s, %s, %s ago, %d of %d in %s)", f.Error,
-										f.At.Local().Format("01-02 15:04"), age(now.Sub(f.At)), j+1, len(f.Parts), one))
+										f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At)), j+1, len(f.Parts), one))
 									facts(q.FailedPartFacts(i, j))
 								}
 
@@ -266,7 +267,7 @@ func (a *app) linesCommand() *cobra.Command {
 							}
 
 							line("  ", f.Line, fmt.Sprintf(" (%s, %s, %s ago)", f.Error,
-								f.At.Local().Format("01-02 15:04"), age(now.Sub(f.At))))
+								f.At.Local().Format("01-02 15:04"), txt.Age(now.Sub(f.At))))
 							facts(q.FailedFacts(i))
 						}
 					}
@@ -297,7 +298,7 @@ func (a *app) linesCommand() *cobra.Command {
 					if skipped > 0 {
 						fmt.Fprintf(a.out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
 							"look at them (zmina lines ls), then zmina --crew %s lines retry %s --unclear sends them again, or lines drop clears them\n",
-							args[0], skipped, quoteCommandArg(s.Crew.Path), quoteCommandArg(args[0]))
+							args[0], skipped, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(args[0]))
 					}
 				}
 
@@ -317,7 +318,7 @@ func (a *app) linesCommand() *cobra.Command {
 				if err == nil {
 					fmt.Fprintf(a.out, "%s: %d lines dropped\n", args[0], n)
 					if waiting := len(s.State.Role(args[0]).Inbox); !all && waiting > 0 {
-						fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, quoteCommandArg(s.Crew.Path), quoteCommandArg(args[0]))
+						fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(args[0]))
 					}
 				}
 

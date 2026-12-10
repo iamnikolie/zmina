@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // spaceRefreshTimeout bounds one refresh, by hand or on the beat: what it does not finish waits for the next.
@@ -179,7 +180,7 @@ func syncedLines(h spaceHere, s space.Synced, quiet bool) []string {
 	}
 
 	if s.Rev != s.Was || s.Fetched > 0 || s.Revisions > 0 {
-		out = append(out, fmt.Sprintf("copy at rev %s (was %s): %d files read from home, %d new revisions", shortID(s.Rev), orNone(shortID(s.Was)),
+		out = append(out, fmt.Sprintf("copy at rev %s (was %s): %d files read from home, %d new revisions", shortID(s.Rev), txt.OrNone(shortID(s.Was)),
 			s.Fetched, s.Revisions))
 	}
 
@@ -214,7 +215,7 @@ func (a *app) spaceRefreshCommand() *cobra.Command {
 			}
 
 			if s.Rev == s.Was && s.Fetched == 0 && s.Pinned == 0 && len(s.Landed)+len(s.Refused) == 0 && s.Waiting == 0 {
-				fmt.Fprintf(a.out, "copy at rev %s, as home has it\n", orNone(shortID(s.Rev)))
+				fmt.Fprintf(a.out, "copy at rev %s, as home has it\n", txt.OrNone(shortID(s.Rev)))
 			}
 
 			return nil

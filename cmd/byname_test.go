@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // nameWorld is node alpha with organization acme (its main crew acme and acme-office here, acme-lab on beta), a lone
@@ -351,7 +352,7 @@ func TestAttachDispatcherIsTheCrewsOwn(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = stdin; _, _ = input.Close(), output.Close() })
 
 	_, _, err = zm(t, file, "attach", "--dispatcher")
-	require.ErrorContains(t, err, "no terminal here; run it in one: 'zmina' '--crew' "+quoteCommandArg(file)+" 'attach' 'lead'")
+	require.ErrorContains(t, err, "no terminal here; run it in one: 'zmina' '--crew' "+txt.QuoteArg(file)+" 'attach' 'lead'")
 
 	_, _, err = zm(t, file, "attach", "alex", "--dispatcher")
 	require.ErrorContains(t, err, "attach --dispatcher takes no role")

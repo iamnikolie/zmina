@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // pullBase is the base a pull sends: the hash of no file, so the node's compare and swap never matches it and nothing is written
@@ -103,13 +104,13 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s: %w", target, err)
 			case res.Status == mesh.PutSame && (res.Sum == "" || res.Sum != crew.SumOf(local)):
 				// Same as this file, says a node, with the hash of another: nothing is confirmed, as crew push refuses it too.
-				return fmt.Errorf("%s says it holds this node's file but names another (%s): nothing is confirmed", target, short12(res.Sum))
+				return fmt.Errorf("%s says it holds this node's file but names another (%s): nothing is confirmed", target, txt.Short12(res.Sum))
 			case res.Status == mesh.PutSame:
 				if err := me.MarkPushed(target, key, res.Sum); err != nil {
 					fmt.Fprintf(a.err, "zmina: warning: %v\n", err)
 				}
 
-				fmt.Fprintf(a.out, "%s holds this node's file (%s): nothing differs\n", target, short12(res.Sum))
+				fmt.Fprintf(a.out, "%s holds this node's file (%s): nothing differs\n", target, txt.Short12(res.Sum))
 
 				return nil
 			default:
@@ -123,7 +124,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 			case conflict.Current == nil:
 				return fmt.Errorf("%s's file is over %d bytes and was not sent: compare the two by hand", target, mesh.CrewFileMax)
 			case crew.SumOf(conflict.Current) != conflict.Have:
-				return fmt.Errorf("%s sent a file that is not the one it names (%s): nothing is taken", target, short12(conflict.Have))
+				return fmt.Errorf("%s sent a file that is not the one it names (%s): nothing is taken", target, txt.Short12(conflict.Have))
 			}
 
 			there := conflict.Current
@@ -133,7 +134,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			fmt.Fprintf(a.out, "%s holds file %s; this node's is %s\n", target, short12(conflict.Have), short12(crew.SumOf(local)))
+			fmt.Fprintf(a.out, "%s holds file %s; this node's is %s\n", target, txt.Short12(conflict.Have), txt.Short12(crew.SumOf(local)))
 
 			lines := d.Lines("this node", target)
 			if len(lines) == 0 {
@@ -177,7 +178,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				fmt.Fprintf(a.err, "zmina: warning: the sum of the file on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
 			}
 
-			fmt.Fprintf(a.out, "took %s's file here (%s), the one before kept in crew.d/history: zmina crew history\n", target, short12(conflict.Have))
+			fmt.Fprintf(a.out, "took %s's file here (%s), the one before kept in crew.d/history: zmina crew history\n", target, txt.Short12(conflict.Have))
 
 			if rules != "" {
 				fmt.Fprintf(a.out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rules)

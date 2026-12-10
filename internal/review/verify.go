@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // auto_review's verify: the findings of a review that rejects are checked against the code at the reviewed head by a second
@@ -92,7 +93,7 @@ func VerifyAsked(id string, root, rev task.Task, v task.Verify, crewCmd string) 
 
 	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s, reviewed at %s: read it there, at that commit "+
 		"(git -C %s show %s:<path>; git -C %s diff %s...%s).\n", root.Worktree, root.Branch, root.Base, ShortHead(v.Head),
-		quoteCommandArg(root.Worktree), quoteCommandArg(head), quoteCommandArg(root.Worktree), quoteCommandArg(root.Base), quoteCommandArg(head))
+		txt.QuoteArg(root.Worktree), txt.QuoteArg(head), txt.QuoteArg(root.Worktree), txt.QuoteArg(root.Base), txt.QuoteArg(head))
 	b.WriteString("Check each finding against the code at that commit and give it one verdict:\n")
 	b.WriteString("- confirmed: the code has the problem, and fixing it changes what the code does or guarantees (behaviour, " +
 		"correctness, security, a criterion, a test)\n")
@@ -128,10 +129,10 @@ func VerifyAsked(id string, root, rev task.Task, v task.Verify, crewCmd string) 
 func Passed(s *shift.Shift, root, rev task.Task) ([]string, error) {
 	rv := rev.Review.Verify
 	text := fmt.Sprintf("%s passes review %s (round %d): its %d %s held back by verify %s (%s) (zmina task show %s)", root.ID, rev.ID,
-		rev.Review.Round, rv.Findings, plural(rv.Findings, "finding", "findings"), rv.Task, findings.Counts(rv.Held), rev.ID)
+		rev.Review.Round, rv.Findings, txt.Plural(rv.Findings, "finding", "findings"), rv.Task, findings.Counts(rv.Held), rev.ID)
 	event := fmt.Sprintf("reject, round %d: every finding held back by %s: passes", rev.Review.Round, rv.Task)
 	said := fmt.Sprintf("review %s passed %s: its %d %s held back by verify %s", rev.ID, root.ID, rv.Findings,
-		plural(rv.Findings, "finding", "findings"), rv.Task)
+		txt.Plural(rv.Findings, "finding", "findings"), rv.Task)
 
 	if rv.Task == "" {
 		text = fmt.Sprintf("%s passes review %s (round %d): %s (zmina task show %s)", root.ID, rev.ID, rev.Review.Round, rv.Why, rev.ID)
@@ -183,7 +184,7 @@ func (v *VerifiedFindings) SentLine() string {
 		}
 	}
 
-	line := fmt.Sprintf("%d of %d %s confirmed and sent", len(v.Record.Sent)-marked, v.Record.Findings, plural(v.Record.Findings, "finding", "findings"))
+	line := fmt.Sprintf("%d of %d %s confirmed and sent", len(v.Record.Sent)-marked, v.Record.Findings, txt.Plural(v.Record.Findings, "finding", "findings"))
 	if marked > 0 {
 		line += fmt.Sprintf(", %d sent unconfirmed by the verifier for its security, data-loss or build mark", marked)
 	}
@@ -242,13 +243,13 @@ func VerifyLine(rv task.ReviewVerify) string {
 
 	switch rv.Outcome {
 	case "":
-		return fmt.Sprintf("%s under way: %d %s", rv.Task, rv.Findings, plural(rv.Findings, "finding", "findings"))
+		return fmt.Sprintf("%s under way: %d %s", rv.Task, rv.Findings, txt.Plural(rv.Findings, "finding", "findings"))
 	case task.VerifyPass:
 		if rv.Task == "" {
 			return rv.Why + ": the review passes"
 		}
 
-		line := fmt.Sprintf("all %d %s held back by %s (%s): the review passes", rv.Findings, plural(rv.Findings, "finding", "findings"),
+		line := fmt.Sprintf("all %d %s held back by %s (%s): the review passes", rv.Findings, txt.Plural(rv.Findings, "finding", "findings"),
 			rv.Task, strings.Join(held, ", "))
 		if rv.Family == "same" {
 			line += "; verified by the reviewer's model family"
@@ -256,7 +257,7 @@ func VerifyLine(rv task.ReviewVerify) string {
 
 		return line
 	case task.VerifyReopen:
-		line := fmt.Sprintf("%s · %d of %d %s sent (%s)", rv.Task, len(rv.Sent), rv.Findings, plural(rv.Findings, "finding", "findings"),
+		line := fmt.Sprintf("%s · %d of %d %s sent (%s)", rv.Task, len(rv.Sent), rv.Findings, txt.Plural(rv.Findings, "finding", "findings"),
 			strings.Join(rv.Sent, ", "))
 		if len(held) > 0 {
 			line += fmt.Sprintf(", %d held back (%s)", len(held), strings.Join(held, ", "))
@@ -298,7 +299,7 @@ func printVerify(w io.Writer, t task.Task) {
 		state = "closed without verdicts"
 	}
 
-	fmt.Fprintf(w, "verify: %d %s of review %s (%s, round %d) at %s", len(v.Findings), plural(len(v.Findings), "finding", "findings"),
+	fmt.Fprintf(w, "verify: %d %s of review %s (%s, round %d) at %s", len(v.Findings), txt.Plural(len(v.Findings), "finding", "findings"),
 		v.Of, v.Task, v.Round, ShortHead(v.Head))
 
 	if len(v.Verdicts) == 0 {

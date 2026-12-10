@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The shadow report (see Typed asks in shadow, The shadow report, in the skill reference): per kind, how the rule's verdicts compared with the
@@ -249,7 +250,7 @@ func (r *ruleTally) judge(now time.Time) {
 
 	if r.LooksOpen > 0 {
 		why = append(why, fmt.Sprintf("%d %s for the owner still open: his answer is the baseline", r.LooksOpen,
-			plural(r.LooksOpen, "look", "looks")))
+			txt.Plural(r.LooksOpen, "look", "looks")))
 	}
 
 	r.Ready, r.Why = len(why) == 0, why
@@ -268,7 +269,7 @@ func (r ruleTally) line() string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "%s (%s): %d %s, %d answered: %d agree, %d false-yes, %d missed", r.Kind, r.Mode, r.Asks,
-		plural(r.Asks, "ask", "asks"), r.Answered, r.Agree, r.FalseYes, r.Missed)
+		txt.Plural(r.Asks, "ask", "asks"), r.Answered, r.Agree, r.FalseYes, r.Missed)
 
 	if r.Held > 0 && !heldByDesignMissed {
 		fmt.Fprintf(&b, ", %d held by design", r.Held)

@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The plugins' delivery. A beat that finds the crew has plugins starts `zmina plugin deliver` in a process of its own and does
@@ -419,7 +420,7 @@ func standingTurn(c *crew.Crew, v shift.View) (plugin.DialogFacts, bool, bool) {
 func actionFacts(f plugin.Item, act asks.Action, pl crew.Plugin) plugin.Item {
 	f.Title = "crew push " + act.Crew + " to " + act.Node
 	f.Text = fmt.Sprintf("Push crew %s to %s: the file there (%s) is replaced by the owner's node's (%s), as the diff shows.", act.Crew,
-		act.Node, short12(act.Target), short12(act.Source))
+		act.Node, txt.Short12(act.Target), txt.Short12(act.Source))
 	f.Rec, f.Options, f.Action, f.ActionSum = "", nil, act.Kind, act.Sum
 	f.ActionOK = pl.Allows(act.Kind)
 
@@ -453,7 +454,7 @@ func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
 		why = "about " + ref
 	}
 
-	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
+	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, txt.Clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
 		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.class, Lapses: it.Lapses, Until: it.Until,
 		Reminder: it.Kind == "later" || it.byAlarm}

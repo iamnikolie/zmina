@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The crew push a plugin's yes runs, over the push world's pipes (beta is a node of its own, never a real one): telegram is the
@@ -214,7 +215,7 @@ func TestActionYesPushesOnceAndLeavesATrail(t *testing.T) {
 
 	evs := w.crewPushEvents()
 	require.Len(t, evs, 3)
-	assert.Contains(t, evs[1], "A-1 yes, owner via plugin telegram: ops to beta, source "+short12(act.Source)+", target "+short12(before))
+	assert.Contains(t, evs[1], "A-1 yes, owner via plugin telegram: ops to beta, source "+txt.Short12(act.Source)+", target "+txt.Short12(before))
 	assert.Contains(t, evs[2], "A-1 pushed ops to beta")
 
 	// The dispatcher hears it.

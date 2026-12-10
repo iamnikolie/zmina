@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The talker: the owner asks about the works, or has one filed or changed, in a window docked on the board. Each message
@@ -282,7 +283,7 @@ func (a *app) talk(ctx context.Context, in talkIn, s uiSnapshot, lang string) (t
 	}
 
 	for i := range in.History {
-		in.History[i].Text = clipRunes(in.History[i].Text, talkLine)
+		in.History[i].Text = txt.ClipRunes(in.History[i].Text, talkLine)
 	}
 
 	var open *uiWorkPage

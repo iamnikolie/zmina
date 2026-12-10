@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/workops"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
@@ -169,7 +170,7 @@ func landState(t task.Task, head string) error {
 		return nil
 	case t.State == task.Done:
 		return fmt.Errorf("%s not landed: it is done and its closing check did not run at %s; more work lands as a new task", t.ID,
-			shortSHA(head))
+			txt.ShortSHA(head))
 	}
 
 	return fmt.Errorf("%s is %s: its work does not land", t.ID, t.State)
@@ -232,7 +233,7 @@ func heldLanding(ctx context.Context, dir string, t task.Task) error {
 
 	return fmt.Errorf("%s not landed: its landing under way (%s) is not recorded and %s holds %s, so it may have moved %s; it "+
 		"stays as it is, and a batch of %s that holds it stays with the owner: its lander answers it by hand", t.ID,
-		landedWords(*w), w.Into, shortSHA(w.Commit), w.Into, w.Into)
+		landedWords(*w), w.Into, txt.ShortSHA(w.Commit), w.Into, w.Into)
 }
 
 // landedRole refuses to hand a done task with a recorded landing to another role: a batch filed on its branch reads its role as
@@ -253,9 +254,9 @@ func landedRole(s *shift.Shift, id, role string) error {
 
 // landedWords is a landing in words: `next 1234567 (was 89abcde)`.
 func landedWords(l task.Landed) string {
-	w := l.Into + " " + shortSHA(l.Commit)
+	w := l.Into + " " + txt.ShortSHA(l.Commit)
 	if l.Prev != "" {
-		w += " (was " + shortSHA(l.Prev) + ")"
+		w += " (was " + txt.ShortSHA(l.Prev) + ")"
 	}
 
 	return w

@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The organization's lists, what zmina <org> tasks|asks|files prints: one table of the rows of every member crew, its
@@ -64,7 +65,7 @@ func (a *app) orgTasks(name string) error {
 
 		for _, t := range tasks {
 			if t.State.Active() {
-				g.rows = append(g.rows, []string{t.ID, dash(t.Role), t.Status(), age(time.Since(t.Created)), clip(t.Headline(), 70)})
+				g.rows = append(g.rows, []string{t.ID, txt.Dash(t.Role), t.Status(), txt.Age(time.Since(t.Created)), txt.Clip(t.Headline(), 70)})
 			}
 		}
 
@@ -93,7 +94,7 @@ func (a *app) orgAsks(name string) error {
 				kind += "!"
 			}
 
-			got[i].rows = append(got[i].rows, []string{it.ID, kind, age(time.Since(it.Created)), dash(it.Role), clip(cmp.Or(it.Title, it.Text), 100)})
+			got[i].rows = append(got[i].rows, []string{it.ID, kind, txt.Age(time.Since(it.Created)), txt.Dash(it.Role), txt.Clip(cmp.Or(it.Title, it.Text), 100)})
 		}
 	}
 
@@ -119,9 +120,9 @@ func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
 
 		switch {
 		case g.err != nil:
-			notes = append(notes, label+" not read: "+clip(printableLine(g.err.Error()), 200))
+			notes = append(notes, label+" not read: "+txt.Clip(printableLine(g.err.Error()), 200))
 		case len(g.partial) > 0:
-			notes = append(notes, label+" not all read: "+clip(printableLine(strings.Join(g.partial, "; ")), 200))
+			notes = append(notes, label+" not all read: "+txt.Clip(printableLine(strings.Join(g.partial, "; ")), 200))
 		}
 
 		for _, r := range g.rows {
@@ -176,7 +177,7 @@ func (a *app) orgFiles(name string) error {
 
 	revs, notes, err := o.spaceLog()
 	if err != nil {
-		return a.printOrgRows("", "shared files not read: "+clip(printableLine(err.Error()), 300), nil, nil)
+		return a.printOrgRows("", "shared files not read: "+txt.Clip(printableLine(err.Error()), 300), nil, nil)
 	}
 
 	live := orgops.LiveFiles(revs)
@@ -186,7 +187,7 @@ func (a *app) orgFiles(name string) error {
 	for _, p := range slices.SortedFunc(maps.Keys(live), func(x, y string) int {
 		return cmp.Or(live[y].At.Compare(live[x].At), strings.Compare(x, y))
 	}) {
-		rows = append(rows, []string{shortOf(name, live[p].Crew), age(time.Since(live[p].At)), dash(live[p].Role), p})
+		rows = append(rows, []string{shortOf(name, live[p].Crew), txt.Age(time.Since(live[p].At)), txt.Dash(live[p].Role), p})
 	}
 
 	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)
@@ -221,7 +222,7 @@ func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
 			return revs, notes, nil
 		}
 
-		notes = append(notes, label+" not read: "+clip(printableLine(err.Error()), 200))
+		notes = append(notes, label+" not read: "+txt.Clip(printableLine(err.Error()), 200))
 	}
 
 	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))

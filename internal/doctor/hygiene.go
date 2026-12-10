@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // loginWarn is how close a Claude namespace's login expiry has to be before doctor warns.
@@ -114,7 +115,7 @@ func CheckReview(c *crew.Crew, add func(name, level, format string, args ...any)
 		verify += fmt.Sprintf(" · sample 1 in %d (a trusted role's work gets one round; 1 in %d of it a deep check on the full rounds)", n, n)
 	}
 
-	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, plural(c.AutoReview.Rounds, "round", "rounds"),
+	add("review", "ok", "auto_review: %d %s · %s%s", c.AutoReview.Rounds, txt.Plural(c.AutoReview.Rounds, "round", "rounds"),
 		strings.Join(who, ", "), verify)
 
 	// The verifier is a seat of the rule that is neither the reviewer nor the author: a rule of one seat has none.

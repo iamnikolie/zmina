@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // openNode is this machine's node, telling its peers how its crews stand in every hello.
@@ -122,7 +123,7 @@ const seenWithin = 2 * time.Minute
 
 func seenAgo(at, now time.Time) string {
 	if d := now.Sub(at); d > seenWithin {
-		return ", as of " + age(d) + " ago"
+		return ", as of " + txt.Age(d) + " ago"
 	}
 
 	return ""

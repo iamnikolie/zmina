@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -213,7 +214,7 @@ func repoUnread(ctx context.Context, env loop.Env, repo, head, base string) stri
 
 	for _, c := range []string{head, base} {
 		if _, err := env.Git(ctx, repo, "cat-file", "-e", c+"^{commit}"); err != nil {
-			return "no commit " + shortSHA(c)
+			return "no commit " + txt.ShortSHA(c)
 		}
 	}
 

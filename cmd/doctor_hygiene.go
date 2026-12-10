@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -39,7 +40,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 			push = "; nothing pushes them to you: notify: or plugins: in the crew file"
 		}
 
-		add("asks", "warn", "%d open for the owner over %s (%s): zmina todo ls%s", len(old), days(askAge), doctor.ClipList(old), push)
+		add("asks", "warn", "%d open for the owner over %s (%s): zmina todo ls%s", len(old), txt.Days(askAge), doctor.ClipList(old), push)
 	}
 
 	old = old[:0]
@@ -56,7 +57,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 			sweep = "; later_sweep: {role: " + c.Dispatcher + "} in the crew file has the ticker hand them to a role for a verdict"
 		}
 
-		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls%s", len(old), days(parkedAge),
+		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls%s", len(old), txt.Days(parkedAge),
 			doctor.ClipList(old), sweep)
 	}
 
@@ -134,8 +135,5 @@ func checkRules(c *crew.Crew, add func(name, level, format string, args ...any))
 	add("rules", "ok", "rules: %s%s · on takes a yes itself (accept: into local main, never pushed or installed; crew-sync: the push "+
 		"asked, signed with owner.key; seat: one more instance, taken back after %s idle; criteria:<kind>: the draft accepted, "+
 		"the first ten and one of each five after to the owner as a look); shadow only measures; zmina rules report",
-		strings.Join(acts, ", "), pings, age(seatBackAfter))
+		strings.Join(acts, ", "), pings, txt.Age(seatBackAfter))
 }
-
-// days is a whole number of days, as "7 days".
-func days(d time.Duration) string { return fmt.Sprintf("%d days", int(d/(24*time.Hour))) }

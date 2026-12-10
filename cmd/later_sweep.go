@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -236,7 +237,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 		}
 
 		fmt.Fprintf(a.out, "%s · %s · sweep of %d parked %s (%s)\n", t.ID, t.Role, len(t.Sweep),
-			plural(len(t.Sweep), "item", "items"), sweepRange(t.Sweep))
+			txt.Plural(len(t.Sweep), "item", "items"), sweepRange(t.Sweep))
 
 		if pane.State != tmux.Up {
 			fmt.Fprintf(a.err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.upTaskLine(s, t))
@@ -276,7 +277,7 @@ func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older
 			text += " · " + it.Note
 		}
 
-		fmt.Fprintln(w, it.ID+"\t"+age(now.Sub(it.Created))+"\t"+clip(oneLine(text), 100))
+		fmt.Fprintln(w, it.ID+"\t"+txt.Age(now.Sub(it.Created))+"\t"+txt.Clip(oneLine(text), 100))
 	}
 
 	return w.Flush()
@@ -314,7 +315,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 	now := s.Now()
 
 	t, pane, err := a.openTask(s, pick, ledger.NewTask{
-		Title: fmt.Sprintf("Sweep of %d parked %s", len(ids), plural(len(ids), "item", "items")),
+		Title: fmt.Sprintf("Sweep of %d parked %s", len(ids), txt.Plural(len(ids), "item", "items")),
 		Note:  "sweep of " + sweepRange(ids) + ", older than " + spanText(sp.Older),
 		Sweep: ids,
 		AskedFor: func(id string) string {
@@ -392,10 +393,10 @@ func sweepAsked(x sweepText, now time.Time) string {
 
 	if x.From != "" {
 		fmt.Fprintf(&b, "Sweep of the parked list, continued from %s, which was put away: %d %s it listed still %s no verdict", x.From,
-			len(x.Items), plural(len(x.Items), "item", "items"), plural(len(x.Items), "has", "have"))
+			len(x.Items), txt.Plural(len(x.Items), "item", "items"), txt.Plural(len(x.Items), "has", "have"))
 	} else {
 		fmt.Fprintf(&b, "Sweep of the parked list: %d %s over %s old that were not kept in that time", len(x.Items),
-			plural(len(x.Items), "item", "items"), spanText(x.Older))
+			txt.Plural(len(x.Items), "item", "items"), spanText(x.Older))
 
 		if x.Stale > len(x.Items) {
 			fmt.Fprintf(&b, " (the %d oldest of %d; the rest wait for the next sweep)", len(x.Items), x.Stale)
@@ -446,7 +447,7 @@ func sweepAsked(x sweepText, now time.Time) string {
 // wrote is cleaned as zmina cleans any quotation (control characters gone, white space folded, a session tag masked, cut) and
 // then quoted, so that it reads as the data it is.
 func sweepLine(it later.Item, now time.Time) string {
-	line := it.ID + " · " + age(now.Sub(it.Created))
+	line := it.ID + " · " + txt.Age(now.Sub(it.Created))
 
 	if it.From != "" {
 		line += " · from " + shift.QuoteN(it.From, sweepFromMax)
@@ -547,7 +548,7 @@ func continueSweep(s *shift.Shift, n *ledger.NewTask, it later.Item, from task.T
 	byDispatcher := sweepByDispatcher(s, role)
 
 	n.Sweep = left
-	n.Title = fmt.Sprintf("Sweep of %d parked %s", len(left), plural(len(left), "item", "items"))
+	n.Title = fmt.Sprintf("Sweep of %d parked %s", len(left), txt.Plural(len(left), "item", "items"))
 	n.AskedFor = func(id string) string {
 		return sweepAsked(sweepText{ID: id, Items: rows, From: from.ID, ByDispatcher: byDispatcher}, now)
 	}

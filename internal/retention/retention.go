@@ -27,6 +27,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -214,7 +215,7 @@ func (p *pass) summary() string {
 			return "retention: nothing to move"
 		}
 
-		return "retention: nothing to move (older than " + days(p.c.RetentionSpan()) + ")"
+		return "retention: nothing to move (older than " + txt.Days(p.c.RetentionSpan()) + ")"
 	}
 
 	verb := "moved"
@@ -744,5 +745,3 @@ func sizeText(n int64) string {
 
 	return fmt.Sprintf("%d B", n)
 }
-
-func days(d time.Duration) string { return fmt.Sprintf("%d days", int(d/(24*time.Hour))) }

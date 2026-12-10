@@ -24,6 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // overdueAfter is how old a todo item gets before it is shown as overdue.
@@ -729,7 +730,7 @@ func (a *app) todoBeat(now time.Time) {
 func lapseAsks(s *shift.Shift) {
 	store := askStore(s.Crew)
 	all, _, _ := store.Scan()
-	span := age(s.Crew.AskShelfD())
+	span := txt.Age(s.Crew.AskShelfD())
 
 	for _, a := range all {
 		if !todoflow.Lapsed(a, s.Crew, s.Now()) {
@@ -742,7 +743,7 @@ func lapseAsks(s *shift.Shift) {
 			note = a.ID + " · lapsed after " + span + ", recommendation taken: " + a.Rec
 		}
 
-		note += " — " + clip(a.Text, 120) + leadsAsk(a)
+		note += " — " + txt.Clip(a.Text, 120) + leadsAsk(a)
 
 		l := asks.Lapse{Note: note, Task: a.Task, Yes: st == asks.Yes, At: s.Now()}
 		if _, err := store.CloseLapsed(a.ID, st, answer, l, s.Now()); err != nil {
@@ -800,7 +801,7 @@ func passUntil(s *shift.Shift) {
 			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for " + waits + "."
 		}
 
-		note += " — " + clip(a.Text, 120) + leadsAsk(a)
+		note += " — " + txt.Clip(a.Text, 120) + leadsAsk(a)
 
 		asker := todoflow.AskerOf(s, a, "zmina")
 		if asker != "" && !todoflow.AskerUp(s, asker) {
@@ -1092,7 +1093,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 			if it.action != nil {
 				line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
-					it.action.Crew, it.action.Node, short12(it.action.Target), short12(it.action.Source), it.action.Node)
+					it.action.Crew, it.action.Node, txt.Short12(it.action.Target), txt.Short12(it.action.Source), it.action.Node)
 			}
 
 			if full && len(it.Options) > 0 {
@@ -1107,7 +1108,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			}
 
 			if !full {
-				line = clip(oneLine(line), 160)
+				line = txt.Clip(oneLine(line), 160)
 			}
 
 			kind := it.Kind
@@ -1115,7 +1116,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 				kind += "!"
 			}
 
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, age(s.Now().Sub(it.Created)), meta, line)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, txt.Age(s.Now().Sub(it.Created)), meta, line)
 
 			if full && it.action != nil {
 				fmt.Fprint(w, it.action.Diff)
@@ -1310,7 +1311,7 @@ func yesShown(ask asks.Ask, action, via, recSum string) error {
 	}
 
 	if asks.RecSum(ask.Rec) != strings.ToLower(strings.TrimSpace(recSum)) {
-		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, clip(ask.Rec, 200))
+		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, txt.Clip(ask.Rec, 200))
 	}
 
 	return nil
@@ -1446,9 +1447,9 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		note += demoted
 
 		if decided {
-			note += " — decided: " + clip(ask.Text, 120)
+			note += " — decided: " + txt.Clip(ask.Text, 120)
 		} else {
-			note += " — " + clip(ask.Text, 120)
+			note += " — " + txt.Clip(ask.Text, 120)
 			told, down = tellAsker(s, ask, from, via, action, chosen)
 		}
 
@@ -1508,14 +1509,14 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 				}
 			}
 
-			note = it.ID + " · bring back — " + clip(it.Text, 120)
+			note = it.ID + " · bring back — " + txt.Clip(it.Text, 120)
 		case "drop", "done":
 			st := map[string]later.State{"drop": later.Dropped, "done": later.Done}[action]
 			if it, err = store.Close(it.ID, st, "", s.Now()); err != nil {
 				return "", err
 			}
 
-			note = it.ID + " · " + string(st) + " — " + clip(it.Text, 120)
+			note = it.ID + " · " + string(st) + " — " + txt.Clip(it.Text, 120)
 		case "park":
 			// Back on the parked list, off the todo; nothing for the dispatcher to do.
 			if !it.Open() {

@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -93,7 +94,7 @@ func TestAPlantedReviewReadsACopy(t *testing.T) {
 	require.NotNil(t, rev.Review)
 	assert.Equal(t, head, rev.Review.Head, "the review is of the work's head")
 	assert.Contains(t, rev.Asked, fmt.Sprintf("The work: worktree %s, branch %s from main: git -C %s diff 'main'...HEAD\n", copyDir,
-		readTask(t, file, id).Branch, quoteCommandArg(copyDir)))
+		readTask(t, file, id).Branch, txt.QuoteArg(copyDir)))
 	assert.NotContains(t, rev.Asked, wt+",")
 	assert.NotContains(t, copyDir, "T-2", "the path names no review")
 	assert.Equal(t, filepath.Base(wt), filepath.Base(copyDir))

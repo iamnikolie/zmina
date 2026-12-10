@@ -26,6 +26,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -167,7 +168,7 @@ func plainStepPrompt(lang string, w work.Work, checks []plain.Check, t task.Task
 		b.WriteString("It checks a review's findings.\n")
 	}
 
-	fmt.Fprintf(&b, "What was asked (for the team):\n%s\n", clipRunes(t.Asked, plainAskedMax))
+	fmt.Fprintf(&b, "What was asked (for the team):\n%s\n", txt.ClipRunes(t.Asked, plainAskedMax))
 
 	if !t.State.Active() {
 		if len(checks) > 0 {
@@ -186,7 +187,7 @@ func plainStepPrompt(lang string, w work.Work, checks []plain.Check, t task.Task
 				}
 			}
 
-			fmt.Fprintf(&b, "\nWhat it handed over when it closed:\n%s", clipRunes(h.String(), plainHandoffMax))
+			fmt.Fprintf(&b, "\nWhat it handed over when it closed:\n%s", txt.ClipRunes(h.String(), plainHandoffMax))
 		} else if t.Note != "" {
 			fmt.Fprintf(&b, "\nIts last note: %s\n", t.Note)
 		}

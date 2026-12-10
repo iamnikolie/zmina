@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Drafts accepted by criteria (see Rules, A kind read by meaning, in the skill reference). A role asks a typed question about a draft it wrote:
@@ -120,7 +121,7 @@ func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, n
 func criteriaAuthor(c *crew.Crew, held asks.Ask) (criteria.Ask, string) {
 	author := roleOf(held.Role)
 	if author == "" || author == "zmina" {
-		return criteria.Ask{}, "the draft's author is no role of the crew (" + dash(held.Role) + ")"
+		return criteria.Ask{}, "the draft's author is no role of the crew (" + txt.Dash(held.Role) + ")"
 	}
 
 	r, err := c.Role(seatBase(author))
@@ -255,7 +256,7 @@ func sampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
 
 	fmt.Fprintf(&b, "%s accepted the %s draft %s answering %s (accepted no. %d; the first %d come to you, then one of each %d, "+
 		"drawn at random). Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, rulework.SampleFirst, rulework.SampleEvery,
-		ch.Version, short12(ch.Sum), ch.N, ch.Family, ch.Author, ch.AuthorFamily)
+		ch.Version, txt.Short12(ch.Sum), ch.N, ch.Family, ch.Author, ch.AuthorFamily)
 
 	for _, r := range ch.Results {
 		fmt.Fprintf(&b, "  %d. %s", r.N, oneLine(r.Text))
@@ -275,12 +276,12 @@ func sampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
 
 	switch {
 	case err != nil:
-		fmt.Fprintf(&b, "\nThe draft does not read now (%v); the checker read the text of sum %s.\n", err, short12(ch.DraftSum))
+		fmt.Fprintf(&b, "\nThe draft does not read now (%v); the checker read the text of sum %s.\n", err, txt.Short12(ch.DraftSum))
 	case criteria.Sum(text) != ch.DraftSum:
 		fmt.Fprintf(&b, "\nThe draft changed since the check: the checker read the text of sum %s, the file is %s now.\n",
-			short12(ch.DraftSum), short12(criteria.Sum(text)))
+			txt.Short12(ch.DraftSum), txt.Short12(criteria.Sum(text)))
 	default:
-		fmt.Fprintf(&b, "\nThe draft, whole, as the checker read it (%d bytes, sum %s):\n%s\n", len(text), short12(ch.DraftSum), text)
+		fmt.Fprintf(&b, "\nThe draft, whole, as the checker read it (%d bytes, sum %s):\n%s\n", len(text), txt.Short12(ch.DraftSum), text)
 	}
 
 	return b.String()
@@ -374,7 +375,7 @@ func draftLine(it asks.Ask, redone string, now time.Time) string {
 		mark += " · changed since"
 	}
 
-	return fmt.Sprintf("%s  %s  %s  %s  %s", it.ID, r.Kind, mark, r.Draft, age(max(now.Sub(it.Created), 0)))
+	return fmt.Sprintf("%s  %s  %s  %s  %s", it.ID, r.Kind, mark, r.Draft, txt.Age(max(now.Sub(it.Created), 0)))
 }
 
 // draftMark is a draft's mark as its ask stands: open, a draft; taken (a yes, by a rule, an answer or a lapse that took the
@@ -434,7 +435,7 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 	outcome := fmt.Sprintf("%s, %d of %d met", ch.Outcome, len(ch.Results)-len(ch.Failed()), len(ch.Results))
 	if ch.Outcome == criteria.Error {
-		outcome = "error: " + clip(oneLine(ch.Problem), 80)
+		outcome = "error: " + txt.Clip(oneLine(ch.Problem), 80)
 	}
 
 	of := ""
@@ -451,6 +452,6 @@ func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 		of += " · " + ch.Task
 	}
 
-	return fmt.Sprintf("%d  %s  v%d  %s  %s (%s) by %s%s  %s", ch.N, age(max(s.Now().Sub(ch.At), 0)), ch.Version, outcome, ch.Author,
+	return fmt.Sprintf("%d  %s  v%d  %s  %s (%s) by %s%s  %s", ch.N, txt.Age(max(s.Now().Sub(ch.At), 0)), ch.Version, outcome, ch.Author,
 		ch.AuthorFamily, ch.Family, of, ch.Draft)
 }

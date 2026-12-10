@@ -3,11 +3,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"github.com/iamnikolie/zmina/internal/inbox"
-	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/message"
-	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/spf13/cobra"
 	"io"
 	"maps"
 	"os"
@@ -16,6 +11,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // reportID is a report's id: a line sent has its envelope id.
@@ -414,7 +416,7 @@ func reconcileReport(s *shift.Shift, store message.Store, me *mesh.Node, crewKey
 			}
 			if _, queued := s.State.MessageStages[marker]["queued_dispatcher"]; !queued && !v.Superseded && message.StageRank(v.Stage) < message.StageRank("read") {
 				src, _ := mesh.ParseAddress(r.From)
-				locator := fmt.Sprintf("Report %s stored as data; read zmina --crew %s lines receipts show %s --revision %s; explicitly mark it read (lines receipts read) after consuming it", reportMarker(r), quoteCommandArg(s.Crew.Path), r.ID, r.Revision)
+				locator := fmt.Sprintf("Report %s stored as data; read zmina --crew %s lines receipts show %s --revision %s; explicitly mark it read (lines receipts read) after consuming it", reportMarker(r), txt.QuoteArg(s.Crew.Path), r.ID, r.Revision)
 				text, _ := remoteText(locator, reportInbox(r))
 				if note, sigID, _, err := s.NoteSentAs(remoteSource(src), text, r.At); err != nil {
 					v.LastError = err.Error()
@@ -734,8 +736,6 @@ func (a *app) pumpLocalReports() error {
 	}
 	return nil
 }
-
-func quoteCommandArg(v string) string { return "'" + strings.ReplaceAll(v, "'", "'\"'\"'") + "'" }
 
 func removeReportNotice(s *shift.Shift, marker string) {
 	line, id := s.State.MessageLines[marker], s.State.MessageIDs[marker]

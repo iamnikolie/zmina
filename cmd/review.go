@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The crew file's auto_review: when a role closes a task that has a worktree as done, zmina makes the review task for the
@@ -349,7 +350,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 			root.ID, route.Base(root.Role), rev.ID, review.CloseNote(rev)+v.Counted(), rev.ID, root.ID, root.Role, root.ID)
 	case round >= rounds:
 		why = fmt.Sprintf("review of %s did not converge after %d %s: %s rejected: %s (zmina task show %s); %s is done, its worktree is as %s left it",
-			root.ID, round, plural(round, "round", "rounds"), rev.ID, review.CloseNote(rev)+v.Counted(), rev.ID, root.ID, root.Role)
+			root.ID, round, txt.Plural(round, "round", "rounds"), rev.ID, review.CloseNote(rev)+v.Counted(), rev.ID, root.ID, root.Role)
 	case !isDir(root.Worktree):
 		why = fmt.Sprintf("%s rejected %s in round %d: %s (zmina task show %s); its worktree %s is gone, so it is not reopened",
 			rev.ID, root.ID, round, review.CloseNote(rev), rev.ID, root.Worktree)
@@ -364,7 +365,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 			// the step rejected, so the work waits on the owner, as with rounds: 1.
 			if round >= rounds {
 				a.workLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
-					plural(round, "round", "rounds")), why)
+					txt.Plural(round, "round", "rounds")), why)
 			}
 		}
 

@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -340,7 +341,7 @@ func printMarks(w io.Writer, t task.Task, kind, revision string, full bool) {
 
 		line := donecheck.Line(m.Line())
 		if !full {
-			line = clip(line, 200)
+			line = txt.Clip(line, 200)
 		}
 
 		fmt.Fprintln(w, "    "+line)
@@ -390,7 +391,7 @@ func reviewMarks(stateDir string, of task.Task, crewCmd string) string {
 			break
 		}
 
-		fmt.Fprintf(&b, "- %s\n", clip(donecheck.Line(m.Line()), 240))
+		fmt.Fprintf(&b, "- %s\n", txt.Clip(donecheck.Line(m.Line()), 240))
 	}
 
 	return b.String()

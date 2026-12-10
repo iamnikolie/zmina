@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // screenRulesTold is the refusals already told in this process, by file and reason.
@@ -48,7 +49,7 @@ func isHookRun(c *cobra.Command) bool {
 func printableLine(s string) string { return strings.Join(strings.Fields(tmux.Printable(s)), " ") }
 
 // refusalReason is why a screen-rules.yaml was refused, as one printable line, cut.
-func refusalReason(err error) string { return clip(printableLine(err.Error()), 300) }
+func refusalReason(err error) string { return txt.Clip(printableLine(err.Error()), 300) }
 
 // tellRefusedScreenRules says that the crew's screen-rules.yaml was refused and the embedded rules stay in force, outside doctor:
 // once in this process on the command's error stream, as the crew file's warnings are (not for a command a hook runs), and as an
@@ -146,7 +147,7 @@ func checkScreenRules(c *crew.Crew, add func(name, level, format string, args ..
 	case o.Count == 0:
 		add("screens", "ok", "overrides in effect: 0 rules (%s lists none)", printableLine(o.Path))
 	default:
-		add("screens", "ok", "overrides in effect: %d %s from %s: %s", o.Count, plural(o.Count, "rule", "rules"), printableLine(o.Path),
+		add("screens", "ok", "overrides in effect: %d %s from %s: %s", o.Count, txt.Plural(o.Count, "rule", "rules"), printableLine(o.Path),
 			overrideWords(o))
 	}
 }

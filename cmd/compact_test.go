@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -354,7 +355,7 @@ func TestHistoricalResultHintKeepsRevision(t *testing.T) {
 			require.NoError(t, err)
 			m := regexp.MustCompile(`full: zmina --crew (\S+) task ` + kind + ` T-1 --revision ([0-9a-f]+) --full\n`).FindStringSubmatch(old)
 			require.NotNil(t, m, old)
-			assert.Equal(t, quoteCommandArg(file), m[1], "the hint names this crew")
+			assert.Equal(t, txt.QuoteArg(file), m[1], "the hint names this crew")
 			assert.True(t, strings.HasPrefix(revs[0], m[2]), "the hint names the revision shown")
 
 			full, _, err := zm(t, file, "task", kind, "1", "--revision", m[2], "--full")

@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // crewSyncRefusal is why a push to the peer is not even tried, "" when its last session said crew_sync: a zmina from before
@@ -142,7 +143,7 @@ func (a *app) crewPushCommand() *cobra.Command {
 			// A node that says it wrote the file holds it: the sum it tells is the file sent, or it is not believed.
 			if mine := crew.SumOf(raw); res.Sum != mine {
 				return fmt.Errorf("%s answers that it holds %s after the push, which is not the file sent (%s): it is not recorded as held there; "+
-					"zmina node ls shows what it tells", target, short12(res.Sum), short12(mine))
+					"zmina node ls shows what it tells", target, txt.Short12(res.Sum), txt.Short12(mine))
 			}
 
 			for _, w := range res.Warnings {
@@ -202,21 +203,13 @@ func tickerInstallLine(key string) string {
 func pushedLine(target, key string, res mesh.CrewPutResult) string {
 	switch {
 	case res.Status == mesh.PutSame:
-		return fmt.Sprintf("%s already holds this file (%s): nothing written", target, short12(res.Sum))
+		return fmt.Sprintf("%s already holds this file (%s): nothing written", target, txt.Short12(res.Sum))
 	case res.Was == "":
-		return fmt.Sprintf("pushed %s to %s: crew made, file %s", key, target, short12(res.Sum))
+		return fmt.Sprintf("pushed %s to %s: crew made, file %s", key, target, txt.Short12(res.Sum))
 	}
 
 	return fmt.Sprintf("pushed %s to %s: file %s, which replaced %s (kept in its history: zmina crew history there)", key, target,
-		short12(res.Sum), short12(res.Was))
-}
-
-func short12(sum string) string {
-	if len(sum) > 12 {
-		return sum[:12]
-	}
-
-	return sum
+		txt.Short12(res.Sum), txt.Short12(res.Was))
 }
 
 // pushConflict is what a refused push shows: which file the node holds against which this node sent, and the difference. The
@@ -225,8 +218,8 @@ func short12(sum string) string {
 func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string) error {
 	mine := crew.SumOf(local)
 
-	fmt.Fprintf(a.out, "%s holds file %s; this node's is %s; the push was based on %s\n", c.Node, short12(orNone(c.Have)), short12(mine),
-		short12(orNone(c.Base)))
+	fmt.Fprintf(a.out, "%s holds file %s; this node's is %s; the push was based on %s\n", c.Node, txt.Short12(txt.OrNone(c.Have)), txt.Short12(mine),
+		txt.Short12(txt.OrNone(c.Base)))
 
 	switch {
 	case c.Have == "":
@@ -243,14 +236,6 @@ func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string
 
 	return fmt.Errorf("nothing was written: %s's file is not the one this push was based on (%s); "+
 		"once you have looked at the difference: zmina crew push %s --base %s", c.Node, basis, c.Node, c.Have)
-}
-
-func orNone(s string) string {
-	if s == "" {
-		return "none"
-	}
-
-	return s
 }
 
 // localCrewPut is a push to this node (crew/put), after the mesh has checked it is the owner's, bound to this node, within

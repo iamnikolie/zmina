@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -216,7 +217,7 @@ func attachEnvironment(base, overrides []string) []string {
 func attachCommandLine(argv []string) string {
 	args := make([]string, len(argv))
 	for i, arg := range argv {
-		args[i] = quoteCommandArg(arg)
+		args[i] = txt.QuoteArg(arg)
 	}
 	return strings.Join(args, " ")
 }

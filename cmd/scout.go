@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
@@ -47,7 +48,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	title := wt.Title
 	if title == "" {
-		title = clip(w.Name+": "+withoutURLs(strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")), scoutTitleMax)
+		title = txt.Clip(w.Name+": "+withoutURLs(strings.TrimPrefix(watch.OneLine(e.Text), w.Name+" — ")), scoutTitleMax)
 	}
 
 	n := ledger.NewTask{

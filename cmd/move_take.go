@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -149,7 +150,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		case !f.Found:
 			return move.TakeAnswer{}, fmt.Errorf("repo %s (of %s) is no repository's top level on %s", bt.Repo, bt.ID, me.Name)
 		case f.Origin != bt.Origin:
-			return move.TakeAnswer{}, fmt.Errorf("repo %s: origin differs: %s on %s, %s here", bt.Repo, bt.Origin, b.From, orNone(f.Origin))
+			return move.TakeAnswer{}, fmt.Errorf("repo %s: origin differs: %s on %s, %s here", bt.Repo, bt.Origin, b.From, txt.OrNone(f.Origin))
 		case !move.CrewRepo(cr, known, abs):
 			return move.TakeAnswer{}, fmt.Errorf("repo %s is none of this crew's (its directory, a role's, one under it, or one a task here works in)", bt.Repo)
 		}

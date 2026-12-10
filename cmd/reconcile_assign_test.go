@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -102,7 +103,7 @@ func TestTaskNewWithAssignOffIsAsBefore(t *testing.T) {
 			out, errOut, err := zm(t, file, "task", "new", "dev", "Review")
 			require.NoError(t, err)
 			assert.Equal(t, "T-1 · dev\n", out)
-			assert.Equal(t, "zmina: dev is down: zmina --crew "+quoteCommandArg(file)+" up 'dev' --task T-1 starts it on the task\n", errOut)
+			assert.Equal(t, "zmina: dev is down: zmina --crew "+txt.QuoteArg(file)+" up 'dev' --task T-1 starts it on the task\n", errOut)
 
 			assert.False(t, isUp(t, file, "dev"))
 			assert.Empty(t, inboxOf(t, file, "dev"), "nothing is queued for a seat that was not started")
@@ -157,7 +158,7 @@ func TestTaskNewNotStartedKeepsTheHintAndSaysWhy(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, strings.HasPrefix(out, "T-"), out)
 			assert.NotContains(t, out, "up as", "the first line only: nothing was started")
-			assert.Contains(t, errOut, "zmina: dev is down: zmina --crew "+quoteCommandArg(f)+" up 'dev' --task T-")
+			assert.Contains(t, errOut, "zmina: dev is down: zmina --crew "+txt.QuoteArg(f)+" up 'dev' --task T-")
 			assert.Contains(t, errOut, " starts it on the task (not started: "+c.why+")\n")
 
 			assert.False(t, isUp(t, f, "dev"))
@@ -175,7 +176,7 @@ func TestTaskNewForTheDispatcherIsNotStartedByAssign(t *testing.T) {
 	out, errOut, err := zm(t, file, "task", "new", "dispatcher", "Plan the week")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1 · dispatcher\n", out)
-	assert.Equal(t, "zmina: dispatcher is down: zmina --crew "+quoteCommandArg(file)+" up 'dispatcher' --task T-1 starts it on the task\n", errOut)
+	assert.Equal(t, "zmina: dispatcher is down: zmina --crew "+txt.QuoteArg(file)+" up 'dispatcher' --task T-1 starts it on the task\n", errOut)
 	assert.False(t, isUp(t, file, "dispatcher"))
 }
 
@@ -483,7 +484,7 @@ func TestARolesTaskForADownSeatStartsNothing(t *testing.T) {
 	out, errOut, err := zm(t, file, "task", "new", "dev2", "Review")
 	require.NoError(t, err)
 	assert.Equal(t, "T-2 · dev2\n", out)
-	assert.Equal(t, "zmina: dev2 is down: zmina --crew "+quoteCommandArg(file)+" up 'dev2' --task T-2 starts it on the task\n", errOut, "the hint of the key off, no word of a refusal")
+	assert.Equal(t, "zmina: dev2 is down: zmina --crew "+txt.QuoteArg(file)+" up 'dev2' --task T-2 starts it on the task\n", errOut, "the hint of the key off, no word of a refusal")
 	assert.False(t, isUp(t, file, "dev2"))
 
 	out, errOut, err = zm(t, file, "task", "set", "T-1", "open", "--role", "dev2")

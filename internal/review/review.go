@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 const (
@@ -135,7 +136,7 @@ func Print(w io.Writer, t task.Task) {
 
 		of := r.Of
 		if r.Branch != "" {
-			of = r.Branch + " at " + short12(r.Head)
+			of = r.Branch + " at " + txt.Short12(r.Head)
 		}
 
 		fmt.Fprintf(w, "review: round %d of %s · %s\n", r.Round, of, verdict)
@@ -358,11 +359,11 @@ func reviewedAt(rev task.Task) string {
 		return ""
 	}
 
-	return ", reviewed at " + short12(rev.Review.Head)
+	return ", reviewed at " + txt.Short12(rev.Review.Head)
 }
 
 // Zmina is zmina aimed at this crew, as a command a role in another directory can run.
-func Zmina(s *shift.Shift) string { return "zmina --crew " + quoteCommandArg(s.Crew.Path) }
+func Zmina(s *shift.Shift) string { return "zmina --crew " + txt.QuoteArg(s.Crew.Path) }
 
 // Text is what a review task's text is made of.
 type Text struct {
@@ -417,7 +418,7 @@ func Asked(x Text) string {
 	}
 
 	fmt.Fprintf(&b, "The work: worktree %s, branch %s from %s: git -C %s diff %s...HEAD\n", wt, of.Branch, of.Base,
-		quoteCommandArg(wt), quoteCommandArg(of.Base))
+		txt.QuoteArg(wt), txt.QuoteArg(of.Base))
 
 	if of.Result != nil {
 		fmt.Fprintf(&b, "The author's result: %s task result %s.", x.Crew, of.ID)

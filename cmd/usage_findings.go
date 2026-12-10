@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -59,7 +60,7 @@ func printFindings(out io.Writer, reviews []usage.Review, manyCrews bool) {
 	line.WriteString("\nReview findings: ")
 
 	if verified > 0 {
-		fmt.Fprintf(&line, "%d in %d verified %s, %d held back (%d%%)", total, verified, plural(verified, "reject", "rejects"), held,
+		fmt.Fprintf(&line, "%d in %d verified %s, %d held back (%d%%)", total, verified, txt.Plural(verified, "reject", "rejects"), held,
 			held*100/max(total, 1))
 
 		var parts []string
@@ -80,7 +81,7 @@ func printFindings(out io.Writer, reviews []usage.Review, manyCrews bool) {
 			line.WriteString("; ")
 		}
 
-		fmt.Fprintf(&line, "unverified %d %s (%d findings sent as written)", unverified, plural(unverified, "reject", "rejects"), unsent)
+		fmt.Fprintf(&line, "unverified %d %s (%d findings sent as written)", unverified, txt.Plural(unverified, "reject", "rejects"), unsent)
 	}
 
 	if len(reviewers) > 0 {

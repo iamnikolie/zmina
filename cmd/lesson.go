@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Lessons: roles file the rules they learned; a daily triage (lessons: on in the crew file) sorts them into one
@@ -345,8 +346,8 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 					return err
 				}
 
-				cur.State, cur.Reason, cur.Updated = lesson.Reverted, "reverted by "+shortSHA(sha), s.Now()
-				s.Log(a.actor(), "lesson-reverted", "", l.ID+" by "+shortSHA(sha))
+				cur.State, cur.Reason, cur.Updated = lesson.Reverted, "reverted by "+txt.ShortSHA(sha), s.Now()
+				s.Log(a.actor(), "lesson-reverted", "", l.ID+" by "+txt.ShortSHA(sha))
 
 				return lessonStore(s.Crew).Put(cur)
 			})
@@ -355,9 +356,9 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 			}
 
 			if errors.Is(rerr, lesson.ErrReverted) {
-				fmt.Fprintf(a.out, "%s was reverted on %s already by %s; marked reverted\n", l.ID, branch, shortSHA(sha))
+				fmt.Fprintf(a.out, "%s was reverted on %s already by %s; marked reverted\n", l.ID, branch, txt.ShortSHA(sha))
 			} else {
-				fmt.Fprintf(a.out, "%s reverted on %s: %s\n", l.ID, branch, shortSHA(sha))
+				fmt.Fprintf(a.out, "%s reverted on %s: %s\n", l.ID, branch, txt.ShortSHA(sha))
 			}
 
 			if catchup != "" {
@@ -470,7 +471,7 @@ func (a *app) printPlan(res lesson.Result) {
 			state = "merged"
 		}
 
-		fmt.Fprintf(a.out, "%s -> %s (%s) %s\n", ap.ID, ap.File, shortSHA(ap.Commit), state)
+		fmt.Fprintf(a.out, "%s -> %s (%s) %s\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit), state)
 	}
 
 	if res.AutoRefused != "" {
@@ -478,7 +479,7 @@ func (a *app) printPlan(res lesson.Result) {
 	}
 
 	for _, r := range res.Reverted {
-		fmt.Fprintf(a.out, "%s reverted on the branch by %s\n", r.ID, shortSHA(r.Commit))
+		fmt.Fprintf(a.out, "%s reverted on the branch by %s\n", r.ID, txt.ShortSHA(r.Commit))
 	}
 
 	for _, g := range res.Gated {
@@ -486,7 +487,7 @@ func (a *app) printPlan(res lesson.Result) {
 	}
 
 	for _, ap := range res.Applied {
-		fmt.Fprintf(a.out, "%s -> %s (%s)\n", ap.ID, ap.File, shortSHA(ap.Commit))
+		fmt.Fprintf(a.out, "%s -> %s (%s)\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit))
 	}
 
 	for _, d := range res.Dropped {
@@ -505,14 +506,6 @@ func (a *app) printPlan(res lesson.Result) {
 	}
 
 	fmt.Fprintf(a.out, "cost $%.2f\n", res.Cost)
-}
-
-func shortSHA(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-
-	return s
 }
 
 // lessonsBeat is the ticker's part: follow the open lessons MR (hourly) and start the day's run when one is due. The

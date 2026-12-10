@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // orgTells says whether who, a role of the crew cr this command runs for, may tell the crew at to because both stand in the
@@ -61,7 +62,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 		return nil
 	}
 
-	text := quoteCommandArg(asked)
+	text := txt.QuoteArg(asked)
 	if strings.TrimSpace(asked) == "" {
 		text = `"<text>"`
 	}

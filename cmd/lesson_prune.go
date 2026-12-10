@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The prune pass: once a week (lessons.prune on), a verdict on each rule lessons added to the instruction files and
@@ -109,7 +110,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 
 func (a *app) printPrune(res lesson.PruneResult, run lesson.PruneRun) {
 	for _, p := range res.Pruned {
-		fmt.Fprintf(a.out, "%s %s (%s, %s): %s\n", p.ID, p.Verdict, p.File, shortSHA(p.Commit), p.Evidence)
+		fmt.Fprintf(a.out, "%s %s (%s, %s): %s\n", p.ID, p.Verdict, p.File, txt.ShortSHA(p.Commit), p.Evidence)
 	}
 
 	for _, h := range res.Held {

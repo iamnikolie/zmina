@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // rolePick is the role a new task goes to and how that was decided: by the routes (--route), or by hand, with what
@@ -87,7 +88,7 @@ func (a *app) pickRole(s *shift.Shift, ask routeAsk, useRoute bool, because stri
 			}
 
 			return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: %s: zmina send %s %s", d.Headline(), why,
-				shellWord(d.To), quoteCommandArg(p.asked))}
+				shellWord(d.To), txt.QuoteArg(p.asked))}
 		}
 
 		p.role, p.full = d.To, d.Full

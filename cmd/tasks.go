@@ -25,6 +25,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func (a *app) taskCommand() *cobra.Command {
@@ -554,13 +555,13 @@ func (f *checkFlags) spec(cmd *cobra.Command) (spec *donecheck.Spec, cleared boo
 
 // upTaskLine is the command that starts a role on a task recorded for it: a copy (dev#2) is started as its role.
 func (a *app) upTaskLine(s *shift.Shift, t task.Task) string {
-	crewArg := "zmina --crew " + quoteCommandArg(s.Crew.Path)
+	crewArg := "zmina --crew " + txt.QuoteArg(s.Crew.Path)
 
 	if base, num, ok := shift.SplitInstance(t.Role); ok {
-		return fmt.Sprintf("%s up %s --as %d --task %s", crewArg, quoteCommandArg(base), num, t.ID)
+		return fmt.Sprintf("%s up %s --as %d --task %s", crewArg, txt.QuoteArg(base), num, t.ID)
 	}
 
-	return fmt.Sprintf("%s up %s --task %s", crewArg, quoteCommandArg(t.Role), t.ID)
+	return fmt.Sprintf("%s up %s --task %s", crewArg, txt.QuoteArg(t.Role), t.ID)
 }
 
 func (a *app) taskLsCommand() *cobra.Command {
@@ -623,8 +624,8 @@ func (a *app) taskLsCommand() *cobra.Command {
 						status += " (unchecked)"
 					}
 
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Role, status, age(s.Now().Sub(t.Created)),
-						dash(t.Where()), clip(t.Headline(), 70))
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Role, status, txt.Age(s.Now().Sub(t.Created)),
+						txt.Dash(t.Where()), txt.Clip(t.Headline(), 70))
 				}
 
 				return w.Flush()
@@ -702,7 +703,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					return ""
 				}
 
-				by := dash(t.By)
+				by := txt.Dash(t.By)
 				if ledger.SelfSet(t.By, t.Role, s.Crew.Dispatcher) {
 					by += " (handed itself)"
 				}
@@ -716,7 +717,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if full {
 					fmt.Fprintln(a.out, "asked:", t.Asked)
 				} else {
-					asked := clip(oneLine(t.Asked), 300)
+					asked := txt.Clip(oneLine(t.Asked), 300)
 					if asked != t.Asked && len([]rune(asked)) < len([]rune(t.Asked)) {
 						asked += fmt.Sprintf(" (+%d chars, --full)", len([]rune(oneLine(t.Asked)))-len([]rune(asked))+1)
 					}
@@ -788,7 +789,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if t.Note != "" {
 					note := t.Note
 					if !full {
-						note = clip(oneLine(note), 300)
+						note = txt.Clip(oneLine(note), 300)
 					}
 					fmt.Fprintln(a.out, "note:", note)
 				}
@@ -851,7 +852,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					}
 					line := fmt.Sprintf("  %s  %s  %s  %s", e.TS.Local().Format(time.DateTime), e.By, e.Event, detail)
 					if !full {
-						line = clip(line, 160)
+						line = txt.Clip(line, 160)
 					}
 					fmt.Fprintln(a.out, line)
 				}
@@ -1652,7 +1653,7 @@ func (a *app) printPreserved(c ledger.Collected) {
 		return
 	}
 
-	repo := quoteCommandArg(c.Repo)
+	repo := txt.QuoteArg(c.Repo)
 	dir := "<a new directory>"
 
 	for _, b := range p.Branches {
@@ -1686,24 +1687,4 @@ func (a *app) printJSON(v any) error {
 	enc.SetIndent("", "  ")
 
 	return enc.Encode(v)
-}
-
-func age(d time.Duration) string {
-	switch {
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	default:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
-	}
-}
-
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-
-	return string(r[:n-1]) + "…"
 }
