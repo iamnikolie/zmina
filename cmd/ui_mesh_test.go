@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -109,7 +110,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 
 			return nil, errors.New("ssh: connect timed out")
 		case kind == "cost":
-			return json.Marshal(uiCost{Ready: true, Today: 1.5, Week: 4, Crews: map[string]uiSpend{"ops": {Today: 1.5, Week: 4}},
+			return json.Marshal(board.Cost{Ready: true, Today: 1.5, Week: 4, Crews: map[string]board.Spend{"ops": {Today: 1.5, Week: 4}},
 				Roles: map[string]float64{"ops/dev": 1.5}, Tasks: map[string]float64{}})
 		}
 
@@ -153,7 +154,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	assert.ElementsMatch(t, []string{"ops", "node-b/ops"}, crews, "each item labelled with its node/crew")
 
 	require.Len(t, snap.Nodes, 3)
-	assert.Equal(t, uiNode{Name: "node-a", Self: true, State: "self", Seen: snap.Nodes[0].Seen, Crews: []string{"default", "ops"}}, snap.Nodes[0])
+	assert.Equal(t, board.Node{Name: "node-a", Self: true, State: "self", Seen: snap.Nodes[0].Seen, Crews: []string{"default", "ops"}}, snap.Nodes[0])
 	assert.Equal(t, "node-b", snap.Nodes[1].Name)
 	assert.Equal(t, "fresh", snap.Nodes[1].State)
 	assert.ElementsMatch(t, []string{"node-b/default", "node-b/ops"}, snap.Nodes[1].Crews)
@@ -161,9 +162,9 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	assert.Equal(t, "offline", snap.Nodes[2].State)
 	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), snap.Nodes[2].Seen.UTC(), "last mesh session")
 
-	var spend uiCost
+	var spend board.Cost
 	require.Eventually(t, func() bool {
-		spend = uiCost{}
+		spend = board.Cost{}
 		getJSON(t, srv.URL+"/api/cost", &spend)
 
 		return spend.Crews["node-b/ops"].Week == 4
@@ -223,7 +224,7 @@ func TestCockpitWithoutMeshIsThisNodeOnly(t *testing.T) {
 
 func TestOnlyACrewStoppedOnPurposeLeavesAll(t *testing.T) {
 	now := time.Now()
-	snap := uiSnapshot{Now: now, Crews: []uiCrewView{
+	snap := uiSnapshot{Now: now, Crews: []board.CrewView{
 		{Key: "stopped", Stopped: now.Add(-time.Hour), LastTick: now.Add(-time.Hour)},
 		{Key: "live", LastTick: now.Add(-time.Minute)},
 		{Key: "silent", LastTick: now.Add(-uiDormant - time.Minute)},

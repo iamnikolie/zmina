@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -156,7 +157,7 @@ func TestUIWorkLeadsWithWhatNeedsTheOwner(t *testing.T) {
 	assert.Equal(t, "A-1", w.Needs.ID)
 	assert.Equal(t, "fix the login", snap.Work[1].Title, "no title: the asked text")
 
-	assert.Equal(t, laneGo, w.Lane, "open work goes, though an ask is about it")
+	assert.Equal(t, board.LaneGo, w.Lane, "open work goes, though an ask is about it")
 	assert.Equal(t, "site", w.Needs.Project, "the ask takes its task's project")
 	assert.False(t, w.Needs.Holds, "an ask about open work holds nothing")
 	assert.Equal(t, map[string]string{"site": "p4"}, snap.Tints, "the crew file pins the tint")
@@ -316,7 +317,7 @@ func TestUIRefusesAnOpenBindWithoutAToken(t *testing.T) {
 func TestRoleIcon(t *testing.T) {
 	for role, want := range map[string]string{"dispatcher": "dispatcher", "dev": "developer", "dev2#3": "developer", "zmina-dev": "developer",
 		"reviewer": "reviewer", "designer": "designer", "scribe": "generic"} {
-		assert.Equal(t, want, roleIcon(role), role)
+		assert.Equal(t, want, board.RoleIcon(role), role)
 	}
 }
 
@@ -496,7 +497,7 @@ func TestUICost(t *testing.T) {
 
 	srv, _ := uiServer(t, true, "")
 
-	var got uiCost
+	var got board.Cost
 
 	require.Eventually(t, func() bool {
 		resp, err := http.Get(srv.URL + "/api/cost")

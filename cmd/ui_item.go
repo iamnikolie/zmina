@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -21,74 +21,8 @@ import (
 // one of the plain families zmina show reads: a line (S-n), a reminder (R-n), a lesson (LS-n). Chat asks for every id
 // its messages name at once, and opens one as a card (design D-15).
 
-// itemIDsMax is how many ids one request resolves.
-const itemIDsMax = 200
-
 // chainMax bounds a chain's walk: a task parked and taken again is one piece of work, T → L → T → …
 const chainMax = 40
-
-var itemIDRe = regexp.MustCompile(`^(?:[TLASR]|LS)-[0-9]{1,7}$`)
-
-// plainID is an id of the families with no chain (see plainCard).
-func plainID(id string) bool {
-	return strings.HasPrefix(id, "S-") || strings.HasPrefix(id, "R-") || strings.HasPrefix(id, "LS-")
-}
-
-// itemStep is one item of a chain as the card shows it.
-type itemStep struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"` // task | later
-	// Title is a task's headline (its title, else the start of what was asked) or a parked item's text.
-	Title   string `json:"title"`
-	State   string `json:"state"`
-	Role    string `json:"role,omitempty"`
-	On      string `json:"on,omitempty"`
-	Project string `json:"project,omitempty"`
-	// Note is a task's latest milestone, or a parked item's note; Result the summary of a task's result.
-	Note    string    `json:"note,omitempty"`
-	Result  string    `json:"result,omitempty"`
-	Created time.Time `json:"created"`
-	Updated time.Time `json:"updated"`
-}
-
-// itemAsk is an ask as the card shows it.
-type itemAsk struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // decision | check | decided
-	Title   string    `json:"title"`
-	Text    string    `json:"text"`
-	Rec     string    `json:"rec,omitempty"`
-	Reason  string    `json:"reason,omitempty"`
-	Instead string    `json:"instead,omitempty"`
-	Role    string    `json:"role,omitempty"`
-	Task    string    `json:"task,omitempty"`
-	Project string    `json:"project,omitempty"`
-	Open    bool      `json:"open"`
-	Created time.Time `json:"created"`
-	// State is how the ask ended (open, done, yes, answered, parked, ignored); ClosedBy who closed it, empty when zmina
-	// did.
-	State    string `json:"state"`
-	ClosedBy string `json:"closed_by,omitempty"`
-	// Entered: added from a session of another crew (asks.Ask.Entered).
-	Entered string `json:"entered,omitempty"`
-	// To: the role the ask is addressed to, absent when it is the owner's (asks.Ask.To).
-	To string `json:"to,omitempty"`
-	// Rule is a typed ask's verdict in words (ruleWords), once it may be shown: absent while a shadow ask waits on its answer.
-	Rule string `json:"rule,omitempty"`
-}
-
-func (q itemAsk) decided() bool { return q.Kind == string(asks.Decided) }
-
-// itemDecision is the one answer the card offers, only while the item waits on the owner: the page sends it as its
-// todo answer would (POST /api/todo).
-type itemDecision struct {
-	// ID is the todo item answered: the ask, or a task waiting on the owner without one.
-	ID     string `json:"id"`
-	Action string `json:"action"` // yes | done | answer
-	// Text is what an answer says; Word what the button says (the recommendation, Mark checked, Yes).
-	Text string `json:"text,omitempty"`
-	Word string `json:"word"`
-}
 
 // itemCard is one id resolved.
 type itemCard struct {
@@ -97,9 +31,9 @@ type itemCard struct {
 	Kind  string `json:"kind,omitempty"` // task | later | ask | line | alarm | lesson
 	// Chain is the piece of work, its root (the owner's ask) first and its head (the newest item) last; At is the
 	// id's place in it. An ask has none.
-	Chain []itemStep `json:"chain,omitempty"`
-	At    int        `json:"at"`
-	Ask   *itemAsk   `json:"ask,omitempty"`
+	Chain []board.ItemStep `json:"chain,omitempty"`
+	At    int              `json:"at"`
+	Ask   *board.ItemAsk   `json:"ask,omitempty"`
 	// Plain is a line's, reminder's or lesson's card, as zmina show says it: the head, the details, the command.
 	Plain *textCard `json:"plain,omitempty"`
 	// State is the head's in a word the page puts in plain words: need (waiting on the owner), busy (its role works on
@@ -112,8 +46,8 @@ type itemCard struct {
 	// Idle is set with "with" while its role is up and idle (since Since).
 	Idle bool `json:"idle,omitempty"`
 	// Overdue is an item waiting on the owner for over 24 h.
-	Overdue  bool          `json:"overdue,omitempty"`
-	Decision *itemDecision `json:"decision,omitempty"`
+	Overdue  bool                `json:"overdue,omitempty"`
+	Decision *board.ItemDecision `json:"decision,omitempty"`
 	// Talk is the role a conversation about it goes to; Back the parked head «Bring back» names.
 	Talk string `json:"talk,omitempty"`
 	Back string `json:"back,omitempty"`
@@ -228,9 +162,9 @@ func (x *itemIndex) chain(id string) (ids []string, at int) {
 	return ids, at
 }
 
-func (x *itemIndex) step(id string) itemStep {
+func (x *itemIndex) step(id string) board.ItemStep {
 	if t, ok := x.tasks[id]; ok {
-		st := itemStep{ID: id, Kind: "task", Title: t.Headline(), State: string(t.State), Role: t.Role, On: t.On,
+		st := board.ItemStep{ID: id, Kind: "task", Title: t.Headline(), State: string(t.State), Role: t.Role, On: t.On,
 			Project: t.Where(), Note: t.Note, Created: t.Created, Updated: t.Updated}
 		if t.Result != nil {
 			if d, err := record.Load(x.stateDir, "result", t.ID, t.Result.Revision); err == nil {
@@ -243,7 +177,7 @@ func (x *itemIndex) step(id string) itemStep {
 
 	it := x.later[id]
 
-	return itemStep{ID: id, Kind: "later", Title: it.Text, State: string(it.State), Role: it.Role, Note: it.Note,
+	return board.ItemStep{ID: id, Kind: "later", Title: it.Text, State: string(it.State), Role: it.Role, Note: it.Note,
 		Created: it.Created, Updated: it.Created}
 }
 
@@ -259,7 +193,7 @@ func (x *itemIndex) card(id string) itemCard {
 		}
 
 		c.Found, c.Kind, c.Talk, c.Since = true, "ask", a.Role, a.Created
-		c.Ask = &itemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
+		c.Ask = &board.ItemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
 			Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
 			State: string(a.State), ClosedBy: a.ClosedBy, Entered: a.Entered,
 			To: a.Addressee(), Rule: ruleWords(a)}
@@ -274,7 +208,7 @@ func (x *itemIndex) card(id string) itemCard {
 
 		switch {
 		case a.Open():
-			c.State, c.Decision = "need", askDecision(a)
+			c.State, c.Decision = "need", board.AskDecision(a)
 			// A decided item waits on nobody, so it is never late.
 			c.Overdue = a.Kind != asks.Decided && x.now.Sub(a.Created) > overdueAfter
 		case a.State == asks.Parked:
@@ -382,61 +316,18 @@ func (x *itemIndex) headState(c *itemCard) {
 	}
 }
 
-func (x *itemIndex) todoDecision(it todoItem) *itemDecision {
+func (x *itemIndex) todoDecision(it todoItem) *board.ItemDecision {
 	if a, ok := x.asks[it.ID]; ok {
-		return askDecision(a)
+		return board.AskDecision(a)
 	}
 
-	return &itemDecision{ID: it.ID, Action: "answer", Text: "Yes", Word: "Yes"}
-}
-
-// askDecision is an open ask's one answer: its recommendation, a check's (and a decided item's) Mark checked, else Yes. A crew
-// push ask has none: its yes is bound to the diff a plugin showed, and a Yes here would close it with nothing pushed.
-func askDecision(a asks.Ask) *itemDecision {
-	switch {
-	case a.Action != nil:
-		return nil
-	case a.Kind == asks.Check || a.Kind == asks.Decided:
-		return &itemDecision{ID: a.ID, Action: "done", Word: "Mark checked"}
-	case a.Rec != "":
-		return &itemDecision{ID: a.ID, Action: "yes", Word: a.Rec}
-	}
-
-	return &itemDecision{ID: a.ID, Action: "answer", Text: "Yes", Word: "Yes"}
-}
-
-// itemIDs reads a request's comma-separated ids: each one T-n, L-n, A-n, S-n, R-n or LS-n, at most itemIDsMax, no
-// repeats.
-func itemIDs(list string) ([]string, error) {
-	var ids []string
-
-	seen := map[string]bool{}
-
-	for f := range strings.SplitSeq(list, ",") {
-		id := strings.ToUpper(strings.TrimSpace(f))
-		if id == "" || seen[id] {
-			continue
-		}
-
-		if !itemIDRe.MatchString(id) {
-			return nil, errors.New("ids: T-n, L-n, A-n, S-n, R-n or LS-n, comma-separated")
-		}
-
-		seen[id] = true
-		ids = append(ids, id)
-	}
-
-	if len(ids) == 0 || len(ids) > itemIDsMax {
-		return nil, errors.New("ids: 1 to 200")
-	}
-
-	return ids, nil
+	return &board.ItemDecision{ID: it.ID, Action: "answer", Text: "Yes", Word: "Yes"}
 }
 
 // localItems resolves ids against one of this node's crews (and a peer cockpit's item/read), as JSON
 // {"items": {id: card}}.
 func (a *app) localItems(key, list string) ([]byte, error) {
-	ids, err := itemIDs(list)
+	ids, err := board.ItemIDs(list)
 	if err != nil {
 		return nil, &itemsError{http.StatusBadRequest, err}
 	}
@@ -452,7 +343,7 @@ func (a *app) localItems(key, list string) ([]byte, error) {
 		var x *itemIndex
 
 		for _, id := range ids {
-			if plainID(id) {
+			if board.PlainID(id) {
 				out[id] = plainCard(s, id)
 
 				continue
@@ -494,7 +385,7 @@ func (a *app) uiItems(mux *http.ServeMux) {
 
 		if node := q.Get("node"); node != "" && !a.isSelf(node) {
 			// Bad ids are refused here, before a session to the peer.
-			if _, err := itemIDs(q.Get("ids")); err != nil {
+			if _, err := board.ItemIDs(q.Get("ids")); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 
 				return

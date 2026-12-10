@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -151,7 +152,7 @@ func itemText(c itemCard, now time.Time) string {
 		}
 
 		// A decided item waits on nobody: the role took it, and the owner reads it.
-		if q.decided() {
+		if q.Decided() {
 			state = map[string]string{"need": "to review", "parked": "parked", "done": "reviewed"}[c.State]
 			switch {
 			case q.State == "ignored" && q.ClosedBy == "":
@@ -195,7 +196,7 @@ func itemText(c itemCard, now time.Time) string {
 		}, act)
 	}
 
-	var at itemStep
+	var at board.ItemStep
 	chain := make([]string, 0, len(c.Chain))
 
 	for i, st := range c.Chain {
@@ -434,7 +435,7 @@ func firstOf(s ...string) string {
 
 // closedBy is who closed an ask, for its card: only once it is closed, and only when that close was entered from a session of
 // another crew (who closed any other is the ledger's to tell, as it always was).
-func closedBy(q *itemAsk) string {
+func closedBy(q *board.ItemAsk) string {
 	if q.Open || !strings.Contains(q.ClosedBy, ", entered by ") {
 		return ""
 	}

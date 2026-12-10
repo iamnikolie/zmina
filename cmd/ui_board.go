@@ -10,92 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/work"
 )
-
-// The board's columns, left to right: what waits on the owner, what a role is at now, what is handed and waits its
-// turn or someone else, and what was done today.
-const (
-	boardYou   = "you"
-	boardWork  = "work"
-	boardQueue = "queue"
-	boardDone  = "done"
-)
-
-// uiCard is one piece of work on the board: a task, a talk (a role at work on a line that is about no task) or an
-// ask of the owner's that no task carries.
-type uiCard struct {
-	Key string `json:"key"`
-	// At is the crew's key on this page (node/crew for another node's), which the card's details are asked by.
-	At     string `json:"at"`
-	Kind   string `json:"kind"` // work | task | talk | ask
-	Column string `json:"column"`
-	ID     string `json:"id,omitempty"`
-	Title  string `json:"title"`
-	Org    string `json:"org,omitempty"`
-	Crew   string `json:"crew"`
-	Node   string `json:"node,omitempty"`
-	Role   string `json:"role,omitempty"`
-	// From is where a talk's line came from (owner, zmina, a session's name); On who a queued task waits on.
-	From    string `json:"from,omitempty"`
-	On      string `json:"on,omitempty"`
-	Project string `json:"project,omitempty"`
-	// Decide marks an ask that wants a decision, not a look.
-	Decide bool `json:"decide,omitempty"`
-	// A work's card says what is happening now (Now), how many of its steps and parts are done (Done of Of), and asks
-	// the owner (Asked) when it or a part of it waits on him.
-	Now   string `json:"now,omitempty"`
-	Done  int    `json:"done,omitempty"`
-	Of    int    `json:"of,omitempty"`
-	Asked string `json:"asked,omitempty"`
-	// Roles are the roles at work now on the card: a task's role, or every role on a step of a work or of its parts.
-	Roles []string `json:"roles,omitempty"`
-	// Waits is why a queued card waits, as one word the board filters by: later (parked), owner, outside, date, work
-	// (another work), pace (plan limits), role (a role or person), turn (nothing holds it; no role has taken it yet).
-	Waits string `json:"waits,omitempty"`
-	// Since is when the card's state began, as near as is known: the role's status for work, the last change for a
-	// task, the ask's creation, the close for done.
-	Since time.Time `json:"since,omitzero"`
-}
-
-// uiBoard is the board's stream: the organizations in order and every card.
-type uiBoard struct {
-	Version string    `json:"version"`
-	Now     time.Time `json:"now"`
-	Self    string    `json:"self,omitempty"`
-	Orgs    []string  `json:"orgs"`
-	Cards   []uiCard  `json:"cards"`
-	// Busy is every role at work now, with what it is on and the card that holds it.
-	Busy []uiBusy `json:"busy"`
-	// Seats is every role of every crew shown, up or down, with its face: the board names its people by them.
-	Seats []uiSeat `json:"seats"`
-}
-
-// uiSeat is one role of one crew, as a person: its state is work (at work now), you (its screen waits on the owner),
-// idle (up, nothing to do) or off (down).
-type uiSeat struct {
-	At    string    `json:"at"`
-	Org   string    `json:"org,omitempty"`
-	Crew  string    `json:"crew"`
-	Role  string    `json:"role"`
-	State string    `json:"state"`
-	Face  int       `json:"face,omitempty"`
-	Since time.Time `json:"since,omitzero"`
-}
-
-// uiBusy is one role at work now: on a task (ID, Title), or on a line about no task (Title alone).
-type uiBusy struct {
-	At    string    `json:"at"`
-	Face  int       `json:"face,omitempty"`
-	Org   string    `json:"org,omitempty"`
-	Crew  string    `json:"crew"`
-	Node  string    `json:"node,omitempty"`
-	Role  string    `json:"role"`
-	ID    string    `json:"id,omitempty"`
-	Title string    `json:"title"`
-	Card  string    `json:"card,omitempty"`
-	Since time.Time `json:"since,omitzero"`
-}
 
 // handoffRe finds the task a handoff line hands: zmina types "[zmina T-5] Read handoff packet \".../handoffs/T-5/…\"".
 var handoffRe = regexp.MustCompile(`^(?:\[zmina (T-\d+)\] )?Read handoff packet "[^"]*/handoffs/(T-\d+)/`)
@@ -116,26 +33,10 @@ func handedTask(s uiSnapshot, crewKey, head string) *uiWork {
 	return nil
 }
 
-// waitWord is the board's one word for what a queued card waits on: work.Status.WaitsOn's own words, a role's or a
-// person's name as role, and nothing as turn.
-func waitWord(on string) string {
-	switch on {
-	case "":
-		return "turn"
-	case work.OnOwner, work.OnOutside, "work", "date", "later", "pace":
-		return on
-	}
-
-	return "role"
-}
-
-// working reports a role status that is at work: busy, running a command, or saying so on its screen.
-func working(status string) bool { return status == "busy" || status == "shell" || status == "working" }
-
 // boardOf lays the snapshot out as the board. A task is at work when a role at work now is on it (the map's reading of
 // the role, mapOf), else queued, unless it waits on the owner; a role at work on no task is a talk.
-func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
-	b := uiBoard{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []uiCard{}, Busy: []uiBusy{}, Seats: []uiSeat{}}
+func boardOf(s uiSnapshot, orgs []board.MapOrg) board.Board {
+	b := board.Board{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []board.Card{}, Busy: []board.Busy{}, Seats: []board.Seat{}}
 	for _, o := range orgs {
 		b.Orgs = append(b.Orgs, o.Name)
 	}
@@ -152,11 +53,11 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 		crews[c.Key] = crewAt{c.Name, c.Org, c.Node}
 
 		for _, r := range c.Roles {
-			seat := uiSeat{At: c.Key, Org: c.Org, Crew: c.Name, Role: r.Role, State: "off", Since: r.Since}
+			seat := board.Seat{At: c.Key, Org: c.Org, Crew: c.Name, Role: r.Role, State: "off", Since: r.Since}
 
 			switch {
 			case r.State != "up":
-			case working(r.Status):
+			case board.Working(r.Status):
 				seat.State = "work"
 			case r.Status == "waiting":
 				seat.State = "you"
@@ -174,28 +75,28 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			case r.Task != nil:
 				at[[2]string{c.Key, r.Task.ID}] = r.Since
 				atRole[[2]string{c.Key, r.Task.ID}] = r.Role
-				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: r.Task.ID, Title: r.Task.Title,
+				b.Busy = append(b.Busy, board.Busy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: r.Task.ID, Title: r.Task.Title,
 					Card: c.Key + "/" + r.Task.ID, Since: r.Since})
 			case r.On != nil && handedTask(s, c.Key, r.On.Head) != nil:
 				// The turn began with the task's handoff line: the role is taking the task up, not on a talk.
 				t := handedTask(s, c.Key, r.On.Head)
 				at[[2]string{c.Key, t.ID}] = r.Since
 				atRole[[2]string{c.Key, t.ID}] = r.Role
-				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: t.ID, Title: t.Title,
+				b.Busy = append(b.Busy, board.Busy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, ID: t.ID, Title: t.Title,
 					Card: c.Key + "/" + t.ID, Since: r.Since})
 			case r.On != nil:
-				b.Busy = append(b.Busy, uiBusy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, Title: r.On.Head,
+				b.Busy = append(b.Busy, board.Busy{At: c.Key, Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, Title: r.On.Head,
 					Card: c.Key + "/@" + r.Role, Since: r.Since})
-				b.Cards = append(b.Cards, uiCard{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: boardWork, Title: r.On.Head,
+				b.Cards = append(b.Cards, board.Card{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: board.BoardWork, Title: r.On.Head,
 					Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, From: r.On.From, Since: r.Since})
 			}
 		}
 	}
 
-	card := func(crew, kind, id, title string) uiCard {
+	card := func(crew, kind, id, title string) board.Card {
 		c := crews[crew]
 
-		return uiCard{Key: crew + "/" + id, At: crew, Kind: kind, ID: id, Title: title, Org: c.org, Crew: c.name, Node: c.node}
+		return board.Card{Key: crew + "/" + id, At: crew, Kind: kind, ID: id, Title: title, Org: c.org, Crew: c.name, Node: c.node}
 	}
 
 	// A work is one card, its steps and its parts' in it: the board shows the works no other work holds.
@@ -210,7 +111,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 	holder := map[string]string{} // crew key/task id → the key of the work card that holds it
 
 	for _, w := range s.Works {
-		if _, ok := crews[w.Crew]; !ok || !topWork(s.Works, w) {
+		if _, ok := crews[w.Crew]; !ok || !board.TopWork(s.Works, w) {
 			continue
 		}
 
@@ -227,34 +128,34 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			c.Now = w.PlainNow
 		}
 
-		asked := treeAsked(s.Works, w, map[string]bool{})
+		asked := board.TreeAsked(s.Works, w, map[string]bool{})
 		if q := treeQuestion(s, w, map[string]bool{}); q != "" && asked != "" {
 			asked = q
 		}
 
 		switch {
 		case !w.Status.State.Open():
-			c.Column = boardDone
+			c.Column = board.BoardDone
 			if w.Closed != nil {
 				c.Since = w.Closed.At
 			}
 		case asked != "":
-			c.Column, c.Asked = boardYou, asked
-		case workAt(s.Works, w, at, map[string]bool{}):
-			c.Column = boardWork
+			c.Column, c.Asked = board.BoardYou, asked
+		case board.WorkAt(s.Works, w, at, map[string]bool{}):
+			c.Column = board.BoardWork
 		default:
-			c.Column, c.Waits = boardQueue, waitWord("")
+			c.Column, c.Waits = board.BoardQueue, board.WaitWord("")
 			if w.Status.State == "waiting" {
 				c.On = strings.TrimSpace(w.Status.WaitsOn + " " + w.Status.WaitsWhat)
-				c.Waits = waitWord(w.Status.WaitsOn)
+				c.Waits = board.WaitWord(w.Status.WaitsOn)
 			}
 		}
 
-		if c.Column != boardDone {
-			c.Roles = workRoles(s.Works, w, atRole, map[string]bool{})
+		if c.Column != board.BoardDone {
+			c.Roles = board.WorkRoles(s.Works, w, atRole, map[string]bool{})
 		}
 
-		for _, k := range workTasks(s.Works, w, map[string]bool{}) {
+		for _, k := range board.WorkTasks(s.Works, w, map[string]bool{}) {
 			holder[k[0]+"/"+k[1]] = c.Key
 		}
 
@@ -271,12 +172,12 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 
 		switch since, ok := at[[2]string{w.Crew, w.ID}]; {
 		case w.Lane == "you":
-			c.Column = boardYou
+			c.Column = board.BoardYou
 		case ok:
-			c.Column, c.Since = boardWork, since
+			c.Column, c.Since = board.BoardWork, since
 			c.Roles = []string{atRole[[2]string{w.Crew, w.ID}]}
 		default:
-			c.Column, c.On, c.Waits = boardQueue, w.On, waitWord(w.On)
+			c.Column, c.On, c.Waits = board.BoardQueue, w.On, board.WaitWord(w.On)
 		}
 
 		b.Cards = append(b.Cards, c)
@@ -302,7 +203,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 		}
 
 		c := card(t.Crew, "ask", t.ID, title)
-		c.Column, c.Role, c.Project, c.Decide, c.Since = boardYou, t.Role, t.Project, t.Decide, t.Created
+		c.Column, c.Role, c.Project, c.Decide, c.Since = board.BoardYou, t.Role, t.Project, t.Decide, t.Created
 		b.Cards = append(b.Cards, c)
 	}
 
@@ -317,7 +218,7 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 			}
 
 			c := card(cv.Key, "task", d.ID, d.Title)
-			c.Column, c.Role, c.Since = boardDone, d.Role, d.At
+			c.Column, c.Role, c.Since = board.BoardDone, d.Role, d.At
 			b.Cards = append(b.Cards, c)
 		}
 	}
@@ -331,9 +232,9 @@ func boardOf(s uiSnapshot, orgs []uiMapOrg) uiBoard {
 
 	// The owner's column puts first what holds a role (a task waiting on him), then the decisions asked, then the
 	// looks; every column is newest first inside that.
-	weight := func(c uiCard) int {
+	weight := func(c board.Card) int {
 		switch {
-		case c.Column != boardYou || c.Kind == "task" || c.Kind == "work":
+		case c.Column != board.BoardYou || c.Kind == "task" || c.Kind == "work":
 			return 0
 		case c.Decide:
 			return 1
@@ -360,7 +261,7 @@ func uiBoardJSON(raw []byte) []byte {
 	_ = json.Unmarshal(raw, &s)
 
 	b := boardOf(s, uiOrgs())
-	withFaces(&b)
+	board.WithFaces(&b)
 
 	out, _ := json.Marshal(b)
 
@@ -369,34 +270,26 @@ func uiBoardJSON(raw []byte) []byte {
 
 // uiCardDetail is what a card opens to: what was asked, what it needs of the owner, and where its role is to talk to.
 type uiCardDetail struct {
-	Kind    string     `json:"kind"`
-	ID      string     `json:"id,omitempty"`
-	Title   string     `json:"title"`
-	Asked   string     `json:"asked,omitempty"`
-	Note    string     `json:"note,omitempty"`
-	State   string     `json:"state,omitempty"`
-	On      string     `json:"on,omitempty"`
-	Project string     `json:"project,omitempty"`
-	URL     string     `json:"url,omitempty"`
-	Created time.Time  `json:"created,omitzero"`
-	Updated time.Time  `json:"updated,omitzero"`
-	Needs   *todoItem  `json:"needs,omitempty"`
-	Talk    uiCardTalk `json:"talk"`
+	Kind    string         `json:"kind"`
+	ID      string         `json:"id,omitempty"`
+	Title   string         `json:"title"`
+	Asked   string         `json:"asked,omitempty"`
+	Note    string         `json:"note,omitempty"`
+	State   string         `json:"state,omitempty"`
+	On      string         `json:"on,omitempty"`
+	Project string         `json:"project,omitempty"`
+	URL     string         `json:"url,omitempty"`
+	Created time.Time      `json:"created,omitzero"`
+	Updated time.Time      `json:"updated,omitzero"`
+	Needs   *todoItem      `json:"needs,omitempty"`
+	Talk    board.CardTalk `json:"talk"`
 	// Lang is the crew's owner_lang, empty when its file names none.
 	Lang string `json:"lang,omitempty"`
 }
 
-// uiCardTalk is the role a card's talk goes to, as the chat page names it: the node ("" for this one), the crew's key
-// there and the role.
-type uiCardTalk struct {
-	Node string `json:"node"`
-	Crew string `json:"crew"`
-	Role string `json:"role"`
-}
-
 // cardDetail is the card id names in the crew at, read from the snapshot; false when there is none.
 func cardDetail(s uiSnapshot, at, id string) (uiCardDetail, bool) {
-	var cv *uiCrewView
+	var cv *board.CrewView
 
 	for i := range s.Crews {
 		if s.Crews[i].Key == at {
@@ -408,8 +301,8 @@ func cardDetail(s uiSnapshot, at, id string) (uiCardDetail, bool) {
 		return uiCardDetail{}, false
 	}
 
-	talk := func(role string) uiCardTalk {
-		t := uiCardTalk{Crew: at, Role: role}
+	talk := func(role string) board.CardTalk {
+		t := board.CardTalk{Crew: at, Role: role}
 		if cv.Remote {
 			t.Node, t.Crew = cv.Node, strings.TrimPrefix(at, cv.Node+"/")
 		}
@@ -424,7 +317,7 @@ func cardDetail(s uiSnapshot, at, id string) (uiCardDetail, bool) {
 }
 
 // cardOf is cardDetail once the crew is found.
-func cardOf(s uiSnapshot, cv *uiCrewView, at, id string, talk func(string) uiCardTalk) (uiCardDetail, bool) {
+func cardOf(s uiSnapshot, cv *board.CrewView, at, id string, talk func(string) board.CardTalk) (uiCardDetail, bool) {
 	if role, ok := strings.CutPrefix(id, "@"); ok {
 		for _, r := range cv.Roles {
 			if r.Role == role && r.Opened != nil {
@@ -486,86 +379,9 @@ func (a *app) uiBoardRoutes(mux *http.ServeMux, shared func() []byte) {
 	})
 }
 
-// parentOf is the work of the snapshot that ref names, from a work of crew key; false when none does (kept where this page
-// does not read, or gone).
-func parentOf(works []uiWorkItem, key, ref string) (uiWorkItem, bool) {
-	r, err := work.ParseRef(ref)
-	if err != nil {
-		return uiWorkItem{}, false
-	}
-
-	for _, w := range works {
-		if w.ID != r.ID {
-			continue
-		}
-
-		switch {
-		case r.Crew == "" && w.Crew == key,
-			r.Node != "" && (w.Crew == r.Node+"/"+r.Crew || w.Crew == r.Crew),
-			r.Node == "" && r.Crew != "" && (w.Crew == r.Crew || strings.HasSuffix(w.Crew, "/"+r.Crew)):
-			return w, true
-		}
-	}
-
-	return uiWorkItem{}, false
-}
-
-// topWork reports whether no work of the snapshot holds w as a part.
-func topWork(works []uiWorkItem, w uiWorkItem) bool {
-	for _, ref := range w.Parents {
-		if _, ok := parentOf(works, w.Crew, ref); ok {
-			return false
-		}
-	}
-
-	return true
-}
-
-// partsOf are the works of the snapshot that name w as their parent.
-func partsOf(works []uiWorkItem, w uiWorkItem) []uiWorkItem {
-	var out []uiWorkItem
-
-	for _, o := range works {
-		for _, ref := range o.Parents {
-			if p, ok := parentOf(works, o.Crew, ref); ok && p.Crew == w.Crew && p.ID == w.ID {
-				out = append(out, o)
-
-				break
-			}
-		}
-	}
-
-	return out
-}
-
-// treeAsked is what w or an open part of it asks the owner, "" when nothing of it waits on him.
-func treeAsked(works []uiWorkItem, w uiWorkItem, seen map[string]bool) string {
-	if seen[w.Crew+"/"+w.ID] || !w.Status.State.Open() {
-		return ""
-	}
-
-	seen[w.Crew+"/"+w.ID] = true
-
-	if w.Status.WaitsOn == work.OnOwner {
-		if w.Status.Asked != "" {
-			return w.Status.Asked
-		}
-
-		return w.Status.Now
-	}
-
-	for _, p := range partsOf(works, w) {
-		if q := treeAsked(works, p, seen); q != "" {
-			return q
-		}
-	}
-
-	return ""
-}
-
 // treeQuestion is an open ask to the owner about w, one of its steps or an open part of it, in its plain text; "" when
 // none has one.
-func treeQuestion(s uiSnapshot, w uiWorkItem, seen map[string]bool) string {
+func treeQuestion(s uiSnapshot, w board.WorkItem, seen map[string]bool) string {
 	if seen[w.Crew+"/"+w.ID] || !w.Status.State.Open() {
 		return ""
 	}
@@ -582,7 +398,7 @@ func treeQuestion(s uiSnapshot, w uiWorkItem, seen map[string]bool) string {
 		}
 	}
 
-	for _, p := range partsOf(s.Works, w) {
+	for _, p := range board.PartsOf(s.Works, w) {
 		if q := treeQuestion(s, p, seen); q != "" {
 			return q
 		}
@@ -591,72 +407,14 @@ func treeQuestion(s uiSnapshot, w uiWorkItem, seen map[string]bool) string {
 	return ""
 }
 
-// workAt reports whether a role is at a step of w or of an open part of it now.
-func workAt(works []uiWorkItem, w uiWorkItem, at map[[2]string]time.Time, seen map[string]bool) bool {
-	if seen[w.Crew+"/"+w.ID] {
-		return false
-	}
-
-	seen[w.Crew+"/"+w.ID] = true
-
-	for _, id := range w.Steps {
-		if _, ok := at[[2]string{w.Crew, id}]; ok {
-			return true
-		}
-	}
-
-	for _, p := range partsOf(works, w) {
-		if p.Status.State.Open() && workAt(works, p, at, seen) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// workRoles are the roles at work now on a work's steps and on its open parts' steps, each once, in order met.
-func workRoles(works []uiWorkItem, w uiWorkItem, atRole map[[2]string]string, seen map[string]bool) []string {
-	var out []string
-
-	for _, k := range workTasks(works, w, seen) {
-		if r, ok := atRole[k]; ok && !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-
-	return out
-}
-
-// workTasks are a work's steps and its open parts' steps, each as its crew key and task id.
-func workTasks(works []uiWorkItem, w uiWorkItem, seen map[string]bool) [][2]string {
-	if seen[w.Crew+"/"+w.ID] {
-		return nil
-	}
-
-	seen[w.Crew+"/"+w.ID] = true
-
-	out := make([][2]string, 0, len(w.Steps))
-	for _, id := range w.Steps {
-		out = append(out, [2]string{w.Crew, id})
-	}
-
-	for _, p := range partsOf(works, w) {
-		if p.Status.State.Open() {
-			out = append(out, workTasks(works, p, seen)...)
-		}
-	}
-
-	return out
-}
-
 // workDetail is a work's card said from its record: what changes, why, the done check, its steps and parts, what it waits
 // on and what it asks the owner. The talk goes to the role of its open step, if one is open.
-func workDetail(s uiSnapshot, w uiWorkItem, talk func(string) uiCardTalk) uiCardDetail {
+func workDetail(s uiSnapshot, w board.WorkItem, talk func(string) board.CardTalk) uiCardDetail {
 	st := w.Status
 	rec := fmt.Sprintf("What changes for the owner: %s\nWhy: %s\nDone when: %s\nSteps done: %d of %d\nParts done: %d of %d",
 		w.Title, w.Why, w.DoneWhen, st.StepsDone, st.Steps, st.PartsDone, st.Parts)
 
-	for _, p := range partsOf(s.Works, w) {
+	for _, p := range board.PartsOf(s.Works, w) {
 		rec += fmt.Sprintf("\nPart: %s (%s: %s)", p.Title, p.Status.State, p.Status.Now)
 	}
 

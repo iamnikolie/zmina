@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -27,22 +28,10 @@ const (
 	uiDormant = time.Hour
 )
 
-// uiNode is one node of the mesh as the page shows it: this one, or a peer with when it was last read.
-type uiNode struct {
-	Name string `json:"name"`
-	Self bool   `json:"self,omitempty"`
-	// State: self, fresh (read within uiPeerStale), stale (an older read is shown), offline (never read).
-	State string `json:"state"`
-	// Seen is the last good read of its crews (for a peer, the later of that and the last mesh session).
-	Seen  time.Time `json:"seen,omitzero"`
-	Error string    `json:"error,omitempty"`
-	Crews []string  `json:"crews"`
-}
-
 // uiPeerState is what the cache holds of one peer.
 type uiPeerState struct {
 	snap    *uiSnapshot
-	cost    *uiCost
+	cost    *board.Cost
 	read    time.Time // last good read of its crews
 	costAt  time.Time // last good read of its spend
 	tried   time.Time
@@ -151,7 +140,7 @@ func (c *uiPeerCache) read(node, kind string) {
 
 	var (
 		snap uiSnapshot
-		cost uiCost
+		cost board.Cost
 	)
 
 	if err == nil {
@@ -191,18 +180,18 @@ func (c *uiPeerCache) read(node, kind string) {
 }
 
 // nodes is the mesh as the page shows it, and a copy of each peer's last snapshot and spend.
-func (c *uiPeerCache) nodes() (string, []uiNode, map[string]*uiSnapshot, map[string]*uiCost) {
+func (c *uiPeerCache) nodes() (string, []board.Node, map[string]*uiSnapshot, map[string]*board.Cost) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	now := c.now()
-	snaps, costs := map[string]*uiSnapshot{}, map[string]*uiCost{}
+	snaps, costs := map[string]*uiSnapshot{}, map[string]*board.Cost{}
 
-	var out []uiNode
+	var out []board.Node
 
 	for _, name := range c.names {
 		st := c.state[name]
-		n := uiNode{Name: name, Crews: []string{}, Error: st.err}
+		n := board.Node{Name: name, Crews: []string{}, Error: st.err}
 
 		if c.why != "" {
 			n.Error = c.why
@@ -251,7 +240,7 @@ func (a *app) cockpitSnapshot(peers *uiPeerCache) uiSnapshot {
 
 	snap.Self = self
 	if self != "" {
-		local := uiNode{Name: self, Self: true, State: "self", Seen: snap.Now, Crews: []string{}}
+		local := board.Node{Name: self, Self: true, State: "self", Seen: snap.Now, Crews: []string{}}
 		for i := range snap.Crews {
 			snap.Crews[i].Node = self
 			local.Crews = append(local.Crews, snap.Crews[i].Key)
@@ -351,7 +340,7 @@ func markDormant(snap *uiSnapshot) {
 }
 
 // cockpitCost is this node's spend and every peer's last read, each peer's keys named node/crew.
-func (a *app) cockpitCost(local uiCost, peers *uiPeerCache) uiCost {
+func (a *app) cockpitCost(local board.Cost, peers *uiPeerCache) board.Cost {
 	if peers == nil {
 		return local
 	}
@@ -359,7 +348,7 @@ func (a *app) cockpitCost(local uiCost, peers *uiPeerCache) uiCost {
 	_, _, _, costs := peers.nodes()
 
 	out := local
-	out.Crews, out.Roles, out.Tasks = map[string]uiSpend{}, map[string]float64{}, map[string]float64{}
+	out.Crews, out.Roles, out.Tasks = map[string]board.Spend{}, map[string]float64{}, map[string]float64{}
 
 	for k, v := range local.Crews {
 		out.Crews[k] = v

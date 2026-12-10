@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
 )
@@ -37,7 +38,7 @@ func TestACardsContextIsMadeOnceAndCountedInTheDaysSpend(t *testing.T) {
 		}
 	}
 
-	snap, _ := json.Marshal(uiSnapshot{Now: time.Now(), Crews: []uiCrewView{{Key: "office", Name: "office"}},
+	snap, _ := json.Marshal(uiSnapshot{Now: time.Now(), Crews: []board.CrewView{{Key: "office", Name: "office"}},
 		Todo: []todoItem{{Crew: "office", ID: "A-1", Kind: "decision", Title: "BCR notes: whose?", Text: "who owns BCR notes"}}})
 
 	mux := http.NewServeMux()

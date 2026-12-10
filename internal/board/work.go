@@ -1,0 +1,197 @@
+package board
+
+import (
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
+)
+
+// WorkItem is a work as the snapshot carries it to the board, every node's alike.
+type WorkItem struct {
+	Crew string `json:"crew"`
+
+	work.Work
+
+	Status work.Status `json:"status"`
+	// Steps are the ids of its steps, so that the board folds them into the work's card.
+	Steps []string `json:"steps"`
+	// Plain is the work said for the owner (zmina plain), PlainNow what its newest open step is doing, said alike.
+	Plain    *plain.Entry `json:"plain,omitempty"`
+	PlainNow string       `json:"plain_now,omitempty"`
+}
+
+// PlainOf is a record's plain text when there is one that passed.
+func PlainOf(ps *plain.Store, kind, id string) *plain.Entry {
+	if e, ok := ps.Get(kind, id); ok && e.OK() {
+		return &e
+	}
+
+	return nil
+}
+
+// PlainNow is what the newest open step of a work is doing, said for the owner; "" when none says.
+func PlainNow(ps *plain.Store, steps []task.Task) string {
+	var (
+		now string
+		at  time.Time
+	)
+
+	for _, t := range steps {
+		if !t.State.Active() || t.Created.Before(at) {
+			continue
+		}
+
+		if e := PlainOf(ps, plain.Step, t.ID); e != nil && e.Now != "" {
+			now, at = e.Now, t.Created
+		}
+	}
+
+	return now
+}
+
+// WorkStep is one step of a work on its page.
+type WorkStep struct {
+	ID    string     `json:"id"`
+	Role  string     `json:"role"`
+	Title string     `json:"title"`
+	State task.State `json:"state"`
+	// Kind is step, review or verify; Of the step a review or a verify is of, Verdict a review's.
+	Kind    string `json:"kind"`
+	Of      string `json:"of,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	// Start is when it was made, End when it closed (zero while open); Took the seconds between (till now while open).
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end,omitzero"`
+	Took  int64     `json:"took"`
+	Cost  float64   `json:"cost"`
+	Turns int       `json:"turns"`
+	// Note is its latest note; Handoff what it handed over when it closed (its result), Keys its fields in their order.
+	Note    string            `json:"note,omitempty"`
+	Handoff map[string]string `json:"handoff,omitempty"`
+	Keys    []string          `json:"keys,omitempty"`
+	// Plain is the step said for the owner: what it is doing, or what it did.
+	Plain *plain.Entry `json:"plain,omitempty"`
+}
+
+// WorkTotals are a work's totals with its parts here: steps, what they cost, how long from the first start to the last
+// end (or now).
+type WorkTotals struct {
+	Steps int     `json:"steps"`
+	Cost  float64 `json:"cost"`
+	Turns int     `json:"turns"`
+	Took  int64   `json:"took"`
+}
+
+// WorkPart is a work a work is made of: its status and the totals of its tree; its steps are on its own page.
+type WorkPart struct {
+	Crew   string      `json:"crew"`
+	ID     string      `json:"id"`
+	Title  string      `json:"title"`
+	Status work.Status `json:"status"`
+	// Here is false for a part kept in another crew: its page is that crew's, and its totals are not counted here.
+	Here   bool       `json:"here"`
+	Totals WorkTotals `json:"totals"`
+	// Gets and Now are the part said for the owner: what he gets, what its newest open step is doing.
+	Gets  string     `json:"gets,omitempty"`
+	Now   string     `json:"now_plain,omitempty"`
+	Parts []WorkPart `json:"parts"`
+}
+
+// NamesParent reports whether w names work id of crew key as its parent (crew/W-n or node/crew/W-n).
+func NamesParent(w work.Work, key, id string) bool {
+	for _, ref := range w.Parents {
+		if r, err := work.ParseRef(ref); err == nil && r.ID == id && r.Crew == key {
+			return true
+		}
+	}
+
+	return false
+}
+
+// StepOf is task t as a step on the page.
+func StepOf(s *shift.Shift, t task.Task, c cost.Row, now time.Time) WorkStep {
+	st := WorkStep{ID: t.ID, Role: t.Role, Title: t.Headline(), State: t.State, Kind: "step", Start: t.Created, End: EndOf(t),
+		Cost: c.Cost, Turns: c.Turns, Note: t.Note}
+
+	switch {
+	case t.Review != nil:
+		st.Kind, st.Of, st.Verdict = "review", t.Review.Of, t.Review.Verdict
+	case t.Verify != nil:
+		st.Kind, st.Of = "verify", t.Verify.Of
+	}
+
+	end := st.End
+	if end.IsZero() {
+		end = now
+	}
+
+	st.Took = int64(end.Sub(st.Start).Seconds())
+
+	if t.Result != nil {
+		if d, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision); err == nil {
+			st.Handoff = d.Values
+			for _, f := range d.Shape.Sections {
+				st.Keys = append(st.Keys, f.Name)
+			}
+		}
+	}
+
+	return st
+}
+
+// EndOf is when a task closed, zero while it is open.
+func EndOf(t task.Task) time.Time {
+	if t.State.Active() {
+		return time.Time{}
+	}
+
+	if t.Closed != nil && !t.Closed.At.IsZero() {
+		return t.Closed.At
+	}
+
+	return t.Updated
+}
+
+// TotalsOf adds steps up: their count, cost and turns, and the time from the first start to the last end (now while one
+// is open).
+func TotalsOf(steps []WorkStep, now time.Time) WorkTotals {
+	var (
+		tt          WorkTotals
+		first, last time.Time
+	)
+
+	for _, st := range steps {
+		tt.Steps++
+		tt.Cost += st.Cost
+		tt.Turns += st.Turns
+
+		if first.IsZero() || st.Start.Before(first) {
+			first = st.Start
+		}
+
+		end := st.End
+		if end.IsZero() {
+			end = now
+		}
+
+		if end.After(last) {
+			last = end
+		}
+	}
+
+	if !first.IsZero() {
+		tt.Took = int64(last.Sub(first).Seconds())
+	}
+
+	return tt
+}
+
+// AddTotals adds a part's totals to its work's; the time is the longer of the two, parts running alongside.
+func AddTotals(a, b WorkTotals) WorkTotals {
+	return WorkTotals{Steps: a.Steps + b.Steps, Cost: a.Cost + b.Cost, Turns: a.Turns + b.Turns, Took: max(a.Took, b.Took)}
+}

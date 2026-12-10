@@ -25,14 +25,13 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
-	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/ui"
@@ -388,13 +387,13 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiItems(mux)
 	a.uiDocs(mux)
 
-	costs := &uiCostCache{read: a.readUICost}
+	costs := &board.CostCache{Read: a.readUICost}
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, a.cockpitCost(costs.get(), peers))
+		writeJSON(w, a.cockpitCost(costs.Get(), peers))
 	})
-	people := &uiPeopleCache{read: a.readUIPeople}
+	people := &board.PeopleCache{Read: a.readUIPeople}
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, people.get())
+		writeJSON(w, people.Get())
 	})
 	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
 		var text string
@@ -787,116 +786,6 @@ func withoutNow(raw []byte) []byte {
 	return out
 }
 
-// uiRole is a role as the page shows it.
-type uiRole struct {
-	shift.View
-	// Stuck is a busy role past stuck_minutes; Milestone the latest note on the first task it holds.
-	Stuck     bool       `json:"stuck,omitempty"`
-	Milestone *milestone `json:"milestone,omitempty"`
-	Icon      string     `json:"icon"`
-	// Booting is set while the turn the role is in began with its own boot line: it is starting up, not on a talk.
-	Booting bool `json:"booting,omitempty"`
-}
-
-type milestone struct {
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
-}
-
-// uiDone is a task closed as done today, as the Done today list shows it.
-type uiDone struct {
-	ID    string    `json:"id"`
-	Title string    `json:"title"`
-	Role  string    `json:"role,omitempty"`
-	At    time.Time `json:"at"`
-	// Project is where the task was done.
-	Project string `json:"project,omitempty"`
-	// Review is a review or a verify: a check of a step, not a step of its own.
-	Review bool `json:"review,omitempty"`
-}
-
-// uiCrewView is one crew's header and roles.
-type uiCrewView struct {
-	Key      string    `json:"key"`
-	Name     string    `json:"name"`
-	LastTick time.Time `json:"last_tick,omitzero"`
-	Stopped  time.Time `json:"stopped,omitzero"`
-	Stuck    int       `json:"stuck_minutes"`
-	Roles    []uiRole  `json:"roles"`
-	// Waiting is how many todo items wait on the owner (not the decided ones); DoneToday how many tasks it closed as done today; Error why it
-	// could not be read.
-	Waiting   int `json:"waiting"`
-	DoneToday int `json:"done_today"`
-	// OwnerLang is the crew file's owner_lang: the language its work is explained to the owner in.
-	OwnerLang string `json:"owner_lang,omitempty"`
-	// Done are the tasks it closed as done today, newest first: what the Done today readout counts and opens.
-	Done  []uiDone `json:"done,omitempty"`
-	Error string   `json:"error,omitempty"`
-	// Node is the mesh node the crew runs on (empty without a mesh); Remote a peer's crew, read over the mesh and
-	// shown read-only; Stale when that read is older than it should be; Dormant a crew stopped on purpose with
-	// nothing waiting on the owner, folded away on the page.
-	Node    string `json:"node,omitempty"`
-	Remote  bool   `json:"remote,omitempty"`
-	Stale   bool   `json:"stale,omitempty"`
-	Dormant bool   `json:"dormant,omitempty"`
-	// Silent is a crew not stopped whose ticker has not beaten for an hour: it stays on the page, marked.
-	Silent bool `json:"silent,omitempty"`
-	// Spare is the owner's standby crew (spare: true): no ticker by design, never red. Retired is a crew the owner
-	// retired (zmina retire), MovedTo the crew it went on as: it leaves the page.
-	Spare bool `json:"spare,omitempty"`
-	// Dispatcher is the crew's dispatcher role: where the page's Talk goes for the crew.
-	Dispatcher string `json:"dispatcher,omitempty"`
-	// Org is the organization the crew file names (org:), as written there: the page groups its map by it. It is
-	// what the file says, not whether the owner's declaration admits the crew.
-	Org     string `json:"org,omitempty"`
-	Retired bool   `json:"retired,omitempty"`
-	MovedTo string `json:"moved_to,omitempty"`
-}
-
-// Each list across crews carries the crew's key.
-type (
-	uiLater struct {
-		Crew string `json:"crew"`
-		later.Item
-	}
-	uiTask struct {
-		Crew string `json:"crew"`
-		task.Task
-	}
-	uiAlarm struct {
-		Crew string `json:"crew"`
-		alarm.Alarm
-		// For is whom it rings for in words: you, a role, another crew.
-		For string `json:"for"`
-		// Undelivered says, in the words of zmina remind ls, that it went off and its notify or tell is not out yet,
-		// or never went out.
-		Undelivered string `json:"undelivered,omitempty"`
-	}
-	uiEvent struct {
-		Crew string `json:"crew"`
-		events.Event
-		// Project and Title are the event's task's, when it has one.
-		Project string `json:"project,omitempty"`
-		Title   string `json:"title,omitempty"`
-	}
-)
-
-// Where the page shows a piece of work: it waits on the owner (its todo item stands for it), it goes (in work, or
-// waiting on a role of the crew), or it waits on someone outside the crew (or the owner set it aside).
-const (
-	laneYou    = "you"
-	laneGo     = "go"
-	laneOthers = "others"
-)
-
-// feedEvents are the events the page's feed tells; the rest (beats, keys, roles going up and down, a watch's notes
-// to the dispatcher) stay in zmina log.
-var feedEvents = map[string]bool{"task": true, "asked": true, "answered": true, "later": true, "blocked": true,
-	"watch-failed": true, "start": true, "stop": true, "alarm": true, "sleep": true}
-
-// feedMax is how many events the feed gets across crews.
-const feedMax = 80
-
 // uiWork is one active piece of work as the page leads with it: what, now, where, why, and what it needs from the
 // owner.
 type uiWork struct {
@@ -911,13 +800,13 @@ type uiWork struct {
 	State task.State `json:"state"`
 	Role  string     `json:"role"`
 	// RoleState, Status and Since are the role's (up/down/…, busy/idle); Now and NowAt what it last said it does.
-	RoleState shift.Presence `json:"role_state"`
-	Status    string         `json:"status,omitempty"`
-	Since     time.Time      `json:"since,omitzero"`
-	Now       string         `json:"now,omitempty"`
-	NowAt     time.Time      `json:"now_at,omitzero"`
-	Prompt    bool           `json:"prompt,omitempty"`
-	Milestone *milestone     `json:"milestone,omitempty"`
+	RoleState shift.Presence   `json:"role_state"`
+	Status    string           `json:"status,omitempty"`
+	Since     time.Time        `json:"since,omitzero"`
+	Now       string           `json:"now,omitempty"`
+	NowAt     time.Time        `json:"now_at,omitzero"`
+	Prompt    bool             `json:"prompt,omitempty"`
+	Milestone *board.Milestone `json:"milestone,omitempty"`
 	// Needs is the todo item about this work, when it waits on the owner.
 	Needs    *todoItem `json:"needs,omitempty"`
 	Worktree string    `json:"worktree,omitempty"`
@@ -932,35 +821,32 @@ type uiWork struct {
 }
 
 type uiSnapshot struct {
-	Version string       `json:"version"`
-	Now     time.Time    `json:"now"`
-	Work    []uiWork     `json:"work"`
-	Works   []uiWorkItem `json:"works"`
-	Crews   []uiCrewView `json:"crews"`
-	Todo    []todoItem   `json:"todo"`
-	Later   []uiLater    `json:"later"`
-	Alarms  []uiAlarm    `json:"alarms"`
-	Tasks   []uiTask     `json:"tasks"`
-	Log     []uiEvent    `json:"log"`
+	Version string           `json:"version"`
+	Now     time.Time        `json:"now"`
+	Work    []uiWork         `json:"work"`
+	Works   []board.WorkItem `json:"works"`
+	Crews   []board.CrewView `json:"crews"`
+	Todo    []todoItem       `json:"todo"`
+	Later   []board.Later    `json:"later"`
+	Alarms  []board.Alarm    `json:"alarms"`
+	Tasks   []board.Task     `json:"tasks"`
+	Log     []board.Event    `json:"log"`
 	// Tints is every project the page names, with its tint (p1 … p5).
 	Tints map[string]string `json:"tints"`
 	// Self is this node's mesh name (empty without a mesh); Nodes this node and every peer, with when each was read.
-	Self  string   `json:"self,omitempty"`
-	Nodes []uiNode `json:"nodes,omitempty"`
+	Self  string       `json:"self,omitempty"`
+	Nodes []board.Node `json:"nodes,omitempty"`
 }
-
-// tickerDead is how long a crew's ticker may be silent before the page shows it stopped.
-const tickerDead = 2 * time.Minute
 
 // uiSnapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
 // one list across crews in the todo order; tasks, the parked list and the log are merged, newest first.
 func (a *app) uiSnapshot() uiSnapshot {
-	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Works: []uiWorkItem{}, Crews: []uiCrewView{}, Todo: []todoItem{},
-		Later: []uiLater{}, Alarms: []uiAlarm{}, Tasks: []uiTask{}, Log: []uiEvent{}, Tints: map[string]string{}}
+	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Works: []board.WorkItem{}, Crews: []board.CrewView{}, Todo: []todoItem{},
+		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
 	for _, uc := range uiCrews(a.extraCrew()) {
-		cv := uiCrewView{Key: uc.Key, Name: uc.Key, Roles: []uiRole{}}
+		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
 		err := a.forCrew(uc.Path).readState(func(s *shift.Shift) error {
 			if s.Crew.Name != "" {
@@ -1025,12 +911,12 @@ func (snap *uiSnapshot) sortAll() {
 	sort.SliceStable(snap.Alarms, func(i, j int) bool { return snap.Alarms[i].At.Before(snap.Alarms[j].At) })
 	sort.SliceStable(snap.Log, func(i, j int) bool { return snap.Log[i].TS.After(snap.Log[j].TS) })
 
-	if len(snap.Log) > feedMax {
-		snap.Log = snap.Log[:feedMax]
+	if len(snap.Log) > board.FeedMax {
+		snap.Log = snap.Log[:board.FeedMax]
 	}
 
 	// A crew whose ticker stopped first, then the one with the most waiting on the owner, then by name.
-	dead := func(c uiCrewView) bool { return c.LastTick.IsZero() || snap.Now.Sub(c.LastTick) > tickerDead }
+	dead := func(c board.CrewView) bool { return c.LastTick.IsZero() || snap.Now.Sub(c.LastTick) > board.TickerDead }
 	sort.SliceStable(snap.Crews, func(i, j int) bool {
 		ci, cj := snap.Crews[i], snap.Crews[j]
 		if dead(ci) != dead(cj) {
@@ -1046,7 +932,7 @@ func (snap *uiSnapshot) sortAll() {
 }
 
 // readCrew adds one crew's roles to cv and its todo, tasks, parked list and log to snap.
-func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnapshot) {
+func (a *app) readCrew(s *shift.Shift, key string, cv *board.CrewView, snap *uiSnapshot) {
 	now := s.Now()
 	cv.OwnerLang = s.Crew.OwnerLang
 
@@ -1060,7 +946,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 		byAny[t.ID] = t
 
 		if t.State.Active() {
-			snap.Tasks = append(snap.Tasks, uiTask{Crew: key, Task: t})
+			snap.Tasks = append(snap.Tasks, board.Task{Crew: key, Task: t})
 			byID[t.ID] = t
 		}
 	}
@@ -1069,13 +955,13 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	views := shift.FoldUnderLeads(s.Views())
 
 	for _, v := range views {
-		r := uiRole{View: v, Icon: roleIcon(v.Role), Booting: booting(s, v)}
+		r := board.Role{View: v, Icon: board.RoleIcon(v.Role), Booting: board.Booting(s, v)}
 		r.Stuck = v.Status == "busy" && !v.Since.IsZero() && s.Crew.StuckMinutes > 0 &&
 			now.Sub(v.Since) >= time.Duration(s.Crew.StuckMinutes)*time.Minute
 
 		for _, id := range v.Tasks {
 			if t, ok := byID[id]; ok && t.Note != "" {
-				r.Milestone = &milestone{Text: t.Note, At: t.Updated}
+				r.Milestone = &board.Milestone{Text: t.Note, At: t.Updated}
 
 				break
 			}
@@ -1090,7 +976,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	ps := plainStore(s.Crew)
 
 	for _, it := range items {
-		it.Crew, it.Plain = key, plainOf(ps, plain.Ask, it.ID)
+		it.Crew, it.Plain = key, board.PlainOf(ps, plain.Ask, it.ID)
 		snap.Todo = append(snap.Todo, it)
 
 		// A decided item waits on nobody: it is not counted as waiting, and is no work's need.
@@ -1115,9 +1001,9 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 
 	for _, t := range tasks {
 		// Closed today, by when it closed: a later touch (a move into works, a note) does not make it today's.
-		if end := endOf(t); t.State == task.Done && !end.Before(today) {
+		if end := board.EndOf(t); t.State == task.Done && !end.Before(today) {
 			cv.DoneToday++
-			cv.Done = append(cv.Done, uiDone{ID: t.ID, Title: t.Headline(), Role: t.Role, At: end, Project: t.Where(),
+			cv.Done = append(cv.Done, board.Done{ID: t.ID, Title: t.Headline(), Role: t.Role, At: end, Project: t.Where(),
 				Review: t.Review != nil || t.Verify != nil})
 		}
 
@@ -1131,14 +1017,14 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 			NowAt: v.NowAt, Prompt: v.Prompt, Worktree: t.Worktree, Created: t.Created, Updated: t.Updated,
 			Answered: t.Answered, Ignored: t.Ignored}
 		if t.Note != "" {
-			w.Milestone = &milestone{Text: t.Note, At: t.Updated}
+			w.Milestone = &board.Milestone{Text: t.Note, At: t.Updated}
 		}
 
 		if it, ok := needs[t.ID]; ok {
 			w.Needs = &it
 		}
 
-		w.Lane, w.On = lane(t, w.Needs != nil, s.Crew)
+		w.Lane, w.On = board.Lane(t, w.Needs != nil, s.Crew)
 		snap.Work = append(snap.Work, w)
 	}
 
@@ -1154,14 +1040,14 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 	open := map[string]bool{}
 
 	for _, it := range laterStore(s.Crew).Parked() {
-		snap.Later = append(snap.Later, uiLater{Crew: key, Item: it})
+		snap.Later = append(snap.Later, board.Later{Crew: key, Item: it})
 		open[it.ID] = true
 	}
 
 	// An alarm for a parked item that was dealt with meanwhile rings for nothing: it is not shown.
 	for _, al := range alarmStore(s.Crew).Pending() {
 		if al.Kind != alarm.Later || open[al.Later] {
-			ua := uiAlarm{Crew: key, Alarm: al, For: al.For()}
+			ua := board.Alarm{Crew: key, Alarm: al, For: al.For()}
 			if al.Owed != "" {
 				ua.Undelivered = alarmState(al)
 			}
@@ -1172,13 +1058,13 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 
 	// One that went off and was never delivered stays in sight until it is taken off.
 	for _, al := range alarmStore(s.Crew).Failed() {
-		snap.Alarms = append(snap.Alarms, uiAlarm{Crew: key, Alarm: al, For: al.For(), Undelivered: alarmState(al)})
+		snap.Alarms = append(snap.Alarms, board.Alarm{Crew: key, Alarm: al, For: al.For(), Undelivered: alarmState(al)})
 	}
 
 	// The newest of what the feed tells; a watch's every run, keys and roles going up and down stay in zmina log.
-	for i, n := len(evs)-1, 0; i >= 0 && n < feedMax; i-- {
-		if e := evs[i]; feedEvents[e.Event] {
-			ev := uiEvent{Crew: key, Event: e}
+	for i, n := len(evs)-1, 0; i >= 0 && n < board.FeedMax; i-- {
+		if e := evs[i]; board.FeedEvents[e.Event] {
+			ev := board.Event{Crew: key, Event: e}
 			if t, ok := byAny[e.Task]; ok {
 				ev.Project, ev.Title = t.Where(), t.Headline()
 			}
@@ -1187,30 +1073,6 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *uiCrewView, snap *uiSnaps
 			n++
 		}
 	}
-}
-
-// lane is where the page shows an active task, and who it waits on: a waiting task on the owner's todo is the
-// todo item's; one the owner answered waits on the dispatcher; one set aside or waiting on a person outside the
-// crew waits on others; open work, and work waiting on a role of the crew, goes.
-func lane(t task.Task, onTodo bool, c *crew.Crew) (string, string) {
-	if t.State != task.Waiting {
-		return laneGo, ""
-	}
-
-	switch {
-	case c.OnOthers(t.On):
-		if _, ok := c.Roles[t.On]; ok {
-			return laneGo, t.On
-		}
-
-		return laneOthers, t.On
-	case onTodo:
-		return laneYou, ""
-	case t.Ignored.After(t.Updated):
-		return laneOthers, ""
-	}
-
-	return laneGo, c.Dispatcher
 }
 
 // projects are the project names the page shows: the work's, the todo's and the feed's.
@@ -1239,38 +1101,4 @@ func (s *uiSnapshot) projects() []string {
 	}
 
 	return out
-}
-
-// roleIcon maps a role name to one of the page's line icons; crew files name roles freely (zmina-dev is a developer
-// too), the rest are generic.
-func roleIcon(role string) string {
-	base, _, _ := shift.SplitInstance(role)
-
-	switch {
-	case base == "dispatcher", base == "designer", base == "director":
-		return base
-	case strings.Contains(base, "dev"):
-		return "developer"
-	case strings.HasPrefix(base, "review"):
-		return "reviewer"
-	}
-
-	return "generic"
-}
-
-// booting reports whether the line the role's turn began with is its boot line (the crew file's boot:, or the default
-// pointer at its AGENT.md): the line kept is clipped, and zmina may add to the boot, so either may start the other.
-func booting(s *shift.Shift, v shift.View) bool {
-	if v.Opened == nil || s.Crew == nil {
-		return false
-	}
-
-	r, err := s.Crew.Role(route.Base(v.Role))
-	if err != nil {
-		return false
-	}
-
-	boot, head := strings.TrimSpace(r.Boot), strings.TrimSpace(v.Opened.Head)
-
-	return boot != "" && head != "" && (strings.HasPrefix(head, boot) || strings.HasPrefix(boot, head))
 }
