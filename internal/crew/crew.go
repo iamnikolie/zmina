@@ -1399,6 +1399,45 @@ func (c *Crew) checkLead(name string, r *Role) error {
 // resolve turns what the file states as text into values (boot_grace, schedules, expiry dates) and looks at the
 // filesystem: a role whose dir is gone is marked (DirErr), and with strict refused.
 func (c *Crew) resolve(strict bool) error {
+	if err := c.resolveTimings(); err != nil {
+		return err
+	}
+
+	if err := c.resolveOwnerFacing(); err != nil {
+		return err
+	}
+
+	if err := c.resolveClock(); err != nil {
+		return err
+	}
+
+	d, err := c.resolveLimits()
+	if err != nil {
+		return err
+	}
+
+	if err := c.resolveLearning(); err != nil {
+		return err
+	}
+
+	if err := c.resolveToolkit(); err != nil {
+		return err
+	}
+
+	return c.resolveRoles(strict, d)
+}
+
+// crewDefaults are the crew-level limits a role's own setting overrides, worked out before the roles are.
+type crewDefaults struct {
+	contextMax  int
+	release     time.Duration
+	restartAt   int
+	restartIdle time.Duration
+	restartDone int
+}
+
+// resolveTimings reads the crew's spans: boot_grace, renotify and ask_shelf.
+func (c *Crew) resolveTimings() error {
 	c.bootGrace = defaultBootGrace
 
 	if c.BootGrace != "" {
@@ -1438,6 +1477,11 @@ func (c *Crew) resolve(strict bool) error {
 		c.askShelf = d
 	}
 
+	return nil
+}
+
+// resolveOwnerFacing reads what concerns the owner: ask_budget, owner_lang, morning and the notify settings.
+func (c *Crew) resolveOwnerFacing() error {
 	askBudget, err := parseAskBudget(c.AskBudget)
 	if err != nil {
 		return err
@@ -1463,10 +1507,11 @@ func (c *Crew) resolve(strict bool) error {
 		c.morning = time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
 	}
 
-	if err := c.parseNotify(); err != nil {
-		return err
-	}
+	return c.parseNotify()
+}
 
+// resolveClock reads the crew's timezone and the start of its day.
+func (c *Crew) resolveClock() error {
 	c.loc = nil
 	if c.Timezone != "" {
 		loc, err := time.LoadLocation(c.Timezone)
@@ -1483,35 +1528,52 @@ func (c *Crew) resolve(strict bool) error {
 		}
 	}
 
+	return nil
+}
+
+// resolveLimits reads the crew's context, release and restart limits, and checks start_max. It returns the ones a role
+// may override.
+func (c *Crew) resolveLimits() (crewDefaults, error) {
 	crewMax, err := ParseTokens(c.ContextMax)
 	if err != nil {
-		return fmt.Errorf("context_max: %w", err)
+		return crewDefaults{}, fmt.Errorf("context_max: %w", err)
 	}
 
 	crewRelease, err := parseRelease(c.ReleaseIdleMinutes)
 	if err != nil {
-		return err
+		return crewDefaults{}, err
 	}
 
 	crewRestartAt, err := parseRestartAt(c.RestartAt, DefaultRestartAt)
 	if err != nil {
-		return err
+		return crewDefaults{}, err
 	}
 
 	crewRestartIdle, err := parseRestartIdle(c.RestartIdle, DefaultRestartIdle)
 	if err != nil {
-		return err
+		return crewDefaults{}, err
 	}
 
 	crewRestartDone, err := parseRestartTokens("restart_done", c.RestartDone, DefaultRestartDone)
 	if err != nil {
-		return err
+		return crewDefaults{}, err
 	}
 
 	if _, err := parseStartMax(c.StartMax); err != nil {
-		return err
+		return crewDefaults{}, err
 	}
 
+	return crewDefaults{
+		contextMax:  crewMax,
+		release:     crewRelease,
+		restartAt:   crewRestartAt,
+		restartIdle: crewRestartIdle,
+		restartDone: crewRestartDone,
+	}, nil
+}
+
+// resolveLearning checks the crew's lessons, memory, go cache and learn settings, and that the lessons' targets are roles.
+func (c *Crew) resolveLearning() error {
 	if err := c.Lessons.check(); err != nil {
 		return err
 	}
@@ -1534,6 +1596,13 @@ func (c *Crew) resolve(strict bool) error {
 		}
 	}
 
+	return nil
+}
+
+// resolveToolkit checks the crew's output caps and skills, and reads its kit roots.
+func (c *Crew) resolveToolkit() error {
+	var err error
+
 	if _, err := resolveOutputCap(c.OutputCap, nil); err != nil {
 		return err
 	}
@@ -1546,118 +1615,175 @@ func (c *Crew) resolve(strict bool) error {
 		return err
 	}
 
+	return nil
+}
+
+// resolveRoles resolves each role, in the order of the crew's names, against the crew's defaults d.
+func (c *Crew) resolveRoles(strict bool, d crewDefaults) error {
 	for _, name := range c.Names() {
 		r := c.Roles[name]
 
-		// A role the file places on another node starts there and never here, so its directory is that node's to have: it
-		// may exist only there. A crew on one node, and a role placed here, are held to theirs.
-		r.dirErr = nil
-		if st, err := os.Stat(r.Dir); (err != nil || !st.IsDir()) && !c.placedElsewhere(r) {
-			r.dirErr = fmt.Errorf("role %s: dir %s is not a directory", name, r.Dir)
-			if strict {
-				return r.dirErr
-			}
-		}
-
-		if err := c.resolveKit(r, strict); err != nil {
+		if err := c.resolveRoleSite(name, r, strict); err != nil {
 			return err
 		}
 
-		if err := r.parseSchedule(); err != nil {
+		if err := c.resolveRoleLimits(name, r, d); err != nil {
+			return err
+		}
+
+		if err := c.resolveRoleToolkit(name, r); err != nil {
+			return err
+		}
+
+		if err := c.resolveRoleRestart(name, r, d); err != nil {
+			return err
+		}
+
+		if err := resolveRoleExpiry(name, r); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// resolveRoleSite looks at the role's dir (marked DirErr when it is gone, refused when strict), its kit and its schedule.
+func (c *Crew) resolveRoleSite(name string, r *Role, strict bool) error {
+	// A role the file places on another node starts there and never here, so its directory is that node's to have: it
+	// may exist only there. A crew on one node, and a role placed here, are held to theirs.
+	r.dirErr = nil
+	if st, err := os.Stat(r.Dir); (err != nil || !st.IsDir()) && !c.placedElsewhere(r) {
+		r.dirErr = fmt.Errorf("role %s: dir %s is not a directory", name, r.Dir)
+		if strict {
+			return r.dirErr
+		}
+	}
+
+	if err := c.resolveKit(r, strict); err != nil {
+		return err
+	}
+
+	if err := r.parseSchedule(); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// resolveRoleLimits reads the role's context, budget, ask budget, release and sleep limits and restart threshold, over the
+// crew's defaults d.
+func (c *Crew) resolveRoleLimits(name string, r *Role, d crewDefaults) error {
+	var err error
+
+	r.contextMax = d.contextMax
+
+	if r.ContextMax == ContextOff {
+		r.contextMax = 0
+	} else if r.ContextMax != "" {
+		if r.contextMax, err = ParseTokens(r.ContextMax); err != nil {
+			return fmt.Errorf("role %s: context_max: %w", name, err)
+		}
+	}
+
+	if r.Budget < 0 {
+		return fmt.Errorf("role %s: budget must be positive", name)
+	}
+
+	// The dispatcher is where a role past its budget takes its question: the crew's ask_budget never limits it.
+	r.askBudget = c.askBudget
+	if name == c.Dispatcher {
+		r.askBudget = 0
+	}
+
+	if strings.TrimSpace(r.AskBudget) != "" {
+		if r.askBudget, err = parseAskBudget(r.AskBudget); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
 		}
+	}
 
-		r.contextMax = crewMax
+	r.releaseIdle = d.release
 
-		if r.ContextMax == ContextOff {
-			r.contextMax = 0
-		} else if r.ContextMax != "" {
-			if r.contextMax, err = ParseTokens(r.ContextMax); err != nil {
-				return fmt.Errorf("role %s: context_max: %w", name, err)
-			}
+	if r.ReleaseIdleMinutes != "" {
+		if r.releaseIdle, err = parseRelease(r.ReleaseIdleMinutes); err != nil {
+			return fmt.Errorf("role %s: %w", name, err)
+		}
+	}
+
+	if r.SleepIdleMinutes != "" {
+		sleep, err := parseRelease(r.SleepIdleMinutes)
+		if err != nil {
+			return fmt.Errorf("role %s: sleep_idle_minutes: %w", name, err)
 		}
 
-		if r.Budget < 0 {
-			return fmt.Errorf("role %s: budget must be positive", name)
-		}
-
-		// The dispatcher is where a role past its budget takes its question: the crew's ask_budget never limits it.
-		r.askBudget = c.askBudget
 		if name == c.Dispatcher {
-			r.askBudget = 0
+			r.sleepIdle = sleep
+		} else {
+			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: sleep_idle_minutes is for the dispatcher's entry only, ignored", name))
+		}
+	}
+
+	if r.restartAt, err = parseRestartAt(r.RestartAt, d.restartAt); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// resolveRoleToolkit reads the role's skills and output caps over the crew's, and what its kind of role passes on.
+func (c *Crew) resolveRoleToolkit(name string, r *Role) error {
+	var err error
+
+	if r.skills, err = resolveSkills(c.Skills, r.Skills); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	if r.outputCap, err = resolveOutputCap(c.OutputCap, r.OutputCap); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	switch {
+	case r.IsBridge():
+		r.skills, r.outputCap = SkillList{}, OutputCaps{}
+	case r.ownsSettings() && len(r.Settings()) > 0:
+		c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --settings, so skills desc_max, off, "+
+			"name_only, user_only and output_cap.bash are not passed to it (listing, read_tokens and mcp_tokens are)", name))
+		r.skills = SkillList{Listing: r.skills.Listing}
+		r.outputCap.Bash = 0
+	}
+
+	return nil
+}
+
+// resolveRoleRestart reads the role's restart idle span, batch window and restart token threshold, over the crew's defaults d.
+func (c *Crew) resolveRoleRestart(name string, r *Role, d crewDefaults) error {
+	var err error
+
+	if r.restartIdle, err = parseRestartIdle(r.RestartIdle, d.restartIdle); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	if r.batch, err = parseBatch(r.Batch); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	if r.restartDone, err = parseRestartTokens("restart_done", r.RestartDone, d.restartDone); err != nil {
+		return fmt.Errorf("role %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// resolveRoleExpiry reads the time the role expires, when it has one.
+func resolveRoleExpiry(name string, r *Role) error {
+	r.expiresAt = time.Time{}
+
+	if r.Expires != "" {
+		t, err := ParseTime(r.Expires)
+		if err != nil {
+			return fmt.Errorf("role %s: expires: %w", name, err)
 		}
 
-		if strings.TrimSpace(r.AskBudget) != "" {
-			if r.askBudget, err = parseAskBudget(r.AskBudget); err != nil {
-				return fmt.Errorf("role %s: %w", name, err)
-			}
-		}
-
-		r.releaseIdle = crewRelease
-
-		if r.ReleaseIdleMinutes != "" {
-			if r.releaseIdle, err = parseRelease(r.ReleaseIdleMinutes); err != nil {
-				return fmt.Errorf("role %s: %w", name, err)
-			}
-		}
-
-		if r.SleepIdleMinutes != "" {
-			sleep, err := parseRelease(r.SleepIdleMinutes)
-			if err != nil {
-				return fmt.Errorf("role %s: sleep_idle_minutes: %w", name, err)
-			}
-
-			if name == c.Dispatcher {
-				r.sleepIdle = sleep
-			} else {
-				c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: sleep_idle_minutes is for the dispatcher's entry only, ignored", name))
-			}
-		}
-
-		if r.restartAt, err = parseRestartAt(r.RestartAt, crewRestartAt); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		if r.skills, err = resolveSkills(c.Skills, r.Skills); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		if r.outputCap, err = resolveOutputCap(c.OutputCap, r.OutputCap); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		switch {
-		case r.IsBridge():
-			r.skills, r.outputCap = SkillList{}, OutputCaps{}
-		case r.ownsSettings() && len(r.Settings()) > 0:
-			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --settings, so skills desc_max, off, "+
-				"name_only, user_only and output_cap.bash are not passed to it (listing, read_tokens and mcp_tokens are)", name))
-			r.skills = SkillList{Listing: r.skills.Listing}
-			r.outputCap.Bash = 0
-		}
-
-		if r.restartIdle, err = parseRestartIdle(r.RestartIdle, crewRestartIdle); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		if r.batch, err = parseBatch(r.Batch); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		if r.restartDone, err = parseRestartTokens("restart_done", r.RestartDone, crewRestartDone); err != nil {
-			return fmt.Errorf("role %s: %w", name, err)
-		}
-
-		r.expiresAt = time.Time{}
-
-		if r.Expires != "" {
-			t, err := ParseTime(r.Expires)
-			if err != nil {
-				return fmt.Errorf("role %s: expires: %w", name, err)
-			}
-
-			r.expiresAt = t
-		}
+		r.expiresAt = t
 	}
 
 	return nil
