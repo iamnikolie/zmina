@@ -33,3 +33,18 @@ Where code goes:
 - tmux targets are `=name` / `=name:`; in zsh quote them (`=word` is command-path expansion).
 - The repo is public: fixtures, examples and docs use neutral names (alex, acme, T-1). Never a real person, client,
   ticket id, host or path from a live crew.
+
+Before you close a task, go through the change once more with these questions; they are where most review rejects
+come from. Say in the result's summary which of them the change touches and how it answers them.
+- Each new write that persists: what if the process dies right after it, or the next step fails? Is a retry
+  harmless? Mark a step done only after its effect is committed.
+- Each read-modify-write of a file another process writes: which lock covers it, and is the file re-read under it?
+  An atomic rename is not a lock.
+- The state or rule you changed: find every caller and entry point (the other runtime, another command, an early
+  return). Does the new rule hold on each, not only the one path the task named?
+- Every identity or dedupe key survives an edit, a reorder, a reopen, retention and a late event: never display
+  text, a list position, a field that changes, or a timestamp.
+- Path checks resolve links at each step and compare without case on macOS; an action only the owner may take
+  checks `ownerHand()`, never `actor()`.
+- Which records this change writes must be cleared when the task is reopened?
+- Each behaviour the change adds or fixes has a test that fails without it.
