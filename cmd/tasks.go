@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -767,7 +768,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintf(a.out, "scout: %s · memory %s\n", t.Scout.Watch, t.Scout.Memory)
 				}
 
-				printReview(a.out, t)
+				review.Print(a.out, t)
 
 				if t.Worktree != "" {
 					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)

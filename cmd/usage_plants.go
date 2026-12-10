@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -22,8 +23,8 @@ func usagePlants(crews []uiCrew, node string, since time.Time) []usage.Plant {
 			continue
 		}
 
-		for _, r := range allPlants(c.Layout().Plants()) {
-			if r.Outcome == "" || r.Outcome == plantVoid || r.Decided == nil || r.Decided.Before(since) {
+		for _, r := range review.AllPlants(c.Layout().Plants()) {
+			if r.Outcome == "" || r.Outcome == review.PlantVoid || r.Decided == nil || r.Decided.Before(since) {
 				continue
 			}
 
@@ -40,9 +41,9 @@ type plantScore struct{ caught, missed, unread int }
 
 func (p *plantScore) add(outcome string) {
 	switch outcome {
-	case plantCaught:
+	case review.PlantCaught:
 		p.caught++
-	case plantMissed:
+	case review.PlantMissed:
 		p.missed++
 	default:
 		p.unread++

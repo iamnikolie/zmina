@@ -15,9 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/doctor"
-	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -1424,19 +1422,6 @@ func putDownByHand(t *testing.T, file, role string) {
 
 	_, _, err := zm(t, file, "down", role)
 	require.NoError(t, err)
-}
-
-// The reviewer is told a gate that found nothing to check as unchecked, never as passed.
-func TestTheReviewPacketSaysAGateThatCheckedNothing(t *testing.T) {
-	of := task.Task{ID: "T-1", Role: "dev", Result: &record.Ref{}}
-
-	of.Closed = &task.Closure{Check: &donecheck.Result{Run: "gate", Kind: donecheck.KindNothing, Exit: 78, Commit: "abcdef01"}}
-	text := reviewAsked(reviewText{Of: of, Round: 1, Rounds: 2})
-	assert.NotContains(t, text, "check passed")
-	assert.Contains(t, text, "Unchecked: its check found nothing to check at abcdef01 (exit 78): gate.")
-
-	of.Closed = &task.Closure{Check: &donecheck.Result{Run: "gate", Commit: "abcdef01"}}
-	assert.Contains(t, reviewAsked(reviewText{Of: of, Round: 1, Rounds: 2}), "Its check passed at abcdef01: gate.")
 }
 
 // A head a review accepted is not reviewed again when the task is reopened and closed with no new commit; a new commit is.

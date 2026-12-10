@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/move"
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -362,7 +363,7 @@ func TestAVerifyDroppedForItsWaitTellsItsSeat(t *testing.T) {
 
 	// Its seat is up (the verify started it) and has it.
 	now := time.Now().UTC()
-	v.Created = now.Add(-verifyWait - time.Minute)
+	v.Created = now.Add(-review.VerifyWait - time.Minute)
 	v.Delivery = &task.Delivery{ID: "pkt-v", Role: v.Role, Gen: 1, Line: "[zmina T-3] Read handoff packet \"x\"", QueuedAt: now,
 		SentAt: now, AcceptedAt: now}
 	require.NoError(t, taskStore(mustCrew(t, file)).Put(v))

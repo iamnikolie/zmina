@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -95,7 +96,7 @@ func TestAnAcceptOfTheOwnersOrTheDispatchersTaskGoesToTheDispatcherAlone(t *test
 	}
 }
 
-// reviewFiler names a live role of this crew here, never the owner, zmina, the dispatcher, the author, a role gone from the
+// review.Filer names a live role of this crew here, never the owner, zmina, the dispatcher, the author, a role gone from the
 // crew file or a copy gone down.
 func TestReviewFilerSkips(t *testing.T) {
 	file := reviewCrew(t, reviewSeats+"  lead: {}\n", "auto_review: on\n")
@@ -118,7 +119,7 @@ func TestReviewFilerSkips(t *testing.T) {
 			"lead@alpha": "",
 			"":           "",
 		} {
-			assert.Equal(t, want, reviewFiler(s, task.Task{ID: "T-1", Role: "dev", By: by}), "by %q", by)
+			assert.Equal(t, want, review.Filer(s, task.Task{ID: "T-1", Role: "dev", By: by}), "by %q", by)
 		}
 
 		return nil
