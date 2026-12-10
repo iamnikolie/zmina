@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 func (a *app) pluginCommand() *cobra.Command {
@@ -435,7 +436,7 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 			key = plugin.EventDialogID(role, d.ID, nonce)
 		}
 
-		noteChosen(s, role, key, answeredBy(nil, s.By, via), n, label)
+		noteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
 
 		fmt.Fprintf(a.out, "%s · chose %d: %s\n", role, n, label)
 

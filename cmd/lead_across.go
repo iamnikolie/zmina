@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // A lead and its worker on two nodes of one crew. The lead files the worker's task there as any task for a role on another
@@ -380,11 +381,11 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		to := ask.Addressee()
 
 		switch {
-		case !ask.Open() && ask.ClosedBy == answeredBy(s, by, "") && sameReply(ask, p):
+		case !ask.Open() && ask.ClosedBy == todoflow.AnsweredBy(s, by, "") && sameReply(ask, p):
 			taken = true
 
 			return nil
-		case !ask.Open() && ask.ClosedBy == answeredBy(s, by, ""):
+		case !ask.Open() && ask.ClosedBy == todoflow.AnsweredBy(s, by, ""):
 			was := ""
 			if ask.Answer != "" {
 				was = " «" + quoted(ask.Answer, turnHeadMax) + "»"
@@ -397,7 +398,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 			return refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
 		case to == "":
 			return refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
-		case to != baseRole(s.Crew.Canonical(b.FromRole)):
+		case to != todoflow.BaseRole(s.Crew.Canonical(b.FromRole)):
 			return refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
 				to, to, by)
 		}
@@ -455,7 +456,7 @@ func takenReceipt(key string, from mesh.Address, id string, b mesh.CrewBody) err
 // here (the question then goes to the owner, as it did before).
 func (a *app) farLead(s *shift.Shift, role string) (string, *acrossFrom) {
 	r, err := s.Role(role)
-	if err != nil || r.Lead == "" || baseRole(s.By) != baseRole(role) {
+	if err != nil || r.Lead == "" || todoflow.BaseRole(s.By) != todoflow.BaseRole(role) {
 		return "", nil
 	}
 
@@ -481,7 +482,7 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 	var text string
 
 	if ask.ForOwner() {
-		text = "your worker asked the owner " + ref + " «" + quoted(cmpTitle(ask), turnHeadMax) + "»: a question about " +
+		text = "your worker asked the owner " + ref + " «" + quoted(todoflow.CmpTitle(ask), turnHeadMax) + "»: a question about " +
 			"security goes to him at once; his answer goes to " + ask.Role + "."
 	} else {
 		text = "asks you " + ref + " " + farQuestion(ask) + ": answer it with zmina todo yes|done|answer " + ref +

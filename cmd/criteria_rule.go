@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // Drafts accepted by criteria (see Rules, A kind read by meaning, in the skill reference). A role asks a typed question about a draft it wrote:
@@ -532,7 +533,7 @@ func draftMark(it asks.Ask) string {
 	case it.Kind == asks.Decided && it.State == asks.Answered:
 		return "not accepted (the owner redid it)"
 	case it.Kind == asks.Decided:
-		return "accepted by " + baseRole(it.Role)
+		return "accepted by " + todoflow.BaseRole(it.Role)
 	case it.Open():
 		return "draft"
 	case it.State != asks.Yes:

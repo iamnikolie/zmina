@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // dispatcherNotes is everything waiting for the dispatcher in the crew's state, one note a line.
@@ -120,7 +121,7 @@ func TestTodoListsDecidedLast(t *testing.T) {
 	late := add(asks.Ask{Kind: asks.Check, Text: "publish"}, 30*time.Hour)
 	gone := add(asks.Ask{Kind: asks.Decided, Text: "stale call", Reason: "r"}, 8*24*time.Hour)
 	holds := add(asks.Ask{Kind: asks.Check, Text: "log in", Blocks: "dev"}, time.Hour)
-	edge := add(asks.Ask{Kind: asks.Decided, Text: "a week ago", Reason: "r"}, decidedKeep)
+	edge := add(asks.Ask{Kind: asks.Decided, Text: "a week ago", Reason: "r"}, todoflow.DecidedKeep)
 
 	items, _ := todo(c, now, nil)
 	assert.Equal(t, []string{holds, late, plain, decidedNew, decidedOld, edge}, ids(items),

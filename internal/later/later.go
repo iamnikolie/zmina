@@ -69,6 +69,15 @@ type Item struct {
 // Open reports whether the item is still on the list.
 func (i Item) Open() bool { return i.State != Done && i.State != Dropped && i.State != Taken }
 
+// StateText is parked, done, dropped, or taken with the task it became.
+func StateText(it Item) string {
+	if it.State == Taken && it.Task != "" {
+		return "taken " + it.Task
+	}
+
+	return string(it.State)
+}
+
 var (
 	idRe   = regexp.MustCompile(`^L-([0-9]+)$`)
 	fileRe = regexp.MustCompile(`^L-([0-9]+)\.json$`)

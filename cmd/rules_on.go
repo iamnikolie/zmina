@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // Decisions by rules, on (see Rules in the skill reference). A kind the crew file sets on acts only when the owner's hand set it so: the newest
@@ -562,8 +563,8 @@ func ruleRecorded(s *shift.Shift, closed asks.Ask, tk ruleTake) error {
 
 	s.Log("zmina", "rule-taken", closed.Task, fmt.Sprintf("%s · closed by %s: %s; %s %s", closed.ID, by, tk.Short, item.ID, where))
 
-	if asker := askerOf(s, closed, "zmina"); asker != "" && askerUp(s, asker) {
-		queueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s It is recorded in the ledger (zmina log).",
+	if asker := todoflow.AskerOf(s, closed, "zmina"); asker != "" && todoflow.AskerUp(s, asker) {
+		todoflow.QueueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s It is recorded in the ledger (zmina log).",
 			closed.ID, quoted(closed.Text, turnHeadMax), by, tk.Told))
 	}
 
