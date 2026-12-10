@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 // A card's context is made once for its state, in the owner's language, counted in the day's spend and refused past the cap.
@@ -39,7 +40,7 @@ func TestACardsContextIsMadeOnceAndCountedInTheDaysSpend(t *testing.T) {
 	}
 
 	snap, _ := json.Marshal(uiSnapshot{Now: time.Now(), Crews: []board.CrewView{{Key: "office", Name: "office"}},
-		Todo: []todoItem{{Crew: "office", ID: "A-1", Kind: "decision", Title: "BCR notes: whose?", Text: "who owns BCR notes"}}})
+		Todo: []todolist.Item{{Crew: "office", ID: "A-1", Kind: "decision", Title: "BCR notes: whose?", Text: "who owns BCR notes"}}})
 
 	mux := http.NewServeMux()
 	(&app{}).uiContextRoute(mux, func() []byte { return snap })

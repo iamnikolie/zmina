@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -226,7 +227,7 @@ func talkPrompt(in talkIn, s uiSnapshot, open *uiWorkPage, lang string) string {
 	m := 0
 
 	for _, t := range s.Todo {
-		if t.decided() {
+		if t.Decided() {
 			continue
 		}
 
@@ -261,7 +262,7 @@ func talkPrompt(in talkIn, s uiSnapshot, open *uiWorkPage, lang string) string {
 	return b.String()
 }
 
-func recOf(t todoItem) string {
+func recOf(t todolist.Item) string {
 	if t.Rec == "" {
 		return ""
 	}

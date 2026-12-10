@@ -141,7 +141,7 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	after := readAskFile(t, store, it.ID)
 
 	untilBeat(a, &now, until.Add(time.Hour))
-	require.NoError(t, a.withState(func(s *shift.Shift) error { passUntil(s); return nil }))
+	require.NoError(t, a.withState(func(s *shift.Shift) error { todoflow.PassUntil(s); return nil }))
 
 	assert.Equal(t, after, readAskFile(t, store, it.ID))
 	assert.Len(t, decidedOf(t, store), 1, "no second decision")
@@ -357,8 +357,8 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 		todoflow.ExpireDecided(s)
 		todoflow.CloseTwins(s)
 		todoflow.MoveLessonQuestions(s)
-		passUntil(s)
-		lapseAsks(s)
+		todoflow.PassUntil(s)
+		todoflow.LapseAsks(s)
 
 		return nil
 	})

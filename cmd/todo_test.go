@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 func TestTodoFlow(t *testing.T) {
@@ -41,7 +42,7 @@ func TestTodoFlow(t *testing.T) {
 	require.NoError(t, err)
 
 	var got struct {
-		Items []todoItem `json:"items"`
+		Items []todolist.Item `json:"items"`
 	}
 
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
@@ -117,7 +118,7 @@ func TestWaitingTaskBlocksOnlyAnIdleRole(t *testing.T) {
 		{shift.View{Role: "dev", State: shift.PresenceUp, Status: "busy"}, ""},
 		{shift.View{Role: "dev", State: shift.PresenceDown}, ""},
 	} {
-		items, _ := todo(c, time.Now(), []shift.View{tc.view})
+		items, _ := todolist.Todo(c, time.Now(), []shift.View{tc.view})
 		require.Len(t, items, 1)
 		assert.Equal(t, tc.blocks, items[0].Blocks, "%s %s", tc.view.State, tc.view.Status)
 	}
@@ -136,7 +137,7 @@ func TestAskAboutAWaitingTaskFoldsIntoIt(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	items, _ := todo(c, time.Now(), []shift.View{{Role: "dev", State: shift.PresenceUp, Status: "idle"}})
+	items, _ := todolist.Todo(c, time.Now(), []shift.View{{Role: "dev", State: shift.PresenceUp, Status: "idle"}})
 	require.Len(t, items, 1, "one item for the task, not two")
 	assert.Equal(t, "A-1", items[0].ID, "the ask answers: yes takes its recommendation")
 	assert.Equal(t, "T-1", items[0].Task)
@@ -354,7 +355,7 @@ func TestTodoSortsByWhatBlocksThenSecurityThenKind(t *testing.T) {
 	lateDecision := add(asks.Ask{Kind: asks.Decision, Text: "drop the table", Rec: "no"}, 30*time.Hour)
 	blocks := add(asks.Ask{Kind: asks.Check, Text: "log in", Blocks: "dev"}, time.Minute)
 
-	items, _ := todo(c, now, nil)
+	items, _ := todolist.Todo(c, now, nil)
 	assert.Equal(t, []string{blocks, secret, lateDecision, lateCheck, decision, oldCheck}, ids(items))
 
 	out, _, err := zm(t, file, "todo", "add", "the token is in a log", "--security")

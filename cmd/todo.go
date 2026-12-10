@@ -1,12 +1,10 @@
 package cmd
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,278 +15,16 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
-	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoanswer"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
-
-// overdueAfter is how old a todo item gets before it is shown as overdue.
-const overdueAfter = 24 * time.Hour
-
-// todoItem is one thing waiting on the owner: an ask (decision or check) or a task in state waiting; or, last, a
-// decided item, which waits on nobody and is there for him to read.
-type todoItem struct {
-	// Crew is the crew's key on the ui page, which shows every crew's todo as one list.
-	Crew string `json:"crew,omitempty"`
-	ID   string `json:"id"`
-	Kind string `json:"kind"` // decision | check | decided | waiting | later
-	Text string `json:"text"`
-	// Title is the item in a few words: the ask's title, the waiting task's headline.
-	Title string `json:"title,omitempty"`
-	// Project and URL are the task's, when the item is about one.
-	Project string `json:"project,omitempty"`
-	URL     string `json:"url,omitempty"`
-	// Rec and Reason are a decision's recommendation; Note is a waiting task's note. A decided item has its Reason and
-	// what the role did not do (Instead).
-	Rec     string `json:"rec,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Instead string `json:"instead,omitempty"`
-	// Options are the answers the asker offered (an ask's --option).
-	Options []string `json:"options,omitempty"`
-	Note    string   `json:"note,omitempty"`
-	Role    string   `json:"role,omitempty"`
-	Task    string   `json:"task,omitempty"`
-	Blocks  string   `json:"blocks,omitempty"`
-	// Work is the work (W-<n>) an ask is about.
-	Work string `json:"work,omitempty"`
-	// Entered: an ask added from a session of another crew (asks.Ask.Entered).
-	Entered string `json:"entered,omitempty"`
-	// Security: an ask about security (todo add --security).
-	Security bool `json:"security,omitempty"`
-	// Decide: an ask of the class decide (todo add --decide, or about security), which goes to the owner at once and
-	// never lapses; every other ask is a look, for his digest. Lapses is when a look lapses unanswered (crew ask_shelf).
-	Decide bool      `json:"decide,omitempty"`
-	Lapses time.Time `json:"lapses,omitzero"`
-	// Until is when the asker wants it answered by (todo add --until); zero when it gave no time.
-	Until time.Time `json:"until,omitzero"`
-	// Holds is set on the ui page: something stands until the owner answers (a waiting task, a blocking ask).
-	Holds   bool      `json:"holds,omitempty"`
-	Created time.Time `json:"created"`
-	Overdue bool      `json:"overdue,omitempty"`
-	// Plain is an ask said for the owner (zmina plain), set on the ui page.
-	Plain *plain.Entry `json:"plain,omitempty"`
-	// Pushed is when it last went through the notify command (see pushTick).
-	Pushed time.Time `json:"pushed,omitzero"`
-	// byAlarm: an ask a reminder made when it rang (its push went with the reminder).
-	byAlarm bool
-	// class is the ask's class as plugins are told it (classOf): decide, look, or none.
-	class string
-	// named is the title someone gave it (an ask's --title, a task's title), never one made from its text: the only
-	// words of it a push sends.
-	named string
-	// action is an ask's crew push (todo add --action): a plugin allowed it is told its diff and the sum of its yes.
-	action *asks.Action
-}
-
-// decided reports whether the item is a decided one: a role took the decision itself, and nothing waits on the owner.
-func (it todoItem) decided() bool { return it.Kind == string(asks.Decided) }
-
-// todo is what waits on the owner, in the order it is shown: blocking first, then overdue, then the rest, oldest
-// first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
-// blocks only while its role is up and idle (held up by it, not busy elsewhere or down); an ask blocks when it says
-// so. A decided item older than todoflow.DecidedKeep is left out. Files that do not read, and a store that does not, are returned
-// as problems: the list is then not all there is. An ask addressed to a role (a worker's question to its lead) is not on it.
-func todo(c *crew.Crew, now time.Time, views []shift.View) ([]todoItem, []string) {
-	return todoFor(c, now, views, "", false)
-}
-
-// todoFor is todo for whom the asks are addressed to: "" is the owner (todo), a role is that role's list, which holds only the
-// asks addressed to it (no waiting task, no parked item: those are the owner's). withHidden: the decided items a shadow rule keeps off
-// the list too (shadowHidden).
-func todoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHidden bool) ([]todoItem, []string) {
-	idle := map[string]bool{}
-	for _, v := range views {
-		idle[v.Role] = v.State == shift.PresenceUp && v.Status == "idle"
-	}
-
-	var (
-		items    []todoItem
-		problems []string
-	)
-
-	all, p, err := askStore(c).Scan()
-	problems = append(problems, p...)
-
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-
-	// An ask about a task is that task's question: the task's waiting item folds into it, never shows twice.
-	asked := map[string]int{}
-	// A decided item about a task is no question: it only takes the task's project and link.
-	decidedAbout := map[string][]int{}
-
-	for _, a := range all {
-		if a.Addressee() != to {
-			continue
-		}
-
-		if a.Kind == asks.Decided {
-			if a.Open() && now.Sub(a.Created) <= todoflow.DecidedKeep && (withHidden || !rulework.ShadowHidden(c, a, now)) {
-				if a.Task != "" {
-					decidedAbout[a.Task] = append(decidedAbout[a.Task], len(items))
-				}
-
-				items = append(items, todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Reason: a.Reason,
-					Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Created: a.Created, Entered: a.Entered, named: a.Title})
-			}
-
-			continue
-		}
-
-		if a.Open() {
-			if a.Task != "" {
-				asked[a.Task] = len(items)
-			}
-
-			it := todoItem{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
-				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Project: a.Project, Created: a.Created,
-				Security: a.Security, Decide: a.Decides(), byAlarm: a.By == "alarm", named: a.Title, class: classOf(a), action: a.Action,
-				Entered: a.Entered, Until: a.Until}
-			if todoflow.Lapses(a, c) {
-				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
-			}
-
-			items = append(items, it)
-		}
-	}
-
-	if to != "" {
-		return overdueSorted(items, now), problems
-	}
-
-	tasks, p, err := taskStore(c).Scan()
-	problems = append(problems, p...)
-
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-
-	for _, t := range tasks {
-		if i, ok := asked[t.ID]; ok {
-			items[i].Project, items[i].URL = cmp.Or(items[i].Project, t.Where()), t.URL
-		}
-
-		for _, i := range decidedAbout[t.ID] {
-			items[i].Project, items[i].URL = cmp.Or(items[i].Project, t.Where()), t.URL
-		}
-
-		// A task that waits on someone else is not the owner's to answer; one that names the owner is.
-		if t.State != task.Waiting || c.OnOthers(t.On) || t.Answered.After(t.Updated) || t.Ignored.After(t.Updated) {
-			continue
-		}
-
-		if i, ok := asked[t.ID]; ok {
-			// The ask carries the question; the task adds its note and holds its role up the same way.
-			if items[i].Note == "" {
-				items[i].Note = t.Note
-			}
-
-			if items[i].Blocks == "" && idle[t.Role] {
-				items[i].Blocks = t.Role
-			}
-
-			continue
-		}
-
-		it := todoItem{ID: t.ID, Kind: "waiting", Text: t.Asked, Title: t.Headline(), Note: t.Note, Role: t.Role,
-			Task: t.ID, Project: t.Where(), URL: t.URL, Created: t.Updated, named: t.Title}
-		if idle[t.Role] {
-			it.Blocks = t.Role
-		}
-
-		items = append(items, it)
-	}
-
-	// A parked item its alarm brought back (later add --until) is the owner's again until it is dealt with.
-	parked, p, err := laterStore(c).Scan()
-	problems = append(problems, p...)
-
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
-
-	for _, it := range parked {
-		if it.Open() && !it.Back.IsZero() {
-			items = append(items, todoItem{ID: it.ID, Kind: "later", Text: it.Text, Title: it.Text, Note: it.Note,
-				Created: it.Back})
-		}
-	}
-
-	return overdueSorted(items, now), problems
-}
-
-// overdueSorted marks what is overdue and puts the items in the todo's order.
-func overdueSorted(items []todoItem, now time.Time) []todoItem {
-	for i := range items {
-		items[i].Overdue = !items[i].decided() && now.Sub(items[i].Created) >= overdueAfter
-	}
-
-	sortTodo(items)
-
-	return items
-}
-
-// classOf is an ask's class as the plugins are told it: decide, look, or none for an unclassed ask (from an older
-// zmina, or made by zmina itself), which goes to them as every item went before the classes.
-func classOf(a asks.Ask) string {
-	switch {
-	case a.Decides():
-		return string(asks.Decide)
-	case a.Looks():
-		return string(asks.Look)
-	}
-
-	return ""
-}
-
-// sortTodo puts blocking items first, then the decides (security first among them), then overdue ones, then the rest;
-// inside each group by kind (a decision, a task that waits on the owner, a check, a parked item back), then oldest first. The decided
-// items are the last group, newest first.
-func sortTodo(items []todoItem) {
-	group := func(it todoItem) int {
-		switch {
-		case it.decided():
-			return 4
-		case it.Blocks != "":
-			return 0
-		case it.Security || it.Decide:
-			return 1
-		case it.Overdue:
-			return 2
-		}
-
-		return 3
-	}
-
-	rank := map[string]int{string(asks.Decision): 0, "waiting": 1, string(asks.Check): 2, "later": 3}
-
-	sort.SliceStable(items, func(i, j int) bool {
-		gi, gj := group(items[i]), group(items[j])
-		if gi != gj {
-			return gi < gj
-		}
-
-		if gi == 4 {
-			return items[i].Created.After(items[j].Created)
-		}
-
-		if si, sj := items[i].Security, items[j].Security; si != sj {
-			return si
-		}
-
-		if ki, kj := rank[items[i].Kind], rank[items[j].Kind]; ki != kj {
-			return ki < kj
-		}
-
-		return items[i].Created.Before(items[j].Created)
-	})
-}
 
 func askStore(c *crew.Crew) *asks.Store {
 	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
@@ -514,7 +250,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 				var budgetSaid string
 
 				if ask.To == "" && ruleKind == "" && ask.Entered == "" {
-					said, err := budgetAsk(s, &ask)
+					said, err := todoflow.BudgetAsk(s, &ask)
 					if err != nil {
 						return err
 					}
@@ -542,7 +278,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 				case far != nil:
 					fmt.Fprintln(a.err, "zmina:", a.tellFarLead(s, far, lead, added))
 				case lead != "":
-					if said := tellLead(s, lead, added); said != "" {
+					if said := todoflow.TellLead(s, lead, added); said != "" {
 						fmt.Fprintln(a.err, "zmina:", said)
 					}
 				}
@@ -710,137 +446,11 @@ func (a *app) todoBeat(now time.Time) {
 		todoflow.ExpireDecided(s)
 		todoflow.CloseTwins(s)
 		todoflow.MoveLessonQuestions(s)
-		passUntil(s)
-		lapseAsks(s)
+		todoflow.PassUntil(s)
+		todoflow.LapseAsks(s)
 
 		return nil
 	})
-}
-
-// lapseAsks closes the looks the owner left unanswered past the crew's ask_shelf: a decision with a recommendation takes
-// it (yes), any other closes as set aside (ignored); the answer says it lapsed, and the dispatcher hears it as it hears
-// an answer, from zmina ("A-3 · lapsed, recommendation taken: <rec> — <text>"), to act on as on his. A waiting task
-// the ask was about leaves the owner's todo either way, as by his answer or his ignore: its turn is the dispatcher's,
-// who heard the note; nothing says the work was done. The plugins told of it hear it closed. The caller holds the state
-// lock; an ask that cannot be closed stays, for the next beat.
-//
-// The close and what it owes (the task settled, the note) are written together, in the ask's file (Lapse), and done
-// by todoflow.SettleLapses: a note the dispatcher's full queue refused, or a task that did not write, is tried again each beat
-// until it is done, though the ask is closed.
-func lapseAsks(s *shift.Shift) {
-	store := askStore(s.Crew)
-	all, _, _ := store.Scan()
-	span := txt.Age(s.Crew.AskShelfD())
-
-	for _, a := range all {
-		if !todoflow.Lapsed(a, s.Crew, s.Now()) {
-			continue
-		}
-
-		st, answer, note := asks.Ignored, "lapsed after "+span+" unanswered", a.ID+" · lapsed after "+span+" unanswered"
-		if a.Kind == asks.Decision && a.Rec != "" {
-			st, answer = asks.Yes, "lapsed after "+span+" unanswered: the recommendation is taken"
-			note = a.ID + " · lapsed after " + span + ", recommendation taken: " + a.Rec
-		}
-
-		note += " — " + txt.Clip(a.Text, 120) + leadsAsk(a)
-
-		l := asks.Lapse{Note: note, Task: a.Task, Yes: st == asks.Yes, At: s.Now()}
-		if _, err := store.CloseLapsed(a.ID, st, answer, l, s.Now()); err != nil {
-			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
-
-			continue
-		}
-
-		s.Log("zmina", "lapsed", a.Task, note)
-	}
-
-	todoflow.SettleLapses(s)
-}
-
-// leadsAsk is what a lapse's note for the dispatcher adds for a worker's question to its lead (To): whose it was, so the note
-// reaches the lead through the dispatcher; nothing for the owner's.
-func leadsAsk(a asks.Ask) string {
-	if to := a.Addressee(); to != "" {
-		return " (" + or(a.Role, "a worker") + "'s question to its lead " + to + ", which left it unanswered)"
-	}
-
-	return ""
-}
-
-// passUntil acts once on each open decision past its Until, a decide too; what it owes is done by todoflow.SettleLapses, which the
-// beat runs once after it (lapseAsks). One with a recommendation takes it, as the
-// owner's yes would (state yes, its waiting task answered), recorded as a decided item of the role that asked, taken by
-// lapse, which the owner answers to redo it; one without stays open for him. Either way the dispatcher and the role
-// that asked (when it is another, and up; one that is down the dispatcher's note names) are told once, through what a
-// lapse owes (Lapse, todoflow.SettleLapses), and Passed in the ask's file keeps a later beat from acting again. The caller holds
-// the state lock.
-func passUntil(s *shift.Shift) {
-	store := askStore(s.Crew)
-	all, _, _ := store.Scan()
-	now := s.Now()
-
-	for _, a := range all {
-		if !todoflow.UntilPassed(a, now) {
-			continue
-		}
-
-		when := todoflow.UntilClause(a.Until, now, s.Crew.Location())
-		head := "Your " + a.ID + " («" + todoflow.Quoted(a.Text, todoflow.TurnHeadMax) + "») was not answered " + when
-		note := a.ID + " · unanswered " + when + ", recommendation taken: " + a.Rec + "; the owner can still change it"
-		line := "[zmina] " + head + ": its recommendation «" + todoflow.Quoted(a.Rec, turnAnswerMax) + "» is taken, as a decision " +
-			"the owner can still change (on his decided list). It is recorded in the ledger (zmina log)."
-
-		if a.Rec == "" {
-			waits := "the owner"
-			if to := a.Addressee(); to != "" {
-				waits = "its lead " + to
-			}
-
-			note = a.ID + " · unanswered " + when + ", and it has no recommendation to take: it stays open for " + waits
-			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for " + waits + "."
-		}
-
-		note += " — " + txt.Clip(a.Text, 120) + leadsAsk(a)
-
-		asker := todoflow.AskerOf(s, a, "zmina")
-		if asker != "" && !todoflow.AskerUp(s, asker) {
-			note += "; " + asker + ", who asked, is down: send it this"
-			asker = ""
-		} else if asker != "" {
-			note += "; " + asker + ", who asked, is told"
-		}
-
-		l := asks.Lapse{Note: note, At: now, TaskDone: true, Asker: asker, Line: line}
-
-		if a.Rec == "" {
-			a.Passed, a.Lapse = now, &l
-			if err := store.Put(a); err != nil {
-				s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
-
-				continue
-			}
-
-			s.Log("zmina", "until-passed", a.Task, note)
-
-			continue
-		}
-
-		if err := todoflow.RecordPassed(s, store, all, a, when); err != nil {
-			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
-
-			continue
-		}
-
-		l.Task, l.Yes, l.TaskDone = a.Task, true, false
-		if _, err := store.ClosePassed(a.ID, "unanswered "+when+": the recommendation is taken", l, now); err != nil {
-			s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())
-
-			continue
-		}
-
-		s.Log("zmina", "lapsed", a.Task, note)
-	}
 }
 
 func (a *app) todoEditCommand() *cobra.Command {
@@ -1009,7 +619,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			to = r.Name
 		}
 
-		items, problems := todoFor(s.Crew, s.Now(), s.Views(), to, all)
+		items, problems := todolist.TodoFor(s.Crew, s.Now(), s.Views(), to, all)
 		withPushed(items, s.State)
 		for _, p := range problems {
 			fmt.Fprintln(a.err, "zmina: warning:", p)
@@ -1022,7 +632,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 		if asJSON {
 			if items == nil {
-				items = []todoItem{}
+				items = []todolist.Item{}
 			}
 
 			if parked == nil {
@@ -1032,15 +642,15 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			// Complete says the list is all there is: every ask, task and parked item read. A reader that
 			// compares lists (a digest saying what closed) takes nothing from one that is not.
 			return a.printJSON(struct {
-				Items    []todoItem   `json:"items"`
-				Later    []later.Item `json:"later"`
-				Complete bool         `json:"complete"`
-				Problems []string     `json:"problems,omitempty"`
+				Items    []todolist.Item `json:"items"`
+				Later    []later.Item    `json:"later"`
+				Complete bool            `json:"complete"`
+				Problems []string        `json:"problems,omitempty"`
 			}{items, parked, len(problems) == 0, problems})
 		}
 
 		// A decided item waits on nobody: it is no reason to say something does.
-		if !slices.ContainsFunc(items, func(it todoItem) bool { return !it.decided() }) {
+		if !slices.ContainsFunc(items, func(it todolist.Item) bool { return !it.Decided() }) {
 			if to != "" {
 				fmt.Fprintln(a.out, "nothing waits on "+to)
 			} else {
@@ -1091,16 +701,16 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 				line += " · " + it.Note
 			}
 
-			if it.action != nil {
+			if it.Action != nil {
 				line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
-					it.action.Crew, it.action.Node, txt.Short12(it.action.Target), txt.Short12(it.action.Source), it.action.Node)
+					it.Action.Crew, it.Action.Node, txt.Short12(it.Action.Target), txt.Short12(it.Action.Source), it.Action.Node)
 			}
 
 			if full && len(it.Options) > 0 {
 				line += " · options: " + optionsLine(it.Options)
 			}
 
-			if full && it.decided() {
+			if full && it.Decided() {
 				line += " · reason: " + it.Reason
 				if it.Instead != "" {
 					line += " · instead: " + it.Instead
@@ -1118,8 +728,8 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", it.ID, kind, txt.Age(s.Now().Sub(it.Created)), meta, line)
 
-			if full && it.action != nil {
-				fmt.Fprint(w, it.action.Diff)
+			if full && it.Action != nil {
+				fmt.Fprint(w, it.Action.Diff)
 			}
 		}
 
@@ -1207,7 +817,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 					who = "hand"
 				}
 
-				out, err := answerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "), recSum)
+				out, err := todoanswer.AnswerTodo(s, who, via, action, args[0], strings.Join(args[1:], " "), recSum)
 				if err != nil {
 					return err
 				}
@@ -1291,372 +901,4 @@ func (a *app) pluginVoice(s *shift.Shift, by string) (string, error) {
 	}
 
 	return by, nil
-}
-
-// yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
-// the ask's recommendation is another now (edited since it was shown), and a plugin's yes must name one, so a button
-// sent before an edit never approves what replaced it. A yes typed by hand, or given on the page, sees the ask as it is.
-// Checked under the state lock, with the close that follows.
-func yesShown(ask asks.Ask, action, via, recSum string) error {
-	if action != "yes" || ask.Kind == asks.Decided {
-		return nil
-	}
-
-	if recSum == "" {
-		if via != "" {
-			return fmt.Errorf("%s: this yes does not say which recommendation it was shown (a card from an older zmina): answer it again from what is shown now", ask.ID)
-		}
-
-		return nil
-	}
-
-	if asks.RecSum(ask.Rec) != strings.ToLower(strings.TrimSpace(recSum)) {
-		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, txt.Clip(ask.Rec, 200))
-	}
-
-	return nil
-}
-
-// answerTodo closes an ask (yes, done, answer, park) or answers a waiting task (answer, park), and queues the
-// answer for the dispatcher as a note from `from` — "A-3 · yes: <rec>", "T-62 · <words>", "A-4 · later" — unless
-// `from` is the dispatcher itself. A decided ask is the owner's to read: when he closes it with yes, done, ignore or park
-// (in a terminal, on the page, through a plugin) nothing is queued (reviewed, fine), and an answer queues "A-5 · redo:
-// <words> — decided: <text>" (he disagrees: the dispatcher acts on it). A role that closes one records what the owner
-// said, as for any ask: the dispatcher is told. The role that asked an ask that is not a decided one is given the answer too
-// (tellAsker), and the dispatcher's note says so; when that role is not up, it is not, and the note says the dispatcher sends it. via is the plugin the owner answered through, when he did: the note says so. The first
-// answer wins: an item that is closed or answered already is refused, whoever answers. The caller holds the state lock. It
-// returns the line to print.
-func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (string, error) {
-	id = asks.Normalize(id)
-	if action == "answer" && strings.TrimSpace(words) == "" {
-		return "", errors.New("an answer needs words")
-	}
-
-	var (
-		note string
-		// reviewed is a decided ask the owner read and found fine (or parked): nothing is queued. decided is any answer to
-		// a decided ask, which is no answer to the task it is about.
-		reviewed, decided bool
-		// told is the role that asked, given the answer as well (tellAsker); "" when none was. down is the role that asked when
-		// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat).
-		told, down string
-	)
-
-	switch {
-	case strings.HasPrefix(id, "A-"):
-		store := askStore(s.Crew)
-
-		ask, err := store.Get(id)
-		if err != nil {
-			return "", err
-		}
-
-		// A question addressed to a role (a worker's, to its lead) is that role's to answer, or the owner's own.
-		lead, err := todoflow.AddressedAnswer(ask, s.Crew.Canonical(from), via)
-		if err != nil {
-			return "", err
-		}
-
-		if lead {
-			return leadAnswer(s, from, action, ask, words, recSum)
-		}
-
-		st := map[string]asks.State{"yes": asks.Yes, "done": asks.Done, "answer": asks.Answered,
-			"park": asks.Parked, "ignore": asks.Ignored}[action]
-		decided = ask.Kind == asks.Decided
-		reviewed = decided && action != "answer" && (from == "hand" || from == "ui" || via != "")
-
-		// A crew push's yes runs it: it is the owner's through a plugin allowed it, with the sum of the diff it showed (actionYes),
-		// never a yes on the page, in a terminal or from a role.
-		if action == "yes" && ask.Action != nil {
-			return "", fmt.Errorf("%s is a crew push: its yes is the owner's, through a plugin the crew file allows it, with the sum "+
-				"of the diff it showed; in a terminal, zmina crew push %s does it yourself", ask.ID, ask.Action.Node)
-		}
-
-		if action == "yes" && ask.Rec == "" && !decided {
-			return "", fmt.Errorf("%s has no recommendation to say yes to: answer it", ask.ID)
-		}
-
-		if err := yesShown(ask, action, via, recSum); err != nil {
-			return "", err
-		}
-
-		wasAgreed := ""
-		if ask.Rule != nil {
-			wasAgreed = ask.Rule.Agreed
-		}
-
-		// The first answer wins: an item closed already is refused before anything is written, its kind's demotion too.
-		if err := ask.Answerable(); err != nil {
-			return "", err
-		}
-
-		// His answer in words to an item a rule took demotes its kind before the item closes: a close that stops halfway leaves
-		// the kind demoted, never his answer without it.
-		if st == asks.Answered {
-			if err := rulework.RuleDemote(s, ask, todoflow.AnsweredBy(s, from, via), words); err != nil {
-				return "", err
-			}
-		}
-
-		if ask, err = store.CloseBy(ask.ID, st, words, todoflow.AnsweredBy(s, from, via), s.Now()); err != nil {
-			return "", err
-		}
-
-		// His answer is compared with a shadow rule's verdict; a decided item he found fine was compared already.
-		if ask.Rule != nil && ask.Rule.Agreed != wasAgreed {
-			if err := rulework.RuleSettled(s, ask, true); err != nil {
-				return "", err
-			}
-		}
-
-		// What the role that asked is told the owner chose: his words, or where a park put it.
-		chosen := words
-
-		switch action {
-		case "yes":
-			note = ask.ID + " · yes"
-			if ask.Rec != "" {
-				note += ": " + ask.Rec
-			}
-		case "done":
-			note = ask.ID + " · done"
-		case "answer":
-			note = ask.ID + " · " + words
-			if decided {
-				note = ask.ID + " · redo: " + words
-			}
-		case "ignore":
-			note = ask.ID + " · ignored"
-		case "park":
-			it, err := laterStore(s.Crew).Add(later.Item{Text: ask.Text, Note: "from " + ask.ID, By: from}, s.Now())
-			if err != nil {
-				return "", err
-			}
-
-			note = ask.ID + " · later (" + it.ID + ")"
-			chosen = it.ID
-		}
-
-		// A redo of an item a rule took demotes its kind to shadow at once.
-		demoted, err := rulework.RuleRedone(s, ask, words)
-		if err != nil {
-			return "", err
-		}
-
-		note += demoted
-
-		if decided {
-			note += " — decided: " + txt.Clip(ask.Text, 120)
-		} else {
-			note += " — " + txt.Clip(ask.Text, 120)
-			told, down = tellAsker(s, ask, from, via, action, chosen)
-		}
-
-		id = ask.ID
-	case strings.HasPrefix(id, "T-"):
-		t, err := taskStore(s.Crew).Get(id)
-		if err != nil {
-			return "", err
-		}
-
-		// The first answer wins over a plugin's: a waiting task the owner has answered, or set aside, since it last changed
-		// waits on him no more, and a late tap on a phone does not answer it again. At the keyboard a follow-up answer, or one
-		// after he set it aside, is his to give as it always was.
-		if via != "" && t.State == task.Waiting && (action == "answer" || action == "park" || action == "ignore") &&
-			(t.Answered.After(t.Updated) || t.Ignored.After(t.Updated)) {
-			return "", fmt.Errorf("%s is already answered (a plugin's answer is its first: answer it in a terminal to say more)", t.ID)
-		}
-
-		switch action {
-		case "answer":
-			note = t.ID + " · " + words
-		case "park":
-			note = t.ID + " · later"
-		case "ignore":
-			// Off the todo only: the task itself stays as it is.
-			t.Ignored, t.AnsweredBy = s.Now(), todoflow.AnsweredBy(s, from, via)
-			if err := taskStore(s.Crew).Put(t); err != nil {
-				return "", err
-			}
-
-			note = t.ID + " · ignored"
-		default:
-			return "", fmt.Errorf("%s is a task: answer, park or ignore it", t.ID)
-		}
-
-		id = t.ID
-	case strings.HasPrefix(id, "L-"):
-		store := laterStore(s.Crew)
-
-		it, err := store.Get(id)
-		if err != nil {
-			return "", err
-		}
-
-		switch action {
-		case "back":
-			// The dispatcher brings it back: it takes the item into a task (zmina later take) or asks.
-			if !it.Open() {
-				return "", fmt.Errorf("%s is already %s", it.ID, it.State)
-			}
-
-			// Off the todo: the turn is the dispatcher's.
-			if !it.Back.IsZero() {
-				it.Back = time.Time{}
-				if err := store.Put(it); err != nil {
-					return "", err
-				}
-			}
-
-			note = it.ID + " · bring back — " + txt.Clip(it.Text, 120)
-		case "drop", "done":
-			st := map[string]later.State{"drop": later.Dropped, "done": later.Done}[action]
-			if it, err = store.Close(it.ID, st, "", s.Now()); err != nil {
-				return "", err
-			}
-
-			note = it.ID + " · " + string(st) + " — " + txt.Clip(it.Text, 120)
-		case "park":
-			// Back on the parked list, off the todo; nothing for the dispatcher to do.
-			if !it.Open() {
-				return "", fmt.Errorf("%s is already %s", it.ID, it.State)
-			}
-
-			it.Back = time.Time{}
-			if err := store.Put(it); err != nil {
-				return "", err
-			}
-
-			s.Log(from, "later", it.ID, "parked again")
-
-			return it.ID + " · parked again", nil
-		default:
-			return "", fmt.Errorf("%s is parked: bring it back, park it again, or drop it", it.ID)
-		}
-
-		id = it.ID
-	default:
-		return "", fmt.Errorf("%s: not an ask (A-n), a waiting task (T-n) or a parked item (L-n)", id)
-	}
-
-	switch {
-	case via != "":
-		// Through a plugin: the owner's own answer, given on his phone or wherever the plugin reaches him.
-		note += " (answered through plugin " + via + ")"
-	case from != "hand" && from != "ui" && s.By != "hand" && s.By != "ui":
-		// A role that records what the owner said in chat says so: the answer is his words relayed, not his own click.
-		note += " (the owner's answer in chat, recorded by " + from + ")"
-	}
-
-	// The role that asked has the answer already: the dispatcher need not pass it on.
-	// A role that asked and is not up has nothing yet: the dispatcher sends it the answer, and its send starts the seat.
-	var toldSay string
-
-	switch {
-	case told != "":
-		note += "; " + told + ", who asked, is told"
-		toldSay = "; told " + told
-	case down != "":
-		note += "; " + down + ", who asked, is down: send it the answer"
-		toldSay = "; " + down + " is down: not told"
-	}
-
-	// The note is how the dispatcher hears an answer given elsewhere; one it records itself it has already.
-	role, _, _ := strings.Cut(from, "#")
-	self := role == s.Crew.Dispatcher
-
-	// The answer is written already: its note is queued past a full queue, never refused (OwnerNote).
-	if !self && !reviewed {
-		if _, err := s.OwnerNote(from, note); err != nil {
-			return "", err
-		}
-	}
-
-	// The task's turn is the dispatcher's now: it leaves the todo until the task changes. A decided item is not the
-	// task's question, so it leaves the task as it is.
-	if !decided {
-		if err := todoflow.MarkTaskAnswered(s, id, from, via); err != nil {
-			return "", err
-		}
-	}
-
-	s.Log(from, "answered", todoflow.TaskOf(s, id), note)
-
-	// An answer given in a terminal says the owner is at the machine, which holds a plugin's pushes for a while.
-	if from == "hand" && via == "" {
-		touchOwner(s)
-	}
-
-	if self {
-		return id + " · " + action + " · recorded" + toldSay, nil
-	}
-
-	if reviewed {
-		if action == "park" {
-			return id + " · park · parked, nothing queued", nil
-		}
-
-		return id + " · " + action + " · reviewed, nothing queued", nil
-	}
-
-	// The answer goes to the dispatcher now when it can take it, else with the beat.
-	s.Deliver()
-
-	return id + " · " + action + " · queued for the dispatcher" + toldSay, nil
-}
-
-// tellAsker queues the owner's answer to an ask for the role that asked it, as a line that waits for its ack and is about the ask's
-// task (send --when-idle --task), so that nobody passes it on by hand. It returns the role told, "" when none was: the asker is the
-// owner, the dispatcher (its note is the answer), the one recording the answer, a role the crew file no longer has, one placed on
-// another node or moving there, or its queue is full (logged). An asker that is not up (as send sees it: never started, released,
-// put down) is not told and nothing is queued for it: it is returned as down, for the dispatcher to send it the answer, whose send
-// starts the seat; the answer alone starts no seat. The ask is closed before this, and stays so whatever happens here. words is the
-// owner's text for an answer, the parked item's id for a park.
-func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string) {
-	asker := todoflow.AskerOf(s, ask, from)
-	if asker == "" {
-		return "", ""
-	}
-
-	var chose string
-
-	switch action {
-	case "yes":
-		chose = "yes, your recommendation «" + todoflow.Quoted(ask.Rec, turnAnswerMax) + "»"
-	case "done":
-		chose = "done"
-	case "answer":
-		chose = "«" + todoflow.Quoted(words, turnAnswerMax) + "»"
-	case "park":
-		chose = "parked for later as " + words
-	case "ignore":
-		chose = "set aside"
-	default:
-		return "", ""
-	}
-
-	if !todoflow.AskerUp(s, asker) {
-		return "", asker
-	}
-
-	switch {
-	case via != "":
-		chose += ", through plugin " + via
-	case from == "ui":
-		chose += ", on the page"
-	case from == "hand":
-		chose += ", in a terminal"
-	default:
-		chose += ", said in chat and recorded by " + from
-	}
-
-	line := "[zmina] The owner answered your " + ask.ID + " («" + todoflow.Quoted(ask.Text, todoflow.TurnHeadMax) + "»): " + chose +
-		". It is recorded in the ledger (zmina log)."
-
-	if !todoflow.QueueAsker(s, asker, ask, line) {
-		return "", ""
-	}
-
-	return asker, ""
 }

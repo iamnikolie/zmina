@@ -34,6 +34,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/ui"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -808,10 +809,10 @@ type uiWork struct {
 	Prompt    bool             `json:"prompt,omitempty"`
 	Milestone *board.Milestone `json:"milestone,omitempty"`
 	// Needs is the todo item about this work, when it waits on the owner.
-	Needs    *todoItem `json:"needs,omitempty"`
-	Worktree string    `json:"worktree,omitempty"`
-	Created  time.Time `json:"created"`
-	Updated  time.Time `json:"updated"`
+	Needs    *todolist.Item `json:"needs,omitempty"`
+	Worktree string         `json:"worktree,omitempty"`
+	Created  time.Time      `json:"created"`
+	Updated  time.Time      `json:"updated"`
 	// Answered and Ignored are when the owner last answered the task or set it aside on the todo.
 	Answered time.Time `json:"answered,omitzero"`
 	Ignored  time.Time `json:"ignored,omitzero"`
@@ -826,7 +827,7 @@ type uiSnapshot struct {
 	Work    []uiWork         `json:"work"`
 	Works   []board.WorkItem `json:"works"`
 	Crews   []board.CrewView `json:"crews"`
-	Todo    []todoItem       `json:"todo"`
+	Todo    []todolist.Item  `json:"todo"`
 	Later   []board.Later    `json:"later"`
 	Alarms  []board.Alarm    `json:"alarms"`
 	Tasks   []board.Task     `json:"tasks"`
@@ -841,7 +842,7 @@ type uiSnapshot struct {
 // uiSnapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
 // one list across crews in the todo order; tasks, the parked list and the log are merged, newest first.
 func (a *app) uiSnapshot() uiSnapshot {
-	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Works: []board.WorkItem{}, Crews: []board.CrewView{}, Todo: []todoItem{},
+	snap := uiSnapshot{Version: version, Now: time.Now(), Work: []uiWork{}, Works: []board.WorkItem{}, Crews: []board.CrewView{}, Todo: []todolist.Item{},
 		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
@@ -887,7 +888,7 @@ func (a *app) uiSnapshot() uiSnapshot {
 // sortAll puts every list in the page's order: the todo in its order, work by what it needs, the rest by time,
 // crews whose ticker stopped first.
 func (snap *uiSnapshot) sortAll() {
-	sortTodo(snap.Todo)
+	todolist.SortTodo(snap.Todo)
 	// Work that needs the owner first, then what moves (busy), then the rest; newest change first.
 	rank := func(w uiWork) int {
 		switch {
@@ -970,9 +971,9 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *board.CrewView, snap *uiS
 		cv.Roles = append(cv.Roles, r)
 	}
 
-	items, _ := todo(s.Crew, now, views)
+	items, _ := todolist.Todo(s.Crew, now, views)
 	withPushed(items, s.State)
-	needs := map[string]todoItem{}
+	needs := map[string]todolist.Item{}
 	ps := plainStore(s.Crew)
 
 	for _, it := range items {
@@ -980,7 +981,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *board.CrewView, snap *uiS
 		snap.Todo = append(snap.Todo, it)
 
 		// A decided item waits on nobody: it is not counted as waiting, and is no work's need.
-		if it.decided() {
+		if it.Decided() {
 			continue
 		}
 
@@ -1030,7 +1031,7 @@ func (a *app) readCrew(s *shift.Shift, key string, cv *board.CrewView, snap *uiS
 
 	// The owner holds what a waiting task stands on, and an ask that holds up a role; never a decided item.
 	for i := range snap.Todo {
-		if it := &snap.Todo[i]; it.Crew == key && !it.decided() {
+		if it := &snap.Todo[i]; it.Crew == key && !it.Decided() {
 			it.Holds = it.Blocks != "" || (it.Task != "" && byID[it.Task].State == task.Waiting && !s.Crew.OnOthers(byID[it.Task].On))
 		}
 	}

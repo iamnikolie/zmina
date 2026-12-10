@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 // An id in a message is a task (T-n), a parked item (L-n) or an ask (A-n) of the crew the conversation is with, or
@@ -60,7 +61,7 @@ type itemIndex struct {
 	later    map[string]later.Item
 	asks     map[string]asks.Ask
 	from     map[string]string // a task taken from a parked item → that item
-	todo     map[string]todoItem
+	todo     map[string]todolist.Item
 	roles    map[string]shift.View
 	dispatch string
 	stateDir string
@@ -69,7 +70,7 @@ type itemIndex struct {
 
 func readItemIndex(s *shift.Shift) *itemIndex {
 	x := &itemIndex{tasks: map[string]task.Task{}, later: map[string]later.Item{}, asks: map[string]asks.Ask{},
-		from: map[string]string{}, todo: map[string]todoItem{}, roles: map[string]shift.View{},
+		from: map[string]string{}, todo: map[string]todolist.Item{}, roles: map[string]shift.View{},
 		dispatch: s.Crew.Dispatcher, stateDir: s.Crew.StateDir(), now: s.Now()}
 
 	tasks, _, _ := taskStore(s.Crew).Scan()
@@ -95,11 +96,11 @@ func readItemIndex(s *shift.Shift) *itemIndex {
 		x.roles[v.Role] = v
 	}
 
-	todos, _ := todo(s.Crew, x.now, views)
+	todos, _ := todolist.Todo(s.Crew, x.now, views)
 	for _, it := range todos {
 		// An ask about a task is that task's question; a task waiting on the owner is its own item. A decided item
 		// is no question of the task's.
-		if it.Task != "" && !it.decided() {
+		if it.Task != "" && !it.Decided() {
 			if _, ok := x.todo[it.Task]; !ok || it.Kind != "waiting" {
 				x.todo[it.Task] = it
 			}
@@ -211,7 +212,7 @@ func (x *itemIndex) card(id string) itemCard {
 		case a.Open():
 			c.State, c.Decision = "need", board.AskDecision(a)
 			// A decided item waits on nobody, so it is never late.
-			c.Overdue = a.Kind != asks.Decided && x.now.Sub(a.Created) > overdueAfter
+			c.Overdue = a.Kind != asks.Decided && x.now.Sub(a.Created) > todolist.OverdueAfter
 		case a.State == asks.Parked:
 			c.State, c.Since = "parked", a.Updated
 		default:
@@ -281,7 +282,7 @@ func (x *itemIndex) headState(c *itemCard) {
 		switch {
 		case mine:
 			c.State, c.Who, c.Decision = "need", "", x.todoDecision(it)
-			c.Overdue = x.now.Sub(it.Created) > overdueAfter
+			c.Overdue = x.now.Sub(it.Created) > todolist.OverdueAfter
 		case t.On != "":
 			c.State, c.Who = "on", t.On
 		default:
@@ -292,7 +293,7 @@ func (x *itemIndex) headState(c *itemCard) {
 		if it, ok := x.todo[t.ID]; ok {
 			// An open task with an ask about it waits on the owner all the same.
 			c.State, c.Who, c.Decision = "need", "", x.todoDecision(it)
-			c.Overdue = x.now.Sub(it.Created) > overdueAfter
+			c.Overdue = x.now.Sub(it.Created) > todolist.OverdueAfter
 
 			return
 		}
@@ -317,7 +318,7 @@ func (x *itemIndex) headState(c *itemCard) {
 	}
 }
 
-func (x *itemIndex) todoDecision(it todoItem) *board.ItemDecision {
+func (x *itemIndex) todoDecision(it todolist.Item) *board.ItemDecision {
 	if a, ok := x.asks[it.ID]; ok {
 		return board.AskDecision(a)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,7 +57,7 @@ func TestTodoAddOptionsAndRecommend(t *testing.T) {
 	assert.NotContains(t, out, "options:")
 
 	var list struct {
-		Items []todoItem `json:"items"`
+		Items []todolist.Item `json:"items"`
 	}
 
 	out, _, err = zm(t, file, "todo", "ls", "--json")

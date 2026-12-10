@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // acrossLeadRoles: the lead on alpha, its worker on beta; dev on alpha and analyst on beta work under no lead.
@@ -280,7 +281,7 @@ func TestAWorkersTitledQuestionReachesItsLeadWhole(t *testing.T) {
 	body := linesCrew("%s", linesNodes, acrossLeadRoles)
 	w := newLinesWorld(t, body, body)
 
-	long := strings.Repeat("é", turnAnswerMax+50)
+	long := strings.Repeat("é", todoflow.TurnAnswerMax+50)
 
 	_, err := w.on("beta", "researcher", "todo", "add", "--title", "Source", "--rec", "the archive", "--reason",
 		"it has the 2025 rows", "--option", "the archive", "--option", "the forum",

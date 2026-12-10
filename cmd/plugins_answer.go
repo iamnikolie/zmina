@@ -12,12 +12,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
-const (
-	// turnAnswerMax bounds the owner's words of an answer given through a plugin to the question a role's turn ended on: the words are
-	// taken whole or not at all, never cut.
-	turnAnswerMax = plugin.TextMax
-)
-
 // turnAnswerLine is the line a role is given when the owner answers the question its turn ended on through a plugin. It opens as zmina's
 // own lines do, so it is never taken for a line the owner typed, and it names the question it answers (when that turn ended, and how its
 // question began), so that even read late it is not taken for the answer to another; it says whose words follow, through which plugin,
@@ -25,7 +19,7 @@ const (
 // at is when the turn ended, as the crew tells time.
 func turnAnswerLine(via, at, question, words string) string {
 	return "[zmina] The owner's answer to the question your turn ended on at " + at + " («" + todoflow.Quoted(question, todoflow.TurnHeadMax) +
-		"»), given through plugin " + via + " and recorded in the ledger (zmina log): «" + todoflow.Quoted(words, turnAnswerMax) + "»"
+		"»), given through plugin " + via + " and recorded in the ledger (zmina log): «" + todoflow.Quoted(words, todoflow.TurnAnswerMax) + "»"
 }
 
 // answerTurn gives the role the owner's words as the answer to the question its last turn ended on: `zmina send --by <plugin> --dialog
@@ -48,8 +42,8 @@ func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 	switch {
 	case words == "":
 		return errors.New("--by: the answer is empty: not taken")
-	case utf8.RuneCountInString(words) > turnAnswerMax:
-		return fmt.Errorf("--by: the answer is longer than %d characters: not taken; answer in a terminal", turnAnswerMax)
+	case utf8.RuneCountInString(words) > todoflow.TurnAnswerMax:
+		return fmt.Errorf("--by: the answer is longer than %d characters: not taken; answer in a terminal", todoflow.TurnAnswerMax)
 	}
 
 	// The id is the event's: role:fingerprint:mark.

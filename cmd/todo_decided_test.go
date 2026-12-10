@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 // dispatcherNotes is everything waiting for the dispatcher in the crew's state, one note a line.
@@ -124,7 +125,7 @@ func TestTodoListsDecidedLast(t *testing.T) {
 	holds := add(asks.Ask{Kind: asks.Check, Text: "log in", Blocks: "dev"}, time.Hour)
 	edge := add(asks.Ask{Kind: asks.Decided, Text: "a week ago", Reason: "r"}, todoflow.DecidedKeep)
 
-	items, _ := todo(c, now, nil)
+	items, _ := todolist.Todo(c, now, nil)
 	assert.Equal(t, []string{holds, late, plain, decidedNew, decidedOld, edge}, ids(items),
 		"blocking, overdue, the rest, then the decided ones newest first; the week-old one is the oldest of them")
 
@@ -139,7 +140,7 @@ func TestTodoListsDecidedLast(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, a.Open(), "a decided item past the week stays on disk, open")
 
-	items, _ = todo(c, now.Add(time.Hour), nil)
+	items, _ = todolist.Todo(c, now.Add(time.Hour), nil)
 	assert.NotContains(t, ids(items), edge, "older than a week is not listed")
 	assert.Contains(t, ids(items), decidedOld)
 }
@@ -168,7 +169,7 @@ func TestTodoLsShowsDecided(t *testing.T) {
 	require.NoError(t, err)
 
 	var got struct {
-		Items []todoItem `json:"items"`
+		Items []todolist.Item `json:"items"`
 	}
 
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
@@ -405,7 +406,7 @@ func TestTodoDecidedAboutAWaitingTaskLeavesTheTask(t *testing.T) {
 	require.NoError(t, err)
 
 	c := mustCrew(t, file)
-	items, _ := todo(c, time.Now(), nil)
+	items, _ := todolist.Todo(c, time.Now(), nil)
 	require.Len(t, items, 2)
 	assert.Equal(t, []string{"T-1", "A-1"}, ids(items), "the task waits and shows; the decided item is last")
 	assert.Equal(t, "waiting", items[0].Kind)
@@ -425,7 +426,7 @@ func TestTodoDecidedAboutAWaitingTaskLeavesTheTask(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, tk.Answered.IsZero(), "reviewing a decision is no answer to the task's question")
 
-	items, _ = todo(c, time.Now(), nil)
+	items, _ = todolist.Todo(c, time.Now(), nil)
 	assert.Equal(t, []string{"T-1"}, ids(items), "the task still waits on the owner")
 }
 
@@ -439,10 +440,10 @@ func TestPushNeverSendsADecidedItem(t *testing.T) {
 		st.PushFrom = start
 
 		// Even one that says it blocks, by hand or by a bug, and one that says it is a reminder's.
-		decided := []todoItem{
+		decided := []todolist.Item{
 			{ID: "A-1", Kind: "decided", Title: "a call", Created: start.Add(time.Minute)},
 			{ID: "A-2", Kind: "decided", Title: "another", Blocks: "dev", Created: start.Add(time.Minute)},
-			{ID: "A-3", Kind: "decided", Title: "a third", byAlarm: true, Created: start.Add(time.Minute)},
+			{ID: "A-3", Kind: "decided", Title: "a third", ByAlarm: true, Created: start.Add(time.Minute)},
 		}
 		assert.Empty(t, ids(pushDue(c, st, decided, start.Add(2*time.Minute))), modes)
 		assert.Empty(t, st.Pushed, modes)
@@ -453,7 +454,7 @@ func TestPushNeverSendsADecidedItem(t *testing.T) {
 			want = []string{}
 		}
 
-		check := todoItem{ID: "A-4", Kind: "check", Title: "login", Blocks: "dev", Created: start.Add(time.Minute)}
+		check := todolist.Item{ID: "A-4", Kind: "check", Title: "login", Blocks: "dev", Created: start.Add(time.Minute)}
 		assert.Equal(t, want, ids(pushDue(c, st, append(decided, check), start.Add(3*time.Minute))), modes)
 	}
 }

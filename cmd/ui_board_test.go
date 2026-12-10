@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -35,7 +36,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 			{Crew: "office", ID: "T-6", Title: "the vendor", Role: "analyst", Lane: "others", On: "alex", Updated: now},
 			{Crew: "gone", ID: "T-8", Title: "retired", Role: "dev", Lane: "go"},
 		},
-		Todo: []todoItem{
+		Todo: []todolist.Item{
 			{Crew: "office", ID: "A-1", Kind: "check", Title: "a look", Created: now.Add(-time.Hour)},
 			{Crew: "office", ID: "A-2", Kind: "decision", Title: "a decision", Decide: true, Created: now.Add(-2 * time.Hour)},
 			{Crew: "office", ID: "A-3", Kind: "decision", Title: "about a task", Task: "T-4"},
@@ -167,7 +168,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 			{Crew: "office", ID: "T-3", Title: "fix", Role: "dev", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-4", Title: "no work", Role: "dev", Lane: "go", Updated: now},
 		},
-		Todo: []todoItem{{Crew: "office", ID: "A-1", Kind: "decision", Title: "Ship it today?", Work: "W-2", Decide: true}},
+		Todo: []todolist.Item{{Crew: "office", ID: "A-1", Kind: "decision", Title: "Ship it today?", Work: "W-2", Decide: true}},
 	}
 
 	b := boardOf(s, nil)
@@ -210,7 +211,7 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 			{Crew: "office", Work: work.Work{ID: "W-2", Title: "A report", State: work.Going, Updated: now},
 				Status: work.Status{State: work.Going, Now: "dev: T-10"}, Steps: []string{"T-10"}},
 		},
-		Todo: []todoItem{
+		Todo: []todolist.Item{
 			{Crew: "office", ID: "A-1", Kind: "decision", Title: "merge T-9?", Task: "T-9", Plain: &plain.Entry{Question: "Сливать уборку веток?"}},
 			{Crew: "office", ID: "A-2", Kind: "check", Title: "look at A-2", Plain: &plain.Entry{Question: "Посмотри отчёт"}},
 		},

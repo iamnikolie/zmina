@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -50,7 +51,7 @@ type pluginWorld struct {
 	// things are what a plugin may be told of; gaps is what the look could not read (it judges nothing of those).
 	things  []plugin.Thing
 	gaps    plugin.Gaps
-	items   map[string]todoItem
+	items   map[string]todolist.Item
 	dialogs map[string]plugin.DialogFacts
 	// ownerActive is when the owner was last at the machine, read the first time it is asked.
 	ownerActive func() time.Time
@@ -62,23 +63,23 @@ type pluginWorld struct {
 // command can answer (the one the screen shows, as chooseDialog reads it), and each question a role's last turn ended on in plain
 // words (standingTurn).
 func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
-	w := &pluginWorld{crew: c, items: map[string]todoItem{}, dialogs: map[string]plugin.DialogFacts{}}
+	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		views := s.Views()
-		items, _ := todo(c, now, views)
+		items, _ := todolist.Todo(c, now, views)
 		w.gaps = readGaps(c, now)
 
 		for _, it := range items {
 			// A decided item waits on nobody: no plugin is told of it.
-			if it.decided() {
+			if it.Decided() {
 				continue
 			}
 
 			key := plugin.ItemKey(it.ID)
 			w.items[key] = it
 			w.things = append(w.things, plugin.Thing{Key: key, ID: it.ID, Class: plugin.ItemThing, Opened: it.Created, Role: it.Role,
-				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.byAlarm, AskClass: it.class})
+				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.ByAlarm, AskClass: it.Class})
 		}
 
 		for _, v := range views {
@@ -435,7 +436,7 @@ func actionFacts(f plugin.Item, act asks.Action, pl crew.Plugin) plugin.Item {
 }
 
 // itemFacts is what an event of a todo item says of it.
-func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
+func (w *pluginWorld) itemFacts(it todolist.Item) plugin.Item {
 	c := w.crew
 
 	ref := it.Task
@@ -456,8 +457,8 @@ func (w *pluginWorld) itemFacts(it todoItem) plugin.Item {
 
 	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, txt.Clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
-		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.class, Lapses: it.Lapses, Until: it.Until,
-		Reminder: it.Kind == "later" || it.byAlarm}
+		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.Class, Lapses: it.Lapses, Until: it.Until,
+		Reminder: it.Kind == "later" || it.ByAlarm}
 }
 
 // closureOf is how a thing a plugin was told of ended, read from where it lives: the ask, the task, the parked item, or
@@ -853,7 +854,7 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 	facts := w.itemFacts(it)
 	facts.Repeat = d.Entry.Repeats
 
-	if act := it.action; act != nil {
+	if act := it.Action; act != nil {
 		pl, _ := w.crew.PluginNamed(b.Plugin)
 		facts = actionFacts(facts, *act, pl)
 	}
@@ -895,15 +896,4 @@ func taskRefOf(id string) string {
 	}
 
 	return ""
-}
-
-// touchOwner notes that the owner answered in a terminal just now, for the crews that have plugins to hold a push by.
-func touchOwner(s *shift.Shift) {
-	// A role that says --from hand is no owner at the machine: it could hold the owner's pushes for as long as it liked.
-	if len(s.Crew.Plugins) == 0 || os.Getenv("ZMINA_ROLE") != "" {
-		return
-	}
-
-	now := s.Now()
-	_ = plugin.UpdateOwner(s.Crew.Layout().PluginOwner(), now, func(o *plugin.Owner) { o.Active = now })
 }

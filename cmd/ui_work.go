@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -63,7 +64,7 @@ type uiWorkPage struct {
 	Work   work.Work   `json:"work"`
 	Status work.Status `json:"status"`
 	// Needs are the open asks to the owner about it or one of its steps.
-	Needs []todoItem       `json:"needs"`
+	Needs []todolist.Item  `json:"needs"`
 	Parts []board.WorkPart `json:"parts"`
 	Steps []board.WorkStep `json:"steps"`
 	// Branches are the branches and worktrees its steps made, each with what it is now.
@@ -87,7 +88,7 @@ var linkRe = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+`)
 // workPage reads the page of work id of the crew a (whose key is key); far are the works the snapshot carries from every
 // crew, for the parts kept elsewhere.
 func (a *app) workPage(key, id string, far []board.WorkItem) (uiWorkPage, error) {
-	p := uiWorkPage{Crew: key, Needs: []todoItem{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
+	p := uiWorkPage{Crew: key, Needs: []todolist.Item{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
 
 	err := a.readState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
@@ -140,9 +141,9 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (uiWorkPage, error)
 			steps[t.ID] = true
 		}
 
-		items, _ := todo(s.Crew, now, s.Views())
+		items, _ := todolist.Todo(s.Crew, now, s.Views())
 		for _, it := range items {
-			if !it.decided() && (it.Work == w.ID || it.Task != "" && steps[it.Task]) {
+			if !it.Decided() && (it.Work == w.ID || it.Task != "" && steps[it.Task]) {
 				it.Crew, it.Plain = key, board.PlainOf(p.ps, plain.Ask, it.ID)
 				p.Needs = append(p.Needs, it)
 			}

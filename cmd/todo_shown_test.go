@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // The real producer: an ask is added, its event published with a yes, the same ask edited to another recommendation,
@@ -269,7 +270,7 @@ func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
 	// The lock is held, then the state's directory refuses writes; the asks' own directory still writes.
 	err = a.withState(func(s *shift.Shift) error {
 		require.NoError(t, os.Chmod(dir, 0o500))
-		lapseAsks(s)
+		todoflow.LapseAsks(s)
 
 		return nil
 	})

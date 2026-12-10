@@ -1,4 +1,4 @@
-package cmd
+package todoflow
 
 import (
 	"fmt"
@@ -9,12 +9,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// budgetAsk holds a question a role puts to the owner itself against its role's ask_budget: it marks the ask as counted
+// BudgetAsk holds a question a role puts to the owner itself against its role's ask_budget: it marks the ask as counted
 // (asks.Ask.Budgeted) and, when the role has put as many in the last 7 days as its budget allows, refuses a look with
 // what to do instead. A decide always goes, counted. What it says beside the refusal (the last question left, a
 // decide past the budget) comes back as said. It is the budget of the role whose session asks (By), whatever role --from
 // names; the owner's hand, a question to a lead and a typed ask are none of this (the caller passes none of the last two).
-func budgetAsk(s *shift.Shift, ask *asks.Ask) (said string, err error) {
+func BudgetAsk(s *shift.Shift, ask *asks.Ask) (said string, err error) {
 	// Only a role of this crew spends a budget: the owner's hand, a session of another crew and a name the crew does not
 	// know ask as before.
 	role := route.Base(s.Crew.Canonical(ask.By))

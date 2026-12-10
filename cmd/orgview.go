@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -127,7 +128,7 @@ func (o orgAt) labels() []string {
 // the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
 type glance struct {
 	up      []string
-	asks    []todoItem
+	asks    []todolist.Item
 	partial []string
 	err     error
 }
@@ -217,7 +218,7 @@ func (a *app) glanceHere(file string) glance {
 
 	g.err = sub.readState(func(s *shift.Shift) error {
 		views := s.Views()
-		items, problems := todo(s.Crew, s.Now(), views)
+		items, problems := todolist.Todo(s.Crew, s.Now(), views)
 
 		g.up, g.partial = orgops.RolesUp(views), problems
 		g.asks = openAsks(items)
@@ -246,9 +247,9 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 
 	// Complete is false when the far side did not read every ask; a zmina from before it says nothing of it.
 	var list struct {
-		Items    []todoItem `json:"items"`
-		Complete *bool      `json:"complete"`
-		Problems []string   `json:"problems"`
+		Items    []todolist.Item `json:"items"`
+		Complete *bool           `json:"complete"`
+		Problems []string        `json:"problems"`
 	}
 	if g.err = ask(&list, "todo", "ls", "--json"); g.err != nil {
 		return g
@@ -301,8 +302,8 @@ func farJSON(addr mesh.Addr, words []string, v any) error {
 }
 
 // openAsks are the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
-func openAsks(items []todoItem) []todoItem {
-	var out []todoItem
+func openAsks(items []todolist.Item) []todolist.Item {
+	var out []todolist.Item
 
 	for _, it := range items {
 		if it.Kind == string(asks.Decision) || it.Kind == string(asks.Check) {

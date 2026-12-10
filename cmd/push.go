@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -28,7 +29,7 @@ const pushRetry = 15 * time.Minute
 func (a *app) pushTick(now time.Time) {
 	var (
 		c    *crew.Crew
-		due  []todoItem
+		due  []todolist.Item
 		prev map[string]time.Time
 	)
 
@@ -54,7 +55,7 @@ func (a *app) pushTick(now time.Time) {
 		}
 
 		views := s.Views()
-		items, _ := todo(c, now, views)
+		items, _ := todolist.Todo(c, now, views)
 		items = append(items, stuckItems(c, views, now)...)
 		prev = maps.Clone(s.State.Pushed)
 		due = pushDue(c, s.State, items, now)
@@ -112,7 +113,7 @@ func (a *app) pushTick(now time.Time) {
 
 // pushDue is what goes in this beat's push, marked as pushed now in the state. Items that left the todo leave the
 // state's record; asks already open when pushing began are not new.
-func pushDue(c *crew.Crew, st *shift.State, items []todoItem, now time.Time) []todoItem {
+func pushDue(c *crew.Crew, st *shift.State, items []todolist.Item, now time.Time) []todolist.Item {
 	if st.PushFrom.IsZero() {
 		st.PushFrom = now
 	}
@@ -138,11 +139,11 @@ func pushDue(c *crew.Crew, st *shift.State, items []todoItem, now time.Time) []t
 
 	blocking, asks, again := c.NotifiesOn(crew.NotifyBlocking), c.NotifiesOn(crew.NotifyAsk), c.NotifyAgainD()
 
-	var due []todoItem
+	var due []todolist.Item
 
 	for _, it := range items {
 		// A decided item waits on nobody: it is never pushed, whatever notify_on says.
-		if it.decided() {
+		if it.Decided() {
 			continue
 		}
 
@@ -151,7 +152,7 @@ func pushDue(c *crew.Crew, st *shift.State, items []todoItem, now time.Time) []t
 		switch {
 		case blocking && it.Blocks != "" && (!was || again > 0 && now.Sub(last) >= again):
 		case asks && !was && (it.Kind == "decision" || it.Kind == "check") && !it.Created.Before(st.PushFrom) &&
-			(!it.byAlarm || !c.NotifiesOn(crew.NotifyReminder)):
+			(!it.ByAlarm || !c.NotifiesOn(crew.NotifyReminder)):
 		default:
 			continue
 		}
@@ -173,17 +174,17 @@ func pushDue(c *crew.Crew, st *shift.State, items []todoItem, now time.Time) []t
 // stuckItems are the roles that have stood waiting on their screens plugin.StuckAfter or more, as items that hold them up: a
 // push says so, whatever the question (a permission prompt, AskUserQuestion, any dialog), and says it again every notify_again
 // while the same wait lasts. The id is the wait's (role and the moment it began), so the next wait is pushed afresh.
-func stuckItems(c *crew.Crew, views []shift.View, now time.Time) []todoItem {
-	var out []todoItem
+func stuckItems(c *crew.Crew, views []shift.View, now time.Time) []todolist.Item {
+	var out []todolist.Item
 
 	for _, v := range views {
 		if v.State != shift.PresenceUp || v.Status != "waiting" || v.Since.UnixMilli() <= 0 || now.Sub(v.Since) < plugin.StuckAfter {
 			continue
 		}
 
-		out = append(out, todoItem{ID: "dialog:" + v.Role + ":" + strconv.FormatInt(v.Since.UnixMilli(), 10), Kind: "dialog",
+		out = append(out, todolist.Item{ID: "dialog:" + v.Role + ":" + strconv.FormatInt(v.Since.UnixMilli(), 10), Kind: "dialog",
 			Role: v.Role, Blocks: v.Role, Created: v.Since,
-			named: "waits on its screen since " + v.Since.In(c.Location()).Format("Mon 15:04")})
+			Named: "waits on its screen since " + v.Since.In(c.Location()).Format("Mon 15:04")})
 	}
 
 	return out
@@ -191,8 +192,8 @@ func stuckItems(c *crew.Crew, views []shift.View, now time.Time) []todoItem {
 
 // pushText is a push in plain words: each item's id with the title someone gave it, else its kind, and the role it
 // holds up; several in one message. Nothing else of an item leaves the machine: not its text, not a recommendation.
-func pushText(items []todoItem) string {
-	one := func(it todoItem) string {
+func pushText(items []todolist.Item) string {
+	one := func(it todolist.Item) string {
 		line := it.ID
 		if it.Kind == "dialog" {
 			// A role on a question on its screen: its name says it; the id is the state's.
@@ -200,8 +201,8 @@ func pushText(items []todoItem) string {
 		}
 
 		switch {
-		case strings.TrimSpace(it.named) != "":
-			line += " " + txt.Clip(oneLine(it.named), 80)
+		case strings.TrimSpace(it.Named) != "":
+			line += " " + txt.Clip(oneLine(it.Named), 80)
 		case it.Kind == "waiting":
 			line += " task"
 		default:
@@ -228,7 +229,7 @@ func pushText(items []todoItem) string {
 }
 
 // withPushed sets each todo item's last push from the state.
-func withPushed(items []todoItem, st *shift.State) {
+func withPushed(items []todolist.Item, st *shift.State) {
 	for i := range items {
 		items[i].Pushed = st.Pushed[items[i].ID]
 	}

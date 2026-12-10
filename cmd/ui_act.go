@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todoanswer"
 )
 
 // todoActions are what the page may do to an item of the todo or the parked list.
@@ -34,7 +35,7 @@ func (a *app) localTodoAct(key, action, id, text string) (string, error) {
 		if action == "mine" {
 			line, err = c.takeBack(s, id)
 		} else {
-			line, err = answerTodo(s, "ui", "", action, id, text, "")
+			line, err = todoanswer.AnswerTodo(s, "ui", "", action, id, text, "")
 		}
 
 		return err

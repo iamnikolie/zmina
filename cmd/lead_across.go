@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoanswer"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
@@ -411,7 +412,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		if p.Action == "lift" {
 			_, err = a.liftAsk(s, ask.ID)
 		} else {
-			_, err = farLeadAnswer(s, by, p.Action, ask, p.Answer)
+			_, err = todoanswer.FarLeadAnswer(s, by, p.Action, ask, p.Answer)
 		}
 
 		if err != nil {
@@ -531,7 +532,7 @@ const farQuestionLeast = 16
 // ask kept on another node is built), so it carries the question, not only its title, with the options and the recommendation and
 // its reason, each bounded as a line quotes them, and cut shorter while the whole is over farQuestionMax.
 func farQuestion(ask asks.Ask) string {
-	n := turnAnswerMax
+	n := todoflow.TurnAnswerMax
 	for {
 		q := farQuestionCut(ask, n)
 		if b, err := json.Marshal(q); err != nil || len(b) <= farQuestionMax || n <= farQuestionLeast {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,7 @@ func TestTodoAddUntil(t *testing.T) {
 	assert.Regexp(t, `A-1 .* · until (\w{3} )?\d\d:\d\d`, out)
 
 	var list struct {
-		Items []todoItem `json:"items"`
+		Items []todolist.Item `json:"items"`
 	}
 
 	out, _, err = zm(t, file, "todo", "ls", "--json")

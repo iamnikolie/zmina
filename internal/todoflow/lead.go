@@ -64,7 +64,7 @@ func SettleAsker(s *shift.Shift, ask asks.Ask) bool {
 	return true
 }
 
-// AddressedAnswer is the check an answer to an ask addressed to a role passes: that role answers it (leadAnswer), and so does the
+// AddressedAnswer is the check an answer to an ask addressed to a role passes: that role answers it (todoanswer.LeadAnswer), and so does the
 // owner (his hand, the page, a plugin in his voice), as any ask of his; nobody else does, nor records an answer for him on it.
 // lead reports whether it is the addressee's own answer.
 func AddressedAnswer(ask asks.Ask, from, via string) (lead bool, err error) {
@@ -96,4 +96,53 @@ func LeadWaiting(s *shift.Shift) (role string, n int) {
 	}
 
 	return role, n
+}
+
+// TellLead tells a worker's lead of a question the worker asked: one on its list (to answer, or lift to the owner), or one
+// about security that went to the owner at once. A lead that is up is given a line that waits for its ack; one that is not is
+// named to the dispatcher, whose send starts it, when the question waits on it (a security question is the owner's already, so
+// nobody is told). It returns what the asker is told on stderr.
+func TellLead(s *shift.Shift, lead string, ask asks.Ask) string {
+	head := "«" + Quoted(CmpTitle(ask), TurnHeadMax) + "»"
+
+	var line string
+
+	if ask.ForOwner() {
+		line = "[zmina] " + ask.Role + ", who works under you, asked the owner " + ask.ID + " " + head +
+			": a question about security goes to him at once; his answer goes to " + ask.Role + "."
+	} else {
+		line = "[zmina] " + ask.Role + " asks you " + ask.ID + " " + head
+		if ask.Rec != "" {
+			line += " · recommended: «" + Quoted(ask.Rec, TurnAnswerMax) + "»"
+		}
+
+		line += ": answer it with zmina todo yes|done|answer " + ask.ID + ", or lift it to the owner with zmina todo lift " +
+			ask.ID + " (zmina todo ls --to " + lead + " lists what waits on you; zmina show " + ask.ID + " shows it whole)."
+	}
+
+	where := ask.ID + " is on the list of your lead " + lead
+	if ask.ForOwner() {
+		where = ask.ID + " is on the owner's list (security), and your lead " + lead
+	}
+
+	if AskerUp(s, lead) {
+		if QueueAsker(s, lead, ask, line) {
+			s.Deliver()
+
+			return where + " is told"
+		}
+
+		return where + " could not be told (zmina log)"
+	}
+
+	if ask.ForOwner() {
+		return where + " is not up: not told"
+	}
+
+	note := ask.Role + "'s question " + ask.ID + " waits on its lead " + lead + ", which is not up: send it the question (zmina todo ls --to " + lead + ")"
+	if _, err := s.Note("zmina", note, false); err != nil {
+		s.Log(lead, "not-told", ask.Task, ask.ID+": "+err.Error())
+	}
+
+	return where + ", who is not up: the dispatcher is told"
 }

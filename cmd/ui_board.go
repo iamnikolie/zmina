@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -281,7 +282,7 @@ type uiCardDetail struct {
 	URL     string         `json:"url,omitempty"`
 	Created time.Time      `json:"created,omitzero"`
 	Updated time.Time      `json:"updated,omitzero"`
-	Needs   *todoItem      `json:"needs,omitempty"`
+	Needs   *todolist.Item `json:"needs,omitempty"`
 	Talk    board.CardTalk `json:"talk"`
 	// Lang is the crew's owner_lang, empty when its file names none.
 	Lang string `json:"lang,omitempty"`
@@ -389,7 +390,7 @@ func treeQuestion(s uiSnapshot, w board.WorkItem, seen map[string]bool) string {
 	seen[w.Crew+"/"+w.ID] = true
 
 	for _, t := range s.Todo {
-		if t.Crew != w.Crew || t.decided() || t.Plain == nil || t.Plain.Question == "" {
+		if t.Crew != w.Crew || t.Decided() || t.Plain == nil || t.Plain.Question == "" {
 			continue
 		}
 
@@ -431,7 +432,7 @@ func workDetail(s uiSnapshot, w board.WorkItem, talk func(string) board.CardTalk
 	}
 
 	for _, t := range s.Todo {
-		if t.Crew == w.Crew && !t.decided() && (t.Work == w.ID || t.Task != "" && steps[t.Task]) {
+		if t.Crew == w.Crew && !t.Decided() && (t.Work == w.ID || t.Task != "" && steps[t.Task]) {
 			it := t
 			d.Needs = &it
 

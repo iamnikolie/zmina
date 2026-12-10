@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 // todo add --decide makes a decide: it is listed after what blocks, with a mark after its kind, says so in JSON and
@@ -45,7 +46,7 @@ func TestTodoDecideIsListedFirstAndMarked(t *testing.T) {
 	assert.Equal(t, asks.Decide, a.Class, "a question about security is written a decide")
 	require.NoError(t, os.Remove(store.Dir+"/"+strings.TrimSpace(security)+".json"))
 
-	items, _ := todo(c, time.Now(), nil)
+	items, _ := todolist.Todo(c, time.Now(), nil)
 	assert.Equal(t, []string{decide, look}, ids(items), "the decide first")
 	assert.True(t, items[0].Decide)
 	assert.True(t, items[0].Lapses.IsZero(), "a decide never lapses")
@@ -140,7 +141,7 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), "ask_shelf: 3d\n", "ask_shelf: off\n", 1)), 0o600))
 	c = mustCrew(t, file)
 	assert.Zero(t, c.AskShelfD())
-	items, _ := todo(c, now, nil)
+	items, _ := todolist.Todo(c, now, nil)
 
 	for _, it := range items {
 		assert.True(t, it.Lapses.IsZero(), it.ID)
@@ -179,7 +180,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	assert.Empty(t, got.Answer)
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
 
-	items, _ := todo(c, now, nil)
+	items, _ := todolist.Todo(c, now, nil)
 	require.Len(t, items, 1)
 	assert.True(t, items[0].Lapses.IsZero(), "no lapse is shown for it")
 
@@ -198,7 +199,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Open(), "a look's shelf counts from when it became one")
 
-	items, _ = todo(c, time.Now(), nil)
+	items, _ = todolist.Todo(c, time.Now(), nil)
 	require.Len(t, items, 1)
 	assert.WithinDuration(t, got.Looked.Add(3*24*time.Hour), items[0].Lapses, time.Second)
 
@@ -227,13 +228,13 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 	_, err = store.Add(asks.Ask{Kind: asks.Check, Text: "sign in on the box", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
 	require.NoError(t, err)
 
-	items, _ := todo(c, now, nil)
+	items, _ := todolist.Todo(c, now, nil)
 	require.Len(t, items, 1, "the ask carries the task")
 
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
 	a.todoBeat(now)
 
-	items, _ = todo(c, now, nil)
+	items, _ = todolist.Todo(c, now, nil)
 	assert.Empty(t, ids(items), "neither the check nor its task waits on the owner")
 
 	tk, err = taskStore(c).Get(tk.ID)

@@ -117,7 +117,7 @@ func MoveLessonQuestions(s *shift.Shift) {
 // Lapses reports whether an ask lapses when it is left unanswered: an open decision or check written as a look, not a
 // reminder that rang (the owner set it himself), in a crew with an ask_shelf. An unclassed ask (from an older zmina, or
 // one zmina made itself) never does: it may be what must not be taken by default. Nor does a decision with an Until: its
-// own time decides (passUntil), never the shelf.
+// own time decides (PassUntil), never the shelf.
 func Lapses(a asks.Ask, c *crew.Crew) bool {
 	return a.Open() && (a.Kind == asks.Decision || a.Kind == asks.Check) && a.Looks() && a.By != "alarm" &&
 		!untilGoverned(a) && c.AskShelfD() > 0

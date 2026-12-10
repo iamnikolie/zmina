@@ -1,0 +1,397 @@
+package todoanswer
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/txt"
+)
+
+// yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
+// the ask's recommendation is another now (edited since it was shown), and a plugin's yes must name one, so a button
+// sent before an edit never approves what replaced it. A yes typed by hand, or given on the page, sees the ask as it is.
+// Checked under the state lock, with the close that follows.
+func yesShown(ask asks.Ask, action, via, recSum string) error {
+	if action != "yes" || ask.Kind == asks.Decided {
+		return nil
+	}
+
+	if recSum == "" {
+		if via != "" {
+			return fmt.Errorf("%s: this yes does not say which recommendation it was shown (a card from an older zmina): answer it again from what is shown now", ask.ID)
+		}
+
+		return nil
+	}
+
+	if asks.RecSum(ask.Rec) != strings.ToLower(strings.TrimSpace(recSum)) {
+		return fmt.Errorf("%s: the recommendation changed since it was shown; it is now: %s", ask.ID, txt.Clip(ask.Rec, 200))
+	}
+
+	return nil
+}
+
+// AnswerTodo closes an ask (yes, done, answer, park) or answers a waiting task (answer, park), and queues the
+// answer for the dispatcher as a note from `from` — "A-3 · yes: <rec>", "T-62 · <words>", "A-4 · later" — unless
+// `from` is the dispatcher itself. A decided ask is the owner's to read: when he closes it with yes, done, ignore or park
+// (in a terminal, on the page, through a plugin) nothing is queued (reviewed, fine), and an answer queues "A-5 · redo:
+// <words> — decided: <text>" (he disagrees: the dispatcher acts on it). A role that closes one records what the owner
+// said, as for any ask: the dispatcher is told. The role that asked an ask that is not a decided one is given the answer too
+// (tellAsker), and the dispatcher's note says so; when that role is not up, it is not, and the note says the dispatcher sends it. via is the plugin the owner answered through, when he did: the note says so. The first
+// answer wins: an item that is closed or answered already is refused, whoever answers. The caller holds the state lock. It
+// returns the line to print.
+func AnswerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (string, error) {
+	id = asks.Normalize(id)
+	if action == "answer" && strings.TrimSpace(words) == "" {
+		return "", errors.New("an answer needs words")
+	}
+
+	var (
+		note string
+		// reviewed is a decided ask the owner read and found fine (or parked): nothing is queued. decided is any answer to
+		// a decided ask, which is no answer to the task it is about.
+		reviewed, decided bool
+		// told is the role that asked, given the answer as well (tellAsker); "" when none was. down is the role that asked when
+		// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat).
+		told, down string
+	)
+
+	switch {
+	case strings.HasPrefix(id, "A-"):
+		store := askStore(s.Crew)
+
+		ask, err := store.Get(id)
+		if err != nil {
+			return "", err
+		}
+
+		// A question addressed to a role (a worker's, to its lead) is that role's to answer, or the owner's own.
+		lead, err := todoflow.AddressedAnswer(ask, s.Crew.Canonical(from), via)
+		if err != nil {
+			return "", err
+		}
+
+		if lead {
+			return LeadAnswer(s, from, action, ask, words, recSum)
+		}
+
+		st := map[string]asks.State{"yes": asks.Yes, "done": asks.Done, "answer": asks.Answered,
+			"park": asks.Parked, "ignore": asks.Ignored}[action]
+		decided = ask.Kind == asks.Decided
+		reviewed = decided && action != "answer" && (from == "hand" || from == "ui" || via != "")
+
+		// A crew push's yes runs it: it is the owner's through a plugin allowed it, with the sum of the diff it showed (actionYes),
+		// never a yes on the page, in a terminal or from a role.
+		if action == "yes" && ask.Action != nil {
+			return "", fmt.Errorf("%s is a crew push: its yes is the owner's, through a plugin the crew file allows it, with the sum "+
+				"of the diff it showed; in a terminal, zmina crew push %s does it yourself", ask.ID, ask.Action.Node)
+		}
+
+		if action == "yes" && ask.Rec == "" && !decided {
+			return "", fmt.Errorf("%s has no recommendation to say yes to: answer it", ask.ID)
+		}
+
+		if err := yesShown(ask, action, via, recSum); err != nil {
+			return "", err
+		}
+
+		wasAgreed := ""
+		if ask.Rule != nil {
+			wasAgreed = ask.Rule.Agreed
+		}
+
+		// The first answer wins: an item closed already is refused before anything is written, its kind's demotion too.
+		if err := ask.Answerable(); err != nil {
+			return "", err
+		}
+
+		// His answer in words to an item a rule took demotes its kind before the item closes: a close that stops halfway leaves
+		// the kind demoted, never his answer without it.
+		if st == asks.Answered {
+			if err := rulework.RuleDemote(s, ask, todoflow.AnsweredBy(s, from, via), words); err != nil {
+				return "", err
+			}
+		}
+
+		if ask, err = store.CloseBy(ask.ID, st, words, todoflow.AnsweredBy(s, from, via), s.Now()); err != nil {
+			return "", err
+		}
+
+		// His answer is compared with a shadow rule's verdict; a decided item he found fine was compared already.
+		if ask.Rule != nil && ask.Rule.Agreed != wasAgreed {
+			if err := rulework.RuleSettled(s, ask, true); err != nil {
+				return "", err
+			}
+		}
+
+		// What the role that asked is told the owner chose: his words, or where a park put it.
+		chosen := words
+
+		switch action {
+		case "yes":
+			note = ask.ID + " · yes"
+			if ask.Rec != "" {
+				note += ": " + ask.Rec
+			}
+		case "done":
+			note = ask.ID + " · done"
+		case "answer":
+			note = ask.ID + " · " + words
+			if decided {
+				note = ask.ID + " · redo: " + words
+			}
+		case "ignore":
+			note = ask.ID + " · ignored"
+		case "park":
+			it, err := laterStore(s.Crew).Add(later.Item{Text: ask.Text, Note: "from " + ask.ID, By: from}, s.Now())
+			if err != nil {
+				return "", err
+			}
+
+			note = ask.ID + " · later (" + it.ID + ")"
+			chosen = it.ID
+		}
+
+		// A redo of an item a rule took demotes its kind to shadow at once.
+		demoted, err := rulework.RuleRedone(s, ask, words)
+		if err != nil {
+			return "", err
+		}
+
+		note += demoted
+
+		if decided {
+			note += " — decided: " + txt.Clip(ask.Text, 120)
+		} else {
+			note += " — " + txt.Clip(ask.Text, 120)
+			told, down = tellAsker(s, ask, from, via, action, chosen)
+		}
+
+		id = ask.ID
+	case strings.HasPrefix(id, "T-"):
+		t, err := taskStore(s.Crew).Get(id)
+		if err != nil {
+			return "", err
+		}
+
+		// The first answer wins over a plugin's: a waiting task the owner has answered, or set aside, since it last changed
+		// waits on him no more, and a late tap on a phone does not answer it again. At the keyboard a follow-up answer, or one
+		// after he set it aside, is his to give as it always was.
+		if via != "" && t.State == task.Waiting && (action == "answer" || action == "park" || action == "ignore") &&
+			(t.Answered.After(t.Updated) || t.Ignored.After(t.Updated)) {
+			return "", fmt.Errorf("%s is already answered (a plugin's answer is its first: answer it in a terminal to say more)", t.ID)
+		}
+
+		switch action {
+		case "answer":
+			note = t.ID + " · " + words
+		case "park":
+			note = t.ID + " · later"
+		case "ignore":
+			// Off the todo only: the task itself stays as it is.
+			t.Ignored, t.AnsweredBy = s.Now(), todoflow.AnsweredBy(s, from, via)
+			if err := taskStore(s.Crew).Put(t); err != nil {
+				return "", err
+			}
+
+			note = t.ID + " · ignored"
+		default:
+			return "", fmt.Errorf("%s is a task: answer, park or ignore it", t.ID)
+		}
+
+		id = t.ID
+	case strings.HasPrefix(id, "L-"):
+		store := laterStore(s.Crew)
+
+		it, err := store.Get(id)
+		if err != nil {
+			return "", err
+		}
+
+		switch action {
+		case "back":
+			// The dispatcher brings it back: it takes the item into a task (zmina later take) or asks.
+			if !it.Open() {
+				return "", fmt.Errorf("%s is already %s", it.ID, it.State)
+			}
+
+			// Off the todo: the turn is the dispatcher's.
+			if !it.Back.IsZero() {
+				it.Back = time.Time{}
+				if err := store.Put(it); err != nil {
+					return "", err
+				}
+			}
+
+			note = it.ID + " · bring back — " + txt.Clip(it.Text, 120)
+		case "drop", "done":
+			st := map[string]later.State{"drop": later.Dropped, "done": later.Done}[action]
+			if it, err = store.Close(it.ID, st, "", s.Now()); err != nil {
+				return "", err
+			}
+
+			note = it.ID + " · " + string(st) + " — " + txt.Clip(it.Text, 120)
+		case "park":
+			// Back on the parked list, off the todo; nothing for the dispatcher to do.
+			if !it.Open() {
+				return "", fmt.Errorf("%s is already %s", it.ID, it.State)
+			}
+
+			it.Back = time.Time{}
+			if err := store.Put(it); err != nil {
+				return "", err
+			}
+
+			s.Log(from, "later", it.ID, "parked again")
+
+			return it.ID + " · parked again", nil
+		default:
+			return "", fmt.Errorf("%s is parked: bring it back, park it again, or drop it", it.ID)
+		}
+
+		id = it.ID
+	default:
+		return "", fmt.Errorf("%s: not an ask (A-n), a waiting task (T-n) or a parked item (L-n)", id)
+	}
+
+	switch {
+	case via != "":
+		// Through a plugin: the owner's own answer, given on his phone or wherever the plugin reaches him.
+		note += " (answered through plugin " + via + ")"
+	case from != "hand" && from != "ui" && s.By != "hand" && s.By != "ui":
+		// A role that records what the owner said in chat says so: the answer is his words relayed, not his own click.
+		note += " (the owner's answer in chat, recorded by " + from + ")"
+	}
+
+	// The role that asked has the answer already: the dispatcher need not pass it on.
+	// A role that asked and is not up has nothing yet: the dispatcher sends it the answer, and its send starts the seat.
+	var toldSay string
+
+	switch {
+	case told != "":
+		note += "; " + told + ", who asked, is told"
+		toldSay = "; told " + told
+	case down != "":
+		note += "; " + down + ", who asked, is down: send it the answer"
+		toldSay = "; " + down + " is down: not told"
+	}
+
+	// The note is how the dispatcher hears an answer given elsewhere; one it records itself it has already.
+	role, _, _ := strings.Cut(from, "#")
+	self := role == s.Crew.Dispatcher
+
+	// The answer is written already: its note is queued past a full queue, never refused (OwnerNote).
+	if !self && !reviewed {
+		if _, err := s.OwnerNote(from, note); err != nil {
+			return "", err
+		}
+	}
+
+	// The task's turn is the dispatcher's now: it leaves the todo until the task changes. A decided item is not the
+	// task's question, so it leaves the task as it is.
+	if !decided {
+		if err := todoflow.MarkTaskAnswered(s, id, from, via); err != nil {
+			return "", err
+		}
+	}
+
+	s.Log(from, "answered", todoflow.TaskOf(s, id), note)
+
+	// An answer given in a terminal says the owner is at the machine, which holds a plugin's pushes for a while.
+	if from == "hand" && via == "" {
+		touchOwner(s)
+	}
+
+	if self {
+		return id + " · " + action + " · recorded" + toldSay, nil
+	}
+
+	if reviewed {
+		if action == "park" {
+			return id + " · park · parked, nothing queued", nil
+		}
+
+		return id + " · " + action + " · reviewed, nothing queued", nil
+	}
+
+	// The answer goes to the dispatcher now when it can take it, else with the beat.
+	s.Deliver()
+
+	return id + " · " + action + " · queued for the dispatcher" + toldSay, nil
+}
+
+// tellAsker queues the owner's answer to an ask for the role that asked it, as a line that waits for its ack and is about the ask's
+// task (send --when-idle --task), so that nobody passes it on by hand. It returns the role told, "" when none was: the asker is the
+// owner, the dispatcher (its note is the answer), the one recording the answer, a role the crew file no longer has, one placed on
+// another node or moving there, or its queue is full (logged). An asker that is not up (as send sees it: never started, released,
+// put down) is not told and nothing is queued for it: it is returned as down, for the dispatcher to send it the answer, whose send
+// starts the seat; the answer alone starts no seat. The ask is closed before this, and stays so whatever happens here. words is the
+// owner's text for an answer, the parked item's id for a park.
+func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string) {
+	asker := todoflow.AskerOf(s, ask, from)
+	if asker == "" {
+		return "", ""
+	}
+
+	var chose string
+
+	switch action {
+	case "yes":
+		chose = "yes, your recommendation «" + todoflow.Quoted(ask.Rec, todoflow.TurnAnswerMax) + "»"
+	case "done":
+		chose = "done"
+	case "answer":
+		chose = "«" + todoflow.Quoted(words, todoflow.TurnAnswerMax) + "»"
+	case "park":
+		chose = "parked for later as " + words
+	case "ignore":
+		chose = "set aside"
+	default:
+		return "", ""
+	}
+
+	if !todoflow.AskerUp(s, asker) {
+		return "", asker
+	}
+
+	switch {
+	case via != "":
+		chose += ", through plugin " + via
+	case from == "ui":
+		chose += ", on the page"
+	case from == "hand":
+		chose += ", in a terminal"
+	default:
+		chose += ", said in chat and recorded by " + from
+	}
+
+	line := "[zmina] The owner answered your " + ask.ID + " («" + todoflow.Quoted(ask.Text, todoflow.TurnHeadMax) + "»): " + chose +
+		". It is recorded in the ledger (zmina log)."
+
+	if !todoflow.QueueAsker(s, asker, ask, line) {
+		return "", ""
+	}
+
+	return asker, ""
+}
+
+// touchOwner notes that the owner answered in a terminal just now, for the crews that have plugins to hold a push by.
+func touchOwner(s *shift.Shift) {
+	// A role that says --from hand is no owner at the machine: it could hold the owner's pushes for as long as it liked.
+	if len(s.Crew.Plugins) == 0 || os.Getenv("ZMINA_ROLE") != "" {
+		return
+	}
+
+	now := s.Now()
+	_ = plugin.UpdateOwner(s.Crew.Layout().PluginOwner(), now, func(o *plugin.Owner) { o.Active = now })
+}

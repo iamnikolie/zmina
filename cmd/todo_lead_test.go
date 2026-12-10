@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 const leadSeats = "  dev:\n  research-lead:\n  researcher:\n    lead: research-lead\n"
@@ -48,7 +49,7 @@ func ownerList(t *testing.T, file string, args ...string) []string {
 	require.NoError(t, err)
 
 	var list struct {
-		Items []todoItem `json:"items"`
+		Items []todolist.Item `json:"items"`
 	}
 
 	require.NoError(t, json.Unmarshal([]byte(out), &list))

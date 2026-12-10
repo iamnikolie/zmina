@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todolist"
 )
 
 func pushCrew(t *testing.T, body string) *crew.Crew {
@@ -29,7 +30,7 @@ func pushCrew(t *testing.T, body string) *crew.Crew {
 	return c
 }
 
-func ids(items []todoItem) []string {
+func ids(items []todolist.Item) []string {
 	out := []string{}
 	for _, it := range items {
 		out = append(out, it.ID)
@@ -48,13 +49,13 @@ func TestPushDue(t *testing.T) {
 	c := pushCrew(t, "notify_on: [blocking, ask]\nnotify_again: 6h\nquiet_hours: 23:00-08:00\n")
 	st := shift.NewState()
 
-	old := todoItem{ID: "A-1", Kind: "decision", Title: "old one", Created: start.Add(-time.Hour)}
-	assert.Empty(t, ids(pushDue(c, st, []todoItem{old}, start)), "open before pushing began")
+	old := todolist.Item{ID: "A-1", Kind: "decision", Title: "old one", Created: start.Add(-time.Hour)}
+	assert.Empty(t, ids(pushDue(c, st, []todolist.Item{old}, start)), "open before pushing began")
 	assert.True(t, st.PushFrom.Equal(start))
 
-	block := todoItem{ID: "A-2", Kind: "check", Title: "login", Blocks: "dev", Created: start.Add(time.Minute)}
-	fresh := todoItem{ID: "A-3", Kind: "decision", Title: "name", Created: start.Add(2 * time.Minute)}
-	items := []todoItem{old, block, fresh}
+	block := todolist.Item{ID: "A-2", Kind: "check", Title: "login", Blocks: "dev", Created: start.Add(time.Minute)}
+	fresh := todolist.Item{ID: "A-3", Kind: "decision", Title: "name", Created: start.Add(2 * time.Minute)}
+	items := []todolist.Item{old, block, fresh}
 
 	assert.Equal(t, []string{"A-2", "A-3"}, ids(pushDue(c, st, items, start.Add(3*time.Minute))))
 	assert.Empty(t, ids(pushDue(c, st, items, start.Add(4*time.Minute))), "once")
@@ -63,19 +64,19 @@ func TestPushDue(t *testing.T) {
 		"still blocking after notify_again")
 
 	// A reminder's own ask went with the reminder.
-	byAlarm := todoItem{ID: "A-4", Kind: "check", Title: "standup", Created: start.Add(7 * time.Hour), byAlarm: true}
+	byAlarm := todolist.Item{ID: "A-4", Kind: "check", Title: "standup", Created: start.Add(7 * time.Hour), ByAlarm: true}
 	items = append(items, byAlarm)
 	assert.Equal(t, []string{"A-4"}, ids(pushDue(c, st, items, start.Add(7*time.Hour))),
 		"reminders not pushed: its ask is a new ask like any")
 
 	// Answered: it leaves the record; a later item of the same id would be new.
-	items = []todoItem{old, fresh}
+	items = []todolist.Item{old, fresh}
 	assert.Empty(t, ids(pushDue(c, st, items, start.Add(8*time.Hour))))
 	assert.NotContains(t, st.Pushed, "A-2")
 
 	// Quiet hours hold it; the first beat after them sends it.
 	night := time.Date(2026, 11, 9, 23, 30, 0, 0, warsaw)
-	late := todoItem{ID: "T-5", Kind: "waiting", Title: "merge it?", Blocks: "dev", Created: night}
+	late := todolist.Item{ID: "T-5", Kind: "waiting", Title: "merge it?", Blocks: "dev", Created: night}
 	items = append(items, late)
 	assert.Empty(t, ids(pushDue(c, st, items, night)))
 	assert.Empty(t, ids(pushDue(c, st, items, night.Add(8*time.Hour+29*time.Minute))))
@@ -85,20 +86,20 @@ func TestPushDue(t *testing.T) {
 	c = pushCrew(t, "notify_on: [reminder, ask]\n")
 	st = shift.NewState()
 	st.PushFrom = start
-	assert.Empty(t, ids(pushDue(c, st, []todoItem{byAlarm}, start.Add(8*time.Hour))))
-	waiting := todoItem{ID: "T-6", Kind: "waiting", Title: "review", Blocks: "dev", Created: start.Add(time.Hour)}
-	assert.Empty(t, ids(pushDue(c, st, []todoItem{waiting}, start.Add(8*time.Hour))), "blocking not on")
+	assert.Empty(t, ids(pushDue(c, st, []todolist.Item{byAlarm}, start.Add(8*time.Hour))))
+	waiting := todolist.Item{ID: "T-6", Kind: "waiting", Title: "review", Blocks: "dev", Created: start.Add(time.Hour)}
+	assert.Empty(t, ids(pushDue(c, st, []todolist.Item{waiting}, start.Add(8*time.Hour))), "blocking not on")
 }
 
 // A push says an item's id with the title someone gave it, else its kind: never its text or a recommendation.
 func TestPushText(t *testing.T) {
-	one := todoItem{ID: "A-2", Kind: "check", Title: "log in on the box", named: "log in on the box", Blocks: "dev"}
-	assert.Equal(t, "waits on you: A-2 log in on the box (blocks dev)", pushText([]todoItem{one}))
+	one := todolist.Item{ID: "A-2", Kind: "check", Title: "log in on the box", Named: "log in on the box", Blocks: "dev"}
+	assert.Equal(t, "waits on you: A-2 log in on the box (blocks dev)", pushText([]todolist.Item{one}))
 
-	untitled := todoItem{ID: "A-3", Kind: "decision", Text: "Which name? The secret plan", Rec: "acme"}
-	task := todoItem{ID: "T-12", Kind: "waiting", Title: "Merge the branch with the key", Text: "Merge the branch with " +
+	untitled := todolist.Item{ID: "A-3", Kind: "decision", Text: "Which name? The secret plan", Rec: "acme"}
+	task := todolist.Item{ID: "T-12", Kind: "waiting", Title: "Merge the branch with the key", Text: "Merge the branch with " +
 		"the key", Blocks: "rev"}
-	got := pushText([]todoItem{one, untitled, task})
+	got := pushText([]todolist.Item{one, untitled, task})
 	assert.Equal(t, "3 wait on you: A-2 log in on the box (blocks dev); A-3 decision; T-12 task (blocks rev)", got)
 	assert.NotContains(t, got, "acme")
 	assert.NotContains(t, got, "secret")
