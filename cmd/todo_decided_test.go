@@ -582,13 +582,13 @@ func TestUIDecidedHoldsNothingAndIsNotCounted(t *testing.T) {
 	// A decided item is never late on its card, however old; a check is.
 	now := time.Now()
 	old := now.Add(-3 * 24 * time.Hour)
-	x := &itemIndex{now: now, asks: map[string]asks.Ask{
+	x := &board.ItemIndex{Now: now, Asks: map[string]asks.Ask{
 		"A-1": {ID: "A-1", Kind: asks.Decided, State: asks.Open, Created: old},
 		"A-2": {ID: "A-2", Kind: asks.Check, State: asks.Open, Created: old},
 	}}
-	assert.False(t, x.card("A-1").Overdue)
-	assert.True(t, x.card("A-2").Overdue)
-	assert.Equal(t, "need", x.card("A-1").State)
+	assert.False(t, x.Card("A-1").Overdue)
+	assert.True(t, x.Card("A-2").Overdue)
+	assert.Equal(t, "need", x.Card("A-1").State)
 }
 
 // The beat closes a decided item past the week by itself: it is not left open and unseen until the next todo decided. A

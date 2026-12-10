@@ -15,7 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func getItems(t *testing.T, base, node, crew, ids string) (map[string]itemCard, int) {
+func getItems(t *testing.T, base, node, crew, ids string) (map[string]board.ItemCard, int) {
 	t.Helper()
 
 	resp, err := http.Get(base + "/api/items?" + url.Values{"node": {node}, "crew": {crew}, "ids": {ids}}.Encode())
@@ -28,7 +28,7 @@ func getItems(t *testing.T, base, node, crew, ids string) (map[string]itemCard, 
 	}
 
 	var out struct {
-		Items map[string]itemCard `json:"items"`
+		Items map[string]board.ItemCard `json:"items"`
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&out))
 
@@ -60,7 +60,7 @@ func TestItemsResolveAChain(t *testing.T) {
 	items, code := getItems(t, srv.URL, "", "default", "T-1,l-1,T-2,A-1,T-3,L-2,A-2,T-8")
 	require.Equal(t, http.StatusOK, code)
 
-	ids := func(c itemCard) string {
+	ids := func(c board.ItemCard) string {
 		var s []string
 		for _, st := range c.Chain {
 			s = append(s, st.ID)
@@ -122,7 +122,7 @@ func TestItemsQueuedThenInWork(t *testing.T) {
 	require.NoError(t, err)
 
 	var out struct {
-		Items map[string]itemCard `json:"items"`
+		Items map[string]board.ItemCard `json:"items"`
 	}
 	require.NoError(t, json.Unmarshal(data, &out))
 	assert.Contains(t, []string{"with", "queued"}, out.Items["T-1"].State, "its role is not working on it")

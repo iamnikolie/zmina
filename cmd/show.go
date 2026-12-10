@@ -50,7 +50,7 @@ func (a *app) showCommand() *cobra.Command {
 			}
 
 			return a.readState(func(s *shift.Shift) error {
-				var x *itemIndex
+				var x *board.ItemIndex
 
 				for i, id := range ids {
 					if i > 0 {
@@ -61,10 +61,10 @@ func (a *app) showCommand() *cobra.Command {
 					switch fam {
 					case "T", "L", "A":
 						if x == nil {
-							x = readItemIndex(s)
+							x = board.ReadItemIndex(s)
 						}
 
-						fmt.Fprint(a.out, itemText(x.card(id), x.now))
+						fmt.Fprint(a.out, itemText(x.Card(id), x.Now))
 					case "S":
 						fmt.Fprint(a.out, a.lineText(s, id))
 					case "R":
@@ -90,39 +90,13 @@ func normalID(s string) (string, error) {
 	return strings.ToUpper(m[1]) + "-" + strings.TrimLeft(m[2], "0"), nil
 }
 
-// textCard is a card of the plain families as lines: the head line (id and what it is), the details, the one command
-// to act. zmina show prints it; the cockpit's /api/items serves it as it is.
-type textCard struct {
-	Head  string   `json:"head"`
-	Lines []string `json:"lines,omitempty"`
-	Act   string   `json:"act,omitempty"`
-}
-
-func (c textCard) String() string {
-	var b strings.Builder
-
-	fmt.Fprintln(&b, c.Head)
-
-	for _, l := range c.Lines {
-		if l != "" {
-			fmt.Fprintln(&b, "  "+l)
-		}
-	}
-
-	if c.Act != "" {
-		fmt.Fprintln(&b, "  act: "+c.Act)
-	}
-
-	return b.String()
-}
-
-// cardText is a textCard's lines.
+// cardText is a board.TextCard's lines.
 func cardText(head string, lines []string, act string) string {
-	return textCard{Head: head, Lines: lines, Act: act}.String()
+	return board.TextCard{Head: head, Lines: lines, Act: act}.String()
 }
 
 // itemText is a task, parked item or ask as the cockpit's card says it, in lines.
-func itemText(c itemCard, now time.Time) string {
+func itemText(c board.ItemCard, now time.Time) string {
 	if !c.Found {
 		return cardText(c.ID+" · not found in this crew's ledger", nil, "")
 	}
@@ -240,7 +214,7 @@ func itemText(c itemCard, now time.Time) string {
 }
 
 // itemState is where a piece of work stands, in words.
-func itemState(c itemCard) string {
+func itemState(c board.ItemCard) string {
 	switch c.State {
 	case "need":
 		return "waits on the owner"
@@ -279,7 +253,7 @@ func (a *app) lineText(s *shift.Shift, id string) string {
 }
 
 // lineCard is lineText's lines; false when the line waits for no ack and is not in the log.
-func lineCard(s *shift.Shift, id string) (textCard, bool) {
+func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
 	if ack, ok := s.State.Acks[id]; ok {
 		state := "queued for " + ack.Role + ", not delivered yet"
 		if !ack.First.IsZero() {
@@ -289,7 +263,7 @@ func lineCard(s *shift.Shift, id string) (textCard, bool) {
 			}
 		}
 
-		return textCard{Head: id + " · " + txt.Clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
+		return board.TextCard{Head: id + " · " + txt.Clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
 			Act: "zmina lines --role " + ack.Role}, true
 	}
 
@@ -303,14 +277,14 @@ func lineCard(s *shift.Shift, id string) (textCard, bool) {
 					state = "dropped unacked (too many waiting)"
 				}
 
-				return textCard{Head: id + " · " + txt.Clip(oneLine(text), 120),
+				return board.TextCard{Head: id + " · " + txt.Clip(oneLine(text), 120),
 					Lines: []string{"a line for " + txt.Dash(e.Role) + " · " + state + " · " + e.TS.Local().Format(time.DateTime)},
 					Act:   "zmina log --role " + e.Role}, true
 			}
 		}
 	}
 
-	return textCard{Head: id + " · waits for no ack and is not in the log"}, false
+	return board.TextCard{Head: id + " · waits for no ack and is not in the log"}, false
 }
 
 // alarmText is a reminder or alarm.
@@ -321,10 +295,10 @@ func alarmText(s *shift.Shift, id string) string {
 }
 
 // alarmCard is alarmText's lines; false when the alarm does not read.
-func alarmCard(s *shift.Shift, id string) (textCard, bool) {
+func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
 	al, err := alarmStore(s.Crew).Get(id)
 	if err != nil {
-		return textCard{Head: id + " · " + err.Error()}, false
+		return board.TextCard{Head: id + " · " + err.Error()}, false
 	}
 
 	when := al.At.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
@@ -353,7 +327,7 @@ func alarmCard(s *shift.Shift, id string) (textCard, bool) {
 		act = "zmina remind off " + al.ID
 	}
 
-	return textCard{Head: al.ID + " · " + txt.Clip(oneLine(al.Text), 160), Lines: []string{
+	return board.TextCard{Head: al.ID + " · " + txt.Clip(oneLine(al.Text), 160), Lines: []string{
 		what + " · for " + al.For() + " · " + state,
 		ifSet("error: ", al.Err),
 		ifSet("last try failed: ", al.TryErr),
@@ -368,10 +342,10 @@ func lessonText(s *shift.Shift, id string) string {
 }
 
 // lessonCard is lessonText's lines; false when the lesson does not read.
-func lessonCard(s *shift.Shift, id string) (textCard, bool) {
+func lessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
 	l, err := lessonStore(s.Crew).Get(id)
 	if err != nil {
-		return textCard{Head: id + " · " + err.Error()}, false
+		return board.TextCard{Head: id + " · " + err.Error()}, false
 	}
 
 	from := "from " + txt.Dash(l.Role)
@@ -379,7 +353,7 @@ func lessonCard(s *shift.Shift, id string) (textCard, bool) {
 		from += " · " + l.Task
 	}
 
-	return textCard{Head: l.ID + " · " + txt.Clip(oneLine(l.Rule), 160), Lines: []string{
+	return board.TextCard{Head: l.ID + " · " + txt.Clip(oneLine(l.Rule), 160), Lines: []string{
 		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
 		ifSet("why: ", txt.Clip(oneLine(l.Why), 300)),
 	}, Act: "zmina lesson show " + l.ID}, true
@@ -387,11 +361,11 @@ func lessonCard(s *shift.Shift, id string) (textCard, bool) {
 
 // plainCard is the card of an id of the families that have no chain: a line (S-), a reminder or alarm (R-), a lesson
 // (LS-), the same lines zmina show prints. The cockpit's /api/items serves it.
-func plainCard(s *shift.Shift, id string) itemCard {
-	c := itemCard{ID: id}
+func plainCard(s *shift.Shift, id string) board.ItemCard {
+	c := board.ItemCard{ID: id}
 
 	var (
-		card textCard
+		card board.TextCard
 		ok   bool
 	)
 
@@ -408,7 +382,7 @@ func plainCard(s *shift.Shift, id string) itemCard {
 	}
 
 	if !ok {
-		return itemCard{ID: id}
+		return board.ItemCard{ID: id}
 	}
 
 	c.Found, c.Plain = true, &card

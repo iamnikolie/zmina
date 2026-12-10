@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -518,7 +519,7 @@ func TestActionAskHasNoCockpitYes(t *testing.T) {
 	require.NoError(t, err)
 
 	var out struct {
-		Items map[string]itemCard `json:"items"`
+		Items map[string]board.ItemCard `json:"items"`
 	}
 	require.NoError(t, json.Unmarshal(data, &out))
 	assert.Equal(t, "need", out.Items[id].State)
