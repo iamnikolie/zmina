@@ -487,14 +487,14 @@ func TestRulesSize(t *testing.T) {
 	withBoot := strings.Replace(crewYAML, "  designer:\n", "  designer:\n    boot: read the brief\n", 1)
 	plain := fixtureWith(t, withBoot)
 	r := plain.s.Crew.Roles["designer"]
-	assert.Equal(t, len(RoleRules)+2+len(BellRule)+2, plain.s.RulesSize(r), "a typed-to Claude role: the owner, wait and doorbell rules")
+	assert.Equal(t, len(seatRules)+2+len(BellRule)+2, plain.s.RulesSize(r), "a typed-to Claude role: the owner, wait, command sheet and doorbell rules")
 
 	body := strings.Replace(withBoot, "roles:\n", "read_guard: true\nroles:\n", 1)
 	f, _ := nativeFixture(t, body)
 	r = f.s.Crew.Roles["designer"]
 	size := f.s.RulesSize(r)
 	assert.Greater(t, size, len(RoleRules)+len(ReadRule)+len(ReadGuardRule), "inbox, ack and read rules on top")
-	assert.Less(t, size, 5000, "zmina's own rules stay under 5k characters a Claude role")
+	assert.Less(t, size, 6500, "zmina's own rules stay under 6.5k characters a Claude role (4.7k, and the command sheet's 1.4k)")
 
 	boot := f.s.BootText(r)
 	assert.Equal(t, len(boot)-len(r.Boot), size, "the boot line without the role's own text")

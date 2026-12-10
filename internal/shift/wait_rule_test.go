@@ -39,7 +39,7 @@ func TestBootCarriesTheDecideRuleWhenOn(t *testing.T) {
 	before := s.BootText(r)
 	assert.NotContains(t, before, "zmina todo decided")
 	assert.NotContains(t, s.BootText(s.Crew.Roles["dispatcher"]), DecideRule)
-	assert.Equal(t, "read AGENTS.md\n\n"+RoleRules+"\n\n"+BellRule, before, "off: as it was")
+	assert.Equal(t, "read AGENTS.md\n\n"+seatRules+"\n\n"+BellRule, before, "off: as it was")
 
 	on := true
 	s.Crew.Decide = &on
