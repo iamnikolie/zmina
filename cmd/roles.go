@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -212,7 +213,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", n)
 	}
 
-	if line := lessonsLine(s.Crew); line != "" {
+	if line := lesson.Line(s.Crew); line != "" {
 		fmt.Fprintln(a.out, line)
 	}
 
@@ -441,7 +442,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", n)
 	}
 
-	if line := lessonsLine(s.Crew); line != "" {
+	if line := lesson.Line(s.Crew); line != "" {
 		fmt.Fprintln(a.out, line)
 	}
 

@@ -17,8 +17,8 @@ import (
 var execWithoutDeadline = map[string]string{
 	"cmd/attach.go":                  "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
 	"cmd/turnend.go":                 "started detached and never waited for; it ends itself within turnEndWait",
-	"cmd/lesson.go":                  "the daily run started detached and never waited for; its own git and seat calls end",
-	"cmd/learn_pass.go":              "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
+	"internal/lesson/crew.go":        "the daily run started detached and never waited for; its own git and seat calls end",
+	"internal/learn/weekly.go":       "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
 	"cmd/memory.go":                  "the memory pass started detached and never waited for; its seat has SeatTimeout",
 	"cmd/plain.go":                   "the plain text's run started detached and never waited for; its seat has plainTimeout",
 	"cmd/gocache.go":                 "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",

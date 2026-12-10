@@ -182,16 +182,16 @@ func TestLessonsDue(t *testing.T) {
 	c := &crew.Crew{Lessons: crew.Lessons{On: true, At: "06:00"}}
 	morning := time.Date(2026, 11, 9, 6, 30, 0, 0, c.Location())
 
-	assert.True(t, lessonsDue(c, lesson.RunState{}, 3, morning))
-	assert.False(t, lessonsDue(c, lesson.RunState{}, 0, morning), "nothing waits")
-	assert.False(t, lessonsDue(c, lesson.RunState{}, 3, morning.Add(-time.Hour)), "before its time")
-	assert.False(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-10 * time.Minute)}, 3, morning), "ran today")
-	assert.True(t, lessonsDue(c, lesson.RunState{LastRun: morning.Add(-24 * time.Hour)}, 3, morning), "ran yesterday")
-	assert.True(t, lessonsDue(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an open MR takes them")
-	assert.False(t, lessonsDue(c, lesson.RunState{Running: morning.Add(-5 * time.Minute)}, 3, morning), "one is going")
+	assert.True(t, lesson.Due(c, lesson.RunState{}, 3, morning))
+	assert.False(t, lesson.Due(c, lesson.RunState{}, 0, morning), "nothing waits")
+	assert.False(t, lesson.Due(c, lesson.RunState{}, 3, morning.Add(-time.Hour)), "before its time")
+	assert.False(t, lesson.Due(c, lesson.RunState{LastRun: morning.Add(-10 * time.Minute)}, 3, morning), "ran today")
+	assert.True(t, lesson.Due(c, lesson.RunState{LastRun: morning.Add(-24 * time.Hour)}, 3, morning), "ran yesterday")
+	assert.True(t, lesson.Due(c, lesson.RunState{Open: &lesson.Open{Branch: "lessons/x"}}, 3, morning), "an open MR takes them")
+	assert.False(t, lesson.Due(c, lesson.RunState{Running: morning.Add(-5 * time.Minute)}, 3, morning), "one is going")
 
 	off := &crew.Crew{Lessons: crew.Lessons{}}
-	assert.False(t, lessonsDue(off, lesson.RunState{}, 3, morning), "off")
+	assert.False(t, lesson.Due(off, lesson.RunState{}, 3, morning), "off")
 }
 
 // A spent week skips the day's run once: the ticker's start records the day, so it is not due again at the next beat.
@@ -219,7 +219,7 @@ func TestLessonsSpentWeekSkipsTheDayOnce(t *testing.T) {
 	st, err = lesson.LoadState(lessonDir(c))
 	require.NoError(t, err)
 	assert.False(t, st.LastRun.IsZero(), "the skipped day is recorded")
-	assert.False(t, lessonsDue(c, st, 1, time.Now()), "not due again at the next beat")
+	assert.False(t, lesson.Due(c, st, 1, time.Now()), "not due again at the next beat")
 }
 
 // lessonsRepo is an agentic-os with an origin, the crew's agents dir in it.
@@ -365,7 +365,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	// He ticks the todo before the hourly check: the forge still says it was merged, and the checkout catches up.
 	_, _, err = zm(t, file, "todo", "done", st.Open.Todo)
 	require.NoError(t, err)
-	a.lessonsBeat(time.Now().Add(lessonsRecheck))
+	a.lessonsBeat(time.Now().Add(lesson.Recheck))
 
 	out, _, err = zm(t, file, "lesson", "ls", "--all")
 	require.NoError(t, err)
@@ -404,21 +404,21 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 
 func TestLessonDraftLine(t *testing.T) {
 	r := lesson.Result{Branch: "lessons/2026-11-09"}
-	assert.Equal(t, "pushed origin refs/heads/lessons/2026-11-09 (no MR url in the push reply)", lessonDraftLine(r, ""))
+	assert.Equal(t, "pushed origin refs/heads/lessons/2026-11-09 (no MR url in the push reply)", lesson.DraftLine(r, ""))
 
 	r.MRURL = "https://gitlab.com/acme/agentic-os/-/merge_requests/12"
-	assert.Contains(t, lessonDraftLine(r, "origin"), "not read back")
+	assert.Contains(t, lesson.DraftLine(r, "origin"), "not read back")
 
 	r.Draft, r.DraftVia = "yes", "glab"
-	assert.Equal(t, "draft https://gitlab.com/acme/agentic-os/-/merge_requests/12 (read by glab)", lessonDraftLine(r, "origin"))
+	assert.Equal(t, "draft https://gitlab.com/acme/agentic-os/-/merge_requests/12 (read by glab)", lesson.DraftLine(r, "origin"))
 
 	r.Draft = "no"
-	assert.Contains(t, lessonDraftLine(r, "origin"), "NOT A DRAFT")
+	assert.Contains(t, lesson.DraftLine(r, "origin"), "NOT A DRAFT")
 
 	r.Pushed = true
-	assert.True(t, strings.HasPrefix(lessonTodoText(r, lessonRun{}, 0), "NOT A DRAFT: GitLab holds "+r.MRURL),
+	assert.True(t, strings.HasPrefix(lesson.TodoText(r, lesson.Run{}, 0), "NOT A DRAFT: GitLab holds "+r.MRURL),
 		"the owner reads the todo, not the log")
-	assert.Contains(t, lessonTodoText(r, lessonRun{}, 0), "by mistake. MR "+r.MRURL+" on")
+	assert.Contains(t, lesson.TodoText(r, lesson.Run{}, 0), "by mistake. MR "+r.MRURL+" on")
 }
 
 // A deny file that is named but cannot be read refuses lessons instead of letting them through unchecked.
@@ -437,7 +437,7 @@ func TestLessonsHeldAfterARefusedPush(t *testing.T) {
 	c := &crew.Crew{Lessons: crew.Lessons{On: true, At: "06:00"}}
 	morning := time.Date(2026, 11, 9, 6, 30, 0, 0, c.Location())
 
-	assert.False(t, lessonsDue(c, lesson.RunState{Held: "push refused"}, 3, morning))
+	assert.False(t, lesson.Due(c, lesson.RunState{Held: "push refused"}, 3, morning))
 }
 
 // A role with its own AGENT.md keeps it; one without goes to the crew file's target, else the repository's AGENTS.md, else
@@ -447,13 +447,13 @@ func TestLessonTargets(t *testing.T) {
 	_, checkout := lessonsRepo(t)
 	withTop(t, file, "agents: "+filepath.Join(checkout, "agents")+"\nlessons:\n  targets: {qa: docs/qa.md}\n")
 
-	got := lessonTargets(mustCrew(t, file), checkout)
+	got := lesson.Targets(mustCrew(t, file), checkout)
 	assert.NotContains(t, got, "dev", "it has its AGENT.md")
 	assert.Equal(t, "CLAUDE.md", got["ops"], "no AGENTS.md in the repository")
 	assert.Equal(t, "docs/qa.md", got["qa"])
 
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, "AGENTS.md"), []byte("# Agents\n"), 0o644))
-	assert.Equal(t, "AGENTS.md", lessonTargets(mustCrew(t, file), checkout)["ops"])
+	assert.Equal(t, "AGENTS.md", lesson.Targets(mustCrew(t, file), checkout)["ops"])
 }
 
 // questionSeat is a lessons seat that answers every lesson in its prompt as a conflict, with the question asks gives
@@ -518,7 +518,7 @@ func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 		var out []string
 
 		for _, n := range signalsOf(t, mustCrew(t, file)) {
-			if strings.Contains(n, lessonQuestionsTitle) {
+			if strings.Contains(n, lesson.QuestionsTitle) {
 				out = append(out, n)
 			}
 		}
@@ -621,10 +621,10 @@ func TestOldLessonQuestionsLeaveTheOwnersTodo(t *testing.T) {
 	c := mustCrew(t, file)
 	store := askStore(c)
 
-	old, err := store.Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle, Text: "The lessons run committed nothing; it has questions for you.\nQuestion: LS-4 (Use Go): every role?",
+	old, err := store.Add(asks.Ask{Kind: asks.Check, Title: lesson.QuestionsTitle, Text: "The lessons run committed nothing; it has questions for you.\nQuestion: LS-4 (Use Go): every role?",
 		Role: "ticker", By: "ticker"}, time.Now().Add(-48*time.Hour))
 	require.NoError(t, err)
-	mine, err := store.Add(asks.Ask{Kind: asks.Check, Title: lessonQuestionsTitle, Text: "my own list", Role: "dev", By: "dev", Class: asks.Look}, time.Now())
+	mine, err := store.Add(asks.Ask{Kind: asks.Check, Title: lesson.QuestionsTitle, Text: "my own list", Role: "dev", By: "dev", Class: asks.Look}, time.Now())
 	require.NoError(t, err)
 
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
@@ -633,7 +633,7 @@ func TestOldLessonQuestionsLeaveTheOwnersTodo(t *testing.T) {
 	got, err := store.Get(old.ID)
 	require.NoError(t, err)
 	assert.Equal(t, asks.Done, got.State)
-	assert.Equal(t, lessonQuestionsMoved, got.Answer)
+	assert.Equal(t, lesson.QuestionsMoved, got.Answer)
 	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), old.ID+", from the owner's todo: The lessons run committed nothing; it has questions for you. Question: LS-4 (Use Go): every role?")
 
 	got, err = store.Get(mine.ID)
@@ -673,12 +673,12 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				require.NoError(t, err)
 
 				question := q.ID + " (" + q.Rule + "): Should this apply to every role?"
-				run := lessonRun{dir: lessonDir(c), crew: c, cfg: lesson.Config{Branch: "main"}, lessons: []lesson.Lesson{q}}
+				run := lesson.Run{Dir: lessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"}, Lessons: []lesson.Lesson{q}}
 				res := lesson.Result{Questions: []string{question}}
 				pushed := mode != "questions only"
 
 				if pushed {
-					run.lessons = append(run.lessons, ap)
+					run.Lessons = append(run.Lessons, ap)
 					res.Pushed, res.Branch, res.Base, res.Tip = true, "lessons/review", "base", "new-tip"
 					res.Applied = []lesson.Applied{{ID: ap.ID, File: "AGENTS.md", Commit: "new-tip"}}
 				}
@@ -691,18 +691,18 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 						Todo: mrTodo.ID}
 					require.NoError(t, lesson.SaveState(lessonDir(c), lesson.RunState{Open: open}))
 
-					run.cfg.Onto = open
+					run.Cfg.Onto = open
 				}
 
 				// full: the dispatcher's notes are at their cap, so a note cannot be queued; else they are emptied.
-				finish := func(run lessonRun, res lesson.Result, full bool) error {
+				finish := func(run lesson.Run, res lesson.Result, full bool) error {
 					return a.withState(func(s *shift.Shift) error {
 						s.State.Signals = nil
 						for i := 0; full && i < shift.SignalsMax; i++ {
 							s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
 						}
 
-						return lessonFinish(s, run, res, nil, false)
+						return lesson.Finish(s, run, res, nil, false)
 					})
 				}
 
@@ -726,7 +726,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 					}
 
 					for _, p := range askStore(c).Pending() {
-						assert.NotEqual(t, lessonQuestionsTitle, p.Title, "no todo of its own for the owner")
+						assert.NotEqual(t, lesson.QuestionsTitle, p.Title, "no todo of its own for the owner")
 					}
 
 					return strings.Contains(strings.Join(signalsOf(t, c), "\n"), question)
@@ -792,8 +792,8 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				// The next run, the todo writable again and the notes read, asks it.
 				q, err = lessonStore(c).Get(q.ID)
 				require.NoError(t, err)
-				require.NoError(t, finish(lessonRun{dir: lessonDir(c), crew: c, cfg: lesson.Config{Branch: "main"},
-					lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}, false))
+				require.NoError(t, finish(lesson.Run{Dir: lessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"},
+					Lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}, false))
 				mode = "questions only" // a run with nothing pushed: its questions go to the dispatcher
 				assert.True(t, asking(), "asked by the next run")
 				assert.Equal(t, lesson.Dropped, stateOf(q.ID))
@@ -816,7 +816,7 @@ func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 
 		res := lesson.Result{Questions: []string{l.ID + " needs confirmation: should this apply to every role?"}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
-			return lessonFinish(s, lessonRun{dir: lessonDir(c), crew: c, lessons: []lesson.Lesson{l}}, res, nil, false)
+			return lesson.Finish(s, lesson.Run{Dir: lessonDir(c), Crew: c, Lessons: []lesson.Lesson{l}}, res, nil, false)
 		}))
 	}
 
@@ -858,7 +858,7 @@ func TestLessonsFollowDoesNotSettleWhatWasFoldedInMeanwhile(t *testing.T) {
 	}
 
 	a := &app{out: io.Discard, err: os.Stderr, crew: file}
-	later := time.Now().Add(lessonsCheckEvery)
+	later := time.Now().Add(lesson.CheckEvery)
 
 	a.lessonsBeat(later)
 

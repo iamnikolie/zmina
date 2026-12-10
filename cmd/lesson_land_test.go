@@ -81,7 +81,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 		for _, a := range all {
 			assert.NotEqual(t, "Lessons MR to review", a.Title, "no MR, no MR todo")
 
-			if a.Title == lessonsLandedTitle {
+			if a.Title == lesson.LandedTitle {
 				landed = a
 			}
 		}
@@ -170,5 +170,5 @@ func TestLessonsAutoMergeKeepsAWideningLessonForTheOwner(t *testing.T) {
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lessons MR to review")
-	assert.NotContains(t, todo, lessonsLandedTitle)
+	assert.NotContains(t, todo, lesson.LandedTitle)
 }
