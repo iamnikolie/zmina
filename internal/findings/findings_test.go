@@ -115,3 +115,49 @@ func TestTheGuardsKeepAFindingFromBeingHeldBack(t *testing.T) {
 		assert.Equal(t, want, Evidence(why), why)
 	}
 }
+
+func TestMinorsAreTheFindingsMarkedMinor(t *testing.T) {
+	text := "Good to go.\n\nF1 — minor — api/login.go:12. The comment says form, not page.\n" +
+		"F2 — major — api/login.go:40. The nil user is not checked.\n" +
+		"- **F3**: [minor] `api/a.go:7-9` — A major refactor of the helper is overdue,\n  but not for this change.\n" +
+		"F4 – Minor [security] – b.go:3:5. The name is logged.\n" +
+		"F5 — minor — no place. Names no path:line.\n" +
+		"F6 — a.go:1. Marked with no severity; the text says minor.\n" +
+		"F7 — blocker — c.go:2. A minor typo that breaks the build."
+
+	found, err := Split(text)
+	require.NoError(t, err)
+
+	assert.Equal(t, []Minor{
+		{ID: "F1", Where: "api/login.go:12", Text: "The comment says form, not page."},
+		{ID: "F3", Where: "api/a.go:7-9", Text: "A major refactor of the helper is overdue, but not for this change."},
+		{ID: "F4", Class: "security", Where: "b.go:3:5", Text: "The name is logged."},
+		{ID: "F5", Text: "no place. Names no path:line."},
+	}, Minors(found), "the severity on the F line decides, not what the text says; a major or none is not taken")
+}
+
+func TestMinorLine(t *testing.T) {
+	assert.Equal(t, "- T-12 a.go:12 — The lock is taken twice.", Minor{Where: "a.go:12", Text: "The lock is taken twice."}.Line("T-12"))
+	assert.Equal(t, "- T-12 a.go:12 [security] — x", Minor{Where: "a.go:12", Class: "security", Text: "x"}.Line("T-12"))
+	assert.Equal(t, "- T-12 — x", Minor{Text: "x"}.Line("T-12"))
+	assert.Equal(t, "- T-12 a.go:12", Minor{Where: "a.go:12"}.Line("T-12"))
+}
+
+func TestMinorsOfAClippedFindingStayWithinTextMax(t *testing.T) {
+	found, err := Split("F1 — minor — a.go:1. " + strings.Repeat("é", TextMax))
+	require.NoError(t, err)
+
+	got := Minors(found)
+	require.Len(t, got, 1)
+	assert.LessOrEqual(t, len(got[0].Text), TextMax+len("…"))
+}
+
+func TestSplitSaysWhenThereIsNoFindingApart(t *testing.T) {
+	_, err := Split("fine, ship it")
+	require.ErrorIs(t, err, ErrNone)
+	require.ErrorIs(t, err, ErrSplit)
+
+	_, err = Split("F1 — a.go:1. x", "F1 — b.go:2. y")
+	require.ErrorIs(t, err, ErrSplit)
+	assert.NotErrorIs(t, err, ErrNone, "a malformed result is not an empty one")
+}

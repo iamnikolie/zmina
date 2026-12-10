@@ -42,6 +42,9 @@ its lines is held back any more.
   merged yet (zmina task show T-14)`, or `the merge loop takes it` when the crew's loop runs for the task's repository. No
   line for the owner's hand, zmina itself, a role gone from the crew file, a copy gone down, or one on another node or moving
   there; a line the queue refuses is an event (`review-filer`), and the close prints `review: told lead, who filed T-14`.
+  The accept's F lines marked `minor` are not lost: zmina parks them in one open item per repository in `zmina later`, `Minor review
+  findings: <repo>`, a line each (`- T-14 api/login.go:40 — text`); see them with `zmina later ls --full`. Event `review-minors`; a
+  result that does not split never holds the verdict back.
 - **Reject.** zmina reopens the author's task with the reviewer's note (`review T-2 by reviewer rejected this (round 1 of 2,
   reviewed at 0123456789ab): …`), hands it out again and starts the author's seat when it is down. `reviewed at` is the first 12
   hex of the head the review was of (its `review.head`): the base the author's fix is measured from, `git diff <it>..HEAD`. A
@@ -78,7 +81,7 @@ its lines is held back any more.
     confirmed and sent, 2 held back (cosmetic 1, fixed 1). Those held back are recorded for the owner and not sent. Fix these: F1 — …`.
     It names neither the review, the verify task nor the reviewer's note, and the author's own `task show` does not either (its
     `review-reopened` event: `rejected in round 1 of 2: 1 of 3 findings confirmed and sent, …`): nothing the author is handed leads to
-    a held-back finding. The review's `task result` still reads it: what is held back is what is not sent, not a wall. The next round's
+    a held-back finding. The review's `task result` still reads it. The next round's
     review is told which were sent (`verify T-3 confirmed F1 and held back the rest`) and, for every earlier round, which were
     checked and held back, by id, verdict and the verifier's why, not their text (`Checked against the code by a verifier and held
     back, not sent to the author: T-2 F2 cosmetic: "…". Do not raise them again unless the head changed what they point at.`); in
@@ -114,9 +117,8 @@ its lines is held back any more.
   plant when it cites its file (the path or its tail) and a line within 3 of it, or a range of at most 6 lines that comes that
   near (a wider range is about a function or a file and names nothing); of several, the closest. It is the plant's for sure
   (tight) when it cites the plant's line alone, or comes within a line of it and quotes the operator or word the plant changed
-  (`<=`, `&&`, `false`, …). A mutation may turn a wrong line of the author's into a right one (an off-by-one `<` made `<=`): the
-  reviewer then reads a right line, and an accept is scored missed though the work's line was never reviewed as shipped; rare,
-  and not guarded. `zmina doctor`'s `review` line says `plant 1 in 10`.
+  (`<=`, `&&`, `false`, …). A mutation may turn a wrong line of the author's into a right one (an off-by-one `<` made `<=`): an accept is
+  then scored missed; rare, and not guarded. `zmina doctor`'s `review` line says `plant 1 in 10`.
   - **The copy.** The planted review reads a review copy, not the author's worktree: a `git clone --shared` of the work's
     repository at `worktrees/.review/<random key>/<the work's worktree name>`, so the path names no review, with no remote, on a
     branch named as the work's at the reviewed head, its base branch at the base's commit, and the defect amended into the head

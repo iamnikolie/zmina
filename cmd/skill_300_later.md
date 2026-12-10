@@ -7,6 +7,13 @@ item; a new one is numbered above every file). A closed item stays on disk with 
 task (`task park`, a released role) also keeps `from`, `role` and `session`: the task, its role
 and that role's conversation.
 
+An item zmina files into on its own has a `key` naming what it is for: the next filing appends its lines to the open item of that
+key (a line it has is not added twice) and starts a new item when that one was done, dropped or taken. The minor findings of
+accepted reviews (Review) are one such item for each repository: its text is `Minor review findings: <repo>` and a line for each
+finding, `- T-14 api/login.go:40 [security] — <what it says, one line, cut at 1000 characters>` (the reviewed task, the
+`path:line` the finding names, the class when the reviewer marked one; each part but the task and text is left out when the finding
+has none). `later ls --full` shows it whole; `later take` makes one task of it.
+
 | Command | Does |
 |---|---|
 | `zmina later add <text...> [--note …] [--until <when>]` | park it; prints `L-3`. With `--until` (see Alarms) it comes back to the owner's todo at that time, through the notify command too: `L-3 · back Mon 2 Nov 09:00 (in 19h) · R-5`. |
