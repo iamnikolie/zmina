@@ -195,7 +195,7 @@ func (s *Shift) tickAlarms(b *tickBeat) {
 	// Alarms first: a role an alarm starts is up for the rest of the beat.
 	s.mark("alarms", "")
 	b.did, b.notes = s.ring(b.now, b.stopped)
-	b.did = append(b.limited, b.did...)
+	b.did = slices.Concat(b.limited, b.did)
 	b.did = append(b.did, s.reportUnreadable(b.now)...)
 }
 

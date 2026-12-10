@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -89,7 +90,7 @@ func TakeBranch(ctx context.Context, repo, id string, bt BTask) error {
 	}
 
 	if sha != bt.Tip {
-		return fmt.Errorf("origin has %s at %s, not at %s that the move pushed: the branch moved since", bt.Branch, sha[:12], bt.Tip[:12])
+		return fmt.Errorf("origin has %s at %s, not at %s that the move pushed: the branch moved since", bt.Branch, txt.Short12(sha), txt.Short12(bt.Tip))
 	}
 
 	if bt.WIP != "" {
@@ -99,11 +100,11 @@ func TakeBranch(ctx context.Context, repo, id string, bt BTask) error {
 		}
 
 		if wip != bt.WIP {
-			return fmt.Errorf("origin has the uncommitted work of the move at %s, not at %s that the bundle names", wip[:12], bt.WIP[:12])
+			return fmt.Errorf("origin has the uncommitted work of the move at %s, not at %s that the bundle names", txt.Short12(wip), txt.Short12(bt.WIP))
 		}
 
 		if parent, err := worktree.RevParse(repo, wip+"^"); err != nil || parent != sha {
-			return fmt.Errorf("the uncommitted work %s is not one commit over the tip %s", wip[:12], sha[:12])
+			return fmt.Errorf("the uncommitted work %s is not one commit over the tip %s", txt.Short12(wip), txt.Short12(sha))
 		}
 	}
 
@@ -134,5 +135,5 @@ func TakeBranch(ctx context.Context, repo, id string, bt BTask) error {
 		return worktree.FastForward(repo, bt.Branch, have, sha)
 	}
 
-	return fmt.Errorf("the branch %s is here already, at %s, which is not an ancestor of the commit the move carries (%s)", bt.Branch, have[:12], sha[:12])
+	return fmt.Errorf("the branch %s is here already, at %s, which is not an ancestor of the commit the move carries (%s)", bt.Branch, txt.Short12(have), txt.Short12(sha))
 }

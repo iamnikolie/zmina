@@ -353,6 +353,18 @@ func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (peer
 			}
 		}
 
+		for i := range pc.ReviewFindings {
+			if pc.ReviewFindings[i].Node == "" {
+				pc.ReviewFindings[i].Node = p.Name
+			}
+		}
+
+		for i := range pc.Plants {
+			if pc.Plants[i].Node == "" {
+				pc.Plants[i].Node = p.Name
+			}
+		}
+
 		return pc, nil
 	}
 
