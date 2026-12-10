@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 func adoptWork(t *testing.T, file, id string) work.Work {
@@ -92,7 +93,7 @@ func TestTaskLandAdoptsTheBatchBranchForItsWorks(t *testing.T) {
 	assert.Equal(t, "next", w.Adopted[0].Branch)
 	assert.Equal(t, work.OwnedLand, w.Adopted[0].How)
 	assert.Equal(t, "T-1", w.Adopted[0].From)
-	assert.True(t, sameDir(repo, w.Adopted[0].Repo))
+	assert.True(t, workops.SameDir(repo, w.Adopted[0].Repo))
 
 	assert.Empty(t, listLoose(t, file))
 
@@ -157,7 +158,7 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 
 	assert.Equal(t, []string{"branch next-t-1 pile"}, ownedNames(adoptWork(t, file, "W-1")))
 	keep := adoptWork(t, file, "W-2")
-	assert.Equal(t, keepsWork, keep.Title)
+	assert.Equal(t, workops.KeepsWork, keep.Title)
 	kept := ownedNames(keep)
 	slices.Sort(kept)
 	assert.Equal(t, []string{"branch old pile", "branch ui/board pile", "worktree agent-x (branch worktree-agent-x) pile"}, kept)

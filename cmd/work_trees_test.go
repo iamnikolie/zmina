@@ -84,7 +84,7 @@ func TestWorkCloseRemovesARebasedLanding(t *testing.T) {
 	assert.Contains(t, out, "T-1  "+tk.Branch+" went: main")
 
 	// A later beat leaves the record as it is: nothing stayed.
-	workBeatRun(t, file, time.Now().Add(2*workTreesEvery))
+	workBeatRun(t, file, time.Now().Add(2*work.TreesEvery))
 	assert.Equal(t, w.TreesAt, getWork(t, file, "W-1").TreesAt)
 }
 
@@ -109,20 +109,20 @@ func TestWorkCloseKeepsWhatDidNotLandOrIsDirty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "T-1  "+tk.Branch+" stayed: its work did not land in main")
 
-	// It lands, with a file left in the worktree: it stays for the changes, looked at again only after workTreesEvery.
+	// It lands, with a file left in the worktree: it stays for the changes, looked at again only after work.TreesEvery.
 	git(repo, "merge", "-q", "--ff-only", tk.Branch)
 	require.NoError(t, os.WriteFile(filepath.Join(tk.Worktree, "notes"), []byte("x"), 0o600))
 
 	workBeatRun(t, file, time.Now().Add(time.Minute))
 	assert.Equal(t, "its work did not land in main", workTreeOf(t, file, "W-1", "T-1").Why, "not looked at again so soon")
 
-	workBeatRun(t, file, time.Now().Add(2*workTreesEvery))
+	workBeatRun(t, file, time.Now().Add(2*work.TreesEvery))
 	assert.Equal(t, "uncommitted changes in "+tk.Worktree, workTreeOf(t, file, "W-1", "T-1").Why)
 	assert.True(t, branchThere(t, repo, tk.Branch))
 
 	// Clean, it goes.
 	require.NoError(t, os.Remove(filepath.Join(tk.Worktree, "notes")))
-	workBeatRun(t, file, time.Now().Add(4*workTreesEvery))
+	workBeatRun(t, file, time.Now().Add(4*work.TreesEvery))
 	assert.Equal(t, work.TreeWent, workTreeOf(t, file, "W-1", "T-1").State)
 	assert.False(t, branchThere(t, repo, tk.Branch))
 }
@@ -165,7 +165,7 @@ func TestWorkCloseKeepsABranchOthersBuildOn(t *testing.T) {
 	git(repo, "worktree", "remove", stacked.Worktree)
 	git(repo, "branch", "-D", stacked.Branch)
 
-	now = now.Add(2 * workTreesEvery)
+	now = now.Add(2 * work.TreesEvery)
 	workBeatRun(t, file, now)
 
 	tr = workTreeOf(t, file, "W-1", "T-1")
@@ -177,7 +177,7 @@ func TestWorkCloseKeepsABranchOthersBuildOn(t *testing.T) {
 		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: reachedRev(t, repo, "next"), Base: base}}, time.Now())
 	require.NoError(t, err)
 
-	workBeatRun(t, file, now.Add(2*workTreesEvery))
+	workBeatRun(t, file, now.Add(2*work.TreesEvery))
 	assert.Equal(t, work.TreeWent, workTreeOf(t, file, "W-1", "T-1").State)
 	assert.False(t, branchThere(t, repo, tk.Branch))
 	assert.True(t, branchThere(t, repo, "next"), "not the work's")
@@ -275,7 +275,7 @@ func TestWorkCloseWaitsForTheCheckAfterMerge(t *testing.T) {
 	tk.AfterMerge.Merged = time.Now()
 	require.NoError(t, store.Put(tk))
 
-	workBeatRun(t, file, now.Add(2*workTreesEvery))
+	workBeatRun(t, file, now.Add(2*work.TreesEvery))
 	assert.Equal(t, work.TreeWent, workTreeOf(t, file, "W-1", "T-1").State)
 	assert.False(t, branchThere(t, repo, tk.Branch))
 }

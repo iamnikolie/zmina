@@ -1,0 +1,147 @@
+package workops
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/iamnikolie/zmina/internal/work"
+)
+
+// workBudgetEvery is how often the beat reads what the works with a budget cost: it reads the roles' transcripts.
+const workBudgetEvery = 30 * time.Minute
+
+// LimitAskFor asks the owner about work w: a decision of the work, which holds it waiting on him until answered.
+func LimitAskFor(s *shift.Shift, w work.Work, kind, title, text string) {
+	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Decision, Role: "zmina", By: "zmina work", Work: w.ID, Project: w.Project,
+		Title: title, Text: text + "\n\nWork " + w.ID + ": " + w.Title + " (zmina work show " + w.ID + ")", Class: asks.Decide}, s.Now())
+	if err != nil {
+		s.Log("", "work-failed", w.ID, "ask not made: "+err.Error())
+
+		return
+	}
+
+	s.Log("", "work", w.ID, fmt.Sprintf("to the owner (%s): %s, %s", kind, title, ask.ID))
+}
+
+// Costs is what each work with a budget cost so far: the turns of its steps, read once since the oldest of them; nil when
+// the prices or the transcripts cannot be read. It is read at most every workBudgetEvery (the beat's marker).
+func Costs(s *shift.Shift, b *work.Book, now time.Time, crewKey string) map[string]cost.Row {
+	out := map[string]cost.Row{}
+
+	marker := filepath.Join(s.Crew.Layout().Works(), ".costs")
+	if fi, err := os.Stat(marker); err == nil && now.Sub(fi.ModTime()) < workBudgetEvery {
+		return out
+	}
+
+	_ = fsx.WriteFile(marker, []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
+
+	prices, err := cost.Load(crew.ExpandHome("~/.zmina/prices.json"))
+	if err != nil {
+		return out
+	}
+
+	since := now
+	ids := map[string][]string{}
+
+	for _, w := range b.Works {
+		if !w.State.Open() || w.Budget <= 0 {
+			continue
+		}
+
+		for _, t := range b.Steps(w.ID) {
+			ids[w.ID] = append(ids[w.ID], t.ID)
+			if t.Created.Before(since) {
+				since = t.Created
+			}
+		}
+	}
+
+	if len(ids) == 0 {
+		return out
+	}
+
+	cells, _ := usage.Cells([]usage.Crew{{Key: crewKey, Path: s.Crew.Path}}, "", since.Add(-time.Minute), prices)
+
+	by := map[string][]cost.Cell{}
+	for _, c := range cells {
+		by[c.Task] = append(by[c.Task], c)
+	}
+
+	for w, tasks := range ids {
+		var cs []cost.Cell
+		for _, id := range tasks {
+			cs = append(cs, by[id]...)
+		}
+
+		out[w] = cost.Total(cs)
+	}
+
+	return out
+}
+
+// Delivered tells the owner a work of his is done: a look in todo with the done check and what the last step handed over
+// (its summary and where the result is). A part of another work of this crew is told with that work, not on its own.
+func Delivered(s *shift.Shift, b *work.Book, w work.Work) {
+	if !b.Top(w) {
+		return
+	}
+
+	text := "Done check: " + w.DoneWhen
+
+	if last := LastHandoff(s, b.Steps(w.ID)); last != nil {
+		for _, k := range []string{"summary", "artifacts", "remaining"} {
+			if v := strings.TrimSpace(last.Values[k]); v != "" {
+				text += "\n" + k + ": " + v
+			}
+		}
+	}
+
+	text += "\n\nzmina work show " + w.ID
+
+	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: w.ID,
+		Project: w.Project, Title: "Done: " + w.Title, Text: text}, s.Now())
+	if err != nil {
+		s.Log("", "work-failed", w.ID, "done not told: "+err.Error())
+
+		return
+	}
+
+	s.Log("", "work", w.ID, "told the owner it is done, "+ask.ID)
+}
+
+// LastHandoff is the result of the step closed last that saved one, nil when none did.
+func LastHandoff(s *shift.Shift, steps []task.Task) *record.Document {
+	var last *task.Task
+
+	for i, t := range steps {
+		if t.Result == nil || t.Closed == nil {
+			continue
+		}
+
+		if last == nil || t.Closed.At.After(last.Closed.At) {
+			last = &steps[i]
+		}
+	}
+
+	if last == nil {
+		return nil
+	}
+
+	d, err := record.Load(s.Crew.StateDir(), "result", last.ID, last.Result.Revision)
+	if err != nil {
+		return nil
+	}
+
+	return &d
+}

@@ -21,21 +21,13 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // Every branch and worktree of the crew's repositories has an owner: a task (its own branch and worktree, recorded on it) or a
 // work (Work.Adopted: an integration branch a step landed in, one adopted by hand, one the pass over the ownerless put there).
 // A line (main, the main checkout's branch, a task's base) and a kept copy of dropped work (zmina-preserve/) need none.
-
-// ownerlessTimeout bounds the git reads of one listing of the ownerless.
-var ownerlessTimeout = 30 * time.Second
-
-// sameDir compares two directories, links resolved: the one way the work file's paths are compared.
-var sameDir = worktree.SamePath
-
-// keepsWork is the title of the work the pass over the ownerless files to keep the branches and worktrees it could not place.
-const keepsWork = "Branches and worktrees made outside tasks are each in their own work, or removed"
 
 // looseItem is a branch or worktree no task and no work owns: its repository, branch, worktree (when there is one on it),
 // head, how its work stands against the repository's main line, and the works the pass would give it (Works, sure) or why it
@@ -180,7 +172,7 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 
 	for _, w := range works {
 		for _, o := range w.Adopted {
-			if !sameDir(o.Repo, repo) {
+			if !workops.SameDir(o.Repo, repo) {
 				continue
 			}
 
@@ -386,7 +378,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 			var items []looseItem
 
 			err := a.readState(func(s *shift.Shift) error {
-				ctx, cancel := context.WithTimeout(cmd.Context(), ownerlessTimeout)
+				ctx, cancel := context.WithTimeout(cmd.Context(), workops.OwnerlessTimeout)
 				defer cancel()
 
 				got, problems, err := readOwnerless(ctx, s)
@@ -488,7 +480,7 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 			return err
 		}
 
-		if !w.Adopt(o, sameDir) {
+		if !w.Adopt(o, workops.SameDir) {
 			return nil
 		}
 
@@ -526,7 +518,7 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 		return nil
 	}
 
-	keep, err := a.keepingWork(s)
+	keep, err := workops.KeepingWork(s)
 	if err != nil {
 		return err
 	}
@@ -555,32 +547,6 @@ func (a *app) adoptPile(s *shift.Shift, items []looseItem) error {
 	return nil
 }
 
-// keepingWork is the open work that keeps the unsure ones: the one an earlier pass filed while it is open, else a new one.
-func (a *app) keepingWork(s *shift.Shift) (work.Work, error) {
-	works, _, err := workStore(s.Crew).Scan()
-	if err != nil {
-		return work.Work{}, err
-	}
-
-	for _, w := range works {
-		if w.Title == keepsWork && w.State.Open() {
-			return w, nil
-		}
-	}
-
-	w := work.Work{Title: keepsWork, Why: "zmina found them with no task and no work to own them (zmina work ownerless)",
-		DoneWhen: "zmina work show lists no branch or worktree adopted here", By: s.By, Lang: s.Crew.OwnerLang}
-
-	made, err := workStore(s.Crew).Add(w, s.Now())
-	if err != nil {
-		return work.Work{}, err
-	}
-
-	s.Log("", "work", made.ID, "new, to keep the ownerless: "+made.Title)
-
-	return made, nil
-}
-
 func (a *app) workAdoptCommand() *cobra.Command {
 	var branch, tree, repo string
 
@@ -593,7 +559,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				return errors.New("name one: --branch <name> or --worktree <dir>")
 			}
 
-			o, err := handOwned(cmd.Context(), branch, tree, repo)
+			o, err := workops.HandOwned(cmd.Context(), branch, tree, repo)
 			if err != nil {
 				return err
 			}
@@ -609,7 +575,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				o.By, o.At = s.By, s.Now()
 				what := looseItem{Branch: o.Branch, Worktree: o.Worktree}.name()
 
-				if !w.Adopt(o, sameDir) {
+				if !w.Adopt(o, workops.SameDir) {
 					fmt.Fprintf(a.out, "%s owns %s already\n", w.ID, what)
 
 					return nil
@@ -630,7 +596,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				}
 
 				for _, other := range all {
-					if other.ID == w.ID || !other.Release(o, sameDir) {
+					if other.ID == w.ID || !other.Release(o, workops.SameDir) {
 						continue
 					}
 
@@ -655,118 +621,10 @@ func (a *app) workAdoptCommand() *cobra.Command {
 	return c
 }
 
-// handOwned reads what zmina work adopt names from git: a branch of the repository, or a worktree git lists, with its branch.
-func handOwned(parent context.Context, branch, tree, repo string) (work.Owned, error) {
-	ctx, cancel := context.WithTimeout(parent, ownerlessTimeout)
-	defer cancel()
-
-	if tree != "" {
-		abs, err := filepath.Abs(tree)
-		if err != nil {
-			return work.Owned{}, err
-		}
-
-		top, err := worktree.MainCheckout(abs)
-		if err != nil {
-			return work.Owned{}, err
-		}
-
-		trees, err := worktree.Worktrees(ctx, top)
-		if err != nil {
-			return work.Owned{}, err
-		}
-
-		for _, wt := range trees {
-			if !sameDir(wt.Path, abs) {
-				continue
-			}
-
-			if wt.Main {
-				return work.Owned{}, fmt.Errorf("%s is the repository's main checkout: it is no work's", abs)
-			}
-
-			return work.Owned{Repo: top, Branch: wt.Branch, Worktree: wt.Path, How: work.OwnedHand}, nil
-		}
-
-		return work.Owned{}, fmt.Errorf("%s: %w %s", abs, worktree.ErrNotAWorktree, top)
-	}
-
-	if repo == "" {
-		repo = "."
-	}
-
-	abs, err := filepath.Abs(repo)
-	if err != nil {
-		return work.Owned{}, err
-	}
-
-	top, err := worktree.MainCheckout(abs)
-	if err != nil {
-		return work.Owned{}, err
-	}
-
-	head, err := worktree.BranchHead(ctx, top, branch)
-	if err != nil {
-		return work.Owned{}, err
-	}
-
-	if head == "" {
-		return work.Owned{}, fmt.Errorf("%s has no branch %s", top, branch)
-	}
-
-	if branch == loop.Main {
-		return work.Owned{}, fmt.Errorf("%s is the main line: it is no work's", branch)
-	}
-
-	return work.Owned{Repo: top, Branch: branch, How: work.OwnedHand}, nil
-}
-
-// adoptLanded makes the works t is a step of own the integration branch it landed in. A work that does not read is a line on
-// stderr: the landing stands.
-func (a *app) adoptLanded(s *shift.Shift, t task.Task, l task.Landed) {
-	if t.Repo == "" || len(t.Works) == 0 {
-		return
-	}
-
-	repo := t.Repo
-	if top, err := worktree.MainCheckout(t.Repo); err == nil {
-		repo = top
-	}
-
-	store := workStore(s.Crew)
-
-	for _, id := range t.Works {
-		if !work.ValidID(id) {
-			continue // a work of another crew keeps its own branches
-		}
-
-		w, err := store.Get(id)
-		if err != nil {
-			fmt.Fprintf(a.err, "zmina: %s does not own %s: %v\n", id, l.Into, err)
-
-			continue
-		}
-
-		o := work.Owned{Repo: repo, Branch: l.Into, How: work.OwnedLand, From: t.ID, By: s.By, At: s.Now()}
-		if !w.Adopt(o, sameDir) {
-			continue
-		}
-
-		w.Updated = s.Now()
-		if err := store.Put(w); err != nil {
-			fmt.Fprintf(a.err, "zmina: %s does not own %s: %v\n", id, l.Into, err)
-
-			continue
-		}
-
-		s.Log(t.Role, "work", w.ID, "adopted branch "+l.Into+": "+t.ID+" landed in it")
-	}
-}
-
 // ownerlessBeat is the daily sweep pass's look for branches and worktrees no task and no work owns: the dispatcher is told of the
 // new ones once, in one note. No lock is held while git reads.
 func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
-	ctx, cancel := context.WithTimeout(parent, ownerlessTimeout)
+	ctx, cancel := context.WithTimeout(parent, workops.OwnerlessTimeout)
 	defer cancel()
 
 	items, problems, err := readOwnerless(ctx, s)

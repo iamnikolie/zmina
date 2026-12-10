@@ -2,111 +2,18 @@ package cmd
 
 import (
 	"fmt"
-	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // Backfill puts the tasks of no work into works: a task with its reviews, their verifies and the tasks a failed check
 // after merge made is one work, sure; tasks that only name one another in what was asked may or may not be one, so each
 // is a work of its own and the owner is told which, to join them if they are one.
-
-// backfillGroup is one work backfill files: its tasks, the first of them the one it is named after.
-type backfillGroup struct {
-	Tasks []task.Task
-	// Named are the other groups' first tasks this one's asked text names: maybe one work with them.
-	Named []string
-}
-
-var backfillIDRe = regexp.MustCompile(`\bT-\d+\b`)
-
-// backfillGroups groups the tasks of no work among all: open ones (and the closed ones bound to them) unless every is
-// set, then every one.
-func backfillGroups(all []task.Task, every bool) []backfillGroup {
-	byID := map[string]task.Task{}
-	for _, t := range all {
-		byID[t.ID] = t
-	}
-
-	// root is the task a review, a verify or an after-merge task is of, followed to the first.
-	var root func(t task.Task, depth int) string
-	root = func(t task.Task, depth int) string {
-		of := ""
-
-		switch {
-		case t.Review != nil:
-			of = t.Review.Of
-		case t.Verify != nil:
-			of = t.Verify.Task
-		case t.AfterMergeOf != "":
-			of = t.AfterMergeOf
-		}
-
-		if p, ok := byID[of]; ok && depth < 20 {
-			return root(p, depth+1)
-		}
-
-		return t.ID
-	}
-
-	groups := map[string]*backfillGroup{}
-
-	var order []string
-
-	for _, t := range all {
-		r := root(t, 0)
-		g, ok := groups[r]
-
-		if !ok {
-			g = &backfillGroup{}
-			groups[r] = g
-			order = append(order, r)
-		}
-
-		g.Tasks = append(g.Tasks, t)
-	}
-
-	var out []backfillGroup
-
-	for _, r := range order {
-		g := groups[r]
-
-		// The task it is named after first, the rest as they were made.
-		sort.SliceStable(g.Tasks, func(i, j int) bool {
-			if ri, rj := g.Tasks[i].ID == r, g.Tasks[j].ID == r; ri != rj {
-				return ri
-			}
-
-			return g.Tasks[i].Created.Before(g.Tasks[j].Created)
-		})
-
-		open, free := false, true
-		for _, t := range g.Tasks {
-			open = open || t.State.Active() || t.State == task.Parked
-			free = free && len(t.Works) == 0
-		}
-
-		if !free || !open && !every {
-			continue
-		}
-
-		for _, id := range backfillIDRe.FindAllString(g.Tasks[0].Asked, -1) {
-			if o, ok := groups[id]; ok && id != r && len(o.Tasks) > 0 {
-				g.Named = append(g.Named, id)
-			}
-		}
-
-		out = append(out, *g)
-	}
-
-	return out
-}
 
 func (a *app) workBackfillCommand() *cobra.Command {
 	var apply, every bool
@@ -127,7 +34,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 					return err
 				}
 
-				groups := backfillGroups(all, every)
+				groups := work.BackfillGroups(all, every)
 				if len(groups) == 0 {
 					fmt.Fprintln(a.out, "no task of no work")
 

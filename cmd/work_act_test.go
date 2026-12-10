@@ -200,7 +200,7 @@ func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 	w.Trees = []work.Tree{{Task: "T-1", Repo: "/r", Branch: "next", State: "kept", Why: "not landed"}}
 	w.TreesAt = time.Now()
 	require.NoError(t, workStore(c).Put(w))
-	require.False(t, treesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
+	require.False(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
 
 	_, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))
 	require.NoError(t, err)
@@ -211,5 +211,5 @@ func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 
 	_, err = a.localWorkAct(farCall("W-1", mesh.WorkDone))
 	require.NoError(t, err)
-	assert.True(t, treesDue(getWork(t, ops, "W-1"), time.Now()), "the second close as done looks at its branches again")
+	assert.True(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "the second close as done looks at its branches again")
 }
