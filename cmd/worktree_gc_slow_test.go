@@ -188,9 +188,11 @@ func TestSweepPassGoesOnPastAHungGitCall(t *testing.T) {
 
 	testgit.Run(t, sc.repo, "merge", "-q", "--no-ff", "-m", "merge T-2", sc.branch["T-2"])
 
-	// Long enough that a plain git call under a loaded verify run is never cut by it, short against the hang.
+	// Every git call of the pass has this timeout, the hung one and the plain ones alike, and the hung one costs all of it. So it is
+	// long enough that a plain git call is never cut by it, whatever the machine is doing (the load that stalled the whole pass for
+	// 3 s cut every call at once), and short against the hang (a minute).
 	was := worktree.Timeout
-	worktree.Timeout = 3 * time.Second
+	worktree.Timeout = 15 * time.Second
 
 	t.Cleanup(func() { worktree.Timeout = was })
 
