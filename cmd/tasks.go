@@ -65,6 +65,9 @@ func (a *app) taskNewCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "new [<role>] <asked...>",
 		Short: "Record a task handed to a role (--repo, --worktree: its own git worktree and branch; --route: the routes pick the role)",
+		Example: `  zmina task new alex "Add a --json flag to ls"
+  zmina task new alex --repo acme --worktree --title "Add --json to ls" "Add a --json flag to ls"
+  zmina task new --route --kind code --project acme "Fix the login redirect"`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case o.routed && len(args) < 1:
@@ -648,7 +651,10 @@ func (a *app) taskLsCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "ls [<node>/<crew>]",
 		Short: "Active tasks (open, waiting); --all also the closed ones (done, dropped, parked); <node>/<crew>: another crew's",
-		Args:  cobra.MaximumNArgs(1),
+		Example: `  zmina task ls
+  zmina task ls --role alex --all
+  zmina task ls node1/acme`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			done, args, err := a.remote(cmd, args, false)
 			if done || err != nil {
@@ -720,7 +726,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "show [<node>/<crew>] <id>",
 		Short: "One task: what was asked (clipped), its note, result and the last events (--full: all of it); <node>/<crew>: another crew's",
-		Args:  cobra.RangeArgs(1, 2),
+		Example: `  zmina task show T-1
+  zmina task show T-1 --full
+  zmina task show node1/acme T-1`,
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
@@ -1105,6 +1114,10 @@ func (a *app) taskSetCommand() *cobra.Command {
 		Use: "set <id> [state]",
 		Short: "Change a task: state (open, waiting [--on who], done, dropped), --note, --role, --title, --project, " +
 			"--url, --budget, --class, --criteria, --check",
+		Example: `  # the state is the word after the id (there is no --state flag)
+  zmina task set T-1 waiting --on alex
+  zmina task set T-1 open --note "answer received, going on"
+  zmina task set T-1 --note "parser done · left: tests"`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var st task.State
@@ -1169,6 +1182,10 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 	}
 
 	if st == task.Done {
+		c.Example = `  zmina task done T-1                        # the id and nothing after it: the report is task result
+  zmina task done T-1 --result result.json   # save the result (a file, or -) and close
+  zmina task done T-2 --verdict accept       # only a review task zmina made (auto_review): accept or reject`
+
 		c.Flags().StringVar(&resultFile, "result", "", "save a role-shaped JSON result before closing (file or -)")
 		c.Flags().StringVar(&o.verdict, "verdict", "", "accept or reject: how a review task zmina made (auto_review) is closed; "+
 			"closing one without it is refused")

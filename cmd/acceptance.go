@@ -69,7 +69,8 @@ func (a *app) acceptWaiting(try func() error) error {
 
 func (a *app) taskAcceptCommand() *cobra.Command {
 	var handoff, role string
-	c := &cobra.Command{Use: "accept <id> --handoff <revision>", Short: "Accept the exact handed task in its assigned live role session", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: "accept <id> --handoff <revision>", Short: "Accept the exact handed task in its assigned live role session", Args: cobra.ExactArgs(1), Example: `  zmina task accept T-1 --handoff <revision>   # the revision on the handoff line you were handed
+  # refused as changed or not confirmed: zmina task handoff T-1 --queue, then accept the new line`, RunE: func(cmd *cobra.Command, args []string) error {
 		return a.acceptWaiting(func() error {
 			return a.withState(func(s *shift.Shift) error {
 				if role != "" {

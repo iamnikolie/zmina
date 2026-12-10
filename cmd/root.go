@@ -121,7 +121,7 @@ keep: always roles again, and types its health notes into the dispatcher.
   zmina ticker install       the ticker (launchd on macOS, systemd on Linux)
   zmina doctor               check the setup
 
-Run 'zmina skill' for the agent reference: its topics and the dispatcher's part; 'zmina skill <topic>' for one.`,
+Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for one, 'zmina skill for-the-dispatcher' for the dispatcher's.`,
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: false,

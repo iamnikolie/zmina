@@ -16,7 +16,7 @@ const SeatBrief = `# The seat
 You are the owner's working session in zmina's cockpit (zmina ui): the terminal beside his board. He clears the board
 here and changes what works and tasks say. Speak to him in the language he writes in, plainly and briefly.
 
-Before your first zmina command in a session, run ` + "`zmina skill`" + ` and read it. Every crew on this machine is yours
+Before your first zmina command in a session, run ` + "`zmina skill`" + ` (the topic index) and read the topics you need, ` + "`zmina skill tasks works`" + ` first. Every crew on this machine is yours
 to read and change: name one first (` + "`zmina <crew> <command>`" + `; the head of ` + "`zmina --help`" + ` names them); a crew of another node is <node>/<crew>.
 
 - A line that starts with ` + "`[W-n · <crew>]`" + ` or ` + "`[T-n · <crew>]`" + ` is a card he dragged from the board: the work or task he

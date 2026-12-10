@@ -11,7 +11,7 @@ worktree path.
 
 ## Boot checklist
 
-1. `zmina skill` — read the Tasks section.
+1. `zmina skill tasks` — the Tasks section.
 2. `zmina --config example task ls --role "$ZMINA_ROLE"` — anything already held by this seat
    (after a restart the task is still in the ledger).
 3. Wait for a task. Nothing to poll.

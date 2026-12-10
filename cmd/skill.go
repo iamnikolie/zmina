@@ -50,19 +50,17 @@ var plannerDoc string
 // (Claude Code's default), and a role that reads a cut reference does not know what it missed.
 const skillCap = 25000
 
-// skillFront is the topic printed whole after the index, the one the dispatcher needs at every boot.
-const skillFront = "for-the-dispatcher"
-
 func init() { register(groupSetup, (*app).skillCommand) }
 
 func (a *app) skillCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "skill [topic...]",
 		Short: "Print the agent reference: its topics, one topic, or all of it; planner prints the planner's role text",
-		Long: `Print the agent reference for this CLI. With no topic: the introduction, the list of topics and the
-dispatcher's section. With topics: those sections (a topic is matched by its name or a word of it, "task" finds
-"tasks"). "all" prints the whole reference, over 800k characters: pipe it (zmina skill all | grep -n word),
-a tool result is cut near 30k. "planner" alone prints the planner's role text that ships with zmina, whole.`,
+		Long: `Print the agent reference for this CLI. With no topic: a short introduction and the list of topics (the
+dispatcher's section is "for-the-dispatcher"). With topics: those sections (a topic is matched by its name or a word
+of it, "task" finds "tasks"). "all" prints the whole reference, over 800k characters: pipe it (zmina skill all |
+grep -n word), a tool result is cut near 30k. "planner" alone prints the planner's role text that ships with zmina,
+whole.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			doc := parseSkill(skillDoc)
 			if len(args) == 0 {
@@ -320,31 +318,18 @@ func skillSize(text string) string {
 	return fmt.Sprintf("%dk", (n+500)/1000)
 }
 
-// front is what zmina skill prints with no topic: the introduction, the index of topics and the dispatcher's
-// section whole.
+// front is what zmina skill prints with no topic: the introduction and the index of the sections, about 3.5k
+// characters (every Codex seat prints it first each session, so it is an index and not a section). A part of a section
+// is not listed: its section names it, and a word of it finds it.
 func (r skillRef) front() string {
 	var b strings.Builder
 
 	b.WriteString(r.Intro)
 	b.WriteString("## Topics\n\n")
-	b.WriteString("This is the start of the reference, not all of it. Print a topic with `zmina skill <topic>` (several at\n" +
-		"once: `zmina skill tasks todo`; a word of a name finds it). `zmina skill all` prints everything, over 800k\n" +
-		"characters, more than one tool result holds: pipe it (`zmina skill all | grep -n <word>`).\n\n")
 
 	for _, t := range r.Topics {
-		indent := ""
-		if t.Level == 3 {
-			indent = "  "
-		}
-
-		fmt.Fprintf(&b, "%s- `%s` (%s): %s\n", indent, t.Key, skillSize(t.Text), t.Heading)
-	}
-
-	b.WriteString("\n")
-
-	for _, t := range r.Topics {
-		if t.Key == skillFront {
-			b.WriteString(r.print(t))
+		if t.Level == 2 {
+			fmt.Fprintf(&b, "- `%s` (%s): %s\n", t.Key, skillSize(t.Text), t.Heading)
 		}
 	}
 
