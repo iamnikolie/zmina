@@ -66,7 +66,7 @@ func (c *CostCache) Get() Cost {
 }
 
 // ReadCost reads every crew's week and sums it the page's way.
-func ReadCost(crews []usage.Crew) Cost {
+func ReadCost(crewsOf func() []usage.Crew) Cost {
 	now := time.Now()
 	out := Cost{At: now, Ready: true, Crews: map[string]Spend{}, Roles: map[string]float64{},
 		Tasks: map[string]float64{}}
@@ -78,6 +78,7 @@ func ReadCost(crews []usage.Crew) Cost {
 
 	out.Prices = prices.Date
 
+	crews := crewsOf()
 	cells, _ := usage.Cells(crews, "", now.Add(-CostWeek), prices)
 
 	// A cell's day is its crew's, so today is too.

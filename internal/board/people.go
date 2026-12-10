@@ -253,7 +253,7 @@ func PriceDone(done []Finished, seats map[string]*Person) {
 }
 
 // ReadPeople reads this node's crews: a week of replies, priced and given to tasks the way usage does.
-func ReadPeople(crews []usage.Crew) People {
+func ReadPeople(crewsOf func() []usage.Crew) People {
 	now := time.Now()
 	out := People{At: now, Ready: true, Seats: map[string]*Person{}, Done: []Finished{}}
 
@@ -262,6 +262,7 @@ func ReadPeople(crews []usage.Crew) People {
 		return out
 	}
 
+	crews := crewsOf()
 	since := StartOfDay(now).AddDate(0, 0, -(PeopleDays - 1)).Add(-24 * time.Hour)
 	sessions, ledgers, _, _, _ := usage.Sessions(crews, "", since, nil, nil, false)
 
