@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -166,7 +165,7 @@ func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
 	}
 
 	if ask.repo != "" {
-		in.Repo = routeRepo(s.Crew, ask.repo)
+		in.Repo = crew.RouteRepo(s.Crew, ask.repo)
 	}
 
 	for _, ref := range []struct {
@@ -186,20 +185,6 @@ func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
 	}
 
 	return in, nil
-}
-
-// routeRepo is a repo as the routes compare it: absolute, clean, links followed, and the top of its git repository
-// when it is in one (the directory name a project defaults to).
-func routeRepo(c *crew.Crew, repo string) string {
-	p := crew.ResolvePath(c.Dir, repo)
-
-	if st, err := os.Stat(p); err == nil && st.IsDir() {
-		if top, err := worktree.TopLevel(p); err == nil {
-			return crew.ResolvePath("", top)
-		}
-	}
-
-	return p
 }
 
 // routeSeats is every seat of the crew and every live copy, as the routes see them.

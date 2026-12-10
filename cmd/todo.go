@@ -622,7 +622,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 				if branch != "" {
 					// The branch's head and main, read now by zmina: never the role's words.
-					if ask.Rule, filedFrom, err = batchRule(cf, repo, branch); err != nil {
+					if ask.Rule, filedFrom, err = rulework.BatchRule(cf, repo, branch); err != nil {
 						return err
 					}
 				}
@@ -647,7 +647,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 				if r := ask.Rule; r != nil && r.Branch != "" {
 					var why string
-					if r.Snapshot, why = snapshotBatch(cmd.Context(), s, a.ruleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
+					if r.Snapshot, why = rulework.SnapshotBatch(cmd.Context(), s, a.ruleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
 						unstored = "nothing stored: the rule will say owner (" + why + ")"
 					}
 				}
@@ -786,9 +786,9 @@ func passUntil(s *shift.Shift) {
 		}
 
 		when := todoflow.UntilClause(a.Until, now, s.Crew.Location())
-		head := "Your " + a.ID + " («" + quoted(a.Text, turnHeadMax) + "») was not answered " + when
+		head := "Your " + a.ID + " («" + todoflow.Quoted(a.Text, todoflow.TurnHeadMax) + "») was not answered " + when
 		note := a.ID + " · unanswered " + when + ", recommendation taken: " + a.Rec + "; the owner can still change it"
-		line := "[zmina] " + head + ": its recommendation «" + quoted(a.Rec, turnAnswerMax) + "» is taken, as a decision " +
+		line := "[zmina] " + head + ": its recommendation «" + todoflow.Quoted(a.Rec, turnAnswerMax) + "» is taken, as a decision " +
 			"the owner can still change (on his decided list). It is recorded in the ledger (zmina log)."
 
 		if a.Rec == "" {
@@ -1394,7 +1394,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		// His answer in words to an item a rule took demotes its kind before the item closes: a close that stops halfway leaves
 		// the kind demoted, never his answer without it.
 		if st == asks.Answered {
-			if err := ruleDemote(s, ask, todoflow.AnsweredBy(s, from, via), words); err != nil {
+			if err := rulework.RuleDemote(s, ask, todoflow.AnsweredBy(s, from, via), words); err != nil {
 				return "", err
 			}
 		}
@@ -1405,7 +1405,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 
 		// His answer is compared with a shadow rule's verdict; a decided item he found fine was compared already.
 		if ask.Rule != nil && ask.Rule.Agreed != wasAgreed {
-			if err := ruleSettled(s, ask, true); err != nil {
+			if err := rulework.RuleSettled(s, ask, true); err != nil {
 				return "", err
 			}
 		}
@@ -1439,7 +1439,7 @@ func answerTodo(s *shift.Shift, from, via, action, id, words, recSum string) (st
 		}
 
 		// A redo of an item a rule took demotes its kind to shadow at once.
-		demoted, err := ruleRedone(s, ask, words)
+		demoted, err := rulework.RuleRedone(s, ask, words)
 		if err != nil {
 			return "", err
 		}
@@ -1623,11 +1623,11 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 
 	switch action {
 	case "yes":
-		chose = "yes, your recommendation «" + quoted(ask.Rec, turnAnswerMax) + "»"
+		chose = "yes, your recommendation «" + todoflow.Quoted(ask.Rec, turnAnswerMax) + "»"
 	case "done":
 		chose = "done"
 	case "answer":
-		chose = "«" + quoted(words, turnAnswerMax) + "»"
+		chose = "«" + todoflow.Quoted(words, turnAnswerMax) + "»"
 	case "park":
 		chose = "parked for later as " + words
 	case "ignore":
@@ -1651,7 +1651,7 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 		chose += ", said in chat and recorded by " + from
 	}
 
-	line := "[zmina] The owner answered your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) + "»): " + chose +
+	line := "[zmina] The owner answered your " + ask.ID + " («" + todoflow.Quoted(ask.Text, todoflow.TurnHeadMax) + "»): " + chose +
 		". It is recorded in the ledger (zmina log)."
 
 	if !todoflow.QueueAsker(s, asker, ask, line) {

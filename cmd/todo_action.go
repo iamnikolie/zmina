@@ -207,7 +207,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 // actionPushing is the result of an action whose yes is being run; actionInFlight is how long it may stand so before a plugin
 // is told of the ask as it stands (a push that never came back: its process was killed).
 const (
-	actionPushing  = "pushing"
+	actionPushing  = asks.ActionPushing
 	actionInFlight = 3 * peerActTimeout
 )
 
@@ -296,7 +296,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		}
 
 		// The owner's yes is what a crew-sync rule in shadow is compared with.
-		if err := ruleSettled(s, closed, true); err != nil {
+		if err := rulework.RuleSettled(s, closed, true); err != nil {
 			return err
 		}
 

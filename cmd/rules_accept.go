@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -20,8 +19,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
-	"github.com/iamnikolie/zmina/internal/todoflow"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
@@ -29,140 +26,6 @@ import (
 // itself, never from the role's words, and keeps the rule's verdict on the ask, out of every view until the ask is answered;
 // the answer is then compared with it (asks.Rule.Agreed, event rule-shadow). A kind on by the owner's hand acts instead (rules_on.go):
 // accept's yes merges into local main as the merge loop does; nothing is pushed or installed by a rule.
-
-// ruleShadowLog writes the event that an answer was compared with the rule's verdict: what the rule said, who answered and how,
-// and whether they agree. Nothing when it was not compared.
-func ruleShadowLog(s *shift.Shift, a asks.Ask) {
-	r := a.Rule
-	if r == nil || r.Agreed == "" {
-		return
-	}
-
-	answered := map[asks.State]string{asks.Yes: "yes", asks.Answered: "in words", asks.Done: "done", asks.Parked: "later",
-		asks.Ignored: "set aside"}[a.State]
-
-	s.Log("zmina", "rule-shadow", a.Task, fmt.Sprintf("%s · rule %s v%d said %s, %s answered %s: %s", a.ID, r.Kind, r.Version,
-		r.Answer, txt.Dash(a.ClosedBy), txt.Dash(answered), r.Agreed))
-}
-
-// ownerDecided reports whether the answer an ask's rule is compared with is the owner's: his own ask answered (by him, through
-// a plugin or the page, or a role recording what he said), or his redo of a decided item. A decided item a role took, and a
-// worker's ask its lead answered, are a role's.
-func ownerDecided(a asks.Ask) bool {
-	if a.Kind == asks.Decided {
-		return a.State == asks.Answered
-	}
-
-	return a.To == "" || !strings.HasPrefix(a.ClosedBy, "role "+todoflow.BaseRole(a.To))
-}
-
-// ruleSettled is what follows a shadow rule's comparison: the rule-shadow event; on a look, its answer carried to the item it is
-// about (the owner's answer is that item's baseline); on an item a role or a lead decided and the rule did not agree with, one
-// look for the owner, the verdict kept from it until he answers. An agreement adds none. byOwner: the answer compared is his.
-func ruleSettled(s *shift.Shift, a asks.Ask, byOwner bool) error {
-	r := a.Rule
-	if r == nil || r.Agreed == "" {
-		return nil
-	}
-
-	ruleShadowLog(s, a)
-
-	switch {
-	case r.Of != "":
-		item, err := askStore(s.Crew).Get(r.Of)
-		if err != nil || item.Rule == nil {
-			return nil //nolint:nilerr // the item is gone: nothing to carry the answer to
-		}
-
-		item.Rule.Agreed = r.Agreed
-
-		return askStore(s.Crew).Put(item)
-	case byOwner || r.Agreed == asks.RuleAgree || r.Look != "":
-		return nil
-	}
-
-	look, err := s.Asks.Add(ruleLook(a, lookRole(s, a)), s.Now())
-	if err != nil {
-		return err
-	}
-
-	a.Rule.Look = look.ID
-	if err := askStore(s.Crew).Put(a); err != nil {
-		return err
-	}
-
-	s.Log("zmina", "rule-look", a.Task, look.ID+" · a look for the owner on "+a.ID)
-
-	return nil
-}
-
-// lookRole is the role a seat item is about (its task's role, without the copy number); "" for any other kind or a task gone.
-func lookRole(s *shift.Shift, a asks.Ask) string {
-	if a.Rule == nil || a.Rule.Kind != rule.KindSeat {
-		return ""
-	}
-
-	t, err := taskStore(s.Crew).Get(a.Task)
-	if err != nil {
-		return ""
-	}
-
-	base, _, _ := shift.SplitInstance(t.Role)
-
-	return base
-}
-
-// ruleLook is the look put to the owner on an item a role decided otherwise than the rule: the same question, put to him, with
-// what the decider did, and the verdict kept on it hidden until he answers. On accept a yes takes the work into local main; on
-// seat (role: the task's role) it is one more instance of the role; on crew-sync the push to the ask's node.
-func ruleLook(a asks.Ask, role string) asks.Ask {
-	took, _ := a.Baseline()
-
-	decider, did := todoflow.BaseRole(a.Role), "took it"
-	if a.Kind != asks.Decided {
-		decider = strings.TrimPrefix(a.ClosedBy, "role ")
-	}
-
-	if !took {
-		did = "did not take it"
-		if a.Answer != "" {
-			did = "answered «" + txt.Clip(a.Answer, 120) + "»"
-		}
-	}
-
-	rr := *a.Rule
-	rr.Agreed, rr.Look, rr.Of, rr.Facts = "", "", a.ID, slices.Clone(a.Rule.Facts)
-
-	title, question, rec := "Look: "+a.Task+" into local main?", "Should "+a.Task+"'s reviewed work go into local main?",
-		"merge it into local main"
-	switch {
-	case rr.Branch != "":
-		// A batch: how many tasks only; which, and the facts that failed, he sees after he answers.
-		n := rulework.BatchMembers(rr.Facts)
-		batch := fmt.Sprintf("%s (%d %s)", rr.Branch, n, txt.Plural(n, "task", "tasks"))
-		title, question = "Look: "+batch+" into local main?", "Should "+batch+" go into local main?"
-	case rr.Kind == rule.KindSeat:
-		role = txt.Dash(role)
-		title, question, rec = "Look: one more "+role+" for "+a.Task+"?",
-			"Should "+role+" get one more instance for "+a.Task+", queued at a busy one?", "add one instance of "+role
-	case rulework.MeaningKind(rr.Kind):
-		k, _ := rule.MeaningOf(rr.Kind)
-		title, question, rec = "Look: accept the "+k+" draft?", "Should the "+k+" draft "+txt.Dash(rr.Draft)+" be accepted?", "accept it"
-	case rr.Kind == rule.KindCrewSync:
-		node := "the node"
-		if a.Action != nil && a.Action.Node != "" {
-			node = a.Action.Node
-		}
-
-		title, question, rec = "Look: crew push "+node+"?", "Should this crew's file have been pushed to "+node+"?", "push it"
-	}
-
-	return asks.Ask{Kind: asks.Decision, Class: asks.Look, Role: "zmina", By: "zmina rules", Task: a.Task, Project: a.Project,
-		Title: title,
-		Text: fmt.Sprintf("%s (%s) decided by %s, who %s. %s Your answer is the one the rule is measured by.", a.ID,
-			txt.Clip(oneLine(a.Text), 160), txt.Dash(decider), did, question),
-		Rec: rec, Rule: &rr}
-}
 
 // ruleBeat is the ticker's step of the rules: with no model and no wait, it spawns a pass (zmina _rules) when the crew file sets
 // a kind of rules and a typed ask waits for its facts, or a rule's take stopped before its end. The pass runs on its own: the merge and make verify it runs take minutes.
@@ -247,7 +110,7 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 
 	// First the takes that stopped before their end: each is ended by what is there, before any ask is gathered.
 	if err := a.withState(func(s *shift.Shift) error {
-		done, err := ruleRecover(ctx, s, env)
+		done, err := rulework.RuleRecover(ctx, s, env)
 		lines = append(lines, done...)
 
 		return err
@@ -359,7 +222,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 				repo = r.Snapshot.Repo
 			}
 
-			l := readBatchLedger(s.Crew, repo, r.Branch, tasks, items, rulework.UnreadableLedger(badTasks, badAsks))
+			l := rulework.ReadBatchLedger(s.Crew, repo, r.Branch, tasks, items, rulework.UnreadableLedger(badTasks, badAsks))
 			bl = &l
 
 			return nil
@@ -376,7 +239,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 			if f.Unreadable = rulework.UnreadableLedger(badTasks, badAsks); i >= 0 {
 				t = tasks[i]
-				acceptLedgerFacts(&f, s.Crew, t, tasks, items)
+				rulework.AcceptLedgerFacts(&f, s.Crew, t, tasks, items)
 			}
 
 			return nil
@@ -404,7 +267,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		cf, chk = a.criteriaGather(ctx, c, held, now)
 		v = rule.Criteria(kind, cf)
 	case kind == rule.KindAccept && bl != nil:
-		bf = batchFacts(ctx, c, env, *held.Rule, *bl)
+		bf = rulework.BatchFacts(ctx, c, env, *held.Rule, *bl)
 		bf.Decide, bf.Security = f.Decide, f.Security
 		v = rule.AcceptBatch(bf)
 	case kind == rule.KindAccept:
@@ -477,7 +340,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts, its verdict kept until answered", ask.ID,
 				v.By(), len(v.Facts)))
 
-			return ruleSettled(s, ask, ownerDecided(ask))
+			return rulework.RuleSettled(s, ask, rulework.OwnerDecided(ask))
 		}
 
 		s.Log(ask.Role, "rule", ask.Task, fmt.Sprintf("%s · %s ran on %d facts: %s", ask.ID, v.By(), len(v.Facts), v.Answer))
@@ -491,7 +354,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		switch {
 		case rulework.MeaningKind(kind):
-			why, err = takeCriteria(s, ask, chk, a.ruleStop)
+			why, err = rulework.TakeCriteria(s, ask, chk, a.ruleStop)
 		case bl != nil:
 			why = "a batch goes into local main by its lander's merge, never by the rule"
 		case kind == rule.KindAccept:
@@ -500,7 +363,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			// Closed by the rule here; the push runs once, outside the lock, below.
 			push, why, err = a.crewSyncTake(s, ask)
 		case kind == rule.KindSeat:
-			why, err = takeSeat(s, ask, sf, a.ruleStop)
+			why, err = rulework.TakeSeat(s, ask, sf, a.ruleStop)
 		default:
 			why = "this build takes no action of " + kind
 		}
@@ -540,51 +403,4 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	}
 
 	return line, err
-}
-
-// acceptLedgerFacts are the accept rule's facts zmina keeps itself: the task's state and author, its last review, auto_review's
-// rounds, who set its criteria and check, the check that closed it, and the author's decided items still open on it.
-func acceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []task.Task, items []asks.Ask) {
-	f.Status, f.Author = string(t.State), t.Role
-	f.Worktree = t.Worktree != ""
-	f.MaxRounds = c.AutoReview.Rounds
-
-	// Who closed the work and who closed its review, not only whom each was given to: a role with no lead may close another's
-	// task, so the author could close its own review with an accept.
-	if cl := t.Closed; cl != nil && !rulework.OwnerOrZmina(cl.By) {
-		f.Closer = cl.By
-	}
-
-	if rev, ok := rulework.LastReviewOf(t.ID, tasks); ok {
-		f.Review = &rule.AcceptReview{Assignee: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
-			Head: rev.Review.Head, Round: rev.Review.Round}
-
-		if cl := rev.Closed; cl != nil {
-			f.Review.Reviewer, f.Review.Bound = cl.By, !cl.Unbound
-		}
-	}
-
-	f.Criteria, f.CriteriaBy = len(t.Criteria) > 0, t.CriteriaBy
-	f.Check, f.CheckBy = t.Check != nil, t.CheckBy
-
-	if cl := t.Closed; cl != nil && cl.State == task.Done {
-		if cl.CheckBy != "" {
-			f.CheckBy = cl.CheckBy
-		}
-
-		if r := cl.Check; r != nil {
-			f.CheckRun = &rule.CheckRun{Head: r.Commit, Pass: r.Passed()}
-		}
-	}
-
-	for _, it := range items {
-		// A typed decided item of accept is the merge decided, the very thing judged, not a decision the work still waits on.
-		if it.Rule != nil && it.Rule.Kind == rule.KindAccept {
-			continue
-		}
-
-		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && todoflow.BaseRole(it.Role) == todoflow.BaseRole(t.Role) {
-			f.OpenDecided++
-		}
-	}
 }

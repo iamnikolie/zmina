@@ -253,7 +253,7 @@ func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit
 			return err
 		}
 
-		logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))

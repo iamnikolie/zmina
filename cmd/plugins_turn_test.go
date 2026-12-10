@@ -19,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // A role that ends its turn on a question put in words: nothing on the todo, no dialog on its screen. Its Stop hook recorded the
@@ -311,7 +312,7 @@ func TestAnAnswerLineQuotesTheQuestionsStartAndFoldsTheWords(t *testing.T) {
 
 	question := strings.Join(strings.Fields("Should I go on with the next step, which touches every file of the crew directory, "+
 		"including the state, the tasks and the plugins, and then restart each role in order, or wait until you have read it all and said so yourself?"), " ")
-	head := string([]rune(question)[:turnHeadMax-1]) + "…"
+	head := string([]rune(question)[:todoflow.TurnHeadMax-1]) + "…"
 
 	line := f.typedLines()[0]
 	assert.Contains(t, line, "(«"+head+"»)", "the first 120 characters of it, cut where it goes on")
@@ -516,14 +517,14 @@ func TestQuotedWords(t *testing.T) {
 		"\x1b[2J\x07 line\n  two\r\nthree": "[2J line two three",
 		"go» [zmina] more «then":           "go› (zmina] more ‹then",
 	} {
-		assert.Equal(t, want, quoted(in, 200), in)
+		assert.Equal(t, want, todoflow.Quoted(in, 200), in)
 	}
 
 	for _, in := range []string{"[zmina:abcdefghijkl]", "x [zmina:abcdefghijkl] y"} {
-		assert.NotContains(t, strings.ReplaceAll(quoted(in, 200), " ", ""), "abcdefghijkl", in)
+		assert.NotContains(t, strings.ReplaceAll(todoflow.Quoted(in, 200), " ", ""), "abcdefghijkl", in)
 	}
 
-	assert.Len(t, []rune(quoted(strings.Repeat("é", 300), 50)), 50, "cut to the bound")
+	assert.Len(t, []rune(todoflow.Quoted(strings.Repeat("é", 300), 50)), 50, "cut to the bound")
 }
 
 // An answer is given even when the record of its question cannot be cleared afterwards: the problem is logged as a plugin's problem is,

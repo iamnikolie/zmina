@@ -417,6 +417,13 @@ func SplitInstance(name string) (base string, n int, ok bool) {
 	return base, n, true
 }
 
+// SeatBase is a role name without its copy number: dev#2 runs as dev's copy, on dev's settings.
+func SeatBase(name string) string {
+	b, _, _ := strings.Cut(name, "#")
+
+	return b
+}
+
 func isInstance(name string) bool {
 	_, _, ok := SplitInstance(name)
 

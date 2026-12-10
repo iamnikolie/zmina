@@ -308,7 +308,7 @@ func TestRuleSeatOnASpreadCrewSaysItIsHereOnly(t *testing.T) {
 
 	a := &app{out: io.Discard, err: io.Discard, crew: file}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
-		why, err := seatInstances(s, "ops", 3, "rule seat v1, A-1")
+		why, err := rulework.SeatInstances(s, "ops", 3, "rule seat v1, A-1")
 		assert.Empty(t, why)
 
 		return err
@@ -374,7 +374,7 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 		ask, err := askStore(s.Crew).Get("A-1")
 		require.NoError(t, err)
 
-		why, err := takeSeat(s, ask, f, func(string) error { return nil })
+		why, err := rulework.TakeSeat(s, ask, f, func(string) error { return nil })
 		require.NoError(t, err)
 		assert.Contains(t, why, "seat reads as shadow")
 

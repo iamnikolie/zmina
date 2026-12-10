@@ -388,7 +388,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		case !ask.Open() && ask.ClosedBy == todoflow.AnsweredBy(s, by, ""):
 			was := ""
 			if ask.Answer != "" {
-				was = " «" + quoted(ask.Answer, turnHeadMax) + "»"
+				was = " «" + todoflow.Quoted(ask.Answer, todoflow.TurnHeadMax) + "»"
 			}
 
 			return refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
@@ -482,7 +482,7 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 	var text string
 
 	if ask.ForOwner() {
-		text = "your worker asked the owner " + ref + " «" + quoted(todoflow.CmpTitle(ask), turnHeadMax) + "»: a question about " +
+		text = "your worker asked the owner " + ref + " «" + todoflow.Quoted(todoflow.CmpTitle(ask), todoflow.TurnHeadMax) + "»: a question about " +
 			"security goes to him at once; his answer goes to " + ask.Role + "."
 	} else {
 		text = "asks you " + ref + " " + farQuestion(ask) + ": answer it with zmina todo yes|done|answer " + ref +
@@ -544,26 +544,26 @@ func farQuestion(ask asks.Ask) string {
 
 // farQuestionCut is farQuestion with the question, the recommendation and its reason each cut to n characters.
 func farQuestionCut(ask asks.Ask, n int) string {
-	head := min(n, turnHeadMax)
+	head := min(n, todoflow.TurnHeadMax)
 
-	q := "«" + quoted(ask.Text, n) + "»"
+	q := "«" + todoflow.Quoted(ask.Text, n) + "»"
 	if t := strings.TrimSpace(ask.Title); t != "" && t != strings.TrimSpace(ask.Text) {
-		q = "«" + quoted(t, head) + "»: " + q
+		q = "«" + todoflow.Quoted(t, head) + "»: " + q
 	}
 
 	if len(ask.Options) > 0 {
 		opts := make([]string, 0, len(ask.Options))
 		for _, o := range ask.Options {
-			opts = append(opts, "«"+quoted(o, head)+"»")
+			opts = append(opts, "«"+todoflow.Quoted(o, head)+"»")
 		}
 
 		q += " · options: " + strings.Join(opts, " | ")
 	}
 
 	if ask.Rec != "" {
-		q += " · recommended: «" + quoted(ask.Rec, n) + "»"
+		q += " · recommended: «" + todoflow.Quoted(ask.Rec, n) + "»"
 		if ask.Reason != "" {
-			q += ", because «" + quoted(ask.Reason, n) + "»"
+			q += ", because «" + todoflow.Quoted(ask.Reason, n) + "»"
 		}
 	}
 

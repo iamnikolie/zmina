@@ -2,6 +2,7 @@ package crew
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/iamnikolie/zmina/internal/route"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // The values of busy and route_override.
@@ -101,6 +103,20 @@ func ResolvePath(dir, p string) string {
 
 		rest, cur = filepath.Join(filepath.Base(cur), rest), parent
 	}
+}
+
+// RouteRepo is a repo as the routes compare it: absolute, clean, links followed, and the top of its git repository
+// when it is in one (the directory name a project defaults to).
+func RouteRepo(c *Crew, repo string) string {
+	p := ResolvePath(c.Dir, repo)
+
+	if st, err := os.Stat(p); err == nil && st.IsDir() {
+		if top, err := worktree.TopLevel(p); err == nil {
+			return ResolvePath("", top)
+		}
+	}
+
+	return p
 }
 
 var ruleKinds = func() string {

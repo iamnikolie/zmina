@@ -100,7 +100,7 @@ func (a *app) setRetired(date, movedTo string) error {
 			return err
 		}
 
-		logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if date != "" {

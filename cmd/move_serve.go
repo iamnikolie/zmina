@@ -778,7 +778,7 @@ func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string)
 		return "", fmt.Errorf("the crew file written here is %s, not %s that the move was made for", sum[:12], after[:12])
 	}
 
-	logCrewVersions(eventLog(cr), saved.Versions)
+	crew.LogVersions(eventLog(cr), saved.Versions)
 
 	return sum, nil
 }

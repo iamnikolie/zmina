@@ -25,6 +25,15 @@ func (s *Shift) LiveSession(name string) string {
 // confusion: its Codex sessions are the owner's own, and act as the owner's hand as ever.
 const ActorCodexThread = "codex-thread"
 
+// RoleOf is the role an actor is, "" for the owner's hand and for a Codex thread that is no seat's.
+func RoleOf(by string) string {
+	if by == "" || by == "hand" || by == ActorCodexThread {
+		return ""
+	}
+
+	return by
+}
+
 // HasSharedCodexSeat reports whether any role of the crew runs on the shared Codex daemon (codex_transport: shared), the only seats
 // whose tools run without a $ZMINA_ROLE.
 func (s *Shift) HasSharedCodexSeat() bool {

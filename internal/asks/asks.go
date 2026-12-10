@@ -313,6 +313,9 @@ func (a Ask) ShelfStart() time.Time {
 // there (zmina crew push).
 const ActionCrewPush = "crew-push"
 
+// ActionPushing is the result of an action whose yes is being run.
+const ActionPushing = "pushing"
+
 // Action is a crew push the owner is asked to say yes to, as zmina built it: the node and the crew, the sum of the file to
 // send (Source), the sum and the content of the file it replaces there (Target, TargetFile), the diff between the two the
 // owner is shown, and Sum, which binds all of them to this ask. Nothing in it is taken on trust when the yes comes: every

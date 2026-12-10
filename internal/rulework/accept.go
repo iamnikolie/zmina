@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // ruleKindsGathered are the kinds whose facts this build gathers: the rest are refused by todo add --rule.
@@ -412,4 +413,51 @@ func DoneCheckOwners(c *crew.Crew) bool {
 	_, why := DoneCheckWhy(c)
 
 	return why == ""
+}
+
+// AcceptLedgerFacts are the accept rule's facts zmina keeps itself: the task's state and author, its last review, auto_review's
+// rounds, who set its criteria and check, the check that closed it, and the author's decided items still open on it.
+func AcceptLedgerFacts(f *rule.AcceptFacts, c *crew.Crew, t task.Task, tasks []task.Task, items []asks.Ask) {
+	f.Status, f.Author = string(t.State), t.Role
+	f.Worktree = t.Worktree != ""
+	f.MaxRounds = c.AutoReview.Rounds
+
+	// Who closed the work and who closed its review, not only whom each was given to: a role with no lead may close another's
+	// task, so the author could close its own review with an accept.
+	if cl := t.Closed; cl != nil && !OwnerOrZmina(cl.By) {
+		f.Closer = cl.By
+	}
+
+	if rev, ok := LastReviewOf(t.ID, tasks); ok {
+		f.Review = &rule.AcceptReview{Assignee: rev.Role, Passes: rev.State == task.Done && rev.Review.Passes(),
+			Head: rev.Review.Head, Round: rev.Review.Round}
+
+		if cl := rev.Closed; cl != nil {
+			f.Review.Reviewer, f.Review.Bound = cl.By, !cl.Unbound
+		}
+	}
+
+	f.Criteria, f.CriteriaBy = len(t.Criteria) > 0, t.CriteriaBy
+	f.Check, f.CheckBy = t.Check != nil, t.CheckBy
+
+	if cl := t.Closed; cl != nil && cl.State == task.Done {
+		if cl.CheckBy != "" {
+			f.CheckBy = cl.CheckBy
+		}
+
+		if r := cl.Check; r != nil {
+			f.CheckRun = &rule.CheckRun{Head: r.Commit, Pass: r.Passed()}
+		}
+	}
+
+	for _, it := range items {
+		// A typed decided item of accept is the merge decided, the very thing judged, not a decision the work still waits on.
+		if it.Rule != nil && it.Rule.Kind == rule.KindAccept {
+			continue
+		}
+
+		if it.Kind == asks.Decided && it.Open() && task.Normalize(it.Task) == t.ID && todoflow.BaseRole(it.Role) == todoflow.BaseRole(t.Role) {
+			f.OpenDecided++
+		}
+	}
 }

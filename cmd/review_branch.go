@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -31,7 +32,7 @@ func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 		n.Repo = main
 	}
 
-	repo := routeRepo(s.Crew, n.Repo)
+	repo := crew.RouteRepo(s.Crew, n.Repo)
 
 	head, err := worktree.Branch(repo, branch)
 	if err != nil {

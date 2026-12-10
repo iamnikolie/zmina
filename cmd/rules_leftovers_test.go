@@ -73,17 +73,17 @@ func TestRuleShadowDaysRestartAfterADemotion(t *testing.T) {
 			Rule: &asks.Rule{Kind: rule.KindAccept, Mode: asks.RuleOn, Of: "A-1"}},
 	}
 
-	before := ruleReport(items[:1], rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
+	before := rulework.RuleReport(items[:1], rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	assert.Equal(t, 10, before.Days, "no demotion: from the first typed ask")
 	assert.True(t, before.First.Equal(first))
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
+	r := rulework.RuleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	assert.Equal(t, 2, r.Days)
 	assert.True(t, r.First.Equal(demoted))
 	assert.Contains(t, r.Why, "2 days in shadow, needs 7")
 
-	assert.True(t, shadowFrom(items, rule.KindAccept, first, time.Time{}, false).Equal(first))
-	assert.True(t, shadowFrom(items, rule.KindSeat, first, time.Time{}, true).Equal(first), "another kind's demotion restarts nothing")
+	assert.True(t, rulework.ShadowFrom(items, rule.KindAccept, first, time.Time{}, false).Equal(first))
+	assert.True(t, rulework.ShadowFrom(items, rule.KindSeat, first, time.Time{}, true).Equal(first), "another kind's demotion restarts nothing")
 }
 
 // D1 after a resume: the owner's answer in words to an item the rule took demotes the kind; once resumed, a repeat of that answer
@@ -151,7 +151,7 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, problems)
 
-	r := ruleReports(items, c.Rules, rulework.ReadRulesJournal(c), rule.KindAccept, time.Time{}, now)
+	r := rulework.RuleReports(items, c.Rules, rulework.ReadRulesJournal(c), rule.KindAccept, time.Time{}, now)
 	require.Len(t, r, 1)
 	assert.True(t, r[0].First.Equal(demoted), "from the real demotion, not the refused repeat")
 	assert.Equal(t, 8, r[0].Days)
@@ -169,16 +169,16 @@ func TestRuleShadowDaysFromAJournalOnlyDemotion(t *testing.T) {
 		items = append(items, shadowItem(i+1, day(20), asks.AnswerYes, asks.RuleAgree))
 	}
 
-	ready := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
+	ready := rulework.RuleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, time.Time{})
 	require.True(t, ready.Ready, "no demotion: twenty days from the first typed ask")
 
-	r := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, day(1))
+	r := rulework.RuleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, day(1))
 	assert.True(t, r.First.Equal(day(1)))
 	assert.Equal(t, 1, r.Days)
 	assert.False(t, r.Ready)
 	assert.Contains(t, r.Why, "1 days in shadow, needs 7")
 
-	older := ruleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, day(30))
+	older := rulework.RuleReport(items, rule.KindAccept, crew.RuleShadow, time.Time{}, now, day(30))
 	assert.True(t, older.First.Equal(day(20)), "a demotion before the first typed ask: from the ask")
 
 	j := rulework.RulesJournal{Entries: []rulework.RulesEntry{
@@ -190,7 +190,7 @@ func TestRuleShadowDaysFromAJournalOnlyDemotion(t *testing.T) {
 	assert.True(t, j.LastDemoted(rule.KindAccept).Equal(day(3)))
 	assert.True(t, rulework.RulesJournal{}.LastDemoted(rule.KindAccept).IsZero())
 
-	tallies := ruleReports(items, crew.Rules{}, j, rule.KindAccept, time.Time{}, now)
+	tallies := rulework.RuleReports(items, crew.Rules{}, j, rule.KindAccept, time.Time{}, now)
 	require.Len(t, tallies, 1)
 	assert.Equal(t, 3, tallies[0].Days)
 	assert.False(t, tallies[0].Ready)
