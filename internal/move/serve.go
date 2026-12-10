@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
@@ -225,7 +226,7 @@ func PlaceCheck(cr *crew.Crew, role, from, node, base, after string) (raw []byte
 	case base:
 	default:
 		return nil, false, fmt.Errorf("the crew file here is %s, not the one the move was made from (%s): it was changed meanwhile; "+
-			"zmina crew push, then zmina seat move again", cur[:12], base[:12])
+			"zmina crew push, then zmina seat move again", txt.Short12(cur), txt.Short12(base))
 	}
 
 	if rerr != nil {
@@ -239,7 +240,7 @@ func PlaceCheck(cr *crew.Crew, role, from, node, base, after string) (raw []byte
 
 	if got := crew.SumOf(edited); got != after {
 		return nil, false, fmt.Errorf("the place edit makes a crew file of %s here, not %s that the move was made for: the two nodes' zmina write the "+
-			"file differently (update the older one); nothing was written", got[:12], after[:12])
+			"file differently (update the older one); nothing was written", txt.Short12(got), txt.Short12(after))
 	}
 
 	return raw, true, nil
@@ -297,7 +298,7 @@ func HandTask(ctx context.Context, cr *crew.Crew, j Journal, jt *Task, t task.Ta
 		if jt.WIP != "" {
 			if parent, err := worktree.RevParse(t.Repo, jt.WIP+"^"); err != nil || parent != tip {
 				return bt, fmt.Errorf("the branch %s moved since the uncommitted work was committed (it is at %s, the work is over %s)", t.Branch,
-					tip[:12], strings.TrimSpace(parent))
+					txt.Short12(tip), strings.TrimSpace(parent))
 			}
 		}
 
