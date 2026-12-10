@@ -51,7 +51,8 @@ lint:
 # most; the wait for the turn comes before it, so a done check takes the turn itself (ZMINA_TEST_TURN). Package cmd,
 # most of the time, runs as SHARDS processes beside the other packages, all under the one turn (tools/testshard: each
 # cmd process has its own sandbox HOME and tmux socket dir; every listed test must run in exactly one shard).
-SHARDS ?= 3
+# 6 since 10 Dec: the slowest cmd process went from 2m38s at 3 to 1m34s at 6 on an 18-core machine, one run at a time.
+SHARDS ?= 6
 SHARD := go tool testshard -split ./cmd=$(SHARDS) -weights tools/testshard/cmd.weights
 FAST := -timeout=25m
 test-fast:
