@@ -72,12 +72,12 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 		Works: []board.WorkItem{{Crew: "default", Work: work.Work{ID: "W-9", Title: "An old one"}, Status: work.Status{State: work.Going, Now: "dev: x"}}},
 	}
 
-	hist := []talkLineIn{}
+	hist := []board.TalkLineIn{}
 	for range talkHistory + 3 {
-		hist = append(hist, talkLineIn{Who: "owner", Text: strings.Repeat("a", talkLine+50)})
+		hist = append(hist, board.TalkLineIn{Who: "owner", Text: strings.Repeat("a", talkLine+50)})
 	}
 
-	out, err := a.talk(context.Background(), talkIn{Text: "file the November invoice", History: hist}, snap, "en")
+	out, err := a.talk(context.Background(), board.TalkIn{Text: "file the November invoice", History: hist}, snap, "en")
 	require.NoError(t, err)
 
 	assert.Equal(t, "Filed it.", out.Reply)
