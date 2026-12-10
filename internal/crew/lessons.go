@@ -362,12 +362,17 @@ func (c *Crew) LessonFile(role, repo string) (file string, own bool) {
 		}
 	}
 
-	fallback := "CLAUDE.md"
+	return or(c.Lessons.Targets[base], SharedLessonFile(repo)), false
+}
+
+// SharedLessonFile is the file a lesson for every seat lands in, relative to repo, the lessons repository: its AGENTS.md
+// when it has one, else its CLAUDE.md. It is also the file of a role with no AGENT.md and no lessons.targets entry.
+func SharedLessonFile(repo string) string {
 	if repo != "" {
 		if _, err := os.Stat(filepath.Join(repo, "AGENTS.md")); err == nil {
-			fallback = "AGENTS.md"
+			return "AGENTS.md"
 		}
 	}
 
-	return or(c.Lessons.Targets[base], fallback), false
+	return "CLAUDE.md"
 }

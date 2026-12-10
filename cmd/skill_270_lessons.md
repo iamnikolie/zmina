@@ -30,7 +30,9 @@ nothing of him, below; another value is refused), `probation` (how long a lesson
 `zmina lesson add` or the checkpoint's lessons section. Every role but the dispatcher is also pointed, at boot, to the
 file its landed lessons are in (its own `AGENT.md`, else its `targets` file, else the repository's `AGENTS.md` or
 `CLAUDE.md`) as an absolute path, to read before its first task and again when a task starts in another repository, since
-a seat working there loads only that repository's files; no line while the file does not exist.
+a seat working there loads only that repository's files; no line while the file does not exist. A role with its own
+`AGENT.md` is pointed at the repository's `AGENTS.md` (else `CLAUDE.md`) as well, where a lesson for every seat lands,
+when that file exists and is another file; one file is one path.
 
 The run (once a day after `at`, only when lessons wait and the week's budget has room; the
 ticker starts it as a process of its own, output in `<state>/lessons/run.log`): fetch origin, cut `lessons/<date>`

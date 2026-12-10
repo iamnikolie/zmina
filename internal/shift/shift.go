@@ -877,8 +877,8 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	// The dispatcher reads the whole reference; every other role gets the short sheet of what it runs all day, last,
 	// and, when its landed lessons are in a file, where that file is.
 	if text != "" && (r.Name == "" || r.Name != s.Crew.Dispatcher) {
-		if file := s.lessonsFile(r); file != "" {
-			text = strings.TrimSpace(text + "\n\n" + LessonsAtRule(file))
+		if files := s.lessonsFiles(r); len(files) > 0 {
+			text = strings.TrimSpace(text + "\n\n" + LessonsAtRule(files...))
 		}
 
 		text = strings.TrimSpace(text + "\n\n" + CommandSheet)
@@ -886,13 +886,15 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	return text
 }
 
-// lessonsFile is the absolute path of the instruction file the landed lessons of r are in, when the crew has lessons
-// on and the file is there: r's own AGENT.md, else its lessons.targets file, else the lessons repository's AGENTS.md or
-// CLAUDE.md. Empty otherwise.
-func (s *Shift) lessonsFile(r *crew.Role) string {
+// lessonsFiles are the absolute paths of the instruction files the landed lessons of r are in, when the crew has
+// lessons on and the file is there: r's own AGENT.md, else its lessons.targets file, else the lessons repository's
+// AGENTS.md or CLAUDE.md. A role with its own AGENT.md has the repository's shared file too, when that is there and is
+// another file: a lesson for every seat lands in it, and the role may not load it when it works in another repository.
+// Empty otherwise.
+func (s *Shift) lessonsFiles(r *crew.Role) []string {
 	c := s.Crew
 	if !c.Lessons.On || r.Name == "" {
-		return ""
+		return nil
 	}
 
 	repo := c.LessonsRepo()
@@ -900,17 +902,28 @@ func (s *Shift) lessonsFile(r *crew.Role) string {
 	file, own := c.LessonFile(r.Name, repo)
 	if !own {
 		if repo == "" {
-			return ""
+			return nil
 		}
 
 		file = filepath.Join(repo, file)
 	}
 
-	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-		return ""
+	have, err := os.Stat(file)
+	if err != nil || !have.Mode().IsRegular() {
+		return nil
 	}
 
-	return file
+	files := []string{file}
+
+	if own && repo != "" {
+		shared := filepath.Join(repo, crew.SharedLessonFile(repo))
+
+		if info, err := os.Stat(shared); err == nil && info.Mode().IsRegular() && !os.SameFile(have, info) {
+			files = append(files, shared)
+		}
+	}
+
+	return files
 }
 
 // InboxRule is what zmina tells a role whose lines go to its own channel. Claude Code shows them as messages from
@@ -1008,11 +1021,20 @@ const LessonRule = "[zmina] Lessons: a lasting rule you learned (a trap, a corre
 	"CLAUDE.md, AGENTS.md, an AGENT.md or your memory for it yourself: a daily triage offers the lessons to the " +
 	"owner as one draft merge request, and his merge applies them. No secrets or customer data in a lesson."
 
-// LessonsAtRule is what a role of a crew with lessons on is told at boot about the file its landed lessons are in: a
+// LessonsAtRule is what a role of a crew with lessons on is told at boot about the files its landed lessons are in: a
 // developer seat works in another repository, which loads only its own instruction files, so it is sent to the crew's.
-func LessonsAtRule(file string) string {
-	return "[zmina] Your landed lessons are in `" + file + "`: read it before your first task, and again when a task " +
-		"starts in another repository, whose own files do not have them."
+// A second file is the repository's shared one, where the lessons for every seat land.
+func LessonsAtRule(files ...string) string {
+	const again = "before your first task, and again when a task starts in another repository, whose own files do not have them."
+
+	switch len(files) {
+	case 0:
+		return ""
+	case 1:
+		return "[zmina] Your landed lessons are in `" + files[0] + "`: read it " + again
+	}
+
+	return "[zmina] Your landed lessons are in `" + files[0] + "` and, for every seat, `" + files[1] + "`: read both " + again
 }
 
 // CodexWaitRule is the same rule for a Codex role, whose runtime has no background command that wakes it: it waits

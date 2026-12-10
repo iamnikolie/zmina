@@ -65,17 +65,71 @@ func TestBootNamesTheFileOfTheRolesLessons(t *testing.T) {
 	assert.NotContains(t, f.s.BootText(designer), line)
 }
 
-// A role with its own AGENT.md in the agents dir has its lessons there, not in the repository's file.
-func TestBootNamesTheRolesOwnAgentFile(t *testing.T) {
+// A role with its own AGENT.md in the agents dir has its lessons there, and the lessons for every seat, which land in the
+// repository's shared file, are named too: the role may not load that file when it works in another repository. The
+// shared file is the repository's AGENTS.md when it has one, else its CLAUDE.md.
+func TestBootNamesTheRolesOwnAgentFileAndTheSharedOne(t *testing.T) {
 	repo := t.TempDir()
+	own := filepath.Join(repo, "agents", "designer", "AGENT.md")
 	writeFile(t, filepath.Join(repo, "CLAUDE.md"))
-	writeFile(t, filepath.Join(repo, "agents", "designer", "AGENT.md"))
+	writeFile(t, own)
 
 	f := lessonsCrew(t, repo, "")
-	boot := f.s.BootText(f.s.Crew.Roles["designer"])
+	r := f.s.Crew.Roles["designer"]
 
-	assert.Contains(t, boot, LessonsAtRule(filepath.Join(repo, "agents", "designer", "AGENT.md")))
-	assert.NotContains(t, boot, filepath.Join(repo, "CLAUDE.md"))
+	line := LessonsAtRule(own, filepath.Join(repo, "CLAUDE.md"))
+	assert.Equal(t, 1, strings.Count(f.s.BootText(r), line))
+	assert.Contains(t, f.s.BootText(r), LessonRule+"\n\n"+line+"\n\n"+CommandSheet, "one line, in the place of the one-file line")
+	assert.Contains(t, line, "`"+own+"` and, for every seat, `"+filepath.Join(repo, "CLAUDE.md")+"`")
+
+	writeFile(t, filepath.Join(repo, "AGENTS.md"))
+	assert.Contains(t, f.s.BootText(r), LessonsAtRule(own, filepath.Join(repo, "AGENTS.md")), "the repository's AGENTS.md first, as for a role without a file")
+	assert.NotContains(t, f.s.BootText(r), filepath.Join(repo, "CLAUDE.md"))
+
+	d := f.s.Crew.Roles["dispatcher"]
+	assert.NotContains(t, f.s.BootText(d), repo, "the dispatcher hears no pointer")
+
+	f.s.Crew.Lessons.On = false
+	assert.NotContains(t, f.s.BootText(r), "Your landed lessons are in", "lessons off")
+}
+
+// The shared file missing, or the same file as the role's own: one path, the role's own.
+func TestBootNamesOneFileWhenTheSharedOneIsMissingOrTheSame(t *testing.T) {
+	repo := t.TempDir()
+	own := filepath.Join(repo, "agents", "designer", "AGENT.md")
+	writeFile(t, own)
+
+	f := lessonsCrew(t, repo, "")
+	r := f.s.Crew.Roles["designer"]
+
+	boot := f.s.BootText(r)
+	assert.Contains(t, boot, LessonsAtRule(own), "no CLAUDE.md or AGENTS.md in the repository: its own file only")
+	assert.NotContains(t, boot, "for every seat")
+
+	// The lessons repository is the role's own directory: its AGENTS.md is the role's file, said once.
+	dir := filepath.Join(repo, "agents", "designer")
+	require.NoError(t, os.Remove(own))
+
+	ownAgents := filepath.Join(dir, "AGENTS.md")
+	writeFile(t, ownAgents)
+
+	same := fixtureWith(t, "agents: "+filepath.Join(repo, "agents")+"\nlessons:\n  repo: "+dir+"\n"+crewYAML)
+	sr := same.s.Crew.Roles["designer"]
+	sr.Boot = "read AGENTS.md"
+
+	boot = same.s.BootText(sr)
+	assert.Contains(t, boot, LessonsAtRule(ownAgents))
+	assert.NotContains(t, boot, "for every seat")
+	assert.Equal(t, 1, strings.Count(boot, ownAgents), "one path")
+
+	// The shared file is a link to the role's own: the same file under another name is not a second file.
+	link := filepath.Join(repo, "CLAUDE.md")
+	require.NoError(t, os.Symlink(ownAgents, link))
+
+	f = lessonsCrew(t, repo, "")
+	boot = f.s.BootText(f.s.Crew.Roles["designer"])
+	assert.Contains(t, boot, LessonsAtRule(ownAgents))
+	assert.NotContains(t, boot, link)
 }
 
 // With no lessons.repo the repository is the one the agents dir is in.
@@ -130,7 +184,8 @@ func TestBootSaysNothingOfTheLessonsFileUnlessItIsThere(t *testing.T) {
 }
 
 // The pointer is counted in the rules a fresh start carries (the size doctor shows), and it stays short: TestRulesSize
-// keeps the bound on the whole.
+// keeps the bound on the whole. A role with its own file and the shared one names two paths, and the line grows by the
+// words that say so and the second path, no more.
 func TestLessonsFileLineIsCountedAndShort(t *testing.T) {
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, "CLAUDE.md"))
@@ -151,4 +206,12 @@ func TestLessonsFileLineIsCountedAndShort(t *testing.T) {
 
 	f.s.Crew.Lessons.On = true
 	assert.Equal(t, len(f.s.BootText(r))-len(r.Boot), f.s.RulesSize(r))
+
+	own := filepath.Join(repo, "agents", "designer", "AGENT.md")
+	writeFile(t, own)
+
+	both := f.s.RulesSize(r)
+	two := LessonsAtRule(own, file)
+	assert.Equal(t, len(LessonRule)+2+len(two)+2, both-without)
+	assert.Less(t, len(two)-len(own)-len(file), 200, "the two-path line stays short: two paths are all it grows by")
 }

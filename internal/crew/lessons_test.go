@@ -153,3 +153,14 @@ func TestLessonFile(t *testing.T) {
 	c.Lessons.Repo = "/elsewhere"
 	assert.Equal(t, "/elsewhere", c.LessonsRepo(), "lessons.repo names it")
 }
+
+// The file a lesson for every seat lands in: the repository's AGENTS.md when it has one, else its CLAUDE.md, whatever a
+// role's own file or lessons.targets entry is.
+func TestSharedLessonFile(t *testing.T) {
+	repo := t.TempDir()
+	assert.Equal(t, "CLAUDE.md", SharedLessonFile(repo))
+	assert.Equal(t, "CLAUDE.md", SharedLessonFile(""), "no repository: the default name")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "AGENTS.md"), nil, 0o644))
+	assert.Equal(t, "AGENTS.md", SharedLessonFile(repo))
+}
