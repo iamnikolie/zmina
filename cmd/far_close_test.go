@@ -93,19 +93,21 @@ func TestFarCloseIsTakenOnceAndALateOneIsRefused(t *testing.T) {
 	assert.Equal(t, done.Closed, again.Closed)
 	assert.Len(t, again.FarCloses, 1)
 
-	time.Sleep(20 * time.Millisecond)
-
 	_, err := w.on("beta", "", "task", "set", id, "open", "--note", "one more source")
 	require.NoError(t, err)
 
 	reopened := w.taskOn("beta", id)
 	require.Equal(t, task.Open, reopened.State)
+	require.True(t, reopened.StateAt.After(first.sent), "the reopen is after the close that was written first")
 
 	require.NoError(t, w.takeOnBeta(first))
 	assert.Equal(t, task.Open, w.taskOn("beta", id).State, "a copy coming after the reopen does not close it again")
 	assert.Equal(t, reopened.Updated, w.taskOn("beta", id).Updated)
 
-	err = w.takeOnBeta(w.farClose("research-lead", id, "dropped", "", first.sent.Add(10*time.Millisecond)))
+	// Written after the first close and before the reopen, whatever the time between them.
+	between := first.sent.Add(reopened.StateAt.Sub(first.sent) / 2)
+
+	err = w.takeOnBeta(w.farClose("research-lead", id, "dropped", "", between))
 	require.ErrorIs(t, err, mesh.ErrRefused)
 	assert.ErrorContains(t, err, "and the task became open here at")
 
