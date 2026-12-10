@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -276,4 +277,102 @@ func TestTickSweepFailureIsALineNotAnError(t *testing.T) {
 	out, _, err := zm(t, crewFile, "tick")
 	require.NoError(t, err)
 	assert.Contains(t, out, "worktree sweep: task:")
+}
+
+// stackedTask makes a task whose worktree starts on a branch of its own (a task started on another task's branch), commits in
+// it, merges the task's branch into main when merged is set, closes the task, and then removes the base branch, as the sweep of
+// the task it stood for does once that one is merged. It returns the task's id, worktree and branch.
+func (sc *sweepCrew) stackedTask(t *testing.T, name string, merged bool) (id, worktree, branch string) {
+	t.Helper()
+
+	git := testgit.In(t, sc.repo)
+	base := "base-" + name
+
+	git("branch", base, "main")
+	testgit.Run(t, sc.repo, "checkout", "-q", base)
+	require.NoError(t, os.WriteFile(filepath.Join(sc.repo, base), []byte(base), 0o600))
+	git("add", ".")
+	git("commit", "-q", "-m", base)
+	git("checkout", "-q", "main")
+
+	out, _, err := zm(t, sc.file, "task", "new", "dev", "--work", "-", "--repo", "api", "--worktree", "--base", base, "stacked "+name)
+	require.NoError(t, err)
+
+	id = strings.Fields(out)[0]
+	worktree = strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]
+	branch = testgit.Run(t, worktree, "rev-parse", "--abbrev-ref", "HEAD")
+
+	require.NoError(t, os.WriteFile(filepath.Join(worktree, "own-"+name), []byte(name), 0o600))
+	testgit.Run(t, worktree, "add", ".")
+	testgit.Run(t, worktree, "commit", "-q", "-m", "own "+name)
+
+	if merged {
+		git("merge", "-q", "--ff-only", branch)
+	}
+
+	_, _, err = zm(t, sc.file, "task", "done", id)
+	require.NoError(t, err)
+
+	git("branch", "-D", base)
+
+	return id, worktree, branch
+}
+
+// The sweep failed every day on a task started on another task's branch once that base was merged and removed: git cannot
+// judge against a branch that is not there (merge-base, exit 128), and the task was kept with that error each day. Its branch
+// is judged by main instead: in main, its worktree and branch go; in none, they stay, and the sweep says once that it needs a
+// hand, never again, and counts it.
+func TestSweepJudgesATaskWhoseBaseIsGoneByMain(t *testing.T) {
+	sc := newSweepCrew(t, "worktree_gc: daily\n")
+
+	inMain, inMainTree, inMainBranch := sc.stackedTask(t, "in-main", true)
+	apart, apartTree, apartBranch := sc.stackedTask(t, "apart", false)
+
+	// The case: git cannot judge a branch against a base that is not there.
+	var exit *exec.ExitError
+
+	err := exec.Command("git", "-C", sc.repo, "merge-base", "--is-ancestor", apartBranch, "base-apart").Run()
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 128, exit.ExitCode())
+
+	out, _, err := zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "exit status 128", "no git failure")
+	assert.NotContains(t, out, "kept "+inMain, "the task in main is not kept")
+
+	_, statErr := os.Stat(inMainTree)
+	assert.True(t, os.IsNotExist(statErr), "in main: its worktree went")
+	assert.Empty(t, testgit.Run(t, sc.repo, "branch", "--list", inMainBranch), "and its branch")
+
+	assert.DirExists(t, apartTree, "in no main line: untouched")
+	assert.NotEmpty(t, testgit.Run(t, sc.repo, "branch", "--list", apartBranch))
+	assert.FileExists(t, filepath.Join(apartTree, "own-apart"))
+
+	line := "worktree sweep: kept " + apart + ": branch " + apartBranch + " is not merged: its base base-apart is gone, and the branch is not in main; it needs a hand"
+	assert.Equal(t, 1, strings.Count(out, line), out)
+	assert.Contains(t, out, "(1 not merged, 1 base gone, 1 uncommitted changes)", "counted: "+out)
+
+	log, _, err := zm(t, sc.file, "log")
+	require.NoError(t, err)
+	assert.Contains(t, log, "base gone, work in no main line, kept for a hand: "+apart)
+
+	// The next day's sweep keeps it as quietly as any unmerged one: counted, not said.
+	out, _, err = zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "kept "+apart, out)
+	assert.NotContains(t, out, "exit status 128")
+	assert.Contains(t, out, "1 base gone", out)
+	assert.DirExists(t, apartTree)
+
+	log, _, err = zm(t, sc.file, "log")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(log, "kept for a hand: "+apart), "one event, not one a day")
+
+	// It reaches main by a hand: the next sweep takes it as any merged one.
+	testgit.Run(t, sc.repo, "merge", "-q", "--ff-only", apartBranch)
+
+	out, _, err = zm(t, sc.file, "_worktree-sweep")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "base gone")
+	assert.NoDirExists(t, apartTree)
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -338,6 +339,62 @@ func TestGCRemovesOnlyMergedCleanWork(t *testing.T) {
 	_, _ = l.GC(false, true)
 	assert.Contains(t, trees.removed, open.Branch, "force takes a dropped task's unmerged branch")
 	assert.NotContains(t, trees.removed, dirty.Branch, "force never takes a done task's work")
+}
+
+// A branch whose base is gone and that no main line holds is kept as one that cannot be judged merged, with the words that say so
+// and a kind of its own to count by: not a failed git, and never removed without force (which keeps the work first).
+func TestGCKeepsABranchWhoseBaseIsGone(t *testing.T) {
+	l, trees := fixture(t, "")
+
+	done, _ := l.New(NewTask{Role: "dev", Asked: "stacked", Repo: "api", Worktree: true})
+	_, err := l.Set(done.ID, Change{State: task.Done, Force: true})
+	require.NoError(t, err)
+
+	gone := &worktree.BaseGoneError{Branch: done.Branch, Base: "zmina/t-0", Lines: []string{"main"}}
+	trees.mergedErr = fmt.Errorf("judging: %w", gone)
+
+	got, err := l.GC(false, false)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.False(t, got[0].Removed)
+	assert.Equal(t, KeptBaseGone, got[0].Why, "counted by its kind, not a failure with no kind")
+	assert.Equal(t, gone.Error(), got[0].Kept)
+	assert.Empty(t, trees.removed)
+
+	// A done task's work is not forced away, as for any unmerged one.
+	got, err = l.GC(false, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, KeptBaseGone, got[0].Why)
+	assert.Empty(t, trees.removed)
+
+	// A dropped task's is, after it is kept in git, as for any unmerged one.
+	dropped, _ := l.New(NewTask{Role: "dev", Asked: "dropped", Repo: "api", Worktree: true})
+	_, err = l.Set(dropped.ID, Change{State: task.Dropped})
+	require.NoError(t, err)
+
+	got, err = l.GC(false, true)
+	require.NoError(t, err)
+
+	byID := map[string]Collected{}
+	for _, c := range got {
+		byID[c.ID] = c
+	}
+
+	assert.True(t, byID[dropped.ID].Removed)
+	assert.Equal(t, KeptBaseGone, byID[done.ID].Why)
+	assert.Equal(t, []string{"preserve " + dropped.Branch + " as " + strings.ToLower(dropped.ID), "remove " + dropped.Branch}, trees.calls)
+
+	// An error that is not one of these is a git that failed, as it was.
+	trees.mergedErr = errors.New("git merge-base: bad object")
+	got, err = l.GC(false, false)
+	require.NoError(t, err)
+	require.Len(t, got, 2, "the fake answers the same for both")
+
+	for _, c := range got {
+		assert.Empty(t, c.Why)
+		assert.Contains(t, c.Kept, "bad object")
+	}
 }
 
 // A collection has no deadline of its own: over a pile of closed tasks (as many as a live crew left, 95) it runs to the

@@ -156,6 +156,24 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 		s.Log("", "worktree-sweep", "", strings.Join(gone, "; ")+" (zmina task relocate)")
 	}
 
+	// A branch whose base is gone and that is in no main line needs a hand, and is said once, not each day: it stays as it is until
+	// someone judges it, and the count below keeps it in view.
+	var needHand []string
+
+	for _, c := range rest {
+		if c.Why != ledger.KeptBaseGone || !firstNoiseNotice(s.Crew.StateDir(), "base-gone", c.ID+" "+c.Kept) {
+			continue
+		}
+
+		lines = append(lines, fmt.Sprintf("worktree sweep: kept %s: %s; it needs a hand (merge it, or remove it with zmina task gc --force "+
+			"once it is dropped), and is not said again", c.ID, c.Kept))
+		needHand = append(needHand, c.ID)
+	}
+
+	if len(needHand) > 0 {
+		s.Log("", "worktree-sweep", "", "base gone, work in no main line, kept for a hand: "+strings.Join(needHand, ", "))
+	}
+
 	// A git that failed is a line of its own: the kinds a count goes by say nothing of what it said.
 	for _, c := range rest {
 		if !c.Removed && c.Why == "" {
@@ -215,7 +233,7 @@ func sweepSummary(rest []ledger.Collected, missing []ledger.MissingRepo) string 
 
 	var parts []string
 
-	for _, why := range []ledger.KeptWhy{ledger.KeptUnmerged, ledger.KeptDirty} {
+	for _, why := range []ledger.KeptWhy{ledger.KeptUnmerged, ledger.KeptBaseGone, ledger.KeptDirty} {
 		if by[why] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", by[why], why))
 		}

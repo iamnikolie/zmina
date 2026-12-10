@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,6 +212,12 @@ func (t *Tree) Created() (string, error) {
 
 // Merged reports whether every commit of the branch is in its base. A branch that no longer exists has nothing to
 // lose and counts as merged.
+//
+// A base that no longer exists is no git failure: a task started on another task's branch (a stack) loses its base when
+// that one is merged and its branch swept, and git would fail every time (exit 128, not a valid object name). The branch
+// is judged by the repository's main line instead (MainLines): merged when it is in any of them, and nothing is lost by
+// removing it. When it is in none, nothing can say it is merged: false and a *BaseGoneError, for the caller to keep the
+// work and say so (a branch is never judged merged by a line it is not in).
 func (t *Tree) Merged() (bool, error) {
 	exists, err := branchExists(t.ctx(), t.Repo, t.Branch)
 	if err != nil || !exists {
@@ -219,6 +226,15 @@ func (t *Tree) Merged() (bool, error) {
 
 	ctx, cancel := context.WithTimeout(t.ctx(), Timeout)
 	defer cancel()
+
+	has, err := commitExists(ctx, t.Repo, t.Base)
+	if err != nil {
+		return false, err
+	}
+
+	if !has {
+		return t.mergedInMainLine(ctx)
+	}
 
 	err = gitCmd(ctx, t.Ctx != nil, "-C", t.Repo, "merge-base", "--is-ancestor", t.Branch, t.Base).Run()
 
@@ -229,6 +245,99 @@ func (t *Tree) Merged() (bool, error) {
 
 	if err != nil {
 		return false, fmt.Errorf("git merge-base: %w", err)
+	}
+
+	return true, nil
+}
+
+// BaseGoneError says a branch is not merged as far as anyone can tell: its base is gone, and it is in none of the
+// repository's main lines (Lines, those there are; none when it has no main or master and origin/HEAD names none).
+type BaseGoneError struct {
+	Branch, Base string
+	Lines        []string
+}
+
+func (e *BaseGoneError) Error() string {
+	if len(e.Lines) == 0 {
+		return fmt.Sprintf("branch %s is not merged: its base %s is gone, and the repository has no main or master to judge it by", e.Branch, e.Base)
+	}
+
+	return fmt.Sprintf("branch %s is not merged: its base %s is gone, and the branch is not in %s", e.Branch, e.Base, strings.Join(e.Lines, " or "))
+}
+
+// mergedInMainLine is Merged for a branch whose base is gone: whether the branch is in one of the repository's main lines.
+func (t *Tree) mergedInMainLine(ctx context.Context) (bool, error) {
+	lines, err := MainLines(ctx, t.Repo)
+	if err != nil {
+		return false, err
+	}
+
+	for _, line := range lines {
+		in, err := isAncestor(ctx, t.Repo, "refs/heads/"+t.Branch, "refs/heads/"+line)
+		if err != nil {
+			return false, err
+		}
+
+		if in {
+			return true, nil
+		}
+	}
+
+	return false, &BaseGoneError{Branch: t.Branch, Base: t.Base, Lines: lines}
+}
+
+// MainLines are the branches of repo, as they exist there, that stand for its main line: the one origin/HEAD names, then
+// main and master. Local branches only: that is where work is merged.
+func MainLines(ctx context.Context, repo string) ([]string, error) {
+	var candidates []string
+
+	if out, err := gitCtx(ctx, repo, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"); err == nil {
+		if name := strings.TrimPrefix(strings.TrimSpace(out), "origin/"); name != "" {
+			candidates = append(candidates, name)
+		}
+	}
+
+	candidates = append(candidates, "main", "master")
+
+	var lines []string
+
+	for _, name := range candidates {
+		if slices.Contains(lines, name) {
+			continue
+		}
+
+		exists, err := branchExists(ctx, repo, name)
+		if err != nil {
+			return nil, err
+		}
+
+		if exists {
+			lines = append(lines, name)
+		}
+	}
+
+	return lines, nil
+}
+
+// commitExists tells whether rev names a commit in repo (git exit 1 for one that does not) from a git that failed. An empty rev
+// names none.
+func commitExists(ctx context.Context, repo, rev string) (bool, error) {
+	if rev == "" {
+		return false, nil
+	}
+
+	cctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+
+	out, err := gitCmd(cctx, true, "-C", repo, "rev-parse", "--verify", "--quiet", rev+"^{commit}").CombinedOutput()
+
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 && cctx.Err() == nil {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("git rev-parse: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 
 	return true, nil

@@ -1179,7 +1179,7 @@ type Collected struct {
 	// Removed is set when the worktree and branch went (or would, on a dry run); Kept says why not.
 	Removed bool
 	Kept    string
-	// Why is the kind of Kept a count goes by (KeptDirty, KeptUnmerged); empty for any other, a git that failed among them,
+	// Why is the kind of Kept a count goes by (KeptDirty, KeptUnmerged, KeptBaseGone); empty for any other, a git that failed among them,
 	// whose words Kept has.
 	Why    KeptWhy
 	Detail string
@@ -1207,6 +1207,9 @@ const (
 	KeptDirty KeptWhy = "uncommitted changes"
 	// KeptUnmerged is a branch not merged into its base.
 	KeptUnmerged KeptWhy = "not merged"
+	// KeptBaseGone is a branch whose base no longer exists (a stack's lower branch, merged and swept) and that is in none of
+	// the repository's main lines: nothing can say its work is merged, so it stays for a hand to judge.
+	KeptBaseGone KeptWhy = "base gone"
 )
 
 // GCOptions is what a collection may do.
@@ -1307,7 +1310,15 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 		return l.collectMissingRepo(ctx, t, c, o)
 	}
 
+	// A base that is gone and a branch in no main line: not a failure of git, a branch no one can judge merged. It is kept (or,
+	// with force, removed after its work is kept) as one that is not merged.
+	var baseGone *worktree.BaseGoneError
+
 	merged, err := l.Trees.Merged(tr)
+	if errors.As(err, &baseGone) {
+		merged, err = false, nil
+	}
+
 	if err != nil {
 		return kept(err)
 	}
@@ -1351,6 +1362,8 @@ func (l *Ledger) collect(ctx context.Context, t task.Task, o GCOptions) (Collect
 	switch {
 	case dirty != "" && !force:
 		c.Kept, c.Why = "uncommitted changes in "+t.Worktree, KeptDirty
+	case !merged && !force && baseGone != nil:
+		c.Kept, c.Why = baseGone.Error(), KeptBaseGone
 	case !merged && !force:
 		c.Kept, c.Why = fmt.Sprintf("branch %s is not merged into %s", t.Branch, t.Base), KeptUnmerged
 	case dryRun:
