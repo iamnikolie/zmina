@@ -10,7 +10,7 @@ the wake is told however briefly it slept) and no seat ended; the owner hears ev
 through or not, once: a reminder that rings on the next beat, pushed as every reminder is (`notify` for `reminder`, the plugins) but
 not put on the todo, since it is news and not a check to close, `The shift stood still 50m (22:02–22:52): the machine slept.` or `…: the ticker did not run.`, and
 `Seats that ended: dev.` when some did), `start-held` (the host short of memory: the
-ticker starts no role again; The ticker, item 2; or another crew's start going first: Rules, The priority rule), the review loop's `review`, `review-verdict`, `review-reopened`, `review-stalled`,
+ticker starts no role again; The ticker, item 2; or another crew's start going first: Rules, The priority rule), the review loop's `review`, `review-verdict`, `review-minors`, `review-reopened`, `review-stalled`,
 and with its verify `review-verify`, `review-held`, `review-unverified` (Review),
 each with who did it (`hand`, `ticker`, `schedule`, or the role) and, after a task's or parked item's id, its title
 (`accepted T-14 (fix the login)`); one line of at most 160 characters per event,

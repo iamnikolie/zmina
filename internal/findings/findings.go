@@ -53,8 +53,17 @@ func classOf(text string) string {
 	}
 }
 
+// severity is the word a reviewer gives a finding right after its F mark: `F1 — major — a.go:12. …`, `F2 — [minor] a.go:3. …`.
+var severity = regexp.MustCompile(`(?i)^[ \t*_\[(]*(blocker|major|minor)\b`)
+
+// where is the place a finding names: a path:line, a line range (a.go:12-20) or a column (a.go:12:5).
+var where = regexp.MustCompile(`[A-Za-z0-9_][A-Za-z0-9_./-]*:[0-9]+(?:[-–:][0-9]+)?`)
+
 // ErrSplit is the error that says the findings could not be split: they go to the author as the reviewer wrote them.
 var ErrSplit = errors.New("findings not split")
+
+// ErrNone is ErrSplit when the text has no F line at all: a review with no findings, not a malformed one.
+var ErrNone = fmt.Errorf("%w: no F1 line", ErrSplit)
 
 // Split is the findings of a review in the parts of its text (its result's sections in order, or its note), in the order
 // they come: each runs from its F line to the next one or the end of its part. It is ErrSplit when there is none, an id
@@ -89,12 +98,85 @@ func Split(parts ...string) ([]task.Finding, error) {
 
 	switch {
 	case len(out) == 0:
-		return nil, fmt.Errorf("%w: no F1 line", ErrSplit)
+		return nil, ErrNone
 	case len(out) > Max:
 		return nil, fmt.Errorf("%w: %d findings, more than %d", ErrSplit, len(out), Max)
 	}
 
 	return out, nil
+}
+
+// Minor is a finding whose F line gives the severity minor, as a parked list keeps it: where it is, the class the reviewer
+// marked it with, and what it says in one line.
+type Minor struct {
+	ID    string
+	Class string
+	// Where is the path:line the finding names, empty when it names none.
+	Where string
+	// Text is what the finding says, one line, without its F mark, severity, class and place; at most TextMax bytes.
+	Text string
+}
+
+// lead is what stands between the marks of an F line: dashes, colons, dots, brackets, the stars of a bold word.
+const lead = " \t\r\n—–-:.,;)]*_"
+
+// Minors are the findings of found marked minor on their F line, in their order: a finding of another severity, or with
+// none, is not one, whatever its text says.
+func Minors(found []task.Finding) []Minor {
+	var out []Minor
+
+	for _, f := range found {
+		loc := header.FindStringIndex(f.Text)
+		if loc == nil {
+			continue
+		}
+
+		rest := f.Text[loc[1]:]
+
+		m := severity.FindStringSubmatchIndex(rest)
+		if m == nil || !strings.EqualFold(rest[m[2]:m[3]], "minor") {
+			continue
+		}
+
+		rest = strings.TrimLeft(rest[m[1]:], lead)
+		if c := class.FindStringIndex(rest); c != nil && c[0] == 0 {
+			rest = strings.TrimLeft(rest[c[1]:], lead)
+		}
+
+		line, _, _ := strings.Cut(rest, "\n")
+		at := where.FindString(line)
+
+		for _, quoted := range []string{"`" + at + "`", at} {
+			if at != "" && strings.HasPrefix(rest, quoted) {
+				rest = strings.TrimLeft(rest[len(quoted):], lead)
+
+				break
+			}
+		}
+
+		out = append(out, Minor{ID: f.ID, Class: f.Class, Where: at, Text: strings.Join(strings.Fields(rest), " ")})
+	}
+
+	return out
+}
+
+// Line is the minor as one line of a list, bulleted, about task id: `- T-12 a.go:12 [security] — The lock is taken twice.`
+func (m Minor) Line(id string) string {
+	line := "- " + id
+
+	if m.Where != "" {
+		line += " " + m.Where
+	}
+
+	if m.Class != "" {
+		line += " [" + m.Class + "]"
+	}
+
+	if m.Text != "" {
+		line += " — " + m.Text
+	}
+
+	return line
 }
 
 // Verdicts reads a verifier's JSON, [{"id":"F1","verdict":"confirmed","why":"…"}, …], against the findings it was given:

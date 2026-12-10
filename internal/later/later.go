@@ -61,7 +61,10 @@ type Item struct {
 	Reviewed time.Time `json:"reviewed,omitzero"`
 	// KeptFor is the sweep task the last keep answered, when the item was in an open sweep then: it is how a sweep counts
 	// its verdicts by what was answered, not by a clock. Empty for a keep outside any sweep.
-	KeptFor string    `json:"kept_for,omitempty"`
+	KeptFor string `json:"kept_for,omitempty"`
+	// Key names an item zmina keeps one of for a purpose and files into (Append): the minor findings of the reviews of one
+	// repository. Empty for every item a person or a role parked.
+	Key     string    `json:"key,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }
@@ -111,6 +114,62 @@ func (s *Store) Add(it Item, now time.Time) (Item, error) {
 	it.Created, it.Updated = now, now
 
 	return it, s.write(it, true)
+}
+
+// Append files lines into the open item with it.Key, one line each at the end of its text; when none is open (none was
+// ever filed, or it is done, dropped or taken) it parks a new one from it, its text the title and the lines under it. A line
+// the item has already is not added again. It returns the item and how many lines it added; none added writes nothing.
+func (s *Store) Append(it Item, lines []string, now time.Time) (Item, int, error) {
+	if it.Key == "" {
+		return it, 0, errors.New("later: append needs a key")
+	}
+
+	items, _, err := s.Scan()
+	if err != nil {
+		return it, 0, err
+	}
+
+	// The oldest open item of the key takes the lines; the lines it has are not added again.
+	have := map[string]bool{}
+	into := -1
+
+	for i, old := range items {
+		if old.Key == it.Key && old.Open() {
+			into = i
+
+			for _, line := range strings.Split(old.Text, "\n") {
+				have[line] = true
+			}
+
+			break
+		}
+	}
+
+	var fresh []string
+
+	for _, line := range lines {
+		if !have[line] {
+			have[line] = true
+			fresh = append(fresh, line)
+		}
+	}
+
+	switch {
+	case len(fresh) == 0 && into >= 0:
+		return items[into], 0, nil
+	case len(fresh) == 0:
+		return it, 0, nil
+	case into < 0:
+		it.Text = strings.Join(append([]string{it.Text}, fresh...), "\n")
+		it, err = s.Add(it, now)
+
+		return it, len(fresh), err
+	}
+
+	old := items[into]
+	old.Text, old.Updated = old.Text+"\n"+strings.Join(fresh, "\n"), now
+
+	return old, len(fresh), s.Put(old)
 }
 
 // Put writes an item over its file.

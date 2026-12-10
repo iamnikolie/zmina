@@ -107,7 +107,12 @@ func (a *app) reviewDo(s *shift.Shift, root task.Task, act review.Act, byID map[
 	case "stall":
 		return review.NoVerdict(s, root, act.Rev)
 	case "accept":
-		return review.Accepted(s, root, act.Rev)
+		// The minor findings of the accept are kept before the dispatcher is told: a review is filed once, and a retry of the
+		// telling (a queue that refused) files nothing again.
+		parked := a.parkMinors(s, root, act.Rev)
+		said, err := review.Accepted(s, root, act.Rev)
+
+		return append(said, parked...), err
 	case "reject":
 		if s.Crew.AutoReviewVerify() || review.VerifyDecided(act.Rev) {
 			return a.reviewVerify(s, root, act.Rev, byID, rounds)
