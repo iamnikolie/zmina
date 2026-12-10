@@ -157,8 +157,8 @@ func TestAfterMergeCheckWaitsForTheDeployAndPasses(t *testing.T) {
 	assert.Nil(t, am.Ran)
 	assert.Contains(t, am.State(time.UTC), "merged, waits for the deploy web")
 
-	time.Sleep(10 * time.Millisecond)
-
+	// The mark is taken now, at or after the merge's moment (the first mark at or after the merge starts the window), and the
+	// clock does not run back: nothing to wait for.
 	out, _, err := zm(t, file, "task", "deployed", "web")
 	require.NoError(t, err)
 	assert.Contains(t, out, "deployed web at ")

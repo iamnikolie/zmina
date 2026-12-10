@@ -122,11 +122,25 @@ func TestRoleFileServesWhatTheRoleSent(t *testing.T) {
 	// A hard link swapped in at a sent path to another file of that size, its mtime from before the send.
 	hardlinked := filepath.Join(outside, "hardlinked.pdf")
 	require.NoError(t, os.Link(write(filepath.Join(elsewhere, "secret.pdf"), pdfBytes), hardlinked))
-	// Written after the send with its mtime set back: the inode's change time says so.
+	// Written after the send with its mtime set back: the inode's change time says so. A file system stamps a change with a clock
+	// that can be coarser than the test's, so the file is touched again until its change time reads after the send.
 	backdatedAt := time.Now()
-	time.Sleep(20 * time.Millisecond)
 	backdated := write(filepath.Join(outside, "backdated.pdf"), pdfBytes)
-	require.NoError(t, os.Chtimes(backdated, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)))
+	back := time.Now().Add(-time.Hour)
+	require.Eventually(t, func() bool {
+		if os.Chtimes(backdated, back, back) != nil {
+			return false
+		}
+
+		st, err := os.Lstat(backdated)
+		if err != nil {
+			return false
+		}
+
+		changed, _, known := fileChange(st)
+
+		return !known || changed.After(backdatedAt)
+	}, 5*time.Second, 5*time.Millisecond, "the change time of the file moved past the send")
 	resized := write(filepath.Join(outside, "resized.pdf"), pdfBytes)
 
 	for name, c := range map[string]struct {

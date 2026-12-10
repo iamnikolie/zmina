@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -154,6 +155,36 @@ func devEvents(t *testing.T, file, event string) int {
 	return n
 }
 
+// atTheStateLock waits until the detached half of an own restart is in the wait for the state lock, which the test holds: the wait
+// leaves no trace but the half's place in it, and a pause that ends before the half got there lets it look at what the test changes next,
+// not at what the test means it to look at.
+func atTheStateLock(t *testing.T) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		buf := make([]byte, 1<<20)
+
+		for {
+			n := runtime.Stack(buf, true)
+			if n < len(buf) {
+				buf = buf[:n]
+
+				break
+			}
+
+			buf = make([]byte, 2*len(buf))
+		}
+
+		for _, g := range strings.Split(string(buf), "\n\n") {
+			if strings.Contains(g, "cmd.(*app).runOwnRestart") && strings.Contains(g, "shift.LockAs") {
+				return true
+			}
+		}
+
+		return false
+	}, 15*time.Second, 10*time.Millisecond, "the detached half never came to the state lock")
+}
+
 // A role that runs `zmina restart <itself>` from its own session is not put down under the command: the restart goes
 // to a detached zmina that waits for that turn to end, then restarts the role on the conversation it was on, though
 // its policy (no resume: always, as the dispatchers) would start it fresh.
@@ -170,7 +201,9 @@ func TestRestartFromOwnSessionWaitsForTurnAndResumes(t *testing.T) {
 	go func() { _, _, err := zm(t, file, worker...); done <- err }()
 
 	// The half asks every ownRestartPoll whether the turn is over. Done is not the only sign that it went: a slow machine drags its restart
-	// out, but the /exit it types and the pane it ends come at its first look, so they are looked at too.
+	// out, but the /exit it types and the pane it ends come at its first look, so they are looked at too. The pause is a window for a half
+	// that goes too early, so what is asserted can fail only on that, however slow the machine is; a half that is late to its first look
+	// leaves the window empty and the end of the test says the same.
 	time.Sleep(300 * time.Millisecond)
 	select {
 	case err := <-done:
@@ -213,7 +246,7 @@ func TestOwnRestartLeavesAReplacementAlone(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { _, _, err := zm(t, file, worker...); done <- err }()
-	time.Sleep(500 * time.Millisecond) // its unlocked look saw the turn over: it waits for the lock
+	atTheStateLock(t) // its unlocked look saw the turn over: it waits for the lock
 
 	s.State = l.State
 	require.NoError(t, s.Down("dev", shift.DownOptions{}))
@@ -248,10 +281,12 @@ func TestOwnRestartWaitsForATurnThatBeganAgain(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { _, _, err := zm(t, file, worker...); done <- err }()
-	time.Sleep(500 * time.Millisecond)
+	atTheStateLock(t)      // its unlocked look saw the turn over: it waits for the lock
 	session(first, "busy") // a line started a turn
 	require.NoError(t, l.Save())
 
+	// The half takes the lock, finds the turn running and waits again. The pause is a window for a half that puts the role down all the
+	// same, so what is asserted can fail only on that.
 	time.Sleep(500 * time.Millisecond)
 	typed, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "typed.log"))
 	assert.NotContains(t, string(typed), "/exit", "a busy session is not put down")

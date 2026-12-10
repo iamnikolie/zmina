@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -698,7 +699,9 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 
 	t.Cleanup(func() { moveLockWait = keep })
 
-	locked, finished := make(chan struct{}), make(chan struct{})
+	locked, asking, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+
+	var saved atomic.Bool
 
 	go func() {
 		defer close(finished)
@@ -711,10 +714,16 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 		}
 
 		close(locked)
-		time.Sleep(400 * time.Millisecond)
+
+		// The step is slow from when the commit is asked: it saves what it read, then lets the lock go. The pause gives a commit that
+		// did not wait for the lock the time to close the journal first, so that the save would bring it back; it is a window for
+		// that wrong order, and the check is of order, not of how long it took.
+		<-asking
+		time.Sleep(200 * time.Millisecond)
 
 		_ = move.Save(layout, stale)
 
+		saved.Store(true)
 		slow()
 	}()
 
@@ -725,7 +734,7 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 
 	var commit move.PollAnswer
 
-	start := time.Now()
+	close(asking)
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
@@ -736,7 +745,7 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 		require.NoError(t, json.Unmarshal(raw, &commit))
 	})
 
-	assert.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "the commit waited for the step that was running")
+	assert.True(t, saved.Load(), "the commit waited for the step that was running")
 	assert.Equal(t, move.StateCommitted, commit.State)
 
 	<-finished
@@ -923,77 +932,6 @@ func TestMoveBeatTellsOnceThatAStepNeverFitsTheBeat(t *testing.T) {
 	assert.Equal(t, 1, told())
 }
 
-// The owner's record of a move it drives counts the same: the take that a beat stops for want of time, beat after beat, is told once at
-// the third, naming the step, and the count is the record's own.
-func TestMoveBeatTellsOnceThatTheTakeNeverFitsTheBeat(t *testing.T) {
-	w := newMoveWorld(t, "alpha")
-	_, _, branch := w.work(false)
-
-	id, _ := w.readyBundle()
-
-	keep := moveBeatBudget
-	moveBeatBudget = 1500 * time.Millisecond
-
-	t.Cleanup(func() { moveBeatBudget = keep })
-
-	slow := true
-
-	var lines bytes.Buffer
-
-	beat := func() {
-		w.as("alpha", func() {
-			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
-
-			// The owner is slow before it asks beta to take the work: the beat's time is gone by then, and the take is stopped.
-			a.moveFault = func(phase string) error {
-				if phase == "owner-before-take" && slow {
-					time.Sleep(1800 * time.Millisecond)
-				}
-
-				return w.hook(phase)
-			}
-
-			a.moveBeat()
-		})
-	}
-
-	drive := func() (d move.Drive) {
-		w.as("alpha", func() {
-			var derr error
-
-			d, _, derr = move.OpenDrive(w.layout("alpha"), "dev")
-			require.NoError(t, derr)
-		})
-
-		return d
-	}
-
-	told := func() int { return strings.Count(lines.String(), "takes longer than the ticker's beat gives a step") }
-
-	for i := 1; i <= 2; i++ {
-		beat()
-		assert.Equal(t, i, drive().Cut, "beat %d stopped the take", i)
-		assert.Zero(t, told())
-	}
-
-	beat()
-	assert.Equal(t, 1, told())
-	assert.Equal(t, "take", drive().CutTold)
-	assert.Contains(t, lines.String(), "move "+id+" of dev: the take on beta takes longer than the ticker's beat gives a step")
-	assert.Contains(t, lines.String(), "zmina seat move dev beta --resume "+id+" on the owner's node finishes it")
-
-	beat()
-	assert.Equal(t, 1, told(), "once for the step, not every beat")
-
-	// The take fits: the move ends.
-	slow = false
-	moveBeatBudget = 20 * time.Second
-
-	beat()
-	w.assertMoved(branch)
-}
-
 // The count of cut beats writes the journal and the owner's record, which only a step under the move's lock may do: while another step
 // holds the lock (a zmina move --resume, a push that runs) it reads and writes nothing, counting neither a cut nor a reset, so what that step
 // saved is not overwritten with an older copy; and a journal or a record that was closed meanwhile is not made again.
@@ -1110,7 +1048,8 @@ func TestTheCountOfCutBeatsWritesNothingWhileAnotherStepHoldsTheMove(t *testing.
 }
 
 // A step that begins with little of the beat's time left is stopped for the time the moves before it used, not for its own length: the
-// count takes it for neither a cut nor a reset. One that begins with at least half of the time is counted as before.
+// count takes it for neither a cut nor a reset. One that begins with at least half of the time is counted as before. The beat's time runs
+// out by the owner's step ending the beat's context, as the deadline would, so nothing here waits for a real clock.
 func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 	keepBudget := moveBeatBudget
 	moveBeatBudget = 10 * time.Minute
@@ -1139,23 +1078,27 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 	id, _ := w.readyBundle()
 
 	keep := moveBeatBudget
-	moveBeatBudget = time.Second // a step is fresh with 500ms or more left
+	moveBeatBudget = 10 * time.Minute // a step is fresh with 5 minutes or more left
 
 	t.Cleanup(func() { moveBeatBudget = keep })
 
 	var (
 		lines bytes.Buffer
-		sleep time.Duration
+		out   bool
 	)
 
-	// The owner is slow before it asks beta to take the work, for as long as sleep: the take is stopped when the beat's time is out.
+	// The owner's step before it asks beta to take the work ends the beat's time when out is set, so the take is stopped; within is the
+	// time the beat was given when it began.
 	beat := func(within time.Duration) {
 		w.as("alpha", func() {
+			ctx, cancel := context.WithTimeout(context.Background(), within)
+			defer cancel()
+
 			a := w.ownerApp(&lines, io.Discard)
 			a.crew = w.file("alpha")
 			a.moveFault = func(phase string) error {
-				if phase == "owner-before-take" {
-					time.Sleep(sleep)
+				if phase == "owner-before-take" && out {
+					cancel()
 				}
 
 				return w.hook(phase)
@@ -1167,9 +1110,6 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 			d, ok, err := move.OpenDrive(w.layout("alpha"), "dev")
 			require.NoError(t, err)
 			require.True(t, ok)
-
-			ctx, cancel := context.WithTimeout(context.Background(), within)
-			defer cancel()
 
 			a.driveOnce(ctx, me, mustCrew(t, w.file("alpha")), a.crewKey(), d)
 		})
@@ -1184,30 +1124,33 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 
 	told := func() int { return strings.Count(lines.String(), "takes longer than the ticker's beat gives a step") }
 
-	// With a beat of its own length (1.5 s, 1 s of it left when the take begins) the take that needs 1.8 s is a cut.
-	sleep = 1800 * time.Millisecond
+	// With the whole beat when the take begins, a take that is stopped is a cut.
+	out = true
 
-	beat(1500 * time.Millisecond)
-	beat(1500 * time.Millisecond)
+	beat(10 * time.Minute)
+	beat(10 * time.Minute)
 	assert.Equal(t, 2, cuts())
 
-	// With 250 ms for the whole step, a stop says nothing: neither a cut, nor a reset.
-	sleep = 400 * time.Millisecond
-
+	// With less than half of it left (4 of the 10 minutes), a stop says nothing: neither a cut, nor a reset.
 	for range 3 {
-		beat(250 * time.Millisecond)
+		beat(4 * time.Minute)
 	}
 
 	assert.Equal(t, 2, cuts(), "the count is as it was")
 	assert.Zero(t, told())
 
-	sleep = 1800 * time.Millisecond
-
-	beat(1500 * time.Millisecond)
+	beat(10 * time.Minute)
 	assert.Equal(t, 1, told(), "the third that was the step's own")
 	assert.Contains(t, lines.String(), "move "+id+" of dev: the take on beta takes longer")
 
-	_ = branch
+	beat(10 * time.Minute)
+	assert.Equal(t, 1, told(), "once for the step, not every beat")
+
+	// The take fits: the move ends.
+	out = false
+
+	beat(10 * time.Minute)
+	w.assertMoved(branch)
 }
 
 // checkpoint gives dev's T-2 on alpha a checkpoint, which travels with the task.

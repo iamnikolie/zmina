@@ -371,12 +371,12 @@ func TestUsage(t *testing.T) {
 	_, _, err := zm(t, crewFile, "task", "new", "dev", "fix", "the", "login")
 	require.NoError(t, err)
 
-	// A transcript's time is to the second, the task's is not: the replies come in the next second.
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second)))
+	// A reply's time carries its fraction, as Claude Code's does, so it is after the task's, whatever second the task began in.
+	stamp := func() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 	name := strings.TrimPrefix(strings.SplitN(string(mustRead(t, crewFile)), "\n", 2)[0], "name: ")
 	reply := func(id, model, cwd string) string {
-		return `{"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `","cwd":"` + cwd +
+		return `{"type":"assistant","timestamp":"` + stamp() + `","cwd":"` + cwd +
 			`","message":{"id":"` + id + `","model":"` + model + `","usage":{"input_tokens":4,` +
 			`"cache_creation_input_tokens":1000,"cache_read_input_tokens":200000,"output_tokens":500,` +
 			`"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":1000}}}}` + "\n"
@@ -385,9 +385,9 @@ func TestUsage(t *testing.T) {
 		reply("m2", "claude-opus-9", "/work")
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s1.jsonl"), []byte(body), 0o600))
 	body = `{"type":"agent-name","agentName":"` + name + `-dev"}` + "\n" + reply("m3", "claude-opus-5-5", "/work") +
-		`{"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `","message":{"content":[` +
+		`{"type":"assistant","timestamp":"` + stamp() + `","message":{"content":[` +
 		`{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"cat main.go"}}]}}` + "\n" +
-		`{"type":"user","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `","message":{"content":[` +
+		`{"type":"user","timestamp":"` + stamp() + `","message":{"content":[` +
 		`{"type":"tool_result","tool_use_id":"u1","content":"package main"}]}}` + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s2.jsonl"), []byte(body), 0o600))
 
