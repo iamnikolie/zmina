@@ -147,12 +147,12 @@ func itemText(c board.ItemCard, now time.Time) string {
 
 			return cardText(q.ID+" · "+title, []string{
 				"decided by " + txt.Dash(q.Role) + " · " + state + " · " + txt.Age(now.Sub(c.Since)) + about,
-				ifSet("decided: ", asks),
-				ifSet("reason: ", q.Reason),
-				ifSet("instead: ", q.Instead),
-				ifSet("to: ", q.To),
-				ifSet("entered by: ", q.Entered),
-				ifSet("closed by: ", closedBy(q)),
+				txt.IfSet("decided: ", asks),
+				txt.IfSet("reason: ", q.Reason),
+				txt.IfSet("instead: ", q.Instead),
+				txt.IfSet("to: ", q.To),
+				txt.IfSet("entered by: ", q.Entered),
+				txt.IfSet("closed by: ", closedBy(q)),
 			}, act)
 		}
 
@@ -163,11 +163,11 @@ func itemText(c board.ItemCard, now time.Time) string {
 
 		return cardText(q.ID+" · "+title, []string{
 			string(q.Kind) + " for " + forWhom + " · " + state + " · " + txt.Age(now.Sub(c.Since)) + " · " + who,
-			ifSet("asks: ", asks),
-			ifSet("recommends: ", q.Rec),
-			ifSet("entered by: ", q.Entered),
-			ifSet("closed by: ", closedBy(q)),
-			ifSet("rule: ", q.Rule),
+			txt.IfSet("asks: ", asks),
+			txt.IfSet("recommends: ", q.Rec),
+			txt.IfSet("entered by: ", q.Entered),
+			txt.IfSet("closed by: ", closedBy(q)),
+			txt.IfSet("rule: ", q.Rule),
 		}, act)
 	}
 
@@ -200,7 +200,7 @@ func itemText(c board.ItemCard, now time.Time) string {
 		lines = append(lines, "one piece of work: "+strings.Join(chain, " → "))
 	}
 
-	lines = append(lines, ifSet("note: ", txt.Clip(oneLine(at.Note), 300)), ifSet("result: ", txt.Clip(oneLine(at.Result), 300)))
+	lines = append(lines, txt.IfSet("note: ", txt.Clip(oneLine(at.Note), 300)), txt.IfSet("result: ", txt.Clip(oneLine(at.Result), 300)))
 
 	act := "zmina task show " + head.ID
 	if head.Kind == "later" {
@@ -306,14 +306,14 @@ func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
 
 	switch al.State {
 	case alarm.Rang:
-		state = "rang " + when + ifSet(" → ", al.Ask)
+		state = "rang " + when + txt.IfSet(" → ", al.Ask)
 	case alarm.Off:
 		state = "taken off"
 	case alarm.Failed:
-		state = "failed, not delivered after " + tries(al.Tries) + " · was due " + when
+		state = "failed, not delivered after " + alarm.Tries(al.Tries) + " · was due " + when
 	default:
 		if al.Owed != "" {
-			state = "due " + when + ", not delivered yet (" + tries(al.Tries) + ")"
+			state = "due " + when + ", not delivered yet (" + alarm.Tries(al.Tries) + ")"
 		}
 	}
 
@@ -329,8 +329,8 @@ func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
 
 	return board.TextCard{Head: al.ID + " · " + txt.Clip(oneLine(al.Text), 160), Lines: []string{
 		what + " · for " + al.For() + " · " + state,
-		ifSet("error: ", al.Err),
-		ifSet("last try failed: ", al.TryErr),
+		txt.IfSet("error: ", al.Err),
+		txt.IfSet("last try failed: ", al.TryErr),
 	}, Act: act}, true
 }
 
@@ -355,7 +355,7 @@ func lessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
 
 	return board.TextCard{Head: l.ID + " · " + txt.Clip(oneLine(l.Rule), 160), Lines: []string{
 		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
-		ifSet("why: ", txt.Clip(oneLine(l.Why), 300)),
+		txt.IfSet("why: ", txt.Clip(oneLine(l.Why), 300)),
 	}, Act: "zmina lesson show " + l.ID}, true
 }
 
@@ -388,14 +388,6 @@ func plainCard(s *shift.Shift, id string) board.ItemCard {
 	c.Found, c.Plain = true, &card
 
 	return c
-}
-
-func ifSet(prefix, s string) string {
-	if s == "" {
-		return ""
-	}
-
-	return prefix + s
 }
 
 func firstOf(s ...string) string {
