@@ -16,6 +16,8 @@ Where code goes:
   from the crew, the ledger or git lives in a sibling: `rulework`, `workops`, `orgops`.
 - `internal/shift` is the beat (roles, tick, queues, state, tested with fakes); code `shift` imports cannot import it.
 - Small text helpers are in `internal/txt` (Plural, Clip, Age, Short12, IfEmpty, ...): use them, do not copy them.
+- A move of code between packages (many files, names changed) lands only while no other zmina task branch is open:
+  check `git worktree list` first, and say in the task that others wait for it.
 - Test helpers: `internal/testgit` for git in tests, `internal/testtmux` for tmux; `cmd/helpers_test.go` (zm,
   testCrew, fakeClaude) and `internal/shift/fixture_test.go` for the fixtures.
 
