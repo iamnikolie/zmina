@@ -121,7 +121,7 @@ func (a *app) workNewCommand() *cobra.Command {
 
 				first := ""
 
-				if role, text := firstStep(made, step, asked, plan); role != "" {
+				if role, text := work.FirstStep(made, step, asked, plan); role != "" {
 					t, err := a.workStep(s, made, role, text)
 					if err != nil {
 						return fmt.Errorf("%s is filed, its first step is not: %w", made.ID, err)
@@ -851,7 +851,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 					return err
 				}
 
-				s.Log("", "work", w.ID, string(st)+noteSuffix(note))
+				s.Log("", "work", w.ID, string(st)+work.NoteSuffix(note))
 				fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st, w.Title)
 
 				if st == work.Done {
@@ -877,14 +877,6 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
 
 	return c
-}
-
-func noteSuffix(note string) string {
-	if note = strings.TrimSpace(note); note != "" {
-		return ", note: " + note
-	}
-
-	return ""
 }
 
 func (a *app) workReopenCommand() *cobra.Command {
@@ -1088,23 +1080,6 @@ func clipRunes(s string, n int) string {
 	}
 
 	return strings.TrimSpace(string(r[:n-1])) + "…"
-}
-
-// firstStep is the role and the asked text of a new work's first step: --step with --asked, or --plan's plan step.
-func firstStep(w work.Work, step, asked, plan string) (string, string) {
-	if step != "" {
-		return step, strings.TrimSpace(asked)
-	}
-
-	if plan == "" {
-		return "", ""
-	}
-
-	return plan, fmt.Sprintf("The work %s %q is broad: first find what is wrong, or make the plan.\n\nWhy: %s\nDone when: %s\n\n"+
-		"File each outcome it needs as a part of it, what changes for the owner and not the doing: zmina work new --parent %s "+
-		"--title \"<what changes>\" --why \"<why>\" --done-when \"<check>\". Then put the list to the owner to trim: zmina todo add "+
-		"--decide --work %s --rec \"go with the list\" \"<the parts, one a line, the first to do first>\". Close this step with your "+
-		"handoff; the parts get their steps once he says.", w.ID, w.Title, w.Why, w.DoneWhen, w.ID, w.ID)
 }
 
 // workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.
