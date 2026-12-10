@@ -169,12 +169,18 @@ func TestRestartFromOwnSessionWaitsForTurnAndResumes(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, _, err := zm(t, file, worker...); done <- err }()
 
+	// The half asks every ownRestartPoll whether the turn is over. Done is not the only sign that it went: a slow machine drags its restart
+	// out, but the /exit it types and the pane it ends come at its first look, so they are looked at too.
 	time.Sleep(300 * time.Millisecond)
 	select {
 	case err := <-done:
 		t.Fatalf("the detached half went before the turn ended: %v", err)
 	default:
 	}
+
+	typed, _ = os.ReadFile(filepath.Join(filepath.Dir(file), "typed.log"))
+	assert.NotContains(t, string(typed), "/exit", "the half put the role down while its turn ran")
+	assert.Equal(t, first, pane(), "the role is the same process while its turn runs")
 
 	session(first, "idle") // the turn is over
 	select {
