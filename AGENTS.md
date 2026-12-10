@@ -10,7 +10,9 @@ role's tagged pane; tested against a real tmux), `internal/registry` (Claude Cod
 a verdict out, only yes or owner, every fact kept with what it wanted and got; no crew file, no task, no state, no clock), `internal/org` (organizations: the owner-signed declaration `orgs/<org>/org.json`, its rev, and the admission rule between member crews; no crew file, no node, no clock), `internal/space` (an organization's shared space on one machine: the publish operation and its journal, path rules, the secret scan, the budget; no crew file, no node, no network), `internal/cron` (five-field schedules, no dependency), `internal/watch`, `internal/plugin` (plugins: the events a program is told of on its stdin, its lookup and run under a deadline, what each was told, the plan of what to send; no crew state, no clock), `internal/mesh` (nodes:
 keys signed by the owner's key, signed envelopes, the stdio protocol peers speak over ssh; tested over pipes).
 
-`cmd` is the command layer: flags, output, and the methods on `*app` (crew loading, the state lock, transports).
+`cmd` is the command layer: flags, output, and the methods on `*app` (crew loading, the state lock, transports). A new
+top-level command registers from its own file, `func init() { register(groupX, (*app).fooCommand) }`
+(`cmd/register.go`); no shared list in `root.go` to edit.
 Domain logic that needs none of that lives in `internal/*`, moved there as it was, and new logic of that kind goes
 there too: `internal/retention` (the daily archive pass), `internal/doctor` (doctor's checks), `internal/usage` (what
 the sessions did, from transcripts and records), `internal/review` (the review loop's reading of tasks and state),
