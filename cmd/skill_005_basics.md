@@ -7,6 +7,12 @@ and `completion` are left out of both lists and work as before. A command that o
 `node`, ...) prints its help alone or with `help` after it; a word after it that is none of its commands fails, exit 1,
 with the commands meant (`zmina later lss`).
 
+A command line zmina refuses (a flag the command has not, a flag with no value, a wrong number of words) fails exit 1
+with cobra's words and then how the command is used, on the one line: `Error: unknown flag: --state for zmina task set;
+usage: zmina task set <id> [state] [flags]; flags: --budget, --check, ..., --note, --on, --role`. A command with many
+flags names the first ones (`zmina <command> --help` lists all), a group of commands its commands; a refusal in a
+command's own words is left as it is.
+
 **A name first runs the command in that crew**: `zmina <org> [<crew>] <command> ...` is `zmina --config <crew>
 <command> ...` (`zmina acme office todo` = `zmina --config acme-office todo`; the default crew goes as `--crew
 ~/.zmina/crew.yaml`). An organization is one the owner signed and this node holds; a crew under `~/.zmina` that none

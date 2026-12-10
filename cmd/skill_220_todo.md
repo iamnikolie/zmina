@@ -150,6 +150,16 @@ cannot be brought back, anything that leaves the crew, a choice with no recommen
 start. A role whose boot is empty (no `boot:`, no `AGENT.md`, not the dispatcher, no Codex seat in the crew) starts
 with no prompt and hears none of these rules.
 
+**The command sheet.** Every role but the dispatcher hears, at boot and after all its other rules, a command sheet
+(`shift.CommandSheet`, at most 1,500 characters, Claude or Codex alike): the dozen commands a worker runs all day, one
+working line each, so it does not read this reference to find them. They are `task show`; `task set <id> --note "<done> ·
+left: <left>"` and `task set <id> waiting --on <who>`; `task checkpoint` and `task result` with `--file` (the sections of the
+role's handoff shape: strings only, none more or less than the packet lists; the sheet names the default ones); `task done
+--note`; `send <role> --when-idle --task`; `ack`; `ls`; `task ls`; `log`; `read`; `grep`; `todo ls`. What the other boot
+rules (above) and the task packet already say is left off it. The dispatcher, who reads the reference, hears none, and
+`doctor`'s `boot` line counts the sheet in the characters a role starts with. A test runs each line through the real command
+tree, so a command or flag that is renamed fails the build instead of the sheet misleading every role.
+
 **Entered from another crew.** A command run in a session of another crew (zmina starts every role with its crew file in
 `$ZMINA_CREW`; here that is not the crew file the command works through `--crew`/`--config`) is marked with that session: `dispatcher of
 crew default`, or `a session of crew default` with no `$ZMINA_ROLE`. An ask it adds keeps it (`entered`: `todo ls` adds
