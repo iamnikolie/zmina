@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"os"
@@ -72,11 +72,11 @@ func newestStarts(c *crew.Crew, now time.Time) []measuredStart {
 	return out
 }
 
-// checkStart measures how full the first request of each Claude role's newest conversation was against start_max
+// CheckStart measures how full the first request of each Claude role's newest conversation was against start_max
 // (`start`): a warning naming the roles over it and the largest parts of the heaviest start, then a line for each part
 // worth cutting with what takes it down; else one ok line with the heaviest start. Nothing when start_max is off or no
 // role has a conversation of the last week.
-func checkStart(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
+func CheckStart(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
 	limit := c.StartLimit()
 	if limit == 0 {
 		return

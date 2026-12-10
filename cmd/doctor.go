@@ -8,16 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -123,11 +121,11 @@ func (a *app) diagnose() []check {
 		a.checkRegistry(c, add)
 	}
 	checkSource(c, add)
-	checkBoot(c, add)
-	checkStart(c, time.Now(), add)
-	checkContext(c, add)
-	checkModels(c, add)
-	checkRemoteControl(c, add)
+	doctor.CheckBoot(c, add)
+	doctor.CheckStart(c, time.Now(), add)
+	doctor.CheckContext(c, add)
+	doctor.CheckModels(c, add)
+	doctor.CheckRemoteControl(c, add)
 	if hasCodex {
 		a.checkCodex(c, add)
 	}
@@ -135,8 +133,8 @@ func (a *app) diagnose() []check {
 	a.checkTicker(c, add)
 	checkCourier(c, add)
 	checkPlugins(c, add)
-	checkKits(c, add)
-	checkKitProbe(c, claudeRelease, add)
+	doctor.CheckKits(c, add)
+	doctor.CheckKitProbe(c, claudeRelease, add)
 
 	st, err := shift.Read(c.StateDir())
 	if err != nil {
@@ -160,8 +158,8 @@ func (a *app) diagnose() []check {
 			s := &shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
 				Tmux: &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
 				Peer: peer.Inbox{}, ProcArgs: procArgs, Now: time.Now}
-			checkRunningModels(s, add)
-			checkTagHolds(s.TagHolds(time.Now()), add)
+			doctor.CheckRunningModels(s, add)
+			doctor.CheckTagHolds(s.TagHolds(time.Now()), add)
 		}
 
 		failed, attention := 0, 0
@@ -184,13 +182,13 @@ func (a *app) diagnose() []check {
 		}
 	}
 
-	if holder := lockHolder(c.Layout().Lock()); holder != "" {
+	if holder := doctor.LockHolder(c.Layout().Lock()); holder != "" {
 		add("lock", "warn", "held right now by %s (fine while a command runs; not for minutes)", holder)
 	} else {
 		add("lock", "ok", "free")
 	}
 
-	checkLockHolds(c, time.Now(), add)
+	doctor.CheckLockHolds(c, time.Now(), add)
 
 	if _, problems, err := taskStore(c).Scan(); err != nil {
 		add("tasks", "fail", "%v", err)
@@ -229,7 +227,7 @@ func (a *app) diagnose() []check {
 			add("alarms", "warn", "%s", p)
 		}
 
-		checkNotify(c, add)
+		doctor.CheckNotify(c, add)
 	}
 
 	checkHygiene(c, st, time.Now(), add)
@@ -240,18 +238,18 @@ func (a *app) diagnose() []check {
 
 			if list, err := t.Sessions(); err == nil {
 				if orphans {
-					checkOrphans(c, st, list, add)
+					doctor.CheckOrphans(c, st, list, add)
 				}
 
-				checkOldSessions(c, st, list, add)
+				doctor.CheckOldSessions(c, st, list, add)
 			}
 		}
 	}
 
 	checkPlanHolds(c, st, time.Now(), add)
-	checkFailureHolds(c, st, supersededFailureHolds(c, st, failureHolds(c, st, time.Now()), time.Now()), add)
-	checkStores(c, time.Now(), add)
-	checkRotations(c, time.Now(), add)
+	doctor.CheckFailureHolds(c, st, supersededFailureHolds(c, st, doctor.FailureHolds(c, st, time.Now()), time.Now()), add)
+	doctor.CheckStores(c, time.Now(), add)
+	doctor.CheckRotations(c, time.Now(), add)
 	a.checkSockets(c, add)
 	checkVersions(c, st, add)
 	a.checkNode(add)
@@ -259,53 +257,6 @@ func (a *app) diagnose() []check {
 	checkOrgDrift(c, a.crewKey(), add)
 
 	return out
-}
-
-// checkBoot shows what zmina adds to every fresh role session's prefix: its standing rules, by what the crew file
-// turns on, and whether the skill list (Claude Code's own, usually larger) is trimmed.
-func checkBoot(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	s := &shift.Shift{Crew: c, Peer: peer.Inbox{}, CodexInbox: codex.Inbox{}, AntigravityInbox: antigravity.Inbox{}, Self: self(), State: shift.NewState()}
-
-	most, mostRole, total, n := 0, "", 0, 0
-	for _, name := range c.Names() {
-		size := s.RulesSize(c.Roles[name])
-		total += size
-		n++
-
-		if size > most {
-			most, mostRole = size, name
-		}
-	}
-
-	if n == 0 {
-		return
-	}
-
-	add("boot", "ok", "zmina's rules at a fresh start: %s characters a role on average (about %s tokens), %s most "+
-		"(%s); they stay in every request of the session", kChars(total/n), kChars(total/n/4), mostRole, kChars(most))
-
-	trimmed := c.Skills != nil
-	for _, r := range c.Roles {
-		trimmed = trimmed || r.Skills != nil
-	}
-
-	for _, r := range c.Roles {
-		if r.IsClaude() && !trimmed {
-			add("boot", "ok", "skill list not trimmed: every Claude role is sent Claude Code's whole list with every "+
-				"request, often several thousand tokens (skills: — zmina skill, The crew file)")
-
-			break
-		}
-	}
-}
-
-// kChars is a count as 4.4k, or the number below a thousand.
-func kChars(n int) string {
-	if n < 1000 {
-		return strconv.Itoa(n)
-	}
-
-	return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
 }
 
 func (a *app) checkClaude(c *crew.Crew, add func(name, level, format string, args ...any)) {
@@ -363,7 +314,7 @@ func (a *app) checkClaude(c *crew.Crew, add func(name, level, format string, arg
 	}
 
 	add("claude", "ok", "%s%s", bin, note)
-	checkLogin(bin, c.Namespace, time.Now(), add)
+	doctor.CheckLogin(bin, c.Namespace, time.Now(), add)
 }
 
 // lookIn finds an executable the way a process with that PATH would.
@@ -385,8 +336,8 @@ func lookIn(path, name string) (string, error) {
 // checkRegistry reads Claude Code's session registry: zmina tells idle from busy by it, and it is not a public
 // interface.
 func (a *app) checkRegistry(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	for _, l := range registryReport(c.Namespace, a.roleOwners) {
-		add("registry", l.level, "%s", l.text)
+	for _, l := range doctor.RegistryReport(c.Namespace, a.roleOwners) {
+		add("registry", l.Level, "%s", l.Text)
 	}
 }
 
@@ -423,28 +374,6 @@ func (a *app) checkSockets(c *crew.Crew, add func(name, level, format string, ar
 			add("crews", "fail", "%s uses the same tmux server (%s) and ticker; give one of them name:", f, c.Socket())
 		}
 	}
-}
-
-// lockHolder is the pid written in the lock file while another zmina holds it, empty when it is free.
-func lockHolder(path string) string {
-	f, err := os.OpenFile(path, os.O_RDWR, 0o600)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-
-		return ""
-	}
-
-	raw, _ := os.ReadFile(path)
-	if pid := strings.TrimSpace(string(raw)); pid != "" {
-		return "zmina pid " + pid
-	}
-
-	return "another zmina"
 }
 
 func (a *app) checkCodex(c *crew.Crew, add func(name, level, format string, args ...any)) {

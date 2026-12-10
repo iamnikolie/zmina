@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
@@ -166,7 +167,7 @@ func TestDoctorSaysPlantIsOn(t *testing.T) {
 
 	var got []string
 
-	checkReview(mustCrew(t, file), func(name, level, format string, args ...any) {
+	doctor.CheckReview(mustCrew(t, file), func(name, level, format string, args ...any) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 

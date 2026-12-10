@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -465,7 +466,7 @@ func TestDoctorShowsRetentionAndUnreadableMessages(t *testing.T) {
 		lines = append(lines, level+" "+name+" "+fmt.Sprintf(format, args...))
 	}
 
-	checkStores(rc.c, rc.now, collect)
+	doctor.CheckStores(rc.c, rc.now, collect)
 	assert.Contains(t, strings.Join(lines, "\n"), "ok retention keeps 30 days · no pass yet")
 	assert.Contains(t, strings.Join(lines, "\n"), "ok messages 2 readable")
 
@@ -476,7 +477,7 @@ func TestDoctorShowsRetentionAndUnreadableMessages(t *testing.T) {
 	require.NoError(t, os.WriteFile(rc.path("messages", bad), []byte("{no"), 0o600))
 
 	lines = nil
-	checkStores(rc.c, time.Now(), collect)
+	doctor.CheckStores(rc.c, time.Now(), collect)
 
 	all := strings.Join(lines, "\n")
 	assert.Contains(t, all, "warn messages "+bad)
@@ -484,12 +485,12 @@ func TestDoctorShowsRetentionAndUnreadableMessages(t *testing.T) {
 	assert.Contains(t, all, "handoffs 3")
 
 	lines = nil
-	checkStores(rc.c, time.Now().Add(5*24*time.Hour), collect)
+	doctor.CheckStores(rc.c, time.Now().Add(5*24*time.Hour), collect)
 	assert.Contains(t, strings.Join(lines, "\n"), "warn retention")
 	assert.Contains(t, strings.Join(lines, "\n"), "is the ticker running?")
 
 	off := newRetentionCrew(t, "retention: off\n")
 	lines = nil
-	checkStores(off.c, off.now, collect)
+	doctor.CheckStores(off.c, off.now, collect)
 	assert.Contains(t, strings.Join(lines, "\n"), "ok retention off")
 }

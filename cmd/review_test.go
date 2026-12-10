@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -241,7 +242,7 @@ func TestReviewLoopIsInertWithoutAReviewRule(t *testing.T) {
 
 	var got []string
 
-	checkReview(mustCrew(t, file), func(name, level, format string, args ...any) {
+	doctor.CheckReview(mustCrew(t, file), func(name, level, format string, args ...any) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 	assert.Equal(t, []string{"review warn auto_review is on and routes has no review rule: it does nothing"}, got)
@@ -254,23 +255,23 @@ func TestDoctorSaysWhoReviews(t *testing.T) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	}
 
-	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: on\n")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: on\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev"}, got)
 
 	got = nil
 
-	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {rounds: 1}\n")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrew(t, reviewSeats, "auto_review: {rounds: 1}\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 1 round · first reviewer, again dev2, dev"}, got)
 
 	got = nil
 
-	checkReview(mustCrew(t, reviewCrew(t, reviewSeats, "")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrew(t, reviewSeats, "")), add)
 	assert.Empty(t, got, "off says nothing")
 
 	got = nil
 
 	// Every seat of the review rule runs claude: claude work waits for a reviewer.
-	checkReview(mustCrew(t, reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrew(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", "auto_review: on\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2, dev",
 		"review warn the review rule lists no seat of another family than claude: work by dev (claude) waits for a reviewer"}, got)
 
@@ -278,13 +279,13 @@ func TestDoctorSaysWhoReviews(t *testing.T) {
 
 	// same_family on: claude seats review claude work, and only a role the rule names alone waits.
 	same := "routes:\n  - review: {first: reviewer, again: [dev2], same_family: on}\n"
-	checkReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", same, "auto_review: on\n")), add)
+	doctor.CheckReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  dev2: {}\n  reviewer: {}\n", same, "auto_review: on\n")), add)
 	assert.Equal(t, []string{"review ok auto_review: 2 rounds · first reviewer, again dev2 · " +
 		"same_family on (a separate seat of the author's model family may review)"}, got)
 
 	got = nil
 
-	checkReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  reviewer: {}\n",
+	doctor.CheckReview(mustCrew(t, reviewCrewRoutes(t, "  dev: {}\n  reviewer: {}\n",
 		"routes:\n  - review: {first: reviewer, same_family: on}\n", "auto_review: on\n")), add)
 	assert.Contains(t, got, "review warn the review rule names only reviewer: its own work waits for a reviewer")
 }

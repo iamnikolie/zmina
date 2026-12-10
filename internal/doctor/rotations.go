@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"strings"
@@ -13,9 +13,9 @@ import (
 // all that time, a ticker that is not running, or a record and a state that do not agree.
 const rotationStale = time.Hour
 
-// checkRotations warns of each rotation of the crew that is open past rotationStale. It only reads the records, and says nothing
+// CheckRotations warns of each rotation of the crew that is open past rotationStale. It only reads the records, and says nothing
 // when none is.
-func checkRotations(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
+func CheckRotations(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
 	rots, err := shift.ReadRotations(c.Layout(), "")
 	if err != nil {
 		add("rotations", "warn", "%v", err)

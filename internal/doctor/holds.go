@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"fmt"
@@ -9,10 +9,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// failureHolds are the roles whose queues are held for a failed turn at now, by the test the delivery and zmina ls use: only a
+// FailureHolds are the roles whose queues are held for a failed turn at now, by the test the delivery and zmina ls use: only a
 // record of the role's live session that still stands counts (shift.Shift.FailureHolds), so a hold the owner's message went
 // through, or a turn since ended, or a restart took away, is not reported.
-func failureHolds(c *crew.Crew, st *shift.State, now time.Time) []shift.FailureHold {
+func FailureHolds(c *crew.Crew, st *shift.State, now time.Time) []shift.FailureHold {
 	if st == nil {
 		st = shift.NewState()
 	}
@@ -22,12 +22,12 @@ func failureHolds(c *crew.Crew, st *shift.State, now time.Time) []shift.FailureH
 	return s.FailureHolds(now)
 }
 
-// checkFailureHolds says which roles' queues wait for a failed turn that is not a transient one: a usage limit or an account
+// CheckFailureHolds says which roles' queues wait for a failed turn that is not a transient one: a usage limit or an account
 // problem. The roles' own turns end on it and nobody reads their queues; for the dispatcher, which hears of everything else,
 // that is the whole crew's signals and notes, and the note that would tell the owner is one of them. So the owner is told
 // here and in zmina ls, and the log has an event, and not by a note to a dispatcher that cannot read it. The times are in the
 // crew's location.
-func checkFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold, add func(name, level, format string, args ...any)) {
+func CheckFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold, add func(name, level, format string, args ...any)) {
 	for _, h := range holds {
 		if h.Class.Kind == shift.KindTransient {
 			continue
@@ -54,10 +54,10 @@ func checkFailureHolds(c *crew.Crew, st *shift.State, holds []shift.FailureHold,
 	}
 }
 
-// checkTagHolds names the Claude roles whose lines are held because their session was not told its start's tag: after an
+// CheckTagHolds names the Claude roles whose lines are held because their session was not told its start's tag: after an
 // upgrade from a zmina that kept no tag record, a role compacted before it; or a role whose session-start hook did not run.
 // Nothing reaches such a role until it is restarted on its conversation, so each is named with the command.
-func checkTagHolds(holds []shift.TagHold, add func(name, level, format string, args ...any)) {
+func CheckTagHolds(holds []shift.TagHold, add func(name, level, format string, args ...any)) {
 	for _, h := range holds {
 		add("holds", "warn", "%s: its session was not told its start's tag (compacted before this zmina recorded it, or its "+
 			"session-start hook did not run): its lines are held, %d waiting; restart it on its conversation: zmina restart %s "+

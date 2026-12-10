@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/usage"
@@ -419,7 +420,7 @@ func TestDoctorSaysVerifyIsOn(t *testing.T) {
 
 		var got []string
 
-		checkReview(mustCrew(t, file), func(name, level, format string, args ...any) {
+		doctor.CheckReview(mustCrew(t, file), func(name, level, format string, args ...any) {
 			if level == "warn" && strings.Contains(format, "family") {
 				return
 			}

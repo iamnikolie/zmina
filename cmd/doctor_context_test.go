@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func contextLines(t *testing.T, path string) []string {
 
 	var lines []string
 
-	checkContext(c, func(name, level, format string, args ...any) {
+	doctor.CheckContext(c, func(name, level, format string, args ...any) {
 		assert.Equal(t, "context", name)
 		lines = append(lines, level+" "+fmt.Sprintf(format, args...))
 	})

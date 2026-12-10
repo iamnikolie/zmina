@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -406,7 +407,7 @@ func TestDoctorSaysWhichQueuesAreStillHeldForAFailedTurn(t *testing.T) {
 
 		var got []check
 
-		checkFailureHolds(c, st, failureHolds(c, st, now), func(name, level, format string, args ...any) {
+		doctor.CheckFailureHolds(c, st, doctor.FailureHolds(c, st, now), func(name, level, format string, args ...any) {
 			got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
@@ -479,7 +480,7 @@ func TestStatusWordsSayTheKindAndTheHold(t *testing.T) {
 func TestDoctorNamesTagHolds(t *testing.T) {
 	var got []check
 
-	checkTagHolds([]shift.TagHold{{Role: "dev#2", Waiting: 3}}, func(name, level, format string, args ...any) {
+	doctor.CheckTagHolds([]shift.TagHold{{Role: "dev#2", Waiting: 3}}, func(name, level, format string, args ...any) {
 		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
@@ -30,34 +31,34 @@ func reconcileChecks(t *testing.T, key string, fn func(c *crew.Crew, add func(na
 
 // Doctor says which parts of reconcile are on and what each does, and nothing when it is off.
 func TestDoctorSaysWhatReconcileDoes(t *testing.T) {
-	got := reconcileChecks(t, "reconcile: on\n", checkReconcile)
+	got := reconcileChecks(t, "reconcile: on\n", doctor.CheckReconcile)
 	require.Len(t, got, 1)
 	assert.True(t, strings.HasPrefix(got[0], "reconcile ok reconcile: assign (a task, or a line from the owner or the dispatcher, starts a seat that is down)"), got[0])
 	assert.Contains(t, got[0], " · restart (a seat that holds an open task is started again; 3 failed starts in a row mark it broken)")
 	assert.Contains(t, got[0], " · orphans: down (a session no role names is reported once, and taken down when nothing says it is used)")
 
-	got = reconcileChecks(t, "reconcile: {restart: true, tries: 5, orphans: report}\n", checkReconcile)
+	got = reconcileChecks(t, "reconcile: {restart: true, tries: 5, orphans: report}\n", doctor.CheckReconcile)
 	require.Len(t, got, 1)
 	assert.NotContains(t, got[0], "assign")
 	assert.Contains(t, got[0], "5 failed starts in a row")
 	assert.Contains(t, got[0], "orphans: report (a session no role names is reported once)")
 
-	assert.Empty(t, reconcileChecks(t, "", checkReconcile))
-	assert.Empty(t, reconcileChecks(t, "reconcile: off\n", checkReconcile), "off says nothing")
-	assert.Empty(t, reconcileChecks(t, "reconcile: {tries: 4}\n", checkReconcile), "a block that names no part is off")
+	assert.Empty(t, reconcileChecks(t, "", doctor.CheckReconcile))
+	assert.Empty(t, reconcileChecks(t, "reconcile: off\n", doctor.CheckReconcile), "off says nothing")
+	assert.Empty(t, reconcileChecks(t, "reconcile: {tries: 4}\n", doctor.CheckReconcile), "a block that names no part is off")
 }
 
 // A spare crew has no ticker by design: restart and orphans never act there, and doctor says so. Assign, which acts when a
 // task is given, is no reason to warn.
 func TestDoctorWarnsOfReconcileInASpareCrew(t *testing.T) {
-	got := reconcileChecks(t, "spare: true\nreconcile: on\n", checkReconcile)
+	got := reconcileChecks(t, "spare: true\nreconcile: on\n", doctor.CheckReconcile)
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "reconcile warn this is a spare crew (spare: true): it has no ticker by design, and restart and orphans are the ticker's")
 
-	got = reconcileChecks(t, "spare: true\nreconcile: {assign: true}\n", checkReconcile)
+	got = reconcileChecks(t, "spare: true\nreconcile: {assign: true}\n", doctor.CheckReconcile)
 	assert.Len(t, got, 1, "assign acts in a command: no warning")
 
-	got = reconcileChecks(t, "reconcile: on\n", checkReconcile)
+	got = reconcileChecks(t, "reconcile: on\n", doctor.CheckReconcile)
 	assert.Len(t, got, 1, "a crew that is not spare")
 }
 
@@ -75,7 +76,7 @@ func TestDoctorWarnsOfEachLiveOrphan(t *testing.T) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	}
 
-	checkOrphans(c, nil, list, add)
+	doctor.CheckOrphans(c, nil, list, add)
 	assert.Equal(t, []string{
 		"orphans warn ghost: a tmux session no role of the crew file names (started by this crew's zmina; taken down by the ticker once it is idle with nothing queued and no terminal attached): zmina attach ghost",
 		"orphans warn by-hand: a tmux session no role of the crew file names (not proven to be this crew's: left alone; reported by the ticker, once): zmina attach by-hand",
@@ -83,14 +84,14 @@ func TestDoctorWarnsOfEachLiveOrphan(t *testing.T) {
 
 	got = nil
 
-	checkOrphans(mustCrew(t, testCrew(t, assignSeats+"reconcile: {orphans: report}\n")), nil, list[2:3], add)
+	doctor.CheckOrphans(mustCrew(t, testCrew(t, assignSeats+"reconcile: {orphans: report}\n")), nil, list[2:3], add)
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], "(started by this crew's zmina; reported by the ticker, once)")
 
 	got = nil
 
-	checkOrphans(mustCrew(t, testCrew(t, assignSeats)), nil, list, add)
-	checkOrphans(mustCrew(t, testCrew(t, assignSeats+"reconcile: {orphans: off, restart: true}\n")), nil, list, add)
+	doctor.CheckOrphans(mustCrew(t, testCrew(t, assignSeats)), nil, list, add)
+	doctor.CheckOrphans(mustCrew(t, testCrew(t, assignSeats+"reconcile: {orphans: off, restart: true}\n")), nil, list, add)
 	assert.Empty(t, got, "orphans off: nothing")
 }
 

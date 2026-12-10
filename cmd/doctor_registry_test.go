@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,36 +53,36 @@ func TestRegistryReportNamesAnEmptyOrCutShortSessionFile(t *testing.T) {
 			ns := sessionsDir(t, map[string]string{strconv.Itoa(me) + ".json": body, strconv.Itoa(gone) + ".json": body})
 			file := filepath.Join(ns, "sessions", strconv.Itoa(me)+".json")
 
-			lines := registryReport(ns, func() map[int]string { asked++; return map[int]string{me: "dev"} })
+			lines := doctor.RegistryReport(ns, func() map[int]string { asked++; return map[int]string{me: "dev"} })
 			require.Len(t, lines, 2)
 			assert.Equal(t, 1, asked, "the roles are asked once, and only for a bad file")
 
 			// The two files come in name order, which is not the order of the levels.
-			var running, leftover registryLine
+			var running, leftover doctor.RegistryLine
 
 			for _, l := range lines {
-				if l.level == "fail" {
+				if l.Level == "fail" {
 					running = l
 				} else {
 					leftover = l
 				}
 			}
 
-			assert.Equal(t, "fail", running.level)
-			assert.Contains(t, running.text, "session file "+file)
-			assert.Contains(t, running.text, "likely written while the disk was full")
-			assert.Contains(t, running.text, "restart the role to get a fresh one")
-			assert.Contains(t, running.text, "it shows as up unknown until restarted: zmina restart dev")
-			assert.NotRegexp(t, `^\S+ does not parse: unexpected end`, running.text, "not a bare parse error")
+			assert.Equal(t, "fail", running.Level)
+			assert.Contains(t, running.Text, "session file "+file)
+			assert.Contains(t, running.Text, "likely written while the disk was full")
+			assert.Contains(t, running.Text, "restart the role to get a fresh one")
+			assert.Contains(t, running.Text, "it shows as up unknown until restarted: zmina restart dev")
+			assert.NotRegexp(t, `^\S+ does not parse: unexpected end`, running.Text, "not a bare parse error")
 
-			assert.Equal(t, "warn", leftover.level)
-			assert.Contains(t, leftover.text, "pid "+strconv.Itoa(gone)+" does not run, so nothing waits on it")
-			assert.NotContains(t, leftover.text, "restart the role", "nothing to restart")
+			assert.Equal(t, "warn", leftover.Level)
+			assert.Contains(t, leftover.Text, "pid "+strconv.Itoa(gone)+" does not run, so nothing waits on it")
+			assert.NotContains(t, leftover.Text, "restart the role", "nothing to restart")
 
 			if body == "" || body == " \n" || body == "{}" {
-				assert.Contains(t, running.text, " is empty")
+				assert.Contains(t, running.Text, " is empty")
 			} else {
-				assert.Contains(t, running.text, "does not parse")
+				assert.Contains(t, running.Text, "does not parse")
 			}
 		})
 	}
@@ -96,48 +97,48 @@ func TestRegistryReportBadFileOfNoKnownRoleAndAGoodOne(t *testing.T) {
 		"1.json":                   goodEntry(1),
 	})
 
-	lines := registryReport(ns, func() map[int]string { return nil })
+	lines := doctor.RegistryReport(ns, func() map[int]string { return nil })
 	require.Len(t, lines, 2)
 
-	assert.Equal(t, "fail", lines[0].level)
-	assert.Contains(t, lines[0].text, "the role that runs it shows as up unknown until restarted (zmina ls shows the pids)")
+	assert.Equal(t, "fail", lines[0].Level)
+	assert.Contains(t, lines[0].Text, "the role that runs it shows as up unknown until restarted (zmina ls shows the pids)")
 
-	assert.Equal(t, "ok", lines[1].level)
-	assert.Equal(t, "1 entries in "+filepath.Join(ns, "sessions")+" · written by Claude Code 2.1.310", lines[1].text)
+	assert.Equal(t, "ok", lines[1].Level)
+	assert.Equal(t, "1 entries in "+filepath.Join(ns, "sessions")+" · written by Claude Code 2.1.310", lines[1].Text)
 
 	// No owners to ask: the same text, no crash.
-	lines = registryReport(ns, nil)
-	assert.Equal(t, "fail", lines[0].level)
+	lines = doctor.RegistryReport(ns, nil)
+	assert.Equal(t, "fail", lines[0].Level)
 }
 
 // What the check said before still holds: no files, a good file, a file that lacks fields, a file that cannot be read.
 func TestRegistryReportOtherShapes(t *testing.T) {
 	ns := sessionsDir(t, nil)
-	lines := registryReport(ns, nil)
+	lines := doctor.RegistryReport(ns, nil)
 	require.Len(t, lines, 1)
-	assert.Equal(t, "warn", lines[0].level)
-	assert.Contains(t, lines[0].text, "no session entries in "+filepath.Join(ns, "sessions")+" yet")
+	assert.Equal(t, "warn", lines[0].Level)
+	assert.Contains(t, lines[0].Text, "no session entries in "+filepath.Join(ns, "sessions")+" yet")
 
 	ns = sessionsDir(t, map[string]string{"7.json": goodEntry(7), "8.json": goodEntry(8)})
-	assert.Equal(t, []registryLine{{"ok", "2 entries in " + filepath.Join(ns, "sessions") +
-		" · written by Claude Code 2.1.310"}}, registryReport(ns, nil))
+	assert.Equal(t, []doctor.RegistryLine{{Level: "ok", Text: "2 entries in " + filepath.Join(ns, "sessions") +
+		" · written by Claude Code 2.1.310"}}, doctor.RegistryReport(ns, nil))
 
 	ns = sessionsDir(t, map[string]string{"7.json": `{"pid": 7, "name": "zm-dev"}`})
-	lines = registryReport(ns, nil)
+	lines = doctor.RegistryReport(ns, nil)
 	require.Len(t, lines, 1)
-	assert.Equal(t, "fail", lines[0].level)
+	assert.Equal(t, "fail", lines[0].Level)
 	assert.Equal(t, "entries lack sessionId, status, statusUpdatedAt: Claude Code changed its registry; idle/busy and "+
-		"delivery will not work", lines[0].text)
+		"delivery will not work", lines[0].Text)
 
 	ns = sessionsDir(t, map[string]string{"7.json": `{"pid": 7}`})
 	require.NoError(t, os.Chmod(filepath.Join(ns, "sessions", "7.json"), 0))
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(ns, "sessions", "7.json"), 0o600) })
 
 	if os.Geteuid() != 0 {
-		lines = registryReport(ns, nil)
+		lines = doctor.RegistryReport(ns, nil)
 		require.Len(t, lines, 1)
-		assert.Equal(t, "fail", lines[0].level)
-		assert.Contains(t, lines[0].text, "does not read")
+		assert.Equal(t, "fail", lines[0].Level)
+		assert.Contains(t, lines[0].Text, "does not read")
 	}
 }
 

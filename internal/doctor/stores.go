@@ -1,4 +1,4 @@
-package cmd
+package doctor
 
 import (
 	"maps"
@@ -11,10 +11,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/retention"
 )
 
-// checkStores is doctor's look at the stores that keep files: the report records (a file that does not read, a
+// CheckStores is doctor's look at the stores that keep files: the report records (a file that does not read, a
 // message whose work fails: reconcile skips it and said so once, doctor keeps saying it) and the daily retention
 // pass.
-func checkStores(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
+func CheckStores(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
 	checkMessageFiles(c, add)
 	checkRetentionPass(c, now, add)
 }

@@ -1,6 +1,9 @@
-package cmd
+package doctor
 
 import (
+	"os"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -11,9 +14,9 @@ import (
 // lockLookback is how far back doctor reads the lock's holds and waits.
 const lockLookback = 24 * time.Hour
 
-// checkLockHolds is doctor's second look at the state lock: who holds it now (with how long, and what it is doing),
+// CheckLockHolds is doctor's second look at the state lock: who holds it now (with how long, and what it is doing),
 // and the longest holds and waits of the last day from the events. A hold the log names is one past LockHeldNote.
-func checkLockHolds(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
+func CheckLockHolds(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
 	if h := shift.LockLook(c.StateDir()).Holder; h != nil {
 		level := "ok"
 		if now.Sub(h.Since) >= shift.LockHeldNote {
@@ -23,7 +26,7 @@ func checkLockHolds(c *crew.Crew, now time.Time, add func(name, level, format st
 		add("lock", level, "holder: %s", h.Describe(now))
 	}
 
-	evs, err := eventLog(c).Read(events.Filter{Since: now.Add(-lockLookback)})
+	evs, err := (&events.Log{Path: c.Layout().Events()}).Read(events.Filter{Since: now.Add(-lockLookback)})
 	if err != nil {
 		add("lock", "warn", "the lock's holds and waits could not be read: %v", err)
 
@@ -99,4 +102,26 @@ func longestText(h shift.HoldEvent) string {
 	}
 
 	return out
+}
+
+// LockHolder is the pid written in the lock file while another zmina holds it, empty when it is free.
+func LockHolder(path string) string {
+	f, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+
+		return ""
+	}
+
+	raw, _ := os.ReadFile(path)
+	if pid := strings.TrimSpace(string(raw)); pid != "" {
+		return "zmina pid " + pid
+	}
+
+	return "another zmina"
 }
