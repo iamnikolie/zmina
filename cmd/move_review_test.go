@@ -278,7 +278,7 @@ func TestMoveRefusesATaskAskedFromAnotherNode(t *testing.T) {
 		assert.True(t, w.up("alpha", "dev"), "the role was not parked or put down")
 	}
 
-	unfit := unfitOf([]task.Task{{ID: "T-9", Role: "dev", RemoteRequest: ref}, {ID: "T-10", Role: "dev"}})
+	unfit := move.UnfitOf([]task.Task{{ID: "T-9", Role: "dev", RemoteRequest: ref}, {ID: "T-10", Role: "dev"}})
 	assert.Equal(t, []string{"T-9: asked from beta/" + w.name + "/ops (remote request " + ref.ID + "), which a move does not carry yet; close it first"},
 		unfit, "a task with no worktree is refused for its request alone")
 }

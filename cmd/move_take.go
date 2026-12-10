@@ -32,7 +32,7 @@ func (a *app) localRoleTakeCtx(ctx context.Context, call mesh.MoveCall) ([]byte,
 
 	c, err := a.moveApp(call.Crew)
 	if err != nil {
-		return nil, noCrewForMove(call.Crew, err)
+		return nil, move.NoCrewForMove(call.Crew, err)
 	}
 
 	ans, err := c.moveTake(ctx, call)
@@ -41,31 +41,6 @@ func (a *app) localRoleTakeCtx(ctx context.Context, call mesh.MoveCall) ([]byte,
 	}
 
 	return json.Marshal(ans)
-}
-
-// crewRepo reports whether the repository at abs is one of this crew's: the crew's own directory, a role's directory, or a repository
-// directly under the crew's directory, or one a task of this node's ledger already works in. The bundle names a repository by its top
-// level, home-relative; nothing outside the crew's is looked at on another node's word.
-func crewRepo(cr *crew.Crew, known []task.Task, abs string) bool {
-	if cr.Dir != "" && (samePlace(cr.Dir, abs) || samePlace(filepath.Dir(abs), cr.Dir)) {
-		return true
-	}
-
-	for _, name := range cr.Names() {
-		if r := cr.Roles[name]; r != nil && r.Dir != "" {
-			if top, err := worktree.TopLevel(r.Dir); err == nil && samePlace(top, abs) {
-				return true
-			}
-		}
-	}
-
-	for _, t := range known {
-		if t.Repo != "" && samePlace(t.Repo, abs) {
-			return true
-		}
-	}
-
-	return false
 }
 
 // moveTake takes the work of a move. It checks the bundle against this node (the file is the one the move was made from, the role is
@@ -97,7 +72,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return a.moveTaken(ctx, cr, call, rec)
 	}
 
-	if err := refuseCancelled(layout, call.Move); err != nil {
+	if err := move.RefuseCancelled(layout, call.Move); err != nil {
 		return move.TakeAnswer{}, err
 	}
 
@@ -170,12 +145,12 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 
 		abs := move.Expand(bt.Repo)
 
-		switch f := repoFact(bt.Repo); {
+		switch f := move.FactOfRepo(bt.Repo); {
 		case !f.Found:
 			return move.TakeAnswer{}, fmt.Errorf("repo %s (of %s) is no repository's top level on %s", bt.Repo, bt.ID, me.Name)
 		case f.Origin != bt.Origin:
 			return move.TakeAnswer{}, fmt.Errorf("repo %s: origin differs: %s on %s, %s here", bt.Repo, bt.Origin, b.From, orNone(f.Origin))
-		case !crewRepo(cr, known, abs):
+		case !move.CrewRepo(cr, known, abs):
 			return move.TakeAnswer{}, fmt.Errorf("repo %s is none of this crew's (its directory, a role's, one under it, or one a task here works in)", bt.Repo)
 		}
 
@@ -202,7 +177,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return a.moveTaken(ctx, cr, call, rec)
 	}
 
-	if err := refuseCancelled(layout, call.Move); err != nil {
+	if err := move.RefuseCancelled(layout, call.Move); err != nil {
 		return move.TakeAnswer{}, err
 	}
 
@@ -219,7 +194,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 	// The marker is written under the state lock before the first side effect, after the last look at the tombstone: a cancel that comes
 	// next finds it, and a cancel that came before it is found.
 	err = a.withState(func(s *shift.Shift) error {
-		if err := refuseCancelled(layout, b.Move); err != nil {
+		if err := move.RefuseCancelled(layout, b.Move); err != nil {
 			return err
 		}
 
@@ -266,23 +241,9 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return move.TakeAnswer{}, err
 	}
 
-	a.dropTakeRefs(ctx, b, repos)
+	move.DropTakeRefs(ctx, b, repos)
 
 	return a.moveStart(layout, ans), nil
-}
-
-// refuseCancelled is the refusal of a take of a move that was called off at this node.
-func refuseCancelled(layout crew.Layout, id string) error {
-	gone, err := move.Aborted(layout, id)
-
-	switch {
-	case err != nil:
-		return err
-	case gone:
-		return fmt.Errorf("the move %s was called off at this node: no take of it runs (it was aborted; zmina seat move <role> <node> --abort %s makes the other node say so too)", id, id)
-	}
-
-	return nil
 }
 
 // takeWork is the take's work, once it holds the lock and has written its marker: the git, then the tasks, the receipt and the place in
@@ -295,7 +256,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 			continue
 		}
 
-		if err := a.takeBranch(ctx, repos[i], b.Move, bt); err != nil {
+		if err := move.TakeBranch(ctx, repos[i], b.Move, bt); err != nil {
 			return fmt.Errorf("%s: %w", bt.ID, err)
 		}
 	}
@@ -307,7 +268,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 	return a.withState(func(s *shift.Shift) error {
 		layout := s.Crew.Layout()
 
-		if err := refuseCancelled(layout, b.Move); err != nil {
+		if err := move.RefuseCancelled(layout, b.Move); err != nil {
 			return err
 		}
 
@@ -342,12 +303,12 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 
 		// Once more, before the receipt and the place: the move may have been called off while the tasks were made (a cancel holds the
 		// lock this take holds, so it cannot; the tombstone is looked at all the same).
-		if err := refuseCancelled(layout, b.Move); err != nil {
+		if err := move.RefuseCancelled(layout, b.Move); err != nil {
 			return err
 		}
 
 		// What can be refused about the place is refused before the receipt: after it only a race with another writer of the file is left.
-		if _, _, err := placeCheck(s.Crew, b.Role, b.From, ans.Node, b.Base, b.After); err != nil {
+		if _, _, err := move.PlaceCheck(s.Crew, b.Role, b.From, ans.Node, b.Base, b.After); err != nil {
 			return err
 		}
 
@@ -435,7 +396,7 @@ func (a *app) moveTaken(ctx context.Context, cr *crew.Crew, call mesh.MoveCall, 
 			}
 		}
 
-		a.dropTakeRefs(ctx, b, repos)
+		move.DropTakeRefs(ctx, b, repos)
 	}
 
 	if !rec.Started && len(rec.Tasks) > 0 {
@@ -443,94 +404,6 @@ func (a *app) moveTaken(ctx context.Context, cr *crew.Crew, call mesh.MoveCall, 
 	}
 
 	return rec, nil
-}
-
-// dropTakeRefs takes the refs the take kept away: the local ones, and the private ref of each task's uncommitted work on origin. A ref
-// that stays on origin is clutter, not work: the receipt is what the move stands on.
-func (a *app) dropTakeRefs(ctx context.Context, b move.Bundle, repos []string) {
-	var refs []moveRefAt
-
-	for i, bt := range b.Tasks {
-		if repos[i] == "" || bt.Branch == "" {
-			continue
-		}
-
-		if local, err := worktree.MoveRefs(repos[i], b.Move); err == nil {
-			for _, r := range local {
-				refs = append(refs, moveRefAt{repos[i], r})
-			}
-		}
-
-		if bt.WIP != "" {
-			refs = append(refs, moveRefAt{repos[i], worktree.MoveRef(b.Move, move.TaskNumber(bt.ID))})
-		}
-	}
-
-	if ctx.Err() != nil {
-		ctx = context.Background()
-	}
-
-	dropMoveRefs(ctx, refs)
-}
-
-// takeBranch fetches the branch of origin into a private ref of the move, checks that it is the commit the bundle names, and makes the
-// local branch at it, so that the local branch equals origin's and the role's next push is a plain one. The uncommitted work, when the
-// task carries some, is fetched from its own private ref and must be one commit over that tip.
-func (a *app) takeBranch(ctx context.Context, repo, id string, bt move.BTask) error {
-	n := move.TaskNumber(bt.ID)
-
-	sha, err := worktree.FetchContext(ctx, repo, bt.Branch, fmt.Sprintf("refs/zmina-move/%s/b%d", id, n))
-	if err != nil {
-		return err
-	}
-
-	if sha != bt.Tip {
-		return fmt.Errorf("origin has %s at %s, not at %s that the move pushed: the branch moved since", bt.Branch, sha[:12], bt.Tip[:12])
-	}
-
-	if bt.WIP != "" {
-		wip, err := worktree.FetchWIP(ctx, repo, id, n, fmt.Sprintf("refs/zmina-move/%s/w%d", id, n))
-		if err != nil {
-			return fmt.Errorf("the uncommitted work: %w", err)
-		}
-
-		if wip != bt.WIP {
-			return fmt.Errorf("origin has the uncommitted work of the move at %s, not at %s that the bundle names", wip[:12], bt.WIP[:12])
-		}
-
-		if parent, err := worktree.RevParse(repo, wip+"^"); err != nil || parent != sha {
-			return fmt.Errorf("the uncommitted work %s is not one commit over the tip %s", wip[:12], sha[:12])
-		}
-	}
-
-	// A worktree that has the branch checked out is an earlier task's (this role was here before, or an earlier try of this take left a
-	// task that was closed): the new task's worktree cannot have it too, and the branch is not moved under that one.
-	if where, err := worktree.CheckedOutAt(repo, bt.Branch); err != nil {
-		return err
-	} else if where != "" {
-		return fmt.Errorf("the branch %s is checked out in %s, an earlier task's worktree of this role here: remove it (git worktree remove, "+
-			"zmina task gc), then --resume", bt.Branch, where)
-	}
-
-	have, err := worktree.Branch(repo, bt.Branch)
-	if err != nil {
-		return err
-	}
-
-	switch have {
-	case "":
-		return worktree.MakeBranch(repo, bt.Branch, sha)
-	case sha:
-		return nil
-	}
-
-	// A branch this node had of its own (the task came here before, and went away, and comes back): it goes forward to the commit the
-	// move carries when that is a descendant of it.
-	if ahead, err := worktree.IsAncestor(repo, have, sha); err == nil && ahead {
-		return worktree.FastForward(repo, bt.Branch, have, sha)
-	}
-
-	return fmt.Errorf("the branch %s is here already, at %s, which is not an ancestor of the commit the move carries (%s)", bt.Branch, have[:12], sha[:12])
 }
 
 // importTask makes the task here, under the next id, from what the bundle carries, with its origin; the worktree path is this node's

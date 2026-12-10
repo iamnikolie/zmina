@@ -15,7 +15,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -92,7 +91,7 @@ func (a *app) localRoleMoveCtx(ctx context.Context, call mesh.MoveCall) ([]byte,
 
 	c, err := a.moveApp(call.Crew)
 	if err != nil {
-		return nil, noCrewForMove(call.Crew, err)
+		return nil, move.NoCrewForMove(call.Crew, err)
 	}
 
 	var out any
@@ -117,96 +116,6 @@ func (a *app) localRoleMoveCtx(ctx context.Context, call mesh.MoveCall) ([]byte,
 	}
 
 	return json.Marshal(out)
-}
-
-// samePlace reports whether two paths are one place, symbolic links followed.
-func samePlace(a, b string) bool {
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-
-	if errA != nil || errB != nil {
-		return filepath.Clean(a) == filepath.Clean(b)
-	}
-
-	return ra == rb
-}
-
-// repoFact is what this node says of the repository at a home-relative top level: whether it is a checkout's top level, and its origin.
-func repoFact(top string) move.RepoFact {
-	f := move.RepoFact{Top: top}
-	abs := move.Expand(top)
-
-	got, err := worktree.TopLevel(abs)
-	if err != nil || !samePlace(got, abs) {
-		return f
-	}
-
-	f.Found = true
-	f.Origin, _ = worktree.Origin(got)
-	f.Push, _ = worktree.PushOrigin(got)
-
-	return f
-}
-
-// dirtyOf names the checkouts of the role that hold uncommitted work a move does not carry: its own directory, and the main checkout of
-// a task that has no worktree of its own. The uncommitted work of a task's worktree is carried (a commit made of it).
-func dirtyOf(r *crew.Role, tasks []task.Task) []string {
-	var out []string
-
-	seen := map[string]bool{}
-
-	check := func(dir, what string) {
-		top, err := worktree.TopLevel(dir)
-		if err != nil || seen[top] {
-			return
-		}
-
-		seen[top] = true
-
-		if d, err := (&worktree.Tree{Repo: top, Path: top}).Dirty(); err == nil && d != "" {
-			out = append(out, move.Portable(top)+" ("+what+")")
-		}
-	}
-
-	if r != nil && r.Dir != "" {
-		check(r.Dir, "the role's directory")
-	}
-
-	for _, t := range tasks {
-		if t.Repo != "" && t.Worktree == "" {
-			check(t.Repo, "the repository of "+t.ID+", which has no worktree")
-		}
-	}
-
-	return out
-}
-
-// unfitOf names the worktrees of the tasks whose uncommitted work cannot travel: a merge, rebase, cherry-pick or revert in progress,
-// conflicts, a nested repository, a worktree that is not on the task's branch. No --force carries them, so the owner is told before the
-// role is touched. Each is "T-n: <what>". A task another node asked for (remote_request) is one too, whatever its worktree holds: a
-// move does not carry the request yet, and the outcome would go back from the wrong node.
-func unfitOf(tasks []task.Task) []string {
-	var out []string
-
-	for _, t := range tasks {
-		if r := t.RemoteRequest; r != nil {
-			out = append(out, fmt.Sprintf("%s: asked from %s (remote request %s), which a move does not carry yet; close it first", t.ID,
-				printableLine(r.From.String()), printableLine(r.ID)))
-
-			continue
-		}
-
-		if t.Repo == "" || t.Branch == "" || !dirExists(t.Worktree) {
-			continue
-		}
-
-		tree := &worktree.Tree{Repo: t.Repo, Path: t.Worktree, Branch: t.Branch, Base: t.Base}
-		if err := tree.CheckCarry(); err != nil {
-			out = append(out, t.ID+": "+err.Error())
-		}
-	}
-
-	return out
 }
 
 // moveCheck is what this node says of itself for a move of the role: its crew file, its crew's place, where the file puts the role,
@@ -255,7 +164,7 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 
 	if len(body.Repos) > 0 {
 		for _, top := range body.Repos {
-			f.Repos = append(f.Repos, repoFact(top))
+			f.Repos = append(f.Repos, move.FactOfRepo(top))
 		}
 
 		return f, nil
@@ -277,52 +186,14 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 			f.Up = p.State == tmux.Up
 		}
 
-		f.Dirty = dirtyOf(r, held)
-		f.Unfit = unfitOf(held)
-		f.Repos = repoFactsOf(r, held)
+		f.Dirty = move.DirtyOf(r, held)
+		f.Unfit = move.UnfitOf(held)
+		f.Repos = move.RepoFactsOf(r, held)
 
 		return nil
 	})
 
 	return f, err
-}
-
-// repoFactsOf are the repositories a move of the role needs on both nodes: the one its own directory is in, and each task's.
-func repoFactsOf(r *crew.Role, tasks []task.Task) []move.RepoFact {
-	var out []move.RepoFact
-
-	seen := map[string]bool{}
-
-	add := func(dir string) {
-		top, err := worktree.TopLevel(dir)
-		if err != nil || seen[top] {
-			return
-		}
-
-		seen[top] = true
-		out = append(out, repoFact(move.Portable(top)))
-	}
-
-	if r != nil && r.Dir != "" {
-		add(r.Dir)
-	}
-
-	for _, t := range tasks {
-		if t.Repo != "" {
-			add(t.Repo)
-		}
-	}
-
-	return out
-}
-
-// answerOf is a journal as a poll says it.
-func answerOf(j move.Journal, why string) move.PollAnswer {
-	if j.Phase == move.PhaseReady {
-		return move.PollAnswer{State: move.StateReady, Phase: j.Phase, Bundle: j.Bundle}
-	}
-
-	return move.PollAnswer{State: move.StatePending, Phase: j.Phase, Why: why}
 }
 
 // moveBegin opens the move of the role off this node: the checks that only this node can make (the file is the one the owner means,
@@ -351,8 +222,8 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 			return err
 		} else if open {
 			if j.ID == call.Move {
-				out = answerOf(j, "the move is open already")
-				out.Holds = journalHolds(j)
+				out = move.AnswerOf(j, "the move is open already")
+				out.Holds = move.JournalHolds(j)
 
 				return nil
 			}
@@ -395,7 +266,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 
 		held := s.MoveHeld(role)
 
-		if dirty := dirtyOf(r, held); len(dirty) > 0 && !call.Force {
+		if dirty := move.DirtyOf(r, held); len(dirty) > 0 && !call.Force {
 			return fmt.Errorf("%s holds uncommitted work that a move does not carry: %s; commit it, or --force leaves it where it is", role, strings.Join(dirty, ", "))
 		}
 
@@ -443,8 +314,8 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 			why = "asked " + role + " to park what it holds"
 		}
 
-		out = answerOf(j, why)
-		out.Holds = journalHolds(j)
+		out = move.AnswerOf(j, why)
+		out.Holds = move.JournalHolds(j)
 
 		return a.fault("asked")
 	})
@@ -453,7 +324,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 }
 
 // refuseUnfit is the refusal of a begin of a move of the role while a worktree of its tasks holds work that cannot travel, naming it
-// (unfitOf); a role with no such worktree, and a role whose move is open already, pass.
+// (move.UnfitOf); a role with no such worktree, and a role whose move is open already, pass.
 func (a *app) refuseUnfit(role string) error {
 	var unfit []string
 
@@ -462,7 +333,7 @@ func (a *app) refuseUnfit(role string) error {
 			return nil
 		}
 
-		unfit = unfitOf(s.MoveHeld(role))
+		unfit = move.UnfitOf(s.MoveHeld(role))
 
 		return nil
 	})
@@ -475,16 +346,6 @@ func (a *app) refuseUnfit(role string) error {
 	}
 
 	return nil
-}
-
-// journalHolds are the ids of the tasks a journal carries.
-func journalHolds(j move.Journal) []string {
-	ids := make([]string, 0, len(j.Tasks))
-	for _, t := range j.Tasks {
-		ids = append(ids, t.ID)
-	}
-
-	return ids
 }
 
 // movePoll moves the move on at the node the role leaves, as far as it will go now, and says how far it is; at the node the role went to
@@ -517,7 +378,7 @@ func (a *app) movePoll(ctx context.Context, call mesh.MoveCall) (move.PollAnswer
 	if m, ok, err := move.OpenTaking(layout, call.Role); err != nil {
 		return move.PollAnswer{}, err
 	} else if ok && m.ID == call.Move {
-		return move.PollAnswer{State: move.StateTaking, Why: takingWhy(layout, call.Role, m)}, nil
+		return move.PollAnswer{State: move.StateTaking, Why: move.TakingWhy(layout, call.Role, m)}, nil
 	}
 
 	if gone, err := move.Aborted(layout, call.Move); err != nil {
@@ -527,20 +388,6 @@ func (a *app) movePoll(ctx context.Context, call mesh.MoveCall) (move.PollAnswer
 	}
 
 	return move.PollAnswer{State: move.StateNone}, nil
-}
-
-// takingWhy says what a marker of a take means: whether the take is running (its lock is held) or was cut short.
-func takingWhy(layout crew.Layout, role string, m move.Taking) string {
-	release, err := move.Lock(layout, role, 0)
-	if errors.Is(err, move.ErrBusy) {
-		return "a take of " + m.ID + " is running here"
-	}
-
-	if err == nil {
-		release()
-	}
-
-	return "a take of " + m.ID + " was cut short here: zmina seat move " + role + " <node> --resume " + m.ID + " takes it again, --abort " + m.ID + " takes away what it made and calls the move off"
 }
 
 // moveAdvance does what the move at this node waits for, one step after another until one has to wait: the role is asked to park
@@ -561,7 +408,7 @@ func (a *app) moveAdvance(ctx context.Context, role, id string) (move.PollAnswer
 	if errors.Is(err, move.ErrBusy) {
 		j, _, _ := move.Open(layout, role)
 
-		return answerOf(j, "another step of this move is running on this node (a push to origin, most likely): the next poll sees how far it got"), nil
+		return move.AnswerOf(j, "another step of this move is running on this node (a push to origin, most likely): the next poll sees how far it got"), nil
 	}
 
 	if err != nil {
@@ -673,7 +520,7 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 	}
 
 	if pending != "" {
-		return answerOf(j, pending), nil
+		return move.AnswerOf(j, pending), nil
 	}
 
 	if done {
@@ -702,7 +549,7 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 	}
 
 	if j.Phase == move.PhaseReady {
-		return answerOf(j, ""), nil
+		return move.AnswerOf(j, ""), nil
 	}
 
 	return a.moveHandoff(ctx, j)
@@ -732,7 +579,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 			return move.PollAnswer{}, err
 		}
 
-		bt, err := a.moveHandTask(ctx, cr, j, jt, t)
+		bt, err := move.HandTask(ctx, cr, j, jt, t)
 		if err != nil {
 			// What is wrong is told on every poll, and git is tried again: a remote that was down, a branch that moved.
 			why := "handing over " + t.ID + ": " + err.Error()
@@ -740,7 +587,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 				why += fmt.Sprintf(" (the ticker's beat gives a step %s; zmina seat move %s %s --resume has no such limit)", moveBeatBudget, j.Role, j.To)
 			}
 
-			return answerOf(j, why), nil
+			return move.AnswerOf(j, why), nil
 		}
 
 		b.Tasks = append(b.Tasks, bt)
@@ -764,135 +611,21 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 		return move.PollAnswer{}, err
 	}
 
-	return answerOf(j, ""), nil
-}
-
-// moveHandTask is the task's part of the bundle, after its branch is on origin: the branch as it is, and the commit of the worktree's
-// uncommitted work on the private ref of the move there. The journal is saved as soon as that commit is made, before anything is pushed:
-// an abort that finds the journal finds the ref.
-func (a *app) moveHandTask(ctx context.Context, cr *crew.Crew, j move.Journal, jt *move.Task, t task.Task) (move.BTask, error) {
-	bt := move.BTask{ID: t.ID, Asked: t.Asked, Title: t.Title, Criteria: t.Criteria, CriteriaBy: t.CriteriaBy, Project: t.Project, URL: t.URL, Budget: t.Budget,
-		Note: t.Note, Incomplete: t.HandoffIncomplete}
-
-	if t.Repo != "" {
-		origin, err := worktree.Origin(t.Repo)
-		if err != nil {
-			return bt, err
-		}
-
-		if origin == "" {
-			return bt, fmt.Errorf("the repository %s has no origin: a move carries a branch by origin (git remote add origin <url>)", t.Repo)
-		}
-
-		bt.Repo, bt.Origin = move.Portable(t.Repo), origin
-		jt.Repo = bt.Repo
-	}
-
-	if t.Branch != "" {
-		tree := &worktree.Tree{Repo: t.Repo, Path: t.Worktree, Branch: t.Branch, Base: t.Base}
-		n := move.TaskNumber(t.ID)
-
-		if jt.WIP == "" && dirExists(t.Worktree) {
-			commit, made, err := tree.CommitWIP(j.ID, n)
-			if err != nil {
-				return bt, err
-			}
-
-			if made {
-				jt.WIP = commit
-
-				if err := move.Save(cr.Layout(), j); err != nil {
-					return bt, err
-				}
-			}
-		}
-
-		tip, err := worktree.Branch(t.Repo, t.Branch)
-		if err != nil {
-			return bt, err
-		}
-
-		if tip == "" {
-			return bt, fmt.Errorf("the branch %s is gone from %s", t.Branch, t.Repo)
-		}
-
-		if jt.WIP != "" {
-			if parent, err := worktree.RevParse(t.Repo, jt.WIP+"^"); err != nil || parent != tip {
-				return bt, fmt.Errorf("the branch %s moved since the uncommitted work was committed (it is at %s, the work is over %s)", t.Branch,
-					tip[:12], strings.TrimSpace(parent))
-			}
-		}
-
-		if !jt.Pushed || jt.Tip != tip {
-			if err := worktree.PushContext(ctx, t.Repo, t.Branch); err != nil {
-				return bt, err
-			}
-		}
-
-		jt.Branch, jt.Tip, jt.Pushed = t.Branch, tip, true
-
-		if jt.WIP != "" && !jt.WIPPushed {
-			if err := worktree.PushWIP(ctx, t.Repo, jt.WIP, j.ID, n); err != nil {
-				return bt, err
-			}
-
-			jt.WIPPushed = true
-		}
-
-		bt.Branch, bt.Base, bt.Fork, bt.Tip, bt.WIP = t.Branch, t.Base, t.Fork, tip, jt.WIP
-	}
-
-	for kind, ref := range map[string]*record.Ref{"checkpoint": t.Checkpoint, "result": t.Result} {
-		if ref == nil {
-			continue
-		}
-
-		src := ref.Task
-		if src == "" {
-			src = t.ID
-		}
-
-		d, err := record.Load(cr.StateDir(), kind, src, ref.Revision)
-		if err != nil {
-			// A record that is gone is no reason to keep the work here: the handoff says it is incomplete.
-			bt.Incomplete = true
-
-			continue
-		}
-
-		if kind == "checkpoint" {
-			bt.Checkpoint = &d
-		} else {
-			bt.Result = &d
-		}
-	}
-
-	return bt, nil
-}
-
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-
-	return err == nil && st.IsDir()
-}
-
-// moveRefAt is a private ref of a move in a repository of this node.
-type moveRefAt struct {
-	repo, ref string
+	return move.AnswerOf(j, ""), nil
 }
 
 // moveRefsOf are the private refs of the journal's move in the repositories of its tasks: the local ones that are there, found by
 // listing (so that a ref a crash left before the journal was saved is found as well), and the ones of the tasks that carried uncommitted
 // work, which are on origin too.
-func moveRefsOf(s *shift.Shift, j move.Journal) []moveRefAt {
-	var out []moveRefAt
+func moveRefsOf(s *shift.Shift, j move.Journal) []move.RefAt {
+	var out []move.RefAt
 
 	seen := map[string]bool{}
 
 	add := func(repo, ref string) {
 		if key := repo + "\x00" + ref; !seen[key] {
 			seen[key] = true
-			out = append(out, moveRefAt{repo, ref})
+			out = append(out, move.RefAt{Repo: repo, Ref: ref})
 		}
 	}
 
@@ -915,34 +648,6 @@ func moveRefsOf(s *shift.Shift, j move.Journal) []moveRefAt {
 
 	return out
 }
-
-// dropMoveRefs takes the private refs of a move away: the local ones now, and origin's as far as origin answers in the time given (a
-// ref that stays there is clutter, not work: nothing is lost by it).
-func dropMoveRefs(ctx context.Context, refs []moveRefAt) (left []string) {
-	for _, r := range refs {
-		_ = worktree.DropRef(r.repo, r.ref)
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, moveRefTimeout)
-	defer cancel()
-
-	done := map[string]bool{}
-
-	for _, r := range refs {
-		if key := r.repo + "\x00" + r.ref; !done[key] {
-			done[key] = true
-
-			if err := worktree.DeleteRemoteRef(ctx, r.repo, r.ref); err != nil {
-				left = append(left, r.ref+" ("+err.Error()+")")
-			}
-		}
-	}
-
-	return left
-}
-
-// moveRefTimeout is how long taking the private refs of a move off origin may take after the move is over or called off.
-const moveRefTimeout = 10 * time.Second
 
 // lockMove takes the move's lock for a step that must not run beside another: it waits for it up to moveLockWait.
 func lockMove(layout crew.Layout, role string) (func(), error) {
@@ -985,7 +690,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 
 	var (
 		out  move.PollAnswer
-		refs []moveRefAt
+		refs []move.RefAt
 	)
 
 	err = a.withState(func(s *shift.Shift) error {
@@ -1045,55 +750,17 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 	}
 
 	// The move is over: its private refs have done their work (the other node took the work, or it could not have said so).
-	if left := dropMoveRefs(ctx, refs); len(left) > 0 {
+	if left := move.DropRefs(ctx, refs); len(left) > 0 {
 		out.Why += "; left on origin: " + strings.Join(left, ", ")
 	}
 
 	return out, nil
 }
 
-// placeCheck is what placeRole asks before it writes anything, and what a take asks before it keeps its receipt: the file here is the one
-// the move was made from (base) or already the one it makes (after), and the place edit this node makes of it is the one the move says
-// (after): a node whose zmina writes the edit differently would otherwise leave the two files two files and say they were one. changed
-// says the file has still to be written.
-func placeCheck(cr *crew.Crew, role, from, node, base, after string) (raw []byte, changed bool, err error) {
-	cur := cr.Sum()
-
-	raw, rerr := os.ReadFile(cr.Path)
-	if rerr == nil {
-		cur = crew.SumOf(raw)
-	}
-
-	switch cur {
-	case after:
-		return raw, false, nil
-	case base:
-	default:
-		return nil, false, fmt.Errorf("the crew file here is %s, not the one the move was made from (%s): it was changed meanwhile; "+
-			"zmina crew push, then zmina seat move again", cur[:12], base[:12])
-	}
-
-	if rerr != nil {
-		return nil, false, fmt.Errorf("crew: %w", rerr)
-	}
-
-	edited, err := crew.PlaceAfter(raw, role, from, node)
-	if err != nil {
-		return nil, false, err
-	}
-
-	if got := crew.SumOf(edited); got != after {
-		return nil, false, fmt.Errorf("the place edit makes a crew file of %s here, not %s that the move was made for: the two nodes' zmina write the "+
-			"file differently (update the older one); nothing was written", got[:12], after[:12])
-	}
-
-	return raw, true, nil
-}
-
-// placeRole writes the move into this node's crew file: the role's copy on from placed on node, the same edit on both nodes (placeCheck says it is the
+// placeRole writes the move into this node's crew file: the role's copy on from placed on node, the same edit on both nodes (move.PlaceCheck says it is the
 // edit the move means). It returns the sum of the file there.
 func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string) (string, error) {
-	_, changed, err := placeCheck(cr, role, from, node, base, after)
+	_, changed, err := move.PlaceCheck(cr, role, from, node, base, after)
 	if err != nil {
 		return "", err
 	}
@@ -1135,7 +802,7 @@ func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswe
 
 	var (
 		out  move.PollAnswer
-		refs []moveRefAt
+		refs []move.RefAt
 	)
 
 	err = a.withState(func(s *shift.Shift) error {
@@ -1166,7 +833,7 @@ func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswe
 
 		s.Log(role, "move-aborted", j.ID, "called off")
 
-		out = move.PollAnswer{State: move.StateAborted, Why: "open again: " + taskIDsOf(back)}
+		out = move.PollAnswer{State: move.StateAborted, Why: "open again: " + move.TaskIDsOf(back)}
 
 		if len(back) == 0 {
 			return nil
@@ -1186,7 +853,7 @@ func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswe
 		return out, err
 	}
 
-	if left := dropMoveRefs(ctx, refs); len(left) > 0 {
+	if left := move.DropRefs(ctx, refs); len(left) > 0 {
 		out.Why += "; left on origin: " + strings.Join(left, ", ")
 	}
 
@@ -1309,22 +976,4 @@ func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
 	}
 
 	return move.CloseTaking(s.Crew.Layout(), m.Role)
-}
-
-func taskIDsOf(ts []task.Task) string {
-	ids := make([]string, 0, len(ts))
-	for _, t := range ts {
-		ids = append(ids, t.ID)
-	}
-
-	if len(ids) == 0 {
-		return "no task"
-	}
-
-	return strings.Join(ids, ", ")
-}
-
-// noCrewForMove says what a node without the crew does about it: the owner sends it the file.
-func noCrewForMove(key string, err error) error {
-	return fmt.Errorf("%w on this node: zmina crew push <node> --create sends %s the crew file first", err, key)
 }
