@@ -153,7 +153,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if d := deadline(o.flags); d > 0 {
 		var cancel context.CancelFunc
 
-		ctx, cancel = context.WithTimeout(ctx, d)
+		ctx, cancel = withTimeout(ctx, d)
 		defer cancel()
 	}
 
@@ -275,6 +275,10 @@ var deadline = func(flags []string) time.Duration {
 
 	return 0
 }
+
+// withTimeout is the deadline's clock: a context that ends with context.DeadlineExceeded after d. The tests replace it
+// with one they end themselves, so the deadline falls when they say and not when a loaded machine has used d up.
+var withTimeout = context.WithTimeout
 
 // timeout is go test's -timeout in the flags, its 10m when they name none, 0 (none) for -timeout=0.
 func timeout(flags []string) time.Duration {
