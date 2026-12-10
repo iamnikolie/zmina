@@ -446,15 +446,8 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	child.Env = append(os.Environ(), afterMergeChildEnv+"="+file)
 	require.NoError(t, child.Start())
 
-	deadline := time.Now().Add(60 * time.Second)
-	for {
-		if _, err := os.Stat(started); err == nil {
-			break
-		}
-
-		require.True(t, time.Now().Before(deadline), "the check did not start")
-		time.Sleep(20 * time.Millisecond)
-	}
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, 60*time.Second, 20*time.Millisecond,
+		"the check did not start")
 
 	raw, err := os.ReadFile(pidFile)
 	require.NoError(t, err)
@@ -472,11 +465,8 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	assert.True(t, ws.Signaled(), "the ticker ends by the signal: %v", err)
 	assert.Equal(t, syscall.SIGTERM, ws.Signal())
 
-	deadline = time.Now().Add(60 * time.Second)
-	for syscall.Kill(pid, 0) == nil {
-		require.True(t, time.Now().Before(deadline), "the check's waiter %d outlived the ticker", pid)
-		time.Sleep(20 * time.Millisecond)
-	}
+	require.Eventually(t, func() bool { return syscall.Kill(pid, 0) != nil }, 60*time.Second, 20*time.Millisecond,
+		"the check's waiter %d outlived the ticker", pid)
 
 	require.NoError(t, os.WriteFile(release, nil, 0o600))
 

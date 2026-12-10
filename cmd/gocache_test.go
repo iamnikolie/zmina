@@ -320,12 +320,7 @@ func TestGoCacheBeatWaitsForASlotTheLockToolHolds(t *testing.T) {
 		<-done
 	})
 
-	deadline := time.Now().Add(10 * time.Second)
-	for !turn.Held(slot) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	require.True(t, turn.Held(slot), "%s holds %s", tool[0], slot)
+	require.Eventually(t, func() bool { return turn.Held(slot) }, 10*time.Second, 10*time.Millisecond, "%s holds %s", tool[0], slot)
 
 	a.goCacheBeat(now)
 	assert.False(t, goCacheEmptied(t, cache))
