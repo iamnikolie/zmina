@@ -1,72 +1,18 @@
 package cmd
 
 import (
-	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
-// uiCostEvery is how long the page's cost figures are kept before they are read again: reading a week of
-// transcripts takes a second or two, the page asks every minute.
-const uiCostEvery = 2 * time.Minute
-
-// uiCostWeek is how far back the page's cost figures go.
-const uiCostWeek = 7 * 24 * time.Hour
-
-// uiCost is what the page shows of the cost: API-equivalent dollars today and over the week, for all crews, each
-// crew, each role today (crew/role) and each task over the week (crew/T-n).
-type uiCost struct {
-	At     time.Time          `json:"at"`
-	Prices string             `json:"prices"`
-	Today  float64            `json:"today"`
-	Week   float64            `json:"week"`
-	Crews  map[string]uiSpend `json:"crews"`
-	Roles  map[string]float64 `json:"roles"`
-	Tasks  map[string]float64 `json:"tasks"`
-	// Ready is false until the first read is done.
-	Ready bool `json:"ready"`
-}
-
-type uiSpend struct {
-	Today float64 `json:"today"`
-	Week  float64 `json:"week"`
-}
-
-// uiCostCache reads the cost in the background and hands out the last figures, so a request never waits on the
-// transcripts.
-type uiCostCache struct {
-	mu      sync.Mutex
-	last    uiCost
-	reading bool
-	read    func() uiCost
-}
-
-func (c *uiCostCache) get() uiCost {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if !c.reading && time.Since(c.last.At) >= uiCostEvery {
-		c.reading = true
-
-		go func() {
-			v := c.read()
-
-			c.mu.Lock()
-			c.last, c.reading = v, false
-			c.mu.Unlock()
-		}()
-	}
-
-	return c.last
-}
-
 // readUICost reads every crew's week and sums it the page's way.
-func (a *app) readUICost() uiCost {
+func (a *app) readUICost() board.Cost {
 	now := time.Now()
-	out := uiCost{At: now, Ready: true, Crews: map[string]uiSpend{}, Roles: map[string]float64{},
+	out := board.Cost{At: now, Ready: true, Crews: map[string]board.Spend{}, Roles: map[string]float64{},
 		Tasks: map[string]float64{}}
 
 	prices, err := cost.Load(pricesPath())
@@ -77,7 +23,7 @@ func (a *app) readUICost() uiCost {
 	out.Prices = prices.Date
 
 	crews := uiCrews(a.extraCrew())
-	cells, _ := usage.Cells(crews, "", now.Add(-uiCostWeek), prices)
+	cells, _ := usage.Cells(crews, "", now.Add(-board.CostWeek), prices)
 
 	// A cell's day is its crew's, so today is too.
 	today := map[string]string{}

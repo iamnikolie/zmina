@@ -8,22 +8,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
-	up := func(role, status string) uiRole {
-		return uiRole{View: shift.View{Role: role, State: "up", Status: status}}
+	up := func(role, status string) board.Role {
+		return board.Role{View: shift.View{Role: role, State: "up", Status: status}}
 	}
-	down := func(role string) uiRole { return uiRole{View: shift.View{Role: role, State: "down", Status: "idle"}} }
+	down := func(role string) board.Role {
+		return board.Role{View: shift.View{Role: role, State: "down", Status: "idle"}}
+	}
 
 	s := uiSnapshot{Version: "v1", Now: time.Now(), Self: "lab",
-		Crews: []uiCrewView{
-			{Key: "office", Name: "office", Node: "lab", Roles: []uiRole{up("dispatcher", "idle"), down("analyst")}},
+		Crews: []board.CrewView{
+			{Key: "office", Name: "office", Node: "lab", Roles: []board.Role{up("dispatcher", "idle"), down("analyst")}},
 			{Key: "box/office", Name: "office", Node: "box", Remote: true, Waiting: 3,
-				Roles: []uiRole{up("dispatcher", "waiting"), up("analyst", "busy")}},
-			{Key: "solo", Name: "solo", Org: "own", Roles: []uiRole{down("dev")}},
+				Roles: []board.Role{up("dispatcher", "waiting"), up("analyst", "busy")}},
+			{Key: "solo", Name: "solo", Org: "own", Roles: []board.Role{down("dev")}},
 			{Key: "gone", Name: "gone", Retired: true},
 		},
 		Work: []uiWork{
@@ -31,12 +34,12 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 			{Crew: "box/office", ID: "T-3", Title: "parked", Role: "dispatcher", Lane: "others"},
 		},
 	}
-	orgs := []uiMapOrg{{Name: "acme", Home: "box", Crews: []string{"office"}}}
+	orgs := []board.MapOrg{{Name: "acme", Home: "box", Crews: []string{"office"}}}
 
 	m := mapOf(s, orgs)
 	require.Len(t, m.Crews, 3, "a retired crew leaves the map")
 
-	byKey := map[string]uiMapCrew{}
+	byKey := map[string]board.MapCrew{}
 	for _, c := range m.Crews {
 		byKey[c.Key] = c
 	}
@@ -47,7 +50,7 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 	assert.Equal(t, "box", byKey["box/office"].Node)
 	assert.Equal(t, 3, byKey["box/office"].Waiting)
 
-	roles := map[string]uiMapRole{}
+	roles := map[string]board.MapRole{}
 	for _, r := range byKey["box/office"].Roles {
 		roles[r.Role] = r
 	}
@@ -69,10 +72,10 @@ func TestMapGroupsCrewsByOrganizationAndKeepsEachNode(t *testing.T) {
 }
 
 func TestMapStreamIsCutFromTheSnapshot(t *testing.T) {
-	snap, err := json.Marshal(uiSnapshot{Version: "v2", Crews: []uiCrewView{{Key: "a", Name: "a"}}})
+	snap, err := json.Marshal(uiSnapshot{Version: "v2", Crews: []board.CrewView{{Key: "a", Name: "a"}}})
 	require.NoError(t, err)
 
-	var m uiMap
+	var m board.Map
 	require.NoError(t, json.Unmarshal(uiMapJSON(snap), &m))
 	assert.Equal(t, "v2", m.Version)
 	require.Len(t, m.Crews, 1)
@@ -82,11 +85,11 @@ func TestMapStreamIsCutFromTheSnapshot(t *testing.T) {
 }
 
 func TestMapSaysWhatATurnIsAbout(t *testing.T) {
-	opened := func(role string, o *registry.Opening) uiRole {
-		return uiRole{View: shift.View{Role: role, State: "up", Status: "busy", Opened: o}}
+	opened := func(role string, o *registry.Opening) board.Role {
+		return board.Role{View: shift.View{Role: role, State: "up", Status: "busy", Opened: o}}
 	}
 
-	s := uiSnapshot{Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+	s := uiSnapshot{Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		opened("dev", &registry.Opening{Trigger: registry.TriggerDelivery, Task: "T-5", Head: "rebase T-5 on main"}),
 		opened("analyst", &registry.Opening{Trigger: registry.TriggerOwner, Head: "how is the report?"}),
 		opened("writer", &registry.Opening{Trigger: registry.TriggerPeer, From: "lead", Head: "merge it"}),
@@ -99,7 +102,7 @@ func TestMapSaysWhatATurnIsAbout(t *testing.T) {
 		},
 	}
 
-	roles := map[string]uiMapRole{}
+	roles := map[string]board.MapRole{}
 	for _, r := range mapOf(s, nil).Crews[0].Roles {
 		roles[r.Role] = r
 	}
@@ -109,7 +112,7 @@ func TestMapSaysWhatATurnIsAbout(t *testing.T) {
 	assert.Nil(t, roles["dev"].On)
 
 	require.NotNil(t, roles["analyst"].On, "a line about no task is a talk")
-	assert.Equal(t, uiMapLine{From: "owner", Head: "how is the report?"}, *roles["analyst"].On)
+	assert.Equal(t, board.MapLine{From: "owner", Head: "how is the report?"}, *roles["analyst"].On)
 	assert.Equal(t, "lead", roles["writer"].On.From, "a session's message names the session")
 
 	require.NotNil(t, roles["lead"].Task, "a role that holds a task in progress talks inside it")

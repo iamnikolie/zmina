@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -75,7 +76,7 @@ func TestItemsResolveAChain(t *testing.T) {
 	assert.Equal(t, "Login page — rework", t1.Chain[0].Title, "the root's title")
 	assert.Equal(t, "need", t1.State, "the head waits on the owner")
 	require.NotNil(t, t1.Decision)
-	assert.Equal(t, itemDecision{ID: "A-1", Action: "yes", Word: "merge it"}, *t1.Decision)
+	assert.Equal(t, board.ItemDecision{ID: "A-1", Action: "yes", Word: "merge it"}, *t1.Decision)
 	assert.Equal(t, "dev", t1.Talk)
 
 	l1 := items["L-1"]
@@ -97,7 +98,7 @@ func TestItemsResolveAChain(t *testing.T) {
 
 	a2 := items["A-2"]
 	require.NotNil(t, a2.Decision)
-	assert.Equal(t, itemDecision{ID: "A-2", Action: "done", Word: "Mark checked"}, *a2.Decision)
+	assert.Equal(t, board.ItemDecision{ID: "A-2", Action: "done", Word: "Mark checked"}, *a2.Decision)
 
 	assert.False(t, items["T-8"].Found)
 

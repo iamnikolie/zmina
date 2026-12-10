@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -15,16 +16,16 @@ import (
 
 func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 	now := time.Now()
-	role := func(name, status string, o *registry.Opening) uiRole {
-		return uiRole{View: shift.View{Role: name, State: "up", Status: status, Since: now.Add(-time.Minute), Opened: o}}
+	role := func(name, status string, o *registry.Opening) board.Role {
+		return board.Role{View: shift.View{Role: name, State: "up", Status: status, Since: now.Add(-time.Minute), Opened: o}}
 	}
 
-	s := uiSnapshot{Now: now, Crews: []uiCrewView{
-		{Key: "office", Name: "office", Roles: []uiRole{
+	s := uiSnapshot{Now: now, Crews: []board.CrewView{
+		{Key: "office", Name: "office", Roles: []board.Role{
 			role("dev", "busy", nil),
 			role("analyst", "idle", nil),
 			role("writer", "busy", &registry.Opening{Trigger: registry.TriggerOwner, Head: "how is the report?"}),
-		}, Done: []uiDone{{ID: "T-1", Title: "the old one", Role: "dev", At: now.Add(-time.Hour)}}},
+		}, Done: []board.Done{{ID: "T-1", Title: "the old one", Role: "dev", At: now.Add(-time.Hour)}}},
 		{Key: "gone", Name: "gone", Retired: true},
 	},
 		Work: []uiWork{
@@ -42,29 +43,29 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 		},
 	}
 
-	b := boardOf(s, []uiMapOrg{{Name: "acme", Crews: []string{"office"}}})
+	b := boardOf(s, []board.MapOrg{{Name: "acme", Crews: []string{"office"}}})
 	assert.Equal(t, []string{"acme"}, b.Orgs)
 
-	col := map[string]uiCard{}
+	col := map[string]board.Card{}
 	var you []string
 
 	for _, c := range b.Cards {
 		col[c.Key] = c
-		if c.Column == boardYou {
+		if c.Column == board.BoardYou {
 			you = append(you, c.Key)
 		}
 	}
 
-	assert.Equal(t, boardWork, col["office/T-2"].Column, "a role at work on its task")
-	assert.Equal(t, boardQueue, col["office/T-3"].Column, "its role is idle: the task waits")
-	assert.Equal(t, boardQueue, col["office/T-6"].Column)
+	assert.Equal(t, board.BoardWork, col["office/T-2"].Column, "a role at work on its task")
+	assert.Equal(t, board.BoardQueue, col["office/T-3"].Column, "its role is idle: the task waits")
+	assert.Equal(t, board.BoardQueue, col["office/T-6"].Column)
 	assert.Equal(t, "alex", col["office/T-6"].On, "a queued task says who it waits on")
-	assert.Equal(t, boardDone, col["office/T-1"].Column)
+	assert.Equal(t, board.BoardDone, col["office/T-1"].Column)
 	assert.Equal(t, "acme", col["office/T-2"].Org)
 
 	talk := col["office/@writer"]
 	assert.Equal(t, "talk", talk.Kind, "a role at work on no task is a talk")
-	assert.Equal(t, boardWork, talk.Column)
+	assert.Equal(t, board.BoardWork, talk.Column)
 	assert.Equal(t, "owner", talk.From)
 
 	assert.Equal(t, []string{"office/T-4", "office/A-2", "office/A-1"}, you,
@@ -78,7 +79,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 	assert.Equal(t, "turn", col["office/T-3"].Waits, "nothing holds it: it waits its turn")
 	assert.Equal(t, "role", col["office/T-6"].Waits, "a person's name is a role or person")
 
-	busy := map[string]uiBusy{}
+	busy := map[string]board.Busy{}
 	for _, r := range b.Busy {
 		busy[r.Role] = r
 	}
@@ -101,11 +102,11 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 // work says why it waits in one word.
 func TestBoardSaysWhoIsAtAWork(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now}},
 		{View: shift.View{Role: "dev#2", State: "up", Status: "shell", Since: now}},
 	}}},
-		Works: []uiWorkItem{
+		Works: []board.WorkItem{
 			{Crew: "office", Work: work.Work{ID: "W-1", Title: "A release"}, Status: work.Status{State: work.Going}, Steps: []string{"T-1"}},
 			{Crew: "office", Work: work.Work{ID: "W-2", Title: "A part", Parents: []string{"W-1"}}, Status: work.Status{State: work.Going},
 				Steps: []string{"T-2"}},
@@ -122,12 +123,12 @@ func TestBoardSaysWhoIsAtAWork(t *testing.T) {
 
 	b := boardOf(s, nil)
 
-	col := map[string]uiCard{}
+	col := map[string]board.Card{}
 	for _, c := range b.Cards {
 		col[c.Key] = c
 	}
 
-	assert.Equal(t, boardWork, col["office/W-1"].Column)
+	assert.Equal(t, board.BoardWork, col["office/W-1"].Column)
 	assert.Equal(t, []string{"dev", "dev#2"}, col["office/W-1"].Roles, "its own step's role and its part's")
 	assert.Equal(t, "later", col["office/W-3"].Waits)
 	assert.Equal(t, "role", col["office/W-4"].Waits)
@@ -148,12 +149,12 @@ func TestBoardShowsTopWorks(t *testing.T) {
 		return work.Status{State: state, Now: nowLine, Steps: 2, StepsDone: 1}
 	}
 
-	s := uiSnapshot{Now: now, Crews: []uiCrewView{
-		{Key: "office", Name: "office", Roles: []uiRole{{View: shift.View{Role: "dev", State: "up", Status: "idle"}}},
-			Done: []uiDone{{ID: "T-5", Title: "a step done", Role: "dev", At: now}}},
+	s := uiSnapshot{Now: now, Crews: []board.CrewView{
+		{Key: "office", Name: "office", Roles: []board.Role{{View: shift.View{Role: "dev", State: "up", Status: "idle"}}},
+			Done: []board.Done{{ID: "T-5", Title: "a step done", Role: "dev", At: now}}},
 		{Key: "box/lab", Name: "lab", Node: "box", Remote: true},
 	},
-		Works: []uiWorkItem{
+		Works: []board.WorkItem{
 			{Crew: "office", Work: work.Work{ID: "W-1", Title: "A new release is out", Updated: now}, Status: st(work.Going, "dev: build"), Steps: []string{"T-2", "T-5"}},
 			{Crew: "office", Work: work.Work{ID: "W-2", Title: "The fix is in", Parents: []string{"W-1"}}, Status: work.Status{State: work.Waiting,
 				WaitsOn: work.OnOwner, Asked: "Ship it today?"}, Steps: []string{"T-3"}},
@@ -171,15 +172,15 @@ func TestBoardShowsTopWorks(t *testing.T) {
 
 	b := boardOf(s, nil)
 
-	col := map[string]uiCard{}
+	col := map[string]board.Card{}
 	for _, c := range b.Cards {
 		col[c.Key] = c
 	}
 
 	assert.Equal(t, "work", col["office/W-1"].Kind)
-	assert.Equal(t, boardYou, col["office/W-1"].Column, "a part waits on the owner")
+	assert.Equal(t, board.BoardYou, col["office/W-1"].Column, "a part waits on the owner")
 	assert.Equal(t, "Ship it today?", col["office/W-1"].Asked)
-	assert.Equal(t, boardQueue, col["office/W-3"].Column)
+	assert.Equal(t, board.BoardQueue, col["office/W-3"].Column)
 	assert.Equal(t, "outside the client's reply", col["office/W-3"].On)
 
 	for _, gone := range []string{"office/W-2", "box/lab/W-1", "office/T-2", "office/T-3", "office/T-5", "office/A-1"} {
@@ -187,7 +188,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 		assert.False(t, ok, "%s is folded into its work", gone)
 	}
 
-	assert.Equal(t, boardQueue, col["office/T-4"].Column, "a task of no work is its own card")
+	assert.Equal(t, board.BoardQueue, col["office/T-4"].Column, "a task of no work is its own card")
 	require.Len(t, b.Cards, 3)
 
 	d, ok := cardDetail(s, "office", "W-1")
@@ -201,8 +202,8 @@ func TestBoardShowsTopWorks(t *testing.T) {
 // A work's card and an ask's card say them in the owner's plain text once it is made, and in the roles' words until then.
 func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office"}},
-		Works: []uiWorkItem{
+	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office"}},
+		Works: []board.WorkItem{
 			{Crew: "office", Work: work.Work{ID: "W-1", Title: "Old branches go away", State: work.Waiting, Updated: now},
 				Status: work.Status{State: work.Waiting, WaitsOn: work.OnOwner, Now: "waiting on you: merge T-9?", Asked: "merge T-9?"},
 				Steps:  []string{"T-9"}, Plain: &plain.Entry{Gets: "Старые ветки убираются сами"}, PlainNow: "Пишет уборку"},
@@ -215,7 +216,7 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 		},
 	}
 
-	col := map[string]uiCard{}
+	col := map[string]board.Card{}
 	for _, c := range boardOf(s, nil).Cards {
 		col[c.Key] = c
 	}
@@ -232,7 +233,7 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 // A role whose turn began with a task's handoff line is taking that task up: the board says the task, not the line.
 func TestBoardReadsAHandoffLineAsItsTask(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []uiCrewView{{Key: "office", Name: "office", Roles: []uiRole{
+	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now,
 			Opened: &registry.Opening{Trigger: registry.TriggerHandoff, Head: `Read handoff packet "/home/alex/.zmina/handoffs/T-7/ab12.md"`}}},
 	}}},
@@ -247,7 +248,7 @@ func TestBoardReadsAHandoffLineAsItsTask(t *testing.T) {
 	for _, c := range b.Cards {
 		assert.NotEqual(t, "talk", c.Kind, "no talk card for a handoff line")
 		if c.ID == "T-7" {
-			assert.Equal(t, boardWork, c.Column)
+			assert.Equal(t, board.BoardWork, c.Column)
 		}
 	}
 }

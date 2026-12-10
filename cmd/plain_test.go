@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
@@ -175,7 +176,7 @@ func TestAClosedStepKeepsOnlyTheChecksItsWorkHas(t *testing.T) {
 func TestTheWorkPageGathersWhatTheStepsMetAndHandedOver(t *testing.T) {
 	p := uiWorkPage{Met: []int{}, Links: []string{},
 		Plain: &plain.Entry{Checks: []plain.Check{{EARS: "a"}, {EARS: "b"}, {EARS: "c"}}},
-		Steps: []uiWorkStep{
+		Steps: []board.WorkStep{
 			{Keys: []string{"artifacts"}, Handoff: map[string]string{"artifacts": "MR https://gitlab.com/x/y/-/merge_requests/7, then (https://example.org/page)."},
 				Plain: &plain.Entry{Met: []int{2, 9}}},
 			{Keys: []string{"summary", "artifacts"}, Handoff: map[string]string{"summary": "see https://gitlab.com/x/y/-/merge_requests/7.", "artifacts": "none"},

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -67,8 +68,8 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 
 	a := &app{out: &buf, err: &buf, crew: file}
 	snap := uiSnapshot{
-		Crews: []uiCrewView{{Key: "default", Name: "default", Roles: []uiRole{{}}}},
-		Works: []uiWorkItem{{Crew: "default", Work: work.Work{ID: "W-9", Title: "An old one"}, Status: work.Status{State: work.Going, Now: "dev: x"}}},
+		Crews: []board.CrewView{{Key: "default", Name: "default", Roles: []board.Role{{}}}},
+		Works: []board.WorkItem{{Crew: "default", Work: work.Work{ID: "W-9", Title: "An old one"}, Status: work.Status{State: work.Going, Now: "dev: x"}}},
 	}
 
 	hist := []talkLineIn{}

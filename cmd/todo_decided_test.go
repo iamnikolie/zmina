@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
@@ -574,7 +575,7 @@ func TestUIDecidedHoldsNothingAndIsNotCounted(t *testing.T) {
 	assert.Equal(t, "T-1", snap.Work[0].Needs.ID, "the task's own item, not the decided one")
 
 	// The card of a decided item offers Done, as a check does.
-	d := askDecision(asks.Ask{ID: "A-1", Kind: asks.Decided})
+	d := board.AskDecision(asks.Ask{ID: "A-1", Kind: asks.Decided})
 	assert.Equal(t, "done", d.Action)
 
 	// A decided item is never late on its card, however old; a check is.

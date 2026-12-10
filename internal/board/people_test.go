@@ -1,4 +1,4 @@
-package cmd
+package board
 
 import (
 	"testing"
@@ -31,7 +31,7 @@ func TestPeopleSplitsADayIntoSpansBySeat(t *testing.T) {
 		{Crew: "default", Role: usage.OutsideRole, Group: usage.OutsideRole, Loc: loc, Messages: []registry.Message{msg(at(11, 0), "")}},
 	}
 
-	seats := peopleOf(sessions, ledgers, cost.Builtin(), nil, now)
+	seats := PeopleOf(sessions, ledgers, cost.Builtin(), nil, now)
 
 	if _, ok := seats["default/"+usage.OutsideRole]; ok {
 		t.Fatal("an outside session is not a seat")
@@ -62,7 +62,7 @@ func TestPeopleSplitsADayIntoSpansBySeat(t *testing.T) {
 		t.Fatalf("turns, active = %d, %d; want 4 replies today in 3 stretches (15 min: 9:00 and 9:04 share one)", p.Turns, p.Active)
 	}
 
-	if p.Days[uiPeopleDays-2] == 0 || p.Days[uiPeopleDays-1] != p.Today || p.Today == 0 {
+	if p.Days[PeopleDays-2] == 0 || p.Days[PeopleDays-1] != p.Today || p.Today == 0 {
 		t.Fatalf("days = %v, today = %v: yesterday and today apart", p.Days, p.Today)
 	}
 
@@ -70,12 +70,12 @@ func TestPeopleSplitsADayIntoSpansBySeat(t *testing.T) {
 		t.Fatalf("tasks = %v, model = %q", p.Tasks, p.Model)
 	}
 
-	done := doneOf("default", []task.Task{
+	done := DoneOf("default", []task.Task{
 		{ID: "T-1", Role: "dev#3", State: task.Done, Closed: &task.Closure{At: at(12, 0)}},
 		{ID: "T-2", Role: "dev#3", State: task.Done, Closed: &task.Closure{At: now.Add(-8 * 24 * time.Hour)}},
 		{ID: "T-3", Role: "dev", State: task.Dropped, Closed: &task.Closure{At: at(12, 0)}},
-	}, now.Add(-uiPeopleDays*24*time.Hour))
-	priceDone(done, seats)
+	}, now.Add(-PeopleDays*24*time.Hour))
+	PriceDone(done, seats)
 
 	if len(done) != 1 || done[0].ID != "T-1" || done[0].Role != "dev#3" || done[0].Cost != p.Tasks["T-1"] {
 		t.Fatalf("done = %+v, want T-1 alone with its cost", done)
