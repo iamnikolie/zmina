@@ -14,7 +14,8 @@
 //     history is tagged, not at the push;
 //   - always: IPv4 addresses outside loopback and the documentation ranges, paths under /Users/<name> or
 //     /home/<name> other than the neutral alex;
-//   - always, in commit messages only: an AI attribution line (attributions), whose commit is to be reworded.
+//   - always, in commit messages only: an AI attribution line (attributions), whose commit is to be reworded; the
+//     commits listed in attribution-known.txt landed before this rule and are left as they are.
 //
 // The base is the merge base with origin/main, else main; -base overrides it. Exit 1 lists every finding.
 package main
@@ -22,6 +23,7 @@ package main
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -457,7 +459,10 @@ func scan(base string, rules []rule) ([]string, error) {
 			where := short(rev) + " message:" + strconv.Itoa(n+1)
 
 			out = append(out, x.check(where, line)...)
-			out = append(out, attributed(where, line)...)
+
+			if !attributionKnown[rev] {
+				out = append(out, attributed(where, line)...)
+			}
 		}
 
 		file, n := "", 0
@@ -504,6 +509,26 @@ var attributions = []struct {
 		`(?:with|by|using)\s+` + edge + `{0,3}` + assistant + `(?:$|` + edge + `)`)},
 	{"session trailer", regexp.MustCompile(`(?i)^\s*(?:` + assistant + `[-_][a-z0-9_-]*(?:session|conversation|chat|thread)[a-z0-9_-]*\s*:\s*\S|` +
 		`[a-z0-9_-]*session(?:[-_](?:id|url|link))?\s*:\s*https?://)`)},
+}
+
+//go:embed attribution-known.txt
+var attributionKnownFile string
+
+// attributionKnown is the commits, by full sha, whose messages credit an AI assistant and are left as they are: they
+// landed before the rule did, and the history is not rewritten. A variable so a test can set its own.
+var attributionKnown = shaSet(attributionKnownFile)
+
+// shaSet is the shas a list holds, one a line; a blank line and a # comment are left out.
+func shaSet(list string) map[string]bool {
+	set := map[string]bool{}
+
+	for _, line := range strings.Split(list, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			set[line] = true
+		}
+	}
+
+	return set
 }
 
 // attributed is what an AI attribution line says of line, a line of a commit message: the kind and the line itself,

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -594,5 +595,83 @@ func TestSummaryTellsWhatToDo(t *testing.T) {
 	if got = strings.Join(summary([]string{name, credit, name}, "def5678"), "\n"); !strings.Contains(got, "2 findings") ||
 		!strings.Contains(got, "1 commit message lines") {
 		t.Errorf("both kinds:\n%s", got)
+	}
+}
+
+// A commit whose full sha the known list holds is skipped by the attribution rule; another with the same message is
+// not, and a listed commit is still checked for names.
+func TestAttributionKnownCommitIsSkipped(t *testing.T) {
+	_, commit := attributionRepo(t)
+	base := commit("base")
+	msg := "Fix the parser\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n\nzorro"
+	listed, unlisted := commit(msg), commit(msg)
+
+	keep := attributionKnown
+
+	t.Cleanup(func() { attributionKnown = keep })
+
+	attributionKnown = shaSet("# landed before the rule\n\n  " + listed + "  \n")
+
+	home := t.TempDir()
+	t.Setenv("ZMINA_PUBLIC_DENYLIST", filepath.Join(home, "missing"))
+
+	list := filepath.Join(home, "push-denylist")
+	if err := os.WriteFile(list, []byte("zorro\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ZMINA_PUSH_DENYLIST", list)
+
+	rules, err := banned(home, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := scan(base, rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		short(listed) + " message:5: push denylist word zorro",
+		short(unlisted) + " message:3: " + attributionFinding + " (co-author trailer): Co-Authored-By: Claude <noreply@anthropic.com>",
+		short(unlisted) + " message:5: push denylist word zorro",
+	}
+
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// A short sha does not list a commit.
+	attributionKnown = shaSet(short(listed))
+
+	if got, err = scan(base, nil); err != nil || len(got) != 2 {
+		t.Errorf("a short sha listed a commit: %v, %v", got, err)
+	}
+}
+
+// The committed list is full shas only, each once: a typo or a short sha would skip nothing, or the wrong commit.
+func TestAttributionKnownListIsFullShas(t *testing.T) {
+	full := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	seen := map[string]bool{}
+
+	for _, line := range strings.Split(attributionKnownFile, "\n") {
+		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		if !full.MatchString(line) {
+			t.Errorf("%q is not a full lower-case sha", line)
+		}
+
+		if seen[line] {
+			t.Errorf("%s is listed twice", line)
+		}
+
+		seen[line] = true
+	}
+
+	if len(seen) == 0 {
+		t.Error("the list holds no sha")
 	}
 }
