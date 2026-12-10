@@ -373,8 +373,8 @@ func TestSkillPageFlagErrorsNameTheForm(t *testing.T) {
 		want string
 	}{
 		{[]string{"--page", "2"}, "--page needs a topic: zmina skill <topic> --page 2"},
-		{[]string{"tasks", "--page", "0"}, "--page counts from 1: zmina skill <topic> --page 2"},
-		{[]string{"tasks", "--page", "2"}, "topic tasks has one page: zmina skill tasks prints it"},
+		{[]string{"notes", "--page", "0"}, "--page counts from 1: zmina skill <topic> --page 2"},
+		{[]string{"notes", "--page", "2"}, "topic notes has one page: zmina skill notes prints it"},
 		{[]string{"all", "--page", "2"}, "zmina skill all has no pages: pipe it, zmina skill all | grep -n <word>"},
 		{[]string{"planner", "--page", "2"}, "zmina skill planner prints whole and has no pages: drop --page"},
 	}
@@ -384,10 +384,10 @@ func TestSkillPageFlagErrorsNameTheForm(t *testing.T) {
 		require.ErrorContains(t, err, c.want, c.args)
 	}
 
-	one, _, err := skill(t, "tasks", "--page", "1")
+	one, _, err := skill(t, "notes", "--page", "1")
 	require.NoError(t, err)
 
-	whole, _, err := skill(t, "tasks")
+	whole, _, err := skill(t, "notes")
 	require.NoError(t, err)
 	assert.Equal(t, whole, one, "--page 1 is the first page, which is the topic when it fits")
 }
@@ -573,12 +573,12 @@ func TestSkillOtherFormsAreAsBefore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, skillDoc, out)
 
-	tasks, err := ref.find("tasks")
+	notes, err := ref.find("notes")
 	require.NoError(t, err)
 
-	out, _, err = skill(t, "tasks")
+	out, _, err = skill(t, "notes")
 	require.NoError(t, err)
-	assert.Equal(t, ref.print(tasks), out)
+	assert.Equal(t, ref.print(notes), out)
 
 	_, _, err = skill(t, "planner", "tasks")
 	require.ErrorContains(t, err, `no topic "planner"`)
