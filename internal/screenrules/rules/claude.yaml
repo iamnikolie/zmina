@@ -157,18 +157,20 @@ rules:
   - id: claude.dialog.footer-select
     engine: claude
     sets: dialog_footer
-    means: the footer of a question or a picker
+    means: the footer of a question or a picker (lower-case since Claude Code 2.1.341)
     match:
-      contains: Enter to select
+      contains: enter to select
+      lower: true
     priority: 100
     since: Claude Code 2.1
 
   - id: claude.dialog.footer-cancel
     engine: claude
     sets: dialog_footer
-    means: the footer of a permission prompt or a confirmation
+    means: the footer of a permission prompt or a confirmation (lower-case since Claude Code 2.1.341)
     match:
-      contains: Esc to cancel
+      contains: esc to cancel
+      lower: true
     priority: 90
     since: Claude Code 2.1
 
