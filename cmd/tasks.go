@@ -43,278 +43,348 @@ func (a *app) taskCommand() *cobra.Command {
 	return c
 }
 
+// taskNewOpts is what task new's flags and arguments came to: the flags fill it, parseTaskNew checks it and finishes the
+// task's check and class, and createTaskNew makes the task from it.
+type taskNewOpts struct {
+	n       ledger.NewTask
+	ask     routeAsk
+	asJSON  bool
+	routed  bool
+	loop    bool
+	because string
+	class   string
+	check   checkFlags
+	works   []string
+}
+
 func (a *app) taskNewCommand() *cobra.Command {
-	var (
-		n       ledger.NewTask
-		ask     routeAsk
-		asJSON  bool
-		routed  bool
-		loop    bool
-		because string
-		class   string
-		check   checkFlags
-		works   []string
-	)
+	var o taskNewOpts
 
 	c := &cobra.Command{
 		Use:   "new [<role>] <asked...>",
 		Short: "Record a task handed to a role (--repo, --worktree: its own git worktree and branch; --route: the routes pick the role)",
 		Args: func(cmd *cobra.Command, args []string) error {
 			switch {
-			case routed && len(args) < 1:
+			case o.routed && len(args) < 1:
 				return errors.New("--route picks the role: zmina task new --route [flags] <asked...>")
-			case !routed && len(args) < 2:
+			case !o.routed && len(args) < 2:
 				return fmt.Errorf("requires at least 2 arg(s), only received %d", len(args))
 			}
 
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := ask.checkBranch(); err != nil {
+			if err := a.parseTaskNew(cmd, args, &o); err != nil {
 				return err
 			}
 
-			if !routed {
-				if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
-					cmd.SilenceUsage = true
+			return a.createTaskNew(cmd, args, &o)
+		},
+	}
 
-					return err
-				}
-			}
+	c.Flags().StringVar(&o.n.Repo, "repo", "", "repository: a directory under the crew's dir, or a path")
+	c.Flags().BoolVar(&o.n.Worktree, "worktree", false, "give the task its own git worktree and branch zmina/<id>")
+	c.Flags().StringVar(&o.n.Base, "base", "", "branch or commit the worktree starts from (default: the repo's "+
+		"current branch)")
+	c.Flags().StringVar(&o.n.Note, "note", "", "a note")
+	c.Flags().StringVar(&o.n.Title, "title", "", "the work in one short plain sentence, in the owner's language")
+	c.Flags().StringVar(&o.n.Project, "project", "", "the project or product it is for (default: the repo's dir name)")
+	c.Flags().StringVar(&o.n.URL, "url", "", "the live thing to look at")
+	c.Flags().Float64Var(&o.n.Budget, "budget", 0, "what the task may cost, API-equivalent dollars: past it the "+
+		"ticker tells the dispatcher")
+	c.Flags().StringVar(&o.class, "class", "", "what the work is worth against its plan's pace: urgent (never waits on pace), "+
+		"normal (the default) or background (the default of --loop): see Limits")
+	c.Flags().BoolVar(&o.routed, "route", false, "the crew file's routes pick the role (leave <role> out): see zmina route")
+	c.Flags().BoolVar(&o.loop, "loop", false, "loop work, as a cron or script makes it: not made (exit 0, \"not made: …\") while the role's "+
+		"plan is spent ahead of the weekly pace (zmina limits); a role with pace: off, or limits pace: off, is not paced")
+	c.Flags().StringVar(&o.because, "because", "", "why this role, when it is not the one the routes name (a role picked by hand)")
+	c.Flags().StringArrayVar(&o.n.Criteria, "criteria", nil, "what must be true for the task to count as finished, one line; "+
+		"repeat the flag for each criterion (the handoff packet carries them)")
+	o.check.flags(c)
+	o.ask.flags(c)
+	c.Flags().BoolVar(&o.asJSON, "json", false, "JSON output")
+	c.Flags().StringArrayVar(&o.works, "work", nil, "the work the task is a step of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> "+
+		"(repeatable; default: the works of the task its filer holds; - for none)")
 
-			spec, cleared, err := check.spec(cmd)
+	return c
+}
+
+// parseTaskNew checks task new's flags and arguments before the state is touched and finishes the options: the task's
+// check and its class.
+func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
+	if err := o.ask.checkBranch(); err != nil {
+		return err
+	}
+
+	if !o.routed {
+		if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
+			cmd.SilenceUsage = true
+
+			return err
+		}
+	}
+
+	spec, cleared, err := o.check.spec(cmd)
+	if err != nil {
+		return err
+	}
+
+	if cleared {
+		return errors.New("a new task has no check to clear")
+	}
+
+	o.n.Check = spec
+
+	// Loop work is background work unless --class says otherwise.
+	if o.class == "" && o.loop {
+		o.class = string(task.Background)
+	}
+
+	if o.class != "" {
+		cl, err := task.ParseClass(o.class)
+		if err != nil {
+			return err
+		}
+
+		o.n.Class = cl
+	}
+
+	return nil
+}
+
+// createTaskNew records the task parseTaskNew checked: on this node, or asked of the node the role is placed on, which is
+// handed over once the crew lock is let go.
+func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
+	var across *acrossLine
+
+	err := a.withState(func(s *shift.Shift) error {
+		if !o.routed {
+			// A role's old name (was:) is the role.
+			args[0] = s.Crew.Canonical(args[0])
+
+			x, err := a.taskNewAway(s, cmd, args, o)
 			if err != nil {
 				return err
 			}
 
-			if cleared {
-				return errors.New("a new task has no check to clear")
-			}
-
-			n.Check = spec
-
-			// Loop work is background work unless --class says otherwise.
-			if class == "" && loop {
-				class = string(task.Background)
-			}
-
-			if class != "" {
-				cl, err := task.ParseClass(class)
-				if err != nil {
-					return err
-				}
-
-				n.Class = cl
-			}
-
-			var across *acrossLine
-
-			err = a.withState(func(s *shift.Shift) error {
-				// A role's old name (was:) is the role.
-				if !routed {
-					args[0] = s.Crew.Canonical(args[0])
-				}
-
-				// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
-				// from the calling role, and made there by its ticker; its id comes back as a receipt.
-				if !routed {
-					// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
-					role, at, err := s.CopyAt(args[0])
-					if err != nil {
-						return err
-					}
-
-					if at != "" && ask.branch != "" {
-						return fmt.Errorf("a review of a branch is filed on the node that has the branch, not asked of %s", args[0])
-					}
-
-					if at != "" {
-						x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), n)
-						if err != nil {
-							return err
-						}
-
-						if x == nil {
-							return errors.New(s.AwayCopy(role, at))
-						}
-
-						across = x
-
-						return nil
-					}
-
-					args[0] = role
-
-					if line := s.PlacedAway(args[0]); line != "" {
-						if ask.branch != "" {
-							return fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
-						}
-
-						x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, n)
-						if err != nil {
-							return err
-						}
-
-						if x == nil {
-							return errors.New(line)
-						}
-
-						across = x
-
-						return nil
-					}
-				}
-
-				ask.repo, ask.project = n.Repo, n.Project
-
-				if err := a.refuseHandReview(s, ask); err != nil {
-					return err
-				}
-
-				// A review of a whole branch is of its head now, read by zmina, never named by the filer.
-				if ask.branch != "" {
-					if err := branchReview(s, &n, ask.branch); err != nil {
-						return err
-					}
-
-					ask.repo = n.Repo
-				}
-
-				pick, err := a.pickRole(s, ask, routed, because, args)
-				if err != nil {
-					return err
-				}
-
-				// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
-				// waits is made waiting for the pace (task.Paced), and not handed.
-				cl := task.Task{Class: n.Class, By: s.By}.ClassOf()
-				if loop {
-					if why, waits := a.loopWaits(s, pick.role, cl); waits {
-						if asJSON {
-							return a.printJSON(map[string]any{"made": false, "why": why})
-						}
-
-						fmt.Fprintln(a.out, "not made: "+why)
-
-						return nil
-					}
-				} else {
-					n.Paced = a.pacedFor(s, pick.role, cl)
-				}
-
-				inheritedFrom := ""
-
-				if n.Works, inheritedFrom, err = a.taskWorks(s, works); err != nil {
-					return err
-				}
-
-				t, pane, err := a.openTask(s, pick, n)
-				if err != nil {
-					return err
-				}
-
-				// A task of no work (none given, none inherited, not - , not loop work, not a review) is a work of its own: what
-				// the owner sees and receives is works.
-				if len(t.Works) == 0 && len(works) == 0 && !loop && t.Review == nil {
-					w, err := workops.WrapWork(s, t)
-					if err != nil {
-						return err
-					}
-
-					t.Works = []string{w.ID}
-					if err := taskStore(s.Crew).Put(t); err != nil {
-						return err
-					}
-				}
-
-				if inheritedFrom != "" && !asJSON {
-					fmt.Fprintf(a.err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
-				}
-
-				if t.WaitsForPace() {
-					if asJSON {
-						return a.printJSON(t)
-					}
-
-					fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
-
-					return nil
-				}
-
-				if pane.State == tmux.Up {
-					if t, err = a.handOut(s, t); err != nil {
-						return err
-					}
-				}
-
-				// A role that is down is started on the task when the crew file says reconcile: assign; else it is only recorded.
-				started, notStarted := a.assignTo(s, t, pane)
-				if started {
-					if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
-						t = again
-					}
-				}
-
-				if asJSON {
-					a.saidAssigned(s, t, pane, started, notStarted, true)
-
-					return a.printJSON(t)
-				}
-
-				fmt.Fprintf(a.out, "%s · %s", t.ID, t.Role)
-
-				if said := pick.said(); said != "" {
-					fmt.Fprintf(a.out, " (%s)", said)
-				}
-
-				if t.Worktree != "" {
-					fmt.Fprintf(a.out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
-				} else if t.Repo != "" {
-					fmt.Fprintf(a.out, " · repo %s", t.Repo)
-				}
-
-				fmt.Fprintln(a.out)
-
-				// Recorded for a role that is not up and not started: say how it is.
-				a.saidAssigned(s, t, pane, started, notStarted, false)
+			if x != nil {
+				across = x
 
 				return nil
-			})
-
-			// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
-			if err == nil && across != nil {
-				a.handAcross(cmd.Context(), across)
 			}
+		}
 
-			return err
-		},
+		return a.taskNewHere(s, args, o)
+	})
+
+	// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
+	if err == nil && across != nil {
+		a.handAcross(cmd.Context(), across)
 	}
 
-	c.Flags().StringVar(&n.Repo, "repo", "", "repository: a directory under the crew's dir, or a path")
-	c.Flags().BoolVar(&n.Worktree, "worktree", false, "give the task its own git worktree and branch zmina/<id>")
-	c.Flags().StringVar(&n.Base, "base", "", "branch or commit the worktree starts from (default: the repo's "+
-		"current branch)")
-	c.Flags().StringVar(&n.Note, "note", "", "a note")
-	c.Flags().StringVar(&n.Title, "title", "", "the work in one short plain sentence, in the owner's language")
-	c.Flags().StringVar(&n.Project, "project", "", "the project or product it is for (default: the repo's dir name)")
-	c.Flags().StringVar(&n.URL, "url", "", "the live thing to look at")
-	c.Flags().Float64Var(&n.Budget, "budget", 0, "what the task may cost, API-equivalent dollars: past it the "+
-		"ticker tells the dispatcher")
-	c.Flags().StringVar(&class, "class", "", "what the work is worth against its plan's pace: urgent (never waits on pace), "+
-		"normal (the default) or background (the default of --loop): see Limits")
-	c.Flags().BoolVar(&routed, "route", false, "the crew file's routes pick the role (leave <role> out): see zmina route")
-	c.Flags().BoolVar(&loop, "loop", false, "loop work, as a cron or script makes it: not made (exit 0, \"not made: …\") while the role's "+
-		"plan is spent ahead of the weekly pace (zmina limits); a role with pace: off, or limits pace: off, is not paced")
-	c.Flags().StringVar(&because, "because", "", "why this role, when it is not the one the routes name (a role picked by hand)")
-	c.Flags().StringArrayVar(&n.Criteria, "criteria", nil, "what must be true for the task to count as finished, one line; "+
-		"repeat the flag for each criterion (the handoff packet carries them)")
-	check.flags(c)
-	ask.flags(c)
-	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
-	c.Flags().StringArrayVar(&works, "work", nil, "the work the task is a step of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> "+
-		"(repeatable; default: the works of the task its filer holds; - for none)")
+	return err
+}
 
-	return c
+// taskNewAway asks the task of another node's ledger when the crew file places the role there (a copy of it, or the whole
+// role): it returns what to hand over once the lock is let go. It returns nil for a role on this node, and sets args[0] to the
+// role without its node.
+func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*acrossLine, error) {
+	// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
+	// from the calling role, and made there by its ticker; its id comes back as a receipt.
+	// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
+	role, at, err := s.CopyAt(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	if at != "" && o.ask.branch != "" {
+		return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch, not asked of %s", args[0])
+	}
+
+	if at != "" {
+		x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), o.n)
+		if err != nil {
+			return nil, err
+		}
+
+		if x == nil {
+			return nil, errors.New(s.AwayCopy(role, at))
+		}
+
+		return x, nil
+	}
+
+	args[0] = role
+
+	if line := s.PlacedAway(args[0]); line != "" {
+		if o.ask.branch != "" {
+			return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
+		}
+
+		x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, o.n)
+		if err != nil {
+			return nil, err
+		}
+
+		if x == nil {
+			return nil, errors.New(line)
+		}
+
+		return x, nil
+	}
+
+	return nil, nil
+}
+
+// taskNewHere makes the task on this node: the role is picked, the task recorded, handed out and said.
+func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
+	pick, err := a.taskNewPick(s, args, o)
+	if err != nil {
+		return err
+	}
+
+	if stop, err := a.taskNewPaced(s, pick, o); stop || err != nil {
+		return err
+	}
+
+	t, pane, stop, err := a.taskNewOpen(s, pick, o)
+	if stop || err != nil {
+		return err
+	}
+
+	return a.taskNewHandOut(s, pick, o, t, pane)
+}
+
+// taskNewPick picks the role for the task: the review of a branch is read first, and the routes or the name given pick.
+func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (rolePick, error) {
+	o.ask.repo, o.ask.project = o.n.Repo, o.n.Project
+
+	if err := a.refuseHandReview(s, o.ask); err != nil {
+		return rolePick{}, err
+	}
+
+	// A review of a whole branch is of its head now, read by zmina, never named by the filer.
+	if o.ask.branch != "" {
+		if err := branchReview(s, &o.n, o.ask.branch); err != nil {
+			return rolePick{}, err
+		}
+
+		o.ask.repo = o.n.Repo
+	}
+
+	return a.pickRole(s, o.ask, o.routed, o.because, args)
+}
+
+// taskNewPaced settles the task's pace for the role picked. It says stop when the loop work is not made, the reason said.
+func (a *app) taskNewPaced(s *shift.Shift, pick rolePick, o *taskNewOpts) (stop bool, err error) {
+	// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
+	// waits is made waiting for the pace (task.Paced), and not handed.
+	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
+	if o.loop {
+		if why, waits := a.loopWaits(s, pick.role, cl); waits {
+			if o.asJSON {
+				return true, a.printJSON(map[string]any{"made": false, "why": why})
+			}
+
+			fmt.Fprintln(a.out, "not made: "+why)
+
+			return true, nil
+		}
+	} else {
+		o.n.Paced = a.pacedFor(s, pick.role, cl)
+	}
+
+	return false, nil
+}
+
+// taskNewOpen records the task for the role picked, in the work it is a step of. It says stop when the task waits for the pace,
+// said as the answer.
+func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
+	inheritedFrom := ""
+
+	if o.n.Works, inheritedFrom, err = a.taskWorks(s, o.works); err != nil {
+		return task.Task{}, tmux.Pane{}, false, err
+	}
+
+	t, pane, err = a.openTask(s, pick, o.n)
+	if err != nil {
+		return task.Task{}, tmux.Pane{}, false, err
+	}
+
+	// A task of no work (none given, none inherited, not - , not loop work, not a review) is a work of its own: what
+	// the owner sees and receives is works.
+	if len(t.Works) == 0 && len(o.works) == 0 && !o.loop && t.Review == nil {
+		w, err := workops.WrapWork(s, t)
+		if err != nil {
+			return task.Task{}, tmux.Pane{}, false, err
+		}
+
+		t.Works = []string{w.ID}
+		if err := taskStore(s.Crew).Put(t); err != nil {
+			return task.Task{}, tmux.Pane{}, false, err
+		}
+	}
+
+	if inheritedFrom != "" && !o.asJSON {
+		fmt.Fprintf(a.err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
+	}
+
+	if t.WaitsForPace() {
+		if o.asJSON {
+			return t, pane, true, a.printJSON(t)
+		}
+
+		fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
+
+		return t, pane, true, nil
+	}
+
+	return t, pane, false, nil
+}
+
+// taskNewHandOut hands the recorded task to its role when it is up, starts a role that is down when the crew file says so,
+// and prints the answer.
+func (a *app) taskNewHandOut(s *shift.Shift, pick rolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
+	var err error
+
+	if pane.State == tmux.Up {
+		if t, err = a.handOut(s, t); err != nil {
+			return err
+		}
+	}
+
+	// A role that is down is started on the task when the crew file says reconcile: assign; else it is only recorded.
+	started, notStarted := a.assignTo(s, t, pane)
+	if started {
+		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
+			t = again
+		}
+	}
+
+	if o.asJSON {
+		a.saidAssigned(s, t, pane, started, notStarted, true)
+
+		return a.printJSON(t)
+	}
+
+	fmt.Fprintf(a.out, "%s · %s", t.ID, t.Role)
+
+	if said := pick.said(); said != "" {
+		fmt.Fprintf(a.out, " (%s)", said)
+	}
+
+	if t.Worktree != "" {
+		fmt.Fprintf(a.out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
+	} else if t.Repo != "" {
+		fmt.Fprintf(a.out, " · repo %s", t.Repo)
+	}
+
+	fmt.Fprintln(a.out)
+
+	// Recorded for a role that is not up and not started: say how it is.
+	a.saidAssigned(s, t, pane, started, notStarted, false)
+
+	return nil
 }
 
 // openTask records a task for the role picked, as task new does: the role must exist and tmux must answer about it, the
