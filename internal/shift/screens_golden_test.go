@@ -244,6 +244,26 @@ var screens = map[string]golden{
 		now:     "",
 		excerpt: "calm, reads as good / 3. Blue / cool, the house colour / 4. Type something else / ↑/↓ to navigate · Enter to select · Esc to cancel",
 	},
+	// Claude Code 2.1.341 draws the footer's keys lower-case (enter, esc): the dialog reads as before.
+	"claude/question-ask-lower": {
+		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 1, options: []DialogOption{
+			{1, "Red", "warm, stands out"},
+			{2, "Green", "calm, reads as good"},
+			{3, "Blue", "cool, the house colour"},
+		}},
+		now:     "",
+		excerpt: "calm, reads as good / 3. Blue / cool, the house colour / 4. Type something else / ↑/↓ to navigate · enter to select · esc to cancel",
+	},
+	// A Write permission prompt as Claude Code 2.1.341 draws it, its footer lower-case.
+	"claude/permission-write-lower": {
+		dialog: &goldenDialog{question: "Do you want to create hello.txt?", cursor: 1, options: []DialogOption{
+			{1, "Yes", ""},
+			{2, "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", ""},
+			{3, "No", ""},
+		}},
+		now:     "",
+		excerpt: "Do you want to create hello.txt? / ❯ 1. Yes / 2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab) / 3. No / tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+	},
 	// The cursor on the choice that asks for words, the last row: the dialog is read whole, that choice left out.
 	"claude/question-ask-else": {
 		dialog: &goldenDialog{question: "Which colour should the chart use?", cursor: 4, options: []DialogOption{

@@ -198,7 +198,10 @@ func legacyParseDialog(screen string) *Dialog {
 		return nil
 	}
 
-	if footerWords := strings.Contains(lines[end], "Enter to select") || strings.Contains(lines[end], "Esc to cancel"); !footerWords {
+	// A deliberate difference from the old reader, made with the table's rows (claude.dialog.footer-*): Claude Code 2.1.341
+	// draws the footer's keys lower-case, so the words are compared whatever their case.
+	footer := strings.ToLower(lines[end])
+	if footerWords := strings.Contains(footer, "enter to select") || strings.Contains(footer, "esc to cancel"); !footerWords {
 		return nil
 	}
 
