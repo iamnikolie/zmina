@@ -4,11 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/iamnikolie/zmina/internal/crew"
 )
 
 // The helpers in this file are copies of small helpers that cmd keeps because other commands use them too: age, clip,
@@ -47,26 +44,6 @@ func days(d time.Duration) string { return fmt.Sprintf("%d days", int(d/(24*time
 
 func quoteCommandArg(v string) string { return "'" + strings.ReplaceAll(v, "'", "'\"'\"'") + "'" }
 
-// pinnedModel is the model a Claude role's crew file names: model:, else the value of a --model among its args; "" when it
-// names none.
-func pinnedModel(r *crew.Role) string {
-	if r.Model != "" {
-		return r.Model
-	}
-
-	for i, a := range r.Args {
-		if v, ok := strings.CutPrefix(a, "--model="); ok {
-			return v
-		}
-
-		if a == "--model" && i+1 < len(r.Args) {
-			return r.Args[i+1]
-		}
-	}
-
-	return ""
-}
-
 func self() string {
 	path, err := os.Executable()
 	if err != nil {
@@ -78,45 +55,4 @@ func self() string {
 	}
 
 	return path
-}
-
-// roleRuntime is the role's runtime by name: claude, codex or antigravity.
-func roleRuntime(r *crew.Role) string {
-	switch {
-	case r.IsCodex():
-		return "codex"
-	case r.IsAntigravity():
-		return "antigravity"
-	}
-
-	return "claude"
-}
-
-// runtimeArticle is a runtime as a sentence names it, with its article: "a Codex", "an Antigravity".
-func runtimeArticle(runtime string) string {
-	switch runtime {
-	case "codex":
-		return "a Codex"
-	case "antigravity":
-		return "an Antigravity"
-	}
-
-	return "a Claude"
-}
-
-// crewSessions maps the crew's session names to the role or instance each runs and the row it is counted under:
-// zm-dev to dev, zm-dev-2 to dev#2 under dev.
-func crewSessions(c *crew.Crew) map[string][2]string {
-	out := map[string][2]string{}
-
-	for _, name := range c.Names() {
-		r := c.Roles[name]
-		out[r.Session] = [2]string{name, name}
-
-		for n := 2; n <= crew.MaxInstance; n++ {
-			out[r.Session+"-"+strconv.Itoa(n)] = [2]string{name + "#" + strconv.Itoa(n), name}
-		}
-	}
-
-	return out
 }

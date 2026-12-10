@@ -212,7 +212,7 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 		if r, err := s.Role(v.Role); err == nil {
 			budget = r.ContextBudget()
 			// The model family is the crew file's word on the seat: its runtime and the model it names, never its name.
-			family = route.Family(r.Runtime, pinnedModel(r))
+			family = route.Family(r.Runtime, crew.PinnedModel(r))
 			instances = r.Instances
 		}
 
@@ -282,7 +282,7 @@ func (a *app) heldInstances(s *shift.Shift, seats []route.Seat) []route.Seat {
 			runtime = "claude"
 		}
 
-		out = append(out, route.Seat{Name: name, Runtime: runtime, Family: route.Family(r.Runtime, pinnedModel(r)), State: route.StateBusy,
+		out = append(out, route.Seat{Name: name, Runtime: runtime, Family: route.Family(r.Runtime, crew.PinnedModel(r)), State: route.StateBusy,
 			Note: "busy: holds " + strings.Join(held[name], ", ") + " while down", Tasks: held[name], Instances: r.Instances, Lead: r.Lead})
 	}
 

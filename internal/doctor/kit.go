@@ -60,7 +60,7 @@ func CheckKits(c *crew.Crew, add func(name, level, format string, args ...any)) 
 			failed = true
 
 			add("kit", "fail", "role %s: kit names %s, which this zmina does not apply to %s role yet: its start is "+
-				"refused", n, strings.Join(kinds, ", "), runtimeArticle(roleRuntime(r)))
+				"refused", n, strings.Join(kinds, ", "), crew.RuntimeArticle(crew.RoleRuntime(r)))
 		}
 
 		for _, e := range k.Clashes() {

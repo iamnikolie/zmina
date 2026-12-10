@@ -16,26 +16,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// pinnedModel is the model a Claude role's crew file names: model:, else the value of a --model among its args; "" when it
-// names none.
-func pinnedModel(r *crew.Role) string {
-	if r.Model != "" {
-		return r.Model
-	}
-
-	for i, a := range r.Args {
-		if v, ok := strings.CutPrefix(a, "--model="); ok {
-			return v
-		}
-
-		if a == "--model" && i+1 < len(r.Args) {
-			return r.Args[i+1]
-		}
-	}
-
-	return ""
-}
-
 // The releases of the agents' CLIs this zmina was tried with. zmina reads what neither publishes as an interface: the
 // screen of a Claude Code session (its input line, dialogs, usage-limit notice), its session registry and transcript
 // markers, and Codex's rollout files. A release outside the range is not known to break them, and is not known to work.

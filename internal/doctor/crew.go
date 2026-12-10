@@ -80,7 +80,7 @@ func CheckRunningModels(s *shift.Shift, add func(name, level, format string, arg
 			continue
 		}
 
-		want := pinnedModel(r)
+		want := crew.PinnedModel(r)
 		if want == "" {
 			continue
 		}

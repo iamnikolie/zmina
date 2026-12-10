@@ -369,8 +369,8 @@ func TestSameModel(t *testing.T) {
 		assert.Equal(t, c.same, doctor.SameModel(c.want, c.got), "%s vs %s", c.want, c.got)
 	}
 
-	assert.Equal(t, "haiku", pinnedModel(&crew.Role{Args: []string{"--model", "haiku"}}))
-	assert.Equal(t, "opus", pinnedModel(&crew.Role{Args: []string{"--model=opus"}}))
-	assert.Equal(t, "sonnet", pinnedModel(&crew.Role{Model: "sonnet", Args: []string{"--model=opus"}}))
-	assert.Empty(t, pinnedModel(&crew.Role{}))
+	assert.Equal(t, "haiku", crew.PinnedModel(&crew.Role{Args: []string{"--model", "haiku"}}))
+	assert.Equal(t, "opus", crew.PinnedModel(&crew.Role{Args: []string{"--model=opus"}}))
+	assert.Equal(t, "sonnet", crew.PinnedModel(&crew.Role{Model: "sonnet", Args: []string{"--model=opus"}}))
+	assert.Empty(t, crew.PinnedModel(&crew.Role{}))
 }

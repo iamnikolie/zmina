@@ -146,7 +146,7 @@ func CheckReview(c *crew.Crew, add func(name, level, format string, args ...any)
 
 	for _, name := range append([]string{rule.First}, rule.Again...) {
 		if r, err := c.Role(route.Base(name)); err == nil {
-			listed[route.Family(r.Runtime, pinnedModel(r))] = true
+			listed[route.Family(r.Runtime, crew.PinnedModel(r))] = true
 		}
 	}
 
@@ -156,7 +156,7 @@ func CheckReview(c *crew.Crew, add func(name, level, format string, args ...any)
 			continue
 		}
 
-		fam := route.Family(r.Runtime, pinnedModel(r))
+		fam := route.Family(r.Runtime, crew.PinnedModel(r))
 		if !listsOther(listed, fam) {
 			add("review", "warn", "the review rule lists no seat of another family than %s: work by %s (%s) waits for a reviewer", fam,
 				name, fam)
